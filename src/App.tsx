@@ -9073,9 +9073,9 @@ ${payload.plugin}`;
                 </span>
               )}
               <SearchField className="props-search" value={propertyQuery} onChange={setPropertyQuery} placeholder={tr("Find a setting")} />
-              <button type="button" className="button secondary small props-compare" data-tip={tr("Take settings, plugins or config files from another server")} onClick={() => setCompareOpen("props")}>
+              <button type="button" className="button secondary small props-compare" data-tip={tr("Bring from another server")} onClick={() => setCompareOpen("props")}>
                 <Icon name="import" />
-                {tr("Bring from another server")}
+                {tr("Bring")}
               </button>
               </div>
           <fieldset className="props-lock page-body" disabled={locked}>
@@ -11911,8 +11911,8 @@ ${payload.plugin}`;
                 data-tip={tr("Take plugins and mods from another server")}
                 onClick={() => setCompareOpen("addons")}
               >
-                <Icon name="layers" />
-                {tr("From another server")}
+                <Icon name="import" />
+                {tr("Bring")}
               </button>
             )}
             <button
