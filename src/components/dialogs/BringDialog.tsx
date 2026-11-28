@@ -431,7 +431,7 @@ export function BringDialog({
               </button>
               <button type="button" className="button primary" disabled={busy || chosen === 0} onClick={() => void bring()}>
                 <Icon name="import" />
-                {busy ? tr("Bringing…") : chosen ? tr("Bring {0}", [chosen]) : tr("Bring")}
+                {busy ? tr("Importing…") : chosen ? tr("Import {0}", [chosen]) : tr("Import")}
               </button>
             </div>
           </>

@@ -4688,10 +4688,7 @@
     "Another file in the server folder": "서버 폴더의 다른 파일",
     "Anyone with the link can ask to join. Share it where only your people see it.": "링크가 있으면 누구나 들어오길 요청할 수 있어요. 우리 사람만 보는 곳에 공유하세요.",
     "Biggest first": "큰 것부터",
-    "Bring": "가져오기",
     "Bring from another server": "다른 서버에서 가져오기",
-    "Bring {0}": "{0}개 가져오기",
-    "Bringing…": "가져오는 중…",
     "Brought {0} from {1}.": "{1}에서 {0}을(를) 가져왔어요.",
     "By name": "이름순",
     "By user ID or number. They join once they accept in their app.": "사용자 ID나 번호로 초대해요. 상대가 앱에서 수락하면 들어와요.",
@@ -4756,6 +4753,8 @@
     "{0, plural, one {# plugin or mod} other {# plugins and mods}}": "플러그인·모드 {0}개",
     "{0, plural, one {# setting} other {# settings}}": "설정 {0}개",
     "{0, plural, one {# start setting} other {# start settings}}": "시작 설정 {0}개",
-    "{0, plural, one {# thing picked} other {# things picked}}": "{0}개 고름"
+    "{0, plural, one {# thing picked} other {# things picked}}": "{0}개 고름",
+    "Import {0}": "{0}개 가져오기",
+    "Importing…": "가져오는 중…"
   }
 }
