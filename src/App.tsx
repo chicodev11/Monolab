@@ -9075,7 +9075,7 @@ ${payload.plugin}`;
               <SearchField className="props-search" value={propertyQuery} onChange={setPropertyQuery} placeholder={tr("Find a setting")} />
               <button type="button" className="button secondary small props-compare" data-tip={tr("Bring from another server")} onClick={() => setCompareOpen("props")}>
                 <Icon name="import" />
-                {tr("Bring")}
+                {tr("Import")}
               </button>
               </div>
           <fieldset className="props-lock page-body" disabled={locked}>
@@ -11912,7 +11912,7 @@ ${payload.plugin}`;
                 onClick={() => setCompareOpen("addons")}
               >
                 <Icon name="import" />
-                {tr("Bring")}
+                {tr("Import")}
               </button>
             )}
             <button
