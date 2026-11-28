@@ -6,7 +6,7 @@ import type React from "react";
 import type { AccountView, InstanceView, TeamLink } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { DropdownMenu, List, ListRow } from "../primitives";
+import { DropdownMenu, List, ListRow, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { RolePicker } from "./RolesEditor";
 import { Icon } from "../ui/Icon";
@@ -1049,6 +1049,7 @@ function TeamPanel({
   const [person, setPerson] = useState({ who: "", role: "developer" as Role });
   const [handTo, setHandTo] = useState("");
   const [access, setAccess] = useState<string | null>(null);
+  const [memberQuery, setMemberQuery] = useState("");
   const extra = useContext(ExtraContext);
   const setPanelUp = extra?.setPanelUp;
   useEffect(() => {
@@ -1164,70 +1165,115 @@ function TeamPanel({
     }
   }
 
-  const memberRows = team.members.map((member) => {
+  const memberRow = (member: Member) => {
     const isMe = member.id === me.id;
-    const isOnline = online[member.id] ?? member.online;
+    const isOnline = isMe || (online[member.id] ?? member.online);
     const canEdit = manages(mine) && !isMe && member.role !== "owner" && !(mine === "admin" && member.role === "admin");
+    const canHand = mine === "owner" && member.role === "admin";
+    const here = hereRole(member.handle);
+    const menu = [
+      ...(canHand
+        ? [
+            {
+              label: tr("Make owner"),
+              icon: "shield",
+              onSelect: async () => {
+                if (await confirm(tr("Hand {0} to @{1}?", [team.name, member.handle]), tr("They become the owner and you become an admin. Only they can hand it back."), tr("Hand over"), true))
+                  void run(() => api("POST", `/v2/teams/${id}/transfer`, { user: member.id }));
+              },
+            },
+          ]
+        : []),
+      ...(canEdit
+        ? [
+            {
+              label: tr("Remove from team"),
+              icon: "close",
+              danger: true,
+              onSelect: async () => {
+                if (await confirm(tr("Remove @{0}?", [member.handle]), tr("They lose access to this team's servers right away. They can come back with a new invite."), tr("Remove"), true))
+                  void run(() => api("DELETE", `/v2/teams/${id}/members/${member.id}`));
+              },
+            },
+          ]
+        : []),
+    ];
     return (
       <ListRow
         key={member.id}
+        className={isOnline ? "mlt-mem-row" : "mlt-mem-row away"}
         leading={<Avatar user={member} online={isOnline} />}
-        title={<>@{member.handle}</>}
-        subtitle={isMe ? tr("you") : undefined}
+        title={
+          <span className="mlt-mem-name">
+            @{member.handle}
+            {isMe && <span className="chip subtle">{tr("you")}</span>}
+          </span>
+        }
+        subtitle={
+          <>
+            {isOnline ? tr("Online") : tr("Offline")}
+            {hostsHere && !isMe && here ? ` · ${tr("On my servers: {0}", [here])}` : ""}
+          </>
+        }
         actions={
-        <>
-        {canEdit ? (
-          <span className="mlt-role">
-            <Dropdown
-              value={member.role}
-              align="end"
-              onChange={(next) => void run(() => api("PATCH", `/v2/teams/${id}/members/${member.id}`, { role: next }))}
-              options={roleChoices(member).map((role) => ({ value: role, label: roleName(role) }))}
-            />
-          </span>
-        ) : (
-          <span className="chip">{roleName(member.role)}</span>
-        )}
-        {hostsHere && !isMe && (
-          <span className="mlt-here-role" data-tip={tr("What they may do on your servers in this team. Set on this PC only.")}>
-            <RolePicker
-              inherit={tr("On my servers: team role")}
-              value={hereRole(member.handle)}
-              onChange={(role) => void local(() => commands.monolinkTeamPersonRole(id, member.handle, role))}
-            />
-          </span>
-        )}
-        {canEdit && (
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={tr("Remove @{0}", [member.handle])}
-            data-tip={tr("Remove from team")}
-            onClick={async () => {
-              if (await confirm(tr("Remove @{0}?", [member.handle]), tr("They lose access to this team's servers right away. They can come back with a new invite."), tr("Remove"), true))
-                void run(() => api("DELETE", `/v2/teams/${id}/members/${member.id}`));
-            }}
-          >
-            <Icon name="close" />
-          </button>
-        )}
-        {mine === "owner" && member.role === "admin" && (
-          <button
-            type="button"
-            className="button secondary small"
-            onClick={async () => {
-              if (await confirm(tr("Hand {0} to @{1}?", [team.name, member.handle]), tr("They become the owner and you become an admin. Only they can hand it back."), tr("Hand over"), true))
-                void run(() => api("POST", `/v2/teams/${id}/transfer`, { user: member.id }));
-            }}
-          >
-            {tr("Make owner")}
-          </button>
-        )}
-      </>
-      }
+          <>
+            {hostsHere && !isMe && (
+              <span className="mlt-here-role" data-tip={tr("What they may do on your servers in this team. Set on this PC only.")}>
+                <RolePicker
+                  inherit={tr("On my servers: team role")}
+                  value={here}
+                  onChange={(role) => void local(() => commands.monolinkTeamPersonRole(id, member.handle, role))}
+                />
+              </span>
+            )}
+            {canEdit ? (
+              <span className="mlt-role">
+                <Dropdown
+                  value={member.role}
+                  align="end"
+                  onChange={(next) => void run(() => api("PATCH", `/v2/teams/${id}/members/${member.id}`, { role: next }))}
+                  options={roleChoices(member).map((role) => ({ value: role, label: roleName(role) }))}
+                />
+              </span>
+            ) : (
+              <span className="chip mlt-role-chip">{roleName(member.role)}</span>
+            )}
+            {menu.length > 0 ? (
+              <DropdownMenu
+                trigger={
+                  <button type="button" className="icon-button" aria-label={tr("More for @{0}", [member.handle])} data-tip={tr("More")}>
+                    <Icon name="dots" />
+                  </button>
+                }
+                items={menu}
+              />
+            ) : (
+              <span className="mlt-mem-gap" aria-hidden />
+            )}
+          </>
+        }
       />
     );
-  });
+  };
+  const memberNeedle = memberQuery.trim().toLowerCase().replace(/^@/, "");
+  const isUp = (member: Member) => member.id === me.id || (online[member.id] ?? member.online);
+  const shownMembers = team.members.filter((member) => !memberNeedle || member.handle.toLowerCase().includes(memberNeedle));
+  const onlineCount = team.members.filter(isUp).length;
+  const memberGroups = (["owner", "admin", "developer", "viewer"] as Role[])
+    .map((role) => ({
+      role,
+      people: shownMembers
+        .filter((member) => member.role === role)
+        .sort((x, y) => Number(isUp(y)) - Number(isUp(x)) || x.handle.localeCompare(y.handle)),
+    }))
+    .filter((group) => group.people.length > 0);
+  const inviteRoles = (["admin", "developer", "viewer"] as Role[]).filter((role) => rank[role] <= rank[mine]);
+  const roleWhat = (role: Role) =>
+    role === "admin"
+      ? tr("Adds servers, invites people and changes roles")
+      : role === "developer"
+        ? tr("Works on the team's servers: files, console and studio")
+        : tr("Watches the team's servers, changes nothing");
 
   const admins = others.filter((member) => member.role === "admin");
   return (
@@ -1441,11 +1487,89 @@ function TeamPanel({
 
       {tab === "members" && (
         <>
-          {hostsHere && <p className="muted mlt-empty">{tr("You can give teammates a role of your own on the servers this PC shares with the team. Their team role still decides team matters.")}</p>}
-          <List variant="card" density="compact" className="mlt-members">{memberRows}</List>
-          {manages(mine) && (
-            <div className="mlt-team-actions">
-              <span className="setting-input relay-join mlt-invite-person">
+          <div className="mlt-mem-bar">
+            <SearchField className="mlt-mem-search" value={memberQuery} onChange={setMemberQuery} placeholder={tr("Find a member")} />
+            <span className="mlt-mem-count muted">
+              {tr("{0} online", [onlineCount])} · {tr("{0, plural, one {# member} other {# members}}", [team.members.length])}
+            </span>
+            {manages(mine) && (
+              <button type="button" className="button primary small" onClick={() => setTab("invites")}>
+                <Icon name="plus" />
+                {tr("Invite people")}
+              </button>
+            )}
+          </div>
+          {hostsHere && (
+            <p className="mlt-mem-note">
+              <Icon name="info" />
+              <span>{tr("You can give teammates a role of your own on the servers this PC shares with the team. Their team role still decides team matters.")}</span>
+            </p>
+          )}
+          {memberGroups.length === 0 ? (
+            <p className="muted mlt-empty">{tr("Nothing matches your search.")}</p>
+          ) : (
+            memberGroups.map((group) => (
+              <section key={group.role} className="mlt-mem-group">
+                <h3>
+                  {roleName(group.role)}
+                  <b>{group.people.length}</b>
+                </h3>
+                <List variant="card" density="compact" className="mlt-members">
+                  {group.people.map(memberRow)}
+                </List>
+              </section>
+            ))
+          )}
+        </>
+      )}
+
+      {tab === "invites" && manages(mine) && (
+        <>
+          {requests.length > 0 && (
+            <section className="mlt-inv-part">
+              <h3>
+                {tr("Waiting to join")}
+                <b>{requests.length}</b>
+              </h3>
+              <List variant="card" density="compact" className="mlt-members">
+                {requests.map((request) => (
+                  <ListRow
+                    key={request.user.id}
+                    leading={<Avatar user={request.user} />}
+                    title={<>@{request.user.handle}</>}
+                    subtitle={
+                      <>
+                        {tr("wants to join as {0}", [roleName(request.role)])} · {ago(request.created_at)}
+                      </>
+                    }
+                    actions={
+                      <>
+                        <button type="button" className="button secondary small" onClick={() => void run(() => api("POST", `/v2/teams/${id}/requests/${request.user.id}`, { accept: false }))}>
+                          {tr("Decline")}
+                        </button>
+                        <button type="button" className="button primary small" onClick={() => void run(() => api("POST", `/v2/teams/${id}/requests/${request.user.id}`, { accept: true }))}>
+                          {tr("Approve")}
+                        </button>
+                      </>
+                    }
+                  />
+                ))}
+              </List>
+            </section>
+          )}
+          <div className="mlt-inv-cards">
+            <section className="mlt-inv-card">
+              <header>
+                <span className="mlt-inv-icon" aria-hidden>
+                  <Icon name="user" />
+                </span>
+                <div>
+                  <strong>{tr("Invite a person")}</strong>
+                  <small className="muted">{tr("By user ID or number. They join once they accept in their app.")}</small>
+                </div>
+              </header>
+              <label className="field">
+                <span>{tr("User ID or number")}</span>
                 <input
                   value={person.who}
                   placeholder={tr("@user ID or number")}
@@ -1454,124 +1578,157 @@ function TeamPanel({
                   onChange={(event) => setPerson((old) => ({ ...old, who: event.target.value }))}
                   onKeyDown={(event) => event.key === "Enter" && person.who.trim() && void invitePerson()}
                 />
-                <Dropdown
-                  value={person.role}
-                  onChange={(next) => setPerson((old) => ({ ...old, role: next as Role }))}
-                  options={(["admin", "developer", "viewer"] as Role[]).filter((role) => rank[role] <= rank[mine]).map((role) => ({ value: role, label: roleName(role) }))}
-                />
-                <button type="button" className="button primary small" disabled={!person.who.trim()} onClick={() => void invitePerson()}>
-                  {tr("Invite")}
-                </button>
-              </span>
-            </div>
-          )}
-        </>
-      )}
-
-      {tab === "invites" && manages(mine) && (
-        <>
-          {requests.length > 0 && (
-            <List variant="card" density="compact" className="mlt-members">
-              {requests.map((request) => (
-                <ListRow
-                  key={request.user.id}
-                  leading={<Avatar user={request.user} />}
-                  title={<>@{request.user.handle}</>}
-                  subtitle={<>{tr("wants to join as {0}", [roleName(request.role)])}</>}
-                  actions={
-                  <>
-                  <button type="button" className="button primary small" onClick={() => void run(() => api("POST", `/v2/teams/${id}/requests/${request.user.id}`, { accept: true }))}>
-                    {tr("Approve")}
-                  </button>
-                  <button type="button" className="button secondary small" onClick={() => void run(() => api("POST", `/v2/teams/${id}/requests/${request.user.id}`, { accept: false }))}>
-                    {tr("Decline")}
-                  </button>
-                </>
-                }
-                />
-              ))}
-            </List>
-          )}
-          <div className="mlt-invite-form">
-            <label>
-              <span>{tr("Role")}</span>
-              <Dropdown
-                value={draft.role}
-                onChange={(next) => setDraft({ ...draft, role: next as Role })}
-                options={(["admin", "developer", "viewer"] as Role[]).filter((role) => rank[role] <= rank[mine]).map((role) => ({ value: role, label: roleName(role) }))}
-              />
-            </label>
-            <label>
-              <span>{tr("Expires")}</span>
-              <Dropdown
-                value={draft.days}
-                onChange={(next) => setDraft({ ...draft, days: next })}
-                options={[
-                  { value: "1", label: tr("1 day") },
-                  { value: "7", label: tr("7 days") },
-                  { value: "30", label: tr("30 days") },
-                ]}
-              />
-            </label>
-            <label>
-              <span>{tr("Uses")}</span>
-              <Dropdown
-                value={draft.uses}
-                onChange={(next) => setDraft({ ...draft, uses: next })}
-                options={[
-                  { value: "1", label: "1" },
-                  { value: "5", label: "5" },
-                  { value: "25", label: "25" },
-                  { value: "0", label: tr("No limit") },
-                ]}
-              />
-            </label>
-            <label className="mlt-switch">
-              <span>{tr("Approve before joining")}</span>
-              <span className="switch">
-                <input type="checkbox" aria-label={tr("Approve before joining")} checked={draft.approval} onChange={(event) => setDraft({ ...draft, approval: event.target.checked })} />
-                <span />
-              </span>
-            </label>
-            <button type="button" className="button primary small" onClick={() => void makeInvite()}>
-              {tr("Make invite link")}
-            </button>
-          </div>
-          {made?.url && (
-            <div className="mlt-made">
-              <code>{made.url}</code>
-              <button type="button" className="button secondary small" onClick={() => void copy(made.url ?? "")}>
-                <Icon name="copy" />
-                {tr("Copy")}
-              </button>
-              <small className="muted">{tr("The link is shown only now. Make a new one if you lose it.")}</small>
-            </div>
-          )}
-          {invites.length > 0 && (
-            <List variant="card" density="compact" className="mlt-invites">
-              {invites.map((invite) => (
-                <ListRow
-                  key={invite.id}
-                  title={
-                    <>
-                      <code>{invite.prefix}…</code> <span className="chip">{roleName(invite.role)}</span>
-                    </>
-                  }
-                  subtitle={
-                    <>
-                      {invite.max_uses ? tr("{0}/{1} used", [invite.uses, invite.max_uses]) : tr("{0} used", [invite.uses])} · {until(invite.expires)}
-                      {invite.needs_approval ? ` · ${tr("approval")}` : ""}
-                    </>
-                  }
-                  actions={
-                    <button type="button" className="icon-button" aria-label={tr("Cancel invite link")} data-tip={tr("Cancel link")} onClick={() => void run(() => api("DELETE", `/v2/teams/${id}/invites/${invite.id}`))}>
-                      <Icon name="close" />
+              </label>
+              <div className="mlt-inv-field">
+                <span>{tr("Role")}</span>
+                <div className="mlt-inv-roles" role="radiogroup" aria-label={tr("Role")}>
+                  {inviteRoles.map((role) => (
+                    <button key={role} type="button" role="radio" aria-checked={person.role === role} className={person.role === role ? "on" : ""} onClick={() => setPerson((old) => ({ ...old, role }))}>
+                      <strong>{roleName(role)}</strong>
+                      <small>{roleWhat(role)}</small>
                     </button>
-                  }
-                />
-              ))}
-            </List>
-          )}
+                  ))}
+                </div>
+              </div>
+              <button type="button" className="button primary mlt-inv-go" disabled={!person.who.trim()} onClick={() => void invitePerson()}>
+                {tr("Send invite")}
+              </button>
+            </section>
+            <section className="mlt-inv-card">
+              <header>
+                <span className="mlt-inv-icon" aria-hidden>
+                  <Icon name="link" />
+                </span>
+                <div>
+                  <strong>{tr("Invite link")}</strong>
+                  <small className="muted">{tr("Anyone with the link can ask to join. Share it where only your people see it.")}</small>
+                </div>
+              </header>
+              <div className="mlt-inv-field">
+                <span>{tr("Role")}</span>
+                <div className="segmented even" role="radiogroup" aria-label={tr("Role")}>
+                  {inviteRoles.map((role) => (
+                    <button key={role} type="button" role="radio" aria-checked={draft.role === role} className={draft.role === role ? "on" : ""} onClick={() => setDraft({ ...draft, role })}>
+                      {roleName(role)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="mlt-inv-pair">
+                <div className="mlt-inv-field">
+                  <span>{tr("Expires")}</span>
+                  <div className="segmented even" role="radiogroup" aria-label={tr("Expires")}>
+                    {[
+                      { value: "1", label: tr("1 day") },
+                      { value: "7", label: tr("7 days") },
+                      { value: "30", label: tr("30 days") },
+                    ].map((one) => (
+                      <button key={one.value} type="button" role="radio" aria-checked={draft.days === one.value} className={draft.days === one.value ? "on" : ""} onClick={() => setDraft({ ...draft, days: one.value })}>
+                        {one.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="mlt-inv-field">
+                  <span>{tr("Uses")}</span>
+                  <div className="segmented even" role="radiogroup" aria-label={tr("Uses")}>
+                    {[
+                      { value: "1", label: "1" },
+                      { value: "5", label: "5" },
+                      { value: "25", label: "25" },
+                      { value: "0", label: tr("No limit") },
+                    ].map((one) => (
+                      <button key={one.value} type="button" role="radio" aria-checked={draft.uses === one.value} className={draft.uses === one.value ? "on" : ""} onClick={() => setDraft({ ...draft, uses: one.value })}>
+                        {one.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <label className="mlt-inv-switch">
+                <span>
+                  <strong>{tr("Approve before joining")}</strong>
+                  <small className="muted">{tr("People who open the link wait in Waiting to join until an admin lets them in.")}</small>
+                </span>
+                <span className="switch">
+                  <input type="checkbox" aria-label={tr("Approve before joining")} checked={draft.approval} onChange={(event) => setDraft({ ...draft, approval: event.target.checked })} />
+                  <span />
+                </span>
+              </label>
+              {made?.url ? (
+                <div className="mlt-inv-made">
+                  <div className="mlt-inv-made-row">
+                    <code>{made.url}</code>
+                    <button type="button" className="button primary small" onClick={() => void copy(made.url ?? "")}>
+                      <Icon name="copy" />
+                      {tr("Copy")}
+                    </button>
+                  </div>
+                  <small className="muted">{tr("The link is shown only now. Make a new one if you lose it.")}</small>
+                  <button type="button" className="button ghost small" onClick={() => setMade(null)}>
+                    {tr("Make another link")}
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="button primary mlt-inv-go" onClick={() => void makeInvite()}>
+                  {tr("Make invite link")}
+                </button>
+              )}
+            </section>
+          </div>
+          <section className="mlt-inv-part">
+            <h3>
+              {tr("Open links")}
+              <b>{invites.length}</b>
+            </h3>
+            {invites.length === 0 ? (
+              <p className="muted mlt-empty">{tr("No open invite links.")}</p>
+            ) : (
+              <List variant="card" density="compact" className="mlt-invites">
+                {invites.map((invite) => {
+                  const used = invite.max_uses ? tr("{0}/{1} used", [invite.uses, invite.max_uses]) : tr("{0} used", [invite.uses]);
+                  return (
+                    <ListRow
+                      key={invite.id}
+                      leading={
+                        <span className="mlt-server-mark" aria-hidden>
+                          <Icon name="link" />
+                        </span>
+                      }
+                      title={
+                        <span className="mlt-mem-name">
+                          <code>{invite.prefix}…</code>
+                          <span className="chip">{roleName(invite.role)}</span>
+                          {invite.needs_approval && <span className="chip subtle">{tr("approval")}</span>}
+                        </span>
+                      }
+                      subtitle={
+                        <>
+                          {invite.created_by ? `@${invite.created_by} · ` : ""}
+                          {until(invite.expires)}
+                        </>
+                      }
+                      meta={
+                        <span className="mlt-inv-uses">
+                          <span>{used}</span>
+                          {invite.max_uses ? (
+                            <span className="mlt-inv-bar" aria-hidden>
+                              <i style={{ width: `${Math.min(100, Math.round((invite.uses / invite.max_uses) * 100))}%` }} />
+                            </span>
+                          ) : null}
+                        </span>
+                      }
+                      actions={
+                        <button type="button" className="icon-button" aria-label={tr("Cancel invite link")} data-tip={tr("Cancel link")} onClick={() => void run(() => api("DELETE", `/v2/teams/${id}/invites/${invite.id}`))}>
+                          <Icon name="close" />
+                        </button>
+                      }
+                    />
+                  );
+                })}
+              </List>
+            )}
+          </section>
         </>
       )}
 
@@ -1580,6 +1737,7 @@ function TeamPanel({
           team={id}
           servers={mineList.filter((one) => hosted.includes(one.id)).map((one) => ({ id: one.id, name: one.name }))}
           canTrash={manages(mine)}
+          canPut={rank[mine] >= rank.developer}
           onNotice={onNotice}
           onError={onError}
           confirm={confirm}

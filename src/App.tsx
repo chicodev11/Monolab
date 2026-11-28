@@ -127,7 +127,7 @@ const WorldMap = lazy(() =>
 import { DragScroll } from "./components/ui/DragScroll";
 import { DependencyDialog } from "./components/dialogs/DependencyDialog";
 import { VersionDialog, type AddonVersion } from "./components/dialogs/VersionDialog";
-import { CompareDialog } from "./components/dialogs/CompareDialog";
+import { BringDialog } from "./components/dialogs/BringDialog";
 import type { MapArea } from "./components/map/WorldMap";
 import { WorldSide } from "./components/map/WorldSide";
 import { MapShareDialog } from "./components/dialogs/MapShareDialog";
@@ -1398,7 +1398,7 @@ function App() {
   }
   const [logView, setLogView] = useState("read");
   const [runs, setRuns] = useState<RunEntry[] | null>(null);
-  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState<null | "props" | "addons">(null);
   const [trimOpen, setTrimOpen] = useState(false);
   const [diskOpen, setDiskOpen] = useState(false);
   const [pregenOpen, setPregenOpen] = useState(false);
@@ -1750,22 +1750,6 @@ function App() {
     setSessionOpen(null);
   }, [modal]);
   const [webBusy, setWebBusy] = useState(false);
-  const [monolinkOnline, setMonolinkOnline] = useState(false);
-  useEffect(() => {
-    if (onWeb) return;
-    let gone = false;
-    const load = () =>
-      void commands
-        .accountState()
-        .then((state) => !gone && setMonolinkOnline(state.status !== "signed_out"))
-        .catch(() => {});
-    load();
-    const off = listenTo("account-changed", load);
-    return () => {
-      gone = true;
-      void off.then((stop) => stop());
-    };
-  }, []);
   // A Monolink invite link the app was opened with (monolab://invite/…): shown on the Monolink page.
   const [monolinkInvite, setMonolinkInvite] = useState<string | null>(null);
   useEffect(() => {
@@ -9089,9 +9073,9 @@ ${payload.plugin}`;
                 </span>
               )}
               <SearchField className="props-search" value={propertyQuery} onChange={setPropertyQuery} placeholder={tr("Find a setting")} />
-              <button type="button" className="button secondary small props-compare" data-tip={tr("Compare with another server or a backup")} onClick={() => setCompareOpen(true)}>
-                <Icon name="layers" />
-                {tr("Compare")}
+              <button type="button" className="button secondary small props-compare" data-tip={tr("Take settings, plugins or config files from another server")} onClick={() => setCompareOpen("props")}>
+                <Icon name="import" />
+                {tr("Bring from another server")}
               </button>
               </div>
           <fieldset className="props-lock page-body" disabled={locked}>
@@ -9853,6 +9837,7 @@ ${payload.plugin}`;
               serverId={selected.id}
               servers={[{ id: selected.id, name: selected.name }]}
               canTrash={teamRole === "admin" || teamRole === "owner"}
+              canPut={teamRole !== "viewer"}
               onNotice={setNotice}
               onError={setError}
               confirm={confirmAction}
@@ -10938,10 +10923,29 @@ ${payload.plugin}`;
         />
       )}
       {compareOpen && selected && (
-        <CompareDialog
+        <BringDialog
           current={selected}
-          others={instances.filter((one) => one.id !== selected.id)}
-          onClose={() => setCompareOpen(false)}
+          start={compareOpen}
+          // Only servers of the same family: Pumpkin (pumpkin.toml, .wasm plugins) with Pumpkin, Java servers with Java servers.
+          others={instances.filter((one) => one.id !== selected.id && isNative(one.core) === isNative(selected.core))}
+          onClose={() => setCompareOpen(null)}
+          onDone={(result) => {
+            setCompareOpen(null);
+            setNotice(result.message);
+            if (result.launch) {
+              setMemoryMib(result.launch.maxMemoryMib);
+              setMinMemoryMib(result.launch.minMemoryMib || result.launch.maxMemoryMib);
+              setJvmArgs(result.launch.jvmArgs);
+              setJavaPath(result.launch.javaPath || "java");
+            }
+            if (result.props)
+              void commands.readServerProperties(selected.id).then((read) => {
+                setProperties(read);
+                setSavedProperties(read);
+              }, () => {});
+            if (result.addons) void refreshAddons(selected).catch(() => {});
+            void refresh();
+          }}
         />
       )}
       {versionOpen && selected && (
@@ -11901,6 +11905,16 @@ ${payload.plugin}`;
               </p>
             )}
             {tabAddons.length === 0 && <span className="live-spacer" />}
+            {instances.some((one) => one.id !== selected.id && isNative(one.core) === isNative(selected.core)) && (
+              <button
+                className="button ghost small"
+                data-tip={tr("Take plugins and mods from another server")}
+                onClick={() => setCompareOpen("addons")}
+              >
+                <Icon name="layers" />
+                {tr("From another server")}
+              </button>
+            )}
             <button
               className="button ghost small"
               disabled={selected.status !== "stopped"}
@@ -12598,7 +12612,6 @@ ${payload.plugin}`;
               >
                 <Icon name="users" />
                 <span>Monolink</span>
-                {monolinkOnline && <b className="wb-dot ok" aria-label={tr("Connected")} />}
               </button>
             )}
             {!onWeb && (sshHostViews.length > 0 || panelHostViews.length > 0) && (
@@ -12660,6 +12673,36 @@ ${payload.plugin}`;
               <Icon name="plus" />
               <span>{tr("New server")}</span>
             </button>
+            {webAdmin && (
+              <button
+                type="button"
+                data-tip={javaProcs.some((proc) => proc.orphan) ? tr("Java processes · some are left over") : tr("Java processes")}
+                data-tip-side="right"
+                className={modal === "java" ? "on" : ""}
+                onClick={() => {
+                  void refreshJavaProcs();
+                  setModal("java");
+                }}
+              >
+                <Icon name={javaProcs.some((proc) => proc.orphan) ? "alert" : "java"} />
+                <span>{tr("Java processes")}</span>
+                {javaProcs.some((proc) => proc.orphan) && <b className="wb-dot warn" aria-hidden />}
+              </button>
+            )}
+            {!onWeb && (
+              <button
+                type="button"
+                data-tip={tr("Manage sessions")}
+                data-tip-side="right"
+                className={sessionOpen ? "on" : ""}
+                onClick={() =>
+                  setSessionOpen({ tab: remotePlaces.length || !Object.keys(panelHosts).length ? "ssh" : "panel", adding: false })
+                }
+              >
+                <Icon name="terminal" />
+                <span>{tr("Manage sessions")}</span>
+              </button>
+            )}
             <span className="wb-homerail-gap" />
             {!onWeb && (
               <button
@@ -12952,38 +12995,6 @@ ${payload.plugin}`;
                 </button>
               </>
             )}
-              {(!onWeb || webAdmin) && (
-                <div className="place-actions in-top">
-                  {webAdmin && (
-                    <button
-                      className="button ghost small place-java"
-                      type="button"
-                      aria-label={tr("Java processes")}
-                      data-tip={javaProcs.some((proc) => proc.orphan) ? tr("Java processes · some are left over") : tr("Java processes")}
-                      onClick={() => {
-                        void refreshJavaProcs();
-                        setModal("java");
-                      }}
-                    >
-                      <Icon name={javaProcs.some((proc) => proc.orphan) ? "alert" : "java"} />
-                      {javaProcs.some((proc) => proc.orphan) && <b className="wb-dot warn" aria-hidden />}
-                    </button>
-                  )}
-                  {!onWeb && (
-                  <button
-                    className="button ghost small place-sessions"
-                    type="button"
-                    aria-label={tr("Manage sessions")}
-                    data-tip={tr("Manage sessions")}
-                    onClick={() =>
-                      setSessionOpen({ tab: remotePlaces.length || !Object.keys(panelHosts).length ? "ssh" : "panel", adding: false })
-                    }
-                  >
-                    <Icon name="settings" />
-                  </button>
-                  )}
-                </div>
-              )}
           </div>
           )}
         </header>

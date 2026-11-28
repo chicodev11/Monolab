@@ -197,6 +197,43 @@ impl Storage {
         Ok(gone.len() as u32)
     }
 
+    /// Renames an item and sets its note and tags (empty clears them). The name can't be another live item's.
+    pub fn edit(&self, id: &str, name: &str, note: &str, tags: &[String]) -> Result<StorageItem, String> {
+        let name = clean_name(name)?;
+        let mut index = self.index();
+        if index.items.iter().any(|one| one.id != id && !one.trashed && one.name.eq_ignore_ascii_case(&name)) {
+            return Err("Another file in Storage already has that name.".into());
+        }
+        let item = index.items.iter_mut().find(|one| one.id == id).ok_or("There is no such file in Storage.")?;
+        item.name = name;
+        item.note = note.trim().chars().take(500).collect();
+        let mut kept: Vec<String> = Vec::new();
+        for tag in tags.iter().map(|one| one.trim().chars().take(24).collect::<String>()).filter(|one| !one.is_empty()) {
+            if kept.len() < 8 && !kept.iter().any(|old| old.eq_ignore_ascii_case(&tag)) {
+                kept.push(tag);
+            }
+        }
+        item.tags = kept;
+        let done = item.clone();
+        self.save(&index)?;
+        Ok(done)
+    }
+
+    /// Deletes one old version of an item for good. The last version stays: trash the item instead.
+    pub fn drop_version(&self, id: &str, version: u32) -> Result<(), String> {
+        let mut index = self.index();
+        let item = index.items.iter_mut().find(|one| one.id == id).ok_or("There is no such file in Storage.")?;
+        if item.versions.len() <= 1 {
+            return Err("This is the only version. Move the file to the trash instead.".into());
+        }
+        let at = item.versions.iter().position(|one| one.n == version).ok_or("There is no such version.")?;
+        item.versions.remove(at);
+        let path = self.dir.join("files").join(format!("{id}-{version}"));
+        self.save(&index)?;
+        let _ = fs::remove_file(path);
+        Ok(())
+    }
+
     pub fn set_limit(&self, gb: u64) -> Result<(), String> {
         if !(1..=1024).contains(&gb) {
             return Err("Pick 1 to 1024 GB.".into());
@@ -315,6 +352,26 @@ mod tests {
         }
         assert_eq!(pieces, [(0, 1_048_576), (1_048_576, 2_097_152), (2_097_152, 2_500_000)]);
         assert_eq!(part_range(0, 0, 10), None);
+    }
+
+    #[test]
+    fn edit_and_drop_a_version() {
+        let root = sandbox("edit");
+        let file = root.join("a.yml");
+        fs::write(&file, b"one").unwrap();
+        let storage = Storage::open(&root.join("store"), "team-4").unwrap();
+        let item = storage.put(&file, "a.yml", "", &[], "@amy").unwrap();
+        fs::write(&file, b"two!").unwrap();
+        storage.put(&file, "a.yml", "", &[], "@amy").unwrap();
+        storage.put(&file, "b.yml", "", &[], "@amy").unwrap();
+        assert!(storage.edit(&item.id, "B.yml", "", &[]).unwrap_err().contains("already"));
+        let edited = storage.edit(&item.id, "config.yml", " shop prices ", &["Shop".into(), "shop".into(), " ".into()]).unwrap();
+        assert_eq!((edited.name.as_str(), edited.note.as_str(), edited.tags.clone()), ("config.yml", "shop prices", vec!["Shop".to_string()]));
+        storage.drop_version(&item.id, 1).unwrap();
+        assert_eq!(storage.index().items[0].versions.iter().map(|one| one.n).collect::<Vec<_>>(), [2]);
+        assert!(storage.file(&item.id, 1).is_err());
+        assert_eq!(storage.used(), 8);
+        assert!(storage.drop_version(&item.id, 2).unwrap_err().contains("only version"));
     }
 
     #[test]

@@ -592,6 +592,17 @@ fn storage_request(app: &AppHandle, grant: &Grant, servers: &[String], command: 
             need("trash")?;
             storage.set_trashed(&text("item"), body.get("trashed").and_then(Value::as_bool).unwrap_or(true)).map(|()| Value::Null)
         }
+        "__storage_edit" => {
+            need("put")?;
+            let tags: Vec<String> =
+                body.get("tags").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+            let item = storage.edit(&text("item"), &text("name"), &text("note"), &tags)?;
+            serde_json::to_value(item).map_err(|error| error.to_string())
+        }
+        "__storage_drop_version" => {
+            need("trash")?;
+            storage.drop_version(&text("item"), number("version")).map(|()| Value::Null)
+        }
         "__storage_empty_trash" => {
             need("trash")?;
             storage.empty_trash().map(|gone| json!(gone))

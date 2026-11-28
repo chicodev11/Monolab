@@ -71,16 +71,8 @@
 .tool-content.memo-page .memo-rail-name.untitled { color: var(--text-3); }
 .tool-content.memo-page .memo-rail-line { overflow: hidden; color: var(--text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .tool-content.memo-page .memo-rail-empty { margin: 4px 10px 8px; color: var(--text-3); font-size: 12.5px; line-height: 1.5; }
-.tool-content.memo-page .memo-rail-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 8px 2px 0;
-  border-top: 1px solid var(--line-soft);
-}
-.tool-content.memo-page .memo-state { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.tool-content.memo-page .memo-state { color: var(--text-3); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.tool-content.memo-page .memo-rail-head .memo-state { margin-left: auto; }
 
 /* Right page */
 .tool-content.memo-page .memo-main { display: flex; flex-direction: column; min-width: 0; }

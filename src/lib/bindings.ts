@@ -778,11 +778,20 @@ export const commands = {
 	storagePutFile: (team: string, path: string, name: string, note: string, tags: string[]) => __TAURI_INVOKE<StorageItem>("storage_put_file", { team, path, name, note, tags }),
 	storageTrash: (team: string, item: string, trashed: boolean) => __TAURI_INVOKE<null>("storage_trash", { team, item, trashed }),
 	storageEmptyTrash: (team: string) => __TAURI_INVOKE<number>("storage_empty_trash", { team }),
+	/**  Renames a Storage file and sets its note and tags (the host's own window). */
+	storageEdit: (team: string, item: string, name: string, note: string, tags: string[]) => __TAURI_INVOKE<StorageItem>("storage_edit", { team, item, name, note, tags }),
+	/**  Deletes one old version of a Storage file for good (the host's own window). */
+	storageDropVersion: (team: string, item: string, version: number) => __TAURI_INVOKE<null>("storage_drop_version", { team, item, version }),
 	storageSetLimit: (team: string, gb: number) => __TAURI_INVOKE<null>("storage_set_limit", { team, gb }),
 	storageToServer: (team: string, item: string, version: number, id: string, folder: string) => __TAURI_INVOKE<string>("storage_to_server", { team, item, version, id, folder }),
 	storagePutFromServer: (team: string, id: string, path: string) => __TAURI_INVOKE<StorageItem>("storage_put_from_server", { team, id, path }),
 	/**  Saves a copy of a Storage file somewhere on this PC (the host's own window). */
 	storageSaveCopy: (team: string, item: string, version: number, target: string) => __TAURI_INVOKE<null>("storage_save_copy", { team, item, version, target }),
+	/**
+	 *  Copies files from one server into the same place in another (plugins, mods, config files), for "Bring from
+	 *  another server". Each is at most 256 MB; a file already there is replaced. Gives how many were copied.
+	 */
+	copyBetweenServers: (from: string, to: string, paths: string[]) => __TAURI_INVOKE<number>("copy_between_servers", { from, to, paths }),
 	/**  F3: the teammates a to-do on this server can be given to (`@handle`), empty when the server isn't shared. */
 	memoPeople: (id: string) => __TAURI_INVOKE<string[]>("memo_people", { id }),
 	/**  `update_todo` for a teammate's agent on a shared server. */
@@ -2648,6 +2657,14 @@ export type RewindVersions = {
 	current: string | null,
 };
 
+/**  One person who has a role on this PC: a web panel account, or a Monolink teammate (`team` is the team's id). */
+export type RoleHolder = {
+	name: string,
+	/**  `web` or `monolink`. */
+	via: string,
+	team: string,
+};
+
 /**  A role as the screens show it: built-in ones first, then the host's own, with how many people have it. */
 export type RoleView = {
 	id: string,
@@ -2656,6 +2673,8 @@ export type RoleView = {
 	perms: string[],
 	/**  Web accounts and teammates (on this PC) with this role. */
 	people: number,
+	/**  Who they are, web accounts first. */
+	holders: RoleHolder[],
 };
 
 export type RunEntry = {

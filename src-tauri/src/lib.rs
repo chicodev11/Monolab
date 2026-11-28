@@ -2109,6 +2109,27 @@ fn storage_trash(app: AppHandle, team: String, item: String, trashed: bool) -> R
     team_storage_of(&app, &team)?.set_trashed(&item, trashed)
 }
 
+/// Renames a Storage file and sets its note and tags (the host's own window).
+#[tauri::command(async)]
+#[specta::specta]
+fn storage_edit(
+    app: AppHandle,
+    team: String,
+    item: String,
+    name: String,
+    note: String,
+    tags: Vec<String>,
+) -> Result<team_storage::StorageItem, String> {
+    team_storage_of(&app, &team)?.edit(&item, &name, &note, &tags)
+}
+
+/// Deletes one old version of a Storage file for good (the host's own window).
+#[tauri::command(async)]
+#[specta::specta]
+fn storage_drop_version(app: AppHandle, team: String, item: String, version: u32) -> Result<(), String> {
+    team_storage_of(&app, &team)?.drop_version(&item, version)
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 fn storage_empty_trash(app: AppHandle, team: String) -> Result<u32, String> {
@@ -2139,6 +2160,32 @@ async fn storage_put_from_server(app: AppHandle, team: String, id: String, path:
 fn storage_save_copy(app: AppHandle, team: String, item: String, version: u32, target: String) -> Result<(), String> {
     let source = team_storage_of(&app, &team)?.file(&item, version)?;
     fs::copy(source, target).map(|_| ()).map_err(|error| format!("Could not save the copy: {error}"))
+}
+
+/// Copies files from one server into the same place in another (plugins, mods, config files), for "Bring from
+/// another server". Each is at most 256 MB; a file already there is replaced. Gives how many were copied.
+#[tauri::command(async)]
+#[specta::specta]
+async fn copy_between_servers(app: AppHandle, from: String, to: String, paths: Vec<String>) -> Result<u32, String> {
+    if from == to {
+        return Err("Pick another server to bring things from.".into());
+    }
+    let source = instance_by_id(&app, &from)?;
+    let target = instance_by_id(&app, &to)?;
+    let mut copied = 0u32;
+    for path in &paths {
+        let relative = path.replace('\\', "/");
+        let relative = relative.trim_start_matches('/');
+        paths::check_relative(relative).map_err(|_| format!("{relative} isn't inside the server."))?;
+        let bytes = server_bytes(&app, &source, relative, 256 * 1024 * 1024).await?;
+        server_write_bytes(&app, &target, relative, &bytes).await?;
+        copied += 1;
+    }
+    if copied > 0 {
+        let names = paths.iter().map(|one| one.rsplit(['/', '\\']).next().unwrap_or(one).to_string()).collect::<Vec<_>>().join(", ");
+        record_audit(&app, &to, "Files", &format!("Brought from {}", source.name), &names);
+    }
+    Ok(copied)
 }
 
 // ── F8: change proposals ─────────────────────────────────────────────────
@@ -4249,13 +4296,39 @@ struct RoleView {
     perms: Vec<String>,
     /// Web accounts and teammates (on this PC) with this role.
     people: u32,
+    /// Who they are, web accounts first.
+    holders: Vec<RoleHolder>,
+}
+
+/// One person who has a role on this PC: a web panel account, or a Monolink teammate (`team` is the team's id).
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct RoleHolder {
+    name: String,
+    /// `web` or `monolink`.
+    via: String,
+    team: String,
 }
 
 /// Everyone on this PC who has `role`: web accounts and teammates given it here.
+fn role_holders(settings: &AppSettings, role: &str) -> Vec<RoleHolder> {
+    let web = settings
+        .web_accounts
+        .iter()
+        .filter(|one| one.role == role)
+        .map(|one| RoleHolder { name: one.name.clone(), via: "web".into(), team: String::new() });
+    let team = settings.monolink_teams.iter().flat_map(|link| {
+        link.people.iter().filter(|one| one.role == role).map(|one| RoleHolder {
+            name: format!("@{}", one.handle),
+            via: "monolink".into(),
+            team: link.team.clone(),
+        })
+    });
+    web.chain(team).collect()
+}
+
 fn role_users(settings: &AppSettings, role: &str) -> u32 {
-    let web = settings.web_accounts.iter().filter(|one| one.role == role).count();
-    let team = settings.monolink_teams.iter().flat_map(|one| &one.people).filter(|one| one.role == role).count();
-    (web + team) as u32
+    role_holders(settings, role).len() as u32
 }
 
 /// Gives everyone (and every open invite) with role `from` the role `to` instead.
@@ -4277,6 +4350,7 @@ fn role_views(settings: &AppSettings) -> Vec<RoleView> {
         builtin: true,
         perms: web::auth::perms_of(id, &[]),
         people: role_users(settings, id),
+        holders: role_holders(settings, id),
     });
     let custom = settings.custom_roles.iter().map(|one| RoleView {
         id: one.id.clone(),
@@ -4284,6 +4358,7 @@ fn role_views(settings: &AppSettings) -> Vec<RoleView> {
         builtin: false,
         perms: web::auth::perms_of(&one.id, &settings.custom_roles),
         people: role_users(settings, &one.id),
+        holders: role_holders(settings, &one.id),
     });
     builtin.chain(custom).collect()
 }
@@ -19997,10 +20072,13 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             storage_put_file,
             storage_trash,
             storage_empty_trash,
+            storage_edit,
+            storage_drop_version,
             storage_set_limit,
             storage_to_server,
             storage_put_from_server,
             storage_save_copy,
+            copy_between_servers,
             memo_people,
             agent_update_todo,
             file_editing,

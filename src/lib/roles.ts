@@ -52,9 +52,9 @@ export function permLabel(perm: string): string {
 
 /** Built-in roles, for when the list can't be read (a web panel guest). */
 const BUILT_IN: RoleView[] = [
-  { id: "Admin", name: "Admin", builtin: true, perms: [...PERMS], people: 0 },
-  { id: "Manager", name: "Manager", builtin: true, perms: [...PERMS], people: 0 },
-  { id: "Viewer", name: "Viewer", builtin: true, perms: ["console.view", "files.read", "studio.read"], people: 0 },
+  { id: "Admin", name: "Admin", builtin: true, perms: [...PERMS], people: 0, holders: [] },
+  { id: "Manager", name: "Manager", builtin: true, perms: [...PERMS], people: 0, holders: [] },
+  { id: "Viewer", name: "Viewer", builtin: true, perms: ["console.view", "files.read", "studio.read"], people: 0, holders: [] },
 ];
 
 /** A role's name to show: built-in names translated, a custom role by its name, a deleted one as such. */

@@ -12692,8 +12692,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 @keyframes mx-slide-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
 @keyframes mx-pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  /* Going into a server: the tool rail slides in, the tabs and the page rise. */
-  .app-shell.wb.in-server .wb-rail { animation: mx-slide-in 260ms var(--ease) backwards; }
+  /* Going into a server: the tabs and the page rise. The tool rail stays still (2026-11-29). */
   .app-shell.wb.in-server .wb-top { animation: mx-fade 260ms var(--ease) backwards; }
   .app-shell.wb.in-server .wb-body > :not(.wb-rail) { animation: mx-rise 320ms var(--ease) backwards; }
   /* Each tool page and each home page fades up when it opens. */
@@ -12808,3 +12807,63 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   @keyframes mx-drop { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: none; } }
   .invite-pop { animation: mx-drop 240ms var(--ease) backwards; }
 }
+
+/* ── 2026-11-29 ── */
+/* App settings: the scroll bar keeps clear of the switches and buttons at the right edge. */
+.settings-dialog-body.app-settings { padding-right: 40px; scrollbar-gutter: stable; }
+/* Import server: the Folder or zip choice fills its line, no empty strip on the right. */
+.import-where .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: 1 1 auto; }
+.import-where .segmented button { justify-content: center; min-width: 0; text-align: center; }
+/* New server: room for the scroll bar is kept from the start (no sideways jump when the list fills in), and
+   the Core - Version - Confirm steps stay at the same height while the page under them changes or scrolls. */
+.app-frame .modal-backdrop.as-panel .add-modal.modal-create { scrollbar-gutter: stable both-edges; }
+.app-frame .modal-backdrop.as-panel > .add-modal.modal-create > * { animation: none; }
+/* `.modal-create .create-wizard` made it a grid, which shared the spare height with the steps row, so the
+   steps sat lower on short pages (Core) than on long ones (Version). A column keeps them at the top. */
+.app-frame .modal-create .wb-create.create-wizard { display: flex; flex-direction: column; gap: 0; }
+.app-frame .wb-create .wb-create-top { position: sticky; top: 0; z-index: 3; min-height: 56px; box-sizing: border-box; padding-bottom: 0; background: var(--bg); }
+/* App log: each tag is as wide as its word; the text column starts after the longest tag on every row. */
+.audit-list:has(> article) { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; }
+.audit-list > article { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 18px; }
+.audit-list article > b { justify-self: start; padding: 2px 10px; }
+/* Roles: a row opens to show what the role may do and who has it. */
+.role-count { display: inline-flex; align-items: center; gap: 8px; }
+.role-chevron { display: inline-grid; place-items: center; color: var(--text-3); transition: transform var(--fast); }
+.role-chevron svg { width: 15px; height: 15px; }
+.role-chevron.open { transform: rotate(180deg); }
+.role-detail { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; padding: 6px 0 4px; }
+.role-detail-part { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.role-detail-part h4 { margin: 0; color: var(--text-2); font-size: 12.5px; font-weight: 600; }
+.role-detail-part h4 .muted { margin-left: 4px; font-weight: 500; }
+.role-detail-note { margin: 0; font-size: 12.5px; line-height: 1.5; }
+.role-detail-perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 14px; margin: 0; padding: 0; list-style: none; }
+.role-detail-perms li { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px; color: var(--text-4); font-size: 13px; }
+.role-detail-perms li svg { flex: none; width: 14px; height: 14px; }
+.role-detail-perms li.on { color: var(--text); }
+.role-detail-perms li.on svg { color: var(--ok); }
+.role-detail-perms li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-detail-perms li code { margin-left: auto; color: var(--text-4); font: 11.5px var(--code); white-space: nowrap; }
+.role-detail-people { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.role-detail-people li { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; font-size: 13px; }
+.role-detail-people strong { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.role-detail-people small { margin-left: auto; flex: none; font-size: 12px; }
+.role-detail-avatar { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); }
+.role-detail-avatar svg { width: 14px; height: 14px; }
+@media (max-width: 900px) { .role-detail { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .role-chevron { transition: none; } }
+/* Bring from another server (was Compare): a tick in front of each row, a foot with the Bring button. */
+.bring-dialog .cmp-row { grid-template-columns: 30px minmax(150px, 0.9fr) minmax(0, 1.1fr) minmax(0, 1.1fr) auto; }
+.bring-dialog label.cmp-row { cursor: pointer; }
+.bring-dialog label.cmp-row.fixed { cursor: default; }
+.bring-dialog .cmp-row.picked { background: var(--raise); }
+.bring-check-cell { display: grid; place-items: center; }
+.bring-check-cell .role-check { width: 20px; height: 20px; border-radius: 6px; }
+.bring-new { margin-left: 8px; padding: 1px 7px; border-radius: var(--r-full); background: var(--raise-hover); color: var(--text-2); font-size: 11px; font-weight: 600; }
+.bring-peek { justify-self: end; }
+.bring-add-file { display: flex; flex: none; gap: 8px; }
+.bring-add-file input { flex: 1; min-width: 0; height: 34px; font-family: var(--code); font-size: 12.5px; }
+.bring-changes { flex: none; max-height: 340px; overflow: auto; }
+.bring-foot { display: flex; flex: none; align-items: center; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.bring-foot > span { flex: 1; min-width: 0; font-size: 13px; }
+.bring-failed { color: var(--danger); }
+.modal-backdrop.roomy .add-modal.compare-dialog.bring-dialog.empty { height: auto; }

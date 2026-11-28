@@ -27,6 +27,8 @@ export function RolesEditor({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [leaving, setLeaving] = useState<{ role: RoleView; to: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // The role whose people and permissions are shown under its row.
+  const [open, setOpen] = useState<string | null>(null);
 
   async function save() {
     if (!draft) return;
@@ -125,7 +127,17 @@ export function RolesEditor({
               </>
             }
             subtitle={roleHint(role)}
-            meta={<span className="role-count">{tr("{0, plural, one {# person} other {# people}}", [role.people])}</span>}
+            onClick={() => setOpen((now) => (now === role.id ? null : role.id))}
+            selected={open === role.id}
+            mainProps={{ "aria-expanded": open === role.id }}
+            meta={
+              <span className="role-count">
+                {tr("{0, plural, =0 {No one} one {# person} other {# people}}", [role.people])}
+                <span className={open === role.id ? "role-chevron open" : "role-chevron"} aria-hidden>
+                  <Icon name="chevron" />
+                </span>
+              </span>
+            }
             actions={
               !role.builtin && (
                 <>
@@ -151,8 +163,9 @@ export function RolesEditor({
               )
             }
             detail={
-            (draft?.id === role.id || leaving?.role.id === role.id) && (
+            (open === role.id || draft?.id === role.id || leaving?.role.id === role.id) && (
             <>
+            {open === role.id && draft?.id !== role.id && <RoleDetail role={role} />}
             {draft?.id === role.id && editor}
             {leaving?.role.id === role.id && (
               <div className="role-move">
@@ -181,6 +194,52 @@ export function RolesEditor({
         ))}
       </List>
     </section>
+  );
+}
+
+/** What a role may do, permission by permission, and who has it on this PC. */
+function RoleDetail({ role }: { role: RoleView }) {
+  const holders = role.holders ?? [];
+  const web = holders.filter((one) => one.via === "web");
+  const team = holders.filter((one) => one.via !== "web");
+  return (
+    <div className="role-detail">
+      <section className="role-detail-part">
+        <h4>{tr("Permissions")}</h4>
+        <ul className="role-detail-perms">
+          {PERMS.map((perm) => {
+            const on = role.perms.includes(perm);
+            return (
+              <li key={perm} className={on ? "on" : ""}>
+                <Icon name={on ? "check" : "close"} />
+                <span>{permLabel(perm)}</span>
+                <code>{perm}</code>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      <section className="role-detail-part">
+        <h4>
+          {tr("People")} <span className="muted">{holders.length}</span>
+        </h4>
+        {holders.length === 0 ? (
+          <p className="muted role-detail-note">{tr("Nobody has this role yet. Give it to a web panel account or to a teammate on your servers.")}</p>
+        ) : (
+          <ul className="role-detail-people">
+            {[...web, ...team].map((one) => (
+              <li key={`${one.via}:${one.team}:${one.name}`}>
+                <span className="role-detail-avatar" aria-hidden>
+                  <Icon name={one.via === "web" ? "globe" : "users"} />
+                </span>
+                <strong>{one.name}</strong>
+                <small className="muted">{one.via === "web" ? tr("Web panel account") : tr("Monolink teammate")}</small>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }
 

@@ -600,6 +600,11 @@ export function MemoPage({
             </div>
             <div className="memo-rail-head">
               <span>{tr("Memos")}</span>
+              {(adding || !saved) && (
+                <span className="memo-state" aria-live="polite">
+                  {adding ? tr("Adding pictures…") : tr("Saving…")}
+                </span>
+              )}
               <button type="button" className="wb-icon ghost" aria-label={tr("New memo")} data-tip={tr("New memo")} onClick={addNote}>
                 <Icon name="plus" />
               </button>
@@ -622,15 +627,6 @@ export function MemoPage({
                   {one.images.length > 0 && <Icon name="image" />}
                 </button>
               ))}
-            </div>
-            <div className="memo-rail-foot">
-              <button type="button" className="button secondary small" onClick={addNote}>
-                <Icon name="plus" />
-                {tr("New memo")}
-              </button>
-              <span className="memo-state" aria-live="polite">
-                {adding ? tr("Adding pictures…") : saved ? tr("Saved") : tr("Saving…")}
-              </span>
             </div>
           </nav>
           <div className="memo-main">
