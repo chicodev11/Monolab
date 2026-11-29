@@ -12993,3 +12993,14 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 /* Player list: the whitelist / OP / kick / ban buttons, bigger icons (2026-11-29). */
 .player-quick-button { width: 36px; height: 36px; }
 .player-quick-button svg { width: 18px; height: 18px; }
+
+/* Narrow windows (about 1000px): the chat bar shrank past its box and pushed Send out; the usage meters go first. */
+.chat-compose { grid-template-columns: minmax(0, 1fr); container-type: inline-size; }
+.chat-input, .chat-bar { min-width: 0; }
+.chat-usages { white-space: nowrap; }
+@container (max-width: 640px) { .chat-usages { display: none; } .chat-bar .chat-send { margin-left: auto; } }
+/* Two player cards side by side only when each still fits its buttons on one line. */
+@media (max-width: 1100px) {
+  .app-shell.wb.in-server .wb-body .list.players-list,
+  .list.players-list { grid-template-columns: minmax(0, 1fr); }
+}

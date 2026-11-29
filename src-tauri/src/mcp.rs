@@ -24,6 +24,10 @@ fn token() -> &'static str {
 }
 
 pub fn ensure_running(app: &AppHandle) -> Result<(String, String), String> {
+    // Chats warm up side by side at launch; without this, a second caller could fail to bind while the first is
+    // still between binding and setting the flag, then read the cleared error and report a generic failure.
+    static STARTING: Mutex<()> = Mutex::new(());
+    let _one = STARTING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     start(app, token());
     if stop_flag().lock().expect("mcp poisoned").is_none() {
         return Err(last_error().lock().expect("mcp poisoned").clone().unwrap_or_else(|| "Could not start the server tools.".into()));
