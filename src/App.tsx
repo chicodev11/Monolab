@@ -169,7 +169,7 @@ import { RolePicker, RolesEditor } from "./components/settings/RolesEditor";
 import { roleName, rolesChanged, useRoles } from "./lib/roles";
 import { AccountSettings, MonolinkTeams } from "./components/settings/MonolinkTeams";
 import { askWords, TeamAgentAsks } from "./components/dialogs/TeamAgentAsks";
-import { FILE_ACTIONS_W, FILE_COLUMNS, FileRows } from "./components/files/FileRows";
+import { fileIcon } from "./components/files/FileRows";
 import { TextureView } from "./components/files/TextureView";
 import { NbtEditor, isNbtEditable } from "./components/files/NbtEditor";
 import { ClientHome } from "./components/client/ClientHome";
@@ -1655,6 +1655,14 @@ function App() {
     }
   });
   function toggleAdvancedMonitor(on: boolean) {
+    if (on !== advancedMonitor && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      // The page below the head fades and rises in after the switch, so the change of view reads as one.
+      requestAnimationFrame(() => {
+        document.querySelectorAll<HTMLElement>(".monitor-page > :not(.wb-head)").forEach((one) => {
+          one.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+        });
+      });
+    }
     setAdvancedMonitor(on);
     try {
       localStorage.setItem("monolab-monitor-advanced", on ? "1" : "0");
@@ -1685,9 +1693,6 @@ function App() {
   const [trashBusy, setTrashBusy] = useState(false);
   const [browsePath, setBrowsePath] = useState("");
   const [browseEntries, setBrowseEntries] = useState<BrowseEntry[]>([]);
-  const [browseTotal, setBrowseTotal] = useState(0);
-  const [browseMoreBusy, setBrowseMoreBusy] = useState(false);
-  const fileListBox = useRef<HTMLDivElement>(null);
   const [serverIcons, setServerIcons] = useState<Record<string, string>>({});
   const [fileContent, setFileContent] = useState("");
   const [fileSaved, setFileSaved] = useState("");
@@ -1713,10 +1718,6 @@ function App() {
   useEffect(() => {
     if (activeFile) setOpenTabs((now) => (now.includes(activeFile) ? now : [...now, activeFile]));
   }, [activeFile]);
-  const [fileSort, setFileSort] = useState<{ by: "name" | "size" | "date"; desc: boolean }>({
-    by: "name",
-    desc: false,
-  });
   const [pickedFiles, setPickedFiles] = useState<Set<string>>(new Set());
   const [fileQuery, setFileQuery] = useState("");
   const [catalogQuery, setCatalogQuery] = useState("");
@@ -3593,8 +3594,9 @@ ${payload.plugin}`;
       if (next === "files") {
         const page = await commands.browseServerFiles(instance.id, "", null, null);
         setBrowseEntries(page.entries);
-        setBrowseTotal(page.total);
         setBrowsePath("");
+        setTreeKids((now) => ({ ...now, "": page.entries }));
+        setTreeTotal((now) => ({ ...now, "": page.total }));
         if (filesOwner.current === instance.id) {
           stashActive();
         } else {
@@ -5069,42 +5071,71 @@ ${payload.plugin}`;
       await refresh();
     }
   }
-  const [folderTrail, setFolderTrail] = useState<{ back: string[]; forward: string[] }>({ back: [], forward: [] });
-  async function browseTo(path: string, step: "go" | "back" | "forward" = "go") {
+  // The Files explorer is a tree: each opened folder's rows, how many it has in all, and which folders are open.
+  const [treeKids, setTreeKids] = useState<Record<string, BrowseEntry[]>>({});
+  const [treeTotal, setTreeTotal] = useState<Record<string, number>>({});
+  const [treeOpen, setTreeOpen] = useState<Set<string>>(new Set());
+  const treeServer = selected?.id ?? null;
+  useEffect(() => {
+    setTreeKids({});
+    setTreeTotal({});
+    setTreeOpen(new Set());
+  }, [treeServer]);
+  /** Loads one folder's rows into the tree (the root is ""). */
+  async function loadTreeFolder(path: string) {
+    if (!selected) return null;
+    const page = await commands.browseServerFiles(selected.id, path, null, null);
+    setTreeKids((now) => ({ ...now, [path]: page.entries }));
+    setTreeTotal((now) => ({ ...now, [path]: page.total }));
+    return page;
+  }
+  async function browseTo(path: string) {
     if (!selected) return;
     try {
       setError(null);
       const page = await commands.browseServerFiles(selected.id, path, null, null);
-      const from = browsePath;
-      if (step === "go" && path !== from) setFolderTrail((trail) => ({ back: [...trail.back, from].slice(-50), forward: [] }));
       setBrowseEntries(page.entries);
-      setBrowseTotal(page.total);
       setBrowsePath(path);
       setFileQuery("");
       setPickedFiles((now) => new Set([...now].filter((one) => page.entries.some((entry) => entry.path === one))));
+      setTreeKids((now) => ({ ...now, [path]: page.entries }));
+      setTreeTotal((now) => ({ ...now, [path]: page.total }));
+      // The folder and every folder above it are open in the tree, the ones not loaded yet load too.
+      const pieces = path.split("/").filter(Boolean);
+      const above = pieces.map((_, at) => pieces.slice(0, at + 1).join("/"));
+      setTreeOpen((now) => new Set([...now, ...above]));
+      for (const one of ["", ...above.slice(0, -1)]) if (!treeKids[one]) void loadTreeFolder(one).catch(() => undefined);
     } catch (cause) {
       setError(String(cause));
     }
   }
-  async function browseMore() {
-    if (!selected || browseMoreBusy) return;
-    setBrowseMoreBusy(true);
+  /** Opens or closes a folder in the tree; opening makes it the folder new files go to. */
+  async function toggleTreeFolder(path: string) {
+    if (treeOpen.has(path)) {
+      setTreeOpen((now) => {
+        const next = new Set(now);
+        for (const one of now) if (one === path || one.startsWith(`${path}/`)) next.delete(one);
+        return next;
+      });
+      if (browsePath === path || browsePath.startsWith(`${path}/`)) setBrowsePath(path.split("/").slice(0, -1).join("/"));
+      return;
+    }
+    await browseTo(path);
+  }
+  async function moreTreeRows(path: string) {
+    if (!selected) return;
     try {
-      const page = await commands.browseServerFiles(
-        selected.id,
-        browsePath,
-        browseEntries.length,
-        null,
-      );
-      const seen = new Set(browseEntries.map((entry) => entry.path));
-      setBrowseEntries((now) => now.concat(page.entries.filter((entry) => !seen.has(entry.path))));
-      setBrowseTotal(page.total);
+      const have = treeKids[path] ?? [];
+      const page = await commands.browseServerFiles(selected.id, path, have.length, null);
+      const seen = new Set(have.map((entry) => entry.path));
+      setTreeKids((now) => ({ ...now, [path]: (now[path] ?? []).concat(page.entries.filter((entry) => !seen.has(entry.path))) }));
+      setTreeTotal((now) => ({ ...now, [path]: page.total }));
+      if (path === browsePath) setBrowseEntries((now) => now.concat(page.entries.filter((entry) => !seen.has(entry.path))));
     } catch (cause) {
       setError(String(cause));
-    } finally {
-      setBrowseMoreBusy(false);
     }
   }
+  const parentOf = (path: string) => path.split("/").slice(0, -1).join("/");
   function stashActive() {
     const now = editorNow.current;
     if (now.path) tabBuffers.current.set(now.path, { content: now.content, saved: now.saved, image: fileImage, view: fileView });
@@ -5199,22 +5230,6 @@ ${payload.plugin}`;
   leaveEditorRef.current = leaveEditor;
   async function goFolder(path: string) {
     await browseTo(path);
-  }
-  const trailServer = selected?.id ?? null;
-  useEffect(() => {
-    setFolderTrail({ back: [], forward: [] });
-  }, [trailServer]);
-  async function stepFolder(direction: "back" | "forward") {
-    const list = folderTrail[direction];
-    const target = list.at(-1);
-    if (target === undefined) return;
-    const here = browsePath;
-    setFolderTrail((trail) =>
-      direction === "back"
-        ? { back: trail.back.slice(0, -1), forward: [...trail.forward, here] }
-        : { back: [...trail.back, here], forward: trail.forward.slice(0, -1) },
-    );
-    await browseTo(target, direction);
   }
   async function closeFile() {
     if (!(await mayLeaveFile())) return;
@@ -5347,7 +5362,7 @@ ${payload.plugin}`;
         }),
       tr("Renamed."),
     );
-    if (ok) void browseTo(browsePath);
+    if (ok) void browseTo(parentOf(entry.path));
   }
   async function trashEntry(entry: BrowseEntry) {
     if (!selected) return;
@@ -5369,7 +5384,7 @@ ${payload.plugin}`;
     );
     if (ok) {
       for (const one of openTabs) if (one === entry.path || one.startsWith(`${entry.path}/`)) forgetTab(one);
-      void browseTo(browsePath);
+      void browseTo(parentOf(entry.path));
     }
   }
   async function downloadEntry(entry: BrowseEntry) {
@@ -5396,11 +5411,11 @@ ${payload.plugin}`;
   async function zipEntries(paths: string[]) {
     if (!selected || !paths.length) return;
     const first = paths[0].split("/").pop() ?? "archive";
-    const guess = paths.length === 1 ? first.replace(/\.[^.]+$/, "") : (browsePath.split("/").pop() || selected.name);
+    const here = parentOf(paths[0]);
+    const guess = paths.length === 1 ? first.replace(/\.[^.]+$/, "") : (here.split("/").pop() || selected.name);
     const name = await askText(tr("Compress"), tr("Zip file name"), `${guess}.zip`, tr("Compress"));
     if (name === null || !name.trim()) return;
     const instance = selected;
-    const here = browsePath;
     const ok = await call(
       () => commands.zipServerPaths(instance.id, paths, name).then((made) => setNotice(tr("Compressed to {0}.", [made]))),
     );
@@ -5412,7 +5427,7 @@ ${payload.plugin}`;
   async function unzipEntry(entry: BrowseEntry) {
     if (!selected) return;
     const instance = selected;
-    const here = browsePath;
+    const here = parentOf(entry.path);
     const ok = await call(
       () => commands.unzipServerPath(instance.id, entry.path).then((made) => setNotice(tr("Extracted to {0}.", [made]))),
     );
@@ -5431,7 +5446,7 @@ ${payload.plugin}`;
     )
       return;
     const instance = selected;
-    const here = browsePath;
+    const here = parentOf(list[0]);
     let failed = 0;
     for (const one of list) {
       try {
@@ -7233,7 +7248,7 @@ ${payload.plugin}`;
     const inFiles = page === "instance" && tool === "files" && !!selected && modal === "none";
     const tabPath = inFiles ? (target.closest("[data-tab]") as HTMLElement | null)?.dataset.tab : undefined;
     const rowPath = inFiles && !editable ? (target.closest("[data-path]") as HTMLElement | null)?.dataset.path : undefined;
-    const entry = rowPath ? browseEntries.find((one) => one.path === rowPath) : undefined;
+    const entry = rowPath ? (browseEntries.find((one) => one.path === rowPath) ?? Object.values(treeKids).flat().find((one) => one.path === rowPath)) : undefined;
     if (inFiles && editable && target.closest(".cm-content") && activeFile) {
       items.push({ label: tr("Save"), icon: "check", hint: "Ctrl+S", disabled: fileContent === fileSaved, onSelect: () => void saveFile() });
       return items;
@@ -7260,7 +7275,7 @@ ${payload.plugin}`;
         );
         return items;
       }
-      items.push({ label: entry.isDir ? tr("Open") : entry.editable ? tr("Edit") : tr("View"), icon: entry.isDir ? "folder" : "file", disabled: !openable, onSelect: () => void (entry.isDir ? browseTo(entry.path) : openFile(entry.path)) });
+      items.push({ label: entry.isDir ? (treeOpen.has(entry.path) ? tr("Collapse") : tr("Expand")) : entry.editable ? tr("Edit") : tr("View"), icon: entry.isDir ? "folder" : "file", disabled: !openable, onSelect: () => void (entry.isDir ? toggleTreeFolder(entry.path) : openFile(entry.path)) });
       if (local) items.push({ label: tr("Show in Explorer"), icon: "external", onSelect: () => void commands.openServerFolder(selected!.id, entry.isDir ? entry.path : entry.path.split("/").slice(0, -1).join("/") || null).catch((cause) => setError(String(cause))) });
       items.push("-", { label: tr("Rename"), icon: "pencil", onSelect: () => void renameEntry(entry) });
       if (!entry.isDir) items.push({ label: tr("Download"), icon: "import", onSelect: () => void downloadEntry(entry) });
@@ -7529,48 +7544,27 @@ ${payload.plugin}`;
                   : [];
                 return (
                   <>
-                    <header className="project-head" data-catalog-id={hit.projectId}>
+                    <header className="pj-head" data-catalog-id={hit.projectId}>
                       {icon ? (
-                        <img className="project-icon" src={icon} alt="" />
+                        <img className="pj-icon" src={icon} alt="" />
                       ) : (
-                        <span className="project-icon empty"><Icon name="archive" /></span>
+                        <span className="pj-icon empty"><Icon name="archive" /></span>
                       )}
-                      <div className="project-title">
+                      <div className="pj-title">
                         <h2>{title}</h2>
                         <p>{detail?.description ?? hit.description}</p>
-                        <div className="catalog-facts">
-                          {(detail?.team.length ?? 0) > 0 ? (
-                            <span><Icon name="user" />{detail!.team.join(", ")}</span>
-                          ) : hit.author ? (
-                            <span><Icon name="user" />{hit.author}</span>
-                          ) : null}
-                          {(detail?.downloads ?? hit.downloads) != null && <span><Icon name="import" />{compactCount(detail?.downloads ?? hit.downloads ?? 0)}</span>}
-                          {(detail?.followers ?? hit.follows) != null && <span><Icon name="heart" />{compactCount(detail?.followers ?? hit.follows ?? 0)}</span>}
-                          {detail?.updated && <span data-tip={date(Math.floor(Date.parse(detail.updated) / 1000))}><Icon name="clock" />{tr("Update")} {relativeTime(Math.floor(Date.parse(detail.updated) / 1000))}</span>}
-                          {detail?.license && <span><Icon name="shield" />{detail.license}</span>}
-                        </div>
-                        <div className="project-chips">
-                          {(detail?.categories ?? []).filter((one) => !isLoaderName(one)).map((one) => {
-                            const known = CATALOG_CATEGORIES.find((row) => row.id === one);
-                            return <span className="chip subtle" key={one}>{known ? tr(known.label) : one}</span>;
-                          })}
-                          <span className="catalog-loaders">
-                            {sortLoaders(detail?.loaders ?? hit.loaders, selected.core).map(loaderChip)}
-                          </span>
-                          {gameVersions.length > 0 && <span className="project-span">{versionSpan(gameVersions)}</span>}
-                        </div>
                       </div>
-                      <div className="project-actions">
+                      <div className="pj-actions">
                         {supported ? (
                           <span className="catalog-fit ok"><Icon name="check" />{tr("Supports {0}", [selected.version])}</span>
                         ) : newest ? (
                           <span className="catalog-fit warn"><Icon name="alert" />{tr("Up to {0}", [newest])}</span>
-                        ) : (
-                          <span />
-                        )}
+                        ) : null}
                         {installButton}
                       </div>
                     </header>
+                    <div className="pj-layout">
+                    <div className="pj-main">
                     <SegmentedControl
                       className="project-tabs"
                       value={tab}
@@ -7589,33 +7583,15 @@ ${payload.plugin}`;
                             ]
                       }
                     />
-                    <div className="project-body">
+                    <div className={`pj-body pj-${tab}`}>
                       {!detail ? (
                         <div className="catalog-card skeleton project-skeleton" />
                       ) : tab === "overview" ? (
-                        <div className="project-overview">
-                          {detail.bodyHtml ? (
-                            <article className="md-body" onClick={openBodyLink} dangerouslySetInnerHTML={{ __html: safeHtml(detail.bodyHtml) }} />
-                          ) : (
-                            <p className="muted">{tr("No description.")}</p>
-                          )}
-                          {links.length > 0 && (
-                            <aside className="project-links">
-                              {sideLabel(detail) && (
-                                <p className="project-side">
-                                  <Icon name={sideLabel(detail)!.icon} />
-                                  {sideLabel(detail)!.text}
-                                </p>
-                              )}
-                              <h4>{tr("Links")}</h4>
-                              {links.map((one) => (
-                                <button className="rail-pill" key={one.url} onClick={() => void openExternal(one.url)}>
-                                  <Icon name={one.icon} />{one.label}
-                                </button>
-                              ))}
-                            </aside>
-                          )}
-                        </div>
+                        detail.bodyHtml ? (
+                          <article className="md-body" onClick={openBodyLink} dangerouslySetInnerHTML={{ __html: safeHtml(detail.bodyHtml) }} />
+                        ) : (
+                          <p className="muted">{tr("No description.")}</p>
+                        )
                       ) : tab === "gallery" ? (
                         detail.gallery.length ? (
                           <div className="project-gallery">
@@ -7701,6 +7677,62 @@ ${payload.plugin}`;
                       ) : (
                         <EmptyState icon="file" title={tr("No changelog provided.")} />
                       )}
+                    </div>
+                    </div>
+                    <aside className="pj-side" aria-label={tr("About this project")}>
+                      <section>
+                        <h4>{tr("Compatibility")}</h4>
+                        <div className="pj-chips catalog-loaders">
+                          {sortLoaders(detail?.loaders ?? hit.loaders, selected.core).map(loaderChip)}
+                        </div>
+                        {gameVersions.length > 0 && <p className="pj-line"><Icon name="tag" />{versionSpan(gameVersions)}</p>}
+                        {detail && sideLabel(detail) && (
+                          <p className="pj-line">
+                            <Icon name={sideLabel(detail)!.icon} />
+                            {sideLabel(detail)!.text}
+                          </p>
+                        )}
+                      </section>
+                      <section>
+                        <h4>{tr("Details")}</h4>
+                        <dl className="pj-facts">
+                          {((detail?.team.length ?? 0) > 0 || hit.author) && (
+                            <div><dt>{tr("By")}</dt><dd>{(detail?.team.length ?? 0) > 0 ? detail!.team.join(", ") : hit.author}</dd></div>
+                          )}
+                          {(detail?.downloads ?? hit.downloads) != null && <div><dt>{tr("Downloads")}</dt><dd>{compactCount(detail?.downloads ?? hit.downloads ?? 0)}</dd></div>}
+                          {(detail?.followers ?? hit.follows) != null && <div><dt>{tr("Followers")}</dt><dd>{compactCount(detail?.followers ?? hit.follows ?? 0)}</dd></div>}
+                          {detail?.updated && (
+                            <div><dt>{tr("Updated")}</dt><dd data-tip={date(Math.floor(Date.parse(detail.updated) / 1000))}>{relativeTime(Math.floor(Date.parse(detail.updated) / 1000))}</dd></div>
+                          )}
+                          {detail?.license && <div><dt>{tr("License")}</dt><dd>{detail.license}</dd></div>}
+                        </dl>
+                      </section>
+                      {(detail?.categories ?? []).some((one) => !isLoaderName(one)) && (
+                        <section>
+                          <h4>{tr("Categories")}</h4>
+                          <div className="pj-chips">
+                            {(detail?.categories ?? []).filter((one) => !isLoaderName(one)).map((one) => {
+                              const known = CATALOG_CATEGORIES.find((row) => row.id === one);
+                              return <span className="chip subtle" key={one}>{known ? tr(known.label) : one}</span>;
+                            })}
+                          </div>
+                        </section>
+                      )}
+                      {links.length > 0 && (
+                        <section>
+                          <h4>{tr("Links")}</h4>
+                          <div className="pj-links">
+                            {links.map((one) => (
+                              <button type="button" className="pj-link" key={one.url} onClick={() => void openExternal(one.url)}>
+                                <Icon name={one.icon} />
+                                <span>{one.label}</span>
+                                <Icon name="external" />
+                              </button>
+                            ))}
+                          </div>
+                        </section>
+                      )}
+                    </aside>
                     </div>
                   </>
                 );
@@ -9206,39 +9238,80 @@ ${payload.plugin}`;
       })()}
       {!toolLoading && tool === "files" && (() => {
         const locked = false;
-        const loaded = browseEntries.length >= browseTotal;
         const query = fileQuery.trim().toLowerCase();
-        const rows = [...browseEntries].filter((entry) => !query || entry.name.toLowerCase().includes(query)).sort((a, b) => {
-          if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-          const sign = fileSort.desc ? -1 : 1;
-          if (fileSort.by === "size") {
-            const left = a.isDir ? a.itemCount : a.sizeBytes;
-            const right = b.isDir ? b.itemCount : b.sizeBytes;
-            return sign * (left - right);
+        const treeSort = (list: readonly BrowseEntry[]) =>
+          [...list].sort((left, right) => Number(right.isDir) - Number(left.isDir) || left.name.localeCompare(right.name));
+        const rowDirty = (path: string) =>
+          (path === activeFile && fileContent !== fileSaved) ||
+          (() => {
+            const kept = tabBuffers.current.get(path);
+            return (!!kept && kept.content !== kept.saved) || nbtDirty(path);
+          })();
+        const treeRow = (entry: BrowseEntry, depth: number, sub?: string) => {
+          const open = entry.isDir && treeOpen.has(entry.path);
+          const openable = entry.isDir || entry.editable || isImage(entry.name) || isViewable(entry.name);
+          return (
+            <div
+              key={entry.path}
+              role="treeitem"
+              aria-expanded={entry.isDir ? open : undefined}
+              aria-selected={entry.path === activeFile}
+              className={`ft-row${entry.path === activeFile ? " on" : ""}${pickedFiles.has(entry.path) ? " picked" : ""}${entry.isDir && entry.path === browsePath ? " here" : ""}${openable ? "" : " locked"}`}
+              data-path={entry.path}
+              style={{ "--depth": depth } as CSSProperties}
+            >
+              <button
+                type="button"
+                className="ft-main"
+                title={openable ? entry.path : tr("This isn't a text file, so it can't be opened here. You can still download it.")}
+                onClick={(event) => {
+                  if (event.ctrlKey || event.metaKey) {
+                    setPickedFiles((now) => {
+                      const next = new Set(now);
+                      if (next.has(entry.path)) next.delete(entry.path);
+                      else next.add(entry.path);
+                      return next;
+                    });
+                    return;
+                  }
+                  setPickedFiles(new Set());
+                  if (entry.isDir) void toggleTreeFolder(entry.path);
+                  else if (openable) void openFile(entry.path);
+                }}
+              >
+                <span className={`ft-chev${open ? " open" : ""}`} aria-hidden>{entry.isDir && <Icon name="chevron" />}</span>
+                <Icon name={fileIcon(entry)} />
+                <span className="ft-name">{entry.name}</span>
+                {sub && <small className="ft-sub">{sub}</small>}
+                {rowDirty(entry.path) && <i className="ide-dot" aria-label={tr("Unsaved")} />}
+              </button>
+            </div>
+          );
+        };
+        const treeRows = (path: string, depth: number): ReactNode[] => {
+          const kids = treeKids[path];
+          if (!kids) return depth ? [<div key={`${path}:wait`} className="ft-note" style={{ "--depth": depth } as CSSProperties}>{tr("Loading…")}</div>] : [];
+          if (!kids.length && depth) return [<div key={`${path}:empty`} className="ft-note" style={{ "--depth": depth } as CSSProperties}>{tr("Empty")}</div>];
+          const out: ReactNode[] = [];
+          for (const entry of treeSort(kids)) {
+            out.push(treeRow(entry, depth));
+            if (entry.isDir && treeOpen.has(entry.path)) out.push(...treeRows(entry.path, depth + 1));
           }
-          if (fileSort.by === "date") return sign * (a.modifiedAt - b.modifiedAt);
-          return sign * a.name.localeCompare(b.name);
-        });
-        const sortBy = (by: "name" | "size" | "date") =>
-          setFileSort((now) => ({ by, desc: now.by === by ? !now.desc : false }));
-        const head = (by: "name" | "size" | "date", label: string) => (
-          <button
-            type="button"
-            className={`file-sort ${fileSort.by === by ? "on" : ""} ${fileSort.by === by && fileSort.desc ? "desc" : ""}`}
-            disabled={!loaded}
-            data-tip={
-              loaded
-                ? tr("Sort by this column.")
-                : tr("Not all items are loaded yet. Select Show more at the end of the list.")
-            }
-            onClick={() => sortBy(by)}
-          >
-            {label}
-            {fileSort.by === by && <Icon name="chevron" />}
-          </button>
-        );
+          const total = treeTotal[path] ?? kids.length;
+          if (kids.length < total) {
+            out.push(
+              <button key={`${path}:more`} type="button" className="ft-more" style={{ "--depth": depth } as CSSProperties} onClick={() => void moreTreeRows(path)}>
+                {tr("Show more · {0} left", [total - kids.length])}
+              </button>,
+            );
+          }
+          return out;
+        };
+        const found = query
+          ? treeSort(Object.values(treeKids).flat().filter((entry) => entry.name.toLowerCase().includes(query))).slice(0, 300)
+          : [];
         fileDropRef.current = { browsePath, activeFile, locked };
-        const canDrop = !activeFile && !locked;
+        const canDrop = !locked;
         return (
         <div
           className={`tool-content file-page ${dropping ? "dropping" : ""}`}
@@ -9266,138 +9339,88 @@ ${payload.plugin}`;
               <small>{browsePath ? `/${browsePath}` : selected.name}</small>
             </div>
           )}
-          {!activeFile && (
-          <>
-          <nav className="wb-crumbs" aria-label={tr("Path")}>
-            <div className="file-steps">
-              <button type="button" className="wb-icon ghost" aria-label={tr("Back")} data-tip={tr("Back")} disabled={!folderTrail.back.length} onClick={() => void stepFolder("back")}>
-                <Icon name="arrow-left" />
-              </button>
-              <button type="button" className="wb-icon ghost" aria-label={tr("Forward")} data-tip={tr("Forward")} disabled={!folderTrail.forward.length} onClick={() => void stepFolder("forward")}>
-                <Icon name="arrow" />
-              </button>
-            </div>
-            <button className={browsePath ? "" : "on"} onClick={() => void goFolder("")}>
-              <Icon name="home" />
-              {selected.name}
-            </button>
-            {browsePath
-              .split("/")
-              .filter(Boolean)
-              .map((piece, at, all) => (
-                <Fragment key={`${piece}-${at}`}>
-                  <span className="wb-crumb-gap" aria-hidden>›</span>
-                  <button
-                    className={at === all.length - 1 ? "on" : ""}
-                    onClick={() => void goFolder(all.slice(0, at + 1).join("/"))}
-                  >
-                    {piece}
-                  </button>
-                </Fragment>
-              ))}
-            <span className="file-actions">
-              <SearchField className="file-search" value={fileQuery} onChange={setFileQuery} placeholder={tr("Find in this folder")} />
-              <button
-                className="wb-icon"
-                aria-label={tr("Trash")}
-                data-tip={tr("Trash — restore files or delete them permanently")}
-                onClick={() => void openTrash()}
-              >
-                <Icon name="trash" />
-              </button>
-              <button className="wb-icon" aria-label={tr("Refresh")} data-tip={tr("Refresh")} onClick={() => void browseTo(browsePath)}>
-                <Icon name="refresh" />
-              </button>
-              <DropdownMenu
-                trigger={
-                  <button className="button primary wb-pill" disabled={locked}>
-                    <Icon name="plus" />
-                    {tr("Add")}
-                  </button>
-                }
-                items={[
-                  { label: tr("New file"), icon: "file", onSelect: () => void newFileHere() },
-                  { label: tr("New folder"), icon: "folder", onSelect: () => void newFolderHere() },
-                  { label: tr("Upload files"), icon: "import", onSelect: () => void addFilesHere() },
-                  ...(onWeb
-                    ? []
-                    : [{ label: tr("Upload folder"), icon: "folder", onSelect: () => void addFolderHere() }]),
-                  ...(onWeb || selected.remoteHost || selected.panelHost
-                    ? []
-                    : [{
-                        label: tr("Open in Explorer"),
-                        icon: "archive",
-                        onSelect: () => {
-                          void commands.openServerFolder(selected.id, browsePath || null).catch((cause) => setError(String(cause)));
-                        },
-                      }]),
-                ]}
-              />
-            </span>
-          </nav>
-          </>
-          )}
-          {activeFile ? (
-            <div className="ide with-split" style={widthVar("--side-w", explorerPane.width)}>
-              <aside className="ide-explorer" aria-label={tr("Explorer")}>
-                <div className="ide-explorer-head">
-                  <span>{tr("Explorer")}</span>
-                  <button
-                    className="icon-button"
-                    aria-label={tr("New file")}
-                    data-tip={tr("New file")}
-                    disabled={locked}
-                    onClick={() => void newFileHere()}
-                  >
-                    <Icon name="plus" />
-                  </button>
-                  <button className="icon-button" aria-label={tr("Refresh")} data-tip={tr("Refresh")} onClick={() => void browseTo(browsePath)}>
-                    <Icon name="refresh" />
-                  </button>
-                </div>
-                <div className="ide-explorer-path" title={`/${browsePath}`}>
+          <div className="ide files-ide with-split" style={widthVar("--side-w", explorerPane.width)}>
+            <aside className="ide-explorer ft" aria-label={tr("Explorer")}>
+              <div className="ide-explorer-head">
+                <span>{tr("Explorer")}</span>
+                <button className="icon-button" aria-label={tr("New file")} data-tip={tr("New file")} disabled={locked} onClick={() => void newFileHere()}>
+                  <Icon name="file" />
+                </button>
+                <button className="icon-button" aria-label={tr("New folder")} data-tip={tr("New folder")} disabled={locked} onClick={() => void newFolderHere()}>
                   <Icon name="folder" />
-                  {browsePath ? browsePath.split("/").pop() : selected.name}
+                </button>
+                <DropdownMenu
+                  trigger={
+                    <button className="icon-button" aria-label={tr("Add")} data-tip={tr("Add")} disabled={locked}>
+                      <Icon name="plus" />
+                    </button>
+                  }
+                  items={[
+                    { label: tr("Upload files"), icon: "import", onSelect: () => void addFilesHere() },
+                    ...(onWeb
+                      ? []
+                      : [{ label: tr("Upload folder"), icon: "folder", onSelect: () => void addFolderHere() }]),
+                    ...(onWeb || selected.remoteHost || selected.panelHost
+                      ? []
+                      : [{
+                          label: tr("Open in Explorer"),
+                          icon: "archive",
+                          onSelect: () => {
+                            void commands.openServerFolder(selected.id, browsePath || null).catch((cause) => setError(String(cause)));
+                          },
+                        }]),
+                  ]}
+                />
+                <button className="icon-button" aria-label={tr("Trash")} data-tip={tr("Trash — restore files or delete them permanently")} onClick={() => void openTrash()}>
+                  <Icon name="trash" />
+                </button>
+                <button className="icon-button" aria-label={tr("Refresh")} data-tip={tr("Refresh")} onClick={() => void browseTo(browsePath)}>
+                  <Icon name="refresh" />
+                </button>
+              </div>
+              <SearchField className="ft-search" value={fileQuery} onChange={setFileQuery} placeholder={tr("Find a file")} />
+              <button
+                type="button"
+                className={`ide-explorer-path ft-root${browsePath ? "" : " here"}`}
+                title={browsePath ? tr("New files go to {0}", [`/${browsePath}`]) : selected.name}
+                onClick={() => void browseTo("")}
+              >
+                <Icon name="home" />
+                <span>{selected.name}</span>
+                {browsePath && <small>/{browsePath}</small>}
+              </button>
+              <div className="ide-explorer-list ft-list" role="tree" aria-label={selected.name}>
+                {query ? (
+                  found.length ? (
+                    found.map((entry) => treeRow(entry, 0, parentOf(entry.path) || undefined))
+                  ) : (
+                    <p className="muted ft-empty">{tr("No matching files among the open folders.")}</p>
+                  )
+                ) : treeKids[""] && !treeKids[""].length ? (
+                  <p className="muted ft-empty">{tr("This folder is empty.")}</p>
+                ) : (
+                  treeRows("", 0)
+                )}
+              </div>
+              {pickedFiles.size > 1 && (
+                <div className="ft-picked" role="toolbar" aria-label={tr("Selected files")}>
+                  <strong>{tr("{0} selected", [pickedFiles.size])}</strong>
+                  <button className="icon-button" aria-label={tr("Compress")} data-tip={tr("Compress")} onClick={() => void zipEntries([...pickedFiles])}>
+                    <Icon name="archive" />
+                  </button>
+                  <button className="icon-button danger" aria-label={tr("Move to trash")} data-tip={tr("Move to trash")} disabled={locked} onClick={() => void trashPicked()}>
+                    <Icon name="trash" />
+                  </button>
+                  <button className="icon-button" aria-label={tr("Deselect")} data-tip={tr("Deselect")} onClick={() => setPickedFiles(new Set())}>
+                    <Icon name="close" />
+                  </button>
                 </div>
-                <div className="ide-explorer-list">
-                  <List variant="plain" density="compact" className="side-rows ide-rows">
-                  {browsePath && (
-                    <ListRow
-                      onClick={() => void browseTo(browsePath.split("/").slice(0, -1).join("/"))}
-                      leading={<Icon name="undo" />}
-                      title=".."
-                    />
-                  )}
-                  {[...browseEntries]
-                    .sort((left, right) => Number(right.isDir) - Number(left.isDir) || left.name.localeCompare(right.name))
-                    .map((entry) => {
-                      const openable = entry.isDir || entry.editable || isImage(entry.name) || isViewable(entry.name);
-                      const dirty =
-                        (entry.path === activeFile && fileContent !== fileSaved) ||
-                        (() => {
-                          const kept = tabBuffers.current.get(entry.path);
-                          return (!!kept && kept.content !== kept.saved) || nbtDirty(entry.path);
-                        })();
-                      return (
-                        <ListRow
-                          key={entry.path}
-                          data-path={entry.path}
-                          selected={entry.path === activeFile}
-                          disabled={!openable}
-                          mainProps={{ title: entry.name }}
-                          onClick={() => void (entry.isDir ? browseTo(entry.path) : openFile(entry.path))}
-                          leading={<Icon name={entry.isDir ? "folder" : isImage(entry.name) ? "image" : "file"} />}
-                          title={entry.name}
-                          meta={dirty ? <i className="ide-dot" aria-label={tr("Unsaved")} /> : undefined}
-                        />
-                      );
-                    })}
-                  </List>
-                </div>
-              </aside>
-              <Splitter pane={explorerPane} side="left" label={tr("Resize the explorer")} />
+              )}
+            </aside>
+            <Splitter pane={explorerPane} side="left" label={tr("Resize the explorer")} />
+            {activeFile ? (
               <section className="ide-main">
-                {activeFile && <EditingChip key={`${selected.id}:${activeFile}`} serverId={selected.id} path={activeFile} />}
+                <EditingChip key={`${selected.id}:${activeFile}`} serverId={selected.id} path={activeFile} />
                 <div className="ide-tabs" role="tablist">
                   {openTabs.map((path) => {
                     const on = path === activeFile;
@@ -9475,8 +9498,8 @@ ${payload.plugin}`;
                   )}
                   <button
                     className="ide-action icon"
-                    aria-label={tr("Close all and return to list")}
-                    data-tip={tr("Close all and return to list")}
+                    aria-label={tr("Close all files")}
+                    data-tip={tr("Close all files")}
                     onClick={() => void closeFile()}
                   >
                     <Icon name="close" />
@@ -9583,102 +9606,12 @@ ${payload.plugin}`;
                   )}
                 </div>}
               </section>
-            </div>
-          ) : (
-          <>
-            <div className="file-list" ref={fileListBox}>
-              <List variant="plain" columns={FILE_COLUMNS} actionsWidth={FILE_ACTIONS_W} className="file-head-list file-cols">
-                <ListHeader
-                  className="file-head"
-                  leading={
-                    <>
-                      <input
-                        type="checkbox"
-                        className="file-pick"
-                        aria-label={tr("Select all visible")}
-                        checked={rows.length > 0 && rows.every((one) => pickedFiles.has(one.path))}
-                        onChange={(event) =>
-                          setPickedFiles(event.target.checked ? new Set(rows.map((one) => one.path)) : new Set())
-                        }
-                      />
-                      <span className="file-mark" />
-                    </>
-                  }
-                  title={head("name", tr("Name"))}
-                  meta={[head("size", tr("Size")), head("date", tr("Modified"))]}
-                  actions={<span className="file-head-actions">{tr("Actions")}</span>}
-                />
-              </List>
-              {pickedFiles.size > 0 && (
-                <div className="file-float" role="toolbar" aria-label={tr("Selected files")}>
-                  {(() => {
-                    const chosen = rows.filter((row) => pickedFiles.has(row.path));
-                    const bytes = chosen.reduce((sum, row) => sum + (row.isDir ? 0 : row.sizeBytes ?? 0), 0);
-                    return chosen.length === 1 ? (
-                      <strong className="file-float-one">
-                        {chosen[0].name}
-                        {!chosen[0].isDir && <span className="muted"> · {fileSize(bytes)}</span>}
-                      </strong>
-                    ) : (
-                      <strong>
-                        {tr("{0} selected", [pickedFiles.size])}
-                        {bytes > 0 && <span className="muted"> · {fileSize(bytes)}</span>}
-                      </strong>
-                    );
-                  })()}
-                  <button className="icon-button" aria-label={tr("Compress")} data-tip={tr("Compress")} onClick={() => void zipEntries([...pickedFiles])}>
-                    <Icon name="archive" />
-                  </button>
-                  <button className="icon-button danger" aria-label={tr("Move to trash")} data-tip={tr("Move to trash")} disabled={locked} onClick={() => void trashPicked()}>
-                    <Icon name="trash" />
-                  </button>
-                  <span className="file-float-gap" />
-                  <button className="icon-button" aria-label={tr("Deselect")} data-tip={tr("Deselect")} onClick={() => setPickedFiles(new Set())}>
-                    <Icon name="close" />
-                  </button>
-                </div>
-              )}
-              {rows.length ? (
-                <FileRows
-                  entries={rows}
-                  activeFile={activeFile}
-                  scroll={fileListBox}
-                  picked={pickedFiles}
-                  onPickSet={setPickedFiles}
-                  onPick={(entry, on) =>
-                    setPickedFiles((now) => {
-                      const next = new Set(now);
-                      if (on) next.add(entry.path);
-                      else next.delete(entry.path);
-                      return next;
-                    })
-                  }
-                  onOpen={(entry) =>
-                    void (entry.isDir ? browseTo(entry.path) : openFile(entry.path))
-                  }
-                />
-              ) : (
-                <p className="muted file-empty">
-                  <Icon name="folder" />
-                  {tr("This folder is empty.")}
-                </p>
-              )}
-              {browseEntries.length < browseTotal && (
-                <button
-                  className="file-more"
-                  disabled={browseMoreBusy}
-                  onClick={() => void browseMore()}
-                >
-                  <Icon name="arrow" />
-                  <span className="file-name">
-                    {tr("Show more · {0} left", [browseTotal - browseEntries.length])}
-                  </span>
-                  <span />
-                </button>
-              )}
-            </div>
-          </>
-          )}
+            ) : (
+              <section className="ide-main ide-empty">
+                <EmptyState icon="file" title={tr("Select a file")} hint={tr("Pick a file in the list on the left to open it here.")} />
+              </section>
+            )}
+          </div>
         </div>
         );
       })()}
@@ -10516,7 +10449,7 @@ ${payload.plugin}`;
                 options={perfDays.slice(0, 30).map((day) => ({ value: day, label: day }))}
               />
             )}
-            <div className="wb-seg" role="tablist" aria-label={tr("View")}>
+            <div className="wb-seg slide mon-view" role="tablist" aria-label={tr("View")} style={{ "--at": advancedMonitor ? 1 : 0 } as CSSProperties}>
               {([[false, tr("Basic")], [true, tr("Advanced")]] as const).map(([value, label]) => (
                 <button
                   key={label}
@@ -11337,6 +11270,7 @@ ${payload.plugin}`;
                 </button>
               </div>
               <SegmentedControl value={infoTab} onChange={(next) => setInfoTab(next as typeof infoTab)} options={tabs.map((one) => ({ value: one.value, label: one.label }))} />
+              <div className="player-detail-body">
               {playerInfo.failed && <p className="modal-error">{playerInfo.failed}</p>}
               {infoTab === "status" && (
                 <>
@@ -11413,8 +11347,7 @@ ${payload.plugin}`;
               </div>
               )}
               {infoTab === "data" && !snap && <p className="muted player-note">{tr("No saved data. The server creates the file after a player joins and leaves once.")}</p>}
-              {infoTab === "data" && snap && snap.inventory.length === 0 && snap.enderItems.length === 0 && <p className="muted player-note">{tr("The inventory is empty.")}</p>}
-              {infoTab === "data" && playerSnapshot && (playerSnapshot.inventory.length > 0 || playerSnapshot.enderItems.length > 0) && (() => {
+              {infoTab === "data" && snap && playerSnapshot && (() => {
                 const shown = [...playerSnapshot.inventory, ...playerSnapshot.enderItems];
                 const editable = selected.status === "stopped" && !selected.panelHost && !playerSnapshot.live;
                 const bagSlots = new Map(playerSnapshot.inventory.map((one) => [one.slot, one]));
@@ -11582,6 +11515,7 @@ ${payload.plugin}`;
                   <p className="muted player-note">{tr("Loading…")}</p>
                 )
               )}
+              </div>
             </div>
             </div>
             );
@@ -13453,7 +13387,17 @@ ${payload.plugin}`;
               </>
             )}
             {modal === "web" && accountDraft && (
-              <>
+              <div className="modal-backdrop roomy" onClick={() => setAccountDraft(null)}>
+              <div
+                className="add-modal web-account-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label={accountDraft.isNew ? tr("Add account") : tr("Edit account")}
+                onClick={(event) => event.stopPropagation()}
+              >
+                <button className="close" data-tip={tr("Close")} aria-label={tr("Close")} onClick={() => setAccountDraft(null)}>
+                  <Icon name="close" />
+                </button>
                 <h2>{accountDraft.isNew ? tr("Add account") : tr("Edit account")}</h2>
                 <p className="modal-copy">
                   {tr("Sign in on the web with this account.")}</p>
@@ -13528,9 +13472,10 @@ ${payload.plugin}`;
                   <button className="button primary" onClick={() => void saveWebAccount()}>
                     {tr("Save")}</button>
                 </div>
-              </>
+              </div>
+              </div>
             )}
-            {modal === "web" && !accountDraft && (
+            {modal === "web" && (
               <>
                 <div className="panel-head">
                   <div>

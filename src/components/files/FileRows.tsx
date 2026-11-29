@@ -14,7 +14,7 @@ export const FILE_ACTIONS_W = "76px";
 
 export type Entry = Sent<BrowseEntry>;
 
-function fileIcon(entry: Entry): string {
+export function fileIcon(entry: Entry): string {
   const name = entry.name.toLowerCase();
   if (entry.isDir) {
     if (name === "logs" || name === "crash-reports") return "logs";

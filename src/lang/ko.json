@@ -3037,7 +3037,21 @@
     "{0} waiting to join": "접속 대기 {0}명",
     "{0} × {1} × {2}, {3} blocks": "{0} × {1} × {2}, {3}블록",
     "{0}: {1} → {2}": "{0}: {1} → {2}",
-    "Warn": "경고"
+    "Warn": "경고",
+    "About this project": "프로젝트 정보",
+    "By": "만든 사람",
+    "Categories": "분류",
+    "Close all files": "모든 파일 닫기",
+    "Compatibility": "호환",
+    "Expand": "펼치기",
+    "License": "라이선스",
+    "New files go to {0}": "새 파일은 {0}에 만들어져요",
+    "No matching files among the open folders.": "열린 폴더 안에 맞는 파일이 없어요.",
+    "Pick a file in the list on the left to open it here.": "왼쪽 목록에서 파일을 고르면 여기에 열려요.",
+    "Select a file": "파일을 고르세요",
+    "Downloads": "내려받기",
+    "Followers": "팔로워",
+    "Updated": "업데이트"
   },
   "todo": {
     "0 to 15, like a torch's 14.": "0~15 사이의 값이에요. 횃불은 14예요.",
