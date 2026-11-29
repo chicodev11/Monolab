@@ -31,7 +31,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const VERSION: &str = "41";
+const VERSION: &str = "42";
 const NAME: &str = "monolab";
 const LIVE_TICKS: u64 = 20;
 /// Loaded chunks and inventories go out every this many snapshots (5 seconds, like the Java add-ons).

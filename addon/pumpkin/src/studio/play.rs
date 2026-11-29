@@ -2830,6 +2830,7 @@ impl Studio {
                 criteria: vec![studio_format::advancement::CRITERION.to_string()],
                 requirements: Vec::new(),
                 experience: 0,
+                recipes: Vec::new(),
             };
             match server.register_advancement(definition) {
                 Ok(()) => {
