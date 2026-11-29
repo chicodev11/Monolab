@@ -27,6 +27,15 @@ mnlab.cc {
 	handle @accounts {
 		reverse_proxy 127.0.0.1:8080
 	}
+	# The signed update list and the files it names (add-ons, the PumpkinMC fork), put there by
+	# scripts/updates-manifest.mjs. The app reads this list first and the GitHub one when this fails; it believes only
+	# a list signed with the updater key and files whose sha256 match it.
+	handle_path /updates/* {
+		root * /var/lib/monolab-updates
+		@list path /updates.json /updates.json.sig
+		header @list Cache-Control "no-cache"
+		file_server
+	}
 	# Everything else is the website.
 	handle {
 		root * /var/www/mnlab

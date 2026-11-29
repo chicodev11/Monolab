@@ -153,6 +153,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          OVH_SSH_KEY: ${{ secrets.OVH_SSH_KEY }}
           VERSION: ${{ steps.version.outputs.version }}
           MIN_FORK: ${{ inputs.min_fork }}
           MIN_APP: ${{ inputs.min_app }}
@@ -161,4 +162,13 @@ jobs:
           args=(addon "$VERSION" addon-dist --notes "$NOTES")
           [ -n "$MIN_FORK" ] && args+=(--min-fork "$MIN_FORK")
           [ -n "$MIN_APP" ] && args+=(--min-app "$MIN_APP")
-          node scripts/updates-manifest.mjs "${args[@]}"
+          node scripts/updates-manifest.mjs "${args[@]}" --to github
+          # Our server too (the app reads it first), when the secret OVH_SSH_KEY (a key for root@15.235.253.119) is set.
+          if [ -n "$OVH_SSH_KEY" ]; then
+            key="$RUNNER_TEMP/ovh-key"
+            printf '%s\n' "$OVH_SSH_KEY" > "$key"
+            chmod 600 "$key"
+            mkdir -p ~/.ssh
+            ssh-keyscan -H 15.235.253.119 >> ~/.ssh/known_hosts 2>/dev/null
+            MONOLAB_OVH_KEY="$key" node scripts/updates-manifest.mjs "${args[@]}" --to ovh
+          fi

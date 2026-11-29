@@ -98,6 +98,8 @@ else
   echo "No site/ folder next to relay/: the website was not updated." >&2
 fi
 
+# The update list and its files (scripts/updates-manifest.mjs uploads them; Caddy serves them at /updates/).
+install -d -m 755 /var/lib/monolab-updates
 install -d -m 755 /var/log/caddy
 chown caddy:caddy /var/log/caddy
 install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile

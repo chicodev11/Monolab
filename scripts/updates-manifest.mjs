@@ -1,9 +1,16 @@
 // Rewrites one section of updates.json (the signed list the app reads to update add-ons and the PumpkinMC fork
-// without a new app release; design: docs/updates-and-stats.md §1) and publishes it to the `updates` release.
+// without a new app release; design: docs/updates-and-stats.md §1) and publishes it, with the files it names.
+//
+// --to ovh (the default): our server, https://mnlab.cc/updates/ (Caddy serves /var/lib/monolab-updates). The files go
+//   to updates/<kind>-<n>/ over scp, then the list. Needs ssh/scp with MONOLAB_OVH_KEY (default ~/.ssh/monolab-relay)
+//   for MONOLAB_OVH_HOST (default root@15.235.253.119). The app reads this list first.
+// --to github: the `updates` release on GitHub (files from releases addon-<n>/fork-<n>), which the app reads when
+//   ours can't be reached.
+// The signing key is TAURI_SIGNING_PRIVATE_KEY, or else ~/.monolab/updater.key (password: _PASSWORD, default empty).
 //
 // Usage:
-//   node scripts/updates-manifest.mjs addon <version> <dir> [--min-app X] [--notes "..."] [--min-fork N] [--dry-run]
-//   node scripts/updates-manifest.mjs fork <build> <dir> [--min-app X] [--notes "..."] [--dry-run]
+//   node scripts/updates-manifest.mjs addon <version> <dir> [--to ovh|github] [--min-app X] [--notes "..."] [--min-fork N] [--dry-run]
+//   node scripts/updates-manifest.mjs fork <build> <dir> [--to ovh|github] [--min-app X] [--notes "..."] [--dry-run]
 //
 // addon: <dir> holds the add-on files of release addon-<version> (Monolab-<n>.jar, Monolab-fabric-<id>-<n>.jar,
 //   Monolab-mod-<id>-<n>.jar, Monolab-pumpkin-<id>-<n>.wasm). Every file must end in -<version>.jar/.wasm.
@@ -39,7 +46,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -58,7 +65,7 @@ const positional = [];
 for (let i = 0; i < argv.length; i++) {
   const arg = argv[i];
   if (arg === "--dry-run") flags.dryRun = true;
-  else if (arg === "--min-app" || arg === "--notes" || arg === "--min-fork") {
+  else if (arg === "--min-app" || arg === "--notes" || arg === "--min-fork" || arg === "--to") {
     if (i + 1 >= argv.length) fail(`${arg} needs a value.`);
     flags[arg.slice(2)] = argv[++i];
   } else if (arg.startsWith("--")) fail(`unknown option ${arg}.`);
@@ -81,6 +88,13 @@ if (flags["min-fork"] !== undefined) {
 const minApp = flags["min-app"] ?? JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(minApp)) fail(`--min-app must be a version like 1.0.2, got "${minApp}".`);
 const notes = flags.notes ?? "";
+const to = flags.to ?? "ovh";
+if (!["ovh", "github"].includes(to)) fail(`--to must be ovh or github, got "${to}".`);
+const OVH_URL = "https://mnlab.cc/updates/";
+const OVH_DIR = "/var/lib/monolab-updates";
+const ovhHost = process.env.MONOLAB_OVH_HOST || "root@15.235.253.119";
+const ovhKey = process.env.MONOLAB_OVH_KEY || join(homedir(), ".ssh", "monolab-relay");
+const baseFor = (name) => (to === "ovh" ? `${OVH_URL}${name}/` : `https://github.com/${repo}/releases/download/${name}/`);
 
 const digest = (path) => {
   const bytes = readFileSync(path);
@@ -108,7 +122,7 @@ if (kind === "addon") {
     version: number,
     minApp,
     notes,
-    base: `https://github.com/${repo}/releases/download/addon-${number}/`,
+    base: baseFor(`addon-${number}`),
     files,
   };
 } else {
@@ -124,7 +138,7 @@ if (kind === "addon") {
     build: number,
     minApp,
     notes,
-    base: `https://github.com/${repo}/releases/download/fork-${number}/`,
+    base: baseFor(`fork-${number}`),
     files,
   };
 }
@@ -137,11 +151,17 @@ const work = flags.dryRun ? null : mkdtempSync(join(tmpdir(), "monolab-updates-"
 
 if (work) {
   try {
-    run("gh", ["release", "download", RELEASE, "--repo", repo, "--pattern", "updates.json", "--dir", work, "--clobber"]);
-    current = JSON.parse(readFileSync(join(work, "updates.json"), "utf8"));
+    if (to === "ovh") {
+      const reply = await fetch(`${OVH_URL}updates.json`, { cache: "no-store" });
+      if (!reply.ok) throw new Error(String(reply.status));
+      current = JSON.parse(await reply.text());
+    } else {
+      run("gh", ["release", "download", RELEASE, "--repo", repo, "--pattern", "updates.json", "--dir", work, "--clobber"]);
+      current = JSON.parse(readFileSync(join(work, "updates.json"), "utf8"));
+    }
     console.log(`Current list: addon ${current.addon?.version ?? "-"}, fork ${current.fork?.build ?? "-"}`);
   } catch {
-    console.log("No updates.json in the updates release yet; starting a new list.");
+    console.log(`No updates.json on ${to} yet; starting a new list.`);
     current = { schema: 1 };
   }
   if (current.schema !== 1) fail(`the current updates.json has schema ${current.schema}; this script writes schema 1.`);
@@ -159,7 +179,12 @@ if (flags.dryRun) {
   process.exit(0);
 }
 
-if (!process.env.TAURI_SIGNING_PRIVATE_KEY) fail("TAURI_SIGNING_PRIVATE_KEY is not set.");
+if (!process.env.TAURI_SIGNING_PRIVATE_KEY) {
+  const keyFile = join(homedir(), ".monolab", "updater.key");
+  if (!existsSync(keyFile)) fail("TAURI_SIGNING_PRIVATE_KEY is not set and ~/.monolab/updater.key is missing.");
+  process.env.TAURI_SIGNING_PRIVATE_KEY = readFileSync(keyFile, "utf8");
+}
+process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ??= "";
 const listPath = join(work, "updates.json");
 const sigPath = `${listPath}.sig`;
 rmSync(sigPath, { force: true });
@@ -171,6 +196,23 @@ execFileSync("npx", ["--no-install", "tauri", "signer", "sign", listPath], {
   shell: process.platform === "win32",
 });
 if (!existsSync(sigPath)) fail(`tauri signer did not write ${sigPath}.`);
+
+if (to === "ovh") {
+  // The files first, then the list (each under a temporary name, then moved), so the list never names a missing file.
+  const folder = `${OVH_DIR}/${kind}-${number}`;
+  const ssh = ["-i", ovhKey, "-o", "BatchMode=yes"];
+  run("ssh", [...ssh, ovhHost, `install -d -m 755 ${folder}`], { stdio: "inherit" });
+  const listed = kind === "addon" ? Object.keys(files) : Object.values(files).map((one) => one.name);
+  run("scp", [...ssh, ...listed.map((name) => join(dir, name)), `${ovhHost}:${folder}/`], { stdio: "inherit" });
+  run("scp", [...ssh, listPath, `${ovhHost}:${OVH_DIR}/updates.json.new`], { stdio: "inherit" });
+  run("scp", [...ssh, sigPath, `${ovhHost}:${OVH_DIR}/updates.json.sig.new`], { stdio: "inherit" });
+  run("ssh", [...ssh, ovhHost,
+    `cd ${OVH_DIR} && chmod 644 updates.json.new updates.json.sig.new ${folder}/* && mv updates.json.new updates.json && mv updates.json.sig.new updates.json.sig`,
+  ], { stdio: "inherit" });
+  rmSync(work, { recursive: true, force: true });
+  console.log(`${OVH_URL}updates.json now lists ${kind} ${number} (${Object.keys(files).length} files).`);
+  process.exit(0);
+}
 
 try {
   run("gh", ["release", "view", RELEASE, "--repo", repo, "--json", "tagName"]);

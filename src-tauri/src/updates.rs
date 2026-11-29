@@ -21,7 +21,10 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio_tungstenite::tungstenite::Message;
 
-pub const MANIFEST_URL: &str = "https://github.com/chicodev11/Monolab/releases/download/updates/updates.json";
+/// Where the signed update list is read, in order: our own server (OVH, mnlab.cc), then the GitHub release. Either
+/// one is fine to trust the same way: only a list signed with the updater key is believed, and files must match it.
+pub const MANIFEST_URLS: [&str; 2] =
+    ["https://mnlab.cc/updates/updates.json", "https://github.com/chicodev11/Monolab/releases/download/updates/updates.json"];
 /// Tells the screens a download finished: `{ "kind": "addon" | "fork", "version": n }`.
 pub const READY: &str = "app-updates-ready";
 const SCHEMA: u32 = 1;
@@ -389,10 +392,22 @@ async fn fetch_manifest() -> Result<Manifest, String> {
             .await
             .map_err(|error| error.to_string())
     };
-    let (body, signature) = tokio::join!(get(MANIFEST_URL.to_string()), get(format!("{MANIFEST_URL}.sig")));
-    let (body, signature) = (body?, signature?);
-    verify_signature(&body, &String::from_utf8_lossy(&signature), &updater_pubkey()?)?;
-    parse_manifest(&body)
+    let key = updater_pubkey()?;
+    let mut problems = Vec::new();
+    for url in MANIFEST_URLS {
+        let (body, signature) = tokio::join!(get(url.to_string()), get(format!("{url}.sig")));
+        let read = match (body, signature) {
+            (Ok(body), Ok(signature)) => {
+                verify_signature(&body, &String::from_utf8_lossy(&signature), &key).and_then(|()| parse_manifest(&body))
+            }
+            (Err(error), _) | (_, Err(error)) => Err(error),
+        };
+        match read {
+            Ok(manifest) => return Ok(manifest),
+            Err(error) => problems.push(error),
+        }
+    }
+    Err(problems.join(" "))
 }
 
 async fn download_addon(dir: &Path, entry: &AddonEntry) -> Result<(), String> {
