@@ -12990,3 +12990,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .mlt-extra > .team-log { flex: 1 1 auto; min-height: 0; }
 .mlt-extra .team-log-box { flex: 1 1 0; min-height: 160px; }
 .add-modal.player-detail .player-detail-head > div:has(> strong) { flex: 1; min-width: 0; }
+/* Player list: the whitelist / OP / kick / ban buttons, bigger icons (2026-11-29). */
+.player-quick-button { width: 36px; height: 36px; }
+.player-quick-button svg { width: 18px; height: 18px; }

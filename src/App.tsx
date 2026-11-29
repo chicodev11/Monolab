@@ -2620,14 +2620,20 @@ ${payload.plugin}`;
       setSuggestedName(tr("New server"));
     }
   }
-  async function chooseCore(core: string) {
+  /** `pinned`: a version picked with the core (the PumpkinMC fork row), so there is no version step. */
+  async function chooseCore(core: string, pinned?: string) {
     const versionless = !has(core, "versions");
-    setForm({ ...form, core, version: versionless ? "latest" : "", coreBuild: "" });
+    setForm({ ...form, core, version: versionless ? "latest" : pinned ?? "", coreBuild: "" });
     setCoreBuilds([]);
     if (versionless) return;
+    if (pinned) {
+      void loadCoreBuilds(core, pinned);
+      return;
+    }
     setVersionsBusy(true);
     try {
-      const list = await commands.listCoreVersions(core, createSnapshots);
+      // The fork has its own row in the core list, so Pumpkin's versions are the official releases only.
+      const list = (await commands.listCoreVersions(core, createSnapshots)).filter((one) => one !== PUMPKIN_FORK);
       setVersions(list.length ? list : fallbackVersions);
     } catch (cause) {
       setError(String(cause));
@@ -5793,7 +5799,7 @@ ${payload.plugin}`;
     await applyPlayerAccess(player.name, player.uuid, action, current);
   }
   const [playerAddKind, setPlayerAddKind] = useState<"whitelist" | "operator" | "ban">("whitelist");
-  const [playerTab, setPlayerTab] = useState<"online" | "all" | "whitelist" | "operator" | "ban" | "recent" | "permissions">("all");
+  const [playerTab, setPlayerTab] = useState<"online" | "all" | "whitelist" | "operator" | "ban" | "permissions">("all");
   // LuckPerms on this server: the Players page gets a Permissions tab.
   const [hasLuckPerms, setHasLuckPerms] = useState(false);
   const luckPermsServer = selected?.id;
@@ -7170,7 +7176,7 @@ ${payload.plugin}`;
     if (point.tool === "properties" && point.view) setPropsTab(point.view as Category);
     if (point.tool === "addons") setAddonView(point.view === "settings" ? "settings" : "list");
     if (point.tool === "worlds") setMapOpen(point.view === "map");
-    if (point.tool === "players" && point.view) setPlayerTab(point.view as typeof playerTab);
+    if (point.tool === "players" && point.view) setPlayerTab((point.view === "recent" ? "all" : point.view) as typeof playerTab);
     if (point.tool === "backups") {
       if (!point.item) setBackupOpen(null);
       else void commands.listBackups(instance.id).then((list) => setBackupOpen(list.find((one) => one.fileName === point.item) ?? null), () => {});
@@ -11528,7 +11534,6 @@ ${payload.plugin}`;
               { id: "whitelist" as const, label: tr("Whitelist"), count: players.filter((one) => one.whitelisted).length },
               { id: "operator" as const, label: "OP", count: players.filter((one) => one.operator).length },
               { id: "ban" as const, label: tr("Ban"), count: players.filter((one) => one.banned).length },
-              { id: "recent" as const, label: tr("Recent"), count: playerActivity.length },
               ...(hasLuckPerms ? [{ id: "permissions" as const, label: tr("Permissions"), count: null }] : []),
             ];
             const needle = playerQuery.trim().toLowerCase();
@@ -11638,33 +11643,6 @@ ${payload.plugin}`;
                   onError={setError}
                   onNotice={setNotice}
                 />
-              ) : playerTab === "recent" ? (
-                playerActivity.length ? (
-                  <List className="players-list" label={tr("Recent")}>
-                    {playerActivity.slice(0, 30).map((entry) => (
-                      <ListRow
-                        key={entry.name}
-                        leading={<span className="player-face off"><span className="player-head empty" /></span>}
-                        title={entry.name}
-                        meta={
-                          <span>
-                            {tr("{0, plural, one {# session} other {# sessions}}", [entry.sessions])}
-                            {" · "}
-                            <span data-tip={entry.lastSeenAt ? date(entry.lastSeenAt) : undefined}>
-                              {entry.lastSeenAt ? relativeTime(entry.lastSeenAt) : tr("No records")}
-                            </span>
-                          </span>
-                        }
-                      />
-                    ))}
-                  </List>
-                ) : (
-                  <EmptyState
-                    icon="list"
-                    title={tr("No recent connections found in the logs.")}
-                    hint={tr("Players recorded in latest.log appear here.")}
-                  />
-                )
               ) : shown.length ? (
                 <List className="players-list" label={tr("Players")}>
                   {shown.map((player) => {
@@ -14591,7 +14569,7 @@ ${payload.plugin}`;
               </div>
             )}
             {modal === "create" && createStep !== "modpack" && (() => {
-              const hasVersionStep = !!form.core && has(form.core, "versions");
+              const hasVersionStep = !!form.core && has(form.core, "versions") && form.version !== PUMPKIN_FORK;
               const pages: { id: "core" | "finish" | "confirm"; label: string }[] = [
                 { id: "core", label: tr("Core") },
                 ...(!form.core || hasVersionStep ? [{ id: "finish" as const, label: tr("Version") }] : []),
@@ -14637,22 +14615,31 @@ ${payload.plugin}`;
                         </div>
                       )}
                       <div className="core-rows">
-                        {cores.map((core) => (
-                          <button
-                            type="button"
-                            key={core}
-                            className={`core-row ${form.core === core ? "on" : ""}`}
-                            aria-pressed={form.core === core}
-                            onClick={() => {
-                              void chooseCore(core);
-                              setCreatePage("finish");
-                            }}
-                          >
-                            <span className="core-row-mark"><CoreIcon core={core} /></span>
-                            <strong className="core-row-name">{core}</strong>
-                            {coreInfo[core]?.kind && <em>{coreInfo[core].kind}</em>}
-                          </button>
-                        ))}
+                        {cores
+                          .flatMap((core) => {
+                            const plain = { key: core, core, pinned: undefined as string | undefined, name: core, kind: coreInfo[core]?.kind };
+                            // The PumpkinMC fork bundled with Monolab is its own choice, right after Pumpkin.
+                            return core === "Pumpkin" ? [plain, { key: "pumpkin-fork", core, pinned: PUMPKIN_FORK, name: tr("PumpkinMC fork"), kind: tr("Fork") }] : [plain];
+                          })
+                          .map((one) => {
+                            const on = form.core === one.core && (one.pinned ? form.version === one.pinned : form.version !== PUMPKIN_FORK);
+                            return (
+                              <button
+                                type="button"
+                                key={one.key}
+                                className={`core-row ${on ? "on" : ""}`}
+                                aria-pressed={on}
+                                onClick={() => {
+                                  void chooseCore(one.core, one.pinned);
+                                  setCreatePage("finish");
+                                }}
+                              >
+                                <span className="core-row-mark"><CoreIcon core={one.core} /></span>
+                                <strong className="core-row-name">{one.name}</strong>
+                                {one.kind && <em>{one.kind}</em>}
+                              </button>
+                            );
+                          })}
                       </div>
                       <div className="core-more">
                         {createWhere === "local" && (
@@ -14751,7 +14738,7 @@ ${payload.plugin}`;
                       <div className="wizard-pick">
                         <span className="wizard-pick-mark"><CoreIcon core={form.core} /></span>
                         <span>
-                          <strong>{form.core}</strong>
+                          <strong>{form.version === PUMPKIN_FORK ? tr("PumpkinMC fork") : form.core}</strong>
                           <small>{`Minecraft · ${where}`}</small>
                         </span>
                         <button type="button" className="button ghost small" onClick={back}>
@@ -14763,7 +14750,7 @@ ${payload.plugin}`;
                         {form.version && (
                           <div>
                             <dt>{form.core === "Pumpkin" ? tr("Release") : tr("Minecraft version")}</dt>
-                            <dd>{form.version}{hasVersionStep && <button type="button" className="button ghost small" onClick={() => setCreatePage("finish")}>{tr("Change")}</button>}</dd>
+                            <dd>{versionLabel(form.version)}{hasVersionStep && <button type="button" className="button ghost small" onClick={() => setCreatePage("finish")}>{tr("Change")}</button>}</dd>
                           </div>
                         )}
                         {(buildsBusy || coreBuilds.length > 0) && (
