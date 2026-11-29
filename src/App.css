@@ -13004,3 +13004,10 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   .app-shell.wb.in-server .wb-body .list.players-list,
   .list.players-list { grid-template-columns: minmax(0, 1fr); }
 }
+/* Server Settings is a tab like the others now, not a popup: the shell fills the page as it filled the popup. */
+.config-page.config-shell > .shell-tab { display: flex; flex-direction: column; gap: 10px; padding: 0; }
+.config-page.config-shell .shell-tab-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.config-page.config-shell .shell-tab-head .muted { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.config-page.config-shell .shell-tab-head .button, .config-page.config-shell .shell-tab-head strong { flex: none; white-space: nowrap; }
+/* The chat's terminal fills what's left of the chat box: the shell tab's fixed height pushed its last lines out. */
+.chat-terminal .shell-tab-term { flex: 1 1 0; height: auto; min-height: 0; }

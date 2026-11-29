@@ -1155,7 +1155,6 @@ function App() {
   /** The server Settings page's tab: live settings, history, backups or the shell. */
   const [configTab, setConfigTab] = useState<"live" | "history" | "backups" | "shell">("live");
   // The server's Settings open as a dialog over the current tab (like the app's own Settings).
-  const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
   const [historyView, setHistoryViewState] = useState<"auto" | "git">(() => {
     try {
       return localStorage.getItem("monolab.historyView") === "git" ? "git" : "auto";
@@ -1854,7 +1853,6 @@ function App() {
     if (tool !== "rewind") setHistoryFile("");
   }, [tool]);
   useEffect(() => setHistoryFile(""), [selectedId]);
-  useEffect(() => setServerSettingsOpen(false), [selectedId, page]);
   const addonShown = addon !== null;
   useEffect(() => {
     if (!selectedId || !addonShown) return;
@@ -3502,10 +3500,6 @@ ${payload.plugin}`;
     if (next === "shell") {
       setConfigTab("shell");
       next = "config";
-    }
-    if (next === "config") {
-      setServerSettingsOpen(true);
-      return;
     }
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
     if (!keepBrowse) {
@@ -9999,8 +9993,8 @@ ${payload.plugin}`;
           </div>
         </div>
       )}
-      {serverSettingsOpen && (() => {
-        // The server's own settings page: things that change how the app treats this server.
+      {!toolLoading && tool === "config" && (() => {
+        // The server's own settings page (a tab like the others, not a popup): things that change how the app treats this server.
         const tabs = [
           ...(!selected.panelHost ? [{ value: "live" as const, label: tr("Live settings") }] : []),
           ...(!selected.remoteHost && !selected.panelHost && !onWeb ? [{ value: "history" as const, label: tr("History") }] : []),
@@ -10009,31 +10003,11 @@ ${payload.plugin}`;
         ];
         const shown = tabs.some((one) => one.value === configTab) ? configTab : "backups";
         return (
-        <div className="modal-backdrop settings-dialog" onClick={() => setServerSettingsOpen(false)}>
-        <section className="add-modal modal-settings server-settings" role="dialog" aria-modal="true" aria-label={tr("Settings")} onClick={(event) => event.stopPropagation()}>
-          <button aria-label={tr("Close")} className="close" data-tip={tr("Close")} onClick={() => setServerSettingsOpen(false)}>
-            <Icon name="close" />
-          </button>
-          <h2 className="settings-dialog-title">
-            <span className="settings-dialog-crumb">{selected.name}</span>
-            <Icon name="chevron" />
-            {tr("Settings")}
-          </h2>
-          <nav className="settings-dialog-nav" aria-label={tr("Settings")}>
-            {tabs.map((one) => (
-              <button
-                key={one.value}
-                type="button"
-                className={shown === one.value ? "on" : ""}
-                aria-current={shown === one.value ? "page" : undefined}
-                onClick={() => setConfigTab(one.value)}
-              >
-                <Icon name={{ live: "sliders", history: "history", backups: "backup", shell: "terminal" }[one.value]} />
-                <span>{one.label}</span>
-              </button>
-            ))}
-          </nav>
-        <div className={`settings-dialog-body config-page ${shown === "shell" ? "config-shell" : ""}`}>
+        <div className={`tool-content config-page ${shown === "shell" ? "config-shell" : ""}`}>
+          <div className="wb-head">
+            <h1>{tr("Settings")}</h1>
+            {tabs.length > 1 && <FilterTabs value={shown} onChange={setConfigTab} label={tr("Settings")} options={tabs} />}
+          </div>
           {shown === "shell" ? (
             <ShellTab key={selected.id} serverId={selected.id} remote={!!selected.remoteHost} onError={setError} />
           ) : (
@@ -10152,8 +10126,6 @@ ${payload.plugin}`;
           )}
           </div>
           )}
-        </div>
-        </section>
         </div>
         );
       })()}
@@ -12654,10 +12626,10 @@ ${payload.plugin}`;
                   {section && !first && group !== "app" && <span className="wb-homerail-line" role="separator" aria-label={section} />}
                   <button
                     type="button"
-                    className={`${(slot.id === "config" ? serverSettingsOpen : tool === slot.id) ? "selected" : ""} ${locked ? "locked" : ""} ${group === "app" ? "rail-bottom" : ""}`}
+                    className={`${tool === slot.id ? "selected" : ""} ${locked ? "locked" : ""} ${group === "app" ? "rail-bottom" : ""}`}
                     data-tool={slot.id}
                     disabled={locked}
-                    aria-current={(slot.id === "config" ? serverSettingsOpen : tool === slot.id) ? "page" : undefined}
+                    aria-current={tool === slot.id ? "page" : undefined}
                     data-tip={
                       locked
                         ? selected.panelHost

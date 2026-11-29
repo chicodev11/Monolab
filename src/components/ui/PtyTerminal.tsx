@@ -91,6 +91,44 @@ export function PtyTerminal({
       waiting += data;
       void flush();
     });
+    // Copy and paste: Ctrl+C copies when something is selected (otherwise it stays the interrupt key), Ctrl+V and
+    // Ctrl+Shift+V paste, Ctrl+Shift+C copies. A right click pastes, like Windows Terminal.
+    const copySelection = () => {
+      const picked = term.getSelection();
+      if (!picked) return false;
+      void navigator.clipboard.writeText(picked).catch(() => {});
+      term.clearSelection();
+      return true;
+    };
+    const pasteClipboard = () => {
+      void navigator.clipboard
+        .readText()
+        .then((text) => {
+          if (text) term.paste(text);
+        })
+        .catch(() => {});
+    };
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== "keydown" || !(event.ctrlKey || event.metaKey) || event.altKey) return true;
+      const key = event.key.toLowerCase();
+      if (key === "c" && (event.shiftKey || term.hasSelection())) {
+        event.preventDefault();
+        copySelection();
+        return false;
+      }
+      if (key === "v") {
+        // The browser's own paste would put it in a second time.
+        event.preventDefault();
+        pasteClipboard();
+        return false;
+      }
+      return true;
+    });
+    const rightClick = (event: MouseEvent) => {
+      event.preventDefault();
+      if (!copySelection()) pasteClipboard();
+    };
+    host.addEventListener("contextmenu", rightClick);
     const sized = term.onResize(({ cols, rows }) => {
       if (session) void commands.shellResize(session, cols, rows).catch(() => {});
     });
@@ -140,6 +178,7 @@ export function PtyTerminal({
       typed.dispose();
       sized.dispose();
       watch.disconnect();
+      host.removeEventListener("contextmenu", rightClick);
       colors.removeEventListener("change", recolor);
       // xterm still has a frame queued right after opening (React opens twice in development); disposing in the
       // same frame makes that callback read a renderer that's gone.
