@@ -1607,7 +1607,7 @@ function ScreenInspector({ dialog, canvas, names, problems, onDialog, onCanvas }
     onDialog(out, "vars");
   };
   const sizes: [string, number, number][] = [
-    [tr("Chest"), 176, 166],
+    [tr("Chest screen"), 176, 166],
     [tr("DialogUI"), 256, 150],
     [tr("Safe most"), 320, 220],
   ];
