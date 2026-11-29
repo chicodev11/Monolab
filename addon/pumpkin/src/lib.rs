@@ -4,6 +4,7 @@
 #![allow(clippy::await_holding_lock)]
 
 mod alock;
+mod edit;
 mod map;
 mod names;
 mod studio;
@@ -71,6 +72,10 @@ struct State {
     commands_dirty: AtomicBool,
     /// Snapshots so far, for the files written every few seconds (loaded chunks, inventories).
     snapshots: AtomicU64,
+    /// WorldEdit: selections, copies, history and the edits going down.
+    edit: Mutex<edit::Edit>,
+    /// An edit slice is being put down: the next tick skips instead of starting another.
+    edit_working: AtomicBool,
 }
 
 const CONFIG_DEFAULTS: &str = "# Monolab add-on. Set a feature to false to turn it off.
@@ -93,6 +98,9 @@ performance-log: true
 
 # Studio: scoreboard, tab list, MOTD, chat format, join messages, announcements and boss bar from the studio folder.
 studio: true
+
+# WorldEdit: //wand, //set, //copy, //paste, //undo and more, for operators.
+worldedit: true
 ";
 
 impl Plugin for Monolab {
@@ -111,6 +119,8 @@ impl Plugin for Monolab {
                 context: Mutex::new(None),
                 commands_dirty: AtomicBool::new(true),
                 snapshots: AtomicU64::new(0),
+                edit: Mutex::new(edit::Edit::default()),
+                edit_working: AtomicBool::new(false),
             }),
         }
     }
@@ -255,6 +265,23 @@ impl Plugin for Monolab {
         for one in first {
             context.register_command(state.command(one), STUDIO_COMMAND_PERMISSION);
         }
+        // WorldEdit: operators (level 2) by default, others when given the node.
+        if let Err(problem) = context.register_permission(&pumpkin_plugin_api::permission::Permission {
+            node: edit::PERMISSION.into(),
+            description: "Use WorldEdit's commands and wand.".into(),
+            default: pumpkin_plugin_api::permission::PermissionDefault::Op(pumpkin_plugin_api::permission::PermissionLevel::Two),
+            children: Vec::new(),
+        }) {
+            tracing::warn!("Couldn't register the WorldEdit permission: {problem}");
+        }
+        for (name, _, about) in edit::COMMANDS {
+            context.register_command(state.edit_command(name, about), edit::PERMISSION);
+        }
+        let edits = Arc::clone(&state);
+        context.schedule_repeating_task(1, 1, move |server| {
+            let edits = Arc::clone(&edits);
+            async move { edits.edit_tick(&server).await }
+        });
         *lock(&state.context) = Some(context);
 
         tracing::info!("Starting the Monolab monitor: {}", lock(&state.folder).display());
@@ -352,6 +379,15 @@ impl EventHandler<PlayerInteractEvent> for Looks {
     async fn handle(&self, server: Server, mut event: EventData<PlayerInteractEvent>) -> EventData<PlayerInteractEvent> {
         // A right click comes once per hand (main first): ours read the main hand, like Paper's `getHand() == HAND`.
         if !matches!(event.hand, pumpkin_plugin_api::common::Hand::Right) {
+            return event;
+        }
+        // The WorldEdit wand comes before everything else.
+        if let Some(at) = event.clicked_pos
+            && matches!(event.action, InteractAction::LeftClickBlock | InteractAction::RightClickBlock)
+            && self.0.uses_wand(&event.player).await
+        {
+            lock(&self.0.edit).wand(&event.player, matches!(event.action, InteractAction::LeftClickBlock), (at.x, at.y, at.z));
+            event.cancelled = true;
             return event;
         }
         // M3 first: placing a studio block or piece, or using one of ours.
@@ -732,6 +768,14 @@ fn block_name(block: &str) -> String {
 impl EventHandler<BlockBreakEvent> for Looks {
     async fn handle(&self, server: Server, event: EventData<BlockBreakEvent>) -> EventData<BlockBreakEvent> {
         if event.cancelled {
+            return event;
+        }
+        // A left click with the WorldEdit wand picks a corner; it doesn't break the block.
+        if let Some(player) = &event.player
+            && self.0.uses_wand(player).await
+        {
+            let mut event = event;
+            event.cancelled = true;
             return event;
         }
         let at = (event.block_pos.x, event.block_pos.y, event.block_pos.z);
@@ -1219,6 +1263,51 @@ impl State {
                 })
             }),
         )
+    }
+
+    /// A WorldEdit command (registered as `/set`, typed `//set`).
+    fn edit_command(self: &Arc<Self>, name: &str, about: &str) -> pumpkin_plugin_api::command::Command {
+        let state = Arc::clone(self);
+        studio::play::command(
+            vec![name.to_string()],
+            about,
+            Arc::new(move |name, sender, _server, args| {
+                let state = Arc::clone(&state);
+                Box::pin(async move {
+                    if !state.on("worldedit") {
+                        sender.send_error(pumpkin_plugin_api::text::TextComponent::text(
+                            "WorldEdit is turned off (worldedit: false in the Monolab add-on's config.yml).",
+                        ));
+                        return;
+                    }
+                    // The lock is let go before anything that waits on the server.
+                    let done = lock(&state.edit).run(&name, &sender, args.as_deref().unwrap_or(""));
+                    match done {
+                        Ok(Some(give)) => give.give().await,
+                        Ok(None) => {}
+                        Err(problem) => sender.send_error(pumpkin_plugin_api::text::TextComponent::text(&problem)),
+                    }
+                })
+            }),
+        )
+    }
+
+    /// Whether a player may use the wand and is holding it.
+    async fn uses_wand(&self, player: &Player) -> bool {
+        self.on("worldedit") && edit::holds_wand(player).await && player.has_permission(edit::PERMISSION.into()).await
+    }
+
+    /// Puts down the next slice of the front WorldEdit job.
+    async fn edit_tick(&self, server: &Server) {
+        if self.edit_working.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let taken = lock(&self.edit).take_job();
+        if let Some(mut slot) = taken {
+            slot.work().await;
+            lock(&self.edit).put_back(slot, server);
+        }
+        self.edit_working.store(false, Ordering::Release);
     }
 
     /// Rule traces for the app, as lines in `studio/live/out.jsonl` (kept short: the newest 200).
