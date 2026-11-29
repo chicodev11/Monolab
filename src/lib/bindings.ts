@@ -673,6 +673,8 @@ export const commands = {
 	claudeChatRename: (session: string, title: string) => __TAURI_INVOKE<null>("claude_chat_rename", { session, title }),
 	claudeChatDelete: (server: string, session: string) => __TAURI_INVOKE<null>("claude_chat_delete", { server, session }),
 	claudeChatClose: (id: string) => __TAURI_INVOKE<void>("claude_chat_close", { id }),
+	/**  Claude Code's interactive screen for a server in a terminal (app only: it runs Claude with this PC's account). */
+	claudeTerminalOpen: (server: string, session: string, resume: boolean, mode: string, model: string, codeMode: boolean, cols: number, rows: number) => __TAURI_INVOKE<string>("claude_terminal_open", { server, session, resume, mode, model, codeMode, cols, rows }),
 	acpAgents: (refresh: boolean) => __TAURI_INVOKE<AcpAgent[]>("acp_agents", { refresh }),
 	/**  Downloads an agent the registry ships as a program for this computer. Progress comes as `acp-install` events. */
 	acpInstall: (agent: string) => __TAURI_INVOKE<null>("acp_install", { agent }),

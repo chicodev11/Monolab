@@ -2,6 +2,13 @@
   "$language": "한국어",
   "ready": false,
   "ui": {
+    "Back to chat": "채팅으로 돌아가기",
+    "Claude Code in a terminal": "터미널의 Claude Code",
+    "Claude writes short scripts that call several tools at once. Experimental; changing it restarts Claude Code.": "Claude가 여러 도구를 한 번에 부르는 짧은 스크립트를 써요. 실험 기능이고, 바꾸면 Claude Code를 다시 시작해요.",
+    "Code mode": "코드 모드",
+    "Open in a terminal": "터미널에서 열기",
+    "Open this conversation in Claude Code's own screen, where code mode works": "이 대화를 코드 모드가 되는 Claude Code 자체 화면에서 열어요",
+    "The same conversation, account and server tools as the chat.": "채팅과 같은 대화·계정·서버 도구를 써요.",
     " (admin)": " (관리자)",
     " ({0})": " ({0}개)",
     " backups": "개",

@@ -5303,6 +5303,26 @@ fn claude_chat_history(app: AppHandle, server: String, engine: String, session: 
     }
 }
 
+/// Claude Code's interactive screen for a server in a terminal (app only: it runs Claude with this PC's account).
+#[tauri::command(async)]
+#[specta::specta]
+#[allow(clippy::too_many_arguments)]
+fn claude_terminal_open(
+    app: AppHandle,
+    server: String,
+    session: String,
+    resume: bool,
+    mode: String,
+    model: String,
+    code_mode: bool,
+    cols: u16,
+    rows: u16,
+) -> Result<String, String> {
+    codex_chat::close_server(&server);
+    let command = claude_chat::terminal_command(&app, &server, &session, resume, &mode, &model, code_mode)?;
+    shell::open_program(app, command, cols, rows)
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_close(id: String) {
@@ -20005,6 +20025,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             claude_chat_rename,
             claude_chat_delete,
             claude_chat_close,
+            claude_terminal_open,
             acp_agents,
             acp_install,
             acp_uninstall,

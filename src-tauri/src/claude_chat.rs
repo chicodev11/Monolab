@@ -126,6 +126,9 @@ pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &st
         command.arg("--continue");
     }
     command.args(claude_agent::DENIED_TOOLS);
+    // Lets the chat resume a conversation started in the terminal with code mode; print mode itself still calls
+    // tools one at a time (Claude Code 2.1.332).
+    command.arg("--settings").arg(r#"{"env":{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"1"}}"#);
     command.arg("--mcp-config").arg(&config).arg("--strict-mcp-config");
     command.arg("--append-system-prompt").arg(claude_agent::briefing_for(app, &instance, &dir));
     command.current_dir(&dir);
@@ -217,6 +220,91 @@ pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &st
         emit(&app, &key, String::new(), true);
     });
     Ok(id)
+}
+
+/// Claude Code's own interactive screen for this server, set up like the chat (same account, MCP, briefing and
+/// denied tools), for what only the interactive screen has, such as the experimental code mode. `resume` continues
+/// `session`; otherwise a new conversation starts under that id so the chat can open it afterwards.
+pub fn terminal_command(
+    app: &AppHandle,
+    server: &str,
+    session: &str,
+    resume: bool,
+    mode: &str,
+    model: &str,
+    code_mode: bool,
+) -> Result<portable_pty::CommandBuilder, String> {
+    let mode = permission_mode(mode)?;
+    let model = model_name(model)?;
+    if !is_session(session) {
+        return Err("Unknown conversation.".into());
+    }
+    let claude =
+        claude_agent::find_claude(app).ok_or("Claude Code isn't installed on this computer. Install it as shown, then try again.")?;
+    let instance = crate::team_agent::instance_for(app, server)?;
+    let dir = claude_agent::workspace(app, server)?;
+    if !resume {
+        crate::team_agent::new_chat(server);
+    }
+    let config = claude_agent::mcp_config(app, server)?;
+    // One process per conversation: a chat still running it would write the same history.
+    let running: Vec<String> = chats()
+        .lock()
+        .expect("chat poisoned")
+        .iter()
+        .filter(|(_, one)| one.server == server && one.session == session)
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in running {
+        close(&id);
+    }
+
+    let is_cmd = claude.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("cmd"));
+    let mut command = if is_cmd {
+        let mut one = portable_pty::CommandBuilder::new("cmd");
+        one.arg("/c");
+        one.arg(&claude);
+        one
+    } else {
+        portable_pty::CommandBuilder::new(&claude)
+    };
+    command.args(["--permission-mode", mode]);
+    // The interactive screen warns at start whenever bypassing is allowed, so only when "Allow all" is picked.
+    if mode == "bypassPermissions" {
+        command.arg("--allow-dangerously-skip-permissions");
+    }
+    if !model.is_empty() {
+        command.args(["--model", model]);
+    }
+    if resume {
+        command.args(["--resume", session]);
+    } else {
+        command.args(["--session-id", session]);
+    }
+    command.args(claude_agent::DENIED_TOOLS);
+    command.arg("--mcp-config");
+    command.arg(&config);
+    command.arg("--strict-mcp-config");
+    command.arg("--append-system-prompt");
+    command.arg(claude_agent::briefing_for(app, &instance, &dir));
+    let flag = if code_mode { "1" } else { "0" };
+    // Above the account's own settings, so the switch wins either way.
+    command.arg("--settings");
+    command.arg(serde_json::json!({ "env": { "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": flag } }).to_string());
+    command.env("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE", flag);
+    command.cwd(&dir);
+    if let Some(account) = crate::claude_accounts::config_for_server(app, server) {
+        command.env("CLAUDE_CONFIG_DIR", account);
+    }
+    if std::env::var_os("CLAUDE_CODE_AUTO_COMPACT_WINDOW").is_none() {
+        command.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "120000");
+    }
+    command.env("DISABLE_NON_ESSENTIAL_MODEL_CALLS", "1");
+    command.env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
+    command.env_remove("CLAUDECODE");
+    command.env_remove("CLAUDE_CODE_ENTRYPOINT");
+    command.env_remove("CLAUDE_CODE_CHILD_SESSION");
+    Ok(command)
 }
 
 fn permission_request(line: &str) -> Option<String> {

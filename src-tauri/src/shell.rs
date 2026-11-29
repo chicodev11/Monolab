@@ -60,13 +60,15 @@ pub async fn open(app: AppHandle, remote: String, folder: String, cols: u16, row
     if sessions().lock().expect("shell poisoned").len() >= MOST {
         return Err(format!("{MOST} shells are open already. Close one first."));
     }
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|time| time.as_millis()).unwrap_or(0);
-    let session = format!("sh-{stamp}-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let session = new_session();
     let (tx, rx) = unbounded_channel();
     let (cols, rows) = size(cols, rows);
     if remote.is_empty() {
-        open_local(app, session.clone(), folder, cols, rows, rx)?;
+        let mut command = local_shell();
+        if std::path::Path::new(&folder).is_dir() {
+            command.cwd(&folder);
+        }
+        open_local(app, session.clone(), command, cols, rows, rx)?;
     } else {
         let conn = crate::remote::connect(&app, &remote).await?;
         let channel = conn.open_shell(cols, rows).await?;
@@ -74,6 +76,26 @@ pub async fn open(app: AppHandle, remote: String, folder: String, cols: u16, row
         channel.data(start.as_bytes()).await.map_err(|error| format!("Could not start the shell: {error}"))?;
         tauri::async_runtime::spawn(run_remote(app, session.clone(), channel, rx));
     }
+    sessions().lock().expect("shell poisoned").insert(session.clone(), tx);
+    Ok(session)
+}
+
+fn new_session() -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|time| time.as_millis()).unwrap_or(0);
+    format!("sh-{stamp}-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
+/// Runs one program (not a shell) in a terminal on this PC, e.g. Claude Code's own interactive screen. Input, resize
+/// and close go through the same calls as a shell.
+pub fn open_program(app: AppHandle, command: CommandBuilder, cols: u16, rows: u16) -> Result<String, String> {
+    if sessions().lock().expect("shell poisoned").len() >= MOST {
+        return Err(format!("{MOST} shells are open already. Close one first."));
+    }
+    let session = new_session();
+    let (tx, rx) = unbounded_channel();
+    let (cols, rows) = size(cols, rows);
+    open_local(app, session.clone(), command, cols, rows, rx)?;
     sessions().lock().expect("shell poisoned").insert(session.clone(), tx);
     Ok(session)
 }
@@ -94,7 +116,7 @@ fn local_shell() -> CommandBuilder {
 fn open_local(
     app: AppHandle,
     session: String,
-    folder: String,
+    mut command: CommandBuilder,
     cols: u16,
     rows: u16,
     mut rx: tokio::sync::mpsc::UnboundedReceiver<Input>,
@@ -102,10 +124,6 @@ fn open_local(
     let pair = native_pty_system()
         .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
         .map_err(|error| format!("Could not open a terminal: {error}"))?;
-    let mut command = local_shell();
-    if std::path::Path::new(&folder).is_dir() {
-        command.cwd(&folder);
-    }
     command.env("TERM", "xterm-256color");
     let mut child = pair.slave.spawn_command(command).map_err(|error| format!("Could not start the shell: {error}"))?;
     drop(pair.slave);

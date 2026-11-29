@@ -6,9 +6,13 @@ import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSum
 import { chatEntry, lastUsage, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
+import { PtyTerminal } from "../ui/PtyTerminal";
+import { Switch } from "../primitives";
+import "../servers/ShellTab.css";
 
 const MODE_KEY = "monolab-claude-permission";
 const MODEL_KEY = "monolab-claude-model";
+const CODE_MODE_KEY = "monolab-claude-code-mode";
 type Mode = "default" | "acceptEdits" | "bypassPermissions";
 function remembered(key: string) {
   try {
@@ -229,7 +233,7 @@ function ToolRowBody({ item, live }: { item: Extract<ChatItem, { kind: "tool" }>
         <Icon name="chevron" />
       </summary>
       <div className="chat-tool-body">
-        <pre>{JSON.stringify(item.input, null, 2)}</pre>
+        {typeof item.input.code === "string" ? <pre>{item.input.code}</pre> : <pre>{JSON.stringify(item.input, null, 2)}</pre>}
         {item.result !== undefined && <pre className="chat-tool-result">{item.result.length > 6000 ? `${item.result.slice(0, 6000)}\n…` : item.result || tr("(no results)")}</pre>}
       </div>
     </details>
@@ -500,6 +504,10 @@ export function ClaudeChat({
     void commands.codexModels().then(setCodexModels, () => setCodexModels([]));
   }, [engine]);
   const modeRef = useRef(mode);
+  // Claude Code's own interactive screen in a terminal, for the experimental code mode the chat can't use.
+  const [terminal, setTerminal] = useState<{ session: string; resume: boolean; round: number } | null>(null);
+  const [terminalEnded, setTerminalEnded] = useState<string | null>(null);
+  const [codeMode, setCodeMode] = useState(() => remembered(CODE_MODE_KEY) !== "0");
   const modelRef = useRef(pickedModel);
   const chatRef = useRef<string | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
@@ -573,6 +581,36 @@ export function ClaudeChat({
     remember(keyFor(MODE_KEY, engine), value);
     if (chatRef.current) void commands.claudeChatMode(chatRef.current, value).catch((cause) => onError(String(cause)));
   };
+  const known = async (id: string) => (await commands.claudeChatSessions(server.id).catch(() => [])).some((one) => one.id === id);
+  const openTerminal = async () => {
+    const running = chatRef.current;
+    const current = model.session;
+    if (running) await commands.claudeChatClose(running).catch(() => {});
+    chatRef.current = null;
+    setTerminal({ session: current || crypto.randomUUID(), resume: Boolean(current), round: 0 });
+  };
+  const restartTerminal = async (on = codeMode) => {
+    setCodeMode(on);
+    remember(CODE_MODE_KEY, on ? "1" : "0");
+    if (!terminal) return;
+    const resume = terminal.resume || (await known(terminal.session));
+    setTerminal({ session: terminal.session, resume, round: terminal.round + 1 });
+  };
+  const closeTerminal = async () => {
+    const was = terminal;
+    setTerminal(null);
+    setTerminalEnded(null);
+    if (!was) return;
+    await open((await known(was.session)) ? was.session : model.session || "");
+  };
+  const startTerminal = useCallback(
+    (cols: number, rows: number) =>
+      terminal
+        ? commands.claudeTerminalOpen(server.id, terminal.session, terminal.resume, modeRef.current, modelRef.current, codeMode, cols, rows)
+        : Promise.reject(new Error("No terminal")),
+    [server.id, terminal, codeMode],
+  );
+
   const changeModel = (next: string) => {
     setPickedModel(next);
     modelRef.current = next;
@@ -700,6 +738,35 @@ export function ClaudeChat({
 
   const waiting = model.items.some((one) => one.kind === "permission" && !one.answer);
   const empty = model.items.length === 0;
+
+  if (terminal)
+    return (
+      <div className="chat chat-terminal">
+        <div className="shell-tab-head">
+          <Icon name="terminal" />
+          <strong>{tr("Claude Code in a terminal")}</strong>
+          <span className="muted">{tr("The same conversation, account and server tools as the chat.")}</span>
+          <span className="chat-terminal-code" data-tip={tr("Claude writes short scripts that call several tools at once. Experimental; changing it restarts Claude Code.")}>
+            <span aria-hidden="true">{tr("Code mode")}</span>
+            <Switch aria-label={tr("Code mode")} checked={codeMode} onChange={(event) => void restartTerminal(event.target.checked)} />
+          </span>
+          <button type="button" className="button ghost small" onClick={() => void restartTerminal()}>
+            <Icon name="refresh" />
+            {tr("Restart")}
+          </button>
+          <button type="button" className="button ghost small" onClick={() => void closeTerminal()}>
+            <Icon name="message" />
+            {tr("Back to chat")}
+          </button>
+        </div>
+        {terminalEnded && (
+          <p className="shell-tab-ended" role="status">
+            {terminalEnded}
+          </p>
+        )}
+        <PtyTerminal className="shell-tab-term" start={startTerminal} round={terminal.round} onEnded={setTerminalEnded} onError={onError} />
+      </div>
+    );
 
   return (
     <div className="chat">
@@ -832,6 +899,18 @@ export function ClaudeChat({
               >
                 <Icon name="paperclip" />
               </button>
+              {engine === "claude" && (
+                <button
+                  className="icon-button chat-clip"
+                  type="button"
+                  aria-label={tr("Open in a terminal")}
+                  data-tip={tr("Open this conversation in Claude Code's own screen, where code mode works")}
+                  disabled={opening || model.busy}
+                  onClick={() => void openTerminal()}
+                >
+                  <Icon name="terminal" />
+                </button>
+              )}
               <Dropdown
                 value={pickedModel}
                 onChange={changeModel}

@@ -12673,36 +12673,6 @@ ${payload.plugin}`;
               <Icon name="plus" />
               <span>{tr("New server")}</span>
             </button>
-            {webAdmin && (
-              <button
-                type="button"
-                data-tip={javaProcs.some((proc) => proc.orphan) ? tr("Java processes · some are left over") : tr("Java processes")}
-                data-tip-side="right"
-                className={modal === "java" ? "on" : ""}
-                onClick={() => {
-                  void refreshJavaProcs();
-                  setModal("java");
-                }}
-              >
-                <Icon name={javaProcs.some((proc) => proc.orphan) ? "alert" : "java"} />
-                <span>{tr("Java processes")}</span>
-                {javaProcs.some((proc) => proc.orphan) && <b className="wb-dot warn" aria-hidden />}
-              </button>
-            )}
-            {!onWeb && (
-              <button
-                type="button"
-                data-tip={tr("Manage sessions")}
-                data-tip-side="right"
-                className={sessionOpen ? "on" : ""}
-                onClick={() =>
-                  setSessionOpen({ tab: remotePlaces.length || !Object.keys(panelHosts).length ? "ssh" : "panel", adding: false })
-                }
-              >
-                <Icon name="terminal" />
-                <span>{tr("Manage sessions")}</span>
-              </button>
-            )}
             <span className="wb-homerail-gap" />
             {!onWeb && (
               <button

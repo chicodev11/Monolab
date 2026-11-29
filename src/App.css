@@ -7960,6 +7960,9 @@ button.sftp-crumb:hover { background: var(--raise); color: var(--text); }
 .chat-bar .chat-pick .dropdown-trigger { min-height: 28px; height: 28px; padding: 0 8px; border-color: transparent; background: transparent; font-size: 12.5px; color: var(--text-2); }
 .chat-bar .chat-pick .dropdown-trigger:hover { background: var(--raise); }
 .chat-pick-wrap.warn .dropdown-trigger { color: var(--warn); }
+.chat.chat-terminal { gap: 8px; padding: 12px 14px; }
+.chat-terminal .shell-tab-head .button { margin-left: 0; }
+.chat-terminal-code { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12.5px; color: var(--text-2); }
 .chat-usages { margin-left: auto; margin-right: 6px; display: inline-flex; align-items: center; gap: 12px; }
 .chat-usage { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .chat-usage-bar { width: 44px; height: 4px; border-radius: var(--r-full); background: var(--raise); overflow: hidden; }
