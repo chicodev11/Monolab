@@ -69,7 +69,8 @@ jobs:
     name: ${{ matrix.os }}-${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     strategy:
-      fail-fast: true
+      # One platform failing (linux-aarch64 has been killed mid-build) doesn't stop the others; publish lists what built.
+      fail-fast: false
       matrix:
         include:
           - { runner: windows-latest, os: windows, arch: x86_64, exe: ".exe" }
@@ -113,6 +114,7 @@ jobs:
 
   publish:
     needs: [prepare, build]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     # updates.json is read, changed and uploaded whole; one writer at a time (addon-release.yml uses the same group).
     concurrency:

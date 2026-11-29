@@ -97,12 +97,12 @@ jobs:
           done
           [ "$bad" = 0 ] || exit 1
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Let cargo read the private PumpkinMC fork
+      - name: Let cargo read the PumpkinMC fork with FORKS_TOKEN (only needed while it was private)
         shell: bash
         run: |
           if [ -z "$FORKS_TOKEN" ]; then
-            echo "::error::FORKS_TOKEN is not set; the Pumpkin add-on needs pumpkin-plugin-api from chicodev11/PumpkinMC."
-            exit 1
+            echo "FORKS_TOKEN is not set; the public chicodev11/PumpkinMC-fork is read without it."
+            exit 0
           fi
           git config --global url."https://x-access-token:${FORKS_TOKEN}@github.com/chicodev11/".insteadOf "https://github.com/chicodev11/"
       # Gradle finds the JDK 21 toolchain through the variables setup-java sets.
