@@ -4312,11 +4312,11 @@ struct RoleHolder {
 
 /// Everyone on this PC who has `role`: web accounts and teammates given it here.
 fn role_holders(settings: &AppSettings, role: &str) -> Vec<RoleHolder> {
-    let web = settings
-        .web_accounts
-        .iter()
-        .filter(|one| one.role == role)
-        .map(|one| RoleHolder { name: one.name.clone(), via: "web".into(), team: String::new() });
+    let web = settings.web_accounts.iter().filter(|one| one.role == role).map(|one| RoleHolder {
+        name: one.name.clone(),
+        via: "web".into(),
+        team: String::new(),
+    });
     let team = settings.monolink_teams.iter().flat_map(|link| {
         link.people.iter().filter(|one| one.role == role).map(|one| RoleHolder {
             name: format!("@{}", one.handle),

@@ -366,7 +366,10 @@ mod tests {
         storage.put(&file, "b.yml", "", &[], "@amy").unwrap();
         assert!(storage.edit(&item.id, "B.yml", "", &[]).unwrap_err().contains("already"));
         let edited = storage.edit(&item.id, "config.yml", " shop prices ", &["Shop".into(), "shop".into(), " ".into()]).unwrap();
-        assert_eq!((edited.name.as_str(), edited.note.as_str(), edited.tags.clone()), ("config.yml", "shop prices", vec!["Shop".to_string()]));
+        assert_eq!(
+            (edited.name.as_str(), edited.note.as_str(), edited.tags.clone()),
+            ("config.yml", "shop prices", vec!["Shop".to_string()])
+        );
         storage.drop_version(&item.id, 1).unwrap();
         assert_eq!(storage.index().items[0].versions.iter().map(|one| one.n).collect::<Vec<_>>(), [2]);
         assert!(storage.file(&item.id, 1).is_err());
