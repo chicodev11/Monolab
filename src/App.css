@@ -12257,6 +12257,19 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .account-dialog .setting-row { padding: 12px 0; }
 .account-dialog .mlt-actions > * { flex: none; }
 
+/* Trial (2026-11-26): text boxes in Settings drawn as an underline instead of a filled box. */
+.settings-list .setting-input,
+.settings-list .discord-url input,
+.settings-list .setting-input input {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.settings-list .setting-input,
+.settings-list .discord-url input { border-bottom: 1px solid var(--line); }
+.settings-list .setting-input:focus-within,
+.settings-list .discord-url input:focus { border-bottom-color: var(--text); outline: none; }
 /* A switch beside buttons sits on their middle line. */
 .setting-buttons { align-items: center; }
 .switch { align-self: center; }
@@ -13004,6 +13017,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   .app-shell.wb.in-server .wb-body .list.players-list,
   .list.players-list { grid-template-columns: minmax(0, 1fr); }
 }
+
 /* Server Settings is a tab like the others now, not a popup: the shell fills the page as it filled the popup. */
 .config-page.config-shell > .shell-tab { display: flex; flex-direction: column; gap: 10px; padding: 0; }
 .config-page.config-shell .shell-tab-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
