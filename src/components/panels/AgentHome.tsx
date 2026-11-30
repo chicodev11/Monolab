@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AcpChatMeta, ChatSession } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
+import { readLastChat, rememberLastChat } from "../../lib/claudeChatStore";
 import { isSharedRef, sharedServers, type SharedServer } from "../../lib/teamServers";
 import { DropdownMenu, EmptyState, List, ListRow } from "../primitives";
 import { Icon } from "../ui/Icon";
@@ -11,16 +12,9 @@ import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
 type Server = { id: string; name: string; detail: string };
 type Open = { server: string; session: string; serial: number };
 
-const LAST_KEY = "monolab-agent-last";
-
 function readLast(): Open | null {
-  try {
-    const value = JSON.parse(localStorage.getItem(LAST_KEY) ?? "null") as { server?: unknown; session?: unknown } | null;
-    if (value && typeof value.server === "string" && typeof value.session === "string") return { server: value.server, session: value.session, serial: 0 };
-  } catch {
-    /* nothing remembered */
-  }
-  return null;
+  const last = readLastChat();
+  return last ? { ...last, serial: 0 } : null;
 }
 
 /**
@@ -86,11 +80,7 @@ export function AgentHome({
   const shown = open && servers.some((one) => one.id === open.server) ? open : servers[0] ? { server: servers[0].id, session: "", serial: 0 } : null;
   const go = (server: string, session: string) => {
     setOpen((was) => ({ server, session, serial: (was?.serial ?? 0) + 1 }));
-    try {
-      localStorage.setItem(LAST_KEY, JSON.stringify({ server, session }));
-    } catch {
-      /* remembered for this session only */
-    }
+    rememberLastChat(server, session);
   };
   const needle = query.trim().toLowerCase();
   const current = servers.find((one) => one.id === shown?.server);

@@ -7,4 +7,5 @@
 .shell-tab-term { position: relative; flex: 1 0 auto; height: calc(100dvh - 300px); min-height: 240px; overflow: hidden; border-radius: 12px; background: var(--raise); }
 /* The gap is the terminal's own padding, not an inset: the fit addon takes that padding off when it counts rows, so the
    last line stays inside. */
+.shell-tab-term > .pty-host { height: 100%; }
 .shell-tab-term .xterm { box-sizing: border-box; height: 100%; padding: 8px; }

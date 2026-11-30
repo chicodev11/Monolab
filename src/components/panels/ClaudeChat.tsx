@@ -3,10 +3,10 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
-import { chatEntry, lastUsage, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
+import { chatEntry, lastUsage, markTerminalChat, readLastChat, rememberLastChat, setChatEntry, startChatListener, terminalChats, useChatEntry, type ChatTerminal } from "../../lib/claudeChatStore";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
-import { PtyTerminal } from "../ui/PtyTerminal";
+import { dropTerminal, hasTerminal, PtyTerminal } from "../ui/PtyTerminal";
 import { Switch } from "../primitives";
 import "../servers/ShellTab.css";
 
@@ -505,7 +505,23 @@ export function ClaudeChat({
   }, [engine]);
   const modeRef = useRef(mode);
   // Claude Code's own interactive screen in a terminal, for the experimental code mode the chat can't use.
-  const [terminal, setTerminal] = useState<{ session: string; resume: boolean; round: number } | null>(null);
+  // It stays open while its screen is away (the server tabs, another page) and comes back as it was; a conversation
+  // last used in the terminal opens in the terminal again.
+  const keepKey = `claude:${server.id}`;
+  const [terminal, setTerminalState] = useState<ChatTerminal | null>(() => {
+    const kept = chatEntry(server.id).terminal;
+    if (engine === "claude" && kept && session === kept.session && hasTerminal(keepKey)) return kept;
+    return null;
+  });
+  const wantsTerminal = useRef(terminal !== null || (engine === "claude" && Boolean(session) && session !== "last" && terminalChats().includes(session)));
+  const setTerminal = useCallback(
+    (next: ChatTerminal | null) => {
+      setTerminalState(next);
+      setChatEntry(server.id, { terminal: next });
+      if (next && readLastChat()?.server === server.id) rememberLastChat(server.id, next.session);
+    },
+    [server.id],
+  );
   const [terminalEnded, setTerminalEnded] = useState<string | null>(null);
   const [codeMode, setCodeMode] = useState(() => remembered(CODE_MODE_KEY) !== "0");
   const modelRef = useRef(pickedModel);
@@ -514,6 +530,7 @@ export function ClaudeChat({
   const stick = useRef(true);
   const input = useRef<HTMLTextAreaElement | null>(null);
 
+  const known = async (id: string) => (await commands.claudeChatSessions(server.id).catch(() => [])).some((one) => one.id === id);
   const open = useCallback(
     async (target: string) => {
       setOpening(true);
@@ -540,6 +557,25 @@ export function ClaudeChat({
   useEffect(() => {
     let gone = false;
     startChatListener();
+    // Another conversation than the one in the kept terminal: that terminal closes, like a chat would.
+    const kept = chatEntry(server.id).terminal;
+    if (kept && kept.session !== session) {
+      dropTerminal(keepKey);
+      setChatEntry(server.id, { terminal: null });
+    }
+    if (wantsTerminal.current) {
+      if (terminal) return;
+      void (async () => {
+        const running = chatEntry(server.id).chatId;
+        if (running) await commands.claudeChatClose(running).catch(() => {});
+        setChatEntry(server.id, { chatId: null });
+        const resume = await known(session);
+        if (!gone) setTerminal({ session, resume, round: 0 });
+      })();
+      return () => {
+        gone = true;
+      };
+    }
     void (async () => {
       try {
         if (!session) {
@@ -572,6 +608,8 @@ export function ClaudeChat({
     return () => {
       gone = true;
     };
+    // Only a new conversation (or engine) opens again; the terminal parts read the latest values on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, onError, open, server.id, session]);
 
   const changeMode = (next: string) => {
@@ -581,13 +619,16 @@ export function ClaudeChat({
     remember(keyFor(MODE_KEY, engine), value);
     if (chatRef.current) void commands.claudeChatMode(chatRef.current, value).catch((cause) => onError(String(cause)));
   };
-  const known = async (id: string) => (await commands.claudeChatSessions(server.id).catch(() => [])).some((one) => one.id === id);
   const openTerminal = async () => {
     const running = chatRef.current;
     const current = model.session;
     if (running) await commands.claudeChatClose(running).catch(() => {});
     chatRef.current = null;
-    setTerminal({ session: current || crypto.randomUUID(), resume: Boolean(current), round: 0 });
+    setChatEntry(server.id, { chatId: null });
+    const next = current || crypto.randomUUID();
+    markTerminalChat(next, true);
+    wantsTerminal.current = true;
+    setTerminal({ session: next, resume: Boolean(current), round: 0 });
   };
   const restartTerminal = async (on = codeMode) => {
     setCodeMode(on);
@@ -598,9 +639,12 @@ export function ClaudeChat({
   };
   const closeTerminal = async () => {
     const was = terminal;
+    dropTerminal(keepKey);
+    wantsTerminal.current = false;
     setTerminal(null);
     setTerminalEnded(null);
     if (!was) return;
+    markTerminalChat(was.session, false);
     await open((await known(was.session)) ? was.session : model.session || "");
   };
   const startTerminal = useCallback(
@@ -764,7 +808,7 @@ export function ClaudeChat({
             {terminalEnded}
           </p>
         )}
-        <PtyTerminal className="shell-tab-term" start={startTerminal} round={terminal.round} onEnded={setTerminalEnded} onError={onError} />
+        <PtyTerminal className="shell-tab-term" keep={keepKey} start={startTerminal} round={terminal.round} onEnded={setTerminalEnded} onError={onError} />
       </div>
     );
 
