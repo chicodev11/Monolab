@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
-import { chatEntry, lastUsage, markTerminalChat, readLastChat, rememberLastChat, setChatEntry, startChatListener, terminalChats, useChatEntry, type ChatTerminal } from "../../lib/claudeChatStore";
+import { chatEntry, lastUsage, markTerminalChat, readLastChat, rememberLastChat, rememberServerChat, setChatEntry, startChatListener, terminalChats, useChatEntry, type ChatTerminal } from "../../lib/claudeChatStore";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
 import { dropTerminal, hasTerminal, PtyTerminal } from "../ui/PtyTerminal";
@@ -518,7 +518,9 @@ export function ClaudeChat({
     (next: ChatTerminal | null) => {
       setTerminalState(next);
       setChatEntry(server.id, { terminal: next });
-      if (next && readLastChat()?.server === server.id) rememberLastChat(server.id, next.session);
+      if (!next) return;
+      if (readLastChat()?.server === server.id) rememberLastChat(server.id, next.session);
+      else rememberServerChat(server.id, next.session);
     },
     [server.id],
   );

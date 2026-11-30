@@ -779,6 +779,23 @@ const aikarJvmArgs =
   "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1";
 function App() {
   const statusPane = usePaneWidth("status-panel", 300, 260, 560);
+  // The agent beside a server: stays open across server tabs until closed.
+  const agentPane = usePaneWidth("agent-beside", 460, 340, 960);
+  const [agentBeside, setAgentBeside] = useState(() => {
+    try {
+      return localStorage.getItem("monolab-agent-beside") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleAgentBeside = (on: boolean) => {
+    setAgentBeside(on);
+    try {
+      localStorage.setItem("monolab-agent-beside", on ? "1" : "0");
+    } catch {
+      /* kept for this session only */
+    }
+  };
   const explorerPane = usePaneWidth("file-explorer", 248, 180, 480);
   const [instances, setInstances] = useState<Instance[]>([]);
   const jobs = useJobs();
@@ -12427,6 +12444,18 @@ ${payload.plugin}`;
           </div>
         ) : null}
         <div className="wb-top-end">
+          {selected && page === "instance" && !onWeb && webAdmin && !selected.panelHost && (
+            <button
+              type="button"
+              className={`wb-icon ghost ${agentBeside ? "on" : ""}`}
+              aria-label={tr("Agent beside the server")}
+              aria-pressed={agentBeside}
+              data-tip={agentBeside ? tr("Close the agent") : tr("Agent beside the server")}
+              onClick={() => toggleAgentBeside(!agentBeside)}
+            >
+              <Icon name="sparkles" />
+            </button>
+          )}
           {selected && page === "instance" && runControls}
         </div>
       </header>
@@ -13218,6 +13247,22 @@ ${payload.plugin}`;
               </>
             )}
           </aside>
+        )}
+        {selected && page === "instance" && agentBeside && !onWeb && webAdmin && !selected.panelHost && (
+          <>
+            <Splitter pane={agentPane} side="right" label={tr("Resize the agent")} className="wb-side-splitter" />
+            <aside className="wb-agent" aria-label={tr("Agent")} style={widthVar("--agent-w", agentPane.width)}>
+              <Suspense fallback={null}>
+                <AgentHome
+                  servers={instances.filter((one) => !one.panelHost).map((one) => ({ id: one.id, name: one.name, detail: coreLabel(one.core, one.version) }))}
+                  focus={selected.id}
+                  onClose={() => toggleAgentBeside(false)}
+                  onError={setError}
+                  confirm={confirmAction}
+                />
+              </Suspense>
+            </aside>
+          </>
         )}
       </div>
       </div>

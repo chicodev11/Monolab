@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AcpChatMeta, ChatSession } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { readLastChat, rememberLastChat } from "../../lib/claudeChatStore";
+import { chatEntry, lastChatOf, readLastChat, rememberLastChat } from "../../lib/claudeChatStore";
 import { isSharedRef, sharedServers, type SharedServer } from "../../lib/teamServers";
 import { DropdownMenu, EmptyState, List, ListRow } from "../primitives";
 import { Icon } from "../ui/Icon";
@@ -11,6 +11,11 @@ import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
 
 type Server = { id: string; name: string; detail: string };
 type Open = { server: string; session: string; serial: number };
+
+/** Where the agent beside a server starts: its open terminal, else its last conversation. */
+function startFor(server: string): Open {
+  return { server, session: chatEntry(server).terminal?.session ?? lastChatOf(server) ?? "", serial: 0 };
+}
 
 function readLast(): Open | null {
   const last = readLastChat();
@@ -25,11 +30,18 @@ export function AgentHome({
   servers: own,
   onError,
   confirm,
+  focus,
+  onClose,
 }: {
   servers: Server[];
   onError: (message: string) => void;
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
+  /** Beside a server: only this server's conversations, with the list folded away behind a button. */
+  focus?: string;
+  onClose?: () => void;
 }) {
+  const compact = focus !== undefined;
+  const [listOpen, setListOpen] = useState(false);
   const sidePane = usePaneWidth("agent-side", 280, 220, 520);
   // Servers teammates share through Monolink: the agent runs here, with this user's own sign-in,
   // and its tools reach the host with this user's team role (the host approves changes).
@@ -37,10 +49,10 @@ export function AgentHome({
   useEffect(() => {
     void sharedServers().then(setShared, () => setShared([]));
   }, []);
-  const servers = useMemo<Server[]>(
-    () => [...own, ...shared.map((one) => ({ id: one.ref, name: one.name, detail: tr("@{0}'s PC · {1}", [one.host, one.team]) }))],
-    [own, shared],
-  );
+  const servers = useMemo<Server[]>(() => {
+    const all = [...own, ...shared.map((one) => ({ id: one.ref, name: one.name, detail: tr("@{0}'s PC · {1}", [one.host, one.team]) }))];
+    return focus === undefined ? all : all.filter((one) => one.id === focus);
+  }, [own, shared, focus]);
   const [chats, setChats] = useState<Record<string, ChatSession[]>>({});
   // Saved conversations with other (ACP) agents, kept by the app.
   const [acpChats, setAcpChats] = useState<Record<string, AcpChatMeta[]>>({});
@@ -52,7 +64,12 @@ export function AgentHome({
     );
   }, []);
   const [folded, setFolded] = useState<Set<string>>(new Set());
-  const [open, setOpen] = useState<Open | null>(() => readLast());
+  const [open, setOpen] = useState<Open | null>(() => (focus === undefined ? readLast() : startFor(focus)));
+  // Beside a server: another server tab brings that server's conversation.
+  useEffect(() => {
+    if (focus === undefined) return;
+    setOpen((was) => (was?.server === focus ? was : startFor(focus)));
+  }, [focus]);
   const [query, setQuery] = useState("");
 
   const serverIds = useMemo(() => servers.map((one) => one.id).join(","), [servers]);
@@ -81,6 +98,7 @@ export function AgentHome({
   const go = (server: string, session: string) => {
     setOpen((was) => ({ server, session, serial: (was?.serial ?? 0) + 1 }));
     rememberLastChat(server, session);
+    setListOpen(false);
   };
   const needle = query.trim().toLowerCase();
   const current = servers.find((one) => one.id === shown?.server);
@@ -130,133 +148,143 @@ export function AgentHome({
       </div>
     );
   }
-  return (
-    <div className="agent-home with-split" style={widthVar("--side-w", sidePane.width)}>
-      <aside className="agent-side" aria-label={tr("Conversations")}>
-        <div className="agent-side-top">
-          <DropdownMenu
-            trigger={
-              <button type="button" className="agent-new">
-                <Icon name="plus" />
-                {tr("New chat")}
-                <Icon name="chevron" />
-              </button>
-            }
-            items={servers.map((one) => ({ label: one.name, icon: "server", onSelect: () => go(one.id, "") }))}
-          />
-          <label className="agent-search">
-            <Icon name="search" />
-            <input value={query} placeholder={tr("Search conversations")} onChange={(event) => setQuery(event.target.value)} />
-          </label>
-        </div>
-        <div className="agent-side-scroll">
-          {servers.map((server) => {
-            // Claude chats and saved ACP ones together, newest first. ACP ids carry "acp:".
-            const list = [
-              ...(chats[server.id] ?? []).map((one) => ({ id: one.id, title: one.title, updated: one.updated ?? 0, busy: one.busy, agent: "" })),
-              ...(acpChats[server.id] ?? []).map((one) => ({ id: `acp:${one.id}`, title: one.title, updated: (one.updated ?? 0) * 1000, busy: false, agent: one.agent })),
-            ]
-              .sort((a, b) => b.updated - a.updated)
-              .filter((one) => !needle || (one.title || "").toLowerCase().includes(needle));
-            if (needle && !list.length) return null;
-            const closed = folded.has(server.id);
-            return (
-              <section key={server.id} className="agent-group">
-                <div className="agent-group-head">
-                  <button
-                    type="button"
-                    className="agent-group-name"
-                    aria-expanded={!closed}
-                    onClick={() =>
-                      setFolded((was) => {
-                        const next = new Set(was);
-                        if (next.has(server.id)) next.delete(server.id);
-                        else next.add(server.id);
-                        return next;
-                      })
-                    }
-                  >
-                    <span className="agent-group-tile">
-                      <Icon name={isSharedRef(server.id) ? "users" : "server"} />
-                    </span>
-                    <strong>{server.name}</strong>
-                    <Icon name={closed ? "arrow" : "chevron"} />
-                  </button>
-                  <button type="button" className="wb-icon ghost" aria-label={tr("New chat in {0}", [server.name])} data-tip={tr("New chat")} onClick={() => go(server.id, "")}>
-                    <Icon name="plus" />
-                  </button>
-                </div>
-                {!closed && (
-                  <div className="agent-group-list">
-                    {list.length === 0 && <p className="agent-none">{tr("No conversations yet")}</p>}
-                    {list.length > 0 && (
-                    <List variant="plain" density="compact" className="side-rows agent-chat-rows">
-                    {list.slice(0, 30).map((one) => {
-                      const on = shown?.server === server.id && shown.session === one.id;
-                      if (renaming && renaming.server === server.id && renaming.id === one.id) {
-                        return (
-                          <li key={one.id} className="list-row agent-chat-renaming">
-                          <input
-                            className="agent-chat-rename"
-                            autoFocus
-                            value={renaming.title}
-                            aria-label={tr("Chat name")}
-                            onChange={(event) => setRenaming({ ...renaming, title: event.target.value })}
-                            onBlur={() => void saveName()}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter") void saveName();
-                              if (event.key === "Escape") setRenaming(null);
-                            }}
-                          />
-                          </li>
-                        );
-                      }
+  const side = (
+    <aside className="agent-side" aria-label={tr("Conversations")}>
+      <div className="agent-side-top">
+        {compact && (
+          <button type="button" className="button ghost small agent-side-back" onClick={() => setListOpen(false)}>
+            <Icon name="arrow-left" />
+            {tr("Back to the conversation")}
+          </button>
+        )}
+        <DropdownMenu
+          trigger={
+            <button type="button" className="agent-new">
+              <Icon name="plus" />
+              {tr("New chat")}
+              <Icon name="chevron" />
+            </button>
+          }
+          items={servers.map((one) => ({ label: one.name, icon: "server", onSelect: () => go(one.id, "") }))}
+        />
+        <label className="agent-search">
+          <Icon name="search" />
+          <input value={query} placeholder={tr("Search conversations")} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+      </div>
+      <div className="agent-side-scroll">
+        {servers.map((server) => {
+          // Claude chats and saved ACP ones together, newest first. ACP ids carry "acp:".
+          const list = [
+            ...(chats[server.id] ?? []).map((one) => ({ id: one.id, title: one.title, updated: one.updated ?? 0, busy: one.busy, agent: "" })),
+            ...(acpChats[server.id] ?? []).map((one) => ({ id: `acp:${one.id}`, title: one.title, updated: (one.updated ?? 0) * 1000, busy: false, agent: one.agent })),
+          ]
+            .sort((a, b) => b.updated - a.updated)
+            .filter((one) => !needle || (one.title || "").toLowerCase().includes(needle));
+          if (needle && !list.length) return null;
+          const closed = folded.has(server.id);
+          return (
+            <section key={server.id} className="agent-group">
+              <div className="agent-group-head">
+                <button
+                  type="button"
+                  className="agent-group-name"
+                  aria-expanded={!closed}
+                  onClick={() =>
+                    setFolded((was) => {
+                      const next = new Set(was);
+                      if (next.has(server.id)) next.delete(server.id);
+                      else next.add(server.id);
+                      return next;
+                    })
+                  }
+                >
+                  <span className="agent-group-tile">
+                    <Icon name={isSharedRef(server.id) ? "users" : "server"} />
+                  </span>
+                  <strong>{server.name}</strong>
+                  <Icon name={closed ? "arrow" : "chevron"} />
+                </button>
+                <button type="button" className="wb-icon ghost" aria-label={tr("New chat in {0}", [server.name])} data-tip={tr("New chat")} onClick={() => go(server.id, "")}>
+                  <Icon name="plus" />
+                </button>
+              </div>
+              {!closed && (
+                <div className="agent-group-list">
+                  {list.length === 0 && <p className="agent-none">{tr("No conversations yet")}</p>}
+                  {list.length > 0 && (
+                  <List variant="plain" density="compact" className="side-rows agent-chat-rows">
+                  {list.slice(0, 30).map((one) => {
+                    const on = shown?.server === server.id && shown.session === one.id;
+                    if (renaming && renaming.server === server.id && renaming.id === one.id) {
                       return (
-                        <ListRow
-                          key={one.id}
-                          className="agent-chat-row"
-                          selected={on}
-                          onClick={() => go(server.id, one.id)}
-                          mainProps={{ "aria-current": on || undefined, "data-tip": one.title || undefined }}
-                          leading={one.busy ? <span className="chat-spin" aria-label={tr("Working")} /> : undefined}
-                          title={one.title || tr("New chat")}
-                          meta={one.agent ? <small className="agent-chat-tag">{agentNames[one.agent] ?? one.agent}</small> : undefined}
-                          actions={
-                          <>
-                            <button
-                              type="button"
-                              className="wb-icon ghost"
-                              aria-label={tr("Rename {0}", [one.title || tr("New chat")])}
-                              data-tip={tr("Rename")}
-                              onClick={() => setRenaming({ server: server.id, id: one.id, title: one.title })}
-                            >
-                              <Icon name="pencil" />
-                            </button>
-                            <button
-                              type="button"
-                              className="wb-icon ghost danger"
-                              aria-label={tr("Delete {0}", [one.title || tr("New chat")])}
-                              data-tip={tr("Delete")}
-                              disabled={one.busy}
-                              onClick={() => void remove(server.id, one.id, one.title)}
-                            >
-                              <Icon name="trash" />
-                            </button>
-                          </>
-                          }
+                        <li key={one.id} className="list-row agent-chat-renaming">
+                        <input
+                          className="agent-chat-rename"
+                          autoFocus
+                          value={renaming.title}
+                          aria-label={tr("Chat name")}
+                          onChange={(event) => setRenaming({ ...renaming, title: event.target.value })}
+                          onBlur={() => void saveName()}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") void saveName();
+                            if (event.key === "Escape") setRenaming(null);
+                          }}
                         />
+                        </li>
                       );
-                    })}
-                    </List>
-                    )}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
-      </aside>
-      <Splitter pane={sidePane} side="left" label={tr("Resize the conversation list")} />
+                    }
+                    return (
+                      <ListRow
+                        key={one.id}
+                        className="agent-chat-row"
+                        selected={on}
+                        onClick={() => go(server.id, one.id)}
+                        mainProps={{ "aria-current": on || undefined, "data-tip": one.title || undefined }}
+                        leading={one.busy ? <span className="chat-spin" aria-label={tr("Working")} /> : undefined}
+                        title={one.title || tr("New chat")}
+                        meta={one.agent ? <small className="agent-chat-tag">{agentNames[one.agent] ?? one.agent}</small> : undefined}
+                        actions={
+                        <>
+                          <button
+                            type="button"
+                            className="wb-icon ghost"
+                            aria-label={tr("Rename {0}", [one.title || tr("New chat")])}
+                            data-tip={tr("Rename")}
+                            onClick={() => setRenaming({ server: server.id, id: one.id, title: one.title })}
+                          >
+                            <Icon name="pencil" />
+                          </button>
+                          <button
+                            type="button"
+                            className="wb-icon ghost danger"
+                            aria-label={tr("Delete {0}", [one.title || tr("New chat")])}
+                            data-tip={tr("Delete")}
+                            disabled={one.busy}
+                            onClick={() => void remove(server.id, one.id, one.title)}
+                          >
+                            <Icon name="trash" />
+                          </button>
+                        </>
+                        }
+                      />
+                    );
+                  })}
+                  </List>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </aside>
+  );
+  return (
+    <div className={compact ? "agent-home compact" : "agent-home with-split"} style={compact ? undefined : widthVar("--side-w", sidePane.width)}>
+      {(!compact || listOpen) && side}
+      {!compact && <Splitter pane={sidePane} side="left" label={tr("Resize the conversation list")} />}
+      {!(compact && listOpen) && (
       <section className="agent-main">
         {shown && current && (
           <>
@@ -264,6 +292,18 @@ export function AgentHome({
               <Icon name={isSharedRef(current.id) ? "users" : "server"} />
               <strong>{current.name}</strong>
               <small>{current.detail}</small>
+              {compact && (
+                <span className="agent-main-tools">
+                  <button type="button" className="wb-icon ghost" aria-label={tr("Conversations")} data-tip={tr("Conversations")} onClick={() => setListOpen(true)}>
+                    <Icon name="list" />
+                  </button>
+                  {onClose && (
+                    <button type="button" className="wb-icon ghost" aria-label={tr("Close the agent")} data-tip={tr("Close the agent")} onClick={onClose}>
+                      <Icon name="close" />
+                    </button>
+                  )}
+                </span>
+              )}
             </header>
             {isSharedRef(current.id) && (
               <p className="agent-shared-note muted">
@@ -282,6 +322,7 @@ export function AgentHome({
           </>
         )}
       </section>
+      )}
     </div>
   );
 }

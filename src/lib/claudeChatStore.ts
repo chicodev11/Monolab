@@ -21,8 +21,31 @@ export function readLastChat(): { server: string; session: string } | null {
   return null;
 }
 export function rememberLastChat(server: string, session: string) {
+  rememberServerChat(server, session);
   try {
     localStorage.setItem(LAST_KEY, JSON.stringify({ server, session }));
+  } catch {
+    /* remembered for this session only */
+  }
+}
+
+/** Each server's last conversation, for the agent beside a server. */
+const SERVER_LAST_KEY = "monolab-agent-last-by-server";
+function serverChats(): Record<string, string> {
+  try {
+    const value = JSON.parse(localStorage.getItem(SERVER_LAST_KEY) ?? "{}") as unknown;
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+export function lastChatOf(server: string): string | null {
+  const value = serverChats()[server];
+  return typeof value === "string" ? value : null;
+}
+export function rememberServerChat(server: string, session: string) {
+  try {
+    localStorage.setItem(SERVER_LAST_KEY, JSON.stringify({ ...serverChats(), [server]: session }));
   } catch {
     /* remembered for this session only */
   }

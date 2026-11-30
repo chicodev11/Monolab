@@ -4778,6 +4778,10 @@
     "{0, plural, one {# start setting} other {# start settings}}": "시작 설정 {0}개",
     "{0, plural, one {# thing picked} other {# things picked}}": "{0}개 선택됨",
     "Import {0}": "{0}개 가져오기",
-    "Importing…": "가져오는 중…"
+    "Importing…": "가져오는 중…",
+    "Agent beside the server": "서버 옆 에이전트",
+    "Back to the conversation": "대화로 돌아가기",
+    "Close the agent": "에이전트 닫기",
+    "Resize the agent": "에이전트 크기 조절"
   }
 }

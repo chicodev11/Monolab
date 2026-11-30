@@ -13025,3 +13025,13 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .config-page.config-shell .shell-tab-head .button, .config-page.config-shell .shell-tab-head strong { flex: none; white-space: nowrap; }
 /* The chat's terminal fills what's left of the chat box: the shell tab's fixed height pushed its last lines out. */
 .chat-terminal .shell-tab-term { flex: 1 1 0; height: auto; min-height: 0; }
+
+/* The agent beside a server (wb-body, right of the status panel). */
+.wb-agent { display: flex; flex: 0 0 var(--agent-w, 460px); min-width: 0; min-height: 0; flex-direction: column; border-left: 1px solid var(--line-soft); }
+.wb-agent > .agent-home { flex: 1; min-height: 0; }
+.agent-home.compact { grid-template-columns: minmax(0, 1fr); }
+.agent-home.compact .agent-side { padding: 14px 14px 14px 16px; border-right: 0; }
+.agent-home.compact .agent-main { padding: 0 12px 12px; }
+.agent-home.compact .agent-main-head { padding: 12px 6px 6px 8px; }
+.agent-main-tools { display: inline-flex; gap: 2px; margin-left: auto; }
+.agent-side-back { justify-self: start; }
