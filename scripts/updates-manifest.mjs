@@ -4,8 +4,8 @@
 // --to ovh (the default): our server, https://mnlab.cc/updates/ (Caddy serves /var/lib/monolab-updates). The files go
 //   to updates/<kind>-<n>/ over scp, then the list. Needs ssh/scp with MONOLAB_OVH_KEY (default ~/.ssh/monolab-relay)
 //   for MONOLAB_OVH_HOST (default root@15.235.253.119). The app reads this list first.
-// --to github: the `updates` release on GitHub (files from releases addon-<n>/fork-<n>), which the app reads when
-//   ours can't be reached.
+// --to github: the `updates` release on GitHub (files from releases addon-<n>/fork-<n>, or --base <url/>), which the
+//   app reads when ours can't be reached.
 // The signing key is TAURI_SIGNING_PRIVATE_KEY, or else ~/.monolab/updater.key (password: _PASSWORD, default empty).
 //
 // Usage:
@@ -65,7 +65,7 @@ const positional = [];
 for (let i = 0; i < argv.length; i++) {
   const arg = argv[i];
   if (arg === "--dry-run") flags.dryRun = true;
-  else if (arg === "--min-app" || arg === "--notes" || arg === "--min-fork" || arg === "--to") {
+  else if (arg === "--min-app" || arg === "--notes" || arg === "--min-fork" || arg === "--to" || arg === "--base") {
     if (i + 1 >= argv.length) fail(`${arg} needs a value.`);
     flags[arg.slice(2)] = argv[++i];
   } else if (arg.startsWith("--")) fail(`unknown option ${arg}.`);
@@ -94,7 +94,10 @@ const OVH_URL = "https://mnlab.cc/updates/";
 const OVH_DIR = "/var/lib/monolab-updates";
 const ovhHost = process.env.MONOLAB_OVH_HOST || "root@15.235.253.119";
 const ovhKey = process.env.MONOLAB_OVH_KEY || join(homedir(), ".ssh", "monolab-relay");
-const baseFor = (name) => (to === "ovh" ? `${OVH_URL}${name}/` : `https://github.com/${repo}/releases/download/${name}/`);
+// --base (github only): where the files already are, like the PumpkinMC fork's own release; default addon-<n>/fork-<n> here.
+if (flags.base !== undefined && !/^https:\/\/.+\/$/.test(flags.base)) fail(`--base must be an https:// address ending in /, got "${flags.base}".`);
+const baseFor = (name) =>
+  to === "ovh" ? `${OVH_URL}${name}/` : (flags.base ?? `https://github.com/${repo}/releases/download/${name}/`);
 
 const digest = (path) => {
   const bytes = readFileSync(path);
