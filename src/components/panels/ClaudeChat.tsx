@@ -10,7 +10,8 @@ import { PtyTerminal } from "../ui/PtyTerminal";
 import { Switch } from "../primitives";
 import "../servers/ShellTab.css";
 
-const MODE_KEY = "monolab-claude-permission";
+// "-2": every chat starts on "Allow all" again, also where "Ask every time" was kept before.
+const MODE_KEY = "monolab-claude-permission-2";
 const MODEL_KEY = "monolab-claude-model";
 const CODE_MODE_KEY = "monolab-claude-code-mode";
 /** Conversations the user typed into Claude Code's own screen: they always open on that screen. */
@@ -103,13 +104,27 @@ export type Engine = "claude" | "codex";
 const keyFor = (key: string, engine: Engine) => (engine === "codex" ? `${key}:codex` : key);
 function savedMode(engine: Engine): Mode {
   const value = remembered(keyFor(MODE_KEY, engine));
-  return value === "acceptEdits" || value === "bypassPermissions" ? value : "default";
+  return value === "default" || value === "acceptEdits" ? value : "bypassPermissions";
 }
-const MODELS = ["default", "fable", "opus", "sonnet", "haiku"];
+/** Claude models by their full names; the first one is picked until the user picks another. */
+const CLAUDE_MODELS = [
+  { value: "claude-opus-5-5", label: "Opus 5.5" },
+  { value: "claude-fable-5-2", label: "Fable 5.2" },
+  { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+  { value: "claude-haiku-5-5", label: "Haiku 5.5" },
+  { value: "claude-opus-5", label: "Opus 5" },
+  { value: "claude-opus-4-8", label: "Opus 4.8" },
+  { value: "claude-sonnet-5", label: "Sonnet 5" },
+  { value: "claude-sonnet-4-6", label: "Sonnet 4.6" },
+  { value: "claude-haiku-4-5", label: "Haiku 4.5" },
+];
+// Short names picked before the list had full names.
+const OLD_MODELS: Record<string, string> = { fable: "claude-fable-5-2", opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
 function savedModel(engine: Engine) {
   const value = remembered(keyFor(MODEL_KEY, engine));
   if (engine === "codex") return /^[\w.-]{1,63}$/.test(value) ? value : "default";
-  return MODELS.includes(value) ? value : "default";
+  const named = OLD_MODELS[value] ?? value;
+  return CLAUDE_MODELS.some((one) => one.value === named) ? named : CLAUDE_MODELS[0].value;
 }
 
 function untilText(at: number) {
@@ -786,9 +801,6 @@ export function ClaudeChat({
     return (
       <div className="chat chat-terminal">
         <div className="shell-tab-head">
-          <Icon name="terminal" />
-          <strong>{tr("Claude Code's own screen")}</strong>
-          <span className="muted">{tr("The chat runs on this screen. Answer Claude Code's questions here, then go back to the chat.")}</span>
           <span className="chat-terminal-code" data-tip={tr("Claude writes short scripts that call several tools at once. Experimental; changing it restarts Claude Code.")}>
             <span aria-hidden="true">{tr("Code mode")}</span>
             <Switch aria-label={tr("Code mode")} checked={codeMode} onChange={(event) => restartScreen(event.target.checked)} />
@@ -825,7 +837,6 @@ export function ClaudeChat({
           <div className="chat-hello">
             <Icon name="sparkles" />
             <strong>{tr("Chat with the {0} agent", [server.name])}</strong>
-            <p className="muted">{engine === "codex" ? tr("It can read and edit server files, check logs and build plugins for you. It works without asking, within the scope you pick below.") : tr("Reads and edits server files, checks logs and creates plugins. Asks here before changing files or running commands.")}</p>
             <ChatStarters onPick={(prompt) => void send(prompt)} />
           </div>
         )}
@@ -921,7 +932,7 @@ export function ClaudeChat({
               rows={1}
               value={draft}
               disabled={!chat || opening}
-              placeholder={opening ? tr("Opening…") : tr("How can I help? (Enter to send · Shift+Enter for a new line · paste or drop images and files)")}
+              placeholder={opening ? tr("Opening…") : tr("How can I help?")}
               onChange={(event) => setDraft(event.target.value)}
               onPaste={onPaste}
               onKeyDown={(event) => {
@@ -942,18 +953,6 @@ export function ClaudeChat({
               >
                 <Icon name="paperclip" />
               </button>
-              {engine === "claude" && (
-                <button
-                  className="icon-button chat-clip"
-                  type="button"
-                  aria-label={tr("Show Claude Code's screen")}
-                  data-tip={tr("Show Claude Code's own screen behind this chat")}
-                  disabled={opening || !chat}
-                  onClick={() => setShowScreen(true)}
-                >
-                  <Icon name="terminal" />
-                </button>
-              )}
               <Dropdown
                 value={pickedModel}
                 onChange={changeModel}
@@ -964,16 +963,10 @@ export function ClaudeChat({
                         { value: "default", label: tr("Default model"), hint: tr("Your Codex setting, or the first model below if Codex can't use it here") },
                         ...codexModels.map((one) => ({ value: one.slug, label: one.name, hint: one.description })),
                       ]
-                    : [
-                        { value: "default", label: tr("Default model"), hint: model.model || tr("Chosen by Claude Code") },
-                        { value: "fable", label: "Fable" },
-                        { value: "opus", label: "Opus" },
-                        { value: "sonnet", label: "Sonnet" },
-                        { value: "haiku", label: "Haiku" },
-                      ]
+                    : CLAUDE_MODELS
                 }
               />
-              <span className={`chat-pick-wrap ${mode === "bypassPermissions" ? "warn" : ""}`} data-tip={mode === "bypassPermissions" ? tr("Starts/stops servers, runs commands and deletes files without asking.") : undefined}>
+              <span className="chat-pick-wrap" data-tip={mode === "bypassPermissions" ? tr("Starts/stops servers, runs commands and deletes files without asking.") : undefined}>
                 <Dropdown
                   value={mode}
                   onChange={changeMode}

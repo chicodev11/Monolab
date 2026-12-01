@@ -3,6 +3,7 @@
   "ready": false,
   "ui": {
     "Back to chat": "채팅으로 돌아가기",
+    "How can I help?": "무엇을 도와드릴까요?",
     "Claude Code's own screen": "Claude Code 화면",
     "Claude writes short scripts that call several tools at once. Experimental; changing it restarts Claude Code.": "Claude가 여러 도구를 한 번에 호출하는 짧은 스크립트를 써요. 실험 기능이고, 변경하면 Claude Code를 다시 시작해요.",
     "Code mode": "코드 모드",

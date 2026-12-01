@@ -13035,3 +13035,12 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .agent-home.compact .agent-main-head { padding: 12px 6px 6px 8px; }
 .agent-main-tools { display: inline-flex; gap: 2px; margin-left: auto; }
 .agent-side-back { justify-self: start; }
+
+/* Agent page: one top bar with the server's name first, the agent and its tools after. */
+.claude-bar-gap { flex: 1; }
+.agent-main-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; }
+.agent-main-name svg { width: 15px; height: 15px; flex: none; color: var(--text-3); }
+.agent-main-name strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.agent-main > .claude-page { padding-top: 12px; }
+.agent-main-tools { margin-left: 0; }
+.chat-terminal .shell-tab-head { justify-content: flex-end; }
