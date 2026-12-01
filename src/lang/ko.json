@@ -3794,6 +3794,8 @@
     "Offline mode plays singleplayer, LAN and servers with online-mode off. The name is what other players see.": "오프라인 모드로 싱글플레이, LAN, online-mode가 꺼진 서버에서 플레이할 수 있어요. 이름은 다른 플레이어에게 보여요.",
     "Offline player name": "오프라인 플레이어 이름",
     "Same as team role": "팀 역할 따름",
+    "Not copied yet.": "아직 복사하지 않았어요.",
+    "Pick a folder on this PC and the folder in the server it goes into, like plugins or mods.": "이 PC의 폴더와, 그 폴더가 들어갈 서버 안 폴더(plugins, mods 등)를 골라요.",
     "Add a folder": "폴더 추가",
     "Console command after a copy": "복사한 뒤 보낼 콘솔 명령어",
     "Content sync": "콘텐츠 동기화",

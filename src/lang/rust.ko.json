@@ -1394,9 +1394,12 @@
     "Pick a folder inside the server, like plugins or mods.": "plugins나 mods처럼 서버 안의 폴더를 골라 주세요.",
     "The server folder must stay inside the server.": "서버 폴더는 서버 안에 있어야 해요.",
     "The folder on this PC is gone.": "이 PC의 폴더가 없어졌어요.",
-    "{0} is not a folder on this PC.": "{0}은(는) 이 PC의 폴더가 아니에요.",
+    "{} is not a folder on this PC.": "$1은(는) 이 PC의 폴더가 아니에요.",
     "That sync link is gone.": "그 동기화 연결이 없어졌어요.",
     "Already copying.": "이미 복사하고 있어요.",
-    "Nothing changed.": "바뀐 것이 없어요."
+    "Nothing changed.": "바뀐 것이 없어요.",
+    "Copied {copied} file(s).": "파일 $1개를 복사했어요.",
+    "Copied {copied} file(s), removed {taken}.": "파일 $1개를 복사하고 $2개를 지웠어요.",
+    "Could not remove {one}: {error}": "$1을(를) 지우지 못했어요: $2"
   }
 }
