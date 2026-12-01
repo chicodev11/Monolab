@@ -812,6 +812,12 @@ export const commands = {
 	 *  `body` and the answer are JSON text (`clientID` and the step's own fields).
 	 */
 	liveFile: (id: string, path: string, op: string, body: string) => __TAURI_INVOKE<string>("live_file", { id, path, op, body }),
+	/**  The server's content sync links: folders on this PC copied into it. */
+	contentSyncLinks: (id: string) => __TAURI_INVOKE<SyncLink[]>("content_sync_links", { id }),
+	/**  Replaces the server's links; a removed link forgets what it pushed (the files stay). */
+	contentSyncSave: (id: string, links: SyncLink[]) => __TAURI_INVOKE<SyncLink[]>("content_sync_save", { id, links }),
+	/**  Copies one link now; says what it did. */
+	contentSyncNow: (id: string, linkId: string) => __TAURI_INVOKE<string>("content_sync_now", { id, linkId }),
 	shellInput: (session: string, data: string) => __TAURI_INVOKE<null>("shell_input", { session, data }),
 	shellResize: (session: string, cols: number, rows: number) => __TAURI_INVOKE<null>("shell_resize", { session, cols, rows }),
 	shellClose: (session: string) => __TAURI_INVOKE<void>("shell_close", { session }),
@@ -1775,6 +1781,19 @@ export type HandleCheck = {
 	reason: string | null,
 };
 
+export type HistoryEvent = {
+	at: number,
+	/**  `first_join`, `death`, `advancement`, `kick`, `world`, `gamemode`, or a studio `history` action's own. */
+	kind: string,
+	text: string,
+};
+
+export type HistorySession = {
+	start: number,
+	end: number,
+	world: string,
+};
+
 export type HostKey = {
 	algorithm: string,
 	fingerprint: string,
@@ -2457,6 +2476,18 @@ export type PlayerEntry = {
 	source: string,
 };
 
+export type PlayerHistory = {
+	/**  Unix seconds; 0 when not known. */
+	firstSeen: number,
+	lastSeen: number,
+	/**  Over the sessions that ended. */
+	playSeconds: number,
+	/**  Oldest first. `end` is 0 while it is still going. */
+	sessions: HistorySession[],
+	/**  Oldest first. */
+	events: HistoryEvent[],
+};
+
 export type PlayerInfo = {
 	uuid: string,
 	playSeconds: number | null,
@@ -2470,31 +2501,6 @@ export type PlayerInfo = {
 	lastSavedAt: number,
 	/**  What the Monolab add-on kept about them across days, when it runs on the server. */
 	history: PlayerHistory | null,
-};
-
-export type PlayerHistory = {
-	/**  Unix seconds; 0 when not known. */
-	firstSeen: number,
-	lastSeen: number,
-	/**  Over the sessions that ended. */
-	playSeconds: number,
-	/**  Oldest first. `end` is 0 while it is still going. */
-	sessions: HistorySession[],
-	/**  Oldest first. */
-	events: HistoryEvent[],
-};
-
-export type HistorySession = {
-	start: number,
-	end: number,
-	world: string,
-};
-
-export type HistoryEvent = {
-	at: number,
-	/**  `first_join`, `death`, `advancement`, `kick`, `world`, `gamemode`, or a studio `history` action's own. */
-	kind: string,
-	text: string,
 };
 
 export type PlayerSession = {
@@ -3112,6 +3118,23 @@ export type StudioSyncTarget = {
 	core: string,
 	/**  Behind the same Velocity proxy as this server (listed in its velocity.toml). */
 	network: boolean,
+};
+
+export type SyncLink = {
+	id: string,
+	/**  A folder on this PC. */
+	source: string,
+	/**  A folder inside the server, with forward slashes. */
+	target: string,
+	/**  Push by itself a few seconds after files stop changing. */
+	auto: boolean,
+	/**  Take away files this sync pushed once they are gone from `source`. */
+	mirrorDeletes: boolean,
+	/**  A console command to send after a push that changed something (empty: none). */
+	afterCommand: string,
+	/**  Unix seconds of the last push, and what it did or why it failed. */
+	lastAt: number,
+	lastNote: string,
 };
 
 export type TablePage = {

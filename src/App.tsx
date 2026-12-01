@@ -83,6 +83,7 @@ import type { Sent } from "./lib/sent";
 import { safeHtml } from "./lib/safeHtml";
 import { liveSaved, liveSupported } from "./lib/liveSessions";
 import { useServerGlyphs } from "./components/servers/studioGlyphs";
+import { ContentSyncPanel } from "./components/servers/ContentSyncPanel";
 import { listenTo, monolinkHost, monolinkPeer, monolinkPresence, monolinkTeam, monolinkWhoAmI, onMonolink, onWeb, webSession, emitHere } from "./lib/bridge";
 import { ContextMenu, type ContextItem } from "./components/ui/ContextMenu";
 import { WebLogin } from "./components/dialogs/WebLogin";
@@ -1250,7 +1251,7 @@ function App() {
   /** The Monolink page: teams, or the log of what teammates did on this PC's servers. */
   const [monolinkView, setMonolinkView] = useState<"teams" | "log" | "roles">("teams");
   /** The server Settings page's tab: live settings, history, backups or the shell. */
-  const [configTab, setConfigTab] = useState<"live" | "history" | "backups" | "shell">("live");
+  const [configTab, setConfigTab] = useState<"live" | "history" | "backups" | "sync" | "shell">("live");
   // The server's Settings open as a dialog over the current tab (like the app's own Settings).
   const [historyView, setHistoryViewState] = useState<"auto" | "git">(() => {
     try {
@@ -10125,6 +10126,7 @@ ${payload.plugin}`;
           ...(!selected.panelHost ? [{ value: "live" as const, label: tr("Live settings") }] : []),
           ...(!selected.remoteHost && !selected.panelHost && !onWeb ? [{ value: "history" as const, label: tr("History") }] : []),
           { value: "backups" as const, label: tr("Backups") },
+          ...(!onWeb ? [{ value: "sync" as const, label: tr("Sync") }] : []),
           ...(!onWeb && !selected.panelHost ? [{ value: "shell" as const, label: tr("Shell") }] : []),
         ];
         const shown = tabs.some((one) => one.value === configTab) ? configTab : "backups";
@@ -10142,6 +10144,7 @@ ${payload.plugin}`;
             <LiveSettings serverId={selected.id} status={selected.status} ruleName={gameRuleName} onError={setError} onNotice={setNotice} embedded />
           )}
           {shown === "history" && <RewindSettings key={selected.id} serverId={selected.id} onError={setError} />}
+          {shown === "sync" && <ContentSyncPanel key={selected.id} serverId={selected.id} onError={setError} onNotice={setNotice} />}
           {shown === "backups" && (
           <>
           <p className="muted config-note">{tr("These backup settings apply to every server on this PC.")}</p>

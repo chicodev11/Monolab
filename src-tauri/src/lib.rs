@@ -19,6 +19,7 @@ mod client_launch;
 mod clients;
 mod cloud;
 mod codex_chat;
+mod content_sync;
 mod cores;
 mod crash;
 mod curseforge;
@@ -1953,6 +1954,173 @@ fn set_rewind_enabled(app: AppHandle, id: String, on: bool) -> Result<(), String
     } else {
         fs::write(&marker, b"").map_err(|error| error.to_string())
     }
+}
+
+// ---------- content sync ----------
+
+static SYNC_BUSY: std::sync::LazyLock<Mutex<HashSet<String>>> = std::sync::LazyLock::new(|| Mutex::new(HashSet::new()));
+/// The last scan of each auto link, so a push waits until files stop changing.
+static SYNC_SEEN: std::sync::LazyLock<Mutex<HashMap<String, content_sync::Listing>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn sync_file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+    Ok(instance_data_dir(app, id)?.join("content-sync.json"))
+}
+
+/// Copies what changed in one link's folder into the server; says what it did.
+async fn sync_link(app: &AppHandle, id: &str, link_id: &str) -> Result<String, String> {
+    let key = format!("{id}/{link_id}");
+    if !SYNC_BUSY.lock().expect("sync lock poisoned").insert(key.clone()) {
+        return Ok("Already copying.".into());
+    }
+    let done = sync_link_inner(app, id, link_id).await;
+    SYNC_BUSY.lock().expect("sync lock poisoned").remove(&key);
+    let note = match &done {
+        Ok(note) => note.clone(),
+        Err(error) => error.clone(),
+    };
+    if let Ok(path) = sync_file(app, id) {
+        let mut saved = content_sync::read(&path);
+        if let Some(link) = saved.links.iter_mut().find(|one| one.id == link_id) {
+            link.last_at = unix_now();
+            link.last_note = note.clone();
+            let _ = content_sync::write(&path, &saved);
+        }
+    }
+    let payload = serde_json::json!({ "serverId": id, "linkId": link_id, "note": note, "failed": done.is_err() });
+    remember_for_web(app, "content-sync", &payload);
+    let _ = app.emit("content-sync", payload);
+    done
+}
+
+async fn sync_link_inner(app: &AppHandle, id: &str, link_id: &str) -> Result<String, String> {
+    let instance = instance_by_id(app, id)?;
+    let path = sync_file(app, id)?;
+    let saved = content_sync::read(&path);
+    let link = saved.links.iter().find(|one| one.id == link_id).cloned().ok_or("That sync link is gone.")?;
+    let source = PathBuf::from(&link.source);
+    let now = {
+        let source = source.clone();
+        off_runtime(move || content_sync::scan(&source))?
+    };
+    let mut pushed = saved.pushed.get(link_id).cloned().unwrap_or_default();
+    let (changed, removed) = content_sync::plan(&now, &pushed, link.mirror_deletes);
+    let far = is_far(&instance);
+    let mut copied = 0;
+    let mut failed = None;
+    for one in &changed {
+        let relative = format!("{}/{one}", link.target);
+        let sent = match fs::read(source.join(one)) {
+            Err(error) => Err(format!("Could not read {one}: {error}")),
+            Ok(bytes) if far => far_upload(app, &instance, &relative, &bytes, one).await,
+            Ok(bytes) => {
+                let to = Path::new(&instance.path).join(&relative);
+                to.parent()
+                    .map_or(Ok(()), fs::create_dir_all)
+                    .and_then(|_| fs::write(&to, &bytes))
+                    .map_err(|error| format!("Could not write {relative}: {error}"))
+            }
+        };
+        match sent {
+            Ok(()) => {
+                copied += 1;
+                pushed.insert(one.clone(), now[one]);
+            }
+            Err(error) => {
+                failed = Some(error);
+                break;
+            }
+        }
+    }
+    let mut taken = 0;
+    if failed.is_none() && !far {
+        for one in &removed {
+            let at = Path::new(&instance.path).join(format!("{}/{one}", link.target));
+            match fs::remove_file(&at) {
+                Ok(()) => taken += 1,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    failed = Some(format!("Could not remove {one}: {error}"));
+                    break;
+                }
+            }
+            pushed.remove(one);
+        }
+    }
+    let mut saved = content_sync::read(&path);
+    saved.pushed.insert(link_id.to_string(), pushed);
+    content_sync::write(&path, &saved)?;
+    if let Some(error) = failed {
+        return Err(error);
+    }
+    if (copied > 0 || taken > 0) && !link.after_command.is_empty() {
+        let state = app.state::<AppState>();
+        let _ = send_console_command_inner(app, &state, id, &link.after_command).await;
+    }
+    Ok(match (copied, taken) {
+        (0, 0) => "Nothing changed.".to_string(),
+        (copied, 0) => format!("Copied {copied} file(s)."),
+        (copied, taken) => format!("Copied {copied} file(s), removed {taken}."),
+    })
+}
+
+/// Every few seconds: pushes the auto links whose files changed and then held still for one more look.
+fn start_content_sync(app: AppHandle) {
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_secs(3));
+        let Ok(instances) = load_instances(&app) else { continue };
+        for instance in instances {
+            let Ok(path) = sync_file(&app, &instance.id) else { continue };
+            if !path.is_file() {
+                continue;
+            }
+            let saved = content_sync::read(&path);
+            for link in saved.links.iter().filter(|one| one.auto) {
+                let Ok(now) = content_sync::scan(Path::new(&link.source)) else { continue };
+                let pushed = saved.pushed.get(&link.id).cloned().unwrap_or_default();
+                let (changed, removed) = content_sync::plan(&now, &pushed, link.mirror_deletes);
+                let key = format!("{}/{}", instance.id, link.id);
+                let still = {
+                    let mut seen = SYNC_SEEN.lock().expect("sync lock poisoned");
+                    let still = seen.get(&key) == Some(&now);
+                    seen.insert(key, now);
+                    still
+                };
+                if still && (!changed.is_empty() || !removed.is_empty()) {
+                    let _ = tauri::async_runtime::block_on(sync_link(&app, &instance.id, &link.id));
+                }
+            }
+        }
+    });
+}
+
+/// The server's content sync links: folders on this PC copied into it.
+#[tauri::command(async)]
+#[specta::specta]
+fn content_sync_links(app: AppHandle, id: String) -> Result<Vec<content_sync::SyncLink>, String> {
+    instance_by_id(&app, &id)?;
+    Ok(content_sync::read(&sync_file(&app, &id)?).links)
+}
+
+/// Replaces the server's links; a removed link forgets what it pushed (the files stay).
+#[tauri::command(async)]
+#[specta::specta]
+fn content_sync_save(app: AppHandle, id: String, links: Vec<content_sync::SyncLink>) -> Result<Vec<content_sync::SyncLink>, String> {
+    instance_by_id(&app, &id)?;
+    let path = sync_file(&app, &id)?;
+    let mut saved = content_sync::read(&path);
+    saved.links = content_sync::checked(links, &saved.links)?;
+    let ids: HashSet<String> = saved.links.iter().map(|one| one.id.clone()).collect();
+    saved.pushed.retain(|link, _| ids.contains(link));
+    content_sync::write(&path, &saved)?;
+    Ok(saved.links)
+}
+
+/// Copies one link now; says what it did.
+#[tauri::command(async)]
+#[specta::specta]
+async fn content_sync_now(app: AppHandle, id: String, link_id: String) -> Result<String, String> {
+    sync_link(&app, &id, &link_id).await
 }
 
 /// Looks at every local server's text files every few seconds, whether or not the server runs.
@@ -20130,6 +20298,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             agent_update_todo,
             file_editing,
             live_file,
+            content_sync_links,
+            content_sync_save,
+            content_sync_now,
             shell_input,
             shell_resize,
             shell_close,
@@ -20351,6 +20522,7 @@ pub fn run() {
             start_backup_scheduler(app.handle().clone());
             start_lag_watcher(app.handle().clone());
             start_rewind_watcher(app.handle().clone());
+            start_content_sync(app.handle().clone());
             start_remote_watcher(app.handle().clone());
             panel_live::start_watcher(app.handle().clone());
             start_panel_sync(app.handle().clone());
