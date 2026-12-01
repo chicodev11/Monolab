@@ -1128,7 +1128,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
         <div className="studio-step-fields">
           {text("entry", tr("Kind"), "vote")}
           {text("text", tr("Text"), tr("Voted on a server list"))}
-          <p className="studio-placeholders">{tr("Shows in the player's History in the Players tab. Kind: a-z, 0-9, _ . -. Paper only.")}</p>
+          <p className="studio-placeholders">{tr("Shows in the player's History in the Players tab. Kind: a-z, 0-9, _ . -.")}</p>
         </div>
       );
     case "manage_world": {

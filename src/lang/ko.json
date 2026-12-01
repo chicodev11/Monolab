@@ -3806,7 +3806,7 @@
     "No folders are synced yet.": "아직 동기화하는 폴더가 없어요.",
     "Remove files deleted here": "여기서 지운 파일은 서버에서도 지움",
     "Sync": "동기화",
-    "Shows in the player's History in the Players tab. Kind: a-z, 0-9, _ . -. Paper only.": "플레이어 탭의 기록에 보여요. 종류는 a-z, 0-9, _ . - 만 써요. Paper에서만 돼요.",
+    "Shows in the player's History in the Players tab. Kind: a-z, 0-9, _ . -.": "플레이어 탭의 기록에 보여요. 종류는 a-z, 0-9, _ . - 만 써요.",
     "Voted on a server list": "서버 목록에서 투표함",
     "World: {0}": "월드: {0}",
     "Advancement: {0}": "발전 과제: {0}",

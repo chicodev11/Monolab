@@ -17390,7 +17390,7 @@ async fn player_info(app: AppHandle, id: String, uuid: String, name: String) -> 
     } else {
         fs::read_to_string(Path::new(&instance.path).join("logs").join("latest.log")).unwrap_or_default()
     };
-    let history_path = format!("plugins/Monolab/players/{uuid}.json");
+    let history_path = format!("{}/players/{uuid}.json", remote_addon_data_dir(&instance));
     info.history = if is_far(&instance) {
         far_read_bytes(&app, &instance, &history_path, 4 * 1024 * 1024)
             .await

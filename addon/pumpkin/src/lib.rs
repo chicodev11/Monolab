@@ -5,6 +5,7 @@
 
 mod alock;
 mod edit;
+mod history;
 mod map;
 mod names;
 mod studio;
@@ -15,9 +16,9 @@ use pumpkin_plugin_api::events::{
     EntityDamageEvent, EntityDeathEvent, EntityDismountEvent, EntityPickupItemEvent, EntityTargetEvent, EventData, EventHandler,
     EventPriority, InteractAction, InventoryClickEvent, InventoryCloseEvent, LootGenerateEvent, NotePlayEvent, PlayerAdvancementDoneEvent,
     PlayerChangeWorldEvent, PlayerChatEvent, PlayerCommandPreprocessEvent, PlayerDeathEvent, PlayerDropItemEvent, PlayerFishEvent,
-    PlayerGamemodeChangeEvent, PlayerInteractEntityEvent, PlayerInteractEvent, PlayerItemConsumeEvent, PlayerJoinEvent, PlayerLeaveEvent,
-    PlayerLevelChangeEvent, PlayerPickBlockEvent, PlayerPickEntityEvent, PlayerRespawnEvent, PlayerTeleportEvent, PlayerToggleSneakEvent,
-    ServerListPingEvent,
+    PlayerGamemodeChangeEvent, PlayerInteractEntityEvent, PlayerInteractEvent, PlayerItemConsumeEvent, PlayerJoinEvent, PlayerKickEvent,
+    PlayerLeaveEvent, PlayerLevelChangeEvent, PlayerPickBlockEvent, PlayerPickEntityEvent, PlayerRespawnEvent, PlayerTeleportEvent,
+    PlayerToggleSneakEvent, ServerListPingEvent,
 };
 use pumpkin_plugin_api::permissions;
 use pumpkin_plugin_api::scheduler::SchedulerExt;
@@ -146,6 +147,11 @@ impl Plugin for Monolab {
         }
         state.sweep();
         *lock(&state.map) = Some(map::Map::new(&lock(&state.folder)));
+        history::start(&lock(&state.folder));
+        for player in context.get_server().get_all_players() {
+            let who = who_of(&player);
+            history::begin(&who.uuid, &who.name, &who.world, false);
+        }
 
         let live = Arc::clone(&state);
         context.schedule_repeating_task(LIVE_TICKS, LIVE_TICKS, move |server| {
@@ -155,6 +161,7 @@ impl Plugin for Monolab {
         let perf = Arc::clone(&state);
         context.schedule_repeating_task(PERF_TICKS, PERF_TICKS, move |server| {
             perf.perf(&server);
+            history::flush();
             std::future::ready(())
         });
         let map = Arc::clone(&state);
@@ -196,6 +203,7 @@ impl Plugin for Monolab {
         // Blocking, so the handlers can change the message, MOTD or chat line.
         context.register_event_handler::<PlayerJoinEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<PlayerLeaveEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
+        context.register_event_handler::<PlayerKickEvent, _>(Looks(Arc::clone(&state)), EventPriority::Lowest, false)?;
         context.register_event_handler::<PlayerChatEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<ServerListPingEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         // The interactive kinds: item use, NPC clicks, menus, rules, loot, dialogs, advancements.
@@ -297,6 +305,7 @@ impl Plugin for Monolab {
         if let Some(map) = lock(&self.state.map).as_mut() {
             let _ = map.flush();
         }
+        history::stop();
         Ok(())
     }
 }
@@ -317,6 +326,9 @@ impl Looks {
 impl EventHandler<PlayerJoinEvent> for Looks {
     async fn handle(&self, server: Server, mut event: EventData<PlayerJoinEvent>) -> EventData<PlayerJoinEvent> {
         let who = who_of(&event.player);
+        if history::begin(&who.uuid, &who.name, &who.world, true) {
+            history::note(&who.uuid, "first_join", "");
+        }
         let mut held = self.0.studio.lock().await;
         let Some(studio) = held.as_mut() else { return event };
         match studio.joined(&server, &event.player, &who) {
@@ -331,6 +343,7 @@ impl EventHandler<PlayerJoinEvent> for Looks {
 impl EventHandler<PlayerLeaveEvent> for Looks {
     async fn handle(&self, server: Server, mut event: EventData<PlayerLeaveEvent>) -> EventData<PlayerLeaveEvent> {
         let who = who_of(&event.player);
+        history::end(&who.uuid);
         let mut held = self.0.studio.lock().await;
         let Some(studio) = held.as_mut() else { return event };
         match studio.left(&server, &event.player, &who).await {
@@ -427,6 +440,12 @@ impl EventHandler<PlayerInteractEntityEvent> for Looks {
     /// Right-clicking one of our NPCs runs its actions instead of trading or riding; hitting one does nothing.
     async fn handle(&self, server: Server, mut event: EventData<PlayerInteractEntityEvent>) -> EventData<PlayerInteractEntityEvent> {
         let attack = matches!(event.action, pumpkin_plugin_api::events_wit::EntityInteractionAction::Attack);
+        if self.with(async |studio| Some(studio.hologram_clicked(&server, &event.player, event.entity_id, attack).await)).await
+            == Some(true)
+        {
+            event.cancelled = true;
+            return event;
+        }
         if self.with(async |studio| Some(studio.piece_clicked(&server, &event.player, event.entity_id, attack).await)).await == Some(true) {
             event.cancelled = true;
             return event;
@@ -716,6 +735,7 @@ impl EventHandler<InventoryCloseEvent> for Looks {
 
 impl EventHandler<PlayerDeathEvent> for Looks {
     async fn handle(&self, server: Server, event: EventData<PlayerDeathEvent>) -> EventData<PlayerDeathEvent> {
+        history::note(&event.player.get_id().to_string(), "death", &event.death_message.get_text());
         self.with(async |studio| {
             studio.fire(&server, "death", Some(&event.player), vec![("killer".into(), String::new())], |_| true).await;
             Some(())
@@ -910,6 +930,8 @@ impl EventHandler<PlayerChangeWorldEvent> for Looks {
             return event;
         }
         let world = world_name(&event.new_world.get_id(), &event.new_world.get_dimension());
+        let from = world_name(&event.previous_world.get_id(), &event.previous_world.get_dimension());
+        history::note(&event.player.get_id().to_string(), "world", &format!("{from} → {world}"));
         self.with(async |studio| {
             studio
                 .fire(&server, "world_change", Some(&event.player), vec![("world".into(), world.clone())], |when| {
@@ -1029,8 +1051,11 @@ impl EventHandler<PlayerTeleportEvent> for Looks {
 impl EventHandler<PlayerGamemodeChangeEvent> for Looks {
     async fn handle(&self, server: Server, mut event: EventData<PlayerGamemodeChangeEvent>) -> EventData<PlayerGamemodeChangeEvent> {
         let mode = game_mode_name(event.new_gamemode).to_string();
-        if !event.cancelled && self.cancellable(&server, "gamemode", &event.player, vec![("gamemode".into(), mode)]).await {
+        if !event.cancelled && self.cancellable(&server, "gamemode", &event.player, vec![("gamemode".into(), mode.clone())]).await {
             event.cancelled = true;
+        }
+        if !event.cancelled {
+            history::note(&event.player.get_id().to_string(), "gamemode", &mode);
         }
         event
     }
@@ -1049,11 +1074,25 @@ impl EventHandler<DialogClickActionEvent> for Looks {
 
 impl EventHandler<PlayerAdvancementDoneEvent> for Looks {
     async fn handle(&self, server: Server, event: EventData<PlayerAdvancementDoneEvent>) -> EventData<PlayerAdvancementDoneEvent> {
+        // Recipe unlocks are advancements too; they never show in chat.
+        if !event.advancement_id.contains("recipes/") {
+            let name = event.advancement_id.trim_start_matches("minecraft:");
+            history::note(&event.player.get_id().to_string(), "advancement", name);
+        }
         self.with(async |studio| {
             studio.advancement_done(&server, &event.player, &event.advancement_id).await;
             Some(())
         })
         .await;
+        event
+    }
+}
+
+impl EventHandler<PlayerKickEvent> for Looks {
+    async fn handle(&self, _server: Server, event: EventData<PlayerKickEvent>) -> EventData<PlayerKickEvent> {
+        if !event.cancelled {
+            history::note(&event.player.get_id().to_string(), "kick", &event.reason);
+        }
         event
     }
 }

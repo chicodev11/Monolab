@@ -313,7 +313,6 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
           {toggle("shadow", tr("Text shadow"), false)}
           {toggle("background", tr("Background"), true)}
           {toggle("seeThrough", tr("Seen through blocks"), false)}
-          <p className="studio-placeholders">{tr("Paper only for now.")}</p>
         </>
       )}
       {kind === "command" && <CommandFields data={data} onChange={onChange} names={names} />}

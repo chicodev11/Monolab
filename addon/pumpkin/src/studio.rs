@@ -8,7 +8,10 @@ use pumpkin_plugin_api::boss_bar::{BossBar, BossBarColor, BossBarDivision};
 use pumpkin_plugin_api::scoreboard::{DisplaySlot, NumberFormat, RenderType, Scoreboard};
 use pumpkin_plugin_api::text::TextComponent;
 use pumpkin_plugin_api::world::{Entity, World};
-use pumpkin_plugin_api::{BillboardMode, DisplayEntityExt, EntityDisplayExt, EntityType, Player, Server, TeamSettings};
+use pumpkin_plugin_api::{
+    BillboardMode, DisplayEntityExt, DisplayTransformation, EntityDisplayExt, EntityType, Player, Quaternionf, Server, TeamSettings,
+    Vector3f,
+};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -21,6 +24,7 @@ pub mod canvas;
 mod held;
 pub mod mobs;
 pub mod models;
+mod nametags;
 pub mod pack;
 pub mod play;
 pub mod quests;
@@ -37,6 +41,10 @@ const MOST_LINES: usize = 15;
 const HOLOGRAM_TAG: &str = "monolab-hologram:";
 /// Holograms are matched against the world this often.
 const HOLOGRAM_SCAN_SECONDS: u64 = 5;
+/// The invisible click box over a hologram that has `actions` or `clickToFlip`.
+const HOLOGRAM_BOX_TAG: &str = "monolab-hologram-box:";
+/// The text animations, as in the Paper add-on.
+const HOLOGRAM_ANIMATIONS: [&str; 6] = ["none", "float", "bounce", "pulse", "sway", "spin"];
 
 struct Loaded {
     kind: String,
@@ -65,6 +73,17 @@ pub struct Studio {
     holograms: HashMap<String, Entity>,
     /// The hologram files changed: the next tick removes ours and makes them again.
     holograms_dirty: bool,
+    /// Click boxes of the holograms that react to a right click, by file name.
+    hologram_boxes: HashMap<String, Entity>,
+    /// The page each hologram shows and the second it last turned.
+    hologram_pages: HashMap<String, (usize, u64)>,
+    /// `<id>/<player uuid>`: when the player may click again (cooldown), and their last click (one click can
+    /// arrive as two interact events).
+    hologram_cooldowns: HashMap<String, u64>,
+    hologram_clicks: HashMap<String, u64>,
+    /// Nametags riding players, by player uuid, and the names whose normal name is hidden.
+    nametags: HashMap<String, nametags::Tag>,
+    nametag_hidden: HashSet<String>,
     /// Per announcement: seconds counted and the next message.
     announce: HashMap<String, (i64, usize)>,
     /// `after-start` announcements that have had their first message.
@@ -119,6 +138,12 @@ impl Studio {
             bars: HashMap::new(),
             holograms: HashMap::new(),
             holograms_dirty: true,
+            hologram_boxes: HashMap::new(),
+            hologram_pages: HashMap::new(),
+            hologram_cooldowns: HashMap::new(),
+            hologram_clicks: HashMap::new(),
+            nametags: HashMap::new(),
+            nametag_hidden: HashSet::new(),
             announce: HashMap::new(),
             announce_started: HashSet::new(),
             announce_joins: Vec::new(),
@@ -294,6 +319,7 @@ impl Studio {
             self.refresh_tab(server, player, who);
             self.refresh_bar(server, player, who).await;
         }
+        self.tick_nametags(server, players).await;
         let online: Vec<&Player> = players.iter().map(|(player, _)| player).collect();
         self.pack.send(server, &online).await;
         self.held_requests(&online).await;
@@ -315,6 +341,11 @@ impl Studio {
         self.stop_play(server).await;
         self.pack.unhost(server);
         self.holograms.clear();
+        self.stop_nametags(server);
+        self.hologram_boxes.clear();
+        for (_, found) in tagged_entities(server, EntityType::Interaction, HOLOGRAM_BOX_TAG) {
+            found.into_iter().for_each(|(entity, _)| entity.remove());
+        }
         for (_, found) in tagged_holograms(server) {
             found.into_iter().for_each(|(entity, _)| entity.remove());
         }
@@ -473,21 +504,40 @@ impl Studio {
         let wanted: Vec<(String, Data)> =
             self.active_rows("hologram").into_iter().map(|(id, data)| (id.to_string(), data.clone())).collect();
         let values = values(server, None);
-        let texts: Vec<String> = wanted.iter().map(|(_, data)| fields::lines(data, "lines").join("<newline>")).collect();
-        let texts: Vec<String> = texts.iter().map(|text| self.vars_in(text, None)).collect();
-        let scan = self.holograms_dirty || (self.ticks / 20).is_multiple_of(HOLOGRAM_SCAN_SECONDS);
+        let seconds = self.ticks / 20;
+        if self.holograms_dirty {
+            self.hologram_pages.clear();
+        }
+        let mut texts = Vec::new();
+        for (id, data) in &wanted {
+            let all = hologram_pages(data);
+            let every = fields::number(data, "pageSeconds", 5, 0, 3600) as u64;
+            let page = self.hologram_pages.entry(id.clone()).or_insert((0, seconds));
+            if all.len() > 1 && every > 0 && seconds.saturating_sub(page.1) >= every {
+                *page = ((page.0 + 1) % all.len(), seconds);
+            }
+            page.0 = page.0.min(all.len() - 1);
+            let text = all[page.0].join("<newline>");
+            texts.push(self.vars_in(&text, None));
+        }
+        let scan = self.holograms_dirty || seconds.is_multiple_of(HOLOGRAM_SCAN_SECONDS);
         // One gone from the world between scans (killed, its chunk unloaded): scan now so it is made again.
         let lost = self.holograms.values().any(|entity| !entity.is_valid());
         if !scan && !lost {
-            for ((id, _), text) in wanted.iter().zip(&texts) {
+            for ((id, data), text) in wanted.iter().zip(&texts) {
                 if let Some(entity) = self.holograms.get(id) {
                     set_hologram_text(entity, text, &values);
+                    animate_hologram(entity, data, seconds);
                 }
+                self.hologram_box(server, id, data).await;
             }
             return;
         }
         let fresh = std::mem::take(&mut self.holograms_dirty);
         self.holograms.clear();
+        if fresh {
+            self.hologram_boxes.clear();
+        }
         let mut found = tagged_holograms(server);
         let (mut made, mut taken, mut removed) = (0, 0, 0);
         for ((id, data), text) in wanted.iter().zip(&texts) {
@@ -517,7 +567,18 @@ impl Studio {
             }
             if let Some(entity) = kept {
                 set_hologram_text(&entity, text, &values);
+                animate_hologram(&entity, data, seconds);
                 self.holograms.insert(id.clone(), entity);
+            }
+            self.hologram_box(server, id, data).await;
+        }
+        // Click boxes nobody uses any more (file gone, no actions, made by an earlier run).
+        for (id, boxes) in tagged_entities(server, EntityType::Interaction, HOLOGRAM_BOX_TAG) {
+            for (entity, _) in boxes {
+                if self.hologram_boxes.get(&id).is_none_or(|mine| mine.get_id() != entity.get_id()) {
+                    entity.remove();
+                    removed += 1;
+                }
             }
         }
         // Tagged ones whose file is gone or turned off.
@@ -528,6 +589,74 @@ impl Studio {
         if made > 0 || removed > 0 {
             tracing::info!("Studio holograms: {made} made, {taken} taken over, {removed} removed");
         }
+    }
+
+    /// Keeps the click box over a hologram that reacts to clicks, and takes it away from one that doesn't.
+    async fn hologram_box(&mut self, server: &Server, id: &str, data: &Data) {
+        if !hologram_clickable(data) {
+            if let Some(entity) = self.hologram_boxes.remove(id) {
+                entity.remove();
+            }
+            return;
+        }
+        if self.hologram_boxes.get(id).is_some_and(Entity::is_valid) || !self.holograms.contains_key(id) {
+            return;
+        }
+        let Some((name, x, y, z)) = hologram_place(data) else { return };
+        let Some(world) = world_named(server, &name) else { return };
+        let scale = hologram_scale(data);
+        let lines = hologram_pages(data).iter().map(Vec::len).max().unwrap_or(1).max(1);
+        let width = fields::number(data, "clickWidth", 0, 0, 16);
+        let entity = world.spawn_entity(EntityType::Interaction, (x, y, z)).await;
+        entity.set_saves_to_disk(false);
+        entity.set_custom_name(TextComponent::text(&format!("{HOLOGRAM_BOX_TAG}{id}")));
+        entity.set_custom_name_visible(false);
+        if let Some(interaction) = entity.as_interaction() {
+            interaction.set_width(if width > 0 { width as f32 } else { 1.5 * scale }.max(0.5));
+            interaction.set_height((lines as f32 * 0.3 * scale).max(0.3));
+            interaction.set_response(true);
+        }
+        self.hologram_boxes.insert(id.to_string(), entity);
+    }
+
+    /// A player clicked an entity: when it is a hologram's click box, a right click turns the page
+    /// (`clickToFlip`) and runs its `actions`. True when it was ours (the click is used up).
+    pub async fn hologram_clicked(&mut self, server: &Server, player: &Player, entity_id: i32, attack: bool) -> bool {
+        let Some(id) =
+            self.hologram_boxes.iter().find(|(_, entity)| i64::from(entity.get_id()) == i64::from(entity_id)).map(|(id, _)| id.clone())
+        else {
+            return false;
+        };
+        if attack {
+            return true;
+        }
+        let Some(data) = self.data_of("hologram", &id) else { return true };
+        let key = format!("{id}/{}", player.get_id());
+        let now = crate::now_ms();
+        if now.saturating_sub(self.hologram_clicks.insert(key.clone(), now).unwrap_or(0)) < 150 {
+            return true;
+        }
+        let cooldown = fields::number(&data, "cooldownSeconds", 0, 0, 24 * 60 * 60) as u64;
+        if cooldown > 0 {
+            if now < self.hologram_cooldowns.get(&key).copied().unwrap_or(0) {
+                return true;
+            }
+            self.hologram_cooldowns.insert(key, now + cooldown * 1000);
+        }
+        let all = hologram_pages(&data);
+        let seconds = self.ticks / 20;
+        let page = self.hologram_pages.entry(id.clone()).or_insert((0, seconds));
+        if data.get("clickToFlip").and_then(Value::as_bool) == Some(true) && all.len() > 1 {
+            *page = ((page.0 + 1) % all.len(), seconds);
+        }
+        let shown = page.0.min(all.len() - 1);
+        let text = self.vars_in(&all[shown].join("<newline>"), None);
+        if let Some(entity) = self.holograms.get(&id) {
+            set_hologram_text(entity, &text, &values(server, None));
+        }
+        let run = play::Run::of(player, vec![("hologram".into(), id), ("page".into(), (shown + 1).to_string())]);
+        self.run_actions(server, data.get("actions"), &run).await;
+        true
     }
 
     // ---------- MOTD ----------
@@ -722,15 +851,20 @@ fn announcement_lines(one: &Data) -> Vec<String> {
 
 /// Our tagged text displays in every world: file name -> (entity, world name).
 fn tagged_holograms(server: &Server) -> HashMap<String, Vec<(Entity, String)>> {
+    tagged_entities(server, EntityType::TextDisplay, HOLOGRAM_TAG)
+}
+
+/// Our entities of one type in every world, by the file name after `prefix` in their hidden name, with their world.
+fn tagged_entities(server: &Server, kind: EntityType, prefix: &str) -> HashMap<String, Vec<(Entity, String)>> {
     let mut out: HashMap<String, Vec<(Entity, String)>> = HashMap::new();
     for world in server.get_all_worlds() {
         let name = crate::world_name(&world.get_id(), &world.get_dimension());
         for entity in world.get_entities() {
-            if entity.get_type() != EntityType::TextDisplay {
+            if entity.get_type() != kind {
                 continue;
             }
             let tag = entity.get_custom_name().map(|one| one.get_text()).unwrap_or_default();
-            let Some(id) = tag.strip_prefix(HOLOGRAM_TAG) else { continue };
+            let Some(id) = tag.strip_prefix(prefix) else { continue };
             out.entry(id.to_string()).or_default().push((entity, name.clone()));
         }
     }
@@ -762,7 +896,7 @@ async fn spawn_hologram(server: &Server, id: &str, world: &str, (x, y, z): (f64,
             "horizontal" => BillboardMode::Horizontal,
             _ => BillboardMode::Center,
         });
-        let scale = data.get("scale").and_then(Value::as_f64).filter(|one| one.is_finite()).unwrap_or(1.0).clamp(0.1, 10.0) as f32;
+        let scale = hologram_scale(data);
         if (scale - 1.0).abs() > f32::EPSILON {
             display.set_scale(scale, scale, scale);
         }
@@ -776,6 +910,81 @@ async fn spawn_hologram(server: &Server, id: &str, world: &str, (x, y, z): (f64,
         }
     }
     Some(entity)
+}
+
+fn hologram_scale(data: &Data) -> f32 {
+    data.get("scale").and_then(Value::as_f64).filter(|one| one.is_finite()).unwrap_or(1.0).clamp(0.1, 10.0) as f32
+}
+
+/// The pages of a hologram: `pages` when it has any, else `lines` as the only one.
+fn hologram_pages(data: &Data) -> Vec<Vec<String>> {
+    let mut out: Vec<Vec<String>> = Vec::new();
+    if let Some(Value::Array(pages)) = data.get("pages") {
+        for one in pages {
+            let lines: Vec<String> = match one {
+                Value::Array(lines) => lines.iter().map(|line| line.as_str().unwrap_or_default().to_string()).collect(),
+                Value::String(line) => vec![line.clone()],
+                _ => Vec::new(),
+            };
+            if !lines.is_empty() {
+                out.push(lines);
+            }
+        }
+    }
+    if out.is_empty() {
+        out.push(fields::lines(data, "lines"));
+    }
+    out
+}
+
+fn hologram_clickable(data: &Data) -> bool {
+    let flips = data.get("clickToFlip").and_then(Value::as_bool) == Some(true) && hologram_pages(data).len() > 1;
+    flips || data.get("actions").and_then(Value::as_array).is_some_and(|list| !list.is_empty())
+}
+
+/// Sets the pose one second ahead and lets the client slide there over that second.
+fn animate_hologram(entity: &Entity, data: &Data, seconds: u64) {
+    let animation = fields::choice(data, "animation", &HOLOGRAM_ANIMATIONS, "none");
+    if animation == "none" {
+        return;
+    }
+    let Some(display) = entity.as_display() else { return };
+    let least = if animation == "spin" { 4 } else { 2 };
+    let cycle = fields::number(data, "animationSeconds", 4, least, 600) as u64;
+    let phase = ((seconds + 1) % cycle) as f64 / cycle as f64;
+    display.set_interpolation_start(0);
+    display.set_interpolation_duration(20);
+    display.set_transformation(hologram_pose(&animation, phase, hologram_scale(data)));
+}
+
+/// The text's pose at `phase` (0..1) of an animation's loop.
+fn hologram_pose(animation: &str, phase: f64, scale: f32) -> DisplayTransformation {
+    let wave = (phase * std::f64::consts::TAU).sin();
+    let mut lift = 0.0;
+    let mut size = scale;
+    // Axis and angle of the turn.
+    let mut turn = ((0.0, 0.0, 1.0), 0.0);
+    match animation {
+        "float" => lift = 0.15 * wave,
+        "bounce" => lift = 0.35 * (phase * std::f64::consts::PI).sin().abs(),
+        "pulse" => size = (f64::from(scale) * (1.0 + 0.075 * (wave + 1.0))) as f32,
+        "sway" => turn = ((0.0, 0.0, 1.0), 10f64.to_radians() * wave),
+        "spin" => turn = ((0.0, 1.0, 0.0), phase * std::f64::consts::TAU),
+        _ => {}
+    }
+    let ((ax, ay, az), angle) = turn;
+    let half = angle / 2.0;
+    DisplayTransformation {
+        translation: Vector3f { x: 0.0, y: lift as f32, z: 0.0 },
+        left_rotation: Quaternionf {
+            x: (ax * half.sin()) as f32,
+            y: (ay * half.sin()) as f32,
+            z: (az * half.sin()) as f32,
+            w: half.cos() as f32,
+        },
+        scale: Vector3f { x: size, y: size, z: size },
+        right_rotation: Quaternionf { x: 0.0, y: 0.0, z: 0.0, w: 1.0 },
+    }
 }
 
 /// `text` is the file's lines joined, variables already filled.

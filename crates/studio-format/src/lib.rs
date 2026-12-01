@@ -68,17 +68,9 @@ pub const KINDS: [&str; 34] = [
     "nametag",
 ];
 pub const MOST_BYTES: usize = 256 * 1024;
-/// What the Pumpkin add-on runs: every kind but the last (`nametag`, Paper only for now); some with parts Pumpkin's
-/// plugin API can't do yet, which the add-on reports in that file's status.
-pub const PUMPKIN_KINDS: [&str; 33] = {
-    let mut out = [""; 33];
-    let mut at = 0;
-    while at < 33 {
-        out[at] = KINDS[at];
-        at += 1;
-    }
-    out
-};
+/// What the Pumpkin add-on runs: every kind; some with parts Pumpkin's plugin API can't do yet, which the add-on
+/// reports in that file's status.
+pub const PUMPKIN_KINDS: [&str; 34] = KINDS;
 /// Boss bar colors and styles, as Minecraft names them (the add-ons map them to their own types).
 pub const BOSSBAR_COLORS: [&str; 7] = ["pink", "blue", "red", "green", "yellow", "purple", "white"];
 pub const BOSSBAR_STYLES: [&str; 5] = ["progress", "notched_6", "notched_10", "notched_12", "notched_20"];

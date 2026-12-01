@@ -927,6 +927,15 @@ impl Studio {
         }
         let player = run.player.and_then(|id| server.get_player_by_uuid(id));
         match kind.as_str() {
+            "history" => {
+                if let Some(player) = &player {
+                    let entry = fields::text(one, "entry", "note").trim().to_string();
+                    let valid = (1..=32).contains(&entry.len())
+                        && entry.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_.-".contains(c));
+                    let text = self.plain_for(server, &fields::text(one, "text", ""), run);
+                    crate::history::note(&player.get_id().to_string(), if valid { &entry } else { "note" }, &text);
+                }
+            }
             "message" => {
                 if let Some(player) = &player {
                     let text = self.text_for(server, &fields::text(one, "text", ""), run);
