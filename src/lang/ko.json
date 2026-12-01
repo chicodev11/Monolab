@@ -9,6 +9,8 @@
     "Claude Code's own screen": "Claude Code 화면",
     "Claude writes short scripts that call several tools at once. Experimental; changing it restarts Claude Code.": "Claude가 여러 도구를 한 번에 호출하는 짧은 스크립트를 써요. 실험 기능이고, 변경하면 Claude Code를 다시 시작해요.",
     "Code mode": "코드 모드",
+  "Recommended": "추천",
+  "Opus plans, Sonnet works": "계획은 Opus, 작업은 Sonnet",
     "Show Claude Code's screen": "Claude Code 화면 보기",
     "Show Claude Code's own screen behind this chat": "이 채팅 뒤에서 도는 Claude Code 화면을 보여 줘요",
     "The chat runs on this screen. Answer Claude Code's questions here, then go back to the chat.": "채팅은 이 화면 위에서 돌아가요. Claude Code가 묻는 것은 여기서 답하고 채팅으로 돌아가요.",

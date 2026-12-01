@@ -13,8 +13,9 @@ import "../servers/ShellTab.css";
 
 // "-2": every chat starts on "Allow all" again, also where "Ask every time" was kept before.
 const MODE_KEY = "monolab-claude-permission-2";
-const MODEL_KEY = "monolab-claude-model";
-const CODE_MODE_KEY = "monolab-claude-code-mode";
+// v2 (2026-12-02): everyone starts on the recommended model again, and with code mode on.
+const MODEL_KEY = "monolab-claude-model-v2";
+const CODE_MODE_KEY = "monolab-claude-code-mode-v2";
 /** Conversations the user typed into Claude Code's own screen: they always open on that screen. */
 const TERMINAL_CHATS_KEY = "monolab-claude-terminal-chats";
 function terminalChats(): string[] {
@@ -107,8 +108,11 @@ function savedMode(engine: Engine): Mode {
   const value = remembered(keyFor(MODE_KEY, engine));
   return value === "default" || value === "acceptEdits" ? value : "bypassPermissions";
 }
-/** Claude models by their full names; the first one is picked until the user picks another. */
+/** Claude models; the first one is picked until the user picks another. "default" lets Claude Code pick the model
+ * it recommends for the account, "opusplan" plans with Opus and does the work with Sonnet. */
 const CLAUDE_MODELS = [
+  { value: "default", label: tr("Recommended") },
+  { value: "opusplan", label: tr("Opus plans, Sonnet works") },
   { value: "claude-opus-5-5", label: "Opus 5.5" },
   { value: "claude-fable-5-2", label: "Fable 5.2" },
   { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },
