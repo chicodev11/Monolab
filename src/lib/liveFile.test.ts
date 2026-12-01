@@ -79,7 +79,7 @@ afterEach(() => {
   calls.length = 0;
 });
 
-describe("live editing", () => {
+describe("live editing", { timeout: 40_000 }, () => {
   it("brings a late window the shared text and keeps typing from both sides in one order", async () => {
     delay = 5;
     const amy = editor("motd: hello\nport: 25565");

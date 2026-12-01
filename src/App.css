@@ -10142,6 +10142,9 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .bk-diff pre { display: grid; max-height: 420px; margin: 8px 0 0; overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; }
 .bk-diff-legend { display: flex; gap: 14px; }
 .bk-line { padding: 0 8px; white-space: pre; }
+.chat-change { margin: 8px 0 0; }
+.chat-change pre { max-height: 300px; }
+.chat-change-path { overflow: hidden; color: var(--text-2); font: 12px var(--code); text-overflow: ellipsis; white-space: nowrap; }
 .bk-line.add { background: var(--ok-soft); color: var(--text); }
 .bk-line.remove { background: var(--danger-soft); color: var(--text); }
 .bk-line.gap { color: var(--text-4); font-family: var(--sans); font-style: italic; }

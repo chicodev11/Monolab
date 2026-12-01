@@ -467,6 +467,82 @@ fn line_window(content: &str, start: usize, count: Option<usize>) -> String {
     format!("(lines {}-{} of {})\n{}", from + 1, to, all.len(), all[from..to].join("\n"))
 }
 
+/// What an agent sees in place of a secret value; writing it back keeps the real value.
+pub const HIDDEN: &str = "(hidden by Monolab)";
+
+/// A config key whose value an agent never needs to see: passwords, tokens, forwarding secrets, API keys.
+pub fn secret_key(key: &str) -> bool {
+    let key = key.trim().trim_matches(['"', '\'']).to_ascii_lowercase();
+    ["password", "secret", "token", "api-key", "api_key", "apikey", "webhook", "private-key", "private_key"]
+        .iter()
+        .any(|word| key.contains(word))
+}
+
+/// The key and where its value starts on a `key=value`, `key: value` or `key = value` line.
+fn secret_at(line: &str) -> Option<(&str, usize)> {
+    let lead = line.len() - line.trim_start().len();
+    let body = &line[lead..];
+    if body.starts_with('#') || body.starts_with("//") {
+        return None;
+    }
+    let split = body.find(['=', ':'])?;
+    let key = body[..split].trim().trim_start_matches("- ");
+    if key.is_empty() || key.contains(' ') && !key.starts_with('"') || !secret_key(key) {
+        return None;
+    }
+    let rest = &body[split + 1..];
+    let value = rest.trim();
+    if value.is_empty() || value == "''" || value == "\"\"" || value == "|" || value == ">" {
+        return None;
+    }
+    Some((key, lead + split + 1 + (rest.len() - rest.trim_start().len())))
+}
+
+/// A text file as an agent may read it: every secret value turned into [HIDDEN].
+pub fn hide_secrets(text: &str) -> String {
+    text.split_inclusive('\n')
+        .map(|line| {
+            let end = line.trim_end_matches(['\r', '\n']).len();
+            match secret_at(&line[..end]) {
+                Some((_, at)) => format!("{}{HIDDEN}{}", &line[..at], &line[end..]),
+                None => line.to_string(),
+            }
+        })
+        .collect()
+}
+
+/// `edited` (made from the hidden view) with each [HIDDEN] value put back from `real`, matched by key and order.
+pub fn restore_secrets(edited: &str, real: &str) -> Result<String, String> {
+    let mut known: Vec<(String, String)> = Vec::new();
+    for line in real.lines() {
+        if let Some((key, at)) = secret_at(line) {
+            known.push((key.to_string(), line[at..].to_string()));
+        }
+    }
+    let mut used = vec![false; known.len()];
+    let mut out = String::with_capacity(edited.len());
+    for line in edited.split_inclusive('\n') {
+        let end = line.trim_end_matches(['\r', '\n']).len();
+        match secret_at(&line[..end]) {
+            Some((key, at)) if line[at..end].trim() == HIDDEN => {
+                let slot = (0..known.len()).find(|one| !used[*one] && known[*one].0 == key);
+                let Some(slot) = slot else {
+                    return Err(format!("`{key}` is hidden from agents and has no value to keep here. Leave that line as it was."));
+                };
+                used[slot] = true;
+                out.push_str(&line[..at]);
+                out.push_str(&known[slot].1);
+                out.push_str(&line[end..]);
+            }
+            _ => out.push_str(line),
+        }
+    }
+    if out.contains(HIDDEN) {
+        return Err("Secret values are hidden from agents; leave them as they were.".into());
+    }
+    Ok(out)
+}
+
 /// Agents send \n even when the file uses CRLF, so their text is matched in the file's own line breaks.
 fn replace_once(content: &str, old: &str, new: &str) -> Result<String, String> {
     let crlf = content.contains("\r\n") && old.contains('\n') && !old.contains("\r\n");
@@ -554,7 +630,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "diagnose_lag", description: "Lag diagnosis: TPS, entity hotspots, memory, view distance hints (best with the Monolab addon installed).", args: &[SERVER], read_only: true, destructive: false },
     Tool { name: "precheck", description: "Check common start problems before starting: server jar, EULA, port in use, Java version, memory.", args: &[SERVER], read_only: true, destructive: false },
     Tool { name: "list_files", description: "List a folder inside the server folder, one line per entry (folders end with /).", args: &[SERVER, ("path", "string", "Folder path relative to the server folder, empty for the top.", false)], read_only: true, destructive: false },
-    Tool { name: "read_file", description: "Read a text file (config, yml, json, properties, toml, txt…) inside the server folder. For a big file, read only the part you need with start and lines.", args: &[SERVER, ("path", "string", "File path relative to the server folder.", true), ("start", "integer", "First line to return, from 1 (optional).", false), ("lines", "integer", "How many lines to return from start (optional).", false)], read_only: true, destructive: false },
+    Tool { name: "read_file", description: "Read a text file (config, yml, json, properties, toml, txt…) inside the server folder. For a big file, read only the part you need with start and lines. Passwords, tokens and other secrets read as \"(hidden by Monolab)\"; keep that text as it is when editing and the real value stays.", args: &[SERVER, ("path", "string", "File path relative to the server folder.", true), ("start", "integer", "First line to return, from 1 (optional).", false), ("lines", "integer", "How many lines to return from start (optional).", false)], read_only: true, destructive: false },
     Tool { name: "edit_file", description: "Change part of a text file inside the server folder: oldText (copied exactly, with enough surrounding lines to appear only once) becomes newText. Use this instead of write_file for small changes.", args: &[SERVER, ("path", "string", "File path relative to the server folder.", true), ("oldText", "string", "Exact text to replace.", true), ("newText", "string", "Text to put in its place (empty removes it).", true)], read_only: false, destructive: true },
     Tool { name: "write_file", description: "Write a text file inside the server folder (creates it if missing, replaces the whole content). Read it first and keep what you do not intend to change. For small changes to an existing file use edit_file.", args: &[SERVER, ("path", "string", "File path relative to the server folder.", true), ("content", "string", "Full new file content.", true)], read_only: false, destructive: true },
     Tool { name: "delete_file", description: "Delete a file or folder inside the server folder. It is NOT erased: it goes to the server trash, where the user can restore it from the Files tab. Always use this instead of shell commands (rm, del, Remove-Item) for anything in the server folder.", args: &[SERVER, ("path", "string", "File or folder path relative to the server folder.", true)], read_only: false, destructive: true },
@@ -900,7 +976,10 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
             Ok(Value::String(if lines.is_empty() { "(empty folder)".into() } else { lines.join("\n") }))
         }
         "read_file" => {
-            let content = invoke(app, "read_editable_file", with(json!({ "path": need(args, "path")? })))?;
+            let content = match invoke(app, "read_editable_file", with(json!({ "path": need(args, "path")? })))? {
+                Value::String(content) => Value::String(hide_secrets(&content)),
+                other => other,
+            };
             let start = args.get("start").and_then(Value::as_u64).map(|one| one as usize);
             let lines = args.get("lines").and_then(Value::as_u64).map(|one| one as usize);
             match content {
@@ -917,13 +996,21 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
             let Value::String(content) = invoke(app, "read_editable_file", with(json!({ "path": path })))? else {
                 return Err(format!("Could not read {path} as text."));
             };
-            let changed = replace_once(&content, old, new)?;
+            let changed = restore_secrets(&replace_once(&hide_secrets(&content), old, new)?, &content)?;
             invoke(app, "save_editable_file", with(json!({ "path": path, "content": changed })))?;
             Ok(Value::String(format!("Edited {path}.")))
         }
         "write_file" => {
             let path = need(args, "path")?.trim_start_matches('/').to_string();
             let content = args.get("content").and_then(Value::as_str).ok_or("`content` is required.")?;
+            let content = &if content.contains(HIDDEN) {
+                let Value::String(real) = invoke(app, "read_editable_file", with(json!({ "path": path })))? else {
+                    return Err(format!("Could not read {path} as text."));
+                };
+                restore_secrets(content, &real)?
+            } else {
+                content.to_string()
+            };
             let save = |app: &AppHandle| invoke(app, "save_editable_file", with(json!({ "path": path, "content": content })));
             match save(app) {
                 Ok(_) => Ok(Value::String(format!("Saved {path}."))),
@@ -973,7 +1060,15 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
                     .cloned()
                     .unwrap_or_default()
                     .iter()
-                    .map(|one| json!({ "key": one.get("key"), "value": one.get("value") }))
+                    .map(|one| {
+                        let key = one.get("key").and_then(Value::as_str).unwrap_or_default();
+                        let filled = one.get("value").and_then(Value::as_str).is_some_and(|value| !value.is_empty());
+                        if secret_key(key) && filled {
+                            json!({ "key": key, "value": HIDDEN })
+                        } else {
+                            json!({ "key": key, "value": one.get("value") })
+                        }
+                    })
                     .collect(),
             ))
         }
@@ -997,6 +1092,9 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
                     Value::String(text) => text.clone(),
                     other => other.to_string(),
                 };
+                if value == HIDDEN {
+                    continue;
+                }
                 match entries.iter_mut().find(|(have, _)| have == key) {
                     Some(entry) => entry.1 = value,
                     None => entries.push((key.clone(), value)),
@@ -1303,6 +1401,22 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn secrets_stay_hidden_and_come_back() {
+        let real = "motd=Hi\r\nrcon.password=hunter2\r\nenable-rcon=true\r\nmanagement-server-secret=\r\n";
+        let seen = super::hide_secrets(real);
+        assert_eq!(seen, format!("motd=Hi\r\nrcon.password={}\r\nenable-rcon=true\r\nmanagement-server-secret=\r\n", super::HIDDEN));
+        let edited = seen.replace("motd=Hi", "motd=Hello");
+        assert_eq!(super::restore_secrets(&edited, real).unwrap(), real.replace("motd=Hi", "motd=Hello"));
+        let yml = "proxies:\n  velocity:\n    secret: 'abc'\n  bungee:\n    secret: 'def'\n";
+        let seen = super::hide_secrets(yml);
+        assert!(!seen.contains("abc") && !seen.contains("def"));
+        assert_eq!(super::restore_secrets(&seen, yml).unwrap(), yml);
+        assert!(super::restore_secrets(&format!("token: {}\n", super::HIDDEN), "").is_err());
+        assert!(super::restore_secrets(&format!("motd={}\n", super::HIDDEN), "").is_err());
+        assert_eq!(super::hide_secrets("# password: x\n"), "# password: x\n");
+    }
+
     #[test]
     fn every_tool_has_a_schema_and_unique_name() {
         let list = super::tool_list(false);

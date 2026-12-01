@@ -6,6 +6,7 @@ import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSum
 import { chatEntry, lastUsage, setChatEntry, startChatListener, startsInTerminal, useChatEntry } from "../../lib/claudeChatStore";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
+import { ChangePreview, changeOf } from "./ChangePreview";
 import { PtyTerminal } from "../ui/PtyTerminal";
 import { Switch } from "../primitives";
 import "../servers/ShellTab.css";
@@ -378,6 +379,7 @@ function PermissionCard({
     );
   }
   const summary = toolSummary(item.tool, item.input);
+  const change = changeOf(item.tool, item.input);
   return (
     <div className="chat-ask">
       <div className="chat-ask-head">
@@ -387,7 +389,7 @@ function PermissionCard({
           {item.description && <p>{item.description}</p>}
         </div>
       </div>
-      {summary && <pre className="chat-ask-what">{summary}</pre>}
+      {change ? <ChangePreview change={change} /> : summary && <pre className="chat-ask-what">{summary}</pre>}
       <div className="chat-ask-actions">
         <button className="button ghost small" onClick={() => onAnswer("deny")}>{tr("Deny")}</button>
         {item.suggestions.length > 0 && (

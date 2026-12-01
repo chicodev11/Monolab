@@ -3794,6 +3794,7 @@
     "Offline mode plays singleplayer, LAN and servers with online-mode off. The name is what other players see.": "오프라인 모드로 싱글플레이, LAN, online-mode가 꺼진 서버에서 플레이할 수 있어요. 이름은 다른 플레이어에게 보여요.",
     "Offline player name": "오프라인 플레이어 이름",
     "Same as team role": "팀 역할 따름",
+    "Whole new content": "새로 쓰는 전체 내용",
     "Editing: {0}": "편집 중: {0}",
     "Editing in this folder: {0}": "이 폴더에서 편집 중: {0}",
     "Ogg, up to 8 MB. Plays as monolab:studio.<name>.": "최대 8MB의 Ogg 파일이에요. monolab:studio.<name>으로 재생돼요.",
