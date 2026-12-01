@@ -607,7 +607,10 @@ for a plugin's last free-text argument; never use `|raw` with `say`, `tell`, `ms
         "\nA dialog body line is text or `{\"item\": \"diamond\", \"count\": 1, \"text\": \"...\"}`. A dialog input of type `text` takes\n\
 `lines` (more than 1 = a text box) and `maxLength`; a `choice` option is text or `{\"id\": \"...\", \"label\": \"...\"}`. A button\n\
 takes `permission` (hidden without it) and `url` (opens a link, no actions). `\"exit\": {\"label\", \"actions\"}` is the\n\
-button under the others that Esc presses too.\n",
+button under the others that Esc presses too.\n\n\
+A hologram can also take `pages` (a list of line lists that take turns every `pageSeconds`, 0 = only on a click;\n\
+`clickToFlip` turns them on a right click), `animation` (`none`, `float`, `bounce`, `pulse`, `sway`, `spin`) with\n\
+`animationSeconds`, `viewRange` (blocks), `actions` (run on a right click) and `cooldownSeconds` (Paper).\n",
     );
     out
 }

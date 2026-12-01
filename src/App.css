@@ -10614,6 +10614,8 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .studio-number input { max-width: 160px; }
 .studio-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-2); font-size: 13.5px; font-weight: 550; }
 .studio-placeholders { margin: 0; color: var(--text-3); font-size: 12px; line-height: 1.6; }
+.studio-page-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.studio-add-page { justify-self: start; }
 .studio-preview { display: flex; min-height: 0; flex-direction: column; gap: 8px; margin: 10px 10px 10px 0; padding: 12px 14px; overflow-y: auto; border-radius: 14px; background: var(--raise); }
 .studio-preview.off .mc-scene { opacity: 0.45; }
 .studio-preview-label { color: var(--text-3); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }

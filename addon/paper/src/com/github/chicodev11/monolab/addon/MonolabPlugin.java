@@ -283,10 +283,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(studioFeatures, this);
         studioTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
                 this, task -> studioFeatures.tick(), StudioFeatures.TICK_EVERY, StudioFeatures.TICK_EVERY);
-        studioHolograms = new StudioHolograms(this, studio, (message, error) -> getLogger().log(Level.WARNING, message, error));
-        studioHolograms.register();
-        studioHologramTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
-                this, task -> studioHolograms.tick(), StudioHolograms.TICK_EVERY, StudioHolograms.TICK_EVERY);
         studioLive = new StudioLive(eventFolder().resolve("studio"), studio, (message, error) -> getLogger().log(Level.WARNING, message, error));
         studioLive.start();
         studioHeldItems = new StudioHeldItems(this, eventFolder().resolve("studio"), (message, error) -> getLogger().log(Level.WARNING, message, error));
@@ -362,6 +358,11 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(studioNpcs, this);
         studioNpcTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
                 this, task -> studioNpcs.tick(), StudioNpcs.TICK_EVERY, StudioNpcs.TICK_EVERY);
+        studioHolograms = new StudioHolograms(this, studio, studioActions, warn);
+        studioHolograms.register();
+        getServer().getPluginManager().registerEvents(studioHolograms, this);
+        studioHologramTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
+                this, task -> studioHolograms.tick(), StudioHolograms.TICK_EVERY, StudioHolograms.TICK_EVERY);
         // M4: models from the pack's rigs, and the `animation` action.
         studioModels = new StudioModels(this, studio, studioActions, eventFolder().resolve("studio"), warn);
         studioModels.register();

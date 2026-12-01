@@ -10,7 +10,7 @@ import { MobFields } from "./StudioMobFields";
 import { AssetPick, ItemLookFields, ItemPartFields, lookOf, useAssets } from "./StudioItemFields";
 import { StudioDialogEditor } from "./StudioDialogEditor";
 import { useStudioGlyphs } from "./studioGlyphs";
-import { itemsIn, linesOf, textOf, type StudioData } from "./StudioPreview";
+import { itemsIn, linesOf, textOf, type StudioData, hologramPages } from "./StudioPreview";
 import { FontFields } from "./StudioFontFields";
 import { AnnouncementSchedule } from "./StudioAnnouncementFields";
 import { ModelFields } from "./StudioModelFields";
@@ -268,7 +268,7 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
       )}
       {kind === "hologram" && (
         <>
-          {lines("lines", tr("Lines"))}
+          <HologramPages data={data} onChange={onChange} />
           {text("world", tr("World"))}
           <div className="studio-fields-row three">
             {decimal("x", "X", 0.5)}
@@ -281,10 +281,21 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
             <Dropdown value={choiceOf(data, "billboard", HOLOGRAM_BILLBOARDS, "center")} onChange={(value) => set("billboard", value)} options={HOLOGRAM_BILLBOARDS.map((one) => ({ value: one, label: one }))} />
             <small>{tr("center faces the player; fixed doesn't turn.")}</small>
           </label>
+          <div className="studio-fields-row">
+            <label className="field studio-field">
+              <span>{tr("Animation")}</span>
+              <Dropdown value={choiceOf(data, "animation", HOLOGRAM_ANIMATIONS, "none")} onChange={(value) => set("animation", value)} options={HOLOGRAM_ANIMATIONS.map((one) => ({ value: one, label: one }))} />
+              {choiceOf(data, "animation", HOLOGRAM_ANIMATIONS, "none") === "spin" && choiceOf(data, "billboard", HOLOGRAM_BILLBOARDS, "center") === "center" && <small>{tr("Spinning shows with Turns set to fixed or horizontal.")}</small>}
+            </label>
+            {choiceOf(data, "animation", HOLOGRAM_ANIMATIONS, "none") !== "none" && number("animationSeconds", tr("One loop (seconds)"), 4, 2)}
+          </div>
           {decimal("scale", tr("Size"), 1)}
+          {decimal("viewRange", tr("Seen from (blocks)"), 64)}
           {toggle("shadow", tr("Text shadow"), false)}
           {toggle("background", tr("Background"), true)}
           {toggle("seeThrough", tr("Seen through blocks"), false)}
+          <Whole data={data} name="cooldownSeconds" label={tr("Cooldown (seconds)")} fallback={0} least={0} onChange={onChange} />
+          <StepList label={tr("When right-clicked")} empty={tr("Nothing yet. Add an action.")} value={data.actions} names={names} onChange={(actions) => onChange({ ...data, actions })} />
           <p className="studio-placeholders">{tr("Everyone sees the same text, so only <online>, <max> and <tps> work here. It shows while its chunk is loaded.")}</p>
         </>
       )}
@@ -326,6 +337,48 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
 export const BOSSBAR_COLORS = ["pink", "blue", "red", "green", "yellow", "purple", "white"];
 export const BOSSBAR_STYLES = ["progress", "notched_6", "notched_10", "notched_12", "notched_20"];
 export const HOLOGRAM_BILLBOARDS = ["center", "fixed", "vertical", "horizontal"];
+export const HOLOGRAM_ANIMATIONS = ["none", "float", "bounce", "pulse", "sway", "spin"];
+
+/** Each page's lines; one page is kept as `lines`, several as `pages`. */
+function HologramPages({ data, onChange }: { data: StudioData; onChange: (next: StudioData) => void }) {
+  const pages = hologramPages(data);
+  const save = (next: string[][]) => {
+    const rest = { ...data };
+    delete rest.pages;
+    onChange(next.length > 1 ? { ...rest, lines: next[0], pages: next } : { ...rest, lines: next[0] ?? [] });
+  };
+  return (
+    <>
+      {pages.map((page, at) => (
+        <label key={at} className="field studio-field">
+          <span className="studio-page-head">
+            {pages.length > 1 ? tr("Page {0}", [at + 1]) : tr("Lines")}
+            {pages.length > 1 && (
+              <button type="button" className="button ghost small" onClick={() => save(pages.filter((_, index) => index !== at))}>
+                {tr("Remove")}
+              </button>
+            )}
+          </span>
+          <textarea
+            rows={Math.min(Math.max(page.length, 2), 10)}
+            value={page.join("\n")}
+            onChange={(event) => save(pages.map((one, index) => (index === at ? event.target.value.split("\n") : one)))}
+            spellCheck={false}
+          />
+        </label>
+      ))}
+      <button type="button" className="button secondary small studio-add-page" onClick={() => save([...pages, [""]])}>
+        {tr("Add page")}
+      </button>
+      {pages.length > 1 && (
+        <div className="studio-fields-row">
+          <Whole data={data} name="pageSeconds" label={tr("Next page every (seconds)")} fallback={5} least={0} hint={tr("0 turns pages only by clicking.")} onChange={onChange} />
+          <Toggle data={data} name="clickToFlip" label={tr("Right-click turns the page")} onChange={onChange} />
+        </div>
+      )}
+    </>
+  );
+}
 
 function choiceOf(data: StudioData, key: string, allowed: string[], fallback: string): string {
   const value = textOf(data, key).trim().toLowerCase();
