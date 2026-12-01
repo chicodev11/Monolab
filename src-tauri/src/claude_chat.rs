@@ -591,7 +591,8 @@ fn ask(app: &AppHandle, id: &str, input: &Value) -> Value {
         one.asking.insert(request.clone(), tx);
     }
     emit(app, id, line, false);
-    let answer = rx.recv_timeout(ASK_WAIT).unwrap_or_else(|_| json!({ "behavior": "deny", "message": "No answer came from the Monolab app." }));
+    let answer =
+        rx.recv_timeout(ASK_WAIT).unwrap_or_else(|_| json!({ "behavior": "deny", "message": "No answer came from the Monolab app." }));
     if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
         one.pending.retain(|(one, _)| *one != request);
         one.asking.remove(&request);
@@ -667,9 +668,12 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
                         let source = block.get("source").cloned().unwrap_or(Value::Null);
                         let data = source.get("data").and_then(|one| one.as_str()).unwrap_or("");
                         let kind = source.get("media_type").and_then(|one| one.as_str()).unwrap_or("image/png");
-                        let ext = kind.rsplit('/').next().filter(|one| one.chars().all(|letter| letter.is_ascii_alphanumeric())).unwrap_or("png");
+                        let ext =
+                            kind.rsplit('/').next().filter(|one| one.chars().all(|letter| letter.is_ascii_alphanumeric())).unwrap_or("png");
                         use base64::Engine;
-                        let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|error| format!("The picture is invalid: {error}"))?;
+                        let bytes = base64::engine::general_purpose::STANDARD
+                            .decode(data)
+                            .map_err(|error| format!("The picture is invalid: {error}"))?;
                         let name = format!("picture-{}.{ext}", request_id(""));
                         pictures.push(claude_agent::attach(app, &server, &name, &bytes)?);
                     }
