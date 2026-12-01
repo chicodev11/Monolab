@@ -497,6 +497,17 @@ fn entity_box_tinted(from: V3, to: V3, at: (f32, f32), texture: (u32, u32), flip
     serde_json::json!({ "from": from, "to": to, "faces": box_faces(at, size, texture, flipped, tint) })
 }
 
+/// A box given in the entity's own space (y down, front at -z), turned upside down into the block the way the game's
+/// head items are: centred on x and z, \`lift\` entity pixels above the floor, and scaled by \`scale\`.
+fn flipped_part(from: V3, to: V3, at: (f32, f32), texture: (u32, u32), scale: f32, lift: f32) -> Value {
+    let a = [8.0 + from[0] * scale, (lift - to[1]) * scale, 8.0 - to[2] * scale];
+    let b = [8.0 + to[0] * scale, (lift - from[1]) * scale, 8.0 - from[2] * scale];
+    let mut part = entity_box(a, b, at, texture, true);
+    // The faces are laid out for the box's size in texture pixels, not its scaled size.
+    part["faces"] = box_faces(at, (to[0] - from[0], to[1] - from[1], to[2] - from[2]), texture, true, false);
+    part
+}
+
 fn dye(name: &str) -> [f32; 3] {
     rgb_of(match name {
         "orange" => 0xf9801d,
@@ -577,9 +588,36 @@ fn draw_special(
                     "creeper" => "entity/creeper/creeper".into(),
                     "piglin" => "entity/piglin/piglin".into(),
                     "player" => "entity/player/wide/steve".into(),
+                    "dragon" => "entity/enderdragon/dragon".into(),
                     _ => return None,
                 },
             };
+            if kind == "piglin" {
+                texture(src, cache, &texture_name)?;
+                let dims = (64, 64);
+                let elements = vec![
+                    flipped_part([-5.0, -8.0, -4.0], [5.0, 0.0, 4.0], (0.0, 0.0), dims, 1.0, 0.0),
+                    flipped_part([-2.0, -4.0, -5.0], [2.0, 0.0, -4.0], (31.0, 1.0), dims, 1.0, 0.0),
+                    flipped_part([5.0, -6.0, -2.0], [6.0, -1.0, 2.0], (51.0, 6.0), dims, 1.0, 0.0),
+                    flipped_part([-6.0, -6.0, -2.0], [-5.0, -1.0, 2.0], (39.0, 6.0), dims, 1.0, 0.0),
+                ];
+                return build(src, cache, texture_name, elements, &[]);
+            }
+            if kind == "dragon" {
+                texture(src, cache, &texture_name)?;
+                let dims = (256, 256);
+                let s = 0.75;
+                let elements = vec![
+                    flipped_part([-8.0, -8.0, -10.0], [8.0, 8.0, 6.0], (112.0, 30.0), dims, s, 8.0),
+                    flipped_part([-6.0, -1.0, -24.0], [6.0, 4.0, -8.0], (176.0, 44.0), dims, s, 8.0),
+                    flipped_part([-6.0, 4.0, -24.0], [6.0, 8.0, -8.0], (176.0, 65.0), dims, s, 8.0),
+                    flipped_part([-5.0, -3.0, -22.0], [-3.0, -1.0, -18.0], (112.0, 0.0), dims, s, 8.0),
+                    flipped_part([3.0, -3.0, -22.0], [5.0, -1.0, -18.0], (112.0, 0.0), dims, s, 8.0),
+                    flipped_part([-5.0, -12.0, -4.0], [-3.0, -8.0, 2.0], (0.0, 0.0), dims, s, 8.0),
+                    flipped_part([3.0, -12.0, -4.0], [5.0, -8.0, 2.0], (0.0, 0.0), dims, s, 8.0),
+                ];
+                return build(src, cache, texture_name, elements, &[]);
+            }
             let image = texture(src, cache, &texture_name)?;
             let dims = (64, (64 * image.height() / image.width().max(1)).max(32));
             let mut elements = vec![entity_box([4.0, 0.0, 4.0], [12.0, 8.0, 12.0], (0.0, 0.0), dims, true)];
