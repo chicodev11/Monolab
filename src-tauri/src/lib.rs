@@ -5206,12 +5206,13 @@ fn claude_chat_open(
     mode: String,
     model: String,
     engine: String,
+    code_mode: bool,
 ) -> Result<String, String> {
     if engine == "codex" {
         codex_chat::open(&app, &server, session.is_empty(), &mode, &model)
     } else {
         codex_chat::close_server(&server);
-        claude_chat::open(&app, &server, &session, &mode, &model)
+        claude_chat::open(&app, &server, &session, &mode, &model, code_mode)
     }
 }
 
@@ -5303,24 +5304,25 @@ fn claude_chat_history(app: AppHandle, server: String, engine: String, session: 
     }
 }
 
-/// Claude Code's interactive screen for a server in a terminal (app only: it runs Claude with this PC's account).
+/// The terminal session a Claude chat's own screen runs in, to show it (app only, like the shell).
 #[tauri::command(async)]
 #[specta::specta]
-#[allow(clippy::too_many_arguments)]
-fn claude_terminal_open(
-    app: AppHandle,
-    server: String,
-    session: String,
-    resume: bool,
-    mode: String,
-    model: String,
-    code_mode: bool,
-    cols: u16,
-    rows: u16,
-) -> Result<String, String> {
-    codex_chat::close_server(&server);
-    let command = claude_chat::terminal_command(&app, &server, &session, resume, &mode, &model, code_mode)?;
-    shell::open_program(app, command, cols, rows)
+fn claude_chat_screen(id: String) -> Result<String, String> {
+    claude_chat::screen(&id)
+}
+
+/// Turns code mode on or off for a Claude chat, restarting its Claude Code (the same value just restarts it).
+#[tauri::command(async)]
+#[specta::specta]
+fn claude_chat_code_mode(id: String, on: bool) -> Result<(), String> {
+    claude_chat::set_code_mode(&id, on)
+}
+
+/// What a program in a terminal printed so far, for a terminal that opens on it later.
+#[tauri::command(async)]
+#[specta::specta]
+fn shell_backlog(session: String) -> Result<shell::Backlog, String> {
+    shell::backlog(&session)
 }
 
 #[tauri::command(async)]
@@ -20025,7 +20027,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             claude_chat_rename,
             claude_chat_delete,
             claude_chat_close,
-            claude_terminal_open,
+            claude_chat_screen,
+            claude_chat_code_mode,
+            shell_backlog,
             acp_agents,
             acp_install,
             acp_uninstall,

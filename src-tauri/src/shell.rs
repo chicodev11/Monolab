@@ -7,7 +7,7 @@
 use base64::Engine;
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
@@ -15,6 +15,10 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
 /// The most shells open at once (each is a process or an SSH channel).
 const MOST: usize = 8;
+/// The most programs (Claude Code screens behind the agent chats) open at once, apart from the shells.
+const MOST_PROGRAMS: usize = 16;
+/// How much of a program's screen output is kept, so a terminal opened later can show it.
+const BACKLOG: usize = 1024 * 1024;
 
 enum Input {
     Data(Vec<u8>),
@@ -32,6 +36,85 @@ fn sessions() -> &'static Mutex<HashMap<String, UnboundedSender<Input>>> {
 struct Output<'a> {
     session: &'a str,
     data: String,
+    /// Where this piece starts in everything the session has printed, to line it up with `backlog`.
+    at: f64,
+}
+
+/// What a session has printed: the running total, and for programs the last `BACKLOG` bytes.
+struct Printed {
+    end: u64,
+    keep: bool,
+    bytes: VecDeque<u8>,
+}
+
+fn printed() -> &'static Mutex<HashMap<String, Printed>> {
+    static PRINTED: OnceLock<Mutex<HashMap<String, Printed>>> = OnceLock::new();
+    PRINTED.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn programs() -> &'static Mutex<HashSet<String>> {
+    static PROGRAMS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    PROGRAMS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+#[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Backlog {
+    /// Base64, like `shell-output`.
+    pub data: String,
+    /// Output pieces that start before this are already in `data`.
+    pub end: f64,
+}
+
+/// How many bytes a session has printed so far, to tell when it has gone quiet.
+pub fn printed_so_far(session: &str) -> Option<u64> {
+    printed().lock().expect("shell poisoned").get(session).map(|one| one.end)
+}
+
+/// A program's recent output as text with the escape codes left out, to look for words on its screen.
+pub fn backlog_text(session: &str) -> Option<String> {
+    let bytes: Vec<u8> = printed().lock().expect("shell poisoned").get(session)?.bytes.iter().copied().collect();
+    let raw = String::from_utf8_lossy(&bytes);
+    let mut text = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    while let Some(one) = chars.next() {
+        if one != '\u{1b}' {
+            text.push(if one.is_control() { ' ' } else { one });
+            continue;
+        }
+        // CSI (`ESC [ … final`) and OSC (`ESC ] … BEL`) sequences; other escapes are one character long.
+        match chars.next() {
+            Some('[') => {
+                for next in chars.by_ref() {
+                    if ('@'..='~').contains(&next) {
+                        break;
+                    }
+                }
+            }
+            Some(']') => {
+                for next in chars.by_ref() {
+                    if next == '\u{7}' {
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+        // Cursor moves often stand where spaces were.
+        text.push(' ');
+    }
+    Some(text)
+}
+
+/// A program's recent output, for a terminal that opens on it after it started.
+pub fn backlog(session: &str) -> Result<Backlog, String> {
+    let all = printed().lock().expect("shell poisoned");
+    let Some(one) = all.get(session) else { return Err("This shell has ended.".into()) };
+    let (front, back) = one.bytes.as_slices();
+    let mut bytes = Vec::with_capacity(one.bytes.len());
+    bytes.extend_from_slice(front);
+    bytes.extend_from_slice(back);
+    Ok(Backlog { data: base64::engine::general_purpose::STANDARD.encode(bytes), end: one.end as f64 })
 }
 
 #[derive(Clone, Serialize)]
@@ -42,12 +125,26 @@ struct Exit<'a> {
 }
 
 fn send_output(app: &AppHandle, session: &str, bytes: &[u8]) {
+    let at = {
+        let mut all = printed().lock().expect("shell poisoned");
+        let one = all.entry(session.to_string()).or_insert_with(|| Printed { end: 0, keep: false, bytes: VecDeque::new() });
+        let at = one.end;
+        one.end += bytes.len() as u64;
+        if one.keep {
+            one.bytes.extend(bytes);
+            let extra = one.bytes.len().saturating_sub(BACKLOG);
+            one.bytes.drain(..extra);
+        }
+        at
+    };
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-    let _ = app.emit("shell-output", Output { session, data });
+    let _ = app.emit("shell-output", Output { session, data, at: at as f64 });
 }
 
 fn finish(app: &AppHandle, session: &str, message: String) {
     sessions().lock().expect("shell poisoned").remove(session);
+    printed().lock().expect("shell poisoned").remove(session);
+    programs().lock().expect("shell poisoned").remove(session);
     let _ = app.emit("shell-exit", Exit { session, message });
 }
 
@@ -57,7 +154,11 @@ fn size(cols: u16, rows: u16) -> (u16, u16) {
 
 /// Opens a shell for a server. `remote` is the SSH host id (empty for this PC), `folder` where it starts.
 pub async fn open(app: AppHandle, remote: String, folder: String, cols: u16, rows: u16) -> Result<String, String> {
-    if sessions().lock().expect("shell poisoned").len() >= MOST {
+    let shells = {
+        let open = sessions().lock().expect("shell poisoned").len();
+        open.saturating_sub(programs().lock().expect("shell poisoned").len())
+    };
+    if shells >= MOST {
         return Err(format!("{MOST} shells are open already. Close one first."));
     }
     let session = new_session();
@@ -68,7 +169,7 @@ pub async fn open(app: AppHandle, remote: String, folder: String, cols: u16, row
         if std::path::Path::new(&folder).is_dir() {
             command.cwd(&folder);
         }
-        open_local(app, session.clone(), command, cols, rows, rx)?;
+        open_local(app, session.clone(), command, cols, rows, rx, None, None)?;
     } else {
         let conn = crate::remote::connect(&app, &remote).await?;
         let channel = conn.open_shell(cols, rows).await?;
@@ -86,16 +187,36 @@ fn new_session() -> String {
     format!("sh-{stamp}-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
 }
 
-/// Runs one program (not a shell) in a terminal on this PC, e.g. Claude Code's own interactive screen. Input, resize
-/// and close go through the same calls as a shell.
-pub fn open_program(app: AppHandle, command: CommandBuilder, cols: u16, rows: u16) -> Result<String, String> {
-    if sessions().lock().expect("shell poisoned").len() >= MOST {
-        return Err(format!("{MOST} shells are open already. Close one first."));
+/// The Windows console asks where the cursor is when a program starts (and programs may ask too), and handles
+/// input oddly until it hears back (Enter only adds a line in Claude Code's input box). A program nobody shows
+/// has no terminal to answer, so the app does; a terminal showing it leaves these answers out.
+const CURSOR_ASK: &[u8] = b"\x1b[6n";
+const CURSOR_REPLY: &[u8] = b"\x1b[1;1R";
+
+fn asks_cursor(bytes: &[u8]) -> usize {
+    bytes.windows(CURSOR_ASK.len()).filter(|one| *one == CURSOR_ASK).count()
+}
+
+/// What runs once a program has ended, with the message it ended with.
+pub type OnExit = Box<dyn FnOnce(String) + Send>;
+
+/// Runs one program (not a shell) in a terminal on this PC, e.g. Claude Code's own interactive screen behind an
+/// agent chat. Input, resize and close go through the same calls as a shell; its recent output stays readable
+/// through `backlog`, so a terminal can open on it later.
+pub fn open_program(app: AppHandle, command: CommandBuilder, cols: u16, rows: u16, on_exit: Option<OnExit>) -> Result<String, String> {
+    if programs().lock().expect("shell poisoned").len() >= MOST_PROGRAMS {
+        return Err(format!("{MOST_PROGRAMS} agent screens are open already. Close a chat first."));
     }
     let session = new_session();
     let (tx, rx) = unbounded_channel();
     let (cols, rows) = size(cols, rows);
-    open_local(app, session.clone(), command, cols, rows, rx)?;
+    printed().lock().expect("shell poisoned").insert(session.clone(), Printed { end: 0, keep: true, bytes: VecDeque::new() });
+    programs().lock().expect("shell poisoned").insert(session.clone());
+    if let Err(error) = open_local(app, session.clone(), command, cols, rows, rx, on_exit, Some(tx.clone())) {
+        printed().lock().expect("shell poisoned").remove(&session);
+        programs().lock().expect("shell poisoned").remove(&session);
+        return Err(error);
+    }
     sessions().lock().expect("shell poisoned").insert(session.clone(), tx);
     Ok(session)
 }
@@ -113,6 +234,7 @@ fn local_shell() -> CommandBuilder {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn open_local(
     app: AppHandle,
     session: String,
@@ -120,6 +242,8 @@ fn open_local(
     cols: u16,
     rows: u16,
     mut rx: tokio::sync::mpsc::UnboundedReceiver<Input>,
+    on_exit: Option<OnExit>,
+    answer: Option<UnboundedSender<Input>>,
 ) -> Result<(), String> {
     let pair = native_pty_system()
         .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
@@ -136,10 +260,21 @@ fn open_local(
     let out_session = session.clone();
     std::thread::spawn(move || {
         let mut buffer = [0u8; 16 * 1024];
+        let mut tail: Vec<u8> = Vec::new();
         loop {
             match reader.read(&mut buffer) {
                 Ok(0) | Err(_) => break,
-                Ok(read) => send_output(&out_app, &out_session, &buffer[..read]),
+                Ok(read) => {
+                    if let Some(answer) = &answer {
+                        tail.extend_from_slice(&buffer[..read]);
+                        for _ in 0..asks_cursor(&tail) {
+                            let _ = answer.send(Input::Data(CURSOR_REPLY.to_vec()));
+                        }
+                        let keep = tail.len().saturating_sub(CURSOR_ASK.len() - 1);
+                        tail.drain(..keep);
+                    }
+                    send_output(&out_app, &out_session, &buffer[..read]);
+                }
             }
         }
         let message = match child.wait() {
@@ -147,7 +282,10 @@ fn open_local(
             Ok(status) => format!("The shell ended with code {}.", status.exit_code()),
             Err(error) => error.to_string(),
         };
-        finish(&out_app, &out_session, message);
+        finish(&out_app, &out_session, message.clone());
+        if let Some(on_exit) = on_exit {
+            on_exit(message);
+        }
     });
     std::thread::spawn(move || {
         while let Some(input) = rx.blocking_recv() {
@@ -223,6 +361,7 @@ pub fn resize(session: &str, cols: u16, rows: u16) -> Result<(), String> {
 pub fn close(session: &str) {
     let _ = send(session, Input::Close);
     sessions().lock().expect("shell poisoned").remove(session);
+    programs().lock().expect("shell poisoned").remove(session);
 }
 
 #[cfg(test)]

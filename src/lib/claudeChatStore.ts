@@ -3,11 +3,10 @@ import { useSyncExternalStore } from "react";
 import { applyLine, emptyChat, settle, type ChatModel, type ChatUsage } from "./claudeChat";
 
 type Line = { id: string; line?: string; exited?: boolean };
-/** Claude Code's own screen in a terminal, open instead of the chat. */
-export type ChatTerminal = { session: string; resume: boolean; round: number };
-export type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; terminal: ChatTerminal | null };
+/** `screen`: Claude Code's own screen behind the chat is shown in a terminal instead of the chat. */
+export type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; screen: boolean };
 
-const EMPTY: ChatEntry = { chatId: null, model: emptyChat, ended: false, terminal: null };
+const EMPTY: ChatEntry = { chatId: null, model: emptyChat, ended: false, screen: false };
 
 /** The conversation the main Agent page shows when it opens again. */
 const LAST_KEY = "monolab-agent-last";
@@ -51,24 +50,6 @@ export function rememberServerChat(server: string, session: string) {
   }
 }
 
-/** Conversations last used in the terminal: they open in the terminal again, also after a restart. */
-const TERMINAL_KEY = "monolab-claude-terminal-chats";
-export function terminalChats(): string[] {
-  try {
-    const value = JSON.parse(localStorage.getItem(TERMINAL_KEY) ?? "[]") as unknown;
-    return Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : [];
-  } catch {
-    return [];
-  }
-}
-export function markTerminalChat(session: string, on: boolean) {
-  const rest = terminalChats().filter((one) => one !== session);
-  try {
-    localStorage.setItem(TERMINAL_KEY, JSON.stringify(on ? [session, ...rest].slice(0, 200) : rest));
-  } catch {
-    /* kept for this session only */
-  }
-}
 const entries = new Map<string, ChatEntry>();
 const listeners = new Set<() => void>();
 const USAGE_KEY = "monolab-claude-usage";

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 
 export type ChatItem =
   | { kind: "user"; key: string; text: string; images: number }
@@ -30,6 +31,10 @@ export type ChatModel = {
   serial: number;
   session?: string;
   todos?: ChatTodo[];
+  /** Goes up each time Claude Code's own screen restarts, so a terminal showing it opens on the new one. */
+  screenRound?: number;
+  /** Goes up when Claude Code waits on a question in its own screen (first run, folder trust), to show it. */
+  screenAsks?: number;
 };
 
 /** What the agent answers, alone, when the newest message is a separate task; the app then moves it to a fresh chat. */
@@ -52,6 +57,8 @@ export const emptyChat: ChatModel = { items: [], busy: false, model: "", serial:
 
 // Claude Code's own wording for the summary it writes when a long chat is compacted.
 const SUMMARY_START = "This session is being continued from a previous conversation";
+// And for a stopped reply.
+const INTERRUPTED = "[Request interrupted by user";
 
 function todosOf(input: unknown): ChatTodo[] | undefined {
   if (!isObject(input) || !Array.isArray(input.todos)) return undefined;
@@ -92,7 +99,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
   const items = [...model.items];
   let serial = model.serial;
   const key = () => `c${++serial}`;
-  let { busy, model: name, session, todos } = model;
+  let { busy, model: name, session, todos, screenRound, screenAsks } = model;
   let usage = model.usage;
 
   switch (message.type) {
@@ -109,6 +116,16 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       const whole = typeof content === "string" ? content : Array.isArray(content) ? content.map((one) => (isObject(one) && one.type === "text" ? text(one.text) : "")).join("\n") : "";
       if (message.isCompactSummary === true || whole.trimStart().startsWith(SUMMARY_START)) {
         items.push({ kind: "summary", key: key(), text: whole.trim() });
+        break;
+      }
+      // What Claude Code writes when a reply is stopped: the reply ended, it isn't a new message.
+      if (whole.trimStart().startsWith(INTERRUPTED)) {
+        busy = false;
+        for (let at = 0; at < items.length; at += 1) {
+          const one = items[at];
+          if (one.kind === "assistant" && one.streaming) items[at] = { ...one, streaming: false };
+        }
+        items.push({ kind: "note", key: key(), text: tr("Stopped."), tone: "muted" });
         break;
       }
       if (typeof content === "string") {
@@ -225,10 +242,19 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       if (said) items.push({ kind: "note", key: key(), text: said, tone: looksLikeLogin(said) ? "danger" : "muted", login: looksLikeLogin(said) });
       break;
     }
+    case "monolab_restart": {
+      screenRound = (screenRound ?? 0) + 1;
+      busy = false;
+      break;
+    }
+    case "monolab_screen": {
+      screenAsks = (screenAsks ?? 0) + 1;
+      break;
+    }
     default:
       return model;
   }
-  return { items, busy, model: name, serial, usage, session, todos };
+  return { items, busy, model: name, serial, usage, session, todos, screenRound, screenAsks };
 }
 
 export function markAnswered(model: ChatModel, requestId: string, answer: "allow" | "always" | "deny"): ChatModel {

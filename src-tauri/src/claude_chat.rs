@@ -1,9 +1,21 @@
+//! The Claude agent chat. Claude Code runs with its own interactive screen in a hidden terminal (so features only
+//! that screen has, such as the experimental code mode, work), and the chat is drawn from what it writes:
+//! - the conversation from its transcript file (`projects/<folder>/<session>.jsonl`), read as it grows;
+//! - permission questions, the start and end of each reply and the usage limits from hooks and the status line,
+//!   which call back to the app's local server (`/hook`, see `mcp.rs`);
+//! - what the user sends goes to the screen as a paste and Enter.
+//!
+//! The same screen can be shown in a terminal at any time (`screen`), e.g. for Claude Code's first-run questions.
+
 use crate::data_root::MonolabDirs;
 use serde::Serialize;
+use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, Stdio};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
 use crate::claude_agent;
@@ -11,20 +23,52 @@ use crate::claude_agent;
 const HISTORY_LINES: usize = 600;
 /// Chats that keep running in the background per server; the oldest idle one is closed past this.
 const LIVE_CHATS: usize = 4;
+/// The hidden screen's size until a terminal shows it.
+const SCREEN: (u16, u16) = (120, 40);
+/// How long a permission question waits for an answer before it counts as declined.
+const ASK_WAIT: Duration = Duration::from_secs(55 * 60);
+/// Not ready by then without a question seen on its screen: show the screen anyway.
+const START_WAIT: Duration = Duration::from_secs(45);
+
+#[derive(Clone)]
+struct Launch {
+    mode: &'static str,
+    model: String,
+    code_mode: bool,
+}
 
 struct Chat {
     server: String,
     session: String,
-    stdin: ChildStdin,
-    child: Child,
+    /// The terminal session the screen runs in; a new one after each restart.
+    screen: String,
+    /// Counts restarts, so the old screen ending doesn't end the chat.
+    round: u64,
     alive: bool,
     busy: bool,
+    /// Claude Code has started (its SessionStart hook came in) and takes input.
+    ready: bool,
+    /// Messages sent before it was ready.
+    queued: Vec<String>,
     pending: Vec<(String, String)>,
+    asking: HashMap<String, Sender<Value>>,
+    launch: Launch,
+    /// The mode or model changed during a reply: restart once it ends.
+    restart: bool,
+    /// Prompts Claude Code took (its UserPromptSubmit hook), to tell whether a typed Enter went through.
+    prompts: u64,
+    transcript: PathBuf,
+    read: u64,
 }
 
 fn chats() -> &'static Mutex<HashMap<String, Chat>> {
     static ALL: OnceLock<Mutex<HashMap<String, Chat>>> = OnceLock::new();
     ALL.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn app_handle() -> &'static OnceLock<AppHandle> {
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+    &APP
 }
 
 #[derive(Serialize, Clone, specta::Type)]
@@ -69,69 +113,250 @@ fn is_session(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|one| one.is_ascii_hexdigit() || one == '-')
 }
 
+fn new_session() -> Result<String, String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    Ok(format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32]))
+}
+
+/// The newest conversation in this workspace, for "continue the last chat".
+fn newest_session(app: &AppHandle, dir: &std::path::Path) -> Option<String> {
+    let place = claude_agent::history_dir(app, dir)?;
+    std::fs::read_dir(place)
+        .ok()?
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "jsonl"))
+        .filter_map(|entry| {
+            let id = entry.path().file_stem()?.to_string_lossy().into_owned();
+            let at = entry.metadata().and_then(|meta| meta.modified()).ok()?;
+            is_session(&id).then_some((at, id))
+        })
+        .max()
+        .map(|(_, id)| id)
+}
+
 /// `session`: empty starts a new chat, "last" continues the newest one, otherwise resumes that session.
-pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &str) -> Result<String, String> {
+pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &str, code_mode: bool) -> Result<String, String> {
+    let _ = app_handle().set(app.clone());
     let mode = permission_mode(mode)?;
-    let model = model_name(model)?;
+    let model = model_name(model)?.to_string();
     let session = session.trim();
     let named = is_session(session);
     if !session.is_empty() && session != "last" && !named {
         return Err("Unknown conversation.".into());
     }
-    if named {
+    // Two screens (the Agent page and the agent beside a server) can ask for the same conversation at once; one
+    // Claude Code per conversation.
+    static OPENING: Mutex<()> = Mutex::new(());
+    let _one = OPENING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    claude_agent::find_claude(app).ok_or("Claude Code isn't installed on this computer. Install it as shown, then try again.")?;
+    let dir = claude_agent::workspace(app, server)?;
+    let session = if named {
+        session.to_string()
+    } else if session == "last" {
+        newest_session(app, &dir).map_or_else(new_session, Ok)?
+    } else {
+        crate::team_agent::new_chat(server);
+        new_session()?
+    };
+    {
         let all = chats().lock().expect("chat poisoned");
         if let Some((id, _)) = all.iter().find(|(_, one)| one.server == server && one.alive && one.session == session) {
             return Ok(id.clone());
         }
     }
+    let transcript = claude_agent::history_dir(app, &dir).ok_or("Could not find the chat history.")?.join(format!("{session}.jsonl"));
+
+    make_room(server);
+
+    let id = format!("chat{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis()).unwrap_or(0));
+    chats().lock().expect("chat poisoned").insert(
+        id.clone(),
+        Chat {
+            server: server.to_string(),
+            session,
+            screen: String::new(),
+            round: 0,
+            alive: true,
+            busy: false,
+            ready: false,
+            queued: Vec::new(),
+            pending: Vec::new(),
+            asking: HashMap::new(),
+            launch: Launch { mode, model, code_mode },
+            restart: false,
+            prompts: 0,
+            transcript,
+            read: 0,
+        },
+    );
+    if let Err(error) = start(app, &id) {
+        chats().lock().expect("chat poisoned").remove(&id);
+        return Err(error);
+    }
+
+    // Reads the transcript as it grows, until the chat closes.
+    let app = app.clone();
+    let key = id.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(250));
+        if !chats().lock().expect("chat poisoned").get(&key).is_some_and(|one| one.alive) {
+            break;
+        }
+        read_transcript(&app, &key);
+    });
+    Ok(id)
+}
+
+/// Starts (or restarts) the chat's screen with its current settings, resuming its conversation.
+fn start(app: &AppHandle, id: &str) -> Result<(), String> {
+    let (server, session, launch, transcript, old) = {
+        let mut all = chats().lock().expect("chat poisoned");
+        let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
+        one.round += 1;
+        one.ready = false;
+        one.busy = false;
+        one.restart = false;
+        (one.server.clone(), one.session.clone(), one.launch.clone(), one.transcript.clone(), std::mem::take(&mut one.screen))
+    };
+    if !old.is_empty() {
+        read_transcript(app, id);
+        crate::shell::close(&old);
+    }
+    deny_all(id, false);
+    let command = screen_command(app, id, &server, &session, &launch, transcript.exists())?;
+    // What is already in the transcript is shown from the history; only what comes after is read.
+    let read = std::fs::metadata(&transcript).map(|meta| meta.len()).unwrap_or(0);
+    let round = chats().lock().expect("chat poisoned").get(id).map(|one| one.round).unwrap_or(0);
+    let ended_app = app.clone();
+    let ended_id = id.to_string();
+    let on_exit: crate::shell::OnExit = Box::new(move |message| {
+        let mut all = chats().lock().expect("chat poisoned");
+        let Some(one) = all.get_mut(&ended_id) else { return };
+        if one.round != round {
+            return;
+        }
+        one.alive = false;
+        one.pending.clear();
+        one.asking.clear();
+        drop(all);
+        if !message.is_empty() {
+            let note = json!({ "type": "monolab_stderr", "text": message }).to_string();
+            emit(&ended_app, &ended_id, note, false);
+        }
+        emit(&ended_app, &ended_id, String::new(), true);
+    });
+    let screen = crate::shell::open_program(app.clone(), command, SCREEN.0, SCREEN.1, Some(on_exit))?;
+    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+        one.screen = screen;
+        one.read = read;
+    }
+    if !old.is_empty() {
+        // A terminal showing the old screen opens on the new one.
+        emit(app, id, json!({ "type": "monolab_restart" }).to_string(), false);
+    }
+    let app = app.clone();
+    let id = id.to_string();
+    // Until it is ready. The interactive screen holds SessionStart back when resuming, so a screen that has drawn
+    // and gone quiet counts as waiting for input. A question on it (first run, folder trust) shows the screen
+    // instead; so does taking far too long, which is most likely one too.
+    std::thread::spawn(move || {
+        let began = std::time::Instant::now();
+        let (mut last, mut quiet) = (0u64, 0u32);
+        loop {
+            std::thread::sleep(Duration::from_millis(500));
+            let screen = match chats().lock().expect("chat poisoned").get(&id) {
+                Some(one) if one.alive && one.round == round && !one.ready => one.screen.clone(),
+                _ => return,
+            };
+            let asks = crate::shell::backlog_text(&screen).is_some_and(|text| asks_on_screen(&text));
+            if asks || began.elapsed() >= START_WAIT {
+                emit(&app, &id, json!({ "type": "monolab_screen" }).to_string(), false);
+                return;
+            }
+            let printed = crate::shell::printed_so_far(&screen).unwrap_or(0);
+            quiet = if printed > 0 && printed == last { quiet + 1 } else { 0 };
+            last = printed;
+            if quiet >= 3 {
+                started(&app, &id, &Value::Null);
+                return;
+            }
+        }
+    });
+    Ok(())
+}
+
+/// Claude Code's own questions before it takes input (first-run setup, folder trust, the bypass warning).
+fn asks_on_screen(text: &str) -> bool {
+    let plain: String = text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    ["enter to confirm", "trust this folder", "press enter to continue", "choose the text style", "select login method"]
+        .iter()
+        .any(|one| plain.contains(one))
+}
+
+/// Claude Code's interactive screen for this server, set up for the chat: the account, server tools, briefing and
+/// denied tools, plus hooks and a status line that report back to the app.
+fn screen_command(
+    app: &AppHandle,
+    id: &str,
+    server: &str,
+    session: &str,
+    launch: &Launch,
+    resume: bool,
+) -> Result<portable_pty::CommandBuilder, String> {
     let claude =
         claude_agent::find_claude(app).ok_or("Claude Code isn't installed on this computer. Install it as shown, then try again.")?;
     let instance = crate::team_agent::instance_for(app, server)?;
     let dir = claude_agent::workspace(app, server)?;
-    if session.is_empty() {
-        crate::team_agent::new_chat(server);
-    }
     let config = claude_agent::mcp_config(app, server)?;
-    let resume = session == "last" && claude_agent::has_history(app, &dir);
-
-    make_room(server);
+    let (hook, token) = crate::mcp::hook_url(app)?;
 
     let is_cmd = claude.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("cmd"));
     let mut command = if is_cmd {
-        let mut one = crate::hidden_command("cmd");
-        one.arg("/c").arg(&claude);
+        let mut one = portable_pty::CommandBuilder::new("cmd");
+        one.arg("/c");
+        one.arg(&claude);
         one
     } else {
-        crate::hidden_command(&claude)
+        portable_pty::CommandBuilder::new(&claude)
     };
-    command.args([
-        "-p",
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--include-partial-messages",
-        "--permission-prompt-tool",
-        "stdio",
-    ]);
-    command.arg("--permission-mode").arg(mode);
-    command.arg("--allow-dangerously-skip-permissions");
-    if !model.is_empty() {
-        command.arg("--model").arg(model);
+    command.args(["--permission-mode", launch.mode]);
+    // The interactive screen warns at start whenever bypassing is allowed, so only when "Allow all" is picked.
+    if launch.mode == "bypassPermissions" {
+        command.arg("--allow-dangerously-skip-permissions");
     }
-    if named {
-        command.arg("--resume").arg(session);
-    } else if resume {
-        command.arg("--continue");
+    if !launch.model.is_empty() {
+        command.args(["--model", launch.model.as_str()]);
+    }
+    if resume {
+        command.args(["--resume", session]);
+    } else {
+        command.args(["--session-id", session]);
     }
     command.args(claude_agent::DENIED_TOOLS);
-    // Lets the chat resume a conversation started in the terminal with code mode; print mode itself still calls
-    // tools one at a time (Claude Code 2.1.332).
-    command.arg("--settings").arg(r#"{"env":{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"1"}}"#);
-    command.arg("--mcp-config").arg(&config).arg("--strict-mcp-config");
-    command.arg("--append-system-prompt").arg(claude_agent::briefing_for(app, &instance, &dir));
-    command.current_dir(&dir);
+    command.arg("--mcp-config");
+    command.arg(&config);
+    command.arg("--strict-mcp-config");
+    command.arg("--append-system-prompt");
+    command.arg(claude_agent::briefing_for(app, &instance, &dir));
+    // Above the account's own settings, so the code mode switch wins either way. A file, since the quotes inside
+    // the hook commands don't survive a Windows command line.
+    let settings = {
+        use tauri::Manager;
+        let folder = app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("claude-chat");
+        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let file = folder.join(format!("{id}.json"));
+        std::fs::write(&file, screen_settings(&hook, &token, id, launch.code_mode).to_string()).map_err(|error| error.to_string())?;
+        file
+    };
+    command.arg("--settings");
+    command.arg(&settings);
+    let flag = if launch.code_mode { "1" } else { "0" };
+    command.env("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE", flag);
+    command.cwd(&dir);
     if let Some(account) = crate::claude_accounts::config_for_server(app, server) {
         command.env("CLAUDE_CONFIG_DIR", account);
     }
@@ -145,202 +370,333 @@ pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &st
     command.env_remove("CLAUDECODE");
     command.env_remove("CLAUDE_CODE_ENTRYPOINT");
     command.env_remove("CLAUDE_CODE_CHILD_SESSION");
-    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|error| format!("Could not start Claude Code: {error}"))?;
-    let stdin = child.stdin.take().ok_or("Could not open Claude Code's input.")?;
-    let stdout = child.stdout.take().ok_or("Could not open Claude Code's output.")?;
-    let stderr = child.stderr.take();
-
-    let id = format!("chat{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis()).unwrap_or(0));
-    chats().lock().expect("chat poisoned").insert(
-        id.clone(),
-        Chat {
-            server: server.to_string(),
-            session: if named { session.to_string() } else { String::new() },
-            stdin,
-            child,
-            alive: true,
-            busy: false,
-            pending: Vec::new(),
-        },
-    );
-
-    if let Some(stderr) = stderr {
-        let app = app.clone();
-        let key = id.clone();
-        std::thread::spawn(move || {
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                let text = line.trim().to_string();
-                if text.is_empty() {
-                    continue;
-                }
-                let wrapped = serde_json::json!({ "type": "monolab_stderr", "text": text }).to_string();
-                emit(&app, &key, wrapped, false);
-            }
-        });
-    }
-
-    let app = app.clone();
-    let key = id.clone();
-    std::thread::spawn(move || {
-        let mut known = named;
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if line.trim().is_empty() {
-                continue;
-            }
-            let maybe_result = line.contains("\"type\":\"result\"");
-            if maybe_result || (!known && line.contains("\"session_id\"")) {
-                let value = serde_json::from_str::<serde_json::Value>(&line).ok();
-                let finished = value.as_ref().is_some_and(|value| value.get("type").and_then(|one| one.as_str()) == Some("result"));
-                let found = value
-                    .and_then(|value| value.get("session_id").and_then(|one| one.as_str()).map(str::to_string))
-                    .filter(|one| is_session(one));
-                if let Some(one) = chats().lock().expect("chat poisoned").get_mut(&key) {
-                    if let Some(found) = found.filter(|_| !known) {
-                        one.session = found;
-                        known = true;
-                    }
-                    if finished {
-                        one.busy = false;
-                    }
-                }
-            }
-            if let Some(request) = permission_request(&line) {
-                if let Some(one) = chats().lock().expect("chat poisoned").get_mut(&key) {
-                    one.pending.push((request, line.clone()));
-                }
-            }
-            emit(&app, &key, line, false);
-        }
-        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(&key) {
-            one.alive = false;
-            one.pending.clear();
-            let _ = one.child.wait();
-        }
-        emit(&app, &key, String::new(), true);
-    });
-    Ok(id)
-}
-
-/// Claude Code's own interactive screen for this server, set up like the chat (same account, MCP, briefing and
-/// denied tools), for what only the interactive screen has, such as the experimental code mode. `resume` continues
-/// `session`; otherwise a new conversation starts under that id so the chat can open it afterwards.
-pub fn terminal_command(
-    app: &AppHandle,
-    server: &str,
-    session: &str,
-    resume: bool,
-    mode: &str,
-    model: &str,
-    code_mode: bool,
-) -> Result<portable_pty::CommandBuilder, String> {
-    let mode = permission_mode(mode)?;
-    let model = model_name(model)?;
-    if !is_session(session) {
-        return Err("Unknown conversation.".into());
-    }
-    let claude =
-        claude_agent::find_claude(app).ok_or("Claude Code isn't installed on this computer. Install it as shown, then try again.")?;
-    let instance = crate::team_agent::instance_for(app, server)?;
-    let dir = claude_agent::workspace(app, server)?;
-    if !resume {
-        crate::team_agent::new_chat(server);
-    }
-    let config = claude_agent::mcp_config(app, server)?;
-    // One process per conversation: a chat still running it would write the same history.
-    let running: Vec<String> = chats()
-        .lock()
-        .expect("chat poisoned")
-        .iter()
-        .filter(|(_, one)| one.server == server && one.session == session)
-        .map(|(id, _)| id.clone())
-        .collect();
-    for id in running {
-        close(&id);
-    }
-
-    let is_cmd = claude.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("cmd"));
-    let mut command = if is_cmd {
-        let mut one = portable_pty::CommandBuilder::new("cmd");
-        one.arg("/c");
-        one.arg(&claude);
-        one
-    } else {
-        portable_pty::CommandBuilder::new(&claude)
-    };
-    command.args(["--permission-mode", mode]);
-    // The interactive screen warns at start whenever bypassing is allowed, so only when "Allow all" is picked.
-    if mode == "bypassPermissions" {
-        command.arg("--allow-dangerously-skip-permissions");
-    }
-    if !model.is_empty() {
-        command.args(["--model", model]);
-    }
-    if resume {
-        command.args(["--resume", session]);
-    } else {
-        command.args(["--session-id", session]);
-    }
-    command.args(claude_agent::DENIED_TOOLS);
-    command.arg("--mcp-config");
-    command.arg(&config);
-    command.arg("--strict-mcp-config");
-    command.arg("--append-system-prompt");
-    command.arg(claude_agent::briefing_for(app, &instance, &dir));
-    let flag = if code_mode { "1" } else { "0" };
-    // Above the account's own settings, so the switch wins either way.
-    command.arg("--settings");
-    command.arg(serde_json::json!({ "env": { "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": flag } }).to_string());
-    command.env("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE", flag);
-    command.cwd(&dir);
-    if let Some(account) = crate::claude_accounts::config_for_server(app, server) {
-        command.env("CLAUDE_CONFIG_DIR", account);
-    }
-    if std::env::var_os("CLAUDE_CODE_AUTO_COMPACT_WINDOW").is_none() {
-        command.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "120000");
-    }
-    command.env("DISABLE_NON_ESSENTIAL_MODEL_CALLS", "1");
-    command.env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
-    command.env_remove("CLAUDECODE");
-    command.env_remove("CLAUDE_CODE_ENTRYPOINT");
-    command.env_remove("CLAUDE_CODE_CHILD_SESSION");
     Ok(command)
 }
 
-fn permission_request(line: &str) -> Option<String> {
-    let value: serde_json::Value = serde_json::from_str(line).ok()?;
-    if value.get("type")?.as_str()? != "control_request" {
-        return None;
-    }
-    if value.get("request")?.get("subtype")?.as_str()? != "can_use_tool" {
-        return None;
-    }
-    Some(value.get("request_id")?.as_str()?.to_string())
+fn screen_settings(hook: &str, token: &str, id: &str, code_mode: bool) -> Value {
+    let auth = format!("Bearer {token}");
+    let call = |event: &str, timeout: u64| {
+        json!({
+            "type": "http",
+            "url": format!("{hook}?chat={id}&event={event}"),
+            "headers": { "Authorization": auth },
+            "timeout": timeout,
+        })
+    };
+    // SessionStart and the status line only run commands (Claude Code 2.1.332), so they post with curl.
+    let curl = |event: &str| {
+        format!(
+            "curl -s -m 5 -X POST -H \"Authorization: {auth}\" -H \"Content-Type: application/json\" --data-binary @- \"{hook}?chat={id}&event={event}\""
+        )
+    };
+    json!({
+        "env": { "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": if code_mode { "1" } else { "0" } },
+        "hooks": {
+            "SessionStart": [{ "hooks": [{ "type": "command", "command": curl("start"), "timeout": 10 }] }],
+            "UserPromptSubmit": [{ "hooks": [call("prompt", 10)] }],
+            "Stop": [{ "hooks": [call("stop", 10)] }],
+            "PermissionRequest": [{ "matcher": "*", "hooks": [call("permission", ASK_WAIT.as_secs() + 60)] }],
+        },
+        "statusLine": { "type": "command", "command": curl("status"), "padding": 0 },
+    })
 }
 
-fn write_line(id: &str, value: &serde_json::Value) -> Result<(), String> {
-    let mut all = chats().lock().expect("chat poisoned");
-    let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
-    if !one.alive {
-        return Err("The conversation has ended. Please open it again.".to_string());
+/// Lines of the conversation itself (not meta lines, side agents or bookkeeping).
+fn in_conversation(value: &Value) -> bool {
+    let kind = value.get("type").and_then(|one| one.as_str()).unwrap_or("");
+    let flag = |key: &str| value.get(key).and_then(|one| one.as_bool()).unwrap_or(false);
+    (kind == "user" || kind == "assistant") && !flag("isMeta") && !flag("isSidechain")
+}
+
+/// Sends what was added to the transcript since the last read.
+fn read_transcript(app: &AppHandle, id: &str) {
+    static READING: Mutex<()> = Mutex::new(());
+    let _one = READING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some((path, from)) = chats().lock().expect("chat poisoned").get(id).map(|one| (one.transcript.clone(), one.read)) else {
+        return;
+    };
+    let Ok(mut file) = std::fs::File::open(&path) else { return };
+    let size = file.metadata().map(|meta| meta.len()).unwrap_or(0);
+    // Rewritten shorter (it shouldn't be): start over rather than read from the middle of a line.
+    let from = if size < from { 0 } else { from };
+    if size == from || file.seek(SeekFrom::Start(from)).is_err() {
+        return;
     }
-    let mut text = value.to_string();
-    text.push('\n');
-    one.stdin.write_all(text.as_bytes()).map_err(|error| format!("Could not send to Claude Code: {error}"))?;
-    one.stdin.flush().map_err(|error| error.to_string())
+    let mut bytes = Vec::new();
+    if file.take(size - from).read_to_end(&mut bytes).is_err() {
+        return;
+    }
+    // Only whole lines; the rest is read next time.
+    let Some(end) = bytes.iter().rposition(|byte| *byte == b'\n').map(|at| at + 1) else { return };
+    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+        one.read = from + end as u64;
+    }
+    for line in String::from_utf8_lossy(&bytes[..end]).lines() {
+        let Ok(value) = serde_json::from_str::<Value>(line) else { continue };
+        if !in_conversation(&value) {
+            continue;
+        }
+        emit(app, id, line.to_string(), false);
+        // A failed request ends the reply without the Stop hook.
+        if value.get("isApiErrorMessage").and_then(|one| one.as_bool()).unwrap_or(false) {
+            finish_reply(app, id);
+        }
+    }
+}
+
+fn finish_reply(app: &AppHandle, id: &str) {
+    let restart = match chats().lock().expect("chat poisoned").get_mut(id) {
+        Some(one) => {
+            one.busy = false;
+            one.restart
+        }
+        None => return,
+    };
+    emit(app, id, json!({ "type": "result", "subtype": "success" }).to_string(), false);
+    if restart {
+        let app = app.clone();
+        let id = id.to_string();
+        std::thread::spawn(move || {
+            if let Err(error) = start(&app, &id) {
+                emit(&app, &id, json!({ "type": "monolab_stderr", "text": error }).to_string(), false);
+            }
+        });
+    }
+}
+
+fn query_value<'a>(query: &'a str, key: &str) -> &'a str {
+    query.split('&').find_map(|pair| pair.strip_prefix(key).and_then(|rest| rest.strip_prefix('='))).unwrap_or("")
+}
+
+/// A call from one chat's hooks or status line. Returns the content type and body to answer with.
+pub fn hook(app: &AppHandle, query: &str, body: &[u8]) -> (&'static str, String) {
+    const NOTHING: (&str, &str) = ("application/json", "{}");
+    let id = query_value(query, "chat");
+    let event = query_value(query, "event");
+    let input: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    if !chats().lock().expect("chat poisoned").contains_key(id) {
+        return (NOTHING.0, NOTHING.1.to_string());
+    }
+    match event {
+        "start" => started(app, id, &input),
+        "prompt" => {
+            if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+                one.busy = true;
+                one.prompts += 1;
+            }
+        }
+        "stop" => {
+            read_transcript(app, id);
+            finish_reply(app, id);
+        }
+        "permission" => return ("application/json", ask(app, id, &input).to_string()),
+        "status" => {
+            // The status line draws with the input box, so it is the sign that the screen takes input. (The
+            // interactive screen may hold SessionStart back until the first message.)
+            started(app, id, &input);
+            if let Some(line) = usage_line(&input) {
+                emit(app, id, line, false);
+            }
+            return ("text/plain", String::new());
+        }
+        _ => {}
+    }
+    (NOTHING.0, NOTHING.1.to_string())
+}
+
+/// SessionStart or the status line: the screen is up. Follows the session (it changes after /clear) and sends
+/// what was typed before it was ready.
+fn started(app: &AppHandle, id: &str, input: &Value) {
+    let source = input.get("source").and_then(|one| one.as_str()).unwrap_or("");
+    let session = input.get("session_id").and_then(|one| one.as_str()).filter(|one| is_session(one)).map(str::to_string);
+    let path = input.get("transcript_path").and_then(|one| one.as_str()).filter(|one| !one.is_empty()).map(PathBuf::from);
+    let (queued, screen, session, model, news) = {
+        let mut all = chats().lock().expect("chat poisoned");
+        let Some(one) = all.get_mut(id) else { return };
+        let mut news = !one.ready;
+        if let Some(session) = session.filter(|session| *session != one.session) {
+            one.session = session;
+            news = true;
+        }
+        if let Some(path) = path.filter(|path| !same_file(path, &one.transcript)) {
+            // After /clear the conversation starts over in a new file; otherwise only what comes next.
+            one.read = if source == "clear" { 0 } else { std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0) };
+            one.transcript = path;
+        }
+        one.ready = true;
+        (std::mem::take(&mut one.queued), one.screen.clone(), one.session.clone(), one.launch.model.clone(), news)
+    };
+    if news {
+        emit(app, id, json!({ "type": "system", "subtype": "init", "session_id": session, "model": model }).to_string(), false);
+    }
+    if !queued.is_empty() {
+        let id = id.to_string();
+        std::thread::spawn(move || {
+            // The input box comes up a moment after the call.
+            std::thread::sleep(Duration::from_millis(600));
+            for text in queued {
+                type_in(&id, &screen, &text);
+            }
+        });
+    }
+}
+
+/// Claude Code may spell the transcript path differently (slashes, letter case) from the app.
+fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    let plain = |path: &std::path::Path| path.to_string_lossy().replace('\\', "/").to_lowercase();
+    plain(a) == plain(b)
+}
+
+/// The status line's usage limits, as the chat's usage event.
+fn usage_line(input: &Value) -> Option<String> {
+    let limits = input.get("rate_limits")?;
+    let window = |key: &str| {
+        let one = limits.get(key)?;
+        let used = one.get("used_percentage").and_then(|value| value.as_f64())?;
+        let resets = one.get("resets_at").and_then(|value| value.as_f64()).unwrap_or(0.0);
+        Some(json!({ "utilization": used / 100.0, "resetsAt": resets }))
+    };
+    let mut windows = serde_json::Map::new();
+    if let Some(one) = window("five_hour") {
+        windows.insert("five_hour".into(), one);
+    }
+    if let Some(one) = window("seven_day") {
+        windows.insert("seven_day".into(), one);
+    }
+    if windows.is_empty() {
+        return None;
+    }
+    Some(json!({ "type": "rate_limit_event", "rate_limit_info": { "unifiedWindows": windows } }).to_string())
+}
+
+/// A permission question: shown in the chat, and the hook waits for the answer.
+fn ask(app: &AppHandle, id: &str, input: &Value) -> Value {
+    let request = request_id("ask");
+    let line = json!({
+        "type": "control_request",
+        "request_id": request,
+        "request": {
+            "subtype": "can_use_tool",
+            "tool_name": input.get("tool_name").cloned().unwrap_or(Value::Null),
+            "input": input.get("tool_input").cloned().unwrap_or_else(|| json!({})),
+            "permission_suggestions": input.get("permission_suggestions").cloned().unwrap_or_else(|| json!([])),
+        },
+    })
+    .to_string();
+    let (tx, rx) = channel();
+    {
+        let mut all = chats().lock().expect("chat poisoned");
+        let Some(one) = all.get_mut(id) else { return decision(json!({ "behavior": "deny", "message": "The chat was closed." })) };
+        one.pending.push((request.clone(), line.clone()));
+        one.asking.insert(request.clone(), tx);
+    }
+    emit(app, id, line, false);
+    let answer = rx.recv_timeout(ASK_WAIT).unwrap_or_else(|_| json!({ "behavior": "deny", "message": "No answer came from the Monolab app." }));
+    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+        one.pending.retain(|(one, _)| *one != request);
+        one.asking.remove(&request);
+    }
+    decision(answer)
+}
+
+fn decision(answer: Value) -> Value {
+    json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": answer } })
+}
+
+/// Declines every open question, e.g. when the reply is stopped. Returns whether there was one.
+fn deny_all(id: &str, interrupt: bool) -> bool {
+    let asking: Vec<Sender<Value>> = match chats().lock().expect("chat poisoned").get_mut(id) {
+        Some(one) => {
+            one.pending.clear();
+            one.asking.drain().map(|(_, tx)| tx).collect()
+        }
+        None => return false,
+    };
+    for tx in &asking {
+        let _ = tx.send(json!({ "behavior": "deny", "message": "The user stopped this from the Monolab app.", "interrupt": interrupt }));
+    }
+    !asking.is_empty()
+}
+
+/// Types a message into the screen, then Enter. Line breaks go as Ctrl+J, which Claude Code's input box takes as a
+/// new line (a bracketed paste's end mark doesn't always get through the Windows console, and then Enter only adds
+/// a line). An Enter can still be lost right after a reply ends, so it is pressed again until Claude Code takes the
+/// prompt (an Enter in an empty box does nothing).
+fn type_in(id: &str, screen: &str, text: &str) {
+    let prompts = || chats().lock().expect("chat poisoned").get(id).map(|one| one.prompts);
+    let before = prompts();
+    let clean: String = text
+        .replace("\r\n", "\n")
+        .chars()
+        .map(|one| if one == '\t' { ' ' } else { one })
+        .filter(|one| *one == '\n' || !one.is_control())
+        .collect();
+    // Claude Code asks the terminal to report focus, and takes Enter only from a focused one: say it is.
+    let _ = crate::shell::input(screen, "\u{1b}[I");
+    let _ = crate::shell::input(screen, &clean);
+    for _ in 0..15 {
+        std::thread::sleep(Duration::from_millis(300));
+        let _ = crate::shell::input(screen, "\r");
+        std::thread::sleep(Duration::from_millis(1200));
+        if prompts() != before {
+            return;
+        }
+    }
 }
 
 pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
-    let content: serde_json::Value = serde_json::from_str(content).map_err(|error| format!("The content to send is invalid: {error}"))?;
-    if !(content.is_string() || content.is_array()) {
-        return Err("The content to send is invalid.".to_string());
+    let content: Value = serde_json::from_str(content).map_err(|error| format!("The content to send is invalid: {error}"))?;
+    let (server, screen, ready, alive) = {
+        let all = chats().lock().expect("chat poisoned");
+        let one = all.get(id).ok_or("The conversation has ended. Please open it again.")?;
+        (one.server.clone(), one.screen.clone(), one.ready, one.alive)
+    };
+    if !alive {
+        return Err("The conversation has ended. Please open it again.".to_string());
     }
-    let message = serde_json::json!({ "type": "user", "message": { "role": "user", "content": content } });
-    write_line(id, &message)?;
-    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
-        one.busy = true;
+    let text = match &content {
+        Value::String(text) => text.clone(),
+        Value::Array(blocks) => {
+            // Pictures go to the workspace as files for Claude to read, since the screen only takes text.
+            let mut words = Vec::new();
+            let mut pictures = Vec::new();
+            for block in blocks {
+                match block.get("type").and_then(|one| one.as_str()) {
+                    Some("text") => words.push(block.get("text").and_then(|one| one.as_str()).unwrap_or("").to_string()),
+                    Some("image") => {
+                        let source = block.get("source").cloned().unwrap_or(Value::Null);
+                        let data = source.get("data").and_then(|one| one.as_str()).unwrap_or("");
+                        let kind = source.get("media_type").and_then(|one| one.as_str()).unwrap_or("image/png");
+                        let ext = kind.rsplit('/').next().filter(|one| one.chars().all(|letter| letter.is_ascii_alphanumeric())).unwrap_or("png");
+                        use base64::Engine;
+                        let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|error| format!("The picture is invalid: {error}"))?;
+                        let name = format!("picture-{}.{ext}", request_id(""));
+                        pictures.push(claude_agent::attach(app, &server, &name, &bytes)?);
+                    }
+                    _ => {}
+                }
+            }
+            let mut text = words.join("\n");
+            if !pictures.is_empty() {
+                text.push_str(if text.is_empty() { "" } else { "\n\n" });
+                text.push_str("Attached pictures (relative to the workspace; read them):\n");
+                text.push_str(&pictures.iter().map(|one| format!("- {one}")).collect::<Vec<_>>().join("\n"));
+            }
+            text
+        }
+        _ => return Err("The content to send is invalid.".to_string()),
+    };
+    if text.trim().is_empty() {
+        return Ok(());
     }
-    emit(app, id, message.to_string(), false);
+    if !ready {
+        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+            one.queued.push(text);
+        }
+        return Ok(());
+    }
+    let id = id.to_string();
+    std::thread::spawn(move || type_in(&id, &screen, &text));
     Ok(())
 }
 
@@ -353,31 +709,29 @@ pub fn answer(
     message: Option<String>,
 ) -> Result<(), String> {
     let response = if allow {
-        let input: serde_json::Value = match input {
+        let input: Value = match input {
             Some(text) => serde_json::from_str(&text).map_err(|error| error.to_string())?,
-            None => serde_json::json!({}),
+            None => json!({}),
         };
-        let mut body = serde_json::json!({ "behavior": "allow", "updatedInput": input });
+        let mut body = json!({ "behavior": "allow", "updatedInput": input });
         if let Some(text) = permissions {
-            let rules: serde_json::Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
-            body["updatedPermissions"] = rules;
+            let rules: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+            if rules.as_array().is_some_and(|list| !list.is_empty()) {
+                body["updatedPermissions"] = rules;
+            }
         }
         body
     } else {
-        serde_json::json!({
-            "behavior": "deny",
-            "message": message.unwrap_or_else(|| "The user said no.".to_string()),
-        })
+        json!({ "behavior": "deny", "message": message.unwrap_or_else(|| "The user said no.".to_string()) })
     };
-    let line = serde_json::json!({
-        "type": "control_response",
-        "response": { "subtype": "success", "request_id": request_id, "response": response },
-    });
-    write_line(id, &line)?;
-    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+    let tx = {
+        let mut all = chats().lock().expect("chat poisoned");
+        let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
         one.pending.retain(|(request, _)| request != request_id);
-    }
-    Ok(())
+        one.asking.remove(request_id)
+    };
+    let tx = tx.ok_or("This question isn't open any more.")?;
+    tx.send(response).map_err(|_| "This question isn't open any more.".to_string())
 }
 
 fn permission_mode(mode: &str) -> Result<&'static str, String> {
@@ -402,43 +756,75 @@ fn model_name(model: &str) -> Result<&str, String> {
     Ok(if model == "default" { "" } else { model })
 }
 
+/// Changes the settings the screen runs with. It restarts now, or after the reply when one is running.
+fn relaunch(id: &str, change: impl FnOnce(&mut Launch)) -> Result<(), String> {
+    let busy = {
+        let mut all = chats().lock().expect("chat poisoned");
+        let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
+        change(&mut one.launch);
+        if one.busy {
+            one.restart = true;
+        }
+        one.busy
+    };
+    if busy {
+        return Ok(());
+    }
+    let app = app_handle().get().ok_or("The conversation has ended. Please open it again.")?;
+    start(app, id)
+}
+
 pub fn set_model(id: &str, model: &str) -> Result<(), String> {
-    let model = model_name(model)?;
-    let line = serde_json::json!({
-        "type": "control_request",
-        "request_id": request_id("model"),
-        "request": { "subtype": "set_model", "model": if model.is_empty() { serde_json::Value::Null } else { model.into() } },
-    });
-    write_line(id, &line)
+    let model = model_name(model)?.to_string();
+    relaunch(id, |launch| launch.model = model)
+}
+
+pub fn set_mode(id: &str, mode: &str) -> Result<(), String> {
+    let mode = permission_mode(mode)?;
+    relaunch(id, |launch| launch.mode = mode)
+}
+
+/// Turns code mode on or off; with the same value it just restarts Claude Code.
+pub fn set_code_mode(id: &str, on: bool) -> Result<(), String> {
+    let app = app_handle().get().ok_or("The conversation has ended. Please open it again.")?;
+    let alive = {
+        let mut all = chats().lock().expect("chat poisoned");
+        let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
+        one.launch.code_mode = on;
+        one.alive
+    };
+    if !alive {
+        return Err("The conversation has ended. Please open it again.".to_string());
+    }
+    start(app, id)
+}
+
+/// The terminal session the chat's Claude Code screen runs in, to show it.
+pub fn screen(id: &str) -> Result<String, String> {
+    chats()
+        .lock()
+        .expect("chat poisoned")
+        .get(id)
+        .filter(|one| one.alive && !one.screen.is_empty())
+        .map(|one| one.screen.clone())
+        .ok_or_else(|| "The conversation has ended. Please open it again.".to_string())
 }
 
 fn request_id(prefix: &str) -> String {
     format!("{prefix}{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_nanos()).unwrap_or(0))
 }
 
-pub fn set_mode(id: &str, mode: &str) -> Result<(), String> {
-    let mode = permission_mode(mode)?;
-    let request = request_id("mode");
-    let line = serde_json::json!({
-        "type": "control_request",
-        "request_id": request,
-        "request": { "subtype": "set_permission_mode", "mode": mode },
-    });
-    write_line(id, &line)
-}
-
 pub fn interrupt(id: &str) -> Result<(), String> {
-    let request =
-        format!("stop{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis()).unwrap_or(0));
-    let line = serde_json::json!({
-        "type": "control_request",
-        "request_id": request,
-        "request": { "subtype": "interrupt" },
-    });
-    write_line(id, &line)?;
-    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
-        one.pending.clear();
+    let screen = {
+        let mut all = chats().lock().expect("chat poisoned");
+        let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
         one.busy = false;
+        one.queued.clear();
+        one.screen.clone()
+    };
+    // A declined question with `interrupt` stops the reply; otherwise Esc does, as in the screen itself.
+    if !deny_all(id, true) {
+        crate::shell::input(&screen, "\u{1b}")?;
     }
     Ok(())
 }
@@ -643,9 +1029,26 @@ fn conversation_lines(text: &str) -> Vec<String> {
     lines
 }
 
+fn shut(one: Chat) {
+    for (_, tx) in one.asking {
+        let _ = tx.send(json!({ "behavior": "deny", "message": "The chat was closed." }));
+    }
+    if !one.screen.is_empty() {
+        crate::shell::close(&one.screen);
+    }
+}
+
 pub fn close(id: &str) {
-    if let Some(mut one) = chats().lock().expect("chat poisoned").remove(id) {
-        let _ = one.child.kill();
+    let one = chats().lock().expect("chat poisoned").remove(id);
+    if let Some(one) = one {
+        shut(one);
+    }
+    // The screen's settings file (it holds the hook token).
+    if let Some(app) = app_handle().get() {
+        use tauri::Manager;
+        if let Ok(dir) = app.path().monolab_data_dir() {
+            let _ = std::fs::remove_file(dir.join("claude-chat").join(format!("{id}.json")));
+        }
     }
 }
 
@@ -658,9 +1061,16 @@ pub fn close_server(server: &str) {
 }
 
 pub fn close_all() {
-    let mut all = chats().lock().expect("chat poisoned");
-    for (_, mut one) in all.drain() {
-        let _ = one.child.kill();
+    let all: Vec<Chat> = chats().lock().expect("chat poisoned").drain().map(|(_, one)| one).collect();
+    for one in all {
+        shut(one);
+    }
+    // The screens' settings files (they hold the hook token), also ones left from a run that didn't close.
+    if let Some(app) = app_handle().get() {
+        use tauri::Manager;
+        if let Ok(dir) = app.path().monolab_data_dir() {
+            let _ = std::fs::remove_dir_all(dir.join("claude-chat"));
+        }
     }
 }
 
@@ -677,12 +1087,45 @@ mod tests {
     }
 
     #[test]
-    fn spots_a_permission_request() {
-        let line = r#"{"type":"control_request","request_id":"abc","request":{"subtype":"can_use_tool","tool_name":"Write","input":{}}}"#;
-        assert_eq!(permission_request(line).as_deref(), Some("abc"));
-        assert_eq!(permission_request(r#"{"type":"assistant","message":{}}"#), None);
-        assert_eq!(permission_request(r#"{"type":"control_request","request_id":"x","request":{"subtype":"interrupt"}}"#), None);
-        assert_eq!(permission_request("not json"), None);
+    fn makes_session_ids_claude_takes() {
+        let one = new_session().unwrap();
+        assert!(is_session(&one));
+        assert_eq!(one.len(), 36);
+        assert_eq!(&one[14..15], "4");
+        assert_ne!(one, new_session().unwrap());
+    }
+
+    #[test]
+    fn reads_hook_queries() {
+        assert_eq!(query_value("chat=chat12&event=stop", "chat"), "chat12");
+        assert_eq!(query_value("chat=chat12&event=stop", "event"), "stop");
+        assert_eq!(query_value("chatty=x", "chat"), "");
+    }
+
+    #[test]
+    fn turns_the_status_line_into_usage() {
+        let input = json!({ "rate_limits": { "five_hour": { "used_percentage": 42.0, "resets_at": 1700000000 } } });
+        let line = usage_line(&input).unwrap();
+        assert!(line.contains("rate_limit_event"));
+        assert!(line.contains("0.42"));
+        assert!(usage_line(&json!({ "model": {} })).is_none());
+    }
+
+    #[test]
+    fn spots_questions_on_the_screen() {
+        assert!(asks_on_screen("Do you trust the files in this folder?  1. Yes, I trust this   folder  Enter to confirm"));
+        assert!(!asks_on_screen("Claude Code v2.1.332  Opus 5.5  > "));
+    }
+
+    #[test]
+    fn hooks_call_back_for_this_chat() {
+        let settings = screen_settings("http://127.0.0.1:1/hook", "t", "chat9", true);
+        let stop = &settings["hooks"]["Stop"][0]["hooks"][0];
+        assert_eq!(stop["type"], "http");
+        assert_eq!(stop["url"], "http://127.0.0.1:1/hook?chat=chat9&event=stop");
+        assert_eq!(stop["headers"]["Authorization"], "Bearer t");
+        assert_eq!(settings["env"]["CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"], "1");
+        assert!(settings["statusLine"]["command"].as_str().unwrap().contains("event=status"));
     }
 
     #[test]

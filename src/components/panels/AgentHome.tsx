@@ -12,9 +12,9 @@ import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
 type Server = { id: string; name: string; detail: string };
 type Open = { server: string; session: string; serial: number };
 
-/** Where the agent beside a server starts: its open terminal, else its last conversation. */
+/** Where the agent beside a server starts: its open conversation, else its last one. */
 function startFor(server: string): Open {
-  return { server, session: chatEntry(server).terminal?.session ?? lastChatOf(server) ?? "", serial: 0 };
+  return { server, session: chatEntry(server).model.session ?? lastChatOf(server) ?? "", serial: 0 };
 }
 
 function readLast(): Open | null {

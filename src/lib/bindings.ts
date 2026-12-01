@@ -657,7 +657,7 @@ export const commands = {
 	sftpList: (side: Side, path: string) => __TAURI_INVOKE<Listing>("sftp_list", { side, path }),
 	claudeInfo: (server: string) => __TAURI_INVOKE<ClaudeInfo>("claude_info", { server }),
 	claudeChatState: (server: string, engine: string, session: string) => __TAURI_INVOKE<ChatState>("claude_chat_state", { server, engine, session }),
-	claudeChatOpen: (server: string, session: string, mode: string, model: string, engine: string) => __TAURI_INVOKE<string>("claude_chat_open", { server, session, mode, model, engine }),
+	claudeChatOpen: (server: string, session: string, mode: string, model: string, engine: string, codeMode: boolean) => __TAURI_INVOKE<string>("claude_chat_open", { server, session, mode, model, engine, codeMode }),
 	claudeChatSend: (id: string, content: string) => __TAURI_INVOKE<null>("claude_chat_send", { id, content }),
 	claudeChatAnswer: (id: string, requestId: string, allow: boolean, input: string | null, permissions: string | null, message: string | null) => __TAURI_INVOKE<null>("claude_chat_answer", { id, requestId, allow, input, permissions, message }),
 	claudeChatInterrupt: (id: string) => __TAURI_INVOKE<null>("claude_chat_interrupt", { id }),
@@ -673,8 +673,12 @@ export const commands = {
 	claudeChatRename: (session: string, title: string) => __TAURI_INVOKE<null>("claude_chat_rename", { session, title }),
 	claudeChatDelete: (server: string, session: string) => __TAURI_INVOKE<null>("claude_chat_delete", { server, session }),
 	claudeChatClose: (id: string) => __TAURI_INVOKE<void>("claude_chat_close", { id }),
-	/**  Claude Code's interactive screen for a server in a terminal (app only: it runs Claude with this PC's account). */
-	claudeTerminalOpen: (server: string, session: string, resume: boolean, mode: string, model: string, codeMode: boolean, cols: number, rows: number) => __TAURI_INVOKE<string>("claude_terminal_open", { server, session, resume, mode, model, codeMode, cols, rows }),
+	/**  The terminal session a Claude chat's own screen runs in, to show it (app only, like the shell). */
+	claudeChatScreen: (id: string) => __TAURI_INVOKE<string>("claude_chat_screen", { id }),
+	/**  Turns code mode on or off for a Claude chat, restarting its Claude Code (the same value just restarts it). */
+	claudeChatCodeMode: (id: string, on: boolean) => __TAURI_INVOKE<null>("claude_chat_code_mode", { id, on }),
+	/**  What a program in a terminal printed so far, for a terminal that opens on it later. */
+	shellBacklog: (session: string) => __TAURI_INVOKE<Backlog>("shell_backlog", { session }),
 	acpAgents: (refresh: boolean) => __TAURI_INVOKE<AcpAgent[]>("acp_agents", { refresh }),
 	/**  Downloads an agent the registry ships as a program for this computer. Progress comes as `acp-install` events. */
 	acpInstall: (agent: string) => __TAURI_INVOKE<null>("acp_install", { agent }),
@@ -1115,6 +1119,13 @@ export type AutomationHistoryEntry = {
 	action: string,
 	detail: string,
 	createdAt: number,
+};
+
+export type Backlog = {
+	/**  Base64, like `shell-output`. */
+	data: string,
+	/**  Output pieces that start before this are already in `data`. */
+	end: number | null,
 };
 
 export type BackupContents = {

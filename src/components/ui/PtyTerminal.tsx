@@ -6,7 +6,7 @@ import "@xterm/xterm/css/xterm.css";
 import { commands } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 
-type Output = { session: string; data: string };
+type Output = { session: string; data: string; at: number };
 type Exit = { session: string; message: string };
 
 function bytesOf(base64: string): Uint8Array {
@@ -55,7 +55,14 @@ export function hasTerminal(keep: string) {
   return kept.has(keep);
 }
 
-function openLive(parent: HTMLElement, round: number, start: (cols: number, rows: number) => Promise<string>, onEnded: (message: string | null) => void, onError: (message: string) => void): Live {
+function openLive(
+  parent: HTMLElement,
+  round: number,
+  start: (cols: number, rows: number) => Promise<string>,
+  onEnded: (message: string | null) => void,
+  onError: (message: string) => void,
+  attach = false,
+): Live {
   const host = document.createElement("div");
   host.className = "pty-host";
   parent.appendChild(host);
@@ -79,6 +86,9 @@ function openLive(parent: HTMLElement, round: number, start: (cols: number, rows
   }
   let session: string | null = null;
   let gone = false;
+  // While attaching: output that arrives before the backlog is written, and how far the backlog went.
+  let replaying: Output[] | null = null;
+  let shownUpTo = 0;
   const offs: (() => void)[] = [];
   const live: Live = { host, term, fit, round, ended: null, onEnded, onError, dispose: () => {} };
   const end = (message: string | null) => {
@@ -101,7 +111,11 @@ function openLive(parent: HTMLElement, round: number, start: (cols: number, rows
   };
   const typed = term.onData((data) => {
     if (!session) return;
-    waiting += data;
+    // The app already answers where the cursor is for a program it runs (also to what the backlog replays).
+    // eslint-disable-next-line no-control-regex
+    const sent = attach ? data.replace(/\x1b\[\d+;\d+R/g, "") : data;
+    if (!sent) return;
+    waiting += sent;
     void flush();
   });
   // Copy and paste: Ctrl+C copies when something is selected (otherwise it stays the interrupt key), Ctrl+V and
@@ -164,7 +178,9 @@ function openLive(parent: HTMLElement, round: number, start: (cols: number, rows
   void (async () => {
     const keep = (off: () => void) => (gone ? off() : offs.push(off));
     keep(await listen<Output>("shell-output", (event) => {
-      if (event.payload.session === session) term.write(bytesOf(event.payload.data));
+      if (event.payload.session !== session) return;
+      if (replaying) replaying.push(event.payload);
+      else if (event.payload.at >= shownUpTo) term.write(bytesOf(event.payload.data));
     }));
     keep(await listen<Exit>("shell-exit", (event) => {
       if (event.payload.session !== session) return;
@@ -175,10 +191,24 @@ function openLive(parent: HTMLElement, round: number, start: (cols: number, rows
     try {
       const opened = await start(term.cols, term.rows);
       if (gone) {
-        void commands.shellClose(opened);
+        if (!attach) void commands.shellClose(opened);
         return;
       }
-      session = opened;
+      if (attach) {
+        // Already running: show what it printed so far, then what comes after (pieces that arrive meanwhile wait).
+        replaying = [];
+        session = opened;
+        const before = await commands.shellBacklog(opened).catch(() => null);
+        if (before) {
+          term.write(bytesOf(before.data));
+          shownUpTo = before.end ?? 0;
+        }
+        const waited = replaying;
+        replaying = null;
+        for (const one of waited) if (one.at >= shownUpTo) term.write(bytesOf(one.data));
+      } else {
+        session = opened;
+      }
       if (host.isConnected) term.focus();
     } catch (cause) {
       end(String(cause));
@@ -188,7 +218,8 @@ function openLive(parent: HTMLElement, round: number, start: (cols: number, rows
 
   live.dispose = () => {
     gone = true;
-    if (session) void commands.shellClose(session);
+    // An attached terminal only shows a program something else owns; it keeps running.
+    if (session && !attach) void commands.shellClose(session);
     offs.forEach((off) => off());
     typed.dispose();
     sized.dispose();
@@ -214,6 +245,7 @@ export function PtyTerminal({
   round,
   keep,
   className,
+  attach = false,
   onEnded,
   onError,
 }: {
@@ -221,6 +253,8 @@ export function PtyTerminal({
   round: number;
   keep?: string;
   className?: string;
+  /** `start` names a session that is already running (and stays running when this closes); its output so far is shown first. */
+  attach?: boolean;
   onEnded: (message: string | null) => void;
   onError: (message: string) => void;
 }) {
@@ -237,7 +271,7 @@ export function PtyTerminal({
     const begin = (cols: number, rows: number) => startRef.current(cols, rows);
     if (!keep) {
       ended(null);
-      const live = openLive(parent, round, begin, ended, onError);
+      const live = openLive(parent, round, begin, ended, onError, attach);
       return () => live.dispose();
     }
     let live = kept.get(keep);
@@ -263,7 +297,7 @@ export function PtyTerminal({
       });
     } else {
       ended(null);
-      live = openLive(parent, round, begin, ended, onError);
+      live = openLive(parent, round, begin, ended, onError, attach);
       kept.set(keep, live);
     }
     const mine = live;
@@ -273,7 +307,7 @@ export function PtyTerminal({
       mine.onEnded = () => {};
       if (mine.host.parentElement === parent) mine.host.remove();
     };
-  }, [round, keep, onError]);
+  }, [round, keep, onError, attach]);
 
   return <div className={className} ref={box} />;
 }
