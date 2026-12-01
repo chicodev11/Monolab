@@ -82,6 +82,7 @@ const GEYSER_CORES = ["Paper", "Purpur", "Folia", "Leaf", "Velocity", "BungeeCor
 import type { Sent } from "./lib/sent";
 import { safeHtml } from "./lib/safeHtml";
 import { liveSaved, liveSupported } from "./lib/liveSessions";
+import { useServerGlyphs } from "./components/servers/studioGlyphs";
 import { listenTo, monolinkHost, monolinkPeer, monolinkPresence, monolinkTeam, monolinkWhoAmI, onMonolink, onWeb, webSession, emitHere } from "./lib/bridge";
 import { ContextMenu, type ContextItem } from "./components/ui/ContextMenu";
 import { WebLogin } from "./components/dialogs/WebLogin";
@@ -1947,6 +1948,8 @@ function App() {
   const selectedStatus = selected?.status;
   // Who else has which file open, for the file tree's editing marks.
   const openFiles = useOpenFiles(tool === "files" ? selectedId || null : null);
+  const fileGlyphs = useServerGlyphs(tool === "files" && selectedId ? selectedId : null);
+  const glyphLooks = useMemo(() => Object.fromEntries(fileGlyphs.map((one) => [one.name, { url: one.url }])), [fileGlyphs]);
   useEffect(() => {
     if (tool !== "rewind") setHistoryFile("");
   }, [tool]);
@@ -9677,7 +9680,8 @@ ${payload.plugin}`;
                         if (!locked) void saveAllTabs();
                       }}
                       onCursor={setEditorCursor}
-                      live={!locked && !fileView && liveSupported && selected ? { serverId: selected.id, path: activeFile } : null}
+                      glyphs={glyphLooks}
+                live={!locked && !fileView && liveSupported && selected ? { serverId: selected.id, path: activeFile } : null}
                       onLiveSaved={(text) => {
                         if (!selected || editorNow.current.path !== activeFile) return;
                         setFileSaved(text);
