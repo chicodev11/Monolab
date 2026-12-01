@@ -11928,6 +11928,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .studio-page .studio-live .studio-group-head { padding: 0; }
 .studio-page .studio-live .studio-group-toggle > small { min-width: 0; padding: 0; background: none; font-weight: 500; }
 .studio-wide { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 16px; overflow-y: auto; border-radius: 18px; background: var(--bg); }
+.studio-wide.studio-settings { gap: 28px; }
 .studio-page .studio-start { gap: 4px; padding: 24px 28px 32px; }
 .studio-start-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
 .studio-start-head h2 { margin: 0; }
