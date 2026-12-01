@@ -3833,7 +3833,7 @@
     "Page {0}": "{0}페이지",
     "Right-click turns the page": "우클릭으로 페이지 넘김",
     "Seen from (blocks)": "보이는 거리(블록)",
-    "Spinning shows with Turns set to fixed or horizontal.": "회전은 방향이 fixed나 horizontal일 때 보여요.",
+    "Spinning shows with Facing set to fixed or horizontal.": "회전은 방향이 fixed나 horizontal일 때 보여요.",
     "Whole new content": "새로 쓰는 전체 내용",
     "Editing: {0}": "편집 중: {0}",
     "Editing in this folder: {0}": "이 폴더에서 편집 중: {0}",

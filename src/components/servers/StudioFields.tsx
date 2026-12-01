@@ -277,7 +277,7 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
           </div>
           <PlayerSpot serverId={serverId} data={data} onChange={onChange} />
           <label className="field studio-field">
-            <span>{tr("Turns")}</span>
+            <span>{tr("Facing")}</span>
             <Dropdown value={choiceOf(data, "billboard", HOLOGRAM_BILLBOARDS, "center")} onChange={(value) => set("billboard", value)} options={HOLOGRAM_BILLBOARDS.map((one) => ({ value: one, label: one }))} />
             <small>{tr("center faces the player; fixed doesn't turn.")}</small>
           </label>
@@ -285,7 +285,7 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
             <label className="field studio-field">
               <span>{tr("Animation")}</span>
               <Dropdown value={choiceOf(data, "animation", HOLOGRAM_ANIMATIONS, "none")} onChange={(value) => set("animation", value)} options={HOLOGRAM_ANIMATIONS.map((one) => ({ value: one, label: one }))} />
-              {choiceOf(data, "animation", HOLOGRAM_ANIMATIONS, "none") === "spin" && choiceOf(data, "billboard", HOLOGRAM_BILLBOARDS, "center") === "center" && <small>{tr("Spinning shows with Turns set to fixed or horizontal.")}</small>}
+              {choiceOf(data, "animation", HOLOGRAM_ANIMATIONS, "none") === "spin" && choiceOf(data, "billboard", HOLOGRAM_BILLBOARDS, "center") === "center" && <small>{tr("Spinning shows with Facing set to fixed or horizontal.")}</small>}
             </label>
             {choiceOf(data, "animation", HOLOGRAM_ANIMATIONS, "none") !== "none" && number("animationSeconds", tr("One loop (seconds)"), 4, 2)}
           </div>
