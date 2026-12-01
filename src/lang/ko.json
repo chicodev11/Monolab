@@ -3773,6 +3773,7 @@
     "Not pushed anywhere. Add a GitHub (or other) repository to keep a copy online.": "아직 어디에도 푸시하지 않았어요. GitHub 같은 저장소를 추가하면 온라인에 사본을 보관할 수 있어요.",
     "Not saved": "저장되지 않음",
     "Not installed.": "설치되지 않았어요.",
+  "The tick gauge comes from the Monolab add-on. Install it to see it.": "틱 계기판은 Monolab 애드온이 보내는 값으로 그려요. 애드온을 설치하면 보여요.",
     "Nothing": "없음",
     "Nothing changed in the text.": "텍스트가 변경되지 않았어요.",
     "Nothing changed since the last commit.": "마지막 커밋 이후 변경된 내용이 없어요.",

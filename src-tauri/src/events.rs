@@ -35,7 +35,8 @@ pub fn is_our_addon(name: &str) -> bool {
 }
 
 pub fn event_folder(server: &Path) -> PathBuf {
-    if server.join(crate::pumpkin::CONFIG).is_file() {
+    // A Pumpkin server that never ran has no pumpkin.toml yet, only its program.
+    if server.join(crate::pumpkin::CONFIG).is_file() || server.join(crate::cores::PUMPKIN_EXE).is_file() {
         server.join("plugins").join("data").join(PUMPKIN_PLUGIN_NAME)
     } else if server.join("mods").is_dir() && !server.join("plugins").is_dir() {
         server.join("config").join("monolab")

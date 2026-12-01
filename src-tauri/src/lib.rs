@@ -1429,8 +1429,8 @@ async fn monolink_close(app: AppHandle, peer: String, team: String) -> Result<()
     Ok(())
 }
 
-/// Opens the window at 1600 × 1000 only where that fits comfortably: on a smaller or scaled screen
-/// (a 1920 × 1080 laptop at 125–150%) it takes about four fifths of the free area, centered.
+/// Opens the window maximized. Its restored size is 1600 × 1000 where that fits comfortably: on a smaller or
+/// scaled screen (a 1920 × 1080 laptop at 125–150%) about four fifths of the free area, centered.
 fn fit_main_to_screen(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -1448,11 +1448,12 @@ fn fit_main_to_screen(app: &AppHandle) {
     let free_height = f64::from(area.size.height) / scale;
     let width = (free_width * 0.8).clamp(960.0, 1600.0).min(free_width);
     let height = (free_height * 0.85).clamp(600.0, 1000.0).min(free_height);
-    if width >= 1600.0 && height >= 1000.0 {
-        return;
+    if width < 1600.0 || height < 1000.0 {
+        let _ = window.set_size(tauri::LogicalSize::new(width, height));
+        let _ = window.center();
     }
-    let _ = window.set_size(tauri::LogicalSize::new(width, height));
-    let _ = window.center();
+    // It opens maximized; the size above is what "restore" goes back to.
+    let _ = window.maximize();
 }
 
 fn run_due_tasks(app: &AppHandle) {
