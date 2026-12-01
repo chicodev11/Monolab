@@ -17215,6 +17215,15 @@ async fn player_info(app: AppHandle, id: String, uuid: String, name: String) -> 
     } else {
         fs::read_to_string(Path::new(&instance.path).join("logs").join("latest.log")).unwrap_or_default()
     };
+    let history_path = format!("plugins/Monolab/players/{uuid}.json");
+    info.history = if is_far(&instance) {
+        far_read_bytes(&app, &instance, &history_path, 4 * 1024 * 1024)
+            .await
+            .ok()
+            .and_then(|bytes| player_info::read_history(&String::from_utf8_lossy(&bytes)))
+    } else {
+        fs::read_to_string(Path::new(&instance.path).join(&history_path)).ok().and_then(|text| player_info::read_history(&text))
+    };
     if !name.is_empty() {
         let (sessions, chats, commands) = player_info::read_log(&log, &name);
         info.sessions = sessions;

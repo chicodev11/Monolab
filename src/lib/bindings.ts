@@ -2468,6 +2468,33 @@ export type PlayerInfo = {
 	files: PlayerDataFile[],
 	/**  Newest change to any of their files: when the server last saved them. */
 	lastSavedAt: number,
+	/**  What the Monolab add-on kept about them across days, when it runs on the server. */
+	history: PlayerHistory | null,
+};
+
+export type PlayerHistory = {
+	/**  Unix seconds; 0 when not known. */
+	firstSeen: number,
+	lastSeen: number,
+	/**  Over the sessions that ended. */
+	playSeconds: number,
+	/**  Oldest first. `end` is 0 while it is still going. */
+	sessions: HistorySession[],
+	/**  Oldest first. */
+	events: HistoryEvent[],
+};
+
+export type HistorySession = {
+	start: number,
+	end: number,
+	world: string,
+};
+
+export type HistoryEvent = {
+	at: number,
+	/**  `first_join`, `death`, `advancement`, `kick`, `world`, `gamemode`, or a studio `history` action's own. */
+	kind: string,
+	text: string,
 };
 
 export type PlayerSession = {

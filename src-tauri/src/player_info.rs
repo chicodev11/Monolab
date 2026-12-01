@@ -44,6 +44,62 @@ pub struct PlayerInfo {
     pub files: Vec<PlayerDataFile>,
     /// Newest change to any of their files: when the server last saved them.
     pub last_saved_at: u64,
+    /// What the Monolab add-on kept about them across days, when it runs on the server.
+    pub history: Option<PlayerHistory>,
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerHistory {
+    /// Unix seconds; 0 when not known.
+    pub first_seen: u64,
+    pub last_seen: u64,
+    /// Over the sessions that ended.
+    pub play_seconds: u64,
+    /// Oldest first. `end` is 0 while it is still going.
+    pub sessions: Vec<HistorySession>,
+    /// Oldest first.
+    pub events: Vec<HistoryEvent>,
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HistorySession {
+    pub start: u64,
+    pub end: u64,
+    pub world: String,
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEvent {
+    pub at: u64,
+    /// `first_join`, `death`, `advancement`, `kick`, `world`, `gamemode`, or a studio `history` action's own.
+    pub kind: String,
+    pub text: String,
+}
+
+/// The add-on's `players/<uuid>.json`, or None when it can't be read.
+pub fn read_history(text: &str) -> Option<PlayerHistory> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let number = |one: &serde_json::Value, key: &str| one.get(key).and_then(serde_json::Value::as_u64).unwrap_or(0);
+    let word = |one: &serde_json::Value, key: &str| one.get(key).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
+    let list = |key: &str| value.get(key).and_then(serde_json::Value::as_array).cloned().unwrap_or_default();
+    Some(PlayerHistory {
+        first_seen: number(&value, "firstSeen"),
+        last_seen: number(&value, "lastSeen"),
+        play_seconds: number(&value, "playSeconds"),
+        sessions: list("sessions")
+            .iter()
+            .map(|one| HistorySession { start: number(one, "start"), end: number(one, "end"), world: word(one, "world") })
+            .filter(|one| one.start > 0)
+            .collect(),
+        events: list("events")
+            .iter()
+            .map(|one| HistoryEvent { at: number(one, "at"), kind: word(one, "kind"), text: word(one, "text") })
+            .filter(|one| one.at > 0 && !one.kind.is_empty())
+            .collect(),
+    })
 }
 
 /// Custom statistics worth showing, in this order.
@@ -136,6 +192,19 @@ pub fn names_player(file_name: &str, uuid: &str, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_addons_history() {
+        let text = r#"{"schema":1,"uuid":"u","name":"Amy","firstSeen":100,"lastSeen":300,"playSeconds":150,
+            "sessions":[{"start":100,"end":250,"world":"world"},{"start":290,"world":"world_nether"},{"bad":1}],
+            "events":[{"at":120,"kind":"death","text":"Amy fell"},{"at":0,"kind":"x"}]}"#;
+        let history = read_history(text).unwrap();
+        assert_eq!((history.first_seen, history.last_seen, history.play_seconds), (100, 300, 150));
+        assert_eq!(history.sessions.len(), 2);
+        assert_eq!(history.sessions[1].end, 0);
+        assert_eq!(history.events, vec![HistoryEvent { at: 120, kind: "death".into(), text: "Amy fell".into() }]);
+        assert!(read_history("nope").is_none());
+    }
 
     #[test]
     fn reads_play_time_and_numbers() {

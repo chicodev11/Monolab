@@ -596,6 +596,7 @@ write a file**: a row with `\"error\"` for your file means it was not applied.\n
 | region | `op` (`copy`: the box `x1`..`z2` into `name`; `paste`: `name` at `x` `y` `z`, `rotate` 0/90/180/270, `air`), `world` |\n\
 | set_permission | `op` (`give`, `take`), `permission`, `seconds` (0 = for good; LuckPerms when installed, else until they leave) |\n\
 | set_group | `op` (`add`, `remove`), `group`: a LuckPerms group (Paper) |\n\
+| history | `entry` (a short kind of your own, like `vote`), `text`: a line in the player's history in the Players tab (Paper) |\n\
 | manage_world | `op` (`load`, `unload`, `spawn`, `time`, `weather`, `difficulty`, `border`, `rule`), `world`, `value`, `rule` |\n\
 | cancel | (stops what the player did, in rules whose event can be stopped) |\n\
 | stop | (runs nothing after it) |\n\

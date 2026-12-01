@@ -8,7 +8,7 @@ import type { StudioData } from "./StudioPreview";
 import { NO_NAMES, type StudioNames } from "./studioKinds";
 
 /** What the add-on can do in a command, menu slot, item use or rule. Matches StudioActions.ACTIONS. */
-export const ACTION_TYPES = ["message", "broadcast", "title", "actionbar", "sound", "command", "teleport", "give", "menu", "close", "set", "wait", "dialog", "advancement", "loot", "animation", "damage", "heal", "potion", "launch", "particle", "projectile", "summon", "enchant", "cosmetic", "emote", "trade", "function", "quest", "structure", "shop", "money", "if", "repeat", "each_player", "cancel", "stop", "take", "xp", "gamemode", "kick", "block", "fill", "bossbar", "food", "health", "set_permission", "set_group", "manage_world", "region"] as const;
+export const ACTION_TYPES = ["message", "broadcast", "title", "actionbar", "sound", "command", "teleport", "give", "menu", "close", "set", "wait", "dialog", "advancement", "loot", "animation", "damage", "heal", "potion", "launch", "particle", "projectile", "summon", "enchant", "cosmetic", "emote", "trade", "function", "quest", "structure", "shop", "money", "if", "repeat", "each_player", "cancel", "stop", "take", "xp", "gamemode", "kick", "block", "fill", "bossbar", "food", "health", "set_permission", "set_group", "manage_world", "region", "history"] as const;
 /** Game modes, as the game names them. */
 export const GAMEMODES = ["survival", "creative", "adventure", "spectator"] as const;
 /** What the projectile action can fire (`studio_format::mob::PROJECTILES`). */
@@ -121,6 +121,8 @@ export function actionLabel(type: string, expansions?: Expansion[]): string {
       return tr("Manage a world");
     case "region":
       return tr("Copy or paste an area");
+    case "history":
+      return tr("Note in player history");
     default:
       return expansionStep(expansions, "actions", type)?.label || type;
   }
@@ -266,6 +268,8 @@ export function actionSummary(one: StudioData): string {
       return `${text("op") || "time"} · ${text("world") || tr("player's world")}`;
     case "region":
       return `${text("op") || "copy"} ${text("name")}`;
+    case "history":
+      return `${text("entry") || "note"} · ${text("text")}`;
     default:
       return rawSummary(one);
   }
@@ -406,6 +410,8 @@ export function newAction(type: string): StudioData {
       return { type, op: "time", world: "", value: "day" };
     case "region":
       return { type, op: "copy", name: "", world: "", x1: "~-2", y1: "~", z1: "~-2", x2: "~2", y2: "~2", z2: "~2" };
+    case "history":
+      return { type, entry: "note", text: "" };
     default:
       return { type };
   }
@@ -1115,6 +1121,14 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
           {choose("op", tr("Do"), [{ value: "add", label: tr("Add to") }, { value: "remove", label: tr("Remove from") }, { value: "set", label: tr("Only this group") }], "add")}
           {text("group", tr("Group"), "vip")}
           <p className="studio-placeholders">{tr("Needs LuckPerms. Paper only.")}</p>
+        </div>
+      );
+    case "history":
+      return (
+        <div className="studio-step-fields">
+          {text("entry", tr("Kind"), "vote")}
+          {text("text", tr("Text"), tr("Voted on a server list"))}
+          <p className="studio-placeholders">{tr("Shows in the player's History in the Players tab. Kind: a-z, 0-9, _ . -. Paper only.")}</p>
         </div>
       );
     case "manage_world": {

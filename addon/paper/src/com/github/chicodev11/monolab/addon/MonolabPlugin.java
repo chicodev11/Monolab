@@ -38,6 +38,8 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
     private StudioHolograms studioHolograms;
     private ScheduledTask studioHologramTick;
     private StudioNametags studioNametags;
+    private PlayerHistory playerHistory;
+    private ScheduledTask playerHistoryFlush;
     private ScheduledTask studioNametagTick;
     private StudioCommands studioCommands;
     private StudioNpcs studioNpcs;
@@ -212,6 +214,12 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         if (studioNametags != null) {
             studioNametags.stop();
         }
+        if (playerHistoryFlush != null) {
+            playerHistoryFlush.cancel();
+        }
+        if (playerHistory != null) {
+            playerHistory.stop();
+        }
         if (studioPackTask != null) {
             studioPackTask.cancel();
         }
@@ -371,6 +379,11 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(studioHolograms, this);
         studioHologramTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
                 this, task -> studioHolograms.tick(), StudioHolograms.TICK_EVERY, StudioHolograms.TICK_EVERY);
+        playerHistory = new PlayerHistory(this, eventFolder(), warn);
+        playerHistory.register(studioActions);
+        getServer().getPluginManager().registerEvents(playerHistory, this);
+        playerHistoryFlush = getServer().getAsyncScheduler().runAtFixedRate(
+                this, task -> playerHistory.flush(), 60, 60, java.util.concurrent.TimeUnit.SECONDS);
         studioNametags = new StudioNametags(this, warn);
         studioNametags.register(studio);
         getServer().getPluginManager().registerEvents(studioNametags, this);
