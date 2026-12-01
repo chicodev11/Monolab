@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
-import { chatEntry, lastUsage, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
+import { chatEntry, lastUsage, setChatEntry, startChatListener, startsInTerminal, useChatEntry } from "../../lib/claudeChatStore";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
 import { PtyTerminal } from "../ui/PtyTerminal";
@@ -564,7 +564,7 @@ export function ClaudeChat({
         setModel(settle(start));
         const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, codeModeRef.current);
         chatRef.current = id;
-        setChatEntry(server.id, { chatId: id, ended: false, screen: engine === "claude" && isTerminalChat(target) });
+        setChatEntry(server.id, { chatId: id, ended: false, screen: engine === "claude" && (startsInTerminal() || isTerminalChat(target)) });
         stick.current = true;
         input.current?.focus();
       } catch (cause) {
@@ -598,7 +598,7 @@ export function ClaudeChat({
           start = settle(start);
           for (const line of state.pending) start = applyLine(start, line);
           chatRef.current = state.id;
-          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, ...(engine === "claude" && isTerminalChat(start.session) ? { screen: true } : {}) });
+          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, ...(engine === "claude" && (startsInTerminal() || isTerminalChat(start.session)) ? { screen: true } : {}) });
           setOpening(false);
         } else {
           await open(session);
@@ -663,10 +663,12 @@ export function ClaudeChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat]);
   useEffect(() => {
-    if (engine !== "claude" || !model.session) return;
-    if (fromScreen.current) markTerminalChat(model.session);
-    if (isTerminalChat(model.session)) setShowScreen(true);
-  }, [engine, model.session, asks, setShowScreen]);
+    if (engine === "claude" && model.session && fromScreen.current) markTerminalChat(model.session);
+  }, [engine, model.session, asks]);
+  // Opening a conversation talked to on the screen shows the screen. (The chat/terminal switch still changes it.)
+  useEffect(() => {
+    if (engine === "claude" && isTerminalChat(model.session)) setShowScreen(true);
+  }, [engine, model.session, setShowScreen]);
 
   const changeModel = (next: string) => {
     setPickedModel(next);
@@ -808,10 +810,6 @@ export function ClaudeChat({
           <button type="button" className="button ghost small" onClick={() => restartScreen()}>
             <Icon name="refresh" />
             {tr("Restart")}
-          </button>
-          <button type="button" className="button ghost small" onClick={() => setShowScreen(false)}>
-            <Icon name="message" />
-            {tr("Back to chat")}
           </button>
         </div>
         {screenEnded && (

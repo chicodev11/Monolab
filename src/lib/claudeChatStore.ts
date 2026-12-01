@@ -50,6 +50,23 @@ export function rememberServerChat(server: string, session: string) {
   }
 }
 
+/** Whether new Claude chats open on Claude Code's own screen (terminal) instead of the chat. */
+const VIEW_KEY = "monolab-claude-view";
+export function startsInTerminal(): boolean {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "terminal";
+  } catch {
+    return false;
+  }
+}
+export function rememberView(terminal: boolean) {
+  try {
+    localStorage.setItem(VIEW_KEY, terminal ? "terminal" : "chat");
+  } catch {
+    /* remembered for this session only */
+  }
+}
+
 const entries = new Map<string, ChatEntry>();
 const listeners = new Set<() => void>();
 const USAGE_KEY = "monolab-claude-usage";

@@ -13044,3 +13044,10 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .agent-main > .claude-page { padding-top: 12px; }
 .agent-main-tools { margin-left: 0; }
 .chat-terminal .shell-tab-head { justify-content: flex-end; }
+
+.view-switch { display: inline-flex; flex: none; padding: 2px; gap: 2px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.view-switch button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: calc(var(--r-sm) - 2px); background: transparent; color: var(--text-3); font: 500 12.5px var(--sans); cursor: pointer; }
+.view-switch button svg { width: 14px; height: 14px; }
+.view-switch button:hover:not(:disabled) { color: var(--text); }
+.view-switch button.on { background: var(--raise); color: var(--text); }
+.view-switch button:disabled { opacity: .5; cursor: default; }
