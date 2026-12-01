@@ -13,6 +13,28 @@ import "../servers/ShellTab.css";
 const MODE_KEY = "monolab-claude-permission";
 const MODEL_KEY = "monolab-claude-model";
 const CODE_MODE_KEY = "monolab-claude-code-mode";
+/** Conversations the user typed into Claude Code's own screen: they always open on that screen. */
+const TERMINAL_CHATS_KEY = "monolab-claude-terminal-chats";
+function terminalChats(): string[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(TERMINAL_CHATS_KEY) ?? "[]") as unknown;
+    return Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function isTerminalChat(session: string | undefined) {
+  return !!session && terminalChats().includes(session);
+}
+function markTerminalChat(session: string) {
+  const all = terminalChats();
+  if (all.includes(session)) return;
+  try {
+    localStorage.setItem(TERMINAL_CHATS_KEY, JSON.stringify([...all, session].slice(-500)));
+  } catch {
+    /* remembered for this session only */
+  }
+}
 type Mode = "default" | "acceptEdits" | "bypassPermissions";
 function remembered(key: string) {
   try {
@@ -527,7 +549,7 @@ export function ClaudeChat({
         setModel(settle(start));
         const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, codeModeRef.current);
         chatRef.current = id;
-        setChatEntry(server.id, { chatId: id, ended: false, screen: false });
+        setChatEntry(server.id, { chatId: id, ended: false, screen: engine === "claude" && isTerminalChat(target) });
         stick.current = true;
         input.current?.focus();
       } catch (cause) {
@@ -561,7 +583,7 @@ export function ClaudeChat({
           start = settle(start);
           for (const line of state.pending) start = applyLine(start, line);
           chatRef.current = state.id;
-          setChatEntry(server.id, { chatId: state.id, model: start, ended: false });
+          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, ...(engine === "claude" && isTerminalChat(start.session) ? { screen: true } : {}) });
           setOpening(false);
         } else {
           await open(session);
@@ -600,6 +622,37 @@ export function ClaudeChat({
     if (engine === "claude") setShowScreen(true);
   }, [engine, model.screenAsks, setShowScreen]);
 
+  // A conversation talked to on the screen goes on there: a message that came from typing on the screen (not from
+  // the chat box; answering a first-run question doesn't count) marks it, and opening it again shows the screen.
+  const typedOnScreen = useRef(false);
+  const sentFromChat = useRef(false);
+  const onTypedOnScreen = useCallback(() => {
+    typedOnScreen.current = true;
+  }, []);
+  const asks = model.items.filter((one) => one.kind === "user").length;
+  const askedBefore = useRef(asks);
+  const fromScreen = useRef(false);
+  useEffect(() => {
+    if (asks > askedBefore.current) {
+      if (typedOnScreen.current && !sentFromChat.current) fromScreen.current = true;
+      typedOnScreen.current = false;
+      sentFromChat.current = false;
+    }
+    askedBefore.current = asks;
+  }, [asks]);
+  useEffect(() => {
+    typedOnScreen.current = false;
+    sentFromChat.current = false;
+    fromScreen.current = false;
+    askedBefore.current = asks;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat]);
+  useEffect(() => {
+    if (engine !== "claude" || !model.session) return;
+    if (fromScreen.current) markTerminalChat(model.session);
+    if (isTerminalChat(model.session)) setShowScreen(true);
+  }, [engine, model.session, asks, setShowScreen]);
+
   const changeModel = (next: string) => {
     setPickedModel(next);
     modelRef.current = next;
@@ -627,6 +680,7 @@ export function ClaudeChat({
             ...(words ? [{ type: "text", text: words }] : []),
           ];
     try {
+      sentFromChat.current = true;
       await commands.claudeChatSend(chatRef.current, JSON.stringify(content));
       setDraft("");
       setPictures([]);
@@ -642,7 +696,7 @@ export function ClaudeChat({
   useEffect(() => {
     const finished = wasBusy.current && !model.busy;
     wasBusy.current = model.busy;
-    const move = finished ? topicToMove(model) : null;
+    const move = finished && !isTerminalChat(model.session) ? topicToMove(model) : null;
     if (!move) return;
     void (async () => {
       await open("");
@@ -753,7 +807,7 @@ export function ClaudeChat({
             {screenEnded}
           </p>
         )}
-        <PtyTerminal className="shell-tab-term" attach start={attachScreen} round={model.screenRound ?? 0} onEnded={setScreenEnded} onError={onError} />
+        <PtyTerminal className="shell-tab-term" attach start={attachScreen} onTyped={onTypedOnScreen} round={model.screenRound ?? 0} onEnded={setScreenEnded} onError={onError} />
       </div>
     );
 

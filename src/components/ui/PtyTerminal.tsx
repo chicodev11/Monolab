@@ -62,6 +62,7 @@ function openLive(
   onEnded: (message: string | null) => void,
   onError: (message: string) => void,
   attach = false,
+  onTyped?: () => void,
 ): Live {
   const host = document.createElement("div");
   host.className = "pty-host";
@@ -86,9 +87,6 @@ function openLive(
   }
   let session: string | null = null;
   let gone = false;
-  // While attaching: output that arrives before the backlog is written, and how far the backlog went.
-  let replaying: Output[] | null = null;
-  let shownUpTo = 0;
   const offs: (() => void)[] = [];
   const live: Live = { host, term, fit, round, ended: null, onEnded, onError, dispose: () => {} };
   const end = (message: string | null) => {
@@ -115,6 +113,7 @@ function openLive(
     // eslint-disable-next-line no-control-regex
     const sent = attach ? data.replace(/\x1b\[\d+;\d+R/g, "") : data;
     if (!sent) return;
+    onTyped?.();
     waiting += sent;
     void flush();
   });
@@ -179,8 +178,7 @@ function openLive(
     const keep = (off: () => void) => (gone ? off() : offs.push(off));
     keep(await listen<Output>("shell-output", (event) => {
       if (event.payload.session !== session) return;
-      if (replaying) replaying.push(event.payload);
-      else if (event.payload.at >= shownUpTo) term.write(bytesOf(event.payload.data));
+      term.write(bytesOf(event.payload.data));
     }));
     keep(await listen<Exit>("shell-exit", (event) => {
       if (event.payload.session !== session) return;
@@ -195,17 +193,15 @@ function openLive(
         return;
       }
       if (attach) {
-        // Already running: show what it printed so far, then what comes after (pieces that arrive meanwhile wait).
-        replaying = [];
+        // Already running, drawn at another size: replaying what it printed would land in the wrong places. Size it
+        // to this terminal instead and nudge the width, so the console and the program draw the whole screen again.
         session = opened;
-        const before = await commands.shellBacklog(opened).catch(() => null);
-        if (before) {
-          term.write(bytesOf(before.data));
-          shownUpTo = before.end ?? 0;
-        }
-        const waited = replaying;
-        replaying = null;
-        for (const one of waited) if (one.at >= shownUpTo) term.write(bytesOf(one.data));
+        term.reset();
+        const { cols, rows } = term;
+        await commands.shellResize(opened, Math.max(cols - 1, 20), rows).catch(() => {});
+        await new Promise((done) => window.setTimeout(done, 120));
+        if (gone) return;
+        await commands.shellResize(opened, term.cols, term.rows).catch(() => {});
       } else {
         session = opened;
       }
@@ -246,6 +242,7 @@ export function PtyTerminal({
   keep,
   className,
   attach = false,
+  onTyped,
   onEnded,
   onError,
 }: {
@@ -253,8 +250,10 @@ export function PtyTerminal({
   round: number;
   keep?: string;
   className?: string;
-  /** `start` names a session that is already running (and stays running when this closes); its output so far is shown first. */
+  /** `start` names a session that is already running (and stays running when this closes); it draws again at this size. */
   attach?: boolean;
+  /** The user typed into it. */
+  onTyped?: () => void;
   onEnded: (message: string | null) => void;
   onError: (message: string) => void;
 }) {
@@ -263,6 +262,8 @@ export function PtyTerminal({
   startRef.current = start;
   const endedRef = useRef(onEnded);
   endedRef.current = onEnded;
+  const typedRef = useRef(onTyped);
+  typedRef.current = onTyped;
 
   useEffect(() => {
     const parent = box.current;
@@ -271,7 +272,7 @@ export function PtyTerminal({
     const begin = (cols: number, rows: number) => startRef.current(cols, rows);
     if (!keep) {
       ended(null);
-      const live = openLive(parent, round, begin, ended, onError, attach);
+      const live = openLive(parent, round, begin, ended, onError, attach, () => typedRef.current?.());
       return () => live.dispose();
     }
     let live = kept.get(keep);
@@ -297,7 +298,7 @@ export function PtyTerminal({
       });
     } else {
       ended(null);
-      live = openLive(parent, round, begin, ended, onError, attach);
+      live = openLive(parent, round, begin, ended, onError, attach, () => typedRef.current?.());
       kept.set(keep, live);
     }
     const mine = live;
