@@ -262,6 +262,14 @@ function scene(kind: string, data: StudioData) {
           ))}
         </div>
       );
+    case "nametag":
+      return (
+        <div className={`mc-hologram mc-nametag ${data.background === false ? "bare" : ""} ${data.shadow === true ? "shadow" : ""}`}>
+          {linesOf(data, "lines").map((line, at) => (
+            <div key={at}>{line.trim() ? <MiniText text={line} /> : " "}</div>
+          ))}
+        </div>
+      );
     case "npc":
       return <NpcScene data={data} />;
     case "mob":

@@ -60,6 +60,7 @@ export const STUDIO_KINDS = [
   "structure",
   "biome",
   "shop",
+  "nametag",
 ] as const;
 export type StudioKind = (typeof STUDIO_KINDS)[number];
 /** Kinds the node editor opens for (`rootsOf` in StudioGraph), besides rules. */
@@ -83,6 +84,8 @@ export function kindLabel(kind: string): string {
       return tr("Boss bar");
     case "hologram":
       return tr("Holograms");
+    case "nametag":
+      return tr("Nametags");
     case "npc":
       return tr("NPCs");
     case "dialog":
@@ -140,7 +143,7 @@ export function kindLabel(kind: string): string {
 
 /** The kinds in groups, for the start page and the New menu. Group names are made when drawn. */
 const KIND_GROUPS: { id: string; kinds: string[] }[] = [
-  { id: "look", kinds: ["scoreboard", "tab", "motd", "chat", "message", "announcement", "bossbar", "hologram", "font"] },
+  { id: "look", kinds: ["scoreboard", "tab", "motd", "chat", "message", "announcement", "bossbar", "hologram", "nametag", "font"] },
   { id: "items", kinds: ["item", "recipe", "loot", "enchant", "song", "painting", "cosmetic", "trade", "shop"] },
   { id: "things", kinds: ["block", "furniture", "model", "mob", "npc"] },
   { id: "logic", kinds: ["rule", "command", "function", "quest", "menu", "dialog", "advancement"] },
@@ -173,6 +176,7 @@ const KIND_ICON: Record<string, string> = {
   announcement: "schedule",
   bossbar: "skull",
   hologram: "sparkles",
+  nametag: "tag",
   npc: "user",
   dialog: "panel-open",
   loot: "package",
@@ -219,6 +223,8 @@ function kindHint(kind: string): string {
       return tr("The bar at the top of the screen");
     case "hologram":
       return tr("Floating text at a spot in a world");
+    case "nametag":
+      return tr("Text over players' heads, picked by permission");
     case "npc":
       return tr("A mob that stands still and runs actions when clicked");
     case "dialog":

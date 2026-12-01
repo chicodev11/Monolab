@@ -299,6 +299,25 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
           <p className="studio-placeholders">{tr("Everyone sees the same text, so only <online>, <max> and <tps> work here. It shows while its chunk is loaded.")}</p>
         </>
       )}
+      {kind === "nametag" && (
+        <>
+          {lines("lines", tr("Lines"), tr("One line per row. Placeholders are the player's own, like <player> and <pvar:name>."))}
+          {who}
+          {priority}
+          {number("refreshTicks", tr("Refresh every (ticks)"), 20, 10, tr("20 ticks = 1 second."))}
+          <div className="studio-fields-row">
+            {decimal("height", tr("Height over the head"), 0.3)}
+            {decimal("scale", tr("Size"), 1)}
+          </div>
+          {toggle("hideVanilla", tr("Hide the normal name"), true)}
+          {toggle("seeOwn", tr("Players see their own"), false)}
+          {toggle("hideWhenSneaking", tr("Dim while sneaking"), true)}
+          {toggle("shadow", tr("Text shadow"), false)}
+          {toggle("background", tr("Background"), true)}
+          {toggle("seeThrough", tr("Seen through blocks"), false)}
+          <p className="studio-placeholders">{tr("Paper only for now. The normal name stays when another plugin's team already holds the player.")}</p>
+        </>
+      )}
       {kind === "command" && <CommandFields data={data} onChange={onChange} names={names} />}
       {kind === "menu" && <MenuFields data={data} onChange={onChange} names={names} serverId={serverId} />}
       {kind === "item" && <ItemFields data={data} onChange={onChange} names={names} serverId={serverId} />}

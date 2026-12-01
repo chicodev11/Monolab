@@ -87,6 +87,7 @@ const OVERLAPS: &[(&str, &[&str])] = &[
     ("Citizens", &["npc"]),
     ("FancyNpcs", &["npc"]),
     ("ZNPCsPlus", &["npc"]),
+    ("UnlimitedNameTags", &["nametag"]),
     ("Multiverse-Core", &["world"]),
 ];
 
@@ -242,6 +243,20 @@ pub fn template(kind: &str, id: &str) -> String {
             "background": true,
             "seeThrough": false,
             "scale": 1.0,
+        }),
+        "nametag" => json!({
+            "lines": ["<gold><player>", "<gray><world>"],
+            "show": { "worlds": [], "permission": "" },
+            "priority": 0,
+            "refreshTicks": 20,
+            "hideVanilla": true,
+            "seeOwn": false,
+            "hideWhenSneaking": true,
+            "height": 0.3,
+            "scale": 1.0,
+            "background": true,
+            "shadow": false,
+            "seeThrough": false,
         }),
         "npc" => json!({
             "name": "<yellow><b>Guide",
