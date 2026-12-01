@@ -43,6 +43,7 @@ mod kinds;
 mod lag;
 mod lang;
 mod launch;
+mod live_file;
 mod liveinv;
 mod logbatch;
 mod logs;
@@ -5507,6 +5508,15 @@ fn file_editing(app: AppHandle, id: String, path: String, closed: bool) -> Vec<e
         editing::mark(&app, &id, &path, "host", closed);
     }
     editing::open_files(&id)
+}
+
+/// F2 live: one step of editing a file together (join, push, pull, cursor, leave, saved) from the host's window.
+/// `body` and the answer are JSON text (`clientID` and the step's own fields).
+#[tauri::command(async)]
+#[specta::specta]
+fn live_file(app: AppHandle, id: String, path: String, op: String, body: String) -> Result<String, String> {
+    let body: serde_json::Value = serde_json::from_str(&body).map_err(|_| "That live change can't be read.".to_string())?;
+    live_file::run(&app, &id, &path, "host", true, &op, &body).map(|answer| answer.to_string())
 }
 
 /// Opens the Shell tab for a server: this PC's shell in its folder, or a login shell on its SSH host. App only.
@@ -13859,7 +13869,10 @@ async fn save_editable_file(
     note_writes(&app, &id, "save_editable_file", &serde_json::json!({ "path": path }), "host");
     save_editable_file_inner(app.clone(), state, id.clone(), path.clone(), content).await?;
     // F4: whoever else has this file open hears it changed (the saver's window ignores its own).
-    if editing::people(&id).iter().any(|(open, people)| *open == path.replace('\\', "/").trim_start_matches('/') && !people.is_empty()) {
+    // Not when they edit it together live: they already have this text.
+    if !live_file::active(&id, &path)
+        && editing::people(&id).iter().any(|(open, people)| *open == path.replace('\\', "/").trim_start_matches('/') && !people.is_empty())
+    {
         team_notice::send(&app, &id, team_notice::NoticeKind::SavedOver, None, &path);
     }
     // The team sees which file changed (not what changed in it).
@@ -20107,6 +20120,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             memo_people,
             agent_update_todo,
             file_editing,
+            live_file,
             shell_input,
             shell_resize,
             shell_close,

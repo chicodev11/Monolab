@@ -21,7 +21,7 @@ use tauri::{AppHandle, Manager};
 const FOLDER: &str = "team-log";
 
 /// Asked over and over by the screens; they say nothing about what someone did.
-const QUIET: &[&str] = &["__events", "__whoami", "__upload_part", "__presence", "__editing", "__download_part"];
+const QUIET: &[&str] = &["__events", "__whoami", "__upload_part", "__presence", "__editing", "__live", "__download_part"];
 
 /// Argument names whose values are never written down.
 // (Not plain `key`: setting edits name the setting that way, like `"key": "difficulty"`.)

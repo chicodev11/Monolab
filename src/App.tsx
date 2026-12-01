@@ -80,6 +80,7 @@ const SPARK_MODRINTH_ID = "l6YH9Als";
 const GEYSER_CORES = ["Paper", "Purpur", "Folia", "Leaf", "Velocity", "BungeeCord", "Fabric", "NeoForge"];
 import type { Sent } from "./lib/sent";
 import { safeHtml } from "./lib/safeHtml";
+import { liveSaved, liveSupported } from "./lib/liveSessions";
 import { listenTo, monolinkHost, monolinkPeer, monolinkPresence, monolinkTeam, monolinkWhoAmI, onMonolink, onWeb, webSession, emitHere } from "./lib/bridge";
 import { ContextMenu, type ContextItem } from "./components/ui/ContextMenu";
 import { WebLogin } from "./components/dialogs/WebLogin";
@@ -5709,6 +5710,7 @@ ${payload.plugin}`;
     );
     if (ok && saved) setNotice(tr("File saved!"));
     if (!saved) return;
+    liveSaved(selected.id, activeFile);
     if (ok) {
       setFileSaved(kept);
       void browseTo(browsePath);
@@ -5729,6 +5731,7 @@ ${payload.plugin}`;
       for (const job of jobs) {
         if (!(await saveChecked(id, job.path, job.content))) continue;
         if (job.active) {
+          liveSaved(id, job.path);
           if (editorNow.current.path === job.path) editorNow.current = { ...editorNow.current, saved: job.content };
           setFileSaved(job.content);
         } else {
@@ -9596,6 +9599,12 @@ ${payload.plugin}`;
                         if (!locked) void saveAllTabs();
                       }}
                       onCursor={setEditorCursor}
+                      live={!locked && !fileView && liveSupported && selected ? { serverId: selected.id, path: activeFile } : null}
+                      onLiveSaved={(text) => {
+                        if (!selected || editorNow.current.path !== activeFile) return;
+                        setFileSaved(text);
+                        void rememberOpened(selected.id, activeFile, text);
+                      }}
                     />
                     </Suspense>
                   )}

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { call, monolinkWhoAmI, onMonolink, onWeb } from "../../lib/bridge";
+import { call, listenTo, monolinkWhoAmI, onMonolink, onWeb } from "../../lib/bridge";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 
@@ -56,12 +55,12 @@ export function useOpenFiles(serverId: string | null): ReadonlyMap<string, strin
     void ask();
     const timer = window.setInterval(() => void ask(), EVERY_MS);
     let stop: (() => void) | undefined;
-    void listen<Changed>("file-editing", (event) => {
-      if (gone || event.payload.serverId !== serverId) return;
+    void listenTo<Changed>("file-editing", (payload) => {
+      if (gone || payload.serverId !== serverId) return;
       setOpen((now) => {
         const next = new Map(now);
-        if (event.payload.people.length) next.set(cleanPath(event.payload.path), event.payload.people);
-        else next.delete(cleanPath(event.payload.path));
+        if (payload.people.length) next.set(cleanPath(payload.path), payload.people);
+        else next.delete(cleanPath(payload.path));
         return next;
       });
     }).then((off) => {
@@ -119,8 +118,8 @@ export function EditingChip({ serverId, path }: { serverId: string; path: string
     void tell(false);
     const timer = window.setInterval(() => void tell(false), EVERY_MS);
     let stop: (() => void) | undefined;
-    void listen<Changed>("file-editing", (event) => {
-      if (event.payload.serverId === serverId && event.payload.path === cleanPath(path)) setPeople(event.payload.people);
+    void listenTo<Changed>("file-editing", (payload) => {
+      if (payload.serverId === serverId && payload.path === cleanPath(path)) setPeople(payload.people);
     }).then((off) => {
       if (gone) off();
       else stop = off;

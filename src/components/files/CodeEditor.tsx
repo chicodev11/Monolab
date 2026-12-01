@@ -18,6 +18,7 @@ import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { toml } from "@codemirror/legacy-modes/mode/toml";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
+import { startLive, type LiveTarget } from "../../lib/liveFile";
 import {
   crosshairCursor,
   drawSelection,
@@ -146,6 +147,8 @@ export function CodeEditor({
   onSave,
   onSaveAll,
   onCursor,
+  live,
+  onLiveSaved,
 }: {
   path: string;
   value: string;
@@ -155,11 +158,16 @@ export function CodeEditor({
   /** Ctrl+Shift+S: every open tab with changes. */
   onSaveAll?: () => void;
   onCursor: (cursor: Cursor) => void;
+  /** Edit together with everyone else who has this file open (F2 live). */
+  live?: LiveTarget | null;
+  /** Someone saved the text this editor shows: it counts as saved now. */
+  onLiveSaved?: (text: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const handlers = useRef({ onChange, onSave, onSaveAll, onCursor });
-  handlers.current = { onChange, onSave, onSaveAll, onCursor };
+  const handlers = useRef({ onChange, onSave, onSaveAll, onCursor, onLiveSaved });
+  handlers.current = { onChange, onSave, onSaveAll, onCursor, onLiveSaved };
+  const liveSlot = useRef(new Compartment());
   const locking = useRef(new Compartment());
   const breaks = useRef(new Compartment());
 
@@ -213,6 +221,7 @@ export function CodeEditor({
         colourSwatches,
         locking.current.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
         breaks.current.of(lineBreakOf(value)),
+        liveSlot.current.of([]),
         ...(language ? [language] : []),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) handlers.current.onChange(update.state.sliceDoc());
@@ -240,6 +249,20 @@ export function CodeEditor({
     if (now.state.sliceDoc() === value) return;
     now.dispatch({ changes: { from: 0, to: now.state.doc.length, insert: value } });
   }, [value]);
+
+  const liveServer = live?.serverId ?? "";
+  const livePath = live?.path ?? "";
+  useEffect(() => {
+    const now = view.current;
+    if (!now || !liveServer || !livePath) return;
+    return startLive(
+      now,
+      liveSlot.current,
+      { serverId: liveServer, path: livePath },
+      (text) => handlers.current.onLiveSaved?.(text),
+      () => {},
+    );
+  }, [liveServer, livePath]);
 
   useEffect(() => {
     view.current?.dispatch({
