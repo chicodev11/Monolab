@@ -13077,3 +13077,25 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .view-switch button:hover:not(:disabled) { color: var(--text); }
 .view-switch button.on { background: var(--raise); color: var(--text); }
 .view-switch button:disabled { opacity: .5; cursor: default; }
+
+/* Files page: bigger tree, text and icons overall (2026-12-02). */
+.app-shell.wb .files-ide:not(.with-split) { grid-template-columns: 300px minmax(0, 1fr); }
+.app-shell.wb .files-ide .ide-explorer-head span { font-size: 15px; }
+.app-shell.wb .files-ide .ide-explorer-head .icon-button { width: 32px; height: 32px; }
+.app-shell.wb .files-ide .ide-explorer-head .icon-button svg { width: 17px; height: 17px; }
+.files-ide .ide-explorer.ft .ft-search { margin: 4px 10px 8px; }
+.files-ide .ide-explorer.ft .ft-search input { height: 38px; font-size: 14.5px; }
+.files-ide .ide-explorer-path.ft-root { font-size: 15px; padding-block: 6px 8px; }
+.files-ide .ide-explorer-path.ft-root svg { width: 17px; height: 17px; }
+.files-ide .ft-main { height: 36px; gap: 8px; padding-left: calc(8px + var(--depth, 0) * 18px); border-radius: 9px; font-size: 15px; }
+.files-ide .ft-main > svg { width: 18px; height: 18px; }
+.files-ide .ft-chev { width: 18px; height: 18px; }
+.files-ide .ft-chev svg { width: 15px; height: 15px; }
+.files-ide .ft-sub { font-size: 13px; }
+.files-ide .ft-editing svg { width: 15px; height: 15px; }
+.files-ide .ft-editing small { font-size: 12.5px; }
+.files-ide .ft-note, .files-ide .ft-more { font-size: 14px; padding-left: calc(34px + var(--depth, 0) * 18px); }
+.files-ide .ft-more { height: 36px; }
+.files-ide .ft-empty, .files-ide .ft-picked strong { font-size: 14.5px; }
+.files-ide .ide-main.ide-empty .empty-block { font-size: 15px; }
+.files-ide .ide-main.ide-empty .empty-block svg { width: 26px; height: 26px; }
