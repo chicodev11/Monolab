@@ -110,7 +110,7 @@ import { PanelStartupCard } from "./components/panels/PanelStartupCard";
 import { addonKind, coreLabel, has, kindOf, minecraftCores, PUMPKIN_FORK, versionLabel } from "./lib/kinds";
 import { SshHosts } from "./components/panels/SshHosts";
 import { ShellTab } from "./components/servers/ShellTab";
-import { EditingChip } from "./components/servers/EditingChip";
+import { EditingChip, editorsOf, personLabel, useOpenFiles } from "./components/servers/EditingChip";
 import { isSavedOver, sha256Hex } from "./lib/hash";
 import { VpsTunnelCard } from "./components/servers/VpsTunnelCard";
 import { TeamStorage } from "./components/panels/TeamStorage";
@@ -1866,6 +1866,8 @@ function App() {
     [instances, selectedId],
   );
   const selectedStatus = selected?.status;
+  // Who else has which file open, for the file tree's editing marks.
+  const openFiles = useOpenFiles(tool === "files" ? selectedId || null : null);
   useEffect(() => {
     if (tool !== "rewind") setHistoryFile("");
   }, [tool]);
@@ -9300,6 +9302,22 @@ ${payload.plugin}`;
                 <Icon name={fileIcon(entry)} />
                 <span className="ft-name">{entry.name}</span>
                 {sub && <small className="ft-sub">{sub}</small>}
+                {(() => {
+                  const editors = editorsOf(openFiles, entry.path, entry.isDir);
+                  if (!editors.length) return null;
+                  const names = editors.map(personLabel).join(", ");
+                  return (
+                    <span
+                      className={`ft-editing${entry.isDir ? " inside" : ""}`}
+                      role="img"
+                      aria-label={entry.isDir ? tr("Editing in this folder: {0}", [names]) : tr("Editing: {0}", [names])}
+                      data-tip={entry.isDir ? tr("Editing in this folder: {0}", [names]) : tr("Editing: {0}", [names])}
+                    >
+                      <Icon name="pencil" />
+                      {editors.length > 1 && <small>{editors.length}</small>}
+                    </span>
+                  );
+                })()}
                 {rowDirty(entry.path) && <i className="ide-dot" aria-label={tr("Unsaved")} />}
               </button>
             </div>
