@@ -12312,6 +12312,9 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .app-shell.wb .studio-page .studio-start-card { border: 0; background: var(--panel); }
 .app-shell.wb .studio-page .studio-start-card:hover { background: var(--raise); }
 .app-shell.wb .studio-page .studio-start-card .studio-mark { border: 0; background: var(--raise); }
+.app-shell.wb.in-server .wb-body .studio-page .studio-home-card { background: var(--panel); }
+.app-shell.wb.in-server .wb-body .studio-page .studio-home-card:hover { background: var(--raise); }
+.app-shell.wb .studio-page .studio-home-card .studio-mark { border: 0; background: var(--raise); }
 
 /* Logs: level pills first, the time range behind a Filter button. */
 .log-filter-time { position: relative; }
@@ -13024,9 +13027,10 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .mlt-extra > .team-log { flex: 1 1 auto; min-height: 0; }
 .mlt-extra .team-log-box { flex: 1 1 0; min-height: 160px; }
 .add-modal.player-detail .player-detail-head > div:has(> strong) { flex: 1; min-width: 0; }
-/* Player list: the whitelist / OP / kick / ban buttons, bigger icons (2026-11-29). */
-.player-quick-button { width: 36px; height: 36px; }
-.player-quick-button svg { width: 18px; height: 18px; }
+/* Player list: the whitelist / OP / kick / ban buttons, bigger icons (2026-12-01). */
+.player-quick { gap: 6px; }
+.player-quick-button { width: 42px; height: 42px; }
+.player-quick-button svg { width: 22px; height: 22px; }
 
 /* Narrow windows (about 1000px): the chat bar shrank past its box and pushed Send out; the usage meters go first. */
 .chat-compose { grid-template-columns: minmax(0, 1fr); container-type: inline-size; }

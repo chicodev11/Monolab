@@ -21,8 +21,6 @@ import { ItemField, ItemPickerSource, ItemSlot } from "./StudioItemPicker";
 import { recipeGrid, withRecipeGrid } from "./studioRecipe";
 import { eventLabel, NO_NAMES, objectOf, RECIPE_TYPES, recipeLabel, RULE_EVENTS, type StudioNames } from "./studioKinds";
 
-const PLACEHOLDERS = ["<player>", "<online>", "<max>", "<tps>", "<world>", "<ping>"];
-
 function numberOf(data: StudioData, key: string, fallback: number): number {
   const value = data[key];
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
@@ -296,7 +294,7 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
           {toggle("seeThrough", tr("Seen through blocks"), false)}
           <Whole data={data} name="cooldownSeconds" label={tr("Cooldown (seconds)")} fallback={0} least={0} onChange={onChange} />
           <StepList label={tr("When right-clicked")} empty={tr("Nothing yet. Add an action.")} value={data.actions} names={names} onChange={(actions) => onChange({ ...data, actions })} />
-          <p className="studio-placeholders">{tr("Everyone sees the same text, so only <online>, <max> and <tps> work here. It shows while its chunk is loaded.")}</p>
+          <p className="studio-placeholders">{tr("Only <online>, <max> and <tps> work here.")}</p>
         </>
       )}
       {kind === "nametag" && (
@@ -315,7 +313,7 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
           {toggle("shadow", tr("Text shadow"), false)}
           {toggle("background", tr("Background"), true)}
           {toggle("seeThrough", tr("Seen through blocks"), false)}
-          <p className="studio-placeholders">{tr("Paper only for now. The normal name stays when another plugin's team already holds the player.")}</p>
+          <p className="studio-placeholders">{tr("Paper only for now.")}</p>
         </>
       )}
       {kind === "command" && <CommandFields data={data} onChange={onChange} names={names} />}
@@ -343,11 +341,6 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
       {kind === "loot" && <LootFields data={data} onChange={onChange} names={names} />}
       {kind === "advancement" && <AdvancementFields data={data} onChange={onChange} names={names} />}
       {kind === "world" && <WorldFields data={data} onChange={onChange} names={names} />}
-      {!NO_PLACEHOLDERS.includes(kind) && <p className="studio-placeholders">
-        {tr("Placeholders")}: {[...PLACEHOLDERS, ...(EXTRA_PLACEHOLDERS[kind] ?? []), "<var:name>", "<pvar:name>"].join(" ")}
-        {" · "}
-        {tr("Text uses MiniMessage, like <red>, <b> and <gradient:#fff:#888>.")}
-      </p>}
     </div>
   );
 }
@@ -404,17 +397,6 @@ function choiceOf(data: StudioData, key: string, allowed: string[], fallback: st
   return allowed.includes(value) ? value : fallback;
 }
 
-const EXTRA_PLACEHOLDERS: Record<string, string[]> = {
-  command: ["<arg1>", "<args>", "<sender>"],
-  rule: ["<message>", "<block>", "<killer>", "<command>"],
-  npc: ["<npc>"],
-  item: ["<item>", "<target>", "<block>"],
-  dialog: ["<input:key>", "<dialog>"],
-  advancement: ["<advancement>"],
-  enchant: ["<enchant>", "<level>", "<target>", "<block>"],
-};
-/** Kinds with no text a player sees, so no placeholder line. */
-const NO_PLACEHOLDERS = ["recipe", "loot", "world", "font", "song", "painting", "biome", "cosmetic", "trade"];
 /** The shared format crate has the same lists. */
 export const LOOT_SOURCES = ["none", "block", "mob", "chest", "fishing"];
 export const ADVANCEMENT_FRAMES = ["task", "goal", "challenge"];
@@ -894,7 +876,6 @@ function NpcFields({ data, onChange, names, serverId }: KindProps & { serverId?:
       <StepList conditions label={tr("Only if")} empty={tr("No conditions: anyone can use it.")} value={data.if} names={names} onChange={(next) => onChange({ ...data, if: next })} />
       <StepList label={tr("When right-clicked")} empty={tr("Nothing yet. Add an action.")} value={data.actions} names={names} onChange={(actions) => onChange({ ...data, actions })} />
       <StepList label={tr("When a condition fails")} empty={tr("Nothing happens when a condition fails.")} value={data.deny} names={names} onChange={(deny) => onChange({ ...data, deny })} />
-      <p className="studio-placeholders">{tr("It can't be hurt and doesn't move. It shows while its chunk is loaded.")}</p>
     </>
   );
 }
@@ -922,7 +903,6 @@ function LootFields({ data, onChange }: KindProps) {
         )}
       </div>
       {from !== "none" && <Toggle data={drops} name="replace" label={from === "fishing" ? tr("Replace the catch") : from === "chest" ? tr("Replace the chest's own loot") : tr("Replace the normal drops")} onChange={setDrops} />}
-      {from === "fishing" && <p className="studio-placeholders">{tr("Each catch also gives a roll of this table, straight into the player's inventory.")}</p>}
       {from === "mob" && <Toggle data={drops} name="needsPlayer" label={tr("Only when a player kills it")} onChange={setDrops} />}
       <div className="studio-fields-row">
         <Whole data={data} name="rolls" label={tr("Rolls")} fallback={1} least={0} most={64} onChange={onChange} />
@@ -962,7 +942,6 @@ function LootFields({ data, onChange }: KindProps) {
         })}
       </div>
       {from !== "none" && <ShowFields data={data} onChange={onChange} />}
-      <p className="studio-placeholders">{tr("Items can be plain (diamond) or studio items (studio:name). Each roll picks one entry by weight.")}</p>
     </>
   );
 }
@@ -1000,7 +979,6 @@ function EnchantFields({ data, onChange, names }: KindProps) {
       <StepList label={tr("When it hits")} empty={tr("Hitting does nothing more.")} value={data.hitActions} names={names} onChange={(hitActions) => onChange({ ...data, hitActions })} />
       <StepList label={tr("When it breaks a block")} empty={tr("Mining does nothing more.")} value={data.mineActions} names={names} onChange={(mineActions) => onChange({ ...data, mineActions })} />
       <StepList label={tr("When the wearer is hurt")} empty={tr("Getting hurt does nothing more.")} value={data.hurtActions} names={names} onChange={(hurtActions) => onChange({ ...data, hurtActions })} />
-      <p className="studio-placeholders">{tr("Items get it from the Enchant the held item action, or as studio:{0} in an item's enchantments. <level> is its level, so actions can scale with it.", [textOf(data, "id") || "name"])}</p>
     </>
   );
 }
@@ -1014,7 +992,6 @@ function SongFields({ data, onChange }: KindProps) {
         <Whole data={data} name="seconds" label={tr("Length (seconds)")} fallback={60} least={1} most={3600} hint={tr("How long the jukebox plays it.")} onChange={onChange} />
         <Whole data={data} name="comparator" label={tr("Comparator signal")} fallback={1} least={0} most={15} onChange={onChange} />
       </div>
-      <p className="studio-placeholders">{tr("Items play it with Music disc in their fields. The server takes new and changed songs when it starts.")}</p>
     </>
   );
 }
@@ -1070,7 +1047,7 @@ function TradeFields({ data, onChange }: KindProps) {
           </div>
         ))}
       </div>
-      <p className="studio-placeholders">{tr("Open it with the Open trades action (from an NPC, a command or a menu button). Paper only for now: Pumpkin has no trade screen for plugins yet.")}</p>
+      <p className="studio-placeholders">{tr("Paper only for now.")}</p>
     </>
   );
 }
@@ -1136,7 +1113,7 @@ function ShopFields({ data, onChange }: KindProps) {
           </div>
         ))}
       </div>
-      <p className="studio-placeholders">{tr("0 = can't be bought (or sold). In the game: left click buys, right click sells, shift + right click sells all. Open it with the Open a shop action.")}</p>
+      <p className="studio-placeholders">{tr("0 = can't be bought (or sold). Left click buys, right click sells, shift + right click sells all.")}</p>
     </>
   );
 }
@@ -1248,7 +1225,6 @@ function QuestFields({ data, onChange, names, serverId }: KindProps & { serverId
       </div>
       <StepList label={tr("When it starts")} empty={tr("Starting shows only the first step.")} value={data.startActions} names={names} onChange={(startActions) => onChange({ ...data, startActions })} />
       <StepList label={tr("Rewards")} empty={tr("No rewards yet. Add an action, like Give an item.")} value={data.rewards} names={names} onChange={(rewards) => onChange({ ...data, rewards })} />
-      <p className="studio-placeholders">{tr("Start it with the Start or end a quest action (from an NPC, a command or a menu button), and check it with the Quest state condition. Progress shows in the action bar; <quest_name> is its name in rewards.")}</p>
     </>
   );
 }
@@ -1259,7 +1235,6 @@ function FunctionFields({ data, onChange, names }: { data: StudioData; onChange:
     <>
       <Text data={data} name="description" label={tr("What it is for")} placeholder={tr("Welcome a player")} onChange={onChange} />
       <StepList label={tr("Steps")} empty={tr("Nothing yet. Add an action.")} value={data.actions} names={names} onChange={(actions) => onChange({ ...data, actions })} />
-      <p className="studio-placeholders">{tr("Run it from any action list with the Run function action. It runs for the same player, with the same placeholders, as the list that runs it. A wait inside it holds back the rest of that list too.")}</p>
     </>
   );
 }
@@ -1293,7 +1268,6 @@ function CosmeticFields({ data, onChange }: KindProps) {
         </>
       )}
       <Text data={data} name="permission" label={tr("Permission")} placeholder="cosmetics.crown" hint={tr("Empty = anyone may wear it.")} onChange={onChange} />
-      <p className="studio-placeholders">{tr("Players put it on with the Wear a cosmetic action (from a menu button, a command or an NPC). It stays on after they rejoin.")}</p>
     </>
   );
 }
@@ -1309,7 +1283,6 @@ function PaintingFields({ data, onChange, serverId }: { data: StudioData; onChan
       </div>
       <Text data={data} name="title" label={tr("Title")} hint={tr("Shown on the painting item. MiniMessage works.")} onChange={onChange} />
       <Text data={data} name="author" label={tr("Author")} onChange={onChange} />
-      <p className="studio-placeholders">{tr("Give it with studio:painting/{0}. The server takes new paintings and new sizes when it starts.", [textOf(data, "id") || "name"])}</p>
     </>
   );
 }
@@ -1344,7 +1317,6 @@ function BiomeFields({ data, onChange }: KindProps) {
         <span>{tr("Rain and snow")}</span>
         <Switch checked={data.rain !== false} onChange={(event) => onChange({ ...data, rain: event.target.checked })} />
       </label>
-      <p className="studio-placeholders">{tr("Use it in a world generator's biome rules as studio:{0}. Its caves, ores, plants and mobs are like plains. The server takes new and changed biomes when it starts.", [textOf(data, "id") || "name"])}</p>
     </>
   );
 }
@@ -1379,7 +1351,6 @@ function AdvancementFields({ data, onChange, names }: KindProps) {
       </label>
       <Toggle data={data} name="hidden" label={tr("Hidden until earned")} onChange={onChange} />
       <StepList label={tr("Rewards")} empty={tr("No rewards.")} value={data.rewards} names={names} onChange={(rewards) => onChange({ ...data, rewards })} />
-      <p className="studio-placeholders">{tr("Players get it from the Grant an advancement action, in a rule, command, NPC or dialog.")}</p>
     </>
   );
 }

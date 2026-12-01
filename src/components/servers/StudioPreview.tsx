@@ -131,7 +131,6 @@ function PreviewBody({ kind, data, art }: { kind: string; data: StudioData; art:
         <div className="mc-scene">
           <Fit>{scene(kind, data)}</Fit>
         </div>
-        <span className="studio-preview-note">{tr("Placeholders use sample values: {0}", ["Steve, 12/20, 20.0 TPS"])}</span>
       </div>
       {full &&
         createPortal(

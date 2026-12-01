@@ -631,6 +631,8 @@ const cores = minecraftCores;
 const isNative = (core: string) => !has(core, "java");
 // The catalog source name for Pumpkin's wasm plugins (market.rs SOURCE).
 const MARKET = "Pumpkin Market";
+/** Pumpkin Market's plugins are built for upstream Pumpkin, so servers on our fork don't use it. */
+const usesMarket = (server: { core: string; version: string }) => server.core === "Pumpkin" && server.version !== PUMPKIN_FORK;
 const NO_GROUP = "\u0000none";
 const NEW_GROUP = "\u0000new";
 
@@ -3528,8 +3530,8 @@ ${payload.plugin}`;
       )
       .catch(() => undefined);
   }
-  function loadMarketFiles(instance: { id: string; core: string }, checkUpdates = false) {
-    if (instance.core !== "Pumpkin" || onWeb) {
+  function loadMarketFiles(instance: { id: string; core: string; version: string }, checkUpdates = false) {
+    if (!usesMarket(instance) || onWeb) {
       marketCheckFor.current = "";
       setMarketUpdates([]);
       return setMarketFiles([]);
@@ -10464,7 +10466,7 @@ ${payload.plugin}`;
       )}
       {!toolLoading && tool === "studio" && (
         <div className="tool-content git-tool">
-          {addonStrip(tr("Not installed. Studio needs it to put scoreboards, the tab list and messages in the game."))}
+          {addonStrip(tr("Not installed."))}
           <StudioPage
             key={selected.id}
             serverId={selected.id}
@@ -10483,7 +10485,6 @@ ${payload.plugin}`;
                     void loadTool("rewind");
                   }
             }
-            addonInstalled={addon?.installed !== false}
           />
         </div>
       )}
@@ -11913,7 +11914,7 @@ ${payload.plugin}`;
             {!addonKind(selected.core) && tabAddons.length === 0 && (
               <p className="muted addon-note">
                 {isNative(selected.core)
-                  ? selected.core === "Pumpkin" && !onWeb
+                  ? usesMarket(selected) && !onWeb
                     ? tr("Add .wasm files, or install from Pumpkin Market.")
                     : tr("Uses its own plugin system. Add files manually.")
                   : tr("This core doesn't support automatic installation. Add the file manually.")}
@@ -11942,7 +11943,7 @@ ${payload.plugin}`;
             >
               <Icon name="import" />
               {tr("Add file")}</button>
-            {selected.core === "Pumpkin" && !onWeb && (
+            {usesMarket(selected) && !onWeb && (
               <button className="button primary wb-pill" onClick={() => void openBrowse()}>
                 <Icon name="search" />
                 {tr("Pumpkin Market")}
@@ -12052,7 +12053,7 @@ ${payload.plugin}`;
           </div>
           )}
 
-          {marketUpdates.length > 0 && selected.core === "Pumpkin" && !onWeb && (
+          {marketUpdates.length > 0 && usesMarket(selected) && !onWeb && (
             <div className="addon-waiting">
               <div className="addon-waiting-head">
                 <Icon name="import" />
