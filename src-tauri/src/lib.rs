@@ -53,6 +53,7 @@ mod markdown;
 mod market;
 mod mcp;
 mod memo;
+mod model_icon;
 mod mojang;
 mod monolink_account;
 mod monolink_team;
@@ -13808,6 +13809,9 @@ async fn install_market_plugin(app: AppHandle, state: State<'_, AppState>, id: S
     if !pumpkin::is_pumpkin(&instance.core) {
         return Err("Pumpkin Market plugins only run on Pumpkin servers.".into());
     }
+    if instance.version == forks::PUMPKIN_FORK {
+        return Err("Servers on the PumpkinMC fork don't use Pumpkin Market.".into());
+    }
     let plugin = market::plugin_of(&project).ok_or("This isn't a Pumpkin Market plugin.")?;
     if is_far(&instance) && is_running(&state, &id) {
         return Err("Can't add files over SSH while the server is running. Please stop it first.".into());
@@ -13918,6 +13922,9 @@ struct MarketUpdate {
 #[tauri::command(async)]
 #[specta::specta]
 async fn market_updates(app: AppHandle, id: String) -> Result<Vec<MarketUpdate>, String> {
+    if instance_by_id(&app, &id)?.version == forks::PUMPKIN_FORK {
+        return Ok(Vec::new());
+    }
     let installed = market::read_installed(&market_record_path(&app, &id)?);
     if installed.is_empty() {
         return Ok(Vec::new());
@@ -18164,7 +18171,10 @@ fn search_addon_catalog(
         let categories = categories.unwrap_or_default();
         let environment = environment.unwrap_or_default();
         let instance = instance_by_id(&app, &id)?;
-        // Pumpkin runs its own wasm plugins, which only Pumpkin Market lists.
+        // Pumpkin runs its own wasm plugins, which only Pumpkin Market lists. The fork doesn't use the market.
+        if pumpkin::is_pumpkin(&instance.core) && instance.version == forks::PUMPKIN_FORK {
+            return Ok(CatalogPage { hits: Vec::new(), has_more: false, page });
+        }
         if pumpkin::is_pumpkin(&instance.core) {
             let client = crate::net::builder().timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
             let hits = market::search(&client, query, page, categories.first().map_or("", String::as_str))?;

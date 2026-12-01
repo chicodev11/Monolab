@@ -1390,6 +1390,9 @@
     "That live change can't be read.": "그 실시간 변경을 읽을 수 없어요.",
     "Agents don't edit files live.": "에이전트는 파일을 실시간으로 편집하지 않아요."
   },
+  "lib.rs · Pumpkin Market": {
+    "Servers on the PumpkinMC fork don't use Pumpkin Market.": "PumpkinMC 포크 서버에서는 Pumpkin Market을 쓰지 않아요."
+  },
   "content_sync.rs · 콘텐츠 동기화": {
     "Pick a folder inside the server, like plugins or mods.": "plugins나 mods처럼 서버 안의 폴더를 골라 주세요.",
     "The server folder must stay inside the server.": "서버 폴더는 서버 안에 있어야 해요.",
