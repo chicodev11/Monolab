@@ -91,9 +91,16 @@ const CHANGELOG_URL = "https://github.com/chicodev11/Monolab/releases";
 import {
   isPermissionGranted,
   requestPermission,
-  sendNotification,
+  sendNotification as sendNotificationNow,
 } from "@tauri-apps/plugin-notification";
 import { Icon } from "./components/ui/Icon";
+import { PANE, type PaneView } from "./lib/split";
+import { SplitRow, dragOut, useSplit } from "./components/ui/SplitRow";
+
+// A pane is the same app a second time: only the main window shows Windows notifications.
+const sendNotification: typeof sendNotificationNow = (options) => {
+  if (!PANE) sendNotificationNow(options);
+};
 import { CoreIcon, coreInfo } from "./components/ui/CoreIcon";
 import { Dropdown } from "./components/ui/Dropdown";
 import { PlayerPeek } from "./components/servers/PlayerPeek";
@@ -782,6 +789,7 @@ function App() {
   // The agent beside a server: stays open across server tabs until closed.
   const agentPane = usePaneWidth("agent-beside", 460, 340, 960);
   const [agentBeside, setAgentBeside] = useState(() => {
+    if (PANE) return false;
     try {
       return localStorage.getItem("monolab-agent-beside") === "1";
     } catch {
@@ -3794,20 +3802,72 @@ ${payload.plugin}`;
       invoke("monolink_close", { peer: monolinkPeer, team: monolinkTeam }).catch((cause) => setError(String(cause))),
     );
   }
+  // Window panes: any screen dragged to a side opens there, in its own copy of the app.
+  const split = useSplit(openViewInMain);
+  function openViewInMain(view: PaneView) {
+    if (view.kind === "agent") {
+      if (selected && page === "instance") toggleAgentBeside(true);
+      else goAgent();
+      return;
+    }
+    const one = instances.find((item) => item.id === view.id);
+    if (one) openManage(one, view.tool as Tool | undefined);
+  }
+  function paneTitle(view: PaneView) {
+    if (view.kind === "agent") return tr("Agent");
+    const one = instances.find((item) => item.id === view.id);
+    const toolLabel = view.tool ? [...instanceNav, ...panelNav].find((item) => item.id === view.tool)?.label : undefined;
+    return [one?.name ?? tr("Server"), toolLabel].filter(Boolean).join(" · ");
+  }
+  const paneBooted = useRef(false);
+  useEffect(() => {
+    if (!PANE || paneBooted.current) return;
+    if (PANE.kind === "agent") {
+      paneBooted.current = true;
+      goAgent();
+      return;
+    }
+    const want = PANE;
+    const one = instances.find((item) => item.id === want.id);
+    if (!one) return;
+    paneBooted.current = true;
+    openManage(one, want.tool as Tool | undefined);
+  }, [instances]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!PANE || !paneBooted.current || window.parent === window) return;
+    const view: PaneView | null =
+      selected && page === "instance" ? { kind: "server", id: selected.id, tool } : homeView === "agent" && page === "home" ? { kind: "agent" } : null;
+    if (view) window.parent.postMessage({ type: "monolab-pane-view", view }, window.location.origin);
+  }, [selected?.id, page, tool, homeView]); // eslint-disable-line react-hooks/exhaustive-deps
   function goAgent() {
     goHome();
     setHomeView("agent");
   }
   // Server tabs can be put in another order: press, hold and move. The cursor changes only while moving.
-  const tabGrab = useRef<{ id: string; x: number; moved: boolean } | null>(null);
+  const tabGrab = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
   const tabDragged = useRef(false);
   const [draggingTab, setDraggingTab] = useState<string | null>(null);
   function grabTab(event: React.PointerEvent<HTMLDivElement>, id: string) {
     if (event.button !== 0 || (event.target as HTMLElement).closest(".wb-tab-close")) return;
-    tabGrab.current = { id, x: event.clientX, moved: false };
+    tabGrab.current = { id, x: event.clientX, y: event.clientY, moved: false };
     const move = (moved: PointerEvent) => {
       const grab = tabGrab.current;
       if (!grab) return;
+      if (!PANE && Math.abs(moved.clientY - grab.y) > 40) {
+        // Pulled down out of the tab bar: the server becomes a pane wherever it's dropped.
+        const id = grab.id;
+        const one = instances.find((item) => item.id === id);
+        drop();
+        tabDragged.current = true;
+        window.setTimeout(() => {
+          tabDragged.current = false;
+        }, 0);
+        if (!one) return;
+        split.startDrag({ kind: "server", id, ...(id === selectedId ? { tool } : {}) }, one.name, moved.clientX, moved.clientY, (result) => {
+          if (result === "pane") closeServerTab(id);
+        });
+        return;
+      }
       if (!grab.moved) {
         if (Math.abs(moved.clientX - grab.x) < 6) return;
         grab.moved = true;
@@ -7505,7 +7565,7 @@ ${payload.plugin}`;
   const updateStageRef = useRef(updateState.stage);
   updateStageRef.current = updateState.stage;
   useEffect(() => {
-    if (onWeb) return;
+    if (onWeb || PANE) return;
     const timer = setTimeout(() => void checkForUpdate(true), 4000);
     const again = setInterval(() => {
       if (updateStageRef.current === "idle" || updateStageRef.current === "none") void checkForUpdate(true);
@@ -12355,7 +12415,7 @@ ${payload.plugin}`;
     <main className="app-frame">
       <Tooltip />
       <DragScroll />
-      <TitleBar
+      {!PANE && <TitleBar
         title={onMonolink ? `${monolinkHost || "Monolink"} · Monolink` : "Monolab"}
         nav={{
           back: navState.back,
@@ -12363,7 +12423,7 @@ ${payload.plugin}`;
           onBack: () => travelTo(-1),
           onForward: () => travelTo(1),
         }}
-      />
+      />}
       {onMonolink && (
         <div className="monolink-bar">
           <Icon name="users" />
@@ -12388,9 +12448,10 @@ ${payload.plugin}`;
           </button>
         </div>
       )}
+      <SplitRow split={split} solo={!!PANE} titleOf={paneTitle} main={
       <div className={`app-shell wb ${selected && page === "instance" ? "in-server" : ""}`}>
       <header className="wb-top">
-        {(
+        {!PANE && (
           <button
             type="button"
             className="wb-brand"
@@ -12401,7 +12462,7 @@ ${payload.plugin}`;
             <span>Monolab</span>
           </button>
         )}
-        {selected && page === "instance" ? (
+        {selected && page === "instance" && !PANE ? (
           <div className="wb-tabs" role="tablist" aria-label={tr("Open servers")}>
             {serverTabs.map((id) => {
               const one = instances.find((item) => item.id === id);
@@ -12451,6 +12512,7 @@ ${payload.plugin}`;
               aria-label={tr("Agent beside the server")}
               aria-pressed={agentBeside}
               data-tip={agentBeside ? tr("Close the agent") : tr("Agent beside the server")}
+              onPointerDown={(event) => !PANE && dragOut(event, split, { kind: "agent" }, tr("Agent"), (result) => result === "pane" && toggleAgentBeside(false))}
               onClick={() => toggleAgentBeside(!agentBeside)}
             >
               <Icon name="sparkles" />
@@ -12460,7 +12522,7 @@ ${payload.plugin}`;
         </div>
       </header>
       <div className="wb-body">
-        {!(selected && page === "instance") && (
+        {!(selected && page === "instance") && !PANE && (
           <nav className="wb-homerail" aria-label={tr("Menu")}>
             {webAdmin && (
             <button
@@ -12490,6 +12552,7 @@ ${payload.plugin}`;
                 data-tip-side="right"
                 type="button"
                 className={modal === "none" && homeView === "agent" ? "on" : ""}
+                onPointerDown={(event) => dragOut(event, split, { kind: "agent" }, tr("Agent"))}
                 onClick={goAgent}
               >
                 <Icon name="sparkles" />
@@ -12668,6 +12731,7 @@ ${payload.plugin}`;
                     }
                     data-tip-side="right"
                     aria-label={label}
+                    onPointerDown={(event) => !PANE && !locked && dragOut(event, split, { kind: "server", id: selected.id, tool: slot.id }, `${selected.name} · ${label}`)}
                     onClick={() => void loadTool(slot.id)}
                   >
                     <Icon name={slot.icon} />
@@ -13266,6 +13330,7 @@ ${payload.plugin}`;
         )}
       </div>
       </div>
+      } />
       {modal !== "none" && (
         <div
           className={`modal-backdrop ${modalShell[modal]}`}

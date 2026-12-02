@@ -4782,6 +4782,8 @@
     "Agent beside the server": "서버 옆 에이전트",
     "Back to the conversation": "대화로 돌아가기",
     "Close the agent": "에이전트 닫기",
-    "Resize the agent": "에이전트 크기 조절"
+    "Resize the agent": "에이전트 크기 조절",
+    "Close pane": "칸 닫기",
+    "Resize panes": "칸 크기 조절"
   }
 }

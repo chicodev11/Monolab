@@ -13036,3 +13036,24 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .agent-home.compact .agent-main-head { padding: 12px 6px 6px 8px; }
 .agent-main-tools { display: inline-flex; gap: 2px; margin-left: auto; }
 .agent-side-back { justify-self: start; }
+
+/* Window panes: screens side by side, snapped by dragging a tab, a tool or the agent to a side. */
+.split-row { position: relative; display: flex; flex: 1; min-height: 0; }
+.split-cell { display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; }
+.split-cell.main > .app-shell { flex: 1; min-height: 0; }
+.split-cell.pane { background: var(--bg); }
+.split-pane-head { display: flex; flex: none; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line-soft); background: var(--bg-rail); color: var(--text-2); font-size: 13px; font-weight: 600; cursor: grab; user-select: none; touch-action: none; }
+.split-pane-head > svg { flex: none; width: 15px; height: 15px; color: var(--text-3); }
+.split-pane-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.split-pane-head .wb-icon { width: 28px; height: 28px; }
+.split-pane-frame { display: block; flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bg); }
+.split-handle { position: relative; z-index: 2; flex: none; width: 1px; background: var(--line-soft); cursor: col-resize; touch-action: none; }
+.split-handle::before { content: ""; position: absolute; inset: 0 -4px; }
+.split-handle:hover, body.split-resizing .split-handle { background: var(--line-strong); }
+body.splitting iframe { pointer-events: none; }
+body.splitting { cursor: grabbing; user-select: none; }
+body.split-resizing { cursor: col-resize; }
+.split-preview { position: absolute; z-index: 30; top: 6px; bottom: 6px; border: 1px solid var(--line-strong); border-radius: var(--r-lg, 12px); background: rgb(255 255 255 / 6%); pointer-events: none; transition: left 120ms var(--ease, ease), width 120ms var(--ease, ease); box-sizing: border-box; }
+.split-ghost { position: fixed; z-index: 1000; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text); font-size: 12px; font-weight: 600; box-shadow: var(--shadow-lg); pointer-events: none; white-space: nowrap; }
+.split-ghost svg { width: 14px; height: 14px; }
+@media (prefers-reduced-motion: reduce) { .split-preview { transition: none; } }
