@@ -181,9 +181,9 @@ function PaneFrame({ col, title, split, native }: { col: SplitCol; title: string
       </header>
       {native ? (
         // Drawn in this window: no second copy of the app for a tool or the agent.
-        <div className="app-shell wb in-server split-native">
+        <div className="app-shell wb in-server split-native"><div className="instance-body">
           <ErrorBoundary>{native}</ErrorBoundary>
-        </div>
+        </div></div>
       ) : (
         <iframe ref={frameRef} className="split-pane-frame" src={src} title={title} />
       )}

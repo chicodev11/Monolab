@@ -13058,4 +13058,5 @@ body.split-resizing { cursor: col-resize; }
 .split-ghost svg { width: 14px; height: 14px; }
 @media (prefers-reduced-motion: reduce) { .split-preview { transition: none; } }
 .split-cell.pane > .split-native { display: flex; flex: 1; min-height: 0; flex-direction: column; height: auto; padding: 14px 18px 18px; overflow: hidden auto; }
-.split-cell.pane > .split-native > .tool-content { flex: 1; min-height: 0; }
+.split-cell.pane > .split-native > .instance-body { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.split-cell.pane > .split-native > .instance-body > .tool-content { flex: 1; min-height: 0; }
