@@ -17,9 +17,7 @@ import type {
   CoreBuild as GenCoreBuild,
   AddonStatus as GenAddonStatus,
   LiveState_Serialize as GenLiveState,
-  LoadedChunks,
   ServerLogEvent as GenLog,
-  Bookmark as GenBookmark,
   ResourceSnapshot as GenResource,
   PingSnapshot as GenPing,
   PlayerEntry as GenPlayer,
@@ -27,11 +25,9 @@ import type {
   AddonReport as GenAddonReport,
   AddonUpdate as GenAddonUpdate,
   InstallPlan as GenInstallPlan,
-  PlayerSpot as GenPlayerSpot,
   PlayerSnapshot as GenPlayerSnapshot,
   PlayerInfo,
   PlayerDataFile,
-  WorldSettings as GenWorldSettings,
   AppSettings as GenAppSettings,
   CoreBuildNews as GenCoreBuildNews,
   JavaRuntime as GenJavaRuntime,
@@ -49,7 +45,6 @@ import type {
   AddonEntry as GenAddon,
   UpgradeHistoryEntry as GenUpgradeHistory,
   BrowseEntry as GenBrowseEntry,
-  WorldEntry as GenWorld,
   MrpackFileEntry as GenMrpackEntry,
   Finding as GenFinding,
   TrashEntry as GenTrashEntry,
@@ -100,33 +95,21 @@ import type { PanelView } from "./components/panels/PanelServerTools";
 import { TasksPage } from "./components/panels/TasksPage";
 import { PlayerPermissions } from "./components/panels/PlayerPermissions";
 import { PanelStartupCard } from "./components/panels/PanelStartupCard";
-import { gameRuleLabels, gameRuleName, ruleKey, ruleMatches } from "./lib/gameRules";
 import { addonKind, coreLabel, has, kindOf, minecraftCores, PUMPKIN_FORK, versionLabel } from "./lib/kinds";
 import { SshHosts } from "./components/panels/SshHosts";
 import { EditingChip } from "./components/servers/EditingChip";
 import { isSavedOver, sha256Hex } from "./lib/hash";
 import { TeamStorage } from "./components/panels/TeamStorage";
 import { ProposalsPanel } from "./components/servers/ProposalsPanel";
-import { MarksPanel } from "./components/panels/MarksPanel";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { TitleBar } from "./components/panels/TitleBar";
 import { Tooltip } from "./components/ui/Tooltip";
-import { type MapPin } from "./components/map/pins";
-const WorldMap = lazy(() =>
-  import("./components/map/WorldMap").then((module) => ({ default: module.WorldMap })),
-);
 import { DragScroll } from "./components/ui/DragScroll";
 import { DependencyDialog } from "./components/dialogs/DependencyDialog";
 import { VersionDialog, type AddonVersion } from "./components/dialogs/VersionDialog";
 import { BringDialog } from "./components/dialogs/BringDialog";
-import type { MapArea } from "./components/map/WorldMap";
-import { WorldSide } from "./components/map/WorldSide";
-import { MapShareDialog } from "./components/dialogs/MapShareDialog";
-import { lastViews } from "./components/map/views";
 import { DatapackPanel } from "./components/panels/DatapackPanel";
-import { TrimDialog } from "./components/dialogs/TrimDialog";
 import { DiskDialog } from "./components/dialogs/DiskDialog";
-import { PregenDialog } from "./components/dialogs/PregenDialog";
 import { UpdateDialog, type UpdateChoice, type UpdateRow } from "./components/dialogs/UpdateDialog";
 import { format, language, languageCodes, languageNames, setLanguage, t, tr, trBack, wordsFor } from "./lib/i18n";
 import { logStore } from "./lib/logStore";
@@ -152,6 +135,7 @@ import { TrashBrowser } from "./components/files/TrashBrowser";
 import { StudioPage } from "./components/servers/StudioPage";
 import { LogsPage, LogsPane, type LogView } from "./components/servers/LogsPage";
 import { BackupsPage, BackupsPane } from "./components/servers/BackupsPage";
+import { WorldsPage } from "./components/servers/WorldsPage";
 import { NetworkPage } from "./components/servers/NetworkPage";
 import { MonitorPage } from "./components/servers/MonitorPage";
 import { PropertiesPage, PropertiesPane } from "./components/servers/PropertiesPage";
@@ -191,7 +175,6 @@ import {
 import "./App.css";
 import "./polish.css";
 
-let mapTileSerial = 0;
 
 type Instance = Sent<GenInstance>;
 type WebPanelView = Sent<GenWebPanelView>;
@@ -200,7 +183,6 @@ type CoreBuild = Sent<GenCoreBuild>;
 type AddonStatus = Sent<GenAddonStatus>;
 type LiveState = GenLiveState;
 type Log = Sent<GenLog>;
-type Bookmark = Sent<GenBookmark>;
 type Resource = Sent<GenResource>;
 type Ping = Sent<GenPing>;
 type Player = Sent<GenPlayer>;
@@ -208,9 +190,7 @@ type PlayerActivity = Sent<GenPlayerActivity>;
 type AddonReport = Sent<GenAddonReport>;
 type AddonUpdate = Sent<GenAddonUpdate>;
 type InstallPlan = Sent<GenInstallPlan>;
-type PlayerSpot = Sent<GenPlayerSpot>;
 type PlayerSnapshot = Sent<GenPlayerSnapshot>;
-type WorldSettings = Sent<GenWorldSettings>;
 type AppSettings = Sent<GenAppSettings>;
 type CoreBuildNews = Sent<GenCoreBuildNews>;
 type JavaRuntime = Sent<GenJavaRuntime>;
@@ -228,7 +208,6 @@ type ProjectVersion = Sent<GenAddonVersion>;
 type Addon = Sent<GenAddon>;
 type UpgradeHistory = Sent<GenUpgradeHistory>;
 type BrowseEntry = Sent<GenBrowseEntry>;
-type World = Sent<GenWorld>;
 type MrpackEntry = Sent<GenMrpackEntry>;
 type Finding = Sent<GenFinding>;
 type TrashEntry = Sent<GenTrashEntry>;
@@ -557,19 +536,6 @@ function isClientOnly(
 const SLASH_TAIL = /[\\/][^\\/]*$/;
 
 
-function realmFolder(dimension: string): string {
-  if (dimension.endsWith("the_nether")) return "w_nether";
-  if (dimension.endsWith("the_end")) return "w_the_end";
-  return "w";
-}
-
-function inRealm(world: string | null | undefined, realm: string): boolean {
-  const name = world ?? "";
-  if (name.endsWith("_nether")) return realm === "nether";
-  if (name.endsWith("_the_end")) return realm === "end";
-  if (name.includes(":")) return realm === name.toLowerCase().replace(/[:/]/g, ".");
-  return realm === "overworld";
-}
 
 const instanceNav: {
   id: Tool;
@@ -753,25 +719,11 @@ function App() {
     null,
   );
   const [heads, setHeads] = useState<Record<string, string>>({});
-  const [worldSettings, setWorldSettings] = useState<WorldSettings | null>(null);
   const [lagReport, setLagReport] = useState<LagDiagnosis | null>(null);
   const [sparkStartedAt, setSparkStartedAt] = useState<number | null>(null);
   /** A profile started without a time limit, running until Stop. */
   const [sparkOpen, setSparkOpen] = useState(false);
-  const [mapStart, setMapStart] = useState<{
-    x: number;
-    z: number;
-    level: number;
-  } | null>(null);
 
-  const [liveHeads, setLiveHeads] = useState<Record<string, string>>({});
-  const [mapOpen, setMapOpen] = useState(false);
-  const [playerSpots, setPlayerSpots] = useState<PlayerSpot[]>([]);
-  const [mapRealm, setMapRealm] = useState("overworld");
-  const mapLayer = mapRealm;
-  const [mapChunksOn, setMapChunksOn] = useState(false);
-  const [loadedChunks, setLoadedChunks] = useState<LoadedChunks | null>(null);
-  const [mapBusy, setMapBusy] = useState(false);
   const [updatePlan, setUpdatePlan] = useState<UpdateRow[] | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
   const [versionPick, setVersionPick] = useState<{
@@ -787,8 +739,6 @@ function App() {
     chosen: string[];
   } | null>(null);
   const [dialogBusy, setDialogBusy] = useState(false);
-  const [ruleQuery, setRuleQuery] = useState("");
-  const [worldDraft, setWorldDraft] = useState<WorldSettings | null>(null);
   const [openCrash, setOpenCrash] = useState<string | null>(null);
   const [catalogHits, setCatalogHits] = useState<CatalogHit[]>([]);
   const [catalogPage, setCatalogPage] = useState(0);
@@ -932,15 +882,6 @@ function App() {
   const [pickedAddons, setPickedAddons] = useState<string[]>([]);
   const addonDrag = useRef<{ index: number; base: string[]; on: boolean } | null>(null);
   const addonDragged = useRef(false);
-  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
-  const [markForm, setMarkForm] = useState({
-    name: "",
-    dimension: "overworld",
-    x: "0",
-    y: "64",
-    z: "0",
-    note: "",
-  });
   const [toolLoading, setToolLoading] = useState(false);
   const historyRef = useRef<NavPoint[]>([]);
   const historyAt = useRef(-1);
@@ -1293,10 +1234,7 @@ function App() {
   }
   const [logView, setLogView] = useState("read");
   const [compareOpen, setCompareOpen] = useState<null | "props" | "addons">(null);
-  const [trimOpen, setTrimOpen] = useState(false);
   const [diskOpen, setDiskOpen] = useState(false);
-  const [pregenOpen, setPregenOpen] = useState(false);
-  const [pregenArea, setPregenArea] = useState<{ x: number; z: number; rx: number; rz: number } | null>(null);
   const [command, setCommand] = useState("");
   const [hintAt, setHintAt] = useState(0);
   const [heldHints, setHeldHints] = useState<
@@ -1484,10 +1422,6 @@ function App() {
 
   const [addon, setAddon] = useState<AddonStatus | null>(null);
 
-  const [marksOpen, setMarksOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
-  const [mapFocus, setMapFocus] = useState<{ x: number; z: number; n: number } | null>(null);
-  const [mapSpawn, setMapSpawn] = useState<[number, number] | null>(null);
   const [backupOpen, setBackupOpen] = useState<string | null>(null);
   const [findings, setFindings] = useState<Finding[] | null>(null);
   const [theme, setThemeState] = useState<Theme>(readTheme);
@@ -1524,7 +1458,6 @@ function App() {
   const [upgradeVersion, setUpgradeVersion] = useState("");
   const [upgradeCore, setUpgradeCore] = useState("");
   const [upgradeVersions, setUpgradeVersions] = useState<string[]>([]);
-  const [worlds, setWorlds] = useState<World[]>([]);
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [fileImage, setFileImage] = useState<string | null>(null);
   const [fileView, setFileView] = useState<FileView | null>(null);
@@ -2311,31 +2244,6 @@ ${payload.plugin}`;
     }, liveInvPeriod);
     return () => window.clearInterval(timer);
   }, [liveInvKey, liveInvPeriod]);
-  const chunkPeriod = period(5_000, attention);
-  const chunkServer = mapOpen ? selected?.id ?? null : null;
-  useEffect(() => {
-    if (webReady !== true || !chunkServer) {
-      setLoadedChunks(null);
-      return;
-    }
-    const pull = () =>
-      void commands.readLoadedChunks(chunkServer).then(setLoadedChunks, () => setLoadedChunks(null));
-    pull();
-    if (!mapChunksOn || chunkPeriod === null) return;
-    const timer = window.setInterval(pull, chunkPeriod);
-    return () => window.clearInterval(timer);
-  }, [webReady, chunkServer, mapChunksOn, chunkPeriod]);
-  const mapChunks = useMemo(() => {
-    if (!loadedChunks || !selected) return null;
-    const loaded: number[] = [];
-    const forced: number[] = [];
-    for (const one of loadedChunks.worlds) {
-      if (!inRealm(one.world, mapRealm)) continue;
-      loaded.push(...one.chunks);
-      forced.push(...one.forced);
-    }
-    return { loaded, forced, known: selected.core !== "Fabric" };
-  }, [loadedChunks, mapRealm, selected]);
   const busyPeriod = period(1_500, attention);
   useEffect(() => {
     const busy = instances.some(
@@ -3264,10 +3172,6 @@ ${payload.plugin}`;
       setLogView("read");
       setFileQuery("");
       setPickedFiles(new Set());
-      setMapOpen(false);
-      setMarksOpen(false);
-      setWorldSettings(null);
-      setWorldDraft(null);
       setOpenCrash(null);
       setPlayerSnapshot(null);
       setPlayerTab("all");
@@ -3333,32 +3237,6 @@ ${payload.plugin}`;
         setActiveFile(null);
         setFileContent("");
         setFileSaved("");
-      }
-      if (next === "worlds") {
-        void commands.listBookmarks(instance.id)
-          .then(setBookmarks)
-          .catch(() => setBookmarks([]));
-        setAddon(null);
-        setMapStart(null);
-        setMapSpawn(null);
-        const checking = commands.addonStatus(instance.id).catch(() => null);
-        const list = await commands.listWorlds(instance.id);
-        setWorlds(list);
-        setWorldSettings(null);
-        setWorldDraft(null);
-        const home = list.find((one) => one.hasLevelData && (one.realm || "overworld") === "overworld") ?? list.find((one) => one.hasLevelData);
-        if (home) {
-          void commands.readWorldSettings(instance.id, home.name)
-            .then((found) => setMapSpawn([found.spawn[0], found.spawn[2]]))
-            .catch(() => setMapSpawn(null));
-        }
-        const realms = list.map((one) => one.realm || "overworld");
-        const first = realms.includes(mapRealm) ? mapRealm : realms.includes("overworld") ? "overworld" : realms[0] ?? "overworld";
-        setMapRealm(first);
-        void checking.then((status) => {
-          setAddon(status ?? { supported: false, reason: "", kind: "", installed: false, installedVersion: null, latestVersion: 0, needsUpdate: false, running: false, folder: "" });
-          if (status?.installed && list.length) void openMap(first, instance);
-        });
       }
       if (next === "addons") {
         setAddon(
@@ -3557,6 +3435,8 @@ ${payload.plugin}`;
         );
       case "config":
         return <ConfigPane server={one} />;
+      case "worlds":
+        return <WorldsPage key={one.id} server={one} onOpenMonitor={() => openManage(one, "monitor")} />;
       case "reach":
         return <NetworkPage key={one.id} server={one} playit={playit} playitCard={playitCard(one)} sshHosts={sshHostViews} />;
       case "monitor":
@@ -4099,15 +3979,6 @@ ${payload.plugin}`;
       void refresh();
     }
   }
-  async function sendPlayerTo(name: string, x: number, z: number) {
-    if (!selected) return;
-    const instance = selected;
-    const y = await commands.mapSurfaceHeight(instance.id, mapLayer, x, z).catch(() => null);
-    const move = y == null ? `spreadplayers ${x + 0.5} ${z + 0.5} 0 1 false ${name}` : `tp ${name} ${x + 0.5} ${y} ${z + 0.5}`;
-    const dimension = ({ overworld: "minecraft:overworld", nether: "minecraft:the_nether", end: "minecraft:the_end" } as Record<string, string>)[mapRealm];
-    const line = dimension && !isNative(instance.core) ? `execute in ${dimension} run ${move}` : move;
-    await call(() => commands.sendConsoleCommand(instance.id, line), tr("Sent {0} to X {1} Z {2}.", [name, x, z]));
-  }
   async function sendConsoleCommand(value = command) {
     if (!selected || !value.trim()) return;
     const typed = value.trim();
@@ -4152,8 +4023,8 @@ ${payload.plugin}`;
   const livePeriod = period(1_000, attention);
   const liveId = selected?.id ?? null;
   useEffect(() => {
-    // The Monitor reads its own.
-    const wants = tool === "worlds" || tool === "players";
+    // The Monitor and Worlds read their own.
+    const wants = tool === "players";
     if (!wants || !liveId) return;
     const read = () =>
       void commands.readLive(liveId)
@@ -4261,21 +4132,6 @@ ${payload.plugin}`;
         void commands.diagnoseLag(id).then(setLagReport).catch(() => undefined);
       }, 2500);
   }
-  useEffect(() => {
-    const names = (live?.players ?? [])
-      .map((one) => one.name)
-      .filter((name) => !(name in liveHeads));
-    if (!names.length) return;
-    void commands.getHeadsByName(names)
-      .then((found) =>
-        setLiveHeads((current) => {
-          const next = { ...current };
-          for (const name of names) next[name] = found[name] ?? "";
-          return next;
-        }),
-      )
-      .catch(() => undefined);
-  }, [live, liveHeads]);
   async function loadItemNames(instance: Instance, ids: string[]) {
     const fresh = [...new Set(ids)].filter((id) => !(id in itemNames));
     if (!fresh.length) return;
@@ -4297,14 +4153,6 @@ ${payload.plugin}`;
       for (const id of fresh) next[id] = found[id] ?? "";
       return next;
     });
-  }
-  async function loadBookmarks() {
-    if (!selected) return;
-    setBookmarks(
-      await commands.listBookmarks(selected.id).catch(
-        () => [] as Bookmark[],
-      ),
-    );
   }
   async function addAddonFiles(paths: string[]) {
     if (!selected || !paths.length) return;
@@ -5671,79 +5519,6 @@ ${payload.plugin}`;
       return "";
     }
   }
-  const worldTree = useMemo(() => {
-    const order = ["overworld", "nether", "end"];
-    const groups = new Map<string, World[]>();
-    for (const one of worlds) {
-      const list = groups.get(one.world) ?? [];
-      list.push(one);
-      groups.set(one.world, list);
-    }
-    return [...groups.entries()]
-      .map(([name, list]) => {
-        const parent = list.find((one) => one.hasLevelData) ?? list[0];
-        const children = list
-          .filter((one) => one !== parent)
-          .sort((a, b) => {
-            const rank = (one: World) => (order.includes(one.realm) ? order.indexOf(one.realm) : order.length);
-            return rank(a) - rank(b) || a.realm.localeCompare(b.realm);
-          });
-        const ownMib = children.reduce(
-          (left, one) => left - (one.insideParent ? one.sizeMib ?? 0 : 0),
-          parent.sizeMib ?? 0,
-        );
-        return { name, parent, children, ownMib };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .flatMap(({ parent, children, ownMib }) => [
-        { world: parent, sizeMib: Math.max(0, ownMib) },
-        ...children.map((one) => ({ world: one, sizeMib: one.sizeMib ?? 0 })),
-      ]);
-  }, [worlds]);
-  async function loadWorldSettings(world: World) {
-    if (!selected) return;
-    try {
-      setError(null);
-      const settings = await commands.readWorldSettings(selected.id, world.name);
-      setWorldSettings(settings);
-      setWorldDraft(settings);
-    } catch (cause) {
-      setWorldSettings(null);
-      setWorldDraft(null);
-      setError(String(cause));
-    }
-  }
-  async function saveWorldSettings() {
-    if (!selected || !worldSettings || !worldDraft) return;
-    const changedRules = worldDraft.gameRules.filter((rule) => {
-      const before = worldSettings.gameRules.find(
-        (item) => item.name === rule.name,
-      );
-      return before && before.value !== rule.value;
-    });
-    if (
-      !(await confirmAction(
-        tr("Save the world settings for {0}?", [worldSettings.levelName]),
-        tr("Edits level.dat directly and records the original hash in the audit log. {0} game rules will change.", [changedRules.length]),
-        tr("Save"),
-        true,
-      ))
-    )
-      return;
-    const ok = await call(
-      () =>
-        commands.saveWorldSettings({
-            id: selected.id,
-            world: worldSettings.levelName || "world",
-            difficulty: worldDraft.difficulty,
-            hardcore: worldDraft.hardcore,
-            spawn: [worldDraft.spawn[0] ?? 0, worldDraft.spawn[1] ?? 0, worldDraft.spawn[2] ?? 0],
-            gameRules: changedRules,
-          }),
-      tr("World settings saved!"),
-    );
-    if (ok) void loadTool("worlds");
-  }
   async function loadWaiting(instance = selected) {
     if (!instance) return;
     try {
@@ -5889,78 +5664,6 @@ ${payload.plugin}`;
       void refreshAddons();
     }
   }
-  async function saveBookmark() {
-    if (!selected || !markForm.name.trim()) return;
-    const ok = await call(
-      () =>
-        commands.saveBookmark({
-            id: null,
-            serverId: selected.id,
-            name: markForm.name.trim(),
-            dimension: markForm.dimension,
-            x: Math.round(Number(markForm.x) || 0),
-            y: Math.round(Number(markForm.y) || 0),
-            z: Math.round(Number(markForm.z) || 0),
-            note: markForm.note,
-          }),
-      tr("Saved {0}.", [markForm.name.trim()]),
-    );
-    if (ok) {
-      setMarkForm({ name: "", dimension: "overworld", x: "0", y: "64", z: "0", note: "" });
-      void loadBookmarks();
-    }
-  }
-  async function saveMapPng(png: string) {
-    if (!selected) return;
-    const name = `${selected.name}-${mapRealm}.png`;
-    if (onWeb) {
-      offerDownload(name, png, "image/png");
-      return;
-    }
-    const target = await save({
-      title: tr("Save PNG"),
-      defaultPath: name,
-      filters: [{ name: "PNG", extensions: ["png"] }],
-    });
-    if (typeof target !== "string") return;
-    await call(() => commands.saveMapPng(target, png), tr("Saved the map as a picture."));
-  }
-  async function bookmarkSpot(x: number, z: number) {
-    if (!selected) return;
-    const name = (
-      await askText(tr("Bookmark X {0}, Z {1}", [x, z]), tr("Name"), "", tr("Save"))
-    )?.trim();
-    if (!name) return;
-    const y = (await commands.mapSurfaceHeight(selected.id, mapRealm, x, z).catch(() => null)) ?? 64;
-    const ok = await call(
-      () =>
-        commands.saveBookmark({
-          id: null,
-          serverId: selected.id,
-          name,
-          dimension: mapRealm,
-          x,
-          y,
-          z,
-          note: "",
-        }),
-      tr("Saved {0}.", [name]),
-    );
-    if (ok) void loadBookmarks();
-  }
-  async function removeBookmark(mark: Bookmark) {
-    if (
-      !(await confirmAction(
-        tr("Delete ‘{0}’?", [mark.name]),
-        tr("Only the bookmark is deleted. Server files are untouched."),
-        tr("Delete"),
-        true,
-      ))
-    )
-      return;
-    await call(() => commands.deleteBookmark(mark.id), tr("Bookmark deleted."));
-    void loadBookmarks();
-  }
   async function exportMrpack() {
     if (!selected) return;
     try {
@@ -6063,145 +5766,6 @@ ${payload.plugin}`;
     } catch (cause) {
       setError(String(cause));
     }
-  }
-  async function openMap(realm = mapRealm, inst = selected) {
-    if (!inst) return;
-    setMapOpen(true);
-    void commands.listPlayerSpots(inst.id)
-      .then((spots) => {
-        setPlayerSpots(spots);
-        const uuids = spots
-          .map((one) => one.uuid)
-          .filter((uuid) => uuid.length === 36);
-        if (uuids.length)
-          void commands.getPlayerHeads(uuids)
-            .then((found) => setHeads((current) => ({ ...current, ...found })))
-            .catch(() => undefined);
-      })
-      .catch(() => setPlayerSpots([]));
-    await drawMap(realm, inst);
-  }
-  async function drawMap(realm = mapRealm, inst = selected) {
-    if (!inst) return;
-    setMapRealm(realm);
-    setMapBusy(true);
-    void commands.listBookmarks(inst.id)
-      .then(setBookmarks)
-      .catch(() => {});
-    try {
-      setError(null);
-      const [minX, minZ, maxX, maxZ] = await commands.worldMapBounds(inst.id, realm);
-      const box = 900;
-      const level = Math.max(
-        0,
-        Math.ceil(Math.log2(Math.max(maxX - minX, maxZ - minZ) / box)),
-      );
-      setMapStart({
-        x: Math.round((minX + maxX) / 2 - (box * 2 ** level) / 2),
-        z: Math.round((minZ + maxZ) / 2 - (600 * 2 ** level) / 2),
-        level,
-      });
-    } catch (cause) {
-      // An empty map already shows its own note on the page; it isn't an error.
-      if (!String(cause).includes("No map drawn yet")) setError(String(cause));
-    } finally {
-      setMapBusy(false);
-    }
-  }
-  async function fetchMapTile(z: number, tx: number, ty: number, night: boolean) {
-    if (!selected) throw new Error(tr("No servers found."));
-    if (onWeb) return await commands.renderMapTile(selected.id, mapLayer, z, tx, ty, night);
-    const path = [selected.id, mapLayer, z, tx, ty, night ? "n" : "d"].map((one) => encodeURIComponent(String(one))).join("/");
-    mapTileSerial += 1;
-    const url = `http://maptile.localhost/${path}?v=${mapTileSerial}`;
-    const probe = await fetch(`${url}&probe`);
-    if (!probe.ok) throw new Error(await probe.text());
-    return probe.headers.get("X-Partial") === "1" ? `partial:${url}` : url;
-  }
-  async function fetchMapChanges(): Promise<[number, number][]> {
-    if (!selected) return [];
-    return (await commands.mapChanges(selected.id, mapLayer)) as [number, number][];
-  }
-  const mapPins: MapPin[] = [
-    ...(mapSpawn && mapRealm === "overworld"
-      ? [{ key: "spawn", x: mapSpawn[0], z: mapSpawn[1], label: tr("Spawn"), kind: "spawn" }]
-      : []),
-    ...(live?.players ?? [])
-      .filter((one) => inRealm(one.world, mapRealm))
-      .map((one) => ({
-        key: `p-${one.name}`,
-        x: one.x,
-        z: one.z,
-        label: one.name,
-        kind: "player",
-        icon: liveHeads[one.name] || null,
-        online: true,
-      })),
-    ...playerSpots
-      .filter((one) => inRealm(realmFolder(one.dimension), mapRealm) && !(live?.players ?? []).some((who) => who.name === one.name))
-      .map((one) => ({
-        key: `away-${one.uuid}`,
-        x: one.x,
-        z: one.z,
-        label: one.name,
-        kind: "player",
-        icon: heads[one.uuid] || null,
-        online: false,
-        savedAt: one.savedAt,
-      })),
-    ...bookmarks
-      .filter((one) => one.dimension === mapRealm)
-      .map((one) => ({ key: `mark-${one.id}`, x: one.x, z: one.z, label: one.name, kind: "mark" })),
-  ] as MapPin[];
-  async function deleteAreaChunks(area: MapArea) {
-    if (!selected) return;
-    if (selected.status !== "stopped" && selected.status !== "crashed") {
-      setError(tr("Stop the server first. Chunks can only be deleted while it's off."));
-      return;
-    }
-    const box = [area.minX, area.minZ, area.maxX, area.maxZ];
-    let preview: Awaited<ReturnType<typeof commands.trimChunks>>;
-    try {
-      setError(null);
-      preview = await commands.trimChunks(selected.id, mapRealm, 0, 0, false, box);
-    } catch (cause) {
-      setError(trBack(String(cause)));
-      return;
-    }
-    if (!preview.removed) {
-      setNotice(tr("There are no saved chunks in this area."));
-      return;
-    }
-    const first = await confirmAction(
-      tr("Delete {0} chunks in this area?", [preview.removed.toLocaleString()]),
-      tr("X {0} ~ {1}, Z {2} ~ {3}. Everything built there is lost, and Minecraft makes fresh terrain the next time someone goes there. A backup of the server is made first.", [area.minX, area.maxX, area.minZ, area.maxZ]),
-      tr("Continue"),
-      true,
-    );
-    if (!first) return;
-    const typed = (
-      await askText(
-        tr("Type the server name to delete"),
-        tr("This can only be undone by restoring the backup. Type {0} to delete {1} chunks.", [selected.name, preview.removed.toLocaleString()]),
-        "",
-        tr("Delete chunks"),
-        true,
-      )
-    )?.trim();
-    if (typed === undefined) return;
-    if (typed !== selected.name) {
-      setError(tr("The server name didn't match, so nothing was deleted."));
-      return;
-    }
-    const done = await call(
-      () => commands.trimChunks(selected.id, mapRealm, 0, 0, true, box),
-      tr("Deleted the chunks. A backup was made first."),
-    );
-    if (done) void openMap(mapRealm);
-  }
-  async function fetchChunkStats(metric: string, rx: number, rz: number) {
-    if (!selected) return null;
-    return await commands.chunkStats(selected.id, mapRealm, metric, rx, rz);
   }
   async function openVersionPick(one: Addon) {
     if (!selected) return;
@@ -6806,12 +6370,11 @@ ${payload.plugin}`;
     }
     syncNavState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, propsTab, addonView, mapOpen, playerTab, backupOpen, homeView]);
+  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, propsTab, addonView, playerTab, backupOpen, homeView]);
   function innerPlace(): Pick<NavPoint, "view" | "item"> {
     if (tool === "logs") return { view: logView, item: openCrash ?? "" };
     if (tool === "properties") return { view: propsTab };
     if (tool === "addons") return { view: addonView };
-    if (tool === "worlds") return { view: mapOpen ? "map" : "" };
     if (tool === "players") return { view: playerTab };
     if (tool === "backups") return { item: backupOpen ?? "" };
     return {};
@@ -6823,7 +6386,6 @@ ${payload.plugin}`;
     }
     if (point.tool === "properties" && point.view) setPropsTab(point.view as Category);
     if (point.tool === "addons") setAddonView(point.view === "settings" ? "settings" : "list");
-    if (point.tool === "worlds") setMapOpen(point.view === "map");
     if (point.tool === "players" && point.view) setPlayerTab((point.view === "recent" ? "all" : point.view) as typeof playerTab);
     if (point.tool === "backups") setBackupOpen(point.item || null);
   }
@@ -9036,153 +8598,7 @@ ${payload.plugin}`;
         </div>
         );
       })()}
-      {!toolLoading && tool === "worlds" && (
-        <div className="tool-content world-page">
-          <div className="wb-head world-head">
-            <h1>{tr("Worlds")}</h1>
-          </div>
-          <div className="world-stage map-page">
-            <WorldSide
-              worlds={worldTree.map(({ world, sizeMib }) => ({
-                key: world.name,
-                realm: world.realm || "overworld",
-                folder: world.name,
-                sizeMib,
-                modifiedAt: world.modifiedAt,
-                hasLevelData: world.hasLevelData,
-              }))}
-              realm={mapRealm}
-              showSize={!selected.panelHost}
-              onRealm={(realm) => (addon?.installed ? void openMap(realm) : setMapRealm(realm))}
-              onSettings={(key) => {
-                const found = worlds.find((one) => one.name === key);
-                if (found) void loadWorldSettings(found);
-              }}
-              onRefresh={() => void loadTool("worlds")}
-              spots={mapPins.map((pin) => ({
-                key: pin.key,
-                label: pin.label,
-                x: Math.round(pin.x),
-                z: Math.round(pin.z),
-                kind: pin.kind === "spawn" ? "spawn" : pin.kind === "mark" ? "mark" : "player",
-                online: pin.online,
-                icon: pin.icon,
-                id: pin.kind === "mark" ? pin.key.slice("mark-".length) : undefined,
-              }))}
-              onFocus={(x, z) => setMapFocus((was) => ({ x, z, n: (was?.n ?? 0) + 1 }))}
-              onRemoveMark={(id) => {
-                const mark = bookmarks.find((one) => one.id === id);
-                if (mark) void removeBookmark(mark);
-              }}
-              onManageMarks={() => {
-                setMarkForm((was) => ({ ...was, dimension: mapRealm }));
-                setMarksOpen(true);
-              }}
-              onPregen={has(selected.core, "pregen") ? () => { setPregenArea(null); setPregenOpen(true); } : null}
-              onTrim={!selected.panelHost && worlds.length > 0 ? () => setTrimOpen(true) : null}
-              onShare={!onWeb && addon?.installed && worlds.length > 0 ? () => setShareOpen(true) : null}
-            />
-            {addon === null ? (
-              <div className="tool-loading">
-                <div className="skeleton-row" />
-              </div>
-            ) : !addon.installed ? (
-              <EmptyState
-                icon="map"
-                title={tr("The map needs the Monolab add-on")}
-                hint={tr("The add-on draws the map inside the server. Install it from the Monitor tab, then restart the server.")}
-                action={
-                  <button className="button primary" onClick={() => void loadTool("monitor")}>
-                    {tr("Open Monitor")}
-                  </button>
-                }
-              />
-            ) : !worlds.length ? (
-              <EmptyState
-                icon="map"
-                title={tr("No world folders found.")}
-                hint={tr("Start the server once to create a world. For imported servers, the folder containing level.dat must be directly inside the server folder.")}
-              />
-            ) : mapBusy ? (
-              <div className="map-loading">
-                <p>{tr("Rendering the map…")}</p>
-                <div className="booting-bar">
-                  <span />
-                </div>
-              </div>
-            ) : mapStart ? (
-              <Suspense fallback={<div className="tool-loading"><div className="skeleton-row" /></div>}>
-                <WorldMap
-                  key={`${selected.id}/${mapRealm}`}
-                  cacheKey={`${selected.id}/${mapRealm}`}
-                  start={mapStart}
-                  fetchTile={fetchMapTile}
-                  changes={fetchMapChanges}
-                  pins={mapPins}
-                  focus={mapFocus}
-                  onPick={(x, z) => void bookmarkSpot(x, z)}
-                  onExport={(png) => void saveMapPng(png)}
-                  chunks={mapChunks && { ...mapChunks, on: mapChunksOn, toggle: () => setMapChunksOn((was) => !was) }}
-                  stats={selected.panelHost ? null : fetchChunkStats}
-                  players={selected.status === "running" ? (live?.players ?? []).map((one) => one.name) : []}
-                  onSendPlayer={selected.status === "running" ? (name, x, z) => void sendPlayerTo(name, x, z) : null}
-                  onDeleteArea={!selected.panelHost && ["overworld", "nether", "end"].includes(mapRealm) ? (area) => void deleteAreaChunks(area) : null}
-                  onPregenArea={
-                    has(selected.core, "pregen") && ["overworld", "nether", "end"].includes(mapRealm)
-                      ? (area) => {
-                          setPregenArea({
-                            x: Math.round((area.minX + area.maxX + 1) / 2),
-                            z: Math.round((area.minZ + area.maxZ + 1) / 2),
-                            rx: Math.ceil((area.maxX - area.minX + 1) / 2),
-                            rz: Math.ceil((area.maxZ - area.minZ + 1) / 2),
-                          });
-                          setPregenOpen(true);
-                        }
-                      : null
-                  }
-                />
-              </Suspense>
-            ) : (
-              <EmptyState icon="map" title={tr("This dimension hasn't been generated yet.")} hint={tr("Players need to visit it first, or pre-generate it.")} />
-            )}
-          </div>
-        </div>
-      )}
-      {shareOpen && selected && (
-        <MapShareDialog
-          server={selected}
-          spot={(() => {
-            const seen = lastViews.get(`${selected.id}/${mapRealm}`);
-            return seen ? [mapRealm, Math.round(seen.x), Math.round(seen.z), seen.scale.toFixed(3), 0].join(",") : undefined;
-          })()}
-          onClose={() => setShareOpen(false)}
-          onNotice={setNotice}
-          onOpen={(url) => void openExternal(url)}
-        />
-      )}
-      {marksOpen && selected && (
-        <div className="modal-backdrop roomy" onClick={() => setMarksOpen(false)}>
-          <div className="add-modal marks-dialog" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-            <div className="tool-top">
-              <p>
-                <strong>{tr("Bookmarks")}</strong> · {selected.name}
-              </p>
-              <div className="modal-top-actions">
-                <button className="close in-flow" aria-label={tr("Close")} onClick={() => setMarksOpen(false)}>
-                  <Icon name="close" />
-                </button>
-              </div>
-            </div>
-            <MarksPanel
-              bookmarks={bookmarks}
-              markForm={markForm}
-              setMarkForm={setMarkForm}
-              onSave={() => void saveBookmark()}
-              onRemove={(mark) => void removeBookmark(mark)}
-            />
-          </div>
-        </div>
-      )}
+      {!toolLoading && tool === "worlds" && <WorldsPage key={selected.id} server={selected} onOpenMonitor={() => void loadTool("monitor")} />}
       {!toolLoading && tool === "storage" && onMonolink && monolinkTeam && (
         <div className="tool-content">
           <div className="page-body">
@@ -9342,32 +8758,6 @@ ${payload.plugin}`;
       )}
       {!toolLoading && tool === "reach" && (
         <NetworkPage key={selected.id} server={selected} playit={playit} playitCard={playitCard(selected)} sshHosts={sshHostViews} />
-      )}
-      {trimOpen && selected && (
-        <TrimDialog
-          server={selected}
-          realms={(() => {
-            const found = ["overworld", "nether", "end"].filter((one) => worlds.some((world) => (world.realm || "overworld") === one));
-            const list = found.length ? found : ["overworld"];
-            return list.includes(mapRealm) ? [mapRealm, ...list.filter((one) => one !== mapRealm)] : list;
-          })()}
-          confirm={confirmAction}
-          onClose={() => setTrimOpen(false)}
-          onDone={(message) => {
-            setNotice(message);
-            if (mapOpen) void openMap(mapRealm);
-            else void loadTool("worlds");
-          }}
-        />
-      )}
-      {pregenOpen && selected && (
-        <PregenDialog
-          server={selected}
-          realm={Math.max(0, ["overworld", "nether", "end"].indexOf(mapRealm))}
-          area={pregenArea}
-          onClose={() => setPregenOpen(false)}
-          onNotice={setNotice}
-        />
       )}
       {diskOpen && selected && (
         <DiskDialog
@@ -9537,158 +8927,6 @@ ${payload.plugin}`;
                 </button>
               </p>
             )}
-          </div>
-        </div>
-      )}
-      {!toolLoading && tool === "worlds" && worldDraft && worldSettings && (
-        <div
-          className="modal-backdrop roomy"
-          onClick={() => {
-            setWorldSettings(null);
-            setWorldDraft(null);
-          }}
-        >
-          <div
-            className="add-modal world-editor"
-            role="dialog"
-            aria-modal="true"
-            onClick={(event) => event.stopPropagation()}
-          >
-          <div className="tool-top">
-            <p>
-              <strong>{worldSettings.levelName}</strong> {tr("· seed")}{" "}
-              <code>{worldSettings.seed}</code>
-              {worldSettings.lastPlayed > 0 &&
-                tr(" · last played {0}", [date(Math.round(worldSettings.lastPlayed / 1000))])}
-            </p>
-            <div className="modal-top-actions">
-              <button
-                className="button primary"
-                disabled={selected.status !== "stopped"}
-                onClick={() => void saveWorldSettings()}
-              >
-                {tr("Save")}</button>
-              <button aria-label={tr("Close")}
-                className="close in-flow"
-                data-tip={tr("Close")}
-                onClick={() => {
-                  setWorldSettings(null);
-                  setWorldDraft(null);
-                }}
-              >
-                <Icon name="close" />
-              </button>
-            </div>
-          </div>
-          {selected.status !== "stopped" && (
-            <p className="empty-stop-help">
-              {tr("World settings can only be changed while the server is fully stopped.")}</p>
-          )}
-          <div className="world-fields">
-            <label className="field">
-              <span>{tr("Difficulty")}</span>
-              <Dropdown
-                value={String(worldDraft.difficulty)}
-                onChange={(value) =>
-                  setWorldDraft({ ...worldDraft, difficulty: Number(value) })
-                }
-                options={[
-                  { value: "0", label: tr("Peaceful") },
-                  { value: "1", label: tr("Easy") },
-                  { value: "2", label: tr("Normal") },
-                  { value: "3", label: tr("Hard") },
-                ]}
-              />
-            </label>
-            <label className="field">
-              <span>{tr("Spawn point")}</span>
-              <div className="spawn-fields">
-                {[0, 1, 2].map((axis) => (
-                  <input
-                    key={axis}
-                    type="number"
-                    value={worldDraft.spawn[axis]}
-                    onChange={(event) => {
-                      const spawn = [...worldDraft.spawn] as [
-                        number,
-                        number,
-                        number,
-                      ];
-                      spawn[axis] = Number(event.target.value);
-                      setWorldDraft({ ...worldDraft, spawn });
-                    }}
-                  />
-                ))}
-              </div>
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={worldDraft.hardcore}
-                onChange={(event) =>
-                  setWorldDraft({
-                    ...worldDraft,
-                    hardcore: event.target.checked,
-                  })
-                }
-              />
-              {tr("Hardcore")}</label>
-          </div>
-          <div className="rule-search">
-            <SearchField value={ruleQuery} onChange={setRuleQuery} placeholder={tr("Search game rules (e.g. mob, keepInventory)")} />
-            <span className="muted">
-              {worldDraft.gameRules.length}{tr("suffix.of")}{" "}
-              {
-                worldDraft.gameRules.filter((rule) =>
-                  ruleMatches(rule.name, ruleQuery),
-                ).length
-              }
-              {tr("suffix.count")}</span>
-          </div>
-          <div className="rule-grid">
-            {worldDraft.gameRules.map((rule, index) => {
-              if (!ruleMatches(rule.name, ruleQuery)) return null;
-              const known = gameRuleLabels[ruleKey(rule.name)];
-              const yesNo = rule.value === "true" || rule.value === "false";
-              return (
-                <div className="rule-item" key={rule.name}>
-                  <div className="rule-what">
-                    <strong>{gameRuleName(rule.name)}</strong>
-                    {gameRuleName(rule.name) !== rule.name && <code>{rule.name}</code>}
-                    {known?.hint && <small>{known.hint}</small>}
-                  </div>
-                  {yesNo ? (
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        checked={rule.value === "true"}
-                        onChange={(event) => {
-                          const rules = [...worldDraft.gameRules];
-                          rules[index] = {
-                            ...rule,
-                            value: event.target.checked ? "true" : "false",
-                          };
-                          setWorldDraft({ ...worldDraft, gameRules: rules });
-                        }}
-                      />
-                      <span />
-                    </label>
-                  ) : (
-                    <input
-                      className="rule-number"
-                      type="number"
-                      value={rule.value}
-                      onChange={(event) => {
-                        const rules = [...worldDraft.gameRules];
-                        rules[index] = { ...rule, value: event.target.value };
-                        setWorldDraft({ ...worldDraft, gameRules: rules });
-                      }}
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
           </div>
         </div>
       )}
