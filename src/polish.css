@@ -192,8 +192,7 @@
   .dropdown-trigger svg { transition: transform 220ms var(--pop); }
   .dropdown-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
   .dropdown-menu { transform-origin: top; }
-  .dropdown-menu button { transition: background 120ms var(--ease), color 120ms var(--ease), padding 160ms var(--ease); }
-  .dropdown-menu button:hover { padding-left: 14px; }
+  .dropdown-menu button { transition: background 120ms var(--ease), color 120ms var(--ease); }
   .chip { transition: background 160ms var(--ease), color 160ms var(--ease), transform 160ms var(--pop); }
   .toast-spin svg { will-change: transform; }
 }
