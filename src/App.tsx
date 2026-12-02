@@ -19,7 +19,6 @@ import type {
   LiveState_Serialize as GenLiveState,
   LoadedChunks,
   ServerLogEvent as GenLog,
-  PropertyInfo as GenProperty,
   Bookmark as GenBookmark,
   ResourceSnapshot as GenResource,
   TpsSnapshot as GenTps,
@@ -51,7 +50,6 @@ import type {
   TrashFile as GenTrashFile,
   AddonVersion as GenAddonVersion,
   AddonEntry as GenAddon,
-  AutomationHistoryEntry as GenAutomationHistory,
   UpgradeHistoryEntry as GenUpgradeHistory,
   BrowseEntry as GenBrowseEntry,
   WorldEntry as GenWorld,
@@ -139,7 +137,7 @@ import { UpdateDialog, type UpdateChoice, type UpdateRow } from "./components/di
 import { format, language, languageCodes, languageNames, setLanguage, t, tr, trBack, wordsFor } from "./lib/i18n";
 import { logStore } from "./lib/logStore";
 import { period, useAttention } from "./lib/polling";
-import { CATEGORIES, propertyMatches, propertyMeta, propertyOrder, type Category } from "./lib/properties";
+import type { Category } from "./lib/properties";
 import { Badge, Banner, Button, Card, DropdownMenu, EmptyState, IconButton, List, ListHeader, ListRow, SegmentedControl, Skeleton, SearchField, FilterTabs } from "./components/primitives";
 import { consoleTokens } from "./lib/consoleTokens";
 import { QrCode } from "./components/panels/QrCode";
@@ -162,6 +160,7 @@ import { TrashBrowser } from "./components/files/TrashBrowser";
 import { StudioPage } from "./components/servers/StudioPage";
 import { LogsPage, LogsPane, type LogView } from "./components/servers/LogsPage";
 import { BackupsPage, BackupsPane } from "./components/servers/BackupsPage";
+import { PropertiesPage, PropertiesPane } from "./components/servers/PropertiesPage";
 import { ConfigPage, ConfigPane } from "./components/servers/ConfigPage";
 import { ServicesContext, type Services } from "./lib/services";
 import { RolePicker, RolesEditor } from "./components/settings/RolesEditor";
@@ -207,7 +206,6 @@ type CoreBuild = Sent<GenCoreBuild>;
 type AddonStatus = Sent<GenAddonStatus>;
 type LiveState = GenLiveState;
 type Log = Sent<GenLog>;
-type Property = Sent<GenProperty>;
 type Bookmark = Sent<GenBookmark>;
 type Resource = Sent<GenResource>;
 type Tps = Sent<GenTps>;
@@ -236,7 +234,6 @@ type ProjectShot = Sent<GenGalleryItem>;
 type TrashFile = Sent<GenTrashFile>;
 type ProjectVersion = Sent<GenAddonVersion>;
 type Addon = Sent<GenAddon>;
-type AutomationHistory = Sent<GenAutomationHistory>;
 type UpgradeHistory = Sent<GenUpgradeHistory>;
 type BrowseEntry = Sent<GenBrowseEntry>;
 type World = Sent<GenWorld>;
@@ -1352,10 +1349,8 @@ function App() {
       return [];
     }
   });
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [savedProperties, setSavedProperties] = useState<Property[]>([]);
-  const [propertyQuery, setPropertyQuery] = useState("");
   const [propsTab, setPropsTab] = useState<Category>("General");
+  const [propsReload, setPropsReload] = useState(0);
   const [wide, setWide] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 1280px)").matches);
   useEffect(() => {
     const query = window.matchMedia?.("(min-width: 1280px)");
@@ -1575,9 +1570,6 @@ function App() {
       // Kept for this session only.
     }
   }
-  const [automationHistory, setAutomationHistory] = useState<
-    AutomationHistory[]
-  >([]);
   const [upgradeHistory, setUpgradeHistory] = useState<UpgradeHistory[]>([]);
   const [upgradeVersion, setUpgradeVersion] = useState("");
   const [upgradeCore, setUpgradeCore] = useState("");
@@ -3147,40 +3139,6 @@ ${payload.plugin}`;
     }
   }
   const [javaBusy, setJavaBusy] = useState(false);
-  async function pickServerIcon() {
-    if (!selected) return;
-    try {
-      setError(null);
-      let icon: string;
-      if (onWeb) {
-        const [file] = await pickFiles("image/*");
-        if (!file) return;
-        icon = await commands.setServerIconUpload(selected.id, file.name, file.data);
-      } else {
-        const picked = await open({
-          multiple: false,
-          title: tr("Choose an image for the server icon"),
-          filters: [{ name: tr("Image"), extensions: ["png", "jpg", "jpeg", "webp"] }],
-        });
-        if (typeof picked !== "string") return;
-        icon = await commands.setServerIcon(selected.id, picked);
-      }
-      setServerIcons((current) => ({ ...current, [selected.id]: icon }));
-      setNotice(tr("Server icon updated and saved at 64×64."));
-    } catch (cause) {
-      setError(String(cause));
-    }
-  }
-  async function clearServerIcon() {
-    if (!selected) return;
-    try {
-      await commands.clearServerIcon(selected.id);
-      setServerIcons((current) => ({ ...current, [selected.id]: "" }));
-      setNotice(tr("Server icon removed."));
-    } catch (cause) {
-      setError(String(cause));
-    }
-  }
   async function getJava() {
     if (!selected) return;
     const suggested = await commands.requiredJava(selected.id);
@@ -3410,19 +3368,6 @@ ${payload.plugin}`;
     setTool(next);
     setToolLoading(true);
     try {
-      if (next === "properties" && instance.unreachable && instance.remoteHost) {
-        // Reading over SSH would only wait out the timeout; the page says the server can't be reached.
-        setProperties([]);
-        setSavedProperties([]);
-      } else if (next === "properties") {
-        const read = await commands.readServerProperties(instance.id);
-        setProperties(read);
-        setSavedProperties(read);
-        setPropertyQuery("");
-        setAutomationHistory(
-          await commands.listAutomationHistory(instance.id),
-        );
-      }
       if (next === "studio") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
       if (next === "monitor") {
         const [nextResource, nextTps, nextHistory] = await Promise.all([
@@ -3708,6 +3653,34 @@ ${payload.plugin}`;
         );
       case "config":
         return <ConfigPane server={one} />;
+      case "properties":
+        return (
+          <PropertiesPane
+            key={one.id}
+            server={one}
+            icon={serverIcons[one.id]}
+            onIcon={(icon) => setServerIcons((current) => ({ ...current, [one.id]: icon }))}
+            onRetry={(host) => void retrySsh(host)}
+          />
+        );
+      case "storage":
+        if (!onMonolink || !monolinkTeam) return null;
+        return (
+          <div className="tool-content">
+            <div className="page-body">
+              <TeamStorage
+                key={one.id}
+                serverId={one.id}
+                servers={[{ id: one.id, name: one.name }]}
+                canTrash={teamRole === "admin" || teamRole === "owner"}
+                canPut={teamRole !== "viewer"}
+                onNotice={setNotice}
+                onError={setError}
+                confirm={confirmAction}
+              />
+            </div>
+          </div>
+        );
       case "backups":
         return <BackupsPane server={one} adminOnly={adminOnly} />;
       case "logs":
@@ -4810,14 +4783,6 @@ ${payload.plugin}`;
     )
       return;
     setJvmArgs(aikarJvmArgs);
-  }
-  async function saveProperties() {
-    if (!selected) return;
-    const ok = await call(
-      () => commands.saveServerProperties(selected.id, properties),
-      tr("Settings saved!"),
-    );
-    if (ok) setSavedProperties(properties);
   }
   async function enableDesktopAlerts() {
     try {
@@ -8790,234 +8755,19 @@ ${payload.plugin}`;
           </div>
         </div>
       )}
-      {!toolLoading && tool === "properties" && (() => {
-        const away = unreachableState();
-        if (away) return away;
-        const locked = false;
-        const running = selected.status !== "stopped";
-        const changed = new Set(
-          properties
-            .filter((entry) => {
-              const before = savedProperties.find((one) => one.key === entry.key);
-              return before ? before.value !== entry.value : true;
-            })
-            .map((entry) => entry.key),
-        );
-        const searching = propertyQuery.trim().length > 0;
-        const grouped = new Map<Category, Property[]>();
-        for (const entry of properties) {
-          const meta = propertyMeta(entry.key);
-          if (!propertyMatches(meta, propertyQuery)) continue;
-          const list = grouped.get(meta.category) ?? [];
-          list.push(entry);
-          grouped.set(meta.category, list);
-        }
-        for (const list of grouped.values())
-          list.sort((x, y) => propertyOrder(x.key) - propertyOrder(y.key) || x.key.localeCompare(y.key));
-        const update = (key: string, value: string) =>
-          setProperties(properties.map((item) => (item.key === key ? { ...item, value } : item)));
-        const iconCard = (
-          <div className="setting-card props-icon">
-            <span className="setting-title">{tr("Server icon")}</span>
-            <p>
-              {tr("The image shown in the Minecraft server list. Any image is resized to 64×64.")}</p>
-            <div className="icon-row">
-              {serverIcons[selected.id] ? (
-                <img
-                  className="server-icon"
-                  src={serverIcons[selected.id]}
-                  alt=""
-                />
-              ) : (
-                <span className="server-icon empty">
-                  <CoreIcon core={selected.core} />
-                </span>
-              )}
-              <button
-                className="button secondary small"
-                onClick={() => void pickServerIcon()}
-              >
-                {tr("Choose image")}</button>
-              {serverIcons[selected.id] && (
-                <button
-                  className="button ghost small"
-                  onClick={() => void clearServerIcon()}
-                >
-                  {tr("Delete")}</button>
-              )}
-            </div>
-          </div>
-        );
-        return (
-        <div className="tool-content props-page">
-          {properties.length === 0 && (
-            <p className="muted tool-empty">
-              {isNative(selected.core)
-                ? tr("No pumpkin.toml yet. Start the server once to create it.")
-                : tr("No server.properties yet. Start the server once to create it.")}</p>
-          )}
-          {properties.length > 0 && searching && grouped.size === 0 && (
-            <p className="muted tool-empty">{tr("No matching settings.")}</p>
-          )}
-          {(() => {
-            const tabs = CATEGORIES.filter((category) => (grouped.get(category) ?? []).length > 0 || (category === "General" && !searching && properties.length > 0));
-            const tab = tabs.includes(propsTab) ? propsTab : tabs[0];
-            const shown = searching ? tabs : tabs.filter((category) => category === tab);
-            return (
-              <>
-              <div className="wb-head props-bar">
-              <h1>{tr("Server settings")}</h1>
-              {properties.length > 0 && !searching && (
-                <FilterTabs
-                  value={tab}
-                  onChange={setPropsTab}
-                  label={tr("Settings categories")}
-                  options={tabs.map((category) => ({
-                    value: category,
-                    label: tr(category),
-                    dot: [...changed].some((key) => propertyMeta(key).category === category),
-                  }))}
-                />
-              )}
-              <span className="live-spacer" />
-              {running && (
-                <span className="props-note" data-tip={tr("The server is running. Saved settings apply on the next start.")}>
-                  <Icon name="info" />
-                  {tr("Applies on the next start.")}
-                </span>
-              )}
-              <SearchField className="props-search" value={propertyQuery} onChange={setPropertyQuery} placeholder={tr("Find a setting")} />
-              <button type="button" className="button secondary small props-compare" data-tip={tr("Bring from another server")} onClick={() => setCompareOpen("props")}>
-                <Icon name="import" />
-                {tr("Import")}
-              </button>
-              </div>
-          <fieldset className="props-lock page-body" disabled={locked}>
-            {shown.map((category) => {
-              const rows = grouped.get(category) ?? [];
-              const showIcon = category === "General" && !searching && properties.length > 0;
-              if (!rows.length && !showIcon) return null;
-              return (
-                <section className="props-section wb-props" id={`props-${category}`} key={category}>
-                  {searching && <h2 className="wb-sec">{tr(category)} <b>{rows.length}</b></h2>}
-                  <div className="property-list">
-                    {showIcon && iconCard}
-                    {rows.map((entry) => {
-                      const meta = propertyMeta(entry.key);
-                      const step = (by: number) => {
-                        let next = (Number(entry.value) || 0) + by;
-                        if (entry.min != null) next = Math.max(entry.min, next);
-                        if (entry.max != null) next = Math.min(entry.max, next);
-                        update(entry.key, String(next));
-                      };
-                      return (
-                        <div
-                          className={`property-row ${changed.has(entry.key) ? "changed" : ""}`}
-                          key={entry.key}
-                        >
-                          <div className="property-label">
-                            <strong>
-                              {meta.label}
-                              {!meta.known && (
-                                <span className="chip subtle" data-tip={tr("This setting isn't recognized, so its original name is shown.")}>
-                                  {tr("Unnamed")}
-                                </span>
-                              )}
-                              {changed.has(entry.key) && <span className="chip changed-chip">{tr("Changed")}</span>}
-                            </strong>
-                            {meta.description && <small>{meta.description}</small>}
-                            {meta.known && <code>{entry.key}</code>}
-                            {changed.has(entry.key) && (() => {
-                              const before = savedProperties.find((one) => one.key === entry.key);
-                              return (
-                                <span className="property-was">
-                                  <span>{tr("Saved value")}</span>
-                                  <code>{before ? before.value || "—" : "—"}</code>
-                                  {before && (
-                                    <button type="button" className="property-undo" onClick={() => update(entry.key, before.value)}>
-                                      <Icon name="undo" />
-                                      {tr("Undo")}
-                                    </button>
-                                  )}
-                                </span>
-                              );
-                            })()}
-                          </div>
-                          {entry.kind === "toggle" ? (
-                            <label className="switch property-switch">
-                              <input
-                                type="checkbox"
-                                checked={entry.value === "true"}
-                                onChange={(event) =>
-                                  update(entry.key, event.target.checked ? "true" : "false")
-                                }
-                              />
-                              <span />
-                            </label>
-                          ) : entry.kind === "choice" ? (
-                            <Dropdown
-                              value={entry.value}
-                              onChange={(value) => update(entry.key, value)}
-                              options={entry.options.map((option) => ({
-                                value: option,
-                                label: option,
-                              }))}
-                            />
-                          ) : entry.kind === "number" ? (
-                            <div className="wb-stepper">
-                              <button type="button" aria-label={tr("Decrease")} onClick={() => step(-1)}>−</button>
-                              <input
-                                type="number"
-                                value={entry.value}
-                                aria-label={meta.label}
-                                min={entry.min ?? undefined}
-                                max={entry.max ?? undefined}
-                                onChange={(event) => update(entry.key, event.target.value)}
-                              />
-                              <button type="button" aria-label={tr("Increase")} onClick={() => step(1)}>+</button>
-                            </div>
-                          ) : (
-                            <input
-                              value={entry.value}
-                              onChange={(event) => update(entry.key, event.target.value)}
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              );
-            })}
-          </fieldset>
-              </>
-            );
-          })()}
-          {changed.size > 0 && !locked && (
-            <div className="save-bar">
-              <span>{tr("{0} changed", [changed.size])}</span>
-              <button className="icon-button" aria-label={tr("Roll back")} data-tip={tr("Roll back")} onClick={() => setProperties(savedProperties)}>
-                <Icon name="undo" />
-              </button>
-              <button className="button primary" onClick={() => void saveProperties()}>
-                {tr("Save")}
-              </button>
-            </div>
-          )}
-          {automationHistory.length > 0 && (
-            <div className="automation-history">
-              <span>{tr("Recent app activity")}</span>
-              {automationHistory.slice(0, 5).map((entry, index) => (
-                <p key={`${entry.createdAt}-${index}`}>
-                  <strong>{trBack(entry.action)}</strong> {trBack(entry.detail)}
-                  <time>{date(entry.createdAt)}</time>
-                </p>
-              ))}
-            </div>
-          )}
-        </div>
-        );
-      })()}
+      {!toolLoading && tool === "properties" && (
+        <PropertiesPage
+          key={selected.id}
+          server={selected}
+          tab={propsTab}
+          onTab={setPropsTab}
+          icon={serverIcons[selected.id]}
+          onIcon={(icon) => setServerIcons((current) => ({ ...current, [selected.id]: icon }))}
+          onImport={() => setCompareOpen("props")}
+          onRetry={(host) => void retrySsh(host)}
+          reload={propsReload}
+        />
+      )}
       {!toolLoading && tool === "files" && (() => {
         const locked = false;
         const query = fileQuery.trim().toLowerCase();
@@ -10126,11 +9876,7 @@ ${payload.plugin}`;
               setJvmArgs(result.launch.jvmArgs);
               setJavaPath(result.launch.javaPath || "java");
             }
-            if (result.props)
-              void commands.readServerProperties(selected.id).then((read) => {
-                setProperties(read);
-                setSavedProperties(read);
-              }, () => {});
+            if (result.props) setPropsReload((count) => count + 1);
             if (result.addons) void refreshAddons(selected).catch(() => {});
             void refresh();
           }}
