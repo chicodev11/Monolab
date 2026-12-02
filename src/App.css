@@ -12826,7 +12826,8 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 
 /* ── 2026-11-29 ── */
 /* App settings: the scroll bar keeps clear of the switches and buttons at the right edge. */
-.settings-dialog-body.app-settings { padding-right: 40px; scrollbar-gutter: stable; }
+.settings-dialog-body.app-settings { padding-right: 14px; scrollbar-gutter: stable; }
+.settings-dialog-body.app-settings > .settings-list { padding-right: 22px; }
 /* Import server: the Folder or zip choice fills its line, no empty strip on the right. */
 .import-where .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: 1 1 auto; }
 .import-where .segmented button { justify-content: center; min-width: 0; text-align: center; }
