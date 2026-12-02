@@ -21,11 +21,9 @@ import type {
   ServerLogEvent as GenLog,
   Bookmark as GenBookmark,
   ResourceSnapshot as GenResource,
-  TpsSnapshot as GenTps,
   PingSnapshot as GenPing,
   PlayerEntry as GenPlayer,
   PlayerActivityEntry as GenPlayerActivity,
-  ResourceSample as GenResourceSample,
   AddonReport as GenAddonReport,
   AddonUpdate as GenAddonUpdate,
   InstallPlan as GenInstallPlan,
@@ -33,7 +31,6 @@ import type {
   PlayerSnapshot as GenPlayerSnapshot,
   PlayerInfo,
   PlayerDataFile,
-  GameEvent_Serialize as GenGameEvent,
   WorldSettings as GenWorldSettings,
   AppSettings as GenAppSettings,
   CoreBuildNews as GenCoreBuildNews,
@@ -63,7 +60,7 @@ import type {
   FileView,
   MarketUpdate,
 } from "./lib/bindings";
-import { lagLine, tpCommand, type LagAction } from "./lib/lag";
+import { lagLine, type LagAction } from "./lib/lag";
 import { enchantLevel, maxDurability } from "./lib/items";
 const SPARK_MODRINTH_ID = "l6YH9Als";
 /** Cores Geyser runs on (src-tauri/src/geyser.rs). */
@@ -97,7 +94,6 @@ import { Dropdown } from "./components/ui/Dropdown";
 import { PlayerPeek } from "./components/servers/PlayerPeek";
 import { TeamLog } from "./components/servers/TeamLog";
 import { AskDialog, type AskRequest } from "./components/dialogs/AskDialog";
-import { Sparkline } from "./components/ui/Sparkline";
 import { RemoteImport } from "./components/panels/RemoteImport";
 import { PanelHosts } from "./components/panels/PanelHosts";
 import type { PanelView } from "./components/panels/PanelServerTools";
@@ -148,8 +144,6 @@ import { TeamNoticeSettings } from "./components/settings/TeamNoticeSettings";
 import { readSwitches, wantsNotice, type TeamNotice } from "./lib/teamNotice";
 import { ServerStats } from "./components/console/ServerStats";
 import { Splitter, usePaneWidth, widthVar } from "./components/ui/Splitter";
-import { AdvancedMonitor } from "./components/monitor/AdvancedMonitor";
-import { AddonSettings } from "./components/monitor/AddonSettings";
 import { MemoPage } from "./components/servers/MemoPage";
 import { GitPage } from "./components/servers/GitPage";
 import { ServerRules } from "./components/servers/ServerRules";
@@ -160,6 +154,7 @@ import { TrashBrowser } from "./components/files/TrashBrowser";
 import { StudioPage } from "./components/servers/StudioPage";
 import { LogsPage, LogsPane, type LogView } from "./components/servers/LogsPage";
 import { BackupsPage, BackupsPane } from "./components/servers/BackupsPage";
+import { MonitorPage } from "./components/servers/MonitorPage";
 import { PropertiesPage, PropertiesPane } from "./components/servers/PropertiesPage";
 import { ConfigPage, ConfigPane } from "./components/servers/ConfigPage";
 import { ServicesContext, type Services } from "./lib/services";
@@ -208,11 +203,9 @@ type LiveState = GenLiveState;
 type Log = Sent<GenLog>;
 type Bookmark = Sent<GenBookmark>;
 type Resource = Sent<GenResource>;
-type Tps = Sent<GenTps>;
 type Ping = Sent<GenPing>;
 type Player = Sent<GenPlayer>;
 type PlayerActivity = Sent<GenPlayerActivity>;
-type ResourceSample = Sent<GenResourceSample>;
 type AddonReport = Sent<GenAddonReport>;
 type AddonUpdate = Sent<GenAddonUpdate>;
 type InstallPlan = Sent<GenInstallPlan>;
@@ -238,7 +231,6 @@ type UpgradeHistory = Sent<GenUpgradeHistory>;
 type BrowseEntry = Sent<GenBrowseEntry>;
 type World = Sent<GenWorld>;
 type MrpackEntry = Sent<GenMrpackEntry>;
-type GameEvent = GenGameEvent;
 type Finding = Sent<GenFinding>;
 type TrashEntry = Sent<GenTrashEntry>;
 type CommandBook = Sent<GenCommandBook>;
@@ -757,16 +749,12 @@ function App() {
   const [ask, setAsk] = useState<AskRequest | null>(null);
   const [closeBlockedBy, setCloseBlockedBy] = useState<Instance[]>([]);
   const [startingServer, setStartingServer] = useState<{ id: string; name: string; at: number; done?: boolean } | null>(null);
-  const [history, setHistory] = useState<ResourceSample[]>([]);
   const [useRcon] = useState(false);
   const [playerSnapshot, setPlayerSnapshot] = useState<PlayerSnapshot | null>(
     null,
   );
   const [heads, setHeads] = useState<Record<string, string>>({});
   const [worldSettings, setWorldSettings] = useState<WorldSettings | null>(null);
-  const [perfDays, setPerfDays] = useState<string[]>([]);
-  const [perfDay, setPerfDay] = useState("");
-  const [perfHistory, setPerfHistory] = useState<GameEvent[]>([]);
   const [lagReport, setLagReport] = useState<LagDiagnosis | null>(null);
   const [sparkStartedAt, setSparkStartedAt] = useState<number | null>(null);
   /** A profile started without a time limit, running until Stop. */
@@ -1359,8 +1347,6 @@ function App() {
     query.addEventListener("change", change);
     return () => query.removeEventListener("change", change);
   }, []);
-  const [resource, setResource] = useState<Resource | null>(null);
-  const [tps, setTps] = useState<Tps | null>(null);
   const [resources, setResources] = useState<Record<string, Resource>>({});
   const [pings, setPings] = useState<Record<string, Ping>>({});
   const [players, setPlayers] = useState<Player[]>([]);
@@ -1543,29 +1529,6 @@ function App() {
     setSideClosed(closed);
     try {
       localStorage.setItem("monolab-console-side", closed ? "closed" : "open");
-    } catch {
-      // Kept for this session only.
-    }
-  }
-  const [advancedMonitor, setAdvancedMonitor] = useState(() => {
-    try {
-      return localStorage.getItem("monolab-monitor-advanced") === "1";
-    } catch {
-      return false;
-    }
-  });
-  function toggleAdvancedMonitor(on: boolean) {
-    if (on !== advancedMonitor && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      // The page below the head fades and rises in after the switch, so the change of view reads as one.
-      requestAnimationFrame(() => {
-        document.querySelectorAll<HTMLElement>(".monitor-page > :not(.wb-head)").forEach((one) => {
-          one.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" });
-        });
-      });
-    }
-    setAdvancedMonitor(on);
-    try {
-      localStorage.setItem("monolab-monitor-advanced", on ? "1" : "0");
     } catch {
       // Kept for this session only.
     }
@@ -2431,36 +2394,6 @@ ${payload.plugin}`;
     const timer = window.setInterval(read, resourcePeriod);
     return () => window.clearInterval(timer);
   }, [visibleRunning, resourcePeriod]);
-  const monitorPeriod = period(selected?.remoteHost ? 3_000 : 1_000, attention);
-  const recentHistory = history.slice(-100);
-  const monitorBusy = useRef(false);
-  const monitorId = tool === "monitor" && selected?.status === "running" ? selected.id : null;
-  useEffect(() => {
-    if (!monitorId) return;
-    if (monitorPeriod === null) return;
-    const id = monitorId;
-    const read = () => {
-      if (monitorBusy.current) return;
-      monitorBusy.current = true;
-      void Promise.all([
-        commands.getResourceSnapshot(id),
-        commands.getTpsSnapshot(id),
-        commands.getResourceHistory(id),
-      ])
-        .then(([nextResource, nextTps, nextHistory]) => {
-          setResource((old) => keepSame(old, nextResource));
-          setTps((old) => keepSame(old, nextTps));
-          setHistory((old) => keepSame(old, nextHistory));
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          monitorBusy.current = false;
-        });
-    };
-    read();
-    const timer = window.setInterval(read, monitorPeriod);
-    return () => window.clearInterval(timer);
-  }, [monitorId, monitorPeriod]);
   async function call(work: () => Promise<unknown>, success?: string, pending?: string) {
     try {
       setError(null);
@@ -3369,18 +3302,7 @@ ${payload.plugin}`;
     setToolLoading(true);
     try {
       if (next === "studio") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
-      if (next === "monitor") {
-        const [nextResource, nextTps, nextHistory] = await Promise.all([
-          commands.getResourceSnapshot(instance.id),
-          commands.getTpsSnapshot(instance.id),
-          commands.getResourceHistory(instance.id),
-        ]);
-        setResource(nextResource);
-        setTps(nextTps);
-        setHistory(nextHistory);
-        void loadPerfHistory();
-        void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
-      }
+      if (next === "monitor") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
       if (next === "players") {
         const entries = await commands.listPlayers(instance.id);
         setPlayers(entries);
@@ -3653,6 +3575,8 @@ ${payload.plugin}`;
         );
       case "config":
         return <ConfigPane server={one} />;
+      case "monitor":
+        return <MonitorPage key={one.id} server={one} />;
       case "properties":
         return (
           <PropertiesPane
@@ -4244,10 +4168,8 @@ ${payload.plugin}`;
   const livePeriod = period(1_000, attention);
   const liveId = selected?.id ?? null;
   useEffect(() => {
-    const wants =
-      tool === "monitor" ||
-      tool === "worlds" ||
-      tool === "players";
+    // The Monitor reads its own.
+    const wants = tool === "worlds" || tool === "players";
     if (!wants || !liveId) return;
     const read = () =>
       void commands.readLive(liveId)
@@ -6176,21 +6098,6 @@ ${payload.plugin}`;
       })
       .catch(() => setPlayerSpots([]));
     await drawMap(realm, inst);
-  }
-  async function loadPerfHistory(day = "") {
-    if (!selected) return;
-    try {
-      const [rows, days] = await Promise.all([
-        commands.perfHistory(selected.id, day),
-        commands.listEventDays(selected.id),
-      ]);
-      setPerfHistory(rows);
-      setPerfDays(days);
-      setPerfDay(day || days[0] || "");
-    } catch {
-      setPerfHistory([]);
-      setPerfDays([]);
-    }
   }
   async function drawMap(realm = mapRealm, inst = selected) {
     if (!inst) return;
@@ -9438,287 +9345,19 @@ ${payload.plugin}`;
           />
         </div>
       )}
-      {!toolLoading && tool === "monitor" && (() => {
-        // Live graphs while the server runs, the add-on's minute records once it's stopped.
-        const chartView = selected.status === "running" || perfHistory.length === 0 ? "now" : "past";
-        return (
-        <div className="tool-content monitor-page">
-          {addonStrip(tr("Not installed. Install it to see TPS, players and map positions."))}
-          <div className="wb-head">
-            <h1>{tr("Monitor")}</h1>
-            <span className="live-spacer" />
-            {perfHistory.length > 0 && perfDays.length > 1 && selected.status !== "running" && (
-              <Dropdown
-                value={perfDay}
-                onChange={(day) => void loadPerfHistory(day)}
-                options={perfDays.slice(0, 30).map((day) => ({ value: day, label: day }))}
-              />
-            )}
-            <div className="wb-seg slide mon-view" role="tablist" aria-label={tr("View")} style={{ "--at": advancedMonitor ? 1 : 0 } as CSSProperties}>
-              {([[false, tr("Basic")], [true, tr("Advanced")]] as const).map(([value, label]) => (
-                <button
-                  key={label}
-                  type="button"
-                  role="tab"
-                  aria-selected={advancedMonitor === value}
-                  className={advancedMonitor === value ? "on" : ""}
-                  onClick={() => toggleAdvancedMonitor(value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {addon?.installed && (
-              <button
-                className={`wb-icon ${addonSettingsOpen ? "on" : ""}`}
-                aria-label={tr("Add-on settings")}
-                aria-pressed={addonSettingsOpen}
-                data-tip={tr("Add-on settings")}
-                onClick={() => setAddonSettingsOpen((now) => !now)}
-              >
-                <Icon name="puzzle" />
-                {addon.needsUpdate && <i className="wb-icon-dot" aria-hidden />}
-              </button>
-            )}
-            {!selected.panelHost && (
-              <button className="wb-icon" aria-label={tr("Disk usage")} data-tip={tr("Disk usage")} onClick={() => setDiskOpen(true)}>
-                <Icon name="disk" />
-              </button>
-            )}
-          </div>
-          <div className="tool-top wb-note">
-            <p>
-              {live && selected.status === "running"
-                ? selected.remoteHost
-                  ? tr("TPS and entities every second, CPU and memory every 3 seconds (SSH)")
-                  : tr("Updates every second")
-                : selected.status !== "running"
-                  ? tr("Updates every second while the server is running. Past records are below.")
-                  : addon?.installed
-                    ? tr("Data appears once the add-on sends it.")
-                    : tr("TPS and player data require Monolab {0}.", [addon?.kind ?? tr("plugin")])}
-            </p>
-          </div>
-          <div className="page-body">
-          {selected.status === "running" && (
-          <div className="monitor-grid">
-            <div>
-              <span>CPU</span>
-              <strong>
-                {orDash(selected.status === "running" && resource ? resource.cpuPercent ?? 0 : null, (v) => `${v.toFixed(1)}%`)}
-              </strong>
-            </div>
-            <div>
-              <span>{tr("Memory use")}</span>
-              <strong>
-                {orDash(selected.status !== "running" ? null : live?.memoryMib != null ? live.memoryMib : resource ? resource.memoryMib : null, (v) => (v < 1024 ? fileSize(v * 1048576) : bytes(v)))}
-              </strong>
-            </div>
-            {live?.chunks != null && (
-              <div>
-                <span>{tr("Loaded chunks")}</span>
-                <strong>{orDash(live.chunks, (v) => Math.round(v).toLocaleString())}</strong>
-              </div>
-            )}
-            {live?.entities != null && (
-              <div>
-                <span>{tr("Entities")}</span>
-                <strong>{orDash(live.entities, (v) => Math.round(v).toLocaleString())}</strong>
-              </div>
-            )}
-            {(
-              <div className={(() => {
-                const value = live?.tps ?? tps?.tps ?? null;
-                return value == null || selected.status !== "running" ? "" : value < 15 ? "danger" : value < 18 ? "warn" : "";
-              })()}>
-                <span>TPS</span>
-                <strong>
-                  {orDash(live?.tps ?? tps?.tps ?? null, (v) => v.toFixed(2))}
-                </strong>
-              </div>
-            )}
-            {(
-              <div>
-                <span>MSPT</span>
-                <strong>
-                  {orDash(live?.mspt ?? tps?.mspt ?? null, (v) => `${v.toFixed(1)} ms`)}
-                </strong>
-              </div>
-            )}
-          </div>
-          )}
-          {addonSettingsOpen && addon?.installed && <AddonSettings serverId={selected.id} serverName={selected.name} status={addon} onUpdate={installAddon} onError={setError} onClose={() => setAddonSettingsOpen(false)} />}
-          {advancedMonitor && selected.status !== "running" && (
-            <EmptyState icon="cpu" title={tr("Start the server to see the advanced view.")} hint={tr("Tick times, JVM details, memory areas and this PC's load appear while it runs.")} />
-          )}
-          {advancedMonitor && selected.status === "running" && (
-            <AdvancedMonitor
-              serverId={selected.id}
-              local={!selected.remoteHost && !selected.panelHost}
-              jvm={live?.jvm}
-              jvmCards={has(selected.core, "java") && !!kindOf(selected.core).addons}
-            />
-          )}
-          {selected.status === "running" && (
-            <div className="monitor-insight">
-              {lagCardView()}
-              <Card
-                className="entity-card"
-                title={tr("Entities")}
-                aside={
-                  live?.entities != null ? (
-                    <span className="muted">{orDash(live.entities, (v) => tr("{0} in total", [Math.round(v).toLocaleString()]))}</span>
-                  ) : null
-                }
-              >
-                {!live || live.entityKinds.length === 0 ? (
-                  <p className="muted lag-note">
-                    {!live
-                      ? tr("Data is grouped by type once Monolab {0} starts reporting.", [addon?.kind ?? tr("add-on")])
-                      : live.entities
-                        ? tr("Counts by type require add-on 15 or later. Update it above.")
-                        : tr("No living entities.")}
-                  </p>
-                ) : (
-                  <>
-                    <ul className="entity-kinds">
-                      {live.entityKinds.map((one) => (
-                        <li key={one.type} title={one.type}>
-                          <span
-                            className="entity-bar"
-                            style={{ width: `${Math.max(2, (one.count / Math.max(1, live.entityKinds[0].count)) * 100)}%` }}
-                            aria-hidden="true"
-                          />
-                          <code>{one.type}</code>
-                          <strong>{one.count.toLocaleString()}</strong>
-                        </li>
-                      ))}
-                    </ul>
-                    {live.worlds.length > 1 && (
-                      <p className="muted entity-worlds">
-                        {live.worlds.map((world) => `${world.name} ${world.entities.toLocaleString()}`).join(" · ")}
-                      </p>
-                    )}
-                    {live.hotspots.length > 0 && (
-                      <div className="entity-hotspots">
-                        <h4>{tr("Crowded chunks")}</h4>
-                        <ul>
-                          {live.hotspots.map((spot) => {
-                            const x = spot.x * 16 + 8;
-                            const z = spot.z * 16 + 8;
-                            const key = `spot-${spot.world ?? ""}-${spot.x}-${spot.z}`;
-                            return (
-                              <li key={key}>
-                                <span className="hotspot-where">
-                                  {spot.world ?? "world"} <code>{x}, {z}</code>
-                                </span>
-                                <span className="hotspot-what">
-                                  <strong>{spot.count.toLocaleString()}</strong>
-                                  {spot.top && <code>{spot.top}</code>}
-                                </span>
-                                <button
-                                  type="button"
-                                  className={`icon-button copy-mark ${copiedKey === key ? "done" : ""}`}
-                                  aria-label={tr("Copy teleport command")}
-                                  data-tip={tr("Copy teleport command")}
-                                  onClick={() => void runLagAction({ kind: "copy", command: tpCommand(spot.world, x, z) }, key)}
-                                >
-                                  <Icon name={copiedKey === key ? "check" : "copy"} />
-                                </button>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </div>
-                    )}
-                  </>
-                )}
-              </Card>
-            </div>
-          )}
-          {(chartView === "past" && perfHistory.length > 0) || (advancedMonitor && selected.status !== "running") ? null : selected.status !== "running" && history.length === 0 ? (
-            <EmptyState
-              icon="cpu"
-              title={tr("Start the server to see CPU, memory and TPS graphs.")}
-              hint={perfHistory.length > 0 ? tr("Past records from the add-on are below.") : tr("With the add-on installed, performance is recorded every minute, so you can look back at times the app was closed.")}
-            />
-          ) : (
-          <div className="chart-stack">
-            <Sparkline
-              label="CPU"
-              unit="%"
-              max={100}
-              format={(value) => value.toFixed(0)}
-              samples={recentHistory.map((sample) => ({
-                at: sample.at,
-                value: sample.cpuPercent,
-              }))}
-            />
-            <Sparkline
-              label={tr("Memory")}
-              unit=" GB"
-              max={selected.maxMemoryMib / 1024}
-              format={(value) => value.toFixed(1)}
-              samples={recentHistory.map((sample) => ({
-                at: sample.at,
-                value: sample.memoryMib == null ? null : sample.memoryMib / 1024,
-              }))}
-            />
-            {(
-            <Sparkline
-              label="TPS"
-              unit=""
-              max={20}
-              threshold={18}
-              format={(value) => value.toFixed(1)}
-              samples={recentHistory.map((sample) => ({
-                at: sample.at,
-                value: sample.tps,
-              }))}
-            />
-            )}
-          </div>
-          )}
-          {perfHistory.length > 0 && selected.status !== "running" && (
-            <div className="perf-past">
-              <div className="chart-stack">
-                <Sparkline
-                  label="TPS"
-                  unit=""
-                  max={20}
-                  threshold={18}
-                  format={(value) => value.toFixed(1)}
-                  samples={perfHistory.map((one) => ({
-                    at: Math.round(one.at / 1000),
-                    value: one.tps ?? 0,
-                  }))}
-                />
-                <Sparkline
-                  label={tr("Memory")}
-                  unit=" GB"
-                  max={selected.maxMemoryMib / 1024}
-                  format={(value) => value.toFixed(1)}
-                  samples={perfHistory.map((one) => ({
-                    at: Math.round(one.at / 1000),
-                    value: (one.memoryMib ?? 0) / 1024,
-                  }))}
-                />
-                <Sparkline
-                  label={tr("Players")}
-                  unit={tr("suffix.people")}
-                  format={(value) => value.toFixed(0)}
-                  samples={perfHistory.map((one) => ({
-                    at: Math.round(one.at / 1000),
-                    value: one.players ?? 0,
-                  }))}
-                />
-              </div>
-            </div>
-          )}
-          </div>
-        </div>
-        );
-      })()}
+      {!toolLoading && tool === "monitor" && (
+        <MonitorPage
+          key={selected.id}
+          server={selected}
+          addon={addon}
+          top={addonStrip(tr("Not installed. Install it to see TPS, players and map positions."))}
+          lagCard={lagCardView()}
+          onDisk={() => setDiskOpen(true)}
+          settingsOpen={addonSettingsOpen}
+          onSettings={setAddonSettingsOpen}
+          onUpdateAddon={installAddon}
+        />
+      )}
       {!toolLoading && tool === "reach" && (() => {
         const span = String(selected.port);
         const proto = "TCP";
