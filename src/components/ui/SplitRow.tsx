@@ -63,9 +63,24 @@ export function useSplit(openInMain: (view: PaneView) => void) {
     }
     if (from) remove(from);
     const at = next.findIndex((one) => one.key === target.key);
-    const half = next[at].weight / 2;
-    next[at].weight = half;
-    next.splice(target.where === "before" ? at : at + 1, 0, { key: newKey(), view, weight: half });
+    // Half of the column it lands beside, but never narrower than a pane can be: the rest comes from the widest column.
+    const width = rowRef.current?.getBoundingClientRect().width || 1600;
+    const total = next.reduce((sum, one) => sum + one.weight, 0);
+    const floor = (one: SplitCol) => ((one.view === "main" ? MIN_MAIN : MIN) / width) * total;
+    const want = Math.max(next[at].weight / 2, (MIN / width) * total);
+    let weight = 0;
+    for (const donor of [next[at], ...[...next].sort((a, b) => b.weight - a.weight)]) {
+      const give = Math.min(want - weight, Math.max(0, donor.weight - floor(donor)));
+      donor.weight -= give;
+      weight += give;
+      if (weight >= want - 1e-9) break;
+    }
+    if (!weight) {
+      // No room anywhere: split it after all.
+      weight = next[at].weight / 2;
+      next[at].weight -= weight;
+    }
+    next.splice(target.where === "before" ? at : at + 1, 0, { key: newKey(), view, weight });
     next = next.filter((one, index, all) => one.view === "main" || all.findIndex((two) => sameView(two.view, one.view)) === index);
     return { next, result: "pane" };
   }
@@ -179,10 +194,9 @@ function PaneFrame({ col, title, split, native }: { col: SplitCol; title: string
 }
 
 /** The window's panes side by side: `main` is the app itself, the others are panes. */
-export function SplitRow({ split, main, titleOf, solo, renderPane }: { split: Split; main: ReactNode; titleOf: (view: PaneView) => string; solo?: boolean; renderPane?: (view: PaneView, go: (view: PaneView) => void) => ReactNode | null }) {
+export function SplitRow({ split, main, titleOf, renderPane }: { split: Split; main: ReactNode; titleOf: (view: PaneView) => string; renderPane?: (view: PaneView, go: (view: PaneView) => void) => ReactNode | null }) {
   const { drag, rowRef } = split;
-  // Inside a pane there are no panes of its own.
-  const cols = solo ? [{ key: "main", view: "main" as const, weight: 1 }] : split.cols;
+  const cols = split.cols;
   const total = cols.reduce((sum, one) => sum + one.weight, 0) || 1;
 
   function resize(event: React.PointerEvent, at: number) {

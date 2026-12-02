@@ -67,17 +67,13 @@ const CHANGELOG_URL = "https://github.com/chicodev11/Monolab/releases";
 import {
   isPermissionGranted,
   requestPermission,
-  sendNotification as sendNotificationNow,
+  sendNotification,
 } from "@tauri-apps/plugin-notification";
 import { Icon } from "./components/ui/Icon";
-import { PANE, type PaneView } from "./lib/split";
+import type { PaneView } from "./lib/split";
 import { SplitRow, dragOut, useSplit } from "./components/ui/SplitRow";
 import { PaneConsole } from "./components/console/PaneConsole";
 
-// A pane is the same app a second time: only the main window shows Windows notifications.
-const sendNotification: typeof sendNotificationNow = (options) => {
-  if (!PANE) sendNotificationNow(options);
-};
 import { CoreIcon, coreInfo } from "./components/ui/CoreIcon";
 import { Dropdown } from "./components/ui/Dropdown";
 import { PlayerPeek } from "./components/servers/PlayerPeek";
@@ -589,7 +585,6 @@ function App() {
   // The agent beside a server: stays open across server tabs until closed.
   const agentPane = usePaneWidth("agent-beside", 460, 340, 960);
   const [agentBeside, setAgentBeside] = useState(() => {
-    if (PANE) return false;
     try {
       return localStorage.getItem("monolab-agent-beside") === "1";
     } catch {
@@ -3382,26 +3377,6 @@ ${payload.plugin}`;
         return null;
     }
   }
-  const paneBooted = useRef(false);
-  useEffect(() => {
-    if (!PANE || paneBooted.current) return;
-    if (PANE.kind === "agent") {
-      paneBooted.current = true;
-      goAgent();
-      return;
-    }
-    const want = PANE;
-    const one = instances.find((item) => item.id === want.id);
-    if (!one) return;
-    paneBooted.current = true;
-    openManage(one, want.tool as Tool | undefined);
-  }, [instances]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!PANE || !paneBooted.current || window.parent === window) return;
-    const view: PaneView | null =
-      selected && page === "instance" ? { kind: "server", id: selected.id, tool } : homeView === "agent" && page === "home" ? { kind: "agent" } : null;
-    if (view) window.parent.postMessage({ type: "monolab-pane-view", view }, window.location.origin);
-  }, [selected?.id, page, tool, homeView]); // eslint-disable-line react-hooks/exhaustive-deps
   function goAgent() {
     goHome();
     setHomeView("agent");
@@ -3416,7 +3391,7 @@ ${payload.plugin}`;
     const move = (moved: PointerEvent) => {
       const grab = tabGrab.current;
       if (!grab) return;
-      if (!PANE && Math.abs(moved.clientY - grab.y) > 40) {
+      if (Math.abs(moved.clientY - grab.y) > 40) {
         // Pulled down out of the tab bar: the server becomes a pane wherever it's dropped.
         const id = grab.id;
         const one = instances.find((item) => item.id === id);
@@ -6268,7 +6243,7 @@ ${payload.plugin}`;
   const updateStageRef = useRef(updateState.stage);
   updateStageRef.current = updateState.stage;
   useEffect(() => {
-    if (onWeb || PANE) return;
+    if (onWeb) return;
     const timer = setTimeout(() => void checkForUpdate(true), 4000);
     const again = setInterval(() => {
       if (updateStageRef.current === "idle" || updateStageRef.current === "none") void checkForUpdate(true);
@@ -8623,7 +8598,7 @@ ${payload.plugin}`;
     <main className="app-frame">
       <Tooltip />
       <DragScroll />
-      {!PANE && <TitleBar
+      <TitleBar
         title={onMonolink ? `${monolinkHost || "Monolink"} · Monolink` : "Monolab"}
         nav={{
           back: navState.back,
@@ -8631,7 +8606,7 @@ ${payload.plugin}`;
           onBack: () => travelTo(-1),
           onForward: () => travelTo(1),
         }}
-      />}
+      />
       {onMonolink && (
         <div className="monolink-bar">
           <Icon name="users" />
@@ -8656,21 +8631,14 @@ ${payload.plugin}`;
           </button>
         </div>
       )}
-      <SplitRow split={split} solo={!!PANE} titleOf={paneTitle} renderPane={nativePane} main={
+      <SplitRow split={split} titleOf={paneTitle} renderPane={nativePane} main={
       <div className={`app-shell wb ${selected && page === "instance" ? "in-server" : ""}`}>
       <header className="wb-top">
-        {!PANE && (
-          <button
-            type="button"
-            className="wb-brand"
-            aria-label={t("nav.servers")}
-            onClick={goHome}
-          >
-            <img className="brand-img" src={appIcon} alt="" draggable={false} />
-            <span>Monolab</span>
-          </button>
-        )}
-        {selected && page === "instance" && !PANE ? (
+        <button type="button" className="wb-brand" aria-label={t("nav.servers")} onClick={goHome}>
+          <img className="brand-img" src={appIcon} alt="" draggable={false} />
+          <span>Monolab</span>
+        </button>
+        {selected && page === "instance" ? (
           <div className="wb-tabs" role="tablist" aria-label={tr("Open servers")}>
             {serverTabs.map((id) => {
               const one = instances.find((item) => item.id === id);
@@ -8720,7 +8688,7 @@ ${payload.plugin}`;
               aria-label={tr("Agent beside the server")}
               aria-pressed={agentBeside}
               data-tip={agentBeside ? tr("Close the agent") : tr("Agent beside the server")}
-              onPointerDown={(event) => !PANE && dragOut(event, split, { kind: "agent" }, tr("Agent"), (result) => result === "pane" && toggleAgentBeside(false))}
+              onPointerDown={(event) => dragOut(event, split, { kind: "agent" }, tr("Agent"), (result) => result === "pane" && toggleAgentBeside(false))}
               onClick={() => toggleAgentBeside(!agentBeside)}
             >
               <Icon name="sparkles" />
@@ -8730,7 +8698,7 @@ ${payload.plugin}`;
         </div>
       </header>
       <div className="wb-body">
-        {!(selected && page === "instance") && !PANE && (
+        {!(selected && page === "instance") && (
           <nav className="wb-homerail" aria-label={tr("Menu")}>
             {webAdmin && (
             <button
@@ -8914,7 +8882,7 @@ ${payload.plugin}`;
                     }
                     data-tip-side="right"
                     aria-label={label}
-                    onPointerDown={(event) => !PANE && !locked && dragOut(event, split, { kind: "server", id: selected.id, tool: slot.id }, `${selected.name} · ${label}`)}
+                    onPointerDown={(event) => !locked && dragOut(event, split, { kind: "server", id: selected.id, tool: slot.id }, `${selected.name} · ${label}`)}
                     onClick={() => void loadTool(slot.id)}
                   >
                     <Icon name={slot.icon} />
