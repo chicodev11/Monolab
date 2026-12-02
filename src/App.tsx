@@ -56,7 +56,6 @@ import type {
   BrowseEntry as GenBrowseEntry,
   WorldEntry as GenWorld,
   MrpackFileEntry as GenMrpackEntry,
-  BackupFile as GenBackupFile,
   Finding as GenFinding,
   TrashEntry as GenTrashEntry,
   CommandBook as GenCommandBook,
@@ -141,7 +140,7 @@ import { format, language, languageCodes, languageNames, setLanguage, t, tr, trB
 import { logStore } from "./lib/logStore";
 import { period, useAttention } from "./lib/polling";
 import { CATEGORIES, propertyMatches, propertyMeta, propertyOrder, type Category } from "./lib/properties";
-import { Badge, Banner, Button, Card, DropdownMenu, EmptyState, IconButton, List, ListGroup, ListHeader, ListRow, SegmentedControl, Skeleton, SearchField, FilterTabs } from "./components/primitives";
+import { Badge, Banner, Button, Card, DropdownMenu, EmptyState, IconButton, List, ListHeader, ListRow, SegmentedControl, Skeleton, SearchField, FilterTabs } from "./components/primitives";
 import { consoleTokens } from "./lib/consoleTokens";
 import { QrCode } from "./components/panels/QrCode";
 import { ConsoleLevels, ConsoleOutput, type ConsoleLevel } from "./components/console/ConsoleOutput";
@@ -163,6 +162,8 @@ import { DbHosts } from "./components/servers/DbHosts";
 import { TrashBrowser } from "./components/files/TrashBrowser";
 import { StudioPage } from "./components/servers/StudioPage";
 import { LogsPage, LogsPane, type LogView } from "./components/servers/LogsPage";
+import { BackupsPage, BackupsPane } from "./components/servers/BackupsPage";
+import { ServicesContext, type Services } from "./lib/services";
 import { LiveSettings } from "./components/servers/LiveSettings";
 import { RolePicker, RolesEditor } from "./components/settings/RolesEditor";
 import { roleName, rolesChanged, useRoles } from "./lib/roles";
@@ -174,7 +175,6 @@ import { NbtEditor, isNbtEditable } from "./components/files/NbtEditor";
 import { ClientHome } from "./components/client/ClientHome";
 import type { Cursor } from "./components/files/CodeEditor";
 import { languageName } from "./lib/fileLang";
-const BackupBrowser = lazy(() => import("./components/files/BackupBrowser").then((module) => ({ default: module.BackupBrowser })));
 const CodeEditor = lazy(() => import("./components/files/CodeEditor").then((module) => ({ default: module.CodeEditor })));
 const ModelView = lazy(() => import("./components/files/ModelView").then((module) => ({ default: module.ModelView })));
 const PanelAdmin = lazy(() => import("./components/panels/PanelAdmin").then((module) => ({ default: module.PanelAdmin })));
@@ -243,7 +243,6 @@ type BrowseEntry = Sent<GenBrowseEntry>;
 type World = Sent<GenWorld>;
 type MrpackEntry = Sent<GenMrpackEntry>;
 type GameEvent = GenGameEvent;
-type BackupFile = Sent<GenBackupFile>;
 type Finding = Sent<GenFinding>;
 type TrashEntry = Sent<GenTrashEntry>;
 type CommandBook = Sent<GenCommandBook>;
@@ -1587,10 +1586,7 @@ function App() {
   const [shareOpen, setShareOpen] = useState(false);
   const [mapFocus, setMapFocus] = useState<{ x: number; z: number; n: number } | null>(null);
   const [mapSpawn, setMapSpawn] = useState<[number, number] | null>(null);
-  const [backupList, setBackupList] = useState<BackupFile[]>([]);
-  const [backupBusy, setBackupBusy] = useState(false);
-  const [backupPick, setBackupPick] = useState<{ entries: { name: string; isDir: boolean }[]; picked: string[] } | null>(null);
-  const [backupOpen, setBackupOpen] = useState<BackupFile | null>(null);
+  const [backupOpen, setBackupOpen] = useState<string | null>(null);
   const [findings, setFindings] = useState<Finding[] | null>(null);
   const [theme, setThemeState] = useState<Theme>(readTheme);
   const [compact, setCompactState] = useState(readCompact);
@@ -3623,11 +3619,6 @@ ${payload.plugin}`;
       }
       if (next === "backups") {
         setBackupOpen(null);
-        setBackupList(
-          await commands.listBackups(instance.id).catch(
-            () => [] as BackupFile[],
-          ),
-        );
         return;
       }
     } catch (cause) {
@@ -3806,6 +3797,8 @@ ${payload.plugin}`;
             <RewindPage serverId={one.id} onError={setError} onNotice={setNotice} confirm={confirmAction} />
           </div>
         );
+      case "backups":
+        return <BackupsPane server={one} adminOnly={adminOnly} />;
       case "logs":
         return <LogsPane serverId={one.id} running={one.status === "running"} onError={setError} onNotice={setNotice} confirm={confirmAction} />;
       case "databases":
@@ -3958,7 +3951,7 @@ ${payload.plugin}`;
     setPage("instance");
     const remembered = tool ? undefined : lastPlace.current.get(instance.id);
     if (remembered) {
-      void loadTool(remembered.tool, instance).then((ok) => { if (ok !== false) void restoreInside(remembered, instance); });
+      void loadTool(remembered.tool, instance).then((ok) => { if (ok !== false) void restoreInside(remembered); });
       return;
     }
     void loadTool(tool ?? (instance.status === "running" || instance.status === "stopping" ? "console" : "overview"), instance);
@@ -4514,125 +4507,6 @@ ${payload.plugin}`;
       for (const id of fresh) next[id] = found[id] ?? "";
       return next;
     });
-  }
-  async function openBackupPick() {
-    if (!selected) return;
-    try {
-      const page = await commands.browseServerFiles(selected.id, "", null, null);
-      const entries = page.entries
-        .filter((one) => !one.name.startsWith(".monolab"))
-        .map((one) => ({ name: one.name, isDir: one.isDir }))
-        .sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name));
-      setBackupPick({ entries, picked: [] });
-    } catch (cause) {
-      setError(String(cause));
-    }
-  }
-  async function makeBackup(worldsOnly = false, paths: string[] = []) {
-    if (!selected) return;
-    const instance = selected;
-    const what = paths.length
-      ? tr("{0, plural, one {# picked item from {1} is} other {# picked items from {1} are}} compressed and kept with its backups.", [paths.length, instance.name])
-      : worldsOnly
-        ? tr("The worlds of {0} are compressed and kept with its backups.", [instance.name])
-        : tr("The whole {0} server folder is compressed and kept with its backups.", [instance.name]);
-    const sure =
-      instance.status === "running"
-        ? await confirmAction(
-            tr("The server is running. Back up anyway?"),
-            tr("World files may still be saving, so the last few minutes of a restored backup could be inconsistent. Stop the server before backing up for a reliable backup."),
-            tr("Back up as is"),
-          )
-        : await confirmAction(tr("Back up now?"), what, tr("Back up"));
-    if (!sure) return;
-    setBackupBusy(true);
-    await call(
-      async () => {
-        await commands.createBackup(instance.id, "Manual", worldsOnly, paths);
-        if (paths.length) setBackupPick(null);
-        setBackupList(
-          await commands.listBackups(instance.id),
-        );
-      },
-      tr("Backed up!"),
-    );
-    setBackupBusy(false);
-  }
-  async function restoreBackup(one: BackupFile) {
-    if (!selected) return;
-    const instance = selected;
-    if (
-      !(await confirmAction(
-        tr("Restore the backup from {0}?", [date(one.createdAt)]),
-        one.worldsOnly
-          ? tr("Replaces only the worlds in this backup. Chunks made after it are deleted. The whole server is backed up first.")
-          : tr("Replaces the server folder with this backup. The current state is backed up first, so you can restore it if you choose the wrong backup."),
-        tr("Restore"),
-      ))
-    ) {
-      return;
-    }
-    setBackupBusy(true);
-    await call(
-      async () => {
-        await commands.restoreBackup(instance.id, one.fileName);
-        setBackupList(
-          await commands.listBackups(instance.id),
-        );
-      },
-      tr("Restored from the backup!"),
-      tr("Restoring the backup…"),
-    );
-    setBackupBusy(false);
-  }
-  async function restoreBackupPaths(one: BackupFile, paths: string[]) {
-    if (!selected) return false;
-    const instance = selected;
-    if (
-      !(await confirmAction(
-        tr("Put back {0, plural, one {# item} other {# items}} from {1}?", [paths.length, date(one.createdAt)]),
-        tr("Only the chosen files and folders are replaced. Their current versions are backed up first."),
-        tr("Restore"),
-      ))
-    ) {
-      return false;
-    }
-    setBackupBusy(true);
-    let done = false;
-    await call(
-      async () => {
-        await commands.restoreBackupPaths(instance.id, one.fileName, paths);
-        setBackupList(await commands.listBackups(instance.id));
-        done = true;
-      },
-      tr("Restored the chosen files!"),
-      tr("Restoring the chosen files…"),
-    );
-    setBackupBusy(false);
-    return done;
-  }
-  async function deleteBackup(one: BackupFile) {
-    if (!selected) return;
-    const instance = selected;
-    if (
-      !(await confirmAction(
-        tr("Delete this backup?"),
-        tr("Deleted backups cannot be recovered."),
-        tr("Delete"),
-        true,
-      ))
-    ) {
-      return;
-    }
-    await call(
-      async () => {
-        await commands.deleteBackup(instance.id, one.fileName);
-        setBackupList(
-          await commands.listBackups(instance.id),
-        );
-      },
-      tr("Backup deleted."),
-    );
   }
   async function loadBookmarks() {
     if (!selected) return;
@@ -7174,10 +7048,10 @@ ${payload.plugin}`;
     if (tool === "addons") return { view: addonView };
     if (tool === "worlds") return { view: mapOpen ? "map" : "" };
     if (tool === "players") return { view: playerTab };
-    if (tool === "backups") return { item: backupOpen?.fileName ?? "" };
+    if (tool === "backups") return { item: backupOpen ?? "" };
     return {};
   }
-  function applyInner(point: NavPoint, instance: Instance) {
+  function applyInner(point: NavPoint) {
     if (point.tool === "logs") {
       setLogView(point.view && point.view !== "team" ? point.view : "read");
       setOpenCrash(point.item || null);
@@ -7186,14 +7060,11 @@ ${payload.plugin}`;
     if (point.tool === "addons") setAddonView(point.view === "settings" ? "settings" : "list");
     if (point.tool === "worlds") setMapOpen(point.view === "map");
     if (point.tool === "players" && point.view) setPlayerTab((point.view === "recent" ? "all" : point.view) as typeof playerTab);
-    if (point.tool === "backups") {
-      if (!point.item) setBackupOpen(null);
-      else void commands.listBackups(instance.id).then((list) => setBackupOpen(list.find((one) => one.fileName === point.item) ?? null), () => {});
-    }
+    if (point.tool === "backups") setBackupOpen(point.item || null);
   }
   /** After loadTool: put back the folder, open file, catalog page and inner tab of a remembered place. */
-  async function restoreInside(point: NavPoint, instance: Instance) {
-    applyInner(point, instance);
+  async function restoreInside(point: NavPoint) {
+    applyInner(point);
     if (point.tool === "addons") {
       setBrowseOpen(!!point.browse);
       if (point.project) void openProject(point.project);
@@ -7410,7 +7281,7 @@ ${payload.plugin}`;
     }
     setPage("instance");
     setSelectedId(instance.id);
-    if (point.tool === tool && instance.id === selected?.id && point.tool !== "files") applyInner(point, instance);
+    if (point.tool === tool && instance.id === selected?.id && point.tool !== "files") applyInner(point);
     if (point.tool === "addons" && tool === "addons" && instance.id === selected?.id) {
       setBrowseOpen(!!point.browse);
       if (point.project) {
@@ -7448,7 +7319,7 @@ ${payload.plugin}`;
       syncNavState();
       return;
     }
-    void loadTool(point.tool, instance).then((ok) => { if (ok !== false) void restoreInside(point, instance); });
+    void loadTool(point.tool, instance).then((ok) => { if (ok !== false) void restoreInside(point); });
     syncNavState();
   }
   /**
@@ -9928,177 +9799,8 @@ ${payload.plugin}`;
         </div>
         );
       })()}
-      {!toolLoading && tool === "backups" && backupOpen && (
-        <Suspense fallback={null}>
-          <BackupBrowser
-            key={backupOpen.fileName}
-            serverId={selected.id}
-            backup={backupOpen}
-            stopped={selected.status === "stopped" && !backupBusy}
-            onBack={() => setBackupOpen(null)}
-            onRestore={(paths) => restoreBackupPaths(backupOpen, paths)}
-            refused={adminOnly}
-          />
-        </Suspense>
-      )}
-      {!toolLoading && tool === "backups" && !backupOpen && (
-        <div className="tool-content backup-page">
-          <div className="page-body">
-          {(() => {
-            const total = backupList.reduce((sum, one) => sum + (one.sizeMib ?? 0), 0);
-            const kindOf = (one: (typeof backupList)[number]) => (one.worldsOnly ? "worlds" : /picked$/.test(one.note) ? "picked" : "full");
-            const kindLabel = { full: tr("Whole server"), worlds: tr("Worlds only"), picked: tr("Picked files") };
-            const kindIcon = { full: "archive", worlds: "map", picked: "check" };
-            const byDay = new Map<string, typeof backupList>();
-            for (const one of backupList) {
-              const day = new Date(one.createdAt * 1000).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric", weekday: "short" });
-              byDay.set(day, [...(byDay.get(day) ?? []), one]);
-            }
-            const worldsOk = !selected.panelHost && has(selected.core, "worlds");
-            const actions = (
-              <div className="bk-actions">
-                {!selected.panelHost && (
-                  <DropdownMenu
-                    trigger={
-                      <button type="button" className="button secondary" disabled={backupBusy}>
-                        <Icon name="check" />
-                        {tr("Back up part")}
-                        <Icon name="chevron" />
-                      </button>
-                    }
-                    items={[
-                      ...(worldsOk ? [{ label: tr("Worlds only"), icon: "map", hint: tr("Smaller and faster"), onSelect: () => void makeBackup(true) }] : []),
-                      { label: tr("Choose files…"), icon: "check", hint: tr("Pick folders and files"), onSelect: () => void openBackupPick() },
-                    ]}
-                  />
-                )}
-                <button
-                  className="button primary"
-                  data-tip={tr("Compresses and stores the entire server folder.")}
-                  disabled={backupBusy}
-                  onClick={() => void makeBackup()}
-                >
-                  <Icon name="archive" />
-                  {backupBusy ? tr("Backing up…") : tr("Back up now")}
-                </button>
-              </div>
-            );
-            return (
-              <>
-                <header className="bk-head">
-                  <div className="bk-summary">
-                    <p>
-                      {tr("{0, plural, one {# backup} other {# backups}}", [backupList.length])}
-                      {backupList.length > 0 && (
-                        <>
-                          {" · "}
-                          {total >= 1024 ? `${(total / 1024).toFixed(1)} GB` : `${total.toFixed(1)} MB`}
-                          {" · "}
-                          <span data-tip={date(backupList[0].createdAt)}>{tr("last {0}", [relativeTime(backupList[0].createdAt)])}</span>
-                        </>
-                      )}
-                    </p>
-                    <small data-tip={tr("A backup is created automatically before upgrades. Backups are deleted after the configured retention period.")}>
-                      <Icon name="info" />
-                      {tr("Monolab also backs up before upgrades.")}
-                    </small>
-                  </div>
-                  {actions}
-                </header>
-                {backupList.length ? (
-                  <List className="bk-days" label={tr("Backups")}>
-                    {[...byDay.entries()].map(([day, list]) => (
-                      <ListGroup key={day} title={day}>
-                          {list.map((one) => {
-                            const kind = kindOf(one);
-                            return (
-                              <ListRow
-                                key={one.fileName}
-                                leading={
-                                  <span className="bk-mark">
-                                    <Icon name={kindIcon[kind]} />
-                                  </span>
-                                }
-                                title={trBack(one.note.replace(/ (worlds only|picked)$/, "")) || tr("Backup")}
-                                subtitle={
-                                  <>
-                                    <span data-tip={date(one.createdAt)}>{new Date(one.createdAt * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</span>
-                                    {" · "}
-                                    {kindLabel[kind]}
-                                    {" · "}
-                                    {(one.sizeMib ?? 0) >= 1024 ? `${((one.sizeMib ?? 0) / 1024).toFixed(1)} GB` : `${(one.sizeMib ?? 0).toFixed(1)} MB`}
-                                  </>
-                                }
-                                actions={
-                                <>
-                                  {!selected.panelHost && (
-                                    <button
-                                      className="button ghost small"
-                                      data-tip={tr("See what is inside, compare it with the server now and put back only some files.")}
-                                      onClick={() => setBackupOpen(one)}
-                                    >
-                                      <Icon name="search" />
-                                      {tr("View files")}
-                                    </button>
-                                  )}
-                                  <button
-                                    className="button secondary small"
-                                    disabled={backupBusy || selected.status !== "stopped" || !serverAdmin}
-                                    data-tip={
-                                      adminOnly ??
-                                      (selected.status !== "stopped"
-                                        ? tr("Stop the server first.")
-                                        : tr("Overwrites the server folder with this snapshot."))
-                                    }
-                                    onClick={() => void restoreBackup(one)}
-                                  >
-                                    <Icon name="history" />
-                                    {tr("Restore")}
-                                  </button>
-                                  <DropdownMenu
-                                    trigger={
-                                      <button className="icon-button" aria-label={tr("{0} menu", [one.fileName])}>
-                                        <Icon name="dots" />
-                                      </button>
-                                    }
-                                    items={[
-                                      {
-                                        label: tr("Copy file name"),
-                                        icon: "copy",
-                                        onSelect: () => {
-                                          void navigator.clipboard.writeText(one.fileName);
-                                          setNotice(tr("Copied."));
-                                        },
-                                      },
-                                      { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => void deleteBackup(one) },
-                                    ]}
-                                  />
-                                </>
-                                }
-                              />
-                            );
-                          })}
-                      </ListGroup>
-                    ))}
-                  </List>
-                ) : (
-                  <EmptyState
-                    icon="backup"
-                    title={tr("No backups yet")}
-                    hint={tr("A backup is a copy of the server folder you can go back to. Make one before big changes.")}
-                    action={
-                      <button className="button primary" disabled={backupBusy} onClick={() => void makeBackup()}>
-                        <Icon name="archive" />
-                        {backupBusy ? tr("Backing up…") : tr("Back up now")}
-                      </button>
-                    }
-                  />
-                )}
-              </>
-            );
-          })()}
-          </div>
-        </div>
+      {!toolLoading && tool === "backups" && (
+        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} />
       )}
       {!toolLoading && PANEL_VIEWS.includes(tool) && selected?.panelHost && (
         <Suspense fallback={null}>
@@ -12133,7 +11835,9 @@ ${payload.plugin}`;
     return <WebLogin onDone={() => void askWhoAmI()} />;
   }
   if (webReady === null) return null;
+  const services: Services = { onError: (message) => setError(message), onNotice: (message) => setNotice(message), confirm: confirmAction, askText, call };
   return (
+    <ServicesContext.Provider value={services}>
     <main className="app-frame">
       <Tooltip />
       <DragScroll />
@@ -14734,52 +14438,6 @@ ${payload.plugin}`;
           </section>
         </div>
       )}
-      {backupPick && selected && (
-        <div className="modal-backdrop roomy" onClick={() => !backupBusy && setBackupPick(null)} role="presentation">
-          <div className="add-modal backup-pick-dialog" role="dialog" aria-modal="true" aria-label={tr("Choose what to back up")} onClick={(event) => event.stopPropagation()}>
-            <div className="tool-top">
-              <p>
-                <strong>{tr("Choose what to back up")}</strong> · {selected.name}
-              </p>
-              <div className="modal-top-actions">
-                <button className="close in-flow" aria-label={tr("Close")} disabled={backupBusy} onClick={() => setBackupPick(null)}>
-                  <Icon name="close" />
-                </button>
-              </div>
-            </div>
-            <div className="backup-pick-grid">
-              {backupPick.entries.map((one) => (
-                <label key={one.name} className={`backup-pick-item ${backupPick.picked.includes(one.name) ? "on" : ""}`}>
-                  <input
-                    type="checkbox"
-                    checked={backupPick.picked.includes(one.name)}
-                    onChange={() =>
-                      setBackupPick((was) =>
-                        was && { ...was, picked: was.picked.includes(one.name) ? was.picked.filter((name) => name !== one.name) : [...was.picked, one.name] },
-                      )
-                    }
-                  />
-                  <Icon name={one.isDir ? "folder" : "file"} />
-                  <span>{one.name}</span>
-                </label>
-              ))}
-            </div>
-            <div className="backup-pick-foot">
-              <button type="button" className="button ghost small" onClick={() => setBackupPick((was) => was && { ...was, picked: was.picked.length === was.entries.length ? [] : was.entries.map((one) => one.name) })}>
-                {backupPick.picked.length === backupPick.entries.length ? tr("Deselect") : tr("Select all")}
-              </button>
-              <span className="live-spacer" />
-              <button type="button" className="button secondary small" disabled={backupBusy} onClick={() => setBackupPick(null)}>
-                {tr("Cancel")}
-              </button>
-              <button type="button" className="button primary small" disabled={!backupPick.picked.length || backupBusy} onClick={() => void makeBackup(false, backupPick.picked)}>
-                <Icon name="archive" />
-                {backupBusy ? tr("Backing up…") : tr("Back up {0, plural, one {# item} other {# items}}", [backupPick.picked.length])}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       {dbHostsOpen && (
         <div
           className="modal-backdrop roomy"
@@ -15295,6 +14953,7 @@ ${payload.plugin}`;
         )}
       </div>
     </main>
+    </ServicesContext.Provider>
   );
 }
 
