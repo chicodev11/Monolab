@@ -87,7 +87,6 @@ import { RemoteImport } from "./components/panels/RemoteImport";
 import { PanelHosts } from "./components/panels/PanelHosts";
 import type { PanelView } from "./components/panels/PanelServerTools";
 import { TasksPage } from "./components/panels/TasksPage";
-import { PanelStartupCard } from "./components/panels/PanelStartupCard";
 import { addonKind, coreLabel, has, kindOf, minecraftCores, PUMPKIN_FORK, versionLabel } from "./lib/kinds";
 import { SshHosts } from "./components/panels/SshHosts";
 import { EditingChip } from "./components/servers/EditingChip";
@@ -128,6 +127,7 @@ import { TrashBrowser } from "./components/files/TrashBrowser";
 import { StudioPage } from "./components/servers/StudioPage";
 import { LogsPage, LogsPane, type LogView } from "./components/servers/LogsPage";
 import { BackupsPage, BackupsPane } from "./components/servers/BackupsPage";
+import { OverviewPage } from "./components/servers/OverviewPage";
 import { PlayersPage, PlayersPane } from "./components/servers/PlayersPage";
 import { WorldsPage } from "./components/servers/WorldsPage";
 import { NetworkPage } from "./components/servers/NetworkPage";
@@ -584,8 +584,6 @@ const pumpkinCommands: { name: string; args?: "player"; hint: string }[] = [
   { name: "pumpkin", hint: tr("Server info") },
 ];
 
-const aikarJvmArgs =
-  "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1";
 function App() {
   const statusPane = usePaneWidth("status-panel", 300, 260, 560);
   // The agent beside a server: stays open across server tabs until closed.
@@ -1045,8 +1043,6 @@ function App() {
   useLayoutEffect(() => {
     if (isCancelled(error)) setError(null);
   }, [error]);
-  const [systemMemoryMib, setSystemMemoryMib] = useState<number | null>(null);
-  const [javaNeed, setJavaNeed] = useState<number | null>(null);
   const [desktopAlertsEnabled, setDesktopAlertsEnabled] = useState(
     () => localStorage.getItem("monolab-desktop-alerts") === "enabled",
   );
@@ -1213,6 +1209,7 @@ function App() {
   });
   const [propsTab, setPropsTab] = useState<Category>("General");
   const [propsReload, setPropsReload] = useState(0);
+  const [launchGen, setLaunchGen] = useState(0);
   const [wide, setWide] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 1280px)").matches);
   useEffect(() => {
     const query = window.matchMedia?.("(min-width: 1280px)");
@@ -1490,10 +1487,6 @@ function App() {
   const [upgradeBuildsBusy, setUpgradeBuildsBusy] = useState(false);
   const [upgradeBusy, setUpgradeBusy] = useState(false);
   const [buildsBusy, setBuildsBusy] = useState(false);
-  const [memoryMib, setMemoryMib] = useState(4096);
-  const [minMemoryMib, setMinMemoryMib] = useState(4096);
-  const [memoryHandlesSwapped, setMemoryHandlesSwapped] = useState(false);
-  const [lowOnTop, setLowOnTop] = useState(false);
   const grabRef = useRef<{
     id: string;
     y: number;
@@ -1511,15 +1504,7 @@ function App() {
 
   const draggedJustNow = useRef(false);
   const [javaList, setJavaList] = useState<JavaRuntime[]>([]);
-  const [remoteJavas, setRemoteJavas] = useState<JavaRuntime[] | null>(null);
   const ownedJavas = javaList.filter((one) => one.managed);
-  const [jvmArgs, setJvmArgs] = useState("");
-  const [customCommand, setCustomCommand] = useState("");
-  const [customMode, setCustomMode] = useState(false);
-  const [scriptMode, setScriptMode] = useState(false);
-  const [scriptPick, setScriptPick] = useState("");
-  const [scriptChoices, setScriptChoices] = useState<string[] | null>(null);
-  const [javaPath, setJavaPath] = useState("java");
   const [creating, setCreating] = useState(false);
   const [suggestedName, setSuggestedName] = useState(tr("Server 1"));
   const [importing, setImporting] = useState(false);
@@ -1577,7 +1562,6 @@ function App() {
       stale = true;
     };
   }, [selectedId, selectedStatus, addonShown]);
-  const javaChoices = selected?.remoteHost ? (remoteJavas ?? []) : javaList;
   const [place, setPlace] = useState("local");
   // A state ref: the bar only exists once servers load, and its size settles after fonts load.
   const [placeBar, setPlaceBar] = useState<HTMLDivElement | null>(null);
@@ -2877,34 +2861,6 @@ ${payload.plugin}`;
       setError(String(cause));
     }
   }
-  const [javaBusy, setJavaBusy] = useState(false);
-  async function getJava() {
-    if (!selected) return;
-    const suggested = await commands.requiredJava(selected.id);
-    const picked = await askChoice(
-      tr("Choose the Java version to install"),
-      tr("Downloaded from Adoptium to the Monolab folder, without a system-wide installation."),
-      [8, 11, 17, 21, 25].map((major) => ({
-        value: String(major),
-        label: `Java ${major}`,
-      })),
-      String(suggested),
-    );
-    if (!picked) return;
-    const major = Number(picked);
-    setJavaBusy(true);
-    try {
-      setError(null);
-      const runtime = await commands.downloadJava(major);
-      setJavaPath(runtime.path);
-      await refreshJavaList();
-      setNotice(tr("Downloaded Java {0} and assigned it to this server.", [runtime.major]));
-    } catch (cause) {
-      setError(String(cause));
-    } finally {
-      setJavaBusy(false);
-    }
-  }
   async function removeJava(runtime: JavaRuntime) {
     if (
       !(await confirmAction(
@@ -2930,36 +2886,6 @@ ${payload.plugin}`;
       setJavaList(await commands.listJavaRuntimes());
     } catch {
       setJavaList([]);
-    }
-  }
-  async function refreshRemoteJavas(id: string) {
-    setRemoteJavas(null);
-    try {
-      setRemoteJavas(await commands.listRemoteJavas(id));
-    } catch (cause) {
-      setRemoteJavas([]);
-      setError(String(cause));
-    }
-  }
-  async function typeRemoteJava() {
-    const typed = await askText(
-      tr("Java path on the SSH server"),
-      tr("Enter the full path ending in /bin/java (e.g. /opt/jdk-25/bin/java)"),
-      javaPath !== "java" ? javaPath : "",
-      tr("Use"),
-    );
-    if (typed?.trim()) setJavaPath(typed.trim());
-  }
-  async function pickJavaPath() {
-    try {
-      const picked = await open({
-        multiple: false,
-        title: tr("Choose java executable"),
-        filters: [{ name: tr("Java executable"), extensions: ["exe"] }],
-      });
-      if (typeof picked === "string") setJavaPath(picked);
-    } catch (cause) {
-      setError(String(cause));
     }
   }
   async function pickMrpackFile() {
@@ -3144,15 +3070,6 @@ ${payload.plugin}`;
           await commands.addonStatus(instance.id),
         );
         return;
-      }
-      if (next === "overview") {
-        if (systemMemoryMib == null) void commands.systemMemoryMib().then(setSystemMemoryMib).catch(() => {});
-        setJavaNeed(null);
-        void commands.requiredJava(instance.id).then(setJavaNeed).catch(() => {});
-        setBuildNews(null);
-        void commands.checkCoreBuild(instance.id)
-          .then(setBuildNews)
-          .catch(() => setBuildNews(null));
       }
       if (next === "backups") {
         setBackupOpen(null);
@@ -3340,6 +3257,8 @@ ${payload.plugin}`;
         return <WorldsPage key={one.id} server={one} onOpenMonitor={() => openManage(one, "monitor")} />;
       case "players":
         return <PlayersPane key={one.id} server={one} />;
+      case "overview":
+        return <OverviewPage key={one.id} server={one} panelName={one.panelHost ? panelHosts[one.panelHost] : undefined} onVersion={() => openManage(one, "overview")} />;
       case "reach":
         return <NetworkPage key={one.id} server={one} playit={playit} playitCard={playitCard(one)} sshHosts={sshHostViews} />;
       case "monitor":
@@ -3505,22 +3424,7 @@ ${payload.plugin}`;
     setModal("none");
     setTaskDraft(null);
     setSelectedId(instance.id);
-    setMemoryMib(instance.maxMemoryMib);
-    setMinMemoryMib(instance.minMemoryMib || instance.maxMemoryMib);
-    setMemoryHandlesSwapped(false);
-    setJvmArgs(instance.jvmArgs);
-    setCustomCommand(instance.customCommand ?? "");
-    setCustomMode(!!instance.customCommand?.trim());
-    setScriptMode(!!instance.startScript?.trim());
-    setScriptPick(instance.startScript ?? "");
-    setScriptChoices(null);
-    if (instance.startScript?.trim()) {
-      void commands.listStartScripts(instance.id).then(setScriptChoices, () => setScriptChoices([]));
-    }
-    setJavaPath(instance.javaPath || "java");
     void refreshJavaList();
-    if (instance.remoteHost) void refreshRemoteJavas(instance.id);
-    else setRemoteJavas(null);
     void loadConsoleLogs(instance);
     setUpgradeVersion(instance.version);
     setPage("instance");
@@ -4141,6 +4045,8 @@ ${payload.plugin}`;
     if (!selected) return;
     const instance = selected;
     setVersionOpen(true);
+    setBuildNews(null);
+    void commands.checkCoreBuild(instance.id).then(setBuildNews).catch(() => setBuildNews(null));
     setUpgradeCore(instance.core);
     setUpgradeVersion(instance.version);
     setUpgradeBuilds([]);
@@ -4179,31 +4085,6 @@ ${payload.plugin}`;
       setUpgradeBuildsBusy(false);
     }
   }
-  async function saveLaunchSettings(quiet = false) {
-    if (!selected) return;
-    const save = () =>
-      commands.updateLaunchSettings({
-          id: selected.id,
-          maxMemoryMib: Number(memoryMib),
-          minMemoryMib: Number(minMemoryMib),
-          jvmArgs: jvmArgs.trim(),
-          javaPath: javaPath.trim() || "java",
-        });
-    if (quiet) {
-      try {
-        await save();
-        await refresh();
-      } catch {}
-      return;
-    }
-    await call(save, tr("Launch settings saved!"));
-  }
-  useEffect(() => {
-    if (!selected || tool !== "overview" || selected.status !== "stopped") return;
-    const timer = window.setTimeout(() => void saveLaunchSettings(true), 600);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [memoryMib, minMemoryMib, jvmArgs, javaPath]);
   useEffect(() => {
     if (onWeb || !selected || (tool !== "addons" && tool !== "files") || modal === "sftp") {
       setDropping(false);
@@ -4388,33 +4269,6 @@ ${payload.plugin}`;
         })()}
       </div>
     );
-  }
-  async function setStartWithApp(on: boolean) {
-    if (!selected) return;
-    await call(
-      () => commands.setStartWithApp(selected.id, on),
-      on ? tr("Starts with the app.") : tr("Doesn't start with the app."),
-    );
-  }
-  async function setCrashRestart(on: boolean) {
-    if (!selected) return;
-    await call(
-      () => commands.setCrashRestart(selected.id, on),
-      on ? tr("Restarts after a crash.") : tr("Doesn't restart after a crash."),
-    );
-  }
-  async function applyAikarPreset() {
-    if (
-      jvmArgs.trim() &&
-      jvmArgs.trim() !== aikarJvmArgs &&
-      !(await confirmAction(
-        tr("Replace the JVM flags with Aikar's preset?"),
-        tr("Replaces all current flags with the preset. Copy any custom flags first. Changes won't apply until you select Save."),
-        tr("Use preset"),
-      ))
-    )
-      return;
-    setJvmArgs(aikarJvmArgs);
   }
   async function enableDesktopAlerts() {
     try {
@@ -7369,487 +7223,12 @@ ${payload.plugin}`;
         </div>
       )}
       {!toolLoading && tool === "overview" && (
-        <div className="tool-content overview">
-          <div className="overview-scroll">
-          {selected.crashReason && (
-            <Banner tone="warn">{tr("Exit reason")}: {trBack(selected.crashReason)}</Banner>
-          )}
-          {selected.status !== "stopped" && (
-            <p className="locked-note">
-              <Icon name="alert" />
-              {tr("Stop the server before changing these settings.")}</p>
-          )}
-          {selected.panelHost ? (
-            <PanelStartupCard
-              id={selected.id}
-              panelName={panelHosts[selected.panelHost] ?? tr("Panel")}
-              onError={(message) => setError(message)}
-              onNotice={(message) => setNotice(message)}
-            />
-          ) : (
-          <>
-          <div className={`overview-grid ${isNative(selected.core) ? "overview-one" : "overview-pair"}`}>
-          {!isNative(selected.core) && (
-          <fieldset className="overview-lock overview-lock-cell" disabled={selected.status !== "stopped"}>
-            <div className="setting-card java-card">
-              <span className="setting-title">{tr("Java executable")}</span>
-              <div className="java-row">
-                <Dropdown
-                  value={javaPath || "java"}
-                  onChange={setJavaPath}
-                  options={[
-                    {
-                      value: "java",
-                      label: tr("Auto"),
-                      hint: selected.remoteHost ? tr("java on the Ubuntu PATH") : tr("Recommended"),
-                    },
-                    ...javaChoices.map((item) => ({
-                      value: item.path,
-                      label: `Java ${item.major}`,
-                      hint: item.source,
-                    })),
-                    ...(javaPath &&
-                    javaPath !== "java" &&
-                    !javaChoices.some((item) => item.path === javaPath)
-                      ? [{ value: javaPath, label: javaPath, hint: tr("Browse") }]
-                      : []),
-                  ]}
-                />
-              </div>
-              {selected.remoteHost ? (
-              <span className="title-actions java-actions">
-                <button className="icon-button" aria-label={tr("Scan again")} data-tip={tr("Scans the SSH server for installed Java versions again.")} disabled={remoteJavas === null} onClick={() => void refreshRemoteJavas(selected.id)}>
-                  <Icon name="refresh" />
-                </button>
-                <button className="icon-button" aria-label={tr("Enter path")} data-tip={tr("Enter the path to a Java executable that isn't listed.")} onClick={() => void typeRemoteJava()}>
-                  <Icon name="pencil" />
-                </button>
-              </span>
-              ) : (
-              <span className="title-actions java-actions">
-                <button className="icon-button" aria-label={tr("Scan again")} data-tip={tr("Scans this computer for installed Java versions again.")} onClick={() => void refreshJavaList()}>
-                  <Icon name="refresh" />
-                </button>
-                <button className="icon-button" aria-label={tr("Install Java")} disabled={javaBusy} data-tip={javaBusy ? tr("Downloading…") : tr("Downloads and installs the right Java for this server from Adoptium.")} onClick={() => void getJava()}>
-                  <Icon name="import" />
-                </button>
-                {!onWeb && (
-                  <button className="icon-button" aria-label={tr("Browse")} data-tip={tr("Browse")} onClick={() => void pickJavaPath()}>
-                    <Icon name="folder" />
-                  </button>
-                )}
-              </span>
-              )}
-              {(() => {
-                const picked = javaPath && javaPath !== "java" ? javaChoices.find((one) => one.path === javaPath) : null;
-                const auto = selected.remoteHost
-                  ? javaChoices.find((one) => one.source === "PATH default") ?? null
-                  : javaNeed != null ? javaList.filter((one) => one.major >= javaNeed).sort((a, b) => a.major - b.major)[0] ?? null : null;
-                const fits = picked
-                  ? (javaNeed == null || picked.major >= javaNeed)
-                  : selected.remoteHost && auto && javaNeed != null
-                    ? auto.major >= javaNeed
-                    : true;
-                return (
-                  <p className={`memory-note java-note ${fits ? "" : "warn"}`}>
-                    <Icon name={fits ? "check" : "alert"} />
-                    {javaNeed != null ? tr("This server needs Java {0}+", [javaNeed]) : tr("Checking Java requirements…")}
-                    {selected.remoteHost && remoteJavas === null
-                      ? ` · ${tr("Looking for Java on the SSH server…")}`
-                      : picked
-                      ? ` · ${tr("Selected")}: Java ${picked.major} (${picked.source})`
-                      : javaPath && javaPath !== "java"
-                        ? ` · ${tr("Selected")}: ${javaPath}`
-                      : auto
-                        ? ` · ${tr("Automatic")}: Java ${auto.major} (${auto.source})`
-                        : selected.remoteHost
-                          ? ` · ${tr("No Java on the Ubuntu PATH")}`
-                        : javaNeed != null && javaList.length
-                          ? ` · ${tr("No compatible Java — downloads on start")}`
-                          : ""}
-                    {!fits && <em>{picked ? tr("The selected Java version is too old.") : tr("This Java version is too old. Choose a newer one from the list.")}</em>}
-                  </p>
-                );
-              })()}
-            </div>
-
-          </fieldset>
-          )}
-          <div className="setting-card core-card">
-            <span className="setting-title">{tr("Core")}</span>
-            <strong className="strip-core core-value">
-              {`${coreLabel(selected.core, selected.version)}${selected.coreBuild ? ` · ${selected.coreBuild}` : ""}`}
-            </strong>
-            {(
-            <>
-            <span className="title-actions">
-              <button
-                type="button"
-                className="button secondary small"
-                data-tip={tr("Change or roll back the Minecraft version.")}
-                onClick={() => void openVersionDialog()}
-              >
-                <Icon name="tag" />
-                {tr("Change version")}
-                {buildNews?.behind && <span className="new-dot" aria-label={tr("A new build is available")} />}
-              </button>
-            </span>
-            <p className={`memory-note core-note ${buildNews?.behind ? "warn" : ""}`}>
-              <Icon name={buildNews?.behind ? "alert" : buildNews && !buildNews.unknown ? "check" : "tag"} />
-              {buildNews == null
-                ? tr("Checking for a newer build…")
-                : buildNews.behind
-                  ? `${tr("A new build is available")} · ${buildNews.current || "?"} → ${buildNews.newest}`
-                  : buildNews.unknown
-                    ? tr("Can't check for updates without the build number")
-                    : tr("Latest build")}
-            </p>
-            </>
-            )}
-          </div>
-          </div>
-          <fieldset
-            className="overview-lock"
-            disabled={selected.status !== "stopped"}
-          >
-          {isNative(selected.core) ? (
-            <div className="setting-card">
-              <span className="setting-title">{tr("Launch settings")}</span>
-              <p>
-                {tr("This server doesn't run on Java, so memory and launch options aren't available. Change the port, game mode, whitelist and other options in Server settings (pumpkin.toml).")}
-              </p>
-            </div>
-          ) : (
-          <>
-          <div className="overview-grid overview-one">
-            <div className="setting-card memory-card">
-              <span className="setting-title">
-                {tr("Memory")}<strong className={`memory-value ${systemMemoryMib != null && memoryMib / systemMemoryMib > 0.6 ? "warn" : ""}`}>
-                  {minMemoryMib === memoryMib
-                    ? `${(memoryMib / 1024).toFixed(1)} GB`
-                    : `${(minMemoryMib / 1024).toFixed(1)} ~ ${(memoryMib / 1024).toFixed(1)} GB`}
-                </strong>
-              </span>
-              <div
-                className="range-pair"
-                onPointerDown={(event) => {
-                  const box = event.currentTarget.getBoundingClientRect();
-                  const ratio = (event.clientX - box.left) / box.width;
-                  const at = 512 + ratio * (16384 - 512);
-                  setLowOnTop(
-                    minMemoryMib !== memoryMib &&
-                      Math.abs(at - minMemoryMib) <= Math.abs(at - memoryMib),
-                  );
-                }}
-              >
-                {(() => {
-                  const pct = (mib: number) => ((mib - 512) / (16384 - 512)) * 100;
-                  const same = memoryMib === minMemoryMib;
-                  return (
-                    <>
-                      {!same && <div className="range-base" style={{ right: `${100 - pct(minMemoryMib)}%` }} aria-hidden />}
-                      <div
-                        className="range-fill"
-                        style={{
-                          left: same ? 0 : `${pct(minMemoryMib)}%`,
-                          right: `${100 - pct(memoryMib)}%`,
-                        }}
-                        aria-hidden
-                      />
-                      <span className="range-knob low" style={{ left: `calc(${pct(minMemoryMib) / 100} * (100% - var(--knob)))` }} aria-hidden />
-                      <span className="range-knob high" style={{ left: `calc(${pct(memoryMib) / 100} * (100% - var(--knob)))` }} aria-hidden />
-                    </>
-                  );
-                })()}
-                <input
-                  className={`memory-slider ${memoryHandlesSwapped ? "high" : "low"} ${!memoryHandlesSwapped && lowOnTop ? "on-top" : ""}`}
-                  type="range"
-                  min="512"
-                  max="16384"
-                  step="512"
-                  aria-label={memoryHandlesSwapped ? tr("Max memory") : tr("Initial memory")}
-                  value={memoryHandlesSwapped ? memoryMib : minMemoryMib}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (memoryHandlesSwapped) {
-                      if (next < minMemoryMib) {
-                        setMemoryMib(minMemoryMib);
-                        setMinMemoryMib(next);
-                        setMemoryHandlesSwapped(false);
-                        setLowOnTop(true);
-                      } else {
-                        setMemoryMib(next);
-                      }
-                    } else if (next > memoryMib) {
-                      setMinMemoryMib(memoryMib);
-                      setMemoryMib(next);
-                      setMemoryHandlesSwapped(true);
-                      setLowOnTop(false);
-                    } else {
-                      setMinMemoryMib(next);
-                    }
-                  }}
-                />
-                <input
-                  className={`memory-slider ${memoryHandlesSwapped ? "low" : "high"} ${memoryHandlesSwapped && lowOnTop ? "on-top" : ""}`}
-                  type="range"
-                  min="512"
-                  max="16384"
-                  step="512"
-                  aria-label={memoryHandlesSwapped ? tr("Initial memory") : tr("Max memory")}
-                  value={memoryHandlesSwapped ? minMemoryMib : memoryMib}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (memoryHandlesSwapped) {
-                      if (next > memoryMib) {
-                        setMinMemoryMib(memoryMib);
-                        setMemoryMib(next);
-                        setMemoryHandlesSwapped(false);
-                        setLowOnTop(false);
-                      } else {
-                        setMinMemoryMib(next);
-                      }
-                    } else if (next < minMemoryMib) {
-                      setMemoryMib(minMemoryMib);
-                      setMinMemoryMib(next);
-                      setMemoryHandlesSwapped(true);
-                      setLowOnTop(true);
-                    } else {
-                      setMemoryMib(next);
-                    }
-                  }}
-                />
-              </div>
-              <div className="slider-scale">
-                <span>0.5 GB</span>
-                <span>16 GB</span>
-              </div>
-              {systemMemoryMib != null && (
-                <p className="memory-note">
-                  <Icon name="memory" />
-                  {tr("{1} of this computer's {0} ({2}%)", [bytes(systemMemoryMib), bytes(memoryMib), Math.round((memoryMib / systemMemoryMib) * 100)])}
-                  {memoryMib / systemMemoryMib > 0.6 && <em>{tr("Allocating too much memory slows down your computer.")}</em>}
-                </p>
-              )}
-            </div>
-          </div>
-
-          </>
-          )}
-
-          </fieldset>
-          {!isNative(selected.core) && (
-          <fieldset className="overview-lock" disabled={selected.status !== "stopped"}>
-          {(() => {
-            const command = `${javaPath && javaPath !== "java" ? javaPath : "java"} -Xms${minMemoryMib}M -Xmx${memoryMib}M ${jvmArgs.trim()} -jar server.jar nogui`.replace(
-              /\s+/g,
-              " ",
-            );
-            const savedCustom = (selected.customCommand ?? "").trim();
-            const savedScript = (selected.startScript ?? "").trim();
-            const scriptExt = selected.remoteHost ? ".sh" : ".bat·.cmd";
-            const pickScript = (name: string) => {
-              setScriptPick(name);
-              if (name && name !== savedScript) {
-                void call(() => commands.setStartScript(selected.id, name), tr("Set to start with {0}!", [name]));
-              }
-            };
-            const loadScripts = () => {
-              setScriptChoices(null);
-              void commands.listStartScripts(selected.id).then(
-                (found) => {
-                  setScriptChoices(found);
-                  const keep = savedScript && found.includes(savedScript) ? savedScript : found[0] ?? "";
-                  pickScript(keep);
-                },
-                (cause) => {
-                  setScriptChoices([]);
-                  setError(String(cause));
-                },
-              );
-            };
-            return (
-          <div className="setting-card command-card compact">
-            <span className="setting-title">
-              {tr("Start command")}
-              {!onWeb && (
-              <SegmentedControl
-                value={scriptMode ? "script" : customMode ? "custom" : "auto"}
-                options={[
-                  { value: "auto", label: tr("Auto") },
-                  { value: "custom", label: tr("Custom") },
-                  { value: "script", label: tr("Startup file") },
-                ]}
-                onChange={(next) => {
-                  if (next === "script") {
-                    setScriptMode(true);
-                    setCustomMode(false);
-                    loadScripts();
-                    return;
-                  }
-                  setScriptMode(false);
-                  if (next === "custom") {
-                    setCustomMode(true);
-                    if (!customCommand.trim()) setCustomCommand(command);
-                    return;
-                  }
-                  setCustomMode(false);
-                  if (savedCustom) {
-                    void call(() => commands.setCustomCommand(selected.id, ""), tr("Switched back to the automatic command."));
-                  }
-                  if (savedScript) {
-                    void call(() => commands.setStartScript(selected.id, ""), tr("Switched back to the automatic command."));
-                  }
-                }}
-              />
-              )}
-              {onWeb && savedCustom && <span className="chip subtle">{tr("Custom command — editable in the app only")}</span>}
-              {onWeb && savedScript && <span className="chip subtle">{tr("Startup file {0} — editable in the app only", [savedScript])}</span>}
-              {!customMode && !scriptMode && (
-                <button
-                  className="button secondary small"
-                  data-tip={tr("Fills the input with Aikar's G1GC flags.")}
-                  onClick={() => void applyAikarPreset()}
-                >
-                  {tr("Aikar's flags")}</button>
-              )}
-            </span>
-            {scriptMode ? (
-              <>
-                <p>
-                  {selected.remoteHost
-                    ? tr("Runs the .sh file in the server folder using bash, with its java and memory settings.")
-                    : tr("Runs the .bat/.cmd file in the server folder as written, using its java and memory settings. The app handles a trailing pause when the server stops.")}
-                </p>
-                <div className="overview-actions script-pick">
-                  {scriptChoices === null ? (
-                    <span className="muted">{tr("Searching…")}</span>
-                  ) : scriptChoices.length === 0 ? (
-                    <span className="muted">{tr("No {0} file found directly inside the server folder.", [scriptExt])}</span>
-                  ) : (
-                    <Dropdown value={scriptPick} options={scriptChoices.map((one) => ({ value: one, label: one }))} onChange={(value: string) => pickScript(value)} />
-                  )}
-                  <button className="icon-button" aria-label={tr("Scan again")} data-tip={tr("Scan again")} onClick={loadScripts}>
-                    <Icon name="refresh" />
-                  </button>
-                </div>
-                <small className="muted">{tr("The web panel and Claude can start it only if the file hasn't changed since you last started it in the app (for safety).")}</small>
-              </>
-            ) : customMode ? (
-              <>
-                <p>{tr("Runs this command as entered. The first word must be java; the rest runs without validation. You can only change it in the app.")}</p>
-                <textarea
-                  className="command-custom"
-                  value={customCommand}
-                  onChange={(event) => setCustomCommand(event.target.value)}
-                  spellCheck={false}
-                  rows={3}
-                />
-                <div className="overview-actions">
-                  <button
-                    className="button ghost small"
-                    onClick={() => setCustomCommand(command)}
-                  >
-                    {tr("Use automatic command")}
-                  </button>
-                  <button
-                    className="button primary small"
-                    disabled={customCommand.trim() === savedCustom || !customCommand.trim()}
-                    onClick={() =>
-                      void call(
-                        () => commands.setCustomCommand(selected.id, customCommand.trim()),
-                        tr("Start command saved!"),
-                      )
-                    }
-                  >
-                    {tr("Save")}
-                  </button>
-                  {savedCustom && customCommand.trim() === savedCustom && (
-                    <span>{tr("Saved")}</span>
-                  )}
-                </div>
-              </>
-            ) : (
-              <>
-            <label className="jvm-field">
-              <span>{tr("JVM options")}</span>
-              <textarea
-                value={jvmArgs}
-                onChange={(event) => setJvmArgs(event.target.value)}
-                placeholder={tr("Leave empty to use the default (-XX:+UseG1GC). Example: -XX:+UseG1GC -XX:MaxGCPauseMillis=200")}
-                spellCheck={false}
-                rows={1}
-              />
-            </label>
-            {(() => {
-              return (
-                <div className="command-preview one-line" aria-label={tr("Command that will run")} data-tip={command}>
-                  <code>{command}</code>
-                  <button
-                    type="button"
-                    className={`icon-button copy-mark ${copiedKey === "command" ? "done" : ""}`}
-                    aria-label={tr("Copy command")}
-                    data-tip={tr("Copy command")}
-                    onClick={() => {
-                      void navigator.clipboard.writeText(command);
-                      flashCopied("command");
-                      setNotice(tr("Command copied!"));
-                    }}
-                  >
-                    <Icon name={copiedKey === "command" ? "check" : "copy"} />
-                  </button>
-                </div>
-              );
-            })()}
-              </>
-            )}
-          </div>
-            );
-          })()}
-          </fieldset>
-          )}
-          <div className="overview-grid overview-one">
-          <div className="setting-card">
-            <div className="setting-row">
-              <div>
-                <strong>{tr("Start automatically")}</strong>
-                <small>{tr("The server starts automatically when the app opens.")}</small>
-              </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={!!selected.startWithApp}
-                  onChange={(event) => void setStartWithApp(event.target.checked)}
-                />
-                <span />
-              </label>
-            </div>
-            {!selected.panelHost && (
-              <div className="setting-row">
-                <div>
-                  <strong>{tr("Restart on crash")}</strong>
-                  <small>
-                    {selected.remoteHost
-                      ? tr("The SSH server restarts it by itself, even while the app is closed. Up to 3 times in 10 minutes. Applies from the next start.")
-                      : tr("Restarts after an unexpected shutdown, excluding the Stop button or stop command. Up to 3 times in 10 minutes.")}
-                  </small>
-                </div>
-                <label className="switch">
-                  <input
-                    type="checkbox"
-                    checked={!!selected.crashRestart}
-                    onChange={(event) => void setCrashRestart(event.target.checked)}
-                  />
-                  <span />
-                </label>
-              </div>
-            )}
-          </div>
-          </div>
-          </>
-          )}
-          </div>
-        </div>
+        <OverviewPage
+          key={`${selected.id}:${launchGen}`}
+          server={selected}
+          panelName={selected.panelHost ? panelHosts[selected.panelHost] : undefined}
+          onVersion={() => void openVersionDialog()}
+        />
       )}
       {!toolLoading && tool === "properties" && (
         <PropertiesPage
@@ -8425,15 +7804,10 @@ ${payload.plugin}`;
           onDone={(result) => {
             setCompareOpen(null);
             setNotice(result.message);
-            if (result.launch) {
-              setMemoryMib(result.launch.maxMemoryMib);
-              setMinMemoryMib(result.launch.minMemoryMib || result.launch.maxMemoryMib);
-              setJvmArgs(result.launch.jvmArgs);
-              setJavaPath(result.launch.javaPath || "java");
-            }
             if (result.props) setPropsReload((count) => count + 1);
             if (result.addons) void refreshAddons(selected).catch(() => {});
-            void refresh();
+            // New launch settings: the Overview reads them again once the list has them.
+            void refresh().then(() => result.launch && setLaunchGen((count) => count + 1));
           }}
         />
       )}
@@ -9175,7 +8549,7 @@ ${payload.plugin}`;
     return <WebLogin onDone={() => void askWhoAmI()} />;
   }
   if (webReady === null) return null;
-  const services: Services = { onError: (message) => setError(message), onNotice: (message) => setNotice(message), confirm: confirmAction, askText, askChoice, call, settings, updateSettings, onWeb };
+  const services: Services = { onError: (message) => setError(message), onNotice: (message) => setNotice(message), confirm: confirmAction, askText, askChoice, call, refresh, settings, updateSettings, onWeb };
   return (
     <ServicesContext.Provider value={services}>
     <main className="app-frame">

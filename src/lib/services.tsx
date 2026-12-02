@@ -11,6 +11,8 @@ export type Services = {
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
   askText: (title: string, label: string, value: string, confirmLabel: string, danger?: boolean) => Promise<string | null>;
   askChoice: (title: string, body: string, choices: { value: string; label: string }[], value: string, confirmLabel?: string) => Promise<string | null>;
+  /** Reads the server list again. */
+  refresh: () => Promise<void>;
   /** Runs `work`, shows `success` (after `pending` while it runs) or the error, then refreshes the server list. */
   call: (work: () => Promise<unknown>, success?: string, pending?: string) => Promise<boolean>;
   /** The app's settings (this PC) and a way to change some of them. */
