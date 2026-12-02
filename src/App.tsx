@@ -96,6 +96,7 @@ import {
 import { Icon } from "./components/ui/Icon";
 import { PANE, type PaneView } from "./lib/split";
 import { SplitRow, dragOut, useSplit } from "./components/ui/SplitRow";
+import { PaneConsole } from "./components/console/PaneConsole";
 
 // A pane is the same app a second time: only the main window shows Windows notifications.
 const sendNotification: typeof sendNotificationNow = (options) => {
@@ -3816,8 +3817,87 @@ ${payload.plugin}`;
   function paneTitle(view: PaneView) {
     if (view.kind === "agent") return tr("Agent");
     const one = instances.find((item) => item.id === view.id);
-    const toolLabel = view.tool ? [...instanceNav, ...panelNav].find((item) => item.id === view.tool)?.label : undefined;
+    const toolLabel = view.tool === "console" ? tr("Console") : view.tool ? [...instanceNav, ...panelNav].find((item) => item.id === view.tool)?.label : undefined;
     return [one?.name ?? tr("Server"), toolLabel].filter(Boolean).join(" · ");
+  }
+  /** A pane drawn right here instead of a second copy of the app; null leaves it to the copy (whole server screens). */
+  function nativePane(view: PaneView): React.ReactNode | null {
+    if (view.kind === "agent") {
+      if (onWeb) return null;
+      return (
+        <Suspense fallback={null}>
+          <AgentHome
+            servers={instances.filter((one) => !one.panelHost).map((one) => ({ id: one.id, name: one.name, detail: coreLabel(one.core, one.version) }))}
+            onError={setError}
+            confirm={confirmAction}
+          />
+        </Suspense>
+      );
+    }
+    const one = instances.find((item) => item.id === view.id);
+    if (!one) return null;
+    switch (view.tool) {
+      case "console":
+        if (one.panelHost) return null;
+        return <PaneConsole serverId={one.id} running={one.status === "running"} onError={setError} />;
+      case "studio":
+        return (
+          <div className="tool-content git-tool">
+            <StudioPage
+              serverId={one.id}
+              running={one.status === "running"}
+              onError={setError}
+              onNotice={setNotice}
+              confirm={confirmAction}
+              askText={askText}
+              openAddons={() => {
+                openManage(one, "monitor");
+                setAddonSettingsOpen(true);
+              }}
+            />
+          </div>
+        );
+      case "memo":
+        return (
+          <MemoPage
+            serverId={one.id}
+            onError={setError}
+            confirm={confirmAction}
+            extra={<ServerRules serverId={one.id} webAdmin={webAdmin} onError={setError} onNotice={setNotice} />}
+          />
+        );
+      case "git":
+        if (onWeb) return null;
+        return (
+          <div className="tool-content git-tool history-tool">
+            <GitPage serverId={one.id} onSsh={!!one.remoteHost} onError={setError} onNotice={setNotice} confirm={confirmAction} />
+          </div>
+        );
+      case "rewind":
+        if (one.remoteHost) return null;
+        return (
+          <div className="tool-content git-tool history-tool">
+            <RewindPage serverId={one.id} onError={setError} onNotice={setNotice} confirm={confirmAction} />
+          </div>
+        );
+      case "databases":
+        if (one.panelHost) return null;
+        return (
+          <div className="tool-content">
+            <DatabasesPage
+              hostsSeen={dbHostsSeen}
+              serverId={one.id}
+              remoteHost={one.remoteHost}
+              onOpenHosts={() => setDbHostsOpen(true)}
+              onError={setError}
+              onNotice={setNotice}
+              confirm={confirmAction}
+            />
+          </div>
+        );
+      default:
+        return null;
+    }
   }
   const paneBooted = useRef(false);
   useEffect(() => {
@@ -12448,7 +12528,7 @@ ${payload.plugin}`;
           </button>
         </div>
       )}
-      <SplitRow split={split} solo={!!PANE} titleOf={paneTitle} main={
+      <SplitRow split={split} solo={!!PANE} titleOf={paneTitle} renderPane={nativePane} main={
       <div className={`app-shell wb ${selected && page === "instance" ? "in-server" : ""}`}>
       <header className="wb-top">
         {!PANE && (

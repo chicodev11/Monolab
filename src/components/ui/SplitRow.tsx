@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { tr } from "../../lib/i18n";
 import { paneUrl, readSplit, saveSplit, sameView, type PaneView, type SplitCol } from "../../lib/split";
 
@@ -149,7 +150,7 @@ export function dragOut(event: React.PointerEvent, split: Split, view: PaneView,
   window.addEventListener("pointercancel", stop);
 }
 
-function PaneFrame({ col, title, split }: { col: SplitCol; title: string; split: Split }) {
+function PaneFrame({ col, title, split, native }: { col: SplitCol; title: string; split: Split; native: ReactNode | null }) {
   const view = col.view as PaneView;
   const [src] = useState(() => paneUrl(view));
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -178,13 +179,20 @@ function PaneFrame({ col, title, split }: { col: SplitCol; title: string; split:
           <Icon name="close" />
         </button>
       </header>
-      <iframe ref={frameRef} className="split-pane-frame" src={src} title={title} />
+      {native ? (
+        // Drawn in this window: no second copy of the app for a tool or the agent.
+        <div className="app-shell wb in-server split-native">
+          <ErrorBoundary>{native}</ErrorBoundary>
+        </div>
+      ) : (
+        <iframe ref={frameRef} className="split-pane-frame" src={src} title={title} />
+      )}
     </>
   );
 }
 
 /** The window's panes side by side: `main` is the app itself, the others are panes. */
-export function SplitRow({ split, main, titleOf, solo }: { split: Split; main: ReactNode; titleOf: (view: PaneView) => string; solo?: boolean }) {
+export function SplitRow({ split, main, titleOf, solo, renderPane }: { split: Split; main: ReactNode; titleOf: (view: PaneView) => string; solo?: boolean; renderPane?: (view: PaneView) => ReactNode | null }) {
   const { drag, rowRef } = split;
   // Inside a pane there are no panes of its own.
   const cols = solo ? [{ key: "main", view: "main" as const, weight: 1 }] : split.cols;
@@ -235,7 +243,7 @@ export function SplitRow({ split, main, titleOf, solo }: { split: Split; main: R
   return (
     <div className="split-row" ref={rowRef}>
       {cols.map((col, at) => (
-        <SplitCell key={col.key} col={col} at={at} total={total} split={split} titleOf={titleOf} main={main} onResize={resize} />
+        <SplitCell key={col.key} col={col} at={at} total={total} split={split} titleOf={titleOf} main={main} onResize={resize} renderPane={renderPane} />
       ))}
       {preview && <div className="split-preview" style={{ left: preview.left + 6, width: Math.max(0, preview.width - 12) }} aria-hidden />}
       {drag && (
@@ -248,12 +256,12 @@ export function SplitRow({ split, main, titleOf, solo }: { split: Split; main: R
   );
 }
 
-function SplitCell({ col, at, total, split, titleOf, main, onResize }: { col: SplitCol; at: number; total: number; split: Split; titleOf: (view: PaneView) => string; main: ReactNode; onResize: (event: React.PointerEvent, at: number) => void }) {
+function SplitCell({ col, at, total, split, titleOf, main, onResize, renderPane }: { col: SplitCol; at: number; total: number; split: Split; titleOf: (view: PaneView) => string; main: ReactNode; onResize: (event: React.PointerEvent, at: number) => void; renderPane?: (view: PaneView) => ReactNode | null }) {
   return (
     <>
       {at > 0 && <div className="split-handle" role="separator" aria-orientation="vertical" aria-label={tr("Resize panes")} onPointerDown={(event) => onResize(event, at - 1)} />}
       <div className={`split-cell ${col.view === "main" ? "main" : "pane"}`} data-split-key={col.key} style={{ flexGrow: col.weight / total, flexBasis: 0 }}>
-        {col.view === "main" ? main : <PaneFrame key={`${col.key}:${col.gen ?? 0}`} col={col} title={titleOf(col.view)} split={split} />}
+        {col.view === "main" ? main : <PaneFrame key={`${col.key}:${col.gen ?? 0}`} col={col} title={titleOf(col.view)} split={split} native={renderPane?.(col.view) ?? null} />}
       </div>
     </>
   );

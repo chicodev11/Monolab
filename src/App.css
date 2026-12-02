@@ -13057,3 +13057,5 @@ body.split-resizing { cursor: col-resize; }
 .split-ghost { position: fixed; z-index: 1000; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text); font-size: 12px; font-weight: 600; box-shadow: var(--shadow-lg); pointer-events: none; white-space: nowrap; }
 .split-ghost svg { width: 14px; height: 14px; }
 @media (prefers-reduced-motion: reduce) { .split-preview { transition: none; } }
+.split-cell.pane > .split-native { display: flex; flex: 1; min-height: 0; flex-direction: column; height: auto; padding: 14px 18px 18px; overflow: auto; }
+.split-cell.pane > .split-native > .tool-content { flex: 1; min-height: 0; }
