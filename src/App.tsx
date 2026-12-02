@@ -18,13 +18,8 @@ import type {
   AddonStatus as GenAddonStatus,
   LiveState_Serialize as GenLiveState,
   LoadedChunks,
-  RunEntry,
   ServerLogEvent as GenLog,
-  ParsedLogEntry as GenParsedLog,
   PropertyInfo as GenProperty,
-  LogFile as GenLogFile,
-  TimelineEvent as GenTimelineEvent,
-  DailySummary as GenDailySummary,
   Bookmark as GenBookmark,
   ResourceSnapshot as GenResource,
   TpsSnapshot as GenTps,
@@ -41,7 +36,6 @@ import type {
   PlayerDataFile,
   GameEvent_Serialize as GenGameEvent,
   WorldSettings as GenWorldSettings,
-  CrashReport as GenCrashReport,
   AppSettings as GenAppSettings,
   CoreBuildNews as GenCoreBuildNews,
   JavaRuntime as GenJavaRuntime,
@@ -64,7 +58,6 @@ import type {
   MrpackFileEntry as GenMrpackEntry,
   BackupFile as GenBackupFile,
   Finding as GenFinding,
-  AuditEntry as GenAuditEntry,
   TrashEntry as GenTrashEntry,
   CommandBook as GenCommandBook,
   LagDiagnosis,
@@ -124,7 +117,6 @@ import { VpsTunnelCard } from "./components/servers/VpsTunnelCard";
 import { TeamStorage } from "./components/panels/TeamStorage";
 import { ProposalsPanel } from "./components/servers/ProposalsPanel";
 import { MarksPanel } from "./components/panels/MarksPanel";
-import { CrashPanel } from "./components/panels/CrashPanel";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { TitleBar } from "./components/panels/TitleBar";
 import { Tooltip } from "./components/ui/Tooltip";
@@ -152,10 +144,8 @@ import { CATEGORIES, propertyMatches, propertyMeta, propertyOrder, type Category
 import { Badge, Banner, Button, Card, DropdownMenu, EmptyState, IconButton, List, ListGroup, ListHeader, ListRow, SegmentedControl, Skeleton, SearchField, FilterTabs } from "./components/primitives";
 import { consoleTokens } from "./lib/consoleTokens";
 import { QrCode } from "./components/panels/QrCode";
-import { ConsoleLevels, ConsoleOutput, LogLines, type ConsoleLevel } from "./components/console/ConsoleOutput";
+import { ConsoleLevels, ConsoleOutput, type ConsoleLevel } from "./components/console/ConsoleOutput";
 import { SavedSearches } from "./components/console/SavedSearches";
-import { LogFilters } from "./components/console/LogFilters";
-import { type LogLevel, lineMatches } from "./lib/logFilter";
 import { DiscordAlerts } from "./components/settings/DiscordAlerts";
 import { TeamNoticeSettings } from "./components/settings/TeamNoticeSettings";
 import { readSwitches, wantsNotice, type TeamNotice } from "./lib/teamNotice";
@@ -172,6 +162,7 @@ import { DatabasesPage } from "./components/servers/DatabasesPage";
 import { DbHosts } from "./components/servers/DbHosts";
 import { TrashBrowser } from "./components/files/TrashBrowser";
 import { StudioPage } from "./components/servers/StudioPage";
+import { LogsPage, LogsPane, type LogView } from "./components/servers/LogsPage";
 import { LiveSettings } from "./components/servers/LiveSettings";
 import { RolePicker, RolesEditor } from "./components/settings/RolesEditor";
 import { roleName, rolesChanged, useRoles } from "./lib/roles";
@@ -217,11 +208,7 @@ type CoreBuild = Sent<GenCoreBuild>;
 type AddonStatus = Sent<GenAddonStatus>;
 type LiveState = GenLiveState;
 type Log = Sent<GenLog>;
-type ParsedLog = Sent<GenParsedLog>;
 type Property = Sent<GenProperty>;
-type LogFile = Sent<GenLogFile>;
-type TimelineEvent = Sent<GenTimelineEvent>;
-type DailySummary = Sent<GenDailySummary>;
 type Bookmark = Sent<GenBookmark>;
 type Resource = Sent<GenResource>;
 type Tps = Sent<GenTps>;
@@ -235,7 +222,6 @@ type InstallPlan = Sent<GenInstallPlan>;
 type PlayerSpot = Sent<GenPlayerSpot>;
 type PlayerSnapshot = Sent<GenPlayerSnapshot>;
 type WorldSettings = Sent<GenWorldSettings>;
-type CrashReport = Sent<GenCrashReport>;
 type AppSettings = Sent<GenAppSettings>;
 type CoreBuildNews = Sent<GenCoreBuildNews>;
 type JavaRuntime = Sent<GenJavaRuntime>;
@@ -259,7 +245,6 @@ type MrpackEntry = Sent<GenMrpackEntry>;
 type GameEvent = GenGameEvent;
 type BackupFile = Sent<GenBackupFile>;
 type Finding = Sent<GenFinding>;
-type AuditEntry = Sent<GenAuditEntry>;
 type TrashEntry = Sent<GenTrashEntry>;
 type CommandBook = Sent<GenCommandBook>;
 
@@ -864,7 +849,6 @@ function App() {
   const [perfDays, setPerfDays] = useState<string[]>([]);
   const [perfDay, setPerfDay] = useState("");
   const [perfHistory, setPerfHistory] = useState<GameEvent[]>([]);
-  const [logLevelView, setLogLevelView] = useState<LogLevel[]>([]);
   const [lagReport, setLagReport] = useState<LagDiagnosis | null>(null);
   const [sparkStartedAt, setSparkStartedAt] = useState<number | null>(null);
   /** A profile started without a time limit, running until Stop. */
@@ -900,7 +884,6 @@ function App() {
   const [dialogBusy, setDialogBusy] = useState(false);
   const [ruleQuery, setRuleQuery] = useState("");
   const [worldDraft, setWorldDraft] = useState<WorldSettings | null>(null);
-  const [crashReports, setCrashReports] = useState<CrashReport[]>([]);
   const [openCrash, setOpenCrash] = useState<string | null>(null);
   const [catalogHits, setCatalogHits] = useState<CatalogHit[]>([]);
   const [catalogPage, setCatalogPage] = useState(0);
@@ -1044,13 +1027,6 @@ function App() {
   const [pickedAddons, setPickedAddons] = useState<string[]>([]);
   const addonDrag = useRef<{ index: number; base: string[]; on: boolean } | null>(null);
   const addonDragged = useRef(false);
-  const [logFiles, setLogFiles] = useState<LogFile[]>([]);
-  const [sharingLog, setSharingLog] = useState(false);
-  const [activeLogFile, setActiveLogFile] = useState("latest.log");
-  const [readLogFile, setReadLogFile] = useState("latest.log");
-  const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
-  const [timelineKind, setTimelineKind] = useState("All");
-  const [dailyStats, setDailyStats] = useState<DailySummary[]>([]);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [markForm, setMarkForm] = useState({
     name: "",
@@ -1286,19 +1262,8 @@ function App() {
   useLayoutEffect(() => {
     if (isCancelled(error)) setError(null);
   }, [error]);
-  const [parsedLogs, setParsedLogs] = useState<ParsedLog[]>([]);
-  const [logNarrow, setLogNarrow] = useState({ source: "", from: "", to: "", name: "" });
-  const logLines = useMemo(
-    () => parsedLogs.map((entry) => ({ serverId: "", line: entry.line, stream: "stdout", noise: false, ansi: "" })),
-    [parsedLogs],
-  );
-  const narrowedLogLines = useMemo(
-    () => (logNarrow.source || logNarrow.from || logNarrow.to ? logLines.filter((log) => lineMatches(log.line, { query: "", ...logNarrow })) : logLines),
-    [logLines, logNarrow],
-  );
   const [systemMemoryMib, setSystemMemoryMib] = useState<number | null>(null);
   const [javaNeed, setJavaNeed] = useState<number | null>(null);
-  const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [desktopAlertsEnabled, setDesktopAlertsEnabled] = useState(
     () => localStorage.getItem("monolab-desktop-alerts") === "enabled",
   );
@@ -1422,14 +1387,11 @@ function App() {
     setPlayerAlertsEnabled(on);
   }
   const [logView, setLogView] = useState("read");
-  const [runs, setRuns] = useState<RunEntry[] | null>(null);
   const [compareOpen, setCompareOpen] = useState<null | "props" | "addons">(null);
   const [trimOpen, setTrimOpen] = useState(false);
   const [diskOpen, setDiskOpen] = useState(false);
   const [pregenOpen, setPregenOpen] = useState(false);
   const [pregenArea, setPregenArea] = useState<{ x: number; z: number; rx: number; rz: number } | null>(null);
-  const [logQuery, setLogQuery] = useState("");
-  const logLevel = "All";
   const [command, setCommand] = useState("");
   const [hintAt, setHintAt] = useState(0);
   const [heldHints, setHeldHints] = useState<
@@ -2519,16 +2481,6 @@ ${payload.plugin}`;
     }
     return { loaded, forced, known: selected.core !== "Fabric" };
   }, [loadedChunks, mapRealm, selected]);
-  const runServer = selected?.id ?? null;
-  useEffect(() => {
-    if (webReady !== true || tool !== "logs" || logView !== "runs" || !runServer) return;
-    const id = runServer;
-    setRuns(null);
-    const pull = () => void commands.listRuns(id).then(setRuns, () => setRuns([]));
-    pull();
-    const timer = window.setInterval(pull, 10_000);
-    return () => window.clearInterval(timer);
-  }, [webReady, tool, logView, runServer]);
   const busyPeriod = period(1_500, attention);
   useEffect(() => {
     const busy = instances.some(
@@ -3545,8 +3497,6 @@ ${payload.plugin}`;
       setAddonView("list");
       setAddonFilter("all");
       setPickedAddons([]);
-      setLogQuery("");
-      setLogLevelView([]);
       setShotView(null);
       setVersionOpen(false);
     }
@@ -3580,12 +3530,6 @@ ${payload.plugin}`;
         setHistory(nextHistory);
         void loadPerfHistory();
         void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
-      }
-      if (next === "crashes") {
-        setCrashReports(
-          await commands.listCrashReports(instance.id),
-        );
-        setOpenCrash(null);
       }
       if (next === "players") {
         const entries = await commands.listPlayers(instance.id);
@@ -3676,24 +3620,6 @@ ${payload.plugin}`;
         void commands.checkCoreBuild(instance.id)
           .then(setBuildNews)
           .catch(() => setBuildNews(null));
-      }
-      if (next === "logs") {
-        setLogFiles(
-          await commands.listLogFiles(instance.id),
-        );
-        void commands.listCrashReports(instance.id).then(setCrashReports).catch(() => setCrashReports([]));
-        void commands.summarizeLogs(instance.id)
-          .then(setDailyStats)
-          .catch(() => setDailyStats([]));
-        void commands.readLogTimeline(instance.id, "latest.log", "All")
-          .then(setTimeline)
-          .catch(() => setTimeline([]));
-        const [entries, nextAuditEntries] = await Promise.all([
-          commands.listLogEntries(instance.id, "", "All", readLogFile),
-          commands.listAuditEntries(instance.id),
-        ]);
-        setParsedLogs(entries);
-        setAuditEntries(nextAuditEntries);
       }
       if (next === "backups") {
         setBackupOpen(null);
@@ -3880,6 +3806,8 @@ ${payload.plugin}`;
             <RewindPage serverId={one.id} onError={setError} onNotice={setNotice} confirm={confirmAction} />
           </div>
         );
+      case "logs":
+        return <LogsPane serverId={one.id} running={one.status === "running"} onError={setError} onNotice={setNotice} confirm={confirmAction} />;
       case "databases":
         if (one.panelHost) return null;
         return (
@@ -5106,31 +5034,6 @@ ${payload.plugin}`;
     );
     if (ok) setSavedProperties(properties);
   }
-  useEffect(() => {
-    if (tool !== "logs" || logView !== "read" || readLogFile !== "latest.log") return;
-    if (!selected || selected.status !== "running") return;
-    const every = period(3000, attention);
-    if (every === null) return;
-    const id = selected.id;
-    const timer = window.setInterval(() => {
-      void commands.listLogEntries(id, "", "All", readLogFile).then(setParsedLogs).catch(() => {});
-    }, every);
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, logView, readLogFile, selected?.id, selected?.status, attention]);
-  async function refreshParsedLogs(level = logLevel, fileName = readLogFile) {
-    if (!selected) return;
-    try {
-      const [entries, nextAuditEntries] = await Promise.all([
-        commands.listLogEntries(selected.id, "", level, fileName),
-        commands.listAuditEntries(selected.id),
-      ]);
-      setParsedLogs(entries);
-      setAuditEntries(nextAuditEntries);
-    } catch (cause) {
-      setError(String(cause));
-    }
-  }
   async function enableDesktopAlerts() {
     try {
       setError(null);
@@ -6332,19 +6235,6 @@ ${payload.plugin}`;
       void refreshAddons();
     }
   }
-  async function loadTimeline(fileName = activeLogFile, kind = timelineKind) {
-    if (!selected) return;
-    try {
-      setError(null);
-      setActiveLogFile(fileName);
-      setTimelineKind(kind);
-      setTimeline(
-        await commands.readLogTimeline(selected.id, fileName, kind),
-      );
-    } catch (cause) {
-      setError(String(cause));
-    }
-  }
   async function saveBookmark() {
     if (!selected || !markForm.name.trim()) return;
     const ok = await call(
@@ -6550,38 +6440,6 @@ ${payload.plugin}`;
     } catch {
       setPerfHistory([]);
       setPerfDays([]);
-    }
-  }
-  async function shareLog(fileName: string) {
-    if (!selected || !fileName) return;
-    let body = tr("Uploads {0} to mclo.gs. Anyone with the link can read it.", [fileName]);
-    try {
-      const preview = await commands.previewShareLog(selected.id, fileName);
-      const hidden = preview.masked.ips + preview.masked.paths + preview.masked.secrets;
-      body += "\n\n" + tr("{0, plural, one {# line} other {# lines}} · masking {1, plural, one {# IP} other {# IPs}}, {2, plural, one {# home path} other {# home paths}}, {3, plural, one {# secret} other {# secrets}}.", [
-        preview.lines,
-        preview.masked.ips,
-        preview.masked.paths,
-        preview.masked.secrets,
-      ]);
-      if (hidden > 0 && preview.sample.length) {
-        body += "\n\n" + tr("Masked examples:") + "\n" + preview.sample.map((line) => `  ${line}`).join("\n");
-      }
-    } catch {
-      body += "\n\n" + tr("IP addresses, home paths and secrets are masked before upload.");
-    }
-    const ok = await confirmAction(tr("Upload the log"), body, tr("Upload"));
-    if (!ok) return;
-    setSharingLog(true);
-    try {
-      setError(null);
-      const url = await commands.shareLog(selected.id, fileName);
-      await navigator.clipboard.writeText(url).catch(() => {});
-      setNotice(tr("{0} — address copied.", [url]));
-    } catch (cause) {
-      setError(String(cause));
-    } finally {
-      setSharingLog(false);
     }
   }
   async function drawMap(realm = mapRealm, inst = selected) {
@@ -8254,21 +8112,6 @@ ${payload.plugin}`;
             Math.round(((download.received ?? 0) / download.total) * 100),
           )
         : null;
-  // The Monolink log moved to the main menu's Monolink page (all servers or one).
-  const logTabs = (
-    <FilterTabs
-      value={logView === "team" ? "read" : logView}
-      onChange={setLogView}
-      label={tr("Logs")}
-      options={[
-        { value: "read", label: tr("Logs") },
-        { value: "events", label: tr("Summary") },
-        { value: "crash", label: tr("Crashes"), count: crashReports.length || null },
-        { value: "runs", label: tr("Run history") },
-        { value: "audit", label: tr("App log") },
-      ]}
-    />
-  );
 
   const lagCardView = () => selected && (
     <Card
@@ -9936,219 +9779,18 @@ ${payload.plugin}`;
         </div>
       )}
       {!toolLoading && tool === "logs" && (
-        <div className="tool-content log-page">
-          <div className="wb-head log-head">
-            <h1>{tr("Logs")}</h1>
-            {logTabs}
-            {logView === "read" && (
-            <>
-            <span className="live-spacer" />
-            <Dropdown
-              value={readLogFile}
-              onChange={(file) => {
-                setReadLogFile(file);
-                void refreshParsedLogs("All", file);
-              }}
-              options={
-                logFiles.length
-                  ? logFiles.map((file) => ({
-                      value: file.fileName,
-                      label: file.fileName,
-                      hint: file.compressed ? tr("Compression") : undefined,
-                    }))
-                  : [{ value: "latest.log", label: "latest.log" }]
-              }
-              placeholder={tr("Log file")}
-            />
-            <SearchField className="console-search" value={logQuery} onChange={setLogQuery} placeholder={tr("Search logs")} />
-            <button
-              className="button secondary small"
-              disabled={sharingLog}
-              data-tip={tr("Uploads {0} to mclo.gs and creates a link. IP addresses, home paths and secrets are masked.", [readLogFile])}
-              onClick={() => void shareLog(readLogFile)}
-            >
-              {sharingLog ? tr("Uploading…") : tr("Share")}
-            </button>
-            </>
-            )}
-          </div>
-          <div className="page-body">
-          {logView === "audit" && (
-            <div className="log-view audit">
-          <section className="audit-center">
-            <div className="audit-heading">
-              <div>
-                <strong>{tr("Audit log")}</strong>
-                <p>{tr("Records starts, stops, settings and file saves, backups and upgrades.")}</p>
-              </div>
-            </div>
-            {auditEntries.length ? (
-              <div className="audit-list">
-                {auditEntries.map((entry) => (
-                  <article key={entry.id}>
-                    <b>{entry.category}</b>
-                    <div>
-                      <strong>{trBack(entry.action)}</strong>
-                      <p>{trBack(entry.detail)}</p>
-                    </div>
-                    <time>{date(entry.createdAt)}</time>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="alert-empty">{tr("No audit entries for this server yet.")}</p>
-            )}
-          </section>
-            </div>
-          )}
-          {logView === "runs" && (
-            <div className="log-view">
-              {runs === null ? (
-                <p className="muted tool-empty">{tr("Loading…")}</p>
-              ) : runs.length === 0 ? (
-                <EmptyState
-                  icon="clock"
-                  title={tr("No run history yet")}
-                  hint={tr("Starts, stops and crashes are recorded here from now on. SSH and panel servers are recorded while the app is open.")}
-                />
-              ) : (
-                <div className="run-list">
-                  {runs.map((one, index) => {
-                    const look = {
-                      start: { label: tr("Started"), tone: "ok" },
-                      stop: { label: tr("Stopped"), tone: "muted" },
-                      crash: { label: tr("Crashed"), tone: "danger" },
-                      restart: { label: tr("Restarted"), tone: "warn" },
-                    }[one.kind] ?? { label: one.kind, tone: "muted" };
-                    return (
-                      <article key={`${one.at}-${index}`} className={`run-${look.tone}`}>
-                        <span className="run-mark" />
-                        <strong>{look.label}</strong>
-                        <p>{trBack(one.detail)}</p>
-                        <time data-tip={date(one.at)}>{relativeTime(one.at)}</time>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-          {logView === "crash" && (
-            <CrashPanel
-              reports={crashReports}
-              openReport={openCrash}
-              onToggle={setOpenCrash}
-              onReload={() => void commands.listCrashReports(selected.id).then(setCrashReports).catch((cause) => setError(String(cause)))}
-            />
-          )}
-          {logView === "read" && (
-            <div className="log-view read overview-console log-console">
-          {crashReports.length > 0 && (
-            <Banner
-              tone="danger"
-              action={
-                <button className="button secondary small" onClick={() => { setLogView("crash"); setOpenCrash(crashReports[0].fileName); }}>
-                  {tr("Details")}
-                </button>
-              }
-            >
-              <strong>{tr("Last crash")}</strong> · {relativeTime(crashReports[0].createdAt)} — {crashReports[0].description}
-              {crashReports[0].exception && <code className="crash-inline">{crashReports[0].exception}</code>}
-            </Banner>
-          )}
-          <LogFilters
-            filter={{ ...logNarrow, query: logQuery, levels: logLevelView }}
-            onChange={(next) => {
-              setLogQuery(next.query);
-              setLogLevelView(next.levels);
-              setLogNarrow({ source: next.source, from: next.from, to: next.to, name: next.name });
-            }}
-          />
-          <LogLines
-            logs={narrowedLogLines}
-            filter={logQuery}
-            level={logLevelView}
-            emptyText={tr("No logs to show.")}
-          />
-            </div>
-          )}
-          {logView === "events" && (
-            <div className={`log-view events ${dailyStats.length > 0 ? "with-days" : ""}`}>
-          {dailyStats.length > 0 && (
-            <nav className="summary-days" aria-label={tr("Daily summary")}>
-              <span className="summary-days-head">{tr("Daily summary")}</span>
-              {dailyStats.map((day) => (
-                <button
-                  type="button"
-                  key={day.fileName}
-                  className={activeLogFile === day.fileName ? "on" : ""}
-                  aria-current={activeLogFile === day.fileName ? "true" : undefined}
-                  onClick={() => void loadTimeline(day.fileName, timelineKind)}
-                >
-                  <span className="summary-day-top">
-                    <strong>{day.date}</strong>
-                    <small>{tr("{0, plural, one {# player} other {# players}}", [day.uniquePlayers])}</small>
-                  </span>
-                  <span className="summary-day-counts">
-                    <span>{tr("Joins")} <b>{day.joins}</b></span>
-                    <span>{tr("Chat")} <b>{day.chats}</b></span>
-                    <span>{tr("Deaths")} <b>{day.deaths}</b></span>
-                    <span className={day.errors ? "has-errors" : ""}>{tr("Errors")} <b>{day.errors}</b></span>
-                  </span>
-                  {/^[\w.*-]{1,20}$/.test(day.busiestPlayer) && <small className="summary-day-busy">{tr("Most active: {0}", [day.busiestPlayer])}</small>}
-                </button>
-              ))}
-            </nav>
-          )}
-          <div className="timeline-panel">
-            <div className="timeline-head">
-              <Dropdown
-                value={activeLogFile}
-                onChange={(file) => void loadTimeline(file, timelineKind)}
-                options={logFiles.map((file) => ({
-                  value: file.fileName,
-                  label: file.fileName,
-                  hint: file.compressed ? tr("Compression") : undefined,
-                }))}
-                placeholder={tr("Log file")}
-                label={tr("File")}
-              />
-              <span className="live-spacer" />
-              <div className="log-levels summary-kinds" role="group" aria-label={tr("Show")}>
-                <Icon name="filter" />
-                {["All", "Join", "Leave", "Chat", "Command", "Death", "Error"].map((kind) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    className={`log-level${timelineKind === kind ? " on" : ""}`}
-                    aria-pressed={timelineKind === kind}
-                    onClick={() => void loadTimeline(activeLogFile, kind)}
-                  >
-                    {tr(kind)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {timeline.length ? (
-              <div className="timeline-list">
-                {timeline.map((event, index) => (
-                  <div key={`${index}-${event.time}-${event.text}`}>
-                    <time>{event.time || "--:--:--"}</time>
-                    <b className={`event-${event.kind}`}>{trBack(event.kind)}</b>
-                    <span>{event.player ?? ""}</span>
-                    <p>{event.text}</p>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="muted tool-empty">
-                {tr("No matching events in this log.")}</p>
-            )}
-          </div>
-            </div>
-          )}
-          </div>
-        </div>
+        <LogsPage
+          key={selected.id}
+          serverId={selected.id}
+          running={selected.status === "running"}
+          view={logView === "team" ? "read" : (logView as LogView)}
+          onView={setLogView}
+          crash={openCrash}
+          onCrash={setOpenCrash}
+          onError={setError}
+          onNotice={setNotice}
+          confirm={confirmAction}
+        />
       )}
       {!toolLoading && tool === "config" && (() => {
         // The server's own settings page (a tab like the others, not a popup): things that change how the app treats this server.
