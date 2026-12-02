@@ -98,7 +98,6 @@ import { RemoteImport } from "./components/panels/RemoteImport";
 import { PanelHosts } from "./components/panels/PanelHosts";
 import type { PanelView } from "./components/panels/PanelServerTools";
 import { TasksPage } from "./components/panels/TasksPage";
-import { ProxyNetwork } from "./components/panels/ProxyNetwork";
 import { PlayerPermissions } from "./components/panels/PlayerPermissions";
 import { PanelStartupCard } from "./components/panels/PanelStartupCard";
 import { gameRuleLabels, gameRuleName, ruleKey, ruleMatches } from "./lib/gameRules";
@@ -106,7 +105,6 @@ import { addonKind, coreLabel, has, kindOf, minecraftCores, PUMPKIN_FORK, versio
 import { SshHosts } from "./components/panels/SshHosts";
 import { EditingChip } from "./components/servers/EditingChip";
 import { isSavedOver, sha256Hex } from "./lib/hash";
-import { VpsTunnelCard } from "./components/servers/VpsTunnelCard";
 import { TeamStorage } from "./components/panels/TeamStorage";
 import { ProposalsPanel } from "./components/servers/ProposalsPanel";
 import { MarksPanel } from "./components/panels/MarksPanel";
@@ -154,6 +152,7 @@ import { TrashBrowser } from "./components/files/TrashBrowser";
 import { StudioPage } from "./components/servers/StudioPage";
 import { LogsPage, LogsPane, type LogView } from "./components/servers/LogsPage";
 import { BackupsPage, BackupsPane } from "./components/servers/BackupsPage";
+import { NetworkPage } from "./components/servers/NetworkPage";
 import { MonitorPage } from "./components/servers/MonitorPage";
 import { PropertiesPage, PropertiesPane } from "./components/servers/PropertiesPage";
 import { ConfigPage, ConfigPane } from "./components/servers/ConfigPage";
@@ -1500,19 +1499,7 @@ function App() {
   const themeRef = useRef<Theme>(theme);
   const [playit, setPlayit] = useState<PlayitStatus | null>(null);
   const [playitBusy, setPlayitBusy] = useState(false);
-  const [lanIp, setLanIp] = useState("");
   // This PC's public IP: looked up only when the user asks, and hidden until they choose to see it.
-  const [publicIp, setPublicIp] = useState<{ ip: string; shown: boolean } | null>(null);
-  const [publicIpBusy, setPublicIpBusy] = useState(false);
-  async function lookUpPublicIp() {
-    setPublicIpBusy(true);
-    try {
-      setPublicIp({ ip: await commands.publicAddress(), shown: true });
-    } catch (cause) {
-      setError(String(cause));
-    }
-    setPublicIpBusy(false);
-  }
   const [itemNames, setItemNames] = useState<Record<string, string>>({});
   const [itemIcons, setItemIcons] = useState<Record<string, string>>({});
   const [enchantNames, setEnchantNames] = useState<Record<string, string>>({});
@@ -2302,11 +2289,6 @@ ${payload.plugin}`;
     setCompactState(next);
     applyCompact(next);
   }
-  const reachServer = page === "instance" && tool === "reach" ? selected?.id ?? null : null;
-  useEffect(() => {
-    if (!reachServer || webReady !== true) return;
-    void commands.lanIp().then(setLanIp).catch(() => {});
-  }, [reachServer, webReady]);
   const playitPeriod = period(4_000, attention);
   useEffect(() => {
     if (webReady !== true || page !== "instance") return;
@@ -3575,6 +3557,8 @@ ${payload.plugin}`;
         );
       case "config":
         return <ConfigPane server={one} />;
+      case "reach":
+        return <NetworkPage key={one.id} server={one} playit={playit} playitCard={playitCard(one)} sshHosts={sshHostViews} />;
       case "monitor":
         return <MonitorPage key={one.id} server={one} />;
       case "properties":
@@ -4538,8 +4522,7 @@ ${payload.plugin}`;
       setPlayitBusy(false);
     }
   }
-  async function setPlayitExposed(on: boolean) {
-    if (!selected) return;
+  async function setPlayitExposed(on: boolean, selected: { id: string }) {
     if (
       on &&
       !(await confirmAction(
@@ -4577,8 +4560,7 @@ ${payload.plugin}`;
       setError(String(cause));
     }
   }
-  function playitCard() {
-    if (!selected) return null;
+  function playitCard(selected: { id: string; port: number }) {
     return (
       <div className="setting-card">
         {(() => {
@@ -4661,7 +4643,7 @@ ${payload.plugin}`;
                   <label className="switch-line">
                     <span>{playitBusy ? tr("One moment…") : tr("Public access")}</span>
                     <span className="switch">
-                      <input type="checkbox" aria-label={tr("Public access")} checked={!!tunnel} disabled={playitBusy} onChange={(event) => void setPlayitExposed(event.target.checked)} />
+                      <input type="checkbox" aria-label={tr("Public access")} checked={!!tunnel} disabled={playitBusy} onChange={(event) => void setPlayitExposed(event.target.checked, selected)} />
                       <span />
                     </span>
                   </label>
@@ -9358,110 +9340,9 @@ ${payload.plugin}`;
           onUpdateAddon={installAddon}
         />
       )}
-      {!toolLoading && tool === "reach" && (() => {
-        const span = String(selected.port);
-        const proto = "TCP";
-        const tunnel = playit?.tunnels.find((one) => one.localPort === selected.port);
-        const rows = [
-          { key: "local", icon: "monitor", label: tr("This PC"), who: tr("Only you"), value: `localhost:${selected.port}` },
-          { key: "lan", icon: "home", label: tr("Same Wi-Fi"), who: tr("Friends on your Wi-Fi"), value: lanIp ? `${lanIp}:${selected.port}` : "" },
-          { key: "playit", icon: "cloud", label: "playit.gg", who: tr("Friends anywhere"), value: tunnel?.address ?? "" },
-        ];
-        return (
-        <div className="tool-content reach-page">
-          <div className="page-body">
-          <div className="reach-tiles">
-            {rows.map((row) => (
-              <div className={`reach-tile${row.value ? "" : " off"}`} key={row.key}>
-                <div className="reach-tile-head">
-                  <span className="reach-icon"><Icon name={row.icon} /></span>
-                  <div>
-                    <strong>{row.label}</strong>
-                    <small>{row.who}</small>
-                  </div>
-                </div>
-                {row.value ? (
-                  <button
-                    className={`reach-address${copiedKey === "reach-" + row.key ? " done" : ""}`}
-                    data-tip={tr("Click to copy")}
-                    onClick={() => {
-                      flashCopied("reach-" + row.key);
-                      void navigator.clipboard.writeText(row.value);
-                      setNotice(tr("Address copied!"));
-                    }}
-                  >
-                    <code>{row.value}</code>
-                    <Icon name={copiedKey === "reach-" + row.key ? "check" : "copy"} />
-                  </button>
-                ) : (
-                  <span className="reach-address empty">{tr("No address yet")}</span>
-                )}
-              </div>
-            ))}
-          </div>
-          {kindOf(selected.core).proxy && !selected.panelHost && <ProxyNetwork key={selected.id} serverId={selected.id} onNotice={setNotice} />}
-          {playitCard()}
-          {!onWeb && !selected.remoteHost && !selected.panelHost && (
-            <VpsTunnelCard
-              key={selected.id}
-              serverId={selected.id}
-              serverPort={selected.port}
-              hosts={sshHostViews}
-              onNotice={setNotice}
-              onError={setError}
-            />
-          )}
-          <div className="setting-card">
-            <span className="setting-title reach-card-title">
-              <span className="reach-icon">
-                <Icon name="plug" />
-              </span>
-              {tr("Port forwarding")} <span className="reach-port">{proto} {span}</span>
-            </span>
-            <p className="reach-note">
-              {tr("In your router, forward {0} {1} to {2}. Friends then join with your public IP.", [proto, span, lanIp || tr("this PC")])}
-            </p>
-            <small className="muted">{tr("Your home IP is visible to friends.")}</small>
-            {!onWeb && !selected.remoteHost && !selected.panelHost && (
-              <div className="reach-public">
-                <span>{tr("My public IP")}</span>
-                {publicIp ? (
-                  <>
-                    <code>{publicIp.shown ? `${publicIp.ip}:${selected.port}` : "•••.•••.•••.•••"}</code>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={publicIp.shown ? tr("Hide") : tr("Show")}
-                      data-tip={publicIp.shown ? tr("Hide") : tr("Show")}
-                      onClick={() => setPublicIp({ ...publicIp, shown: !publicIp.shown })}
-                    >
-                      <Icon name={publicIp.shown ? "eye-off" : "eye"} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={tr("Copy")}
-                      data-tip={tr("Copy")}
-                      onClick={() => {
-                        void navigator.clipboard.writeText(`${publicIp.ip}:${selected.port}`);
-                        setNotice(tr("Address copied!"));
-                      }}
-                    >
-                      <Icon name="copy" />
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" className="button secondary small" disabled={publicIpBusy} onClick={() => void lookUpPublicIp()}>
-                    {publicIpBusy ? tr("Looking up…") : tr("Look up")}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-          </div>
-        </div>
-        );
-      })()}
+      {!toolLoading && tool === "reach" && (
+        <NetworkPage key={selected.id} server={selected} playit={playit} playitCard={playitCard(selected)} sshHosts={sshHostViews} />
+      )}
       {trimOpen && selected && (
         <TrimDialog
           server={selected}
