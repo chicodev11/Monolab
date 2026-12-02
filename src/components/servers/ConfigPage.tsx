@@ -6,11 +6,12 @@ import { useServices } from "../../lib/services";
 import { FilterTabs } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { ShellTab } from "./ShellTab";
+import { ContentSyncPanel } from "./ContentSyncPanel";
 import { LiveSettings } from "./LiveSettings";
 import { RewindSettings } from "./RewindPage";
 import { CloudBackup } from "../settings/CloudBackup";
 
-export type ConfigTab = "live" | "history" | "backups" | "shell";
+export type ConfigTab = "live" | "history" | "backups" | "sync" | "shell";
 export type ConfigServer = { id: string; status: string; remoteHost?: string | null; panelHost?: string | null };
 
 /** A server's Settings tool: things that change how the app treats this server (live settings, history, backups, a shell). */
@@ -31,6 +32,7 @@ export function ConfigPage({ server, tab, onTab }: { server: ConfigServer; tab: 
     ...(!server.panelHost ? [{ value: "live" as const, label: tr("Live settings") }] : []),
     ...(!server.remoteHost && !server.panelHost && !onWeb ? [{ value: "history" as const, label: tr("History") }] : []),
     { value: "backups" as const, label: tr("Backups") },
+    ...(!onWeb ? [{ value: "sync" as const, label: tr("Sync") }] : []),
     ...(!onWeb && !server.panelHost ? [{ value: "shell" as const, label: tr("Shell") }] : []),
   ];
   const shown = tabs.some((one) => one.value === tab) ? tab : "backups";
@@ -48,6 +50,7 @@ export function ConfigPage({ server, tab, onTab }: { server: ConfigServer; tab: 
       <LiveSettings serverId={server.id} status={server.status} ruleName={gameRuleName} onError={onError} onNotice={onNotice} embedded />
     )}
     {shown === "history" && <RewindSettings key={server.id} serverId={server.id} onError={onError} />}
+          {shown === "sync" && <ContentSyncPanel key={server.id} serverId={server.id} onError={onError} onNotice={onNotice} />}
     {shown === "backups" && (
     <>
     <p className="muted config-note">{tr("These backup settings apply to every server on this PC.")}</p>

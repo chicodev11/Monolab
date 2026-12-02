@@ -25,7 +25,7 @@ final class Studio {
     static final int SCHEMA = 1;
     static final String[] KINDS = {
         "scoreboard", "tab", "motd", "chat", "message", "announcement", "bossbar", "hologram", "npc", "dialog",
-        "command", "menu", "item", "recipe", "loot", "advancement", "rule", "world", "font", "model", "block", "furniture", "mob", "enchant", "song", "painting", "cosmetic", "trade", "function", "quest", "structure", "biome", "shop"
+        "command", "menu", "item", "recipe", "loot", "advancement", "rule", "world", "font", "model", "block", "furniture", "mob", "enchant", "song", "painting", "cosmetic", "trade", "function", "quest", "structure", "biome", "shop", "nametag"
     };
     private static final Pattern ID = Pattern.compile("[a-z0-9_-]{1,48}");
     private static final long MOST_BYTES = 256 * 1024;

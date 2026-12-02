@@ -47,7 +47,7 @@ pub fn read_text(roots: &[PathBuf], params: &Value) -> Result<Value, String> {
     }
     let bytes = std::fs::read(&path).map_err(|error| format!("Could not read the file: {error}"))?;
     let text = String::from_utf8(bytes).map_err(|_| "That isn't a text file.".to_string())?;
-    Ok(json!({ "content": lines_of(&text, params["line"].as_u64(), params["limit"].as_u64()) }))
+    Ok(json!({ "content": lines_of(&crate::mcp::hide_secrets(&text), params["line"].as_u64(), params["limit"].as_u64()) }))
 }
 
 fn lines_of(text: &str, line: Option<u64>, limit: Option<u64>) -> String {
@@ -69,6 +69,13 @@ pub fn write_text(roots: &[PathBuf], params: &Value) -> Result<Value, String> {
     if path.is_dir() {
         return Err("That's a folder, not a file.".into());
     }
+    let restored;
+    let content = if content.contains(crate::mcp::HIDDEN) {
+        restored = crate::mcp::restore_secrets(content, &std::fs::read_to_string(&path).unwrap_or_default())?;
+        restored.as_str()
+    } else {
+        content
+    };
     std::fs::write(&path, content).map_err(|error| format!("Could not write the file: {error}"))?;
     Ok(Value::Null)
 }

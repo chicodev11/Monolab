@@ -1219,8 +1219,9 @@ function TeamPanel({
           <>
             {hostsHere && !isMe && (
               <span className="mlt-here-role" data-tip={tr("What they may do on your servers in this team. Set on this PC only.")}>
+                <span className="mlt-here-label">{tr("On my servers")}</span>
                 <RolePicker
-                  inherit={tr("On my servers: team role")}
+                  inherit={tr("Same as team role")}
                   value={here}
                   onChange={(role) => void local(() => commands.monolinkTeamPersonRole(id, member.handle, role))}
                 />

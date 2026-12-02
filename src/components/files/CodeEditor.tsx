@@ -18,6 +18,8 @@ import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { toml } from "@codemirror/legacy-modes/mode/toml";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
+import { startLive, type LiveTarget } from "../../lib/liveFile";
+import { glyphMarks, type GlyphLook } from "../../lib/glyphMarks";
 import {
   crosshairCursor,
   drawSelection,
@@ -146,6 +148,9 @@ export function CodeEditor({
   onSave,
   onSaveAll,
   onCursor,
+  live,
+  onLiveSaved,
+  glyphs,
 }: {
   path: string;
   value: string;
@@ -155,11 +160,19 @@ export function CodeEditor({
   /** Ctrl+Shift+S: every open tab with changes. */
   onSaveAll?: () => void;
   onCursor: (cursor: Cursor) => void;
+  /** Edit together with everyone else who has this file open (F2 live). */
+  live?: LiveTarget | null;
+  /** Someone saved the text this editor shows: it counts as saved now. */
+  onLiveSaved?: (text: string) => void;
+  /** The server's studio glyphs by name: `:name:` shows its picture. */
+  glyphs?: Record<string, GlyphLook>;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const handlers = useRef({ onChange, onSave, onSaveAll, onCursor });
-  handlers.current = { onChange, onSave, onSaveAll, onCursor };
+  const handlers = useRef({ onChange, onSave, onSaveAll, onCursor, onLiveSaved });
+  handlers.current = { onChange, onSave, onSaveAll, onCursor, onLiveSaved };
+  const liveSlot = useRef(new Compartment());
+  const glyphSlot = useRef(new Compartment());
   const locking = useRef(new Compartment());
   const breaks = useRef(new Compartment());
 
@@ -213,6 +226,8 @@ export function CodeEditor({
         colourSwatches,
         locking.current.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
         breaks.current.of(lineBreakOf(value)),
+        liveSlot.current.of([]),
+        glyphSlot.current.of(glyphMarks(glyphs ?? {})),
         ...(language ? [language] : []),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) handlers.current.onChange(update.state.sliceDoc());
@@ -240,6 +255,24 @@ export function CodeEditor({
     if (now.state.sliceDoc() === value) return;
     now.dispatch({ changes: { from: 0, to: now.state.doc.length, insert: value } });
   }, [value]);
+
+  const liveServer = live?.serverId ?? "";
+  const livePath = live?.path ?? "";
+  useEffect(() => {
+    view.current?.dispatch({ effects: glyphSlot.current.reconfigure(glyphMarks(glyphs ?? {})) });
+  }, [glyphs]);
+
+  useEffect(() => {
+    const now = view.current;
+    if (!now || !liveServer || !livePath) return;
+    return startLive(
+      now,
+      liveSlot.current,
+      { serverId: liveServer, path: livePath },
+      (text) => handlers.current.onLiveSaved?.(text),
+      () => {},
+    );
+  }, [liveServer, livePath]);
 
   useEffect(() => {
     view.current?.dispatch({

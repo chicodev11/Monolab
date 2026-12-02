@@ -288,23 +288,6 @@ export function AgentHome({
       <section className="agent-main">
         {shown && current && (
           <>
-            <header className="agent-main-head">
-              <Icon name={isSharedRef(current.id) ? "users" : "server"} />
-              <strong>{current.name}</strong>
-              <small>{current.detail}</small>
-              {compact && (
-                <span className="agent-main-tools">
-                  <button type="button" className="wb-icon ghost" aria-label={tr("Conversations")} data-tip={tr("Conversations")} onClick={() => setListOpen(true)}>
-                    <Icon name="list" />
-                  </button>
-                  {onClose && (
-                    <button type="button" className="wb-icon ghost" aria-label={tr("Close the agent")} data-tip={tr("Close the agent")} onClick={onClose}>
-                      <Icon name="close" />
-                    </button>
-                  )}
-                </span>
-              )}
-            </header>
             {isSharedRef(current.id) && (
               <p className="agent-shared-note muted">
                 {tr("Your own agent account works on this teammate's server. It can do only what your team role allows, and the host approves every change.")}
@@ -318,6 +301,26 @@ export function AgentHome({
               onSessionsChanged={load}
               onError={onError}
               confirm={confirm}
+              head={
+                <span className="agent-main-name" data-tip={current.detail || undefined}>
+                  <Icon name={isSharedRef(current.id) ? "users" : "server"} />
+                  <strong>{current.name}</strong>
+                </span>
+              }
+              tools={
+                compact ? (
+                  <span className="agent-main-tools">
+                    <button type="button" className="wb-icon ghost" aria-label={tr("Conversations")} data-tip={tr("Conversations")} onClick={() => setListOpen(true)}>
+                      <Icon name="list" />
+                    </button>
+                    {onClose && (
+                      <button type="button" className="wb-icon ghost" aria-label={tr("Close the agent")} data-tip={tr("Close the agent")} onClick={onClose}>
+                        <Icon name="close" />
+                      </button>
+                    )}
+                  </span>
+                ) : undefined
+              }
             />
           </>
         )}

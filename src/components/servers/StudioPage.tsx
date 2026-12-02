@@ -60,6 +60,7 @@ export const STUDIO_KINDS = [
   "structure",
   "biome",
   "shop",
+  "nametag",
 ] as const;
 export type StudioKind = (typeof STUDIO_KINDS)[number];
 /** Kinds the node editor opens for (`rootsOf` in StudioGraph), besides rules. */
@@ -83,6 +84,8 @@ export function kindLabel(kind: string): string {
       return tr("Boss bar");
     case "hologram":
       return tr("Holograms");
+    case "nametag":
+      return tr("Nametags");
     case "npc":
       return tr("NPCs");
     case "dialog":
@@ -140,7 +143,7 @@ export function kindLabel(kind: string): string {
 
 /** The kinds in groups, for the start page and the New menu. Group names are made when drawn. */
 const KIND_GROUPS: { id: string; kinds: string[] }[] = [
-  { id: "look", kinds: ["scoreboard", "tab", "motd", "chat", "message", "announcement", "bossbar", "hologram", "font"] },
+  { id: "look", kinds: ["scoreboard", "tab", "motd", "chat", "message", "announcement", "bossbar", "hologram", "nametag", "font"] },
   { id: "items", kinds: ["item", "recipe", "loot", "enchant", "song", "painting", "cosmetic", "trade", "shop"] },
   { id: "things", kinds: ["block", "furniture", "model", "mob", "npc"] },
   { id: "logic", kinds: ["rule", "command", "function", "quest", "menu", "dialog", "advancement"] },
@@ -173,6 +176,7 @@ const KIND_ICON: Record<string, string> = {
   announcement: "schedule",
   bossbar: "skull",
   hologram: "sparkles",
+  nametag: "tag",
   npc: "user",
   dialog: "panel-open",
   loot: "package",
@@ -219,6 +223,8 @@ function kindHint(kind: string): string {
       return tr("The bar at the top of the screen");
     case "hologram":
       return tr("Floating text at a spot in a world");
+    case "nametag":
+      return tr("Text over players' heads, picked by permission");
     case "npc":
       return tr("A mob that stands still and runs actions when clicked");
     case "dialog":
@@ -296,7 +302,6 @@ export function StudioPage({
   askText,
   openAddons,
   openHistory,
-  addonInstalled = true,
 }: {
   serverId: string;
   running: boolean;
@@ -308,7 +313,6 @@ export function StudioPage({
   /** Opens History's automatic saves on one file (a path in the server folder). Missing where there are none (SSH, panel). */
   openHistory?: (path: string) => void;
   /** False when the page above already shows the install strip, so the note here stays quiet. */
-  addonInstalled?: boolean;
 }) {
   const listPane = usePaneWidth("studio-list", 320, 220, 560);
   const previewPane = usePaneWidth("studio-preview", 460, 260, 900);
@@ -368,7 +372,6 @@ export function StudioPage({
       return next;
     });
   const [liveOpen, setLiveOpen] = useState(true);
-  const [showHeld, setShowHeld] = useState(false);
   const [bundles, setBundles] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const expansions = useStudioExpansions(serverId);
@@ -538,7 +541,6 @@ export function StudioPage({
       const file = await commands.studioRead(serverId, one.kind, one.id);
       setOpen({ kind: one.kind, id: one.id, text: file.text, hash: file.hash, edited: null });
       setShowAssets(false);
-      setShowHeld(false);
       setProblem("");
     } catch (cause) {
       onError(String(cause));
@@ -556,7 +558,6 @@ export function StudioPage({
       const { hash } = await commands.studioSave(serverId, kind, name, text, "");
       setOpen({ kind, id: name, text, hash, edited: null });
       setShowAssets(false);
-      setShowHeld(false);
       setProblem("");
       await load();
     } catch (cause) {
@@ -638,11 +639,8 @@ export function StudioPage({
     }
   }
 
-  const section = showHeld ? "held" : showAssets ? "assets" : "files";
-  const goSection = (next: "files" | "assets" | "held") => {
-    setShowAssets(next === "assets");
-    setShowHeld(next === "held");
-  };
+  const section = showAssets ? "settings" : "files";
+  const goSection = (next: "files" | "settings") => setShowAssets(next === "settings");
   const title = <h1>{tr("Studio")}</h1>;
   if (!overview) return <div className="studio-page"><div className="wb-head">{title}</div><p className="muted">{tr("Loading…")}</p></div>;
   if (!overview.supported) {
@@ -680,7 +678,6 @@ export function StudioPage({
     );
   }
 
-  const addonMissing = !overview.hasStatus && addonInstalled;
   const offKinds = overview.off ?? [];
   const clashes = (overview.overlaps ?? []).filter((one) => !keptBoth.includes(one.plugin) && one.kinds.some((kind) => !offKinds.includes(kind)));
   const kindList = (kinds: string[]) => kinds.map((kind) => kindLabel(kind)).join(", ");
@@ -693,7 +690,7 @@ export function StudioPage({
         : !current.enabled
         ? { tone: "off", label: tr("Turned off") }
         : !running
-          ? { tone: "off", label: tr("Applies on start") }
+          ? null
           : current.seen
             ? { tone: "ok", label: tr("Live") }
             : { tone: "wait", label: tr("Waiting") };
@@ -725,8 +722,7 @@ export function StudioPage({
           label={tr("Studio")}
           options={[
             { value: "files", label: tr("Files"), count: overview.resources.length },
-            { value: "assets", label: tr("Assets") },
-            ...(!onWeb ? [{ value: "held" as const, label: tr("Held item") }] : []),
+            { value: "settings", label: tr("Settings") },
           ]}
         />
         <span className="live-spacer" />
@@ -762,12 +758,7 @@ export function StudioPage({
           onImported={() => void load()}
         />
       )}
-      {addonMissing ? (
-        <div className="git-note">
-          <Icon name="puzzle" />
-          <span>{tr("The studio runs inside the Monolab add-on. Once it's installed, start the server once so it can report here.")}</span>
-        </div>
-      ) : overview.hasStatus && !overview.on ? (
+      {overview.hasStatus && !overview.on ? (
         <div className="git-note">
           <Icon name="alert" />
           <span>{tr("The studio is turned off in the add-on settings, so these files aren't used.")}</span>
@@ -798,13 +789,10 @@ export function StudioPage({
           </button>
         </div>
       )}
-      {section === "held" ? (
-        <div className="studio-wide">
-          <StudioHeldItem serverId={serverId} onNotice={onNotice} />
-        </div>
-      ) : section === "assets" ? (
-        <div className="studio-wide">
+      {section === "settings" ? (
+        <div className="studio-wide studio-settings">
           <StudioAssetLibrary serverId={serverId} pumpkin={overview.root.startsWith("plugins/data/")} onError={onError} onNotice={onNotice} confirm={confirm} />
+          {!onWeb && <StudioHeldItem serverId={serverId} onNotice={onNotice} />}
         </div>
       ) : (
       <div className="git-layout with-split" style={widthVar("--side-w", listPane.width)}>
@@ -999,7 +987,6 @@ export function StudioPage({
               <div className="studio-start-head">
                 <div>
                   <h2>{tr("Your files")}</h2>
-                  <p className="muted">{tr("Pick one to edit it. New ones start from New at the top.")}</p>
                 </div>
                 <SearchField value={startQuery} onChange={setStartQuery} placeholder={tr("Find a file")} />
               </div>
@@ -1037,7 +1024,6 @@ export function StudioPage({
               <div className="studio-start-head">
                 <div>
                   <h2>{overview.resources.length ? tr("Pick a file, or start a new one") : tr("What do you want to change in the game?")}</h2>
-                  <p className="muted">{tr("Each item is one JSON file in {0}. Edit it with fields and see a preview before you save.", [overview.root])}</p>
                 </div>
                 <SearchField value={startQuery} onChange={setStartQuery} placeholder={tr("Find a kind")} />
               </div>

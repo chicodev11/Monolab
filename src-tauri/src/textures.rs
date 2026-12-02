@@ -311,7 +311,24 @@ fn shield<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>) -> Option<R
     Some(flat(&square))
 }
 
-fn draw<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, id: &str) -> Option<RgbaImage> {
+/// The client jar as the model drawer reads it.
+struct Jar<'a, R>(&'a mut ZipArchive<R>);
+
+impl<R: std::io::Read + std::io::Seek> crate::model_icon::Source for Jar<'_, R> {
+    fn bytes(&mut self, path: &str) -> Option<Vec<u8>> {
+        read(self.0, path)
+    }
+}
+
+/// An item's icon: drawn from its model the way the inventory shows it, else a plain flat or cube look.
+fn draw<R: std::io::Read + std::io::Seek>(
+    zip: &mut ZipArchive<R>,
+    cache: &mut HashMap<String, Option<RgbaImage>>,
+    id: &str,
+) -> Option<RgbaImage> {
+    if let Some(image) = crate::model_icon::draw_item(&mut Jar(zip), cache, id, SIZE) {
+        return Some(image);
+    }
     if let Some(texture) = face(zip, &format!("item/{id}")) {
         return Some(flat(&texture));
     }
@@ -361,8 +378,9 @@ pub fn icons(app: &AppHandle, version: &str, ids: &[String]) -> Result<HashMap<S
         let path = client_jar(app, version)?;
         let file = fs::File::open(&path).map_err(|error| error.to_string())?;
         let mut zip = ZipArchive::new(file).map_err(|error| error.to_string())?;
+        let mut pictures = HashMap::new();
         for id in missing {
-            let drawn = draw(&mut zip, &id).and_then(|one| to_data_url(&one));
+            let drawn = draw(&mut zip, &mut pictures, &id).and_then(|one| to_data_url(&one));
             cache.insert(id, drawn.unwrap_or_default());
         }
     }
@@ -712,8 +730,9 @@ mod tests {
         }
         let file = fs::File::open(&path).unwrap();
         let mut zip = ZipArchive::new(file).unwrap();
+        let mut pictures = HashMap::new();
         for id in ["diamond_sword", "stone", "grass_block", "oak_log", "gray_stained_glass_pane", "glass_pane", "some_mod_thing"] {
-            let drawn = draw(&mut zip, id);
+            let drawn = draw(&mut zip, &mut pictures, id);
             println!(
                 "{id}: {}",
                 match &drawn {
@@ -726,7 +745,7 @@ mod tests {
                 let _ = one.save(PathBuf::from(&out).join(format!("{id}.png")));
             }
         }
-        assert!(draw(&mut zip, "stone").is_some(), "stone was not drawn");
-        assert!(draw(&mut zip, "some_mod_thing").is_none(), "drew something that isn't there");
+        assert!(draw(&mut zip, &mut pictures, "stone").is_some(), "stone was not drawn");
+        assert!(draw(&mut zip, &mut pictures, "some_mod_thing").is_none(), "drew something that isn't there");
     }
 }

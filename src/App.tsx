@@ -56,6 +56,8 @@ const SPARK_MODRINTH_ID = "l6YH9Als";
 const GEYSER_CORES = ["Paper", "Purpur", "Folia", "Leaf", "Velocity", "BungeeCord", "Fabric", "NeoForge"];
 import type { Sent } from "./lib/sent";
 import { safeHtml } from "./lib/safeHtml";
+import { liveSaved, liveSupported } from "./lib/liveSessions";
+import { useServerGlyphs } from "./components/servers/studioGlyphs";
 import { listenTo, monolinkHost, monolinkPeer, monolinkPresence, monolinkTeam, monolinkWhoAmI, onMonolink, onWeb, webSession, emitHere } from "./lib/bridge";
 import { ContextMenu, type ContextItem } from "./components/ui/ContextMenu";
 import { WebLogin } from "./components/dialogs/WebLogin";
@@ -85,7 +87,7 @@ import type { PanelView } from "./components/panels/PanelServerTools";
 import { TasksPage } from "./components/panels/TasksPage";
 import { addonKind, coreLabel, has, kindOf, minecraftCores, PUMPKIN_FORK, versionLabel } from "./lib/kinds";
 import { SshHosts } from "./components/panels/SshHosts";
-import { EditingChip } from "./components/servers/EditingChip";
+import { EditingChip, editorsOf, personLabel, useOpenFiles } from "./components/servers/EditingChip";
 import { isSavedOver, sha256Hex } from "./lib/hash";
 import { TeamStorage } from "./components/panels/TeamStorage";
 import { ProposalsPanel } from "./components/servers/ProposalsPanel";
@@ -129,7 +131,7 @@ import { WorldsPage } from "./components/servers/WorldsPage";
 import { NetworkPage } from "./components/servers/NetworkPage";
 import { MonitorPage } from "./components/servers/MonitorPage";
 import { PropertiesPage, PropertiesPane } from "./components/servers/PropertiesPage";
-import { ConfigPage, ConfigPane } from "./components/servers/ConfigPage";
+import { ConfigPage, ConfigPane, type ConfigTab } from "./components/servers/ConfigPage";
 import { ServicesContext, type Services } from "./lib/services";
 import { RolePicker, RolesEditor } from "./components/settings/RolesEditor";
 import { roleName, rolesChanged, useRoles } from "./lib/roles";
@@ -356,6 +358,7 @@ function versionSpan(list: string[]) {
 
 /** "12h 5m" from seconds played. */
 
+
 /** Names for the statistics the info window shows (ids from the world's stats file). */
 
 
@@ -445,6 +448,8 @@ const cores = minecraftCores;
 const isNative = (core: string) => !has(core, "java");
 // The catalog source name for Pumpkin's wasm plugins (market.rs SOURCE).
 const MARKET = "Pumpkin Market";
+/** Pumpkin Market's plugins are built for upstream Pumpkin, so servers on our fork don't use it. */
+const usesMarket = (server: { core: string; version: string }) => server.core === "Pumpkin" && server.version !== PUMPKIN_FORK;
 const NO_GROUP = "\u0000none";
 const NEW_GROUP = "\u0000new";
 
@@ -931,7 +936,7 @@ function App() {
   /** The Monolink page: teams, or the log of what teammates did on this PC's servers. */
   const [monolinkView, setMonolinkView] = useState<"teams" | "log" | "roles">("teams");
   /** The server Settings page's tab: live settings, history, backups or the shell. */
-  const [configTab, setConfigTab] = useState<"live" | "history" | "backups" | "shell">("live");
+  const [configTab, setConfigTab] = useState<ConfigTab>("live");
   // The server's Settings open as a dialog over the current tab (like the app's own Settings).
   const [historyView, setHistoryViewState] = useState<"auto" | "git">(() => {
     try {
@@ -1539,6 +1544,10 @@ function App() {
     [instances, selectedId],
   );
   const selectedStatus = selected?.status;
+  // Who else has which file open, for the file tree's editing marks.
+  const openFiles = useOpenFiles(tool === "files" ? selectedId || null : null);
+  const fileGlyphs = useServerGlyphs(tool === "files" && selectedId ? selectedId : null);
+  const glyphLooks = useMemo(() => Object.fromEntries(fileGlyphs.map((one) => [one.name, { url: one.url }])), [fileGlyphs]);
   useEffect(() => {
     if (tool !== "rewind") setHistoryFile("");
   }, [tool]);
@@ -2927,8 +2936,8 @@ ${payload.plugin}`;
       )
       .catch(() => undefined);
   }
-  function loadMarketFiles(instance: { id: string; core: string }, checkUpdates = false) {
-    if (instance.core !== "Pumpkin" || onWeb) {
+  function loadMarketFiles(instance: { id: string; core: string; version: string }, checkUpdates = false) {
+    if (!usesMarket(instance) || onWeb) {
       marketCheckFor.current = "";
       setMarketUpdates([]);
       return setMarketFiles([]);
@@ -5029,6 +5038,7 @@ ${payload.plugin}`;
     );
     if (ok && saved) setNotice(tr("File saved!"));
     if (!saved) return;
+    liveSaved(selected.id, activeFile);
     if (ok) {
       setFileSaved(kept);
       void browseTo(browsePath);
@@ -5049,6 +5059,7 @@ ${payload.plugin}`;
       for (const job of jobs) {
         if (!(await saveChecked(id, job.path, job.content))) continue;
         if (job.active) {
+          liveSaved(id, job.path);
           if (editorNow.current.path === job.path) editorNow.current = { ...editorNow.current, saved: job.content };
           setFileSaved(job.content);
         } else {
@@ -7333,6 +7344,22 @@ ${payload.plugin}`;
                 <Icon name={fileIcon(entry)} />
                 <span className="ft-name">{entry.name}</span>
                 {sub && <small className="ft-sub">{sub}</small>}
+                {(() => {
+                  const editors = editorsOf(openFiles, entry.path, entry.isDir);
+                  if (!editors.length) return null;
+                  const names = editors.map(personLabel).join(", ");
+                  return (
+                    <span
+                      className={`ft-editing${entry.isDir ? " inside" : ""}`}
+                      role="img"
+                      aria-label={entry.isDir ? tr("Editing in this folder: {0}", [names]) : tr("Editing: {0}", [names])}
+                      data-tip={entry.isDir ? tr("Editing in this folder: {0}", [names]) : tr("Editing: {0}", [names])}
+                    >
+                      <Icon name="pencil" />
+                      {editors.length > 1 && <small>{editors.length}</small>}
+                    </span>
+                  );
+                })()}
                 {rowDirty(entry.path) && <i className="ide-dot" aria-label={tr("Unsaved")} />}
               </button>
             </div>
@@ -7611,6 +7638,13 @@ ${payload.plugin}`;
                         if (!locked) void saveAllTabs();
                       }}
                       onCursor={setEditorCursor}
+                      glyphs={glyphLooks}
+                live={!locked && !fileView && liveSupported && selected ? { serverId: selected.id, path: activeFile } : null}
+                      onLiveSaved={(text) => {
+                        if (!selected || editorNow.current.path !== activeFile) return;
+                        setFileSaved(text);
+                        void rememberOpened(selected.id, activeFile, text);
+                      }}
                     />
                     </Suspense>
                   )}
@@ -7734,7 +7768,7 @@ ${payload.plugin}`;
       )}
       {!toolLoading && tool === "studio" && (
         <div className="tool-content git-tool">
-          {addonStrip(tr("Not installed. Studio needs it to put scoreboards, the tab list and messages in the game."))}
+          {addonStrip(tr("Not installed."))}
           <StudioPage
             key={selected.id}
             serverId={selected.id}
@@ -7753,7 +7787,6 @@ ${payload.plugin}`;
                     void loadTool("rewind");
                   }
             }
-            addonInstalled={addon?.installed !== false}
           />
         </div>
       )}
@@ -8040,7 +8073,7 @@ ${payload.plugin}`;
             {!addonKind(selected.core) && tabAddons.length === 0 && (
               <p className="muted addon-note">
                 {isNative(selected.core)
-                  ? selected.core === "Pumpkin" && !onWeb
+                  ? usesMarket(selected) && !onWeb
                     ? tr("Add .wasm files, or install from Pumpkin Market.")
                     : tr("Uses its own plugin system. Add files manually.")
                   : tr("This core doesn't support automatic installation. Add the file manually.")}
@@ -8069,7 +8102,7 @@ ${payload.plugin}`;
             >
               <Icon name="import" />
               {tr("Add file")}</button>
-            {selected.core === "Pumpkin" && !onWeb && (
+            {usesMarket(selected) && !onWeb && (
               <button className="button primary wb-pill" onClick={() => void openBrowse()}>
                 <Icon name="search" />
                 {tr("Pumpkin Market")}
@@ -8179,7 +8212,7 @@ ${payload.plugin}`;
           </div>
           )}
 
-          {marketUpdates.length > 0 && selected.core === "Pumpkin" && !onWeb && (
+          {marketUpdates.length > 0 && usesMarket(selected) && !onWeb && (
             <div className="addon-waiting">
               <div className="addon-waiting-head">
                 <Icon name="import" />

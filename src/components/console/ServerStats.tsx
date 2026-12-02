@@ -215,6 +215,25 @@ const RING = 2 * Math.PI * 80;
 const ARC = RING * 0.75;
 
 /** A 270° ring: how much of the 50 ms tick the server uses. */
+/** The gauge with no reading: the empty ring. */
+function IdleGauge() {
+  return (
+    <div className="tick-gauge idle" aria-hidden="true">
+      <svg viewBox="0 0 200 200">
+        <circle className="track" cx="100" cy="100" r="80" strokeDasharray={`${ARC} ${RING}`} transform="rotate(135 100 100)" />
+      </svg>
+      <div className="tick-gauge-core">
+        <span className="tick-gauge-value">
+          <strong>—</strong>
+          <small>ms</small>
+        </span>
+      </div>
+      <span className="tick-gauge-min">0</span>
+      <span className="tick-gauge-max">{BUDGET}</span>
+    </div>
+  );
+}
+
 function TickGauge({ mspt, high, tps }: { mspt: number; high: number | null; tps: number | null }) {
   const ratio = Math.min(1, Math.max(0, mspt / BUDGET));
   const level = mspt >= BUDGET ? "danger" : mspt >= BUDGET * 0.8 ? "warn" : undefined;
@@ -475,25 +494,19 @@ export function ServerStats({
         </div>
         {!running || !stats ? (
           <>
-            <div className="tick-gauge idle" aria-hidden="true">
-              <svg viewBox="0 0 200 200">
-                <circle className="track" cx="100" cy="100" r="80" strokeDasharray={`${ARC} ${RING}`} transform="rotate(135 100 100)" />
-              </svg>
-              <div className="tick-gauge-core">
-                <span className="tick-gauge-value">
-                  <strong>—</strong>
-                  <small>ms</small>
-                </span>
-              </div>
-              <span className="tick-gauge-min">0</span>
-              <span className="tick-gauge-max">{BUDGET}</span>
-            </div>
+            <IdleGauge />
             <p className="stat-idle">{running ? tr("Loading…") : tr("Numbers appear while the server runs.")}</p>
           </>
         ) : (
           <>
             {mspt != null && <TickGauge mspt={mspt} high={high} tps={stats.tps} />}
             {mspt != null && <TickHistory log={msptLog} />}
+            {mspt == null && (
+              <>
+                <IdleGauge />
+                <p className="stat-idle">{tr("The tick gauge comes from the Monolab add-on. Install it to see it.")}</p>
+              </>
+            )}
             <section className="side-stats-section">
               <div className="side-stats-row">
                 <span className="side-stats-label">{tr("Resources")}</span>

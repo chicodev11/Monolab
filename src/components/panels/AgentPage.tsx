@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { createPortal } from "react-dom";
 import { commands } from "../../lib/ipc";
 import type { AcpAgent, ChatSession, ClaudeAccounts, ClaudeInfo } from "../../lib/bindings";
-import { setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
+import { rememberView, setChatEntry, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
 import { AskDialog, type AskRequest } from "../dialogs/AskDialog";
 import { tr } from "../../lib/i18n";
 import { DropdownMenu, EmptyState, List, ListRow } from "../primitives";
@@ -329,6 +329,27 @@ function AccountManager({
   );
 }
 
+/** Chat or Claude Code's own screen (terminal) for the open conversation; new conversations start the same way. */
+function ViewSwitch({ server }: { server: string }) {
+  const { screen, chatId } = useChatEntry(server);
+  const pick = (terminal: boolean) => {
+    rememberView(terminal);
+    setChatEntry(server, { screen: terminal });
+  };
+  return (
+    <span className="view-switch" role="group" aria-label={tr("Show as")}>
+      <button type="button" aria-pressed={!screen} className={!screen ? "on" : ""} onClick={() => pick(false)} data-tip={tr("Chat")}>
+        <Icon name="message" />
+        {tr("Chat")}
+      </button>
+      <button type="button" aria-pressed={screen} className={screen ? "on" : ""} disabled={!chatId} onClick={() => pick(true)} data-tip={tr("Claude Code's own screen")}>
+        <Icon name="terminal" />
+        {tr("Terminal")}
+      </button>
+    </span>
+  );
+}
+
 export function AgentPage({
   server,
   onError,
@@ -336,6 +357,8 @@ export function AgentPage({
   startSession,
   listHidden = false,
   onSessionsChanged,
+  head,
+  tools,
 }: {
   server: { id: string; name: string };
   onError: (message: string) => void;
@@ -344,6 +367,10 @@ export function AgentPage({
   startSession?: string;
   listHidden?: boolean;
   onSessionsChanged?: () => void;
+  /** Shown at the start of the top bar (the Agent page puts the server's name there). */
+  head?: ReactNode;
+  /** Shown at the end of the top bar. */
+  tools?: ReactNode;
 }) {
   const listPane = usePaneWidth("chat-list", 240, 180, 480);
   const [skillsOpen, setSkillsOpen] = useState(false);
@@ -511,6 +538,8 @@ export function AgentPage({
   return (
     <div className="claude-page">
       <div className="claude-bar">
+        {head}
+        {head && <span className="claude-bar-gap" />}
         <DropdownMenu
           align="start"
           trigger={
@@ -559,17 +588,12 @@ export function AgentPage({
               : []),
           ]}
         />
-        {!more && installed && who && (
-          <span className="claude-bar-who" data-tip={tr("Signed in as {0}", [who])}>
-            <Icon name="user" />
-            {who}
-          </span>
-        )}
+        {!more && engine === "claude" && installed && <ViewSwitch server={server.id} />}
         {!more && engine === "claude" && installed && (
           <button
             className={`icon-button ${managing ? "on" : ""}`}
             aria-label={tr("Claude accounts")}
-            data-tip={currentName ? tr("Claude account — {0}", [currentName]) : tr("Claude accounts")}
+            data-tip={who ? tr("Signed in as {0}", [who]) : currentName ? tr("Claude account — {0}", [currentName]) : tr("Claude accounts")}
             onClick={() => setManaging((was) => !was)}
           >
             <Icon name="users" />
@@ -594,6 +618,7 @@ export function AgentPage({
             {tr("New chat")}
           </button>
         )}
+        {tools}
       </div>
       {login && (
         <div className="claude-login">

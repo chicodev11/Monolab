@@ -3,16 +3,19 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
-import { chatEntry, lastUsage, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
+import { chatEntry, lastUsage, setChatEntry, startChatListener, startsInTerminal, useChatEntry } from "../../lib/claudeChatStore";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
+import { ChangePreview, changeOf } from "./ChangePreview";
 import { PtyTerminal } from "../ui/PtyTerminal";
 import { Switch } from "../primitives";
 import "../servers/ShellTab.css";
 
-const MODE_KEY = "monolab-claude-permission";
-const MODEL_KEY = "monolab-claude-model";
-const CODE_MODE_KEY = "monolab-claude-code-mode";
+// "-2": every chat starts on "Allow all" again, also where "Ask every time" was kept before.
+const MODE_KEY = "monolab-claude-permission-2";
+// v2 (2026-12-02): everyone starts on the recommended model again, and with code mode on.
+const MODEL_KEY = "monolab-claude-model-v2";
+const CODE_MODE_KEY = "monolab-claude-code-mode-v2";
 /** Conversations the user typed into Claude Code's own screen: they always open on that screen. */
 const TERMINAL_CHATS_KEY = "monolab-claude-terminal-chats";
 function terminalChats(): string[] {
@@ -103,13 +106,30 @@ export type Engine = "claude" | "codex";
 const keyFor = (key: string, engine: Engine) => (engine === "codex" ? `${key}:codex` : key);
 function savedMode(engine: Engine): Mode {
   const value = remembered(keyFor(MODE_KEY, engine));
-  return value === "acceptEdits" || value === "bypassPermissions" ? value : "default";
+  return value === "default" || value === "acceptEdits" ? value : "bypassPermissions";
 }
-const MODELS = ["default", "fable", "opus", "sonnet", "haiku"];
+/** Claude models; the first one is picked until the user picks another. "default" lets Claude Code pick the model
+ * it recommends for the account, "opusplan" plans with Opus and does the work with Sonnet. */
+const CLAUDE_MODELS = [
+  { value: "default", label: tr("Recommended") },
+  { value: "opusplan", label: tr("Opus plans, Sonnet works") },
+  { value: "claude-opus-5-5", label: "Opus 5.5" },
+  { value: "claude-fable-5-2", label: "Fable 5.2" },
+  { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+  { value: "claude-haiku-5-5", label: "Haiku 5.5" },
+  { value: "claude-opus-5", label: "Opus 5" },
+  { value: "claude-opus-4-8", label: "Opus 4.8" },
+  { value: "claude-sonnet-5", label: "Sonnet 5" },
+  { value: "claude-sonnet-4-6", label: "Sonnet 4.6" },
+  { value: "claude-haiku-4-5", label: "Haiku 4.5" },
+];
+// Short names picked before the list had full names.
+const OLD_MODELS: Record<string, string> = { fable: "claude-fable-5-2", opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
 function savedModel(engine: Engine) {
   const value = remembered(keyFor(MODEL_KEY, engine));
   if (engine === "codex") return /^[\w.-]{1,63}$/.test(value) ? value : "default";
-  return MODELS.includes(value) ? value : "default";
+  const named = OLD_MODELS[value] ?? value;
+  return CLAUDE_MODELS.some((one) => one.value === named) ? named : CLAUDE_MODELS[0].value;
 }
 
 function untilText(at: number) {
@@ -363,6 +383,7 @@ function PermissionCard({
     );
   }
   const summary = toolSummary(item.tool, item.input);
+  const change = changeOf(item.tool, item.input);
   return (
     <div className="chat-ask">
       <div className="chat-ask-head">
@@ -372,7 +393,7 @@ function PermissionCard({
           {item.description && <p>{item.description}</p>}
         </div>
       </div>
-      {summary && <pre className="chat-ask-what">{summary}</pre>}
+      {change ? <ChangePreview change={change} /> : summary && <pre className="chat-ask-what">{summary}</pre>}
       <div className="chat-ask-actions">
         <button className="button ghost small" onClick={() => onAnswer("deny")}>{tr("Deny")}</button>
         {item.suggestions.length > 0 && (
@@ -549,7 +570,7 @@ export function ClaudeChat({
         setModel(settle(start));
         const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, codeModeRef.current);
         chatRef.current = id;
-        setChatEntry(server.id, { chatId: id, ended: false, screen: engine === "claude" && isTerminalChat(target) });
+        setChatEntry(server.id, { chatId: id, ended: false, screen: engine === "claude" && (startsInTerminal() || isTerminalChat(target)) });
         stick.current = true;
         input.current?.focus();
       } catch (cause) {
@@ -583,7 +604,7 @@ export function ClaudeChat({
           start = settle(start);
           for (const line of state.pending) start = applyLine(start, line);
           chatRef.current = state.id;
-          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, ...(engine === "claude" && isTerminalChat(start.session) ? { screen: true } : {}) });
+          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, ...(engine === "claude" && (startsInTerminal() || isTerminalChat(start.session)) ? { screen: true } : {}) });
           setOpening(false);
         } else {
           await open(session);
@@ -648,10 +669,12 @@ export function ClaudeChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat]);
   useEffect(() => {
-    if (engine !== "claude" || !model.session) return;
-    if (fromScreen.current) markTerminalChat(model.session);
-    if (isTerminalChat(model.session)) setShowScreen(true);
-  }, [engine, model.session, asks, setShowScreen]);
+    if (engine === "claude" && model.session && fromScreen.current) markTerminalChat(model.session);
+  }, [engine, model.session, asks]);
+  // Opening a conversation talked to on the screen shows the screen. (The chat/terminal switch still changes it.)
+  useEffect(() => {
+    if (engine === "claude" && isTerminalChat(model.session)) setShowScreen(true);
+  }, [engine, model.session, setShowScreen]);
 
   const changeModel = (next: string) => {
     setPickedModel(next);
@@ -786,9 +809,6 @@ export function ClaudeChat({
     return (
       <div className="chat chat-terminal">
         <div className="shell-tab-head">
-          <Icon name="terminal" />
-          <strong>{tr("Claude Code's own screen")}</strong>
-          <span className="muted">{tr("The chat runs on this screen. Answer Claude Code's questions here, then go back to the chat.")}</span>
           <span className="chat-terminal-code" data-tip={tr("Claude writes short scripts that call several tools at once. Experimental; changing it restarts Claude Code.")}>
             <span aria-hidden="true">{tr("Code mode")}</span>
             <Switch aria-label={tr("Code mode")} checked={codeMode} onChange={(event) => restartScreen(event.target.checked)} />
@@ -796,10 +816,6 @@ export function ClaudeChat({
           <button type="button" className="button ghost small" onClick={() => restartScreen()}>
             <Icon name="refresh" />
             {tr("Restart")}
-          </button>
-          <button type="button" className="button ghost small" onClick={() => setShowScreen(false)}>
-            <Icon name="message" />
-            {tr("Back to chat")}
           </button>
         </div>
         {screenEnded && (
@@ -825,7 +841,6 @@ export function ClaudeChat({
           <div className="chat-hello">
             <Icon name="sparkles" />
             <strong>{tr("Chat with the {0} agent", [server.name])}</strong>
-            <p className="muted">{engine === "codex" ? tr("It can read and edit server files, check logs and build plugins for you. It works without asking, within the scope you pick below.") : tr("Reads and edits server files, checks logs and creates plugins. Asks here before changing files or running commands.")}</p>
             <ChatStarters onPick={(prompt) => void send(prompt)} />
           </div>
         )}
@@ -921,7 +936,7 @@ export function ClaudeChat({
               rows={1}
               value={draft}
               disabled={!chat || opening}
-              placeholder={opening ? tr("Opening…") : tr("How can I help? (Enter to send · Shift+Enter for a new line · paste or drop images and files)")}
+              placeholder={opening ? tr("Opening…") : tr("How can I help?")}
               onChange={(event) => setDraft(event.target.value)}
               onPaste={onPaste}
               onKeyDown={(event) => {
@@ -942,18 +957,6 @@ export function ClaudeChat({
               >
                 <Icon name="paperclip" />
               </button>
-              {engine === "claude" && (
-                <button
-                  className="icon-button chat-clip"
-                  type="button"
-                  aria-label={tr("Show Claude Code's screen")}
-                  data-tip={tr("Show Claude Code's own screen behind this chat")}
-                  disabled={opening || !chat}
-                  onClick={() => setShowScreen(true)}
-                >
-                  <Icon name="terminal" />
-                </button>
-              )}
               <Dropdown
                 value={pickedModel}
                 onChange={changeModel}
@@ -964,16 +967,10 @@ export function ClaudeChat({
                         { value: "default", label: tr("Default model"), hint: tr("Your Codex setting, or the first model below if Codex can't use it here") },
                         ...codexModels.map((one) => ({ value: one.slug, label: one.name, hint: one.description })),
                       ]
-                    : [
-                        { value: "default", label: tr("Default model"), hint: model.model || tr("Chosen by Claude Code") },
-                        { value: "fable", label: "Fable" },
-                        { value: "opus", label: "Opus" },
-                        { value: "sonnet", label: "Sonnet" },
-                        { value: "haiku", label: "Haiku" },
-                      ]
+                    : CLAUDE_MODELS
                 }
               />
-              <span className={`chat-pick-wrap ${mode === "bypassPermissions" ? "warn" : ""}`} data-tip={mode === "bypassPermissions" ? tr("Starts/stops servers, runs commands and deletes files without asking.") : undefined}>
+              <span className="chat-pick-wrap" data-tip={mode === "bypassPermissions" ? tr("Starts/stops servers, runs commands and deletes files without asking.") : undefined}>
                 <Dropdown
                   value={mode}
                   onChange={changeMode}

@@ -494,7 +494,6 @@ function Stage({ data, picked, pick, problems, serverId }: { data: StudioData; p
           {exit && hit({ part: "exit" }, "mc-dialog-button mc-dialog-exit", <MiniText text={textOf(exit, "label") || "OK"} />, look)}
         </div>
       </div>
-      <small className="sdlg-stage-note">{tr("Placeholders use sample values: {0}", ["Steve, 12/20, 20.0 TPS"])}</small>
     </div>
   );
 }

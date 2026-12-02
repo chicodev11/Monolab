@@ -1374,5 +1374,35 @@
     "This server already has a .gitignore file.": "이 서버에는 이미 .gitignore 파일이 있어요.",
     "Could not create .gitignore: {error}": ".gitignore를 만들지 못했어요: $1",
     "This server is already a git repository.": "이 서버는 이미 git 저장소예요."
+  },
+  "live_file.rs · 함께 편집": {
+    "That change can't be read.": "그 변경을 읽을 수 없어요.",
+    "That change doesn't fit the file.": "그 변경이 파일과 맞지 않아요.",
+    "The file is too big to edit together.": "함께 편집하기에는 파일이 너무 커요.",
+    "A live editor needs its client ID.": "실시간 편집기에 클라이언트 ID가 필요해요.",
+    "Pick a file first.": "먼저 파일을 골라 주세요.",
+    "Your role can't change this file live.": "내 역할로는 이 파일을 실시간으로 바꿀 수 없어요.",
+    "A live change needs its version.": "실시간 변경에 버전이 필요해요.",
+    "A live change needs its updates.": "실시간 변경에 변경 내용이 필요해요.",
+    "A live change needs its changes.": "실시간 변경에 변경 내용이 필요해요.",
+    "Too many changes at once.": "한 번에 너무 많이 바꿨어요.",
+    "Unknown live editing step.": "알 수 없는 실시간 편집 단계예요.",
+    "That live change can't be read.": "그 실시간 변경을 읽을 수 없어요.",
+    "Agents don't edit files live.": "에이전트는 파일을 실시간으로 편집하지 않아요."
+  },
+  "lib.rs · Pumpkin Market": {
+    "Servers on the PumpkinMC fork don't use Pumpkin Market.": "PumpkinMC 포크 서버에서는 Pumpkin Market을 쓰지 않아요."
+  },
+  "content_sync.rs · 콘텐츠 동기화": {
+    "Pick a folder inside the server, like plugins or mods.": "plugins나 mods처럼 서버 안의 폴더를 골라 주세요.",
+    "The server folder must stay inside the server.": "서버 폴더는 서버 안에 있어야 해요.",
+    "The folder on this PC is gone.": "이 PC의 폴더가 없어졌어요.",
+    "{} is not a folder on this PC.": "$1은(는) 이 PC의 폴더가 아니에요.",
+    "That sync link is gone.": "그 동기화 연결이 없어졌어요.",
+    "Already copying.": "이미 복사하고 있어요.",
+    "Nothing changed.": "바뀐 것이 없어요.",
+    "Copied {copied} file(s).": "파일 $1개를 복사했어요.",
+    "Copied {copied} file(s), removed {taken}.": "파일 $1개를 복사하고 $2개를 지웠어요.",
+    "Could not remove {one}: {error}": "$1을(를) 지우지 못했어요: $2"
   }
 }

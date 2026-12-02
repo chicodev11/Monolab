@@ -266,7 +266,14 @@ impl Addons {
         if !safe_addon_name(name) {
             return None;
         }
-        [self.addons.as_ref(), self.resources.as_ref()].into_iter().flatten().map(|dir| dir.join(name)).find(|path| path.is_file())
+        // The bundle keeps `resources/*` under its own `resources` folder inside the resource dir.
+        let bundled = self.resources.as_ref().map(|dir| dir.join("resources"));
+        let found = [self.addons.as_ref(), bundled.as_ref(), self.resources.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(|dir| dir.join(name))
+            .find(|path| path.is_file());
+        found
     }
 }
 

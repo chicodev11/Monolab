@@ -15,11 +15,17 @@ describe("hiding private parts of console lines", () => {
     expect(hidden("RCON running on 127.0.0.1:25575")).toEqual([]);
   });
 
-  it("keeps a link's site and hides the rest", () => {
+  it("keeps links readable but hides their query", () => {
     const parts = maskParts("See https://example.com/invite/abc123?key=9 now");
     expect(parts.map((one) => one.text).join("")).toBe("See https://example.com/invite/abc123?key=9 now");
-    expect(hidden("See https://example.com/invite/abc123?key=9 now")).toEqual(["invite/abc123?key=9"]);
+    expect(hidden("See https://example.com/invite/abc123?key=9 now")).toEqual(["?key=9"]);
     expect(hidden("Go to https://example.com")).toEqual([]);
+    expect(hidden("View this here: https://docs.papermc.io/paper/next-steps")).toEqual([]);
+  });
+
+  it("leaves version numbers alone", () => {
+    expect(hidden("Running Java 25 (OpenJDK 64-Bit Server VM 25.0.1.8+1-LTS; Eclipse Adoptium Temurin-25.0.1.8+1)")).toEqual([]);
+    expect(hidden("[/203.0.113.7:51234] logged in")).toEqual(["203.0.113.7:51234"]);
   });
 
   it("hides secrets, e-mails and IPv6", () => {

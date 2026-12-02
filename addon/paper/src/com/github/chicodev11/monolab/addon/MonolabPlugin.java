@@ -37,6 +37,10 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
     private StudioItems studioItems;
     private StudioHolograms studioHolograms;
     private ScheduledTask studioHologramTick;
+    private StudioNametags studioNametags;
+    private PlayerHistory playerHistory;
+    private ScheduledTask playerHistoryFlush;
+    private ScheduledTask studioNametagTick;
     private StudioCommands studioCommands;
     private StudioNpcs studioNpcs;
     private ScheduledTask studioNpcTick;
@@ -160,6 +164,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         if (studioHologramTick != null) {
             studioHologramTick.cancel();
         }
+        if (studioNametagTick != null) {
+            studioNametagTick.cancel();
+        }
         if (studioNpcTick != null) {
             studioNpcTick.cancel();
         }
@@ -203,6 +210,15 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         StudioExpansions.uninstall();
         if (studioHolograms != null) {
             studioHolograms.stop();
+        }
+        if (studioNametags != null) {
+            studioNametags.stop();
+        }
+        if (playerHistoryFlush != null) {
+            playerHistoryFlush.cancel();
+        }
+        if (playerHistory != null) {
+            playerHistory.stop();
         }
         if (studioPackTask != null) {
             studioPackTask.cancel();
@@ -283,10 +299,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(studioFeatures, this);
         studioTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
                 this, task -> studioFeatures.tick(), StudioFeatures.TICK_EVERY, StudioFeatures.TICK_EVERY);
-        studioHolograms = new StudioHolograms(this, studio, (message, error) -> getLogger().log(Level.WARNING, message, error));
-        studioHolograms.register();
-        studioHologramTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
-                this, task -> studioHolograms.tick(), StudioHolograms.TICK_EVERY, StudioHolograms.TICK_EVERY);
         studioLive = new StudioLive(eventFolder().resolve("studio"), studio, (message, error) -> getLogger().log(Level.WARNING, message, error));
         studioLive.start();
         studioHeldItems = new StudioHeldItems(this, eventFolder().resolve("studio"), (message, error) -> getLogger().log(Level.WARNING, message, error));
@@ -362,6 +374,21 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(studioNpcs, this);
         studioNpcTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
                 this, task -> studioNpcs.tick(), StudioNpcs.TICK_EVERY, StudioNpcs.TICK_EVERY);
+        studioHolograms = new StudioHolograms(this, studio, studioActions, warn);
+        studioHolograms.register();
+        getServer().getPluginManager().registerEvents(studioHolograms, this);
+        studioHologramTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
+                this, task -> studioHolograms.tick(), StudioHolograms.TICK_EVERY, StudioHolograms.TICK_EVERY);
+        playerHistory = new PlayerHistory(this, eventFolder(), warn);
+        playerHistory.register(studioActions);
+        getServer().getPluginManager().registerEvents(playerHistory, this);
+        playerHistoryFlush = getServer().getAsyncScheduler().runAtFixedRate(
+                this, task -> playerHistory.flush(), 60, 60, java.util.concurrent.TimeUnit.SECONDS);
+        studioNametags = new StudioNametags(this, warn);
+        studioNametags.register(studio);
+        getServer().getPluginManager().registerEvents(studioNametags, this);
+        studioNametagTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
+                this, task -> studioNametags.tick(), StudioNametags.TICK_EVERY, StudioNametags.TICK_EVERY);
         // M4: models from the pack's rigs, and the `animation` action.
         studioModels = new StudioModels(this, studio, studioActions, eventFolder().resolve("studio"), warn);
         studioModels.register();

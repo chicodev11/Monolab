@@ -141,6 +141,21 @@ export function useStudioGlyphs(serverId?: string): Loaded {
   return loaded;
 }
 
+/** One server's glyphs, or none when `serverId` is null (no falling back to the studio's last server). */
+export function useServerGlyphs(serverId: string | null): AppGlyph[] {
+  const loaded = useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => (serverId ? (cache.get(serverId) ?? EMPTY) : EMPTY),
+  );
+  useEffect(() => {
+    if (serverId && !cache.has(serverId)) void load(serverId);
+  }, [serverId]);
+  return loaded.glyphs;
+}
+
 type Picture = { url: string; width: number; height: number; drawn: number };
 const pictures = new Map<string, Picture | null>();
 

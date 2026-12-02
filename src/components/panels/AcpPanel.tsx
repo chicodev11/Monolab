@@ -7,6 +7,7 @@ import { commands } from "../../lib/ipc";
 import { EmptyState } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
+import { ChangePreview, changeOf, type AgentChange } from "./ChangePreview";
 import { ChatStarters, Markdown, TodoPanel } from "./ClaudeChat";
 
 /** One line of the conversation, built from the agent's `session/update` notices. */
@@ -18,7 +19,7 @@ type Line =
   | { kind: "plan"; entries: { content: string; status: string }[] }
   | { kind: "note"; text: string };
 
-type Ask = { requestId: string; title: string; detail: string; options: { optionId: string; name: string; kind: string }[] };
+type Ask = { requestId: string; title: string; detail: string; change: AgentChange | null; options: { optionId: string; name: string; kind: string }[] };
 type Choice = { id: string; name: string; current: string; options: { value: string; name: string }[] };
 type Install = { done: number; total: number; step: string };
 
@@ -203,7 +204,7 @@ export function AcpPanel({
         }
         setLines((was) => fold(was, update));
       } else if (event.kind === "permission") {
-        const request = (data.request ?? {}) as { toolCall?: { title?: string; rawInput?: unknown }; options?: Ask["options"] };
+        const request = (data.request ?? {}) as { toolCall?: { title?: string; rawInput?: unknown; content?: unknown }; options?: Ask["options"] };
         const raw = request.toolCall?.rawInput;
         setAsks((was) => [
           ...was,
@@ -211,6 +212,7 @@ export function AcpPanel({
             requestId: String(data.requestId ?? ""),
             title: request.toolCall?.title ?? tr("The agent wants to go on"),
             detail: raw === undefined || raw === null ? "" : typeof raw === "string" ? raw : JSON.stringify(raw, null, 2),
+            change: changeOf(request.toolCall?.title ?? "", raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {}, request.toolCall?.content),
             options: request.options ?? [],
           },
         ]);
@@ -610,7 +612,7 @@ export function AcpPanel({
                     <strong>{tr("Allow {0}?", [ask.title])}</strong>
                   </div>
                 </div>
-                {ask.detail && <pre className="chat-ask-what">{ask.detail.length > 2000 ? `${ask.detail.slice(0, 2000)}\n…` : ask.detail}</pre>}
+                {ask.change ? <ChangePreview change={ask.change} /> : ask.detail && <pre className="chat-ask-what">{ask.detail.length > 2000 ? `${ask.detail.slice(0, 2000)}\n…` : ask.detail}</pre>}
                 <div className="chat-ask-actions">
                   {ask.options.map((one) => (
                     <button

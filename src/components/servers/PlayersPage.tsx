@@ -6,7 +6,7 @@ import { tr } from "../../lib/i18n";
 import { keepSameLive } from "../../lib/same";
 import { period, useAttention } from "../../lib/polling";
 import { useServices } from "../../lib/services";
-import type { PlayerInfo, PlayerDataFile } from "../../lib/bindings";
+import type { PlayerInfo, PlayerDataFile, PlayerHistory } from "../../lib/bindings";
 import { EmptyState, ListRow, DropdownMenu, SegmentedControl, List, SearchField, FilterTabs, Badge } from "../primitives";
 import { fileSize, relativeTime } from "../../lib/format";
 import { Icon } from "../ui/Icon";
@@ -64,6 +64,83 @@ function playerFileKind(kind: string): string {
   if (kind === "stats") return tr("Statistics");
   if (kind === "advancements") return tr("Advancements");
   return kind;
+}
+
+const HISTORY_ICONS: Record<string, string> = { first_join: "sparkles", death: "skull", advancement: "shield-check", kick: "ban", world: "mountain", gamemode: "wand" };
+
+/** The add-on's lasting record of one player: totals, then sessions and events together, newest first. */
+function PlayerHistoryView({ history, online }: { history: PlayerHistory; online: boolean }) {
+  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString();
+  const rows = [
+    ...history.sessions.map((one, at) => ({ at: one.start, key: `s${at}`, session: one })),
+    ...history.events.map((one, at) => ({ at: one.at, key: `e${at}`, event: one })),
+  ]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 300);
+  const eventTitle = (kind: string, text: string) => {
+    switch (kind) {
+      case "first_join":
+        return tr("First join");
+      case "death":
+        return text || tr("Died");
+      case "advancement":
+        return tr("Advancement: {0}", [text]);
+      case "kick":
+        return text ? tr("Kicked: {0}", [text]) : tr("Kicked");
+      case "world":
+        return tr("World: {0}", [text]);
+      case "gamemode":
+        return tr("Game mode: {0}", [text]);
+      default:
+        return text ? `${kind} · ${text}` : kind;
+    }
+  };
+  return (
+    <>
+      <div className="monitor-grid">
+        <div>
+          <span>{tr("First seen")}</span>
+          <strong className="text-value">{history.firstSeen ? when(history.firstSeen) : "—"}</strong>
+        </div>
+        <div>
+          <span>{tr("Last seen")}</span>
+          <strong className="text-value">{online ? tr("Online now") : history.lastSeen ? relativeTime(history.lastSeen) : "—"}</strong>
+        </div>
+        <div>
+          <span>{tr("Play time")}</span>
+          <strong>{playTime(history.playSeconds)}</strong>
+        </div>
+        <div>
+          <span>{tr("Sessions")}</span>
+          <strong>{history.sessions.length}</strong>
+        </div>
+      </div>
+      {rows.length ? (
+        <List variant="box" density="compact" className="player-sessions">
+          {rows.map((row) =>
+            "session" in row && row.session ? (
+              <ListRow
+                key={row.key}
+                leading={<Icon name="clock" />}
+                title={
+                  <>
+                    <span>{when(row.session.start)}</span> <span className="muted">→</span>{" "}
+                    <span>{row.session.end ? new Date(row.session.end * 1000).toLocaleTimeString() : online ? tr("Now") : "?"}</span>
+                  </>
+                }
+                subtitle={[row.session.end ? playTime(row.session.end - row.session.start) : "", row.session.world].filter(Boolean).join(" · ")}
+              />
+            ) : "event" in row && row.event ? (
+              <ListRow key={row.key} leading={<Icon name={HISTORY_ICONS[row.event.kind] ?? "tag"} />} title={eventTitle(row.event.kind, row.event.text)} subtitle={when(row.event.at)} />
+            ) : null,
+          )}
+        </List>
+      ) : (
+        <p className="muted player-note">{tr("Nothing kept yet.")}</p>
+      )}
+      <p className="muted player-note">{tr("Kept by the Monolab add-on across restarts: sessions, deaths, advancements, kicks, world and game mode changes, and the studio History action. Chat and commands are not kept.")}</p>
+    </>
+  );
 }
 
 type Player = Sent<GenPlayer>;
@@ -427,7 +504,7 @@ export function PlayersPage({
               { value: "status", label: tr("Status") },
               { value: "data", label: tr("Inventory") },
               { value: "activity", label: tr("Activity") },
-              { value: "sessions", label: tr("Sessions") },
+              { value: "sessions", label: tr("History") },
               { value: "modules", label: tr("Modules") },
             ] as const;
             const fileRow = (one: PlayerDataFile) => (
@@ -716,7 +793,9 @@ export function PlayersPage({
               )}
               {infoTab === "sessions" && (
                 info ? (
-                  info.sessions.length ? (
+                  info.history ? (
+                    <PlayerHistoryView history={info.history} online={here} />
+                  ) : info.sessions.length ? (
                     <List variant="box" density="compact" className="player-sessions">
                       {[...info.sessions].reverse().map((one, at) => (
                         <ListRow

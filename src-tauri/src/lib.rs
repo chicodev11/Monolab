@@ -19,6 +19,7 @@ mod client_launch;
 mod clients;
 mod cloud;
 mod codex_chat;
+mod content_sync;
 mod cores;
 mod crash;
 mod curseforge;
@@ -43,6 +44,7 @@ mod kinds;
 mod lag;
 mod lang;
 mod launch;
+mod live_file;
 mod liveinv;
 mod logbatch;
 mod logs;
@@ -51,6 +53,7 @@ mod markdown;
 mod market;
 mod mcp;
 mod memo;
+mod model_icon;
 mod mojang;
 mod monolink_account;
 mod monolink_team;
@@ -1426,8 +1429,8 @@ async fn monolink_close(app: AppHandle, peer: String, team: String) -> Result<()
     Ok(())
 }
 
-/// Opens the window at 1600 × 1000 only where that fits comfortably: on a smaller or scaled screen
-/// (a 1920 × 1080 laptop at 125–150%) it takes about four fifths of the free area, centered.
+/// Opens the window maximized. Its restored size is 1600 × 1000 where that fits comfortably: on a smaller or
+/// scaled screen (a 1920 × 1080 laptop at 125–150%) about four fifths of the free area, centered.
 fn fit_main_to_screen(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -1445,11 +1448,12 @@ fn fit_main_to_screen(app: &AppHandle) {
     let free_height = f64::from(area.size.height) / scale;
     let width = (free_width * 0.8).clamp(960.0, 1600.0).min(free_width);
     let height = (free_height * 0.85).clamp(600.0, 1000.0).min(free_height);
-    if width >= 1600.0 && height >= 1000.0 {
-        return;
+    if width < 1600.0 || height < 1000.0 {
+        let _ = window.set_size(tauri::LogicalSize::new(width, height));
+        let _ = window.center();
     }
-    let _ = window.set_size(tauri::LogicalSize::new(width, height));
-    let _ = window.center();
+    // It opens maximized; the size above is what "restore" goes back to.
+    let _ = window.maximize();
 }
 
 fn run_due_tasks(app: &AppHandle) {
@@ -1952,6 +1956,173 @@ fn set_rewind_enabled(app: AppHandle, id: String, on: bool) -> Result<(), String
     } else {
         fs::write(&marker, b"").map_err(|error| error.to_string())
     }
+}
+
+// ---------- content sync ----------
+
+static SYNC_BUSY: std::sync::LazyLock<Mutex<HashSet<String>>> = std::sync::LazyLock::new(|| Mutex::new(HashSet::new()));
+/// The last scan of each auto link, so a push waits until files stop changing.
+static SYNC_SEEN: std::sync::LazyLock<Mutex<HashMap<String, content_sync::Listing>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn sync_file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+    Ok(instance_data_dir(app, id)?.join("content-sync.json"))
+}
+
+/// Copies what changed in one link's folder into the server; says what it did.
+async fn sync_link(app: &AppHandle, id: &str, link_id: &str) -> Result<String, String> {
+    let key = format!("{id}/{link_id}");
+    if !SYNC_BUSY.lock().expect("sync lock poisoned").insert(key.clone()) {
+        return Ok("Already copying.".into());
+    }
+    let done = sync_link_inner(app, id, link_id).await;
+    SYNC_BUSY.lock().expect("sync lock poisoned").remove(&key);
+    let note = match &done {
+        Ok(note) => note.clone(),
+        Err(error) => error.clone(),
+    };
+    if let Ok(path) = sync_file(app, id) {
+        let mut saved = content_sync::read(&path);
+        if let Some(link) = saved.links.iter_mut().find(|one| one.id == link_id) {
+            link.last_at = unix_now();
+            link.last_note = note.clone();
+            let _ = content_sync::write(&path, &saved);
+        }
+    }
+    let payload = serde_json::json!({ "serverId": id, "linkId": link_id, "note": note, "failed": done.is_err() });
+    remember_for_web(app, "content-sync", &payload);
+    let _ = app.emit("content-sync", payload);
+    done
+}
+
+async fn sync_link_inner(app: &AppHandle, id: &str, link_id: &str) -> Result<String, String> {
+    let instance = instance_by_id(app, id)?;
+    let path = sync_file(app, id)?;
+    let saved = content_sync::read(&path);
+    let link = saved.links.iter().find(|one| one.id == link_id).cloned().ok_or("That sync link is gone.")?;
+    let source = PathBuf::from(&link.source);
+    let now = {
+        let source = source.clone();
+        off_runtime(move || content_sync::scan(&source))?
+    };
+    let mut pushed = saved.pushed.get(link_id).cloned().unwrap_or_default();
+    let (changed, removed) = content_sync::plan(&now, &pushed, link.mirror_deletes);
+    let far = is_far(&instance);
+    let mut copied = 0;
+    let mut failed = None;
+    for one in &changed {
+        let relative = format!("{}/{one}", link.target);
+        let sent = match fs::read(source.join(one)) {
+            Err(error) => Err(format!("Could not read {one}: {error}")),
+            Ok(bytes) if far => far_upload(app, &instance, &relative, &bytes, one).await,
+            Ok(bytes) => {
+                let to = Path::new(&instance.path).join(&relative);
+                to.parent()
+                    .map_or(Ok(()), fs::create_dir_all)
+                    .and_then(|_| fs::write(&to, &bytes))
+                    .map_err(|error| format!("Could not write {relative}: {error}"))
+            }
+        };
+        match sent {
+            Ok(()) => {
+                copied += 1;
+                pushed.insert(one.clone(), now[one]);
+            }
+            Err(error) => {
+                failed = Some(error);
+                break;
+            }
+        }
+    }
+    let mut taken = 0;
+    if failed.is_none() && !far {
+        for one in &removed {
+            let at = Path::new(&instance.path).join(format!("{}/{one}", link.target));
+            match fs::remove_file(&at) {
+                Ok(()) => taken += 1,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    failed = Some(format!("Could not remove {one}: {error}"));
+                    break;
+                }
+            }
+            pushed.remove(one);
+        }
+    }
+    let mut saved = content_sync::read(&path);
+    saved.pushed.insert(link_id.to_string(), pushed);
+    content_sync::write(&path, &saved)?;
+    if let Some(error) = failed {
+        return Err(error);
+    }
+    if (copied > 0 || taken > 0) && !link.after_command.is_empty() {
+        let state = app.state::<AppState>();
+        let _ = send_console_command_inner(app, &state, id, &link.after_command).await;
+    }
+    Ok(match (copied, taken) {
+        (0, 0) => "Nothing changed.".to_string(),
+        (copied, 0) => format!("Copied {copied} file(s)."),
+        (copied, taken) => format!("Copied {copied} file(s), removed {taken}."),
+    })
+}
+
+/// Every few seconds: pushes the auto links whose files changed and then held still for one more look.
+fn start_content_sync(app: AppHandle) {
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_secs(3));
+        let Ok(instances) = load_instances(&app) else { continue };
+        for instance in instances {
+            let Ok(path) = sync_file(&app, &instance.id) else { continue };
+            if !path.is_file() {
+                continue;
+            }
+            let saved = content_sync::read(&path);
+            for link in saved.links.iter().filter(|one| one.auto) {
+                let Ok(now) = content_sync::scan(Path::new(&link.source)) else { continue };
+                let pushed = saved.pushed.get(&link.id).cloned().unwrap_or_default();
+                let (changed, removed) = content_sync::plan(&now, &pushed, link.mirror_deletes);
+                let key = format!("{}/{}", instance.id, link.id);
+                let still = {
+                    let mut seen = SYNC_SEEN.lock().expect("sync lock poisoned");
+                    let still = seen.get(&key) == Some(&now);
+                    seen.insert(key, now);
+                    still
+                };
+                if still && (!changed.is_empty() || !removed.is_empty()) {
+                    let _ = tauri::async_runtime::block_on(sync_link(&app, &instance.id, &link.id));
+                }
+            }
+        }
+    });
+}
+
+/// The server's content sync links: folders on this PC copied into it.
+#[tauri::command(async)]
+#[specta::specta]
+fn content_sync_links(app: AppHandle, id: String) -> Result<Vec<content_sync::SyncLink>, String> {
+    instance_by_id(&app, &id)?;
+    Ok(content_sync::read(&sync_file(&app, &id)?).links)
+}
+
+/// Replaces the server's links; a removed link forgets what it pushed (the files stay).
+#[tauri::command(async)]
+#[specta::specta]
+fn content_sync_save(app: AppHandle, id: String, links: Vec<content_sync::SyncLink>) -> Result<Vec<content_sync::SyncLink>, String> {
+    instance_by_id(&app, &id)?;
+    let path = sync_file(&app, &id)?;
+    let mut saved = content_sync::read(&path);
+    saved.links = content_sync::checked(links, &saved.links)?;
+    let ids: HashSet<String> = saved.links.iter().map(|one| one.id.clone()).collect();
+    saved.pushed.retain(|link, _| ids.contains(link));
+    content_sync::write(&path, &saved)?;
+    Ok(saved.links)
+}
+
+/// Copies one link now; says what it did.
+#[tauri::command(async)]
+#[specta::specta]
+async fn content_sync_now(app: AppHandle, id: String, link_id: String) -> Result<String, String> {
+    sync_link(&app, &id, &link_id).await
 }
 
 /// Looks at every local server's text files every few seconds, whether or not the server runs.
@@ -5507,6 +5678,15 @@ fn file_editing(app: AppHandle, id: String, path: String, closed: bool) -> Vec<e
         editing::mark(&app, &id, &path, "host", closed);
     }
     editing::open_files(&id)
+}
+
+/// F2 live: one step of editing a file together (join, push, pull, cursor, leave, saved) from the host's window.
+/// `body` and the answer are JSON text (`clientID` and the step's own fields).
+#[tauri::command(async)]
+#[specta::specta]
+fn live_file(app: AppHandle, id: String, path: String, op: String, body: String) -> Result<String, String> {
+    let body: serde_json::Value = serde_json::from_str(&body).map_err(|_| "That live change can't be read.".to_string())?;
+    live_file::run(&app, &id, &path, "host", true, &op, &body).map(|answer| answer.to_string())
 }
 
 /// Opens the Shell tab for a server: this PC's shell in its folder, or a login shell on its SSH host. App only.
@@ -13630,6 +13810,9 @@ async fn install_market_plugin(app: AppHandle, state: State<'_, AppState>, id: S
     if !pumpkin::is_pumpkin(&instance.core) {
         return Err("Pumpkin Market plugins only run on Pumpkin servers.".into());
     }
+    if instance.version == forks::PUMPKIN_FORK {
+        return Err("Servers on the PumpkinMC fork don't use Pumpkin Market.".into());
+    }
     let plugin = market::plugin_of(&project).ok_or("This isn't a Pumpkin Market plugin.")?;
     if is_far(&instance) && is_running(&state, &id) {
         return Err("Can't add files over SSH while the server is running. Please stop it first.".into());
@@ -13740,6 +13923,9 @@ struct MarketUpdate {
 #[tauri::command(async)]
 #[specta::specta]
 async fn market_updates(app: AppHandle, id: String) -> Result<Vec<MarketUpdate>, String> {
+    if instance_by_id(&app, &id)?.version == forks::PUMPKIN_FORK {
+        return Ok(Vec::new());
+    }
     let installed = market::read_installed(&market_record_path(&app, &id)?);
     if installed.is_empty() {
         return Ok(Vec::new());
@@ -13859,7 +14045,10 @@ async fn save_editable_file(
     note_writes(&app, &id, "save_editable_file", &serde_json::json!({ "path": path }), "host");
     save_editable_file_inner(app.clone(), state, id.clone(), path.clone(), content).await?;
     // F4: whoever else has this file open hears it changed (the saver's window ignores its own).
-    if editing::people(&id).iter().any(|(open, people)| *open == path.replace('\\', "/").trim_start_matches('/') && !people.is_empty()) {
+    // Not when they edit it together live: they already have this text.
+    if !live_file::active(&id, &path)
+        && editing::people(&id).iter().any(|(open, people)| *open == path.replace('\\', "/").trim_start_matches('/') && !people.is_empty())
+    {
         team_notice::send(&app, &id, team_notice::NoticeKind::SavedOver, None, &path);
     }
     // The team sees which file changed (not what changed in it).
@@ -17202,6 +17391,15 @@ async fn player_info(app: AppHandle, id: String, uuid: String, name: String) -> 
     } else {
         fs::read_to_string(Path::new(&instance.path).join("logs").join("latest.log")).unwrap_or_default()
     };
+    let history_path = format!("{}/players/{uuid}.json", remote_addon_data_dir(&instance));
+    info.history = if is_far(&instance) {
+        far_read_bytes(&app, &instance, &history_path, 4 * 1024 * 1024)
+            .await
+            .ok()
+            .and_then(|bytes| player_info::read_history(&String::from_utf8_lossy(&bytes)))
+    } else {
+        fs::read_to_string(Path::new(&instance.path).join(&history_path)).ok().and_then(|text| player_info::read_history(&text))
+    };
     if !name.is_empty() {
         let (sessions, chats, commands) = player_info::read_log(&log, &name);
         info.sessions = sessions;
@@ -17974,7 +18172,10 @@ fn search_addon_catalog(
         let categories = categories.unwrap_or_default();
         let environment = environment.unwrap_or_default();
         let instance = instance_by_id(&app, &id)?;
-        // Pumpkin runs its own wasm plugins, which only Pumpkin Market lists.
+        // Pumpkin runs its own wasm plugins, which only Pumpkin Market lists. The fork doesn't use the market.
+        if pumpkin::is_pumpkin(&instance.core) && instance.version == forks::PUMPKIN_FORK {
+            return Ok(CatalogPage { hits: Vec::new(), has_more: false, page });
+        }
         if pumpkin::is_pumpkin(&instance.core) {
             let client = crate::net::builder().timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
             let hits = market::search(&client, query, page, categories.first().map_or("", String::as_str))?;
@@ -20107,6 +20308,10 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             memo_people,
             agent_update_todo,
             file_editing,
+            live_file,
+            content_sync_links,
+            content_sync_save,
+            content_sync_now,
             shell_input,
             shell_resize,
             shell_close,
@@ -20328,6 +20533,7 @@ pub fn run() {
             start_backup_scheduler(app.handle().clone());
             start_lag_watcher(app.handle().clone());
             start_rewind_watcher(app.handle().clone());
+            start_content_sync(app.handle().clone());
             start_remote_watcher(app.handle().clone());
             panel_live::start_watcher(app.handle().clone());
             start_panel_sync(app.handle().clone());

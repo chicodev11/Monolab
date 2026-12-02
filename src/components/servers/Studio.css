@@ -401,7 +401,7 @@
 
 /* Form: a readable column of fields; labels above inputs, hints under them. */
 .studio-page .studio-form { padding: 16px 16px 24px; }
-.studio-page .studio-fields { gap: 16px; max-width: 820px; }
+.studio-page .studio-fields { gap: 16px; }
 .studio-page .studio-fields-row { gap: 12px; align-items: start; }
 .studio-page .studio-field { display: grid; align-content: start; gap: 6px; min-width: 0; margin: 0; }
 .studio-page .studio-field > span { color: var(--text-2); font-size: 12.5px; font-weight: 600; }

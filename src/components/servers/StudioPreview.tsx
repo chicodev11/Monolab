@@ -131,7 +131,6 @@ function PreviewBody({ kind, data, art }: { kind: string; data: StudioData; art:
         <div className="mc-scene">
           <Fit>{scene(kind, data)}</Fit>
         </div>
-        <span className="studio-preview-note">{tr("Placeholders use sample values: {0}", ["Steve, 12/20, 20.0 TPS"])}</span>
       </div>
       {full &&
         createPortal(
@@ -257,6 +256,14 @@ function scene(kind: string, data: StudioData) {
     case "hologram":
       return (
         <div className={`mc-hologram ${data.background === false ? "bare" : ""} ${data.shadow === true ? "shadow" : ""}`}>
+          {hologramPages(data)[0].map((line, at) => (
+            <div key={at}>{line.trim() ? <MiniText text={line} /> : " "}</div>
+          ))}
+        </div>
+      );
+    case "nametag":
+      return (
+        <div className={`mc-hologram mc-nametag ${data.background === false ? "bare" : ""} ${data.shadow === true ? "shadow" : ""}`}>
           {linesOf(data, "lines").map((line, at) => (
             <div key={at}>{line.trim() ? <MiniText text={line} /> : " "}</div>
           ))}
@@ -1187,4 +1194,12 @@ function Fit({ children, grow = false }: { children: ReactNode; grow?: boolean }
       </div>
     </div>
   );
+}
+
+/** A hologram's pages: `pages` when it has any, else `lines` as the only one (same rule as the add-on). */
+export function hologramPages(data: StudioData): string[][] {
+  const pages = Array.isArray(data.pages)
+    ? (data.pages as unknown[]).map((one) => (Array.isArray(one) ? one.map((line) => (typeof line === "string" ? line : "")) : typeof one === "string" ? [one] : [])).filter((one) => one.length > 0)
+    : [];
+  return pages.length ? pages : [linesOf(data, "lines")];
 }

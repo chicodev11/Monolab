@@ -357,6 +357,21 @@ fn serve_one(
             }
             serde_json::to_value(crate::editing::open_files(id)).map_err(|error| error.to_string())
         }
+        // F2 live: editing a file together. Anyone on the server may follow along; changes need the right to save
+        // the file straight away (not a Viewer, not a Developer whose saves wait for review). Not for agents.
+        "__live" => {
+            if !servers.iter().any(|one| one == id) {
+                return Err("You don't have permission for this server.".into());
+            }
+            if agent {
+                return Err("Agents don't edit files live.".into());
+            }
+            let path = body.get("path").and_then(Value::as_str).unwrap_or_default();
+            let op = body.get("op").and_then(Value::as_str).unwrap_or_default();
+            let can_edit = web::api::permits(&web::api::perms_for(app, &account), "save_editable_file")
+                && !crate::proposals::held(proposals_on(app, id), grant.role.as_str(), "save_editable_file");
+            crate::live_file::run(app, id, path, &format!("@{}", grant.handle), can_edit, op, body)
+        }
         "send_console_command" => with_console_by(&grant.handle, || web::api::run(app, command, body, Some(&account))),
         // Admin-only for web panel accounts; a team Admin or Owner (checked above) on a team server.
         "save_server_agents_md" => web::api::run_server_admin(app, command, body, &account),

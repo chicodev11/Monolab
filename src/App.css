@@ -10142,6 +10142,9 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .bk-diff pre { display: grid; max-height: 420px; margin: 8px 0 0; overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; }
 .bk-diff-legend { display: flex; gap: 14px; }
 .bk-line { padding: 0 8px; white-space: pre; }
+.chat-change { margin: 8px 0 0; }
+.chat-change pre { max-height: 300px; }
+.chat-change-path { overflow: hidden; color: var(--text-2); font: 12px var(--code); text-overflow: ellipsis; white-space: nowrap; }
 .bk-line.add { background: var(--ok-soft); color: var(--text); }
 .bk-line.remove { background: var(--danger-soft); color: var(--text); }
 .bk-line.gap { color: var(--text-4); font-family: var(--sans); font-style: italic; }
@@ -10602,7 +10605,7 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .studio-body > .studio-editor { min-width: 0; }
 .studio-form { min-height: 0; overflow-y: auto; padding: 14px 16px 18px; }
 .studio-form-broken { margin: 10px 16px 0; color: var(--text-2); font-size: 13px; }
-.studio-fields { display: grid; gap: 14px; max-width: 1200px; }
+.studio-fields { display: grid; gap: 14px; }
 .studio-fields-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .studio-field > span { font-size: 13.5px; }
 .studio-field small { color: var(--text-3); font-size: 12px; }
@@ -10611,6 +10614,18 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .studio-number input { max-width: 160px; }
 .studio-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-2); font-size: 13.5px; font-weight: 550; }
 .studio-placeholders { margin: 0; color: var(--text-3); font-size: 12px; line-height: 1.6; }
+.studio-page-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.studio-add-page { justify-self: start; }
+.mc-nametag { font-size: 0.9em; }
+.sync-link-info { display: grid; gap: 4px; min-width: 0; }
+.sync-link-path { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sync-link-path code { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.sync-link-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 6px; color: var(--text-2); font-size: 13px; }
+.sync-link-options label { display: inline-flex; align-items: center; gap: 8px; }
+.sync-draft { align-items: end; }
+.sync-draft-fields { display: grid; flex: 1; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+.sync-link-pick { display: flex; gap: 8px; }
+.sync-link-pick input { flex: 1; min-width: 0; }
 .studio-preview { display: flex; min-height: 0; flex-direction: column; gap: 8px; margin: 10px 10px 10px 0; padding: 12px 14px; overflow-y: auto; border-radius: 14px; background: var(--raise); }
 .studio-preview.off .mc-scene { opacity: 0.45; }
 .studio-preview-label { color: var(--text-3); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
@@ -11001,7 +11016,8 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .role-move-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .role-move-row > :first-child { min-width: 180px; }
 .share-role { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-.mlt-here-role { flex: none; min-width: 150px; }
+.mlt-here-role { display: inline-flex; flex: none; align-items: center; gap: 8px; min-width: 150px; }
+.mlt-here-label { color: var(--text-3); font-size: 12px; white-space: nowrap; }
 @media (max-width: 720px) {
   .role-count { display: none; }
   .role-move { margin-left: 0; }
@@ -11912,6 +11928,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .studio-page .studio-live .studio-group-head { padding: 0; }
 .studio-page .studio-live .studio-group-toggle > small { min-width: 0; padding: 0; background: none; font-weight: 500; }
 .studio-wide { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 16px; overflow-y: auto; border-radius: 18px; background: var(--bg); }
+.studio-wide.studio-settings { gap: 28px; }
 .studio-page .studio-start { gap: 4px; padding: 24px 28px 32px; }
 .studio-start-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
 .studio-start-head h2 { margin: 0; }
@@ -12296,6 +12313,9 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .app-shell.wb .studio-page .studio-start-card { border: 0; background: var(--panel); }
 .app-shell.wb .studio-page .studio-start-card:hover { background: var(--raise); }
 .app-shell.wb .studio-page .studio-start-card .studio-mark { border: 0; background: var(--raise); }
+.app-shell.wb.in-server .wb-body .studio-page .studio-home-card { background: var(--panel); }
+.app-shell.wb.in-server .wb-body .studio-page .studio-home-card:hover { background: var(--raise); }
+.app-shell.wb .studio-page .studio-home-card .studio-mark { border: 0; background: var(--raise); }
 
 /* Logs: level pills first, the time range behind a Filter button. */
 .log-filter-time { position: relative; }
@@ -12974,6 +12994,11 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .ft-chev svg { width: 12px; height: 12px; transform: rotate(-90deg); transition: transform 140ms var(--ease); }
 .ft-chev.open svg { transform: none; }
 .ft-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ft-editing { display: inline-flex; flex: none; align-items: center; gap: 2px; margin-left: auto; padding-left: 8px; color: var(--text-2); }
+.ft-sub + .ft-editing { margin-left: 0; }
+.ft-editing svg { width: 13px; height: 13px; }
+.ft-editing small { font-size: 11px; font-variant-numeric: tabular-nums; }
+.ft-editing.inside { color: var(--text-4); }
 .ft-sub { flex: 0 1 auto; min-width: 0; margin-left: auto; padding-left: 8px; overflow: hidden; color: var(--text-4); font-size: 11.5px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .ft-main > .ide-dot { margin-left: auto; }
 .ft-note { padding: 5px 8px 5px calc(26px + var(--depth, 0) * 14px); color: var(--text-4); font-size: 12.5px; }
@@ -13004,9 +13029,10 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .mlt-extra > .team-log { flex: 1 1 auto; min-height: 0; }
 .mlt-extra .team-log-box { flex: 1 1 0; min-height: 160px; }
 .add-modal.player-detail .player-detail-head > div:has(> strong) { flex: 1; min-width: 0; }
-/* Player list: the whitelist / OP / kick / ban buttons, bigger icons (2026-11-29). */
-.player-quick-button { width: 36px; height: 36px; }
-.player-quick-button svg { width: 18px; height: 18px; }
+/* Player list: the whitelist / OP / kick / ban buttons, bigger icons (2026-12-01). */
+.player-quick { gap: 6px; }
+.player-quick-button { width: 42px; height: 42px; }
+.player-quick-button svg { width: 22px; height: 22px; }
 
 /* Narrow windows (about 1000px): the chat bar shrank past its box and pushed Send out; the usage meters go first. */
 .chat-compose { grid-template-columns: minmax(0, 1fr); container-type: inline-size; }
@@ -13074,3 +13100,40 @@ body.split-resizing { cursor: col-resize; }
 .pane-body { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; padding: 14px 18px 18px; overflow: hidden auto; }
 .pane-body > .tool-content { flex: 1; min-height: 0; }
 .pane-body > .empty-state { margin: auto; }
+/* Agent page: one top bar with the server's name first, the agent and its tools after. */
+.claude-bar-gap { flex: 1; }
+.agent-main-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 15px; }
+.agent-main-name svg { width: 15px; height: 15px; flex: none; color: var(--text-3); }
+.agent-main-name strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.agent-main > .claude-page { padding-top: 12px; }
+.agent-main-tools { margin-left: 0; }
+.chat-terminal .shell-tab-head { justify-content: flex-end; }
+
+.view-switch { display: inline-flex; flex: none; padding: 2px; gap: 2px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.view-switch button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: calc(var(--r-sm) - 2px); background: transparent; color: var(--text-3); font: 500 12.5px var(--sans); cursor: pointer; }
+.view-switch button svg { width: 14px; height: 14px; }
+.view-switch button:hover:not(:disabled) { color: var(--text); }
+.view-switch button.on { background: var(--raise); color: var(--text); }
+.view-switch button:disabled { opacity: .5; cursor: default; }
+
+/* Files page: bigger tree, text and icons overall (2026-12-02). */
+.app-shell.wb .files-ide:not(.with-split) { grid-template-columns: 300px minmax(0, 1fr); }
+.app-shell.wb .files-ide .ide-explorer-head span { font-size: 15px; }
+.app-shell.wb .files-ide .ide-explorer-head .icon-button { width: 32px; height: 32px; }
+.app-shell.wb .files-ide .ide-explorer-head .icon-button svg { width: 17px; height: 17px; }
+.files-ide .ide-explorer.ft .ft-search { margin: 4px 10px 8px; }
+.files-ide .ide-explorer.ft .ft-search input { height: 38px; font-size: 14.5px; }
+.files-ide .ide-explorer-path.ft-root { font-size: 15px; padding-block: 6px 8px; }
+.files-ide .ide-explorer-path.ft-root svg { width: 17px; height: 17px; }
+.files-ide .ft-main { height: 36px; gap: 8px; padding-left: calc(8px + var(--depth, 0) * 18px); border-radius: 9px; font-size: 15px; }
+.files-ide .ft-main > svg { width: 18px; height: 18px; }
+.files-ide .ft-chev { width: 18px; height: 18px; }
+.files-ide .ft-chev svg { width: 15px; height: 15px; }
+.files-ide .ft-sub { font-size: 13px; }
+.files-ide .ft-editing svg { width: 15px; height: 15px; }
+.files-ide .ft-editing small { font-size: 12.5px; }
+.files-ide .ft-note, .files-ide .ft-more { font-size: 14px; padding-left: calc(34px + var(--depth, 0) * 18px); }
+.files-ide .ft-more { height: 36px; }
+.files-ide .ft-empty, .files-ide .ft-picked strong { font-size: 14.5px; }
+.files-ide .ide-main.ide-empty .empty-block { font-size: 15px; }
+.files-ide .ide-main.ide-empty .empty-block svg { width: 26px; height: 26px; }

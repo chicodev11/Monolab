@@ -86,7 +86,7 @@ final class StudioActions {
         "dialog", "advancement", "loot", "animation", "damage", "heal", "potion", "launch", "particle", "projectile", "summon",
         "enchant", "cosmetic", "emote", "trade", "function", "quest", "structure", "shop", "money",
         "if", "repeat", "each_player", "cancel", "stop", "take", "xp", "gamemode", "kick", "block", "fill", "bossbar", "food",
-        "health", "set_permission", "set_group", "manage_world", "region"
+        "health", "set_permission", "set_group", "manage_world", "region", "history"
     };
     static final String[] PROJECTILES = {"arrow", "snowball", "fireball", "small_fireball", "wither_skull", "trident"};
     /** Set while a skill's {@code damage} action hurts something, so that hit doesn't start more skills. */

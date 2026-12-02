@@ -41,7 +41,8 @@ export default defineConfig(async () => ({
         }
       : undefined,
     watch: {
-      ignored: ["**/src-tauri/**"],
+      // Cargo build folders (add-ons, scratch crates) lock files mid-build and crash the watcher.
+      ignored: ["**/src-tauri/**", "**/target/**", "**/scratchpad/**"],
     },
   },
 }));

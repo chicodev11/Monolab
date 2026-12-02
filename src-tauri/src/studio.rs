@@ -87,6 +87,7 @@ const OVERLAPS: &[(&str, &[&str])] = &[
     ("Citizens", &["npc"]),
     ("FancyNpcs", &["npc"]),
     ("ZNPCsPlus", &["npc"]),
+    ("UnlimitedNameTags", &["nametag"]),
     ("Multiverse-Core", &["world"]),
 ];
 
@@ -242,6 +243,20 @@ pub fn template(kind: &str, id: &str) -> String {
             "background": true,
             "seeThrough": false,
             "scale": 1.0,
+        }),
+        "nametag" => json!({
+            "lines": ["<gold><player>", "<gray><world>"],
+            "show": { "worlds": [], "permission": "" },
+            "priority": 0,
+            "refreshTicks": 20,
+            "hideVanilla": true,
+            "seeOwn": false,
+            "hideWhenSneaking": true,
+            "height": 0.3,
+            "scale": 1.0,
+            "background": true,
+            "shadow": false,
+            "seeThrough": false,
         }),
         "npc" => json!({
             "name": "<yellow><b>Guide",
@@ -581,6 +596,7 @@ write a file**: a row with `\"error\"` for your file means it was not applied.\n
 | region | `op` (`copy`: the box `x1`..`z2` into `name`; `paste`: `name` at `x` `y` `z`, `rotate` 0/90/180/270, `air`), `world` |\n\
 | set_permission | `op` (`give`, `take`), `permission`, `seconds` (0 = for good; LuckPerms when installed, else until they leave) |\n\
 | set_group | `op` (`add`, `remove`), `group`: a LuckPerms group (Paper) |\n\
+| history | `entry` (a short kind of your own, like `vote`), `text`: a line in the player's history in the Players tab (Paper) |\n\
 | manage_world | `op` (`load`, `unload`, `spawn`, `time`, `weather`, `difficulty`, `border`, `rule`), `world`, `value`, `rule` |\n\
 | cancel | (stops what the player did, in rules whose event can be stopped) |\n\
 | stop | (runs nothing after it) |\n\
@@ -607,7 +623,10 @@ for a plugin's last free-text argument; never use `|raw` with `say`, `tell`, `ms
         "\nA dialog body line is text or `{\"item\": \"diamond\", \"count\": 1, \"text\": \"...\"}`. A dialog input of type `text` takes\n\
 `lines` (more than 1 = a text box) and `maxLength`; a `choice` option is text or `{\"id\": \"...\", \"label\": \"...\"}`. A button\n\
 takes `permission` (hidden without it) and `url` (opens a link, no actions). `\"exit\": {\"label\", \"actions\"}` is the\n\
-button under the others that Esc presses too.\n",
+button under the others that Esc presses too.\n\n\
+A hologram can also take `pages` (a list of line lists that take turns every `pageSeconds`, 0 = only on a click;\n\
+`clickToFlip` turns them on a right click), `animation` (`none`, `float`, `bounce`, `pulse`, `sway`, `spin`) with\n\
+`animationSeconds`, `viewRange` (blocks), `actions` (run on a right click) and `cooldownSeconds` (Paper).\n",
     );
     out
 }

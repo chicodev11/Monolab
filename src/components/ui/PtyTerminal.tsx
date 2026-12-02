@@ -150,6 +150,15 @@ function openLive(
     }
     return true;
   });
+  // The wheel scrolls back through what the terminal has shown, also while the program asks for the mouse (the
+  // console in between drops mouse input, so the wheel would do nothing).
+  term.attachCustomWheelEventHandler((event) => {
+    const buffer = term.buffer.active;
+    if (buffer.type !== "normal" || buffer.baseY === 0 || event.deltaY === 0) return true;
+    term.scrollLines(Math.sign(event.deltaY) * Math.max(1, Math.round(Math.abs(event.deltaY) / 40)));
+    event.preventDefault();
+    return false;
+  });
   const rightClick = (event: MouseEvent) => {
     event.preventDefault();
     if (!copySelection()) pasteClipboard();
