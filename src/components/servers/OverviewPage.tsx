@@ -282,7 +282,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                         : javaNeed != null && javaList.length
                           ? ` · ${tr("No compatible Java — downloads on start")}`
                           : ""}
-                    {!fits && <em>{picked ? tr("The server Java version is too old.") : tr("This Java version is too old. Choose a newer one from the list.")}</em>}
+                    {!fits && <em>{picked ? tr("The selected Java version is too old.") : tr("This Java version is too old. Choose a newer one from the list.")}</em>}
                   </p>
                 );
               })()}

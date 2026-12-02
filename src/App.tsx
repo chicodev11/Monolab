@@ -3192,7 +3192,38 @@ ${payload.plugin}`;
     return [one?.name ?? tr("Server"), toolLabel].filter(Boolean).join(" · ");
   }
   /** A pane drawn right here instead of a second copy of the app; null leaves it to the copy (whole server screens). */
-  function nativePane(view: PaneView): React.ReactNode | null {
+  /** The tools a server's rail lists, in order; `line` names the section a divider starts before the tool. */
+  function railSlots(server: Instance) {
+    let lastGroup = "";
+    const out: { slot: (typeof instanceNav)[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
+    for (const item of server.panelHost ? panelNav : instanceNav) {
+      if (!toolAllowed(server.core, item.id)) continue;
+      // What a monolab-node answers today (doc: docs/monolab-node.md, "Requests").
+      if (onNode && !["overview", "files", "addons", "backups"].includes(item.id)) continue;
+      if (item.id === "rewind" && server.remoteHost && onWeb) continue;
+      if (item.id === "databases" && onWeb && !server.panelHost) continue;
+      if (item.id === "shell" && onWeb) continue;
+      // This PC's own settings for its servers; the web panel has no settings screen.
+      if (item.id === "config" && onWeb) continue;
+      // F6: the team's Storage lives on the host; its window shows it in the team screen.
+      if (item.id === "storage" && !(onMonolink && monolinkTeam)) continue;
+      if (item.id === "software" && (panelHostViews.find((one) => one.id === server.panelHost)?.kind ?? "hydrodactyl") !== "hydrodactyl") continue;
+      const live = server.status === "running" || server.status === "stopping";
+      const slot =
+        item.id === "overview" && live
+          ? { id: "console" as Tool, label: tr("Console"), icon: server.panelHost ? "terminal" : "console" }
+          : item;
+      const group = server.panelHost ? ("section" in item ? (item.section as string | undefined) : undefined) : RAIL_GROUP[slot.id];
+      const section = group && group !== lastGroup ? (group === "server" ? tr("Server") : group === "manage" ? tr("Manage") : group === "status" ? tr("Status") : group) : undefined;
+      const first = !lastGroup;
+      if (group) lastGroup = group;
+      const locked = (!!server.remoteHost || !!server.panelHost) && !REMOTE_TOOLS.includes(slot.id);
+      const label = slot.id === "addons" ? (addonKind(server.core) === "mod" ? tr("Mods") : tr("Plugins")) : slot.label;
+      out.push({ slot, label, group, line: section && !first && group !== "app" ? section : undefined, locked });
+    }
+    return out;
+  }
+  function nativePane(view: PaneView, go: (view: PaneView) => void): React.ReactNode | null {
     if (view.kind === "agent") {
       if (onWeb) return null;
       return (
@@ -3207,7 +3238,44 @@ ${payload.plugin}`;
     }
     const one = instances.find((item) => item.id === view.id);
     if (!one) return null;
-    switch (view.tool) {
+    const live = one.status === "running" || one.status === "stopping";
+    const tool: Tool = (view.tool as Tool | undefined) ?? (live && !one.panelHost ? "console" : "overview");
+    return (
+      <div className="pane-server">
+        <nav className="pane-rail" aria-label={tr("Tools")}>
+          {railSlots(one).map(({ slot, label, group, line, locked }) => (
+            <Fragment key={slot.id}>
+              {line && <span className="pane-rail-line" role="separator" aria-label={line} />}
+              <button
+                type="button"
+                className={`${tool === slot.id ? "on" : ""} ${group === "app" ? "bottom" : ""}`}
+                disabled={locked}
+                aria-label={label}
+                aria-current={tool === slot.id ? "page" : undefined}
+                data-tip={label}
+                data-tip-side="right"
+                onClick={() => go({ kind: "server", id: one.id, tool: slot.id })}
+              >
+                <Icon name={slot.icon} />
+              </button>
+            </Fragment>
+          ))}
+        </nav>
+        <div className="pane-body">
+          {toolPane(one, tool) ?? (
+            <EmptyState
+              icon="external"
+              title={tr("This tool opens in the main view for now.")}
+              action={<Button onClick={() => openManage(one, tool)}>{tr("Open in main view")}</Button>}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+  /** A tool of any server drawn in a pane, or null when it only works in the main view. */
+  function toolPane(one: Instance, tool: Tool): React.ReactNode | null {
+    switch (tool) {
       case "console":
         if (one.panelHost) return null;
         return <PaneConsole serverId={one.id} running={one.status === "running"} onError={setError} />;
@@ -8828,34 +8896,9 @@ ${payload.plugin}`;
               style={{ top: `${navMark.top}px`, height: `${navMark.height}px` }}
               aria-hidden
             />
-            {(() => {
-            let lastGroup = "";
-            return (selected.panelHost ? panelNav : instanceNav).map((item) => {
-              if (!toolAllowed(selected.core, item.id)) return null;
-              // What a monolab-node answers today (doc: docs/monolab-node.md, "Requests").
-              if (onNode && !["overview", "files", "addons", "backups"].includes(item.id)) return null;
-              if (item.id === "rewind" && selected.remoteHost && onWeb) return null;
-              if (item.id === "databases" && onWeb && !selected.panelHost) return null;
-              if (item.id === "shell" && onWeb) return null;
-              // This PC's own settings for its servers; the web panel has no settings screen.
-              if (item.id === "config" && onWeb) return null;
-              // F6: the team's Storage lives on the host; its window shows it in the team screen.
-              if (item.id === "storage" && !(onMonolink && monolinkTeam)) return null;
-              if (item.id === "software" && (panelHostViews.find((one) => one.id === selected.panelHost)?.kind ?? "hydrodactyl") !== "hydrodactyl") return null;
-              const live = selected.status === "running" || selected.status === "stopping";
-              const slot =
-                item.id === "overview" && live
-                  ? { id: "console" as Tool, label: tr("Console"), icon: selected.panelHost ? "terminal" : "console" }
-                  : item;
-              const group = selected.panelHost ? ("section" in item ? (item.section as string | undefined) : undefined) : RAIL_GROUP[slot.id];
-              const section = group && group !== lastGroup ? (group === "server" ? tr("Server") : group === "manage" ? tr("Manage") : group === "status" ? tr("Status") : group) : undefined;
-              const first = !lastGroup;
-              if (group) lastGroup = group;
-              const locked = (!!selected.remoteHost || !!selected.panelHost) && !REMOTE_TOOLS.includes(slot.id);
-              const label = slot.id === "addons" ? (addonKind(selected.core) === "mod" ? tr("Mods") : tr("Plugins")) : slot.label;
-              return (
+            {railSlots(selected).map(({ slot, label, group, line, locked }) => (
                 <Fragment key={slot.id}>
-                  {section && !first && group !== "app" && <span className="wb-homerail-line" role="separator" aria-label={section} />}
+                  {line && <span className="wb-homerail-line" role="separator" aria-label={line} />}
                   <button
                     type="button"
                     className={`${tool === slot.id ? "selected" : ""} ${locked ? "locked" : ""} ${group === "app" ? "rail-bottom" : ""}`}
@@ -8878,9 +8921,7 @@ ${payload.plugin}`;
                     <span>{label}</span>
                   </button>
                 </Fragment>
-              );
-            });
-            })()}
+              ))}
           </nav>
         )}
       <section className="workspace" key={selected && page === "instance" ? `in-${selected.id}` : "home"}>

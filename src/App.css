@@ -13046,7 +13046,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .split-pane-head > svg { flex: none; width: 15px; height: 15px; color: var(--text-3); }
 .split-pane-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .split-pane-head .wb-icon { width: 28px; height: 28px; }
-.split-pane-frame { display: block; flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bg); }
 .split-handle { position: relative; z-index: 2; flex: none; width: 1px; background: var(--line-soft); cursor: col-resize; touch-action: none; }
 .split-handle::before { content: ""; position: absolute; inset: 0 -4px; }
 .split-handle:hover, body.split-resizing .split-handle { background: var(--line-strong); }
@@ -13060,3 +13059,18 @@ body.split-resizing { cursor: col-resize; }
 .split-cell.pane > .split-native { display: flex; flex: 1; min-height: 0; flex-direction: column; height: auto; padding: 14px 18px 18px; overflow: hidden auto; }
 .split-cell.pane > .split-native > .instance-body { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .split-cell.pane > .split-native > .instance-body > .tool-content { flex: 1; min-height: 0; }
+.split-native-empty { margin: auto; }
+/* A server in a pane: a narrow icon rail of its tools beside the tool. */
+.split-cell.pane > .split-native:has(> .instance-body > .pane-server) { padding: 0; overflow: hidden; }
+.pane-server { display: flex; flex: 1; min-height: 0; }
+.pane-rail { display: flex; flex: none; flex-direction: column; align-items: center; gap: 4px; width: 60px; padding: 12px 0; border-right: 1px solid var(--line-soft); overflow: hidden auto; scrollbar-width: none; }
+.pane-rail button { display: grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--text-3); cursor: pointer; transition: background var(--fast), color var(--fast); }
+.pane-rail button svg { width: 19px; height: 19px; }
+.pane-rail button:hover { background: var(--raise); color: var(--text); }
+.pane-rail button.on { background: var(--raise); color: var(--text); }
+.pane-rail button:disabled { opacity: 0.4; cursor: default; }
+.pane-rail button.bottom { margin-top: auto; }
+.pane-rail-line { flex: none; width: 24px; height: 1px; margin: 4px 0; background: var(--line-soft); }
+.pane-body { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; padding: 14px 18px 18px; overflow: hidden auto; }
+.pane-body > .tool-content { flex: 1; min-height: 0; }
+.pane-body > .empty-state { margin: auto; }

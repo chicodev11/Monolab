@@ -4784,6 +4784,10 @@
     "Close the agent": "에이전트 닫기",
     "Resize the agent": "에이전트 크기 조절",
     "Close pane": "칸 닫기",
-    "Resize panes": "칸 크기 조절"
+    "Resize panes": "칸 크기 조절",
+    "Tools": "도구",
+    "This tool opens in the main view for now.": "이 도구는 아직 메인 화면에서만 열려요.",
+    "Open in main view": "메인 화면에서 열기",
+    "This screen can't be shown in a pane.": "이 화면은 칸에 띄울 수 없어요."
   }
 }

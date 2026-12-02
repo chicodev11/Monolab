@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { tr } from "../../lib/i18n";
-import { paneUrl, readSplit, saveSplit, sameView, type PaneView, type SplitCol } from "../../lib/split";
+import { readSplit, saveSplit, sameView, type PaneView, type SplitCol } from "../../lib/split";
 
 const MIN = 280;
 const MIN_MAIN = 480;
@@ -152,17 +152,6 @@ export function dragOut(event: React.PointerEvent, split: Split, view: PaneView,
 
 function PaneFrame({ col, title, split, native }: { col: SplitCol; title: string; split: Split; native: ReactNode | null }) {
   const view = col.view as PaneView;
-  const [src] = useState(() => paneUrl(view));
-  const frameRef = useRef<HTMLIFrameElement | null>(null);
-  useEffect(() => {
-    const hear = (event: MessageEvent) => {
-      if (event.source !== frameRef.current?.contentWindow || event.origin !== window.location.origin) return;
-      const data = event.data as { type?: string; view?: PaneView };
-      if (data?.type === "monolab-pane-view" && data.view) split.follow(col.key, data.view);
-    };
-    window.addEventListener("message", hear);
-    return () => window.removeEventListener("message", hear);
-  });
   return (
     <>
       <header
@@ -179,20 +168,18 @@ function PaneFrame({ col, title, split, native }: { col: SplitCol; title: string
           <Icon name="close" />
         </button>
       </header>
-      {native ? (
-        // Drawn in this window: no second copy of the app for a tool or the agent.
-        <div className="app-shell wb in-server split-native"><div className="instance-body">
-          <ErrorBoundary>{native}</ErrorBoundary>
-        </div></div>
-      ) : (
-        <iframe ref={frameRef} className="split-pane-frame" src={src} title={title} />
-      )}
+      {/* Drawn in this window: no second copy of the app. */}
+      <div className="app-shell wb in-server split-native">
+        <div className="instance-body">
+          <ErrorBoundary>{native ?? <p className="muted split-native-empty">{tr("This screen can't be shown in a pane.")}</p>}</ErrorBoundary>
+        </div>
+      </div>
     </>
   );
 }
 
 /** The window's panes side by side: `main` is the app itself, the others are panes. */
-export function SplitRow({ split, main, titleOf, solo, renderPane }: { split: Split; main: ReactNode; titleOf: (view: PaneView) => string; solo?: boolean; renderPane?: (view: PaneView) => ReactNode | null }) {
+export function SplitRow({ split, main, titleOf, solo, renderPane }: { split: Split; main: ReactNode; titleOf: (view: PaneView) => string; solo?: boolean; renderPane?: (view: PaneView, go: (view: PaneView) => void) => ReactNode | null }) {
   const { drag, rowRef } = split;
   // Inside a pane there are no panes of its own.
   const cols = solo ? [{ key: "main", view: "main" as const, weight: 1 }] : split.cols;
@@ -256,12 +243,12 @@ export function SplitRow({ split, main, titleOf, solo, renderPane }: { split: Sp
   );
 }
 
-function SplitCell({ col, at, total, split, titleOf, main, onResize, renderPane }: { col: SplitCol; at: number; total: number; split: Split; titleOf: (view: PaneView) => string; main: ReactNode; onResize: (event: React.PointerEvent, at: number) => void; renderPane?: (view: PaneView) => ReactNode | null }) {
+function SplitCell({ col, at, total, split, titleOf, main, onResize, renderPane }: { col: SplitCol; at: number; total: number; split: Split; titleOf: (view: PaneView) => string; main: ReactNode; onResize: (event: React.PointerEvent, at: number) => void; renderPane?: (view: PaneView, go: (view: PaneView) => void) => ReactNode | null }) {
   return (
     <>
       {at > 0 && <div className="split-handle" role="separator" aria-orientation="vertical" aria-label={tr("Resize panes")} onPointerDown={(event) => onResize(event, at - 1)} />}
       <div className={`split-cell ${col.view === "main" ? "main" : "pane"}`} data-split-key={col.key} style={{ flexGrow: col.weight / total, flexBasis: 0 }}>
-        {col.view === "main" ? main : <PaneFrame key={`${col.key}:${col.gen ?? 0}`} col={col} title={titleOf(col.view)} split={split} native={renderPane?.(col.view) ?? null} />}
+        {col.view === "main" ? main : <PaneFrame key={`${col.key}:${col.gen ?? 0}`} col={col} title={titleOf(col.view)} split={split} native={renderPane?.(col.view, (next) => split.follow(col.key, next)) ?? null} />}
       </div>
     </>
   );
