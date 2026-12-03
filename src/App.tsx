@@ -911,7 +911,7 @@ function App() {
   const [modal, setModal] = useState<Modal>("none");
   const [accountOpen, setAccountOpen] = useState(false);
   const openAccount = useCallback(() => setAccountOpen(true), []);
-  const [settingsTab, setSettingsTab] = useState<"display" | "app" | "privacy" | "notify" | "server" | "data" | "trash" | "about">("display");
+  const [settingsTab, setSettingsTab] = useState<"general" | "server" | "notify" | "trash" | "about">("general");
   const [createStep, setCreateStep] = useState<"core" | "version" | "modpack">("core");
   const [createPage, setCreatePage] = useState<"core" | "finish" | "confirm">("core");
   const [createVersionQuery, setCreateVersionQuery] = useState("");
@@ -10002,20 +10002,16 @@ ${payload.plugin}`;
                 <h2 className="settings-dialog-title">{tr("Settings")}</h2>
                 <nav className="settings-dialog-nav" aria-label={tr("Settings")}>
                   {[
-                    { head: tr("General"), items: [
-                      { id: "display" as const, icon: "sparkles", label: tr("Display") },
-                      ...(!onWeb ? [{ id: "app" as const, icon: "power", label: tr("App") }, { id: "privacy" as const, icon: "shield", label: tr("Privacy") }] : []),
+                    { head: "", items: [
+                      { id: "general" as const, icon: "sliders", label: tr("General") },
+                      { id: "server" as const, icon: "server", label: tr("Servers & data") },
                       { id: "notify" as const, icon: "bell", label: tr("Notifications & updates") },
-                    ] },
-                    { head: tr("Servers"), items: [
-                      { id: "server" as const, icon: "server", label: tr("Server") },
-                      { id: "data" as const, icon: "import", label: tr("Data") },
                       { id: "trash" as const, icon: "trash", label: tr("Trash"), count: trashEntries.length || null },
                     ] },
                     { head: "", items: [{ id: "about" as const, icon: "info", label: tr("About") }] },
                   ].map((group, at) => (
                     <Fragment key={at}>
-                      {group.head ? <span className="settings-nav-head">{group.head}</span> : <span className="settings-nav-gap" />}
+                      {group.head ? <span className="settings-nav-head">{group.head}</span> : at > 0 ? <span className="settings-nav-gap" /> : null}
                       {group.items.map((item) => (
                         <button
                           key={item.id}
@@ -10035,7 +10031,7 @@ ${payload.plugin}`;
                 <div className="settings-dialog-body app-settings">
                 {settingsTab !== "trash" && (
                 <div className="settings-list">
-                  {settingsTab === "display" && (
+                  {settingsTab === "general" && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="sparkles" />{tr("Display")}</h3>
                     <div className="settings-group-rows">
@@ -10110,7 +10106,7 @@ ${payload.plugin}`;
                     </div>
                   </section>
                   )}
-                  {!onWeb && settingsTab === "app" && (
+                  {!onWeb && settingsTab === "general" && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="power" />{tr("App")}</h3>
                     <div className="settings-group-rows">
@@ -10172,7 +10168,7 @@ ${payload.plugin}`;
                     </div>
                   </section>
                   )}
-                  {!onWeb && settingsTab === "privacy" && (
+                  {!onWeb && settingsTab === "general" && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="shield" />{tr("Privacy")}</h3>
                     <div className="settings-group-rows">
@@ -10417,7 +10413,7 @@ ${payload.plugin}`;
                     </div>
                   </section>
                   )}
-                  {settingsTab === "data" && (
+                  {settingsTab === "server" && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="import" />{tr("Data")}</h3>
                     <div className="settings-group-rows">
@@ -10469,7 +10465,7 @@ ${payload.plugin}`;
                         {tr("Provided as is. This is a personal project, and the developer isn't liable for issues. Keep your own backups of the server folder, especially worlds.")}
                       </small>
                       <small className="about-notice">
-                        {tr("Anonymous usage counts (a random install ID, versions and your OS) are sent unless you turn them off under Privacy. Otherwise the internet is used only to download server files, plugins and mods from their distributors and to check for updates. The web panel and the relay connection open only when you turn them on.")}
+                        {tr("Anonymous usage counts (a random install ID, versions and your OS) are sent unless you turn them off in Settings > General. Otherwise the internet is used only to download server files, plugins and mods from their distributors and to check for updates. The web panel and the relay connection open only when you turn them on.")}
                       </small>
                     </div>
                     {!onWeb && (
