@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AcpChatMeta, ChatSession } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { chatEntry, lastChatOf, readLastChat, rememberLastChat } from "../../lib/claudeChatStore";
+import { chatEntry, lastChatOf, readLastChat, rememberLastChat, setNextChatTerminal } from "../../lib/claudeChatStore";
 import { isSharedRef, sharedServers, type SharedServer } from "../../lib/teamServers";
-import { DropdownMenu, EmptyState, List, ListRow } from "../primitives";
+import { EmptyState, List, ListRow } from "../primitives";
 import { Icon } from "../ui/Icon";
+import { AGENT_KEY } from "./AcpPanel";
 import { AgentPage } from "./AgentPage";
+import { NewChatDialog, type NewChatAgent } from "./NewChatDialog";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
 
 type Server = { id: string; name: string; detail: string };
@@ -100,6 +102,20 @@ export function AgentHome({
     rememberLastChat(server, session);
     setListOpen(false);
   };
+  // New chat asks where and with which agent, then opens it.
+  const [asking, setAsking] = useState<string | null>(null);
+  const create = (server: string, agent: NewChatAgent) => {
+    const engine = agent.startsWith("acp:") ? "acp" : agent === "codex" ? "codex" : "claude";
+    try {
+      localStorage.setItem(`monolab-agent-engine:${server}`, engine);
+      if (engine === "acp") localStorage.setItem(AGENT_KEY, agent.slice(4));
+    } catch {
+      /* the agent page keeps its last pick */
+    }
+    setNextChatTerminal(agent === "claude-terminal");
+    setAsking(null);
+    go(server, "");
+  };
   const needle = query.trim().toLowerCase();
   const current = servers.find((one) => one.id === shown?.server);
 
@@ -157,16 +173,10 @@ export function AgentHome({
             {tr("Back to the conversation")}
           </button>
         )}
-        <DropdownMenu
-          trigger={
-            <button type="button" className="agent-new">
-              <Icon name="plus" />
-              {tr("New chat")}
-              <Icon name="chevron" />
-            </button>
-          }
-          items={servers.map((one) => ({ label: one.name, icon: "server", onSelect: () => go(one.id, "") }))}
-        />
+        <button type="button" className="agent-new" onClick={() => setAsking(shown?.server ?? servers[0]?.id ?? "")}>
+          <Icon name="plus" />
+          {tr("New chat")}
+        </button>
         <label className="agent-search">
           <Icon name="search" />
           <input value={query} placeholder={tr("Search conversations")} onChange={(event) => setQuery(event.target.value)} />
@@ -205,7 +215,7 @@ export function AgentHome({
                   <strong>{server.name}</strong>
                   <Icon name={closed ? "arrow" : "chevron"} />
                 </button>
-                <button type="button" className="wb-icon ghost" aria-label={tr("New chat in {0}", [server.name])} data-tip={tr("New chat")} onClick={() => go(server.id, "")}>
+                <button type="button" className="wb-icon ghost" aria-label={tr("New chat in {0}", [server.name])} data-tip={tr("New chat")} onClick={() => setAsking(server.id)}>
                   <Icon name="plus" />
                 </button>
               </div>
@@ -282,6 +292,7 @@ export function AgentHome({
   );
   return (
     <div className={compact ? "agent-home compact" : "agent-home with-split"} style={compact ? undefined : widthVar("--side-w", sidePane.width)}>
+      <NewChatDialog open={asking !== null} servers={servers} server={asking ?? ""} onCreate={create} onClose={() => setAsking(null)} />
       {(!compact || listOpen) && side}
       {!compact && <Splitter pane={sidePane} side="left" label={tr("Resize the conversation list")} />}
       {!(compact && listOpen) && (
