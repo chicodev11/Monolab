@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
-import { chatEntry, isTerminalChat, lastUsage, markTerminalChat, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
+import { chatEntry, isTerminalChat, lastUsage, markTerminalChat, nextChatTerminal, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
 import { ChangePreview, changeOf } from "./ChangePreview";
@@ -545,8 +545,8 @@ export function ClaudeChat({
         let start = emptyChat;
         if (target) for (const line of await commands.claudeChatHistory(server.id, engine, target === "last" ? "" : target)) start = applyLine(start, line);
         setModel(settle(start));
-        // Chat (Claude Code in print mode) unless this conversation goes on in the terminal.
-        const terminal = engine === "claude" && isTerminalChat(target);
+        // Chat (Claude Code in print mode) unless this conversation goes on in the terminal, or a new one was started there.
+        const terminal = engine === "claude" && (target === "" ? nextChatTerminal() : isTerminalChat(target));
         const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, codeModeRef.current, terminal);
         chatRef.current = id;
         setChatEntry(server.id, { chatId: id, ended: false, terminal, screen: false });
@@ -658,8 +658,8 @@ export function ClaudeChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat]);
   useEffect(() => {
-    if (engine === "claude" && model.session && fromScreen.current) markTerminalChat(model.session, true);
-  }, [engine, model.session, asks]);
+    if (engine === "claude" && model.session && (fromScreen.current || terminal)) markTerminalChat(model.session, true);
+  }, [engine, model.session, asks, terminal]);
   // Opening a conversation that goes on in the terminal runs it there again. (The Chat/Terminal switch changes it.)
   useEffect(() => {
     if (engine === "claude" && isTerminalChat(model.session)) setChatEntry(server.id, { terminal: true });

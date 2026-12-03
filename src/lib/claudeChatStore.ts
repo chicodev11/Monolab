@@ -53,6 +53,15 @@ export function rememberServerChat(server: string, session: string) {
   }
 }
 
+/** Whether the next new conversation runs in the terminal; the New chat menu sets it. */
+let nextTerminal = false;
+export function setNextChatTerminal(on: boolean) {
+  nextTerminal = on;
+}
+export function nextChatTerminal() {
+  return nextTerminal;
+}
+
 /** Conversations that go on in the terminal (Claude Code's own screen): they open there again. New ones start as a chat. */
 const TERMINAL_CHATS_KEY = "monolab-claude-terminal-chats";
 function terminalChats(): string[] {

@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { createPortal } from "react-dom";
 import { commands } from "../../lib/ipc";
 import type { AcpAgent, ChatSession, ClaudeAccounts, ClaudeInfo } from "../../lib/bindings";
-import { markTerminalChat, setChatEntry, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
+import { markTerminalChat, setChatEntry, setNextChatTerminal, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
 import { AskDialog, type AskRequest } from "../dialogs/AskDialog";
 import { tr } from "../../lib/i18n";
 import { DropdownMenu, EmptyState, List, ListRow } from "../primitives";
@@ -58,11 +58,16 @@ function ChatList({
   folded: boolean;
   onFold: (folded: boolean) => void;
   onPick: (id: string) => void;
-  onNew: () => void;
+  onNew: (terminal: boolean) => void;
   onChanged: (deleted?: string) => void;
   onError: (message: string) => void;
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
+  // Like picking the agent when starting a workspace: a new conversation runs as a chat or in the terminal.
+  const newItems = [
+    { label: tr("Claude (chat)"), icon: "message", hint: tr("Talks to Claude Code directly"), onSelect: () => onNew(false) },
+    { label: tr("Claude (terminal)"), icon: "terminal", hint: tr("Claude Code's own screen runs behind the chat"), onSelect: () => onNew(true) },
+  ];
   const [name, setName] = useState("");
   const [ask, setAsk] = useState<AskRequest | null>(null);
   const groups: { label: string; rows: ChatSession[] }[] = [];
@@ -94,19 +99,32 @@ function ChatList({
         <button className="wb-icon ghost" aria-label={tr("Show conversations")} data-tip={tr("Show conversations")} onClick={() => onFold(false)}>
           <Icon name="panel-open" />
         </button>
-        <button className="wb-icon ghost" aria-label={tr("New chat")} data-tip={tr("New chat")} onClick={onNew}>
-          <Icon name="plus" />
-        </button>
+        <DropdownMenu
+          align="start"
+          trigger={
+            <button className="wb-icon ghost" aria-label={tr("New chat")} data-tip={tr("New chat")}>
+              <Icon name="plus" />
+            </button>
+          }
+          items={newItems}
+        />
       </nav>
     );
   }
   return (
     <nav className="chat-sessions" aria-label={tr("Conversations")}>
       <div className="chat-session-top">
-        <button className="chat-session-new" onClick={onNew}>
-          <Icon name="plus" />
-          {tr("New chat")}
-        </button>
+        <DropdownMenu
+          align="start"
+          trigger={
+            <button className="chat-session-new">
+              <Icon name="plus" />
+              {tr("New chat")}
+              <Icon name="chevron" />
+            </button>
+          }
+          items={newItems}
+        />
         <button className="wb-icon ghost" aria-label={tr("Hide conversations")} data-tip={tr("Hide conversations")} onClick={() => onFold(true)}>
           <Icon name="panel-close" />
         </button>
@@ -739,9 +757,15 @@ export function AgentPage({
               list={sessions}
               current={currentSession}
               onPick={pick}
-              onNew={() => pick("")}
+              onNew={(terminal) => {
+                setNextChatTerminal(terminal);
+                pick("");
+              }}
               onChanged={(deleted) => {
-                if (deleted && deleted === currentSession) pick("");
+                if (deleted && deleted === currentSession) {
+                  setNextChatTerminal(false);
+                  pick("");
+                }
                 loadSessions();
               }}
               onError={onError}
