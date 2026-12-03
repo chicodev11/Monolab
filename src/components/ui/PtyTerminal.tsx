@@ -179,6 +179,45 @@ function openLive(
     }
   });
   watch.observe(host);
+  // Korean and other IMEs draw the letter being put together at the terminal's cursor, which a program that draws
+  // its own cursor leaves wherever its last redraw stopped. Move it to the drawn cursor (an inverted cell).
+  let unplace = () => {};
+  if (hideCursor) {
+    const view = host.querySelector<HTMLElement>(".composition-view");
+    const area = term.textarea;
+    const screen = host.querySelector<HTMLElement>(".xterm-screen");
+    if (view && area && screen) {
+      const drawnCursor = () => {
+        const buffer = term.buffer.active;
+        for (let row = term.rows - 1; row >= 0; row -= 1) {
+          const line = buffer.getLine(buffer.viewportY + row);
+          if (!line) continue;
+          for (let column = 0; column < term.cols; column += 1) {
+            if (line.getCell(column)?.isInverse()) return { row, column };
+          }
+        }
+        return null;
+      };
+      const place = () => {
+        if (!view.classList.contains("active")) return;
+        const spot = drawnCursor();
+        if (!spot) return;
+        const left = `${(spot.column * screen.clientWidth) / term.cols}px`;
+        const top = `${(spot.row * screen.clientHeight) / term.rows}px`;
+        if (view.style.left !== left || view.style.top !== top) {
+          view.style.left = left;
+          view.style.top = top;
+        }
+        if (area.style.left !== left || area.style.top !== top) {
+          area.style.left = left;
+          area.style.top = top;
+        }
+      };
+      const moved = new MutationObserver(place);
+      moved.observe(view, { attributes: true, attributeFilter: ["style", "class"] });
+      unplace = () => moved.disconnect();
+    }
+  }
   const colors = window.matchMedia("(prefers-color-scheme: dark)");
   const recolor = () => {
     term.options.theme = themeOf(host.parentElement ?? host, hideCursor);
@@ -231,6 +270,7 @@ function openLive(
     typed.dispose();
     sized.dispose();
     watch.disconnect();
+    unplace();
     host.removeEventListener("contextmenu", rightClick);
     colors.removeEventListener("change", recolor);
     host.remove();
