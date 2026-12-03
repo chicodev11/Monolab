@@ -89,8 +89,8 @@ function savedMode(engine: Engine): Mode {
 /** Claude models; the first one is picked until the user picks another. "default" lets Claude Code pick the model
  * it recommends for the account, "opusplan" plans with Opus and does the work with Sonnet. */
 const CLAUDE_MODELS = [
-  { value: "default", label: tr("Recommended") },
-  { value: "opusplan", label: tr("Opus plans, Sonnet works") },
+  { value: "default", label: tr("Auto") },
+  { value: "opusplan", label: tr("Plan: Opus, work: Sonnet") },
   { value: "claude-opus-5-5", label: "Opus 5.5" },
   { value: "claude-fable-5-2", label: "Fable 5.2" },
   { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },

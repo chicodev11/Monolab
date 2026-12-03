@@ -7,7 +7,6 @@
     "Claude writes short scripts that call several tools at once. Experimental; changing it restarts Claude Code.": "Claude가 여러 도구를 한 번에 호출하는 짧은 스크립트를 써요. 실험 기능이고, 변경하면 Claude Code를 다시 시작해요.",
     "Code mode": "코드 모드",
     "Recommended": "권장",
-    "Opus plans, Sonnet works": "계획은 Opus, 작업은 Sonnet",
     " (admin)": " (관리자)",
     " ({0})": " ({0}개)",
     " backups": "개",
@@ -4584,7 +4583,8 @@
     "Find a server": "서버 찾기",
     "Other agent (ACP)": "다른 에이전트(ACP)",
     "Changes and files": "변경·파일",
-    "No file changes in this chat yet.": "이 대화에서 바뀐 파일이 아직 없어요."
+    "No file changes in this chat yet.": "이 대화에서 바뀐 파일이 아직 없어요.",
+    "Plan: Opus, work: Sonnet": "계획: Opus, 작업: Sonnet"
   },
   "unused": {
     "Admin · all servers": "관리자 · 모든 서버",
@@ -4857,6 +4857,7 @@
     "{0} versions": "버전 {0}개",
     "Show as": "보기 방식",
     "Claude Code's own screen": "Claude Code 화면",
-    "Agent beside the server": "서버 옆 에이전트"
+    "Agent beside the server": "서버 옆 에이전트",
+    "Opus plans, Sonnet works": "계획은 Opus, 작업은 Sonnet"
   }
 }
