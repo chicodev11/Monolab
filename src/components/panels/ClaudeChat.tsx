@@ -440,7 +440,7 @@ export function ClaudeChat({
   onError: (message: string) => void;
   onLogin: () => void;
 }) {
-  const { model, chatId: chat, ended, screen: showScreen } = useChatEntry(server.id);
+  const { model, chatId: chat, ended, terminal, screen: showScreen } = useChatEntry(server.id);
   const setModel = useCallback(
     (change: ChatModel | ((was: ChatModel) => ChatModel)) =>
       setChatEntry(server.id, (now) => ({ model: typeof change === "function" ? change(now.model) : change })),
@@ -530,7 +530,6 @@ export function ClaudeChat({
   const [screenEnded, setScreenEnded] = useState<string | null>(null);
   const [codeMode, setCodeMode] = useState(() => remembered(CODE_MODE_KEY) !== "0");
   const codeModeRef = useRef(codeMode);
-  const setShowScreen = useCallback((on: boolean) => setChatEntry(server.id, { screen: on }), [server.id]);
   const modelRef = useRef(pickedModel);
   const chatRef = useRef<string | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
@@ -550,7 +549,7 @@ export function ClaudeChat({
         const terminal = engine === "claude" && isTerminalChat(target);
         const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, codeModeRef.current, terminal);
         chatRef.current = id;
-        setChatEntry(server.id, { chatId: id, ended: false, screen: terminal });
+        setChatEntry(server.id, { chatId: id, ended: false, terminal, screen: false });
         stick.current = true;
         input.current?.focus();
       } catch (cause) {
@@ -584,7 +583,7 @@ export function ClaudeChat({
           start = settle(start);
           for (const line of state.pending) start = applyLine(start, line);
           chatRef.current = state.id;
-          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, ...(engine === "claude" && isTerminalChat(start.session) ? { screen: true } : {}) });
+          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, ...(engine === "claude" && isTerminalChat(start.session) ? { terminal: true } : {}) });
           setOpening(false);
         } else {
           await open(session);
@@ -622,16 +621,16 @@ export function ClaudeChat({
   );
   // Chat runs Claude Code in print mode, Terminal on its own screen: switching moves the conversation over.
   useEffect(() => {
-    if (chat && engine === "claude" && !ended) void commands.claudeChatView(chat, showScreen).catch((cause) => onError(String(cause)));
-  }, [chat, engine, ended, onError, showScreen]);
+    if (chat && engine === "claude" && !ended) void commands.claudeChatView(chat, terminal).catch((cause) => onError(String(cause)));
+  }, [chat, engine, ended, onError, terminal]);
   // Claude Code waits on a question in its own screen (first run, folder trust): show it.
   const asked = useRef(model.screenAsks ?? 0);
   useEffect(() => {
     const now = model.screenAsks ?? 0;
     if (now === asked.current) return;
     asked.current = now;
-    if (engine === "claude") setShowScreen(true);
-  }, [engine, model.screenAsks, setShowScreen]);
+    if (engine === "claude") setChatEntry(server.id, { terminal: true, screen: true });
+  }, [engine, model.screenAsks, server.id]);
 
   // A conversation talked to on the screen goes on there: a message that came from typing on the screen (not from
   // the chat box; answering a first-run question doesn't count) marks it, and opening it again shows the screen.
@@ -661,10 +660,10 @@ export function ClaudeChat({
   useEffect(() => {
     if (engine === "claude" && model.session && fromScreen.current) markTerminalChat(model.session, true);
   }, [engine, model.session, asks]);
-  // Opening a conversation talked to on the screen shows the screen. (The chat/terminal switch still changes it.)
+  // Opening a conversation that goes on in the terminal runs it there again. (The Chat/Terminal switch changes it.)
   useEffect(() => {
-    if (engine === "claude" && isTerminalChat(model.session)) setShowScreen(true);
-  }, [engine, model.session, setShowScreen]);
+    if (engine === "claude" && isTerminalChat(model.session)) setChatEntry(server.id, { terminal: true });
+  }, [engine, model.session, server.id]);
 
   const changeModel = (next: string) => {
     setPickedModel(next);
@@ -795,7 +794,7 @@ export function ClaudeChat({
   const waiting = model.items.some((one) => one.kind === "permission" && !one.answer);
   const empty = model.items.length === 0;
 
-  if (showScreen && engine === "claude" && chat && !ended)
+  if (terminal && showScreen && engine === "claude" && chat && !ended)
     return (
       <div className="chat chat-terminal">
         <div className="shell-tab-head">

@@ -329,24 +329,41 @@ function AccountManager({
   );
 }
 
-/** Chat or Claude Code's own screen (terminal) for the open conversation. New conversations start as a chat. */
+/**
+ * How the open conversation runs: Chat (Claude Code in print mode) or Terminal (Claude Code's own screen, behind the
+ * same chat view). With Terminal, the screen itself can be shown too. New conversations start as a chat.
+ */
 function ViewSwitch({ server }: { server: string }) {
-  const { screen, chatId, model } = useChatEntry(server);
-  const pick = (terminal: boolean) => {
-    if (model.session) markTerminalChat(model.session, terminal);
-    setChatEntry(server, { screen: terminal });
+  const { terminal, screen, chatId, model } = useChatEntry(server);
+  const pick = (on: boolean) => {
+    if (model.session) markTerminalChat(model.session, on);
+    setChatEntry(server, { terminal: on, screen: false });
   };
   return (
-    <span className="view-switch" role="group" aria-label={tr("Show as")}>
-      <button type="button" aria-pressed={!screen} className={!screen ? "on" : ""} onClick={() => pick(false)} data-tip={tr("Chat")}>
-        <Icon name="message" />
-        {tr("Chat")}
-      </button>
-      <button type="button" aria-pressed={screen} className={screen ? "on" : ""} disabled={!chatId} onClick={() => pick(true)} data-tip={tr("Claude Code's own screen")}>
-        <Icon name="terminal" />
-        {tr("Terminal")}
-      </button>
-    </span>
+    <>
+      <span className="view-switch" role="group" aria-label={tr("How the agent runs")}>
+        <button type="button" aria-pressed={!terminal} className={!terminal ? "on" : ""} onClick={() => pick(false)} data-tip={tr("Claude Code in print mode")}>
+          <Icon name="message" />
+          {tr("Chat")}
+        </button>
+        <button type="button" aria-pressed={terminal} className={terminal ? "on" : ""} disabled={!chatId} onClick={() => pick(true)} data-tip={tr("Claude Code's own screen runs behind the chat (code mode works)")}>
+          <Icon name="terminal" />
+          {tr("Terminal")}
+        </button>
+      </span>
+      {terminal && (
+        <button
+          type="button"
+          className={`button ghost small ${screen ? "on" : ""}`}
+          aria-pressed={screen}
+          onClick={() => setChatEntry(server, { screen: !screen })}
+          data-tip={screen ? tr("Back to the chat view") : tr("Show Claude Code's own screen")}
+        >
+          <Icon name={screen ? "message" : "terminal"} />
+          {screen ? tr("Chat view") : tr("Screen")}
+        </button>
+      )}
+    </>
   );
 }
 

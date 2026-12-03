@@ -3,10 +3,13 @@ import { useSyncExternalStore } from "react";
 import { applyLine, emptyChat, settle, type ChatModel, type ChatUsage } from "./claudeChat";
 
 type Line = { id: string; line?: string; exited?: boolean };
-/** `screen`: Claude Code's own screen behind the chat is shown in a terminal instead of the chat. */
-export type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; screen: boolean };
+/**
+ * `terminal`: Claude Code runs on its own screen behind the chat (else in print mode).
+ * `screen`: that screen is shown as it is, in a terminal, instead of the chat.
+ */
+export type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; terminal: boolean; screen: boolean };
 
-const EMPTY: ChatEntry = { chatId: null, model: emptyChat, ended: false, screen: false };
+const EMPTY: ChatEntry = { chatId: null, model: emptyChat, ended: false, terminal: false, screen: false };
 
 /** The conversation the main Agent page shows when it opens again. */
 const LAST_KEY = "monolab-agent-last";
