@@ -90,6 +90,7 @@ export function NewChatDialog({
           <div className="new-chat-field">
             <span>{tr("Server")}</span>
             <Dropdown
+              className="new-chat-pick"
               value={server}
               icon="server"
               search={servers.length > 6 ? tr("Find a server") : undefined}
@@ -99,7 +100,7 @@ export function NewChatDialog({
           </div>
           <div className="new-chat-field">
             <span>{tr("Agent")}</span>
-            <Dropdown value={agent} icon="sparkles" options={agents} onChange={setAgent} />
+            <Dropdown className="new-chat-pick" value={agent} icon="sparkles" options={agents} onChange={setAgent} />
           </div>
           <div className="new-chat-foot">
             <button type="button" className="button primary" disabled={!server} onClick={create}>
