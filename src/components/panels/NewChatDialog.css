@@ -8,5 +8,5 @@
 .new-chat-foot .button { display: inline-flex; align-items: center; gap: 10px; }
 .new-chat-foot kbd { font: 500 11px var(--mono); opacity: .6; }
 /* The pickers' lists open above the dialog. */
-.dropdown-menu.new-chat-pick { z-index: 300; }
+.dropdown-menu.new-chat-pick { z-index: 320; }
 .new-chat-field .dropdown-value { flex: 1; text-align: left; }
