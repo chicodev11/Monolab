@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
-import { chatEntry, lastUsage, setChatEntry, startChatListener, startsInTerminal, useChatEntry } from "../../lib/claudeChatStore";
+import { chatEntry, isTerminalChat, lastUsage, markTerminalChat, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
 import { ChangePreview, changeOf } from "./ChangePreview";
@@ -16,28 +16,6 @@ const MODE_KEY = "monolab-claude-permission-2";
 // v2 (2026-12-02): everyone starts on the recommended model again, and with code mode on.
 const MODEL_KEY = "monolab-claude-model-v2";
 const CODE_MODE_KEY = "monolab-claude-code-mode-v2";
-/** Conversations the user typed into Claude Code's own screen: they always open on that screen. */
-const TERMINAL_CHATS_KEY = "monolab-claude-terminal-chats";
-function terminalChats(): string[] {
-  try {
-    const value = JSON.parse(localStorage.getItem(TERMINAL_CHATS_KEY) ?? "[]") as unknown;
-    return Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : [];
-  } catch {
-    return [];
-  }
-}
-function isTerminalChat(session: string | undefined) {
-  return !!session && terminalChats().includes(session);
-}
-function markTerminalChat(session: string) {
-  const all = terminalChats();
-  if (all.includes(session)) return;
-  try {
-    localStorage.setItem(TERMINAL_CHATS_KEY, JSON.stringify([...all, session].slice(-500)));
-  } catch {
-    /* remembered for this session only */
-  }
-}
 type Mode = "default" | "acceptEdits" | "bypassPermissions";
 function remembered(key: string) {
   try {
@@ -569,7 +547,7 @@ export function ClaudeChat({
         if (target) for (const line of await commands.claudeChatHistory(server.id, engine, target === "last" ? "" : target)) start = applyLine(start, line);
         setModel(settle(start));
         // Chat (Claude Code in print mode) unless this conversation goes on in the terminal.
-        const terminal = engine === "claude" && (startsInTerminal() || isTerminalChat(target));
+        const terminal = engine === "claude" && isTerminalChat(target);
         const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, codeModeRef.current, terminal);
         chatRef.current = id;
         setChatEntry(server.id, { chatId: id, ended: false, screen: terminal });
@@ -606,7 +584,7 @@ export function ClaudeChat({
           start = settle(start);
           for (const line of state.pending) start = applyLine(start, line);
           chatRef.current = state.id;
-          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, ...(engine === "claude" && (startsInTerminal() || isTerminalChat(start.session)) ? { screen: true } : {}) });
+          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, ...(engine === "claude" && isTerminalChat(start.session) ? { screen: true } : {}) });
           setOpening(false);
         } else {
           await open(session);
@@ -681,7 +659,7 @@ export function ClaudeChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat]);
   useEffect(() => {
-    if (engine === "claude" && model.session && fromScreen.current) markTerminalChat(model.session);
+    if (engine === "claude" && model.session && fromScreen.current) markTerminalChat(model.session, true);
   }, [engine, model.session, asks]);
   // Opening a conversation talked to on the screen shows the screen. (The chat/terminal switch still changes it.)
   useEffect(() => {

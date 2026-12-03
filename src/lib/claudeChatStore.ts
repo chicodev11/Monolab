@@ -50,18 +50,23 @@ export function rememberServerChat(server: string, session: string) {
   }
 }
 
-/** Whether new Claude chats open on Claude Code's own screen (terminal) instead of the chat. */
-const VIEW_KEY = "monolab-claude-view";
-export function startsInTerminal(): boolean {
+/** Conversations that go on in the terminal (Claude Code's own screen): they open there again. New ones start as a chat. */
+const TERMINAL_CHATS_KEY = "monolab-claude-terminal-chats";
+function terminalChats(): string[] {
   try {
-    return localStorage.getItem(VIEW_KEY) === "terminal";
+    const value = JSON.parse(localStorage.getItem(TERMINAL_CHATS_KEY) ?? "[]") as unknown;
+    return Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : [];
   } catch {
-    return false;
+    return [];
   }
 }
-export function rememberView(terminal: boolean) {
+export function isTerminalChat(session: string | undefined) {
+  return !!session && terminalChats().includes(session);
+}
+export function markTerminalChat(session: string, on: boolean) {
+  const rest = terminalChats().filter((one) => one !== session);
   try {
-    localStorage.setItem(VIEW_KEY, terminal ? "terminal" : "chat");
+    localStorage.setItem(TERMINAL_CHATS_KEY, JSON.stringify(on ? [...rest, session].slice(-500) : rest));
   } catch {
     /* remembered for this session only */
   }

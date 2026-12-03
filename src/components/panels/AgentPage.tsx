@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { createPortal } from "react-dom";
 import { commands } from "../../lib/ipc";
 import type { AcpAgent, ChatSession, ClaudeAccounts, ClaudeInfo } from "../../lib/bindings";
-import { rememberView, setChatEntry, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
+import { markTerminalChat, setChatEntry, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
 import { AskDialog, type AskRequest } from "../dialogs/AskDialog";
 import { tr } from "../../lib/i18n";
 import { DropdownMenu, EmptyState, List, ListRow } from "../primitives";
@@ -329,11 +329,11 @@ function AccountManager({
   );
 }
 
-/** Chat or Claude Code's own screen (terminal) for the open conversation; new conversations start the same way. */
+/** Chat or Claude Code's own screen (terminal) for the open conversation. New conversations start as a chat. */
 function ViewSwitch({ server }: { server: string }) {
-  const { screen, chatId } = useChatEntry(server);
+  const { screen, chatId, model } = useChatEntry(server);
   const pick = (terminal: boolean) => {
-    rememberView(terminal);
+    if (model.session) markTerminalChat(model.session, terminal);
     setChatEntry(server, { screen: terminal });
   };
   return (
