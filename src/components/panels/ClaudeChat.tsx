@@ -823,7 +823,7 @@ export function ClaudeChat({
             {screenEnded}
           </p>
         )}
-        <PtyTerminal className="shell-tab-term" attach start={attachScreen} onTyped={onTypedOnScreen} round={model.screenRound ?? 0} onEnded={setScreenEnded} onError={onError} />
+        <PtyTerminal className="shell-tab-term" attach hideCursor start={attachScreen} onTyped={onTypedOnScreen} round={model.screenRound ?? 0} onEnded={setScreenEnded} onError={onError} />
       </div>
     );
 

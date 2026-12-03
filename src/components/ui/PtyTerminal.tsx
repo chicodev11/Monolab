@@ -17,13 +17,14 @@ function bytesOf(base64: string): Uint8Array {
 }
 
 /** Terminal colors from the app's own tokens, so the terminal follows light and dark. */
-function themeOf(element: HTMLElement) {
+function themeOf(element: HTMLElement, hideCursor = false) {
   const style = getComputedStyle(element);
   const pick = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
   return {
     background: pick("--raise", "#141414"),
     foreground: pick("--text", "#e8e8e8"),
-    cursor: pick("--text", "#e8e8e8"),
+    // A program that draws its own cursor (Claude Code) leaves the real one wherever its last redraw stopped.
+    cursor: hideCursor ? "#00000000" : pick("--text", "#e8e8e8"),
     selectionBackground: pick("--line", "#444444"),
   };
 }
@@ -63,6 +64,7 @@ function openLive(
   onError: (message: string) => void,
   attach = false,
   onTyped?: () => void,
+  hideCursor = false,
 ): Live {
   const host = document.createElement("div");
   host.className = "pty-host";
@@ -74,7 +76,7 @@ function openLive(
     fontFamily: '"Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, monospace',
     fontSize: 13,
     scrollback: 5000,
-    theme: themeOf(parent),
+    theme: themeOf(parent, hideCursor),
     allowProposedApi: false,
   });
   const fit = new FitAddon();
@@ -179,7 +181,7 @@ function openLive(
   watch.observe(host);
   const colors = window.matchMedia("(prefers-color-scheme: dark)");
   const recolor = () => {
-    term.options.theme = themeOf(host.parentElement ?? host);
+    term.options.theme = themeOf(host.parentElement ?? host, hideCursor);
   };
   colors.addEventListener("change", recolor);
 
@@ -251,6 +253,7 @@ export function PtyTerminal({
   keep,
   className,
   attach = false,
+  hideCursor = false,
   onTyped,
   onEnded,
   onError,
@@ -261,6 +264,8 @@ export function PtyTerminal({
   className?: string;
   /** `start` names a session that is already running (and stays running when this closes); it draws again at this size. */
   attach?: boolean;
+  /** The program draws its own cursor, so the terminal's stays hidden. */
+  hideCursor?: boolean;
   /** The user typed into it. */
   onTyped?: () => void;
   onEnded: (message: string | null) => void;
@@ -281,7 +286,7 @@ export function PtyTerminal({
     const begin = (cols: number, rows: number) => startRef.current(cols, rows);
     if (!keep) {
       ended(null);
-      const live = openLive(parent, round, begin, ended, onError, attach, () => typedRef.current?.());
+      const live = openLive(parent, round, begin, ended, onError, attach, () => typedRef.current?.(), hideCursor);
       return () => live.dispose();
     }
     let live = kept.get(keep);
@@ -307,7 +312,7 @@ export function PtyTerminal({
       });
     } else {
       ended(null);
-      live = openLive(parent, round, begin, ended, onError, attach, () => typedRef.current?.());
+      live = openLive(parent, round, begin, ended, onError, attach, () => typedRef.current?.(), hideCursor);
       kept.set(keep, live);
     }
     const mine = live;
@@ -317,7 +322,7 @@ export function PtyTerminal({
       mine.onEnded = () => {};
       if (mine.host.parentElement === parent) mine.host.remove();
     };
-  }, [round, keep, onError, attach]);
+  }, [round, keep, onError, attach, hideCursor]);
 
   return <div className={className} ref={box} />;
 }
