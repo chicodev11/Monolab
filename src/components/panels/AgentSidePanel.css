@@ -1,0 +1,18 @@
+.agent-main-row { display: flex; flex: 1; min-height: 0; gap: 10px; }
+.agent-main-row > .claude-page { flex: 1; min-width: 0; min-height: 0; }
+.agent-panel { display: flex; flex: none; flex-direction: column; width: min(420px, 40%); min-height: 0; margin-top: 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); overflow: hidden; }
+.agent-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--line); }
+.agent-panel-body { display: grid; flex: 1; align-content: start; gap: 2px; min-height: 0; padding: 6px; overflow-y: auto; }
+.agent-panel-body.file { grid-template-rows: auto minmax(0, 1fr); }
+.agent-panel-empty { margin: 0; padding: 18px 12px; font-size: 13px; }
+.agent-change-row, .agent-file-row, .agent-files-up { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 7px 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font-size: 13px; text-align: left; cursor: pointer; }
+.agent-change-row:hover, .agent-file-row:hover, .agent-files-up:hover { background: var(--raise); }
+.agent-change-row svg, .agent-file-row svg, .agent-files-up svg { width: 14px; height: 14px; flex: none; color: var(--text-3); }
+.agent-change-fold { display: inline-grid; flex: none; transform: rotate(-90deg); transition: transform var(--fast); }
+.agent-change-fold.open { transform: none; }
+.agent-change-name, .agent-file-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-change.failed .agent-change-name { text-decoration: line-through; color: var(--text-3); }
+.agent-change-stat { font-size: 12px; }
+.agent-change .chat-change { margin: 2px 0 8px; }
+.agent-files-up code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.agent-file-text { margin: 0; padding: 8px; overflow: auto; font: 12px/1.5 var(--mono); white-space: pre; }

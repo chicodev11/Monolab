@@ -4582,7 +4582,9 @@
     "Claude Code's own screen runs behind the chat": "뒤에서 Claude Code 화면이 돌아가요",
     "Talks to Claude Code directly": "Claude Code와 바로 대화해요",
     "Find a server": "서버 찾기",
-    "Other agent (ACP)": "다른 에이전트(ACP)"
+    "Other agent (ACP)": "다른 에이전트(ACP)",
+    "Changes and files": "변경·파일",
+    "No file changes in this chat yet.": "이 대화에서 바뀐 파일이 아직 없어요."
   },
   "unused": {
     "Admin · all servers": "관리자 · 모든 서버",

@@ -2,13 +2,24 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AcpChatMeta, ChatSession } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { chatEntry, lastChatOf, readLastChat, rememberLastChat, setNextChatTerminal } from "../../lib/claudeChatStore";
-import { isSharedRef, sharedServers, type SharedServer } from "../../lib/teamServers";
+import {
+  chatEntry,
+  lastChatOf,
+  readLastChat,
+  rememberLastChat,
+  setNextChatTerminal,
+} from "../../lib/claudeChatStore";
+import {
+  isSharedRef,
+  sharedServers,
+  type SharedServer,
+} from "../../lib/teamServers";
 import { EmptyState, List, ListRow } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { AGENT_KEY } from "./AcpPanel";
 import { AgentPage } from "./AgentPage";
 import { NewChatDialog, type NewChatAgent } from "./NewChatDialog";
+import { AgentSidePanel } from "./AgentSidePanel";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
 
 type Server = { id: string; name: string; detail: string };
@@ -18,7 +29,9 @@ const SERVER_ORDER_KEY = "monolab-agent-server-order";
 const CHAT_ORDER_KEY = "monolab-agent-chat-order";
 function readOrder(key: string): unknown {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? (key === SERVER_ORDER_KEY ? "[]" : "{}"));
+    return JSON.parse(
+      localStorage.getItem(key) ?? (key === SERVER_ORDER_KEY ? "[]" : "{}"),
+    );
   } catch {
     return key === SERVER_ORDER_KEY ? [] : {};
   }
@@ -38,7 +51,11 @@ function ordered(ids: string[], order: string[]): string[] {
 
 /** Where the agent beside a server starts: its open conversation, else its last one. */
 function startFor(server: string): Open {
-  return { server, session: chatEntry(server).model.session ?? lastChatOf(server) ?? "", serial: 0 };
+  return {
+    server,
+    session: chatEntry(server).model.session ?? lastChatOf(server) ?? "",
+    serial: 0,
+  };
 }
 
 function readLast(): Open | null {
@@ -59,7 +76,12 @@ export function AgentHome({
 }: {
   servers: Server[];
   onError: (message: string) => void;
-  confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
+  confirm: (
+    title: string,
+    body: string,
+    label: string,
+    danger?: boolean,
+  ) => Promise<boolean>;
   /** Beside a server: only this server's conversations, with the list folded away behind a button. */
   focus?: string;
   onClose?: () => void;
@@ -74,7 +96,14 @@ export function AgentHome({
     void sharedServers().then(setShared, () => setShared([]));
   }, []);
   const servers = useMemo<Server[]>(() => {
-    const all = [...own, ...shared.map((one) => ({ id: one.ref, name: one.name, detail: tr("@{0}'s PC · {1}", [one.host, one.team]) }))];
+    const all = [
+      ...own,
+      ...shared.map((one) => ({
+        id: one.ref,
+        name: one.name,
+        detail: tr("@{0}'s PC · {1}", [one.host, one.team]),
+      })),
+    ];
     return focus === undefined ? all : all.filter((one) => one.id === focus);
   }, [own, shared, focus]);
   const [chats, setChats] = useState<Record<string, ChatSession[]>>({});
@@ -83,31 +112,62 @@ export function AgentHome({
   const [agentNames, setAgentNames] = useState<Record<string, string>>({});
   useEffect(() => {
     void commands.acpAgents(false).then(
-      (list) => setAgentNames(Object.fromEntries(list.map((one) => [one.id, one.name]))),
+      (list) =>
+        setAgentNames(
+          Object.fromEntries(list.map((one) => [one.id, one.name])),
+        ),
       () => undefined,
     );
   }, []);
   const [folded, setFolded] = useState<Set<string>>(new Set());
-  const [open, setOpen] = useState<Open | null>(() => (focus === undefined ? readLast() : startFor(focus)));
+  const [open, setOpen] = useState<Open | null>(() =>
+    focus === undefined ? readLast() : startFor(focus),
+  );
   // Beside a server: another server tab brings that server's conversation.
   useEffect(() => {
     if (focus === undefined) return;
     setOpen((was) => (was?.server === focus ? was : startFor(focus)));
   }, [focus]);
   const [query, setQuery] = useState("");
+  const [panel, setPanel] = useState(
+    () => localStorage.getItem("monolab-agent-panel") === "1",
+  );
+  const togglePanel = () => {
+    setPanel(!panel);
+    try {
+      localStorage.setItem("monolab-agent-panel", panel ? "0" : "1");
+    } catch {
+      /* this session only */
+    }
+  };
   // Servers and conversations can be dragged into the order the user wants; it stays on this PC.
-  const [serverOrder, setServerOrder] = useState<string[]>(() => readOrder(SERVER_ORDER_KEY) as string[]);
-  const [chatOrder, setChatOrder] = useState<Record<string, string[]>>(() => readOrder(CHAT_ORDER_KEY) as Record<string, string[]>);
-  const [dragging, setDragging] = useState<{ server: string; chat?: string } | null>(null);
+  const [serverOrder, setServerOrder] = useState<string[]>(
+    () => readOrder(SERVER_ORDER_KEY) as string[],
+  );
+  const [chatOrder, setChatOrder] = useState<Record<string, string[]>>(
+    () => readOrder(CHAT_ORDER_KEY) as Record<string, string[]>,
+  );
+  const [dragging, setDragging] = useState<{
+    server: string;
+    chat?: string;
+  } | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
   const moveServer = (from: string, to: string) => {
     if (from === to) return;
-    const ids = ordered(servers.map((one) => one.id), serverOrder).filter((id) => id !== from);
+    const ids = ordered(
+      servers.map((one) => one.id),
+      serverOrder,
+    ).filter((id) => id !== from);
     ids.splice(ids.indexOf(to), 0, from);
     setServerOrder(ids);
     saveOrder(SERVER_ORDER_KEY, ids);
   };
-  const moveChat = (server: string, ids: string[], from: string, to: string) => {
+  const moveChat = (
+    server: string,
+    ids: string[],
+    from: string,
+    to: string,
+  ) => {
     if (from === to) return;
     const rest = ids.filter((id) => id !== from);
     rest.splice(rest.indexOf(to), 0, from);
@@ -120,7 +180,10 @@ export function AgentHome({
     setDropAt(null);
   };
 
-  const serverIds = useMemo(() => servers.map((one) => one.id).join(","), [servers]);
+  const serverIds = useMemo(
+    () => servers.map((one) => one.id).join(","),
+    [servers],
+  );
   const load = useCallback(() => {
     for (const id of serverIds.split(",").filter(Boolean)) {
       void commands.claudeChatSessions(id).then(
@@ -134,7 +197,9 @@ export function AgentHome({
     }
   }, [serverIds]);
   useEffect(load, [load]);
-  const busy = Object.values(chats).some((list) => list.some((one) => one.busy));
+  const busy = Object.values(chats).some((list) =>
+    list.some((one) => one.busy),
+  );
   useEffect(() => {
     if (!busy) return;
     const timer = window.setInterval(load, 5000);
@@ -142,7 +207,12 @@ export function AgentHome({
   }, [busy, load]);
 
   // A remembered conversation of a server that's gone falls back to the first server.
-  const shown = open && servers.some((one) => one.id === open.server) ? open : servers[0] ? { server: servers[0].id, session: "", serial: 0 } : null;
+  const shown =
+    open && servers.some((one) => one.id === open.server)
+      ? open
+      : servers[0]
+        ? { server: servers[0].id, session: "", serial: 0 }
+        : null;
   const go = (server: string, session: string) => {
     setOpen((was) => ({ server, session, serial: (was?.serial ?? 0) + 1 }));
     rememberLastChat(server, session);
@@ -151,7 +221,11 @@ export function AgentHome({
   // New chat asks where and with which agent, then opens it.
   const [asking, setAsking] = useState<string | null>(null);
   const create = (server: string, agent: NewChatAgent) => {
-    const engine = agent.startsWith("acp:") ? "acp" : agent === "codex" ? "codex" : "claude";
+    const engine = agent.startsWith("acp:")
+      ? "acp"
+      : agent === "codex"
+        ? "codex"
+        : "claude";
     try {
       localStorage.setItem(`monolab-agent-engine:${server}`, engine);
       if (engine === "acp") localStorage.setItem(AGENT_KEY, agent.slice(4));
@@ -166,7 +240,11 @@ export function AgentHome({
   const current = servers.find((one) => one.id === shown?.server);
 
   // Renaming and deleting a conversation: Claude chats through their own commands, ACP ones in the app's file.
-  const [renaming, setRenaming] = useState<{ server: string; id: string; title: string } | null>(null);
+  const [renaming, setRenaming] = useState<{
+    server: string;
+    id: string;
+    title: string;
+  } | null>(null);
   const saveName = async () => {
     if (!renaming) return;
     const { server, id, title } = renaming;
@@ -188,13 +266,17 @@ export function AgentHome({
   const remove = async (server: string, id: string, title: string) => {
     const ok = await confirm(
       tr("Delete this conversation?"),
-      tr("This deletes the conversation history of \"{0}\". The notes in AGENTS.md stay.", [title || tr("New chat")]),
+      tr(
+        'This deletes the conversation history of "{0}". The notes in AGENTS.md stay.',
+        [title || tr("New chat")],
+      ),
       tr("Delete"),
       true,
     );
     if (!ok) return;
     try {
-      if (id.startsWith("acp:")) await commands.acpChatDelete(server, id.slice(4));
+      if (id.startsWith("acp:"))
+        await commands.acpChatDelete(server, id.slice(4));
       else await commands.claudeChatDelete(server, id);
       if (shown?.server === server && shown.session === id) go(server, "");
       load();
@@ -206,7 +288,13 @@ export function AgentHome({
   if (!servers.length) {
     return (
       <div className="agent-home empty">
-        <EmptyState icon="sparkles" title={tr("No servers yet")} hint={tr("The agent works inside a server's folder. Make or import a server first.")} />
+        <EmptyState
+          icon="sparkles"
+          title={tr("No servers yet")}
+          hint={tr(
+            "The agent works inside a server's folder. Make or import a server first.",
+          )}
+        />
       </div>
     );
   }
@@ -214,213 +302,379 @@ export function AgentHome({
     <aside className="agent-side" aria-label={tr("Conversations")}>
       <div className="agent-side-top">
         {compact && (
-          <button type="button" className="button ghost small agent-side-back" onClick={() => setListOpen(false)}>
+          <button
+            type="button"
+            className="button ghost small agent-side-back"
+            onClick={() => setListOpen(false)}
+          >
             <Icon name="arrow-left" />
             {tr("Back to the conversation")}
           </button>
         )}
-        <button type="button" className="agent-new" onClick={() => setAsking(shown?.server ?? servers[0]?.id ?? "")}>
+        <button
+          type="button"
+          className="agent-new"
+          onClick={() => setAsking(shown?.server ?? servers[0]?.id ?? "")}
+        >
           <Icon name="plus" />
           {tr("New chat")}
         </button>
         <label className="agent-search">
           <Icon name="search" />
-          <input value={query} placeholder={tr("Search conversations")} onChange={(event) => setQuery(event.target.value)} />
+          <input
+            value={query}
+            placeholder={tr("Search conversations")}
+            onChange={(event) => setQuery(event.target.value)}
+          />
         </label>
       </div>
       <div className="agent-side-scroll">
-        {ordered(servers.map((one) => one.id), serverOrder).map((sid) => servers.find((one) => one.id === sid)!).map((server) => {
-          // Claude chats and saved ACP ones together, newest first. ACP ids carry "acp:".
-          const list = [
-            ...(chats[server.id] ?? []).map((one) => ({ id: one.id, title: one.title, updated: one.updated ?? 0, busy: one.busy, agent: "" })),
-            ...(acpChats[server.id] ?? []).map((one) => ({ id: `acp:${one.id}`, title: one.title, updated: (one.updated ?? 0) * 1000, busy: false, agent: one.agent })),
-          ]
-            .sort((a, b) => b.updated - a.updated)
-            .filter((one) => !needle || (one.title || "").toLowerCase().includes(needle));
-          // A dragged order first; conversations not in it yet (new ones) go on top, newest first.
-          const saved = chatOrder[server.id] ?? [];
-          if (saved.length) list.sort((a, b) => (saved.indexOf(a.id) + 1 || -1) - (saved.indexOf(b.id) + 1 || -1));
-          const ids = list.map((one) => one.id);
-          if (needle && !list.length) return null;
-          const closed = folded.has(server.id);
-          return (
-            <section key={server.id} className={`agent-group ${dropAt === `s:${server.id}` ? "drop-here" : ""}`}>
-              <div
-                className="agent-group-head"
-                draggable={!needle}
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = "move";
-                  setDragging({ server: server.id });
-                }}
-                onDragOver={(event) => {
-                  if (!dragging || dragging.chat) return;
-                  event.preventDefault();
-                  setDropAt(`s:${server.id}`);
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (dragging && !dragging.chat) moveServer(dragging.server, server.id);
-                  endDrag();
-                }}
-                onDragEnd={endDrag}
+        {ordered(
+          servers.map((one) => one.id),
+          serverOrder,
+        )
+          .map((sid) => servers.find((one) => one.id === sid)!)
+          .map((server) => {
+            // Claude chats and saved ACP ones together, newest first. ACP ids carry "acp:".
+            const list = [
+              ...(chats[server.id] ?? []).map((one) => ({
+                id: one.id,
+                title: one.title,
+                updated: one.updated ?? 0,
+                busy: one.busy,
+                agent: "",
+              })),
+              ...(acpChats[server.id] ?? []).map((one) => ({
+                id: `acp:${one.id}`,
+                title: one.title,
+                updated: (one.updated ?? 0) * 1000,
+                busy: false,
+                agent: one.agent,
+              })),
+            ]
+              .sort((a, b) => b.updated - a.updated)
+              .filter(
+                (one) =>
+                  !needle || (one.title || "").toLowerCase().includes(needle),
+              );
+            // A dragged order first; conversations not in it yet (new ones) go on top, newest first.
+            const saved = chatOrder[server.id] ?? [];
+            if (saved.length)
+              list.sort(
+                (a, b) =>
+                  (saved.indexOf(a.id) + 1 || -1) -
+                  (saved.indexOf(b.id) + 1 || -1),
+              );
+            const ids = list.map((one) => one.id);
+            if (needle && !list.length) return null;
+            const closed = folded.has(server.id);
+            return (
+              <section
+                key={server.id}
+                className={`agent-group ${dropAt === `s:${server.id}` ? "drop-here" : ""}`}
               >
-                <button
-                  type="button"
-                  className="agent-group-name"
-                  aria-expanded={!closed}
-                  onClick={() =>
-                    setFolded((was) => {
-                      const next = new Set(was);
-                      if (next.has(server.id)) next.delete(server.id);
-                      else next.add(server.id);
-                      return next;
-                    })
-                  }
+                <div
+                  className="agent-group-head"
+                  draggable={!needle}
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = "move";
+                    setDragging({ server: server.id });
+                  }}
+                  onDragOver={(event) => {
+                    if (!dragging || dragging.chat) return;
+                    event.preventDefault();
+                    setDropAt(`s:${server.id}`);
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (dragging && !dragging.chat)
+                      moveServer(dragging.server, server.id);
+                    endDrag();
+                  }}
+                  onDragEnd={endDrag}
                 >
-                  <span className="agent-group-tile">
-                    <Icon name={isSharedRef(server.id) ? "users" : "server"} />
-                  </span>
-                  <strong>{server.name}</strong>
-                  <Icon name={closed ? "arrow" : "chevron"} />
-                </button>
-                <button type="button" className="wb-icon ghost" aria-label={tr("New chat in {0}", [server.name])} data-tip={tr("New chat")} onClick={() => setAsking(server.id)}>
-                  <Icon name="plus" />
-                </button>
-              </div>
-              {!closed && (
-                <div className="agent-group-list">
-                  {list.length === 0 && <p className="agent-none">{tr("No conversations yet")}</p>}
-                  {list.length > 0 && (
-                  <List variant="plain" density="compact" className="side-rows agent-chat-rows">
-                  {list.slice(0, 30).map((one) => {
-                    const on = shown?.server === server.id && shown.session === one.id;
-                    if (renaming && renaming.server === server.id && renaming.id === one.id) {
-                      return (
-                        <li key={one.id} className="list-row agent-chat-renaming">
-                        <input
-                          className="agent-chat-rename"
-                          autoFocus
-                          value={renaming.title}
-                          aria-label={tr("Chat name")}
-                          onChange={(event) => setRenaming({ ...renaming, title: event.target.value })}
-                          onBlur={() => void saveName()}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter") void saveName();
-                            if (event.key === "Escape") setRenaming(null);
-                          }}
-                        />
-                        </li>
-                      );
+                  <button
+                    type="button"
+                    className="agent-group-name"
+                    aria-expanded={!closed}
+                    onClick={() =>
+                      setFolded((was) => {
+                        const next = new Set(was);
+                        if (next.has(server.id)) next.delete(server.id);
+                        else next.add(server.id);
+                        return next;
+                      })
                     }
-                    return (
-                      <ListRow
-                        key={one.id}
-                        className={`agent-chat-row ${dropAt === `c:${one.id}` ? "drop-here" : ""}`}
-                        draggable={!needle}
-                        onDragStart={(event) => {
-                          event.stopPropagation();
-                          event.dataTransfer.effectAllowed = "move";
-                          setDragging({ server: server.id, chat: one.id });
-                        }}
-                        onDragOver={(event) => {
-                          if (dragging?.server !== server.id || !dragging.chat) return;
-                          event.preventDefault();
-                          setDropAt(`c:${one.id}`);
-                        }}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          if (dragging?.chat && dragging.server === server.id) moveChat(server.id, ids, dragging.chat, one.id);
-                          endDrag();
-                        }}
-                        onDragEnd={endDrag}
-                        selected={on}
-                        onClick={() => go(server.id, one.id)}
-                        mainProps={{ "aria-current": on || undefined, "data-tip": one.title || undefined }}
-                        leading={one.busy ? <span className="chat-spin" aria-label={tr("Working")} /> : undefined}
-                        title={one.title || tr("New chat")}
-                        meta={one.agent ? <small className="agent-chat-tag">{agentNames[one.agent] ?? one.agent}</small> : undefined}
-                        actions={
-                        <>
-                          <button
-                            type="button"
-                            className="wb-icon ghost"
-                            aria-label={tr("Rename {0}", [one.title || tr("New chat")])}
-                            data-tip={tr("Rename")}
-                            onClick={() => setRenaming({ server: server.id, id: one.id, title: one.title })}
-                          >
-                            <Icon name="pencil" />
-                          </button>
-                          <button
-                            type="button"
-                            className="wb-icon ghost danger"
-                            aria-label={tr("Delete {0}", [one.title || tr("New chat")])}
-                            data-tip={tr("Delete")}
-                            disabled={one.busy}
-                            onClick={() => void remove(server.id, one.id, one.title)}
-                          >
-                            <Icon name="trash" />
-                          </button>
-                        </>
-                        }
+                  >
+                    <span className="agent-group-tile">
+                      <Icon
+                        name={isSharedRef(server.id) ? "users" : "server"}
                       />
-                    );
-                  })}
-                  </List>
-                  )}
+                    </span>
+                    <strong>{server.name}</strong>
+                    <Icon name={closed ? "arrow" : "chevron"} />
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-icon ghost"
+                    aria-label={tr("New chat in {0}", [server.name])}
+                    data-tip={tr("New chat")}
+                    onClick={() => setAsking(server.id)}
+                  >
+                    <Icon name="plus" />
+                  </button>
                 </div>
-              )}
-            </section>
-          );
-        })}
+                {!closed && (
+                  <div className="agent-group-list">
+                    {list.length === 0 && (
+                      <p className="agent-none">{tr("No conversations yet")}</p>
+                    )}
+                    {list.length > 0 && (
+                      <List
+                        variant="plain"
+                        density="compact"
+                        className="side-rows agent-chat-rows"
+                      >
+                        {list.slice(0, 30).map((one) => {
+                          const on =
+                            shown?.server === server.id &&
+                            shown.session === one.id;
+                          if (
+                            renaming &&
+                            renaming.server === server.id &&
+                            renaming.id === one.id
+                          ) {
+                            return (
+                              <li
+                                key={one.id}
+                                className="list-row agent-chat-renaming"
+                              >
+                                <input
+                                  className="agent-chat-rename"
+                                  autoFocus
+                                  value={renaming.title}
+                                  aria-label={tr("Chat name")}
+                                  onChange={(event) =>
+                                    setRenaming({
+                                      ...renaming,
+                                      title: event.target.value,
+                                    })
+                                  }
+                                  onBlur={() => void saveName()}
+                                  onKeyDown={(event) => {
+                                    if (event.key === "Enter") void saveName();
+                                    if (event.key === "Escape")
+                                      setRenaming(null);
+                                  }}
+                                />
+                              </li>
+                            );
+                          }
+                          return (
+                            <ListRow
+                              key={one.id}
+                              className={`agent-chat-row ${dropAt === `c:${one.id}` ? "drop-here" : ""}`}
+                              draggable={!needle}
+                              onDragStart={(event) => {
+                                event.stopPropagation();
+                                event.dataTransfer.effectAllowed = "move";
+                                setDragging({
+                                  server: server.id,
+                                  chat: one.id,
+                                });
+                              }}
+                              onDragOver={(event) => {
+                                if (
+                                  dragging?.server !== server.id ||
+                                  !dragging.chat
+                                )
+                                  return;
+                                event.preventDefault();
+                                setDropAt(`c:${one.id}`);
+                              }}
+                              onDrop={(event) => {
+                                event.preventDefault();
+                                if (
+                                  dragging?.chat &&
+                                  dragging.server === server.id
+                                )
+                                  moveChat(
+                                    server.id,
+                                    ids,
+                                    dragging.chat,
+                                    one.id,
+                                  );
+                                endDrag();
+                              }}
+                              onDragEnd={endDrag}
+                              selected={on}
+                              onClick={() => go(server.id, one.id)}
+                              mainProps={{
+                                "aria-current": on || undefined,
+                                "data-tip": one.title || undefined,
+                              }}
+                              leading={
+                                one.busy ? (
+                                  <span
+                                    className="chat-spin"
+                                    aria-label={tr("Working")}
+                                  />
+                                ) : undefined
+                              }
+                              title={one.title || tr("New chat")}
+                              meta={
+                                one.agent ? (
+                                  <small className="agent-chat-tag">
+                                    {agentNames[one.agent] ?? one.agent}
+                                  </small>
+                                ) : undefined
+                              }
+                              actions={
+                                <>
+                                  <button
+                                    type="button"
+                                    className="wb-icon ghost"
+                                    aria-label={tr("Rename {0}", [
+                                      one.title || tr("New chat"),
+                                    ])}
+                                    data-tip={tr("Rename")}
+                                    onClick={() =>
+                                      setRenaming({
+                                        server: server.id,
+                                        id: one.id,
+                                        title: one.title,
+                                      })
+                                    }
+                                  >
+                                    <Icon name="pencil" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="wb-icon ghost danger"
+                                    aria-label={tr("Delete {0}", [
+                                      one.title || tr("New chat"),
+                                    ])}
+                                    data-tip={tr("Delete")}
+                                    disabled={one.busy}
+                                    onClick={() =>
+                                      void remove(server.id, one.id, one.title)
+                                    }
+                                  >
+                                    <Icon name="trash" />
+                                  </button>
+                                </>
+                              }
+                            />
+                          );
+                        })}
+                      </List>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })}
       </div>
     </aside>
   );
   return (
-    <div className={compact ? "agent-home compact" : "agent-home with-split"} style={compact ? undefined : widthVar("--side-w", sidePane.width)}>
-      <NewChatDialog open={asking !== null} servers={servers} server={asking ?? ""} onCreate={create} onClose={() => setAsking(null)} />
+    <div
+      className={compact ? "agent-home compact" : "agent-home with-split"}
+      style={compact ? undefined : widthVar("--side-w", sidePane.width)}
+    >
+      <NewChatDialog
+        open={asking !== null}
+        servers={servers}
+        server={asking ?? ""}
+        onCreate={create}
+        onClose={() => setAsking(null)}
+      />
       {(!compact || listOpen) && side}
-      {!compact && <Splitter pane={sidePane} side="left" label={tr("Resize the conversation list")} />}
+      {!compact && (
+        <Splitter
+          pane={sidePane}
+          side="left"
+          label={tr("Resize the conversation list")}
+        />
+      )}
       {!(compact && listOpen) && (
-      <section className="agent-main">
-        {shown && current && (
-          <>
-            {isSharedRef(current.id) && (
-              <p className="agent-shared-note muted">
-                {tr("Your own agent account works on this teammate's server. It can do only what your team role allows, and the host approves every change.")}
-              </p>
-            )}
-            <AgentPage
-              key={`${shown.server}:${shown.session}:${shown.serial}`}
-              server={{ id: current.id, name: current.name }}
-              startSession={shown.session}
-              listHidden
-              onSessionsChanged={load}
-              onError={onError}
-              confirm={confirm}
-              head={
-                <span className="agent-main-name" data-tip={current.detail || undefined}>
-                  <Icon name={isSharedRef(current.id) ? "users" : "server"} />
-                  <strong>{current.name}</strong>
-                </span>
-              }
-              tools={
-                compact ? (
-                  <span className="agent-main-tools">
-                    <button type="button" className="wb-icon ghost" aria-label={tr("Conversations")} data-tip={tr("Conversations")} onClick={() => setListOpen(true)}>
-                      <Icon name="list" />
-                    </button>
-                    {onClose && (
-                      <button type="button" className="wb-icon ghost" aria-label={tr("Close the agent")} data-tip={tr("Close the agent")} onClick={onClose}>
-                        <Icon name="close" />
-                      </button>
-                    )}
-                  </span>
-                ) : undefined
-              }
-            />
-          </>
-        )}
-      </section>
+        <section className="agent-main">
+          {shown && current && (
+            <>
+              {isSharedRef(current.id) && (
+                <p className="agent-shared-note muted">
+                  {tr(
+                    "Your own agent account works on this teammate's server. It can do only what your team role allows, and the host approves every change.",
+                  )}
+                </p>
+              )}
+              <div className="agent-main-row">
+                <AgentPage
+                  key={`${shown.server}:${shown.session}:${shown.serial}`}
+                  server={{ id: current.id, name: current.name }}
+                  startSession={shown.session}
+                  listHidden
+                  onSessionsChanged={load}
+                  onError={onError}
+                  confirm={confirm}
+                  head={
+                    <span
+                      className="agent-main-name"
+                      data-tip={current.detail || undefined}
+                    >
+                      <Icon
+                        name={isSharedRef(current.id) ? "users" : "server"}
+                      />
+                      <strong>{current.name}</strong>
+                    </span>
+                  }
+                  tools={
+                    compact ? (
+                      <span className="agent-main-tools">
+                        <button
+                          type="button"
+                          className="wb-icon ghost"
+                          aria-label={tr("Conversations")}
+                          data-tip={tr("Conversations")}
+                          onClick={() => setListOpen(true)}
+                        >
+                          <Icon name="list" />
+                        </button>
+                        {onClose && (
+                          <button
+                            type="button"
+                            className="wb-icon ghost"
+                            aria-label={tr("Close the agent")}
+                            data-tip={tr("Close the agent")}
+                            onClick={onClose}
+                          >
+                            <Icon name="close" />
+                          </button>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="agent-main-tools">
+                        <button
+                          type="button"
+                          className={`wb-icon ghost ${panel ? "active" : ""}`}
+                          aria-label={tr("Changes and files")}
+                          data-tip={tr("Changes and files")}
+                          aria-pressed={panel}
+                          onClick={togglePanel}
+                        >
+                          <Icon name="panel-right" />
+                        </button>
+                      </span>
+                    )
+                  }
+                />
+                {panel && !compact && (
+                  <AgentSidePanel server={current.id} onClose={togglePanel} />
+                )}
+              </div>
+            </>
+          )}
+        </section>
       )}
     </div>
   );
