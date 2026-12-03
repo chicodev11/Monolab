@@ -24,14 +24,14 @@ export function AgentSidePanel({
         <div className="segmented small">
           <button
             type="button"
-            className={tab === "changes" ? "active" : ""}
+            className={tab === "changes" ? "on" : ""}
             onClick={() => setTab("changes")}
           >
             {tr("Changes")}
           </button>
           <button
             type="button"
-            className={tab === "files" ? "active" : ""}
+            className={tab === "files" ? "on" : ""}
             onClick={() => setTab("files")}
           >
             {tr("Files")}

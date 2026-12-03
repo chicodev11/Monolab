@@ -147,7 +147,7 @@ export function AgentHome({
   const [chatOrder, setChatOrder] = useState<Record<string, string[]>>(
     () => readOrder(CHAT_ORDER_KEY) as Record<string, string[]>,
   );
-  const [dragging, setDragging] = useState<{
+  const [, setDragging] = useState<{
     server: string;
     chat?: string;
   } | null>(null);
@@ -178,6 +178,73 @@ export function AgentHome({
   const endDrag = () => {
     setDragging(null);
     setDropAt(null);
+  };
+  // Moved with the pointer: the window's own file drop takes over HTML drag and drop in the app.
+  const startDrag = (
+    event: React.PointerEvent,
+    server: string,
+    chat?: string,
+    ids: string[] = [],
+  ) => {
+    if (event.button !== 0 || needle) return;
+    if ((event.target as HTMLElement).closest("input, textarea")) return;
+    event.stopPropagation();
+    const from = { x: event.clientX, y: event.clientY };
+    let moved = false;
+    const targetAt = (x: number, y: number) => {
+      const under = document.elementFromPoint(x, y) as HTMLElement | null;
+      if (!chat)
+        return (
+          under?.closest<HTMLElement>("[data-drop-server]")?.dataset
+            .dropServer ?? null
+        );
+      const row = under?.closest<HTMLElement>("[data-drop-chat]");
+      return row && row.dataset.chatServer === server
+        ? (row.dataset.dropChat ?? null)
+        : null;
+    };
+    const move = (next: PointerEvent) => {
+      if (
+        !moved &&
+        Math.hypot(next.clientX - from.x, next.clientY - from.y) < 6
+      )
+        return;
+      if (!moved) {
+        moved = true;
+        setDragging({ server, chat });
+        document.body.classList.add("agent-dragging");
+      }
+      const target = targetAt(next.clientX, next.clientY);
+      setDropAt(target ? `${chat ? "c" : "s"}:${target}` : null);
+    };
+    const up = (last: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.classList.remove("agent-dragging");
+      if (moved) {
+        // The click that ends a drag doesn't open what is under it.
+        const swallow = (click: MouseEvent) => {
+          click.stopPropagation();
+          click.preventDefault();
+        };
+        window.addEventListener("click", swallow, {
+          capture: true,
+          once: true,
+        });
+        setTimeout(
+          () => window.removeEventListener("click", swallow, { capture: true }),
+          0,
+        );
+        const target = targetAt(last.clientX, last.clientY);
+        if (target) {
+          if (chat) moveChat(server, ids, chat, target);
+          else moveServer(server, target);
+        }
+      }
+      endDrag();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   };
 
   const serverIds = useMemo(
@@ -375,23 +442,8 @@ export function AgentHome({
               >
                 <div
                   className="agent-group-head"
-                  draggable={!needle}
-                  onDragStart={(event) => {
-                    event.dataTransfer.effectAllowed = "move";
-                    setDragging({ server: server.id });
-                  }}
-                  onDragOver={(event) => {
-                    if (!dragging || dragging.chat) return;
-                    event.preventDefault();
-                    setDropAt(`s:${server.id}`);
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    if (dragging && !dragging.chat)
-                      moveServer(dragging.server, server.id);
-                    endDrag();
-                  }}
-                  onDragEnd={endDrag}
+                  data-drop-server={server.id}
+                  onPointerDown={(event) => startDrag(event, server.id)}
                 >
                   <button
                     type="button"
@@ -474,39 +526,11 @@ export function AgentHome({
                             <ListRow
                               key={one.id}
                               className={`agent-chat-row ${dropAt === `c:${one.id}` ? "drop-here" : ""}`}
-                              draggable={!needle}
-                              onDragStart={(event) => {
-                                event.stopPropagation();
-                                event.dataTransfer.effectAllowed = "move";
-                                setDragging({
-                                  server: server.id,
-                                  chat: one.id,
-                                });
-                              }}
-                              onDragOver={(event) => {
-                                if (
-                                  dragging?.server !== server.id ||
-                                  !dragging.chat
-                                )
-                                  return;
-                                event.preventDefault();
-                                setDropAt(`c:${one.id}`);
-                              }}
-                              onDrop={(event) => {
-                                event.preventDefault();
-                                if (
-                                  dragging?.chat &&
-                                  dragging.server === server.id
-                                )
-                                  moveChat(
-                                    server.id,
-                                    ids,
-                                    dragging.chat,
-                                    one.id,
-                                  );
-                                endDrag();
-                              }}
-                              onDragEnd={endDrag}
+                              data-drop-chat={one.id}
+                              data-chat-server={server.id}
+                              onPointerDown={(event) =>
+                                startDrag(event, server.id, one.id, ids)
+                              }
                               selected={on}
                               onClick={() => go(server.id, one.id)}
                               mainProps={{
