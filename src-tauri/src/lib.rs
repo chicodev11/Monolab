@@ -5370,6 +5370,7 @@ fn claude_chat_delete(app: AppHandle, server: String, session: String) -> Result
 
 #[tauri::command(async)]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 fn claude_chat_open(
     app: AppHandle,
     server: String,
@@ -5378,12 +5379,13 @@ fn claude_chat_open(
     model: String,
     engine: String,
     code_mode: bool,
+    screen: bool,
 ) -> Result<String, String> {
     if engine == "codex" {
         codex_chat::open(&app, &server, session.is_empty(), &mode, &model)
     } else {
         codex_chat::close_server(&server);
-        claude_chat::open(&app, &server, &session, &mode, &model, code_mode)
+        claude_chat::open(&app, &server, &session, &mode, &model, code_mode, screen)
     }
 }
 
@@ -5480,6 +5482,13 @@ fn claude_chat_history(app: AppHandle, server: String, engine: String, session: 
 #[specta::specta]
 fn claude_chat_screen(id: String) -> Result<String, String> {
     claude_chat::screen(&id)
+}
+
+/// Runs a Claude chat on Claude Code's own screen (Terminal) or in print mode (Chat), on the same conversation.
+#[tauri::command(async)]
+#[specta::specta]
+fn claude_chat_view(id: String, screen: bool) -> Result<(), String> {
+    claude_chat::set_view(&id, screen)
 }
 
 /// Turns code mode on or off for a Claude chat, restarting its Claude Code (the same value just restarts it).
@@ -20229,6 +20238,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             claude_chat_delete,
             claude_chat_close,
             claude_chat_screen,
+            claude_chat_view,
             claude_chat_code_mode,
             shell_backlog,
             acp_agents,

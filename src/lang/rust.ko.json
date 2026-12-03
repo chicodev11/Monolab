@@ -783,6 +783,7 @@
     "Could not open Claude Code's input.": "Claude Code의 입력을 열 수 없어요.",
     "Could not open Claude Code's output.": "Claude Code의 출력을 열 수 없어요.",
     "The conversation has ended. Please open it again.": "대화가 끝났어요. 다시 열어주세요.",
+    "Claude Code's screen isn't up yet. It opens once the reply ends.": "Claude Code 화면이 아직 준비되지 않았어요. 답변이 끝나면 열려요.",
     "Could not send to Claude Code: {error}": "Claude Code에 보낼 수 없어요: $1",
     "The content to send is invalid: {error}": "보낼 내용이 올바르지 않아요: $1",
     "The content to send is invalid.": "보낼 내용이 올바르지 않아요.",

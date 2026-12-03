@@ -568,9 +568,11 @@ export function ClaudeChat({
         let start = emptyChat;
         if (target) for (const line of await commands.claudeChatHistory(server.id, engine, target === "last" ? "" : target)) start = applyLine(start, line);
         setModel(settle(start));
-        const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, codeModeRef.current);
+        // Chat (Claude Code in print mode) unless this conversation goes on in the terminal.
+        const terminal = engine === "claude" && (startsInTerminal() || isTerminalChat(target));
+        const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, codeModeRef.current, terminal);
         chatRef.current = id;
-        setChatEntry(server.id, { chatId: id, ended: false, screen: engine === "claude" && (startsInTerminal() || isTerminalChat(target)) });
+        setChatEntry(server.id, { chatId: id, ended: false, screen: terminal });
         stick.current = true;
         input.current?.focus();
       } catch (cause) {
@@ -633,7 +635,17 @@ export function ClaudeChat({
     remember(CODE_MODE_KEY, on ? "1" : "0");
     if (chatRef.current) void commands.claudeChatCodeMode(chatRef.current, on).catch((cause) => onError(String(cause)));
   };
-  const attachScreen = useCallback(() => (chat ? commands.claudeChatScreen(chat) : Promise.reject(new Error(tr("This conversation has ended. Reopen it to pick up where you left off.")))), [chat]);
+  const attachScreen = useCallback(
+    () =>
+      chat
+        ? commands.claudeChatView(chat, true).then(() => commands.claudeChatScreen(chat))
+        : Promise.reject(new Error(tr("This conversation has ended. Reopen it to pick up where you left off."))),
+    [chat],
+  );
+  // Chat runs Claude Code in print mode, Terminal on its own screen: switching moves the conversation over.
+  useEffect(() => {
+    if (chat && engine === "claude" && !ended) void commands.claudeChatView(chat, showScreen).catch((cause) => onError(String(cause)));
+  }, [chat, engine, ended, onError, showScreen]);
   // Claude Code waits on a question in its own screen (first run, folder trust): show it.
   const asked = useRef(model.screenAsks ?? 0);
   useEffect(() => {

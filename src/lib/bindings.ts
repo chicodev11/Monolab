@@ -657,7 +657,7 @@ export const commands = {
 	sftpList: (side: Side, path: string) => __TAURI_INVOKE<Listing>("sftp_list", { side, path }),
 	claudeInfo: (server: string) => __TAURI_INVOKE<ClaudeInfo>("claude_info", { server }),
 	claudeChatState: (server: string, engine: string, session: string) => __TAURI_INVOKE<ChatState>("claude_chat_state", { server, engine, session }),
-	claudeChatOpen: (server: string, session: string, mode: string, model: string, engine: string, codeMode: boolean) => __TAURI_INVOKE<string>("claude_chat_open", { server, session, mode, model, engine, codeMode }),
+	claudeChatOpen: (server: string, session: string, mode: string, model: string, engine: string, codeMode: boolean, screen: boolean) => __TAURI_INVOKE<string>("claude_chat_open", { server, session, mode, model, engine, codeMode, screen }),
 	claudeChatSend: (id: string, content: string) => __TAURI_INVOKE<null>("claude_chat_send", { id, content }),
 	claudeChatAnswer: (id: string, requestId: string, allow: boolean, input: string | null, permissions: string | null, message: string | null) => __TAURI_INVOKE<null>("claude_chat_answer", { id, requestId, allow, input, permissions, message }),
 	claudeChatInterrupt: (id: string) => __TAURI_INVOKE<null>("claude_chat_interrupt", { id }),
@@ -675,6 +675,8 @@ export const commands = {
 	claudeChatClose: (id: string) => __TAURI_INVOKE<void>("claude_chat_close", { id }),
 	/**  The terminal session a Claude chat's own screen runs in, to show it (app only, like the shell). */
 	claudeChatScreen: (id: string) => __TAURI_INVOKE<string>("claude_chat_screen", { id }),
+	/**  Runs a Claude chat on Claude Code's own screen (Terminal) or in print mode (Chat), on the same conversation. */
+	claudeChatView: (id: string, screen: boolean) => __TAURI_INVOKE<null>("claude_chat_view", { id, screen }),
 	/**  Turns code mode on or off for a Claude chat, restarting its Claude Code (the same value just restarts it). */
 	claudeChatCodeMode: (id: string, on: boolean) => __TAURI_INVOKE<null>("claude_chat_code_mode", { id, on }),
 	/**  What a program in a terminal printed so far, for a terminal that opens on it later. */

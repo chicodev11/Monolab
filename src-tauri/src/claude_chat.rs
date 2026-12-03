@@ -1,5 +1,10 @@
-//! The Claude agent chat. Claude Code runs with its own interactive screen in a hidden terminal (so features only
-//! that screen has, such as the experimental code mode, work), and the chat is drawn from what it writes:
+//! The Claude agent chat. It runs one of two ways, and a conversation can switch between them (both keep the same
+//! transcript, so switching resumes it):
+//! - the chat (default): Claude Code in print mode, talking stream-json over its input and output. Its lines go to
+//!   the chat as they come, permission questions come as control requests, and the server tools (MCP) work.
+//! - the screen: Claude Code with its own interactive screen in a hidden terminal (so features only that screen
+//!   has, such as the experimental code mode, work), shown when the user picks Terminal. The chat is then drawn
+//!   from what it writes:
 //! - the conversation from its transcript file (`projects/<folder>/<session>.jsonl`), read as it grows;
 //! - permission questions, the start and end of each reply and the usage limits from hooks and the status line,
 //!   which call back to the app's local server (`/hook`, see `mcp.rs`);
@@ -11,7 +16,7 @@ use crate::data_root::MonolabDirs;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
@@ -35,13 +40,42 @@ struct Launch {
     mode: &'static str,
     model: String,
     code_mode: bool,
+    /// Runs on Claude Code's own screen (Terminal) instead of print mode (Chat).
+    screen: bool,
+}
+
+/// Claude Code in print mode: what the chat writes to it.
+struct Pipe {
+    stdin: std::process::ChildStdin,
+    child: std::process::Child,
+}
+
+impl Pipe {
+    /// Ends it: closing its input lets it stop by itself; whatever is left (it runs through cmd) goes after that.
+    fn end(self) {
+        let Pipe { stdin, mut child } = self;
+        drop(stdin);
+        std::thread::spawn(move || {
+            for _ in 0..30 {
+                if child.try_wait().ok().flatten().is_some() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            crate::kill_process_tree(child.id());
+            let _ = child.kill();
+            let _ = child.wait();
+        });
+    }
 }
 
 struct Chat {
     server: String,
     session: String,
-    /// The terminal session the screen runs in; a new one after each restart.
+    /// The terminal session the screen runs in; a new one after each restart. Empty in print mode.
     screen: String,
+    /// Claude Code in print mode (the chat way), when it runs that way.
+    pipe: Option<Pipe>,
     /// Counts restarts, so the old screen ending doesn't end the chat.
     round: u64,
     alive: bool,
@@ -139,7 +173,15 @@ fn newest_session(app: &AppHandle, dir: &std::path::Path) -> Option<String> {
 }
 
 /// `session`: empty starts a new chat, "last" continues the newest one, otherwise resumes that session.
-pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &str, code_mode: bool) -> Result<String, String> {
+pub fn open(
+    app: &AppHandle,
+    server: &str,
+    session: &str,
+    mode: &str,
+    model: &str,
+    code_mode: bool,
+    screen: bool,
+) -> Result<String, String> {
     let _ = app_handle().set(app.clone());
     let mode = permission_mode(mode)?;
     let model = model_name(model)?.to_string();
@@ -179,6 +221,7 @@ pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &st
             server: server.to_string(),
             session,
             screen: String::new(),
+            pipe: None,
             round: 0,
             alive: true,
             busy: false,
@@ -186,7 +229,7 @@ pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &st
             queued: Vec::new(),
             pending: Vec::new(),
             asking: HashMap::new(),
-            launch: Launch { mode, model, code_mode },
+            launch: Launch { mode, model, code_mode, screen },
             restart: false,
             prompts: 0,
             transcript,
@@ -203,7 +246,7 @@ pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &st
     let key = id.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(250));
-        if !chats().lock().expect("chat poisoned").get(&key).is_some_and(|one| one.alive) {
+        if !chats().lock().expect("chat poisoned").contains_key(&key) {
             break;
         }
         read_transcript(&app, &key);
@@ -211,26 +254,44 @@ pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &st
     Ok(id)
 }
 
-/// Starts (or restarts) the chat's screen with its current settings, resuming its conversation.
+/// Starts (or restarts) the chat's Claude Code with its current settings, resuming its conversation.
 fn start(app: &AppHandle, id: &str) -> Result<(), String> {
-    let (server, session, launch, transcript, old) = {
+    let (server, session, launch, transcript, old, old_pipe, round) = {
         let mut all = chats().lock().expect("chat poisoned");
         let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
         one.round += 1;
         one.ready = false;
         one.busy = false;
         one.restart = false;
-        (one.server.clone(), one.session.clone(), one.launch.clone(), one.transcript.clone(), std::mem::take(&mut one.screen))
+        one.alive = true;
+        (
+            one.server.clone(),
+            one.session.clone(),
+            one.launch.clone(),
+            one.transcript.clone(),
+            std::mem::take(&mut one.screen),
+            one.pipe.take(),
+            one.round,
+        )
     };
     if !old.is_empty() {
         read_transcript(app, id);
         crate::shell::close(&old);
     }
+    if let Some(pipe) = old_pipe {
+        pipe.end();
+    }
     deny_all(id, false);
+    if !launch.screen {
+        start_pipe(app, id, &server, &session, &launch, transcript.exists(), &transcript, round)?;
+        if round > 1 {
+            emit(app, id, json!({ "type": "monolab_restart" }).to_string(), false);
+        }
+        return Ok(());
+    }
     let command = screen_command(app, id, &server, &session, &launch, transcript.exists())?;
     // What is already in the transcript is shown from the history; only what comes after is read.
     let read = std::fs::metadata(&transcript).map(|meta| meta.len()).unwrap_or(0);
-    let round = chats().lock().expect("chat poisoned").get(id).map(|one| one.round).unwrap_or(0);
     let ended_app = app.clone();
     let ended_id = id.to_string();
     let on_exit: crate::shell::OnExit = Box::new(move |message| {
@@ -254,7 +315,7 @@ fn start(app: &AppHandle, id: &str) -> Result<(), String> {
         one.screen = screen;
         one.read = read;
     }
-    if !old.is_empty() {
+    if round > 1 {
         // A terminal showing the old screen opens on the new one.
         emit(app, id, json!({ "type": "monolab_restart" }).to_string(), false);
     }
@@ -287,6 +348,202 @@ fn start(app: &AppHandle, id: &str) -> Result<(), String> {
         }
     });
     Ok(())
+}
+
+/// Claude Code in print mode for the chat, set up like the screen (account, server tools, briefing, denied tools).
+fn pipe_command(
+    app: &AppHandle,
+    id: &str,
+    server: &str,
+    session: &str,
+    launch: &Launch,
+    resume: bool,
+) -> Result<std::process::Command, String> {
+    let claude =
+        claude_agent::find_claude(app).ok_or("Claude Code isn't installed on this computer. Install it as shown, then try again.")?;
+    let instance = crate::team_agent::instance_for(app, server)?;
+    let dir = claude_agent::workspace(app, server)?;
+    let config = claude_agent::mcp_config(app, server)?;
+    let is_cmd = claude.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("cmd"));
+    let mut command = if is_cmd {
+        let mut one = crate::hidden_command("cmd");
+        one.arg("/c").arg(&claude);
+        one
+    } else {
+        crate::hidden_command(&claude)
+    };
+    command.args([
+        "-p",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--permission-prompt-tool",
+        "stdio",
+    ]);
+    command.args(["--permission-mode", launch.mode]);
+    command.arg("--allow-dangerously-skip-permissions");
+    if !launch.model.is_empty() {
+        command.args(["--model", launch.model.as_str()]);
+    }
+    if resume {
+        command.args(["--resume", session]);
+    } else {
+        command.args(["--session-id", session]);
+    }
+    command.args(claude_agent::DENIED_TOOLS);
+    command.arg("--mcp-config").arg(&config).arg("--strict-mcp-config");
+    command.arg("--append-system-prompt").arg(claude_agent::briefing_for(app, &instance, &dir));
+    let settings = {
+        use tauri::Manager;
+        let folder = app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("claude-chat");
+        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let file = folder.join(format!("{id}.json"));
+        let flag = if launch.code_mode { "1" } else { "0" };
+        std::fs::write(&file, json!({ "env": { "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": flag } }).to_string())
+            .map_err(|error| error.to_string())?;
+        file
+    };
+    command.arg("--settings").arg(&settings);
+    command.current_dir(&dir);
+    if let Some(account) = crate::claude_accounts::config_for_server(app, server) {
+        command.env("CLAUDE_CONFIG_DIR", account);
+    }
+    if std::env::var_os("CLAUDE_CODE_AUTO_COMPACT_WINDOW").is_none() {
+        // Long chats re-read their whole history every turn; compacting early keeps every step cheaper.
+        command.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "80000");
+    }
+    // No side calls (titles, tips, update checks) that spend the plan without the user asking.
+    command.env("DISABLE_NON_ESSENTIAL_MODEL_CALLS", "1");
+    command.env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
+    command.env_remove("CLAUDECODE");
+    command.env_remove("CLAUDE_CODE_ENTRYPOINT");
+    command.env_remove("CLAUDE_CODE_CHILD_SESSION");
+    Ok(command)
+}
+
+/// Starts Claude Code in print mode for the chat and passes what it writes on to the chat.
+#[allow(clippy::too_many_arguments)]
+fn start_pipe(
+    app: &AppHandle,
+    id: &str,
+    server: &str,
+    session: &str,
+    launch: &Launch,
+    resume: bool,
+    transcript: &std::path::Path,
+    round: u64,
+) -> Result<(), String> {
+    let mut command = pipe_command(app, id, server, session, launch, resume)?;
+    command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    let mut child = command.spawn().map_err(|error| format!("Could not start Claude Code: {error}"))?;
+    let stdin = child.stdin.take().ok_or("Could not open Claude Code's input.")?;
+    let stdout = child.stdout.take().ok_or("Could not open Claude Code's output.")?;
+    let stderr = child.stderr.take();
+    // What is already in the transcript is shown from the history; a later switch to the screen reads from the end.
+    let read = std::fs::metadata(transcript).map(|meta| meta.len()).unwrap_or(0);
+    let queued = {
+        let mut all = chats().lock().expect("chat poisoned");
+        let Some(one) = all.get_mut(id) else {
+            Pipe { stdin, child }.end();
+            return Err("The conversation has ended. Please open it again.".into());
+        };
+        one.pipe = Some(Pipe { stdin, child });
+        one.read = read;
+        one.ready = true;
+        std::mem::take(&mut one.queued)
+    };
+    let current = move |key: &str| chats().lock().expect("chat poisoned").get(key).is_some_and(|one| one.round == round);
+
+    if let Some(stderr) = stderr {
+        let app = app.clone();
+        let key = id.to_string();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                let text = line.trim().to_string();
+                if text.is_empty() || !current(&key) {
+                    continue;
+                }
+                emit(&app, &key, json!({ "type": "monolab_stderr", "text": text }).to_string(), false);
+            }
+        });
+    }
+
+    let reader_app = app.clone();
+    let key = id.to_string();
+    std::thread::spawn(move || {
+        let app = reader_app;
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if line.trim().is_empty() {
+                continue;
+            }
+            if !current(&key) {
+                return;
+            }
+            let value = serde_json::from_str::<Value>(&line).unwrap_or(Value::Null);
+            let kind = value.get("type").and_then(|one| one.as_str()).unwrap_or("");
+            if kind == "system" && value.get("subtype").and_then(|one| one.as_str()) == Some("init") {
+                // Follows the session (it changes after /clear), and its transcript with it.
+                if let Some(session) = value.get("session_id").and_then(|one| one.as_str()).filter(|one| is_session(one)) {
+                    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(&key) {
+                        if one.session != session {
+                            one.session = session.to_string();
+                            one.transcript.set_file_name(format!("{session}.jsonl"));
+                        }
+                    }
+                }
+            }
+            if kind == "control_request"
+                && value.get("request").and_then(|one| one.get("subtype")).and_then(|one| one.as_str()) == Some("can_use_tool")
+            {
+                if let Some(request) = value.get("request_id").and_then(|one| one.as_str()) {
+                    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(&key) {
+                        one.pending.push((request.to_string(), line.clone()));
+                    }
+                }
+            }
+            emit(&app, &key, line, false);
+            if kind == "result" {
+                reply_done(&app, &key);
+            }
+        }
+        // Ended by itself (not by a restart): the conversation is over until it opens again.
+        if !current(&key) {
+            return;
+        }
+        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(&key) {
+            one.alive = false;
+            one.busy = false;
+            one.pending.clear();
+            if let Some(pipe) = one.pipe.take() {
+                pipe.end();
+            }
+        }
+        emit(&app, &key, String::new(), true);
+    });
+
+    for text in queued {
+        let content = json!(text).to_string();
+        send(app, id, &content)?;
+    }
+    Ok(())
+}
+
+/// Writes one stream-json line to the chat's Claude Code in print mode.
+fn write_pipe(id: &str, value: &Value) -> Result<(), String> {
+    let mut all = chats().lock().expect("chat poisoned");
+    let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
+    let pipe = one.pipe.as_mut().filter(|_| one.alive).ok_or("The conversation has ended. Please open it again.")?;
+    let mut text = value.to_string();
+    text.push('\n');
+    pipe.stdin.write_all(text.as_bytes()).map_err(|error| format!("Could not send to Claude Code: {error}"))?;
+    pipe.stdin.flush().map_err(|error| error.to_string())
+}
+
+fn is_pipe(id: &str) -> bool {
+    chats().lock().expect("chat poisoned").get(id).is_some_and(|one| one.pipe.is_some())
 }
 
 /// Claude Code's own questions before it takes input (first-run setup, folder trust, the bypass warning).
@@ -412,7 +669,10 @@ fn in_conversation(value: &Value) -> bool {
 fn read_transcript(app: &AppHandle, id: &str) {
     static READING: Mutex<()> = Mutex::new(());
     let _one = READING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let Some((path, from)) = chats().lock().expect("chat poisoned").get(id).map(|one| (one.transcript.clone(), one.read)) else {
+    // In print mode the chat gets the lines straight from Claude Code.
+    let Some((path, from)) =
+        chats().lock().expect("chat poisoned").get(id).filter(|one| one.pipe.is_none()).map(|one| (one.transcript.clone(), one.read))
+    else {
         return;
     };
     let Ok(mut file) = std::fs::File::open(&path) else { return };
@@ -445,6 +705,15 @@ fn read_transcript(app: &AppHandle, id: &str) {
 }
 
 fn finish_reply(app: &AppHandle, id: &str) {
+    if !chats().lock().expect("chat poisoned").contains_key(id) {
+        return;
+    }
+    emit(app, id, json!({ "type": "result", "subtype": "success" }).to_string(), false);
+    reply_done(app, id);
+}
+
+/// A reply ended: restart now if the settings changed during it.
+fn reply_done(app: &AppHandle, id: &str) {
     let restart = match chats().lock().expect("chat poisoned").get_mut(id) {
         Some(one) => {
             one.busy = false;
@@ -452,7 +721,6 @@ fn finish_reply(app: &AppHandle, id: &str) {
         }
         None => return,
     };
-    emit(app, id, json!({ "type": "result", "subtype": "success" }).to_string(), false);
     if restart {
         let app = app.clone();
         let id = id.to_string();
@@ -647,6 +915,19 @@ fn type_in(id: &str, screen: &str, text: &str) {
 
 pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
     let content: Value = serde_json::from_str(content).map_err(|error| format!("The content to send is invalid: {error}"))?;
+    if is_pipe(id) {
+        if !(content.is_string() || content.is_array()) {
+            return Err("The content to send is invalid.".to_string());
+        }
+        let message = json!({ "type": "user", "message": { "role": "user", "content": content } });
+        write_pipe(id, &message)?;
+        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+            one.busy = true;
+        }
+        // Print mode doesn't repeat what it was sent.
+        emit(app, id, message.to_string(), false);
+        return Ok(());
+    }
     let (server, screen, ready, alive) = {
         let all = chats().lock().expect("chat poisoned");
         let one = all.get(id).ok_or("The conversation has ended. Please open it again.")?;
@@ -728,6 +1009,17 @@ pub fn answer(
     } else {
         json!({ "behavior": "deny", "message": message.unwrap_or_else(|| "The user said no.".to_string()) })
     };
+    if is_pipe(id) {
+        let line = json!({
+            "type": "control_response",
+            "response": { "subtype": "success", "request_id": request_id, "response": response },
+        });
+        write_pipe(id, &line)?;
+        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+            one.pending.retain(|(request, _)| request != request_id);
+        }
+        return Ok(());
+    }
     let tx = {
         let mut all = chats().lock().expect("chat poisoned");
         let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
@@ -780,12 +1072,46 @@ fn relaunch(id: &str, change: impl FnOnce(&mut Launch)) -> Result<(), String> {
 
 pub fn set_model(id: &str, model: &str) -> Result<(), String> {
     let model = model_name(model)?.to_string();
+    if is_pipe(id) {
+        // Print mode changes it on the spot.
+        let value = if model.is_empty() { Value::Null } else { json!(model) };
+        write_pipe(
+            id,
+            &json!({ "type": "control_request", "request_id": request_id("model"), "request": { "subtype": "set_model", "model": value } }),
+        )?;
+        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+            one.launch.model = model;
+        }
+        return Ok(());
+    }
     relaunch(id, |launch| launch.model = model)
 }
 
 pub fn set_mode(id: &str, mode: &str) -> Result<(), String> {
     let mode = permission_mode(mode)?;
+    // Print mode changes it on the spot (it always starts allowed to bypass).
+    if is_pipe(id) {
+        write_pipe(
+            id,
+            &json!({ "type": "control_request", "request_id": request_id("mode"), "request": { "subtype": "set_permission_mode", "mode": mode } }),
+        )?;
+        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+            one.launch.mode = mode;
+        }
+        return Ok(());
+    }
     relaunch(id, |launch| launch.mode = mode)
+}
+
+/// Runs the conversation on Claude Code's own screen (Terminal) or in print mode (Chat). Switching restarts it on
+/// the same conversation, right away or once the running reply ends.
+pub fn set_view(id: &str, screen: bool) -> Result<(), String> {
+    let same =
+        chats().lock().expect("chat poisoned").get(id).ok_or("The conversation has ended. Please open it again.")?.launch.screen == screen;
+    if same {
+        return Ok(());
+    }
+    relaunch(id, |launch| launch.screen = screen)
 }
 
 /// Turns code mode on or off; with the same value it just restarts Claude Code.
@@ -811,7 +1137,7 @@ pub fn screen(id: &str) -> Result<String, String> {
         .get(id)
         .filter(|one| one.alive && !one.screen.is_empty())
         .map(|one| one.screen.clone())
-        .ok_or_else(|| "The conversation has ended. Please open it again.".to_string())
+        .ok_or_else(|| "Claude Code's screen isn't up yet. It opens once the reply ends.".to_string())
 }
 
 fn request_id(prefix: &str) -> String {
@@ -819,6 +1145,15 @@ fn request_id(prefix: &str) -> String {
 }
 
 pub fn interrupt(id: &str) -> Result<(), String> {
+    if is_pipe(id) {
+        write_pipe(id, &json!({ "type": "control_request", "request_id": request_id("stop"), "request": { "subtype": "interrupt" } }))?;
+        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+            one.pending.clear();
+            one.busy = false;
+            one.queued.clear();
+        }
+        return Ok(());
+    }
     let screen = {
         let mut all = chats().lock().expect("chat poisoned");
         let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
@@ -1039,6 +1374,9 @@ fn shut(one: Chat) {
     }
     if !one.screen.is_empty() {
         crate::shell::close(&one.screen);
+    }
+    if let Some(pipe) = one.pipe {
+        pipe.end();
     }
 }
 
