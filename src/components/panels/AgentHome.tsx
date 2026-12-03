@@ -14,6 +14,28 @@ import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
 type Server = { id: string; name: string; detail: string };
 type Open = { server: string; session: string; serial: number };
 
+const SERVER_ORDER_KEY = "monolab-agent-server-order";
+const CHAT_ORDER_KEY = "monolab-agent-chat-order";
+function readOrder(key: string): unknown {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? (key === SERVER_ORDER_KEY ? "[]" : "{}"));
+  } catch {
+    return key === SERVER_ORDER_KEY ? [] : {};
+  }
+}
+function saveOrder(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* kept for this session only */
+  }
+}
+/** `ids` in the saved order; ones the order doesn't know keep their place after it. */
+function ordered(ids: string[], order: string[]): string[] {
+  const known = order.filter((id) => ids.includes(id));
+  return [...known, ...ids.filter((id) => !known.includes(id))];
+}
+
 /** Where the agent beside a server starts: its open conversation, else its last one. */
 function startFor(server: string): Open {
   return { server, session: chatEntry(server).model.session ?? lastChatOf(server) ?? "", serial: 0 };
@@ -73,6 +95,30 @@ export function AgentHome({
     setOpen((was) => (was?.server === focus ? was : startFor(focus)));
   }, [focus]);
   const [query, setQuery] = useState("");
+  // Servers and conversations can be dragged into the order the user wants; it stays on this PC.
+  const [serverOrder, setServerOrder] = useState<string[]>(() => readOrder(SERVER_ORDER_KEY) as string[]);
+  const [chatOrder, setChatOrder] = useState<Record<string, string[]>>(() => readOrder(CHAT_ORDER_KEY) as Record<string, string[]>);
+  const [dragging, setDragging] = useState<{ server: string; chat?: string } | null>(null);
+  const [dropAt, setDropAt] = useState<string | null>(null);
+  const moveServer = (from: string, to: string) => {
+    if (from === to) return;
+    const ids = ordered(servers.map((one) => one.id), serverOrder).filter((id) => id !== from);
+    ids.splice(ids.indexOf(to), 0, from);
+    setServerOrder(ids);
+    saveOrder(SERVER_ORDER_KEY, ids);
+  };
+  const moveChat = (server: string, ids: string[], from: string, to: string) => {
+    if (from === to) return;
+    const rest = ids.filter((id) => id !== from);
+    rest.splice(rest.indexOf(to), 0, from);
+    const next = { ...chatOrder, [server]: rest };
+    setChatOrder(next);
+    saveOrder(CHAT_ORDER_KEY, next);
+  };
+  const endDrag = () => {
+    setDragging(null);
+    setDropAt(null);
+  };
 
   const serverIds = useMemo(() => servers.map((one) => one.id).join(","), [servers]);
   const load = useCallback(() => {
@@ -183,7 +229,7 @@ export function AgentHome({
         </label>
       </div>
       <div className="agent-side-scroll">
-        {servers.map((server) => {
+        {ordered(servers.map((one) => one.id), serverOrder).map((sid) => servers.find((one) => one.id === sid)!).map((server) => {
           // Claude chats and saved ACP ones together, newest first. ACP ids carry "acp:".
           const list = [
             ...(chats[server.id] ?? []).map((one) => ({ id: one.id, title: one.title, updated: one.updated ?? 0, busy: one.busy, agent: "" })),
@@ -191,11 +237,33 @@ export function AgentHome({
           ]
             .sort((a, b) => b.updated - a.updated)
             .filter((one) => !needle || (one.title || "").toLowerCase().includes(needle));
+          // A dragged order first; conversations not in it yet (new ones) go on top, newest first.
+          const saved = chatOrder[server.id] ?? [];
+          if (saved.length) list.sort((a, b) => (saved.indexOf(a.id) + 1 || -1) - (saved.indexOf(b.id) + 1 || -1));
+          const ids = list.map((one) => one.id);
           if (needle && !list.length) return null;
           const closed = folded.has(server.id);
           return (
-            <section key={server.id} className="agent-group">
-              <div className="agent-group-head">
+            <section key={server.id} className={`agent-group ${dropAt === `s:${server.id}` ? "drop-here" : ""}`}>
+              <div
+                className="agent-group-head"
+                draggable={!needle}
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  setDragging({ server: server.id });
+                }}
+                onDragOver={(event) => {
+                  if (!dragging || dragging.chat) return;
+                  event.preventDefault();
+                  setDropAt(`s:${server.id}`);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (dragging && !dragging.chat) moveServer(dragging.server, server.id);
+                  endDrag();
+                }}
+                onDragEnd={endDrag}
+              >
                 <button
                   type="button"
                   className="agent-group-name"
@@ -247,7 +315,24 @@ export function AgentHome({
                     return (
                       <ListRow
                         key={one.id}
-                        className="agent-chat-row"
+                        className={`agent-chat-row ${dropAt === `c:${one.id}` ? "drop-here" : ""}`}
+                        draggable={!needle}
+                        onDragStart={(event) => {
+                          event.stopPropagation();
+                          event.dataTransfer.effectAllowed = "move";
+                          setDragging({ server: server.id, chat: one.id });
+                        }}
+                        onDragOver={(event) => {
+                          if (dragging?.server !== server.id || !dragging.chat) return;
+                          event.preventDefault();
+                          setDropAt(`c:${one.id}`);
+                        }}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          if (dragging?.chat && dragging.server === server.id) moveChat(server.id, ids, dragging.chat, one.id);
+                          endDrag();
+                        }}
+                        onDragEnd={endDrag}
                         selected={on}
                         onClick={() => go(server.id, one.id)}
                         mainProps={{ "aria-current": on || undefined, "data-tip": one.title || undefined }}
