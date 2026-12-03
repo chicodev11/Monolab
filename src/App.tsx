@@ -8714,19 +8714,6 @@ ${payload.plugin}`;
           </div>
         ) : null}
         <div className="wb-top-end">
-          {selected && page === "instance" && !onWeb && webAdmin && !selected.panelHost && (
-            <button
-              type="button"
-              className={`wb-icon ghost ${agentBeside ? "on" : ""}`}
-              aria-label={tr("Agent beside the server")}
-              aria-pressed={agentBeside}
-              data-tip={agentBeside ? tr("Close the agent") : tr("Agent beside the server")}
-              onPointerDown={(event) => dragOut(event, split, { kind: "agent" }, tr("Agent"), (result) => result === "pane" && toggleAgentBeside(false))}
-              onClick={() => toggleAgentBeside(!agentBeside)}
-            >
-              <Icon name="sparkles" />
-            </button>
-          )}
           {selected && page === "instance" && runControls}
         </div>
       </header>
