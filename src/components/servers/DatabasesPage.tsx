@@ -288,7 +288,7 @@ export function DatabasesPage({
                         onClick={async () => {
                           const sure = one.hostId
                             ? await confirm(tr("Delete this database?"), tr("All data inside will be deleted. This can't be undone."), tr("Delete"), true)
-                            : await confirm(tr("Remove this database from the list?"), tr("The database and its data stay where they are."), tr("Remove"));
+                            : await confirm(tr("Remove this database from the list?"), tr("The database and its data stay where they are."), tr("Remove from list"));
                           if (sure) await run(() => commands.deleteServerDatabase(serverId, one.id), one.hostId ? tr("Deleted the database.") : tr("Removed the database from the list."));
                         }}
                       />

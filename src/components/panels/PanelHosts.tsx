@@ -111,7 +111,7 @@ export function PanelHosts({
       !(await confirm(
         tr("Remove {0} from the list?", [one.name]),
         tr("Only removes it from the app. Imported servers are also removed from the list, but the panel and its servers stay unchanged. API keys are deleted too."),
-        tr("Remove"),
+        tr("Remove from list"),
         true,
       ))
     )

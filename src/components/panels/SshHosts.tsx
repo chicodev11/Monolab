@@ -205,9 +205,9 @@ export function SshHosts({
 
   const remove = async (one: Host) => {
     const ok = await confirm(
-      tr("Remove {0}?", [one.name]),
+      tr("Remove {0} from the list?", [one.name]),
       tr("Removes the connection and its imported servers from the list. Files and running servers on the SSH server stay unchanged."),
-      tr("Remove"),
+      tr("Remove from list"),
       true,
     );
     if (!ok) return;

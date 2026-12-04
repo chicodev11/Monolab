@@ -65,7 +65,7 @@ export function Overlays({ app }: { app: AppController }) {
             </List>
             <div className="modal-actions">
               <button className="button primary" onClick={() => setCloseBlockedBy([])}>
-                {tr("OK")}
+                {tr("Close")}
               </button>
             </div>
           </section>

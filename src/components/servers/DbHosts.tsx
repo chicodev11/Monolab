@@ -172,7 +172,7 @@ export function DbHosts({ onError, onNotice, confirm }: { onError: (message: str
                   disabled={busy}
                   onClick={async () => {
                     const body = one.databases ? tr("The app forgets this host and its {0} databases. They stay on the host with their data.", [one.databases]) : tr("The app forgets this host.");
-                    if (await confirm(tr("Remove this database host?"), body, tr("Remove"))) await run(() => commands.deleteDbHost(one.id), tr("Removed the database host."));
+                    if (await confirm(tr("Remove this database host?"), body, tr("Remove from list"))) await run(() => commands.deleteDbHost(one.id), tr("Removed the database host."));
                   }}
                 /></>}
             />
@@ -196,7 +196,7 @@ export function DbHosts({ onError, onNotice, confirm }: { onError: (message: str
                     onClick={async () => {
                       const sure = one.hostId
                         ? await confirm(tr("Delete this database?"), tr("All data inside will be deleted. This can't be undone."), tr("Delete"), true)
-                        : await confirm(tr("Remove this database from the list?"), tr("The database and its data stay where they are."), tr("Remove"));
+                        : await confirm(tr("Remove this database from the list?"), tr("The database and its data stay where they are."), tr("Remove from list"));
                       if (sure) await run(() => commands.deleteOrphanDatabase(one.id), one.hostId ? tr("Deleted the database.") : tr("Removed the database from the list."));
                     }}
                   /></>}
