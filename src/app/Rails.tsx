@@ -15,7 +15,8 @@ export function HomeRail({ app }: { app: AppController }) {
 <>
 {(!(selected && page === "instance") || !advanced) && (
           <nav className="wb-homerail" aria-label={tr("Menu")}>
-            {webAdmin && (
+            {/* The game launcher is an advanced extra (R4): basic mode is "the easiest way to open a server with friends". */}
+            {webAdmin && advanced && (
             <button
               data-tip={tr("Home")}
               data-tip-side="right"
