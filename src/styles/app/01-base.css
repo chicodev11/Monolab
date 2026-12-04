@@ -225,7 +225,7 @@ button:disabled {
 }
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--line-strong);
   background-clip: content-box;
 }
@@ -266,7 +266,7 @@ code,
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 4px 8px 0;
 }
 .brand-mark {
@@ -299,7 +299,7 @@ code,
 nav {
   display: grid;
   gap: 2px;
-  margin-top: 26px;
+  margin-top: 24px;
 }
 .nav-label {
   min-width: 0;
@@ -324,12 +324,12 @@ nav {
   background: var(--bg);
 }
 .topbar-title h1 {
-  font-size: var(--text-2xl);
+  font-size: var(--fs-big);
   font-weight: 700;
   letter-spacing: -0.025em;
 }
 .topbar-title p {
-  margin-top: 3px;
+  margin-top: 4px;
   color: var(--text-3);
   font-size: var(--fs-body);
 }
@@ -422,7 +422,7 @@ nav {
   line-height: 1.45;
 }
 .ask-dialog .modal-copy {
-  margin-top: 9px;
+  margin-top: 8px;
   font-size: var(--fs-card);
 }
 .ask-field {
@@ -462,7 +462,7 @@ nav {
   display: flex;
   height: 40px;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: var(--r-sm);
@@ -489,7 +489,7 @@ nav {
 }
 .inline-search {
   width: 100%;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .inline-search input {
   width: 100%;
@@ -723,7 +723,7 @@ input[type="checkbox"]:disabled {
   min-width: 0;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 12px 12px;
   border: 1px dashed var(--line-strong);
   border-radius: var(--r-sm);
@@ -818,7 +818,7 @@ input[type="checkbox"]:disabled {
   align-items: center;
   padding: 4px 12px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   color: var(--text-2);
   background: var(--raise);
   font-size: var(--fs-body);
@@ -840,7 +840,7 @@ input[type="checkbox"]:disabled {
 .server-card {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   padding: 12px 12px;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -869,7 +869,7 @@ input[type="checkbox"]:disabled {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: var(--fs-card);
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -884,13 +884,13 @@ input[type="checkbox"]:disabled {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 4px 8px 4px 8px;
   border: 1px solid transparent;
   border-radius: var(--r-full);
   color: var(--text-3);
   background: var(--raise);
-  font-size: var(--text-xs);
+  font-size: var(--fs-label);
   font-weight: 600;
   letter-spacing: 0;
 }
@@ -901,9 +901,9 @@ input[type="checkbox"]:disabled {
 .status {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 4px 12px 4px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--raise);
   color: var(--text-2);
   font-size: var(--fs-card);
@@ -913,7 +913,7 @@ input[type="checkbox"]:disabled {
 .status-shape {
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: currentColor;
 }
 .status-running {
@@ -927,7 +927,7 @@ input[type="checkbox"]:disabled {
 }
 .status-starting .status-shape,
 .status-dot.status-starting {
-  border-radius: 999px;
+  border-radius: var(--r-full);
   animation: blink 1s ease-in-out infinite;
 }
 .status-stopping .status-shape {
@@ -966,7 +966,7 @@ input[type="checkbox"]:disabled {
   height: 40px;
   margin-left: auto;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 0 16px;
   border: 1px solid transparent;
   border-radius: var(--r-sm);
@@ -1026,7 +1026,7 @@ input[type="checkbox"]:disabled {
   display: grid;
   width: 52px;
   height: 52px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
   place-items: center;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -1039,10 +1039,10 @@ input[type="checkbox"]:disabled {
 }
 .empty-cores {
   display: flex;
-  margin-bottom: 22px;
+  margin-bottom: 24px;
 }
 .empty-cores .core-mark {
-  margin-left: -10px;
+  margin-left: -8px;
   box-shadow: 0 0 0 4px var(--bg);
 }
 .empty-cores .core-mark:first-child {
@@ -1055,15 +1055,15 @@ input[type="checkbox"]:disabled {
 }
 .empty-state p {
   max-width: 420px;
-  margin-top: 9px;
+  margin-top: 8px;
   color: var(--text-3);
   font-size: var(--fs-card);
   line-height: 1.65;
 }
 .empty-actions {
   display: flex;
-  gap: 9px;
-  margin-top: 22px;
+  gap: 8px;
+  margin-top: 24px;
 }
 
 .toast-stack {
@@ -1073,7 +1073,7 @@ input[type="checkbox"]:disabled {
   bottom: 76px;
   display: grid;
   width: 330px;
-  gap: 9px;
+  gap: 8px;
   align-content: end;
 }
 .task-toast,
@@ -1110,7 +1110,7 @@ input[type="checkbox"]:disabled {
 .task-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .task-head div {
   display: flex;
@@ -1147,15 +1147,15 @@ input[type="checkbox"]:disabled {
 .task-bar {
   position: relative;
   height: 4px;
-  margin-top: 11px;
-  border-radius: 999px;
+  margin-top: 12px;
+  border-radius: var(--r-full);
   background: var(--raise);
   overflow: hidden;
 }
 .task-bar i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--text-2);
   transition: width 220ms var(--ease);
 }
@@ -1173,7 +1173,7 @@ input[type="checkbox"]:disabled {
 }
 .task-percent {
   display: block;
-  margin-top: 6px;
+  margin-top: 8px;
   color: var(--text-3);
   font-family: var(--mono);
   font-size: var(--fs-body);
@@ -1182,7 +1182,7 @@ input[type="checkbox"]:disabled {
 .toast {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   color: var(--text);
   font-size: var(--fs-card);
   text-align: left;
@@ -1273,7 +1273,7 @@ input[type="checkbox"]:disabled {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 .field > span {
   color: var(--text-2);
@@ -1286,8 +1286,8 @@ input[type="checkbox"]:disabled {
 .check {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-top: 14px;
+  gap: 8px;
+  margin-top: 16px;
   color: var(--text-2);
   font-size: var(--fs-card);
 }

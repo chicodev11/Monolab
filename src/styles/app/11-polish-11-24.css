@@ -10,7 +10,7 @@
 
 /* Studio file list: the kind is a heading (icon tile, count pill, line between kinds), the files under it are lighter rows. */
 .studio-group + .studio-group,
-.studio-group + .studio-live { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.studio-group + .studio-live { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .studio-group-head { min-height: 30px; padding: 2px 4px 2px 8px; color: var(--text); font-size: var(--fs-body); font-weight: 600; }
 .studio-group-head > svg { box-sizing: content-box; width: 14px; height: 14px; padding: 4px; border-radius: var(--r-xs); background: var(--raise); color: var(--text-2); }
 .studio-group-head small { min-width: 20px; padding: 1px 8px; border-radius: var(--r-lg); background: var(--raise); color: var(--text-3); font-size: var(--fs-label); font-weight: 600; line-height: 16px; text-align: center; }
@@ -23,7 +23,7 @@
 
 /* The server tool rail lost its last icon below ~950px tall. */
 @media (max-height: 960px) {
-  .wb-rail { gap: 3px; padding-top: 12px; }
+  .wb-rail { gap: 4px; padding-top: 12px; }
   .wb-rail button { width: 40px; height: 40px; }
 }
 
@@ -49,7 +49,7 @@
 
 /* Agent chats: the server is a heading (icon tile, line between servers), the chats under it are lighter rows. */
 .agent-side-scroll { gap: 0; overflow-x: hidden; }
-.agent-group + .agent-group { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.agent-group + .agent-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .agent-group-name { gap: 8px; padding: 4px 8px; color: var(--text); font-size: var(--fs-body); }
 .agent-group-tile { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: var(--r-xs); background: var(--raise); }
 .agent-group-tile svg { width: 13px; height: 13px; color: var(--text-2); }
@@ -73,7 +73,7 @@
 .shell-tab { flex: 1 1 auto; min-height: 0; }
 
 /* History rows: who made the change sits with the change kind, so every row is the same height. */
-.rewind-meta { display: inline-flex; align-items: center; gap: 6px; }
+.rewind-meta { display: inline-flex; align-items: center; gap: 8px; }
 .rewind-meta .rewind-by { margin-left: 0; }
 
 /* playit's error on its own line, quiet. */
@@ -83,10 +83,10 @@
 .monitor-grid strong.text-value { display: block; min-width: 0; overflow: hidden; font-size: var(--fs-card); text-overflow: ellipsis; white-space: nowrap; }
 
 /* Server list summary: a cell per server (filled when running) and thin bars for CPU and memory. */
-.list-summary .summary-seats { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
+.list-summary .summary-seats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .list-summary .summary-seats i { width: 8px; height: 8px; border-radius: var(--r-xs); background: var(--raise-hover); }
 .list-summary .summary-seats i.on { background: var(--ok); }
-.list-summary .summary-bar { display: block; height: 4px; margin-top: 10px; overflow: hidden; border-radius: var(--r-lg); background: var(--raise-hover); }
+.list-summary .summary-bar { display: block; height: 4px; margin-top: 8px; overflow: hidden; border-radius: var(--r-lg); background: var(--raise-hover); }
 .list-summary .summary-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text); transition: width 500ms var(--ease); }
 @media (prefers-reduced-motion: reduce) { .list-summary .summary-bar i { transition: none; } }
 
@@ -106,7 +106,7 @@
 
 /* Ask dialog: technical text as one wrapped monospace block (the crash report's trace was bullets cut off on the right). */
 .ask-lines { overflow-x: hidden; overflow-wrap: anywhere; }
-.ask-code { max-height: 200px; margin: 0 0 14px; padding: 12px 12px; overflow: auto; border-radius: var(--r-sm); background: var(--inset); color: var(--text-3); font: var(--fs-label)/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-code { max-height: 200px; margin: 0 0 16px; padding: 12px 12px; overflow: auto; border-radius: var(--r-sm); background: var(--inset); color: var(--text-3); font: var(--fs-label)/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Pane splitters (2026-11-24): drag the line between two panes; double-click puts the default width back. */
 .pane-splitter { position: relative; z-index: 2; flex: none; align-self: stretch; width: 10px; min-height: 0; cursor: col-resize; touch-action: none; }
@@ -133,7 +133,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .studio-body.with-split { grid-template-columns: minmax(0, 1fr) 10px min(var(--preview-w, 440px), 65%); }
 .studio-body.with-split > .studio-preview { margin-left: 0; }
 .wb-side { flex: 0 0 var(--status-w, 300px); }
-.wb-side-splitter { margin-right: -10px; }
+.wb-side-splitter { margin-right: -8px; }
 @media (max-width: 1279px) { .wb-side-splitter { display: none; } }
 @media (max-width: 1100px) {
   .studio-body.with-split { grid-template-columns: minmax(0, 1fr); }
@@ -146,31 +146,31 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 
 /* Network page: every card the same — 18px around, icon tile + title on one line, then text, then controls.
    The playit card used a settings row inside a card and got that row's extra top space. */
-.app-shell.wb .reach-page .setting-card { display: grid; gap: 10px; padding: 20px 20px; }
+.app-shell.wb .reach-page .setting-card { display: grid; gap: 8px; padding: 20px 20px; }
 .app-shell.wb .reach-page .setting-card > .setting-row { min-height: 0; margin: 0; padding: 0; border: 0; }
-.reach-card-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: var(--fs-card); font-weight: 700; }
+.reach-card-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-card); font-weight: 700; }
 .reach-card-title .reach-icon { width: 32px; height: 32px; border-radius: var(--r-sm); }
 .reach-card-title .reach-icon svg { width: 16px; height: 16px; }
 .reach-card-title small { font-weight: 500; }
-.app-shell.wb .reach-page .playit-row > div:first-child { display: grid; gap: 6px; }
+.app-shell.wb .reach-page .playit-row > div:first-child { display: grid; gap: 8px; }
 .app-shell.wb .reach-page .reach-note { margin: 0; }
 .app-shell.wb .reach-page .setting-card > p,
 .app-shell.wb .reach-page .setting-card > small,
 .app-shell.wb .reach-page .vps-tunnel-row,
 .app-shell.wb .reach-page .playit-row > div:first-child > :not(.reach-card-title),
-.app-shell.wb .reach-page .reach-public { margin-left: 42px; }
+.app-shell.wb .reach-page .reach-public { margin-left: 40px; }
 
 /* Player pop-up: roomier (it was ~400px with values cut short). */
 .add-modal.player-detail { width: min(780px, calc(100vw - 48px)); max-width: none; gap: 16px; padding: 24px 24px; }
 .add-modal.player-detail:has(.inv-pair) { width: min(940px, calc(100vw - 48px)); }
-.add-modal.player-detail .monitor-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.add-modal.player-detail .monitor-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .add-modal.player-detail .monitor-grid > div { padding: 16px 16px; }
 .add-modal.player-detail .monitor-grid strong { font-size: var(--fs-title); }
 .add-modal.player-detail .monitor-grid strong.text-value { font-size: var(--fs-card); }
 .add-modal.player-detail .player-detail-head strong { font-size: var(--fs-title); }
 
 /* Studio list tools: four compact chips in a 2×2 grid instead of four full-width bars (they took ~200px). */
-.studio-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.studio-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
 .studio-tools .studio-assets-entry { min-width: 0; margin: 0; padding: 8px 12px; border-color: var(--line-soft); border-radius: var(--r-sm); font-size: var(--fs-body); }
 .studio-tools .studio-assets-entry span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-tools .studio-assets-entry svg { width: 15px; height: 15px; flex: none; color: var(--text-3); }
@@ -196,7 +196,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .wb-rail button.rail-bottom { margin-top: auto; }
 .config-page .page-body { display: grid; align-content: start; gap: 12px; }
 .config-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.config-head h2 { margin: 0; font-size: var(--text-lg, 18px); font-weight: 700; }
+.config-head h2 { margin: 0; font-size: var(--fs-title); font-weight: 700; }
 .config-note { margin: 0; font-size: var(--fs-body); }
 .app-frame .config-page .settings-group { padding: 4px 16px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
 .app-frame .config-page .settings-group-title { display: none; }
@@ -212,7 +212,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .log-page .log-view.events > .timeline-panel { flex: 1 1 0; }
 
 /* Server tabs: each open server is its own outlined pill with its icon. */
-.wb-top > .wb-tabs { gap: 6px; }
+.wb-top > .wb-tabs { gap: 8px; }
 .wb-top > .wb-tabs .wb-tab { border: 1px solid var(--line); background: transparent; }
 .wb-top > .wb-tabs .wb-tab:hover { background: var(--panel-2); }
 .wb-top > .wb-tabs .wb-tab.on { border-color: var(--line-strong, var(--line)); background: var(--raise); }
@@ -281,7 +281,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .ui-tabs::-webkit-scrollbar { display: none; }
 .ui-tab,
 .app-shell.wb .wb-head .wb-seg > button,
-.app-shell.wb .wb-head .segmented > button { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: var(--r-full); background: transparent; color: var(--text-2); font: 500 var(--fs-body) var(--sans); white-space: nowrap; cursor: pointer; }
+.app-shell.wb .wb-head .segmented > button { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 0; border-radius: var(--r-full); background: transparent; color: var(--text-2); font: 500 var(--fs-body) var(--sans); white-space: nowrap; cursor: pointer; }
 .ui-tab:hover,
 .app-shell.wb .wb-head .wb-seg > button:hover,
 .app-shell.wb .wb-head .segmented > button:hover:not(.on) { background: transparent; color: var(--text); }
@@ -297,8 +297,8 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .app-shell.wb .wb-head .wb-seg.slide { display: inline-flex; }
 
 /* The page head row: title, categories, then search and buttons on the right. */
-.app-shell.wb .wb-head { gap: 8px; min-height: 40px; margin-bottom: 14px; }
-.app-shell.wb .wb-head h1 { margin-right: 10px; }
+.app-shell.wb .wb-head { gap: 8px; min-height: 40px; margin-bottom: 16px; }
+.app-shell.wb .wb-head h1 { margin-right: 8px; }
 .app-shell.wb .wb-head .button.wb-pill,
 .app-shell.wb .wb-head .button.small { height: 36px; }
 .app-shell.wb .wb-head .wb-icon { width: 36px; height: 36px; }
@@ -317,7 +317,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .config-page.config-shell > :not(.wb-head) { flex: 1 1 auto; min-height: 0; }
 .config-page .msmp-card, .config-page .msmp-bar { margin: 0; }
 .msmp-note { margin: 0; font-size: var(--fs-body); }
-.rewind-page > .rewind-paused { margin: 0 0 10px; }
+.rewind-page > .rewind-paused { margin: 0 0 8px; }
 
 /* Players (2026-11-25): head row like every page, a folding add form, icon toggles on each row. */
 .player-page .page-body > .wb-head { margin-bottom: 0; }
@@ -336,7 +336,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 /* Studio (2026-11-25 overhaul): one toolbar on top (Files · Assets · Held item, Share, Copy, New), a searchable
    file list that folds by kind, the start page in groups. */
 .studio-page > .studio-bar { flex: none; margin-bottom: 0; }
-.studio-page .studio-list { display: flex; flex-direction: column; gap: 6px; }
+.studio-page .studio-list { display: flex; flex-direction: column; gap: 8px; }
 .studio-page .studio-find { flex: none; width: auto; margin-bottom: 4px; }
 .studio-page .studio-groups { display: flex; flex-direction: column; gap: 2px; }
 .studio-page .studio-list-empty { margin: 8px; color: var(--text-3); font-size: var(--fs-label); line-height: 1.5; }
@@ -359,7 +359,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .studio-start-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
 .studio-start-head h2 { margin: 0; }
 .studio-start-head p { margin: 4px 0 0; font-size: var(--fs-body); }
-.studio-start-group h3 { margin: 18px 0 8px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
+.studio-start-group h3 { margin: 16px 0 8px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
 .studio-page .studio-start-card { display: flex; align-items: flex-start; gap: 12px; padding: 16px; }
 .studio-start-text { display: grid; gap: 4px; min-width: 0; }
 .studio-start-text strong { display: inline-flex; align-items: center; gap: 8px; }
@@ -369,7 +369,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 }
 
 /* Live settings and the paused-history note: one quiet bar (icon, name, words, button). */
-.msmp-bar { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px 8px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); font-size: var(--fs-body); }
+.msmp-bar { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px 8px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); font-size: var(--fs-body); }
 .msmp-bar > svg { flex: none; width: 16px; height: 16px; color: var(--text-3); }
 .msmp-bar > strong { flex: none; font-weight: 600; }
 .msmp-bar > .muted { flex: 1; min-width: 0; font-size: var(--fs-body); }
@@ -389,7 +389,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 /* ── 117. Monolink head, mods & plugins list, Compare servers ── */
 
 /* Monolink: the title and its tabs on one row, with room before the page below. */
-.monolink-page > .monolink-head { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 16px; min-height: 44px; margin: 0 0 22px; }
+.monolink-page > .monolink-head { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 16px; min-height: 44px; margin: 0 0 24px; }
 .monolink-page > .monolink-head h1 { margin: 0; }
 .monolink-page > .team-log > .team-log-head { margin-top: 0; }
 
@@ -413,7 +413,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .modal-backdrop.roomy .add-modal.compare-dialog { width: min(1120px, 100%); height: min(860px, 100%); max-height: none; margin: auto; gap: 16px; padding: 20px 24px 24px; overflow: hidden; }
 .cmp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cmp-top h2 { margin: 0; padding: 0; font-size: var(--fs-title); font-weight: 650; letter-spacing: -0.01em; }
-.cmp-sides { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); align-items: stretch; gap: 10px; }
+.cmp-sides { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); align-items: stretch; gap: 8px; }
 .cmp-side { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 58px; padding: 8px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
 .cmp-side-icon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: var(--r-sm); background: var(--raise); }
 .cmp-side-icon > img, .cmp-side-icon > svg { width: 20px; height: 20px; object-fit: contain; }
@@ -426,13 +426,13 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .cmp-side.pick .cmp-pick .dropdown-trigger:hover { border-color: var(--line); }
 .cmp-versus { display: grid; place-items: center; color: var(--text-4); }
 .cmp-versus svg { width: 16px; height: 16px; }
-.cmp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cmp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cmp-bar .live-spacer { flex: 1; }
 .cmp-bar .cmp-search { width: 220px; height: 36px; }
 .cmp-same { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); white-space: nowrap; cursor: pointer; }
-.cmp-body { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 10px; overflow: auto; }
+.cmp-body { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 8px; overflow: auto; }
 .cmp-body.files { overflow: hidden; }
-.cmp-summary { display: flex; flex: none; flex-wrap: wrap; gap: 6px; }
+.cmp-summary { display: flex; flex: none; flex-wrap: wrap; gap: 8px; }
 .cmp-summary span { padding: 4px 12px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); font-size: var(--fs-label); }
 .cmp-table { flex: none; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
 .cmp-row { display: grid; grid-template-columns: minmax(150px, 0.9fr) minmax(0, 1.2fr) minmax(0, 1.2fr); align-items: center; gap: 16px; min-height: 38px; padding: 0 16px; border-top: 1px solid var(--line-soft); font-size: var(--fs-body); }
@@ -444,7 +444,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .cmp-key { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
 .cmp-row.differ .cmp-key::before,
 .cmp-row.left .cmp-key::before,
-.cmp-row.right .cmp-key::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 9px; border-radius: 50%; background: var(--warn); vertical-align: 2px; }
+.cmp-row.right .cmp-key::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--warn); vertical-align: 2px; }
 .cmp-row.left .cmp-key::before,
 .cmp-row.right .cmp-key::before { background: var(--text-4); }
 .cmp-row code { overflow: hidden; color: var(--text); font-family: var(--code); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
@@ -454,14 +454,14 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 
 .cmp-files { display: grid; flex: 1; grid-template-columns: 260px minmax(0, 1fr); gap: 12px; min-height: 0; }
 .cmp-file-list { display: flex; min-height: 0; flex-direction: column; gap: 8px; }
-.cmp-file-form { display: flex; flex: none; gap: 6px; }
+.cmp-file-form { display: flex; flex: none; gap: 8px; }
 .cmp-file-form input { flex: 1; min-width: 0; height: 36px; font-family: var(--code); font-size: var(--fs-label); }
 .cmp-file-form .wb-icon { width: 36px; height: 36px; flex: none; }
 .cmp-file-list ul { display: grid; align-content: start; gap: 2px; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
 .cmp-file { display: grid; width: 100%; gap: 2px; padding: 8px 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); font: inherit; text-align: left; cursor: pointer; }
 .cmp-file code { overflow: hidden; font-family: var(--code); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
 .cmp-file small { color: var(--text-3); font-size: var(--fs-label); }
-.cmp-file.differ small::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--warn); vertical-align: 1px; }
+.cmp-file.differ small::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--warn); vertical-align: 1px; }
 .cmp-file:hover:not(:disabled), .cmp-file.chosen { background: var(--raise); color: var(--text); }
 .cmp-file:disabled { cursor: default; opacity: 0.55; }
 .cmp-file:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -476,7 +476,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   .cmp-sides { grid-template-columns: minmax(0, 1fr); }
   .cmp-versus { display: none; }
   .cmp-files { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .cmp-row { grid-template-columns: minmax(100px, 0.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 0 12px; }
+  .cmp-row { grid-template-columns: minmax(100px, 0.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 0 12px; }
 }
 
 
@@ -484,7 +484,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
    server settings without the right panel, Settings tabs full width. ── */
 
 /* A search box at the top of a side list fills the list's width (.app-shell.wb .ui-search set 260px before). */
-.app-shell.wb .git-list > .ui-search { flex: none; align-self: stretch; width: auto; min-width: 0; height: 40px; max-height: 40px; margin: 0 0 10px; padding: 0 16px; }
+.app-shell.wb .git-list > .ui-search { flex: none; align-self: stretch; width: auto; min-width: 0; height: 40px; max-height: 40px; margin: 0 0 8px; padding: 0 16px; }
 .app-shell.wb .git-list > .ui-search > input { font-size: var(--fs-body); }
 .app-shell.wb .git-list > .ui-search > svg { width: 16px; height: 16px; }
 .app-shell.wb .studio-page .studio-list,
@@ -501,10 +501,10 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .app-shell.wb .rewind-rows .list-row.selected .list-title { font-weight: 600; }
 
 /* Studio: kind headings read as headings, files sit under them in one indent. */
-.app-shell.wb .studio-page .studio-groups { gap: 6px; }
+.app-shell.wb .studio-page .studio-groups { gap: 8px; }
 .app-shell.wb .studio-page .studio-group + .studio-group { margin-top: 0; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .app-shell.wb .studio-page .studio-group-head { min-height: 38px; padding: 0; }
-.app-shell.wb .studio-page .studio-group-toggle { height: 38px; gap: 10px; padding: 0 8px; border-radius: var(--r-sm); font-size: var(--fs-body); }
+.app-shell.wb .studio-page .studio-group-toggle { height: 38px; gap: 8px; padding: 0 8px; border-radius: var(--r-sm); font-size: var(--fs-body); }
 .app-shell.wb .studio-page .studio-group-toggle > svg:nth-child(2) { width: 15px; height: 15px; padding: 4px; border-radius: var(--r-xs); }
 .app-shell.wb .studio-page .studio-group-toggle > small { padding: 1px 8px; font-size: var(--fs-label); }
 .app-shell.wb .studio-page .studio-group-head .icon-button { width: 30px; height: 30px; }
@@ -538,7 +538,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .studio-side-3d:not(:empty) + .studio-side-hint { display: none; }
 .app-shell.wb .studio-page .studio-side > .studio-preview,
 .app-shell.wb .studio-page .studio-side > .studio-preview-none { flex: none; margin: 0; overflow: visible; }
-.studio-side-card { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
+.studio-side-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
 .studio-side-title { color: var(--text-2); font-size: var(--fs-label); font-weight: 600; }
 .studio-side-card .studio-pack3d { gap: 8px; }
 .studio-side-card .studio-pack3d > span { color: var(--text-2); font-size: var(--fs-label); font-weight: 600; }
@@ -551,7 +551,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 
 /* Mods and plugins: taller rows with a little space between them. */
 .app-shell.wb .addon-list .addon-row { min-height: 68px; padding-block: 12px; }
-.app-shell.wb .addon-list .addon-row + .addon-row { margin-top: 3px; }
+.app-shell.wb .addon-list .addon-row + .addon-row { margin-top: 4px; }
 .app-shell.wb .addon-list .addon-icon { width: 42px; height: 42px; border-radius: var(--r-sm); }
 .app-shell.wb .addon-list .addon-icon.empty svg { width: 18px; height: 18px; }
 .app-shell.wb .addon-list .addon-icon-space { width: 42px; }
@@ -570,8 +570,8 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
    and the save bar at the bottom shows at every width. */
 .app-shell.wb.in-server .props-page .save-bar,
 .app-shell.wb .props-page .save-bar { display: flex; }
-.app-shell.wb .wb-props .property-row.changed { margin: 0 -14px; padding: 12px 16px; border-bottom-color: transparent; border-radius: var(--r-md); background: var(--raise); }
-.property-was { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; color: var(--text-3); font-size: var(--fs-label); }
+.app-shell.wb .wb-props .property-row.changed { margin: 0 -16px; padding: 12px 16px; border-bottom-color: transparent; border-radius: var(--r-md); background: var(--raise); }
+.property-was { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; color: var(--text-3); font-size: var(--fs-label); }
 .property-was code { padding: 1px 8px; border-radius: var(--r-xs); background: var(--bg); color: var(--text-2); font: var(--fs-label) var(--code); text-decoration: line-through; }
 .property-undo { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-full); background: transparent; color: var(--text-2); font: 500 var(--fs-label) var(--sans); cursor: pointer; }
 .property-undo:hover { background: var(--raise-hover); color: var(--text); }
@@ -585,7 +585,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 /* 119. Studio home: the files already made, by kind, as cards that open them. */
 .studio-page .studio-home { gap: 16px; }
 .studio-home .studio-start-head { margin-bottom: 4px; }
-.studio-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.studio-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
 .studio-home-card { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--fast), border-color var(--fast); }
 .studio-home-card:hover { border-color: var(--line); background: var(--raise); }
 .studio-home-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -614,10 +614,10 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) { .studio-toc button { transition: none; } }
 
 /* ── 122. Monolink Roles tab: the roles editor across the page, a line on what roles are for. ── */
-.monolink-page > .monolink-roles { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.monolink-page > .monolink-roles { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .monolink-page > .monolink-roles .monolink-roles-lead { margin: 0; }
 .monolink-page > .monolink-roles > .roles-card { display: grid; gap: 16px; margin: 0; padding: 20px; }
-.monolink-roles .web-card-head { display: flex; align-items: center; gap: 14px; }
+.monolink-roles .web-card-head { display: flex; align-items: center; gap: 16px; }
 .monolink-roles .web-card-head > div { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .monolink-roles .web-card-head strong { font-size: var(--fs-card); }
 .monolink-roles .web-card-head small { color: var(--text-3); font-size: var(--fs-body); }

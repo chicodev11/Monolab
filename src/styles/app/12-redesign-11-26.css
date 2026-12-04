@@ -31,7 +31,7 @@
 .topbar-actions > .place-actions.in-top { display: flex; align-items: center; gap: 4px; margin: 0; }
 .place-row:not(:has(> *)) { display: none; }
 /* Settings in tabs (2026-11-26): one group at a time; Trash is the last but one tab. */
-.settings-tabs { align-self: flex-start; flex-wrap: wrap; margin: 4px 0 18px; }
+.settings-tabs { align-self: flex-start; flex-wrap: wrap; margin: 4px 0 16px; }
 .settings-trash .panel-head h2 { display: none; }
 .settings-trash .panel-head { margin-top: 0; }
 /* A button next to an input or a dropdown takes that control's height instead of the shorter small-button height. */
@@ -42,7 +42,7 @@
 
 /* Server list head (2026-11-26): the title, the place tabs (Local / SSH / panel) and the Java and session icons share
    one row; search, import and new server stay on the right. */
-.app-shell.wb:not(.in-server) .topbar-title.home-title { display: flex; flex-direction: row; align-items: center; gap: 14px; min-width: 0; flex-wrap: nowrap; }
+.app-shell.wb:not(.in-server) .topbar-title.home-title { display: flex; flex-direction: row; align-items: center; gap: 16px; min-width: 0; flex-wrap: nowrap; }
 .topbar-title.home-title > h1 { margin: 0; }
 .topbar-title.home-title > .place-tabs { margin: 0; }
 .place-actions.in-title { display: flex; align-items: center; gap: 2px; margin: 0; }
@@ -51,7 +51,7 @@
 
 
 /* An on/off with its name beside the switch, where a button used to say Enable / Disable. */
-.switch-line { display: inline-flex; align-items: center; gap: 10px; color: var(--text-2); font-size: var(--fs-body); cursor: pointer; }
+.switch-line { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); cursor: pointer; }
 .dropdown-pills { flex: none; flex-wrap: nowrap; }
 .dropdown-pills .ui-tab { white-space: nowrap; }
 .about-row { align-items: flex-start; }
@@ -67,7 +67,7 @@
 .account-dialog .settings-group { margin: 0; padding: 8px 0; border: 0; background: none; box-shadow: none; }
 .account-dialog .settings-group + .settings-group { border-top: 1px solid var(--line-soft); }
 .account-dialog .settings-group-title { display: none; }
-.account-dialog .settings-group + .settings-group .settings-group-title { display: flex; margin: 6px 0; font-size: var(--fs-label); color: var(--text-3); }
+.account-dialog .settings-group + .settings-group .settings-group-title { display: flex; margin: 8px 0; font-size: var(--fs-label); color: var(--text-3); }
 .account-dialog .setting-row { padding: 12px 0; }
 .account-dialog .mlt-actions > * { flex: none; }
 
@@ -177,7 +177,7 @@
   display: flex;
   width: auto;
   justify-content: flex-start;
-  gap: 14px;
+  gap: 16px;
   padding: 0 0 0 12px;
   overflow: hidden;
 }
@@ -207,7 +207,7 @@
 }
 
 /* Monolink: Activity log and Roles sit in the same column as the other team tabs, next to the member list. */
-.mlt-extra .monolink-roles { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mlt-extra .monolink-roles { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .mlt-extra .monolink-roles-lead { margin: 0; font-size: var(--fs-body); line-height: 1.5; }
 .mlt-extra .monolink-roles > .roles-card { display: grid; gap: 16px; margin: 0; padding: 20px 20px; border: 0; border-radius: var(--r-lg); background: var(--panel); }
 .mlt-extra .monolink-roles .list-card { border-color: transparent; background: var(--panel-2); }
@@ -215,12 +215,12 @@
 .mlt-extra .team-log-box { flex: none; min-height: 280px; }
 
 /* Invite form: labels on one line, every control 36 px and on one baseline. */
-.mlt-invite-form { align-items: flex-end; border: 0; background: var(--panel); border-radius: var(--r-lg); padding: 16px 16px; gap: 14px 18px; }
+.mlt-invite-form { align-items: flex-end; border: 0; background: var(--panel); border-radius: var(--r-lg); padding: 16px 16px; gap: 16px 16px; }
 .mlt-invite-form label { gap: 8px; }
 .mlt-invite-form label > span:first-child { line-height: 16px; }
 .mlt-invite-form .dropdown-trigger { height: 36px; }
 .mlt-invite-form .ui-tabs { height: 36px; }
-.mlt-invite-form .mlt-switch { display: inline-flex; flex-direction: row; align-items: center; height: 36px; gap: 10px; }
+.mlt-invite-form .mlt-switch { display: inline-flex; flex-direction: row; align-items: center; height: 36px; gap: 8px; }
 .mlt-invite-form .mlt-switch > span:first-child { line-height: 1; }
 .mlt-invite-form > .button { height: 36px; }
 
@@ -242,7 +242,7 @@
 .mlt-members .list-actions .dropdown-trigger { height: 32px; border-radius: var(--r-full); }
 
 /* Log levels: a filter mark and toggle chips; several can be on at once. */
-.log-levels { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); }
+.log-levels { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); }
 .log-levels > svg { width: 18px; height: 18px; margin-right: 4px; }
 .log-level {
   height: 30px;
@@ -289,7 +289,7 @@
     width: auto;
     align-items: center;
     justify-content: flex-start;
-    gap: 14px;
+    gap: 16px;
     padding: 0 0 0 12px;
     overflow: hidden;
   }
@@ -388,18 +388,18 @@
 .modal-settings .settings-dialog-title svg { flex: none; width: 15px; height: 15px; color: var(--text-4); transform: rotate(-90deg); }
 .settings-dialog-crumb { overflow: hidden; color: var(--text-3); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .settings-dialog-nav { display: flex; min-height: 0; flex-direction: column; gap: 2px; padding: 12px; border-right: 1px solid var(--line-soft); overflow-y: auto; }
-.settings-nav-head { margin: 14px 12px 4px; color: var(--text-4); font-size: var(--fs-label); font-weight: 600; }
+.settings-nav-head { margin: 16px 12px 4px; color: var(--text-4); font-size: var(--fs-label); font-weight: 600; }
 .settings-nav-head:first-child { margin-top: 4px; }
 .settings-nav-gap { flex: 1; min-height: 12px; }
 .settings-dialog-nav button {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: 38px;
   padding: 0 12px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: transparent;
   color: var(--text-3);
   font: 500 var(--fs-body) var(--sans);
@@ -412,9 +412,9 @@
 .settings-dialog-nav button:hover { background: var(--raise); color: var(--text); }
 .settings-dialog-nav button.on { background: var(--raise-hover); color: var(--text); font-weight: 600; }
 .settings-nav-count { margin-left: auto; color: var(--text-3); font-size: var(--fs-label); font-weight: 500; }
-.settings-dialog-body { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 14px; padding: 20px 24px 24px; overflow-y: auto; }
+.settings-dialog-body { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 16px; padding: 20px 24px 24px; overflow-y: auto; }
 .settings-dialog-body.config-shell { padding: 0; overflow: hidden; }
-.settings-dialog-body .settings-list { gap: 18px; }
+.settings-dialog-body .settings-list { gap: 16px; }
 .app-frame .settings-dialog-body .settings-group { padding: 0; border-radius: 0; background: transparent; }
 .app-frame .settings-dialog-body .settings-group-title { margin: 0 0 4px; }
 .settings-dialog-body.app-settings .settings-group-title { display: none; }
@@ -433,7 +433,7 @@
 
 /* Main menu rail, Modrinth-style: round tiles, every server as its own icon, then + for a new one. */
 .app-shell.wb .wb-homerail button,
-.app-shell.wb .wb-rail button { border-radius: 999px; }
+.app-shell.wb .wb-rail button { border-radius: var(--r-full); }
 .app-shell.wb .wb-homerail .rail-server-img { flex: none; width: 24px; height: 24px; border-radius: var(--r-xs); object-fit: cover; }
 .app-shell.wb .wb-homerail-add { flex: none; margin-top: 4px; }
 
@@ -468,7 +468,7 @@
 .wb-seg.slide::before { background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / 22%); }
 .ui-tab.on b { color: var(--text-3); opacity: 1; }
 /* Filter rows: chips, not a tab track. */
-.list-filters .ui-tabs { gap: 6px; height: auto; padding: 0; background: transparent; }
+.list-filters .ui-tabs { gap: 8px; height: auto; padding: 0; background: transparent; }
 .list-filters .ui-tab { height: 32px; padding: 0 12px; border: 1px solid var(--line); background: transparent; color: var(--text-2); }
 .list-filters .ui-tab:hover { border-color: var(--text-4); color: var(--text); }
 .list-filters .ui-tab.on { border-color: var(--text); background: transparent; color: var(--text); box-shadow: none; }
@@ -477,7 +477,7 @@
    with kind chips and the file picker above them. */
 .log-view.events.with-days { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; min-height: 0; }
 .summary-days { display: flex; min-height: 0; flex-direction: column; gap: 2px; padding: 8px; overflow-y: auto; border-radius: var(--r-lg); background: var(--bg); }
-.summary-days-head { margin: 4px 8px 6px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
+.summary-days-head { margin: 4px 8px 8px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
 .summary-days button { display: flex; flex: none; flex-direction: column; gap: 4px; padding: 12px 12px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-2); text-align: left; cursor: pointer; transition: background var(--fast); }
 .summary-days button:hover { background: var(--raise); }
 .summary-days button.on { background: var(--raise-hover); color: var(--text); }
@@ -501,7 +501,7 @@
 
 /* ── Audit fixes (2026-11-26) ── */
 /* Server tool pages: the scroll gutter sits in the card's padding, so cards end where the top button row ends. */
-.tool-content > .page-body { margin-right: -22px; }
+.tool-content > .page-body { margin-right: -24px; }
 /* Home pages keep room for the scrollbar all the time, so nothing moves sideways when one appears. */
 .app-frame .modal-backdrop.as-panel .add-modal:not(.modal-create):not(.modal-session) { scrollbar-gutter: stable; padding-right: 24px; }
 /* Short windows: the server rail keeps its last icon (settings) on screen. */
@@ -563,7 +563,7 @@
 .app-shell.wb.in-server .wb-body .settings-dialog-body section.settings-group.settings-group { background: transparent; }
 /* Shell tab in server settings: one header line, the terminal fills the rest and stops above the dialog edge. */
 .app-frame .settings-dialog-body.config-shell { display: flex; flex-direction: column; padding: 16px 24px 24px; }
-.settings-dialog-body.config-shell > .shell-tab { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 10px; padding: 0; }
+.settings-dialog-body.config-shell > .shell-tab { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 8px; padding: 0; }
 .settings-dialog-body.config-shell .shell-tab-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
 .settings-dialog-body.config-shell .shell-tab-head .muted { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings-dialog-body.config-shell .shell-tab-head .button { flex: none; }
@@ -604,18 +604,18 @@
 }
 
 /* Backups › Choose files: a dialog like Disk usage. */
-.modal-backdrop.roomy .add-modal.backup-pick-dialog { display: grid; gap: 14px; width: min(720px, 100%); max-height: min(80vh, 720px); grid-template-rows: auto minmax(0, 1fr) auto; }
+.modal-backdrop.roomy .add-modal.backup-pick-dialog { display: grid; gap: 16px; width: min(720px, 100%); max-height: min(80vh, 720px); grid-template-rows: auto minmax(0, 1fr) auto; }
 .add-modal.backup-pick-dialog .backup-pick-grid { overflow-y: auto; align-content: start; }
 .add-modal.backup-pick-dialog .backup-pick-foot { display: flex; align-items: center; gap: 8px; }
 
 /* Server top bar: Share is a labelled button; the count of people on the server sits inside it. */
-.wb-run .share-text .share-here { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--ok); color: var(--bg); font-size: var(--fs-label); font-weight: 700; }
+.wb-run .share-text .share-here { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--ok); color: var(--bg); font-size: var(--fs-label); font-weight: 700; }
 /* Virtual lists place each row with an inline transform; an entering animation would replace it and stack the rows. */
 .file-virtual > *, [style*="transform"]:is(.list-row, li, div) { animation: none !important; }
 
 /* ── Title bar (2026-11-26): one surface with the rail, a mark beside the name, rounded window buttons. ── */
-.titlebar { gap: 6px; padding-left: 16px; border-bottom: 0; background: var(--bg-rail); }
-.titlebar-name { display: inline-flex; align-items: center; gap: 9px; color: var(--text-2); font-size: var(--fs-body); font-weight: 650; letter-spacing: 0; }
+.titlebar { gap: 8px; padding-left: 16px; border-bottom: 0; background: var(--bg-rail); }
+.titlebar-name { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); font-weight: 650; letter-spacing: 0; }
 .titlebar-mark { width: 20px; height: 20px; flex: none; }
 .titlebar-mark rect { fill: var(--text); }
 .titlebar-mark path { fill: none; stroke: var(--bg-rail); stroke-width: 2.8; stroke-linecap: round; }
@@ -631,10 +631,10 @@
 .invite-pop { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 16px 40px 16px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel-2); box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); }
 .invite-pop-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }
 .invite-pop-mark svg { width: 17px; height: 17px; }
-.invite-pop-text { display: grid; gap: 3px; min-width: 0; }
+.invite-pop-text { display: grid; gap: 4px; min-width: 0; }
 .invite-pop-text strong { overflow: hidden; font-size: var(--fs-body); text-overflow: ellipsis; white-space: nowrap; }
 .invite-pop-text small { color: var(--text-3); font-size: var(--fs-label); line-height: 1.45; }
-.invite-pop-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.invite-pop-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .invite-pop-close { position: absolute; top: 8px; right: 8px; }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes mx-drop { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: none; } }

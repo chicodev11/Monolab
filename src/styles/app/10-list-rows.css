@@ -14,7 +14,7 @@
 .server-row-logo .server-icon.card { width: 32px; height: 32px; }
 .server-row-logo img:not(.server-icon),
 .server-row-logo svg { width: 26px; height: 26px; object-fit: contain; }
-.server-row .list-sub { display: flex; align-items: center; gap: 4px 10px; }
+.server-row .list-sub { display: flex; align-items: center; gap: 4px 8px; }
 .server-row .list-sub .wb-state { flex: none; font-size: var(--fs-body); }
 .server-row-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .server-row .list-sub .host-chip { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -57,13 +57,13 @@
 .bk-days .list-row:hover .bk-mark { background: var(--raise-hover); }
 .bk-days .list-actions .button svg { width: 14px; height: 14px; }
 .bk-entry .list-lead,
-.bk-folder .list-lead { gap: 10px; }
+.bk-folder .list-lead { gap: 8px; }
 .bk-entry .list-lead svg,
 .bk-folder .list-lead svg { width: 16px; height: 16px; color: var(--text-3); }
 .bk-entry .list-lead input,
 .bk-folder .list-lead input { margin: 0; }
 .bk-entry .list-title { font-size: var(--fs-body); font-weight: var(--weight-medium); }
-.bk-child { padding-left: calc(var(--list-pad) + 26px); }
+.bk-child { padding-left: calc(var(--list-pad) + 24px); }
 .bk-more { min-height: 36px; font-size: var(--fs-label); }
 
 /* ---------- plugins / mods: ListRow ---------- */
@@ -82,7 +82,7 @@
 .addon-list .addon-ver small { overflow: hidden; color: var(--text-4); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
 .addon-list .list-actions .icon-button { width: 30px; height: 30px; }
 .addon-list .list-actions .icon-button.danger:hover { color: var(--danger); }
-.addon-list .list-actions .switch { margin-left: 6px; }
+.addon-list .list-actions .switch { margin-left: 8px; }
 .addon-none { justify-content: center; }
 .addon-waiting .list { margin-top: 4px; }
 @media (max-width: 760px) {
@@ -95,7 +95,7 @@
 .task-row.off .list-sub { opacity: 0.6; }
 .task-row .list-sub { display: grid; gap: 2px; white-space: normal; }
 .task-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-last { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-label); }
+.task-last { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-label); }
 
 /* ---------- crash reports: ListRow ---------- */
 .crash-row .list-meta svg { width: 16px; height: 16px; transition: transform var(--fast); }
@@ -103,11 +103,11 @@
 @media (prefers-reduced-motion: reduce) { .crash-row .list-meta svg { transition: none; } }
 
 /* ---------- bookmarks: ListRow ---------- */
-.mark-list .list-title .chip { margin-left: 6px; vertical-align: middle; }
+.mark-list .list-title .chip { margin-left: 8px; vertical-align: middle; }
 .mark-list .list-meta code { color: var(--text-2); font: var(--fs-label) var(--mono); }
 
 /* ---------- datapacks: ListRow ---------- */
-.dp-installed .list { margin: 0 -14px; }
+.dp-installed .list { margin: 0 -16px; }
 
 /* ---------- java processes: ListRow ---------- */
 .java-proc-row.orphan .java-mark { color: var(--warn); }
@@ -119,9 +119,9 @@
 /* ---------- project versions: ListRow ---------- */
 .project-versions .list-row.dim { opacity: 0.55; }
 .project-versions .list-title .chip { margin-left: 8px; vertical-align: middle; }
-.project-versions .list-sub { display: flex; align-items: center; gap: 10px; }
+.project-versions .list-sub { display: flex; align-items: center; gap: 8px; }
 .project-versions .list-meta .pv-meta { justify-content: flex-end; }
-.project-more { display: flex; margin: 10px auto 0; }
+.project-more { display: flex; margin: 8px auto 0; }
 
 /* ---------- modpack search: ListRow ---------- */
 .pack-skeletons { display: grid; gap: 4px; }
@@ -146,8 +146,8 @@
 .upd-list .list-meta { justify-content: stretch; text-align: left; }
 .upd-entry.off .list-title,
 .upd-entry.off .upd-versions { opacity: 0.45; }
-.upd-list .upd-issue { margin-left: 54px; }
-.upd-list .upd-log { margin: 4px 0 6px 54px; }
+.upd-list .upd-issue { margin-left: 56px; }
+.upd-list .upd-log { margin: 4px 0 8px 56px; }
 
 /* ---------- version picker: ListRow ---------- */
 .ver-scroll .list { --list-pad: 10px; border-radius: var(--r-sm); }
@@ -178,10 +178,10 @@
 .mlt-invites .list-actions { flex-wrap: wrap; justify-content: flex-end; }
 .mlt-members .list-lead svg { width: 16px; height: 16px; }
 .mlt-invites .list-title code { font: var(--fs-label) var(--mono); }
-.mlt-invites .list-title .chip { margin-left: 6px; vertical-align: middle; }
+.mlt-invites .list-title .chip { margin-left: 8px; vertical-align: middle; }
 
 /* ---------- panel tools / databases: ListRow ---------- */
-.pt-list .list-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; white-space: normal; }
+.pt-list .list-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; white-space: normal; }
 .pt-list .list-title svg { width: 16px; height: 16px; color: var(--text-3); }
 .pt-list .list-actions { flex-wrap: wrap; justify-content: flex-end; }
 .pt-list .list-row.pt-block,
@@ -192,7 +192,7 @@
 .remote-list .list-lead svg { width: 17px; height: 17px; }
 .remote-list .list-row:not(.is-server) .list-title { color: var(--text-2); font-weight: var(--weight-normal); }
 .remote-list .chip { font-style: normal; }
-.ssh-found-list { margin-top: 6px; }
+.ssh-found-list { margin-top: 8px; }
 .ssh-found-list code { font: var(--fs-label) var(--code); color: var(--text-2); }
 
 /* ---------- proxy network: ListRow ---------- */
@@ -236,7 +236,7 @@
 /* ---------- side lists (left list, right detail): ListRow ---------- */
 .side-rows { --list-pad: 10px; }
 .side-rows .list-title { font-size: var(--fs-body); }
-.side-rows .list-sub .chip { margin-left: 6px; vertical-align: middle; }
+.side-rows .list-sub .chip { margin-left: 8px; vertical-align: middle; }
 .rewind-rows .rewind-day { min-height: 30px; padding-top: 12px; text-transform: uppercase; letter-spacing: 0.02em; }
 .rewind-rows .list-header + .list-row { border-top: 0; }
 .rewind-search,
@@ -268,7 +268,7 @@
 .claude-account-rows .claude-account-row.on { cursor: default; }
 .claude-account-rows .claude-account-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .claude-account-rows .list-title { overflow: visible; }
-.claude-account-rows input.claude-account-name { width: 100%; height: 24px; margin-left: -6px; padding: 0 8px; border: 0; border-radius: var(--r-xs); background: transparent; font-size: var(--fs-body); font-weight: 600; cursor: text; }
+.claude-account-rows input.claude-account-name { width: 100%; height: 24px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-xs); background: transparent; font-size: var(--fs-body); font-weight: 600; cursor: text; }
 .claude-account-rows input.claude-account-name:focus { background: var(--panel); }
 .claude-account-rows .claude-account-who { display: inline; max-width: none; text-align: left; }
 
