@@ -141,7 +141,7 @@ export function SkillsPanel({
                   <span>{tr("Use")}</span>
                   <Switch
                     checked={shown.enabled}
-                    disabled={busy}
+                    disabled={busy} why={tr("Wait until it finishes.")}
                     aria-label={tr("Use")}
                     onChange={(event) => void run(() => commands.setAgentSkillEnabled(server, shown.name, event.target.checked))}
                   />
@@ -157,7 +157,7 @@ export function SkillsPanel({
               <textarea value={draft.body} spellCheck={false} onChange={(event) => setDraft({ ...draft, body: event.target.value })} />
             </label>
             <div className="skills-actions">
-              <button type="submit" className="button primary small" disabled={busy || !changed || !draft.name || !draft.description.trim()}>
+              <button type="submit" className="button primary small" disabled={busy || !changed || !draft.name || !draft.description.trim()} data-tip={(busy || !changed || !draft.name || !draft.description.trim()) ? (busy ? tr("Wait until it finishes.") : !changed ? tr("Nothing has changed yet.") : tr("Fill this in first.")) : undefined}>
                 <Icon name="check" />
                 {tr("Save")}
               </button>

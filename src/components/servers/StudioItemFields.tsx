@@ -32,7 +32,7 @@ function ToolRules({ tool, set }: { tool: StudioData; set: (key: string, value: 
     <div className="studio-steps">
       <div className="studio-steps-head">
         <span>{tr("Block rules")}</span>
-        <button type="button" className="button ghost small" disabled={rules.length >= 16} onClick={() => setRules([...rules, { blocks: [], speed: 8, drops: true }])}>
+        <button type="button" className="button ghost small" disabled={rules.length >= 16} data-tip={(rules.length >= 16) ? tr("That is the most it can have.") : undefined} onClick={() => setRules([...rules, { blocks: [], speed: 8, drops: true }])}>
           <Icon name="plus" />
           {tr("Add rule")}
         </button>

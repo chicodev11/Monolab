@@ -201,7 +201,7 @@ export function GitPage({
               <p className="muted">
                 {tr("Keep a history of this server's settings: see what changed, when, and put a file back. Worlds, logs and jars stay out (backups cover worlds).")}
               </p>
-              <Button variant="primary" icon="git" disabled={busy !== ""} onClick={() => void work("start", () => commands.gitStart(serverId), () => onNotice(tr("History started.")))}>
+              <Button variant="primary" icon="git" disabled={busy !== ""} data-tip={(busy !== "") ? tr("Wait until it finishes.") : undefined} onClick={() => void work("start", () => commands.gitStart(serverId), () => onNotice(tr("History started.")))}>
                 {tr("Start history")}
               </Button>
             </div>
@@ -262,7 +262,7 @@ export function GitPage({
                     }}
                   >
                     <input value={message} placeholder={tr("What changed? (optional)")} aria-label={tr("Commit message")} onChange={(event) => setMessage(event.target.value)} />
-                    <Button type="submit" variant="primary" disabled={busy !== ""}>
+                    <Button type="submit" variant="primary" disabled={busy !== ""} data-tip={(busy !== "") ? tr("Wait until it finishes.") : undefined}>
                       {tr("Commit {0}", [state.changes.length])}
                     </Button>
                   </form>
@@ -281,10 +281,10 @@ export function GitPage({
                       </Button>
                       {state.remote && (
                         <>
-                          <Button size="sm" icon="import" disabled={busy !== ""} onClick={() => void work("pull", () => commands.gitPull(serverId), () => onNotice(tr("Pulled.")))}>
+                          <Button size="sm" icon="import" disabled={busy !== ""} data-tip={(busy !== "") ? tr("Wait until it finishes.") : undefined} onClick={() => void work("pull", () => commands.gitPull(serverId), () => onNotice(tr("Pulled.")))}>
                             {tr("Get from remote")}
                           </Button>
-                          <Button size="sm" variant="primary" icon="upload" disabled={busy !== ""} onClick={() => void work("push", () => commands.gitPush(serverId), () => onNotice(tr("Pushed.")))}>
+                          <Button size="sm" variant="primary" icon="upload" disabled={busy !== ""} data-tip={(busy !== "") ? tr("Wait until it finishes.") : undefined} onClick={() => void work("push", () => commands.gitPush(serverId), () => onNotice(tr("Pushed.")))}>
                             {busy === "push" ? tr("Pushing…") : tr("Push")}
                           </Button>
                         </>
@@ -353,7 +353,7 @@ export function GitPage({
                       size="sm"
                       variant="primary"
                       icon="hammer"
-                      disabled={busy !== ""}
+                      disabled={busy !== ""} data-tip={(busy !== "") ? tr("Wait until it finishes.") : undefined}
                       onClick={() =>
                         void work("build", () => commands.devRepoBuild(repo.id), (result) => {
                           setBuildLog({ repo: repo.id, ok: result.ok, text: result.log });
@@ -403,7 +403,7 @@ export function GitPage({
             }}
           >
             <input value={repoUrl} spellCheck={false} placeholder="https://github.com/you/plugin.git" aria-label={tr("Repository address")} onChange={(event) => setRepoUrl(event.target.value)} />
-            <Button type="submit" disabled={!repoUrl.trim() || busy !== ""}>
+            <Button type="submit" disabled={!repoUrl.trim() || busy !== ""} data-tip={(!repoUrl.trim() || busy !== "") ? (busy !== "" ? tr("Wait until it finishes.") : tr("Fill this in first.")) : undefined}>
               {busy === "clone" ? tr("Cloning…") : tr("Link")}
             </Button>
           </form>

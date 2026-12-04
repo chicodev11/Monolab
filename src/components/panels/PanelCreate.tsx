@@ -174,7 +174,7 @@ export function PanelCreate({
           <span>{tr("Address:port")}</span>
           <Dropdown
             value={allocation}
-            disabled={!allocations?.length}
+            disabled={!allocations?.length} why={allocations === null ? tr("Loading…") : tr("The panel has no free port for this node.")}
             placeholder={
               allocations === null ? tr("Loading…") : tr("No free ports")
             }
@@ -206,7 +206,7 @@ export function PanelCreate({
         </details>
       )}
       <div className="panel-form-actions">
-        <button className="button primary small" disabled={!ready} onClick={() => void create()}>
+        <button className="button primary small" disabled={!ready} data-tip={(!ready) ? (busy ? tr("Wait until it finishes.") : tr("Fill this in first.")) : undefined} onClick={() => void create()}>
           {busy ? tr("Creating…") : tr("Create server")}
         </button>
         <button className="button ghost small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onCancel}>

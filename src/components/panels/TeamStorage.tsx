@@ -261,7 +261,7 @@ export function TeamStorage({
             >
               <input type="number" min={1} max={1024} value={limit} aria-label={tr("Space in GB")} onChange={(event) => setLimit(event.target.value)} />
               <span className="muted">GB</span>
-              <button type="submit" className="button primary small" disabled={busy || !Number(limit)}>
+              <button type="submit" className="button primary small" disabled={busy || !Number(limit)} data-tip={(busy || !Number(limit)) ? (busy ? tr("Wait until it finishes.") : tr("Fill this in first.")) : undefined}>
                 {tr("Save")}
               </button>
               <button type="button" className="button ghost small" onClick={() => setLimit(null)}>

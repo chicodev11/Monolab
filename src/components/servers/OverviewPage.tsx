@@ -569,7 +569,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                   </button>
                   <button
                     className="button primary small"
-                    disabled={customCommand.trim() === savedCustom || !customCommand.trim()}
+                    disabled={customCommand.trim() === savedCustom || !customCommand.trim()} data-tip={(customCommand.trim() === savedCustom || !customCommand.trim()) ? (!customCommand.trim() ? tr("Fill this in first.") : tr("Nothing has changed yet.")) : undefined}
                     onClick={() =>
                       void call(
                         () => commands.setCustomCommand(server.id, customCommand.trim()),

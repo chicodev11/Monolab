@@ -29,6 +29,7 @@ export function Dropdown({
   className = "",
   label,
   icon,
+  why,
 }: {
   value: string;
   options: DropdownOption[];
@@ -41,6 +42,8 @@ export function Dropdown({
   /** A word before the value on the button, like "Sort by", so a short value still says what it is. */
   label?: string;
   icon?: string;
+  /** Shown on hover while it is disabled: why it can't be used right now. */
+  why?: string;
 }) {
   const [openList, setOpenList] = useState(false);
   const [query, setQuery] = useState("");
@@ -130,6 +133,7 @@ export function Dropdown({
         type="button"
         className="dropdown-trigger"
         disabled={disabled}
+        data-tip={disabled ? why : undefined}
         aria-haspopup="listbox"
         aria-expanded={openList}
         onClick={() => {

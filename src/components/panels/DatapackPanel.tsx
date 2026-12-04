@@ -115,7 +115,7 @@ export function DatapackPanel({ serverId, query, onNotice }: Props) {
                 title={one.name.replace(/\.zip$/i, "")}
                 meta={!one.isDir ? fileSize(one.sizeBytes) : undefined}
                 actions={
-                  <button className="icon-button" aria-label={tr("Remove")} disabled={busy === one.path} onClick={() => void remove(one)}>
+                  <button className="icon-button" aria-label={tr("Remove")} disabled={busy === one.path} data-tip={(busy === one.path) ? tr("Wait until it finishes.") : undefined} onClick={() => void remove(one)}>
                     <Icon name="trash" />
                   </button>
                 }

@@ -73,7 +73,7 @@ export function ServerScreen({ app }: { app: AppController }) {
                 )}
                 <button
                   className={`run-button run-pill ${selected.status === "running" ? "stop" : ""} ${selected.status === "stopping" ? "busy" : ""}`}
-                  disabled={selected.status === "stopping" || (selected.status === "stopped" && (!!selected.checking || !!selected.unreachable))}
+                  disabled={selected.status === "stopping" || (selected.status === "stopped" && (!!selected.checking || !!selected.unreachable))} data-tip={(selected.status === "stopping" || (selected.status === "stopped" && (!!selected.checking || !!selected.unreachable))) ? (selected.status === "stopping" ? tr("The server is stopping.") : selected.unreachable ? tr("The server folder can't be reached.") : selected.checking ? tr("Checking the server folder…") : undefined) : undefined}
                   onClick={() => void toggle(selected)}
                 >
                   <Icon

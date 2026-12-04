@@ -105,7 +105,7 @@ export function RolesEditor({
           <strong>{tr("Roles")}</strong>
           <small>{tr("What people may do on the servers you give them. Make your own next to the built-in ones.")}</small>
         </div>
-        <button type="button" className="button secondary small" disabled={draft?.id === ""} onClick={() => setDraft({ id: "", name: "", perms: ["console.view"] })}>
+        <button type="button" className="button secondary small" disabled={draft?.id === ""} data-tip={(draft?.id === "") ? tr("Finish the new role below first.") : undefined} onClick={() => setDraft({ id: "", name: "", perms: ["console.view"] })}>
           <Icon name="plus" />
           {tr("New role")}
         </button>

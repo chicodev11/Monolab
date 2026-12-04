@@ -53,7 +53,7 @@ function GrowthFields({ data, onChange, names, serverId }: Props) {
         <>
           <div className="studio-steps-head">
             <span>{tr("Later stages")}</span>
-            <button type="button" className="button ghost small" disabled={stages.length >= MOST_STAGES} onClick={() => setStages([...stages, ""])}>
+            <button type="button" className="button ghost small" disabled={stages.length >= MOST_STAGES} data-tip={(stages.length >= MOST_STAGES) ? tr("That is the most it can have.") : undefined} onClick={() => setStages([...stages, ""])}>
               <Icon name="plus" />
               {tr("Add stage")}
             </button>

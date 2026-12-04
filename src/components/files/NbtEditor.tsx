@@ -571,7 +571,7 @@ function ChunkGrid({ chunks, current, regionAt, busy, onOpen }: {
             <button
               key={at}
               className={`nbt-cell${chunk ? " full" : ""}${current === at ? " on" : ""}`}
-              disabled={!chunk || busy}
+              disabled={!chunk || busy} data-tip={(!chunk || busy) ? (busy ? tr("Wait until it finishes.") : !chunk ? tr("Nothing is saved in this chunk.") : undefined) : undefined}
               tabIndex={-1}
               aria-label={chunk ? tr("Chunk {0}", [world(chunk)]) : undefined}
               onMouseEnter={() => setHover(chunk ?? null)}

@@ -324,7 +324,7 @@ export function RewindSettings({ serverId, onError }: { serverId: string; onErro
             <strong>{tr("Keep changes")}</strong>
             <small><LongText>{tr("Every change to configs, scripts and datapack files is kept here, even ones made outside the app. Worlds, logs and jars aren't included, so keep backups for those.")}</LongText></small>
           </div>
-          <Switch checked={!!enabled} disabled={enabled === null} onChange={(event) => void flip(event.target.checked)} aria-label={tr("Keep changes")} />
+          <Switch checked={!!enabled} disabled={enabled === null} why={tr("Loading…")} onChange={(event) => void flip(event.target.checked)} aria-label={tr("Keep changes")} />
         </div>
       </div>
     </section>

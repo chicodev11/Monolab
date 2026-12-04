@@ -423,7 +423,7 @@ export function BackupsPage({
             <button type="button" className="button secondary small" disabled={backupBusy} data-tip={(backupBusy) ? tr("Wait until it finishes.") : undefined} onClick={() => setBackupPick(null)}>
               {tr("Cancel")}
             </button>
-            <button type="button" className="button primary small" disabled={!backupPick.picked.length || backupBusy} onClick={() => void makeBackup(false, backupPick.picked)}>
+            <button type="button" className="button primary small" disabled={!backupPick.picked.length || backupBusy} data-tip={(!backupPick.picked.length || backupBusy) ? (backupBusy ? tr("Wait until it finishes.") : tr("Pick at least one first.")) : undefined} onClick={() => void makeBackup(false, backupPick.picked)}>
               <Icon name="archive" />
               {backupBusy ? tr("Backing up…") : tr("Back up {0, plural, one {# item} other {# items}}", [backupPick.picked.length])}
             </button>

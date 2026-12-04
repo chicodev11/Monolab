@@ -1012,7 +1012,7 @@ function TradeFields({ data, onChange }: KindProps) {
       <div className="studio-steps">
         <div className="studio-steps-head">
           <span>{tr("Offers")}</span>
-          <button type="button" className="button ghost small" disabled={offers.length >= 64} onClick={() => setOffers([...offers, { buy: "emerald", buyAmount: 1, sell: "", sellAmount: 1, uses: 0 }])}>
+          <button type="button" className="button ghost small" disabled={offers.length >= 64} data-tip={(offers.length >= 64) ? tr("That is the most it can have.") : undefined} onClick={() => setOffers([...offers, { buy: "emerald", buyAmount: 1, sell: "", sellAmount: 1, uses: 0 }])}>
             <Icon name="plus" />
             {tr("Add offer")}
           </button>
@@ -1084,7 +1084,7 @@ function ShopFields({ data, onChange }: KindProps) {
       <div className="studio-steps">
         <div className="studio-steps-head">
           <span>{tr("Goods")}</span>
-          <button type="button" className="button ghost small" disabled={goods.length >= 54} onClick={() => setGoods([...goods, { item: "", amount: 1, buy: 10, sell: 0 }])}>
+          <button type="button" className="button ghost small" disabled={goods.length >= 54} data-tip={(goods.length >= 54) ? tr("That is the most it can have.") : undefined} onClick={() => setGoods([...goods, { item: "", amount: 1, buy: 10, sell: 0 }])}>
             <Icon name="plus" />
             {tr("Add good")}
           </button>
@@ -1170,7 +1170,7 @@ function QuestFields({ data, onChange, names, serverId }: KindProps & { serverId
       <div className="studio-steps">
         <div className="studio-steps-head">
           <span>{tr("Steps, in order")}</span>
-          <button type="button" className="button ghost small" disabled={steps.length >= 32} onClick={() => setSteps([...steps, { type: "kill", target: "zombie", amount: 5, text: "" }])}>
+          <button type="button" className="button ghost small" disabled={steps.length >= 32} data-tip={(steps.length >= 32) ? tr("That is the most it can have.") : undefined} onClick={() => setSteps([...steps, { type: "kill", target: "zombie", amount: 5, text: "" }])}>
             <Icon name="plus" />
             {tr("Add step")}
           </button>
@@ -1515,7 +1515,7 @@ function StructureFields({ data, onChange, id, serverId }: { data: StudioData; o
         {!onWeb && (
           <>
             <input ref={picker} type="file" hidden accept=".schem,.schematic,.nbt" onChange={(event) => void bring(event.target.files?.[0]).finally(() => (event.target.value = ""))} />
-            <button type="button" className="button ghost small" disabled={busy || !serverId || !id} onClick={() => picker.current?.click()}>
+            <button type="button" className="button ghost small" disabled={busy || !serverId || !id} data-tip={(busy || !serverId || !id) ? (busy ? tr("Wait until it finishes.") : tr("Save it once first.")) : undefined} onClick={() => picker.current?.click()}>
               <Icon name="upload" />
               {busy ? tr("Reading…") : blocks > 0 ? tr("Replace file") : tr("Import file")}
             </button>

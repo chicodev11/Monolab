@@ -132,7 +132,7 @@ export function StudioRuleTest({ serverId, rule, data, dirty }: { serverId: stri
                 <input value={value} onChange={(change) => setValue(change.target.value)} placeholder={fake.name === "killer" ? tr("Nobody") : ""} />
               </label>
             )}
-            <button type="button" className="button small" disabled={busy || dirty || (needsPlayer && !player.trim())} onClick={() => void fire()}>
+            <button type="button" className="button small" disabled={busy || dirty || (needsPlayer && !player.trim())} data-tip={(busy || dirty || (needsPlayer && !player.trim())) ? (busy ? tr("Wait until it finishes.") : dirty ? tr("Save your changes first.") : tr("Enter a player name first.")) : undefined} onClick={() => void fire()}>
               <Icon name="play" />
               {busy ? tr("Waiting for the server…") : tr("Fire test event")}
             </button>

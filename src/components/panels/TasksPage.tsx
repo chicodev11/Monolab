@@ -460,7 +460,7 @@ export function TasksPage({
                 meta={<span className="task-next">{nextText(next)}</span>}
                 actions={
                 <>
-                <button className="button ghost small" disabled={running === task.id} onClick={() => void runNow(task)}>
+                <button className="button ghost small" disabled={running === task.id} data-tip={(running === task.id) ? tr("Wait until it finishes.") : undefined} onClick={() => void runNow(task)}>
                   {running === task.id ? tr("Running…") : tr("Do it now")}
                 </button>
                 <button className="icon-button" aria-label={tr("Edit")} data-tip={tr("Edit")} onClick={() => onDraft(task)}>

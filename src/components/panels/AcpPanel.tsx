@@ -456,7 +456,7 @@ export function AcpPanel({
           {!wanted && (
             <label className="acp-pick">
               <span>{tr("Agent")}</span>
-              <select value={agent} onChange={(event) => pick(event.target.value)} disabled={agents === null}>
+              <select value={agent} onChange={(event) => pick(event.target.value)} disabled={agents === null} data-tip={(agents === null) ? tr("Loading…") : undefined}>
                 <option value="" disabled>
                   {agents === null ? tr("Loading…") : tr("Pick an agent")}
                 </option>

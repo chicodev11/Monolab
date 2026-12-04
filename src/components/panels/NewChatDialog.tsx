@@ -103,7 +103,7 @@ export function NewChatDialog({
             <Dropdown className="new-chat-pick" value={agent} icon="sparkles" options={agents} onChange={setAgent} />
           </div>
           <div className="new-chat-foot">
-            <button type="button" className="button primary" disabled={!server} onClick={create}>
+            <button type="button" className="button primary" disabled={!server} data-tip={(!server) ? tr("Choose a server first.") : undefined} onClick={create}>
               {tr("Create")}
               <kbd>Ctrl ↵</kbd>
             </button>

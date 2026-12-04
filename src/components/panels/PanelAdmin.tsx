@@ -453,7 +453,7 @@ function Users(part: Part) {
             <Button variant="ghost" onClick={() => setDraft(null)}>
               {tr("Cancel")}
             </Button>
-            <Button variant="primary" disabled={!draft.username?.trim() || !draft.email?.includes("@")} onClick={() => void save()}>
+            <Button variant="primary" disabled={!draft.username?.trim() || !draft.email?.includes("@")} data-tip={(!draft.username?.trim() || !draft.email?.includes("@")) ? (!draft.username?.trim() ? tr("Fill this in first.") : tr("Enter an email address.")) : undefined} onClick={() => void save()}>
               {tr("Save")}
             </Button>
           </div>

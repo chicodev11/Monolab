@@ -91,7 +91,7 @@ export function ContentSyncPanel({ serverId, onError, onNotice }: { serverId: st
                 </div>
               </div>
               <div className="setting-buttons">
-                <button type="button" className="button secondary small" disabled={busy === link.id} onClick={() => void now(link)}>
+                <button type="button" className="button secondary small" disabled={busy === link.id} data-tip={(busy === link.id) ? tr("Wait until it finishes.") : undefined} onClick={() => void now(link)}>
                   {busy === link.id ? tr("Copying…") : tr("Sync now")}
                 </button>
                 <button type="button" className="icon-button" aria-label={tr("Remove")} data-tip={tr("Remove")} onClick={() => void save((links ?? []).filter((one) => one.id !== link.id))}>
@@ -128,7 +128,7 @@ export function ContentSyncPanel({ serverId, onError, onNotice }: { serverId: st
                 <button
                   type="button"
                   className="button primary small"
-                  disabled={!draft.source.trim() || !draft.target.trim()}
+                  disabled={!draft.source.trim() || !draft.target.trim()} data-tip={(!draft.source.trim() || !draft.target.trim()) ? tr("Fill this in first.") : undefined}
                   onClick={() => void save([...(links ?? []), draft]).then((ok) => ok && setDraft(null))}
                 >
                   {tr("Add")}

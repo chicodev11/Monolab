@@ -259,7 +259,7 @@ export function SshHosts({
               <button
                 className="button secondary small"
                 type="button"
-                disabled={busy === one.id}
+                disabled={busy === one.id} data-tip={(busy === one.id) ? tr("Wait until it finishes.") : undefined}
                 onClick={() => void test(one.id)}
               >
                 <Icon name="plug" />
@@ -306,7 +306,7 @@ export function SshHosts({
             <button
               className="button primary small"
               type="button"
-              disabled={busy === `scan-${one.id}`}
+              disabled={busy === `scan-${one.id}`} data-tip={(busy === `scan-${one.id}`) ? tr("Wait until it finishes.") : undefined}
               onClick={() => void sweep(one.id)}
             >
               <Icon name="search" />
@@ -429,7 +429,7 @@ function HostForm({
           <button
             className="button secondary small"
             type="button"
-            disabled={!draft.address.trim() || busy === "probe"}
+            disabled={!draft.address.trim() || busy === "probe"} data-tip={(!draft.address.trim() || busy === "probe") ? (busy === "probe" ? tr("Wait until it finishes.") : tr("Fill this in first.")) : undefined}
             onClick={onProbe}
           >
             <Icon name="shield" />

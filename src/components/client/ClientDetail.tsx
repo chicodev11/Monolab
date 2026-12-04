@@ -322,7 +322,7 @@ export function ClientDetail({
                   ))}
               </div>
               {updatable.length > 0 && (
-                <button type="button" className="button ghost small" disabled={running} onClick={() => void update(updatable)}>
+                <button type="button" className="button ghost small" disabled={running} data-tip={(running) ? tr("Close the game first.") : undefined} onClick={() => void update(updatable)}>
                   <Icon name="import" />
                   {tr("Update all")} {updatable.length}
                 </button>

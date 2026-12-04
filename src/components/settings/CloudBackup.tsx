@@ -56,7 +56,7 @@ export function CloudBackup({ onNotice, onError }: { onNotice: (text: string) =>
           )}
         </small>
       </div>
-      <Switch checked={info.on} disabled={busy} aria-label={tr("Copy backups to the cloud")} onChange={(event) => void save({ ...draft, on: event.target.checked })} />
+      <Switch checked={info.on} disabled={busy} why={tr("Wait until it finishes.")} aria-label={tr("Copy backups to the cloud")} onChange={(event) => void save({ ...draft, on: event.target.checked })} />
       <div className="cloud-fields">
         {field("endpoint", tr("Endpoint"), "https://s3.us-west-004.backblazeb2.com")}
         {field("region", tr("Region"), "us-west-004")}

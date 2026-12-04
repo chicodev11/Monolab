@@ -136,7 +136,7 @@ export function AskDialog({
           <button
             type="submit"
             className={`button ${request.danger ? "danger" : "primary"}`}
-            disabled={Boolean(request.input) && !value.trim()}
+            disabled={Boolean(request.input) && !value.trim()} data-tip={(Boolean(request.input) && !value.trim()) ? tr("Fill this in first.") : undefined}
           >
             {request.confirmLabel}
           </button>

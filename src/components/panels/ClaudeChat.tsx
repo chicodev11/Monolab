@@ -294,7 +294,7 @@ function PermissionCard({
                   <button
                     key={option.label}
                     className={`chat-option ${on ? "on" : ""}`}
-                    disabled={done}
+                    disabled={done} data-tip={(done) ? tr("Already answered.") : undefined}
                     onClick={() => {
                       setPicked((was) => {
                         const now = was[one.question] ?? [];
@@ -312,7 +312,7 @@ function PermissionCard({
               {typed[one.question] === undefined ? (
                 <button
                   className="chat-option chat-option-other"
-                  disabled={done}
+                  disabled={done} data-tip={(done) ? tr("Already answered.") : undefined}
                   onClick={() => {
                     setTyped((was) => ({ ...was, [one.question]: "" }));
                     if (!one.multiSelect) setPicked((was) => ({ ...was, [one.question]: [] }));
@@ -339,7 +339,7 @@ function PermissionCard({
             <button className="button ghost small" onClick={() => onAnswer("deny")}>{tr("Skip")}</button>
             <button
               className="button primary small"
-              disabled={!ready}
+              disabled={!ready} data-tip={(!ready) ? tr("Answer every question first.") : undefined}
               onClick={() => {
                 const answers = Object.fromEntries(questions.map((one) => [one.question, chosen(one.question).join(", ")]));
                 onAnswer("allow", { ...item.input, answers });
@@ -1008,7 +1008,7 @@ export function ClaudeChat({
                   {tr("Stop")}
                 </button>
               ) : (
-                <button className="button primary small chat-send" disabled={!chat || (!draft.trim() && !pictures.length && !attached.length)} onClick={() => void send()}>
+                <button className="button primary small chat-send" disabled={!chat || (!draft.trim() && !pictures.length && !attached.length)} data-tip={(!chat || (!draft.trim() && !pictures.length && !attached.length)) ? (!chat ? tr("Choose a chat first.") : tr("Type a message first.")) : undefined} onClick={() => void send()}>
                   <Icon name="arrow-up" />
                   {tr("Send")}
                 </button>

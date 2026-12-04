@@ -349,7 +349,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       <input
                         type="checkbox"
                         checked={desktopAlertsEnabled && playerAlertsEnabled}
-                        disabled={!desktopAlertsEnabled}
+                        disabled={!desktopAlertsEnabled} data-tip={(!desktopAlertsEnabled) ? tr("Turn on desktop alerts first.") : undefined}
                         onChange={(event) => setPlayerAlerts(event.target.checked)}
                       />
                       <span />
@@ -385,7 +385,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                           disabled={
                             updateState.stage === "checking" ||
                             updateState.stage === "downloading"
-                          }
+                          } data-tip={(updateState.stage === "checking" || updateState.stage === "downloading") ? tr("Wait until it finishes.") : undefined}
                           onClick={() => void checkForUpdate()}
                         >
                           {tr("Check now")}</button>
@@ -428,7 +428,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     <div className="setting-buttons">
                       <Dropdown
                         value={pickedRelease}
-                        disabled={!appReleases?.length || updateState.stage === "downloading"}
+                        disabled={!appReleases?.length || updateState.stage === "downloading"} why={updateState.stage === "downloading" ? tr("Wait until it finishes.") : !appReleases?.length ? tr("Loading…") : undefined}
                         placeholder={tr("Version")}
                         align="end"
                         options={(appReleases ?? [])
@@ -438,7 +438,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       />
                       <button
                         className="button secondary small"
-                        disabled={!pickedRelease || updateState.stage === "downloading"}
+                        disabled={!pickedRelease || updateState.stage === "downloading"} data-tip={(!pickedRelease || updateState.stage === "downloading") ? (updateState.stage === "downloading" ? tr("Wait until it finishes.") : !pickedRelease ? tr("Choose a version first.") : undefined) : undefined}
                         onClick={() => void installAppVersion(pickedRelease)}
                       >
                         {tr("Install")}</button>

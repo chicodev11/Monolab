@@ -60,7 +60,7 @@ export function ProxyNetwork({ serverId, onNotice }: { serverId: string; onNotic
         {network && (
           <DropdownMenu
             trigger={
-              <button className="button secondary small" disabled={busy || others.length === 0}>
+              <button className="button secondary small" disabled={busy || others.length === 0} data-tip={(busy || others.length === 0) ? (busy ? tr("Wait until it finishes.") : tr("No other servers to add.")) : undefined}>
                 <Icon name="plus" />
                 {tr("Add")}
               </button>

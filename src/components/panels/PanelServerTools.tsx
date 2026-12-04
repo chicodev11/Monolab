@@ -383,7 +383,7 @@ function TaskForm({ part, schedule, onDone }: { part: Part; schedule: Json; onDo
         </Button>
         <Button
           variant="primary"
-          disabled={action === "command" && !payload.trim()}
+          disabled={action === "command" && !payload.trim()} data-tip={(action === "command" && !payload.trim()) ? tr("Fill this in first.") : undefined}
           onClick={() =>
             void act(
               part,
@@ -590,7 +590,7 @@ function Subusers(part: Part) {
             <Button variant="ghost" onClick={() => setDraft(null)}>
               {tr("Cancel")}
             </Button>
-            <Button variant="primary" disabled={!draft.email.includes("@")} onClick={() => void save()}>
+            <Button variant="primary" disabled={!draft.email.includes("@")} data-tip={(!draft.email.includes("@")) ? tr("Enter an email address.") : undefined} onClick={() => void save()}>
               {tr("Save")}
             </Button>
           </div>
@@ -665,7 +665,7 @@ function Startup(part: Part & { instanceId: string; panelName: string }) {
           <Select
             value={current}
             options={options}
-            disabled={busy || !options.length}
+            disabled={busy || !options.length} why={busy ? tr("Wait until it finishes.") : tr("Loading…")}
             onChange={async (image: string) => {
               if (image === current) return;
               const label = Object.entries(images).find(([, one]) => one === image)?.[0] ?? image;
@@ -899,7 +899,7 @@ function Software(part: Part) {
           <li key={label} className={index === step ? "on" : index < step ? "done" : ""}>
             <button
               type="button"
-              disabled={index > step || !!busy}
+              disabled={index > step || !!busy} data-tip={(index > step || !!busy) ? (busy ? tr("Wait until it finishes.") : tr("Finish the steps before it first.")) : undefined}
               onClick={() => setStep(index as Step)}
             >
               <span className="sw-num">{index < step ? <Icon name="check" /> : index + 1}</span>
@@ -973,7 +973,7 @@ function Software(part: Part) {
                 <input
                   className="mono"
                   value={env[one.env_variable] ?? ""}
-                  disabled={one.user_editable === false}
+                  disabled={one.user_editable === false} data-tip={(one.user_editable === false) ? tr("The panel doesn't let you change this.") : undefined}
                   onChange={(event) => setEnv({ ...env, [one.env_variable]: event.target.value })}
                 />
                 {one.description && <small className="muted">{one.description}</small>}
@@ -991,7 +991,7 @@ function Software(part: Part) {
             <Button variant="ghost" onClick={() => setStep(1)}>
               {tr("Back")}
             </Button>
-            <Button variant="primary" disabled={!image} onClick={() => setStep(3)}>
+            <Button variant="primary" disabled={!image} data-tip={(!image) ? tr("Choose one first.") : undefined} onClick={() => setStep(3)}>
               {tr("Next")}
             </Button>
           </div>

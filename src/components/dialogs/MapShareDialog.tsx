@@ -277,7 +277,7 @@ export function MapShareDialog({ server, onClose, onNotice, onOpen, spot }: Prop
                         <Icon name="copy" />
                         {tr("Copy")}
                       </button>
-                      <button className="button ghost small" disabled={probe === "testing"} onClick={() => void test()}>
+                      <button className="button ghost small" disabled={probe === "testing"} data-tip={(probe === "testing") ? tr("Wait until it finishes.") : undefined} onClick={() => void test()}>
                         {probe === "testing" ? tr("Testing…") : tr("Test")}
                       </button>
                     </div>
@@ -289,7 +289,7 @@ export function MapShareDialog({ server, onClose, onNotice, onOpen, spot }: Prop
                     )}
                   </>
                 ) : (
-                  <button className="button secondary" disabled={looking} onClick={() => void lookUp()}>
+                  <button className="button secondary" disabled={looking} data-tip={(looking) ? tr("Wait until it finishes.") : undefined} onClick={() => void lookUp()}>
                     <Icon name="cloud" />
                     {looking ? tr("Looking up…") : tr("Look up my public address")}
                   </button>

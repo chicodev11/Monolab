@@ -1931,7 +1931,7 @@ ${payload.plugin}`;
           <div className="setting-input theme-pick">
             <Dropdown
               value={webPanel.bind}
-              disabled={webBusy}
+              disabled={webBusy} why={tr("Wait until it finishes.")}
               onChange={(next) => void changeWebBind(next)}
               options={[
                 { value: "", label: tr("All networks") },
@@ -3865,7 +3865,7 @@ ${payload.plugin}`;
               {playit && !playit.hasSecret && (
                 <button
                   className="button secondary small"
-                  disabled={playitBusy || claim?.state === "waiting"}
+                  disabled={playitBusy || claim?.state === "waiting"} data-tip={(playitBusy || claim?.state === "waiting") ? (playitBusy ? tr("Wait until it finishes.") : claim?.state === "waiting" ? tr("Finish linking in the browser first.") : undefined) : undefined}
                   onClick={() => void beginPlayitClaim()}
                 >
                   <Icon name="cloud" />
@@ -6408,14 +6408,14 @@ ${payload.plugin}`;
                 <div className="browse-pager">
                   <button
                     className="button ghost small"
-                    disabled={catalogPage === 0 || catalogBusy}
+                    disabled={catalogPage === 0 || catalogBusy} data-tip={(catalogPage === 0 || catalogBusy) ? (catalogBusy ? tr("Wait until it finishes.") : catalogPage === 0 ? tr("This is the first page.") : undefined) : undefined}
                     onClick={() => void searchCatalog(catalogQuery, catalogPage - 1)}
                   >
                     {tr("Previous")}</button>
                   <span>{catalogPage + 1}{tr("suffix.page")}</span>
                   <button
                     className="button ghost small"
-                    disabled={!catalogMore || catalogBusy}
+                    disabled={!catalogMore || catalogBusy} data-tip={(!catalogMore || catalogBusy) ? (catalogBusy ? tr("Wait until it finishes.") : !catalogMore ? tr("This is the last page.") : undefined) : undefined}
                     onClick={() => void searchCatalog(catalogQuery, catalogPage + 1)}
                   >
                     {tr("Next")}</button>
@@ -6858,7 +6858,7 @@ ${payload.plugin}`;
                 placeholder={
                   tr("Type a command · Tab to autocomplete")
                 }
-                disabled={selected.status !== "running"}
+                disabled={selected.status !== "running"} data-tip={(selected.status !== "running") ? tr("Start the server first.") : undefined}
               />
               {(commandGhost || commandColored) && (
                 <div className="console-ghost" ref={commandGhostRef} aria-hidden="true">
@@ -7605,7 +7605,7 @@ ${payload.plugin}`;
                   }}
                   search={tr("Search versions")}
                   placeholder={upgradeVersions.length ? tr("Choose a version") : tr("Loading versions…")}
-                  disabled={!upgradeVersions.length}
+                  disabled={!upgradeVersions.length} why={tr("Loading…")}
                   options={upgradeVersions.map((version) => ({
                     value: version,
                     label: version === selected.version ? tr("{0} (now)", [versionLabel(version)]) : versionLabel(version),
@@ -7620,7 +7620,7 @@ ${payload.plugin}`;
                   <Dropdown
                     className="mono"
                     search={tr("Search builds")}
-                    disabled={upgradeBuildsBusy}
+                    disabled={upgradeBuildsBusy} why={tr("Loading…")}
                     value={upgradeBuild}
                     placeholder={upgradeBuildsBusy ? tr("Loading builds…") : tr("Choose a build")}
                     options={upgradeBuilds.map((build) => ({
@@ -7872,7 +7872,7 @@ ${payload.plugin}`;
                   actions={
                   <button
                     className="button ghost small"
-                    disabled={marketUpdating || installing.has(one.projectId)}
+                    disabled={marketUpdating || installing.has(one.projectId)} data-tip={(marketUpdating || installing.has(one.projectId)) ? tr("Wait until it finishes.") : undefined}
                     onClick={() => void updateMarketPlugins([one])}
                   >
                     {installing.has(one.projectId) ? tr("Installing…") : tr("Update")}

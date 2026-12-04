@@ -96,7 +96,7 @@ export function CreateWizard({ app }: { app: AppController }) {
                   <ol className="wizard-steps">
                     {pages.map((one, index) => (
                       <li key={one.id} className={index === at ? "now" : index < at ? "done" : ""}>
-                        <button type="button" disabled={index >= at} aria-current={index === at ? "step" : undefined} onClick={() => setCreatePage(one.id)}>
+                        <button type="button" disabled={index >= at} data-tip={(index >= at) ? tr("Finish the steps before it first.") : undefined} aria-current={index === at ? "step" : undefined} onClick={() => setCreatePage(one.id)}>
                           <b>{index < at ? <Icon name="check" /> : index + 1}</b>
                           {one.label}
                         </button>
@@ -284,7 +284,7 @@ export function CreateWizard({ app }: { app: AppController }) {
                             <dd className="wb-summary-pick">
                               <Dropdown
                                 value={form.coreBuild}
-                                disabled={buildsBusy}
+                                disabled={buildsBusy} why={tr("Loading…")}
                                 placeholder={buildsBusy ? tr("Loading…") : tr("Choose")}
                                 search={coreBuilds.length > 12 ? tr("Search builds") : undefined}
                                 options={coreBuilds.map((build) => ({ value: build.id, label: build.label, hint: build.channel || undefined }))}
@@ -326,7 +326,7 @@ export function CreateWizard({ app }: { app: AppController }) {
                   {page === "confirm" && (
                     <div className="wizard-go">
                       <span className="consent-note">{isProxy(form.core) ? tr("Creating a server means you accept its terms.") : tr("Creating a server means you accept the Minecraft EULA.")}</span>
-                      <button className="button primary wb-pill" disabled={creating || !ready} onClick={() => void create()}>
+                      <button className="button primary wb-pill" disabled={creating || !ready} data-tip={(creating || !ready) ? (creating ? tr("Wait until it finishes.") : !ready ? tr("Choose a kind and a version first.") : undefined) : undefined} onClick={() => void create()}>
                         <Icon name="plus" />
                         {tr("Create")}
                       </button>

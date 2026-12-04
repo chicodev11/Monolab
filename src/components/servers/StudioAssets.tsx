@@ -243,7 +243,7 @@ export function StudioAssetLibrary({ serverId, pumpkin, onError, onNotice, confi
           {draft.mode !== "off" && (
             <label className="studio-toggle">
               <span>{tr("Players must accept it")}</span>
-              <Switch checked={draft.required} disabled={busy} onChange={(event) => void saveSending({ ...draft, required: event.target.checked })} />
+              <Switch checked={draft.required} disabled={busy} why={tr("Wait until it finishes.")} onChange={(event) => void saveSending({ ...draft, required: event.target.checked })} />
             </label>
           )}
           </>

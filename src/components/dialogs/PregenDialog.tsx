@@ -146,17 +146,17 @@ export function PregenDialog({ server, realm: startRealm = 0, area = null, onClo
                 </div>
                 <div className="pregen-progress-actions">
                   {progress.state === "running" && (
-                    <button className="button secondary small" disabled={busy || !running} onClick={() => void run("pause")}>
+                    <button className="button secondary small" disabled={busy || !running} data-tip={(busy || !running) ? (busy ? tr("Wait until it finishes.") : tr("Start the server first.")) : undefined} onClick={() => void run("pause")}>
                       {tr("Pause")}
                     </button>
                   )}
                   {progress.state === "paused" && (
-                    <button className="button secondary small" disabled={busy || !running} onClick={() => void run("continue")}>
+                    <button className="button secondary small" disabled={busy || !running} data-tip={(busy || !running) ? (busy ? tr("Wait until it finishes.") : tr("Start the server first.")) : undefined} onClick={() => void run("continue")}>
                       {tr("Continue")}
                     </button>
                   )}
                   {(progress.state === "running" || progress.state === "paused") && (
-                    <button className="button ghost small" disabled={busy || !running} onClick={() => void run("cancel")}>
+                    <button className="button ghost small" disabled={busy || !running} data-tip={(busy || !running) ? (busy ? tr("Wait until it finishes.") : tr("Start the server first.")) : undefined} onClick={() => void run("cancel")}>
                       {tr("Cancel")}
                     </button>
                   )}
@@ -211,7 +211,7 @@ export function PregenDialog({ server, realm: startRealm = 0, area = null, onClo
               {!running && <span className="muted">{tr("Start the server first. The pre-generator runs inside the server.")}</span>}
               <button
                 className="button primary"
-                disabled={busy || !running || progress?.state === "running"}
+                disabled={busy || !running || progress?.state === "running"} data-tip={(busy || !running || progress?.state === "running") ? (busy ? tr("Wait until it finishes.") : !running ? tr("Start the server first.") : tr("It is already running.")) : undefined}
                 onClick={() => void run("start")}
               >
                 <Icon name="play" />

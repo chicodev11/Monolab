@@ -206,7 +206,7 @@ export function VersionDialog({
             {tr("Cancel")}</button>
           <button
             className="button primary"
-            disabled={busy || !one}
+            disabled={busy || !one} data-tip={(busy || !one) ? (busy ? tr("Wait until it finishes.") : tr("Choose a version first.")) : undefined}
             onClick={() => one && onSwap(one)}
           >
             {busy ? tr("Changing…") : tr("Switch to this version")}

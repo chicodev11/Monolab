@@ -242,7 +242,7 @@ export function ModelFields({ id: given, data, onChange, serverId, names }: { id
           {ROLES.map((role) => (
             <label key={role} className="field studio-field">
               <span>{role}</span>
-              <Dropdown value={text(roles, role)} options={animationOptions} onChange={(value) => setRole(role, value)} disabled={animations.length === 0} />
+              <Dropdown value={text(roles, role)} options={animationOptions} onChange={(value) => setRole(role, value)} disabled={animations.length === 0} why={tr("This model has no animations.")} />
             </label>
           ))}
         </div>
@@ -259,7 +259,7 @@ export function ModelFields({ id: given, data, onChange, serverId, names }: { id
           value={text(data, "seat")}
           options={[{ value: "", label: tr("None") }, ...(info?.bones ?? []).map((one) => ({ value: one, label: one }))]}
           onChange={(value) => set("seat", value)}
-          disabled={!info}
+          disabled={!info} why={tr("Loading…")}
         />
         <small>{tr("A bone players sit on when they right-click the hitbox.")}</small>
       </label>

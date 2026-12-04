@@ -149,7 +149,7 @@ export function UpdateDialog({
                   </span>
                 }
                 actions={
-                    <button className="button ghost small" disabled={loading || !pick} onClick={() => setOpen(open === key ? null : key)}>
+                    <button className="button ghost small" disabled={loading || !pick} data-tip={(loading || !pick) ? (loading ? tr("Wait until it finishes.") : tr("Choose a version first.")) : undefined} onClick={() => setOpen(open === key ? null : key)}>
                       <Icon name={open === key ? "chevron" : "list"} />
                       {tr("View")}
                     </button>
@@ -189,7 +189,7 @@ export function UpdateDialog({
           <button className="button ghost" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onCancel}>
             {tr("Cancel")}
           </button>
-          <button className="button primary" disabled={busy || checked.size === 0} onClick={apply}>
+          <button className="button primary" disabled={busy || checked.size === 0} data-tip={(busy || checked.size === 0) ? (busy ? tr("Wait until it finishes.") : checked.size === 0 ? tr("Pick at least one first.") : undefined) : undefined} onClick={apply}>
             <Icon name="import" />
             {busy ? tr("Updating…") : tr("Update {0, plural, one {# project} other {# projects}}", [checked.size])}
           </button>

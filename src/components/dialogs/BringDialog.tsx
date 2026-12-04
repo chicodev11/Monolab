@@ -429,7 +429,7 @@ export function BringDialog({
               <button type="button" className="button secondary" onClick={onClose}>
                 {tr("Cancel")}
               </button>
-              <button type="button" className="button primary" disabled={busy || chosen === 0} onClick={() => void bring()}>
+              <button type="button" className="button primary" disabled={busy || chosen === 0} data-tip={(busy || chosen === 0) ? (busy ? tr("Wait until it finishes.") : chosen === 0 ? tr("Pick at least one first.") : undefined) : undefined} onClick={() => void bring()}>
                 <Icon name="import" />
                 {busy ? tr("Importing…") : chosen ? tr("Import {0}", [chosen]) : tr("Import")}
               </button>

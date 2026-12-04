@@ -192,7 +192,7 @@ export function DatabasesPage({
               </Button>
               <Button
                 variant="primary"
-                disabled={busy || !link.database.trim() || !link.address.trim() || !link.username.trim()}
+                disabled={busy || !link.database.trim() || !link.address.trim() || !link.username.trim()} data-tip={(busy || !link.database.trim() || !link.address.trim() || !link.username.trim()) ? (busy ? tr("Wait until it finishes.") : tr("Fill this in first.")) : undefined}
                 onClick={async () => {
                   const added = await run(
                     () => commands.linkServerDatabase(serverId, { address: link.address, port: portOf(link.port), database: link.database, username: link.username, password: link.password, sshHost: link.sshHost }),

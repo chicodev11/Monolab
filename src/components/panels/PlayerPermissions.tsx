@@ -123,7 +123,7 @@ export function PlayerPermissions({
               <>
               <Switch
                 checked={perm.value}
-                disabled={busy || !plain}
+                disabled={busy || !plain} why={busy ? tr("Wait until it finishes.") : !plain ? tr("This permission has a condition, so change it in the plugin's own files.") : undefined}
                 aria-label={tr("Allowed")}
                 onChange={(event) => void act((root) => lp.setPermission(root, who, perm.node, event.target.checked), tr("Changed {0}.", [perm.node]))}
               />
@@ -317,7 +317,7 @@ export function PlayerPermissions({
                   <button
                     type="button"
                     className="button ghost small"
-                    disabled={busy || !editable}
+                    disabled={busy || !editable} data-tip={(busy || !editable) ? busy ? tr("Wait until it finishes.") : tr("LuckPerms can't use this name.") : undefined}
                     onClick={async () => {
                       const choices = groupChoices.filter((one) => !user.groups.includes(one.value));
                       if (!choices.length) return;
@@ -336,7 +336,7 @@ export function PlayerPermissions({
                   <div className="lp-user-own">
                     <div className="lp-perm-head">
                       <span>{tr("Own permissions")}</span>
-                      <button type="button" className="button ghost small" disabled={busy || !editable} onClick={() => void addPermission({ kind: "user", name: user.name })}>
+                      <button type="button" className="button ghost small" disabled={busy || !editable} data-tip={(busy || !editable) ? busy ? tr("Wait until it finishes.") : tr("LuckPerms can't use this name.") : undefined} onClick={() => void addPermission({ kind: "user", name: user.name })}>
                         <Icon name="plus" />
                         {tr("Add permission")}
                       </button>

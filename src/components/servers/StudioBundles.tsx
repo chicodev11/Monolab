@@ -182,7 +182,7 @@ function ShareTab({ serverId, resources, kindLabel, busy, setBusy, onError, onNo
         <button type="button" className="button secondary" onClick={onClose}>
           {tr("Cancel")}
         </button>
-        <button type="button" className="button primary" disabled={busy || chosen.length === 0} onClick={() => void share()}>
+        <button type="button" className="button primary" disabled={busy || chosen.length === 0} data-tip={(busy || chosen.length === 0) ? (busy ? tr("Wait until it finishes.") : tr("Pick at least one first.")) : undefined} onClick={() => void share()}>
           <Icon name="package" />
           {chosen.length ? tr("Save {0, plural, one {# file} other {# files}}", [chosen.length]) : tr("Save")}
         </button>
@@ -286,7 +286,7 @@ function ImportTab({ serverId, kindLabel, busy, setBusy, onError, onNotice, onIm
         <button type="button" className="button secondary" onClick={onClose}>
           {tr("Cancel")}
         </button>
-        <button type="button" className="button primary" disabled={busy || !peek || (kept === 0 && peek.assets.length === 0)} onClick={() => void bring()}>
+        <button type="button" className="button primary" disabled={busy || !peek || (kept === 0 && peek.assets.length === 0)} data-tip={(busy || !peek || (kept === 0 && peek.assets.length === 0)) ? (busy ? tr("Wait until it finishes.") : !peek ? tr("Loading…") : tr("Nothing to import.")) : undefined} onClick={() => void bring()}>
           {tr("Import")}
         </button>
       </div>

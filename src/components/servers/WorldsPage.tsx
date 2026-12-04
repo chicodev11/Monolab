@@ -682,7 +682,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
             <div className="modal-top-actions">
               <button
                 className="button primary"
-                disabled={server.status !== "stopped"}
+                disabled={server.status !== "stopped"} data-tip={(server.status !== "stopped") ? tr("Stop the server first.") : undefined}
                 onClick={() => void saveWorldSettings()}
               >
                 {tr("Save")}</button>

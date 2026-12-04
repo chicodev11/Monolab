@@ -53,7 +53,7 @@ export function PaneConsole({ serverId, running, onError }: { serverId: string; 
             <div className="console-command-field">
               <input
                 value={command}
-                disabled={!running}
+                disabled={!running} data-tip={(!running) ? tr("Start the server first.") : undefined}
                 placeholder={tr("Type a command · Tab to autocomplete")}
                 onChange={(event) => {
                   setCommand(event.target.value);

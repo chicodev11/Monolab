@@ -53,9 +53,9 @@ export function Checkbox({ label, className, ...rest }: InputHTMLAttributes<HTML
   );
 }
 
-export function Switch({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Switch({ className, why, ...rest }: InputHTMLAttributes<HTMLInputElement> & { why?: string }) {
   return (
-    <label className={cx("switch", className)}>
+    <label className={cx("switch", className)} data-tip={rest.disabled ? why : undefined}>
       <input type="checkbox" {...rest} />
       <span />
     </label>

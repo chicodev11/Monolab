@@ -86,7 +86,7 @@ export function StudioSync({ serverId, onClose, onNotice }: { serverId: string; 
           )}
           <label className="studio-toggle">
             <span>{tr("Also remove what this server doesn't have")}</span>
-            <Switch checked={mirror} disabled={busy} onChange={(event) => setMirror(event.target.checked)} />
+            <Switch checked={mirror} disabled={busy} why={tr("Wait until it finishes.")} onChange={(event) => setMirror(event.target.checked)} />
           </label>
           {lines.length > 0 && (
             <ul className="studio-sync-lines">
@@ -99,7 +99,7 @@ export function StudioSync({ serverId, onClose, onNotice }: { serverId: string; 
             <button type="button" className="button secondary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={close}>
               {lines.length ? tr("Done") : tr("Cancel")}
             </button>
-            <button type="button" className="button primary" disabled={busy || picked.length === 0} onClick={() => void run()}>
+            <button type="button" className="button primary" disabled={busy || picked.length === 0} data-tip={(busy || picked.length === 0) ? (busy ? tr("Wait until it finishes.") : tr("Pick at least one first.")) : undefined} onClick={() => void run()}>
               {busy ? tr("Copying…") : tr("Copy")}
             </button>
           </div>

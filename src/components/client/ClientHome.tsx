@@ -468,7 +468,7 @@ function CreateDialog({ onClose, onCreated, onError }: {
         ) : (
         <Dropdown
           value={version}
-          disabled={!versions?.length}
+          disabled={!versions?.length} why={tr("Loading…")}
           placeholder={versions === null ? tr("Loading…") : tr("Choose")}
           options={(versions ?? []).map((one) => ({ value: one, label: one }))}
           onChange={setVersion}
@@ -480,7 +480,7 @@ function CreateDialog({ onClose, onCreated, onError }: {
         <button type="button" className="button secondary" onClick={onClose}>
           {tr("Cancel")}
         </button>
-        <button type="button" className="button primary" disabled={busy || !version || !shownName} onClick={() => void create()}>
+        <button type="button" className="button primary" disabled={busy || !version || !shownName} data-tip={(busy || !version || !shownName) ? (busy ? tr("Wait until it finishes.") : !version ? tr("Choose a version first.") : !shownName ? tr("Fill this in first.") : undefined) : undefined} onClick={() => void create()}>
           {tr("Create")}
         </button>
       </div>
@@ -550,7 +550,7 @@ function NameDialog({ current, onClose, onSaved, onError }: {
         <button type="button" className="button secondary" onClick={onClose}>
           {tr("Cancel")}
         </button>
-        <button type="button" className="button primary" disabled={!valid} onClick={() => void save()}>
+        <button type="button" className="button primary" disabled={!valid} data-tip={(!valid) ? tr("Fill this in first.") : undefined} onClick={() => void save()}>
           {tr("Save")}
         </button>
       </div>

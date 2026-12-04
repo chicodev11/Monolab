@@ -102,11 +102,11 @@ export function ServerListScreen({ app }: { app: AppController }) {
               {groupShown && groupShown !== NO_GROUP && (
                 <div className="group-bar">
                   <strong>{groupShown}</strong>
-                  <Button variant="secondary" size="sm" onClick={() => void startGroup(list)} disabled={!list.some((one) => one.status === "stopped")}>
+                  <Button variant="secondary" size="sm" onClick={() => void startGroup(list)} disabled={!list.some((one) => one.status === "stopped")} data-tip={(!list.some((one) => one.status === "stopped")) ? tr("Every server here is already running.") : undefined}>
                     <Icon name="play" />
                     {tr("Start all")}
                   </Button>
-                  <Button variant="secondary" size="sm" onClick={() => void stopGroup(list)} disabled={!list.some((one) => one.status === "running")}>
+                  <Button variant="secondary" size="sm" onClick={() => void stopGroup(list)} disabled={!list.some((one) => one.status === "running")} data-tip={(!list.some((one) => one.status === "running")) ? tr("No server here is running.") : undefined}>
                     <Icon name="stop" />
                     {tr("Stop all")}
                   </Button>

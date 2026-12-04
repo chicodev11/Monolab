@@ -122,7 +122,7 @@ export function RemoteImport({
         <button
           className="button ghost small"
           type="button"
-          disabled={busy || crumbs.length === 0}
+          disabled={busy || crumbs.length === 0} data-tip={(busy || crumbs.length === 0) ? (busy ? tr("Wait until it finishes.") : tr("Already at the top folder.")) : undefined}
           onClick={() => void go("/" + crumbs.slice(0, -1).join("/"))}
         >
           <Icon name="arrow" />
@@ -187,7 +187,7 @@ export function RemoteImport({
           <Dropdown
             className="remote-local-pick"
             value={localId}
-            disabled={busy || !!sending || locals.length === 0}
+            disabled={busy || !!sending || locals.length === 0} why={busy || !!sending ? tr("Wait until it finishes.") : tr("No local servers")}
             placeholder={locals.length === 0 ? tr("No local servers") : tr("Local server")}
             options={locals.map((one) => ({ value: one.id, label: one.name }))}
             onChange={setLocalId}
@@ -195,7 +195,7 @@ export function RemoteImport({
           <button
             className="button secondary small"
             type="button"
-            disabled={busy || !!sending || !localId}
+            disabled={busy || !!sending || !localId} data-tip={(busy || !!sending || !localId) ? (busy || !!sending ? tr("Wait until it finishes.") : tr("Choose a server first.")) : undefined}
             onClick={() => void sendLocal()}
           >
             {tr("Upload entire server")}

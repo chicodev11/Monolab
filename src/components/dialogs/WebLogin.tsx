@@ -135,7 +135,7 @@ export function WebLogin({ onDone }: { onDone: () => void }) {
           </label>
         )}
         {why && <p className="web-login-bad">{why}</p>}
-        <button className="button primary" type="submit" disabled={busy || (!!token && !invite && !inviteGone)}>
+        <button className="button primary" type="submit" disabled={busy || (!!token && !invite && !inviteGone)} data-tip={(busy || (!!token && !invite && !inviteGone)) ? (busy ? tr("Wait until it finishes.") : tr("Checking the invite…")) : undefined}>
           {busy ? tr("Checking…") : joining ? (haveAccount ? tr("Sign in and join") : tr("Create account and join")) : tr("Sign in")}
         </button>
         {joining && (

@@ -113,10 +113,10 @@ export function TableBrowser({
             </div>
             <div className="db-pager">
               <span className="muted">{page.rows.length ? tr("Rows {0} to {1}", [offset + 1, offset + page.rows.length]) : ""}</span>
-              <Button size="sm" icon="arrow-left" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
+              <Button size="sm" icon="arrow-left" disabled={offset === 0} data-tip={(offset === 0) ? tr("This is the first page.") : undefined} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
                 {tr("Previous")}
               </Button>
-              <Button size="sm" icon="arrow" disabled={!page.more} onClick={() => setOffset(offset + PAGE)}>
+              <Button size="sm" icon="arrow" disabled={!page.more} data-tip={(!page.more) ? tr("This is the last page.") : undefined} onClick={() => setOffset(offset + PAGE)}>
                 {tr("Next")}
               </Button>
             </div>

@@ -907,7 +907,7 @@ export function StudioPage({
                       { label: tr("Move to trash"), icon: "trash", danger: true, onSelect: () => void remove() },
                     ]}
                   />
-                  <button type="button" className="button primary small" disabled={!dirty || busy} onClick={() => void save()}>
+                  <button type="button" className="button primary small" disabled={!dirty || busy} data-tip={(!dirty || busy) ? (busy ? tr("Wait until it finishes.") : tr("Nothing has changed yet.")) : undefined} onClick={() => void save()}>
                     {tr("Save")}
                   </button>
                 </span>

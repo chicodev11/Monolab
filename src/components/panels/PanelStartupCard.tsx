@@ -96,7 +96,7 @@ export function PanelStartupCard({
                   <button
                     type="button"
                     className="button primary small"
-                    disabled={busy === one.env}
+                    disabled={busy === one.env} data-tip={(busy === one.env) ? tr("Wait until it finishes.") : undefined}
                     onClick={() => void save(one.env)}
                   >
                     {tr("Save")}

@@ -81,11 +81,11 @@ export function StudioHeldItem({ serverId, onNotice }: { serverId: string; onNot
             <input value={player} onChange={(event) => setPlayer(event.target.value)} placeholder={tr("No one is online, or the Monolab add-on isn't running.")} />
           )}
         </label>
-        <button type="button" className="button secondary small" disabled={busy || !player.trim()} onClick={() => void read()}>
+        <button type="button" className="button secondary small" disabled={busy || !player.trim()} data-tip={(busy || !player.trim()) ? (busy ? tr("Wait until it finishes.") : tr("Enter a player name first.")) : undefined} onClick={() => void read()}>
           <Icon name="download" />
           {tr("Read held item")}
         </button>
-        <button type="button" className="button small" disabled={busy || !player.trim() || !text.trim() || !parsed} onClick={() => void put()}>
+        <button type="button" className="button small" disabled={busy || !player.trim() || !text.trim() || !parsed} data-tip={(busy || !player.trim() || !text.trim() || !parsed) ? (busy ? tr("Wait until it finishes.") : !player.trim() ? tr("Enter a player name first.") : !text.trim() ? tr("Read the held item first.") : tr("Fix the item text first.")) : undefined} onClick={() => void put()}>
           <Icon name="upload" />
           {tr("Put it back")}
         </button>

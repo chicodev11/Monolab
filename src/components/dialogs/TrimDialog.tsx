@@ -143,7 +143,7 @@ export function TrimDialog({ server, realms, confirm, onClose, onDone }: Props) 
           </button>
           <button
             className="button danger"
-            disabled={!!busy || running || !report || report.applied || report.removed === 0}
+            disabled={!!busy || running || !report || report.applied || report.removed === 0} data-tip={(!!busy || running || !report || report.applied || report.removed === 0) ? (busy ? tr("Wait until it finishes.") : running ? tr("Stop the server first.") : !report ? tr("Press Preview first.") : report.applied ? tr("Already done.") : tr("Nothing to remove.")) : undefined}
             onClick={() => void apply()}
           >
             <Icon name="trash" />

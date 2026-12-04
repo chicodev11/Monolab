@@ -992,7 +992,7 @@ export function WorldMap({
               </button>
             )}
             {statsRef.current && (
-              <button className="map-area-action" disabled={stay === "loading"} onClick={() => void measureStay()}>
+              <button className="map-area-action" disabled={stay === "loading"} data-tip={(stay === "loading") ? tr("Wait until it finishes.") : undefined} onClick={() => void measureStay()}>
                 <Icon name="clock" />
                 {stay === "loading" ? tr("Reading region files…") : tr("Time players stayed here")}
               </button>

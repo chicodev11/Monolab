@@ -155,7 +155,7 @@ function Nodes({ team, onChanged, onError, confirm }: { team: string; onChanged:
           <button
             type="button"
             className="button primary small"
-            disabled={!serverId.trim() || !chosen}
+            disabled={!serverId.trim() || !chosen} data-tip={(!serverId.trim() || !chosen) ? !serverId.trim() ? tr("Fill this in first.") : tr("No node to put it on yet.") : undefined}
             onClick={async () => {
               try {
                 await api("POST", `/v2/teams/${team}/servers`, { instance_id: serverId.trim(), name: serverName.trim() || serverId.trim(), host: chosen });
@@ -770,7 +770,7 @@ function PickHandle({ suggested, onDone, onError }: { suggested: string; onDone:
               {check === null ? tr("a–z, 0–9 and _, 3 to 20 characters.") : check.ok ? tr("Available") : problem(check.reason ?? "taken")}
             </small>
           </div>
-          <button type="button" className="button primary small" disabled={!check?.ok || busy} onClick={() => void finish()}>
+          <button type="button" className="button primary small" disabled={!check?.ok || busy} data-tip={(!check?.ok || busy) ? (busy ? tr("Wait until it finishes.") : tr("Pick a handle that is free first.")) : undefined} onClick={() => void finish()}>
             {tr("Create account")}
           </button>
         </div>
@@ -1368,7 +1368,7 @@ function TeamPanel({
                   actions={
                   <>
                   {!server.mine && (
-                    <button type="button" className="button secondary small" disabled={!server.host_online} onClick={() => openServer(server)}>
+                    <button type="button" className="button secondary small" disabled={!server.host_online} data-tip={(!server.host_online) ? tr("The owner's app is offline.") : undefined} onClick={() => openServer(server)}>
                       {server.host_online ? tr("Open") : tr("Offline")}
                     </button>
                   )}
@@ -1607,7 +1607,7 @@ function TeamPanel({
                   ))}
                 </div>
               </div>
-              <button type="button" className="button primary mlt-inv-go" disabled={!person.who.trim()} onClick={() => void invitePerson()}>
+              <button type="button" className="button primary mlt-inv-go" disabled={!person.who.trim()} data-tip={(!person.who.trim()) ? tr("Fill this in first.") : undefined} onClick={() => void invitePerson()}>
                 {tr("Send invite")}
               </button>
             </section>
