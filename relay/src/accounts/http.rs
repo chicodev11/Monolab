@@ -59,6 +59,9 @@ pub fn router(shared: Arc<Shared>) -> Router {
         .route("/v2/ws", get(ws))
         .route("/v2/relay-access", post(relay_access))
         .route("/v2/crash", post(crash_report))
+        .route("/v2/me/names", get(names_get))
+        .route("/v2/me/names/{name}", axum::routing::put(name_put).delete(name_delete))
+        .route("/v2/names/{name}", get(name_check))
         .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "not_found") })
         .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(axum::middleware::map_response(security_headers))
@@ -1335,4 +1338,121 @@ async fn crash_report(
     let report = crash_from(body)?;
     let id = shared.store.add_crash(&report, now())?;
     Ok(Json(json!({ "ok": true, "id": id })))
+}
+
+fn name_json(name: &super::names::Name) -> Value {
+    json!({
+        "name": name.name,
+        "address": format!("{}.{}", name.name, super::names::ZONE),
+        "serverId": name.server_id,
+        "mode": name.mode.as_str(),
+        "target": name.target,
+        "createdAt": name.created_at,
+    })
+}
+
+async fn names_get(State(shared): State<Arc<Shared>>, me: Me) -> Answer {
+    let list: Vec<Value> = shared.store.names_of(&me.user.id)?.iter().map(name_json).collect();
+    Ok(Json(json!({ "names": list, "most": super::names::NAMES_PER_USER })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SubdomainBody {
+    server_id: String,
+    mode: String,
+    port: Option<u16>,
+    ip: Option<String>,
+}
+
+async fn name_put(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    me: Me,
+    Path(name): Path<String>,
+    Json(body): Json<SubdomainBody>,
+) -> Answer {
+    use super::names::{Mode, name_ok};
+    if !shared.limits.allow(&format!("names:{}", me.device), 30, 60) {
+        return Err(ApiError::slow());
+    }
+    let name = name_ok(&name).map_err(ApiError::bad)?;
+    let mode = Mode::parse(&body.mode).ok_or(ApiError::bad("bad_mode"))?;
+    if body.server_id.is_empty() || body.server_id.len() > 128 {
+        return Err(ApiError::bad("bad_server"));
+    }
+    let dns = shared.dns.clone().ok_or(ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "names_off"))?;
+    let port = body.port.unwrap_or(25565);
+    if port == 0 {
+        return Err(ApiError::bad("bad_port"));
+    }
+    let ip: Option<std::net::IpAddr> = match mode {
+        Mode::Relay => None,
+        Mode::Direct => {
+            let text = match body.ip.filter(|_| shared.fake_sign_in) {
+                Some(given) => given,
+                None => client_ip(&headers, peer),
+            };
+            let ip: std::net::IpAddr = text.parse().map_err(|_| ApiError::bad("no_public_ip"))?;
+            if !super::cloudflare::public_ip(ip) && !shared.fake_sign_in {
+                return Err(ApiError::bad("no_public_ip"));
+            }
+            Some(ip)
+        }
+    };
+    let target = ip.map(|one| SocketAddr::new(one, port).to_string()).unwrap_or_default();
+    let before = shared.store.name(&name)?.filter(|one| one.user == me.user.id);
+    let claimed = shared.store.claim_name(&me.user.id, &name, &body.server_id, mode, &target, now())?.map_err(|code| match code {
+        "limit" => ApiError::conflict("limit").with(json!({ "most": super::names::NAMES_PER_USER })),
+        other => ApiError::conflict(other),
+    })?;
+    let changed = before.as_ref().is_none_or(|old| old.mode != mode || old.target != target);
+    if changed {
+        let done = match ip {
+            Some(ip) => dns.point(&name, ip, port).await,
+            None => dns.clear(&name).await,
+        };
+        if let Err(error) = done {
+            eprintln!("[names] {name}: {error}");
+            shared.store.put_back_name(before.as_ref(), &me.user.id, &name)?;
+            return Err(ApiError::new(StatusCode::BAD_GATEWAY, "dns_failed"));
+        }
+    }
+    Ok(Json(name_json(&claimed)))
+}
+
+async fn name_delete(State(shared): State<Arc<Shared>>, me: Me, Path(name): Path<String>) -> Result<StatusCode, ApiError> {
+    if !shared.limits.allow(&format!("names:{}", me.device), 30, 60) {
+        return Err(ApiError::slow());
+    }
+    let name = super::names::name_ok(&name).map_err(ApiError::bad)?;
+    let held = shared.store.name(&name)?.filter(|one| one.user == me.user.id).ok_or_else(ApiError::not_found)?;
+    if let Some(dns) = shared.dns.clone()
+        && held.mode == super::names::Mode::Direct
+        && let Err(error) = dns.clear(&name).await
+    {
+        eprintln!("[names] {name}: {error}");
+        return Err(ApiError::new(StatusCode::BAD_GATEWAY, "dns_failed"));
+    }
+    shared.store.release_name(&me.user.id, &name, now())?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn name_check(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+) -> Answer {
+    if !shared.limits.allow(&format!("namecheck:{}", client_ip(&headers, peer)), 60, 60) {
+        return Err(ApiError::slow());
+    }
+    Ok(Json(match super::names::name_ok(&name) {
+        Err(reason) => json!({ "free": false, "reason": reason }),
+        Ok(name) => match shared.store.name_status(&name, now())? {
+            Some(reason) => json!({ "free": false, "name": name, "reason": reason }),
+            None => json!({ "free": true, "name": name }),
+        },
+    }))
 }

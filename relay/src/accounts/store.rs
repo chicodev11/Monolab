@@ -298,6 +298,22 @@ impl Store {
                 message TEXT NOT NULL,
                 detail TEXT NOT NULL,
                 at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS names (
+                name TEXT PRIMARY KEY,
+                user TEXT NOT NULL,
+                server_id TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                target TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                released_at INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS names_user ON names (user);
+            CREATE TABLE IF NOT EXISTS proxy_days (
+                user TEXT NOT NULL,
+                day INTEGER NOT NULL,
+                bytes INTEGER NOT NULL,
+                PRIMARY KEY (user, day)
             );",
         )?;
         Self::give_numbers(&db)?;
@@ -345,7 +361,7 @@ impl Store {
         }
     }
 
-    fn db(&self) -> MutexGuard<'_, Connection> {
+    pub(super) fn db(&self) -> MutexGuard<'_, Connection> {
         self.0.lock().expect("accounts store poisoned")
     }
 

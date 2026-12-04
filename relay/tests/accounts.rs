@@ -29,6 +29,10 @@ async fn server(dir: &Temp) -> Server {
 }
 
 async fn server_with(dir: &Temp, admins: Vec<String>) -> Server {
+    server_full(dir, admins, None).await
+}
+
+async fn server_full(dir: &Temp, admins: Vec<String>, dns: Option<std::sync::Arc<dyn relay::accounts::cloudflare::Dns>>) -> Server {
     let config = relay::accounts::Config {
         listen: "127.0.0.1:0".parse().unwrap(),
         data: dir.0.clone(),
@@ -37,6 +41,7 @@ async fn server_with(dir: &Temp, admins: Vec<String>) -> Server {
         fake_sign_in: true,
         updates_url: None,
         admins,
+        dns,
     };
     let accounts = relay::accounts::start(config).await.unwrap();
     Server { base: format!("http://{}", accounts.addr), http: reqwest::Client::new(), _accounts: accounts }
@@ -730,4 +735,84 @@ async fn admin_page_needs_an_admin() {
     assert_eq!(out.status().as_u16(), 303);
     let page = browser.get(format!("{}/admin", server.base)).header("cookie", &pair).send().await.unwrap();
     assert!(page.text().await.unwrap().contains("/admin/login"));
+}
+
+#[derive(Default)]
+struct FakeDns(std::sync::Mutex<Vec<String>>, std::sync::atomic::AtomicBool);
+
+impl relay::accounts::cloudflare::Dns for FakeDns {
+    fn point<'a>(&'a self, name: &'a str, ip: std::net::IpAddr, port: u16) -> relay::accounts::cloudflare::DnsFuture<'a> {
+        self.0.lock().unwrap().push(format!("point {name} {ip} {port}"));
+        let fail = self.1.load(std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async move { if fail { Err("down".into()) } else { Ok(()) } })
+    }
+
+    fn clear<'a>(&'a self, name: &'a str) -> relay::accounts::cloudflare::DnsFuture<'a> {
+        self.0.lock().unwrap().push(format!("clear {name}"));
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test]
+async fn names_claim_point_and_limit() {
+    let dir = temp("names");
+    let dns = std::sync::Arc::new(FakeDns::default());
+    let server = server_full(&dir, vec![], Some(dns.clone())).await;
+    let (token, _) = server.sign_up(41, "4100", "namer").await;
+    let (other, _) = server.sign_up(42, "4200", "rival").await;
+    let calls = || dns.0.lock().unwrap().clone();
+
+    let (status, _) = server.call("PUT", "/v2/me/names/demo", None, Some(json!({ "serverId": "s1", "mode": "relay" }))).await;
+    assert_eq!(status, 401);
+
+    let (status, body) =
+        server.call("PUT", "/v2/me/names/Demo", Some(&token), Some(json!({ "serverId": "s1", "mode": "direct", "port": 25570, "ip": "8.8.8.8" }))).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["address"], "demo.mnlab.cc");
+    assert_eq!(body["target"], "8.8.8.8:25570");
+    assert_eq!(calls(), vec!["point demo 8.8.8.8 25570"]);
+
+    let (status, _) =
+        server.call("PUT", "/v2/me/names/demo", Some(&token), Some(json!({ "serverId": "s1", "mode": "direct", "port": 25570, "ip": "8.8.8.8" }))).await;
+    assert_eq!(status, 200);
+    assert_eq!(calls().len(), 1, "same address, no dns call");
+
+    let (status, _) = server.call("PUT", "/v2/me/names/demo", Some(&token), Some(json!({ "serverId": "s1", "mode": "relay" }))).await;
+    assert_eq!(status, 200);
+    assert_eq!(calls().last().unwrap(), "clear demo");
+
+    let (status, body) = server.call("PUT", "/v2/me/names/demo", Some(&other), Some(json!({ "serverId": "x", "mode": "relay" }))).await;
+    assert_eq!((status, body["error"].as_str()), (409, Some("taken")));
+
+    for name in ["two", "three"] {
+        let (status, _) = server.call("PUT", &format!("/v2/me/names/{name}"), Some(&token), Some(json!({ "serverId": "s1", "mode": "relay" }))).await;
+        assert_eq!(status, 200);
+    }
+    let (status, body) = server.call("PUT", "/v2/me/names/four", Some(&token), Some(json!({ "serverId": "s1", "mode": "relay" }))).await;
+    assert_eq!((status, body["error"].as_str(), body["most"].as_i64()), (409, Some("limit"), Some(3)));
+
+    let (_, list) = server.call("GET", "/v2/me/names", Some(&token), None).await;
+    assert_eq!(list["names"].as_array().unwrap().len(), 3);
+
+    let (_, check) = server.call("GET", "/v2/names/www", None, None).await;
+    assert_eq!((check["free"].as_bool(), check["reason"].as_str()), (Some(false), Some("reserved_name")));
+    let (_, check) = server.call("GET", "/v2/names/demo", None, None).await;
+    assert_eq!(check["reason"], "taken");
+    let (_, check) = server.call("GET", "/v2/names/freebie", None, None).await;
+    assert_eq!(check["free"], true);
+
+    dns.1.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (status, body) =
+        server.call("PUT", "/v2/me/names/fresh", Some(&other), Some(json!({ "serverId": "x", "mode": "direct", "ip": "8.8.4.4" }))).await;
+    assert_eq!((status, body["error"].as_str()), (502, Some("dns_failed")));
+    let (_, check) = server.call("GET", "/v2/names/fresh", None, None).await;
+    assert_eq!(check["free"], true, "a failed first claim is rolled back");
+    dns.1.store(false, std::sync::atomic::Ordering::SeqCst);
+
+    let (status, _) = server.call("DELETE", "/v2/me/names/demo", Some(&token), None).await;
+    assert_eq!(status, 204);
+    let (_, check) = server.call("GET", "/v2/names/demo", None, None).await;
+    assert_eq!(check["reason"], "held");
+    let (status, _) = server.call("DELETE", "/v2/me/names/demo", Some(&token), None).await;
+    assert_eq!(status, 404);
 }

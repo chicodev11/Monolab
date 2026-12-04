@@ -1,0 +1,268 @@
+use rusqlite::{OptionalExtension, params};
+
+use super::store::Store;
+use super::util::DAY;
+
+pub const NAMES_PER_USER: i64 = 3;
+pub const NAME_HOLD: u64 = 7 * DAY;
+pub const ZONE: &str = "mnlab.cc";
+
+const RESERVED: &[&str] = &[
+    "www", "api", "admin", "relay", "mail", "join", "invite", "updates", "status", "proxy", "play", "mc", "auth", "app", "ns", "ftp",
+    "smtp", "cdn", "static", "docs", "help", "support", "mnlab", "monolab", "monolink",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Direct,
+    Relay,
+}
+
+impl Mode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Mode::Direct => "direct",
+            Mode::Relay => "relay",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "direct" => Some(Mode::Direct),
+            "relay" => Some(Mode::Relay),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Name {
+    pub name: String,
+    pub user: String,
+    pub server_id: String,
+    pub mode: Mode,
+    pub target: String,
+    pub created_at: u64,
+}
+
+pub fn name_ok(text: &str) -> Result<String, &'static str> {
+    let lower = text.trim().trim_end_matches('.').to_ascii_lowercase();
+    let name = lower.strip_suffix(".mnlab.cc").unwrap_or(&lower);
+    let fits = (3..=20).contains(&name.len())
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    if !fits {
+        return Err("bad_name");
+    }
+    if RESERVED.contains(&name) {
+        return Err("reserved_name");
+    }
+    Ok(name.to_string())
+}
+
+pub fn host_name(host: &str) -> Option<String> {
+    let host = host.split('\0').next().unwrap_or("").trim().trim_end_matches('.').to_ascii_lowercase();
+    let name = host.strip_suffix(".mnlab.cc")?;
+    name_ok(name).ok()
+}
+
+fn name_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Name> {
+    Ok(Name {
+        name: row.get(0)?,
+        user: row.get(1)?,
+        server_id: row.get(2)?,
+        mode: Mode::parse(&row.get::<_, String>(3)?).ok_or(rusqlite::Error::InvalidQuery)?,
+        target: row.get(4)?,
+        created_at: row.get::<_, i64>(5)? as u64,
+    })
+}
+
+const NAME_COLS: &str = "name, user, server_id, mode, target, created_at";
+
+impl Store {
+    pub fn claim_name(
+        &self,
+        user: &str,
+        name: &str,
+        server_id: &str,
+        mode: Mode,
+        target: &str,
+        now: u64,
+    ) -> rusqlite::Result<Result<Name, &'static str>> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let row: Option<(String, Option<i64>, i64)> = tx
+            .query_row("SELECT user, released_at, created_at FROM names WHERE name = ?1", params![name], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .optional()?;
+        let created_at = match &row {
+            Some((owner, None, _)) if owner != user => return Ok(Err("taken")),
+            Some((owner, Some(released), _)) if owner != user && now < *released as u64 + NAME_HOLD => return Ok(Err("held")),
+            Some((owner, None, created)) if owner == user => *created as u64,
+            _ => {
+                let count: i64 = tx.query_row(
+                    "SELECT COUNT(*) FROM names WHERE user = ?1 AND released_at IS NULL",
+                    params![user],
+                    |row| row.get(0),
+                )?;
+                if count >= NAMES_PER_USER {
+                    return Ok(Err("limit"));
+                }
+                now
+            }
+        };
+        tx.execute(
+            "INSERT INTO names (name, user, server_id, mode, target, created_at, released_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)
+             ON CONFLICT(name) DO UPDATE SET user = ?2, server_id = ?3, mode = ?4, target = ?5, created_at = ?6, released_at = NULL",
+            params![name, user, server_id, mode.as_str(), target, created_at as i64],
+        )?;
+        tx.commit()?;
+        Ok(Ok(Name {
+            name: name.to_string(),
+            user: user.to_string(),
+            server_id: server_id.to_string(),
+            mode,
+            target: target.to_string(),
+            created_at,
+        }))
+    }
+
+    pub fn put_back_name(&self, before: Option<&Name>, user: &str, name: &str) -> rusqlite::Result<()> {
+        let db = self.db();
+        match before {
+            Some(old) => db.execute(
+                "UPDATE names SET server_id = ?3, mode = ?4, target = ?5 WHERE name = ?1 AND user = ?2",
+                params![old.name, old.user, old.server_id, old.mode.as_str(), old.target],
+            )?,
+            None => db.execute("DELETE FROM names WHERE name = ?1 AND user = ?2", params![name, user])?,
+        };
+        Ok(())
+    }
+
+    pub fn names_of(&self, user: &str) -> rusqlite::Result<Vec<Name>> {
+        let db = self.db();
+        let mut query =
+            db.prepare(&format!("SELECT {NAME_COLS} FROM names WHERE user = ?1 AND released_at IS NULL ORDER BY created_at, name"))?;
+        let rows = query.query_map(params![user], name_row)?;
+        rows.collect()
+    }
+
+    pub fn name(&self, name: &str) -> rusqlite::Result<Option<Name>> {
+        self.db()
+            .query_row(&format!("SELECT {NAME_COLS} FROM names WHERE name = ?1 AND released_at IS NULL"), params![name], name_row)
+            .optional()
+    }
+
+    pub fn name_status(&self, name: &str, now: u64) -> rusqlite::Result<Option<&'static str>> {
+        let released: Option<Option<i64>> =
+            self.db().query_row("SELECT released_at FROM names WHERE name = ?1", params![name], |row| row.get(0)).optional()?;
+        Ok(match released {
+            Some(None) => Some("taken"),
+            Some(Some(at)) if now < at as u64 + NAME_HOLD => Some("held"),
+            _ => None,
+        })
+    }
+
+    pub fn release_name(&self, user: &str, name: &str, now: u64) -> rusqlite::Result<bool> {
+        let changed = self.db().execute(
+            "UPDATE names SET released_at = ?3, server_id = '', target = '' WHERE name = ?1 AND user = ?2 AND released_at IS NULL",
+            params![name, user, now as i64],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn add_proxy_bytes(&self, user: &str, day: u64, bytes: u64) -> rusqlite::Result<()> {
+        self.db().execute(
+            "INSERT INTO proxy_days (user, day, bytes) VALUES (?1, ?2, ?3) ON CONFLICT(user, day) DO UPDATE SET bytes = bytes + ?3",
+            params![user, day as i64, bytes as i64],
+        )?;
+        Ok(())
+    }
+
+    pub fn proxy_bytes(&self, user: &str, day: u64) -> rusqlite::Result<u64> {
+        let bytes: Option<i64> = self
+            .db()
+            .query_row("SELECT bytes FROM proxy_days WHERE user = ?1 AND day = ?2", params![user, day as i64], |row| row.get(0))
+            .optional()?;
+        Ok(bytes.unwrap_or(0) as u64)
+    }
+
+    pub fn proxy_totals(&self, day: u64) -> rusqlite::Result<(u64, u64)> {
+        self.db().query_row(
+            "SELECT (SELECT COUNT(*) FROM names WHERE released_at IS NULL), COALESCE((SELECT SUM(bytes) FROM proxy_days WHERE day = ?1), 0)",
+            params![day as i64],
+            |row| Ok((row.get::<_, i64>(0)? as u64, row.get::<_, i64>(1)? as u64)),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store(tag: &str) -> (Store, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("monolab-names-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        (Store::open(&dir.join("a.db")).unwrap(), dir)
+    }
+
+    #[test]
+    fn rules() {
+        assert_eq!(name_ok("ab"), Err("bad_name"));
+        assert_eq!(name_ok("-ab"), Err("bad_name"));
+        assert_eq!(name_ok("ab-"), Err("bad_name"));
+        assert_eq!(name_ok("a_b"), Err("bad_name"));
+        assert_eq!(name_ok("Survival."), Ok("survival".into()));
+        assert_eq!(name_ok("survival.mnlab.cc"), Ok("survival".into()));
+        assert_eq!(name_ok("www"), Err("reserved_name"));
+        assert_eq!(name_ok(&"a".repeat(20)), Ok("a".repeat(20)));
+        assert_eq!(name_ok(&"a".repeat(21)), Err("bad_name"));
+        assert_eq!(host_name("Survival.MNLAB.cc."), Some("survival".into()));
+        assert_eq!(host_name("survival.mnlab.cc\0FML3\0"), Some("survival".into()));
+        assert_eq!(host_name("survival.example.com"), None);
+        assert_eq!(host_name("www.mnlab.cc"), None);
+    }
+
+    #[test]
+    fn limit_is_three() {
+        let (store, dir) = store("limit");
+        for name in ["one", "two", "three"] {
+            assert!(store.claim_name("u1", name, "s", Mode::Relay, "", 10).unwrap().is_ok());
+        }
+        assert_eq!(store.claim_name("u1", "four", "s", Mode::Relay, "", 10).unwrap(), Err("limit"));
+        let again = store.claim_name("u1", "two", "s2", Mode::Direct, "1.2.3.4:25565", 20).unwrap().unwrap();
+        assert_eq!(again.created_at, 10);
+        assert_eq!(store.names_of("u1").unwrap().len(), 3);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn taken_and_held() {
+        let (store, dir) = store("held");
+        store.claim_name("u1", "demo", "s", Mode::Relay, "", 100).unwrap().unwrap();
+        assert_eq!(store.claim_name("u2", "demo", "s", Mode::Relay, "", 100).unwrap(), Err("taken"));
+        assert_eq!(store.name_status("demo", 100).unwrap(), Some("taken"));
+        assert!(store.release_name("u1", "demo", 200).unwrap());
+        assert!(store.name("demo").unwrap().is_none());
+        assert_eq!(store.claim_name("u2", "demo", "s", Mode::Relay, "", 200 + NAME_HOLD - 1).unwrap(), Err("held"));
+        assert_eq!(store.name_status("demo", 300).unwrap(), Some("held"));
+        assert!(store.claim_name("u1", "demo", "s", Mode::Relay, "", 300).unwrap().is_ok());
+        assert!(store.release_name("u1", "demo", 400).unwrap());
+        assert!(store.claim_name("u2", "demo", "s", Mode::Relay, "", 400 + NAME_HOLD).unwrap().is_ok());
+        assert_eq!(store.name("demo").unwrap().unwrap().user, "u2");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn proxy_bytes_add_up() {
+        let (store, dir) = store("bytes");
+        store.add_proxy_bytes("u1", 5, 100).unwrap();
+        store.add_proxy_bytes("u1", 5, 50).unwrap();
+        assert_eq!(store.proxy_bytes("u1", 5).unwrap(), 150);
+        assert_eq!(store.proxy_bytes("u1", 6).unwrap(), 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

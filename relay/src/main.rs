@@ -80,6 +80,7 @@ async fn main() {
         fake_sign_in,
         updates_url: Some(relay::accounts::app::UPDATES_URL.into()),
         admins,
+        dns: cloudflare(),
     };
     let accounts =
         relay::accounts::start(config).await.unwrap_or_else(|error| fail(&format!("Couldn't start the account server: {error}")));
@@ -102,6 +103,19 @@ async fn notify(api: SocketAddr) {
         Ok(response) if response.status().as_u16() == 204 => println!("The account server is reading the release list now."),
         Ok(response) => fail(&format!("The account server at {target} answered {}.", response.status())),
         Err(error) => fail(&format!("Couldn't reach the account server at {target}: {error}")),
+    }
+}
+
+fn cloudflare() -> Option<std::sync::Arc<dyn relay::accounts::cloudflare::Dns>> {
+    let token = std::env::var("MONOLAB_CLOUDFLARE_TOKEN").ok().filter(|one| !one.is_empty())?;
+    let zone = std::env::var("MONOLAB_CLOUDFLARE_ZONE").ok().filter(|one| !one.is_empty())?;
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    match relay::accounts::cloudflare::Cloudflare::new(token, zone) {
+        Ok(one) => Some(std::sync::Arc::new(one)),
+        Err(error) => {
+            eprintln!("Cloudflare is off: {error}");
+            None
+        }
     }
 }
 
