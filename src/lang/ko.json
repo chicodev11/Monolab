@@ -3088,7 +3088,15 @@
     "How Java splits the server's memory. The heap holds the game itself.": "Java가 서버 메모리를 나눠 쓰는 방식이에요. 힙에 게임 자체가 들어 있어요.",
     "JVM: the Java program that runs the server.": "JVM: 서버를 돌리는 Java 프로그램이에요.",
     "Java clearing memory the game no longer uses. Long pauses here feel like lag.": "게임이 더 쓰지 않는 메모리를 Java가 정리하는 일이에요. 여기서 오래 멈추면 렉처럼 느껴져요.",
-    "Entities: mobs, dropped items, minecarts and other moving things. Too many slow the server down.": "엔티티: 몹, 떨어진 아이템, 마인카트처럼 움직이는 것들이에요. 너무 많으면 서버가 느려져요."
+    "Entities: mobs, dropped items, minecarts and other moving things. Too many slow the server down.": "엔티티: 몹, 떨어진 아이템, 마인카트처럼 움직이는 것들이에요. 너무 많으면 서버가 느려져요.",
+    "Back to the console": "콘솔로 돌아가기",
+    "A command line in the server folder": "서버 폴더에서 여는 명령줄이에요",
+    "Open terminal": "터미널 열기",
+    "Game settings": "게임 설정",
+    "More tools": "더 보기",
+    "Advanced mode": "고급 모드",
+    "Shows every server tab and the raw numbers (databases, Git, network details, studio and more). Off keeps the everyday tabs and plain words.": "서버 탭 전부와 자세한 수치(데이터베이스, Git, 네트워크 세부, 스튜디오 등)를 보여줘요. 끄면 자주 쓰는 탭과 쉬운 말만 보여요.",
+    "Copy these settings from another server or a backup": "다른 서버나 백업에서 설정을 복사해요"
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",

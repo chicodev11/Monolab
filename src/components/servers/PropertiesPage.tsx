@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState , type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
@@ -28,6 +28,7 @@ export function PropertiesPage({
   icon,
   onIcon,
   onImport,
+  areas,
   onRetry,
   reload = 0,
 }: {
@@ -38,6 +39,8 @@ export function PropertiesPage({
   onIcon: (icon: string) => void;
   /** Opens the bring-from-another-server dialog; no button without it. */
   onImport?: () => void;
+  /** Tabs for the other parts of Server settings (live settings, change history, sync), beside the title. */
+  areas?: ReactNode;
   onRetry?: (host: string) => void;
   /** Bumped when something else rewrote the file, so it's read again. */
   reload?: number;
@@ -183,12 +186,6 @@ export function PropertiesPage({
         );
         return (
         <div className="tool-content props-page">
-          {properties.length === 0 && (
-            <p className="muted tool-empty">
-              {isNative(server.core)
-                ? tr("No pumpkin.toml yet. Start the server once to create it.")
-                : tr("No server.properties yet. Start the server once to create it.")}</p>
-          )}
           {properties.length > 0 && searching && grouped.size === 0 && (
             <p className="muted tool-empty">{tr("No matching settings.")}</p>
           )}
@@ -200,6 +197,7 @@ export function PropertiesPage({
               <>
               <div className="wb-head props-bar">
               <h1>{tr("Server settings")}</h1>
+              {areas}
               {properties.length > 0 && !searching && (
                 <FilterTabs
                   value={tab}
@@ -220,11 +218,17 @@ export function PropertiesPage({
                 </span>
               )}
               <SearchField className="props-search" value={propertyQuery} onChange={setPropertyQuery} placeholder={tr("Find a setting")} />
-              {onImport && <button type="button" className="button secondary small props-compare" data-tip={tr("Bring from another server")} onClick={onImport}>
-                <Icon name="import" />
-                {tr("Import")}
+              {onImport && <button type="button" className="button secondary small props-compare" data-tip={tr("Copy these settings from another server or a backup")} onClick={onImport}>
+                <Icon name="copy" />
+                {tr("Copy from another server")}
               </button>}
               </div>
+          {properties.length === 0 && (
+            <p className="muted tool-empty">
+              {isNative(server.core)
+                ? tr("No pumpkin.toml yet. Start the server once to create it.")
+                : tr("No server.properties yet. Start the server once to create it.")}</p>
+          )}
           <fieldset className="props-lock page-body" disabled={locked}>
             {shown.map((category) => {
               const rows = grouped.get(category) ?? [];

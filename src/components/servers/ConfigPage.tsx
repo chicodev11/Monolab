@@ -1,22 +1,72 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { gameRuleName } from "../../lib/gameRules";
 import { useServices } from "../../lib/services";
 import { FilterTabs } from "../primitives";
 import { Icon } from "../ui/Icon";
-import { ShellTab } from "./ShellTab";
 import { ContentSyncPanel } from "./ContentSyncPanel";
 import { LiveSettings } from "./LiveSettings";
 import { RewindSettings } from "./RewindPage";
 import { CloudBackup } from "../settings/CloudBackup";
 
-export type ConfigTab = "live" | "history" | "backups" | "sync" | "shell";
+/** "shell" and "backups" are old names: the shell opens from the console now, backup settings live in App settings. */
+export type ConfigTab = "live" | "history" | "sync" | "backups" | "shell";
 export type ConfigServer = { id: string; status: string; remoteHost?: string | null; panelHost?: string | null };
 
-/** A server's Settings tool: things that change how the app treats this server (live settings, history, backups, a shell). */
-export function ConfigPage({ server, tab, onTab }: { server: ConfigServer; tab: ConfigTab; onTab: (tab: ConfigTab) => void }) {
-  const { onError, onNotice, settings, updateSettings, onWeb } = useServices();
+/** The parts of a server's settings besides its game settings (server.properties), in the order the tabs show them.
+ * Live settings only where the server's version has a management connection (T27). */
+export function useConfigTabs(server: ConfigServer, onWeb: boolean): { value: ConfigTab; label: string }[] {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (server.panelHost || !server.id) return setLive(false);
+    let gone = false;
+    commands
+      .msmpState(server.id)
+      .then((state) => !gone && setLive(!!state?.supported))
+      .catch(() => !gone && setLive(false));
+    return () => {
+      gone = true;
+    };
+  }, [server.id, server.panelHost]);
+  return [
+    ...(live ? [{ value: "live" as const, label: tr("Live settings") }] : []),
+    ...(!server.remoteHost && !server.panelHost && !onWeb ? [{ value: "history" as const, label: tr("Change history") }] : []),
+    ...(!onWeb ? [{ value: "sync" as const, label: tr("Sync") }] : []),
+  ];
+}
+
+/** The rest of a server's settings (live settings, change history, sync), under Server settings with its game settings. */
+export function ConfigPage({ server, tab, areas }: { server: ConfigServer; tab: ConfigTab; areas?: ReactNode }) {
+  const { onError, onNotice, onWeb } = useServices();
+  const tabs = useConfigTabs(server, onWeb);
+  const shown = tabs.some((one) => one.value === tab) ? tab : tabs[0]?.value;
+  return (
+    <div className="tool-content config-page">
+      <div className="wb-head">
+        <h1>{tr("Server settings")}</h1>
+        {areas}
+      </div>
+      <div className="page-body">
+        {shown === "live" && <LiveSettings serverId={server.id} status={server.status} ruleName={gameRuleName} onError={onError} onNotice={onNotice} embedded />}
+        {shown === "history" && <RewindSettings key={server.id} serverId={server.id} onError={onError} />}
+        {shown === "sync" && <ContentSyncPanel key={server.id} serverId={server.id} onError={onError} onNotice={onNotice} />}
+      </div>
+    </div>
+  );
+}
+
+/** Server settings on their own (a window pane): game settings live in their own pane, so this shows the rest. */
+export function ConfigPane({ server }: { server: ConfigServer }) {
+  const tabs = useConfigTabs(server, useServices().onWeb);
+  const [tab, setTab] = useState<ConfigTab>("history");
+  return <ConfigPage server={server} tab={tab} areas={tabs.length > 1 ? <FilterTabs value={tab} onChange={setTab} label={tr("Server settings")} options={tabs} /> : null} />;
+}
+
+/** Backups for every server on this PC: where they go, what scheduled ones keep, the cloud copy (App settings → Servers & data). */
+export function BackupSettings() {
+  const { onError, onNotice, settings, updateSettings } = useServices();
   async function pickBackupRoot() {
     try {
       const picked = await open({ directory: true, title: tr("Choose a folder for backups") });
@@ -27,33 +77,7 @@ export function ConfigPage({ server, tab, onTab }: { server: ConfigServer; tab: 
       onError(String(cause));
     }
   }
-  // The server's own settings page (a tab like the others, not a popup): things that change how the app treats this server.
-  const tabs = [
-    ...(!server.panelHost ? [{ value: "live" as const, label: tr("Live settings") }] : []),
-    ...(!server.remoteHost && !server.panelHost && !onWeb ? [{ value: "history" as const, label: tr("Change history") }] : []),
-    { value: "backups" as const, label: tr("Backups") },
-    ...(!onWeb ? [{ value: "sync" as const, label: tr("Sync") }] : []),
-    ...(!onWeb && !server.panelHost ? [{ value: "shell" as const, label: tr("Shell") }] : []),
-  ];
-  const shown = tabs.some((one) => one.value === tab) ? tab : "backups";
   return (
-  <div className={`tool-content config-page ${shown === "shell" ? "config-shell" : ""}`}>
-    <div className="wb-head">
-      <h1>{tr("Settings")}</h1>
-      {tabs.length > 1 && <FilterTabs value={shown} onChange={onTab} label={tr("Settings")} options={tabs} />}
-    </div>
-    {shown === "shell" ? (
-      <ShellTab key={server.id} serverId={server.id} remote={!!server.remoteHost} onError={onError} />
-    ) : (
-    <div className="page-body">
-    {shown === "live" && (
-      <LiveSettings serverId={server.id} status={server.status} ruleName={gameRuleName} onError={onError} onNotice={onNotice} embedded />
-    )}
-    {shown === "history" && <RewindSettings key={server.id} serverId={server.id} onError={onError} />}
-          {shown === "sync" && <ContentSyncPanel key={server.id} serverId={server.id} onError={onError} onNotice={onNotice} />}
-    {shown === "backups" && (
-    <>
-    <p className="muted config-note">{tr("These backup settings apply to every server on this PC.")}</p>
     <section className="settings-group">
       <h3 className="settings-group-title"><Icon name="archive" />{tr("Backups")}</h3>
       <div className="settings-group-rows">
@@ -157,16 +181,5 @@ export function ConfigPage({ server, tab, onTab }: { server: ConfigServer; tab: 
     </div>
       </div>
     </section>
-    </>
-    )}
-    </div>
-    )}
-  </div>
   );
-}
-
-/** The Settings tool on its own (a window pane). */
-export function ConfigPane({ server }: { server: ConfigServer }) {
-  const [tab, setTab] = useState<ConfigTab>("backups");
-  return <ConfigPage server={server} tab={tab} onTab={setTab} />;
 }

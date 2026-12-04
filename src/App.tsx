@@ -131,7 +131,9 @@ import { WorldsPage } from "./components/servers/WorldsPage";
 import { NetworkPage } from "./components/servers/NetworkPage";
 import { MonitorPage } from "./components/servers/MonitorPage";
 import { PropertiesPage, PropertiesPane } from "./components/servers/PropertiesPage";
-import { ConfigPage, ConfigPane, type ConfigTab } from "./components/servers/ConfigPage";
+import { BackupSettings, ConfigPage, ConfigPane, useConfigTabs, type ConfigTab } from "./components/servers/ConfigPage";
+import { ShellTab } from "./components/servers/ShellTab";
+import { setAdvancedMode, useAdvancedMode } from "./lib/advanced";
 import { ServicesContext, type Services } from "./lib/services";
 import { RolePicker, RolesEditor } from "./components/settings/RolesEditor";
 import { roleName, rolesChanged, useRoles } from "./lib/roles";
@@ -484,43 +486,46 @@ const instanceNav: {
   label: string;
   icon: string;
 }[] = [
+  // Most-used first (C8): the console, players, the world and files, plugins, backups and settings; the rest after.
   { id: "overview", label: tr("Overview"), icon: "dashboard" },
-  { id: "memo", label: tr("Memo"), icon: "memo" },
-  { id: "properties", label: tr("Server settings"), icon: "file-cog" },
-  { id: "files", label: tr("Files"), icon: "folder" },
-  { id: "worlds", label: tr("Worlds"), icon: "map" },
-  { id: "addons", label: tr("Mods & plugins"), icon: "puzzle" },
-  { id: "studio", label: tr("Studio"), icon: "wand" },
-  { id: "rewind", label: tr("Change history"), icon: "history" },
-  { id: "databases", label: tr("Databases"), icon: "database" },
   { id: "players", label: tr("Players"), icon: "users" },
+  { id: "worlds", label: tr("Worlds"), icon: "map" },
+  { id: "files", label: tr("Files"), icon: "folder" },
+  { id: "addons", label: tr("Mods & plugins"), icon: "puzzle" },
   { id: "backups", label: tr("Backups"), icon: "backup" },
+  { id: "properties", label: tr("Server settings"), icon: "file-cog" },
   { id: "logs", label: tr("Logs"), icon: "logs" },
-  { id: "storage", label: tr("Storage"), icon: "archive" },
   { id: "monitor", label: tr("Monitor"), icon: "gauge" },
   { id: "reach", label: tr("Network"), icon: "network" },
-  { id: "config", label: tr("Settings"), icon: "settings" },
+  { id: "rewind", label: tr("Change history"), icon: "history" },
+  { id: "databases", label: tr("Databases"), icon: "database" },
+  { id: "studio", label: tr("Studio"), icon: "wand" },
+  { id: "storage", label: tr("Storage"), icon: "archive" },
+  { id: "memo", label: tr("Memo"), icon: "memo" },
 ];
 /** Server pages that draw a head with their own title; the rest get one from the app. */
-const OWN_TITLE = new Set<Tool>(["console", "rewind", "databases", "addons", "logs", "monitor", "players", "properties", "worlds", "studio", "config"]);
-const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "app">> = {
+const OWN_TITLE = new Set<Tool>(["console", "rewind", "databases", "addons", "logs", "monitor", "players", "properties", "worlds", "studio", "config", "shell"]);
+/** Tabs basic mode shows (R2); advanced mode shows them all. */
+const BASIC_TOOLS = new Set<Tool>(["overview", "console", "players", "worlds", "files", "addons", "backups", "properties", "config", "shell"]);
+const NO_CONFIG_SERVER = { id: "", status: "stopped" };
+const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "more" | "app">> = {
   overview: "server",
   console: "server",
-  memo: "server",
-  properties: "manage",
-  files: "manage",
+  players: "server",
   worlds: "manage",
+  files: "manage",
   addons: "manage",
-  studio: "manage",
-  rewind: "manage",
-  databases: "manage",
-  players: "manage",
   backups: "manage",
+  properties: "manage",
   logs: "status",
   shell: "status",
-  storage: "manage",
   monitor: "status",
   reach: "status",
+  rewind: "more",
+  databases: "more",
+  studio: "more",
+  storage: "more",
+  memo: "more",
   config: "app",
 };
 const panelNav: { id: Tool; label: string; icon: string; section?: string }[] = [
@@ -938,7 +943,8 @@ function App() {
   /** The Monolink page: teams, or the log of what teammates did on this PC's servers. */
   const [monolinkView, setMonolinkView] = useState<"teams" | "log" | "roles">("teams");
   /** The server Settings page's tab: live settings, history, backups or the shell. */
-  const [configTab, setConfigTab] = useState<ConfigTab>("live");
+  const [configTab, setConfigTab] = useState<ConfigTab>("history");
+  const advanced = useAdvancedMode();
   // The server's Settings open as a dialog over the current tab (like the app's own Settings).
   const [historyView, setHistoryViewState] = useState<"auto" | "git">(() => {
     try {
@@ -1546,6 +1552,7 @@ function App() {
     [instances, selectedId],
   );
   const selectedStatus = selected?.status;
+  const configTabs = useConfigTabs(selected ?? NO_CONFIG_SERVER, onWeb);
   // Who else has which file open, for the file tree's editing marks.
   const openFiles = useOpenFiles(tool === "files" ? selectedId || null : null);
   const fileGlyphs = useServerGlyphs(tool === "files" && selectedId ? selectedId : null);
@@ -3008,11 +3015,8 @@ ${payload.plugin}`;
     if (!instance) return;
     // The agent moved to the main menu; old links to the server's agent tab open the overview.
     if (!toolAllowed(instance.core, next) || next === "claude") next = "overview";
-    // The shell moved into the server's Settings; old links to it open that tab.
-    if (next === "shell") {
-      setConfigTab("shell");
-      next = "config";
-    }
+    // Server settings: the old Settings tab is part of it now; its shell opens from the console, backups from App settings.
+    if (next === "config" && (configTab === "shell" || configTab === "backups")) next = configTab === "shell" ? "shell" : "properties";
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
     if (!keepBrowse) {
       setBrowseOpen(false);
@@ -3204,6 +3208,8 @@ ${payload.plugin}`;
     const out: { slot: (typeof instanceNav)[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
     for (const item of server.panelHost ? panelNav : instanceNav) {
       if (!toolAllowed(server.core, item.id)) continue;
+      // Basic mode (R2) keeps the everyday tabs; the one open stays so a link into another tab still shows where you are.
+      if (!advanced && !server.panelHost && !BASIC_TOOLS.has(item.id) && item.id !== tool) continue;
       // What a monolab-node answers today (doc: docs/monolab-node.md, "Requests").
       if (onNode && !["overview", "files", "addons", "backups"].includes(item.id)) continue;
       if (item.id === "rewind" && server.remoteHost && onWeb) continue;
@@ -3220,7 +3226,7 @@ ${payload.plugin}`;
           ? { id: "console" as Tool, label: tr("Console"), icon: server.panelHost ? "terminal" : "console" }
           : item;
       const group = server.panelHost ? ("section" in item ? (item.section as string | undefined) : undefined) : RAIL_GROUP[slot.id];
-      const section = group && group !== lastGroup ? (group === "server" ? tr("Server") : group === "manage" ? tr("Manage") : group === "status" ? tr("Status") : group) : undefined;
+      const section = group && group !== lastGroup ? (group === "server" ? tr("Server") : group === "manage" ? tr("Manage") : group === "status" ? tr("Status") : group === "more" ? tr("More tools") : group) : undefined;
       const first = !lastGroup;
       if (group) lastGroup = group;
       const locked = (!!server.remoteHost || !!server.panelHost) && !REMOTE_TOOLS.includes(slot.id);
@@ -7049,6 +7055,21 @@ ${payload.plugin}`;
     const box = event.currentTarget.getBoundingClientRect();
     setContextMenu({ x: box.left, y: box.bottom + 4, items });
   };
+  /** The rail button lit for the page shown: the rest of Server settings counts as Server settings, the terminal as the console. */
+  const railOn = (id: Tool) => tool === id || (id === "properties" && tool === "config") || ((id === "console" || id === "overview") && tool === "shell");
+  const settingsAreas =
+    configTabs.length > 0 ? (
+      <FilterTabs
+        value={tool === "config" ? configTab : "game"}
+        onChange={(next) => {
+          if (next === "game") return void loadTool("properties");
+          setConfigTab(next as ConfigTab);
+          void loadTool("config");
+        }}
+        label={tr("Server settings")}
+        options={[{ value: "game", label: tr("Game settings") }, ...configTabs]}
+      />
+    ) : null;
   const runControls = selected ? (
   <div className="wb-run">
     {onMonolink && teamHere.length > 0 && (
@@ -7189,6 +7210,12 @@ ${payload.plugin}`;
             <h1>{tr("Console")}</h1>
             <ConsoleLevels serverId={selected.id} value={consoleLevel} onChange={setConsoleLevel} />
             <span className="live-spacer" />
+            {!onWeb && !selected.panelHost && (
+              <button type="button" className="button ghost small" data-tip={tr("A command line in the server folder")} onClick={() => void loadTool("shell")}>
+                <Icon name="terminal" />
+                {tr("Open terminal")}
+              </button>
+            )}
             <label className="search console-search wb-search-field">
               <Icon name="search" />
               <input
@@ -7341,6 +7368,7 @@ ${payload.plugin}`;
           icon={serverIcons[selected.id]}
           onIcon={(icon) => setServerIcons((current) => ({ ...current, [selected.id]: icon }))}
           onImport={() => setCompareOpen("props")}
+          areas={settingsAreas}
           onRetry={(host) => void retrySsh(host)}
           reload={propsReload}
         />
@@ -7778,7 +7806,20 @@ ${payload.plugin}`;
           confirm={confirmAction}
         />
       )}
-      {!toolLoading && tool === "config" && <ConfigPage key={selected.id} server={selected} tab={configTab} onTab={setConfigTab} />}
+      {!toolLoading && tool === "config" && <ConfigPage key={selected.id} server={selected} tab={configTab} areas={settingsAreas} />}
+      {!toolLoading && tool === "shell" && (
+        <div className="tool-content config-page config-shell">
+          <div className="wb-head">
+            <h1>{tr("Terminal")}</h1>
+            <span className="live-spacer" />
+            <button type="button" className="button secondary small" onClick={() => void loadTool("console")}>
+              <Icon name="arrow-left" />
+              {tr("Back to the console")}
+            </button>
+          </div>
+          <ShellTab key={selected.id} serverId={selected.id} remote={!!selected.remoteHost} onError={setError} />
+        </div>
+      )}
       {!toolLoading && tool === "backups" && (
         <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} />
       )}
@@ -8935,10 +8976,10 @@ ${payload.plugin}`;
                   {line && <span className="wb-homerail-line" role="separator" aria-label={line} />}
                   <button
                     type="button"
-                    className={`${tool === slot.id ? "selected" : ""} ${locked ? "locked" : ""} ${group === "app" ? "rail-bottom" : ""}`}
+                    className={`${railOn(slot.id) ? "selected" : ""} ${locked ? "locked" : ""} ${group === "app" ? "rail-bottom" : ""}`}
                     data-tool={slot.id}
                     disabled={locked}
-                    aria-current={tool === slot.id ? "page" : undefined}
+                    aria-current={railOn(slot.id) ? "page" : undefined}
                     data-tip={
                       locked
                         ? selected.panelHost
@@ -10068,6 +10109,16 @@ ${payload.plugin}`;
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="sparkles" />{tr("Display")}</h3>
                     <div className="settings-group-rows">
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Advanced mode")}</strong>
+                      <small>{tr("Shows every server tab and the raw numbers (databases, Git, network details, studio and more). Off keeps the everyday tabs and plain words.")}</small>
+                    </div>
+                    <label className="switch">
+                      <input type="checkbox" aria-label={tr("Advanced mode")} checked={advanced} onChange={(event) => setAdvancedMode(event.target.checked)} />
+                      <span />
+                    </label>
+                  </div>
                   {languageCodes().length > 1 && (
                   <div className="setting-row">
                     <div>
@@ -10446,6 +10497,7 @@ ${payload.plugin}`;
                     </div>
                   </section>
                   )}
+                  {settingsTab === "server" && !onWeb && <BackupSettings />}
                   {settingsTab === "server" && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="import" />{tr("Data")}</h3>
