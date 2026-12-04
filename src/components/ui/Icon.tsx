@@ -1,4 +1,4 @@
-import {
+import { ChevronsLeft, ChevronsRight,
   Layers, ListFilter,
   PanelLeftClose, PanelLeftOpen, PanelRight, Paperclip, Archive, Monitor, ArrowUp, ArrowDown, ArrowRight, Ban, Check, ChevronDown, Clock, Cloud, Copy, Cpu, Download,
   Ellipsis, FileText, Folder, House, Info, List, LogOut, Map as MapIcon, MemoryStick, Pencil,
@@ -11,7 +11,7 @@ import {
   Sun, Moon, Maximize2,
   Database, Network, Users, SlidersVertical, CalendarClock, ChartLine, CloudUpload, SquareTerminal,
   Eye, EyeOff, HardDrive,
-  Bell, FileCog, ScrollText, DatabaseBackup, Globe, FolderSync, Coffee, OctagonX, LayoutDashboard,
+  Bell, Settings2, ListOrdered, ArchiveRestore, StickyNote, Globe, FolderSync, Coffee, OctagonX, LayoutDashboard,
   Link as LinkIcon,
   Scissors, ClipboardPaste, ExternalLink, ArrowLeft, TextSelect, Pickaxe, Axe, PawPrint, Hammer, Factory, Biohazard, Bone, Car, Disc3, Leaf,
 } from "lucide-react";
@@ -49,6 +49,8 @@ const ICONS: Record<string, LucideIcon> = {
   stop: Square,
   list: List,
   chevron: ChevronDown,
+  "chevron-left": ChevronsLeft,
+  "chevron-right": ChevronsRight,
   "panel-open": PanelLeftOpen,
   "panel-close": PanelLeftClose,
   check: Check,
@@ -124,9 +126,9 @@ const ICONS: Record<string, LucideIcon> = {
   terminal: SquareTerminal,
   eye: Eye,
   "eye-off": EyeOff,
-  "file-cog": FileCog,
-  logs: ScrollText,
-  backup: DatabaseBackup,
+  "file-cog": Settings2,
+  logs: ListOrdered,
+  backup: ArchiveRestore,
   globe: Globe,
   sftp: FolderSync,
   java: Coffee,
@@ -135,7 +137,7 @@ const ICONS: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
   bell: Bell,
   link: LinkIcon,
-  memo: FileText,
+  memo: StickyNote,
 };
 
 export function Icon({ name }: { name: string }) {

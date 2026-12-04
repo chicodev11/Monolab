@@ -3152,7 +3152,12 @@
     "Address to send friends": "친구에게 보낼 주소",
     "Test the connection": "접속 테스트",
     "Only friends on the same Wi-Fi can join with this. For friends elsewhere, set up one of the other ways below.": "이 주소로는 같은 와이파이의 친구만 들어올 수 있어요. 다른 곳의 친구는 아래 다른 방법을 설정해주세요.",
-    "Other ways": "다른 방법"
+    "Other ways": "다른 방법",
+    "Fold the menu": "메뉴 접기",
+    "Keep the menu open": "메뉴 펼쳐 두기",
+    "Fold": "접기",
+    "Keep open": "펼치기",
+    "Copy the address": "주소 복사"
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",

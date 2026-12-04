@@ -13201,3 +13201,19 @@ button.ch-account > b { color: var(--text); }
 .reach-checks li.note { color: var(--text-3); }
 .reach-checks small { display: block; color: var(--text-3); }
 .reach-more > summary { margin: 16px 0 8px; color: var(--text-2); font-size: var(--fs-body); font-weight: 600; cursor: pointer; }
+/* Server tool rail (S1–S3, C6): names shown and the rail kept open on wide windows; folded, it opens on a
+   slow hover and pushes the page instead of covering it. */
+@media (min-width: 1280px) {
+  .app-shell.wb .wb-rail.pinned, .app-shell.wb .wb-rail.pinned:hover { flex-basis: 212px; margin-right: 0; box-shadow: none; background: transparent; }
+}
+.app-shell.wb .wb-rail.unpinned:hover, .app-shell.wb .wb-homerail:hover { margin-right: 0 !important; box-shadow: none !important; transition-delay: 300ms !important; }
+.app-shell.wb .wb-rail .rail-fold { margin-top: auto; color: var(--text-4); }
+.app-shell.wb .wb-rail:has(.rail-bottom) .rail-fold { margin-top: 4px; }
+/* Server header (C3): name, state and address instead of the app name. */
+.wb-brand.in-server > span { display: none; }
+.wb-server-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.wb-server-name { overflow: hidden; color: var(--text); font-size: var(--fs-card); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.wb-server-state { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); font-size: var(--fs-label); white-space: nowrap; }
+.wb-server-address { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: transparent; color: var(--text-2); cursor: pointer; }
+.wb-server-address:hover { border-color: var(--line-strong); color: var(--text); }
+.wb-server-address svg { width: 14px; height: 14px; }

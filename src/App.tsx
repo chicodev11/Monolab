@@ -942,6 +942,21 @@ function App() {
   // The app opens on My servers (L1); the game launcher is one click away.
   const [homeView, setHomeView] = useState<"client" | "servers" | "agent">("servers");
   const [allCores, setAllCores] = useState(false);
+  // Server tool names stay shown unless the user folds the rail (S1, S3); the choice is kept.
+  const [railPinned, setRailPinned] = useState(() => {
+    try {
+      const saved = localStorage.getItem("monolab.railPinned");
+      if (saved !== null) return saved === "1";
+    } catch {}
+    return true;
+  });
+  const toggleRail = () =>
+    setRailPinned((was) => {
+      try {
+        localStorage.setItem("monolab.railPinned", was ? "0" : "1");
+      } catch {}
+      return !was;
+    });
   /** The Monolink page: teams, or the log of what teammates did on this PC's servers. */
   const [monolinkView, setMonolinkView] = useState<"teams" | "log" | "roles">("teams");
   /** The server Settings page's tab: live settings, history, backups or the shell. */
@@ -8765,11 +8780,37 @@ ${payload.plugin}`;
       <SplitRow split={split} titleOf={paneTitle} renderPane={nativePane} main={
       <div className={`app-shell wb ${selected && page === "instance" ? "in-server" : ""}`}>
       <header className="wb-top">
-        <button type="button" className="wb-brand" aria-label={t("nav.servers")} onClick={goHome}>
+        <button type="button" className={`wb-brand ${selected && page === "instance" && !advanced ? "in-server" : ""}`} aria-label={t("nav.servers")} onClick={goHome}>
           <img className="brand-img" src={appIcon} alt="" draggable={false} />
           <span>Monolab</span>
         </button>
-        {selected && page === "instance" ? (
+        {selected && page === "instance" && !advanced ? (
+          // Basic mode: the server itself, not a tab strip (C3, C5); other servers are in the left menu.
+          <div className="wb-server-id">
+            <span className="wb-tab-core" aria-hidden>
+              {serverIcons[selected.id] ? <img className="core-logo" src={serverIcons[selected.id]} alt="" /> : <CoreIcon core={selected.core} />}
+            </span>
+            <strong className="wb-server-name">{selected.name}</strong>
+            <span className={`wb-server-state status-${shownStatus(selected)}`}>
+              <span className={`status-dot status-${shownStatus(selected)}`} aria-hidden />
+              {statusInfo(shownStatus(selected)).label}
+            </span>
+            {!selected.remoteHost && !selected.panelHost && (
+              <button
+                type="button"
+                className="wb-server-address"
+                data-tip={tr("Copy the address")}
+                onClick={() => {
+                  void navigator.clipboard.writeText(`localhost:${selected.port}`);
+                  setNotice(tr("Address copied!"));
+                }}
+              >
+                <code>localhost:{selected.port}</code>
+                <Icon name="copy" />
+              </button>
+            )}
+          </div>
+        ) : selected && page === "instance" ? (
           <div className="wb-tabs" role="tablist" aria-label={tr("Open servers")}>
             {serverTabs.map((id) => {
               const one = instances.find((item) => item.id === id);
@@ -8816,7 +8857,8 @@ ${payload.plugin}`;
         </div>
       </header>
       <div className="wb-body">
-        {!(selected && page === "instance") && (
+        {/* The app menu stays as icons inside a server too, so other servers are one click away (S4, C5). */}
+        {(!(selected && page === "instance") || !advanced) && (
           <nav className="wb-homerail" aria-label={tr("Menu")}>
             {webAdmin && (
             <button
@@ -8924,6 +8966,7 @@ ${payload.plugin}`;
                     data-tip={`${one.name} · ${statusInfo(shownStatus(one)).label}`}
                     data-tip-side="right"
                     aria-label={one.name}
+                    className={page === "instance" && selected?.id === one.id ? "on" : ""}
                     onClick={() => openManage(one)}
                   >
                     {serverIcons[one.id] ? <img className="rail-server-img" src={serverIcons[one.id]} alt="" /> : <CoreIcon core={one.core} />}
@@ -8976,7 +9019,7 @@ ${payload.plugin}`;
           </nav>
         )}
         {selected && page === "instance" && (
-          <nav className="wb-rail" ref={navRef} aria-label={tr("Server tools")}>
+          <nav className={`wb-rail ${railPinned ? "pinned" : "unpinned"}`} ref={navRef} aria-label={tr("Server tools")}>
             <span
               className={`nav-mark ${navMark.ready ? "ready" : ""}`}
               style={{ top: `${navMark.top}px`, height: `${navMark.height}px` }}
@@ -9008,6 +9051,10 @@ ${payload.plugin}`;
                   </button>
                 </Fragment>
               ))}
+            <button type="button" className="rail-fold" aria-pressed={!railPinned} data-tip={railPinned ? tr("Fold the menu") : tr("Keep the menu open")} data-tip-side="right" onClick={toggleRail}>
+              <Icon name={railPinned ? "chevron-left" : "chevron-right"} />
+              <span>{railPinned ? tr("Fold") : tr("Keep open")}</span>
+            </button>
           </nav>
         )}
       <section className="workspace" key={selected && page === "instance" ? `in-${selected.id}` : "home"}>
