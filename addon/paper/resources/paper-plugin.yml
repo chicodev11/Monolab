@@ -1,7 +1,7 @@
 name: Monolab
 version: '${version}'
-main: com.github.chicodev11.monolab.addon.MonolabPlugin
-bootstrapper: com.github.chicodev11.monolab.addon.StudioBootstrap
+main: cc.mnlab.addon.MonolabPlugin
+bootstrapper: cc.mnlab.addon.StudioBootstrap
 load: STARTUP
 api-version: '1.21'
 folia-supported: true

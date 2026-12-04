@@ -6,7 +6,7 @@ plugins {
 }
 
 version = property("seAddonVersion") as String
-group = "com.github.chicodev11.monolab"
+group = "cc.mnlab"
 
 @Suppress("UNCHECKED_CAST")
 val targets = ((JsonSlurper().parse(file("targets.json")) as Map<String, Any>)["targets"] as List<Map<String, Any>>)
@@ -26,7 +26,7 @@ val bridge = (target["bridge"] as String?) ?: targetId
 
 val bridgeDir = file("bridge/$bridge")
 val metaDir = file("versions/$targetId/resources")
-if (!bridgeDir.resolve("com").isDirectory) {
+if (!bridgeDir.resolve("cc").isDirectory) {
     throw GradleException("No Bridge.java in $bridgeDir. Did you only edit targets.json?")
 }
 if (!metaDir.resolve("META-INF/neoforge.mods.toml").isFile) {

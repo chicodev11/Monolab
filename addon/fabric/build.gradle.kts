@@ -12,7 +12,7 @@ val loaderVersion: String = (findProperty("seLoader") as String?) ?: "0.19.3"
 val apiVersion: String = (findProperty("seFabricApi") as String?) ?: "0.116.15+1.21.1"
 
 version = property("seAddonVersion") as String
-group = "com.github.chicodev11.monolab"
+group = "cc.mnlab"
 
 base {
     archivesName = "Monolab-fabric-$mc"

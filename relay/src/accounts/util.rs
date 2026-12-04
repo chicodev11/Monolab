@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(check_handle("\u{D55C}\u{AE00}\u{C774}\u{B984}"), Err("bad_letters"));
         assert_eq!(check_handle("chi-co"), Err("bad_letters"));
         assert_eq!(check_handle("Admin"), Err("reserved"));
-        assert_eq!(suggest_handle("Chico.Dev \u{D55C}"), "chicodev");
+        assert_eq!(suggest_handle("Some.Name \u{D55C}"), "somename");
         assert_eq!(suggest_handle("\u{AC00}"), "___");
     }
 

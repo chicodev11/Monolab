@@ -2,7 +2,6 @@
 name = "monolab"
 version = "1.0.7"
 description = "Minecraft server management desktop application"
-authors = ["chicodev11"]
 license = "GPL-3.0-or-later"
 edition = "2021"
 

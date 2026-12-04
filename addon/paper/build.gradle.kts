@@ -5,7 +5,7 @@ plugins {
 val paperApi = "26.2.build.112-stable"
 
 version = property("seAddonVersion") as String
-group = "com.github.chicodev11.monolab"
+group = "cc.mnlab"
 
 base {
     archivesName = "Monolab"
