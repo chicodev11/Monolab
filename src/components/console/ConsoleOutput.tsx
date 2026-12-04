@@ -7,6 +7,7 @@ import { tr } from "../../lib/i18n";
 import { useServerLogs, type LogLine } from "../../lib/logStore";
 import { maskParts } from "../../lib/mask";
 import { Icon } from "../ui/Icon";
+import { EmptyState } from "../primitives";
 
 const LINE_ESTIMATE = 22;
 
@@ -218,7 +219,10 @@ export function LogLines({
             })}
           </div>
         ) : emptyText ? (
-          <p className="muted log-lines-empty">{emptyText}</p>
+          // Same empty block as every other tab (C10).
+          <div className="log-lines-empty">
+            <EmptyState icon="logs" title={emptyText} />
+          </div>
         ) : null}
       </div>
       {!followTail && (

@@ -255,9 +255,10 @@ function SpeedWord({ mspt, tps, players, maxPlayers, uptime }: { mspt: number; t
 
 function TickGauge({ mspt, high, tps }: { mspt: number; high: number | null; tps: number | null }) {
   const ratio = Math.min(1, Math.max(0, mspt / BUDGET));
-  const level = mspt >= BUDGET ? "danger" : mspt >= BUDGET * 0.8 ? "warn" : undefined;
-  const byTps = tps == null ? undefined : tps < 15 ? "danger" : tps < 18 ? "warn" : undefined;
-  const tpsLevel = byTps === "danger" || level === "danger" ? "danger" : byTps ?? level;
+  const level = mspt >= BUDGET * 0.8 ? "warn" : undefined;
+  // Numbers are a state, not a danger (D5, R1): orange when slow, never red.
+  const byTps = tps == null ? undefined : tps < 18 ? "warn" : undefined;
+  const tpsLevel = byTps ?? level;
   return (
     <div className="tick-gauge">
       <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -452,7 +453,7 @@ export function ServerStats({
           onOpen: toMonitor,
         },
         stats.tps != null
-          ? { icon: "gauge", label: "TPS", value: stats.tps.toFixed(1), note: stats.mspt != null ? `${stats.mspt.toFixed(1)} ms/tick` : undefined, tone: stats.tps < 15 ? "danger" : stats.tps < 18 ? "warn" : undefined, delay: 2, onOpen: toMonitor }
+          ? { icon: "gauge", label: "TPS", value: stats.tps.toFixed(1), note: stats.mspt != null ? `${stats.mspt.toFixed(1)} ms/tick` : undefined, tone: stats.tps < 18 ? "warn" : undefined, delay: 2, onOpen: toMonitor }
           : null,
         stats.players != null ? { icon: "users", label: tr("Players"), value: String(stats.players), delay: 3, onOpen: onOpenTool ? () => onOpenTool("players") : undefined } : null,
         stats.entities != null

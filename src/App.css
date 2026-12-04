@@ -12230,7 +12230,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .sc-play:hover:not(:disabled) { transform: scale(1.05); }
 .sc-play:disabled { opacity: 0.4; cursor: default; }
 .sc-play.stop { background: var(--raise); color: var(--text); }
-.sc-play.stop:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+.sc-play.stop:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .sc-play { transition: none; } .sc-play:hover:not(:disabled) { transform: none; } }
 /* Java processes and Manage sessions sit in the top row, left of search, so the home page has no half-empty second row. */
 .topbar-actions > .place-actions.in-top { display: flex; align-items: center; gap: 4px; margin: 0; }
@@ -13242,3 +13242,19 @@ button.ch-account > b { color: var(--text); }
 .world-menus .world-menu-button.open { background: var(--raise); color: var(--text); box-shadow: none; }
 .world-menus .world-menu-panel { top: calc(100% + 8px); left: 0; }
 .world-menus .world-menu::after { display: none; }
+/* One empty block everywhere (C10): icon, title, one line, one button, in the same place near the top. */
+.tool-empty.empty-block { display: grid; justify-items: center; gap: 8px; margin: 48px auto 0; padding: 32px 16px; text-align: center; }
+.tool-empty.empty-block > svg { width: 32px; height: 32px; color: var(--text-4); }
+.tool-empty.empty-block > strong { color: var(--text); font-size: var(--fs-card); }
+.tool-empty.empty-block > p { margin: 0; max-width: 520px; color: var(--text-3); font-size: var(--fs-body); }
+.log-lines-empty { display: grid; }
+/* First run (F5). */
+.first-run { position: relative; display: grid; gap: 12px; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
+.first-run > strong { font-size: var(--fs-card); }
+.first-run ol { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; }
+.first-run li { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-body); }
+.first-run li b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-full); background: var(--raise); font-size: var(--fs-label); }
+.first-run li b svg { width: 14px; height: 14px; }
+.first-run li.now { color: var(--text); }
+.first-run li.done b { background: var(--ok-soft); color: var(--ok); }
+.first-run-close { position: absolute; top: 8px; right: 8px; }

@@ -3178,7 +3178,11 @@
     "Connect a database server first": "먼저 DB 서버를 연결하세요",
     "Plugins like LuckPerms or CoreProtect can keep their data in MySQL or MariaDB.": "LuckPerms, CoreProtect 같은 플러그인은 MySQL이나 MariaDB에 데이터를 저장할 수 있어요.",
     "Connect": "연결하기",
-    "Create new": "새로 만들기"
+    "Create new": "새로 만들기",
+    "Make a server": "서버 만들기",
+    "Send friends the address": "친구에게 주소 보내기",
+    "See the address": "주소 보기",
+    "Getting started": "시작하기 안내"
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",

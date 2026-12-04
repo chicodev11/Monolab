@@ -116,6 +116,7 @@ import { readSwitches, wantsNotice, type TeamNotice } from "./lib/teamNotice";
 import { ServerStats } from "./components/console/ServerStats";
 import { CommandPalette, type PaletteItem } from "./components/CommandPalette";
 import { TodoBell } from "./components/TodoBell";
+import { FirstRunGuide } from "./components/FirstRunGuide";
 import { Splitter, usePaneWidth, widthVar } from "./components/ui/Splitter";
 import { MemoPage } from "./components/servers/MemoPage";
 import { GitPage } from "./components/servers/GitPage";
@@ -9377,6 +9378,19 @@ ${payload.plugin}`;
             />
           ) : list.length || creating ? (
             <>
+            {!onWeb && (() => {
+              const first = list[0];
+              const running = list.find((one) => one.status === "running");
+              return (
+                <FirstRunGuide
+                  made={list.length > 0}
+                  started={!!running}
+                  onCreate={openCreate}
+                  onStart={first ? () => void toggle(first) : null}
+                  onAddress={running ? () => openManage(running, "reach") : null}
+                />
+              );
+            })()}
             {summaryPills && <div className="home-summary">{summaryPills}</div>}
             {(() => {
               // Every card the same (L4, C12): one start or stop button, and ⋯ for restart, rename, duplicate and trash.
