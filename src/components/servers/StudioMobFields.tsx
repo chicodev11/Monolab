@@ -11,6 +11,7 @@ import "./StudioItems.css";
 import "./StudioModels.css";
 import "./StudioMobs.css";
 import { InSide, Studio3dStage } from "./StudioPack3d";
+import { LongText } from "../primitives";
 
 /**
  * Studio maker M5: a mob (`studio/mob/<id>.json`). A vanilla mob with its own name, stats, gear, model, drops,
@@ -382,7 +383,7 @@ export function MobFields({ data, onChange, names, serverId }: { data: StudioDat
               <NumberField value={spawn.lightMin} label={tr("Light from")} least={0} most={15} placeholder="0" onChange={(next) => setSpawn("lightMin", next ?? 0)} />
               <NumberField value={spawn.lightMax} label={tr("Light up to")} least={0} most={15} placeholder="15" onChange={(next) => setSpawn("lightMax", next ?? 15)} />
             </div>
-            <p className="studio-placeholders">{tr("Every few seconds, near each online player in those worlds, it may try one spot on the ground 16 or more blocks away. Comma-separated names; empty = any.")}</p>
+            <p className="studio-placeholders"><LongText>{tr("Every few seconds, near each online player in those worlds, it may try one spot on the ground 16 or more blocks away. Comma-separated names; empty = any.")}</LongText></p>
           </div>
         )}
       </div>
@@ -409,7 +410,7 @@ export function MobFields({ data, onChange, names, serverId }: { data: StudioDat
           />
         ))}
       </div>
-      <p className="studio-placeholders">{tr("In skills: <mob> is its name, <mob_id> its id, <target> who it acts on. Actions run once for each one it acts on; a model animation with no model plays on this mob's model.")}</p>
+      <p className="studio-placeholders"><LongText>{tr("In skills: <mob> is its name, <mob_id> its id, <target> who it acts on. Actions run once for each one it acts on; a model animation with no model plays on this mob's model.")}</LongText></p>
     </>
   );
 }

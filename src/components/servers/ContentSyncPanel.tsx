@@ -5,7 +5,7 @@ import type { SyncLink } from "../../lib/bindings";
 import { relativeTime } from "../../lib/format";
 import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { Switch } from "../primitives";
+import { Switch, LongText } from "../primitives";
 import { Icon } from "../ui/Icon";
 
 const blank = (): SyncLink => ({ id: "", source: "", target: "plugins", auto: true, mirrorDeletes: false, afterCommand: "", lastAt: 0, lastNote: "" });
@@ -66,7 +66,7 @@ export function ContentSyncPanel({ serverId, onError, onNotice }: { serverId: st
 
   return (
     <>
-      <p className="muted config-note">{tr("Keep a folder on this PC copied into this server, like a plugin's build folder or a datapack. Only changed files are sent.")}</p>
+      <p className="muted config-note"><LongText>{tr("Keep a folder on this PC copied into this server, like a plugin's build folder or a datapack. Only changed files are sent.")}</LongText></p>
       <section className="settings-group">
         <div className="settings-group-rows">
           {(links ?? []).map((link) => (

@@ -6,7 +6,7 @@ import type React from "react";
 import type { AccountView, InstanceView, TeamLink } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { DropdownMenu, List, ListRow, SearchField } from "../primitives";
+import { DropdownMenu, List, ListRow, SearchField, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { RolePicker } from "./RolesEditor";
 import { Icon } from "../ui/Icon";
@@ -749,7 +749,7 @@ function PickHandle({ suggested, onDone, onError }: { suggested: string; onDone:
         <div className="setting-row">
           <div>
             <strong>{tr("User ID")}</strong>
-            <small>{tr("Everyone sees this ID in teams, the console and the activity list. There's no separate nickname. After a change you can't change it again for 30 days.")}</small>
+            <small><LongText>{tr("Everyone sees this ID in teams, the console and the activity list. There's no separate nickname. After a change you can't change it again for 30 days.")}</LongText></small>
           </div>
           <div className="setting-input mlt-handle">
             <span className="mlt-at">@</span>
@@ -1519,7 +1519,7 @@ function TeamPanel({
           {hostsHere && (
             <p className="mlt-mem-note">
               <Icon name="info" />
-              <span>{tr("You can give teammates a role of your own on the servers this PC shares with the team. Their team role still decides team matters.")}</span>
+              <span><LongText>{tr("You can give teammates a role of your own on the servers this PC shares with the team. Their team role still decides team matters.")}</LongText></span>
             </p>
           )}
           {memberGroups.length === 0 ? (

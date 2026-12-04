@@ -4,7 +4,7 @@ import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { onWeb, webSession } from "../../lib/bridge";
 import { uploadRaw } from "../../lib/pickFile";
-import { SegmentedControl, Switch } from "../primitives";
+import { SegmentedControl, Switch, LongText } from "../primitives";
 import { Icon } from "../ui/Icon";
 
 const FOLDERS = [
@@ -213,7 +213,7 @@ export function StudioAssetLibrary({ serverId, pumpkin, onError, onNotice, confi
           </div>
           {draft.mode === "self" && pumpkin && (
             <div className="studio-pack-fields">
-              <p className="muted">{tr("Pumpkin serves the pack on the game port itself, from the address players joined with. Behind a proxy or a port forward that changes the port, set resource_pack.java.host_base_url in its settings.")}</p>
+              <p className="muted"><LongText>{tr("Pumpkin serves the pack on the game port itself, from the address players joined with. Behind a proxy or a port forward that changes the port, set resource_pack.java.host_base_url in its settings.")}</LongText></p>
             </div>
           )}
           {draft.mode === "self" && !pumpkin && (
@@ -226,7 +226,7 @@ export function StudioAssetLibrary({ serverId, pumpkin, onError, onNotice, confi
                 <span>{tr("Address players reach")}</span>
                 <input value={draft.address} placeholder={tr("The one they joined with")} spellCheck={false} onChange={(event) => setDraft({ ...draft, address: event.target.value })} onBlur={() => void saveSending(draft)} />
               </label>
-              <p className="muted">{tr("The add-on serves the pack on this port (open it like the game port, TCP). Players get it next to the server's own pack.")}</p>
+              <p className="muted"><LongText>{tr("The add-on serves the pack on this port (open it like the game port, TCP). Players get it next to the server's own pack.")}</LongText></p>
             </div>
           )}
           {draft.mode === "url" && (

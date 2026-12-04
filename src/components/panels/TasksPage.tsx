@@ -4,7 +4,7 @@ import { commands } from "../../lib/ipc";
 import { relativeTime } from "../../lib/format";
 import { tr } from "../../lib/i18n";
 import type { Sent } from "../../lib/sent";
-import { EmptyState, List, ListRow, SegmentedControl, Switch } from "../primitives";
+import { EmptyState, List, ListRow, SegmentedControl, Switch, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { TimePicker } from "../ui/TimePicker";
@@ -196,7 +196,7 @@ function TaskForm({
           <small className="field-help">{tr("The leading / is optional. Skipped while the server is off.")}</small>
         </label>
       )}
-      {kind === "update" && <p className="field-help">{tr("Updates every plugin and mod that has a newer version. Ones that may not work with this server are skipped. If it's running, the new files apply on the next start.")}</p>}
+      {kind === "update" && <p className="field-help"><LongText>{tr("Updates every plugin and mod that has a newer version. Ones that may not work with this server are skipped. If it's running, the new files apply on the next start.")}</LongText></p>}
       {kind === "backup" && <p className="field-help">{tr("If it's running, saving pauses while it packs. Old backups are removed after the retention period in Settings.")}</p>}
       {(kind === "restart" || kind === "stop") && (() => {
         const marks = warnMarks(draft);

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { DropdownMenu, Switch } from "../primitives";
+import { DropdownMenu, Switch, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import type { StudioData } from "./StudioPreview";
@@ -965,7 +965,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
         </div>
       );
     case "cancel":
-      return <p className="studio-placeholders">{tr("Stops what the player did: the block isn't broken, the item isn't dropped... Only before the first Wait, and not for chat, joins or timers.")}</p>;
+      return <p className="studio-placeholders"><LongText>{tr("Stops what the player did: the block isn't broken, the item isn't dropped... Only before the first Wait, and not for chat, joins or timers.")}</LongText></p>;
     case "stop":
       return <p className="studio-placeholders">{tr("Nothing after this runs.")}</p>;
     case "take":
@@ -1013,7 +1013,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
           {text("x", "X", "~")}
           {text("y", "Y", "~")}
           {text("z", "Z", "~")}
-          <p className="studio-placeholders">{tr("A game block (stone, oak_stairs[facing=east]) or studio:block/<id>. ~ is the player's spot, ~1 one block past it; values like <x> work too.")}</p>
+          <p className="studio-placeholders"><LongText>{tr("A game block (stone, oak_stairs[facing=east]) or studio:block/<id>. ~ is the player's spot, ~1 one block past it; values like <x> work too.")}</LongText></p>
         </div>
       );
     case "fill":

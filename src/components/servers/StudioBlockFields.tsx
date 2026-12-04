@@ -7,6 +7,7 @@ import { StudioPack3d } from "./StudioPack3d";
 import { linesOf, textOf, type StudioData } from "./StudioPreview";
 import { objectOf, type StudioNames } from "./studioKinds";
 import "./StudioBlocks.css";
+import { LongText } from "../primitives";
 
 /**
  * Studio maker M3: a custom block. It borrows a vanilla block state the app's pack draws as the picked texture or
@@ -57,7 +58,7 @@ function GrowthFields({ data, onChange, names, serverId }: Props) {
               {tr("Add stage")}
             </button>
           </div>
-          <p className="studio-placeholders">{tr("The look above is the first stage, just planted; the last one here is fully grown. Each stage takes a plant state of its own.")}</p>
+          <p className="studio-placeholders"><LongText>{tr("The look above is the first stage, just planted; the last one here is fully grown. Each stage takes a plant state of its own.")}</LongText></p>
           {stages.map((name, at) => (
             <div key={at} className="studio-block-stage">
               <AssetPick serverId={serverId} assets={assets} folder={model ? "models" : "textures"} value={name} label={tr("Stage {0}", [String(at + 1)])} onChange={(next) => setStages(stages.map((one, index) => (index === at ? next : one)))} />

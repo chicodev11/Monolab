@@ -4,7 +4,7 @@ import { date, relativeTime } from "../../lib/format";
 import { tr } from "../../lib/i18n";
 import { isoSecs, pcall, serverBase, type Json } from "../../lib/panelApi";
 import { DAYS, describeCron, fromCron, toCron, type Cron, type Easy } from "../../lib/cron";
-import { Badge, Banner, Button, EmptyState, IconButton, List, ListRow, SegmentedControl, Select, Skeleton } from "../primitives";
+import { Badge, Banner, Button, EmptyState, IconButton, List, ListRow, SegmentedControl, Select, Skeleton, LongText } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { PanelStartupCard } from "./PanelStartupCard";
 import { TimePicker } from "../ui/TimePicker";
@@ -732,7 +732,7 @@ function Settings(part: Part & { name: string; onRenamed: () => void }) {
       <div className="pt-row pt-block">
         <div className="pt-row-main">
           <strong>{tr("SFTP details")}</strong>
-          <small className="muted">{tr("Use these details to connect with an app such as FileZilla. Use your panel account password. You don't need to enter these details in the app's SFTP tab.")}</small>
+          <small className="muted"><LongText>{tr("Use these details to connect with an app such as FileZilla. Use your panel account password. You don't need to enter these details in the app's SFTP tab.")}</LongText></small>
           <span className="pt-kv">
             <span>{tr("Address")}</span>
             {address ? (

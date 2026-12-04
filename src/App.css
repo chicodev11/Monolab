@@ -13258,3 +13258,6 @@ button.ch-account > b { color: var(--text); }
 .first-run li.now { color: var(--text); }
 .first-run li.done b { background: var(--ok-soft); color: var(--ok); }
 .first-run-close { position: absolute; top: 8px; right: 8px; }
+/* Long help text (W7): first sentence, then "More". */
+.long-text-more { display: inline; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.long-text-more:hover { color: var(--text); }

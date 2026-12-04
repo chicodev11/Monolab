@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { StudioSyncTarget } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { List, ListRow, Switch } from "../primitives";
+import { List, ListRow, Switch, LongText } from "../primitives";
 import { Icon } from "../ui/Icon";
 import "./StudioBundles.css";
 
@@ -65,7 +65,7 @@ export function StudioSync({ serverId, onClose, onNotice }: { serverId: string; 
           </div>
         </div>
         <div className="studio-bundle-body">
-          <p className="muted">{tr("Every studio file, asset and pack number from this server goes to the servers you pick, so players find the same items and blocks on each. Servers behind the same Velocity proxy are picked for you. Each server keeps its own variables and logs.")}</p>
+          <p className="muted"><LongText>{tr("Every studio file, asset and pack number from this server goes to the servers you pick, so players find the same items and blocks on each. Servers behind the same Velocity proxy are picked for you. Each server keeps its own variables and logs.")}</LongText></p>
           {failed && <p className="studio-held-problem">{failed}</p>}
           {targets === null && !failed && <p className="muted">{tr("Looking…")}</p>}
           {targets !== null && targets.length === 0 && <p className="muted">{tr("No other server here has a studio (Paper, Purpur, Folia, Leaf or Pumpkin).")}</p>}

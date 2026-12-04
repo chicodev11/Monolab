@@ -1446,7 +1446,7 @@
     "Show hidden files": "숨김 파일 보기",
     "Show in Explorer": "탐색기에서 보기",
     "Show in folder": "폴더에서 보기",
-    "Show more": "더 보기",
+    "Show more": "자세히",
     "Show more · {0} left": "더 보기 · {0}개 남음",
     "Show players": "접속자 보기",
     "Show seed": "시드 보기",
@@ -3166,7 +3166,8 @@
     "Join my Minecraft server! Address: {0} · Version: {1}": "내 마인크래프트 서버에 들어와! 주소: {0} · 버전: {1}",
     "Join my Minecraft server! Address: {0}": "내 마인크래프트 서버에 들어와! 주소: {0}",
     "Invite copied. Paste it in a chat.": "초대 문구를 복사했어요. 채팅에 붙여 넣으세요.",
-    "Copy an invite": "초대 문구 복사"
+    "Copy an invite": "초대 문구 복사",
+    "Show less": "접기"
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",

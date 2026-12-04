@@ -3,7 +3,7 @@ import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { onWeb, webSession } from "../../lib/bridge";
 import { uploadRaw } from "../../lib/pickFile";
-import { SegmentedControl, Switch } from "../primitives";
+import { SegmentedControl, Switch, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { listOf, StepList } from "./StudioActions";
@@ -1673,7 +1673,7 @@ function ScreenInspector({ dialog, canvas, names, problems, onDialog, onCanvas }
           }
         >
           {entries.length === 0 ? (
-            <p className="scv-quiet">{tr("Player variables set when the dialog opens and the player has none yet, like a selected tab. Read them with <pvar:name>, change them with the Set variable action, test them in conditions.")}</p>
+            <p className="scv-quiet"><LongText>{tr("Player variables set when the dialog opens and the player has none yet, like a selected tab. Read them with <pvar:name>, change them with the Set variable action, test them in conditions.")}</LongText></p>
           ) : (
             <div className="scv-vars">
               {entries.map(([name, value], at) => (

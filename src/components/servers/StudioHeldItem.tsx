@@ -3,6 +3,7 @@ import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
+import { LongText } from "../primitives";
 
 /**
  * Item quick edit: reads the item in an online player's main hand (every component, as the game's item JSON) and
@@ -99,7 +100,7 @@ export function StudioHeldItem({ serverId, onNotice }: { serverId: string; onNot
         placeholder={tr("Press Read held item to load it here.")}
         aria-label={tr("Item JSON")}
       />
-      <p className="muted studio-assets-hint">{tr("Components use the game's own names, like minecraft:custom_name or minecraft:enchantments. Putting it back replaces what they hold.")}</p>
+      <p className="muted studio-assets-hint"><LongText>{tr("Components use the game's own names, like minecraft:custom_name or minecraft:enchantments. Putting it back replaces what they hold.")}</LongText></p>
     </div>
   );
 }

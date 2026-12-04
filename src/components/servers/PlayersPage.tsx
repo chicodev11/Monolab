@@ -7,7 +7,7 @@ import { keepSameLive } from "../../lib/same";
 import { period, useAttention } from "../../lib/polling";
 import { useServices } from "../../lib/services";
 import type { PlayerInfo, PlayerDataFile, PlayerHistory } from "../../lib/bindings";
-import { EmptyState, ListRow, DropdownMenu, SegmentedControl, List, SearchField, FilterTabs, Badge } from "../primitives";
+import { EmptyState, ListRow, DropdownMenu, SegmentedControl, List, SearchField, FilterTabs, Badge, LongText } from "../primitives";
 import { fileSize, relativeTime } from "../../lib/format";
 import { Icon } from "../ui/Icon";
 import { enchantLevel, maxDurability } from "../../lib/items";
@@ -138,7 +138,7 @@ function PlayerHistoryView({ history, online }: { history: PlayerHistory; online
       ) : (
         <p className="muted player-note">{tr("Nothing kept yet.")}</p>
       )}
-      <p className="muted player-note">{tr("Kept by the Monolab add-on across restarts: sessions, deaths, advancements, kicks, world and game mode changes, and the studio History action. Chat and commands are not kept.")}</p>
+      <p className="muted player-note"><LongText>{tr("Kept by the Monolab add-on across restarts: sessions, deaths, advancements, kicks, world and game mode changes, and the studio History action. Chat and commands are not kept.")}</LongText></p>
     </>
   );
 }

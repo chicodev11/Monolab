@@ -9,6 +9,7 @@ import { textOf, type StudioData } from "./StudioPreview";
 import { objectOf } from "./studioKinds";
 import { shapeFromLayers, WorldgenNodes } from "./StudioWorldgenNodes";
 import "./StudioWorldgen.css";
+import { LongText } from "../primitives";
 
 /**
  * A custom world's generator (`"type": "custom"`): the `"generator"` block of a world file, the same field names
@@ -451,7 +452,7 @@ export function WorldgenFields({ data, onChange, structures = [], biomes = [] }:
         </div>
         {vanilla ? (
           <>
-            <p className="studio-placeholders">{tr("Paper puts your biome rules on the server's own ground by warmth and wetness; where no rule fits, its own biome stays. Pumpkin twists that ground with a spiral instead and keeps its own biomes. Layers, surface, caves and features are not used.")}</p>
+            <p className="studio-placeholders"><LongText>{tr("Paper puts your biome rules on the server's own ground by warmth and wetness; where no rule fits, its own biome stays. Pumpkin twists that ground with a spiral instead and keeps its own biomes. Layers, surface, caves and features are not used.")}</LongText></p>
             <h4 className="studio-worldgen-head">{tr("Twist (Pumpkin only)")}</h4>
             <SwitchRow label={tr("Spiral around a point")} checked={warpType === "spiral"} onChange={(on) => set("warp", on ? { type: "spiral", strength: 1 } : undefined)} />
             {warpType === "spiral" && (
@@ -629,7 +630,7 @@ export function WorldgenFields({ data, onChange, structures = [], biomes = [] }:
         <SwitchRow label={tr("Mobs spawn when chunks are made")} checked={keep.mobs !== false} onChange={(on) => setKeep("mobs", on)} />
         <SwitchRow label={tr("Vanilla caves and ravines")} checked={keep.carvers === true} onChange={(on) => setKeep("carvers", on)} />
         <SwitchRow label={tr("Vanilla trees, flowers and ores")} checked={keep.decorations === true} onChange={(on) => setKeep("decorations", on)} />
-        <p className="studio-placeholders">{tr("On Pumpkin, structures go where the seed would put them in a normal world, not by your biomes, and the mobs switch does nothing.")}</p>
+        <p className="studio-placeholders"><LongText>{tr("On Pumpkin, structures go where the seed would put them in a normal world, not by your biomes, and the mobs switch does nothing.")}</LongText></p>
           </>
         )}
       </div>

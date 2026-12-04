@@ -6,7 +6,7 @@ import type { AcpAgent, ChatSession, ClaudeAccounts, ClaudeInfo } from "../../li
 import { markTerminalChat, setChatEntry, setNextChatTerminal, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
 import { AskDialog, type AskRequest } from "../dialogs/AskDialog";
 import { tr } from "../../lib/i18n";
-import { DropdownMenu, EmptyState, List, ListRow } from "../primitives";
+import { DropdownMenu, EmptyState, List, ListRow, LongText } from "../primitives";
 import { ClaudeChat, type Engine } from "./ClaudeChat";
 import { SkillsPanel } from "./SkillsPanel";
 import { AGENT_KEY, AcpPanel } from "./AcpPanel";
@@ -231,7 +231,7 @@ function AccountManager({
           <Icon name="close" />
         </button>
       </div>
-      <p className="modal-copy">{tr("Choose an account for this server. Each account only needs to sign in once. Switching accounts on the same server keeps the conversation going.")}</p>
+      <p className="modal-copy"><LongText>{tr("Choose an account for this server. Each account only needs to sign in once. Switching accounts on the same server keeps the conversation going.")}</LongText></p>
       <div className="claude-account-list">
       <List variant="plain" className="claude-account-rows" role="radiogroup" aria-label={tr("Claude accounts")}>
       {list.accounts.map((one) => {

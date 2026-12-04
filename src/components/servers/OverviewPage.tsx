@@ -5,7 +5,7 @@ import type { Sent } from "../../lib/sent";
 import type { CoreBuildNews, InstanceView, JavaRuntime } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { useServices } from "../../lib/services";
-import { Banner, SegmentedControl } from "../primitives";
+import { Banner, SegmentedControl, LongText } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { PanelStartupCard } from "../panels/PanelStartupCard";
 import { Dropdown } from "../ui/Dropdown";
@@ -548,11 +548,11 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                     <Icon name="refresh" />
                   </button>
                 </div>
-                <small className="muted">{tr("The web panel and Claude can start it only if the file hasn't changed since you last started it in the app (for safety).")}</small>
+                <small className="muted"><LongText>{tr("The web panel and Claude can start it only if the file hasn't changed since you last started it in the app (for safety).")}</LongText></small>
               </>
             ) : customMode ? (
               <>
-                <p>{tr("Runs this command as entered. The first word must be java; the rest runs without validation. You can only change it in the app.")}</p>
+                <p><LongText>{tr("Runs this command as entered. The first word must be java; the rest runs without validation. You can only change it in the app.")}</LongText></p>
                 <textarea
                   className="command-custom"
                   value={customCommand}

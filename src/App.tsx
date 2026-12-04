@@ -105,7 +105,7 @@ import { format, language, languageCodes, languageNames, setLanguage, t, tr, trB
 import { logStore } from "./lib/logStore";
 import { period, useAttention } from "./lib/polling";
 import type { Category } from "./lib/properties";
-import { Badge, Banner, Button, Card, DropdownMenu, EmptyState, IconButton, List, ListHeader, ListRow, SegmentedControl, Skeleton, SearchField, FilterTabs } from "./components/primitives";
+import { Badge, Banner, Button, Card, DropdownMenu, EmptyState, IconButton, List, ListHeader, ListRow, SegmentedControl, Skeleton, SearchField, FilterTabs, LongText } from "./components/primitives";
 import { consoleTokens } from "./lib/consoleTokens";
 import { QrCode } from "./components/panels/QrCode";
 import { ConsoleLevels, ConsoleOutput, type ConsoleLevel } from "./components/console/ConsoleOutput";
@@ -10141,7 +10141,7 @@ ${payload.plugin}`;
                 <div className="panel-head">
                   <div>
                     <h2>SFTP</h2>
-                    <p className="modal-copy">{tr("Choose local or a server at the top of each pane. Select files and use the button below to send them across, or drag and drop them.")}</p>
+                    <p className="modal-copy"><LongText>{tr("Choose local or a server at the top of each pane. Select files and use the button below to send them across, or drag and drop them.")}</LongText></p>
                   </div>
                 </div>
                 <Suspense fallback={null}>
@@ -10247,7 +10247,7 @@ ${payload.plugin}`;
                   <div className="setting-row">
                     <div>
                       <strong>{tr("Advanced mode")}</strong>
-                      <small>{tr("Shows every server tab and the raw numbers (databases, Git, network details, studio and more). Off keeps the everyday tabs and plain words.")}</small>
+                      <small><LongText>{tr("Shows every server tab and the raw numbers (databases, Git, network details, studio and more). Off keeps the everyday tabs and plain words.")}</LongText></small>
                     </div>
                     <label className="switch">
                       <input type="checkbox" aria-label={tr("Advanced mode")} checked={advanced} onChange={(event) => setAdvancedMode(event.target.checked)} />

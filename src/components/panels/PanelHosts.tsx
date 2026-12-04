@@ -3,7 +3,7 @@ import type { PanelHost, PanelHostView, PanelKind, PanelProbe, PanelRole } from 
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { panelKindName } from "../../lib/panelKind";
-import { SegmentedControl } from "../primitives";
+import { SegmentedControl, LongText } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { PanelCreate } from "./PanelCreate";
 
@@ -336,7 +336,7 @@ export function PanelHosts({
           <Icon name="plus" />
           <span>
             <strong>{tr("Add panel")}</strong>
-            <small>{tr("Add a Pterodactyl-compatible panel (Pterodactyl, Pelican or Hydrodactyl) to start and stop its servers and view their consoles here.")}</small>
+            <small><LongText>{tr("Add a Pterodactyl-compatible panel (Pterodactyl, Pelican or Hydrodactyl) to start and stop its servers and view their consoles here.")}</LongText></small>
           </span>
         </button>
       )}

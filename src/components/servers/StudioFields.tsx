@@ -2,7 +2,7 @@ import { useContext, useRef, useState } from "react";
 import { commands, type LivePlayer } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { onWeb } from "../../lib/bridge";
-import { DropdownMenu, List as RowList, ListRow, Switch } from "../primitives";
+import { DropdownMenu, List as RowList, ListRow, Switch, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { ExpansionEventNote, expansionEventOptions, listOf, StepList, StudioExpansions } from "./StudioActions";
@@ -548,7 +548,7 @@ function MenuFields({ data, onChange, names, serverId }: KindProps & { serverId?
             onChange(next ? { ...rest, background: next } : rest);
           }}
         />
-        <small>{tr("A glyph image drawn over the whole menu screen from its top-left corner (players need the studio pack). Its ascent in the glyph file sets how high it sits.")}</small>
+        <small><LongText>{tr("A glyph image drawn over the whole menu screen from its top-left corner (players need the studio pack). Its ascent in the glyph file sets how high it sits.")}</LongText></small>
       </label>
       <div className="studio-steps">
         <div className="studio-steps-head">
@@ -1439,7 +1439,7 @@ function WorldFields({ data, onChange, names }: KindProps) {
         />
         <small>{tr("One rule and its value per row.")}</small>
       </label>
-      <p className="studio-placeholders">{tr("The kind, dimension, seed and layers only count when the world is first made. Removing this file doesn't delete the world.")}</p>
+      <p className="studio-placeholders"><LongText>{tr("The kind, dimension, seed and layers only count when the world is first made. Removing this file doesn't delete the world.")}</LongText></p>
     </>
   );
 }
@@ -1529,7 +1529,7 @@ function StructureFields({ data, onChange, id, serverId }: { data: StudioData; o
         <Switch checked={data.centered !== false} onChange={(event) => onChange({ ...data, centered: event.target.checked })} />
       </label>
       <Whole data={data} name="lift" label={tr("Raise by (blocks)")} fallback={0} least={-64} most={64} hint={tr("Negative sinks it into the ground.")} onChange={onChange} />
-      <p className="studio-placeholders">{tr("Put it down with the Place a structure action. Air is left out, so it doesn't clear what's already there; chest contents and sign text aren't brought along.")}</p>
+      <p className="studio-placeholders"><LongText>{tr("Put it down with the Place a structure action. Air is left out, so it doesn't clear what's already there; chest contents and sign text aren't brought along.")}</LongText></p>
     </>
   );
 }

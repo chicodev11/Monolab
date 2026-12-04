@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { StudioAsset } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { Switch } from "../primitives";
+import { Switch, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { StepList } from "./StudioActions";
 import type { StudioNames } from "./studioKinds";
@@ -305,7 +305,7 @@ export function ModelFields({ id: given, data, onChange, serverId, names }: { id
           ))}
         </ul>
       )}
-      <p className="studio-placeholders">{tr("Models need Minecraft 1.21.4 or later. Saving rebuilds the studio pack; players see the model once the pack is sent (Assets).")}</p>
+      <p className="studio-placeholders"><LongText>{tr("Models need Minecraft 1.21.4 or later. Saving rebuilds the studio pack; players see the model once the pack is sent (Assets).")}</LongText></p>
     </>
   );
 }

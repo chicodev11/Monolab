@@ -5,7 +5,7 @@ import { date, relativeTime } from "../../lib/format";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { foldDiff, lineDiff, type DiffRow } from "../../lib/lineDiff";
-import { EmptyState, List, ListHeader, ListRow, SearchField, Switch } from "../primitives";
+import { EmptyState, List, ListHeader, ListRow, SearchField, Switch, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
@@ -322,7 +322,7 @@ export function RewindSettings({ serverId, onError }: { serverId: string; onErro
         <div className="setting-row">
           <div>
             <strong>{tr("Keep changes")}</strong>
-            <small>{tr("Every change to configs, scripts and datapack files is kept here, even ones made outside the app. Worlds, logs and jars aren't included, so keep backups for those.")}</small>
+            <small><LongText>{tr("Every change to configs, scripts and datapack files is kept here, even ones made outside the app. Worlds, logs and jars aren't included, so keep backups for those.")}</LongText></small>
           </div>
           <Switch checked={!!enabled} disabled={enabled === null} onChange={(event) => void flip(event.target.checked)} aria-label={tr("Keep changes")} />
         </div>

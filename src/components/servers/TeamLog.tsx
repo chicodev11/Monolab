@@ -3,7 +3,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { commands, type TeamLogEntry } from "../../lib/bindings";
 import { dateTimeSeconds } from "../../lib/format";
 import { tr } from "../../lib/i18n";
-import { DropdownMenu, EmptyState, SearchField } from "../primitives";
+import { DropdownMenu, EmptyState, SearchField, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import "./TeamLog.css";
@@ -117,7 +117,7 @@ export function TeamLog({
       <div className="team-log-head">
         <div>
           <strong>{tr("Monolink log")}</strong>
-          <p>{tr("Everything Monolink teammates and web panel accounts did on this PC's servers, with what they sent. Only this PC keeps it and can clear it.")}</p>
+          <p><LongText>{tr("Everything Monolink teammates and web panel accounts did on this PC's servers, with what they sent. Only this PC keeps it and can clear it.")}</LongText></p>
         </div>
         <div className="team-log-tools">
           <DropdownMenu

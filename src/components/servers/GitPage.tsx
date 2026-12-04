@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { commands, type DevRepo, type GitCommit, type GitState } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
-import { Button, Card, EmptyState, List, ListRow } from "../primitives";
+import { Button, Card, EmptyState, List, ListRow, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import "./GitPage.css";
@@ -305,7 +305,7 @@ export function GitPage({
                   </form>
                 )}
               </div>
-              <small className="muted">{tr("Sign-in uses Git's own (Git Credential Manager or SSH keys). Check the repository is private: server settings can hold passwords.")}</small>
+              <small className="muted"><LongText>{tr("Sign-in uses Git's own (Git Credential Manager or SSH keys). Check the repository is private: server settings can hold passwords.")}</LongText></small>
             </Card>
 
             <Card title={tr("Commits")} aside={<span className="memo-count">{log.length}</span>}>
@@ -333,7 +333,7 @@ export function GitPage({
 
 
         <Card title={tr("Plugin repositories")}>
-          <p className="muted">{tr("Link the source of a plugin or mod you make. Build pulls it, builds it and puts the new jar into this server (on the next start if it's running).")}</p>
+          <p className="muted"><LongText>{tr("Link the source of a plugin or mod you make. Build pulls it, builds it and puts the new jar into this server (on the next start if it's running).")}</LongText></p>
           {repos.length > 0 && (
             <ul className="git-repos">
               {repos.map((repo) => (

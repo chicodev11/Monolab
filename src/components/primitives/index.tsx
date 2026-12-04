@@ -2,7 +2,7 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import * as RadixMenu from "@radix-ui/react-dropdown-menu";
 import * as RadixTabs from "@radix-ui/react-tabs";
 import * as RadixTooltip from "@radix-ui/react-tooltip";
-import { Children, Fragment, forwardRef } from "react";
+import { Children, Fragment, forwardRef, useState } from "react";
 import type { ButtonHTMLAttributes, CSSProperties, HTMLAttributes, InputHTMLAttributes, LiHTMLAttributes, MouseEvent, ReactNode } from "react";
 import { Dropdown as ExistingDropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
@@ -176,11 +176,28 @@ export function StatusDot({ status }: { status: string }) {
   return <span className={`status-dot status-${status}`} aria-label={status} />;
 }
 
+/**
+ * Long help text (W7): the first sentence shows, the rest opens with "More". Text of 100 characters or less shows whole.
+ */
+export function LongText({ children, limit = 100 }: { children: string; limit?: number }) {
+  const [open, setOpen] = useState(false);
+  const cut = children.length > limit ? children.search(/[.!?。](\s|$)/) : -1;
+  if (cut < 0 || cut + 1 >= children.length - 1) return <>{children}</>;
+  return (
+    <>
+      {open ? children : children.slice(0, cut + 1)}{" "}
+      <button type="button" className="long-text-more" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
+        {open ? tr("Show less") : tr("Show more")}
+      </button>
+    </>
+  );
+}
+
 export function Banner({ tone = "info", children, action }: { tone?: "info" | "warn" | "danger"; children: ReactNode; action?: ReactNode }) {
   return (
     <div className={cx("banner", tone)} role={tone === "danger" ? "alert" : "status"}>
       <Icon name={tone === "info" ? "info" : "alert"} />
-      <div className="banner-body">{children}</div>
+      <div className="banner-body">{typeof children === "string" ? <LongText>{children}</LongText> : children}</div>
       {action}
     </div>
   );
@@ -195,7 +212,7 @@ export function EmptyState({ icon = "info", title, hint, action }: { icon?: stri
     <div className="tool-empty empty-block">
       <Icon name={icon} />
       <strong>{title}</strong>
-      {hint && <p>{hint}</p>}
+      {hint && <p>{typeof hint === "string" ? <LongText>{hint}</LongText> : hint}</p>}
       {action}
     </div>
   );
