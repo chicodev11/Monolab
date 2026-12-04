@@ -1,4 +1,4 @@
-use crate::data_root::MonolabDirs;
+use crate::app::data_root::MonolabDirs;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

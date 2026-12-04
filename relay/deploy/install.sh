@@ -103,7 +103,7 @@ if ! grep -Eq '^MONOLAB_DISCORD_CLIENT_SECRET=.+' /etc/monolab-relay/env; then
   echo
   echo "Not started: MONOLAB_DISCORD_CLIENT_SECRET in /etc/monolab-relay/env is empty."
   echo "Fill it in, then: systemctl restart monolab-relay caddy"
-  echo "Grant key (goes into GRANT_KEYS in src-tauri/src/monolink_team.rs): $GRANT_PIN"
+  echo "Grant key (goes into GRANT_KEYS in src-tauri/src/monolink/team.rs): $GRANT_PIN"
   exit 0
 fi
 
@@ -115,7 +115,7 @@ systemctl --no-pager --lines=5 status monolab-relay iroh-relay caddy || true
 
 echo
 echo "Monolink account server at https://mnlab.cc through Caddy; the website from /var/www/mnlab."
-echo "Grant key (number and public key; goes into GRANT_KEYS in src-tauri/src/monolink_team.rs): $GRANT_PIN"
+echo "Grant key (number and public key; goes into GRANT_KEYS in src-tauri/src/monolink/team.rs): $GRANT_PIN"
 echo "iroh relay at https://mnlab.cc/relay (only devices of an account)."
 echo "Logs: journalctl -u monolab-relay -f   journalctl -u iroh-relay -f   journalctl -u caddy -f"
 echo "Backups: /var/backups/monolab-relay (daily, 14 days)"

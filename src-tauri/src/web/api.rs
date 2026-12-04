@@ -22,7 +22,7 @@ pub fn asset(path: &str) -> Option<(&'static str, Vec<u8>)> {
         return None;
     }
     let body = if cfg!(debug_assertions) {
-        std::fs::read(crate::paths::resolve_in_server(&disk(), name).ok()?).ok()?
+        std::fs::read(crate::app::paths::resolve_in_server(&disk(), name).ok()?).ok()?
     } else {
         DIST.get_file(name)?.contents().to_vec()
     };
@@ -429,7 +429,7 @@ pub fn without_console(mut value: serde_json::Value, perms: &[String]) -> serde_
         return value;
     }
     if let Some(events) = value.get_mut("events").and_then(|one| one.as_array_mut()) {
-        events.retain(|event| event.get("event").and_then(|one| one.as_str()) != Some(crate::logbatch::EVENT));
+        events.retain(|event| event.get("event").and_then(|one| one.as_str()) != Some(crate::app::logbatch::EVENT));
     }
     value
 }

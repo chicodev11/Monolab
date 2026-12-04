@@ -1,121 +1,22 @@
-mod acp;
-mod acp_binary;
-mod acp_chats;
-mod acp_host;
 mod addons;
-mod app_crash;
-mod authorship;
+mod agent;
+mod app;
 mod backups;
-mod catalog;
-mod cfpack;
-mod child_job;
-mod chunkstats;
-mod chunky;
-mod claude_accounts;
-mod claude_agent;
-mod claude_chat;
-mod client_content;
-mod client_launch;
-mod clients;
-mod cloud;
-mod codex_chat;
-mod content_sync;
-mod cores;
-mod crash;
-mod curseforge;
-mod data_root;
-mod databases;
-mod db_tls;
-mod device;
-mod direct;
-mod discord;
-mod disk;
-mod doctor;
-mod editing;
-mod events;
-mod extensions;
-mod forks;
-mod geyser;
-mod gitlink;
-mod hashes;
-mod integrations;
-mod java;
-mod kinds;
-mod lag;
-mod lang;
-mod launch;
-mod live_file;
-mod liveinv;
-mod logbatch;
-mod logs;
-mod mapshare;
-mod markdown;
-mod market;
-mod mcp;
-mod memo;
-mod model_icon;
-mod mojang;
-mod monolink_account;
-mod monolink_team;
-mod msmp;
-mod nbt;
-mod nbt_edit;
-mod net;
-mod panel;
-mod panel_live;
-mod paths;
-mod pending;
-mod pfs;
-mod ping;
-mod player_info;
-mod playit;
-mod progress;
-mod properties;
-mod proposals;
-mod proxy;
-mod pumpkin;
-mod rcon;
+mod client;
+mod files;
+mod monolink;
+mod network;
 mod remote;
-mod rewind;
-mod runlog;
-mod sftp;
-mod shell;
-mod skills;
-mod sniff;
-mod spark;
-mod store;
+mod server;
 mod studio;
-mod studio_bundle;
-mod studio_expansions;
-mod studio_held;
-mod studio_pack;
-mod studio_pack_blocks;
-mod studio_pack_fonts;
-mod studio_pack_items;
-mod studio_pack_models;
-mod studio_structure;
-mod tasks;
-mod team_agent;
-mod team_notice;
-mod team_storage;
-mod teamlog;
-mod textures;
-mod tidy;
-mod tray;
-mod trim;
-mod updates;
-mod viewer;
-mod vps_tunnel;
+mod world;
 mod web;
-mod webhook;
-mod worldmap;
-mod zips;
 
-use crate::data_root::MonolabDirs;
-use cores::download_server_jar;
-use hashes::{verify_java_archive, verify_md5, verify_sha1, verify_sha256, verify_sha512};
-use java::resolve_java_runtime;
-use ping::query_server_ping;
+use crate::app::data_root::MonolabDirs;
+use server::cores::download_server_jar;
+use app::hashes::{verify_java_archive, verify_md5, verify_sha1, verify_sha256, verify_sha512};
+use server::java::resolve_java_runtime;
+use server::ping::query_server_ping;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -622,23 +523,23 @@ struct AppState {
     remote_running: Arc<Mutex<HashMap<String, remote::Live>>>,
     remote_starting: Arc<Mutex<HashMap<String, std::time::Instant>>>,
     remote_kick: Arc<tokio::sync::Notify>,
-    panel_live: Arc<Mutex<HashMap<String, panel_live::PanelLive>>>,
+    panel_live: Arc<Mutex<HashMap<String, remote::panel_live::PanelLive>>>,
     panel_checked: Arc<Mutex<HashSet<String>>>,
     panel_unreachable: Arc<Mutex<HashSet<String>>>,
     panel_sockets: Arc<Mutex<HashSet<String>>>,
     panel_backlog: Arc<Mutex<HashSet<String>>>,
     panel_kick: Arc<tokio::sync::Notify>,
     system: Arc<Mutex<System>>,
-    map_cells: Arc<Mutex<Lru<RegionKey, Arc<worldmap::Tile>>>>,
-    map_coarse: Arc<Mutex<Lru<CoarseKey, Arc<worldmap::Tile>>>>,
+    map_cells: Arc<Mutex<Lru<RegionKey, Arc<world::worldmap::Tile>>>>,
+    map_coarse: Arc<Mutex<Lru<CoarseKey, Arc<world::worldmap::Tile>>>>,
     map_tiles: Arc<Mutex<Lru<TileKey, Arc<Vec<u8>>>>>,
-    map_palettes: Arc<Mutex<HashMap<String, Arc<worldmap::Palette>>>>,
+    map_palettes: Arc<Mutex<HashMap<String, Arc<world::worldmap::Palette>>>>,
     map_index: Arc<Mutex<MapIndex>>,
     resource_history: Arc<Mutex<HashMap<String, VecDeque<ResourceSample>>>>,
-    spark_reports: Arc<Mutex<HashMap<String, spark::SparkReport>>>,
-    chunky: Arc<Mutex<HashMap<String, chunky::ChunkyProgress>>>,
-    chunk_stats: Arc<Mutex<HashMap<RegionKey, Arc<chunkstats::RegionStats>>>>,
-    chunk_entities: Arc<Mutex<HashMap<RegionKey, Arc<chunkstats::Grid>>>>,
+    spark_reports: Arc<Mutex<HashMap<String, server::spark::SparkReport>>>,
+    chunky: Arc<Mutex<HashMap<String, world::chunky::ChunkyProgress>>>,
+    chunk_stats: Arc<Mutex<HashMap<RegionKey, Arc<world::chunkstats::RegionStats>>>>,
+    chunk_entities: Arc<Mutex<HashMap<RegionKey, Arc<world::chunkstats::Grid>>>>,
     chunk_folders: Arc<Mutex<HashMap<(String, String), ChunkFolder>>>,
 }
 
@@ -664,11 +565,11 @@ fn trash_entries_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn load_trash_entries(app: &AppHandle) -> Result<Vec<TrashEntry>, String> {
-    Ok(store::read(&trash_entries_path(app)?)?.unwrap_or_default())
+    Ok(app::store::read(&trash_entries_path(app)?)?.unwrap_or_default())
 }
 
 fn save_trash_entries(app: &AppHandle, entries: &[TrashEntry]) -> Result<(), String> {
-    store::write(&trash_entries_path(app)?, &serde_json::to_string_pretty(entries).map_err(|error| error.to_string())?)
+    app::store::write(&trash_entries_path(app)?, &serde_json::to_string_pretty(entries).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save the trash record: {error}"))
 }
 
@@ -688,7 +589,7 @@ fn announce(app: &AppHandle, server_id: &str, kind: &str, message: &str) -> Resu
     remember_for_web(app, "server-alert", &alert);
     let _ = app.emit("server-alert", alert);
     let name = instance_by_id(app, server_id).map(|one| one.name).unwrap_or_default();
-    webhook::send(app, server_id, &name, &kind.to_ascii_lowercase(), message);
+    app::webhook::send(app, server_id, &name, &kind.to_ascii_lowercase(), message);
     Ok(())
 }
 
@@ -759,19 +660,19 @@ fn saved_since(now: Option<&str>, opened: Option<&str>) -> bool {
 }
 
 pub(crate) fn note_writes(app: &AppHandle, server_id: &str, command: &str, body: &serde_json::Value, who: &str) {
-    let paths = authorship::paths_of(command, body);
+    let paths = files::authorship::paths_of(command, body);
     if paths.is_empty() {
         return;
     }
     let root = instance_by_id(app, server_id).ok().and_then(|one| studio_root(&one));
     for path in paths {
-        authorship::note(server_id, &authorship::with_studio_root(&path, root), who);
+        files::authorship::note(server_id, &files::authorship::with_studio_root(&path, root), who);
     }
 }
 
 fn record_audit(app: &AppHandle, server_id: &str, category: &str, action: &str, detail: &str) {
-    for name in monolink_team::added_plugins(category, action, detail) {
-        monolink_team::report(app, server_id, "plugin_added", serde_json::json!({ "name": name }));
+    for name in monolink::team::added_plugins(category, action, detail) {
+        monolink::team::report(app, server_id, "plugin_added", serde_json::json!({ "name": name }));
     }
     let Ok(path) = audit_log_path(app) else {
         return;
@@ -798,7 +699,7 @@ fn record_audit(app: &AppHandle, server_id: &str, category: &str, action: &str, 
 fn load_instances(app: &AppHandle) -> Result<Vec<ServerInstance>, String> {
     let path = instances_path(app)?;
     let mut instances: Vec<ServerInstance> =
-        store::read(&path).map_err(|error| format!("Could not read the server list: {error}"))?.unwrap_or_default();
+        app::store::read(&path).map_err(|error| format!("Could not read the server list: {error}"))?.unwrap_or_default();
     for instance in &mut instances {
         instance.path = plain_path(PathBuf::from(&instance.path)).to_string_lossy().to_string();
         if let Some(jar) = &instance.server_jar {
@@ -834,7 +735,7 @@ fn inside_any(path: &str, homes: &[String]) -> bool {
 fn save_instances(app: &AppHandle, instances: &[ServerInstance]) -> Result<(), String> {
     let path = instances_path(app)?;
     let text = serde_json::to_string_pretty(instances).map_err(|error| error.to_string())?;
-    store::write(&path, &text).map_err(|error| format!("Could not save the server list: {error}"))
+    app::store::write(&path, &text).map_err(|error| format!("Could not save the server list: {error}"))
 }
 
 fn mark_last_run(app: &AppHandle, id: &str) {
@@ -959,7 +860,7 @@ struct AppSettings {
     #[serde(default)]
     relay_name: String,
     #[serde(default)]
-    monolink_teams: Vec<monolink_team::TeamLink>,
+    monolink_teams: Vec<monolink::team::TeamLink>,
     #[serde(default = "default_true")]
     close_to_tray: bool,
     #[serde(default)]
@@ -1027,10 +928,10 @@ fn app_settings_path(app: &AppHandle) -> Result<PathBuf, String> {
 
 pub(crate) fn read_app_settings(app: &AppHandle) -> AppSettings {
     let mut settings: AppSettings = match app_settings_path(app) {
-        Ok(path) => match store::read(&path) {
+        Ok(path) => match app::store::read(&path) {
             Ok(found) => found.unwrap_or_default(),
             Err(_) => {
-                store::set_aside(&path);
+                app::store::set_aside(&path);
                 AppSettings::default()
             }
         },
@@ -1081,13 +982,13 @@ fn set_app_settings(app: AppHandle, settings: AppSettings) -> Result<AppSettings
         web_bind: saved.web_bind,
         ..settings
     };
-    store::write(&app_settings_path(&app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
+    app::store::write(&app_settings_path(&app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save settings: {error}"))?;
     if !settings.discord_presence {
-        discord::set(None);
+        app::discord::set(None);
     }
     if settings.anonymous_stats != saved.anonymous_stats {
-        updates::reconnect(&app);
+        app::updates::reconnect(&app);
     }
     Ok(settings.without_secrets())
 }
@@ -1095,13 +996,13 @@ fn set_app_settings(app: AppHandle, settings: AppSettings) -> Result<AppSettings
 #[tauri::command]
 #[specta::specta]
 fn discord_presence_available() -> bool {
-    discord::available()
+    app::discord::available()
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn set_discord_presence(app: AppHandle, presence: Option<discord::DiscordPresence>) {
-    discord::set(presence.filter(|_| read_app_settings(&app).discord_presence));
+fn set_discord_presence(app: AppHandle, presence: Option<app::discord::DiscordPresence>) {
+    app::discord::set(presence.filter(|_| read_app_settings(&app).discord_presence));
 }
 
 fn relay_name_or_default(name: &str) -> String {
@@ -1168,10 +1069,10 @@ mod role_tests {
             ..Default::default()
         };
         settings.web_accounts.push(crate::web::auth::Account { name: "a".into(), role: "role:x".into(), ..Default::default() });
-        settings.monolink_teams.push(crate::monolink_team::TeamLink {
+        settings.monolink_teams.push(crate::monolink::team::TeamLink {
             team: "t".into(),
             servers: vec![],
-            people: vec![crate::monolink_team::TeamPersonRole { handle: "c".into(), role: "role:x".into() }],
+            people: vec![crate::monolink::team::TeamPersonRole { handle: "c".into(), role: "role:x".into() }],
         });
         assert_eq!(super::role_users(&settings, "role:x"), 2);
         super::move_role(&mut settings, "role:x", "Viewer");
@@ -1265,13 +1166,13 @@ fn monolink_upload(
 #[tauri::command]
 #[specta::specta]
 fn monolink_team_route(team: String, host: String) -> String {
-    relay_proto::DeviceId::parse(&host).map(|host| direct::team_route(&team, &host)).unwrap_or("none").to_string()
+    relay_proto::DeviceId::parse(&host).map(|host| monolink::direct::team_route(&team, &host)).unwrap_or("none").to_string()
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn monolink_call(app: AppHandle, peer: String, command: String, body: String, team: String) -> Result<String, String> {
-    if !monolink_account::is_signed_in(&app) {
+    if !monolink::account::is_signed_in(&app) {
         return Err("Sign in to Monolink first (Monolink page, Account).".into());
     }
     let peer = relay_proto::DeviceId::parse(&peer).ok_or("Unknown device.")?;
@@ -1280,7 +1181,7 @@ async fn monolink_call(app: AppHandle, peer: String, command: String, body: Stri
     if team.is_empty() {
         return Err("Open the server from its team.".into());
     }
-    Ok(direct::call_team(&app, &team, peer, &command, &body, wait).await?.to_string())
+    Ok(monolink::direct::call_team(&app, &team, peer, &command, &body, wait).await?.to_string())
 }
 
 fn monolink_label(device: &relay_proto::DeviceId, team: &str) -> String {
@@ -1405,7 +1306,7 @@ fn run_due_tasks(app: &AppHandle) {
     };
     let mut due = Vec::new();
     for task in &mut list {
-        if tasks::is_due(task, now, minutes_today, weekday) {
+        if server::tasks::is_due(task, now, minutes_today, weekday) {
             task.last_run_at = now;
             due.push(task.clone());
         }
@@ -1424,7 +1325,7 @@ fn run_due_tasks(app: &AppHandle) {
     }
 }
 
-fn finish_task(app: &AppHandle, task: &tasks::Task, result: &Result<String, String>) {
+fn finish_task(app: &AppHandle, task: &server::tasks::Task, result: &Result<String, String>) {
     let (ok, detail) = match result {
         Ok(message) => (true, message.clone()),
         Err(error) => (false, format!("Failed: {error}")),
@@ -1450,7 +1351,7 @@ fn tasks_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir.join("tasks.json"))
 }
 
-fn read_tasks(app: &AppHandle) -> Vec<tasks::Task> {
+fn read_tasks(app: &AppHandle) -> Vec<server::tasks::Task> {
     tasks_path(app)
         .ok()
         .filter(|path| path.is_file())
@@ -1459,21 +1360,21 @@ fn read_tasks(app: &AppHandle) -> Vec<tasks::Task> {
         .unwrap_or_default()
 }
 
-fn write_tasks(app: &AppHandle, list: &[tasks::Task]) -> Result<(), String> {
-    store::write(&tasks_path(app)?, &serde_json::to_string_pretty(list).map_err(|error| error.to_string())?)
+fn write_tasks(app: &AppHandle, list: &[server::tasks::Task]) -> Result<(), String> {
+    app::store::write(&tasks_path(app)?, &serde_json::to_string_pretty(list).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save the task: {error}"))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn list_tasks(app: AppHandle) -> Result<Vec<tasks::Task>, String> {
+fn list_tasks(app: AppHandle) -> Result<Vec<server::tasks::Task>, String> {
     Ok(read_tasks(&app))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn save_task(app: AppHandle, task: tasks::Task) -> Result<Vec<tasks::Task>, String> {
-    let mut task = tasks::tidy(task)?;
+fn save_task(app: AppHandle, task: server::tasks::Task) -> Result<Vec<server::tasks::Task>, String> {
+    let mut task = server::tasks::tidy(task)?;
     let mut list = read_tasks(&app);
     match list.iter_mut().find(|item| item.id == task.id) {
         Some(existing) => {
@@ -1490,7 +1391,7 @@ fn save_task(app: AppHandle, task: tasks::Task) -> Result<Vec<tasks::Task>, Stri
 
 #[tauri::command(async)]
 #[specta::specta]
-fn delete_task(app: AppHandle, id: String) -> Result<Vec<tasks::Task>, String> {
+fn delete_task(app: AppHandle, id: String) -> Result<Vec<server::tasks::Task>, String> {
     let mut list = read_tasks(&app);
     list.retain(|item| item.id != id);
     write_tasks(&app, &list)?;
@@ -1501,7 +1402,7 @@ fn delete_task(app: AppHandle, id: String) -> Result<Vec<tasks::Task>, String> {
 #[specta::specta]
 fn run_task_now(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<String, String> {
     let task = read_tasks(&app).into_iter().find(|item| item.id == id).ok_or("Task not found.")?;
-    let marks = tasks::warn_marks(&task);
+    let marks = server::tasks::warn_marks(&task);
     if !marks.is_empty() && matches!(task.kind.as_str(), "restart" | "stop") {
         let worker = app.clone();
         let minutes = marks[0].div_ceil(60);
@@ -1545,21 +1446,21 @@ fn say_to(app: &AppHandle, state: &AppState, id: &str, line: &str) {
     }
 }
 
-fn warn_players(app: &AppHandle, state: &AppState, task: &tasks::Task) {
-    let marks = tasks::warn_marks(task);
+fn warn_players(app: &AppHandle, state: &AppState, task: &server::tasks::Task) {
+    let marks = server::tasks::warn_marks(task);
     for (index, seconds) in marks.iter().enumerate() {
-        let line = tasks::announce_line(&task.warn_style, &tasks::warn_text(task, *seconds));
+        let line = server::tasks::announce_line(&task.warn_style, &server::tasks::warn_text(task, *seconds));
         say_to(app, state, &task.server_id, &line);
         let next = marks.get(index + 1).copied().unwrap_or(0);
         thread::sleep(Duration::from_secs(u64::from(seconds - next)));
     }
     if !task.final_message.is_empty() {
-        say_to(app, state, &task.server_id, &tasks::announce_line(&task.warn_style, &task.final_message));
+        say_to(app, state, &task.server_id, &server::tasks::announce_line(&task.warn_style, &task.final_message));
         thread::sleep(Duration::from_secs(1));
     }
 }
 
-fn power_task(app: &AppHandle, state: &AppState, task: &tasks::Task) -> Result<String, String> {
+fn power_task(app: &AppHandle, state: &AppState, task: &server::tasks::Task) -> Result<String, String> {
     let on = server_on(app, state, &task.server_id)?;
     match task.kind.as_str() {
         "start" if on => return Ok("Already running, skipped.".into()),
@@ -1590,7 +1491,7 @@ fn power_task(app: &AppHandle, state: &AppState, task: &tasks::Task) -> Result<S
     })
 }
 
-fn do_task(app: &AppHandle, state: &AppState, task: &tasks::Task) -> Result<String, String> {
+fn do_task(app: &AppHandle, state: &AppState, task: &server::tasks::Task) -> Result<String, String> {
     if matches!(task.kind.as_str(), "restart" | "start" | "stop") {
         return power_task(app, state, task);
     }
@@ -1647,7 +1548,7 @@ fn backup_for_task(app: &AppHandle, state: &AppState, id: &str) -> Result<String
 
     let made = made?;
     record_audit(app, id, "Server", "Scheduled backup", &made.file_name);
-    cloud::copy_after_backup(app, vault.join(&made.file_name), &instance.name);
+    backups::cloud::copy_after_backup(app, vault.join(&made.file_name), &instance.name);
     let (keep, count) = (set.keep_backup_days, set.keep_auto_backups);
     off_runtime(move || backups::sweep(&vault, keep, count));
     Ok(if running { format!("Paused saving and backed up: {}", made.file_name) } else { format!("Backed up: {}", made.file_name) })
@@ -1674,10 +1575,10 @@ async fn update_task(app: &AppHandle, id: &str) -> Result<String, String> {
     })
 }
 
-async fn far_task(app: &AppHandle, instance: &ServerInstance, task: &tasks::Task) -> Result<String, String> {
+async fn far_task(app: &AppHandle, instance: &ServerInstance, task: &server::tasks::Task) -> Result<String, String> {
     match task.kind.as_str() {
         "command" => {
-            let line = launch::console_line(&task.command)?;
+            let line = server::launch::console_line(&task.command)?;
             if !instance.panel_host.is_empty() {
                 let (api, target) = panel_of(app, instance)?;
                 api.command(&target, &line).await?;
@@ -1765,7 +1666,7 @@ fn backup_root(app: &AppHandle) -> Option<PathBuf> {
 
 pub(crate) fn note_run(app: &AppHandle, id: &str, kind: &str, detail: &str) {
     if let Ok(folder) = instance_data_dir(app, id) {
-        runlog::record(&folder, kind, detail);
+        server::runlog::record(&folder, kind, detail);
     }
 }
 
@@ -1775,8 +1676,8 @@ fn ran_minutes(process: &ManagedProcess) -> u64 {
 
 #[tauri::command(async)]
 #[specta::specta]
-fn list_runs(app: AppHandle, id: String) -> Result<Vec<runlog::RunEntry>, String> {
-    Ok(runlog::list(&instance_data_dir(&app, &id)?))
+fn list_runs(app: AppHandle, id: String) -> Result<Vec<server::runlog::RunEntry>, String> {
+    Ok(server::runlog::list(&instance_data_dir(&app, &id)?))
 }
 
 #[tauri::command(async)]
@@ -1784,7 +1685,7 @@ fn list_runs(app: AppHandle, id: String) -> Result<Vec<runlog::RunEntry>, String
 fn server_memo(app: AppHandle, id: String) -> Result<String, String> {
     instance_by_id(&app, &id)?;
     let file = instance_data_dir(&app, &id)?.join("memo.json");
-    Ok(store::read::<serde_json::Value>(&file)?.map(|one| one.to_string()).unwrap_or_default())
+    Ok(app::store::read::<serde_json::Value>(&file)?.map(|one| one.to_string()).unwrap_or_default())
 }
 
 #[tauri::command(async)]
@@ -1796,31 +1697,31 @@ fn set_server_memo(app: AppHandle, id: String, memo: String, expect_hash: Option
     }
     let file = instance_data_dir(&app, &id)?.join("memo.json");
     if let Some(want) = expect_hash.as_deref().filter(|one| !one.is_empty()) {
-        let now = store::read::<serde_json::Value>(&file)?.map(|one| one.to_string()).unwrap_or_default();
+        let now = app::store::read::<serde_json::Value>(&file)?.map(|one| one.to_string()).unwrap_or_default();
         if saved_since(Some(&now), Some(want)) {
             return Err("Someone else saved this memo after you opened it.".into());
         }
     }
-    let before: serde_json::Value = store::read(&file)?.unwrap_or_default();
-    store::write(&file, &memo).map_err(|error| format!("Could not save the memo: {error}"))?;
+    let before: serde_json::Value = app::store::read(&file)?.unwrap_or_default();
+    app::store::write(&file, &memo).map_err(|error| format!("Could not save the memo: {error}"))?;
     memo_changed(&app, &id);
     if let Ok(after) = serde_json::from_str::<serde_json::Value>(&memo) {
-        for (who, text) in team_notice::newly_assigned(&before, &after) {
-            team_notice::send(&app, &id, team_notice::NoticeKind::Assigned, Some(&who), &text);
+        for (who, text) in monolink::team_notice::newly_assigned(&before, &after) {
+            monolink::team_notice::send(&app, &id, monolink::team_notice::NoticeKind::Assigned, Some(&who), &text);
         }
     }
-    Ok(store::read::<serde_json::Value>(&file)?.map(|one| studio::hash(&one.to_string())).unwrap_or_default())
+    Ok(app::store::read::<serde_json::Value>(&file)?.map(|one| studio::hash(&one.to_string())).unwrap_or_default())
 }
 
 static REWIND_LOCK: Mutex<()> = Mutex::new(());
 
-fn rewind_store(app: &AppHandle, id: &str) -> Result<(rewind::Store, PathBuf), String> {
+fn rewind_store(app: &AppHandle, id: &str) -> Result<(backups::rewind::Store, PathBuf), String> {
     let instance = instance_by_id(app, id)?;
     if !instance.remote_host.is_empty() || !instance.panel_host.is_empty() {
         return Err("Rewind keeps history for servers on this PC only.".into());
     }
     let root = Path::new(&instance.path).canonicalize().map(plain_path).map_err(|_| "The server folder is missing.".to_string())?;
-    Ok((rewind::Store::open(instance_data_dir(app, id)?.join("rewind")), root))
+    Ok((backups::rewind::Store::open(instance_data_dir(app, id)?.join("rewind")), root))
 }
 
 fn rewind_off_marker(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
@@ -1835,29 +1736,29 @@ fn rewind_scan(app: AppHandle, id: String) -> Result<u32, String> {
         return Ok(0);
     }
     let _held = REWIND_LOCK.lock().expect("rewind lock poisoned");
-    Ok(store.scan(&root, &|path, at| authorship::who_changed(&id, path, at))?.len() as u32)
+    Ok(store.scan(&root, &|path, at| files::authorship::who_changed(&id, path, at))?.len() as u32)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn rewind_list(app: AppHandle, id: String, path: Option<String>, limit: u32) -> Result<Vec<rewind::RewindEntry>, String> {
+fn rewind_list(app: AppHandle, id: String, path: Option<String>, limit: u32) -> Result<Vec<backups::rewind::RewindEntry>, String> {
     let (store, _) = rewind_store(&app, &id)?;
-    Ok(store.list(path.as_deref(), limit.clamp(1, rewind::KEEP as u32) as usize))
+    Ok(store.list(path.as_deref(), limit.clamp(1, backups::rewind::KEEP as u32) as usize))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn rewind_versions(app: AppHandle, id: String, entry: String) -> Result<rewind::RewindVersions, String> {
+fn rewind_versions(app: AppHandle, id: String, entry: String) -> Result<backups::rewind::RewindVersions, String> {
     let (store, root) = rewind_store(&app, &id)?;
     store.versions(&root, &entry)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn rewind_restore(app: AppHandle, id: String, entry: String, side: String) -> Result<rewind::RewindEntry, String> {
+fn rewind_restore(app: AppHandle, id: String, entry: String, side: String) -> Result<backups::rewind::RewindEntry, String> {
     let (store, root) = rewind_store(&app, &id)?;
     let _held = REWIND_LOCK.lock().expect("rewind lock poisoned");
-    store.scan(&root, &|path, at| authorship::who_changed(&id, path, at))?;
+    store.scan(&root, &|path, at| files::authorship::who_changed(&id, path, at))?;
     let done = store.restore(&root, &entry, &side)?;
     record_audit(&app, &id, "Files", "Rewind", &format!("Restored {} ({side} a change).", done.path));
     Ok(done)
@@ -1884,7 +1785,7 @@ fn set_rewind_enabled(app: AppHandle, id: String, on: bool) -> Result<(), String
 }
 
 static SYNC_BUSY: std::sync::LazyLock<Mutex<HashSet<String>>> = std::sync::LazyLock::new(|| Mutex::new(HashSet::new()));
-static SYNC_SEEN: std::sync::LazyLock<Mutex<HashMap<String, content_sync::Listing>>> =
+static SYNC_SEEN: std::sync::LazyLock<Mutex<HashMap<String, addons::content_sync::Listing>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn sync_file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
@@ -1903,11 +1804,11 @@ async fn sync_link(app: &AppHandle, id: &str, link_id: &str) -> Result<String, S
         Err(error) => error.clone(),
     };
     if let Ok(path) = sync_file(app, id) {
-        let mut saved = content_sync::read(&path);
+        let mut saved = addons::content_sync::read(&path);
         if let Some(link) = saved.links.iter_mut().find(|one| one.id == link_id) {
             link.last_at = unix_now();
             link.last_note = note.clone();
-            let _ = content_sync::write(&path, &saved);
+            let _ = addons::content_sync::write(&path, &saved);
         }
     }
     let payload = serde_json::json!({ "serverId": id, "linkId": link_id, "note": note, "failed": done.is_err() });
@@ -1919,15 +1820,15 @@ async fn sync_link(app: &AppHandle, id: &str, link_id: &str) -> Result<String, S
 async fn sync_link_inner(app: &AppHandle, id: &str, link_id: &str) -> Result<String, String> {
     let instance = instance_by_id(app, id)?;
     let path = sync_file(app, id)?;
-    let saved = content_sync::read(&path);
+    let saved = addons::content_sync::read(&path);
     let link = saved.links.iter().find(|one| one.id == link_id).cloned().ok_or("That sync link is gone.")?;
     let source = PathBuf::from(&link.source);
     let now = {
         let source = source.clone();
-        off_runtime(move || content_sync::scan(&source))?
+        off_runtime(move || addons::content_sync::scan(&source))?
     };
     let mut pushed = saved.pushed.get(link_id).cloned().unwrap_or_default();
-    let (changed, removed) = content_sync::plan(&now, &pushed, link.mirror_deletes);
+    let (changed, removed) = addons::content_sync::plan(&now, &pushed, link.mirror_deletes);
     let far = is_far(&instance);
     let mut copied = 0;
     let mut failed = None;
@@ -1970,9 +1871,9 @@ async fn sync_link_inner(app: &AppHandle, id: &str, link_id: &str) -> Result<Str
             pushed.remove(one);
         }
     }
-    let mut saved = content_sync::read(&path);
+    let mut saved = addons::content_sync::read(&path);
     saved.pushed.insert(link_id.to_string(), pushed);
-    content_sync::write(&path, &saved)?;
+    addons::content_sync::write(&path, &saved)?;
     if let Some(error) = failed {
         return Err(error);
     }
@@ -1996,11 +1897,11 @@ fn start_content_sync(app: AppHandle) {
             if !path.is_file() {
                 continue;
             }
-            let saved = content_sync::read(&path);
+            let saved = addons::content_sync::read(&path);
             for link in saved.links.iter().filter(|one| one.auto) {
-                let Ok(now) = content_sync::scan(Path::new(&link.source)) else { continue };
+                let Ok(now) = addons::content_sync::scan(Path::new(&link.source)) else { continue };
                 let pushed = saved.pushed.get(&link.id).cloned().unwrap_or_default();
-                let (changed, removed) = content_sync::plan(&now, &pushed, link.mirror_deletes);
+                let (changed, removed) = addons::content_sync::plan(&now, &pushed, link.mirror_deletes);
                 let key = format!("{}/{}", instance.id, link.id);
                 let still = {
                     let mut seen = SYNC_SEEN.lock().expect("sync lock poisoned");
@@ -2018,21 +1919,21 @@ fn start_content_sync(app: AppHandle) {
 
 #[tauri::command(async)]
 #[specta::specta]
-fn content_sync_links(app: AppHandle, id: String) -> Result<Vec<content_sync::SyncLink>, String> {
+fn content_sync_links(app: AppHandle, id: String) -> Result<Vec<addons::content_sync::SyncLink>, String> {
     instance_by_id(&app, &id)?;
-    Ok(content_sync::read(&sync_file(&app, &id)?).links)
+    Ok(addons::content_sync::read(&sync_file(&app, &id)?).links)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn content_sync_save(app: AppHandle, id: String, links: Vec<content_sync::SyncLink>) -> Result<Vec<content_sync::SyncLink>, String> {
+fn content_sync_save(app: AppHandle, id: String, links: Vec<addons::content_sync::SyncLink>) -> Result<Vec<addons::content_sync::SyncLink>, String> {
     instance_by_id(&app, &id)?;
     let path = sync_file(&app, &id)?;
-    let mut saved = content_sync::read(&path);
-    saved.links = content_sync::checked(links, &saved.links)?;
+    let mut saved = addons::content_sync::read(&path);
+    saved.links = addons::content_sync::checked(links, &saved.links)?;
     let ids: HashSet<String> = saved.links.iter().map(|one| one.id.clone()).collect();
     saved.pushed.retain(|link, _| ids.contains(link));
-    content_sync::write(&path, &saved)?;
+    addons::content_sync::write(&path, &saved)?;
     Ok(saved.links)
 }
 
@@ -2053,7 +1954,7 @@ fn start_rewind_watcher(app: AppHandle) {
             let Ok((store, root)) = rewind_store(&app, &instance.id) else { continue };
             let found = {
                 let _held = REWIND_LOCK.lock().expect("rewind lock poisoned");
-                store.scan(&root, &|path, at| authorship::who_changed(&instance.id, path, at))
+                store.scan(&root, &|path, at| files::authorship::who_changed(&instance.id, path, at))
             };
             if let Ok(found) = found {
                 if !found.is_empty() {
@@ -2066,16 +1967,16 @@ fn start_rewind_watcher(app: AppHandle) {
 
 pub(crate) fn memo_for_agent(app: &AppHandle, id: &str) -> Result<String, String> {
     let dir = instance_data_dir(app, id)?;
-    let doc: serde_json::Value = store::read(&dir.join("memo.json"))?.unwrap_or_default();
-    Ok(memo::as_text(&doc, &dir.join("memo-images")))
+    let doc: serde_json::Value = app::store::read(&dir.join("memo.json"))?.unwrap_or_default();
+    Ok(server::memo::as_text(&doc, &dir.join("memo-images")))
 }
 
-pub(crate) fn update_todo(app: &AppHandle, id: &str, change: &memo::TodoChange) -> Result<String, String> {
+pub(crate) fn update_todo(app: &AppHandle, id: &str, change: &server::memo::TodoChange) -> Result<String, String> {
     let file = instance_data_dir(app, id)?.join("memo.json");
-    let mut doc: serde_json::Value = store::read(&file)?.unwrap_or_default();
+    let mut doc: serde_json::Value = app::store::read(&file)?.unwrap_or_default();
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis()).unwrap_or(0);
-    let said = memo::apply_todo(&mut doc, change, stamp)?;
-    store::write(&file, &doc.to_string()).map_err(|error| format!("Could not save the memo: {error}"))?;
+    let said = server::memo::apply_todo(&mut doc, change, stamp)?;
+    app::store::write(&file, &doc.to_string()).map_err(|error| format!("Could not save the memo: {error}"))?;
     memo_changed(app, id);
     if change.action == "assign" {
         if let Some(who) = change.assignee.filter(|one| !one.is_empty()) {
@@ -2085,7 +1986,7 @@ pub(crate) fn update_todo(app: &AppHandle, id: &str, change: &memo::TodoChange) 
                     doc["todos"].as_array()?.iter().find(|one| one["id"].as_str() == Some(wanted))?["text"].as_str().map(str::to_string)
                 })
                 .unwrap_or_default();
-            team_notice::send(app, id, team_notice::NoticeKind::Assigned, Some(who), &text);
+            monolink::team_notice::send(app, id, monolink::team_notice::NoticeKind::Assigned, Some(who), &text);
         }
     }
     Ok(said)
@@ -2100,8 +2001,8 @@ fn team_storage_root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("team-storage"))
 }
 
-pub(crate) fn team_storage_of(app: &AppHandle, team: &str) -> Result<team_storage::Storage, String> {
-    team_storage::Storage::open(&team_storage_root(app)?, team)
+pub(crate) fn team_storage_of(app: &AppHandle, team: &str) -> Result<monolink::team_storage::Storage, String> {
+    monolink::team_storage::Storage::open(&team_storage_root(app)?, team)
 }
 
 pub(crate) async fn storage_into_server(
@@ -2116,7 +2017,7 @@ pub(crate) async fn storage_into_server(
     let name =
         storage.index().items.into_iter().find(|one| one.id == item).map(|one| one.name).ok_or("There is no such file in Storage.")?;
     let source = storage.file(item, version)?;
-    let target = team_storage::target_in_server(folder, &name)?;
+    let target = monolink::team_storage::target_in_server(folder, &name)?;
     let instance = instance_by_id(app, server)?;
     if is_far(&instance) {
         let size = fs::metadata(&source).map(|one| one.len()).unwrap_or(0);
@@ -2130,10 +2031,10 @@ pub(crate) async fn storage_into_server(
         if let Some(parent) = Path::new(&target).parent().filter(|one| !one.as_os_str().is_empty()) {
             fs::create_dir_all(root.join(parent)).map_err(|error| format!("Could not make the folder: {error}"))?;
         }
-        let path = paths::resolve_new_in_server(root, &target).map_err(|_| "Pick a folder inside the server.".to_string())?;
+        let path = app::paths::resolve_new_in_server(root, &target).map_err(|_| "Pick a folder inside the server.".to_string())?;
         fs::copy(&source, path).map_err(|error| format!("Could not copy the file: {error}"))?;
     }
-    monolink_team::report(app, server, "storage_used", serde_json::json!({ "name": name }));
+    monolink::team::report(app, server, "storage_used", serde_json::json!({ "name": name }));
     Ok(target)
 }
 
@@ -2143,7 +2044,7 @@ pub(crate) async fn storage_from_server(
     server: &str,
     path: &str,
     by: &str,
-) -> Result<team_storage::StorageItem, String> {
+) -> Result<monolink::team_storage::StorageItem, String> {
     let instance = instance_by_id(app, server)?;
     let name = path.replace('\\', "/").rsplit('/').next().unwrap_or_default().to_string();
     let storage = team_storage_of(app, team)?;
@@ -2156,16 +2057,16 @@ pub(crate) async fn storage_from_server(
         done?
     } else {
         let source =
-            paths::resolve_in_server(Path::new(&instance.path), path).map_err(|_| "There is no such file in the server.".to_string())?;
+            app::paths::resolve_in_server(Path::new(&instance.path), path).map_err(|_| "There is no such file in the server.".to_string())?;
         storage.put(&source, &name, "", &[], by)?
     };
-    monolink_team::report(app, server, "storage_added", serde_json::json!({ "name": item.name }));
+    monolink::team::report(app, server, "storage_added", serde_json::json!({ "name": item.name }));
     Ok(item)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn storage_view(app: AppHandle, team: String) -> Result<team_storage::StorageView, String> {
+fn storage_view(app: AppHandle, team: String) -> Result<monolink::team_storage::StorageView, String> {
     Ok(team_storage_of(&app, &team)?.view())
 }
 
@@ -2178,7 +2079,7 @@ fn storage_put_file(
     name: String,
     note: String,
     tags: Vec<String>,
-) -> Result<team_storage::StorageItem, String> {
+) -> Result<monolink::team_storage::StorageItem, String> {
     team_storage_of(&app, &team)?.put(Path::new(&path), &name, &note, &tags, "host")
 }
 
@@ -2197,7 +2098,7 @@ fn storage_edit(
     name: String,
     note: String,
     tags: Vec<String>,
-) -> Result<team_storage::StorageItem, String> {
+) -> Result<monolink::team_storage::StorageItem, String> {
     team_storage_of(&app, &team)?.edit(&item, &name, &note, &tags)
 }
 
@@ -2227,7 +2128,7 @@ async fn storage_to_server(app: AppHandle, team: String, item: String, version: 
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn storage_put_from_server(app: AppHandle, team: String, id: String, path: String) -> Result<team_storage::StorageItem, String> {
+async fn storage_put_from_server(app: AppHandle, team: String, id: String, path: String) -> Result<monolink::team_storage::StorageItem, String> {
     storage_from_server(&app, &team, &id, &path, "host").await
 }
 
@@ -2250,7 +2151,7 @@ async fn copy_between_servers(app: AppHandle, from: String, to: String, paths: V
     for path in &paths {
         let relative = path.replace('\\', "/");
         let relative = relative.trim_start_matches('/');
-        paths::check_relative(relative).map_err(|_| format!("{relative} isn't inside the server."))?;
+        app::paths::check_relative(relative).map_err(|_| format!("{relative} isn't inside the server."))?;
         let bytes = server_bytes(&app, &source, relative, 256 * 1024 * 1024).await?;
         server_write_bytes(&app, &target, relative, &bytes).await?;
         copied += 1;
@@ -2262,11 +2163,11 @@ async fn copy_between_servers(app: AppHandle, from: String, to: String, paths: V
     Ok(copied)
 }
 
-fn proposals_store(app: &AppHandle) -> Result<proposals::Proposals, String> {
-    proposals::Proposals::open(&app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("proposals"))
+fn proposals_store(app: &AppHandle) -> Result<files::proposals::Proposals, String> {
+    files::proposals::Proposals::open(&app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("proposals"))
 }
 
-pub(crate) fn proposals_of(app: &AppHandle, server: &str) -> Result<Vec<proposals::Proposal>, String> {
+pub(crate) fn proposals_of(app: &AppHandle, server: &str) -> Result<Vec<files::proposals::Proposal>, String> {
     Ok(proposals_store(app)?.list(server))
 }
 
@@ -2276,12 +2177,12 @@ async fn file_hash_now(app: &AppHandle, instance: &ServerInstance, path: &str) -
     Some(Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-async fn hashes_now(app: &AppHandle, instance: &ServerInstance, command: &str, body: &serde_json::Value) -> Vec<proposals::FileBefore> {
+async fn hashes_now(app: &AppHandle, instance: &ServerInstance, command: &str, body: &serde_json::Value) -> Vec<files::proposals::FileBefore> {
     let root = studio_root(instance);
     let mut out = Vec::new();
-    for path in authorship::paths_of(command, body) {
-        let path = authorship::with_studio_root(&path, root);
-        out.push(proposals::FileBefore { hash: file_hash_now(app, instance, &path).await, path });
+    for path in files::authorship::paths_of(command, body) {
+        let path = files::authorship::with_studio_root(&path, root);
+        out.push(files::proposals::FileBefore { hash: file_hash_now(app, instance, &path).await, path });
     }
     out
 }
@@ -2292,7 +2193,7 @@ pub(crate) async fn propose(
     by: &str,
     command: &str,
     body: &serde_json::Value,
-) -> Result<proposals::Proposal, String> {
+) -> Result<files::proposals::Proposal, String> {
     let instance = instance_by_id(app, server)?;
     let before = hashes_now(app, &instance, command, body).await;
     let upload = if command == "studio_asset_add_upload" {
@@ -2304,7 +2205,7 @@ pub(crate) async fn propose(
     if let Some(map) = kept.as_object_mut() {
         map.remove("expectHash");
     }
-    let proposal = proposals::Proposal {
+    let proposal = files::proposals::Proposal {
         id: format!("{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|time| time.as_millis()).unwrap_or(0)),
         server: server.to_string(),
         by: by.to_string(),
@@ -2316,7 +2217,7 @@ pub(crate) async fn propose(
     };
     let done = proposals_store(app)?.add(proposal, upload.as_deref())?;
     let paths: Vec<String> = done.before.iter().map(|one| one.path.clone()).collect();
-    team_notice::send(app, server, team_notice::NoticeKind::ProposalNew, None, &paths.join(", "));
+    monolink::team_notice::send(app, server, monolink::team_notice::NoticeKind::ProposalNew, None, &paths.join(", "));
     Ok(done)
 }
 
@@ -2332,7 +2233,7 @@ pub(crate) async fn merge_proposal(app: &AppHandle, server: &str, id: &str, by: 
     for one in &proposal.before {
         now.push((one.path.clone(), file_hash_now(app, &instance, &one.path).await));
     }
-    if proposals::moved_on(&proposal.before, &|path| now.iter().find(|(one, _)| one == path).and_then(|(_, hash)| hash.clone())) {
+    if files::proposals::moved_on(&proposal.before, &|path| now.iter().find(|(one, _)| one == path).and_then(|(_, hash)| hash.clone())) {
         return Err("Conflicts with a newer change. Reject it, or ask for it again.".into());
     }
     let (command, mut body) = (proposal.command.clone(), proposal.body.clone());
@@ -2355,13 +2256,13 @@ pub(crate) async fn merge_proposal(app: &AppHandle, server: &str, id: &str, by: 
     };
     run?;
     for one in &proposal.before {
-        authorship::note(server, &one.path, &proposal.by);
+        files::authorship::note(server, &one.path, &proposal.by);
     }
     store.close(server, id, "merged", "")?;
-    team_notice::send(
+    monolink::team_notice::send(
         app,
         server,
-        team_notice::NoticeKind::ProposalDone,
+        monolink::team_notice::NoticeKind::ProposalDone,
         Some(proposal.by.trim_end_matches("'s AI")),
         &format!("{by} merged your change to {}.", proposal.before.iter().map(|one| one.path.as_str()).collect::<Vec<_>>().join(", ")),
     );
@@ -2376,7 +2277,7 @@ pub(crate) fn reject_proposal(app: &AppHandle, server: &str, id: &str, reason: &
     } else {
         format!("Your change to {paths} was not taken: {}", reason.trim())
     };
-    team_notice::send(app, server, team_notice::NoticeKind::ProposalDone, Some(done.by.trim_end_matches("'s AI")), &said);
+    monolink::team_notice::send(app, server, monolink::team_notice::NoticeKind::ProposalDone, Some(done.by.trim_end_matches("'s AI")), &said);
     Ok(())
 }
 
@@ -2409,7 +2310,7 @@ pub(crate) async fn proposal_texts_of(app: &AppHandle, server: &str, id: &str) -
 
 #[tauri::command(async)]
 #[specta::specta]
-fn proposals_list(app: AppHandle, id: String) -> Result<Vec<proposals::Proposal>, String> {
+fn proposals_list(app: AppHandle, id: String) -> Result<Vec<files::proposals::Proposal>, String> {
     proposals_of(&app, &id)
 }
 
@@ -2434,7 +2335,7 @@ async fn proposal_texts(app: AppHandle, id: String, proposal: String) -> Result<
 #[tauri::command(async)]
 #[specta::specta]
 async fn memo_people(app: AppHandle, id: String) -> Vec<String> {
-    monolink_team::team_people(&app, &id).await
+    monolink::team::team_people(&app, &id).await
 }
 
 #[tauri::command(async)]
@@ -2460,7 +2361,7 @@ fn agent_update_todo(
     update_todo(
         &app,
         &id,
-        &memo::TodoChange {
+        &server::memo::TodoChange {
             action: &action,
             todo: todo.as_deref(),
             words: text.as_deref(),
@@ -2637,14 +2538,14 @@ async fn create_backup(
     }
     let note = if note.trim().is_empty() { "Manual".to_string() } else { note.trim().to_string() };
     let vault = backup_folder(&app, &instance)?;
-    let task = progress::begin(&app, "createBackup", &id);
+    let task = app::progress::begin(&app, "createBackup", &id);
     let made = if picks.is_empty() {
         off_runtime(|| backups::create_followed(Path::new(&instance.path), &note, &vault, worlds_only, &task))?
     } else {
         off_runtime(|| backups::create_picked(Path::new(&instance.path), &note, &vault, &picks, &task))?
     };
     record_audit(&app, &id, "Server", "Backup", &made.file_name);
-    cloud::copy_after_backup(&app, vault.join(&made.file_name), &instance.name);
+    backups::cloud::copy_after_backup(&app, vault.join(&made.file_name), &instance.name);
     let set = read_app_settings(&app);
     let (keep, count) = (set.keep_backup_days, set.keep_auto_backups);
     off_runtime(move || backups::sweep(&vault, keep, count));
@@ -2789,9 +2690,9 @@ async fn server_text(app: &AppHandle, instance: &ServerInstance, relative: &str)
             Err(error) => Err(error),
         };
     }
-    match paths::resolve_in_server(Path::new(&instance.path), relative) {
+    match app::paths::resolve_in_server(Path::new(&instance.path), relative) {
         Ok(path) => fs::read_to_string(path).map(Some).map_err(|error| format!("Could not read {relative}: {error}")),
-        Err(paths::PathError::Missing) => Ok(None),
+        Err(app::paths::PathError::Missing) => Ok(None),
         Err(_) => Err(format!("Could not read {relative}.")),
     }
 }
@@ -2801,11 +2702,11 @@ async fn server_write_text(app: &AppHandle, instance: &ServerInstance, relative:
         return far_write(app, instance, relative, text).await;
     }
     let root = Path::new(&instance.path);
-    let checked = paths::check_relative(relative).map_err(|_| format!("Could not write {relative}."))?;
+    let checked = app::paths::check_relative(relative).map_err(|_| format!("Could not write {relative}."))?;
     if let Some(parent) = checked.parent().filter(|one| !one.as_os_str().is_empty()) {
         fs::create_dir_all(root.join(parent)).map_err(|error| format!("Could not write {relative}: {error}"))?;
     }
-    let path = paths::resolve_new_in_server(root, relative).map_err(|_| format!("Could not write {relative}."))?;
+    let path = app::paths::resolve_new_in_server(root, relative).map_err(|_| format!("Could not write {relative}."))?;
     fs::write(path, text).map_err(|error| format!("Could not write {relative}: {error}"))
 }
 
@@ -2831,7 +2732,7 @@ fn proxy_neighbors(app: &AppHandle, proxy: &ServerInstance) -> Result<Vec<Server
                 && one.panel_host.is_empty()
                 && (one.remote_host == proxy.remote_host || (proxy.remote_host.is_empty() && !one.remote_host.is_empty()))
         })
-        .filter(|one| kinds::minecraft(&one.core).is_some() && !kinds::is_proxy(&one.core) && !pumpkin::is_pumpkin(&one.core))
+        .filter(|one| server::kinds::minecraft(&one.core).is_some() && !server::kinds::is_proxy(&one.core) && !addons::pumpkin::is_pumpkin(&one.core))
         .collect())
 }
 
@@ -2850,21 +2751,21 @@ async fn proxy_secret(app: &AppHandle, proxy: &ServerInstance, file: &str, make:
     if !make {
         return Ok(None);
     }
-    let fresh = proxy::new_secret()?;
+    let fresh = network::proxy::new_secret()?;
     server_write_text(app, proxy, file, &fresh).await?;
     Ok(Some(fresh))
 }
 
 async fn backend_state(app: &AppHandle, backend: &ServerInstance, secret: Option<&str>) -> Result<String, String> {
-    if kinds::addon_word(&backend.core) == "plugin" {
+    if server::kinds::addon_word(&backend.core) == "plugin" {
         let Some(yaml) = server_text(app, backend, "config/paper-global.yml").await? else {
             let started = server_text(app, backend, "server.properties").await?.is_some();
             return Ok(if started { "Unsupported" } else { "StartFirst" }.into());
         };
         let offline =
-            server_text(app, backend, "server.properties").await?.and_then(|text| proxy::property(&text, "online-mode")).as_deref()
+            server_text(app, backend, "server.properties").await?.and_then(|text| network::proxy::property(&text, "online-mode")).as_deref()
                 == Some("false");
-        let ready = secret.is_some_and(|secret| proxy::paper_velocity_on(&yaml, secret)) && offline;
+        let ready = secret.is_some_and(|secret| network::proxy::paper_velocity_on(&yaml, secret)) && offline;
         return Ok(if ready { "Ready" } else { "Setup" }.into());
     }
     if backend.core == "Fabric" {
@@ -2873,9 +2774,9 @@ async fn backend_state(app: &AppHandle, backend: &ServerInstance, secret: Option
         }
         let config = server_text(app, backend, "config/FabricProxy-Lite.toml").await?.unwrap_or_default();
         let offline =
-            server_text(app, backend, "server.properties").await?.and_then(|text| proxy::property(&text, "online-mode")).as_deref()
+            server_text(app, backend, "server.properties").await?.and_then(|text| network::proxy::property(&text, "online-mode")).as_deref()
                 == Some("false");
-        let ready = secret.is_some_and(|secret| proxy::fabric_proxy_on(&config, secret)) && offline;
+        let ready = secret.is_some_and(|secret| network::proxy::fabric_proxy_on(&config, secret)) && offline;
         return Ok(if ready { "Ready" } else { "Setup" }.into());
     }
     Ok("Unsupported".into())
@@ -2928,7 +2829,7 @@ async fn proxy_network(app: AppHandle, id: String) -> Result<ProxyNetwork, Strin
     let Some(text) = server_text(&app, &instance, "velocity.toml").await? else {
         return Err("Start the proxy once so it writes velocity.toml.".into());
     };
-    let config = proxy::read_velocity(&text)?;
+    let config = network::proxy::read_velocity(&text)?;
     let secret = proxy_secret(&app, &instance, &config.secret_file, false).await?;
     let mut backends = Vec::new();
     for one in neighbors {
@@ -2959,7 +2860,7 @@ async fn link_proxy(app: AppHandle, id: String, servers: Vec<String>, first: Str
     let Some(text) = server_text(&app, &instance, "velocity.toml").await? else {
         return Err("Start the proxy once so it writes velocity.toml.".into());
     };
-    let config = proxy::read_velocity(&text)?;
+    let config = network::proxy::read_velocity(&text)?;
     let secret = proxy_secret(&app, &instance, &config.secret_file, true).await?.unwrap_or_default();
     let proxy_port = backend_port(&instance);
     let mut notes = Vec::new();
@@ -2981,7 +2882,7 @@ async fn link_proxy(app: AppHandle, id: String, servers: Vec<String>, first: Str
                 next = next_free_port(&everyone, next);
             }
             let props = server_text(&app, one, "server.properties").await?.unwrap_or_default();
-            server_write_text(&app, one, "server.properties", &proxy::set_property(&props, "server-port", &next.to_string())).await?;
+            server_write_text(&app, one, "server.properties", &network::proxy::set_property(&props, "server-port", &next.to_string())).await?;
             set_instance_port(&app, &one.id, next)?;
             notes.push(format!("{} used port {port}, which was taken, so it moved to {next}.", one.name));
             port = next;
@@ -3005,17 +2906,17 @@ async fn link_proxy(app: AppHandle, id: String, servers: Vec<String>, first: Str
             }
             _ => {}
         }
-        if kinds::addon_word(&one.core) == "plugin" {
+        if server::kinds::addon_word(&one.core) == "plugin" {
             let yaml = server_text(&app, one, "config/paper-global.yml").await?.unwrap_or_default();
-            server_write_text(&app, one, "config/paper-global.yml", &proxy::paper_velocity(&yaml, true, &secret)).await?;
+            server_write_text(&app, one, "config/paper-global.yml", &network::proxy::paper_velocity(&yaml, true, &secret)).await?;
         } else {
             let toml = server_text(&app, one, "config/FabricProxy-Lite.toml").await?.unwrap_or_default();
-            server_write_text(&app, one, "config/FabricProxy-Lite.toml", &proxy::fabric_proxy(&toml, &secret)?).await?;
+            server_write_text(&app, one, "config/FabricProxy-Lite.toml", &network::proxy::fabric_proxy(&toml, &secret)?).await?;
         }
         let props = server_text(&app, one, "server.properties").await?.unwrap_or_default();
-        server_write_text(&app, one, "server.properties", &proxy::set_property(&props, "online-mode", "false")).await?;
+        server_write_text(&app, one, "server.properties", &network::proxy::set_property(&props, "online-mode", "false")).await?;
         let taken: Vec<String> = entries.iter().map(|(key, _)| key.clone()).collect();
-        let key = proxy::server_key(&one.name, &taken);
+        let key = network::proxy::server_key(&one.name, &taken);
         if one.id == first || first_key.is_empty() {
             first_key = key.clone();
         }
@@ -3037,16 +2938,16 @@ async fn link_proxy(app: AppHandle, id: String, servers: Vec<String>, first: Str
         if !config.servers.iter().any(|(_, listed)| same_backend(listed, &address, port)) {
             continue;
         }
-        if kinds::addon_word(&one.core) == "plugin" {
+        if server::kinds::addon_word(&one.core) == "plugin" {
             if let Some(yaml) = server_text(&app, one, "config/paper-global.yml").await? {
-                server_write_text(&app, one, "config/paper-global.yml", &proxy::paper_velocity(&yaml, false, "")).await?;
+                server_write_text(&app, one, "config/paper-global.yml", &network::proxy::paper_velocity(&yaml, false, "")).await?;
             }
         }
         if let Some(props) = server_text(&app, one, "server.properties").await? {
-            server_write_text(&app, one, "server.properties", &proxy::set_property(&props, "online-mode", "true")).await?;
+            server_write_text(&app, one, "server.properties", &network::proxy::set_property(&props, "online-mode", "true")).await?;
         }
     }
-    server_write_text(&app, &instance, "velocity.toml", &proxy::write_velocity(&text, &entries, &first_key)?).await?;
+    server_write_text(&app, &instance, "velocity.toml", &network::proxy::write_velocity(&text, &entries, &first_key)?).await?;
     record_audit(
         &app,
         &id,
@@ -3073,14 +2974,14 @@ async fn backup_contents(app: AppHandle, id: String, file_name: String) -> Resul
         return Ok(backups::BackupContents { entries, exact: false });
     }
     let vault = backup_folder(&app, &instance)?;
-    let task = progress::begin(&app, "backupContents", &id);
+    let task = app::progress::begin(&app, "backupContents", &id);
     off_runtime(|| backups::contents(Path::new(&instance.path), &vault, &file_name, &task))
 }
 
 #[tauri::command]
 #[specta::specta]
 fn cancel_task(kind: String, server_id: String) -> bool {
-    progress::cancel(&kind, &server_id)
+    app::progress::cancel(&kind, &server_id)
 }
 
 #[tauri::command(async)]
@@ -3161,19 +3062,19 @@ async fn delete_backup(app: AppHandle, id: String, file_name: String) -> Result<
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn list_remote_javas(app: AppHandle, id: String) -> Result<Vec<java::JavaRuntime>, String> {
+async fn list_remote_javas(app: AppHandle, id: String) -> Result<Vec<server::java::JavaRuntime>, String> {
     let instance = remote_instance(&app, &id)?.ok_or("This isn't an SSH server.")?;
     remote::javas(&app, &instance.remote_host).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn precheck_instance(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Vec<doctor::Finding>, String> {
+async fn precheck_instance(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Vec<server::doctor::Finding>, String> {
     if panel_instance(&app, &id)?.is_some() {
         return Ok(Vec::new());
     }
     if let Some(instance) = remote_instance(&app, &id)? {
-        if pumpkin::is_pumpkin(&instance.core) {
+        if addons::pumpkin::is_pumpkin(&instance.core) {
             return Ok(Vec::new());
         }
         let jar = if instance.custom_command.trim().is_empty() && instance.start_script.trim().is_empty() {
@@ -3181,24 +3082,24 @@ async fn precheck_instance(app: AppHandle, state: State<'_, AppState>, id: Strin
         } else {
             String::new()
         };
-        let needs = java::required_java_major_for(&instance.core, &instance.version);
+        let needs = server::java::required_java_major_for(&instance.core, &instance.version);
         return remote::precheck(&app, &instance.remote_host, &instance.path, &jar, &instance.java_path, needs).await;
     }
     let instance = instance_by_id(&app, &id)?;
     let root = Path::new(&instance.path);
-    let native = pumpkin::is_pumpkin(&instance.core);
+    let native = addons::pumpkin::is_pumpkin(&instance.core);
     let jar =
         instance.server_jar.as_ref().map(|name| root.join(name)).filter(|_| {
             !native && instance.launch_mode != "script" && instance.start_script.trim().is_empty() && !needs_args_file(&instance)
         });
     let port = port_from_properties(&instance);
-    let needs = java::required_java_major_for(&instance.core, &instance.version);
+    let needs = server::java::required_java_major_for(&instance.core, &instance.version);
     let java_major = if native {
         None
     } else {
-        java::resolve_java_runtime(&app, &instance.core, &instance.version, &instance.java_path)
+        server::java::resolve_java_runtime(&app, &instance.core, &instance.version, &instance.java_path)
             .ok()
-            .and_then(|path| java::ask_java_major(&path))
+            .and_then(|path| server::java::ask_java_major(&path))
     };
     let machine = {
         let mut system = sysinfo::System::new();
@@ -3208,54 +3109,54 @@ async fn precheck_instance(app: AppHandle, state: State<'_, AppState>, id: Strin
     let _ = &state;
     let max_memory = if native { 0 } else { instance.max_memory_mib };
     let exe_missing =
-        native && !instance.server_jar.as_ref().map(|name| root.join(name)).unwrap_or_else(|| root.join(cores::PUMPKIN_EXE)).is_file();
+        native && !instance.server_jar.as_ref().map(|name| root.join(name)).unwrap_or_else(|| root.join(server::cores::PUMPKIN_EXE)).is_file();
     Ok(off_runtime(move || {
         let mut findings = Vec::new();
         if exe_missing {
-            findings.push(doctor::Finding::stop(
+            findings.push(server::doctor::Finding::stop(
                 "The Pumpkin executable is missing",
                 "There is no pumpkin.exe in the server folder. Create the server again, or download the release again from the Upgrade tab.",
             ));
         }
-        findings.extend(doctor::precheck(root, jar.as_deref(), port, max_memory, machine, java_major, needs));
+        findings.extend(server::doctor::precheck(root, jar.as_deref(), port, max_memory, machine, java_major, needs));
         findings
     }))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn server_commands(app: AppHandle, id: String) -> Result<events::CommandBook, String> {
+async fn server_commands(app: AppHandle, id: String) -> Result<server::events::CommandBook, String> {
     let instance = instance_by_id(&app, &id)?;
     if is_far(&instance) {
         let path = format!("{}/commands.json", remote_addon_data_dir(&instance));
-        return Ok(far_read(&app, &instance, &path).await.map(|text| events::command_book_from_text(&text)).unwrap_or_default());
+        return Ok(far_read(&app, &instance, &path).await.map(|text| server::events::command_book_from_text(&text)).unwrap_or_default());
     }
-    Ok(events::read_command_book(Path::new(&instance.path)))
+    Ok(server::events::read_command_book(Path::new(&instance.path)))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn required_java(app: AppHandle, id: String) -> Result<u32, String> {
     let instance = instance_by_id(&app, &id)?;
-    Ok(java::required_java_major_for(&instance.core, &instance.version))
+    Ok(server::java::required_java_major_for(&instance.core, &instance.version))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn download_java(app: AppHandle, major: u32) -> Result<java::JavaRuntime, String> {
-    java::fetch_runtime(&app, major)
+fn download_java(app: AppHandle, major: u32) -> Result<server::java::JavaRuntime, String> {
+    server::java::fetch_runtime(&app, major)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn item_icons(app: AppHandle, version: String, ids: Vec<String>) -> Result<HashMap<String, String>, String> {
-    off_runtime(|| textures::icons(&app, &version, &ids))
+    off_runtime(|| world::textures::icons(&app, &version, &ids))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn item_ids(app: AppHandle, version: String) -> Result<Vec<String>, String> {
-    off_runtime(|| textures::item_ids(&app, &version))
+    off_runtime(|| world::textures::item_ids(&app, &version))
 }
 
 #[derive(Serialize, specta::Type)]
@@ -3270,10 +3171,10 @@ struct GameFiles {
 fn game_files(app: AppHandle, version: String, paths: Vec<String>) -> Result<GameFiles, String> {
     off_runtime(|| {
         let version = version.trim().to_string();
-        if !textures::has_client(&app, &version) {
+        if !world::textures::has_client(&app, &version) {
             return Err("Download the game's pictures for this version first.".into());
         }
-        let files = textures::files(&app, &version, &paths)?;
+        let files = world::textures::files(&app, &version, &paths)?;
         Ok(GameFiles { version, files })
     })
 }
@@ -3290,8 +3191,8 @@ struct StudioAssets {
 fn studio_assets(app: AppHandle, id: String) -> Result<StudioAssets, String> {
     let instance = instance_by_id(&app, &id)?;
     off_runtime(|| {
-        let version = textures::art_version(&app, &instance.version)?;
-        let ready = textures::has_client(&app, &version);
+        let version = world::textures::art_version(&app, &instance.version)?;
+        let ready = world::textures::has_client(&app, &version);
         Ok(StudioAssets { version, ready })
     })
 }
@@ -3301,15 +3202,15 @@ fn studio_assets(app: AppHandle, id: String) -> Result<StudioAssets, String> {
 fn download_studio_assets(app: AppHandle, id: String) -> Result<StudioAssets, String> {
     let instance = instance_by_id(&app, &id)?;
     off_runtime(|| {
-        let version = textures::art_version(&app, &instance.version)?;
-        textures::client_jar(&app, &version)?;
-        Ok(StudioAssets { ready: textures::has_client(&app, &version), version })
+        let version = world::textures::art_version(&app, &instance.version)?;
+        world::textures::client_jar(&app, &version)?;
+        Ok(StudioAssets { ready: world::textures::has_client(&app, &version), version })
     })
 }
 
 fn studio_assets_ready(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
-    let version = textures::art_version(app, &instance.version)?;
-    if textures::has_client(app, &version) {
+    let version = world::textures::art_version(app, &instance.version)?;
+    if world::textures::has_client(app, &version) {
         Ok(())
     } else {
         Err(format!("Download the Minecraft {version} pictures in the studio first."))
@@ -3319,7 +3220,7 @@ fn studio_assets_ready(app: &AppHandle, instance: &ServerInstance) -> Result<(),
 #[tauri::command(async)]
 #[specta::specta]
 fn remove_java_runtime(app: AppHandle, path: String) -> Result<String, String> {
-    let major = java::remove_runtime(&app, path.trim())?;
+    let major = server::java::remove_runtime(&app, path.trim())?;
     {
         let _guard = lock_instance_store();
         let mut instances = load_instances(&app)?;
@@ -3353,7 +3254,7 @@ fn check_core_build(app: AppHandle, id: String) -> Result<CoreBuildNews, String>
     let instance = instance_by_id(&app, &id)?;
     let core = instance.core.clone();
     let version = instance.version.clone();
-    let builds = off_runtime(move || cores::list_core_builds(&core, &version))?;
+    let builds = off_runtime(move || server::cores::list_core_builds(&core, &version))?;
     let Some(newest) = builds.iter().find(|one| one.stable).or_else(|| builds.first()) else {
         return Ok(CoreBuildNews {
             current: instance.core_build.clone(),
@@ -3376,7 +3277,7 @@ fn check_core_build(app: AppHandle, id: String) -> Result<CoreBuildNews, String>
 #[tauri::command(async)]
 #[specta::specta]
 fn list_core_versions(core: String, snapshots: Option<bool>) -> Result<Vec<String>, String> {
-    off_runtime(|| cores::list_core_versions(&core, snapshots.unwrap_or(false)))
+    off_runtime(|| server::cores::list_core_versions(&core, snapshots.unwrap_or(false)))
 }
 
 pub(crate) type WebEvents = Arc<Mutex<Vec<(u64, String, serde_json::Value)>>>;
@@ -3487,13 +3388,13 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "offset")?,
             arg(body, "limit")?,
         ))?),
-        "list_clients" => ok(clients::list_clients(app.clone())?),
-        "create_client" => ok(clients::create_client(app.clone(), arg(body, "name")?, arg(body, "version")?, arg(body, "loader")?)?),
-        "rename_client" => ok(clients::rename_client(app.clone(), arg(body, "id")?, arg(body, "name")?)?),
-        "delete_client" => ok(clients::delete_client(app.clone(), arg(body, "id")?)?),
-        "client_content" => ok(client_content::client_content(app.clone(), arg(body, "id")?)?),
-        "client_content_cards" => ok(client_content::client_content_cards(app.clone(), arg(body, "id")?)?),
-        "set_client_content_enabled" => ok(client_content::set_client_content_enabled(
+        "list_clients" => ok(client::clients::list_clients(app.clone())?),
+        "create_client" => ok(client::clients::create_client(app.clone(), arg(body, "name")?, arg(body, "version")?, arg(body, "loader")?)?),
+        "rename_client" => ok(client::clients::rename_client(app.clone(), arg(body, "id")?, arg(body, "name")?)?),
+        "delete_client" => ok(client::clients::delete_client(app.clone(), arg(body, "id")?)?),
+        "client_content" => ok(client::content::client_content(app.clone(), arg(body, "id")?)?),
+        "client_content_cards" => ok(client::content::client_content_cards(app.clone(), arg(body, "id")?)?),
+        "set_client_content_enabled" => ok(client::content::set_client_content_enabled(
             app.clone(),
             arg(body, "id")?,
             arg(body, "kind")?,
@@ -3501,28 +3402,28 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "enabled")?,
         )?),
         "remove_client_content" => {
-            ok(client_content::remove_client_content(app.clone(), arg(body, "id")?, arg(body, "kind")?, arg(body, "fileNames")?)?)
+            ok(client::content::remove_client_content(app.clone(), arg(body, "id")?, arg(body, "kind")?, arg(body, "fileNames")?)?)
         }
         "update_client_content" => {
-            ok(client_content::update_client_content(app.clone(), arg(body, "id")?, arg(body, "kind")?, arg(body, "fileNames")?)?)
+            ok(client::content::update_client_content(app.clone(), arg(body, "id")?, arg(body, "kind")?, arg(body, "fileNames")?)?)
         }
-        "get_client_account" => ok(client_launch::get_client_account(app.clone())?),
-        "set_offline_name" => ok(client_launch::set_offline_name(app.clone(), arg(body, "name")?)?),
-        "launch_client" => ok(client_launch::launch_client(app.clone(), arg(body, "id")?)?),
-        "client_runs" => ok(client_launch::client_runs()),
-        "bundled_forks" => ok(forks::bundled_forks()),
-        "stop_client" => ok(client_launch::stop_client(arg(body, "id")?)?),
+        "get_client_account" => ok(client::launch::get_client_account(app.clone())?),
+        "set_offline_name" => ok(client::launch::set_offline_name(app.clone(), arg(body, "name")?)?),
+        "launch_client" => ok(client::launch::launch_client(app.clone(), arg(body, "id")?)?),
+        "client_runs" => ok(client::launch::client_runs()),
+        "bundled_forks" => ok(addons::forks::bundled_forks()),
+        "stop_client" => ok(client::launch::stop_client(arg(body, "id")?)?),
         "dismiss_client_run" => {
-            client_launch::dismiss_client_run(arg(body, "id")?);
+            client::launch::dismiss_client_run(arg(body, "id")?);
             ok(())
         }
-        "nbt_open" => ok(nbt_edit::nbt_open(app.clone(), arg(body, "id")?, arg(body, "path")?)?),
-        "nbt_open_chunk" => ok(nbt_edit::nbt_open_chunk(arg(body, "session")?, arg(body, "index")?)?),
-        "nbt_act" => ok(nbt_edit::nbt_act(arg(body, "session")?, arg(body, "action")?, arg(body, "search")?)?),
-        "nbt_copy" => ok(nbt_edit::nbt_copy(arg(body, "session")?, arg(body, "path")?, arg(body, "pretty")?)?),
-        "nbt_save" => ok(nbt_edit::nbt_save(app.clone(), arg(body, "id")?, arg(body, "session")?, arg(body, "force")?)?),
+        "nbt_open" => ok(world::nbt_edit::nbt_open(app.clone(), arg(body, "id")?, arg(body, "path")?)?),
+        "nbt_open_chunk" => ok(world::nbt_edit::nbt_open_chunk(arg(body, "session")?, arg(body, "index")?)?),
+        "nbt_act" => ok(world::nbt_edit::nbt_act(arg(body, "session")?, arg(body, "action")?, arg(body, "search")?)?),
+        "nbt_copy" => ok(world::nbt_edit::nbt_copy(arg(body, "session")?, arg(body, "path")?, arg(body, "pretty")?)?),
+        "nbt_save" => ok(world::nbt_edit::nbt_save(app.clone(), arg(body, "id")?, arg(body, "session")?, arg(body, "force")?)?),
         "nbt_close" => {
-            nbt_edit::nbt_close(arg(body, "session")?);
+            world::nbt_edit::nbt_close(arg(body, "session")?);
             ok(())
         }
         "studio_overview" => ok(tauri::async_runtime::block_on(studio_overview(app.clone(), arg(body, "id")?))?),
@@ -3552,8 +3453,8 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             let _server: String = arg(body, "id")?;
             ok(())
         }
-        "read_server_agents_md" => ok(team_agent::read_server_agents_md(app.clone(), arg(body, "id")?)?),
-        "save_server_agents_md" => ok(team_agent::save_server_agents_md(app.clone(), arg(body, "id")?, arg(body, "content")?)?),
+        "read_server_agents_md" => ok(agent::team_agent::read_server_agents_md(app.clone(), arg(body, "id")?)?),
+        "save_server_agents_md" => ok(agent::team_agent::save_server_agents_md(app.clone(), arg(body, "id")?, arg(body, "content")?)?),
         "read_editable_file" => ok(tauri::async_runtime::block_on(read_editable_file(app.clone(), arg(body, "id")?, arg(body, "path")?))?),
         "read_server_image" => ok(tauri::async_runtime::block_on(read_server_image(app.clone(), arg(body, "id")?, arg(body, "path")?))?),
         "view_server_file" => ok(tauri::async_runtime::block_on(view_server_file(app.clone(), arg(body, "id")?, arg(body, "path")?))?),
@@ -3740,7 +3641,7 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
         "get_resource_history" => ok(get_resource_history(app.state(), arg(body, "id")?)),
         "get_tps_snapshot" => ok(get_tps_snapshot(app.clone(), app.state(), arg(body, "id")?)?),
         "check_core_build" => ok(check_core_build(app.clone(), arg(body, "id")?)?),
-        "list_core_builds" => ok(cores::list_core_builds(&arg::<String>(body, "core")?, &arg::<String>(body, "version")?)?),
+        "list_core_builds" => ok(server::cores::list_core_builds(&arg::<String>(body, "core")?, &arg::<String>(body, "version")?)?),
         "suggest_server_name" => ok(suggest_server_name(app.clone())?),
         "create_instance" => ok(create_instance(app.clone(), app.state(), arg(body, "input")?)?),
         "create_from_modpack" => ok(create_from_modpack(app.clone(), app.state(), arg(body, "input")?)?),
@@ -3780,7 +3681,7 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
         "studio_assets" => ok(studio_assets(app.clone(), arg(body, "id")?)?),
         "studio_asset_list" => ok(tauri::async_runtime::block_on(studio_asset_list(app.clone(), arg(body, "id")?))?),
         "studio_asset_image" => ok(tauri::async_runtime::block_on(studio_asset_image(app.clone(), arg(body, "id")?, arg(body, "file")?))?),
-        "studio_expansions" => ok(tauri::async_runtime::block_on(studio_expansions::studio_expansions(app.clone(), arg(body, "id")?))?),
+        "studio_expansions" => ok(tauri::async_runtime::block_on(studio::expansions::studio_expansions(app.clone(), arg(body, "id")?))?),
         "studio_asset_add_upload" => ok(tauri::async_runtime::block_on(studio_asset_add_upload(
             app.clone(),
             arg(body, "id")?,
@@ -3802,20 +3703,20 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "file")?,
         ))?),
         "studio_pack_build" => ok(tauri::async_runtime::block_on(studio_pack_build(app.clone(), arg(body, "id")?))?),
-        "studio_bundle_peek_upload" => ok(tauri::async_runtime::block_on(studio_bundle::studio_bundle_peek_upload(
+        "studio_bundle_peek_upload" => ok(tauri::async_runtime::block_on(studio::bundle::studio_bundle_peek_upload(
             app.clone(),
             arg(body, "id")?,
             arg(body, "upload")?,
         ))?),
-        "studio_bundle_import_upload" => ok(tauri::async_runtime::block_on(studio_bundle::studio_bundle_import_upload(
+        "studio_bundle_import_upload" => ok(tauri::async_runtime::block_on(studio::bundle::studio_bundle_import_upload(
             app.clone(),
             arg(body, "id")?,
             arg(body, "upload")?,
             arg(body, "replace")?,
         ))?),
         "download_studio_assets" => ok(download_studio_assets(app.clone(), arg(body, "id")?)?),
-        "item_names" => ok(lang::item_names(app.clone(), arg(body, "version")?, arg(body, "ids")?)?),
-        "enchantment_names" => ok(lang::enchantment_names(app.clone(), arg(body, "version")?, arg(body, "ids")?)?),
+        "item_names" => ok(app::lang::item_names(app.clone(), arg(body, "version")?, arg(body, "ids")?)?),
+        "enchantment_names" => ok(app::lang::enchantment_names(app.clone(), arg(body, "version")?, arg(body, "ids")?)?),
         "cancel_pending_addon" => ok(cancel_pending_addon(app.clone(), arg(body, "id")?, arg(body, "entryId")?)?),
         "kill_java_process" => ok(kill_java_process(app.clone(), arg(body, "pid")?)?),
         "export_mrpack_download" => ok(tauri::async_runtime::block_on(export_mrpack_download(app.clone(), arg(body, "id")?))?),
@@ -4051,7 +3952,7 @@ fn uploads_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn uploaded_path(app: &AppHandle, token: &str) -> Result<PathBuf, String> {
-    let relative = paths::check_relative(token).map_err(|_| "The uploaded file list is malformed.".to_string())?;
+    let relative = app::paths::check_relative(token).map_err(|_| "The uploaded file list is malformed.".to_string())?;
     if relative.components().count() != 2 {
         return Err("The uploaded file list is malformed.".into());
     }
@@ -4239,7 +4140,7 @@ fn set_web_bind(app: AppHandle, running: State<'_, web::Running>, bind: String) 
 fn set_web_direct(app: AppHandle, running: State<'_, web::Running>, on: bool) -> Result<WebPanelView, String> {
     let mut settings = read_app_settings(&app);
     settings.web_direct = on;
-    store::write(&app_settings_path(&app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
+    app::store::write(&app_settings_path(&app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save settings: {error}"))?;
     Ok(web_panel_state(app.clone(), running))
 }
@@ -4427,7 +4328,7 @@ fn delete_custom_role(app: AppHandle, id: String, move_to: Option<String>) -> Re
 }
 
 pub(crate) fn write_app_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {
-    store::write(&app_settings_path(app)?, &serde_json::to_string_pretty(settings).map_err(|error| error.to_string())?)
+    app::store::write(&app_settings_path(app)?, &serde_json::to_string_pretty(settings).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save settings: {error}"))
 }
 
@@ -4620,7 +4521,7 @@ pub(crate) fn web_audit(app: &AppHandle, server: &str, who: &str, command: &str)
 }
 
 fn save_web_accounts(app: &AppHandle, running: &State<'_, web::Running>, settings: AppSettings) -> Result<(), String> {
-    store::write(&app_settings_path(app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
+    app::store::write(&app_settings_path(app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save settings: {error}"))?;
     if let Some(panel) = running.lock().expect("web panel poisoned").as_ref() {
         panel.forget_everyone();
@@ -4631,8 +4532,8 @@ fn save_web_accounts(app: &AppHandle, running: &State<'_, web::Running>, setting
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct PanelProbe {
-    servers: Vec<panel::PanelServer>,
-    kind: panel::PanelKind,
+    servers: Vec<remote::panel::PanelServer>,
+    kind: remote::panel::PanelKind,
     daemon: String,
     permissions: Vec<String>,
     username: String,
@@ -4642,34 +4543,34 @@ struct PanelProbe {
 
 #[tauri::command(async)]
 #[specta::specta]
-fn list_panel_hosts(app: AppHandle) -> Result<Vec<panel::PanelHostView>, String> {
-    panel::list_hosts(&app)
+fn list_panel_hosts(app: AppHandle) -> Result<Vec<remote::panel::PanelHostView>, String> {
+    remote::panel::list_hosts(&app)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 async fn save_panel_host(
     app: AppHandle,
-    mut host: panel::PanelHost,
+    mut host: remote::panel::PanelHost,
     key: Option<String>,
     app_key: Option<String>,
     detect: bool,
 ) -> Result<(), String> {
     if detect {
-        let (saved_key, saved_app) = panel::saved_keys(&app, &host.id);
+        let (saved_key, saved_app) = remote::panel::saved_keys(&app, &host.id);
         let filled = |given: &Option<String>, saved: Option<String>| given.clone().filter(|one| !one.trim().is_empty()).or(saved);
-        if let Ok(api) = panel::Api::new(&host.url, filled(&key, saved_key).as_deref(), filled(&app_key, saved_app).as_deref(), host.role) {
+        if let Ok(api) = remote::panel::Api::new(&host.url, filled(&key, saved_key).as_deref(), filled(&app_key, saved_app).as_deref(), host.role) {
             let servers = if api.has_account_key() { api.servers().await.unwrap_or_default() } else { Vec::new() };
             host.kind = api.detect_kind(&servers).await;
         }
     }
-    panel::save_host(&app, host, key, app_key)
+    remote::panel::save_host(&app, host, key, app_key)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn delete_panel_host(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<u32, String> {
-    panel::delete_host(&app, &id)?;
+    remote::panel::delete_host(&app, &id)?;
     let gone = drop_servers_of(&app, |one| one.panel_host == id)?;
     let mut live = state.panel_live.lock().expect("panel state poisoned");
     live.retain(|key, _| !gone.contains(key));
@@ -4704,19 +4605,19 @@ async fn test_panel_host(
     url: String,
     key: Option<String>,
     app_key: Option<String>,
-    role: panel::PanelRole,
+    role: remote::panel::PanelRole,
     host_id: Option<String>,
 ) -> Result<PanelProbe, String> {
-    let (saved_key, saved_app) = host_id.map(|id| panel::saved_keys(&app, &id)).unwrap_or_default();
+    let (saved_key, saved_app) = host_id.map(|id| remote::panel::saved_keys(&app, &id)).unwrap_or_default();
     let filled = |given: Option<String>, saved: Option<String>| given.filter(|one| !one.trim().is_empty()).or(saved);
     let (key, app_key) = (filled(key, saved_key), filled(app_key, saved_app));
-    let api = panel::Api::new(&url, key.as_deref(), app_key.as_deref(), role)?;
-    if role == panel::PanelRole::Admin {
+    let api = remote::panel::Api::new(&url, key.as_deref(), app_key.as_deref(), role)?;
+    if role == remote::panel::PanelRole::Admin {
         api.check_application().await?;
     }
     let account = if api.has_account_key() { Some(api.account().await?) } else { None };
     if let Some(account) = &account {
-        if role == panel::PanelRole::Admin && !account.admin {
+        if role == remote::panel::PanelRole::Admin && !account.admin {
             return Err(format!(
                 "The account key's owner ({}) isn't a panel admin. Use an account key made by an admin account, or leave it empty.",
                 if account.username.is_empty() { "?" } else { &account.username }
@@ -4743,25 +4644,25 @@ async fn test_panel_host(
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn panel_create_options(app: AppHandle, host_id: String) -> Result<panel::PanelCreateOptions, String> {
-    panel::api(&app, &host_id)?.create_options().await
+async fn panel_create_options(app: AppHandle, host_id: String) -> Result<remote::panel::PanelCreateOptions, String> {
+    remote::panel::api(&app, &host_id)?.create_options().await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn panel_free_allocations(app: AppHandle, host_id: String, node: u32) -> Result<Vec<panel::PanelAllocation>, String> {
-    panel::api(&app, &host_id)?.free_allocations(node).await
+async fn panel_free_allocations(app: AppHandle, host_id: String, node: u32) -> Result<Vec<remote::panel::PanelAllocation>, String> {
+    remote::panel::api(&app, &host_id)?.free_allocations(node).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn panel_create_server(app: AppHandle, host_id: String, server: panel::PanelNewServer) -> Result<String, String> {
-    panel::api(&app, &host_id)?.create_server(&server).await
+async fn panel_create_server(app: AppHandle, host_id: String, server: remote::panel::PanelNewServer) -> Result<String, String> {
+    remote::panel::api(&app, &host_id)?.create_server(&server).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn panel_startup(app: AppHandle, id: String) -> Result<panel::PanelStartup, String> {
+async fn panel_startup(app: AppHandle, id: String) -> Result<remote::panel::PanelStartup, String> {
     let (_, api, target) = panel_instance(&app, &id)?.ok_or("Not a panel server.")?;
     api.startup(&target).await
 }
@@ -4890,10 +4791,10 @@ fn is_game_version(text: &str) -> bool {
     text.contains('.') && text.starts_with(|c: char| c.is_ascii_digit()) && text.chars().all(|c| c.is_ascii_digit() || c == '.')
 }
 
-async fn panel_new_instance(api: &panel::Api, host_id: &str, row: &panel::PanelServer) -> ServerInstance {
+async fn panel_new_instance(api: &remote::panel::Api, host_id: &str, row: &remote::panel::PanelServer) -> ServerInstance {
     let ident = row.identifier.clone();
     let daemon = api.daemon(&ident).await.unwrap_or_else(|_| api.kind().fallback_daemon().into());
-    let target = panel::Target { ident: ident.clone(), daemon: daemon.clone() };
+    let target = remote::panel::Target { ident: ident.clone(), daemon: daemon.clone() };
     let (core, version, jar) = panel_detect(api, &target).await;
     ServerInstance {
         id: instance_id(),
@@ -4937,9 +4838,9 @@ pub struct PanelSync {
 
 async fn sync_panel_all(app: &AppHandle, state: &AppState) -> PanelSync {
     let mut out = PanelSync::default();
-    let Ok(hosts) = panel::load_hosts(app) else { return out };
+    let Ok(hosts) = remote::panel::load_hosts(app) else { return out };
     for host in hosts {
-        let Ok(api) = panel::api(app, &host.id) else { continue };
+        let Ok(api) = remote::panel::api(app, &host.id) else { continue };
         if !api.has_account_key() {
             continue;
         }
@@ -4950,7 +4851,7 @@ async fn sync_panel_all(app: &AppHandle, state: &AppState) -> PanelSync {
                 continue;
             }
         };
-        let wanted: Vec<&panel::PanelServer> = listed.iter().filter(|one| host.role != panel::PanelRole::Admin || one.owner).collect();
+        let wanted: Vec<&remote::panel::PanelServer> = listed.iter().filter(|one| host.role != remote::panel::PanelRole::Admin || one.owner).collect();
         let have: Vec<ServerInstance> =
             load_instances(app).unwrap_or_default().into_iter().filter(|one| one.panel_host == host.id).collect();
         let mut made = Vec::new();
@@ -4962,10 +4863,10 @@ async fn sync_panel_all(app: &AppHandle, state: &AppState) -> PanelSync {
         }
         let mut learned: Vec<(String, String, String, String)> = Vec::new();
         for one in have.iter().filter(|one| {
-            one.core == sniff::UNKNOWN
-                || if pumpkin::is_pumpkin(&one.core) { one.version == "Needs review" } else { !is_game_version(&one.version) }
+            one.core == server::sniff::UNKNOWN
+                || if addons::pumpkin::is_pumpkin(&one.core) { one.version == "Needs review" } else { !is_game_version(&one.version) }
         }) {
-            let (core, version, jar) = panel_detect(&api, &panel_live::target_of(one)).await;
+            let (core, version, jar) = panel_detect(&api, &remote::panel_live::target_of(one)).await;
             if core != one.core || version != one.version {
                 learned.push((one.id.clone(), core, version, jar));
             }
@@ -4989,10 +4890,10 @@ async fn sync_panel_all(app: &AppHandle, state: &AppState) -> PanelSync {
                 }
             }
             if let Some((_, core, version, jar)) = learned.iter().find(|each| each.0 == one.id) {
-                if core != sniff::UNKNOWN {
+                if core != server::sniff::UNKNOWN {
                     one.core = core.clone();
                 }
-                if is_game_version(version) || (pumpkin::is_pumpkin(core) && version != "Needs review") {
+                if is_game_version(version) || (addons::pumpkin::is_pumpkin(core) && version != "Needs review") {
                     one.version = version.clone();
                 }
                 if !jar.is_empty() {
@@ -5022,7 +4923,7 @@ async fn sync_panel_servers(app: AppHandle, state: State<'_, AppState>) -> Resul
 }
 
 fn drop_orphan_servers(app: &AppHandle) {
-    let (Ok(ssh), Ok(panels)) = (remote::load_hosts(app), panel::load_hosts(app)) else { return };
+    let (Ok(ssh), Ok(panels)) = (remote::load_hosts(app), remote::panel::load_hosts(app)) else { return };
     let ssh: Vec<String> = ssh.into_iter().map(|one| one.id).collect();
     let panels: Vec<String> = panels.into_iter().map(|one| one.id).collect();
     let orphan = |one: &ServerInstance| {
@@ -5047,149 +4948,149 @@ fn start_panel_sync(app: AppHandle) {
 #[tauri::command(async)]
 #[specta::specta]
 async fn panel_unhide(app: AppHandle, state: State<'_, AppState>, host_id: String, identifier: String) -> Result<PanelSync, String> {
-    panel::unhide_server(&app, &host_id, &identifier)?;
+    remote::panel::unhide_server(&app, &host_id, &identifier)?;
     Ok(sync_panel_all(&app, &state).await)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn claude_info(app: AppHandle, server: String) -> Result<claude_agent::ClaudeInfo, String> {
-    claude_agent::info(&app, &server)
+fn claude_info(app: AppHandle, server: String) -> Result<agent::claude_agent::ClaudeInfo, String> {
+    agent::claude_agent::info(&app, &server)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_open_folder(app: AppHandle, server: String) -> Result<(), String> {
-    claude_agent::open_folder(&app, &server)
+    agent::claude_agent::open_folder(&app, &server)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn claude_accounts(app: AppHandle, server: String) -> claude_accounts::ClaudeAccounts {
-    claude_accounts::list(&app, &server)
+fn claude_accounts(app: AppHandle, server: String) -> agent::claude_accounts::ClaudeAccounts {
+    agent::claude_accounts::list(&app, &server)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_account_add(app: AppHandle, name: String) -> Result<String, String> {
-    claude_accounts::add(&app, &name)
+    agent::claude_accounts::add(&app, &name)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_account_rename(app: AppHandle, id: String, name: String) -> Result<(), String> {
-    claude_accounts::rename(&app, &id, &name)
+    agent::claude_accounts::rename(&app, &id, &name)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_account_remove(app: AppHandle, id: String) -> Result<(), String> {
-    claude_accounts::remove(&app, &id)
+    agent::claude_accounts::remove(&app, &id)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_account_logout(app: AppHandle, id: String) -> Result<(), String> {
-    claude_accounts::logout(&app, &id)?;
-    claude_chat::close_all();
+    agent::claude_accounts::logout(&app, &id)?;
+    agent::claude_chat::close_all();
     Ok(())
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn claude_account_login(app: AppHandle, id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || claude_accounts::login(&app, &id)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || agent::claude_accounts::login(&app, &id)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_account_login_code(code: String) -> Result<(), String> {
-    claude_accounts::login_code(&code)
+    agent::claude_accounts::login_code(&code)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_account_login_cancel() {
-    claude_accounts::login_cancel()
+    agent::claude_accounts::login_cancel()
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_account_use(app: AppHandle, server: String, id: String) -> Result<(), String> {
-    claude_accounts::use_for(&app, &server, &id)?;
-    claude_chat::close_server(&server);
-    acp::close_server(&server);
+    agent::claude_accounts::use_for(&app, &server, &id)?;
+    agent::claude_chat::close_server(&server);
+    agent::acp::close_server(&server);
     Ok(())
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn codex_models(app: AppHandle) -> Vec<codex_chat::CodexModel> {
-    codex_chat::models(&app)
+fn codex_models(app: AppHandle) -> Vec<agent::codex_chat::CodexModel> {
+    agent::codex_chat::models(&app)
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn codex_login(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || codex_chat::login(&app)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || agent::codex_chat::login(&app)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn claude_chat_state(server: String, engine: String, session: String) -> claude_chat::ChatState {
+fn claude_chat_state(server: String, engine: String, session: String) -> agent::claude_chat::ChatState {
     if engine == "codex" {
-        codex_chat::state(&server)
+        agent::codex_chat::state(&server)
     } else {
-        claude_chat::state(&server, &session)
+        agent::claude_chat::state(&server, &session)
     }
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn agent_skills(app: AppHandle, server: String) -> Result<Vec<skills::AgentSkill>, String> {
-    skills::list(&app, &server)
+fn agent_skills(app: AppHandle, server: String) -> Result<Vec<agent::skills::AgentSkill>, String> {
+    agent::skills::list(&app, &server)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn save_agent_skill(app: AppHandle, server: String, old: String, name: String, description: String, body: String) -> Result<(), String> {
-    skills::save(&app, &server, &old, &name, &description, &body)
+    agent::skills::save(&app, &server, &old, &name, &description, &body)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn set_agent_skill_enabled(app: AppHandle, server: String, name: String, enabled: bool) -> Result<(), String> {
-    skills::set_enabled(&app, &server, &name, enabled)
+    agent::skills::set_enabled(&app, &server, &name, enabled)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn delete_agent_skill(app: AppHandle, server: String, name: String) -> Result<(), String> {
-    skills::delete(&app, &server, &name)
+    agent::skills::delete(&app, &server, &name)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn copy_agent_skill(app: AppHandle, server: String, name: String, to: String) -> Result<(), String> {
-    skills::copy(&app, &server, &name, &to)
+    agent::skills::copy(&app, &server, &name, &to)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn claude_chat_sessions(app: AppHandle, server: String) -> Result<Vec<claude_chat::ChatSession>, String> {
-    claude_chat::sessions(&app, &server)
+fn claude_chat_sessions(app: AppHandle, server: String) -> Result<Vec<agent::claude_chat::ChatSession>, String> {
+    agent::claude_chat::sessions(&app, &server)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_rename(app: AppHandle, session: String, title: String) -> Result<(), String> {
-    claude_chat::rename(&app, &session, &title)
+    agent::claude_chat::rename(&app, &session, &title)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_delete(app: AppHandle, server: String, session: String) -> Result<(), String> {
-    claude_chat::delete(&app, &server, &session)
+    agent::claude_chat::delete(&app, &server, &session)
 }
 
 #[tauri::command(async)]
@@ -5206,30 +5107,30 @@ fn claude_chat_open(
     screen: bool,
 ) -> Result<String, String> {
     if engine == "codex" {
-        codex_chat::open(&app, &server, session.is_empty(), &mode, &model)
+        agent::codex_chat::open(&app, &server, session.is_empty(), &mode, &model)
     } else {
-        codex_chat::close_server(&server);
-        claude_chat::open(&app, &server, &session, &mode, &model, code_mode, screen)
+        agent::codex_chat::close_server(&server);
+        agent::claude_chat::open(&app, &server, &session, &mode, &model, code_mode, screen)
     }
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_model(id: String, model: String) -> Result<(), String> {
-    if codex_chat::is_codex(&id) {
-        codex_chat::set_model(&id, &model)
+    if agent::codex_chat::is_codex(&id) {
+        agent::codex_chat::set_model(&id, &model)
     } else {
-        claude_chat::set_model(&id, &model)
+        agent::claude_chat::set_model(&id, &model)
     }
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_mode(id: String, mode: String) -> Result<(), String> {
-    if codex_chat::is_codex(&id) {
-        codex_chat::set_mode(&id, &mode)
+    if agent::codex_chat::is_codex(&id) {
+        agent::codex_chat::set_mode(&id, &mode)
     } else {
-        claude_chat::set_mode(&id, &mode)
+        agent::claude_chat::set_mode(&id, &mode)
     }
 }
 
@@ -5244,7 +5145,7 @@ fn claude_attach_paths(app: AppHandle, server: String, paths: Vec<String>) -> Re
         }
         let name = path.file_name().map(|one| one.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
         let bytes = fs::read(&path).map_err(|error| format!("Could not read {name}: {error}"))?;
-        done.push(claude_agent::attach(&app, &server, &name, &bytes)?);
+        done.push(agent::claude_agent::attach(&app, &server, &name, &bytes)?);
     }
     Ok(done)
 }
@@ -5255,16 +5156,16 @@ fn claude_attach_bytes(app: AppHandle, server: String, name: String, data: Strin
     use base64::Engine;
     let bytes =
         base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|_| "Could not read the attached file.".to_string())?;
-    claude_agent::attach(&app, &server, &name, &bytes)
+    agent::claude_agent::attach(&app, &server, &name, &bytes)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_send(app: AppHandle, id: String, content: String) -> Result<(), String> {
-    if codex_chat::is_codex(&id) {
-        codex_chat::send(&app, &id, &content)
+    if agent::codex_chat::is_codex(&id) {
+        agent::codex_chat::send(&app, &id, &content)
     } else {
-        claude_chat::send(&app, &id, &content)
+        agent::claude_chat::send(&app, &id, &content)
     }
 }
 
@@ -5278,16 +5179,16 @@ fn claude_chat_answer(
     permissions: Option<String>,
     message: Option<String>,
 ) -> Result<(), String> {
-    claude_chat::answer(&id, &request_id, allow, input, permissions, message)
+    agent::claude_chat::answer(&id, &request_id, allow, input, permissions, message)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_interrupt(app: AppHandle, id: String) -> Result<(), String> {
-    if codex_chat::is_codex(&id) {
-        codex_chat::interrupt(&app, &id)
+    if agent::codex_chat::is_codex(&id) {
+        agent::codex_chat::interrupt(&app, &id)
     } else {
-        claude_chat::interrupt(&id)
+        agent::claude_chat::interrupt(&id)
     }
 }
 
@@ -5295,120 +5196,120 @@ fn claude_chat_interrupt(app: AppHandle, id: String) -> Result<(), String> {
 #[specta::specta]
 fn claude_chat_history(app: AppHandle, server: String, engine: String, session: String) -> Result<Vec<String>, String> {
     if engine == "codex" {
-        codex_chat::history(&app, &server)
+        agent::codex_chat::history(&app, &server)
     } else {
-        claude_chat::history(&app, &server, &session)
+        agent::claude_chat::history(&app, &server, &session)
     }
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_screen(id: String) -> Result<String, String> {
-    claude_chat::screen(&id)
+    agent::claude_chat::screen(&id)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_view(id: String, screen: bool) -> Result<(), String> {
-    claude_chat::set_view(&id, screen)
+    agent::claude_chat::set_view(&id, screen)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_code_mode(id: String, on: bool) -> Result<(), String> {
-    claude_chat::set_code_mode(&id, on)
+    agent::claude_chat::set_code_mode(&id, on)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn shell_backlog(session: String) -> Result<shell::Backlog, String> {
-    shell::backlog(&session)
+fn shell_backlog(session: String) -> Result<app::shell::Backlog, String> {
+    app::shell::backlog(&session)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_close(id: String) {
-    if codex_chat::is_codex(&id) {
-        codex_chat::close(&id)
+    if agent::codex_chat::is_codex(&id) {
+        agent::codex_chat::close(&id)
     } else {
-        claude_chat::close(&id)
+        agent::claude_chat::close(&id)
     }
 }
 
 #[tauri::command]
 #[specta::specta]
-async fn acp_agents(app: AppHandle, refresh: bool) -> Result<Vec<acp::AcpAgent>, String> {
-    tauri::async_runtime::spawn_blocking(move || acp::agents(&app, refresh)).await.map_err(|error| error.to_string())?
+async fn acp_agents(app: AppHandle, refresh: bool) -> Result<Vec<agent::acp::AcpAgent>, String> {
+    tauri::async_runtime::spawn_blocking(move || agent::acp::agents(&app, refresh)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn acp_install(app: AppHandle, agent: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || acp::install(&app, &agent)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || agent::acp::install(&app, &agent)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn acp_uninstall(app: AppHandle, agent: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || acp_binary::remove(&app, &agent)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || agent::acp_binary::remove(&app, &agent)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 #[specta::specta]
-async fn acp_open(app: AppHandle, server: String, agent: String, session: String) -> Result<acp::AcpOpened, String> {
-    tauri::async_runtime::spawn_blocking(move || acp::open(&app, &server, &agent, &session)).await.map_err(|error| error.to_string())?
+async fn acp_open(app: AppHandle, server: String, agent: String, session: String) -> Result<agent::acp::AcpOpened, String> {
+    tauri::async_runtime::spawn_blocking(move || agent::acp::open(&app, &server, &agent, &session)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 #[specta::specta]
-async fn acp_authenticate(id: String, method: String) -> Result<acp::AcpOpened, String> {
-    tauri::async_runtime::spawn_blocking(move || acp::authenticate(&id, &method)).await.map_err(|error| error.to_string())?
+async fn acp_authenticate(id: String, method: String) -> Result<agent::acp::AcpOpened, String> {
+    tauri::async_runtime::spawn_blocking(move || agent::acp::authenticate(&id, &method)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn acp_prompt(id: String, content: String) -> Result<(), String> {
-    acp::prompt(&id, &content)
+    agent::acp::prompt(&id, &content)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn acp_cancel(id: String) -> Result<(), String> {
-    acp::cancel(&id)
+    agent::acp::cancel(&id)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn acp_answer(id: String, request_id: String, option: Option<String>) -> Result<(), String> {
-    acp::answer(&id, &request_id, option)
+    agent::acp::answer(&id, &request_id, option)
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn acp_set_mode(id: String, mode: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || acp::set_mode(&id, &mode)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || agent::acp::set_mode(&id, &mode)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn acp_set_config(id: String, config: String, value: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || acp::set_config(&id, &config, &value)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || agent::acp::set_config(&id, &config, &value)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn acp_state(server: String) -> Vec<acp::AcpLive> {
-    acp::state(&server)
+fn acp_state(server: String) -> Vec<agent::acp::AcpLive> {
+    agent::acp::state(&server)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn acp_close(id: String) {
-    acp::close(&id)
+    agent::acp::close(&id)
 }
 
 fn acp_chat_root(app: &AppHandle, server: &str) -> Result<PathBuf, String> {
-    if team_agent::parse(server).is_none() {
+    if agent::team_agent::parse(server).is_none() {
         instance_by_id(app, server)?;
     }
     app.path().monolab_data_dir().map_err(|error| error.to_string())
@@ -5416,62 +5317,62 @@ fn acp_chat_root(app: &AppHandle, server: &str) -> Result<PathBuf, String> {
 
 #[tauri::command(async)]
 #[specta::specta]
-fn acp_chats(app: AppHandle, server: String) -> Result<Vec<acp_chats::AcpChatMeta>, String> {
-    Ok(acp_chats::list(&acp_chat_root(&app, &server)?, &server))
+fn acp_chats(app: AppHandle, server: String) -> Result<Vec<agent::acp_chats::AcpChatMeta>, String> {
+    Ok(agent::acp_chats::list(&acp_chat_root(&app, &server)?, &server))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn acp_chat_read(app: AppHandle, server: String, id: String) -> Result<acp_chats::AcpChat, String> {
-    acp_chats::read(&acp_chat_root(&app, &server)?, &server, &id)
+fn acp_chat_read(app: AppHandle, server: String, id: String) -> Result<agent::acp_chats::AcpChat, String> {
+    agent::acp_chats::read(&acp_chat_root(&app, &server)?, &server, &id)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn acp_chat_save(app: AppHandle, server: String, chat: acp_chats::AcpChat) -> Result<(), String> {
-    acp_chats::save(&acp_chat_root(&app, &server)?, &server, &chat)
+fn acp_chat_save(app: AppHandle, server: String, chat: agent::acp_chats::AcpChat) -> Result<(), String> {
+    agent::acp_chats::save(&acp_chat_root(&app, &server)?, &server, &chat)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn acp_chat_delete(app: AppHandle, server: String, id: String) -> Result<(), String> {
-    acp_chats::delete(&acp_chat_root(&app, &server)?, &server, &id)
+    agent::acp_chats::delete(&acp_chat_root(&app, &server)?, &server, &id)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn sftp_list(app: AppHandle, side: sftp::Side, path: String) -> Result<sftp::Listing, String> {
-    sftp::list(&app, &side, &path).await
+async fn sftp_list(app: AppHandle, side: remote::sftp::Side, path: String) -> Result<remote::sftp::Listing, String> {
+    remote::sftp::list(&app, &side, &path).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn sftp_make_dir(app: AppHandle, side: sftp::Side, dir: String, name: String) -> Result<(), String> {
-    sftp::make_dir(&app, &side, &dir, &name).await
+async fn sftp_make_dir(app: AppHandle, side: remote::sftp::Side, dir: String, name: String) -> Result<(), String> {
+    remote::sftp::make_dir(&app, &side, &dir, &name).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn sftp_rename(app: AppHandle, side: sftp::Side, dir: String, from: String, to: String) -> Result<(), String> {
-    sftp::rename(&app, &side, &dir, &from, &to).await
+async fn sftp_rename(app: AppHandle, side: remote::sftp::Side, dir: String, from: String, to: String) -> Result<(), String> {
+    remote::sftp::rename(&app, &side, &dir, &from, &to).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn sftp_read_text(app: AppHandle, side: sftp::Side, dir: String, name: String) -> Result<String, String> {
-    sftp::read_text(&app, &side, &dir, &name).await
+async fn sftp_read_text(app: AppHandle, side: remote::sftp::Side, dir: String, name: String) -> Result<String, String> {
+    remote::sftp::read_text(&app, &side, &dir, &name).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn sftp_write_text(app: AppHandle, side: sftp::Side, dir: String, name: String, text: String) -> Result<(), String> {
-    sftp::write_text(&app, &side, &dir, &name, &text).await
+async fn sftp_write_text(app: AppHandle, side: remote::sftp::Side, dir: String, name: String, text: String) -> Result<(), String> {
+    remote::sftp::write_text(&app, &side, &dir, &name, &text).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn sftp_delete(app: AppHandle, side: sftp::Side, dir: String, names: Vec<String>) -> Result<(), String> {
-    sftp::delete(&app, &side, &dir, &names).await
+async fn sftp_delete(app: AppHandle, side: remote::sftp::Side, dir: String, names: Vec<String>) -> Result<(), String> {
+    remote::sftp::delete(&app, &side, &dir, &names).await
 }
 
 #[tauri::command(async)]
@@ -5480,35 +5381,35 @@ async fn sftp_delete(app: AppHandle, side: sftp::Side, dir: String, names: Vec<S
 async fn sftp_transfer(
     app: AppHandle,
     job: String,
-    from: sftp::Side,
+    from: remote::sftp::Side,
     from_dir: String,
     names: Vec<String>,
-    to: sftp::Side,
+    to: remote::sftp::Side,
     to_dir: String,
-) -> Result<sftp::TransferResult, String> {
-    sftp::transfer(&app, &job, &from, &from_dir, &names, &to, &to_dir).await
+) -> Result<remote::sftp::TransferResult, String> {
+    remote::sftp::transfer(&app, &job, &from, &from_dir, &names, &to, &to_dir).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn sftp_cancel(job: String) {
-    sftp::cancel(&job);
+    remote::sftp::cancel(&job);
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn file_editing(app: AppHandle, id: String, path: String, closed: bool) -> Vec<editing::OpenFile> {
+fn file_editing(app: AppHandle, id: String, path: String, closed: bool) -> Vec<files::editing::OpenFile> {
     if !path.is_empty() {
-        editing::mark(&app, &id, &path, "host", closed);
+        files::editing::mark(&app, &id, &path, "host", closed);
     }
-    editing::open_files(&id)
+    files::editing::open_files(&id)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn live_file(app: AppHandle, id: String, path: String, op: String, body: String) -> Result<String, String> {
     let body: serde_json::Value = serde_json::from_str(&body).map_err(|_| "That live change can't be read.".to_string())?;
-    live_file::run(&app, &id, &path, "host", true, &op, &body).map(|answer| answer.to_string())
+    files::live_file::run(&app, &id, &path, "host", true, &op, &body).map(|answer| answer.to_string())
 }
 
 #[tauri::command(async)]
@@ -5518,25 +5419,25 @@ async fn shell_open(app: AppHandle, id: String, cols: u16, rows: u16) -> Result<
     if !instance.panel_host.is_empty() {
         return Err("Panel servers have no shell here. Use the panel's own console.".into());
     }
-    shell::open(app, instance.remote_host.clone(), instance.path.clone(), cols, rows).await
+    app::shell::open(app, instance.remote_host.clone(), instance.path.clone(), cols, rows).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn shell_input(session: String, data: String) -> Result<(), String> {
-    shell::input(&session, &data)
+    app::shell::input(&session, &data)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn shell_resize(session: String, cols: u16, rows: u16) -> Result<(), String> {
-    shell::resize(&session, cols, rows)
+    app::shell::resize(&session, cols, rows)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn shell_close(session: String) {
-    shell::close(&session);
+    app::shell::close(&session);
 }
 
 #[tauri::command(async)]
@@ -5548,11 +5449,11 @@ async fn panel_call(app: AppHandle, host_id: String, method: String, path: Strin
         }
         _ => None,
     };
-    let got = panel::api(&app, &host_id)?.call(&method, &path, body).await?;
+    let got = remote::panel::api(&app, &host_id)?.call(&method, &path, body).await?;
     Ok(got.to_string())
 }
 
-async fn panel_detect(api: &panel::Api, target: &panel::Target) -> (String, String, String) {
+async fn panel_detect(api: &remote::panel::Api, target: &remote::panel::Target) -> (String, String, String) {
     let mut core = String::new();
     let mut version = String::new();
     let mut jar = String::new();
@@ -5576,11 +5477,11 @@ async fn panel_detect(api: &panel::Api, target: &panel::Target) -> (String, Stri
         if jar.is_empty() {
             jar = jars.iter().find(|one| **one == "server.jar").or(jars.first()).map(|one| one.to_string()).unwrap_or_default();
         }
-        core = jars.iter().chain(std::iter::once(&jar.as_str())).find_map(|one| sniff::core_in_name(one)).unwrap_or_default();
+        core = jars.iter().chain(std::iter::once(&jar.as_str())).find_map(|one| server::sniff::core_in_name(one)).unwrap_or_default();
     }
     if core.is_empty() {
         if let Some(egg) = api.egg_name(&target.ident).await {
-            core = sniff::core_in_name(&egg)
+            core = server::sniff::core_in_name(&egg)
                 .or_else(|| egg.to_lowercase().contains("vanilla").then(|| "Vanilla".to_string()))
                 .unwrap_or_default();
         }
@@ -5624,14 +5525,14 @@ async fn panel_detect(api: &panel::Api, target: &panel::Target) -> (String, Stri
                     return None;
                 }
                 let one = remote::version_in_log(line)?;
-                let one = if pumpkin::is_pumpkin(&core) { one } else { game_version_of(&one) };
-                (pumpkin::is_pumpkin(&core) || is_game_version(&one)).then_some(one)
+                let one = if addons::pumpkin::is_pumpkin(&core) { one } else { game_version_of(&one) };
+                (addons::pumpkin::is_pumpkin(&core) || is_game_version(&one)).then_some(one)
             }) {
                 version = found;
             }
         }
     }
-    (if core.is_empty() { sniff::UNKNOWN.to_string() } else { core }, if version.is_empty() { "Needs review".into() } else { version }, jar)
+    (if core.is_empty() { server::sniff::UNKNOWN.to_string() } else { core }, if version.is_empty() { "Needs review".into() } else { version }, jar)
 }
 
 async fn adopt_remote(app: &AppHandle, state: &AppState, instance: &ServerInstance) {
@@ -5745,7 +5646,7 @@ async fn upload_instance_to_host(app: AppHandle, state: State<'_, AppState>, id:
 #[specta::specta]
 async fn move_instance_to_host(app: AppHandle, state: State<'_, AppState>, id: String, host_id: String) -> Result<InstanceView, String> {
     let instance = instance_by_id(&app, &id)?;
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         let conn = remote::connect(&app, &host_id).await?;
         let arch = conn.run("uname -m").await?.stdout;
         let arch = arch.trim().to_string();
@@ -5756,10 +5657,10 @@ async fn move_instance_to_host(app: AppHandle, state: State<'_, AppState>, id: S
         let folder = PathBuf::from(&instance.path);
         let version = instance.version.clone();
         let target = folder.join("pumpkin");
-        tauri::async_runtime::spawn_blocking(move || off_runtime(move || cores::pumpkin_linux_download(&version, arm, &target)))
+        tauri::async_runtime::spawn_blocking(move || off_runtime(move || server::cores::pumpkin_linux_download(&version, arm, &target)))
             .await
             .map_err(|error| error.to_string())??;
-        let _ = fs::remove_file(folder.join(cores::PUMPKIN_EXE));
+        let _ = fs::remove_file(folder.join(server::cores::PUMPKIN_EXE));
         {
             let _store = lock_instance_store();
             let mut instances = load_instances(&app)?;
@@ -5844,59 +5745,59 @@ async fn test_ssh_host(app: AppHandle, id: String) -> Result<remote::BoxInfo, St
 
 #[tauri::command(async)]
 #[specta::specta]
-fn playit_state(app: AppHandle) -> playit::Status {
-    playit::status(&app)
+fn playit_state(app: AppHandle) -> network::playit::Status {
+    network::playit::status(&app)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn playit_claim(app: AppHandle) -> Result<String, String> {
-    playit::begin_claim(&app)
+    network::playit::begin_claim(&app)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn playit_expose(app: AppHandle, id: String) -> Result<playit::Status, String> {
-    playit::expose(&app, &id)
+fn playit_expose(app: AppHandle, id: String) -> Result<network::playit::Status, String> {
+    network::playit::expose(&app, &id)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn playit_unexpose(app: AppHandle, id: String) -> Result<playit::Status, String> {
-    playit::unexpose(&app, &id)
+fn playit_unexpose(app: AppHandle, id: String) -> Result<network::playit::Status, String> {
+    network::playit::unexpose(&app, &id)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn playit_forget(app: AppHandle) -> Result<playit::Status, String> {
-    playit::forget(&app)
+fn playit_forget(app: AppHandle) -> Result<network::playit::Status, String> {
+    network::playit::forget(&app)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn vps_tunnel_state(app: AppHandle, id: String) -> vps_tunnel::VpsTunnel {
-    vps_tunnel::state(&app, &id)
+fn vps_tunnel_state(app: AppHandle, id: String) -> network::vps_tunnel::VpsTunnel {
+    network::vps_tunnel::state(&app, &id)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn vps_tunnel_start(app: AppHandle, id: String, host: String, port: u16) -> Result<vps_tunnel::VpsTunnel, String> {
+fn vps_tunnel_start(app: AppHandle, id: String, host: String, port: u16) -> Result<network::vps_tunnel::VpsTunnel, String> {
     let instance = instance_by_id(&app, &id)?;
     if !instance.remote_host.is_empty() || !instance.panel_host.is_empty() {
         return Err("A VPS tunnel is for servers on this PC. An SSH or panel server already has its own address.".into());
     }
-    vps_tunnel::start(&app, &id, &host, port, instance.port)
+    network::vps_tunnel::start(&app, &id, &host, port, instance.port)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn vps_tunnel_stop(app: AppHandle, id: String, forget: bool) -> Result<vps_tunnel::VpsTunnel, String> {
+fn vps_tunnel_stop(app: AppHandle, id: String, forget: bool) -> Result<network::vps_tunnel::VpsTunnel, String> {
     if forget {
-        vps_tunnel::forget(&app, &id)?;
+        network::vps_tunnel::forget(&app, &id)?;
     } else {
-        vps_tunnel::stop(&id);
+        network::vps_tunnel::stop(&id);
     }
-    Ok(vps_tunnel::state(&app, &id))
+    Ok(network::vps_tunnel::state(&app, &id))
 }
 
 #[tauri::command(async)]
@@ -5912,15 +5813,15 @@ fn set_web_panel(app: AppHandle, running: State<'_, web::Running>, on: bool, por
     }
     settings.web_panel = on;
     settings.web_panel_port = port;
-    store::write(&app_settings_path(&app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
+    app::store::write(&app_settings_path(&app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save settings: {error}"))?;
     Ok(web_panel_state(app.clone(), running))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn list_core_builds(core: String, version: String) -> Result<Vec<cores::CoreBuild>, String> {
-    off_runtime(|| cores::list_core_builds(&core, &version))
+fn list_core_builds(core: String, version: String) -> Result<Vec<server::cores::CoreBuild>, String> {
+    off_runtime(|| server::cores::list_core_builds(&core, &version))
 }
 
 fn picked_build(value: &str) -> Option<&str> {
@@ -6040,8 +5941,8 @@ async fn set_server_icon(app: AppHandle, id: String, source: String) -> Result<S
     }
     let target = Path::new(&instance.path).join("server-icon.png");
     square.save_with_format(&target, image::ImageFormat::Png).map_err(|error| format!("Could not save the icon: {error}"))?;
-    if pumpkin::is_pumpkin(&instance.core) {
-        pumpkin::set_favicon(Path::new(&instance.path), Some("server-icon.png"))?;
+    if addons::pumpkin::is_pumpkin(&instance.core) {
+        addons::pumpkin::set_favicon(Path::new(&instance.path), Some("server-icon.png"))?;
     }
     record_audit(&app, &id, "Server", "Icon changed", "Saved server-icon.png at 64×64.");
     save_large_icon(&app, &id, &picture);
@@ -6063,7 +5964,7 @@ async fn clear_server_icon(app: AppHandle, id: String) -> Result<(), String> {
     if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(&app, &instance)?;
         if api.exists(&target, "server-icon.png").await?.is_some() {
-            pfs::trash_path(&api, &target, "server-icon.png").await?;
+            files::pfs::trash_path(&api, &target, "server-icon.png").await?;
         }
         return Ok(());
     }
@@ -6075,8 +5976,8 @@ async fn clear_server_icon(app: AppHandle, id: String) -> Result<(), String> {
     if path.is_file() {
         fs::remove_file(&path).map_err(|error| format!("Could not delete the icon: {error}"))?;
     }
-    if pumpkin::is_pumpkin(&instance.core) {
-        pumpkin::set_favicon(Path::new(&instance.path), None)?;
+    if addons::pumpkin::is_pumpkin(&instance.core) {
+        addons::pumpkin::set_favicon(Path::new(&instance.path), None)?;
     }
     Ok(())
 }
@@ -6343,8 +6244,8 @@ async fn enrich_addons(app: AppHandle, id: String) -> Result<Vec<AddonCard>, Str
 
 #[tauri::command(async)]
 #[specta::specta]
-fn list_java_runtimes(app: AppHandle) -> Result<Vec<java::JavaRuntime>, String> {
-    Ok(off_runtime(|| java::scan_installed_javas(&app)))
+fn list_java_runtimes(app: AppHandle) -> Result<Vec<server::java::JavaRuntime>, String> {
+    Ok(off_runtime(|| server::java::scan_installed_javas(&app)))
 }
 
 #[tauri::command(async)]
@@ -6430,7 +6331,7 @@ pub(crate) fn download_file_watched(
     destination: &Path,
     tick: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<(), String> {
-    net::check_download_url(url)?;
+    app::net::check_download_url(url)?;
     let mut response = client
         .get(url)
         .send()
@@ -6506,7 +6407,7 @@ pub(crate) fn download_server_file(
     version: &str,
     operation_id: &str,
 ) -> Result<(), String> {
-    net::check_download_url(&source.url)?;
+    app::net::check_download_url(&source.url)?;
     let temporary = destination.with_extension("part");
     let mut file = fs::File::create(&temporary).map_err(|error| format!("Could not create the download file: {error}"))?;
     let mut buffer = [0_u8; 64 * 1024];
@@ -6585,7 +6486,7 @@ pub(crate) fn download_server_file(
         }
     }
     if source.sha256.is_none() && source.sha1.is_none() && source.md5.is_none() {
-        let check = if core == "Pumpkin" { hashes::verify_windows_exe(&temporary) } else { verify_java_archive(&temporary) };
+        let check = if core == "Pumpkin" { app::hashes::verify_windows_exe(&temporary) } else { verify_java_archive(&temporary) };
         if let Err(error) = check {
             let _ = fs::remove_file(&temporary);
             return Err(error);
@@ -6653,7 +6554,7 @@ fn update_script_memory(path: &Path, memory_mib: u32, min_memory_mib: u32, jvm_a
         .collect::<Vec<_>>();
     lines.push(format!("-Xms{}M", sane_min_memory(min_memory_mib, memory_mib)));
     lines.push(format!("-Xmx{memory_mib}M"));
-    for argument in launch::jvm_arguments(jvm_args)? {
+    for argument in server::launch::jvm_arguments(jvm_args)? {
         if !lines.contains(&argument) {
             lines.push(argument);
         }
@@ -6666,8 +6567,8 @@ fn ensure_port_available(port: u16) -> Result<(), String> {
 }
 
 fn level_name_of(instance: &ServerInstance) -> String {
-    if pumpkin::is_pumpkin(&instance.core) {
-        return pumpkin::level_name(Path::new(&instance.path));
+    if addons::pumpkin::is_pumpkin(&instance.core) {
+        return addons::pumpkin::level_name(Path::new(&instance.path));
     }
     fs::read_to_string(Path::new(&instance.path).join("server.properties"))
         .ok()
@@ -6677,8 +6578,8 @@ fn level_name_of(instance: &ServerInstance) -> String {
 }
 
 fn port_from_properties(instance: &ServerInstance) -> u16 {
-    if pumpkin::is_pumpkin(&instance.core) {
-        return pumpkin::port(Path::new(&instance.path)).unwrap_or(instance.port);
+    if addons::pumpkin::is_pumpkin(&instance.core) {
+        return addons::pumpkin::port(Path::new(&instance.path)).unwrap_or(instance.port);
     }
     if instance.core == "Velocity" {
         let config = Path::new(&instance.path).join("velocity.toml");
@@ -6713,8 +6614,8 @@ fn port_from_properties(instance: &ServerInstance) -> u16 {
 }
 
 fn write_instance_port(folder: &Path, core: &str, port: u16) -> Result<(), String> {
-    if pumpkin::is_pumpkin(core) {
-        return pumpkin::write_port(folder, port);
+    if addons::pumpkin::is_pumpkin(core) {
+        return addons::pumpkin::write_port(folder, port);
     }
     if core == "Velocity" {
         let config = folder.join("velocity.toml");
@@ -6905,14 +6806,14 @@ fn resniff_unknown_cores(instances: &mut [ServerInstance]) -> bool {
     let mut changed = false;
     for instance in instances
         .iter_mut()
-        .filter(|instance| instance.core == sniff::UNKNOWN && instance.remote_host.is_empty() && instance.panel_host.is_empty())
+        .filter(|instance| instance.core == server::sniff::UNKNOWN && instance.remote_host.is_empty() && instance.panel_host.is_empty())
     {
         let folder = Path::new(&instance.path);
-        let pumpkin = folder.join(cores::PUMPKIN_EXE);
+        let pumpkin = folder.join(server::cores::PUMPKIN_EXE);
         let jar =
             instance.server_jar.clone().map(PathBuf::from).or_else(|| if pumpkin.is_file() { Some(pumpkin) } else { find_jar(folder) });
-        let found = sniff::sniff(folder, jar.as_deref());
-        if found.core == sniff::UNKNOWN {
+        let found = server::sniff::sniff(folder, jar.as_deref());
+        if found.core == server::sniff::UNKNOWN {
             continue;
         }
         instance.core = found.core;
@@ -6946,7 +6847,7 @@ fn reorder_instances(app: AppHandle, ids: Vec<String>) -> Result<(), String> {
 fn import_instance(app: AppHandle, state: State<'_, AppState>, folder: String, copy: Option<bool>) -> Result<InstanceView, String> {
     let folder = normalized_existing_path(&folder)?;
     let folder = if copy.unwrap_or(false) { copy_into_managed_root(&app, &folder)? } else { folder };
-    let pumpkin = folder.join(cores::PUMPKIN_EXE);
+    let pumpkin = folder.join(server::cores::PUMPKIN_EXE);
     let jar = if pumpkin.is_file() { Some(pumpkin) } else { find_jar(&folder) };
     let _store = lock_instance_store();
     let mut instances = load_instances(&app)?;
@@ -6954,7 +6855,7 @@ fn import_instance(app: AppHandle, state: State<'_, AppState>, folder: String, c
         return Err("This folder is already registered.".into());
     }
     let name = folder.file_name().and_then(|name| name.to_str()).unwrap_or("Unnamed server").to_string();
-    let sniff::Sniffed { core, version } = sniff::sniff(&folder, jar.as_deref());
+    let server::sniff::Sniffed { core, version } = server::sniff::sniff(&folder, jar.as_deref());
     let version = version.unwrap_or_else(|| "Needs review".into());
     let probe = ServerInstance {
         id: String::new(),
@@ -6968,7 +6869,7 @@ fn import_instance(app: AppHandle, state: State<'_, AppState>, folder: String, c
         max_memory_mib: 4096,
         min_memory_mib: 4096,
         jvm_args: String::new(),
-        port: if kinds::is_proxy(&core) { 25577 } else { 25565 },
+        port: if server::kinds::is_proxy(&core) { 25577 } else { 25565 },
         sort_order: 0,
         group: String::new(),
         start_with_app: false,
@@ -7265,7 +7166,7 @@ fn new_server_port(instances: &[ServerInstance], from: u16) -> u16 {
 }
 
 fn claim_new_server_port(app: &AppHandle, folder: &Path, core: &str, default_port: u16) -> u16 {
-    if kinds::is_proxy(core) || pumpkin::is_pumpkin(core) {
+    if server::kinds::is_proxy(core) || addons::pumpkin::is_pumpkin(core) {
         return default_port;
     }
     let port = new_server_port(&load_instances(app).unwrap_or_default(), default_port);
@@ -7310,7 +7211,7 @@ async fn duplicate_remote(app: &AppHandle, state: &AppState, source: ServerInsta
     duplicate.path = made.clone();
     duplicate.created_at = unix_now();
     duplicate.port = port;
-    if !pumpkin::is_pumpkin(&source.core) && !kinds::is_proxy(&source.core) {
+    if !addons::pumpkin::is_pumpkin(&source.core) && !server::kinds::is_proxy(&source.core) {
         let current = remote::read_text(app, &source.remote_host, &made, "server.properties").await.unwrap_or_default();
         remote::write_text(app, &source.remote_host, &made, "server.properties", &with_port(&current, port)).await?;
     }
@@ -7379,7 +7280,7 @@ async fn trash_instance(app: AppHandle, state: State<'_, AppState>, id: String) 
         return Ok(());
     }
     if !instance.panel_host.is_empty() {
-        panel::hide_server(&app, &instance.panel_host, &instance.panel_server)?;
+        remote::panel::hide_server(&app, &instance.panel_host, &instance.panel_server)?;
         let _store = lock_instance_store();
         let mut instances = load_instances(&app)?;
         instances.retain(|saved| saved.id != id);
@@ -7563,7 +7464,7 @@ fn create_instance(app: AppHandle, state: State<'_, AppState>, input: CreateInst
         }
     };
     fs::write(folder.join("eula.txt"), "eula=true\n").map_err(|error| format!("Could not create the EULA file: {error}"))?;
-    let default_port = if kinds::is_proxy(&input.core) { 25577 } else { 25565 };
+    let default_port = if server::kinds::is_proxy(&input.core) { 25577 } else { 25565 };
     let default_port = claim_new_server_port(&app, &folder, &input.core, default_port);
     let instance = ServerInstance {
         id: instance_id(),
@@ -7635,7 +7536,7 @@ fn create_instance_from_jar(app: AppHandle, state: State<'_, AppState>, jar_path
     )
     .map_err(|error| format!("Could not create the EULA file: {error}"))?;
 
-    let sniff::Sniffed { core, version } = sniff::sniff(&folder, Some(&destination));
+    let server::sniff::Sniffed { core, version } = server::sniff::sniff(&folder, Some(&destination));
     let version = version.unwrap_or_else(|| "Needs review".into());
     let instance = ServerInstance {
         id: instance_id(),
@@ -7693,7 +7594,7 @@ fn open_server_folder(app: AppHandle, id: String, inside: Option<String>) -> Res
     let instance = instance_by_id(&app, &id)?;
     let root = Path::new(&instance.path);
     let path = match inside.as_deref().map(str::trim).filter(|one| !one.is_empty()) {
-        Some(relative) => paths::resolve_in_server(root, relative).map_err(|_| "That folder was not found.".to_string())?,
+        Some(relative) => app::paths::resolve_in_server(root, relative).map_err(|_| "That folder was not found.".to_string())?,
         None => root.to_path_buf(),
     };
     if !path.is_dir() {
@@ -7900,9 +7801,9 @@ fn watch_script_shell(pid: u32) {
 fn set_custom_command(app: AppHandle, id: String, command: String) -> Result<(), String> {
     let text = command.trim();
     if !text.is_empty() {
-        let (program, _) = launch::custom_command(text)?;
+        let (program, _) = server::launch::custom_command(text)?;
         if program != "java" {
-            launch::verify_java(Path::new(&program), java::ask_java_major)?;
+            server::launch::verify_java(Path::new(&program), server::java::ask_java_major)?;
         }
     }
     let _store = lock_instance_store();
@@ -7931,7 +7832,7 @@ fn remote_java_allowed(app: &AppHandle, input: &LaunchSettingsInput) -> Result<(
         return Err("The Java path of an SSH server can only be changed on the host PC.".into());
     }
     let same = |one: &str| plain_path(PathBuf::from(one)) == plain_path(PathBuf::from(java));
-    if java::scan_installed_javas(app).iter().any(|one| same(&one.path)) {
+    if server::java::scan_installed_javas(app).iter().any(|one| same(&one.path)) {
         return Ok(());
     }
     Err("Pick one of the Java versions found on the host PC. Other paths can only be set on the host PC.".into())
@@ -7949,12 +7850,12 @@ fn update_launch_settings(app: AppHandle, state: State<'_, AppState>, input: Lau
     let previous_jvm_args = instance.jvm_args.clone();
     instance.max_memory_mib = input.max_memory_mib.clamp(512, 65536);
     instance.min_memory_mib = sane_min_memory(input.min_memory_mib, instance.max_memory_mib);
-    launch::jvm_arguments(&input.jvm_args)?;
+    server::launch::jvm_arguments(&input.jvm_args)?;
     instance.jvm_args = input.jvm_args.trim().into();
     let java = input.java_path.trim();
     if !java.is_empty() && java != "java" {
         if instance.remote_host.is_empty() {
-            launch::verify_java(Path::new(java), java::ask_java_major)?;
+            server::launch::verify_java(Path::new(java), server::java::ask_java_major)?;
         } else {
             remote::check_java_path(java)?;
         }
@@ -8014,7 +7915,7 @@ fn watch_process(
                 }
                 drop(processes);
                 let done = serde_json::json!({ "serverId": server_id, "status": if crashed_now { "crashed" } else { "stopped" } });
-                monolink_team::report(
+                monolink::team::report(
                     &app,
                     &server_id,
                     if crashed_now { "server_crashed" } else { "server_stopped" },
@@ -8043,7 +7944,7 @@ fn watch_process(
 }
 
 fn publish_log(app: &AppHandle, logs: &Arc<Mutex<HashMap<String, Vec<ServerLogEvent>>>>, mut event: ServerLogEvent) {
-    event.noise = doctor::harmless(&event.line.to_ascii_lowercase());
+    event.noise = server::doctor::harmless(&event.line.to_ascii_lowercase());
     if is_ready_line(&event.line) {
         mark_ready(app, &event.server_id);
     }
@@ -8055,24 +7956,24 @@ fn publish_log(app: &AppHandle, logs: &Arc<Mutex<HashMap<String, Vec<ServerLogEv
     }
     pumpkin_permission_watch(app, &event);
     if event.stream != "input" {
-        if let Some(seen) = logs::classify(&event.line).filter(|one| one.kind == "Join" || one.kind == "Leave") {
+        if let Some(seen) = server::logs::classify(&event.line).filter(|one| one.kind == "Join" || one.kind == "Leave") {
             let _ =
                 app.emit("player-presence", serde_json::json!({ "serverId": event.server_id, "kind": seen.kind, "player": seen.player }));
             let name = instance_by_id(app, &event.server_id).map(|one| one.name).unwrap_or_default();
             let (what, said) = if seen.kind == "Join" { ("join", "joined the server.") } else { ("leave", "left the server.") };
-            webhook::send(app, &event.server_id, &name, what, &format!("{} {said}", seen.player));
+            app::webhook::send(app, &event.server_id, &name, what, &format!("{} {said}", seen.player));
         }
     }
-    if let Some(progress) = chunky::read_line(&event.line, unix_now()) {
+    if let Some(progress) = world::chunky::read_line(&event.line, unix_now()) {
         app.state::<AppState>().chunky.lock().expect("chunky state poisoned").insert(event.server_id.clone(), progress);
     }
-    if let Some(url) = spark::report_url(&event.line) {
+    if let Some(url) = server::spark::report_url(&event.line) {
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_millis() as u64).unwrap_or(0);
         app.state::<AppState>()
             .spark_reports
             .lock()
             .expect("spark state poisoned")
-            .insert(event.server_id.clone(), spark::SparkReport { url, at });
+            .insert(event.server_id.clone(), server::spark::SparkReport { url, at });
     }
     if let Some(snapshot) = parse_tps_line(&event.line) {
         let state = app.state::<AppState>();
@@ -8097,7 +7998,7 @@ fn publish_log(app: &AppHandle, logs: &Arc<Mutex<HashMap<String, Vec<ServerLogEv
             entries.drain(..entries.len() - limit);
         }
     }
-    app.state::<logbatch::Batcher<ServerLogEvent>>().push(event);
+    app.state::<app::logbatch::Batcher<ServerLogEvent>>().push(event);
 }
 
 fn log_message_body(line: &str) -> &str {
@@ -8148,7 +8049,7 @@ fn mark_stop_intended(app: &AppHandle, server_id: &str) {
                 process.stop_from_log = true;
             }
         }
-        None => runlog::heard_stop(server_id),
+        None => server::runlog::heard_stop(server_id),
     }
 }
 
@@ -8173,7 +8074,7 @@ fn mark_crash_seen(app: &AppHandle, server_id: &str) {
     let mut processes = state.processes.lock().expect("process state poisoned");
     match processes.get_mut(server_id) {
         Some(process) => process.crash_seen = true,
-        None => runlog::heard_crash(server_id),
+        None => server::runlog::heard_crash(server_id),
     }
 }
 
@@ -8181,7 +8082,7 @@ fn mark_ready(app: &AppHandle, server_id: &str) {
     let state = app.state::<AppState>();
     let mut processes = state.processes.lock().expect("process state poisoned");
     let Some(process) = processes.get_mut(server_id) else {
-        runlog::started(server_id);
+        server::runlog::started(server_id);
         return;
     };
     if process.ready {
@@ -8387,11 +8288,11 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
     ensure_folder_present(&instance)?;
     ensure_port_available(port_from_properties(&instance))?;
     apply_pending_addons(&app, &instance);
-    if pumpkin::is_pumpkin(&instance.core) && instance.version == forks::PUMPKIN_FORK {
-        updates::before_pumpkin_start(&app, Path::new(&instance.path), instance.server_jar.as_deref());
+    if addons::pumpkin::is_pumpkin(&instance.core) && instance.version == addons::forks::PUMPKIN_FORK {
+        app::updates::before_pumpkin_start(&app, Path::new(&instance.path), instance.server_jar.as_deref());
     }
-    if pumpkin::is_pumpkin(&instance.core) && events::installed_addon(Path::new(&instance.path), events::AddonKind::Pumpkin).is_some() {
-        if let Err(error) = events::write_timezone(Path::new(&instance.path)) {
+    if addons::pumpkin::is_pumpkin(&instance.core) && server::events::installed_addon(Path::new(&instance.path), server::events::AddonKind::Pumpkin).is_some() {
+        if let Err(error) = server::events::write_timezone(Path::new(&instance.path)) {
             eprintln!("[pumpkin] timezone.json: {error}");
         }
     }
@@ -8406,10 +8307,10 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
         command.current_dir(&instance.path).arg("/c").arg(format!(".\\{name}"));
         command
     } else if !custom.is_empty() && instance.core != "Pumpkin" {
-        let (program, rest) = launch::custom_command(custom)?;
+        let (program, rest) = server::launch::custom_command(custom)?;
         let java = if program == "java" { PathBuf::from("java") } else { PathBuf::from(&program) };
         if program != "java" {
-            launch::verify_java(&java, java::ask_java_major)?;
+            server::launch::verify_java(&java, server::java::ask_java_major)?;
         }
         let mut command = hidden_command(&java);
         command.current_dir(&instance.path);
@@ -8426,7 +8327,7 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
             .map(PathBuf::from)
             .filter(|path| path.is_file())
             .or_else(|| {
-                let guess = Path::new(&instance.path).join(cores::PUMPKIN_EXE);
+                let guess = Path::new(&instance.path).join(server::cores::PUMPKIN_EXE);
                 guess.is_file().then_some(guess)
             })
             .ok_or("The Pumpkin executable is missing. Recreate the server or put the file in the server folder.")?;
@@ -8475,18 +8376,18 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
         if instance.jvm_args.trim().is_empty() {
             command.arg("-XX:+UseG1GC");
         }
-        for argument in launch::jvm_arguments(&instance.jvm_args)? {
+        for argument in server::launch::jvm_arguments(&instance.jvm_args)? {
             command.arg(argument);
         }
         command.arg("-jar").arg(&jar);
-        if !kinds::is_proxy(&instance.core) {
+        if !server::kinds::is_proxy(&instance.core) {
             command.arg("nogui");
         }
         command
     };
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.stdin(Stdio::piped()).spawn().map_err(|error| format!("Could not start the server: {error}"))?;
-    child_job::bind(&child);
+    app::child_job::bind(&child);
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let server_id = instance.id.clone();
@@ -8551,7 +8452,7 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
     );
     let _ = app.emit("server-status", serde_json::json!({ "serverId": instance.id, "status": "running" }));
     remember_for_web(&app, "server-status", &serde_json::json!({ "serverId": instance.id, "status": "running" }));
-    monolink_team::report(&app, &instance.id, "server_started", serde_json::json!({}));
+    monolink::team::report(&app, &instance.id, "server_started", serde_json::json!({}));
     record_audit(&app, &instance.id, "Server", "Server start", "Server process started.");
     mark_last_run(&app, &instance.id);
     note_run(&app, &server_id, "start", "");
@@ -8610,7 +8511,7 @@ async fn restart_remote(app: &AppHandle, state: &AppState, instance: &ServerInst
             ));
         }
         remote::send_line(app, &host, &id, "stop", Some(live.session.clone())).await?;
-        runlog::asked_to_stop(&id);
+        server::runlog::asked_to_stop(&id);
         record_audit(app, &id, "Server", "Restart via SSH", "Stops, then starts again.");
         let _ = app.emit("server-status", serde_json::json!({ "serverId": id, "status": "stopping" }));
         let waited = std::time::Instant::now();
@@ -8659,7 +8560,7 @@ async fn start_remote(app: &AppHandle, state: &AppState, instance: &ServerInstan
     } else {
         format!("bash ./{}", approve_script(app, instance, trusted).await?)
     };
-    let native = pumpkin::is_pumpkin(&instance.core) && instance.custom_command.trim().is_empty() && script_line.is_empty();
+    let native = addons::pumpkin::is_pumpkin(&instance.core) && instance.custom_command.trim().is_empty() && script_line.is_empty();
     let launch = if instance.custom_command.trim().is_empty() && script_line.is_empty() && !native {
         remote_jar(app, instance).await?
     } else {
@@ -8737,12 +8638,12 @@ fn remote_instance(app: &AppHandle, id: &str) -> Result<Option<ServerInstance>, 
     Ok(load_instances(app)?.into_iter().find(|one| one.id == id && !one.remote_host.is_empty()))
 }
 
-fn panel_instance(app: &AppHandle, id: &str) -> Result<Option<(ServerInstance, panel::Api, panel::Target)>, String> {
+fn panel_instance(app: &AppHandle, id: &str) -> Result<Option<(ServerInstance, remote::panel::Api, remote::panel::Target)>, String> {
     let Some(instance) = load_instances(app)?.into_iter().find(|one| one.id == id && !one.panel_host.is_empty()) else {
         return Ok(None);
     };
-    let api = panel::api(app, &instance.panel_host)?;
-    let target = panel_live::target_of(&instance);
+    let api = remote::panel::api(app, &instance.panel_host)?;
+    let target = remote::panel_live::target_of(&instance);
     Ok(Some((instance, api, target)))
 }
 
@@ -8756,8 +8657,8 @@ fn only_local(app: &AppHandle, id: &str, what: &str) -> Result<(), String> {
     Err(format!("{what} isn't available on SSH servers yet."))
 }
 
-fn panel_of(app: &AppHandle, instance: &ServerInstance) -> Result<(panel::Api, panel::Target), String> {
-    Ok((panel::api(app, &instance.panel_host)?, panel_live::target_of(instance)))
+fn panel_of(app: &AppHandle, instance: &ServerInstance) -> Result<(remote::panel::Api, remote::panel::Target), String> {
+    Ok((remote::panel::api(app, &instance.panel_host)?, remote::panel_live::target_of(instance)))
 }
 
 fn is_far(instance: &ServerInstance) -> bool {
@@ -8799,7 +8700,7 @@ async fn far_list(app: &AppHandle, instance: &ServerInstance, relative: &str) ->
 async fn far_upload(app: &AppHandle, instance: &ServerInstance, relative: &str, bytes: &[u8], shown: &str) -> Result<(), String> {
     if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(app, instance)?;
-        let (dir, name) = panel::split_path(relative)?;
+        let (dir, name) = remote::panel::split_path(relative)?;
         tell_upload(app, shown, "uploading", 0, bytes.len() as u64);
         let sent = api.upload(&target, &dir, &name, bytes.to_vec()).await;
         tell_upload(app, shown, "done", 0, 0);
@@ -8811,7 +8712,7 @@ async fn far_upload(app: &AppHandle, instance: &ServerInstance, relative: &str, 
 async fn far_log_files(app: &AppHandle, instance: &ServerInstance) -> Vec<remote::FileRow> {
     if !instance.panel_host.is_empty() {
         return match panel_of(app, instance) {
-            Ok((api, target)) => pfs::log_files(&api, &target).await,
+            Ok((api, target)) => files::pfs::log_files(&api, &target).await,
             Err(_) => Vec::new(),
         };
     }
@@ -8821,13 +8722,13 @@ async fn far_log_files(app: &AppHandle, instance: &ServerInstance) -> Vec<remote
 async fn far_read_log(app: &AppHandle, instance: &ServerInstance, name: &str, lines: u32) -> Result<String, String> {
     if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(app, instance)?;
-        return pfs::read_log(&api, &target, name, lines).await;
+        return files::pfs::read_log(&api, &target, name, lines).await;
     }
     remote::read_log(app, &instance.remote_host, &instance.path, name, lines).await
 }
 
 async fn ensure_panel_stopped(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
-    let now = panel_live::state_now(app, instance).await.map_err(|error| format!("Could not confirm the server is stopped: {error}"))?;
+    let now = remote::panel_live::state_now(app, instance).await.map_err(|error| format!("Could not confirm the server is stopped: {error}"))?;
     if now != "offline" {
         return Err("The server is running. Please stop it first.".into());
     }
@@ -8837,7 +8738,7 @@ async fn ensure_panel_stopped(app: &AppHandle, instance: &ServerInstance) -> Res
 async fn panel_power(app: &AppHandle, state: &AppState, id: &str, signal: &str) -> Result<bool, String> {
     let Some((instance, api, target)) = panel_instance(app, id)? else { return Ok(false) };
     if signal == "start" {
-        if let Ok(now) = panel_live::state_now(app, &instance).await {
+        if let Ok(now) = remote::panel_live::state_now(app, &instance).await {
             if now != "offline" {
                 return Err(format!("This server is already {}.", if now == "stopping" { "Stopping" } else { "Running" }));
             }
@@ -8845,7 +8746,7 @@ async fn panel_power(app: &AppHandle, state: &AppState, id: &str, signal: &str) 
     }
     api.power(&target, signal).await?;
     if signal == "stop" || signal == "kill" {
-        runlog::asked_to_stop(id);
+        server::runlog::asked_to_stop(id);
     }
     let what = match signal {
         "start" => "Start via panel",
@@ -8854,7 +8755,7 @@ async fn panel_power(app: &AppHandle, state: &AppState, id: &str, signal: &str) 
         _ => "End task via panel",
     };
     record_audit(app, id, "Server", what, &instance.panel_server);
-    panel_live::ensure_console(app, &instance);
+    remote::panel_live::ensure_console(app, &instance);
     state.panel_kick.notify_one();
     Ok(true)
 }
@@ -8871,7 +8772,7 @@ async fn stop_instance_as(app: AppHandle, state: &AppState, id: String) -> Resul
     }
     if let Some(instance) = remote_instance(&app, &id)? {
         remote::send_line(&app, &instance.remote_host, &id, "stop", session_of(state, &id)).await?;
-        runlog::asked_to_stop(&id);
+        server::runlog::asked_to_stop(&id);
         record_audit(&app, &id, "Server", "Stop via SSH", "Sent stop to the console.");
         return Ok(());
     }
@@ -8890,7 +8791,7 @@ async fn force_stop_instance(app: AppHandle, state: State<'_, AppState>, id: Str
         let session = live.as_ref().map(|one| one.session.clone()).filter(|name| !name.is_empty());
         let pid = live.as_ref().map(|one| one.pid).unwrap_or(0);
         remote::force_stop(&app, &instance.remote_host, &id, session, pid).await?;
-        runlog::asked_to_stop(&id);
+        server::runlog::asked_to_stop(&id);
         state.remote_running.lock().expect("remote state poisoned").remove(&id);
         state.remote_starting.lock().expect("remote state poisoned").remove(&id);
         record_audit(&app, &id, "Server", "End task (SSH)", "Closed the session and killed the process without a stop command.");
@@ -8934,7 +8835,7 @@ fn write_console(state: &AppState, id: &str, line: &str) -> Result<(), String> {
     if is_stop_command(line) && process.stop_requested_at.is_none() {
         process.stop_requested_at = Some(SystemTime::now());
     }
-    let line = launch::console_line(line)?;
+    let line = server::launch::console_line(line)?;
     let stdin = process.child.stdin.as_mut().ok_or("Could not connect to the server console.")?;
     stdin.write_all(format!("{line}\n").as_bytes()).map_err(|error| format!("Could not send the command: {error}"))?;
     stdin.flush().map_err(|error| error.to_string())
@@ -8955,7 +8856,7 @@ fn remember_sent_command(app: &AppHandle, state: &AppState, id: &str, command: &
         stream: "input".to_string(),
         noise: false,
         ansi: String::new(),
-        by: monolink_team::console_by(),
+        by: monolink::team::console_by(),
     };
     {
         let mut stored = state.logs.lock().expect("log state poisoned");
@@ -8966,18 +8867,18 @@ fn remember_sent_command(app: &AppHandle, state: &AppState, id: &str, command: &
             entries.drain(..entries.len() - limit);
         }
     }
-    app.state::<logbatch::Batcher<ServerLogEvent>>().push(event);
+    app.state::<app::logbatch::Batcher<ServerLogEvent>>().push(event);
 }
 
 async fn send_console_command_inner(app: &AppHandle, state: &State<'_, AppState>, id: &str, command: &str) -> Result<(), String> {
     let (app, state, id, command) = (app.clone(), state, id.to_string(), command.to_string());
     if let Some((_, api, target)) = panel_instance(&app, &id)? {
-        api.command(&target, &launch::console_line(&command)?).await?;
+        api.command(&target, &server::launch::console_line(&command)?).await?;
         record_audit(&app, &id, "Console", "Command via panel", &command);
         return Ok(());
     }
     if let Some(instance) = remote_instance(&app, &id)? {
-        remote::send_line(&app, &instance.remote_host, &id, &launch::console_line(&command)?, session_of(state, &id)).await?;
+        remote::send_line(&app, &instance.remote_host, &id, &server::launch::console_line(&command)?, session_of(state, &id)).await?;
         record_audit(&app, &id, "Console", "Send console command (SSH)", "Command contents are not stored in the audit log for security.");
         return Ok(());
     }
@@ -9035,8 +8936,8 @@ async fn list_log_entries(
     let wanted = if file_name.trim().is_empty() { "latest.log".to_string() } else { file_name.trim().to_string() };
     let mut lines = VecDeque::new();
     if !is_far(&instance) {
-        if let Ok(path) = logs::safe_log_path(Path::new(&instance.path), &wanted) {
-            for line in logs::read_lines(&path, 1_500).unwrap_or_default() {
+        if let Ok(path) = server::logs::safe_log_path(Path::new(&instance.path), &wanted) {
+            for line in server::logs::read_lines(&path, 1_500).unwrap_or_default() {
                 lines.push_back((line, "File".to_string()));
             }
         }
@@ -9135,7 +9036,7 @@ async fn list_worlds(app: AppHandle, id: String) -> Result<Vec<WorldEntry>, Stri
         let instance = instance_by_id(&app, &id)?;
         if !instance.panel_host.is_empty() {
             let (api, target) = panel_of(&app, &instance)?;
-            return Ok(pfs::worlds(&api, &target)
+            return Ok(files::pfs::worlds(&api, &target)
                 .await
                 .into_iter()
                 .map(|(name, at)| {
@@ -9202,8 +9103,8 @@ async fn list_worlds(app: AppHandle, id: String) -> Result<Vec<WorldEntry>, Stri
         if !has_level_data {
             continue;
         }
-        for (realm, kind, label) in [(worldmap::Realm::Nether, "nether", "Nether"), (worldmap::Realm::End, "end", "End")] {
-            let Some(region) = worldmap::region_dir(root, &name, realm) else {
+        for (realm, kind, label) in [(world::worldmap::Realm::Nether, "nether", "Nether"), (world::worldmap::Realm::End, "end", "End")] {
+            let Some(region) = world::worldmap::region_dir(root, &name, realm) else {
                 continue;
             };
             if !region.starts_with(&path) {
@@ -9214,7 +9115,7 @@ async fn list_worlds(app: AppHandle, id: String) -> Result<Vec<WorldEntry>, Stri
                 worlds.push(one);
             }
         }
-        for (key, dim) in worldmap::modded_dims(&path) {
+        for (key, dim) in world::worldmap::modded_dims(&path) {
             if let Some(one) = world_entry(&dim, format!("{name} ({key})"), name.clone(), &key, false, true) {
                 worlds.push(one);
             }
@@ -9283,8 +9184,8 @@ pub(crate) fn looks_binary(text: &str) -> bool {
 }
 
 fn safe_editable_path(instance: &ServerInstance, relative: &str) -> Result<PathBuf, String> {
-    let path = paths::resolve_in_server(Path::new(&instance.path), relative).map_err(|error| match error {
-        paths::PathError::Missing => "File not found.".to_string(),
+    let path = app::paths::resolve_in_server(Path::new(&instance.path), relative).map_err(|error| match error {
+        app::paths::PathError::Missing => "File not found.".to_string(),
         other => other.to_string(),
     })?;
     if !path.is_file() || !editable_file(&path) {
@@ -9302,7 +9203,7 @@ fn send_process_command(state: &AppState, id: &str, command: &str) -> Result<boo
         return Ok(false);
     };
     let stdin = process.child.stdin.as_mut().ok_or("Could not connect to the running server's console.")?;
-    let command = launch::console_line(command)?;
+    let command = server::launch::console_line(command)?;
     stdin.write_all(format!("{command}\n").as_bytes()).map_err(|error| format!("Could not send the server command: {error}"))?;
     stdin.flush().map_err(|error| error.to_string())?;
     Ok(true)
@@ -9333,13 +9234,13 @@ struct AddonStatus {
 }
 
 async fn install_addon_panel(app: &AppHandle, instance: &ServerInstance) -> Result<AddonStatus, String> {
-    let Some(kind) = events::addon_kind(&instance.core) else {
+    let Some(kind) = server::events::addon_kind(&instance.core) else {
         return Err(format!("Cannot install on {}. Only Paper, Purpur, Folia, NeoForge, Fabric and Pumpkin are supported.", instance.core));
     };
-    if kind == events::AddonKind::Fabric {
+    if kind == server::events::AddonKind::Fabric {
         return Err("Fabric servers also need fabric-api, so this can't be installed through the panel yet. Install fabric-api from the panel's marketplace, then upload the file in Files.".into());
     }
-    let addons = updates::current_addon(app);
+    let addons = app::updates::current_addon(app);
     let Some((version, jar)) = addons.pick(kind, &instance.version) else {
         return Err(format!(
             "Not available yet for Minecraft {}. If the version says Needs check, let the list detect it first and try again.",
@@ -9350,8 +9251,8 @@ async fn install_addon_panel(app: &AppHandle, instance: &ServerInstance) -> Resu
     let source = addons.resolve(&jar).ok_or("Add‑on file not found. Try reinstalling the app.")?;
     let bytes = fs::read(&source).map_err(|error| format!("Could not read the add-on file bundled with the app: {error}"))?;
     let folder = match kind {
-        events::AddonKind::Paper | events::AddonKind::Pumpkin => "plugins",
-        events::AddonKind::NeoForge | events::AddonKind::Fabric => "mods",
+        server::events::AddonKind::Paper | server::events::AddonKind::Pumpkin => "plugins",
+        server::events::AddonKind::NeoForge | server::events::AddonKind::Fabric => "mods",
     };
     let (api, target) = panel_of(app, instance)?;
     let old: Vec<String> = api
@@ -9359,7 +9260,7 @@ async fn install_addon_panel(app: &AppHandle, instance: &ServerInstance) -> Resu
         .await
         .unwrap_or_default()
         .into_iter()
-        .filter(|one| events::is_our_addon(&one.name))
+        .filter(|one| server::events::is_our_addon(&one.name))
         .map(|one| format!("{folder}/{}", one.name))
         .collect();
     if !old.is_empty() {
@@ -9371,15 +9272,15 @@ async fn install_addon_panel(app: &AppHandle, instance: &ServerInstance) -> Resu
 }
 
 async fn install_addon_remote(app: &AppHandle, state: &AppState, instance: &ServerInstance) -> Result<AddonStatus, String> {
-    let Some(kind) = events::addon_kind(&instance.core) else {
+    let Some(kind) = server::events::addon_kind(&instance.core) else {
         return Err(format!("Cannot install on {}. Only Paper, Purpur, Folia, NeoForge, Fabric and Pumpkin are supported.", instance.core));
     };
-    if kind == events::AddonKind::Fabric {
+    if kind == server::events::AddonKind::Fabric {
         return Err(
             "Fabric servers also need fabric-api, so this can't be installed over SSH yet. Install it on that machine directly.".into()
         );
     }
-    let addons = updates::current_addon(app);
+    let addons = app::updates::current_addon(app);
     let Some((version, jar)) = addons.pick(kind, &instance.version) else {
         return Err(format!("Not available yet for Minecraft {}.", instance.version));
     };
@@ -9389,8 +9290,8 @@ async fn install_addon_remote(app: &AppHandle, state: &AppState, instance: &Serv
     let source = addons.resolve(&jar).ok_or("Add‑on file not found. Try reinstalling the app.")?;
     let bytes = fs::read(&source).map_err(|error| format!("Could not read the add-on file bundled with the app: {error}"))?;
     let folder = match kind {
-        events::AddonKind::Paper | events::AddonKind::Pumpkin => "plugins",
-        events::AddonKind::NeoForge | events::AddonKind::Fabric => "mods",
+        server::events::AddonKind::Paper | server::events::AddonKind::Pumpkin => "plugins",
+        server::events::AddonKind::NeoForge | server::events::AddonKind::Fabric => "mods",
     };
     let conn = remote::connect(app, &instance.remote_host).await?;
     let at = format!("{}/{folder}", instance.path.trim_end_matches('/'));
@@ -9401,15 +9302,15 @@ async fn install_addon_remote(app: &AppHandle, state: &AppState, instance: &Serv
 }
 
 fn remote_addon_status(instance: &ServerInstance, installed: Option<(String, u32)>, running: bool) -> AddonStatus {
-    let kind = events::addon_kind(&instance.core);
-    let picked = kind.and_then(|kind| updates::current().pick(kind, &instance.version));
-    let latest = picked.as_ref().map(|(version, _)| *version).unwrap_or(events::ADDON_VERSION);
+    let kind = server::events::addon_kind(&instance.core);
+    let picked = kind.and_then(|kind| app::updates::current().pick(kind, &instance.version));
+    let latest = picked.as_ref().map(|(version, _)| *version).unwrap_or(server::events::ADDON_VERSION);
     let wanted = picked.map(|(_, name)| name);
     AddonStatus {
         supported: wanted.is_some(),
         reason: if wanted.is_some() { String::new() } else { format!("Not available yet for {} {}.", instance.core, instance.version) },
         kind: match kind {
-            Some(events::AddonKind::NeoForge) | Some(events::AddonKind::Fabric) => "Mod".into(),
+            Some(server::events::AddonKind::NeoForge) | Some(server::events::AddonKind::Fabric) => "Mod".into(),
             _ => "Plugin".into(),
         },
         installed: installed.is_some(),
@@ -9421,7 +9322,7 @@ fn remote_addon_status(instance: &ServerInstance, installed: Option<(String, u32
         },
         running,
         folder: match kind {
-            Some(events::AddonKind::NeoForge) | Some(events::AddonKind::Fabric) => "mods".into(),
+            Some(server::events::AddonKind::NeoForge) | Some(server::events::AddonKind::Fabric) => "mods".into(),
             _ => "plugins".into(),
         },
     }
@@ -9429,11 +9330,11 @@ fn remote_addon_status(instance: &ServerInstance, installed: Option<(String, u32
 
 fn addon_status_of(state: &AppState, instance: &ServerInstance) -> AddonStatus {
     let server = Path::new(&instance.path);
-    let kind = events::addon_kind(&instance.core);
-    let picked = kind.and_then(|kind| updates::current().pick(kind, &instance.version));
-    let latest = picked.as_ref().map(|(version, _)| *version).unwrap_or(events::ADDON_VERSION);
+    let kind = server::events::addon_kind(&instance.core);
+    let picked = kind.and_then(|kind| app::updates::current().pick(kind, &instance.version));
+    let latest = picked.as_ref().map(|(version, _)| *version).unwrap_or(server::events::ADDON_VERSION);
     let wanted = picked.map(|(_, name)| name);
-    let installed = kind.and_then(|kind| events::installed_addon(server, kind));
+    let installed = kind.and_then(|kind| server::events::installed_addon(server, kind));
     AddonStatus {
         supported: wanted.is_some(),
         reason: match (kind, &wanted) {
@@ -9442,19 +9343,19 @@ fn addon_status_of(state: &AppState, instance: &ServerInstance) -> AddonStatus {
                 "Nothing is available for {} yet. Only Paper, Purpur, Folia, NeoForge, Fabric and Pumpkin are supported.",
                 instance.core
             ),
-            (Some(events::AddonKind::Pumpkin), None) => format!(
+            (Some(server::events::AddonKind::Pumpkin), None) => format!(
                 "No plugin is available for Pumpkin {} yet. Right now it works on {}.",
                 instance.version,
-                events::supported_games(events::AddonKind::Pumpkin).join(", ")
+                server::events::supported_games(server::events::AddonKind::Pumpkin).join(", ")
             ),
             (Some(kind), None) => format!(
                 "No mod is available for Minecraft {} yet. Currently available for {}.",
                 instance.version,
-                events::supported_games(kind).join(", ")
+                server::events::supported_games(kind).join(", ")
             ),
         },
         kind: match kind {
-            Some(events::AddonKind::NeoForge) | Some(events::AddonKind::Fabric) => "Mod".into(),
+            Some(server::events::AddonKind::NeoForge) | Some(server::events::AddonKind::Fabric) => "Mod".into(),
             _ => "Plugin".into(),
         },
         installed: installed.is_some(),
@@ -9465,7 +9366,7 @@ fn addon_status_of(state: &AppState, instance: &ServerInstance) -> AddonStatus {
             _ => false,
         },
         running: state.processes.lock().expect("process state poisoned").contains_key(&instance.id),
-        folder: events::event_folder(server).to_string_lossy().to_string(),
+        folder: server::events::event_folder(server).to_string_lossy().to_string(),
     }
 }
 
@@ -9474,33 +9375,33 @@ fn addon_status_of(state: &AppState, instance: &ServerInstance) -> AddonStatus {
 async fn addon_status(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<AddonStatus, String> {
     let instance = instance_by_id(&app, &id)?;
     if !instance.panel_host.is_empty() {
-        let folder = match events::addon_kind(&instance.core) {
-            Some(events::AddonKind::NeoForge) | Some(events::AddonKind::Fabric) => "mods",
+        let folder = match server::events::addon_kind(&instance.core) {
+            Some(server::events::AddonKind::NeoForge) | Some(server::events::AddonKind::Fabric) => "mods",
             _ => "plugins",
         };
         let (api, target) = panel_of(&app, &instance)?;
         let found =
-            api.list(&target, folder).await.unwrap_or_default().into_iter().find(|one| events::is_our_addon(&one.name)).and_then(|one| {
-                events::addon_kind(&instance.core)
-                    .and_then(|kind| events::addon_version_in_name(kind, &one.name))
+            api.list(&target, folder).await.unwrap_or_default().into_iter().find(|one| server::events::is_our_addon(&one.name)).and_then(|one| {
+                server::events::addon_kind(&instance.core)
+                    .and_then(|kind| server::events::addon_version_in_name(kind, &one.name))
                     .map(|version| (one.name, version))
             });
         let running = state.panel_live.lock().expect("panel state poisoned").get(&id).is_some_and(|one| one.stats.state != "offline");
         return Ok(remote_addon_status(&instance, found, running));
     }
     if !instance.remote_host.is_empty() {
-        let folder = match events::addon_kind(&instance.core) {
-            Some(events::AddonKind::NeoForge) | Some(events::AddonKind::Fabric) => "mods",
+        let folder = match server::events::addon_kind(&instance.core) {
+            Some(server::events::AddonKind::NeoForge) | Some(server::events::AddonKind::Fabric) => "mods",
             _ => "plugins",
         };
         let found = far_list(&app, &instance, folder)
             .await
             .unwrap_or_default()
             .into_iter()
-            .find(|one| !one.directory && events::is_our_addon(&one.name))
+            .find(|one| !one.directory && server::events::is_our_addon(&one.name))
             .and_then(|one| {
-                events::addon_kind(&instance.core)
-                    .and_then(|kind| events::addon_version_in_name(kind, &one.name))
+                server::events::addon_kind(&instance.core)
+                    .and_then(|kind| server::events::addon_version_in_name(kind, &one.name))
                     .map(|version| (one.name, version))
             });
         let running = state.remote_running.lock().expect("remote state poisoned").contains_key(&id);
@@ -9514,13 +9415,13 @@ async fn addon_status(app: AppHandle, state: State<'_, AppState>, id: String) ->
 async fn add_addon_files(app: AppHandle, state: State<'_, AppState>, id: String, paths: Vec<String>) -> Result<AddonAddResult, String> {
     let instance = instance_by_id(&app, &id)?;
     let running = is_running(&state, &id);
-    let native = pumpkin::is_pumpkin(&instance.core);
+    let native = addons::pumpkin::is_pumpkin(&instance.core);
     if is_far(&instance) {
         if running {
             return Err("Can't add files over SSH while the server is running. Please stop it first.".into());
         }
-        let sub = match events::addon_kind(&instance.core) {
-            Some(events::AddonKind::NeoForge) | Some(events::AddonKind::Fabric) => "mods",
+        let sub = match server::events::addon_kind(&instance.core) {
+            Some(server::events::AddonKind::NeoForge) | Some(server::events::AddonKind::Fabric) => "mods",
             Some(_) => "plugins",
             None => {
                 if matches!(instance.core.as_str(), "Fabric" | "Forge") {
@@ -9535,7 +9436,7 @@ async fn add_addon_files(app: AppHandle, state: State<'_, AppState>, id: String,
             let source = Path::new(one);
             let name = source.file_name().and_then(|name| name.to_str()).ok_or("Could not read the file name.")?.to_string();
             if native {
-                if pumpkin::plugin_state(&name) != Some(true) {
+                if addons::pumpkin::plugin_state(&name) != Some(true) {
                     return Err(format!("{name} is not a Pumpkin plugin (.wasm) file."));
                 }
             } else if !name.to_ascii_lowercase().ends_with(".jar") {
@@ -9551,8 +9452,8 @@ async fn add_addon_files(app: AppHandle, state: State<'_, AppState>, id: String,
         record_audit(&app, &id, "Mods & plugins", "Add manually (SSH)", &format!("Added {}.", result.added.join(", ")));
         return Ok(result);
     }
-    let folder = match events::addon_kind(&instance.core) {
-        Some(kind) => events::addon_folder(Path::new(&instance.path), kind),
+    let folder = match server::events::addon_kind(&instance.core) {
+        Some(kind) => server::events::addon_folder(Path::new(&instance.path), kind),
         None => Path::new(&instance.path).join(if matches!(instance.core.as_str(), "Fabric" | "Forge") { "mods" } else { "plugins" }),
     };
     fs::create_dir_all(&folder).map_err(|error| format!("Could not create the target folder: {error}"))?;
@@ -9566,7 +9467,7 @@ async fn add_addon_files(app: AppHandle, state: State<'_, AppState>, id: String,
         let source = Path::new(&one);
         let name = source.file_name().and_then(|name| name.to_str()).ok_or("Could not read the file name.")?.to_string();
         if native {
-            if pumpkin::plugin_state(&name) != Some(true) {
+            if addons::pumpkin::plugin_state(&name) != Some(true) {
                 return Err(format!("{name} is not a Pumpkin plugin (.wasm) file."));
             }
         } else if !name.to_ascii_lowercase().ends_with(".jar") {
@@ -9580,9 +9481,9 @@ async fn add_addon_files(app: AppHandle, state: State<'_, AppState>, id: String,
         let older = installed.iter().find(|one| !mod_id.is_empty() && one.mod_id == mod_id && one.file_name != name);
 
         if running && (older.is_some() || folder.join(&name).exists()) {
-            pending::queue(
+            files::pending::queue(
                 &resting,
-                pending::Waiting {
+                files::pending::Waiting {
                     id: format!("{}-{}", unix_now(), result.queued.len()),
                     replaces: older.map(|one| one.file_name.clone()).unwrap_or_default(),
                     file_name: name.clone(),
@@ -9612,7 +9513,7 @@ async fn add_addon_files(app: AppHandle, state: State<'_, AppState>, id: String,
             result.replaced.push(older.file_name.clone());
         }
         let folder_name = folder.file_name().and_then(|one| one.to_str()).unwrap_or("plugins");
-        let destination = paths::resolve_new_in_server(Path::new(&instance.path), &format!("{folder_name}/{name}"))?;
+        let destination = app::paths::resolve_new_in_server(Path::new(&instance.path), &format!("{folder_name}/{name}"))?;
         fs::copy(source, destination).map_err(|error| format!("Could not install {name}: {error}"))?;
         result.added.push(name);
     }
@@ -9644,10 +9545,10 @@ pub(crate) fn pumpkin_exe_in_use(app: &AppHandle, exe: &Path) -> bool {
         return false;
     }
     let wanted = fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
-    load_instances(app).unwrap_or_default().into_iter().filter(|one| running.contains(&one.id) && pumpkin::is_pumpkin(&one.core)).any(
+    load_instances(app).unwrap_or_default().into_iter().filter(|one| running.contains(&one.id) && addons::pumpkin::is_pumpkin(&one.core)).any(
         |one| {
             let root = Path::new(&one.path);
-            let path = one.server_jar.as_ref().map(|jar| root.join(jar)).unwrap_or_else(|| root.join(cores::PUMPKIN_EXE));
+            let path = one.server_jar.as_ref().map(|jar| root.join(jar)).unwrap_or_else(|| root.join(server::cores::PUMPKIN_EXE));
             fs::canonicalize(&path).unwrap_or(path) == wanted
         },
     )
@@ -9667,12 +9568,12 @@ async fn install_addon(app: AppHandle, state: State<'_, AppState>, id: String) -
     if !instance.remote_host.is_empty() {
         return install_addon_remote(&app, &state, &instance).await;
     }
-    let Some(kind) = events::addon_kind(&instance.core) else {
+    let Some(kind) = server::events::addon_kind(&instance.core) else {
         return Err(format!("Cannot install on {}. Only Paper, Purpur, Folia, NeoForge, Fabric and Pumpkin are supported.", instance.core));
     };
-    let addons = updates::current_addon(&app);
+    let addons = app::updates::current_addon(&app);
     let Some((version, jar)) = addons.pick(kind, &instance.version) else {
-        return Err(if kind == events::AddonKind::Pumpkin {
+        return Err(if kind == server::events::AddonKind::Pumpkin {
             format!("No plugin is available for Pumpkin {} yet.", instance.version)
         } else {
             format!("No mod is available for Minecraft {} yet.", instance.version)
@@ -9685,22 +9586,22 @@ async fn install_addon(app: AppHandle, state: State<'_, AppState>, id: String) -
         return Err("The bundled add‑on file is missing. Try reinstalling the app.".into());
     };
     let server = Path::new(&instance.path);
-    let folder = events::addon_folder(server, kind);
+    let folder = server::events::addon_folder(server, kind);
     let folder_name = folder.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
     fs::create_dir_all(&folder).map_err(|error| format!("Could not create the folder {folder_name}: {error}"))?;
-    let brought = if kind == events::AddonKind::Fabric { ensure_fabric_api(&instance, &folder)? } else { None };
+    let brought = if kind == server::events::AddonKind::Fabric { ensure_fabric_api(&instance, &folder)? } else { None };
     remove_old_addon_jars(&folder);
     fs::copy(&source, folder.join(&jar)).map_err(|error| format!("Could not install the add‑on: {error}"))?;
     let spark_note = match kind {
-        events::AddonKind::NeoForge | events::AddonKind::Fabric => match ensure_spark(&instance, &folder) {
+        server::events::AddonKind::NeoForge | server::events::AddonKind::Fabric => match ensure_spark(&instance, &folder) {
             Ok(Some(name)) => format!(" The spark profiler ({name}) was added too."),
             Ok(None) => String::new(),
             Err(error) => format!(" spark could not be added: {error}"),
         },
         _ => String::new(),
     };
-    if kind == events::AddonKind::Pumpkin {
-        events::write_timezone(server)?;
+    if kind == server::events::AddonKind::Pumpkin {
+        server::events::write_timezone(server)?;
     }
     record_audit(
         &app,
@@ -9718,12 +9619,12 @@ async fn install_addon(app: AppHandle, state: State<'_, AppState>, id: String) -
 }
 
 fn ensure_spark(instance: &ServerInstance, folder: &Path) -> Result<Option<String>, String> {
-    if spark::info(&instance.core, &instance.version, Path::new(&instance.path)).available {
+    if server::spark::info(&instance.core, &instance.version, Path::new(&instance.path)).available {
         return Ok(None);
     }
     let (_, loader) = instance_loader(instance)?;
     let client = addons::client()?;
-    let plan = addons::plan_install(&client, spark::MODRINTH_ID, loader, &instance.version, &Default::default())
+    let plan = addons::plan_install(&client, server::spark::MODRINTH_ID, loader, &instance.version, &Default::default())
         .map_err(|error| format!("No spark build for Minecraft {} was found ({error})", instance.version))?;
     let staging = folder.join(format!(".{}.download", plan.file_name));
     if let Err(error) = download_file(&client, &plan.download_url, &staging).and_then(|()| verify_sha512(&staging, &plan.sha512)) {
@@ -9740,8 +9641,8 @@ async fn remove_addon(app: AppHandle, state: State<'_, AppState>, id: String) ->
     let instance = instance_by_id(&app, &id)?;
     if !instance.panel_host.is_empty() {
         ensure_panel_stopped(&app, &instance).await?;
-        let folder = match events::addon_kind(&instance.core) {
-            Some(events::AddonKind::NeoForge) | Some(events::AddonKind::Fabric) => "mods",
+        let folder = match server::events::addon_kind(&instance.core) {
+            Some(server::events::AddonKind::NeoForge) | Some(server::events::AddonKind::Fabric) => "mods",
             _ => "plugins",
         };
         let (api, target) = panel_of(&app, &instance)?;
@@ -9750,7 +9651,7 @@ async fn remove_addon(app: AppHandle, state: State<'_, AppState>, id: String) ->
             .await
             .unwrap_or_default()
             .into_iter()
-            .filter(|one| events::is_our_addon(&one.name))
+            .filter(|one| server::events::is_our_addon(&one.name))
             .map(|one| format!("{folder}/{}", one.name))
             .collect();
         if !old.is_empty() {
@@ -9763,8 +9664,8 @@ async fn remove_addon(app: AppHandle, state: State<'_, AppState>, id: String) ->
         if state.remote_running.lock().expect("remote state poisoned").contains_key(&id) {
             return Err("Stop the server first.".into());
         }
-        let folder = match events::addon_kind(&instance.core) {
-            Some(events::AddonKind::NeoForge) | Some(events::AddonKind::Fabric) => "mods",
+        let folder = match server::events::addon_kind(&instance.core) {
+            Some(server::events::AddonKind::NeoForge) | Some(server::events::AddonKind::Fabric) => "mods",
             _ => "plugins",
         };
         let conn = remote::connect(&app, &instance.remote_host).await?;
@@ -9777,8 +9678,8 @@ async fn remove_addon(app: AppHandle, state: State<'_, AppState>, id: String) ->
         return Err("Stop the server first.".into());
     }
     let server = Path::new(&instance.path);
-    remove_old_addon_jars(&events::addon_folder(server, events::AddonKind::Paper));
-    remove_old_addon_jars(&events::addon_folder(server, events::AddonKind::NeoForge));
+    remove_old_addon_jars(&server::events::addon_folder(server, server::events::AddonKind::Paper));
+    remove_old_addon_jars(&server::events::addon_folder(server, server::events::AddonKind::NeoForge));
     record_audit(&app, &id, "Events", "Add‑on removal", "Files recorded so far are kept.");
     Ok(addon_status_of(&state, &instance))
 }
@@ -9812,8 +9713,8 @@ fn remove_old_addon_jars(folder: &Path) {
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        let ours = events::is_our_addon(&name)
-            && (name.ends_with(".jar") || name.ends_with(".wasm") || name.ends_with(&format!(".wasm{}", pumpkin::DISABLED)));
+        let ours = server::events::is_our_addon(&name)
+            && (name.ends_with(".jar") || name.ends_with(".wasm") || name.ends_with(&format!(".wasm{}", addons::pumpkin::DISABLED)));
         if ours {
             let _ = fs::remove_file(entry.path());
         }
@@ -9827,12 +9728,12 @@ fn list_event_days(app: AppHandle, id: String) -> Result<Vec<String>, String> {
     if is_far(&instance) {
         return Ok(Vec::new());
     }
-    Ok(events::event_days(Path::new(&instance.path)))
+    Ok(server::events::event_days(Path::new(&instance.path)))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn perf_history(app: AppHandle, id: String, day: String) -> Result<Vec<events::GameEvent>, String> {
+fn perf_history(app: AppHandle, id: String, day: String) -> Result<Vec<server::events::GameEvent>, String> {
     let instance = instance_by_id(&app, &id)?;
     if is_far(&instance) {
         return Ok(Vec::new());
@@ -9840,14 +9741,14 @@ fn perf_history(app: AppHandle, id: String, day: String) -> Result<Vec<events::G
     let server = instance.path;
     let server = Path::new(&server);
     let day = if day.trim().is_empty() {
-        match events::event_days(server).into_iter().next() {
+        match server::events::event_days(server).into_iter().next() {
             Some(newest) => newest,
             None => return Ok(Vec::new()),
         }
     } else {
         day
     };
-    let mut found = events::read_day(server, &day, &events::Filter { kinds: vec!["perf".into()], player: String::new(), limit: 2000 });
+    let mut found = server::events::read_day(server, &day, &server::events::Filter { kinds: vec!["perf".into()], player: String::new(), limit: 2000 });
     found.reverse();
     Ok(found)
 }
@@ -9908,7 +9809,7 @@ async fn map_tile_png(
     night: bool,
 ) -> Result<(Arc<Vec<u8>>, bool), String> {
     let z = z.clamp(-4, 5);
-    let realm_name = worldmap::realm_key(realm.as_deref().unwrap_or("overworld"));
+    let realm_name = world::worldmap::realm_key(realm.as_deref().unwrap_or("overworld"));
     let key = (id.clone(), if night { format!("{realm_name}#night") } else { realm_name.clone() }, z, tx, ty);
     let (cells, coarse, tiles, palettes, index) = {
         let state = app.state::<AppState>();
@@ -9969,7 +9870,7 @@ async fn map_tile_png(
                     if palette_json.windows(DRAFT.len()).any(|one| one == DRAFT) {
                         supply_client_jar(&app, &instance);
                     }
-                    let one = Arc::new(worldmap::Palette::parse(&palette_json, grass.as_deref(), foliage.as_deref()));
+                    let one = Arc::new(world::worldmap::Palette::parse(&palette_json, grass.as_deref(), foliage.as_deref()));
                     if !failed {
                         palettes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(id.clone(), one.clone());
                     }
@@ -9979,8 +9880,8 @@ async fn map_tile_png(
             };
             drop(_loading);
             let missed = std::cell::Cell::new(false);
-            let scale = worldmap::shrink_for(z);
-            let full = |rx: i32, rz: i32| -> Arc<worldmap::Tile> {
+            let scale = world::worldmap::shrink_for(z);
+            let full = |rx: i32, rz: i32| -> Arc<world::worldmap::Tile> {
                 let key = (id.clone(), realm_name.clone(), rx, rz);
                 if let Some(found) = cells.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&key) {
                     return found.clone();
@@ -9988,22 +9889,22 @@ async fn map_tile_png(
                 let stamp = match index.as_ref() {
                     Some(known) => match known.get(&(rx, rz)) {
                         Some(stamp) => Some(*stamp),
-                        None => return worldmap::Tile::blank(),
+                        None => return world::worldmap::Tile::blank(),
                     },
                     None => None,
                 };
                 let read = map_region_bytes(&app, &instance, &realm_name, rx, rz, stamp);
                 let Ok(found) = read else {
                     missed.set(true);
-                    return worldmap::Tile::blank();
+                    return world::worldmap::Tile::blank();
                 };
-                let one = found.and_then(|bytes| worldmap::parse_tile(&bytes)).map(Arc::new).unwrap_or_else(worldmap::Tile::blank);
+                let one = found.and_then(|bytes| world::worldmap::parse_tile(&bytes)).map(Arc::new).unwrap_or_else(world::worldmap::Tile::blank);
                 if scale == 1 && one.present {
                     cells.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(key, one.clone());
                 }
                 one
             };
-            let mut fetch = |rx: i32, rz: i32| -> Arc<worldmap::Tile> {
+            let mut fetch = |rx: i32, rz: i32| -> Arc<world::worldmap::Tile> {
                 if scale == 1 {
                     return full(rx, rz);
                 }
@@ -10024,7 +9925,7 @@ async fn map_tile_png(
                 }
                 small
             };
-            let map = Arc::new(worldmap::render_view(
+            let map = Arc::new(world::worldmap::render_view(
                 &mut fetch,
                 &palette,
                 tx * span,
@@ -10033,7 +9934,7 @@ async fn map_tile_png(
                 TILE,
                 bpp,
                 night,
-                worldmap::void_color(&realm_name),
+                world::worldmap::void_color(&realm_name),
             )?);
             if missed.get() || palette_failed {
                 return Ok((map, true));
@@ -10058,7 +9959,7 @@ fn map_tile_folder(instance: &ServerInstance, realm: &str) -> String {
     let base = if is_far(instance) {
         format!("{}/map", remote_addon_data_dir(instance))
     } else {
-        events::event_folder(Path::new(&instance.path)).join("map").to_string_lossy().into_owned()
+        server::events::event_folder(Path::new(&instance.path)).join("map").to_string_lossy().into_owned()
     };
     if realm.is_empty() {
         base
@@ -10070,7 +9971,7 @@ fn map_tile_folder(instance: &ServerInstance, realm: &str) -> String {
 fn supply_client_jar(app: &AppHandle, instance: &ServerInstance) {
     static TRIED: std::sync::OnceLock<Mutex<HashSet<String>>> = std::sync::OnceLock::new();
     let version =
-        if pumpkin::is_pumpkin(&instance.core) { pumpkin_game_version(&instance.version) } else { instance.version.trim().to_string() };
+        if addons::pumpkin::is_pumpkin(&instance.core) { pumpkin_game_version(&instance.version) } else { instance.version.trim().to_string() };
     if !looks_like_version(&version) {
         return;
     }
@@ -10081,8 +9982,8 @@ fn supply_client_jar(app: &AppHandle, instance: &ServerInstance) {
     let (app, instance) = (app.clone(), instance.clone());
     std::thread::spawn(move || {
         let done = (|| -> Result<(), String> {
-            let jar = textures::client_jar(&app, &version)?;
-            if pumpkin::is_pumpkin(&instance.core) {
+            let jar = world::textures::client_jar(&app, &version)?;
+            if addons::pumpkin::is_pumpkin(&instance.core) {
                 return supply_map_palette(&app, &instance, &jar);
             }
             let name = format!("client-{version}.jar");
@@ -10102,15 +10003,15 @@ fn supply_client_jar(app: &AppHandle, instance: &ServerInstance) {
 }
 
 fn pumpkin_game_version(version: &str) -> String {
-    let version = match events::pumpkin_target(version) {
-        Some(target) if version == forks::PUMPKIN_FORK => target.games.first().map(String::as_str).unwrap_or(version),
+    let version = match server::events::pumpkin_target(version) {
+        Some(target) if version == addons::forks::PUMPKIN_FORK => target.games.first().map(String::as_str).unwrap_or(version),
         _ => version,
     };
     version.split('+').nth(1).and_then(|rest| rest.split('-').next()).unwrap_or_default().trim().to_string()
 }
 
 fn supply_map_palette(app: &AppHandle, instance: &ServerInstance, jar: &Path) -> Result<(), String> {
-    let palette = textures::map_palette(jar)?;
+    let palette = world::textures::map_palette(jar)?;
     let folder = map_tile_folder(instance, "");
     let mut files = vec![("palette.json", palette.json.into_bytes())];
     files.extend(palette.grass.map(|bytes| ("grass.png", bytes)));
@@ -10171,7 +10072,7 @@ fn map_region_bytes(
     rz: i32,
     stamp: Option<(u64, u64)>,
 ) -> Result<Option<Vec<u8>>, String> {
-    let name = format!("{realm}/{}", worldmap::tile_name(rx, rz));
+    let name = format!("{realm}/{}", world::worldmap::tile_name(rx, rz));
     let (Some((at, size)), true) = (stamp, is_far(instance)) else {
         return map_file_bytes(app, instance, &name);
     };
@@ -10220,7 +10121,7 @@ async fn map_stamps(app: &AppHandle, instance: &ServerInstance, realm: &str) -> 
                 .collect()
         })
     };
-    rows.map(|rows| rows.iter().filter_map(|(name, at, size)| worldmap::tile_coords(name).map(|spot| (spot, (*at, *size)))).collect())
+    rows.map(|rows| rows.iter().filter_map(|(name, at, size)| world::worldmap::tile_coords(name).map(|spot| (spot, (*at, *size)))).collect())
 }
 
 fn changed_regions(old: &RegionStamps, fresh: &RegionStamps) -> Vec<(i32, i32)> {
@@ -10245,7 +10146,7 @@ fn tile_touches_region(z: i32, tx: i32, ty: i32, rx: i32, rz: i32) -> bool {
 #[specta::specta]
 async fn map_changes(app: AppHandle, state: State<'_, AppState>, id: String, realm: Option<String>) -> Result<Vec<(i32, i32)>, String> {
     let instance = instance_by_id(&app, &id)?;
-    let realm = worldmap::realm_key(realm.as_deref().unwrap_or("overworld"));
+    let realm = world::worldmap::realm_key(realm.as_deref().unwrap_or("overworld"));
     let Some(fresh) = map_stamps(&app, &instance, &realm).await else {
         return Ok(Vec::new());
     };
@@ -10286,7 +10187,7 @@ async fn world_map_bounds(
     realm: Option<String>,
 ) -> Result<(i32, i32, i32, i32), String> {
     let instance = instance_by_id(&app, &id)?;
-    let realm = worldmap::realm_key(realm.as_deref().unwrap_or("overworld"));
+    let realm = world::worldmap::realm_key(realm.as_deref().unwrap_or("overworld"));
     let realm = realm.as_str();
     forget_chunk_stats(state.inner(), &id);
     let fresh = map_stamps(&app, &instance, realm).await;
@@ -10348,7 +10249,7 @@ fn no_addon(id: &str) -> bool {
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn read_live(app: AppHandle, id: String) -> Result<Option<events::LiveState>, String> {
+async fn read_live(app: AppHandle, id: String) -> Result<Option<server::events::LiveState>, String> {
     let live = read_live_inner(&app, &id).await?;
     {
         let mut guard = NO_ADDON.lock().expect("addon state poisoned");
@@ -10402,7 +10303,7 @@ struct ChunkyStatus {
     folder: String,
     worlds: Vec<String>,
     spawn: Option<[i32; 2]>,
-    progress: Option<chunky::ChunkyProgress>,
+    progress: Option<world::chunky::ChunkyProgress>,
 }
 
 async fn chunky_folder_and_jar(app: &AppHandle, instance: &ServerInstance) -> (String, String) {
@@ -10417,10 +10318,10 @@ async fn chunky_folder_and_jar(app: &AppHandle, instance: &ServerInstance) -> (S
                 .map(|one| one.file_name().to_string_lossy().to_string())
                 .collect()
         };
-        if names.iter().any(|name| chunky::is_chunksmith_jar(name)) {
+        if names.iter().any(|name| world::chunky::is_chunksmith_jar(name)) {
             return (folder.to_string(), "chunksmith".into());
         }
-        if names.iter().any(|name| chunky::is_chunky_jar(name)) {
+        if names.iter().any(|name| world::chunky::is_chunky_jar(name)) {
             return (folder.to_string(), "chunky".into());
         }
     }
@@ -10444,11 +10345,11 @@ async fn chunky_status(app: AppHandle, state: State<'_, AppState>, id: String) -
     } else {
         level_name_of(&instance)
     };
-    let worlds = ["overworld", "nether", "end"].iter().map(|realm| chunky::world_name(&instance.core, &level, realm)).collect();
+    let worlds = ["overworld", "nether", "end"].iter().map(|realm| world::chunky::world_name(&instance.core, &level, realm)).collect();
     let spawn = if is_far(&instance) {
         None
     } else {
-        nbt::read_level_data(&Path::new(&instance.path).join(&level).join("level.dat")).ok().map(|data| [data.spawn[0], data.spawn[2]])
+        world::nbt::read_level_data(&Path::new(&instance.path).join(&level).join("level.dat")).ok().map(|data| [data.spawn[0], data.spawn[2]])
     };
     let progress = state.chunky.lock().expect("chunky state poisoned").get(&id).cloned();
     Ok(ChunkyStatus { installed, tool, folder, worlds, spawn, progress })
@@ -10474,7 +10375,7 @@ async fn chunky_run(
         return Err("Start the server first. The pre-generator runs inside the server.".into());
     }
     let (_, tool) = chunky_folder_and_jar(&app, &instance).await;
-    let root = chunky::command_root(&tool);
+    let root = world::chunky::command_root(&tool);
     let world = world.trim().to_string();
     if world.is_empty() || world.chars().any(|one| one.is_whitespace() || one.is_control()) {
         return Err("The world name is malformed.".into());
@@ -10511,7 +10412,7 @@ async fn chunky_run(
     if action == "start" {
         state.chunky.lock().expect("chunky state poisoned").insert(
             id.clone(),
-            chunky::ChunkyProgress { world: world.clone(), state: "running".into(), at: unix_now(), ..Default::default() },
+            world::chunky::ChunkyProgress { world: world.clone(), state: "running".into(), at: unix_now(), ..Default::default() },
         );
     }
     record_audit(&app, &id, "Server", "Chunk pre-generation", &format!("{action} · {world}"));
@@ -10538,14 +10439,14 @@ async fn map_web_read(app: &AppHandle, instance: &ServerInstance, name: &str) ->
     if is_far(instance) {
         return far_read(app, instance, &format!("{}/{name}", remote_addon_data_dir(instance))).await.ok();
     }
-    fs::read_to_string(events::event_folder(Path::new(&instance.path)).join(name)).ok()
+    fs::read_to_string(server::events::event_folder(Path::new(&instance.path)).join(name)).ok()
 }
 
 async fn map_web_write(app: &AppHandle, instance: &ServerInstance, name: &str, text: &str) -> Result<(), String> {
     if is_far(instance) {
         return far_write(app, instance, &format!("{}/{name}", remote_addon_data_dir(instance)), text).await;
     }
-    let target = events::event_folder(Path::new(&instance.path)).join(name);
+    let target = server::events::event_folder(Path::new(&instance.path)).join(name);
     if let Some(dir) = target.parent() {
         fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     }
@@ -10553,13 +10454,13 @@ async fn map_web_write(app: &AppHandle, instance: &ServerInstance, name: &str, t
 }
 
 async fn map_web_view(app: &AppHandle, state: &AppState, instance: &ServerInstance) -> MapWebView {
-    let kind = events::addon_kind(&instance.core);
-    let supported = matches!(kind, Some(events::AddonKind::Paper | events::AddonKind::NeoForge | events::AddonKind::Fabric));
+    let kind = server::events::addon_kind(&instance.core);
+    let supported = matches!(kind, Some(server::events::AddonKind::Paper | server::events::AddonKind::NeoForge | server::events::AddonKind::Fabric));
     let settings = map_web_read(app, instance, "web.json")
         .await
-        .map(|text| mapshare::read_settings(&text))
-        .unwrap_or_else(|| mapshare::read_settings(""));
-    let status = map_web_read(app, instance, "web-status.json").await.and_then(|text| mapshare::read_status(&text)).unwrap_or_default();
+        .map(|text| world::mapshare::read_settings(&text))
+        .unwrap_or_else(|| world::mapshare::read_settings(""));
+    let status = map_web_read(app, instance, "web-status.json").await.and_then(|text| world::mapshare::read_status(&text)).unwrap_or_default();
     let (addon_ready, reason) = if !supported {
         (
             false,
@@ -10570,7 +10471,7 @@ async fn map_web_view(app: &AppHandle, state: &AppState, instance: &ServerInstan
         (true, String::new())
     } else {
         let addon = addon_status_of(state, instance);
-        let ready = addon.installed && addon.installed_version.unwrap_or(0) >= mapshare::FIRST_ADDON;
+        let ready = addon.installed && addon.installed_version.unwrap_or(0) >= world::mapshare::FIRST_ADDON;
         (ready, if ready { String::new() } else { "Install or update the Monolab add-on first. The web map comes with it.".to_string() })
     };
     let alive = is_far(instance) || state.processes.lock().expect("process state poisoned").contains_key(&instance.id);
@@ -10584,11 +10485,11 @@ async fn map_web_view(app: &AppHandle, state: &AppState, instance: &ServerInstan
         players: settings.players,
         running: settings.enabled && status.running && alive,
         error: if settings.enabled { status.error.unwrap_or_default() } else { String::new() },
-        path: mapshare::path_of(&settings),
+        path: world::mapshare::path_of(&settings),
         lan_url: if is_far(instance) {
             String::new()
         } else {
-            format!("http://{}:{}{}", lan_address(), settings.port, mapshare::path_of(&settings))
+            format!("http://{}:{}{}", lan_address(), settings.port, world::mapshare::path_of(&settings))
         },
     }
 }
@@ -10615,16 +10516,16 @@ async fn map_web_set(
     labels: HashMap<String, String>,
 ) -> Result<MapWebView, String> {
     let instance = instance_by_id(&app, &id)?;
-    if !mapshare::port_ok(port) {
+    if !world::mapshare::port_ok(port) {
         return Err("Use a port between 1024 and 65535.".into());
     }
     let old = map_web_read(&app, &instance, "web.json")
         .await
-        .map(|text| mapshare::read_settings(&text))
-        .unwrap_or_else(|| mapshare::read_settings(""));
+        .map(|text| world::mapshare::read_settings(&text))
+        .unwrap_or_else(|| world::mapshare::read_settings(""));
     let token = match (secret, old.token.is_empty() || renew) {
         (false, _) => String::new(),
-        (true, true) => mapshare::make_token(),
+        (true, true) => world::mapshare::make_token(),
         (true, false) => old.token.clone(),
     };
     let labels = if labels.is_empty() {
@@ -10632,7 +10533,7 @@ async fn map_web_set(
     } else {
         labels.into_iter().filter(|(key, value)| key.len() <= 64 && value.len() <= 200).take(64).collect()
     };
-    let settings = mapshare::Settings { enabled, port, token, players, name: instance.name.clone(), labels };
+    let settings = world::mapshare::Settings { enabled, port, token, players, name: instance.name.clone(), labels };
     let text = serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?;
     map_web_write(&app, &instance, "web.json", &text).await?;
     record_audit(&app, &id, "Server", if enabled { "Web map on" } else { "Web map off" }, &port.to_string());
@@ -10643,7 +10544,7 @@ async fn map_web_set(
 #[specta::specta]
 async fn public_address() -> Result<String, String> {
     let client = reqwest::Client::builder()
-        .user_agent(net::USER_AGENT)
+        .user_agent(app::net::USER_AGENT)
         .timeout(Duration::from_secs(6))
         .build()
         .map_err(|error| error.to_string())?;
@@ -10662,7 +10563,7 @@ async fn public_address() -> Result<String, String> {
 #[tauri::command]
 #[specta::specta]
 fn count_tab(tab: String) {
-    updates::count_tab(&tab);
+    app::updates::count_tab(&tab);
 }
 
 #[tauri::command(async)]
@@ -10709,7 +10610,7 @@ async fn chunk_folder(app: &AppHandle, state: &AppState, instance: &ServerInstan
         let regions: HashMap<String, (u64, u64)> = stamp_list(app, instance, &format!("{candidate}/region"))
             .await
             .into_iter()
-            .filter(|(name, _)| trim::region_coords(name).is_some())
+            .filter(|(name, _)| world::trim::region_coords(name).is_some())
             .collect();
         if !regions.is_empty() {
             let entities = stamp_list(app, instance, &format!("{candidate}/entities")).await.into_iter().collect();
@@ -10732,11 +10633,11 @@ async fn chunk_stats(
     rx: i32,
     rz: i32,
 ) -> Result<Option<Vec<Option<f64>>>, String> {
-    if !chunkstats::METRICS.contains(&metric.as_str()) {
+    if !world::chunkstats::METRICS.contains(&metric.as_str()) {
         return Err("Unknown map view.".into());
     }
     let instance = instance_by_id(&app, &id)?;
-    let realm = worldmap::realm_key(&realm);
+    let realm = world::worldmap::realm_key(&realm);
     let key = (id.clone(), realm.clone(), rx, rz);
     let cached_grid = |state: &AppState| -> Option<Vec<Option<f64>>> {
         if metric == "entities" {
@@ -10757,7 +10658,7 @@ async fn chunk_stats(
             .await
             .map_err(|error| error.to_string())?;
         if let Ok(Some(bytes)) = read {
-            if let Some((stats, entities)) = chunkstats::read_mst(&bytes) {
+            if let Some((stats, entities)) = world::chunkstats::read_mst(&bytes) {
                 state.chunk_stats.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(tried.clone(), Arc::new(stats));
                 state.chunk_entities.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(tried, Arc::new(entities));
                 return Ok(cached_grid(state.inner()));
@@ -10774,11 +10675,11 @@ async fn chunk_stats(
             return Ok(None);
         };
         let cache = stats_cache_file(&app, &id, &realm, &format!("{name}.entities"));
-        let grid = match read_cached::<chunkstats::Grid>(&cache, stamp) {
+        let grid = match read_cached::<world::chunkstats::Grid>(&cache, stamp) {
             Some(grid) => Arc::new(grid),
             None => {
                 let Some(bytes) = trim_read(&app, &instance, &format!("{}/entities/{name}", found.folder)).await else { return Ok(None) };
-                let grid = tauri::async_runtime::spawn_blocking(move || chunkstats::read_entities(&bytes))
+                let grid = tauri::async_runtime::spawn_blocking(move || world::chunkstats::read_entities(&bytes))
                     .await
                     .map_err(|error| error.to_string())?;
                 write_cached(&cache, stamp, &grid);
@@ -10796,11 +10697,11 @@ async fn chunk_stats(
                 return Ok(None);
             };
             let cache = stats_cache_file(&app, &id, &realm, &name);
-            let one = match read_cached::<chunkstats::RegionStats>(&cache, stamp) {
+            let one = match read_cached::<world::chunkstats::RegionStats>(&cache, stamp) {
                 Some(stats) => Arc::new(stats),
                 None => {
                     let Some(bytes) = trim_read(&app, &instance, &format!("{}/region/{name}", found.folder)).await else { return Ok(None) };
-                    let stats = tauri::async_runtime::spawn_blocking(move || chunkstats::read_region(&bytes))
+                    let stats = tauri::async_runtime::spawn_blocking(move || world::chunkstats::read_region(&bytes))
                         .await
                         .map_err(|error| error.to_string())?;
                     write_cached(&cache, stamp, &stats);
@@ -10827,32 +10728,32 @@ fn local_free_bytes(folder: &Path) -> u64 {
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn disk_usage(app: AppHandle, id: String) -> Result<disk::DiskReport, String> {
+async fn disk_usage(app: AppHandle, id: String) -> Result<files::disk::DiskReport, String> {
     let instance = instance_by_id(&app, &id)?;
     if !instance.panel_host.is_empty() {
         return Err("Disk usage isn't available for panel servers yet.".into());
     }
     if !instance.remote_host.is_empty() {
         let conn = remote::connect(&app, &instance.remote_host).await?;
-        let script = format!("cd {} || exit 9\n{}", remote::quote(&instance.path), disk::remote_script());
+        let script = format!("cd {} || exit 9\n{}", remote::quote(&instance.path), files::disk::remote_script());
         let out = conn.run_long(&script).await?;
         if out.code == 9 {
             return Err("The server folder was not found on the SSH server.".into());
         }
-        return Ok(disk::parse_remote(&out.stdout));
+        return Ok(files::disk::parse_remote(&out.stdout));
     }
     let root = PathBuf::from(&instance.path);
     let vault = backup_folder(&app, &instance)?;
     let trash = instance_data_dir(&app, &id)?.join("trash");
     tauri::async_runtime::spawn_blocking(move || {
-        let entries = disk::scan_local(&root);
-        disk::DiskReport {
-            total_bytes: disk::top_total(&entries),
+        let entries = files::disk::scan_local(&root);
+        files::disk::DiskReport {
+            total_bytes: files::disk::top_total(&entries),
             entries,
             free_bytes: local_free_bytes(&root),
-            backups_bytes: disk::tree_size(&vault).0,
-            trash_bytes: disk::tree_size(&trash).0,
-            cleanable: disk::local_cleanable(&root),
+            backups_bytes: files::disk::tree_size(&vault).0,
+            trash_bytes: files::disk::tree_size(&trash).0,
+            cleanable: files::disk::local_cleanable(&root),
         }
     })
     .await
@@ -10866,17 +10767,17 @@ async fn clean_disk(app: AppHandle, id: String, kind: String) -> Result<u32, Str
     if !instance.panel_host.is_empty() {
         return Err("Disk usage isn't available for panel servers yet.".into());
     }
-    if !disk::KINDS.contains(&kind.as_str()) {
+    if !files::disk::KINDS.contains(&kind.as_str()) {
         return Err("Unknown cleanup type.".into());
     }
     let count = if !instance.remote_host.is_empty() {
-        let command = disk::remote_clean_command(&kind).ok_or("Unknown cleanup type.")?;
+        let command = files::disk::remote_clean_command(&kind).ok_or("Unknown cleanup type.")?;
         let conn = remote::connect(&app, &instance.remote_host).await?;
         conn.run_long(&format!("cd {} && {command}", remote::quote(&instance.path))).await?.ok()?;
         0
     } else {
         let mut count = 0;
-        for file in disk::cleanable_files(Path::new(&instance.path), &kind) {
+        for file in files::disk::cleanable_files(Path::new(&instance.path), &kind) {
             if fs::remove_file(&file).is_ok() {
                 count += 1;
             }
@@ -10890,14 +10791,14 @@ async fn clean_disk(app: AppHandle, id: String, kind: String) -> Result<u32, Str
 #[tauri::command(async)]
 #[specta::specta]
 fn map_surface_height(state: State<'_, AppState>, id: String, realm: Option<String>, x: i32, z: i32) -> Option<i32> {
-    let realm = worldmap::realm_key(realm.as_deref().unwrap_or("overworld"));
+    let realm = world::worldmap::realm_key(realm.as_deref().unwrap_or("overworld"));
     let tile = state
         .map_cells
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .get(&(id, realm, x.div_euclid(512), z.div_euclid(512)))
         .cloned()?;
-    let at = z.rem_euclid(512) as usize * worldmap::SPAN + x.rem_euclid(512) as usize;
+    let at = z.rem_euclid(512) as usize * world::worldmap::SPAN + x.rem_euclid(512) as usize;
     let block = *tile.block.get(at)?;
     if !tile.present || block == u16::MAX {
         return None;
@@ -10913,29 +10814,29 @@ async fn read_loaded_chunks(app: AppHandle, id: String) -> Result<Option<LoadedC
         let at = format!("{}/loaded.json", remote_addon_data_dir(&instance));
         return Ok(far_read(&app, &instance, &at).await.ok().and_then(|text| loaded_from_text(&text)));
     }
-    let file = events::event_folder(Path::new(&instance.path)).join("loaded.json");
+    let file = server::events::event_folder(Path::new(&instance.path)).join("loaded.json");
     Ok(fs::read_to_string(file).ok().and_then(|text| loaded_from_text(&text)))
 }
 
-async fn read_live_inner(app: &AppHandle, id: &str) -> Result<Option<events::LiveState>, String> {
+async fn read_live_inner(app: &AppHandle, id: &str) -> Result<Option<server::events::LiveState>, String> {
     let app = app.clone();
     let instance = instance_by_id(&app, id)?;
     if is_far(&instance) {
         let at = format!("{}/live.json", remote_addon_data_dir(&instance));
         return Ok(match far_read(&app, &instance, &at).await {
-            Ok(text) => events::live_from_text(&text),
+            Ok(text) => server::events::live_from_text(&text),
             Err(_) => None,
         });
     }
-    Ok(events::read_live(Path::new(&instance.path)))
+    Ok(server::events::read_live(Path::new(&instance.path)))
 }
 
 fn remote_addon_data_dir(instance: &ServerInstance) -> &'static str {
-    if crate::pumpkin::is_pumpkin(&instance.core) {
+    if crate::addons::pumpkin::is_pumpkin(&instance.core) {
         "plugins/data/monolab"
     } else {
-        match events::addon_kind(&instance.core) {
-            Some(events::AddonKind::NeoForge) | Some(events::AddonKind::Fabric) => "config/monolab",
+        match server::events::addon_kind(&instance.core) {
+            Some(server::events::AddonKind::NeoForge) | Some(server::events::AddonKind::Fabric) => "config/monolab",
             _ => "plugins/Monolab",
         }
     }
@@ -10943,17 +10844,17 @@ fn remote_addon_data_dir(instance: &ServerInstance) -> &'static str {
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn diagnose_lag(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<lag::LagDiagnosis, String> {
+async fn diagnose_lag(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<server::lag::LagDiagnosis, String> {
     lag_report(&app, &state, &id).await
 }
 
-async fn lag_report(app: &AppHandle, state: &AppState, id: &str) -> Result<lag::LagDiagnosis, String> {
+async fn lag_report(app: &AppHandle, state: &AppState, id: &str) -> Result<server::lag::LagDiagnosis, String> {
     let app = app.clone();
     let id = id.to_string();
     let instance = instance_by_id(&app, &id)?;
     let server = Path::new(&instance.path);
     let far = is_far(&instance);
-    let live = if far { read_live(app.clone(), id.clone()).await.ok().flatten() } else { events::read_live(server) };
+    let live = if far { read_live(app.clone(), id.clone()).await.ok().flatten() } else { server::events::read_live(server) };
     let (machine_memory_mib, cpu_percent) = if far {
         (0, None)
     } else {
@@ -10971,7 +10872,7 @@ async fn lag_report(app: &AppHandle, state: &AppState, id: &str) -> Result<lag::
         });
         (machine, cpu)
     };
-    let properties = if pumpkin::is_pumpkin(&instance.core) {
+    let properties = if addons::pumpkin::is_pumpkin(&instance.core) {
         String::new()
     } else if far {
         far_read(&app, &instance, "server.properties").await.unwrap_or_default()
@@ -10986,7 +10887,7 @@ async fn lag_report(app: &AppHandle, state: &AppState, id: &str) -> Result<lag::
     };
     let perf = perf_history(app.clone(), id.clone(), String::new()).unwrap_or_default();
     let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_millis() as u64).unwrap_or(0);
-    let mut found = lag::diagnose(&lag::Input {
+    let mut found = server::lag::diagnose(&server::lag::Input {
         live: live.as_ref(),
         max_memory_mib: u64::from(instance.max_memory_mib),
         machine_memory_mib,
@@ -11001,12 +10902,12 @@ async fn lag_report(app: &AppHandle, state: &AppState, id: &str) -> Result<lag::
         let mut has_jar = false;
         for folder in ["mods", "plugins"] {
             if let Ok(rows) = far_list(&app, &instance, folder).await {
-                has_jar |= rows.iter().any(|row| !row.directory && spark::jar_name_is_spark(&row.name));
+                has_jar |= rows.iter().any(|row| !row.directory && server::spark::jar_name_is_spark(&row.name));
             }
         }
-        spark::info_with(&instance.core, &instance.version, has_jar)
+        server::spark::info_with(&instance.core, &instance.version, has_jar)
     } else {
-        spark::info(&instance.core, &instance.version, server)
+        server::spark::info(&instance.core, &instance.version, server)
     };
     info.report = state.spark_reports.lock().expect("spark state poisoned").get(&id).cloned();
     found.spark = Some(info);
@@ -11025,7 +10926,7 @@ async fn relook_remote(app: &AppHandle, instances: &[ServerInstance], looked: &m
         if ssh_paused(app, &one.remote_host) {
             continue;
         }
-        if one.core != sniff::UNKNOWN && looks_like_version(&one.version) {
+        if one.core != server::sniff::UNKNOWN && looks_like_version(&one.version) {
             continue;
         }
         let last = looked.entry(one.id.clone()).or_insert(0);
@@ -11040,7 +10941,7 @@ async fn relook_remote(app: &AppHandle, instances: &[ServerInstance], looked: &m
                 continue;
             }
         };
-        let fresh_core = found.core != sniff::UNKNOWN && one.core == sniff::UNKNOWN;
+        let fresh_core = found.core != server::sniff::UNKNOWN && one.core == server::sniff::UNKNOWN;
         let fresh_version = looks_like_version(&found.version) && !looks_like_version(&one.version);
         if !fresh_core && !fresh_version {
             continue;
@@ -11151,13 +11052,13 @@ fn start_remote_watcher(app: AppHandle) {
                         let now = alive.contains_key(&one.id);
                         let reachable = !state.remote_unreachable.lock().expect("remote state poisoned").contains(&one.remote_host);
                         if was && !now && reachable {
-                            if runlog::take_asked(&one.id) {
+                            if server::runlog::take_asked(&one.id) {
                                 note_run(&app, &one.id, "stop", "");
                             } else {
                                 note_run(&app, &one.id, "crash", "Stopped without a stop request (crash or stopped outside the app)");
                             }
                         } else if !was && now {
-                            runlog::started(&one.id);
+                            server::runlog::started(&one.id);
                             note_run(&app, &one.id, "start", "");
                         }
                     }
@@ -11238,9 +11139,9 @@ fn start_lag_watcher(app: AppHandle) {
             let now = unix_now();
             for id in running {
                 let Ok(instance) = instance_by_id(&app, &id) else { continue };
-                let Some(tps) = events::read_live(Path::new(&instance.path)).and_then(|live| live.tps) else { continue };
+                let Some(tps) = server::events::read_live(Path::new(&instance.path)).and_then(|live| live.tps) else { continue };
                 let watch = watches.entry(id.clone()).or_insert(Watch { low_since: None, last_notified: 0, recovered: true });
-                if tps >= lag::LAGGY_TPS {
+                if tps >= server::lag::LAGGY_TPS {
                     watch.recovered = true;
                 }
                 if tps >= LAG_ALERT_TPS {
@@ -11267,7 +11168,7 @@ fn start_lag_watcher(app: AppHandle) {
                 });
                 remember_for_web(&app, "server-lag", &payload);
                 let _ = app.emit("server-lag", payload);
-                webhook::send(&app, &id, &instance.name, "lag", &format!("Lagging: {tps:.1} TPS for a minute."));
+                app::webhook::send(&app, &id, &instance.name, "lag", &format!("Lagging: {tps:.1} TPS for a minute."));
             }
         }
     });
@@ -11275,24 +11176,24 @@ fn start_lag_watcher(app: AppHandle) {
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn read_server_properties(app: AppHandle, id: String) -> Result<Vec<properties::PropertyInfo>, String> {
+async fn read_server_properties(app: AppHandle, id: String) -> Result<Vec<server::properties::PropertyInfo>, String> {
     let instance = instance_by_id(&app, &id)?;
     if is_far(&instance) {
         let text = far_read(&app, &instance, "server.properties").await.unwrap_or_default();
         if text.trim().is_empty() {
             return Ok(Vec::new());
         }
-        return Ok(properties::parse(&text).iter().map(|(key, value)| properties::describe(key, value)).collect());
+        return Ok(server::properties::parse(&text).iter().map(|(key, value)| server::properties::describe(key, value)).collect());
     }
-    if pumpkin::is_pumpkin(&instance.core) {
-        return pumpkin::describe(Path::new(&instance.path));
+    if addons::pumpkin::is_pumpkin(&instance.core) {
+        return addons::pumpkin::describe(Path::new(&instance.path));
     }
     let path = Path::new(&instance.path).join("server.properties");
     if !path.exists() {
         return Ok(Vec::new());
     }
     let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    Ok(properties::parse(&text).iter().map(|(key, value)| properties::describe(key, value)).collect())
+    Ok(server::properties::parse(&text).iter().map(|(key, value)| server::properties::describe(key, value)).collect())
 }
 
 #[tauri::command(async)]
@@ -11305,9 +11206,9 @@ async fn save_server_properties(
 ) -> Result<(), String> {
     let _ = &state;
     let instance = instance_by_id(&app, &id)?;
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         let entries: Vec<(String, String)> = properties.into_iter().map(|entry| (entry.key, entry.value)).collect();
-        pumpkin::save(Path::new(&instance.path), &entries)?;
+        addons::pumpkin::save(Path::new(&instance.path), &entries)?;
         let _store = lock_instance_store();
         let mut instances = load_instances(&app)?;
         if let Some(saved) = instances.iter_mut().find(|saved| saved.id == id) {
@@ -11318,17 +11219,17 @@ async fn save_server_properties(
         return Ok(());
     }
     if is_far(&instance) {
-        let before = properties::parse(&far_read(&app, &instance, "server.properties").await.unwrap_or_default());
+        let before = server::properties::parse(&far_read(&app, &instance, "server.properties").await.unwrap_or_default());
         let mut lines = Vec::new();
         for entry in &properties {
             let (key, value) = (entry.key.trim(), entry.value.trim());
             if key.is_empty() {
                 continue;
             }
-            if properties::needs_check(&before, key, value) {
-                properties::validate(key, value)?;
+            if server::properties::needs_check(&before, key, value) {
+                server::properties::validate(key, value)?;
             }
-            lines.push(format!("{key}={}", properties::escape(value)));
+            lines.push(format!("{key}={}", server::properties::escape(value)));
         }
         lines.sort();
         far_write(&app, &instance, "server.properties", &format!("{}\n", lines.join("\n"))).await?;
@@ -11344,18 +11245,18 @@ async fn save_server_properties(
         return Ok(());
     }
     let _target = Path::new(&instance.path).join("server.properties");
-    let before = properties::parse(&fs::read_to_string(Path::new(&instance.path).join("server.properties")).unwrap_or_default());
+    let before = server::properties::parse(&fs::read_to_string(Path::new(&instance.path).join("server.properties")).unwrap_or_default());
     for entry in &properties {
         let (key, value) = (entry.key.trim(), entry.value.trim());
-        if key.is_empty() || !properties::needs_check(&before, key, value) {
+        if key.is_empty() || !server::properties::needs_check(&before, key, value) {
             continue;
         }
-        properties::validate(key, value)?;
+        server::properties::validate(key, value)?;
     }
     let text = properties
         .into_iter()
         .filter(|entry| !entry.key.trim().is_empty())
-        .map(|entry| format!("{}={}", entry.key.trim(), properties::escape(entry.value.trim())))
+        .map(|entry| format!("{}={}", entry.key.trim(), server::properties::escape(entry.value.trim())))
         .collect::<Vec<_>>()
         .join("\n")
         + "\n";
@@ -11406,7 +11307,7 @@ async fn browse_server_files(
     if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(&app, &instance)?;
         let here = path.trim().trim_matches(['/', '\\']).to_string();
-        let rows = pfs::list_dir(&api, &target, &path).await?;
+        let rows = files::pfs::list_dir(&api, &target, &path).await?;
         let total = rows.len() as u64;
         return Ok(BrowsePage {
             entries: rows
@@ -11452,8 +11353,8 @@ async fn browse_server_files(
     let target = if requested.is_empty() {
         root.clone()
     } else {
-        paths::resolve_in_server(&root, requested).map_err(|error| match error {
-            paths::PathError::Escape => "Cannot browse outside the server folder.".to_string(),
+        app::paths::resolve_in_server(&root, requested).map_err(|error| match error {
+            app::paths::PathError::Escape => "Cannot browse outside the server folder.".to_string(),
             other => other.to_string(),
         })?
     };
@@ -11575,8 +11476,8 @@ async fn read_server_image(app: AppHandle, id: String, path: String) -> Result<S
         let (api, target) = panel_of(&app, &instance)?;
         api.read_bytes(&target, &path, LIMIT).await?
     } else if instance.remote_host.is_empty() {
-        let at = paths::resolve_in_server(Path::new(&instance.path), &path).map_err(|error| match error {
-            paths::PathError::Missing => "File not found.".to_string(),
+        let at = app::paths::resolve_in_server(Path::new(&instance.path), &path).map_err(|error| match error {
+            app::paths::PathError::Missing => "File not found.".to_string(),
             other => other.to_string(),
         })?;
         if fs::metadata(&at).map_err(|error| error.to_string())?.len() > LIMIT {
@@ -11596,7 +11497,7 @@ async fn server_names(app: &AppHandle, instance: &ServerInstance, relative: &str
             .map(|rows| rows.into_iter().map(|row| (row.name, row.directory, row.modified_at)).collect())
             .unwrap_or_default();
     }
-    let Ok(dir) = paths::resolve_in_server(Path::new(&instance.path), relative) else {
+    let Ok(dir) = app::paths::resolve_in_server(Path::new(&instance.path), relative) else {
         return Vec::new();
     };
     fs::read_dir(dir)
@@ -11645,10 +11546,10 @@ const ADDON_SWITCHES: &[(&str, bool)] = &[
 const PUMPKIN_SWITCHES: &[&str] = &["map", "performance-log", "studio"];
 
 fn addon_config_path(instance: &ServerInstance) -> Option<&'static str> {
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         Some("plugins/data/monolab/config.yml")
     } else {
-        match kinds::addon_word(&instance.core) {
+        match server::kinds::addon_word(&instance.core) {
             "plugin" => Some("plugins/Monolab/config.yml"),
             "mod" => Some("config/monolab/config.yml"),
             _ => None,
@@ -11672,20 +11573,20 @@ fn msmp_reachable(instance: &ServerInstance) -> bool {
     instance.panel_host.is_empty()
 }
 
-async fn msmp_target(app: &AppHandle, id: &str) -> Result<(msmp::Link, String), String> {
+async fn msmp_target(app: &AppHandle, id: &str) -> Result<(server::msmp::Link, String), String> {
     let instance = instance_by_id(app, id)?;
     if !msmp_reachable(&instance) {
         return Err("Live settings don't work on panel servers.".into());
     }
     let text = server_text(app, &instance, "server.properties").await?.unwrap_or_default();
-    let config = msmp::read_config(&text);
+    let config = server::msmp::read_config(&text);
     if !config.ready() {
         return Err("Live settings aren't set up for this server yet.".into());
     }
     let link = if instance.remote_host.is_empty() {
-        msmp::Link::Local(config.port)
+        server::msmp::Link::Local(config.port)
     } else {
-        msmp::Link::Ssh(remote::connect(app, &instance.remote_host).await?, config.port)
+        server::msmp::Link::Ssh(remote::connect(app, &instance.remote_host).await?, config.port)
     };
     Ok((link, config.secret))
 }
@@ -11704,11 +11605,11 @@ async fn msmp_state(app: AppHandle, state: State<'_, AppState>, id: String) -> R
         api_version: String::new(),
         error: String::new(),
     };
-    if kinds::is_proxy(&instance.core) || pumpkin::is_pumpkin(&instance.core) {
+    if server::kinds::is_proxy(&instance.core) || addons::pumpkin::is_pumpkin(&instance.core) {
         out.reason = "This server type has no live settings.".into();
         return Ok(out);
     }
-    if !msmp::version_has_msmp(&instance.version) {
+    if !server::msmp::version_has_msmp(&instance.version) {
         out.reason = "Live settings need Minecraft 1.21.9 or newer.".into();
         return Ok(out);
     }
@@ -11718,11 +11619,11 @@ async fn msmp_state(app: AppHandle, state: State<'_, AppState>, id: String) -> R
     }
     out.supported = true;
     let text = server_text(&app, &instance, "server.properties").await?.unwrap_or_default();
-    let config = msmp::read_config(&text);
+    let config = server::msmp::read_config(&text);
     out.ready = config.ready();
     if out.ready && running {
         let reached = match msmp_target(&app, &id).await {
-            Ok((link, secret)) => msmp::api_version(&link, &secret).await,
+            Ok((link, secret)) => server::msmp::api_version(&link, &secret).await,
             Err(error) => Err(error),
         };
         match reached {
@@ -11740,7 +11641,7 @@ async fn msmp_state(app: AppHandle, state: State<'_, AppState>, id: String) -> R
 #[specta::specta]
 async fn msmp_setup(app: AppHandle, id: String) -> Result<(), String> {
     let instance = instance_by_id(&app, &id)?;
-    if !msmp_reachable(&instance) || !msmp::version_has_msmp(&instance.version) {
+    if !msmp_reachable(&instance) || !server::msmp::version_has_msmp(&instance.version) {
         return Err("Live settings can't be set up for this server.".into());
     }
     let text = server_text(&app, &instance, "server.properties").await?.ok_or("Start the server once so it makes server.properties.")?;
@@ -11754,7 +11655,7 @@ async fn msmp_setup(app: AppHandle, id: String) -> Result<(), String> {
         getrandom::fill(&mut random).map_err(|error| error.to_string())?;
         40_000 + u16::from_le_bytes(random) % 20_000
     };
-    let changed = msmp::setup_properties(&text, port, &msmp::new_secret());
+    let changed = server::msmp::setup_properties(&text, port, &server::msmp::new_secret());
     if changed != text {
         server_write_text(&app, &instance, "server.properties", &changed).await?;
     }
@@ -11763,9 +11664,9 @@ async fn msmp_setup(app: AppHandle, id: String) -> Result<(), String> {
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn msmp_settings(app: AppHandle, id: String) -> Result<Vec<msmp::MsmpSetting>, String> {
+async fn msmp_settings(app: AppHandle, id: String) -> Result<Vec<server::msmp::MsmpSetting>, String> {
     let (link, secret) = msmp_target(&app, &id).await?;
-    msmp::settings(&link, &secret).await
+    server::msmp::settings(&link, &secret).await
 }
 
 #[tauri::command(async)]
@@ -11773,14 +11674,14 @@ async fn msmp_settings(app: AppHandle, id: String) -> Result<Vec<msmp::MsmpSetti
 async fn msmp_set_setting(app: AppHandle, id: String, key: String, value: String) -> Result<String, String> {
     let value: serde_json::Value = serde_json::from_str(&value).map_err(|_| "That value can't be read.".to_string())?;
     let (link, secret) = msmp_target(&app, &id).await?;
-    msmp::set_setting(&link, &secret, &key, value).await.map(|now| now.to_string())
+    server::msmp::set_setting(&link, &secret, &key, value).await.map(|now| now.to_string())
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn msmp_rules(app: AppHandle, id: String) -> Result<Vec<msmp::MsmpRule>, String> {
+async fn msmp_rules(app: AppHandle, id: String) -> Result<Vec<server::msmp::MsmpRule>, String> {
     let (link, secret) = msmp_target(&app, &id).await?;
-    msmp::rules(&link, &secret).await
+    server::msmp::rules(&link, &secret).await
 }
 
 #[tauri::command(async)]
@@ -11788,14 +11689,14 @@ async fn msmp_rules(app: AppHandle, id: String) -> Result<Vec<msmp::MsmpRule>, S
 async fn msmp_set_rule(app: AppHandle, id: String, key: String, value: String) -> Result<(), String> {
     let value: serde_json::Value = serde_json::from_str(&value).map_err(|_| "That value can't be read.".to_string())?;
     let (link, secret) = msmp_target(&app, &id).await?;
-    let api = msmp::api_version(&link, &secret).await?;
-    msmp::set_rule(&link, &secret, &api, &key, value).await
+    let api = server::msmp::api_version(&link, &secret).await?;
+    server::msmp::set_rule(&link, &secret, &api, &key, value).await
 }
 
 fn studio_root(instance: &ServerInstance) -> Option<&'static str> {
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         Some(studio::PUMPKIN_ROOT)
-    } else if events::addon_kind(&instance.core) == Some(events::AddonKind::Paper) {
+    } else if server::events::addon_kind(&instance.core) == Some(server::events::AddonKind::Paper) {
         Some(studio::PAPER_ROOT)
     } else {
         None
@@ -11807,7 +11708,7 @@ fn studio_supported(instance: &ServerInstance) -> bool {
 }
 
 fn studio_kinds(instance: &ServerInstance) -> &'static [&'static str] {
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         &studio::PUMPKIN_KINDS
     } else {
         &studio::KINDS
@@ -11826,7 +11727,7 @@ async fn server_bytes(app: &AppHandle, instance: &ServerInstance, relative: &str
     if is_far(instance) {
         return far_read_bytes(app, instance, relative, limit).await;
     }
-    let path = paths::resolve_in_server(Path::new(&instance.path), relative).map_err(|_| format!("Could not read {relative}."))?;
+    let path = app::paths::resolve_in_server(Path::new(&instance.path), relative).map_err(|_| format!("Could not read {relative}."))?;
     if fs::metadata(&path).map(|one| one.len()).unwrap_or(0) > limit {
         return Err(format!("{relative} is too big."));
     }
@@ -11839,11 +11740,11 @@ async fn server_write_bytes(app: &AppHandle, instance: &ServerInstance, relative
         return far_upload(app, instance, relative, bytes, &shown).await;
     }
     let root = Path::new(&instance.path);
-    let checked = paths::check_relative(relative).map_err(|_| format!("Could not write {relative}."))?;
+    let checked = app::paths::check_relative(relative).map_err(|_| format!("Could not write {relative}."))?;
     if let Some(parent) = checked.parent().filter(|one| !one.as_os_str().is_empty()) {
         fs::create_dir_all(root.join(parent)).map_err(|error| format!("Could not write {relative}: {error}"))?;
     }
-    let path = paths::resolve_new_in_server(root, relative).map_err(|_| format!("Could not write {relative}."))?;
+    let path = app::paths::resolve_new_in_server(root, relative).map_err(|_| format!("Could not write {relative}."))?;
     let staging = path.with_extension("monolab-part");
     fs::write(&staging, bytes).map_err(|error| format!("Could not write {relative}: {error}"))?;
     fs::rename(&staging, &path).map_err(|error| format!("Could not write {relative}: {error}"))
@@ -11862,14 +11763,14 @@ struct StudioAsset {
 #[serde(rename_all = "camelCase")]
 struct StudioAssetList {
     assets: Vec<StudioAsset>,
-    pack: Option<studio_pack::PackInfo>,
+    pack: Option<studio::pack::PackInfo>,
 }
 
 async fn studio_asset_rows(app: &AppHandle, instance: &ServerInstance, root: &str) -> Vec<StudioAsset> {
     let mut out = Vec::new();
-    for folder in studio_pack::FOLDERS {
+    for folder in studio::pack::FOLDERS {
         for (file, dir, modified) in server_names(app, instance, &format!("{root}/assets/{folder}")).await {
-            if let Some(name) = studio_pack::asset_name(folder, &file).filter(|_| !dir) {
+            if let Some(name) = studio::pack::asset_name(folder, &file).filter(|_| !dir) {
                 out.push(StudioAsset { folder: folder.into(), name: name.into(), file, modified });
             }
         }
@@ -11897,16 +11798,16 @@ async fn studio_kind_files(
     out
 }
 
-async fn studio_pack_info(app: &AppHandle, instance: &ServerInstance, root: &str) -> Option<studio_pack::PackInfo> {
+async fn studio_pack_info(app: &AppHandle, instance: &ServerInstance, root: &str) -> Option<studio::pack::PackInfo> {
     let text = server_text(app, instance, &format!("{root}/pack/pack.json")).await.ok().flatten()?;
     serde_json::from_str(&text).ok()
 }
 
-async fn studio_pack_write(app: &AppHandle, instance: &ServerInstance, root: &str) -> Result<studio_pack::PackInfo, String> {
+async fn studio_pack_write(app: &AppHandle, instance: &ServerInstance, root: &str) -> Result<studio::pack::PackInfo, String> {
     let mut sources = Vec::new();
     for asset in studio_asset_rows(app, instance, root).await {
         let bytes =
-            server_bytes(app, instance, &format!("{root}/assets/{}/{}", asset.folder, asset.file), studio_pack::MOST_SOUND as u64).await?;
+            server_bytes(app, instance, &format!("{root}/assets/{}/{}", asset.folder, asset.file), studio::pack::MOST_SOUND as u64).await?;
         sources.push((asset.folder, asset.file, bytes));
     }
     let items = studio_kind_files(app, instance, root, "item").await;
@@ -11915,7 +11816,7 @@ async fn studio_pack_write(app: &AppHandle, instance: &ServerInstance, root: &st
     let blocks = studio_kind_files(app, instance, root, "block").await;
     let furniture = studio_kind_files(app, instance, root, "furniture").await;
     let paintings = studio_kind_files(app, instance, root, "painting").await;
-    let mut ids: studio_pack::Ids = server_text(app, instance, &format!("{root}/pack/ids.json"))
+    let mut ids: studio::pack::Ids = server_text(app, instance, &format!("{root}/pack/ids.json"))
         .await
         .ok()
         .flatten()
@@ -11923,14 +11824,14 @@ async fn studio_pack_write(app: &AppHandle, instance: &ServerInstance, root: &st
         .unwrap_or_default();
     ids.schema = 1;
     let ids_before = serde_json::to_string(&ids).unwrap_or_default();
-    let version = if pumpkin::is_pumpkin(&instance.core) {
+    let version = if addons::pumpkin::is_pumpkin(&instance.core) {
         Some(pumpkin_game_version(&instance.version)).filter(|one| looks_like_version(one)).unwrap_or_else(|| "26.1".to_string())
     } else {
         instance.version.clone()
     };
     let (zip, mut info, ids, glyphs, rigs) = tauri::async_runtime::spawn_blocking(move || {
-        let mut extra = studio_pack_items::item_files(&version, &items, &mut ids);
-        for (texture, path) in studio_pack_items::item_copies(&version, &items) {
+        let mut extra = studio::pack_items::item_files(&version, &items, &mut ids);
+        for (texture, path) in studio::pack_items::item_copies(&version, &items) {
             if let Some((_, _, bytes)) = sources.iter().find(|(folder, file, _)| folder == "textures" && *file == format!("{texture}.png"))
             {
                 extra.push((path, bytes.clone()));
@@ -11943,15 +11844,15 @@ async fn studio_pack_write(app: &AppHandle, instance: &ServerInstance, root: &st
                 extra.push((studio_format::painting::pack_path(id), bytes.clone()));
             }
         }
-        let more = studio_pack_blocks::block_files(&version, &blocks, &furniture, &mut ids);
-        studio_pack_blocks::merge(&mut extra, more);
-        let (table, fonts): (Vec<_>, Vec<_>) = studio_pack_fonts::font_files(&fonts, &sources, &mut ids)
+        let more = studio::pack_blocks::block_files(&version, &blocks, &furniture, &mut ids);
+        studio::pack_blocks::merge(&mut extra, more);
+        let (table, fonts): (Vec<_>, Vec<_>) = studio::pack_fonts::font_files(&fonts, &sources, &mut ids)
             .into_iter()
-            .partition(|(path, _)| path == studio_pack_fonts::TABLE_FILE);
+            .partition(|(path, _)| path == studio::pack_fonts::TABLE_FILE);
         extra.extend(fonts);
-        let modeled = studio_pack_models::model_files(&version, &models, &sources);
+        let modeled = studio::pack_models::model_files(&version, &models, &sources);
         extra.extend(modeled.files);
-        let (zip, info) = studio_pack::build(&version, &sources, &extra)?;
+        let (zip, info) = studio::pack::build(&version, &sources, &extra)?;
         Ok::<_, String>((zip, info, ids, table.into_iter().next().map(|(_, bytes)| bytes), modeled.rigs))
     })
     .await
@@ -11963,7 +11864,7 @@ async fn studio_pack_write(app: &AppHandle, instance: &ServerInstance, root: &st
     if let Some(glyphs) = glyphs {
         server_write_bytes(app, instance, &format!("{root}/pack/glyphs.json"), &glyphs).await?;
     }
-    let rig_folder = format!("{root}/{}", studio_pack_models::RIG_FOLDER);
+    let rig_folder = format!("{root}/{}", studio::pack_models::RIG_FOLDER);
     for (id, bytes) in &rigs {
         server_write_bytes(app, instance, &format!("{rig_folder}/{id}.json"), bytes).await?;
     }
@@ -11992,7 +11893,7 @@ async fn studio_asset_list(app: AppHandle, id: String) -> Result<StudioAssetList
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn studio_asset_add(app: AppHandle, id: String, folder: String, file: String, data: String) -> Result<studio_pack::PackInfo, String> {
+async fn studio_asset_add(app: AppHandle, id: String, folder: String, file: String, data: String) -> Result<studio::pack::PackInfo, String> {
     note_writes(&app, &id, "studio_asset_add_upload", &serde_json::json!({ "folder": folder, "file": file }), "host");
     use base64::Engine;
     let instance = instance_by_id(&app, &id)?;
@@ -12000,7 +11901,7 @@ async fn studio_asset_add(app: AppHandle, id: String, folder: String, file: Stri
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data.as_bytes())
         .map_err(|_| "The file didn't arrive whole. Try again.".to_string())?;
-    studio_pack::check_upload(&folder, &file, &bytes)?;
+    studio::pack::check_upload(&folder, &file, &bytes)?;
     server_write_bytes(&app, &instance, &format!("{root}/assets/{folder}/{file}"), &bytes).await?;
     studio_pack_write(&app, &instance, root).await
 }
@@ -12013,7 +11914,7 @@ async fn studio_asset_add_upload(
     folder: String,
     file: String,
     upload: String,
-) -> Result<studio_pack::PackInfo, String> {
+) -> Result<studio::pack::PackInfo, String> {
     note_writes(&app, &id, "studio_asset_add_upload", &serde_json::json!({ "folder": folder, "file": file }), "host");
     let path = remote_upload_path(&app, &upload)?;
     let bytes = fs::read(&path).map_err(|error| format!("Could not read the upload: {error}"));
@@ -12021,21 +11922,21 @@ async fn studio_asset_add_upload(
     let bytes = bytes?;
     let instance = instance_by_id(&app, &id)?;
     let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
-    studio_pack::check_upload(&folder, &file, &bytes)?;
+    studio::pack::check_upload(&folder, &file, &bytes)?;
     server_write_bytes(&app, &instance, &format!("{root}/assets/{folder}/{file}"), &bytes).await?;
     let info = studio_pack_write(&app, &instance, root).await?;
-    monolink_team::studio_asset_added(&app, &id, &file);
-    team_notice::send(&app, &id, team_notice::NoticeKind::AssetAdded, None, &file);
+    monolink::team::studio_asset_added(&app, &id, &file);
+    monolink::team_notice::send(&app, &id, monolink::team_notice::NoticeKind::AssetAdded, None, &file);
     Ok(info)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn studio_asset_remove(app: AppHandle, id: String, folder: String, file: String) -> Result<studio_pack::PackInfo, String> {
+async fn studio_asset_remove(app: AppHandle, id: String, folder: String, file: String) -> Result<studio::pack::PackInfo, String> {
     note_writes(&app, &id, "studio_asset_remove", &serde_json::json!({ "folder": folder, "file": file }), "host");
     let instance = instance_by_id(&app, &id)?;
     let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
-    if studio_pack::asset_name(&folder, &file).is_none() {
+    if studio::pack::asset_name(&folder, &file).is_none() {
         return Err("There is no such asset.".into());
     }
     server_remove_file(&app, &instance, &format!("{root}/assets/{folder}/{file}")).await?;
@@ -12048,16 +11949,16 @@ async fn studio_asset_image(app: AppHandle, id: String, file: String) -> Result<
     use base64::Engine;
     let instance = instance_by_id(&app, &id)?;
     let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
-    if studio_pack::asset_name("textures", &file).is_none() || !file.ends_with(".png") {
+    if studio::pack::asset_name("textures", &file).is_none() || !file.ends_with(".png") {
         return Err("There is no such picture.".into());
     }
-    let bytes = server_bytes(&app, &instance, &format!("{root}/assets/textures/{file}"), studio_pack::MOST_TEXTURE as u64).await?;
+    let bytes = server_bytes(&app, &instance, &format!("{root}/assets/textures/{file}"), studio::pack::MOST_TEXTURE as u64).await?;
     Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn studio_pack_build(app: AppHandle, id: String) -> Result<studio_pack::PackInfo, String> {
+async fn studio_pack_build(app: AppHandle, id: String) -> Result<studio::pack::PackInfo, String> {
     let instance = instance_by_id(&app, &id)?;
     let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
     studio_pack_write(&app, &instance, root).await
@@ -12065,7 +11966,7 @@ async fn studio_pack_build(app: AppHandle, id: String) -> Result<studio_pack::Pa
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn studio_pack_sending(app: AppHandle, id: String, sending: studio_pack::Sending) -> Result<studio_pack::PackInfo, String> {
+async fn studio_pack_sending(app: AppHandle, id: String, sending: studio::pack::Sending) -> Result<studio::pack::PackInfo, String> {
     if !matches!(sending.mode.as_str(), "self" | "url" | "off") {
         return Err("Send the pack with the add-on, from an address, or not at all.".into());
     }
@@ -12116,7 +12017,7 @@ async fn studio_overview(app: AppHandle, id: String) -> Result<studio::StudioOve
     }
     let mut overview = studio::overview(Some(root), studio_kinds(&instance), status.as_deref(), files);
     if let Some(path) = addon_config_path(&instance) {
-        let config = integrations::parse(&server_text(&app, &instance, path).await.ok().flatten().unwrap_or_default());
+        let config = addons::integrations::parse(&server_text(&app, &instance, path).await.ok().flatten().unwrap_or_default());
         overview.off = studio::KINDS
             .iter()
             .filter(|kind| config.text(&format!("studio-{kind}")).as_deref() == Some("false"))
@@ -12142,7 +12043,7 @@ async fn studio_overview(app: AppHandle, id: String) -> Result<studio::StudioOve
         .unwrap_or_default()
     };
     overview.overlaps = studio::overlaps(&jars);
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         let _ = pumpkin_old_advancement_pack(&app, &instance).await;
     }
     Ok(overview)
@@ -12150,7 +12051,7 @@ async fn studio_overview(app: AppHandle, id: String) -> Result<studio::StudioOve
 
 fn pumpkin_pack_dir(instance: &ServerInstance) -> String {
     let level = if instance.remote_host.is_empty() && instance.panel_host.is_empty() {
-        pumpkin::level_name(Path::new(&instance.path))
+        addons::pumpkin::level_name(Path::new(&instance.path))
     } else {
         "world".to_string()
     };
@@ -12162,7 +12063,7 @@ async fn pumpkin_old_advancement_pack(app: &AppHandle, instance: &ServerInstance
     if server_text(app, instance, &format!("{pack}/manifest.txt")).await.ok().flatten().is_none() {
         return Ok(());
     }
-    let folder = format!("{pack}/data/{}/advancement", events::PUMPKIN_PLUGIN_NAME);
+    let folder = format!("{pack}/data/{}/advancement", server::events::PUMPKIN_PLUGIN_NAME);
     for (name, dir, _) in server_names(app, instance, &folder).await {
         if !dir && name.ends_with(".json") {
             server_remove_file(app, instance, &format!("{folder}/{name}")).await?;
@@ -12175,7 +12076,7 @@ async fn pumpkin_old_advancement_pack(app: &AppHandle, instance: &ServerInstance
 async fn server_remove_file(app: &AppHandle, instance: &ServerInstance, relative: &str) -> Result<(), String> {
     if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(app, instance)?;
-        return pfs::trash_path(&api, &target, relative).await;
+        return files::pfs::trash_path(&api, &target, relative).await;
     }
     if !instance.remote_host.is_empty() {
         return remote::trash_path(app, &instance.remote_host, &instance.path, relative).await;
@@ -12229,7 +12130,7 @@ async fn studio_save(
         None if !hash.is_empty() => return Err("This file is gone. It may have been deleted elsewhere.".into()),
         _ => {}
     }
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         server_write_text(&app, &instance, &path, &text).await?;
         if kind == "world" {
             studio_main_world(&app, &instance).await?;
@@ -12258,8 +12159,8 @@ async fn studio_main_world(app: &AppHandle, instance: &ServerInstance) -> Result
     let Some(root) = studio_root(instance) else { return Ok(()) };
     let files = studio_kind_files(app, instance, root, "world").await;
     let main = studio::main_world(&files).map(str::to_string);
-    let (file, before, after) = if pumpkin::is_pumpkin(&instance.core) {
-        let Some(before) = server_text(app, instance, pumpkin::CONFIG).await? else {
+    let (file, before, after) = if addons::pumpkin::is_pumpkin(&instance.core) {
+        let Some(before) = server_text(app, instance, addons::pumpkin::CONFIG).await? else {
             if main.is_some() {
                 return Err(
                     "The file was saved, but pumpkin.toml is missing. Start the server once, then save again to use it for the main world."
@@ -12268,8 +12169,8 @@ async fn studio_main_world(app: &AppHandle, instance: &ServerInstance) -> Result
             }
             return Ok(());
         };
-        let after = pumpkin::set_world_generator(&before, main.as_deref())?;
-        (pumpkin::CONFIG, before, after)
+        let after = addons::pumpkin::set_world_generator(&before, main.as_deref())?;
+        (addons::pumpkin::CONFIG, before, after)
     } else {
         let level = server_text(app, instance, "server.properties")
             .await?
@@ -12374,7 +12275,7 @@ async fn studio_watch_for(app: AppHandle, id: String, guest: bool) -> Result<boo
     if join(&mut studio_watchers().lock().unwrap_or_else(|poison| poison.into_inner())) {
         return Ok(true);
     }
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         return Ok(studio_watch_pumpkin(app, instance, id, guest));
     }
     let Ok((line, token, conn)) = studio_line(&app, &instance).await else { return Ok(false) };
@@ -12479,7 +12380,7 @@ async fn studio_structure_import(
     if bytes.len() > 64 * 1024 * 1024 {
         return Err("The file is over 64 MB.".into());
     }
-    let structure = tauri::async_runtime::spawn_blocking(move || studio_structure::read(bytes, &file).map(|one| (one, file)))
+    let structure = tauri::async_runtime::spawn_blocking(move || studio::structure::read(bytes, &file).map(|one| (one, file)))
         .await
         .map_err(|error| error.to_string())??;
     let (structure, file) = structure;
@@ -12494,7 +12395,7 @@ async fn studio_structure_import(
     map.insert("blocks".into(), serde_json::json!(structure.blocks.len()));
     let text = format!("{}\n", serde_json::to_string_pretty(&map).map_err(|error| error.to_string())?);
     server_write_text(&app, &instance, &path, &text).await?;
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         pumpkin_reload(&app, &instance).await;
     } else {
         let apply = async {
@@ -12529,7 +12430,7 @@ async fn studio_sync_targets(app: AppHandle, id: String) -> Result<Vec<StudioSyn
     let mut network: Vec<String> = Vec::new();
     for proxy in everyone.iter().filter(|one| one.core == "Velocity" && one.panel_host.is_empty()) {
         let Some(text) = server_text(&app, proxy, "velocity.toml").await.ok().flatten() else { continue };
-        let Ok(config) = proxy::read_velocity(&text) else { continue };
+        let Ok(config) = network::proxy::read_velocity(&text) else { continue };
         let listed = |one: &ServerInstance| {
             let port = backend_port(one);
             backend_address(&app, proxy, one).is_ok_and(|address| config.servers.iter().any(|(_, at)| same_backend(at, &address, port)))
@@ -12592,7 +12493,7 @@ async fn studio_copy_to(app: &AppHandle, from: &ServerInstance, root: &str, to: 
     let assets = studio_asset_rows(app, from, root).await;
     for asset in &assets {
         let bytes =
-            server_bytes(app, from, &format!("{root}/assets/{}/{}", asset.folder, asset.file), studio_pack::MOST_SOUND as u64).await?;
+            server_bytes(app, from, &format!("{root}/assets/{}/{}", asset.folder, asset.file), studio::pack::MOST_SOUND as u64).await?;
         server_write_bytes(app, to, &format!("{to_root}/assets/{}/{}", asset.folder, asset.file), &bytes).await?;
         copied += 1;
     }
@@ -12609,7 +12510,7 @@ async fn studio_copy_to(app: &AppHandle, from: &ServerInstance, root: &str, to: 
     }
     studio_main_world(app, to).await?;
     studio_pack_write(app, to, to_root).await?;
-    let applied = if pumpkin::is_pumpkin(&to.core) {
+    let applied = if addons::pumpkin::is_pumpkin(&to.core) {
         pumpkin_reload(app, to).await
     } else {
         let apply = async {
@@ -12630,15 +12531,15 @@ async fn studio_copy_to(app: &AppHandle, from: &ServerInstance, root: &str, to: 
 #[specta::specta]
 async fn studio_held_item(app: AppHandle, id: String, player: String) -> Result<String, String> {
     let instance = instance_by_id(&app, &id)?;
-    studio_held_ask(&app, &instance, studio_held::ASK_FILE, |nonce| Ok(serde_json::json!({ "player": player, "nonce": nonce }))).await
+    studio_held_ask(&app, &instance, studio::held::ASK_FILE, |nonce| Ok(serde_json::json!({ "player": player, "nonce": nonce }))).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_set_held_item(app: AppHandle, id: String, player: String, item: String) -> Result<String, String> {
     let instance = instance_by_id(&app, &id)?;
-    let pumpkin = pumpkin::is_pumpkin(&instance.core);
-    studio_held_ask(&app, &instance, studio_held::SET_FILE, |nonce| studio_held::set_request(&player, nonce, &item, pumpkin)).await
+    let pumpkin = addons::pumpkin::is_pumpkin(&instance.core);
+    studio_held_ask(&app, &instance, studio::held::SET_FILE, |nonce| studio::held::set_request(&player, nonce, &item, pumpkin)).await
 }
 
 async fn studio_held_ask(
@@ -12647,8 +12548,8 @@ async fn studio_held_ask(
     file: &str,
     request: impl FnOnce(u64) -> Result<serde_json::Value, String>,
 ) -> Result<String, String> {
-    let value = studio_live_ask(app, instance, file, studio_held::ANSWER_FILE, request).await?;
-    studio_held::read_answer(&value)
+    let value = studio_live_ask(app, instance, file, studio::held::ANSWER_FILE, request).await?;
+    studio::held::read_answer(&value)
 }
 
 async fn studio_live_ask(
@@ -12683,13 +12584,13 @@ async fn studio_test_event(
     rule: String,
     player: String,
     vars: std::collections::BTreeMap<String, String>,
-) -> Result<Vec<studio_held::TestRun>, String> {
+) -> Result<Vec<studio::held::TestRun>, String> {
     let instance = instance_by_id(&app, &id)?;
-    let value = studio_live_ask(&app, &instance, studio_held::FIRE_FILE, studio_held::FIRED_FILE, |nonce| {
+    let value = studio_live_ask(&app, &instance, studio::held::FIRE_FILE, studio::held::FIRED_FILE, |nonce| {
         Ok(serde_json::json!({ "nonce": nonce, "event": event, "rule": rule, "player": player, "vars": vars }))
     })
     .await?;
-    studio_held::read_runs(&value)
+    studio::held::read_runs(&value)
 }
 
 #[tauri::command(async)]
@@ -12731,7 +12632,7 @@ fn pumpkin_permission_watch(app: &AppHandle, event: &ServerLogEvent) {
     if event.stream == "input" {
         return;
     }
-    let Some(seen) = pumpkin::permission_line(&event.line) else {
+    let Some(seen) = addons::pumpkin::permission_line(&event.line) else {
         if !event.line.trim().is_empty() {
             pumpkin_asked().lock().unwrap_or_else(|poison| poison.into_inner()).reading.remove(&event.server_id);
         }
@@ -12739,11 +12640,11 @@ fn pumpkin_permission_watch(app: &AppHandle, event: &ServerLogEvent) {
     };
     let mut held = pumpkin_asked().lock().unwrap_or_else(|poison| poison.into_inner());
     match seen {
-        pumpkin::PermissionLine::Asks(plugin) => {
+        addons::pumpkin::PermissionLine::Asks(plugin) => {
             held.asked.insert((event.server_id.clone(), plugin.clone()), Vec::new());
             held.reading.insert(event.server_id.clone(), plugin);
         }
-        pumpkin::PermissionLine::Wants(permission) => {
+        addons::pumpkin::PermissionLine::Wants(permission) => {
             if let Some(plugin) = held.reading.get(&event.server_id).cloned() {
                 let list = held.asked.entry((event.server_id.clone(), plugin)).or_default();
                 if !list.contains(&permission) && list.len() < 32 {
@@ -12751,7 +12652,7 @@ fn pumpkin_permission_watch(app: &AppHandle, event: &ServerLogEvent) {
                 }
             }
         }
-        pumpkin::PermissionLine::Denied(plugin) => {
+        addons::pumpkin::PermissionLine::Denied(plugin) => {
             held.reading.remove(&event.server_id);
             drop(held);
             let payload = serde_json::json!({ "serverId": event.server_id, "plugin": plugin });
@@ -12765,7 +12666,7 @@ fn pumpkin_permission_watch(app: &AppHandle, event: &ServerLogEvent) {
 #[specta::specta]
 async fn pumpkin_refused_permissions(app: AppHandle, id: String, plugin: String) -> Result<Vec<String>, String> {
     let instance = instance_by_id(&app, &id)?;
-    if !pumpkin::is_pumpkin(&instance.core) {
+    if !addons::pumpkin::is_pumpkin(&instance.core) {
         return Err("This is only for Pumpkin servers.".into());
     }
     let listed = pumpkin_asked()
@@ -12779,7 +12680,7 @@ async fn pumpkin_refused_permissions(app: AppHandle, id: String, plugin: String)
         return Ok(listed);
     }
     let cache = server_text(&app, &instance, "plugins/permission_cache.json").await?.unwrap_or_default();
-    Ok(pumpkin::refused_permissions(&cache))
+    Ok(addons::pumpkin::refused_permissions(&cache))
 }
 
 #[tauri::command(async)]
@@ -12794,15 +12695,15 @@ async fn allow_pumpkin_plugin(app: AppHandle, id: String, plugin: String, permis
         return Err("Only the permissions this plugin asked for can be allowed.".into());
     }
     let instance = instance_by_id(&app, &id)?;
-    let mut text = server_text(&app, &instance, pumpkin::CONFIG)
+    let mut text = server_text(&app, &instance, addons::pumpkin::CONFIG)
         .await?
         .ok_or("pumpkin.toml is missing. Start the server once so Pumpkin makes it.")?;
     let before = text.clone();
     for one in &permissions {
-        text = pumpkin::set_plugin_permission(&text, &plugin, one, true)?;
+        text = addons::pumpkin::set_plugin_permission(&text, &plugin, one, true)?;
     }
     if text != before {
-        server_write_text(&app, &instance, pumpkin::CONFIG, &text).await?;
+        server_write_text(&app, &instance, addons::pumpkin::CONFIG, &text).await?;
         record_audit(&app, &id, "Events", "Plugin permission", &format!("Allowed {plugin}: {}", permissions.join(", ")));
     }
     Ok(())
@@ -12812,26 +12713,26 @@ async fn allow_pumpkin_plugin(app: AppHandle, id: String, plugin: String, permis
 #[specta::specta]
 async fn pumpkin_addon_allowed(app: AppHandle, id: String) -> Result<Option<bool>, String> {
     let instance = instance_by_id(&app, &id)?;
-    if !pumpkin::is_pumpkin(&instance.core) {
+    if !addons::pumpkin::is_pumpkin(&instance.core) {
         return Ok(None);
     }
-    let text = server_text(&app, &instance, pumpkin::CONFIG).await?.unwrap_or_default();
-    Ok(Some(pumpkin::plugin_permission_allowed(&text, events::PUMPKIN_PLUGIN_NAME, PUMPKIN_ADDON_PERMISSION)))
+    let text = server_text(&app, &instance, addons::pumpkin::CONFIG).await?.unwrap_or_default();
+    Ok(Some(addons::pumpkin::plugin_permission_allowed(&text, server::events::PUMPKIN_PLUGIN_NAME, PUMPKIN_ADDON_PERMISSION)))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 async fn set_pumpkin_addon_allowed(app: AppHandle, id: String, allow: bool) -> Result<(), String> {
     let instance = instance_by_id(&app, &id)?;
-    if !pumpkin::is_pumpkin(&instance.core) {
+    if !addons::pumpkin::is_pumpkin(&instance.core) {
         return Err("This is only for Pumpkin servers.".into());
     }
-    let text = server_text(&app, &instance, pumpkin::CONFIG)
+    let text = server_text(&app, &instance, addons::pumpkin::CONFIG)
         .await?
         .ok_or("pumpkin.toml is missing. Start the server once so Pumpkin makes it.")?;
-    let changed = pumpkin::set_plugin_permission(&text, events::PUMPKIN_PLUGIN_NAME, PUMPKIN_ADDON_PERMISSION, allow)?;
+    let changed = addons::pumpkin::set_plugin_permission(&text, server::events::PUMPKIN_PLUGIN_NAME, PUMPKIN_ADDON_PERMISSION, allow)?;
     if changed != text {
-        server_write_text(&app, &instance, pumpkin::CONFIG, &changed).await?;
+        server_write_text(&app, &instance, addons::pumpkin::CONFIG, &changed).await?;
         let what = if allow {
             "Allowed the Monolab plugin to use its data folder"
         } else {
@@ -12848,8 +12749,8 @@ async fn addon_config(app: AppHandle, id: String) -> Result<Vec<AddonSwitch>, St
     let instance = instance_by_id(&app, &id)?;
     let Some(path) = addon_config_path(&instance) else { return Ok(Vec::new()) };
     let text = server_text(&app, &instance, path).await?.unwrap_or_default();
-    let read = integrations::parse(&text);
-    let pumpkin = pumpkin::is_pumpkin(&instance.core);
+    let read = addons::integrations::parse(&text);
+    let pumpkin = addons::pumpkin::is_pumpkin(&instance.core);
     Ok(ADDON_SWITCHES
         .iter()
         .filter(|(key, _)| !pumpkin || PUMPKIN_SWITCHES.contains(key))
@@ -12869,7 +12770,7 @@ async fn set_addon_config(app: AppHandle, id: String, key: String, on: bool) -> 
     let path = addon_config_path(&instance).ok_or("This server has no Monolab add-on.")?;
     let text = server_text(&app, &instance, path).await?.unwrap_or_default();
     let value = if on { "true" } else { "false" };
-    let changed = match integrations::set_top_level(&text, &key, value) {
+    let changed = match addons::integrations::set_top_level(&text, &key, value) {
         Some(changed) => changed,
         None => {
             let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
@@ -12882,10 +12783,10 @@ async fn set_addon_config(app: AppHandle, id: String, key: String, on: bool) -> 
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn plugin_integrations(app: AppHandle, id: String) -> Result<integrations::Integrations, String> {
+async fn plugin_integrations(app: AppHandle, id: String) -> Result<addons::integrations::Integrations, String> {
     let instance = instance_by_id(&app, &id)?;
     let mut found =
-        integrations::Integrations { essentials: server_has_dir(&app, &instance, "plugins/Essentials").await, ..Default::default() };
+        addons::integrations::Integrations { essentials: server_has_dir(&app, &instance, "plugins/Essentials").await, ..Default::default() };
     for folder in ["plugins/LuckPerms", "plugins/luckperms", "config/luckperms"] {
         if server_has_dir(&app, &instance, folder).await {
             found.luckperms = folder.to_string();
@@ -12911,21 +12812,21 @@ async fn plugin_integrations(app: AppHandle, id: String) -> Result<integrations:
     Ok(found)
 }
 
-async fn api_extensions(app: &AppHandle, instance: &ServerInstance) -> Vec<extensions::Extension> {
-    let Some(config) = addon_config_path(instance).filter(|_| !pumpkin::is_pumpkin(&instance.core)) else { return Vec::new() };
+async fn api_extensions(app: &AppHandle, instance: &ServerInstance) -> Vec<addons::extensions::Extension> {
+    let Some(config) = addon_config_path(instance).filter(|_| !addons::pumpkin::is_pumpkin(&instance.core)) else { return Vec::new() };
     let path = config.replace("config.yml", "integrations.json");
     let Ok(Some(text)) = server_text(app, instance, &path).await else { return Vec::new() };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_millis() as u64).unwrap_or(0);
-    extensions::from_api(&text, now)
+    addons::extensions::from_api(&text, now)
 }
 
-async fn read_extension(app: &AppHandle, instance: &ServerInstance, folder: &str) -> Result<extensions::Extension, String> {
+async fn read_extension(app: &AppHandle, instance: &ServerInstance, folder: &str) -> Result<addons::extensions::Extension, String> {
     let json = server_text(app, instance, &format!("{folder}/monolab.json")).await?.unwrap_or_default();
     let mut texts = HashMap::new();
-    for file in extensions::declared_files(&json) {
+    for file in addons::extensions::declared_files(&json) {
         texts.insert(file.clone(), server_text(app, instance, &format!("{folder}/{file}")).await.ok().flatten());
     }
-    Ok(extensions::build(folder, &json, |file| texts.get(file).cloned().flatten()))
+    Ok(addons::extensions::build(folder, &json, |file| texts.get(file).cloned().flatten()))
 }
 
 #[tauri::command(async)]
@@ -12935,7 +12836,7 @@ async fn run_extension_action(app: AppHandle, id: String, folder: String, label:
     let args: HashMap<String, String> = serde_json::from_str(&args_json).map_err(|_| "The button values are malformed.".to_string())?;
     let instance = instance_by_id(&app, &id)?;
     let config =
-        addon_config_path(&instance).filter(|_| !pumpkin::is_pumpkin(&instance.core)).ok_or("This server has no Monolab add-on.")?;
+        addon_config_path(&instance).filter(|_| !addons::pumpkin::is_pumpkin(&instance.core)).ok_or("This server has no Monolab add-on.")?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_millis()).unwrap_or(0);
     let request = config.replace("config.yml", &format!("actions/req-{stamp}.json"));
     let result = config.replace("config.yml", &format!("actions/req-{stamp}.result.json"));
@@ -12961,14 +12862,14 @@ async fn drop_server_file(app: &AppHandle, instance: &ServerInstance, relative: 
         }
     } else if !instance.remote_host.is_empty() {
         remote::drop_path(app, &instance.remote_host, &instance.path, relative).await;
-    } else if let Ok(path) = paths::resolve_in_server(Path::new(&instance.path), relative) {
+    } else if let Ok(path) = app::paths::resolve_in_server(Path::new(&instance.path), relative) {
         let _ = fs::remove_file(path);
     }
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn extension_data(app: AppHandle, id: String) -> Result<Vec<extensions::Extension>, String> {
+async fn extension_data(app: AppHandle, id: String) -> Result<Vec<addons::extensions::Extension>, String> {
     let instance = instance_by_id(&app, &id)?;
     let found = plugin_integrations(app.clone(), id).await?;
     let mut all = api_extensions(&app, &instance).await;
@@ -12981,33 +12882,33 @@ async fn extension_data(app: AppHandle, id: String) -> Result<Vec<extensions::Ex
 #[tauri::command(async)]
 #[specta::specta]
 async fn extension_set(app: AppHandle, id: String, folder: String, index: u32, value: String) -> Result<(), String> {
-    if !extensions::usable_folder(&folder) {
+    if !addons::extensions::usable_folder(&folder) {
         return Err("This folder can't hold app controls.".into());
     }
     let instance = instance_by_id(&app, &id)?;
     let built = read_extension(&app, &instance, &folder).await?;
     let setting = built.settings.get(index as usize).ok_or("This setting is no longer in monolab.json.")?;
-    let value = extensions::check(setting, &value)?;
+    let value = addons::extensions::check(setting, &value)?;
     let path = format!("{folder}/{}", setting.file);
     let text = server_text(&app, &instance, &path).await?.ok_or_else(|| format!("{} was not found.", setting.file))?;
-    let changed = extensions::set_at(&setting.file, &text, &setting.key, &setting.kind, &value)?;
+    let changed = addons::extensions::set_at(&setting.file, &text, &setting.key, &setting.kind, &value)?;
     server_write_text(&app, &instance, &path, &changed).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn essentials_data(app: AppHandle, id: String) -> Result<integrations::EssentialsData, String> {
+async fn essentials_data(app: AppHandle, id: String) -> Result<addons::integrations::EssentialsData, String> {
     let instance = instance_by_id(&app, &id)?;
     let config = server_text(&app, &instance, "plugins/Essentials/config.yml").await?.unwrap_or_default();
     let kits = match server_text(&app, &instance, "plugins/Essentials/kits.yml").await? {
-        Some(text) => integrations::kits(&text),
-        None => integrations::kits(&config),
+        Some(text) => addons::integrations::kits(&text),
+        None => addons::integrations::kits(&config),
     };
     let mut warps = Vec::new();
     for (name, dir, _) in server_names(&app, &instance, "plugins/Essentials/warps").await {
         let Some(stem) = name.strip_suffix(".yml").filter(|_| !dir) else { continue };
         if let Some(text) = server_text(&app, &instance, &format!("plugins/Essentials/warps/{name}")).await? {
-            warps.extend(integrations::warp(stem, &text));
+            warps.extend(addons::integrations::warp(stem, &text));
         }
     }
     warps.sort_by_key(|one| one.name.to_lowercase());
@@ -13020,18 +12921,18 @@ async fn essentials_data(app: AppHandle, id: String) -> Result<integrations::Ess
     let users_total = files.len() as u32;
     let limit = if is_far(&instance) { 80 } else { 500 };
     let mut users = Vec::new();
-    for name in integrations::newest_first(files).into_iter().take(limit) {
+    for name in addons::integrations::newest_first(files).into_iter().take(limit) {
         if let Some(text) = server_text(&app, &instance, &format!("plugins/Essentials/userdata/{name}")).await? {
-            users.push(integrations::user(name.trim_end_matches(".yml"), &text));
+            users.push(addons::integrations::user(name.trim_end_matches(".yml"), &text));
         }
     }
-    Ok(integrations::EssentialsData { warps, kits, users, users_total, settings: integrations::settings(&config) })
+    Ok(addons::integrations::EssentialsData { warps, kits, users, users_total, settings: addons::integrations::settings(&config) })
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 async fn essentials_set_setting(app: AppHandle, id: String, key: String, value: String) -> Result<(), String> {
-    if !integrations::ESS_SETTINGS.contains(&key.as_str()) {
+    if !addons::integrations::ESS_SETTINGS.contains(&key.as_str()) {
         return Err("This setting can't be changed here.".into());
     }
     let value = value.trim();
@@ -13040,19 +12941,19 @@ async fn essentials_set_setting(app: AppHandle, id: String, key: String, value: 
     }
     let instance = instance_by_id(&app, &id)?;
     let config = server_text(&app, &instance, "plugins/Essentials/config.yml").await?.ok_or("EssentialsX config.yml was not found.")?;
-    let changed = integrations::set_top_level(&config, &key, value).ok_or("EssentialsX config.yml was not found.")?;
+    let changed = addons::integrations::set_top_level(&config, &key, value).ok_or("EssentialsX config.yml was not found.")?;
     server_write_text(&app, &instance, "plugins/Essentials/config.yml", &changed).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn luckperms_data(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<integrations::LuckPermsData, String> {
+async fn luckperms_data(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<addons::integrations::LuckPermsData, String> {
     let instance = instance_by_id(&app, &id)?;
     let found = plugin_integrations(app.clone(), id.clone()).await?;
     if found.luckperms.is_empty() {
         return Err("LuckPerms isn't installed on this server.".into());
     }
-    let command = if kinds::is_proxy(&instance.core) { "lpv" } else { "lp" };
+    let command = if server::kinds::is_proxy(&instance.core) { "lpv" } else { "lp" };
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_millis()).unwrap_or(0);
     let name = format!("monolab-export-{stamp}");
     send_console_command_inner(&app, &state, &id, &format!("{command} export {name}")).await?;
@@ -13062,21 +12963,21 @@ async fn luckperms_data(app: AppHandle, state: State<'_, AppState>, id: String) 
         let bytes = if is_far(&instance) {
             far_read_bytes(&app, &instance, &file, 64 * 1024 * 1024).await.ok()
         } else {
-            paths::resolve_in_server(Path::new(&instance.path), &file).ok().and_then(|path| fs::read(path).ok())
+            app::paths::resolve_in_server(Path::new(&instance.path), &file).ok().and_then(|path| fs::read(path).ok())
         };
         let Some(bytes) = bytes else { continue };
         let mut json = String::new();
         if flate2::read::GzDecoder::new(&bytes[..]).read_to_string(&mut json).is_err() {
             continue;
         }
-        let Ok(data) = integrations::luckperms(&json, command) else { continue };
+        let Ok(data) = addons::integrations::luckperms(&json, command) else { continue };
         if !instance.panel_host.is_empty() {
             if let Ok((api, target)) = panel_of(&app, &instance) {
                 let _ = api.delete(&target, std::slice::from_ref(&file)).await;
             }
         } else if !instance.remote_host.is_empty() {
             remote::drop_path(&app, &instance.remote_host, &instance.path, &file).await;
-        } else if let Ok(path) = paths::resolve_in_server(Path::new(&instance.path), &file) {
+        } else if let Ok(path) = app::paths::resolve_in_server(Path::new(&instance.path), &file) {
             let _ = fs::remove_file(path);
         }
         return Ok(data);
@@ -13086,29 +12987,29 @@ async fn luckperms_data(app: AppHandle, state: State<'_, AppState>, id: String) 
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn view_server_file(app: AppHandle, id: String, path: String) -> Result<viewer::FileView, String> {
-    let (outer, inner) = match path.split_once(viewer::SPLIT) {
+async fn view_server_file(app: AppHandle, id: String, path: String) -> Result<files::viewer::FileView, String> {
+    let (outer, inner) = match path.split_once(files::viewer::SPLIT) {
         Some((outer, inner)) => (outer.to_string(), Some(inner.to_string())),
         None => (path.clone(), None),
     };
     let instance = instance_by_id(&app, &id)?;
     let bytes = if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(&app, &instance)?;
-        api.read_bytes(&target, &outer, viewer::FILE_LIMIT).await?
+        api.read_bytes(&target, &outer, files::viewer::FILE_LIMIT).await?
     } else if instance.remote_host.is_empty() {
-        let at = paths::resolve_in_server(Path::new(&instance.path), &outer).map_err(|error| match error {
-            paths::PathError::Missing => "File not found.".to_string(),
+        let at = app::paths::resolve_in_server(Path::new(&instance.path), &outer).map_err(|error| match error {
+            app::paths::PathError::Missing => "File not found.".to_string(),
             other => other.to_string(),
         })?;
-        if fs::metadata(&at).map_err(|error| error.to_string())?.len() > viewer::FILE_LIMIT {
+        if fs::metadata(&at).map_err(|error| error.to_string())?.len() > files::viewer::FILE_LIMIT {
             return Err("This file is too large to open in the app.".into());
         }
         fs::read(&at).map_err(|error| format!("Could not read the file: {error}"))?
     } else {
-        remote::read_bytes(&app, &instance.remote_host, &instance.path, &outer, viewer::FILE_LIMIT).await?
+        remote::read_bytes(&app, &instance.remote_host, &instance.path, &outer, files::viewer::FILE_LIMIT).await?
     };
     let name = outer.rsplit(['/', '\\']).next().unwrap_or(&outer).to_string();
-    tauri::async_runtime::spawn_blocking(move || off_runtime(|| viewer::view_bytes(&app, &name, bytes, inner.as_deref())))
+    tauri::async_runtime::spawn_blocking(move || off_runtime(|| files::viewer::view_bytes(&app, &name, bytes, inner.as_deref())))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -13119,9 +13020,9 @@ fn trash_root(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
 }
 
 fn in_trash(root: &Path, relative: &str) -> Result<PathBuf, String> {
-    paths::resolve_in_server(root, relative).map_err(|error| match error {
-        paths::PathError::Escape => "Cannot browse outside the server folder.".to_string(),
-        paths::PathError::Missing => "File not found.".to_string(),
+    app::paths::resolve_in_server(root, relative).map_err(|error| match error {
+        app::paths::PathError::Escape => "Cannot browse outside the server folder.".to_string(),
+        app::paths::PathError::Missing => "File not found.".to_string(),
         other => other.to_string(),
     })
 }
@@ -13137,18 +13038,18 @@ fn browse_trash_files(app: AppHandle, id: String, path: String, offset: Option<u
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn view_trash_file(app: AppHandle, id: String, path: String) -> Result<viewer::FileView, String> {
-    let (outer, inner) = match path.split_once(viewer::SPLIT) {
+async fn view_trash_file(app: AppHandle, id: String, path: String) -> Result<files::viewer::FileView, String> {
+    let (outer, inner) = match path.split_once(files::viewer::SPLIT) {
         Some((outer, inner)) => (outer.to_string(), Some(inner.to_string())),
         None => (path.clone(), None),
     };
     let at = in_trash(&trash_root(&app, &id)?, &outer)?;
-    if fs::metadata(&at).map_err(|error| error.to_string())?.len() > viewer::FILE_LIMIT {
+    if fs::metadata(&at).map_err(|error| error.to_string())?.len() > files::viewer::FILE_LIMIT {
         return Err("This file is too large to open in the app.".into());
     }
     let bytes = fs::read(&at).map_err(|error| format!("Could not read the file: {error}"))?;
     let name = outer.rsplit(['/', '\\']).next().unwrap_or(&outer).to_string();
-    tauri::async_runtime::spawn_blocking(move || off_runtime(|| viewer::view_bytes(&app, &name, bytes, inner.as_deref())))
+    tauri::async_runtime::spawn_blocking(move || off_runtime(|| files::viewer::view_bytes(&app, &name, bytes, inner.as_deref())))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -13161,49 +13062,49 @@ fn known_server_ids(app: &AppHandle) -> Result<Vec<String>, String> {
 
 #[tauri::command(async)]
 #[specta::specta]
-fn server_databases(app: AppHandle, id: String) -> Result<Vec<databases::ServerDb>, String> {
+fn server_databases(app: AppHandle, id: String) -> Result<Vec<server::databases::ServerDb>, String> {
     instance_by_id(&app, &id)?;
-    databases::of_server(&app, &id)
+    server::databases::of_server(&app, &id)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn db_hosts(app: AppHandle) -> Result<Vec<databases::DbHostView>, String> {
-    databases::list_hosts(&app)
+fn db_hosts(app: AppHandle) -> Result<Vec<server::databases::DbHostView>, String> {
+    server::databases::list_hosts(&app)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn save_db_host(app: AppHandle, input: databases::DbHostInput) -> Result<String, String> {
-    databases::save_host(&app, input).await
+async fn save_db_host(app: AppHandle, input: server::databases::DbHostInput) -> Result<String, String> {
+    server::databases::save_host(&app, input).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 async fn check_db_host(app: AppHandle, id: String) -> Result<String, String> {
-    databases::check_host(&app, &id).await
+    server::databases::check_host(&app, &id).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn delete_db_host(app: AppHandle, id: String) -> Result<(), String> {
-    databases::delete_host(&app, &id)
+    server::databases::delete_host(&app, &id)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn create_server_database(app: AppHandle, id: String, host: String, name: String) -> Result<databases::ServerDb, String> {
+async fn create_server_database(app: AppHandle, id: String, host: String, name: String) -> Result<server::databases::ServerDb, String> {
     instance_by_id(&app, &id)?;
-    let made = databases::create(&app, &id, &host, &name).await?;
+    let made = server::databases::create(&app, &id, &host, &name).await?;
     record_audit(&app, &id, "Databases", "Create database", &made.database);
     Ok(made)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn link_server_database(app: AppHandle, id: String, input: databases::DbLinkInput) -> Result<databases::ServerDb, String> {
+async fn link_server_database(app: AppHandle, id: String, input: server::databases::DbLinkInput) -> Result<server::databases::ServerDb, String> {
     instance_by_id(&app, &id)?;
-    let made = databases::link_existing(&app, &id, input).await?;
+    let made = server::databases::link_existing(&app, &id, input).await?;
     record_audit(&app, &id, "Databases", "Add existing database", &made.database);
     Ok(made)
 }
@@ -13211,13 +13112,13 @@ async fn link_server_database(app: AppHandle, id: String, input: databases::DbLi
 #[tauri::command(async)]
 #[specta::specta]
 fn server_database_password(app: AppHandle, id: String, db: String) -> Result<String, String> {
-    databases::password_of(&app, &id, &db)
+    server::databases::password_of(&app, &id, &db)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 async fn rotate_server_database_password(app: AppHandle, id: String, db: String) -> Result<(), String> {
-    databases::rotate_password(&app, &id, &db).await?;
+    server::databases::rotate_password(&app, &id, &db).await?;
     record_audit(&app, &id, "Databases", "Change database password", "");
     Ok(())
 }
@@ -13225,35 +13126,35 @@ async fn rotate_server_database_password(app: AppHandle, id: String, db: String)
 #[tauri::command(async)]
 #[specta::specta]
 async fn delete_server_database(app: AppHandle, id: String, db: String) -> Result<(), String> {
-    let name = databases::record(&app, &id, &db)?.database;
-    databases::delete(&app, &id, &db).await?;
+    let name = server::databases::record(&app, &id, &db)?.database;
+    server::databases::delete(&app, &id, &db).await?;
     record_audit(&app, &id, "Databases", "Delete database", &name);
     Ok(())
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn orphan_databases(app: AppHandle) -> Result<Vec<databases::ServerDb>, String> {
-    databases::orphans(&app, &known_server_ids(&app)?)
+fn orphan_databases(app: AppHandle) -> Result<Vec<server::databases::ServerDb>, String> {
+    server::databases::orphans(&app, &known_server_ids(&app)?)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 async fn delete_orphan_database(app: AppHandle, db: String) -> Result<(), String> {
     let known = known_server_ids(&app)?;
-    databases::delete_orphan(&app, &known, &db).await
+    server::databases::delete_orphan(&app, &known, &db).await
 }
 
 async fn db_plugin_files(app: &AppHandle, instance: &ServerInstance) -> Vec<(&'static str, &'static str)> {
     let mut found: Vec<(&'static str, &'static str)> = Vec::new();
-    for (plugin, file) in databases::PLUGIN_FILES {
+    for (plugin, file) in server::databases::PLUGIN_FILES {
         if found.iter().any(|(seen, _)| *seen == plugin) {
             continue;
         }
         let there = if is_far(instance) {
             far_read(app, instance, file).await.is_ok()
         } else {
-            paths::resolve_in_server(Path::new(&instance.path), file).is_ok_and(|path| path.is_file())
+            app::paths::resolve_in_server(Path::new(&instance.path), file).is_ok_and(|path| path.is_file())
         };
         if there {
             found.push((plugin, file));
@@ -13273,8 +13174,8 @@ async fn db_plugin_targets(app: AppHandle, id: String) -> Result<Vec<String>, St
 #[specta::specta]
 async fn fill_plugin_database(app: AppHandle, id: String, db: String, plugin: String) -> Result<(), String> {
     let instance = instance_by_id(&app, &id)?;
-    let one = databases::record(&app, &id, &db)?;
-    let password = databases::password_of(&app, &id, &db)?;
+    let one = server::databases::record(&app, &id, &db)?;
+    let password = server::databases::password_of(&app, &id, &db)?;
     let (_, file) = db_plugin_files(&app, &instance)
         .await
         .into_iter()
@@ -13282,11 +13183,11 @@ async fn fill_plugin_database(app: AppHandle, id: String, db: String, plugin: St
         .ok_or(format!("Could not find the settings file of {plugin}."))?;
     if is_far(&instance) {
         let text = far_read(&app, &instance, file).await?;
-        far_write(&app, &instance, file, &databases::fill_plugin(&plugin, file, &text, &one, &password)?).await?;
+        far_write(&app, &instance, file, &server::databases::fill_plugin(&plugin, file, &text, &one, &password)?).await?;
     } else {
-        let path = paths::resolve_in_server(Path::new(&instance.path), file).map_err(|error| error.to_string())?;
+        let path = app::paths::resolve_in_server(Path::new(&instance.path), file).map_err(|error| error.to_string())?;
         let text = fs::read_to_string(&path).map_err(|error| format!("Could not read {file}: {error}"))?;
-        fs::write(&path, databases::fill_plugin(&plugin, file, &text, &one, &password)?)
+        fs::write(&path, server::databases::fill_plugin(&plugin, file, &text, &one, &password)?)
             .map_err(|error| format!("Could not save {file}: {error}"))?;
     }
     record_audit(&app, &id, "Databases", "Fill plugin settings", &format!("{plugin} · {}", one.database));
@@ -13296,15 +13197,15 @@ async fn fill_plugin_database(app: AppHandle, id: String, db: String, plugin: St
 #[tauri::command(async)]
 #[specta::specta]
 async fn database_tables(app: AppHandle, id: String, db: String) -> Result<Vec<String>, String> {
-    let reach = databases::reach_of(&app, &id, &db)?;
-    databases::tables(&app, &reach).await
+    let reach = server::databases::reach_of(&app, &id, &db)?;
+    server::databases::tables(&app, &reach).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn database_rows(app: AppHandle, id: String, db: String, table: String, offset: u32) -> Result<databases::TablePage, String> {
-    let reach = databases::reach_of(&app, &id, &db)?;
-    databases::rows(&app, &reach, &table, offset).await
+async fn database_rows(app: AppHandle, id: String, db: String, table: String, offset: u32) -> Result<server::databases::TablePage, String> {
+    let reach = server::databases::reach_of(&app, &id, &db)?;
+    server::databases::rows(&app, &reach, &table, offset).await
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -13351,7 +13252,7 @@ fn scan_sqlite_local(root: &Path) -> SqliteScan {
                 continue;
             }
             let name = entry.file_name().to_string_lossy().to_string();
-            if !databases::is_sqlite_name(&name) || !databases::has_sqlite_header(&path) {
+            if !server::databases::is_sqlite_name(&name) || !server::databases::has_sqlite_header(&path) {
                 continue;
             }
             scan.files.push(SqliteFile {
@@ -13389,7 +13290,7 @@ async fn scan_sqlite_far(app: &AppHandle, instance: &ServerInstance) -> SqliteSc
                 if depth < SQLITE_DEPTH {
                     stack.push((path, depth + 1));
                 }
-            } else if databases::is_sqlite_name(&one.name) {
+            } else if server::databases::is_sqlite_name(&one.name) {
                 scan.files.push(SqliteFile { path, size_bytes: one.size_bytes, modified_at: one.modified_at });
             }
         }
@@ -13412,12 +13313,12 @@ async fn server_sqlite_files(app: AppHandle, id: String) -> Result<SqliteScan, S
 async fn sqlite_at(app: &AppHandle, id: &str, path: &str, fresh: bool) -> Result<PathBuf, String> {
     let instance = instance_by_id(app, id)?;
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    if !databases::is_sqlite_name(name) {
+    if !server::databases::is_sqlite_name(name) {
         return Err("This file isn't a SQLite database.".into());
     }
     if !is_far(&instance) {
-        return paths::resolve_in_server(Path::new(&instance.path), path).map_err(|error| match error {
-            paths::PathError::Missing => "File not found.".to_string(),
+        return app::paths::resolve_in_server(Path::new(&instance.path), path).map_err(|error| match error {
+            app::paths::PathError::Missing => "File not found.".to_string(),
             other => other.to_string(),
         });
     }
@@ -13440,14 +13341,14 @@ async fn sqlite_at(app: &AppHandle, id: &str, path: &str, fresh: bool) -> Result
 #[specta::specta]
 async fn sqlite_tables(app: AppHandle, id: String, path: String) -> Result<Vec<String>, String> {
     let at = sqlite_at(&app, &id, &path, true).await?;
-    tauri::async_runtime::spawn_blocking(move || databases::sqlite_tables(&at)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || server::databases::sqlite_tables(&at)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn sqlite_rows(app: AppHandle, id: String, path: String, table: String, offset: u32) -> Result<databases::TablePage, String> {
+async fn sqlite_rows(app: AppHandle, id: String, path: String, table: String, offset: u32) -> Result<server::databases::TablePage, String> {
     let at = sqlite_at(&app, &id, &path, false).await?;
-    tauri::async_runtime::spawn_blocking(move || databases::sqlite_rows(&at, &table, offset)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || server::databases::sqlite_rows(&at, &table, offset)).await.map_err(|error| error.to_string())?
 }
 
 fn market_record_path(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
@@ -13467,9 +13368,9 @@ struct MarketInstall {
 #[tauri::command(async)]
 #[specta::specta]
 fn market_installed(app: AppHandle, id: String) -> Result<Vec<MarketInstall>, String> {
-    let mut all: Vec<MarketInstall> = market::read_installed(&market_record_path(&app, &id)?)
+    let mut all: Vec<MarketInstall> = addons::market::read_installed(&market_record_path(&app, &id)?)
         .into_iter()
-        .map(|(file_name, one)| MarketInstall { file_name, project_id: market::project_id(one.plugin), version: one.version })
+        .map(|(file_name, one)| MarketInstall { file_name, project_id: addons::market::project_id(one.plugin), version: one.version })
         .collect();
     all.sort_by(|a, b| a.file_name.cmp(&b.file_name));
     Ok(all)
@@ -13479,25 +13380,25 @@ fn market_installed(app: AppHandle, id: String) -> Result<Vec<MarketInstall>, St
 #[specta::specta]
 async fn install_market_plugin(app: AppHandle, state: State<'_, AppState>, id: String, project: String) -> Result<String, String> {
     let instance = instance_by_id(&app, &id)?;
-    if !pumpkin::is_pumpkin(&instance.core) {
+    if !addons::pumpkin::is_pumpkin(&instance.core) {
         return Err("Pumpkin Market plugins only run on Pumpkin servers.".into());
     }
-    if instance.version == forks::PUMPKIN_FORK {
+    if instance.version == addons::forks::PUMPKIN_FORK {
         return Err("Servers on the PumpkinMC fork don't use Pumpkin Market.".into());
     }
-    let plugin = market::plugin_of(&project).ok_or("This isn't a Pumpkin Market plugin.")?;
+    let plugin = addons::market::plugin_of(&project).ok_or("This isn't a Pumpkin Market plugin.")?;
     if is_far(&instance) && is_running(&state, &id) {
         return Err("Can't add files over SSH while the server is running. Please stop it first.".into());
     }
     let (about, version, bytes) = tauri::async_runtime::spawn_blocking(move || {
-        let client = crate::net::builder().timeout(Duration::from_secs(60)).build().map_err(|error| error.to_string())?;
-        let about = market::detail(&client, plugin)?;
-        if !market::is_free(&about) {
+        let client = crate::app::net::builder().timeout(Duration::from_secs(60)).build().map_err(|error| error.to_string())?;
+        let about = addons::market::detail(&client, plugin)?;
+        if !addons::market::is_free(&about) {
             return Err("This plugin isn't free, so it can only be bought on its page.".to_string());
         }
-        let version = market::latest_version(&client, plugin)?;
+        let version = addons::market::latest_version(&client, plugin)?;
         let bytes = client
-            .get(market::download_url(plugin))
+            .get(addons::market::download_url(plugin))
             .send()
             .and_then(reqwest::blocking::Response::error_for_status)
             .and_then(reqwest::blocking::Response::bytes)
@@ -13506,14 +13407,14 @@ async fn install_market_plugin(app: AppHandle, state: State<'_, AppState>, id: S
     })
     .await
     .map_err(|error| error.to_string())??;
-    let title = market::text(&about, "name");
-    let name = market::file_name(&title);
+    let title = addons::market::text(&about, "name");
+    let name = addons::market::file_name(&title);
     let staged = app.path().app_cache_dir().map_err(|error| error.to_string())?.join(format!("market-{plugin}.wasm"));
     if let Some(dir) = staged.parent() {
         fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     }
     fs::write(&staged, &bytes).map_err(|error| format!("Could not save the download: {error}"))?;
-    let wasm = market::is_wasm(&staged);
+    let wasm = addons::market::is_wasm(&staged);
     let _ = fs::remove_file(&staged);
     if !wasm {
         return Err("The download isn't a Pumpkin plugin (.wasm) file.".into());
@@ -13526,10 +13427,10 @@ async fn install_market_plugin(app: AppHandle, state: State<'_, AppState>, id: S
         fs::write(dir.join(&name), &bytes).map_err(|error| format!("Could not save {name}: {error}"))?;
     }
     let record = market_record_path(&app, &id)?;
-    let mut all = market::read_installed(&record);
+    let mut all = addons::market::read_installed(&record);
     all.retain(|_, one| one.plugin != plugin);
-    all.insert(name.clone(), market::Installed { plugin, version: version.clone(), title: title.clone(), icon: market::icon_of(&about) });
-    market::write_installed(&record, &all)?;
+    all.insert(name.clone(), addons::market::Installed { plugin, version: version.clone(), title: title.clone(), icon: addons::market::icon_of(&about) });
+    addons::market::write_installed(&record, &all)?;
     record_audit(&app, &id, "Mods & plugins", "Install from Pumpkin Market", &format!("{title} {version}"));
     Ok(name)
 }
@@ -13537,10 +13438,10 @@ async fn install_market_plugin(app: AppHandle, state: State<'_, AppState>, id: S
 #[tauri::command(async)]
 #[specta::specta]
 async fn market_project_detail(project: String) -> Result<ProjectDetail, String> {
-    let plugin = market::plugin_of(&project).ok_or("This isn't a Pumpkin Market plugin.")?;
+    let plugin = addons::market::plugin_of(&project).ok_or("This isn't a Pumpkin Market plugin.")?;
     let about = tauri::async_runtime::spawn_blocking(move || {
-        let client = crate::net::builder().timeout(Duration::from_secs(30)).build().map_err(|error| error.to_string())?;
-        market::detail(&client, plugin)
+        let client = crate::app::net::builder().timeout(Duration::from_secs(30)).build().map_err(|error| error.to_string())?;
+        addons::market::detail(&client, plugin)
     })
     .await
     .map_err(|error| error.to_string())??;
@@ -13555,25 +13456,25 @@ async fn market_project_detail(project: String) -> Result<ProjectDetail, String>
         .collect();
     Ok(ProjectDetail {
         project_id: project,
-        title: market::title_of(&about),
-        description: market::short_of(&about),
-        body_html: markdown::render(&market::body_of(&about)),
-        icon_url: market::icon_of(&about),
+        title: addons::market::title_of(&about),
+        description: addons::market::short_of(&about),
+        body_html: app::markdown::render(&addons::market::body_of(&about)),
+        icon_url: addons::market::icon_of(&about),
         gallery,
-        categories: Some(market::text(&about, "category")).filter(|one| !one.is_empty()).into_iter().collect(),
+        categories: Some(addons::market::text(&about, "category")).filter(|one| !one.is_empty()).into_iter().collect(),
         loaders: vec!["pumpkin".into()],
         game_versions: Vec::new(),
         downloads: about.get("downloads").and_then(serde_json::Value::as_u64).unwrap_or(0),
         followers: 0,
-        published: market::text(&about, "created_at"),
-        updated: market::text(&about, "updated_at"),
+        published: addons::market::text(&about, "created_at"),
+        updated: addons::market::text(&about, "updated_at"),
         license: None,
-        source_url: market::source_of(&about),
+        source_url: addons::market::source_of(&about),
         issues_url: None,
         wiki_url: None,
         discord_url: None,
-        page_url: market::page_url(plugin),
-        team: Some(market::text(&about, "dev_name")).filter(|one| !one.is_empty()).into_iter().collect(),
+        page_url: addons::market::page_url(plugin),
+        team: Some(addons::market::text(&about, "dev_name")).filter(|one| !one.is_empty()).into_iter().collect(),
         client_side: String::new(),
         server_side: String::new(),
     })
@@ -13592,22 +13493,22 @@ struct MarketUpdate {
 #[tauri::command(async)]
 #[specta::specta]
 async fn market_updates(app: AppHandle, id: String) -> Result<Vec<MarketUpdate>, String> {
-    if instance_by_id(&app, &id)?.version == forks::PUMPKIN_FORK {
+    if instance_by_id(&app, &id)?.version == addons::forks::PUMPKIN_FORK {
         return Ok(Vec::new());
     }
-    let installed = market::read_installed(&market_record_path(&app, &id)?);
+    let installed = addons::market::read_installed(&market_record_path(&app, &id)?);
     if installed.is_empty() {
         return Ok(Vec::new());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let client = crate::net::builder().timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
+        let client = crate::app::net::builder().timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
         let mut found: Vec<MarketUpdate> = installed
             .into_iter()
             .filter_map(|(file_name, one)| {
-                let latest = market::latest_version(&client, one.plugin).ok()?;
-                market::needs_update(&one.version, &latest).then(|| MarketUpdate {
+                let latest = addons::market::latest_version(&client, one.plugin).ok()?;
+                addons::market::needs_update(&one.version, &latest).then(|| MarketUpdate {
                     file_name,
-                    project_id: market::project_id(one.plugin),
+                    project_id: addons::market::project_id(one.plugin),
                     title: one.title,
                     version: one.version,
                     latest,
@@ -13673,7 +13574,7 @@ async fn read_texture_animation(app: AppHandle, id: String, path: String) -> Res
             Err(_) => return Ok(None),
         }
     } else if instance.remote_host.is_empty() {
-        let at = match paths::resolve_in_server(Path::new(&instance.path), &beside) {
+        let at = match app::paths::resolve_in_server(Path::new(&instance.path), &beside) {
             Ok(at) => at,
             Err(_) => return Ok(None),
         };
@@ -13704,7 +13605,7 @@ async fn save_editable_file(
         let now = read_editable_file(app.clone(), id.clone(), path.clone()).await.ok();
         if saved_since(now.as_deref(), Some(want)) {
             let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0);
-            let who = authorship::who_changed(&id, &path, at)
+            let who = files::authorship::who_changed(&id, &path, at)
                 .map(|one| if one == "host" { "The host".to_string() } else { one })
                 .unwrap_or_else(|| "Someone".into());
             return Err(format!("{who} saved this file after you opened it."));
@@ -13712,12 +13613,12 @@ async fn save_editable_file(
     }
     note_writes(&app, &id, "save_editable_file", &serde_json::json!({ "path": path }), "host");
     save_editable_file_inner(app.clone(), state, id.clone(), path.clone(), content).await?;
-    if !live_file::active(&id, &path)
-        && editing::people(&id).iter().any(|(open, people)| *open == path.replace('\\', "/").trim_start_matches('/') && !people.is_empty())
+    if !files::live_file::active(&id, &path)
+        && files::editing::people(&id).iter().any(|(open, people)| *open == path.replace('\\', "/").trim_start_matches('/') && !people.is_empty())
     {
-        team_notice::send(&app, &id, team_notice::NoticeKind::SavedOver, None, &path);
+        monolink::team_notice::send(&app, &id, monolink::team_notice::NoticeKind::SavedOver, None, &path);
     }
-    monolink_team::file_changed(&app, &id, &path);
+    monolink::team::file_changed(&app, &id, &path);
     Ok(())
 }
 
@@ -13753,9 +13654,9 @@ fn file_in_server(app: &AppHandle, state: &AppState, id: &str, relative: &str) -
     let _ = state;
     let instance = instance_by_id(app, id)?;
     let root = PathBuf::from(&instance.path);
-    let path = paths::resolve_in_server(&root, relative).map_err(|error| match error {
-        paths::PathError::Missing => "File not found.".to_string(),
-        paths::PathError::Escape => "Nothing outside the server folder can be touched.".to_string(),
+    let path = app::paths::resolve_in_server(&root, relative).map_err(|error| match error {
+        app::paths::PathError::Missing => "File not found.".to_string(),
+        app::paths::PathError::Escape => "Nothing outside the server folder can be touched.".to_string(),
         other => other.to_string(),
     })?;
     Ok((root, path))
@@ -13797,7 +13698,7 @@ async fn rename_server_path(
             let parent = parent_of(&path);
             let to = if parent.is_empty() { name.to_string() } else { format!("{parent}/{name}") };
             let (api, target) = panel_of(&app, &instance)?;
-            pfs::move_path(&api, &target, &path, &to).await?;
+            files::pfs::move_path(&api, &target, &path, &to).await?;
             record_audit(&app, &id, "File", "Rename (panel)", &to);
             return Ok(to);
         }
@@ -13814,7 +13715,7 @@ async fn rename_server_path(
     let name = plain_name(&new_name)?;
     let parent = parent_of(&path);
     let relative = if parent.is_empty() { name.to_string() } else { format!("{parent}/{name}") };
-    let to = paths::resolve_new_in_server(&root, &relative).map_err(|error| error.to_string())?;
+    let to = app::paths::resolve_new_in_server(&root, &relative).map_err(|error| error.to_string())?;
     if to.exists() {
         return Err(format!("{name} already exists."));
     }
@@ -13831,7 +13732,7 @@ async fn trash_server_path(app: AppHandle, state: State<'_, AppState>, id: Strin
         let instance = instance_by_id(&app, &id)?;
         if !instance.panel_host.is_empty() {
             let (api, target) = panel_of(&app, &instance)?;
-            pfs::trash_path(&api, &target, &path).await?;
+            files::pfs::trash_path(&api, &target, &path).await?;
             record_audit(&app, &id, "File", "Move to trash (panel)", &path);
             return Ok(());
         }
@@ -13883,7 +13784,7 @@ async fn list_server_trash(app: AppHandle, id: String) -> Result<Vec<TrashFile>,
     let mut out = Vec::new();
     let rows = if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(&app, &instance)?;
-        Some(pfs::trash_list(&api, &target).await?)
+        Some(files::pfs::trash_list(&api, &target).await?)
     } else if !instance.remote_host.is_empty() {
         Some(remote::trash_list(&app, &instance.remote_host, &instance.path).await?)
     } else {
@@ -13935,17 +13836,17 @@ async fn restore_server_trash(app: AppHandle, state: State<'_, AppState>, id: St
     let back = if !instance.panel_host.is_empty() {
         ensure_panel_stopped(&app, &instance).await?;
         let (api, target) = panel_of(&app, &instance)?;
-        pfs::trash_restore(&api, &target, &stored).await?
+        files::pfs::trash_restore(&api, &target, &stored).await?
     } else if !instance.remote_host.is_empty() {
         ensure_remote_stopped(&app, &state, &instance).await?;
         remote::trash_restore(&app, &instance.remote_host, &instance.path, &stored).await?
     } else {
         ensure_stopped(&state, &id)?;
-        paths::check_relative(&stored)?;
+        app::paths::check_relative(&stored)?;
         let bin = addon_trash_dir(&app, &id)?;
         let note = trash_notes(&bin);
         let back = note.get(&stored).cloned().unwrap_or_else(|| remote::plain_trash_name(&stored));
-        let to = paths::resolve_new_in_server(Path::new(&instance.path), &back)?;
+        let to = app::paths::resolve_new_in_server(Path::new(&instance.path), &back)?;
         if to.exists() {
             return Err(format!("Something is already at {back}. Move it out of the way first."));
         }
@@ -13970,11 +13871,11 @@ async fn delete_server_trash(app: AppHandle, id: String, stored: String) -> Resu
     let instance = instance_by_id(&app, &id)?;
     if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(&app, &instance)?;
-        pfs::trash_delete(&api, &target, &stored).await?;
+        files::pfs::trash_delete(&api, &target, &stored).await?;
     } else if !instance.remote_host.is_empty() {
         remote::trash_delete(&app, &instance.remote_host, &instance.path, &stored).await?;
     } else {
-        paths::check_relative(&stored)?;
+        app::paths::check_relative(&stored)?;
         let bin = addon_trash_dir(&app, &id)?;
         let at = bin.join(&stored);
         let gone = if at.is_dir() { fs::remove_dir_all(&at) } else { fs::remove_file(&at) };
@@ -13993,7 +13894,7 @@ async fn empty_server_trash(app: AppHandle, id: String) -> Result<u32, String> {
     let instance = instance_by_id(&app, &id)?;
     let count = if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(&app, &instance)?;
-        pfs::trash_empty(&api, &target).await?
+        files::pfs::trash_empty(&api, &target).await?
     } else if !instance.remote_host.is_empty() {
         remote::trash_empty(&app, &instance.remote_host, &instance.path).await?
     } else {
@@ -14058,7 +13959,7 @@ async fn folders_in_the_way(app: AppHandle, id: String, path: String, sources: V
             let (api, target) = panel_of(&app, &instance)?;
             api.exists(&target, &at).await? == Some(true)
         } else if instance.remote_host.is_empty() {
-            paths::resolve_new_in_server(Path::new(&instance.path), &at).map(|one| one.exists()).unwrap_or(false)
+            app::paths::resolve_new_in_server(Path::new(&instance.path), &at).map(|one| one.exists()).unwrap_or(false)
         } else {
             remote::is_dir_checked(&app, &instance.remote_host, &instance.path, &at).await?
         };
@@ -14150,13 +14051,13 @@ async fn put_folders(
     } else {
         if !merge {
             for (at, name, _) in &jobs {
-                if paths::resolve_new_in_server(Path::new(&instance.path), at)?.exists() {
+                if app::paths::resolve_new_in_server(Path::new(&instance.path), at)?.exists() {
                     return Err(format!("The folder {name} already exists. To merge, drop it again and choose Merge."));
                 }
             }
         }
         for (at, name, from) in &jobs {
-            let to = paths::resolve_new_in_server(Path::new(&instance.path), at)?;
+            let to = app::paths::resolve_new_in_server(Path::new(&instance.path), at)?;
             let whole = count_files(from) as u64;
             let done = std::sync::atomic::AtomicU64::new(0);
             let sent = copy_tree_counting(from, &to, &|| {
@@ -14225,7 +14126,7 @@ async fn create_server_file(app: AppHandle, _state: State<'_, AppState>, id: Str
     }
     let here = path.replace('\\', "/").trim().trim_matches('/').to_string();
     let relative = if here.is_empty() { name.to_string() } else { format!("{here}/{name}") };
-    let target = paths::resolve_new_in_server(&root, &relative).map_err(|error| error.to_string())?;
+    let target = app::paths::resolve_new_in_server(&root, &relative).map_err(|error| error.to_string())?;
     if target.exists() {
         return Err(format!("{name} already exists."));
     }
@@ -14249,7 +14150,7 @@ async fn create_server_folder(
         let here = path.replace('\\', "/").trim().trim_matches('/').to_string();
         let at = if here.is_empty() { name.to_string() } else { format!("{here}/{name}") };
         let (api, target) = panel_of(&app, &instance)?;
-        pfs::make_dir(&api, &target, &at).await?;
+        files::pfs::make_dir(&api, &target, &at).await?;
         return Ok(at);
     }
     if !instance.remote_host.is_empty() {
@@ -14263,7 +14164,7 @@ async fn create_server_folder(
     let name = plain_name(&name)?;
     let here = path.replace('\\', "/").trim().trim_matches('/').to_string();
     let relative = if here.is_empty() { name.to_string() } else { format!("{here}/{name}") };
-    let target = paths::resolve_new_in_server(&root, &relative).map_err(|error| error.to_string())?;
+    let target = app::paths::resolve_new_in_server(&root, &relative).map_err(|error| error.to_string())?;
     if target.exists() {
         return Err(format!("{name} already exists."));
     }
@@ -14302,7 +14203,7 @@ async fn add_server_files(
     if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(&app, &instance)?;
         let here = path.replace('\\', "/").trim().trim_matches('/').to_string();
-        let have = pfs::list_dir(&api, &target, &here).await?;
+        let have = files::pfs::list_dir(&api, &target, &here).await?;
         let mut jobs = Vec::new();
         for one in &sources {
             let source = PathBuf::from(one.trim());
@@ -14355,7 +14256,7 @@ async fn add_server_files(
         }
         let name = source.file_name().map(|value| value.to_string_lossy().to_string()).ok_or("Could not read the file name.")?;
         let relative = if here.is_empty() { name.clone() } else { format!("{here}/{name}") };
-        let target = paths::resolve_new_in_server(&root, &relative).map_err(|error| error.to_string())?;
+        let target = app::paths::resolve_new_in_server(&root, &relative).map_err(|error| error.to_string())?;
         if target.exists() {
             return Err(format!("{name} already exists. Rename or delete it first."));
         }
@@ -14404,7 +14305,7 @@ async fn zip_server_paths(app: AppHandle, id: String, paths: Vec<String>, name: 
         let mut dir = None;
         let mut names = Vec::new();
         for one in &paths {
-            let (here, name) = panel::split_path(one)?;
+            let (here, name) = remote::panel::split_path(one)?;
             if dir.get_or_insert_with(|| here.clone()) != &here {
                 return Err("On the panel, only items in the same folder can be compressed together.".into());
             }
@@ -14430,7 +14331,7 @@ async fn zip_server_paths(app: AppHandle, id: String, paths: Vec<String>, name: 
     }
     let mut picked = Vec::new();
     for one in &paths {
-        picked.push(paths::resolve_in_server(&root, one).map_err(|error| error.to_string())?);
+        picked.push(app::paths::resolve_in_server(&root, one).map_err(|error| error.to_string())?);
     }
     let parent = picked[0].parent().unwrap_or(&root).to_path_buf();
     let mut target = parent.join(&name);
@@ -14440,7 +14341,7 @@ async fn zip_server_paths(app: AppHandle, id: String, paths: Vec<String>, name: 
         target = parent.join(format!("{stem}-{counter}.zip"));
         counter += 1;
     }
-    let task = progress::begin(&app, "zipServerPaths", &id);
+    let task = app::progress::begin(&app, "zipServerPaths", &id);
     let total: u64 = picked.iter().map(|one| tree_size(one)).sum();
     let mut done = 0;
     let file = fs::File::create(&target).map_err(|error| format!("Could not create the zip: {error}"))?;
@@ -14469,7 +14370,7 @@ fn zip_into<W: std::io::Write + std::io::Seek>(
     skip: &Path,
     options: SimpleFileOptions,
 ) -> Result<(), String> {
-    zip_into_counted(writer, base, path, skip, options, &progress::Task::quiet(), &mut 0, 0)
+    zip_into_counted(writer, base, path, skip, options, &app::progress::Task::quiet(), &mut 0, 0)
 }
 
 fn tree_size(path: &Path) -> u64 {
@@ -14487,7 +14388,7 @@ fn zip_into_counted<W: std::io::Write + std::io::Seek>(
     path: &Path,
     skip: &Path,
     options: SimpleFileOptions,
-    task: &progress::Task,
+    task: &app::progress::Task,
     done: &mut u64,
     total: u64,
 ) -> Result<(), String> {
@@ -14508,7 +14409,7 @@ fn zip_into_counted<W: std::io::Write + std::io::Seek>(
     };
     writer.start_file(inside.as_str(), options).map_err(|error| error.to_string())?;
     task.copy(&mut file, writer, done, total, &inside).map_err(|error| {
-        if error == progress::CANCELLED {
+        if error == app::progress::CANCELLED {
             error
         } else {
             format!("Could not include {}: {error}", path.display())
@@ -14543,8 +14444,8 @@ async fn unzip_server_path(app: AppHandle, state: State<'_, AppState>, id: Strin
     }
     let file = fs::File::open(&archive_path).map_err(|error| format!("Could not open the zip: {error}"))?;
     let mut archive = ZipArchive::new(file).map_err(|error| format!("The zip is corrupt: {error}"))?;
-    zips::check_budget(&mut archive, zips::MAX_UNPACKED, zips::MAX_ENTRIES)?;
-    let task = progress::begin(&app, "unzipServerPath", &id);
+    app::zips::check_budget(&mut archive, app::zips::MAX_UNPACKED, app::zips::MAX_ENTRIES)?;
+    let task = app::progress::begin(&app, "unzipServerPath", &id);
     let total: u64 = (0..archive.len()).filter_map(|at| archive.by_index_raw(at).ok().map(|item| item.size())).sum();
     fs::create_dir_all(&into).map_err(|error| error.to_string())?;
     let mut done = 0;
@@ -14585,7 +14486,7 @@ async fn read_server_file_download(app: AppHandle, id: String, path: String) -> 
         let (api, target) = panel_of(&app, &instance)?;
         let folder = api.exists(&target, &path).await? == Some(true);
         let wanted = if folder {
-            let (dir, name) = panel::split_path(&path)?;
+            let (dir, name) = remote::panel::split_path(&path)?;
             let made = api.compress(&target, &dir, &[name]).await?;
             if dir == "/" {
                 made
@@ -14620,7 +14521,7 @@ async fn read_server_file_download(app: AppHandle, id: String, path: String) -> 
             data: base64::engine::general_purpose::STANDARD.encode(&bytes),
         });
     }
-    let target = paths::resolve_in_server(Path::new(&instance.path), &path).map_err(|error| error.to_string())?;
+    let target = app::paths::resolve_in_server(Path::new(&instance.path), &path).map_err(|error| error.to_string())?;
     if !target.is_file() {
         return Err("Not a file.".into());
     }
@@ -14645,7 +14546,7 @@ async fn copy_server_file_out(app: AppHandle, id: String, path: String, to: Stri
         let folder = api.exists(&target, &path).await? == Some(true);
         let wanted = if folder {
             tell_job(&app, "download", &shown, "taring", 0, 0);
-            let (dir, name) = panel::split_path(&path)?;
+            let (dir, name) = remote::panel::split_path(&path)?;
             let made = api.compress(&target, &dir, &[name]).await?;
             if dir == "/" {
                 made
@@ -14697,7 +14598,7 @@ async fn copy_server_file_out(app: AppHandle, id: String, path: String, to: Stri
         record_audit(&app, &id, "File", "Download file (SSH)", &path);
         return Ok(());
     }
-    let target = paths::resolve_in_server(Path::new(&instance.path), &path).map_err(|error| error.to_string())?;
+    let target = app::paths::resolve_in_server(Path::new(&instance.path), &path).map_err(|error| error.to_string())?;
     if !target.is_file() {
         return Err("Not a file.".into());
     }
@@ -14750,7 +14651,7 @@ fn system_memory_mib(state: State<'_, AppState>) -> u64 {
 
 #[tauri::command(async)]
 #[specta::specta]
-fn panel_usage(state: State<'_, AppState>, id: String) -> Option<panel::PanelStats> {
+fn panel_usage(state: State<'_, AppState>, id: String) -> Option<remote::panel::PanelStats> {
     state.panel_live.lock().expect("panel state poisoned").get(&id).map(|one| one.stats.clone())
 }
 
@@ -14899,7 +14800,7 @@ fn get_server_ping(app: AppHandle, state: State<'_, AppState>, id: String) -> Re
             return Err("Player counts are only available for running servers.".into());
         }
         let host = remote::load_hosts(&app)?.into_iter().find(|one| one.id == instance.remote_host).ok_or("SSH connection not found.")?;
-        return ping::query_at(&host.address, port_from_properties(&instance));
+        return server::ping::query_at(&host.address, port_from_properties(&instance));
     }
     if !state.processes.lock().expect("process state poisoned").contains_key(&id) {
         return Err("Player counts are only available for servers started by the app.".into());
@@ -14942,8 +14843,8 @@ fn players_from_json(text: &str, source: &str) -> Vec<PlayerEntry> {
 #[specta::specta]
 fn player_lists_dir(instance: &ServerInstance) -> PathBuf {
     let folder = Path::new(&instance.path);
-    if pumpkin::is_pumpkin(&instance.core) {
-        pumpkin::player_lists_dir(folder)
+    if addons::pumpkin::is_pumpkin(&instance.core) {
+        addons::pumpkin::player_lists_dir(folder)
     } else {
         folder.to_path_buf()
     }
@@ -14955,7 +14856,7 @@ async fn list_players(app: AppHandle, id: String) -> Result<Vec<PlayerEntry>, St
     {
         let instance = instance_by_id(&app, &id)?;
         if is_far(&instance) {
-            let base = if pumpkin::is_pumpkin(&instance.core) { "data/" } else { "" };
+            let base = if addons::pumpkin::is_pumpkin(&instance.core) { "data/" } else { "" };
             let mut by_uuid: HashMap<String, PlayerEntry> = HashMap::new();
             for (file, source) in
                 [("usercache.json", "known"), ("whitelist.json", "whitelist"), ("ops.json", "ops"), ("banned-players.json", "banned")]
@@ -15061,7 +14962,7 @@ async fn toggle_player_access_remote(
         state.panel_live.lock().expect("panel state poisoned").get(&input.id).is_some_and(|one| one.stats.state == "running")
     };
     let send = async |line: String, what: &str| -> Result<(), String> {
-        let line = launch::console_line(&line)?;
+        let line = server::launch::console_line(&line)?;
         if !instance.panel_host.is_empty() {
             let (api, target) = panel_of(app, instance)?;
             api.command(&target, &line).await?;
@@ -15087,7 +14988,7 @@ async fn toggle_player_access_remote(
         "ban" => ("banned-players.json", "ban", "pardon"),
         _ => return Err("Unsupported player permission action.".into()),
     };
-    let relative = if pumpkin::is_pumpkin(&instance.core) { format!("data/{file_name}") } else { file_name.to_string() };
+    let relative = if addons::pumpkin::is_pumpkin(&instance.core) { format!("data/{file_name}") } else { file_name.to_string() };
     let text = far_read(app, instance, &relative).await.unwrap_or_default();
     let entries = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|value| value.as_array().cloned()).unwrap_or_default();
     let present = entries.iter().any(|entry| {
@@ -15111,7 +15012,7 @@ async fn toggle_player_access_remote(
             return Err("A player name is required.".into());
         }
         let cache = mojang_cache_dir(app)?;
-        let looked = off_runtime(|| mojang::lookup_by_name(&cache, name))
+        let looked = off_runtime(|| server::mojang::lookup_by_name(&cache, name))
             .map_err(|error| format!("No UUID found for {name}. Make sure it is a real account name. ({error})"))?;
         uuid = looked.uuid;
     }
@@ -15217,7 +15118,7 @@ async fn toggle_player_access(app: AppHandle, state: State<'_, AppState>, input:
             return Err("A player name is required.".into());
         }
         let cache = mojang_cache_dir(&app)?;
-        let looked = off_runtime(|| mojang::lookup_by_name(&cache, name))
+        let looked = off_runtime(|| server::mojang::lookup_by_name(&cache, name))
             .map_err(|error| format!("No UUID found for {name}. Make sure it is a real account name. ({error})"))?;
         uuid = looked.uuid;
     }
@@ -15303,7 +15204,7 @@ struct GalleryItem {
 #[specta::specta]
 fn modrinth_project_detail(project_id: String) -> Result<ProjectDetail, String> {
     off_runtime(move || {
-        let client = crate::net::builder()
+        let client = crate::app::net::builder()
             .user_agent("Monolab/0.1.0 (local Windows desktop app)")
             .timeout(Duration::from_secs(30))
             .build()
@@ -15343,7 +15244,7 @@ fn modrinth_project_detail(project_id: String) -> Result<ProjectDetail, String> 
         Ok(ProjectDetail {
             title: text("title").unwrap_or_else(|| "Unnamed".into()),
             description: text("description").unwrap_or_default(),
-            body_html: markdown::render(&text("body").unwrap_or_default()),
+            body_html: app::markdown::render(&text("body").unwrap_or_default()),
             icon_url: text("icon_url").filter(|value| !value.is_empty()),
             gallery: project
                 .get("gallery")
@@ -15386,7 +15287,7 @@ fn list_addon_versions(app: AppHandle, id: String, project_id: String, project_t
     off_runtime(move || {
         let instance = instance_by_id(&app, &id)?;
         let (_, loader) = modrinth_loader(&instance, &project_type)?;
-        let client = crate::net::builder()
+        let client = crate::app::net::builder()
             .user_agent("Monolab/0.1.0 (local Windows desktop app)")
             .timeout(Duration::from_secs(30))
             .build()
@@ -15426,7 +15327,7 @@ fn list_addon_versions(app: AppHandle, id: String, project_id: String, project_t
                     changelog_html: item
                         .get("changelog")
                         .and_then(|value| value.as_str())
-                        .map(markdown::render)
+                        .map(app::markdown::render)
                         .filter(|value| !value.is_empty()),
                     published: item.get("date_published").and_then(|value| value.as_str()).unwrap_or_default().to_string(),
                     downloads: item.get("downloads").and_then(serde_json::Value::as_u64).unwrap_or(0),
@@ -15440,38 +15341,38 @@ fn list_addon_versions(app: AppHandle, id: String, project_id: String, project_t
 
 #[tauri::command]
 #[specta::specta]
-fn webhook_info(app: AppHandle) -> webhook::WebhookInfo {
-    webhook::info(&app)
+fn webhook_info(app: AppHandle) -> app::webhook::WebhookInfo {
+    app::webhook::info(&app)
 }
 
 #[tauri::command]
 #[specta::specta]
-fn set_webhook(app: AppHandle, url: Option<String>, events: Vec<String>, servers: Vec<String>) -> Result<webhook::WebhookInfo, String> {
-    webhook::save(&app, url, events, servers)
+fn set_webhook(app: AppHandle, url: Option<String>, events: Vec<String>, servers: Vec<String>) -> Result<app::webhook::WebhookInfo, String> {
+    app::webhook::save(&app, url, events, servers)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn test_webhook(app: AppHandle) -> Result<(), String> {
-    webhook::test(&app)
+    app::webhook::test(&app)
 }
 
 #[tauri::command]
 #[specta::specta]
-fn cloud_info(app: AppHandle) -> cloud::CloudInfo {
-    cloud::info(&app)
+fn cloud_info(app: AppHandle) -> backups::cloud::CloudInfo {
+    backups::cloud::info(&app)
 }
 
 #[tauri::command]
 #[specta::specta]
-fn set_cloud(app: AppHandle, info: cloud::CloudInfo, secret: Option<String>) -> Result<cloud::CloudInfo, String> {
-    cloud::save(&app, info, secret)
+fn set_cloud(app: AppHandle, info: backups::cloud::CloudInfo, secret: Option<String>) -> Result<backups::cloud::CloudInfo, String> {
+    backups::cloud::save(&app, info, secret)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn test_cloud(app: AppHandle) -> Result<String, String> {
-    cloud::test(&app)
+    backups::cloud::test(&app)
 }
 
 #[tauri::command(async)]
@@ -15479,42 +15380,42 @@ fn test_cloud(app: AppHandle) -> Result<String, String> {
 fn install_geyser(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<String, String> {
     let instance = instance_by_id(&app, &id)?;
     let done = || {
-        format!("Geyser and Floodgate are installed. Restart the server, then Bedrock players join on port {} (UDP).", geyser::BEDROCK_PORT)
+        format!("Geyser and Floodgate are installed. Restart the server, then Bedrock players join on port {} (UDP).", addons::geyser::BEDROCK_PORT)
     };
-    if geyser::modded(&instance.core) {
-        install_modrinth(app.clone(), state.clone(), id.clone(), geyser::GEYSER_MODRINTH.into(), "mod".into(), None)?;
-        install_modrinth(app, state, id, geyser::FLOODGATE_MODRINTH.into(), "mod".into(), None)?;
+    if addons::geyser::modded(&instance.core) {
+        install_modrinth(app.clone(), state.clone(), id.clone(), addons::geyser::GEYSER_MODRINTH.into(), "mod".into(), None)?;
+        install_modrinth(app, state, id, addons::geyser::FLOODGATE_MODRINTH.into(), "mod".into(), None)?;
         return Ok(done());
     }
-    let Some((geyser_on, floodgate_on)) = geyser::platforms(&instance.core) else {
+    let Some((geyser_on, floodgate_on)) = addons::geyser::platforms(&instance.core) else {
         return Err("Geyser runs on Paper, Purpur, Folia, Velocity, BungeeCord, Fabric and NeoForge servers.".into());
     };
-    let proxy = geyser::proxy(&instance.core);
-    if !proxy && geyser::older(&instance.version, geyser::OLDEST) {
-        return Err(format!("Geyser needs Minecraft {} or newer. Upgrade the server first.", geyser::OLDEST));
+    let proxy = addons::geyser::proxy(&instance.core);
+    if !proxy && addons::geyser::older(&instance.version, addons::geyser::OLDEST) {
+        return Err(format!("Geyser needs Minecraft {} or newer. Upgrade the server first.", addons::geyser::OLDEST));
     }
     let latest = if proxy { None } else { off_runtime(latest_release).ok() };
-    let needs_via = latest.as_deref().is_some_and(|newest| geyser::older(&instance.version, newest));
+    let needs_via = latest.as_deref().is_some_and(|newest| addons::geyser::older(&instance.version, newest));
     let installed = off_runtime(|| {
         let running = is_running(&state, &id);
-        let client = crate::net::builder()
-            .user_agent(net::USER_AGENT)
+        let client = crate::app::net::builder()
+            .user_agent(app::net::USER_AGENT)
             .timeout(Duration::from_secs(90))
             .build()
             .map_err(|error| error.to_string())?;
         for (project, platform) in [("geyser", geyser_on), ("floodgate", floodgate_on)] {
             let build: serde_json::Value = client
-                .get(format!("{}/{project}/versions/latest/builds/latest", geyser::API))
+                .get(format!("{}/{project}/versions/latest/builds/latest", addons::geyser::API))
                 .send()
                 .and_then(|answer| answer.error_for_status())
                 .and_then(|answer| answer.json())
                 .map_err(|error| format!("Could not reach GeyserMC: {error}"))?;
-            let (url, file_name, sha256) = geyser::pick(project, &build, platform)?;
+            let (url, file_name, sha256) = addons::geyser::pick(project, &build, platform)?;
             let staging = std::env::temp_dir().join(format!("monolab-{file_name}"));
             download_file_watched(&client, &url, &staging, &mut |received, total| {
                 tell_addon_download(&app, &id, project, &file_name, received, total);
             })?;
-            let checked = hashes::verify_sha256(&staging, &sha256).and_then(|()| hashes::verify_java_archive(&staging));
+            let checked = app::hashes::verify_sha256(&staging, &sha256).and_then(|()| app::hashes::verify_java_archive(&staging));
             let bytes = checked.and_then(|()| fs::read(&staging).map_err(|error| error.to_string()));
             let _ = fs::remove_file(&staging);
             put_plugin(&app, &instance, running, &file_name, bytes?)?;
@@ -15523,7 +15424,7 @@ fn install_geyser(app: AppHandle, state: State<'_, AppState>, id: String) -> Res
         Ok::<String, String>(done())
     })?;
     if needs_via {
-        install_modrinth(app, state, id, geyser::VIAVERSION_MODRINTH.into(), "plugin".into(), None)
+        install_modrinth(app, state, id, addons::geyser::VIAVERSION_MODRINTH.into(), "plugin".into(), None)
             .map_err(|error| format!("{installed} ViaVersion could not be added ({error}); Geyser needs it on this older version."))?;
         return Ok(format!(
             "{installed} ViaVersion was added too: Geyser speaks Minecraft {}, and ViaVersion lets it into this {} server.",
@@ -15539,7 +15440,7 @@ fn install_geyser(app: AppHandle, state: State<'_, AppState>, id: String) -> Res
 
 fn latest_release() -> Result<String, String> {
     let client =
-        crate::net::builder().user_agent(net::USER_AGENT).timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
+        crate::app::net::builder().user_agent(app::net::USER_AGENT).timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
     let manifest: serde_json::Value = client
         .get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
         .send()
@@ -15599,7 +15500,7 @@ fn install_modrinth(
         let running = is_running(&state, &id);
         let instance = instance_by_id(&app, &id)?;
         let (folder_name, loader) = modrinth_loader(&instance, &project_type)?;
-        let client = crate::net::builder()
+        let client = crate::app::net::builder()
             .user_agent("Monolab/0.1.0 (local Windows desktop app)")
             .timeout(Duration::from_secs(90))
             .build()
@@ -15676,7 +15577,7 @@ fn install_modrinth(
                 .and_then(|answer| answer.json::<serde_json::Value>().ok())
                 .and_then(|one| one.get("title").and_then(|title| title.as_str()).map(str::to_string))
                 .unwrap_or_else(|| file_name.trim_end_matches(".jar").to_string());
-            let record = panel::MarketInstall {
+            let record = remote::panel::MarketInstall {
                 kind: if folder_name == "plugins" { "plugin".into() } else { "mod".into() },
                 source: "modrinth".into(),
                 project_id: project_id.clone(),
@@ -15760,8 +15661,8 @@ fn mrpack_file_compatibility(file: &serde_json::Value) -> String {
 }
 
 fn safe_pack_relative_path(relative: &str) -> Result<PathBuf, String> {
-    paths::check_relative(relative).map_err(|error| match error {
-        paths::PathError::Escape => {
+    app::paths::check_relative(relative).map_err(|error| match error {
+        app::paths::PathError::Escape => {
             format!("The modpack has a path pointing outside the server folder: {relative}")
         }
         _ => format!("A modpack file path is malformed: {relative}"),
@@ -15771,7 +15672,7 @@ fn safe_pack_relative_path(relative: &str) -> Result<PathBuf, String> {
 fn extract_mrpack_overrides(pack: &Path, destination: &Path) -> Result<usize, String> {
     let file = fs::File::open(pack).map_err(|error| error.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|error| error.to_string())?;
-    zips::check_budget(&mut archive, zips::MAX_UNPACKED, zips::MAX_ENTRIES)?;
+    app::zips::check_budget(&mut archive, app::zips::MAX_UNPACKED, app::zips::MAX_ENTRIES)?;
     let mut written = 0_usize;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(|error| error.to_string())?;
@@ -15814,40 +15715,40 @@ struct CfImportResult {
 #[tauri::command]
 #[specta::specta]
 fn curseforge_key_set(app: AppHandle) -> bool {
-    curseforge::has_key(&app)
+    addons::curseforge::has_key(&app)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn set_curseforge_key(app: AppHandle, key: String) -> Result<bool, String> {
-    curseforge::set_key(&app, &key)?;
-    Ok(curseforge::has_key(&app))
+    addons::curseforge::set_key(&app, &key)?;
+    Ok(addons::curseforge::has_key(&app))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn search_ftb_packs(app: AppHandle, query: String) -> Result<Vec<catalog::CatalogHit>, String> {
-    off_runtime(|| curseforge::search(&app, &query))
+fn search_ftb_packs(app: AppHandle, query: String) -> Result<Vec<addons::catalog::CatalogHit>, String> {
+    off_runtime(|| addons::curseforge::search(&app, &query))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn download_curseforge_pack(app: AppHandle, project: String) -> Result<String, String> {
     let project: u64 = project.trim().parse().map_err(|_| "Unknown CurseForge project.".to_string())?;
-    off_runtime(|| curseforge::download_pack(&app, project)).map(|path| path.to_string_lossy().to_string())
+    off_runtime(|| addons::curseforge::download_pack(&app, project)).map(|path| path.to_string_lossy().to_string())
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-fn fetch_curseforge_mods(app: AppHandle, state: State<'_, AppState>, id: String, path: String) -> Result<curseforge::FetchedMods, String> {
+fn fetch_curseforge_mods(app: AppHandle, state: State<'_, AppState>, id: String, path: String) -> Result<addons::curseforge::FetchedMods, String> {
     let instance = instance_by_id(&app, &id)?;
     if !instance.remote_host.is_empty() || !instance.panel_host.is_empty() {
         return Err("Mods are downloaded for servers on this PC only. Use the download list for this one.".into());
     }
     ensure_stopped(&state, &id)?;
-    let pack = cfpack::read(Path::new(path.trim()))?;
+    let pack = addons::cfpack::read(Path::new(path.trim()))?;
     let files: Vec<u64> = pack.mods.iter().filter(|one| one.required).map(|one| one.file).collect();
-    let done = off_runtime(|| curseforge::fetch_mods(&app, &files, Path::new(&instance.path)))?;
+    let done = off_runtime(|| addons::curseforge::fetch_mods(&app, &files, Path::new(&instance.path)))?;
     record_audit(
         &app,
         &id,
@@ -15860,12 +15761,12 @@ fn fetch_curseforge_mods(app: AppHandle, state: State<'_, AppState>, id: String,
 
 #[tauri::command(async)]
 #[specta::specta]
-fn preview_cfpack(path: String) -> Result<cfpack::Pack, String> {
+fn preview_cfpack(path: String) -> Result<addons::cfpack::Pack, String> {
     let path = PathBuf::from(path.trim());
     if !path.is_file() {
         return Err("Modpack file not found.".into());
     }
-    cfpack::read(&path)
+    addons::cfpack::read(&path)
 }
 
 #[tauri::command]
@@ -15881,13 +15782,13 @@ async fn import_cfpack(app: AppHandle, state: State<'_, AppState>, id: String, p
     };
     ensure_remote_stopped(&app, &state, &instance).await?;
     let pack_path = PathBuf::from(path.trim()).canonicalize().map(plain_path).map_err(|_| "Modpack file not found.".to_string())?;
-    let pack = cfpack::read(&pack_path)?;
+    let pack = addons::cfpack::read(&pack_path)?;
     let data = app.path().monolab_data_dir().map_err(|error| error.to_string())?;
     let staging = data.join("cfpack-remote").join(format!("{}-{}", instance.id, unix_now()));
     fs::create_dir_all(&staging).map_err(|error| error.to_string())?;
     let staged = (|| -> Result<(usize, PathBuf), String> {
-        let overrides = cfpack::extract_overrides(&pack_path, &staging)?;
-        let list = cfpack::write_list(&pack, &staging)?;
+        let overrides = addons::cfpack::extract_overrides(&pack_path, &staging)?;
+        let list = addons::cfpack::write_list(&pack, &staging)?;
         let keep = data.join("cfpack-lists").join(&instance.id);
         fs::create_dir_all(&keep).map_err(|error| error.to_string())?;
         let kept = keep.join(list.file_name().unwrap_or_default());
@@ -15918,15 +15819,15 @@ async fn import_cfpack(app: AppHandle, state: State<'_, AppState>, id: String, p
 fn import_cfpack_local(app: AppHandle, id: String, path: String) -> Result<CfImportResult, String> {
     let instance = instance_by_id(&app, &id)?;
     let pack_path = PathBuf::from(path.trim()).canonicalize().map(plain_path).map_err(|_| "Modpack file not found.".to_string())?;
-    let pack = cfpack::read(&pack_path)?;
+    let pack = addons::cfpack::read(&pack_path)?;
     let folder = PathBuf::from(&instance.path);
 
     if let Ok(vault) = backup_folder(&app, &instance) {
         let _ = backups::create(Path::new(&instance.path), "Before modpack import", &vault, false);
     }
 
-    let overrides = cfpack::extract_overrides(&pack_path, &folder)?;
-    let list = cfpack::write_list(&pack, &folder)?;
+    let overrides = addons::cfpack::extract_overrides(&pack_path, &folder)?;
+    let list = addons::cfpack::write_list(&pack, &folder)?;
     record_audit(
         &app,
         &id,
@@ -15943,7 +15844,7 @@ fn search_modpacks(query: String, page: Option<u32>) -> Result<CatalogPage, Stri
     off_runtime(|| {
         let page = page.unwrap_or(0);
         let per_page = 20_u32;
-        let client = crate::net::builder()
+        let client = crate::app::net::builder()
             .user_agent("Monolab/0.1.0 (local Windows desktop app)")
             .timeout(Duration::from_secs(20))
             .build()
@@ -15966,14 +15867,14 @@ fn search_modpacks(query: String, page: Option<u32>) -> Result<CatalogPage, Stri
             .map_err(|error| error.to_string())?
             .json()
             .map_err(|error| error.to_string())?;
-        let hits: Vec<catalog::CatalogHit> = response
+        let hits: Vec<addons::catalog::CatalogHit> = response
             .get("hits")
             .and_then(|value| value.as_array())
             .into_iter()
             .flatten()
             .filter_map(|hit| {
                 let project_id: String = hit.get("project_id")?.as_str()?.into();
-                Some(catalog::CatalogHit {
+                Some(addons::catalog::CatalogHit {
                     page_url: format!("https://modrinth.com/modpack/{project_id}"),
                     source: "Modrinth".into(),
                     project_id,
@@ -15999,7 +15900,7 @@ fn search_modpacks(query: String, page: Option<u32>) -> Result<CatalogPage, Stri
 #[specta::specta]
 async fn datapack_folder(app: AppHandle, id: String) -> Result<String, String> {
     let instance = instance_by_id(&app, &id)?;
-    if pumpkin::is_pumpkin(&instance.core) || matches!(instance.core.as_str(), "Velocity" | "BungeeCord") {
+    if addons::pumpkin::is_pumpkin(&instance.core) || matches!(instance.core.as_str(), "Velocity" | "BungeeCord") {
         return Err("This kind of server has no worlds, so it has no datapacks.".into());
     }
     Ok(format!("{}/datapacks", level_name_any(&app, &instance).await))
@@ -16012,7 +15913,7 @@ fn search_datapacks(app: AppHandle, id: String, query: String, page: Option<u32>
         let instance = instance_by_id(&app, &id)?;
         let page = page.unwrap_or(0);
         let per_page = 20_u32;
-        let client = crate::net::builder()
+        let client = crate::app::net::builder()
             .user_agent("Monolab/0.1.0 (local Windows desktop app)")
             .timeout(Duration::from_secs(20))
             .build()
@@ -16039,14 +15940,14 @@ fn search_datapacks(app: AppHandle, id: String, query: String, page: Option<u32>
             .map_err(|error| error.to_string())?
             .json()
             .map_err(|error| error.to_string())?;
-        let hits: Vec<catalog::CatalogHit> = response
+        let hits: Vec<addons::catalog::CatalogHit> = response
             .get("hits")
             .and_then(|value| value.as_array())
             .into_iter()
             .flatten()
             .filter_map(|hit| {
                 let project_id: String = hit.get("project_id")?.as_str()?.into();
-                Some(catalog::CatalogHit {
+                Some(addons::catalog::CatalogHit {
                     page_url: format!("https://modrinth.com/datapack/{project_id}"),
                     source: "Modrinth".into(),
                     project_id,
@@ -16078,7 +15979,7 @@ async fn install_datapack(app: AppHandle, id: String, project_id: String) -> Res
         let (app, project_id) = (app.clone(), project_id.clone());
         tauri::async_runtime::spawn_blocking(move || {
             off_runtime(|| -> Result<(String, Vec<u8>), String> {
-                let client = crate::net::builder()
+                let client = crate::app::net::builder()
                     .user_agent("Monolab/0.1.0 (local Windows desktop app)")
                     .timeout(Duration::from_secs(90))
                     .build()
@@ -16157,7 +16058,7 @@ async fn install_datapack(app: AppHandle, id: String, project_id: String) -> Res
 #[specta::specta]
 fn download_modpack(app: AppHandle, project_id: String) -> Result<String, String> {
     off_runtime(move || {
-        let client = crate::net::builder()
+        let client = crate::app::net::builder()
             .user_agent("Monolab/0.1.0 (local Windows desktop app)")
             .timeout(Duration::from_secs(600))
             .build()
@@ -16228,7 +16129,7 @@ fn stage_mrpack(app: &AppHandle, instance: &ServerInstance, input: &MrpackImport
             .map_err(|_| "The .mrpack file could not be found.".to_string())?;
         let index = mrpack_index(&pack)?;
         let files = index.get("files").and_then(|value| value.as_array()).ok_or("The modpack has no file list.")?;
-        let client = crate::net::builder()
+        let client = crate::app::net::builder()
             .user_agent("Monolab/0.1.0 (local Windows desktop app)")
             .timeout(Duration::from_secs(90))
             .build()
@@ -16447,7 +16348,7 @@ async fn scan_addons(app: AppHandle, id: String) -> Result<Vec<AddonEntry>, Stri
         let (api, target) = panel_of(&app, &instance)?;
         let mut out = Vec::new();
         for sub in ["plugins", "mods"] {
-            out.extend(pfs::addon_files(&api, &target, sub).await.into_iter().map(|one| AddonEntry {
+            out.extend(files::pfs::addon_files(&api, &target, sub).await.into_iter().map(|one| AddonEntry {
                 enabled: !one.name.ends_with(".disabled"),
                 name: one.name.trim_end_matches(".disabled").trim_end_matches(".jar").to_string(),
                 file_name: one.name,
@@ -16483,15 +16384,15 @@ async fn scan_addons(app: AppHandle, id: String) -> Result<Vec<AddonEntry>, Stri
     }
     let root = Path::new(&instance.path);
     let mut addons = Vec::new();
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         if let Ok(entries) = fs::read_dir(root.join("plugins")) {
             for entry in entries.flatten() {
                 let file_name = entry.file_name().to_string_lossy().to_string();
-                let Some(enabled) = pumpkin::plugin_state(&file_name) else {
+                let Some(enabled) = addons::pumpkin::plugin_state(&file_name) else {
                     continue;
                 };
                 addons.push(AddonEntry {
-                    name: pumpkin::plugin_display_name(&file_name),
+                    name: addons::pumpkin::plugin_display_name(&file_name),
                     file_name,
                     kind: "plugin".into(),
                     enabled,
@@ -16540,12 +16441,12 @@ async fn scan_addons(app: AppHandle, id: String) -> Result<Vec<AddonEntry>, Stri
 
 fn addon_file_in(instance: &ServerInstance, folder: &str, file_name: &str) -> Result<(PathBuf, PathBuf), String> {
     if file_name.contains(['/', '\\']) {
-        return Err(paths::PathError::Invalid.into());
+        return Err(app::paths::PathError::Invalid.into());
     }
     let root = Path::new(&instance.path);
-    let allowed = paths::resolve_in_server(root, folder).map_err(|_| "Add‑on folder not found.".to_string())?;
-    let normalized = paths::resolve_in_server(root, &format!("{folder}/{file_name}")).map_err(|error| match error {
-        paths::PathError::Missing => "Target not found.".to_string(),
+    let allowed = app::paths::resolve_in_server(root, folder).map_err(|_| "Add‑on folder not found.".to_string())?;
+    let normalized = app::paths::resolve_in_server(root, &format!("{folder}/{file_name}")).map_err(|error| match error {
+        app::paths::PathError::Missing => "Target not found.".to_string(),
         other => other.to_string(),
     })?;
     if normalized.parent() != Some(allowed.as_path()) {
@@ -16563,7 +16464,7 @@ async fn delete_addon(app: AppHandle, state: State<'_, AppState>, id: String, fi
             let folder = if kind == "plugin" { "plugins" } else { "mods" };
             let name = plain_name(&file_name)?;
             let (api, target) = panel_of(&app, &instance)?;
-            pfs::trash_path(&api, &target, &format!("{folder}/{name}")).await?;
+            files::pfs::trash_path(&api, &target, &format!("{folder}/{name}")).await?;
             let plain = name.trim_end_matches(".disabled");
             if let Some(record) = api.market_installed(&target.ident).await.into_iter().find(|one| one.filename.as_deref() == Some(plain)) {
                 let _ = api.market_forget(&target.ident, &record).await;
@@ -16601,7 +16502,7 @@ async fn toggle_addon(app: AppHandle, state: State<'_, AppState>, id: String, fi
             let name = plain_name(&file_name)?;
             let to = if name.ends_with(".disabled") { name.trim_end_matches(".disabled").to_string() } else { format!("{name}.disabled") };
             let (api, target) = panel_of(&app, &instance)?;
-            pfs::move_path(&api, &target, &format!("{folder}/{name}"), &format!("{folder}/{to}")).await?;
+            files::pfs::move_path(&api, &target, &format!("{folder}/{name}"), &format!("{folder}/{to}")).await?;
             record_audit(&app, &id, "Mod", "Enable/disable (panel)", &to);
             return Ok(to);
         }
@@ -16621,8 +16522,8 @@ async fn toggle_addon(app: AppHandle, state: State<'_, AppState>, id: String, fi
     let instance = instance_by_id(&app, &id)?;
     let folder = if kind == "plugin" { "plugins" } else { "mods" };
     let (normalized, allowed) = addon_file_in(&instance, folder, &file_name)?;
-    let new_name = if pumpkin::is_pumpkin(&instance.core) {
-        pumpkin::toggled_name(&file_name)
+    let new_name = if addons::pumpkin::is_pumpkin(&instance.core) {
+        addons::pumpkin::toggled_name(&file_name)
     } else if file_name.ends_with(".jar.disabled") {
         file_name.trim_end_matches(".disabled").to_string()
     } else {
@@ -16740,7 +16641,7 @@ async fn upgrade_remote(app: &AppHandle, instance: ServerInstance, input: &Upgra
     if matches!(instance.core.as_str(), "Forge" | "NeoForge") {
         return Err("Forge and NeoForge use an installer layout that automatic upgrades don't support yet. Back up, create a new server and move your settings over.".into());
     }
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         return Err("Automatic upgrades aren't supported yet for Pumpkin on SSH servers.".into());
     }
     let core = core_after(&instance.core, input.target_core.as_deref())?;
@@ -16833,8 +16734,8 @@ fn list_upgrade_history(app: AppHandle, id: String) -> Vec<UpgradeHistoryEntry> 
 }
 
 fn core_file_name(core: &str) -> &'static str {
-    if pumpkin::is_pumpkin(core) {
-        cores::PUMPKIN_EXE
+    if addons::pumpkin::is_pumpkin(core) {
+        server::cores::PUMPKIN_EXE
     } else {
         "server.jar"
     }
@@ -16926,11 +16827,11 @@ fn get_resource_history(state: State<'_, AppState>, id: String) -> Vec<ResourceS
 }
 
 fn instance_rcon(instance: &ServerInstance) -> Option<(u16, String)> {
-    if pumpkin::is_pumpkin(&instance.core) {
-        return pumpkin::rcon(Path::new(&instance.path));
+    if addons::pumpkin::is_pumpkin(&instance.core) {
+        return addons::pumpkin::rcon(Path::new(&instance.path));
     }
     let properties = fs::read_to_string(Path::new(&instance.path).join("server.properties")).ok()?;
-    rcon::rcon_settings(&properties)
+    server::rcon::rcon_settings(&properties)
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -16965,7 +16866,7 @@ fn send_rcon_command(app: AppHandle, id: String, command: String) -> Result<Stri
     let instance = instance_by_id(&app, &id)?;
     let (port, password) =
         instance_rcon(&instance).ok_or("RCON is disabled on this server. Set enable-rcon=true in server.properties and restart.")?;
-    let mut client = rcon::RconClient::connect("127.0.0.1", port, &password)?;
+    let mut client = server::rcon::RconClient::connect("127.0.0.1", port, &password)?;
     let output = client.command(command)?;
     record_audit(&app, &id, "Console", "RCON command", "Command contents are not stored in the audit log for security.");
     Ok(output)
@@ -16984,7 +16885,7 @@ fn player_file(server: &Path, level: &str, kind: &str, name: &str) -> Option<Pat
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn read_player_nbt(app: AppHandle, id: String, uuid: String) -> Result<nbt::PlayerSnapshot, String> {
+async fn read_player_nbt(app: AppHandle, id: String, uuid: String) -> Result<world::nbt::PlayerSnapshot, String> {
     let instance = instance_by_id(&app, &id)?;
     let uuid = uuid.trim();
     if uuid.len() != 36 || !uuid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
@@ -16994,9 +16895,9 @@ async fn read_player_nbt(app: AppHandle, id: String, uuid: String) -> Result<nbt
     let Some(live) = read_live_inventory(&app, &instance, uuid).await else {
         return saved;
     };
-    let mut snapshot = saved.unwrap_or_else(|_| nbt::PlayerSnapshot::blank(uuid));
-    snapshot.inventory = liveinv::merge(live.items, &snapshot.inventory);
-    snapshot.ender_items = liveinv::merge(live.ender, &snapshot.ender_items);
+    let mut snapshot = saved.unwrap_or_else(|_| world::nbt::PlayerSnapshot::blank(uuid));
+    snapshot.inventory = server::liveinv::merge(live.items, &snapshot.inventory);
+    snapshot.ender_items = server::liveinv::merge(live.ender, &snapshot.ender_items);
     if let Ok(Some(state)) = read_live_inner(&app, &id).await {
         if let Some(person) = state.players.iter().find(|one| one.name == live.name) {
             snapshot.position = [person.x, person.y, person.z];
@@ -17014,7 +16915,7 @@ async fn read_player_nbt(app: AppHandle, id: String, uuid: String) -> Result<nbt
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn player_info(app: AppHandle, id: String, uuid: String, name: String) -> Result<player_info::PlayerInfo, String> {
+async fn player_info(app: AppHandle, id: String, uuid: String, name: String) -> Result<server::player_info::PlayerInfo, String> {
     let instance = instance_by_id(&app, &id)?;
     let uuid = uuid.trim().to_ascii_lowercase();
     if uuid.len() != 36 || !uuid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
@@ -17040,12 +16941,12 @@ async fn player_info(app: AppHandle, id: String, uuid: String, name: String) -> 
         far_read_bytes(&app, &instance, &history_path, 4 * 1024 * 1024)
             .await
             .ok()
-            .and_then(|bytes| player_info::read_history(&String::from_utf8_lossy(&bytes)))
+            .and_then(|bytes| server::player_info::read_history(&String::from_utf8_lossy(&bytes)))
     } else {
-        fs::read_to_string(Path::new(&instance.path).join(&history_path)).ok().and_then(|text| player_info::read_history(&text))
+        fs::read_to_string(Path::new(&instance.path).join(&history_path)).ok().and_then(|text| server::player_info::read_history(&text))
     };
     if !name.is_empty() {
-        let (sessions, chats, commands) = player_info::read_log(&log, &name);
+        let (sessions, chats, commands) = server::player_info::read_log(&log, &name);
         info.sessions = sessions;
         info.chats = chats;
         info.commands = commands;
@@ -17054,14 +16955,14 @@ async fn player_info(app: AppHandle, id: String, uuid: String, name: String) -> 
     Ok(info)
 }
 
-fn local_player_info(root: &Path, level: &str, uuid: &str, name: &str) -> player_info::PlayerInfo {
-    let mut info = player_info::PlayerInfo::default();
+fn local_player_info(root: &Path, level: &str, uuid: &str, name: &str) -> server::player_info::PlayerInfo {
+    let mut info = server::player_info::PlayerInfo::default();
     let mut add = |path: &Path, kind: &str| {
         let Ok(meta) = fs::metadata(path) else { return };
         let modified_at = meta.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map_or(0, |time| time.as_secs());
         let relative = path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
         info.last_saved_at = info.last_saved_at.max(modified_at);
-        info.files.push(player_info::PlayerDataFile { path: relative, kind: kind.into(), size: meta.len(), modified_at });
+        info.files.push(server::player_info::PlayerDataFile { path: relative, kind: kind.into(), size: meta.len(), modified_at });
     };
     for file in [format!("{uuid}.dat"), format!("{uuid}.dat_old")] {
         if let Some(path) = player_file(root, level, "data", &file) {
@@ -17070,13 +16971,13 @@ fn local_player_info(root: &Path, level: &str, uuid: &str, name: &str) -> player
     }
     if let Some(path) = player_file(root, level, "stats", &format!("{uuid}.json")) {
         add(&path, "stats");
-        let (play, stats) = player_info::read_stats(&fs::read_to_string(&path).unwrap_or_default());
+        let (play, stats) = server::player_info::read_stats(&fs::read_to_string(&path).unwrap_or_default());
         info.play_seconds = play;
         info.stats = stats;
     }
     if let Some(path) = player_file(root, level, "advancements", &format!("{uuid}.json")) {
         add(&path, "advancements");
-        info.advancements = player_info::count_advancements(&fs::read_to_string(&path).unwrap_or_default());
+        info.advancements = server::player_info::count_advancements(&fs::read_to_string(&path).unwrap_or_default());
     }
     let mut seen = 0;
     let mut found = Vec::new();
@@ -17092,7 +16993,7 @@ fn local_player_info(root: &Path, level: &str, uuid: &str, name: &str) -> player
                 if depth < 3 {
                     look(&path, depth + 1, uuid, name, seen, found);
                 }
-            } else if player_info::names_player(&entry.file_name().to_string_lossy(), uuid, name) {
+            } else if server::player_info::names_player(&entry.file_name().to_string_lossy(), uuid, name) {
                 found.push(path);
             }
         }
@@ -17110,8 +17011,8 @@ fn local_player_info(root: &Path, level: &str, uuid: &str, name: &str) -> player
     info
 }
 
-async fn far_player_info(app: &AppHandle, instance: &ServerInstance, uuid: &str) -> player_info::PlayerInfo {
-    let mut info = player_info::PlayerInfo::default();
+async fn far_player_info(app: &AppHandle, instance: &ServerInstance, uuid: &str) -> server::player_info::PlayerInfo {
+    let mut info = server::player_info::PlayerInfo::default();
     let level = far_read(app, instance, "server.properties")
         .await
         .ok()
@@ -17130,14 +17031,14 @@ async fn far_player_info(app: &AppHandle, instance: &ServerInstance, uuid: &str)
             let text = String::from_utf8_lossy(&bytes);
             match kind {
                 "stats" => {
-                    let (play, stats) = player_info::read_stats(&text);
+                    let (play, stats) = server::player_info::read_stats(&text);
                     info.play_seconds = play;
                     info.stats = stats;
                 }
-                "advancements" => info.advancements = player_info::count_advancements(&text),
+                "advancements" => info.advancements = server::player_info::count_advancements(&text),
                 _ => {}
             }
-            info.files.push(player_info::PlayerDataFile { path, kind: kind.into(), size: bytes.len() as u64, modified_at: 0 });
+            info.files.push(server::player_info::PlayerDataFile { path, kind: kind.into(), size: bytes.len() as u64, modified_at: 0 });
             break;
         }
     }
@@ -17184,7 +17085,7 @@ async fn edit_player_item(
         }
         let (relative, raw) = found.ok_or("No saved data. The server creates the file after a player joins and leaves once.")?;
         fs::write(&kept, &raw).map_err(|error| error.to_string())?;
-        let changed = nbt::edit_player_item(raw, ender, slot as i64, count as i64)?;
+        let changed = world::nbt::edit_player_item(raw, ender, slot as i64, count as i64)?;
         far_upload(&app, &instance, &relative, &changed, &format!("{uuid}.dat")).await?;
     } else {
         ensure_stopped(&state, &id)?;
@@ -17192,7 +17093,7 @@ async fn edit_player_item(
             .ok_or("No saved data. The server creates the file after a player joins and leaves once.")?;
         let raw = fs::read(&path).map_err(|error| format!("Could not read the file: {error}"))?;
         fs::write(&kept, &raw).map_err(|error| error.to_string())?;
-        let changed = nbt::edit_player_item(raw, ender, slot as i64, count as i64)?;
+        let changed = world::nbt::edit_player_item(raw, ender, slot as i64, count as i64)?;
         let temp = path.with_extension("dat.monolab");
         fs::write(&temp, &changed).map_err(|error| format!("Could not save the file: {error}"))?;
         fs::rename(&temp, &path).map_err(|error| format!("Could not save the file: {error}"))?;
@@ -17201,19 +17102,19 @@ async fn edit_player_item(
     Ok(())
 }
 
-async fn read_live_inventory(app: &AppHandle, instance: &ServerInstance, uuid: &str) -> Option<liveinv::LiveInventory> {
+async fn read_live_inventory(app: &AppHandle, instance: &ServerInstance, uuid: &str) -> Option<server::liveinv::LiveInventory> {
     if instance_view(instance.clone(), &app.state::<AppState>()).status != "running" {
         return None;
     }
     let text = if is_far(instance) {
         far_read(app, instance, &format!("{}/inventories.json", remote_addon_data_dir(instance))).await.ok()?
     } else {
-        fs::read_to_string(events::event_folder(Path::new(&instance.path)).join("inventories.json")).ok()?
+        fs::read_to_string(server::events::event_folder(Path::new(&instance.path)).join("inventories.json")).ok()?
     };
-    liveinv::find(&text, uuid, unix_now() as f64 * 1000.0)
+    server::liveinv::find(&text, uuid, unix_now() as f64 * 1000.0)
 }
 
-async fn read_saved_player(app: &AppHandle, instance: &ServerInstance, uuid: &str) -> Result<nbt::PlayerSnapshot, String> {
+async fn read_saved_player(app: &AppHandle, instance: &ServerInstance, uuid: &str) -> Result<world::nbt::PlayerSnapshot, String> {
     let app = app.clone();
     let instance = instance.clone();
     if is_far(&instance) {
@@ -17225,14 +17126,14 @@ async fn read_saved_player(app: &AppHandle, instance: &ServerInstance, uuid: &st
             .unwrap_or_else(|| "world".into());
         for folder in ["players/data", "playerdata"] {
             if let Ok(raw) = far_read_bytes(&app, &instance, &format!("{level}/{folder}/{uuid}.dat"), 8 * 1024 * 1024).await {
-                return nbt::read_player_bytes(raw, uuid);
+                return world::nbt::read_player_bytes(raw, uuid);
             }
         }
         return Err("No saved data. The server creates the file after a player joins and leaves once.".into());
     }
     let path = player_file(Path::new(&instance.path), &level_name_of(&instance), "data", &format!("{uuid}.dat"))
         .ok_or("No saved data. The server creates the file after a player joins and leaves once.")?;
-    nbt::read_player_data(&path, uuid)
+    world::nbt::read_player_data(&path, uuid)
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -17277,7 +17178,7 @@ async fn list_player_spots(app: AppHandle, id: String) -> Result<Vec<PlayerSpot>
             let Some(path) = player_file(server, &level, "data", &format!("{}.dat", player.uuid)) else {
                 continue;
             };
-            let Ok(snapshot) = nbt::read_player_data(&path, &player.uuid) else {
+            let Ok(snapshot) = world::nbt::read_player_data(&path, &player.uuid) else {
                 continue;
             };
             found.push(PlayerSpot {
@@ -17295,15 +17196,15 @@ async fn list_player_spots(app: AppHandle, id: String) -> Result<Vec<PlayerSpot>
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn read_world_settings(app: AppHandle, id: String, world: String) -> Result<nbt::WorldSettings, String> {
+async fn read_world_settings(app: AppHandle, id: String, world: String) -> Result<world::nbt::WorldSettings, String> {
     let instance = instance_by_id(&app, &id)?;
     if !instance.remote_host.is_empty() {
         let level = pull_remote_world(&app, &instance, &world).await?;
-        return nbt::read_level_data(&level);
+        return world::nbt::read_level_data(&level);
     }
     only_local(&app, &id, "World settings")?;
     let path = safe_world_level_path(&instance, &world)?;
-    nbt::read_level_data(&path)
+    world::nbt::read_level_data(&path)
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -17461,13 +17362,13 @@ async fn trim_chunks(
     if !instance.panel_host.is_empty() {
         return Err("Chunk cleanup isn't available for panel servers yet.".into());
     }
-    if pumpkin::is_pumpkin(&instance.core) {
+    if addons::pumpkin::is_pumpkin(&instance.core) {
         let config = if is_far(&instance) {
-            far_read(&app, &instance, pumpkin::CONFIG).await.ok()
+            far_read(&app, &instance, addons::pumpkin::CONFIG).await.ok()
         } else {
-            std::fs::read_to_string(Path::new(&instance.path).join(pumpkin::CONFIG)).ok()
+            std::fs::read_to_string(Path::new(&instance.path).join(addons::pumpkin::CONFIG)).ok()
         };
-        if let Some(kind) = config.as_deref().and_then(pumpkin::chunk_format).filter(|kind| kind != "anvil") {
+        if let Some(kind) = config.as_deref().and_then(addons::pumpkin::chunk_format).filter(|kind| kind != "anvil") {
             return Err(format!("Chunk cleanup only works with Anvil (.mca) worlds. This server stores chunks as {}.", kind));
         }
     }
@@ -17482,14 +17383,14 @@ async fn trim_chunks(
         level_name_of(&instance)
     };
     let spawn = if is_far(&instance) {
-        nbt::read_level_data(&pull_remote_world(&app, &instance, &level).await?)?.spawn
+        world::nbt::read_level_data(&pull_remote_world(&app, &instance, &level).await?)?.spawn
     } else {
-        nbt::read_level_data(&Path::new(&instance.path).join(&level).join("level.dat"))?.spawn
+        world::nbt::read_level_data(&Path::new(&instance.path).join(&level).join("level.dat"))?.spawn
     };
     let mut folder = None;
     for candidate in trim_candidates(&level, &realm) {
         let regions = trim_list(&app, &instance, &format!("{candidate}/region")).await;
-        if regions.iter().any(|(name, _)| trim::region_coords(name).is_some()) {
+        if regions.iter().any(|(name, _)| world::trim::region_coords(name).is_some()) {
             folder = Some((candidate, regions));
             break;
         }
@@ -17499,13 +17400,13 @@ async fn trim_chunks(
     };
     let regions: Vec<(String, u64)> = regions
         .into_iter()
-        .filter(|(name, _)| match (trim::region_coords(name), area) {
+        .filter(|(name, _)| match (world::trim::region_coords(name), area) {
             (None, _) => false,
             (Some(_), None) => true,
             (Some((rx, rz)), Some((x0, z0, x1, z1))) => rx * 32 + 31 >= x0 && rx * 32 <= x1 && rz * 32 + 31 >= z0 && rz * 32 <= z1,
         })
         .collect();
-    let rule = trim::Rule {
+    let rule = world::trim::Rule {
         max_minutes,
         spawn: (spawn[0].div_euclid(16), spawn[2].div_euclid(16)),
         keep_radius: keep_radius.min(512) as i32,
@@ -17545,13 +17446,13 @@ async fn trim_chunks(
     let total = regions.len();
     for (done, (name, _)) in regions.into_iter().enumerate() {
         let _ = app.emit("trim-progress", serde_json::json!({ "serverId": id, "done": done, "total": total }));
-        let (rx, rz) = trim::region_coords(&name).unwrap_or((0, 0));
+        let (rx, rz) = world::trim::region_coords(&name).unwrap_or((0, 0));
         let relative = format!("{folder}/region/{name}");
         let Some(bytes) = trim_read(&app, &instance, &relative).await else { continue };
         let before = bytes.len();
         let (plan, smaller) = tauri::async_runtime::spawn_blocking(move || {
-            let plan = trim::plan(&bytes, rx, rz, &rule);
-            let smaller = if plan.removed.is_empty() { Some(bytes) } else { trim::strip(&bytes, &plan.removed) };
+            let plan = world::trim::plan(&bytes, rx, rz, &rule);
+            let smaller = if plan.removed.is_empty() { Some(bytes) } else { world::trim::strip(&bytes, &plan.removed) };
             (plan, smaller)
         })
         .await
@@ -17582,7 +17483,7 @@ async fn trim_chunks(
         for (other, extra) in extras {
             let removed = plan.removed.clone();
             let cut =
-                tauri::async_runtime::spawn_blocking(move || trim::strip(&extra, &removed)).await.map_err(|error| error.to_string())?;
+                tauri::async_runtime::spawn_blocking(move || world::trim::strip(&extra, &removed)).await.map_err(|error| error.to_string())?;
             trim_write(&app, &instance, &other, cut).await.map_err(stopped)?;
         }
     }
@@ -17632,9 +17533,9 @@ fn safe_world_level_path(instance: &ServerInstance, world: &str) -> Result<PathB
     if world.is_empty() || world.contains(['/', '\\', ':']) || world.starts_with('.') {
         return Err("The world name is malformed.".into());
     }
-    paths::resolve_in_server(Path::new(&instance.path), &format!("{world}/level.dat")).map_err(|error| match error {
-        paths::PathError::Missing => "level.dat was not found.".to_string(),
-        paths::PathError::Escape => "Worlds outside the server folder cannot be opened.".to_string(),
+    app::paths::resolve_in_server(Path::new(&instance.path), &format!("{world}/level.dat")).map_err(|error| match error {
+        app::paths::PathError::Missing => "level.dat was not found.".to_string(),
+        app::paths::PathError::Escape => "Worlds outside the server folder cannot be opened.".to_string(),
         other => other.to_string(),
     })
 }
@@ -17648,7 +17549,7 @@ struct WorldSettingsInput {
     hardcore: Option<bool>,
     spawn: Option<[i32; 3]>,
     #[serde(default)]
-    game_rules: Vec<nbt::GameRule>,
+    game_rules: Vec<world::nbt::GameRule>,
 }
 
 #[tauri::command(async)]
@@ -17659,7 +17560,7 @@ async fn save_world_settings(app: AppHandle, state: State<'_, AppState>, input: 
         if !instance.remote_host.is_empty() {
             ensure_remote_stopped(&app, &state, &instance).await?;
             let level = pull_remote_world(&app, &instance, &input.world).await?;
-            let original_hash = nbt::write_level_data(&level, input.difficulty, input.hardcore, input.spawn, &input.game_rules)?;
+            let original_hash = world::nbt::write_level_data(&level, input.difficulty, input.hardcore, input.spawn, &input.game_rules)?;
             let mirror = level.parent().map(Path::to_path_buf).unwrap_or_default();
             for side in ["level.dat", WORLD_SIDE_FILES[0]] {
                 let local = mirror.join(side);
@@ -17691,7 +17592,7 @@ async fn save_world_settings(app: AppHandle, state: State<'_, AppState>, input: 
     ensure_stopped(&state, &input.id)?;
     let instance = instance_by_id(&app, &input.id)?;
     let path = safe_world_level_path(&instance, &input.world)?;
-    let original_hash = nbt::write_level_data(&path, input.difficulty, input.hardcore, input.spawn, &input.game_rules)?;
+    let original_hash = world::nbt::write_level_data(&path, input.difficulty, input.hardcore, input.spawn, &input.game_rules)?;
     record_audit(
         &app,
         &input.id,
@@ -17710,8 +17611,8 @@ fn mojang_cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
 
 #[tauri::command(async)]
 #[specta::specta]
-fn lookup_mojang_profile(app: AppHandle, name: String) -> Result<mojang::MojangProfile, String> {
-    off_runtime(|| mojang::lookup_by_name(&mojang_cache_dir(&app)?, &name))
+fn lookup_mojang_profile(app: AppHandle, name: String) -> Result<server::mojang::MojangProfile, String> {
+    off_runtime(|| server::mojang::lookup_by_name(&mojang_cache_dir(&app)?, &name))
 }
 
 #[tauri::command(async)]
@@ -17721,7 +17622,7 @@ fn get_player_heads(app: AppHandle, uuids: Vec<String>) -> Result<HashMap<String
         let cache = mojang_cache_dir(&app)?;
         let mut heads = HashMap::new();
         for uuid in uuids.into_iter().take(60) {
-            if let Some(profile) = mojang::head_for_uuid(&cache, &uuid) {
+            if let Some(profile) = server::mojang::head_for_uuid(&cache, &uuid) {
                 if !profile.head.is_empty() {
                     heads.insert(uuid, profile.head);
                 }
@@ -17738,7 +17639,7 @@ fn get_heads_by_name(app: AppHandle, names: Vec<String>) -> Result<HashMap<Strin
         let cache = mojang_cache_dir(&app)?;
         let mut heads = HashMap::new();
         for name in names.into_iter().take(40) {
-            if let Ok(profile) = mojang::lookup_by_name(&cache, &name) {
+            if let Ok(profile) = server::mojang::lookup_by_name(&cache, &name) {
                 if !profile.head.is_empty() {
                     heads.insert(name, profile.head);
                 }
@@ -17750,7 +17651,7 @@ fn get_heads_by_name(app: AppHandle, names: Vec<String>) -> Result<HashMap<Strin
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn list_crash_reports(app: AppHandle, id: String) -> Result<Vec<crash::CrashReport>, String> {
+async fn list_crash_reports(app: AppHandle, id: String) -> Result<Vec<server::crash::CrashReport>, String> {
     let instance = instance_by_id(&app, &id)?;
     if is_far(&instance) {
         let mut files: Vec<remote::FileRow> = far_list(&app, &instance, "crash-reports")
@@ -17776,18 +17677,18 @@ async fn list_crash_reports(app: AppHandle, id: String) -> Result<Vec<crash::Cra
         for one in files {
             if let Ok(raw) = far_read_bytes(&app, &instance, &format!("crash-reports/{}", one.name), 4 * 1024 * 1024).await {
                 let text = String::from_utf8_lossy(&raw);
-                reports.push(crash::parse_text(&text, one.name, one.modified_at, &addons));
+                reports.push(server::crash::parse_text(&text, one.name, one.modified_at, &addons));
             }
         }
         return Ok(reports);
     }
-    Ok(crash::list_reports(Path::new(&instance.path)))
+    Ok(server::crash::list_reports(Path::new(&instance.path)))
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct CatalogPage {
-    hits: Vec<catalog::CatalogHit>,
+    hits: Vec<addons::catalog::CatalogHit>,
     has_more: bool,
     page: u32,
 }
@@ -17812,13 +17713,13 @@ fn search_addon_catalog(
         let categories = categories.unwrap_or_default();
         let environment = environment.unwrap_or_default();
         let instance = instance_by_id(&app, &id)?;
-        if pumpkin::is_pumpkin(&instance.core) && instance.version == forks::PUMPKIN_FORK {
+        if addons::pumpkin::is_pumpkin(&instance.core) && instance.version == addons::forks::PUMPKIN_FORK {
             return Ok(CatalogPage { hits: Vec::new(), has_more: false, page });
         }
-        if pumpkin::is_pumpkin(&instance.core) {
-            let client = crate::net::builder().timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
-            let hits = market::search(&client, query, page, categories.first().map_or("", String::as_str))?;
-            let has_more = hits.len() as u32 >= market::PAGE;
+        if addons::pumpkin::is_pumpkin(&instance.core) {
+            let client = crate::app::net::builder().timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
+            let hits = addons::market::search(&client, query, page, categories.first().map_or("", String::as_str))?;
+            let has_more = hits.len() as u32 >= addons::market::PAGE;
             return Ok(CatalogPage { hits, has_more, page });
         }
         let versions = versions.unwrap_or_else(|| vec![instance.version.clone()]);
@@ -17856,8 +17757,8 @@ fn search_modrinth_page(
     instance: &ServerInstance,
     versions: &[String],
     loader: &str,
-) -> Result<Vec<catalog::CatalogHit>, String> {
-    let client = crate::net::builder()
+) -> Result<Vec<addons::catalog::CatalogHit>, String> {
+    let client = crate::app::net::builder()
         .user_agent("Monolab/0.1.0 (local Windows desktop app)")
         .timeout(Duration::from_secs(20))
         .build()
@@ -17911,7 +17812,7 @@ fn search_modrinth_page(
         .flatten()
         .filter_map(|hit| {
             let project_id: String = hit.get("project_id")?.as_str()?.into();
-            Some(catalog::CatalogHit {
+            Some(addons::catalog::CatalogHit {
                 page_url: format!("https://modrinth.com/project/{project_id}"),
                 source: "Modrinth".into(),
                 project_id,
@@ -17934,7 +17835,7 @@ fn search_modrinth_page(
                     .into_iter()
                     .flatten()
                     .filter_map(|value| value.as_str())
-                    .filter(|name| catalog::is_loader(name))
+                    .filter(|name| addons::catalog::is_loader(name))
                     .map(str::to_owned)
                     .collect(),
                 versions: hit
@@ -18011,7 +17912,7 @@ async fn remote_addon_list(app: &AppHandle, instance: &ServerInstance) -> Vec<ad
         let installs = api.market_installed(&target.ident).await;
         let mut list = Vec::new();
         for folder in ["mods", "plugins"] {
-            for one in pfs::addon_files(&api, &target, folder).await {
+            for one in files::pfs::addon_files(&api, &target, folder).await {
                 let plain = one.name.trim_end_matches(".disabled").to_string();
                 let record = installs.iter().find(|each| each.filename.as_deref() == Some(plain.as_str()) && each.source == "modrinth");
                 let facts = panel_jar_facts()
@@ -18070,14 +17971,14 @@ fn panel_jar_facts() -> &'static JarFactsCache {
     FACTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-async fn panel_backfill_market(api: &panel::Api, target: &panel::Target) {
+async fn panel_backfill_market(api: &remote::panel::Api, target: &remote::panel::Target) {
     use sha2::{Digest, Sha512};
     static UNKNOWN: std::sync::OnceLock<Mutex<HashSet<String>>> = std::sync::OnceLock::new();
     let unknown = UNKNOWN.get_or_init(|| Mutex::new(HashSet::new()));
     let installs = api.market_installed(&target.ident).await;
     let mut pending: Vec<(String, String, String)> = Vec::new();
     for (folder, kind) in [("mods", "mod"), ("plugins", "plugin")] {
-        for one in pfs::addon_files(api, target, folder).await {
+        for one in files::pfs::addon_files(api, target, folder).await {
             let plain = one.name.trim_end_matches(".disabled").to_string();
             if !plain.ends_with(".jar") || installs.iter().any(|each| each.filename.as_deref() == Some(plain.as_str())) {
                 continue;
@@ -18136,7 +18037,7 @@ async fn panel_backfill_market(api: &panel::Api, target: &panel::Target) {
     for (kind, file, hash) in pending {
         let Some(version) = versions.get(&hash) else { continue };
         let Some(project) = version.get("project_id").and_then(|id| id.as_str()) else { continue };
-        let record = panel::MarketInstall {
+        let record = remote::panel::MarketInstall {
             kind,
             source: "modrinth".into(),
             project_id: project.to_string(),
@@ -18213,9 +18114,9 @@ async fn apply_addon_updates(
             }
 
             if running {
-                pending::queue(
+                files::pending::queue(
                     &resting,
-                    pending::Waiting {
+                    files::pending::Waiting {
                         id: format!("{}-{}", unix_now(), result.queued),
                         replaces: update.file_name.clone(),
                         file_name: update.new_file_name.clone(),
@@ -18260,14 +18161,14 @@ async fn apply_pending_remote(app: &AppHandle, instance: &ServerInstance) {
     let Ok(resting) = pending_dir(app, &instance.id) else { return };
     let Ok((folder_name, _)) = instance_loader(instance) else { return };
     let mut done = Vec::new();
-    for one in pending::list(&resting) {
+    for one in files::pending::list(&resting) {
         let Ok(bytes) = fs::read(resting.join(&one.staged)) else { continue };
         if !one.replaces.is_empty() && one.replaces != one.file_name {
             remote::drop_path(app, &instance.remote_host, &instance.path, &format!("{folder_name}/{}", one.replaces)).await;
         }
         let put = remote::upload(app, &instance.remote_host, &instance.path, &format!("{folder_name}/{}", one.file_name), &bytes).await;
         if put.is_ok() {
-            let _ = pending::cancel(&resting, &one.id);
+            let _ = files::pending::cancel(&resting, &one.id);
             record_audit(
                 app,
                 &instance.id,
@@ -18317,9 +18218,9 @@ async fn apply_addon_updates_remote(
         .map_err(|error| error.to_string())?;
         if running {
             let queued = got.and_then(|_| {
-                pending::queue(
+                files::pending::queue(
                     &pending_dir(app, &instance.id)?,
-                    pending::Waiting {
+                    files::pending::Waiting {
                         id: format!("{}-{}", unix_now(), result.queued),
                         replaces: update.file_name.clone(),
                         file_name: update.new_file_name.clone(),
@@ -18373,16 +18274,16 @@ struct AddonUpdateResult {
 
 #[tauri::command(async)]
 #[specta::specta]
-fn list_pending_addons(app: AppHandle, id: String) -> Result<Vec<pending::Waiting>, String> {
+fn list_pending_addons(app: AppHandle, id: String) -> Result<Vec<files::pending::Waiting>, String> {
     let _ = instance_by_id(&app, &id)?;
-    Ok(pending::list(&pending_dir(&app, &id)?))
+    Ok(files::pending::list(&pending_dir(&app, &id)?))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 fn cancel_pending_addon(app: AppHandle, id: String, entry_id: String) -> Result<(), String> {
     let _ = instance_by_id(&app, &id)?;
-    pending::cancel(&pending_dir(&app, &id)?, &entry_id)?;
+    files::pending::cancel(&pending_dir(&app, &id)?, &entry_id)?;
     record_audit(&app, &id, "Mods & plugins", "Queue cancelled", &entry_id);
     Ok(())
 }
@@ -18392,7 +18293,7 @@ fn apply_pending_addons(app: &AppHandle, instance: &ServerInstance) {
     let Ok(resting) = pending_dir(app, &instance.id) else {
         return;
     };
-    if pending::list(&resting).is_empty() {
+    if files::pending::list(&resting).is_empty() {
         return;
     }
     let Ok((folder_name, _)) = instance_loader(instance) else {
@@ -18401,7 +18302,7 @@ fn apply_pending_addons(app: &AppHandle, instance: &ServerInstance) {
     let Ok(keep) = addon_restore_dir(app, &instance.id) else {
         return;
     };
-    let done = pending::apply(&resting, &home.join(folder_name), &keep, unix_now());
+    let done = files::pending::apply(&resting, &home.join(folder_name), &keep, unix_now());
     for one in &done {
         record_audit(
             app,
@@ -18618,14 +18519,14 @@ fn install_addon_with_dependencies(
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn list_log_files(app: AppHandle, id: String) -> Result<Vec<logs::LogFile>, String> {
+async fn list_log_files(app: AppHandle, id: String) -> Result<Vec<server::logs::LogFile>, String> {
     {
         let instance = instance_by_id(&app, &id)?;
         if is_far(&instance) {
             return Ok(far_log_files(&app, &instance)
                 .await
                 .into_iter()
-                .map(|one| logs::LogFile {
+                .map(|one| server::logs::LogFile {
                     compressed: one.name.ends_with(".gz"),
                     file_name: one.name,
                     size_bytes: one.size_bytes,
@@ -18635,7 +18536,7 @@ async fn list_log_files(app: AppHandle, id: String) -> Result<Vec<logs::LogFile>
         }
     }
     let instance = instance_by_id(&app, &id)?;
-    Ok(logs::list_files(Path::new(&instance.path)))
+    Ok(server::logs::list_files(Path::new(&instance.path)))
 }
 
 async fn log_lines_of(app: &AppHandle, id: &str, file_name: &str, limit: u32) -> Result<Vec<String>, String> {
@@ -18644,16 +18545,16 @@ async fn log_lines_of(app: &AppHandle, id: &str, file_name: &str, limit: u32) ->
         let text = far_read_log(app, &instance, file_name, limit).await?;
         return Ok(text.lines().map(str::to_string).collect());
     }
-    let path = logs::safe_log_path(Path::new(&instance.path), file_name)?;
-    logs::read_lines(&path, limit as usize)
+    let path = server::logs::safe_log_path(Path::new(&instance.path), file_name)?;
+    server::logs::read_lines(&path, limit as usize)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn read_log_timeline(app: AppHandle, id: String, file_name: String, kind: String) -> Result<Vec<logs::TimelineEvent>, String> {
+async fn read_log_timeline(app: AppHandle, id: String, file_name: String, kind: String) -> Result<Vec<server::logs::TimelineEvent>, String> {
     let lines = log_lines_of(&app, &id, &file_name, 20_000).await?;
     let wanted = kind.trim();
-    Ok(logs::timeline(&lines)
+    Ok(server::logs::timeline(&lines)
         .into_iter()
         .filter(|event| wanted.is_empty() || wanted == "All" || event.kind == wanted)
         .rev()
@@ -18676,7 +18577,7 @@ fn percent_encode(text: &str) -> String {
 #[serde(rename_all = "camelCase")]
 struct SharePreview {
     lines: u32,
-    masked: logs::Masked,
+    masked: server::logs::Masked,
     sample: Vec<String>,
 }
 
@@ -18684,7 +18585,7 @@ struct SharePreview {
 #[specta::specta]
 async fn preview_share_log(app: AppHandle, id: String, file_name: String) -> Result<SharePreview, String> {
     let lines = log_lines_of(&app, &id, &file_name, 200_000).await?;
-    let (text, masked) = logs::mask(&lines.join("\n"));
+    let (text, masked) = server::logs::mask(&lines.join("\n"));
     let sample = text
         .lines()
         .filter(|line| line.contains("[IP]") || line.contains("[USER]") || line.contains("[REDACTED]"))
@@ -18698,7 +18599,7 @@ async fn preview_share_log(app: AppHandle, id: String, file_name: String) -> Res
 #[specta::specta]
 async fn share_log(app: AppHandle, id: String, file_name: String) -> Result<String, String> {
     let lines = log_lines_of(&app, &id, &file_name, 200_000).await?;
-    let (mut text, _) = logs::mask(&lines.join("\n"));
+    let (mut text, _) = server::logs::mask(&lines.join("\n"));
     const LIMIT: usize = 9_000_000;
     if text.len() > LIMIT {
         let cut = text.len() - LIMIT;
@@ -18706,7 +18607,7 @@ async fn share_log(app: AppHandle, id: String, file_name: String) -> Result<Stri
         text.insert_str(0, "(the beginning was too long and was cut)\n");
     }
     off_runtime(move || {
-        let client = crate::net::builder()
+        let client = crate::app::net::builder()
             .user_agent("Monolab (local Windows desktop app)")
             .timeout(Duration::from_secs(60))
             .build()
@@ -18731,7 +18632,7 @@ async fn share_log(app: AppHandle, id: String, file_name: String) -> Result<Stri
 
 #[tauri::command(async)]
 #[specta::specta]
-async fn summarize_logs(app: AppHandle, id: String) -> Result<Vec<logs::DailySummary>, String> {
+async fn summarize_logs(app: AppHandle, id: String) -> Result<Vec<server::logs::DailySummary>, String> {
     let instance = instance_by_id(&app, &id)?;
     let mut summaries = Vec::new();
     if is_far(&instance) {
@@ -18740,17 +18641,17 @@ async fn summarize_logs(app: AppHandle, id: String) -> Result<Vec<logs::DailySum
                 continue;
             };
             let lines: Vec<String> = text.lines().map(str::to_string).collect();
-            summaries.push(logs::summarize(&file.name, &lines));
+            summaries.push(server::logs::summarize(&file.name, &lines));
         }
         return Ok(summaries);
     }
     let root = Path::new(&instance.path);
-    for file in logs::list_files(root).into_iter().take(14) {
+    for file in server::logs::list_files(root).into_iter().take(14) {
         let path = root.join("logs").join(&file.file_name);
-        let Ok(lines) = logs::read_lines(&path, 20_000) else {
+        let Ok(lines) = server::logs::read_lines(&path, 20_000) else {
             continue;
         };
-        summaries.push(logs::summarize(&file.file_name, &lines));
+        summaries.push(server::logs::summarize(&file.file_name, &lines));
     }
     Ok(summaries)
 }
@@ -19139,7 +19040,7 @@ fn export_settings(app: AppHandle, target: String, display: Option<String>) -> R
         "exportedAt": unix_now(),
         "instances": instances,
         "bookmarks": load_bookmarks(&app),
-        "databases": databases::export(&app).unwrap_or_default(),
+        "databases": server::databases::export(&app).unwrap_or_default(),
         "app": portable_settings(&read_app_settings(&app)),
         "display": display,
     });
@@ -19187,7 +19088,7 @@ fn import_settings(app: AppHandle, source: String) -> Result<ImportSummary, Stri
     drop(_store);
 
     if let Some(found) = bundle.get("databases").filter(|value| value.is_object()) {
-        let _ = databases::import(&app, found.clone());
+        let _ = server::databases::import(&app, found.clone());
     }
 
     let mut marks = load_bookmarks(&app);
@@ -19211,7 +19112,7 @@ fn import_settings(app: AppHandle, source: String) -> Result<ImportSummary, Stri
 #[tauri::command(async)]
 #[specta::specta]
 fn stop_servers_for_update(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
-    playit::stop();
+    network::playit::stop();
     let running = {
         let processes = state.processes.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         processes.len()
@@ -19235,7 +19136,7 @@ struct AppRelease {
 const APP_RELEASES: &str = "https://api.github.com/repos/chicodev11/Monolab/releases?per_page=60";
 
 fn fetch_app_releases() -> Result<Vec<AppRelease>, String> {
-    let client = net::builder().timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
+    let client = app::net::builder().timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
     let releases: serde_json::Value = client
         .get(APP_RELEASES)
         .send()
@@ -19458,9 +19359,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             web_bind_choices,
             set_web_https,
             set_web_bind,
-            tray::quit_app,
-            tray::autostart_enabled,
-            tray::set_autostart,
+            app::tray::quit_app,
+            app::tray::autostart_enabled,
+            app::tray::set_autostart,
             list_instances,
             reorder_instances,
             import_instance,
@@ -19472,31 +19373,31 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             list_trash_instances,
             get_servers_root,
             servers_root_free_bytes,
-            clients::list_clients,
-            clients::create_client,
-            clients::rename_client,
-            clients::delete_client,
-            clients::open_client_folder,
-            client_content::client_content,
-            client_content::client_content_cards,
-            client_content::set_client_content_enabled,
-            client_content::remove_client_content,
-            client_content::add_client_content,
-            client_content::update_client_content,
-            client_content::open_client_content_folder,
-            client_launch::get_client_account,
-            forks::bundled_forks,
-            client_launch::set_offline_name,
-            client_launch::launch_client,
-            client_launch::client_runs,
-            client_launch::stop_client,
-            client_launch::dismiss_client_run,
-            nbt_edit::nbt_open,
-            nbt_edit::nbt_open_chunk,
-            nbt_edit::nbt_act,
-            nbt_edit::nbt_copy,
-            nbt_edit::nbt_save,
-            nbt_edit::nbt_close,
+            client::clients::list_clients,
+            client::clients::create_client,
+            client::clients::rename_client,
+            client::clients::delete_client,
+            client::clients::open_client_folder,
+            client::content::client_content,
+            client::content::client_content_cards,
+            client::content::set_client_content_enabled,
+            client::content::remove_client_content,
+            client::content::add_client_content,
+            client::content::update_client_content,
+            client::content::open_client_content_folder,
+            client::launch::get_client_account,
+            addons::forks::bundled_forks,
+            client::launch::set_offline_name,
+            client::launch::launch_client,
+            client::launch::client_runs,
+            client::launch::stop_client,
+            client::launch::dismiss_client_run,
+            world::nbt_edit::nbt_open,
+            world::nbt_edit::nbt_open_chunk,
+            world::nbt_edit::nbt_act,
+            world::nbt_edit::nbt_copy,
+            world::nbt_edit::nbt_save,
+            world::nbt_edit::nbt_close,
             list_java_runtimes,
             enrich_addons,
             list_java_processes,
@@ -19510,48 +19411,48 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             web_panel_state,
             set_web_panel,
             set_web_direct,
-            monolink_account::account_state,
-            monolink_account::account_sign_in,
-            monolink_account::account_cancel_sign_in,
-            monolink_account::account_check_handle,
-            monolink_account::account_finish,
-            monolink_account::account_sign_out,
-            monolink_account::account_api,
-            monolink_account::take_pending_invite,
+            monolink::account::account_state,
+            monolink::account::account_sign_in,
+            monolink::account::account_cancel_sign_in,
+            monolink::account::account_check_handle,
+            monolink::account::account_finish,
+            monolink::account::account_sign_out,
+            monolink::account::account_api,
+            monolink::account::take_pending_invite,
             role_catalog,
             save_custom_role,
             delete_custom_role,
             monolink_call,
             monolink_open,
             monolink_close,
-            monolink_team::monolink_team_links,
-            teamlog::team_log,
-            teamlog::export_team_log,
-            teamlog::clear_team_log,
-            gitlink::git_state,
-            gitlink::git_start,
-            gitlink::git_commit,
-            gitlink::git_log,
-            gitlink::git_diff,
-            gitlink::git_restore,
-            gitlink::git_set_remote,
-            gitlink::git_push,
-            gitlink::git_pull,
-            gitlink::dev_repos,
-            gitlink::dev_repo_add,
-            gitlink::dev_repo_set,
-            gitlink::dev_repo_remove,
-            gitlink::dev_repo_build,
-            monolink_team::monolink_team_attach,
-            monolink_team::monolink_team_detach,
-            monolink_team::monolink_team_admin_only,
-            monolink_team::monolink_team_person_role,
-            monolink_team::team_presence,
-            monolink_team::monolink_team_agents,
-            team_agent::team_agent_asks,
-            team_agent::team_agent_answer,
-            team_agent::read_server_agents_md,
-            team_agent::save_server_agents_md,
+            monolink::team::monolink_team_links,
+            monolink::teamlog::team_log,
+            monolink::teamlog::export_team_log,
+            monolink::teamlog::clear_team_log,
+            files::gitlink::git_state,
+            files::gitlink::git_start,
+            files::gitlink::git_commit,
+            files::gitlink::git_log,
+            files::gitlink::git_diff,
+            files::gitlink::git_restore,
+            files::gitlink::git_set_remote,
+            files::gitlink::git_push,
+            files::gitlink::git_pull,
+            files::gitlink::dev_repos,
+            files::gitlink::dev_repo_add,
+            files::gitlink::dev_repo_set,
+            files::gitlink::dev_repo_remove,
+            files::gitlink::dev_repo_build,
+            monolink::team::monolink_team_attach,
+            monolink::team::monolink_team_detach,
+            monolink::team::monolink_team_admin_only,
+            monolink::team::monolink_team_person_role,
+            monolink::team::team_presence,
+            monolink::team::monolink_team_agents,
+            agent::team_agent::team_agent_asks,
+            agent::team_agent::team_agent_answer,
+            agent::team_agent::read_server_agents_md,
+            agent::team_agent::save_server_agents_md,
             monolink_team_route,
             list_web_accounts,
             save_web_account,
@@ -19559,8 +19460,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_server_icon_upload,
             add_addon_upload,
             stash_upload,
-            lang::item_names,
-            lang::enchantment_names,
+            app::lang::item_names,
+            app::lang::enchantment_names,
             server_commands,
             precheck_instance,
             list_remote_javas,
@@ -19756,12 +19657,12 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             studio_asset_image,
             studio_pack_build,
             studio_pack_sending,
-            studio_expansions::studio_expansions,
-            studio_bundle::studio_bundle_export,
-            studio_bundle::studio_bundle_peek,
-            studio_bundle::studio_bundle_import,
-            studio_bundle::studio_bundle_peek_upload,
-            studio_bundle::studio_bundle_import_upload,
+            studio::expansions::studio_expansions,
+            studio::bundle::studio_bundle_export,
+            studio::bundle::studio_bundle_peek,
+            studio::bundle::studio_bundle_import,
+            studio::bundle::studio_bundle_peek_upload,
+            studio::bundle::studio_bundle_import_upload,
             studio_asset_add_upload,
             cloud_info,
             set_cloud,
@@ -19912,7 +19813,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             proposal_merge,
             proposal_reject,
             proposal_texts,
-            monolink_team::monolink_team_proposals,
+            monolink::team::monolink_team_proposals,
             storage_view,
             storage_put_file,
             storage_trash,
@@ -19993,24 +19894,24 @@ fn export_bindings_here(path: &std::path::Path) -> Result<(), String> {
 
 #[tauri::command]
 #[specta::specta]
-fn pending_crash() -> Option<app_crash::PendingCrash> {
-    app_crash::pending()
+fn pending_crash() -> Option<app::app_crash::PendingCrash> {
+    app::app_crash::pending()
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn answer_crash(send: bool) -> Result<(), String> {
     if !send {
-        app_crash::forget();
+        app::app_crash::forget();
         return Ok(());
     }
-    app_crash::send(&monolink_account::server()).await
+    app::app_crash::send(&monolink::account::server()).await
 }
 
 #[tauri::command]
 #[specta::specta]
 fn save_ui_crash(message: String, detail: String) {
-    app_crash::keep(&app_crash::make("ui", &message, &detail, unix_now()));
+    app::app_crash::keep(&app::app_crash::make("ui", &message, &detail, unix_now()));
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -20026,8 +19927,8 @@ fn record_panics() {
             .map(|text| text.to_string())
             .or_else(|| info.payload().downcast_ref::<String>().cloned())
             .unwrap_or_else(|| "panic".into());
-        app_crash::keep(&app_crash::make("panic", &message, &format!("{where_at}\n{trace}"), unix_now()));
-        if let Some(dir) = data_root::current() {
+        app::app_crash::keep(&app::app_crash::make("panic", &message, &format!("{where_at}\n{trace}"), unix_now()));
+        if let Some(dir) = app::data_root::current() {
             let path = dir.join("logs");
             let _ = fs::create_dir_all(&path);
             let path = path.join("crash-log.txt");
@@ -20046,8 +19947,8 @@ pub fn run() {
     let specta = specta_builder();
     let mut args = std::env::args().skip(1);
     let first = args.next();
-    if first.as_deref() == Some(acp::MCP_STDIO_FLAG) {
-        std::process::exit(acp::mcp_stdio_bridge(&args.next().unwrap_or_default()));
+    if first.as_deref() == Some(agent::acp::MCP_STDIO_FLAG) {
+        std::process::exit(agent::acp::mcp_stdio_bridge(&args.next().unwrap_or_default()));
     }
     if first.as_deref() == Some("--export-bindings") {
         let path = args.next().expect("--export-bindings needs a path");
@@ -20068,9 +19969,9 @@ pub fn run() {
         })
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             for arg in args.iter().filter(|one| one.starts_with("monolab://")) {
-                monolink_account::open_link(app, arg);
+                monolink::account::open_link(app, arg);
             }
-            tray::show_main(app);
+            app::tray::show_main(app);
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
@@ -20078,12 +19979,12 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![tray::HIDDEN_ARG])))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![app::tray::HIDDEN_ARG])))
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
-                    tray::on_close(window);
+                    app::tray::on_close(window);
                 }
             }
         })
@@ -20122,30 +20023,30 @@ pub fn run() {
         .manage(web::Running::default())
         .manage(WebEvents::default())
         .setup(|app| {
-            data_root::init(app.handle());
-            tray::build(app.handle())?;
+            app::data_root::init(app.handle());
+            app::tray::build(app.handle())?;
             fit_main_to_screen(app.handle());
-            if !std::env::args().any(|one| one == tray::HIDDEN_ARG) {
-                tray::show_main(app.handle());
+            if !std::env::args().any(|one| one == app::tray::HIDDEN_ARG) {
+                app::tray::show_main(app.handle());
             }
-            forks::init(app.handle());
-            updates::init(app.handle());
+            addons::forks::init(app.handle());
+            app::updates::init(app.handle());
             if let Ok(root) = app.path().monolab_data_dir() {
-                store::set_root(root.clone());
+                app::store::set_root(root.clone());
                 let ids: Vec<String> = load_instances(app.handle()).unwrap_or_default().into_iter().map(|one| one.id).collect();
-                tidy::tidy(&root, &ids);
+                agent::tidy::tidy(&root, &ids);
             }
             let handle = app.handle().clone();
-            app.manage(logbatch::Batcher::start(move |batch: Vec<ServerLogEvent>| {
-                remember_for_web(&handle, logbatch::EVENT, &batch);
-                let _ = handle.emit(logbatch::EVENT, batch);
+            app.manage(app::logbatch::Batcher::start(move |batch: Vec<ServerLogEvent>| {
+                remember_for_web(&handle, app::logbatch::EVENT, &batch);
+                let _ = handle.emit(app::logbatch::EVENT, batch);
             }));
             start_backup_scheduler(app.handle().clone());
             start_lag_watcher(app.handle().clone());
             start_rewind_watcher(app.handle().clone());
             start_content_sync(app.handle().clone());
             start_remote_watcher(app.handle().clone());
-            panel_live::start_watcher(app.handle().clone());
+            remote::panel_live::start_watcher(app.handle().clone());
             start_panel_sync(app.handle().clone());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -20165,10 +20066,10 @@ pub fn run() {
             if let Ok(dir) = app.path().monolab_data_dir() {
                 let _ = std::fs::remove_dir_all(dir.join("tunnel"));
             }
-            if playit::read_secret(app.handle()).is_some() {
+            if network::playit::read_secret(app.handle()).is_some() {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    let _ = playit::start(&handle);
+                    let _ = network::playit::start(&handle);
                 });
             }
             let settings = read_app_settings(app.handle());
@@ -20181,9 +20082,9 @@ pub fn run() {
                 let _ = app.deep_link().register_all();
             }
             for arg in std::env::args().filter(|one| one.starts_with("monolab://")) {
-                monolink_account::open_link(app.handle(), &arg);
+                monolink::account::open_link(app.handle(), &arg);
             }
-            monolink_account::start_live(app.handle());
+            monolink::account::start_live(app.handle());
             Ok(())
         })
         .invoke_handler({
@@ -20205,12 +20106,12 @@ pub fn run() {
         .expect("error while running Monolab")
         .run(|handle, event| {
             if matches!(event, RunEvent::Exit) {
-                monolink_account::stop(handle);
-                updates::stop();
-                playit::stop();
-                claude_chat::close_all();
-                codex_chat::close_all();
-                acp::close_all();
+                monolink::account::stop(handle);
+                app::updates::stop();
+                network::playit::stop();
+                agent::claude_chat::close_all();
+                agent::codex_chat::close_all();
+                agent::acp::close_all();
                 shutdown_managed_servers(handle);
             }
         });
@@ -20663,10 +20564,10 @@ mod tests {
             panel_daemon: String::new(),
             named: false,
         };
-        let mut instances = vec![make(&paper, super::sniff::UNKNOWN), make(&bare, super::sniff::UNKNOWN), make(&paper, "Fabric")];
+        let mut instances = vec![make(&paper, super::server::sniff::UNKNOWN), make(&bare, super::server::sniff::UNKNOWN), make(&paper, "Fabric")];
         assert!(resniff_unknown_cores(&mut instances));
         assert_eq!(instances[0].core, "Paper");
-        assert_eq!(instances[1].core, super::sniff::UNKNOWN);
+        assert_eq!(instances[1].core, super::server::sniff::UNKNOWN);
         assert_eq!(instances[2].core, "Fabric");
         assert!(!resniff_unknown_cores(&mut instances));
         let _ = std::fs::remove_dir_all(&here);

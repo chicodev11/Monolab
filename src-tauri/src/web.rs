@@ -358,7 +358,7 @@ fn serve<S: Read + Write>(app: &AppHandle, guard: &auth::Guard, stream: &mut S, 
         }
         let result = api::run(app, command, &body, who.as_ref());
         if let Some(who) = who.as_ref() {
-            crate::teamlog::record(app, &who.name, &format!("web · {}", who.role), "", command, &body, &result);
+            crate::monolink::teamlog::record(app, &who.name, &format!("web · {}", who.role), "", command, &body, &result);
         }
         return match result {
             Ok(value) => json(reader.get_mut(), 200, &serde_json::json!({ "value": value }).to_string()),

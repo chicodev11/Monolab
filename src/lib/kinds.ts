@@ -1,4 +1,4 @@
-import table from "../../src-tauri/src/kinds.json";
+import table from "../../src-tauri/src/server/kinds.json";
 import { tr } from "./i18n";
 
 type AddonKind = "mod" | "plugin" | "wasm";
