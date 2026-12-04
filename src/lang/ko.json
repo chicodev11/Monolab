@@ -3157,7 +3157,21 @@
     "Keep the menu open": "메뉴 펼쳐 두기",
     "Fold": "접기",
     "Keep open": "펼치기",
-    "Copy the address": "주소 복사"
+    "Copy the address": "주소 복사",
+    "Find a command": "명령 찾기",
+    "Type a tab, setting or action": "탭, 설정, 동작 이름을 입력하세요",
+    "{0}: no backup yet": "{0}: 아직 백업이 없어요",
+    "{0}: the last backup was {1} days ago": "{0}: 백업이 {1}일 전이에요",
+    "{0}: automatic backup is off": "{0}: 자동 백업이 꺼져 있어요",
+    "To do ({0})": "할 일 {0}개",
+    "Nothing to do": "할 일 없음",
+    "All good. Nothing needs you right now.": "지금은 할 일이 없어요.",
+    "Find a command (Ctrl+K)": "명령 찾기 (Ctrl+K)",
+    "Backing up {0}…": "{0} 백업 중…",
+    "Backup done.": "백업을 마쳤어요.",
+    "Scheduled tasks": "예약 작업",
+    "Turn off advanced mode": "고급 모드 끄기",
+    "Turn on advanced mode": "고급 모드 켜기"
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",

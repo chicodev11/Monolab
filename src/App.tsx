@@ -114,6 +114,8 @@ import { DiscordAlerts } from "./components/settings/DiscordAlerts";
 import { TeamNoticeSettings } from "./components/settings/TeamNoticeSettings";
 import { readSwitches, wantsNotice, type TeamNotice } from "./lib/teamNotice";
 import { ServerStats } from "./components/console/ServerStats";
+import { CommandPalette, type PaletteItem } from "./components/CommandPalette";
+import { TodoBell } from "./components/TodoBell";
 import { Splitter, usePaneWidth, widthVar } from "./components/ui/Splitter";
 import { MemoPage } from "./components/servers/MemoPage";
 import { GitPage } from "./components/servers/GitPage";
@@ -950,6 +952,17 @@ function App() {
     } catch {}
     return true;
   });
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((was) => !was);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const toggleRail = () =>
     setRailPinned((was) => {
       try {
@@ -1800,6 +1813,39 @@ function App() {
       </div>
     ) : null;
   })();
+
+  function backUpFromTodo(id: string) {
+    const server = instances.find((one) => one.id === id);
+    setNotice(tr("Backing up {0}…", [server?.name ?? id]));
+    void commands.createBackup(id, "", false, []).then(
+      () => setNotice(tr("Backup done.")),
+      (cause) => setError(String(cause)),
+    );
+  }
+
+  /** Everything Ctrl+K can find: the open server's tabs and actions, other servers, and app places. */
+  function paletteItems(): PaletteItem[] {
+    const out: PaletteItem[] = [];
+    if (selected && page === "instance") {
+      const here = selected;
+      for (const { slot, label, locked } of railSlots(here, true)) {
+        if (!locked) out.push({ id: `tool-${slot.id}`, label, group: here.name, icon: slot.icon, run: () => void loadTool(slot.id) });
+      }
+      const off = here.status === "stopped";
+      out.push({ id: "act-toggle", label: off ? t("card.start") : t("card.stop"), group: here.name, icon: off ? "play" : "stop", run: () => void toggle(here) });
+      if (!off) out.push({ id: "act-restart", label: tr("Restart"), group: here.name, icon: "restart", run: () => void restartInstance(here) });
+      if (!here.remoteHost && !here.panelHost) out.push({ id: "act-backup", label: tr("Back up now"), group: here.name, icon: "backup", run: () => backUpFromTodo(here.id) });
+    }
+    for (const one of instances) out.push({ id: `srv-${one.id}`, label: one.name, group: tr("Servers"), icon: "server", hint: statusInfo(shownStatus(one)).label, run: () => openManage(one) });
+    out.push({ id: "app-home", label: tr("My servers"), group: tr("App"), icon: "home", run: goHome });
+    out.push({ id: "app-create", label: t("top.create"), group: tr("App"), icon: "plus", run: openCreate });
+    if (!onWeb) {
+      out.push({ id: "app-settings", label: tr("App settings"), group: tr("App"), icon: "settings", run: () => setModal("settings") });
+      out.push({ id: "app-tasks", label: tr("Scheduled tasks"), group: tr("App"), icon: "clock", run: () => setModal("tasks") });
+    }
+    out.push({ id: "app-advanced", label: advanced ? tr("Turn off advanced mode") : tr("Turn on advanced mode"), group: tr("App"), icon: "sliders", run: () => setAdvancedMode(!advanced) });
+    return out;
+  }
 
   function confirmAction(
     title: string,
@@ -3229,13 +3275,13 @@ ${payload.plugin}`;
   }
   /** A pane drawn right here instead of a second copy of the app; null leaves it to the copy (whole server screens). */
   /** The tools a server's rail lists, in order; `line` names the section a divider starts before the tool. */
-  function railSlots(server: Instance) {
+  function railSlots(server: Instance, all = false) {
     let lastGroup = "";
     const out: { slot: (typeof instanceNav)[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
     for (const item of server.panelHost ? panelNav : instanceNav) {
       if (!toolAllowed(server.core, item.id)) continue;
       // Basic mode (R2) keeps the everyday tabs; the one open stays so a link into another tab still shows where you are.
-      if (!advanced && !server.panelHost && !BASIC_TOOLS.has(item.id) && item.id !== tool) continue;
+      if (!all && !advanced && !server.panelHost && !BASIC_TOOLS.has(item.id) && item.id !== tool) continue;
       // What a monolab-node answers today (doc: docs/monolab-node.md, "Requests").
       if (onNode && !["overview", "files", "addons", "backups"].includes(item.id)) continue;
       if (item.id === "rewind" && server.remoteHost && onWeb) continue;
@@ -8854,7 +8900,18 @@ ${payload.plugin}`;
         ) : null}
         <div className="wb-top-end">
           {selected && page === "instance" && runControls}
+          {!onWeb && (
+            <TodoBell
+              servers={instances.map((one) => ({ id: one.id, name: one.name, local: !one.remoteHost && !one.panelHost }))}
+              onBackup={(id) => backUpFromTodo(id)}
+              onSchedule={() => setModal("tasks")}
+            />
+          )}
+          <button type="button" className="icon-button" aria-label={tr("Find a command")} data-tip={tr("Find a command (Ctrl+K)")} onClick={() => setPaletteOpen(true)}>
+            <Icon name="search" />
+          </button>
         </div>
+        {paletteOpen && <CommandPalette items={paletteItems()} onClose={() => setPaletteOpen(false)} />}
       </header>
       <div className="wb-body">
         {/* The app menu stays as icons inside a server too, so other servers are one click away (S4, C5). */}
