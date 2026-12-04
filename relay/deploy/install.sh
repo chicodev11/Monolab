@@ -61,6 +61,7 @@ fi
 install -m 644 deploy/iroh-relay.toml /etc/monolab-relay/iroh-relay.toml
 
 GRANT_PIN="$(runuser -u relay -- /usr/local/bin/monolab-relay --data "$DATA" --grant-pin)"
+PROXY_PIN="$(runuser -u relay -- /usr/local/bin/monolab-relay --data "$DATA" --proxy-pin)"
 
 install -m 755 deploy/backup.sh /usr/local/sbin/monolab-relay-backup
 install -m 644 deploy/monolab-relay-backup.service /etc/systemd/system/monolab-relay-backup.service
@@ -92,6 +93,8 @@ install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
 if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
   ufw allow 80/tcp >/dev/null
   ufw allow 443/tcp >/dev/null
+  ufw allow 25565/tcp >/dev/null
+  ufw allow 7843/udp >/dev/null
   ufw delete allow 8443/tcp >/dev/null 2>&1 || true
 fi
 
@@ -117,5 +120,6 @@ echo
 echo "Monolink account server at https://mnlab.cc through Caddy; the website from /var/www/mnlab."
 echo "Grant key (number and public key; goes into GRANT_KEYS in src-tauri/src/monolink/team.rs): $GRANT_PIN"
 echo "iroh relay at https://mnlab.cc/relay (only devices of an account)."
+echo "Name proxy on 25565/tcp, apps on 7843/udp. Proxy id (goes into PROXY_ID in src-tauri/src/network/names.rs): $PROXY_PIN"
 echo "Logs: journalctl -u monolab-relay -f   journalctl -u iroh-relay -f   journalctl -u caddy -f"
 echo "Backups: /var/backups/monolab-relay (daily, 14 days)"

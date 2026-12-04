@@ -52,6 +52,28 @@ devices, app / add-on / fork versions and OS, and the release list's add-on and 
   8-digit numbers, comma-separated (handles aren't accepted: they can change hands). Anyone else gets
   403. Add the line to an existing env file by hand, then `systemctl restart monolab-relay`.
 
+## Names `name.mnlab.cc`
+
+Each account may hold up to 3 names (3–20 of a–z, 0–9, `-`; a list of reserved words is refused). A
+deleted name stays held for 7 days, and only its last owner may take it back in that time.
+
+- `GET /v2/me/names`, `PUT /v2/me/names/{name}` with `{serverId, mode: "direct" | "relay", port}`,
+  `DELETE /v2/me/names/{name}`, `GET /v2/names/{name}` (free or not, no sign-in).
+- **Direct:** the server writes `A name.mnlab.cc` to the caller's public IP (from Caddy's
+  `X-Forwarded-For`) and, when the port isn't 25565, `SRV _minecraft._tcp.name.mnlab.cc`. Apps send it
+  again on start and every 30 minutes, so a changed home IP follows.
+- **Relay:** no own record; `*.mnlab.cc` points at this server. The proxy (`--proxy 0.0.0.0:25565`) reads
+  the host from the Minecraft handshake and hands the connection to the owner's app over iroh
+  (`--proxy-udp 0.0.0.0:7843`, ALPN `monolab/proxy/1`). An app signs in with its session token.
+  Offline or unknown names answer the server list with an "Offline" line.
+- Relay limits: 10 players per name, 2 MB/s per account, 10 GB per account per UTC day, 300 connections in
+  all, 20 new connections per IP a minute (env `MONOLAB_PROXY_*` changes them). Only per-account daily
+  byte totals are stored (`proxy_days`); player IPs are not.
+- DNS needs `MONOLAB_CLOUDFLARE_TOKEN` (DNS Write on mnlab.cc, allowed from this server's IPv4 only) and
+  `MONOLAB_CLOUDFLARE_ZONE`. Calls go out over IPv4 on purpose.
+- Keep `/var/lib/monolab-relay/proxy-key.bin` when moving servers: apps carry its id
+  (`monolab-relay --proxy-pin`).
+
 ## Run locally
 
 ```
@@ -86,7 +108,7 @@ bash /root/monolab-src/relay/deploy/install.sh
 
 Put the Discord client secret (and `MONOLAB_ADMIN_USERS`) in `/etc/monolab-relay/env` (see `deploy/env.example`). Keep
 `/var/lib/monolab-relay/grant-key.bin` when moving servers: apps carry its public key
-(`monolab-relay --grant-pin` prints it). Open 80/tcp and 443/tcp for Caddy.
+(`monolab-relay --grant-pin` prints it). Open 80/tcp and 443/tcp for Caddy, 25565/tcp and 7843/udp for the name proxy.
 
 `install.sh` also builds `iroh-relay` (the version the apps use) and runs it on `127.0.0.1:3340`; Caddy serves
 it at `https://mnlab.cc/relay`. It carries teammates' connections when there's no direct path, and only
