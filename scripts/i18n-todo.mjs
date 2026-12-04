@@ -28,6 +28,14 @@ for (const key of [...keys].sort()) {
 }
 
 const unused = typeof doc.unused === "object" && doc.unused ? doc.unused : {};
+// Sentences the app uses again go back to "ui", so clearing "unused" never deletes something on screen.
+let restored = 0;
+for (const key of Object.keys(unused)) {
+  if (!keys.has(key) && !literals.has(key)) continue;
+  doc.ui = { ...(doc.ui ?? {}), [key]: unused[key] };
+  delete unused[key];
+  restored += 1;
+}
 let moved = 0;
 for (const [section, value] of Object.entries(doc)) {
   if (section === "unused" || section.startsWith("$") || typeof value !== "object" || !value) continue;
@@ -48,7 +56,7 @@ save(one);
 
 const empty = Object.values(doc.todo ?? {}).filter((text) => !text).length;
 const done = Object.entries(flat(doc)).filter(([key, text]) => keys.has(key) && text).length;
-console.log(`${one.name}: ${done} of ${keys.size} sentences translated · ${added} added to "todo" · ${empty} still empty in "todo" · ${moved} moved to "unused"`);
+console.log(`${one.name}: ${done} of ${keys.size} sentences translated · ${added} added to "todo" · ${empty} still empty in "todo" · ${moved} moved to "unused" · ${restored} back from "unused"`);
 const rust = path.join(langDir, `rust.${lang}.json`);
 if (fs.existsSync(rust)) console.log(`rust.${lang}.json: messages from the app's Rust side (errors, notices); kept by hand.`);
 if (doc.ready === false) console.log(`"ready": false — set it to true (or delete it) when the translation is done; the Language setting then shows it.`);

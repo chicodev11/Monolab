@@ -184,8 +184,19 @@ export function setLanguage(next: Language): Promise<void> {
   return loadLanguage(next);
 }
 
+/** Marks a sentence that reaches tr() later through a variable, so the translation checks still find it. */
+export function tk<T extends string>(source: T): T {
+  return source;
+}
+
+const warned = new Set<string>();
 export function tr(source: string, args?: unknown[]): string {
-  const text = words?.[source] ?? source;
+  const found = words?.[source];
+  if (import.meta.env?.DEV && words && found === undefined && current !== "en" && !warned.has(source)) {
+    warned.add(source);
+    console.warn(`[i18n] no ${current} text for: ${source}`);
+  }
+  const text = found ?? source;
   return args ? format(text, Object.fromEntries(args.map((value, index) => [String(index), value])), current) : text;
 }
 

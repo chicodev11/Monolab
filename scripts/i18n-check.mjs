@@ -27,7 +27,7 @@ for (const file of files) {
     if (
       ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&
-      (node.expression.text === "tr" || node.expression.text === "t") &&
+      ["tr", "t", "tk"].includes(node.expression.text) &&
       node.arguments[0] &&
       ts.isStringLiteral(node.arguments[0])
     ) {

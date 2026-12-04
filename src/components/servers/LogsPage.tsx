@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { commands } from "../../lib/ipc";
-import { tr, trBack } from "../../lib/i18n";
+import { tk, tr, trBack } from "../../lib/i18n";
 import { date, relativeTime } from "../../lib/format";
 import { type LogLevel, lineMatches } from "../../lib/logFilter";
 import { period, useAttention } from "../../lib/polling";
@@ -340,13 +340,12 @@ export function LogsPage({
               label: file.fileName,
               hint: file.compressed ? tr("Compression") : undefined,
             }))}
-            placeholder={tr("Log file")}
-            label={tr("File")}
+            placeholder={tr("File")}
           />
           <span className="live-spacer" />
           <div className="log-levels summary-kinds" role="group" aria-label={tr("Show")}>
             <Icon name="filter" />
-            {["All", "Join", "Leave", "Chat", "Command", "Death", "Error"].map((kind) => (
+            {[tk("All"), tk("Join"), tk("Leave"), tk("Chat"), tk("Command"), tk("Death"), tk("Error")].map((kind) => (
               <button
                 key={kind}
                 type="button"

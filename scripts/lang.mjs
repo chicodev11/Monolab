@@ -65,7 +65,7 @@ export function codeStrings() {
     const src = fs.readFileSync(file, "utf8");
     const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const visit = (node) => {
-      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && (node.expression.text === "tr" || node.expression.text === "t") && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ["tr", "t", "tk"].includes(node.expression.text) && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {
         keys.add(node.arguments[0].text);
       }
       if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) literals.add(node.text);

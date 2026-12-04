@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
+import { memo, useCallback, useContext, useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
-import { tr } from "../../lib/i18n";
+import { tk, tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
 import { chatEntry, isTerminalChat, lastUsage, markTerminalChat, nextChatTerminal, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
 import { Icon } from "../ui/Icon";
@@ -9,13 +9,15 @@ import { Dropdown } from "../ui/Dropdown";
 import { ChangePreview, changeOf } from "./ChangePreview";
 import { PtyTerminal } from "../ui/PtyTerminal";
 import { Switch } from "../primitives";
+import { ServicesContext } from "../../lib/services";
 import "../servers/ShellTab.css";
 
-// "-2": every chat starts on "Allow all" again, also where "Ask every time" was kept before.
+// "-2": a pick kept from before; with none, chats start on "Auto-accept edits".
 const MODE_KEY = "monolab-claude-permission-2";
 // v2 (2026-12-02): everyone starts on the recommended model again, and with code mode on.
 const MODEL_KEY = "monolab-claude-model-v2";
 const CODE_MODE_KEY = "monolab-claude-code-mode-v2";
+const ALLOW_ALL_SEEN_KEY = "monolab-agent-allow-all-warned";
 type Mode = "default" | "acceptEdits" | "bypassPermissions";
 function remembered(key: string) {
   try {
@@ -34,32 +36,32 @@ type Starter = { icon: "puzzle" | "alert" | "gauge" | "sliders" | "wrench" | "sh
 const MINECRAFT_STARTERS: Starter[] = [
   {
     icon: "wrench",
-    title: "Set up the server",
+    title: tk("Set up the server"),
     prompt: "Help me set up this Minecraft server. Ask what kind of server I want (survival, minigames, creative, modded, with friends or public), then suggest plugins or mods and server.properties settings, explain each one, and install and change them only after I agree.",
   },
   {
     icon: "puzzle",
-    title: "Make a plugin",
+    title: tk("Make a plugin"),
     prompt: "I want a custom plugin (or mod) for this server. Ask me what it should do, then build it, add it to the server and tell me how to test it.",
   },
   {
     icon: "alert",
-    title: "Find why it crashed",
+    title: tk("Find why it crashed"),
     prompt: "Read the latest crash reports and logs for this server, find the cause and tell me how to fix it. Don't change anything until I agree.",
   },
   {
     icon: "gauge",
-    title: "Find the lag",
+    title: tk("Find the lag"),
     prompt: "Check the lag diagnosis, recent logs and settings for this server and tell me what is making it slow and what to change.",
   },
   {
     icon: "sliders",
-    title: "Tune the settings",
+    title: tk("Tune the settings"),
     prompt: "Review server.properties, the start options and the installed mods for this server and suggest settings that make it run better. Explain each change before making it.",
   },
   {
     icon: "shield",
-    title: "Check security",
+    title: tk("Check security"),
     prompt: "Check this server's security: online-mode, whitelist, operators, exposed ports, RCON and query, and plugin permissions. List what is risky and how to fix it, and change nothing until I agree.",
   },
 ];
@@ -84,7 +86,8 @@ export type Engine = "claude" | "codex";
 const keyFor = (key: string, engine: Engine) => (engine === "codex" ? `${key}:codex` : key);
 function savedMode(engine: Engine): Mode {
   const value = remembered(keyFor(MODE_KEY, engine));
-  return value === "default" || value === "acceptEdits" ? value : "bypassPermissions";
+  // Edits on their own, commands asked: "Allow all" only once someone picks it (and sees the warning).
+  return value === "default" || value === "bypassPermissions" ? value : "acceptEdits";
 }
 /** Claude models; the first one is picked until the user picks another. "default" lets Claude Code pick the model
  * it recommends for the account, "opusplan" plans with Opus and does the work with Sonnet. */
@@ -598,8 +601,22 @@ export function ClaudeChat({
     };
   }, [engine, onError, open, server.id, session]);
 
-  const changeMode = (next: string) => {
+  const services = useContext(ServicesContext);
+  const changeMode = async (next: string) => {
     const value = next as Mode;
+    // "Allow all" lets the agent start and stop servers and delete files without asking: warned the first time.
+    if (value === "bypassPermissions" && services && remembered(ALLOW_ALL_SEEN_KEY) !== "1") {
+      const sure = await services.confirm(
+        tr("Allow everything?"),
+        engine === "codex"
+          ? tr("Codex can then run any command anywhere on this computer without asking, including deleting files.")
+          : tr("Claude can then start and stop servers, run commands and delete files without asking."),
+        tr("Allow all"),
+        true,
+      );
+      if (!sure) return;
+      remember(ALLOW_ALL_SEEN_KEY, "1");
+    }
     setMode(value);
     modeRef.current = value;
     remember(keyFor(MODE_KEY, engine), value);

@@ -3326,7 +3326,7 @@ ${payload.plugin}`;
       case "config":
         return <ConfigPane server={one} />;
       case "worlds":
-        return <WorldsPage key={one.id} server={one} onOpenMonitor={() => openManage(one, "monitor")} />;
+        return <WorldsPage key={one.id} server={one} onInstallAddon={() => installAddon(one)} />;
       case "players":
         return <PlayersPane key={one.id} server={one} />;
       case "overview":
@@ -4058,23 +4058,28 @@ ${payload.plugin}`;
       }),
     );
   }
-  async function installAddon() {
-    if (!selected) return;
-    const instance = selected;
+  /** Installs or updates the add-on on the open server, or on `target` (a server shown in a pane). True once it's in. */
+  async function installAddon(target?: Instance): Promise<boolean> {
+    const instance = target ?? selected;
+    if (!instance) return false;
+    const here = instance.id === selected?.id;
     // Asked once, on the first install; updates keep the answer (the add-on settings can change it).
-    const asks = instance.core === "Pumpkin" && !addon?.installed;
+    const asks = instance.core === "Pumpkin" && !(here && addon?.installed);
     const allow = asks ? await askPumpkinPermission() : null;
-    if (asks && allow === null) return;
+    if (asks && allow === null) return false;
+    let done = false;
     await call(
       async () => {
         const status = await commands.installAddon(instance.id);
         if (allow !== null) await commands.setPumpkinAddonAllowed(instance.id, allow);
-        setAddon(status);
+        if (here) setAddon(status);
+        done = true;
       },
       allow === false
         ? tr("Installed, but Pumpkin won't load it until you allow it in the add-on settings.")
         : tr("Installed Monolab {0}. Start the server to see data in the Monitor tab.", [addon?.kind ?? tr("add-on")]),
     );
+    return done;
   }
   async function removeAddon() {
     if (!selected) return;
@@ -7037,29 +7042,18 @@ ${payload.plugin}`;
               )}
             </div>
           );
+  /** The ⋯ menu beside the run buttons: what the header doesn't need in view all the time. */
+  const openRunMenu = (event: React.MouseEvent<HTMLElement>, items: ContextItem[]) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    setContextMenu({ x: box.left, y: box.bottom + 4, items });
+  };
   const runControls = selected ? (
   <div className="wb-run">
-    {!onWeb && !selected.remoteHost && !selected.panelHost && (
-      <button type="button" className="wb-icon ghost" aria-label={t("card.folder")} data-tip={t("card.folder")} onClick={() => void openServerFolder(selected)}>
-        <Icon name="folder" />
-      </button>
-    )}
     {onMonolink && teamHere.length > 0 && (
       <span className="wb-icon ghost share-button live team-here" role="status" data-tip={tr("On this server now: {0}", [teamHere.map((one) => (one === "host" ? tr("the host") : one)).join(", ")])}>
         <Icon name="users" />
         <b>{teamHere.length}</b>
       </span>
-    )}
-    {!onNode && (
-    <button type="button" className="wb-icon ghost" aria-label={t("card.rename")} data-tip={t("card.rename")} onClick={() => void renameInstance(selected)}>
-      <Icon name="pencil" />
-    </button>
-    )}
-    {/* A monolab-node starts and stops servers but can't rename them. */}
-    {selected.status !== "stopped" && (
-      <button type="button" className="wb-icon ghost danger" aria-label={tr("End task")} data-tip={tr("End task")} onClick={() => void forceStop(selected)}>
-        <Icon name="force-stop" />
-      </button>
     )}
     {selected.status === "stopped" && selected.unreachable && selected.remoteHost ? (
       <button type="button" className="button secondary wb-pill" onClick={() => void retrySsh(selected.remoteHost)}>
@@ -7071,6 +7065,15 @@ ${payload.plugin}`;
         type="button"
         className="button primary wb-pill"
         disabled={!!selected.checking || !!selected.unreachable || !!selected.missing}
+        data-tip={
+          selected.missing
+            ? tr("The server folder is missing.")
+            : selected.unreachable
+              ? tr("The server can't be reached right now.")
+              : selected.checking
+                ? tr("Checking the server…")
+                : undefined
+        }
         onClick={() => void toggle(selected)}
       >
         <Icon name="play" />
@@ -7080,25 +7083,62 @@ ${payload.plugin}`;
       <>
         <button
           type="button"
-          className="wb-icon"
-          aria-label={tr("Restart")}
-          data-tip={tr("Restart")}
+          className="button secondary wb-pill"
           disabled={selected.status === "stopping"}
+          data-tip={selected.status === "stopping" ? tr("It's stopping already.") : tr("Stops the server, then starts it again.")}
           onClick={() => void restartInstance(selected)}
         >
-          <Icon name="refresh" />
+          <Icon name="restart" />
+          {tr("Restart")}
         </button>
-        <button
-          type="button"
-          className="wb-icon danger"
-          aria-label={t("card.stop")}
-          data-tip={selected.status === "stopping" ? t("status.stopping") : t("card.stop")}
-          disabled={selected.status === "stopping"}
-          onClick={() => void toggle(selected)}
-        >
-          <Icon name="stop" />
-        </button>
+        <span className="wb-split">
+          <button
+            type="button"
+            className="button secondary wb-pill"
+            disabled={selected.status === "stopping"}
+            data-tip={selected.status === "stopping" ? tr("It's stopping already.") : undefined}
+            onClick={() => void toggle(selected)}
+          >
+            <Icon name="stop" />
+            {selected.status === "stopping" ? t("status.stopping") : t("card.stop")}
+          </button>
+          <button
+            type="button"
+            className="button secondary wb-pill wb-split-more"
+            aria-label={tr("More ways to stop")}
+            data-tip={tr("More ways to stop")}
+            onClick={(event) =>
+              openRunMenu(event, [
+                {
+                  label: tr("Force stop"),
+                  icon: "force-stop",
+                  danger: true,
+                  onSelect: () => void forceStop(selected),
+                },
+              ])
+            }
+          >
+            <Icon name="chevron" />
+          </button>
+        </span>
       </>
+    )}
+    {((!onWeb && !selected.remoteHost && !selected.panelHost) || !onNode) && (
+      <button
+        type="button"
+        className="wb-icon ghost"
+        aria-label={tr("More")}
+        data-tip={tr("More")}
+        onClick={(event) =>
+          openRunMenu(event, [
+            ...(!onWeb && !selected.remoteHost && !selected.panelHost ? [{ label: t("card.folder"), icon: "folder", onSelect: () => void openServerFolder(selected) }] : []),
+            // A monolab-node starts and stops servers but can't rename them.
+            ...(!onNode ? [{ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(selected) }] : []),
+          ])
+        }
+      >
+        <Icon name="dots" />
+      </button>
     )}
   </div>
   ) : null;
@@ -7699,7 +7739,7 @@ ${payload.plugin}`;
         </div>
         );
       })()}
-      {!toolLoading && tool === "worlds" && <WorldsPage key={selected.id} server={selected} onOpenMonitor={() => void loadTool("monitor")} />}
+      {!toolLoading && tool === "worlds" && <WorldsPage key={selected.id} server={selected} onInstallAddon={() => installAddon()} />}
       {!toolLoading && tool === "storage" && onMonolink && monolinkTeam && (
         <div className="tool-content">
           <div className="page-body">
@@ -7853,7 +7893,7 @@ ${payload.plugin}`;
           onDisk={() => setDiskOpen(true)}
           settingsOpen={addonSettingsOpen}
           onSettings={setAddonSettingsOpen}
-          onUpdateAddon={installAddon}
+          onUpdateAddon={async () => void (await installAddon())}
         />
       )}
       {!toolLoading && tool === "reach" && (
@@ -8640,6 +8680,25 @@ ${payload.plugin}`;
           onForward: () => travelTo(1),
         }}
       />
+      {!onWeb && !onMonolink && !settings.statsNoticeSeen && (
+        <div className="monolink-bar stats-banner" role="status">
+          <Icon name="info" />
+          <span>{tr("Monolab sends anonymous usage counts (version and OS) to mnlab.cc. You can turn this off in Settings.")}</span>
+          <button
+            type="button"
+            className="button secondary small"
+            onClick={() => {
+              void updateSettings({ statsNoticeSeen: true });
+              setModal("settings");
+            }}
+          >
+            {tr("Open app settings")}
+          </button>
+          <button type="button" className="button ghost small" onClick={() => void updateSettings({ statsNoticeSeen: true })}>
+            {tr("Got it")}
+          </button>
+        </div>
+      )}
       {onMonolink && (
         <div className="monolink-bar">
           <Icon name="users" />
@@ -8963,12 +9022,12 @@ ${payload.plugin}`;
                     >
                       <Icon name="refresh" />
                     </button>
-                    <button aria-label={tr("Force stop")}
-                      className="icon-button force-stop"
-                      data-tip={tr("End task — only use this if a normal stop fails. Unsaved progress may be lost.")}
-                      onClick={() => void forceStop(selected)}
+                    <button aria-label={tr("More ways to stop")}
+                      className="icon-button"
+                      data-tip={tr("More ways to stop")}
+                      onClick={(event) => openRunMenu(event, [{ label: tr("Force stop"), icon: "force-stop", danger: true, onSelect: () => void forceStop(selected) }])}
                     >
-                      <Icon name="alert" />
+                      <Icon name="dots" />
                     </button>
                   </>
                 )}
@@ -10117,26 +10176,26 @@ ${payload.plugin}`;
                       />
                     </div>
                   </div>
+                  {/* Builds without a Discord application id can't show it, so the row isn't there at all. */}
+                  {discordAvailable && (
                   <div className="setting-row">
                     <div>
                       <strong>{tr("Discord status")}</strong>
                       <small>
-                        {discordAvailable
-                          ? tr("Shows on your Discord profile that you host servers with Monolab, with their core and version. Never server names, addresses or ports.")
-                          : tr("This build of Monolab has no Discord status.")}
+                        {tr("Shows on your Discord profile that you host servers with Monolab, with their core and version. Never server names, addresses or ports.")}
                       </small>
                     </div>
                     <label className="switch">
                       <input
                         type="checkbox"
                         aria-label={tr("Discord status")}
-                        checked={discordAvailable && !!settings.discordPresence}
-                        disabled={!discordAvailable}
+                        checked={!!settings.discordPresence}
                         onChange={(event) => void updateSettings({ discordPresence: event.target.checked })}
                       />
                       <span />
                     </label>
                   </div>
+                  )}
                   <div className="setting-row">
                     <div>
                       <strong>{tr("Start with Windows")}</strong>
@@ -11577,37 +11636,6 @@ ${payload.plugin}`;
                     : undefined
                 }
               />
-            </div>
-          </div>
-        )}
-        {!onWeb && !onMonolink && !settings.statsNoticeSeen && (
-          <div className="task-toast update-toast stats-toast" role="status">
-            <div className="task-head">
-              <span className="core-mark small">
-                <Icon name="info" />
-              </span>
-              <div>
-                <small>{tr("Monolab sends anonymous usage counts (version and OS) to mnlab.cc. You can turn this off in Settings.")}</small>
-              </div>
-              <button
-                className="task-cancel"
-                aria-label={tr("Close")}
-                data-tip={tr("Close")}
-                onClick={() => void updateSettings({ statsNoticeSeen: true })}
-              >
-                <Icon name="close" />
-              </button>
-            </div>
-            <div className="update-actions">
-              <button
-                className="button secondary"
-                onClick={() => {
-                  void updateSettings({ statsNoticeSeen: true });
-                  setModal("settings");
-                }}
-              >
-                {tr("Settings")}
-              </button>
             </div>
           </div>
         )}

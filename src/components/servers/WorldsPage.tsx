@@ -38,7 +38,7 @@ const isNative = (core: string) => !has(core, "java");
 let mapTileSerial = 0;
 
 /** A server's Worlds tool: the add-on's map with players and bookmarks, the world list, and level.dat settings. */
-export function WorldsPage({ server, onOpenMonitor }: { server: WorldsServer; onOpenMonitor?: () => void }) {
+export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; onInstallAddon?: () => Promise<boolean> }) {
   const { onError, onNotice, confirm, askText, call, onWeb } = useServices();
   const attention = useAttention();
   const [loaded, setLoaded] = useState(false);
@@ -65,6 +65,7 @@ export function WorldsPage({ server, onOpenMonitor }: { server: WorldsServer; on
   const [shareOpen, setShareOpen] = useState(false);
   const [trimOpen, setTrimOpen] = useState(false);
   const [pregenOpen, setPregenOpen] = useState(false);
+  const [installing, setInstalling] = useState(false);
   const [pregenArea, setPregenArea] = useState<{ x: number; z: number; rx: number; rz: number } | null>(null);
   const mapLayer = mapRealm;
 
@@ -524,11 +525,26 @@ export function WorldsPage({ server, onOpenMonitor }: { server: WorldsServer; on
               <EmptyState
                 icon="map"
                 title={tr("The map needs the Monolab add-on")}
-                hint={tr("The add-on draws the map inside the server. Install it from the Monitor tab, then restart the server.")}
+                hint={tr("The add-on draws the map inside the server. Install it here, then restart the server.")}
                 action={
-                  <button className="button primary" onClick={() => onOpenMonitor?.()}>
-                    {tr("Open Monitor")}
-                  </button>
+                  onInstallAddon && (
+                    <button
+                      className="button primary"
+                      disabled={installing || addon.running}
+                      data-tip={addon.running ? tr("Stop the server first.") : undefined}
+                      onClick={() => {
+                        setInstalling(true);
+                        void onInstallAddon()
+                          .then(async (done) => {
+                            if (done) await reload();
+                          })
+                          .finally(() => setInstalling(false));
+                      }}
+                    >
+                      <Icon name="plus" />
+                      {installing ? tr("Installing…") : tr("Install the add-on")}
+                    </button>
+                  )
                 }
               />
             ) : !worlds.length ? (

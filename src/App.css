@@ -13137,3 +13137,8 @@ body.split-resizing { cursor: col-resize; }
 .files-ide .ft-empty, .files-ide .ft-picked strong { font-size: 14.5px; }
 .files-ide .ide-main.ide-empty .empty-block { font-size: 15px; }
 .files-ide .ide-main.ide-empty .empty-block svg { width: 26px; height: 26px; }
+
+/* Server header (2026-12-04): Restart and Stop as worded buttons, Force stop inside Stop's menu, folder and rename under ⋯. */
+.wb-split { display: inline-flex; }
+.wb-split > .button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.wb-split > .wb-split-more { min-width: 0; padding-inline: 8px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid var(--line-soft); }
