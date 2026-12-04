@@ -120,7 +120,6 @@ import { FirstRunGuide } from "./components/FirstRunGuide";
 import { Splitter, usePaneWidth, widthVar } from "./components/ui/Splitter";
 import { MemoPage } from "./components/servers/MemoPage";
 import { GitPage } from "./components/servers/GitPage";
-import { ServerRules } from "./components/servers/ServerRules";
 import { RewindPage } from "./components/servers/RewindPage";
 import { DatabasesPage } from "./components/servers/DatabasesPage";
 import { DbHosts } from "./components/servers/DbHosts";
@@ -3317,6 +3316,7 @@ ${payload.plugin}`;
             servers={instances.filter((one) => !one.panelHost).map((one) => ({ id: one.id, name: one.name, detail: coreLabel(one.core, one.version) }))}
             onError={setError}
             confirm={confirmAction}
+            webAdmin={webAdmin}
           />
         </Suspense>
       );
@@ -3387,7 +3387,6 @@ ${payload.plugin}`;
             serverId={one.id}
             onError={setError}
             confirm={confirmAction}
-            extra={<ServerRules serverId={one.id} webAdmin={webAdmin} onError={setError} onNotice={setNotice} />}
           />
         );
       case "git":
@@ -7925,11 +7924,6 @@ ${payload.plugin}`;
           serverId={selected.id}
           onError={setError}
           confirm={confirmAction}
-          extra={
-            <>
-              <ServerRules serverId={selected.id} webAdmin={webAdmin} onError={setError} onNotice={setNotice} />
-            </>
-          }
         />
       )}
       {!toolLoading && tool === "studio" && (
@@ -9235,6 +9229,7 @@ ${payload.plugin}`;
               servers={instances.filter((one) => !one.panelHost).map((one) => ({ id: one.id, name: one.name, detail: coreLabel(one.core, one.version) }))}
               onError={setError}
               confirm={confirmAction}
+              webAdmin={webAdmin}
             />
           </Suspense>
         ) : homeView === "client" ? (
@@ -9690,6 +9685,7 @@ ${payload.plugin}`;
                   onClose={() => toggleAgentBeside(false)}
                   onError={setError}
                   confirm={confirmAction}
+                  webAdmin={webAdmin}
                 />
               </Suspense>
             </aside>

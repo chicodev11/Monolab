@@ -9,6 +9,7 @@ import { tr } from "../../lib/i18n";
 import { DropdownMenu, EmptyState, List, ListRow, LongText } from "../primitives";
 import { ClaudeChat, type Engine } from "./ClaudeChat";
 import { SkillsPanel } from "./SkillsPanel";
+import { ServerRules } from "../servers/ServerRules";
 import { AGENT_KEY, AcpPanel } from "./AcpPanel";
 import { Icon } from "../ui/Icon";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
@@ -388,8 +389,11 @@ export function AgentPage({
   onSessionsChanged,
   head,
   tools,
+  webAdmin = false,
 }: {
   server: { id: string; name: string };
+  /** A web panel admin: may edit the agent rules there too. */
+  webAdmin?: boolean;
   onError: (message: string) => void;
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
   /** Open this conversation first ("" = a new one). The main Agent page passes it; it keeps its own list. */
@@ -403,6 +407,8 @@ export function AgentPage({
 }) {
   const listPane = usePaneWidth("chat-list", 240, 180, 480);
   const [skillsOpen, setSkillsOpen] = useState(false);
+  // The server's AGENTS.md, moved here from Memo (T3): it's what the agents read.
+  const [rulesOpen, setRulesOpen] = useState(false);
   // "More agents": any ACP agent instead of the built-in Claude and Codex chats.
   // A saved ACP conversation comes in as "acp:<id>".
   const acpChat = startSession?.startsWith("acp:") ? startSession.slice(4) : "";
@@ -634,7 +640,8 @@ export function AgentPage({
               disabled: more || engine !== "claude" || !installed,
               onSelect: () => setManaging((was) => !was),
             },
-            { label: tr("Skills"), icon: "library", disabled: more || !installed, checked: skillsOpen, onSelect: () => setSkillsOpen((was) => !was) },
+            { label: tr("Skills"), icon: "library", disabled: more || !installed, checked: skillsOpen, onSelect: () => { setRulesOpen(false); setSkillsOpen((was) => !was); } },
+            { label: tr("Agent rules"), icon: "memo", hint: tr("What every agent on this server follows"), checked: rulesOpen, onSelect: () => { setSkillsOpen(false); setRulesOpen((was) => !was); } },
             {
               label: tr("Open the work folder"),
               icon: "folder",
@@ -736,6 +743,17 @@ export function AgentPage({
             </button>
           </div>
         )}
+        {rulesOpen && (
+          <div className="agent-rules-panel">
+            <header>
+              <strong>{tr("Agent rules")}</strong>
+              <button type="button" className="icon-button" aria-label={tr("Close")} data-tip={tr("Close")} onClick={() => setRulesOpen(false)}>
+                <Icon name="close" />
+              </button>
+            </header>
+            <ServerRules serverId={server.id} webAdmin={webAdmin} onError={onError} onNotice={() => undefined} />
+          </div>
+        )}
         {skillsOpen && (
           <SkillsPanel
             server={server.id}
@@ -747,7 +765,7 @@ export function AgentPage({
             }}
           />
         )}
-        <div className={`claude-main ${engine === "claude" && !listHidden ? "with-list" : ""} ${listFolded ? "list-folded" : "with-split"}`} style={widthVar("--side-w", listPane.width)} hidden={skillsOpen}>
+        <div className={`claude-main ${engine === "claude" && !listHidden ? "with-list" : ""} ${listFolded ? "list-folded" : "with-split"}`} style={widthVar("--side-w", listPane.width)} hidden={skillsOpen || rulesOpen}>
           {engine === "claude" && sessions && !listHidden && (
             <ChatList
               list={sessions}

@@ -73,8 +73,10 @@ export function AgentHome({
   confirm,
   focus,
   onClose,
+  webAdmin,
 }: {
   servers: Server[];
+  webAdmin?: boolean;
   onError: (message: string) => void;
   confirm: (
     title: string,
@@ -641,6 +643,7 @@ export function AgentHome({
                   onSessionsChanged={load}
                   onError={onError}
                   confirm={confirm}
+                  webAdmin={webAdmin}
                   head={
                     <span
                       className="agent-main-name"

@@ -13272,3 +13272,7 @@ button.ch-account > b { color: var(--text); }
 .timeline-text { display: grid; flex: 1; min-width: 0; gap: 2px; }
 .timeline-text strong { overflow: hidden; color: var(--text); font-size: var(--fs-body); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .timeline-text small { color: var(--text-3); font-size: var(--fs-label); }
+/* Agent rules in the agent screen (T3). */
+.agent-rules-panel { display: grid; align-content: start; gap: 12px; padding: 16px; overflow-y: auto; }
+.agent-rules-panel > header { display: flex; align-items: center; justify-content: space-between; }
+.agent-rules-panel > header strong { font-size: var(--fs-card); }
