@@ -356,7 +356,7 @@ export const instanceNav: {
 /** Server pages that draw a head with their own title; the rest get one from the app. */
 export const OWN_TITLE = new Set<Tool>(["console", "rewind", "databases", "addons", "logs", "monitor", "players", "properties", "worlds", "studio", "config", "shell"]);
 /** Tabs basic mode shows (R2); advanced mode shows them all. */
-export const BASIC_TOOLS = new Set<Tool>(["overview", "console", "players", "worlds", "files", "addons", "backups", "properties", "config", "shell"]);
+export const BASIC_TOOLS = new Set<Tool>(["overview", "console", "players", "worlds", "files", "addons", "backups", "properties", "config"]);
 export const NO_CONFIG_SERVER = { id: "", status: "stopped" };
 export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "more" | "app">> = {
   overview: "server",
