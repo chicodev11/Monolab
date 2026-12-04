@@ -1,6 +1,6 @@
 import { keepSame, keepSameLive } from "../lib/same";
 import { withShownNames } from "../lib/serverName";
-import { useState, useEffect, useRef, useCallback, useLayoutEffect, useMemo, Suspense, Fragment } from "react";
+import { useState, useEffect, useRef, useCallback, useLayoutEffect, useMemo, Suspense } from "react";
 import { wantsPlayerName, usageSlot, ghostSuffix } from "../lib/console";
 import { commands } from "../lib/ipc";
 import { discordPresence } from "../lib/presence";
@@ -18,7 +18,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { Icon } from "../components/ui/Icon";
-import type { PaneView } from "../lib/split";
+import { MAIN_ONLY_TOOLS, type PaneView } from "../lib/split";
 import { useSplit } from "../components/ui/SplitRow";
 import { PaneConsole } from "../components/console/PaneConsole";
 import { Dropdown } from "../components/ui/Dropdown";
@@ -2685,7 +2685,64 @@ ${payload.plugin}`;
     }
     return out;
   }
-  function nativePane(view: PaneView, go: (view: PaneView) => void): React.ReactNode | null {
+  function paneTool(one: Instance, view: { tool?: string }): Tool {
+    const live = one.status === "running" || one.status === "stopping";
+    return (view.tool as Tool | undefined) ?? (live && !one.panelHost ? "console" : "overview");
+  }
+  function paneHead(view: PaneView, go: (view: PaneView) => void): React.ReactNode | null {
+    if (view.kind !== "server") return null;
+    const one = instances.find((item) => item.id === view.id);
+    if (!one) return null;
+    const tool = paneTool(one, view);
+    const options = railSlots(one)
+      .filter(({ slot, locked }) => !locked && !MAIN_ONLY_TOOLS.has(slot.id))
+      .map(({ slot, label }) => ({ value: slot.id, label }));
+    return (
+      <>
+        <span className="split-pane-title">{one.name}</span>
+        <Dropdown className="split-pane-tool" value={tool} options={options} onChange={(next) => go({ kind: "server", id: one.id, tool: next })} />
+      </>
+    );
+  }
+  function sideView(): PaneView | null {
+    if (!selected) return null;
+    return { kind: "server", id: selected.id, ...(page === "instance" && !MAIN_ONLY_TOOLS.has(tool) ? { tool } : {}) };
+  }
+  function openBeside(view: PaneView | null = sideView()) {
+    if (!view) return;
+    split.openBeside(view, paneTitle(view));
+  }
+  const splitKeyRef = useRef(openBeside);
+  splitKeyRef.current = openBeside;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key !== "\\") return;
+      event.preventDefault();
+      splitKeyRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const splitCount = split.cols.length;
+  const setSplitCols = split.setCols;
+  const sideAutoClosed = useRef(false);
+  useEffect(() => {
+    if (splitCount > 1) {
+      setSideClosed((was) => {
+        if (!was) sideAutoClosed.current = true;
+        return true;
+      });
+    } else if (splitCount === 1 && sideAutoClosed.current) {
+      sideAutoClosed.current = false;
+      setSideClosed(false);
+    }
+  }, [splitCount]);
+  useEffect(() => {
+    if (!instances.length) return;
+    const gone = (col: { view: PaneView | "main" }) => col.view !== "main" && col.view.kind === "server" && !instances.some((one) => one.id === (col.view as { id: string }).id);
+    setSplitCols((list) => (list.some(gone) ? list.filter((col) => !gone(col)) : list));
+  }, [instances, setSplitCols]);
+  function nativePane(view: PaneView): React.ReactNode | null {
     if (view.kind === "agent") {
       if (onWeb) return null;
       return (
@@ -2700,30 +2757,10 @@ ${payload.plugin}`;
       );
     }
     const one = instances.find((item) => item.id === view.id);
-    if (!one) return null;
-    const live = one.status === "running" || one.status === "stopping";
-    const tool: Tool = (view.tool as Tool | undefined) ?? (live && !one.panelHost ? "console" : "overview");
+    if (!one) return <EmptyState icon="server" title={tr("This server can't be found.")} />;
+    const tool = paneTool(one, view);
     return (
       <div className="pane-server">
-        <nav className="pane-rail" aria-label={tr("Tools")}>
-          {railSlots(one).map(({ slot, label, group, line, locked }) => (
-            <Fragment key={slot.id}>
-              {line && <span className="pane-rail-line" role="separator" aria-label={line} />}
-              <button
-                type="button"
-                className={`${tool === slot.id ? "on" : ""} ${group === "app" ? "bottom" : ""}`}
-                disabled={locked}
-                aria-label={label}
-                aria-current={tool === slot.id ? "page" : undefined}
-                data-tip={label}
-                data-tip-side="right"
-                onClick={() => go({ kind: "server", id: one.id, tool: slot.id })}
-              >
-                <Icon name={slot.icon} />
-              </button>
-            </Fragment>
-          ))}
-        </nav>
         <div className="pane-body">
           {toolPane(one, tool) ?? (
             <EmptyState
@@ -2865,7 +2902,7 @@ ${payload.plugin}`;
           tabDragged.current = false;
         }, 0);
         if (!one) return;
-        split.startDrag({ kind: "server", id, ...(id === selectedId ? { tool } : {}) }, one.name, moved.clientX, moved.clientY, (result) => {
+        split.startDrag({ kind: "server", id, ...(id === selectedId && !MAIN_ONLY_TOOLS.has(tool) ? { tool } : {}) }, one.name, moved.clientX, moved.clientY, (result) => {
           if (result === "pane") closeServerTab(id);
         });
         return;
@@ -5387,6 +5424,8 @@ ${payload.plugin}`;
   });
   contextBuilder.current = (target: HTMLElement) => {
     const items: ContextItem[] = [];
+    const tabId = (target.closest("[data-tab-id]") as HTMLElement | null)?.dataset.tabId;
+    if (tabId) items.push({ label: tr("Open in side pane"), icon: "panel-right", hint: "Ctrl+\\", onSelect: () => openBeside({ kind: "server", id: tabId }) }, "-");
     const field = target.closest("input, textarea, [contenteditable='true'], .cm-content") as HTMLElement | null;
     const editable =
       !!field &&
@@ -6260,6 +6299,8 @@ ${payload.plugin}`;
     mrpackPath,
     myHandle,
     nativePane,
+    paneHead,
+    openBeside,
     navMark,
     navRef,
     navState,

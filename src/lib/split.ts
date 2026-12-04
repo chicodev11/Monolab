@@ -3,6 +3,8 @@ export type SplitCol = { key: string; view: PaneView | "main"; weight: number; g
 
 const KEY = "monolab-split";
 
+export const MAIN_ONLY_TOOLS = new Set(["files", "addons"]);
+
 export function sameView(a: PaneView | "main", b: PaneView | "main") {
   return JSON.stringify(a) === JSON.stringify(b);
 }

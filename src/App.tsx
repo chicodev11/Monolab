@@ -92,7 +92,7 @@ function App() {
   const app = useAppController();
   if (app.webReady === false) return <WebLogin onDone={() => void app.askWhoAmI()} />;
   if (app.webReady === null) return null;
-  const { agentBeside, agentPane, backUpFromTodo, closeSide, confirmAction, creating, homeView, hostChip, instances, leaveMonolink, loadTool, modal, monolinkRoute, nativePane, navState, page, paneTitle, selected, services, setDiskOpen, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, sidePanel, split, statusPane, toggleAgentBeside, tool, travelTo, updateSettings, webAdmin, wide } = app;
+  const { agentBeside, agentPane, backUpFromTodo, closeSide, confirmAction, creating, homeView, hostChip, instances, leaveMonolink, loadTool, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setDiskOpen, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, sidePanel, split, statusPane, toggleAgentBeside, tool, travelTo, updateSettings, webAdmin, wide } = app;
   return (
     <ServicesContext.Provider value={services}>
     <main className="app-frame">
@@ -164,7 +164,7 @@ function App() {
           </button>
         </div>
       )}
-      <SplitRow split={split} titleOf={paneTitle} renderPane={nativePane} main={
+      <SplitRow split={split} titleOf={paneTitle} renderPane={nativePane} headOf={paneHead} main={
       <div className={`app-shell wb ${selected && page === "instance" ? "in-server" : ""}`}>
       <AppHeader app={app} />
       <div className="wb-body">

@@ -3,6 +3,7 @@ import { panelsName } from "../lib/panelKind";
 import { onWeb } from "../lib/bridge";
 import { Icon } from "../components/ui/Icon";
 import { dragOut } from "../components/ui/SplitRow";
+import { MAIN_ONLY_TOOLS } from "../lib/split";
 import { CoreIcon } from "../components/ui/CoreIcon";
 import { tr, t } from "../lib/i18n";
 import { statusInfo, shownStatus } from "../lib/format";
@@ -205,7 +206,7 @@ export function ServerRail({ app }: { app: AppController }) {
                     }
                     data-tip-side="right"
                     aria-label={label}
-                    onPointerDown={(event) => !locked && dragOut(event, split, { kind: "server", id: selected.id, tool: slot.id }, `${selected.name} · ${label}`)}
+                    onPointerDown={(event) => !locked && !MAIN_ONLY_TOOLS.has(slot.id) && dragOut(event, split, { kind: "server", id: selected.id, tool: slot.id }, `${selected.name} · ${label}`)}
                     onClick={() => void loadTool(slot.id)}
                   >
                     <Icon name={slot.icon} />

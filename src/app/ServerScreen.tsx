@@ -10,7 +10,7 @@ import { statusInfo, shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
 
 export function ServerScreen({ app }: { app: AppController }) {
-  const { browseOpen, depAsk, dialogBusy, forceStop, hostChip, openRunMenu, openServerFolder, renameInstance, restartInstance, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, toggle, tool } = app;
+  const { browseOpen, openBeside, depAsk, dialogBusy, forceStop, hostChip, openRunMenu, openServerFolder, renameInstance, restartInstance, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, toggle, tool } = app;
   if (!selected) return null;
   return (
 <>
@@ -39,6 +39,13 @@ export function ServerScreen({ app }: { app: AppController }) {
                 </p>
               </div>
               <div className="instance-actions">
+                <button aria-label={tr("Open in side pane")}
+                  className="icon-button"
+                  data-tip={tr("Open in side pane (Ctrl+\\)")}
+                  onClick={() => openBeside()}
+                >
+                  <Icon name="panel-right" />
+                </button>
                 <button aria-label={t("card.folder")}
                   className="icon-button"
                   data-tip={t("card.folder")}
