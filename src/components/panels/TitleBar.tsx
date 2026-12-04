@@ -1,12 +1,15 @@
 import { tr } from "../../lib/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Window } from "@tauri-apps/api/window";
 
 export function TitleBar({
   title,
   nav,
+  extra,
 }: {
   title: string;
+  /** Always-there buttons (to-do, Ctrl+K search), right before the window buttons. */
+  extra?: ReactNode;
   nav?: {
     back: boolean;
     forward: boolean;
@@ -74,6 +77,7 @@ export function TitleBar({
           </button>
         </div>
       )}
+      {extra && <div className="titlebar-extra">{extra}</div>}
       {appWindow && (
         <div className="window-controls">
           <button

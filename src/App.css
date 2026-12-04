@@ -13276,3 +13276,20 @@ button.ch-account > b { color: var(--text); }
 .agent-rules-panel { display: grid; align-content: start; gap: 12px; padding: 16px; overflow-y: auto; }
 .agent-rules-panel > header { display: flex; align-items: center; justify-content: space-between; }
 .agent-rules-panel > header strong { font-size: var(--fs-card); }
+/* To-do and Ctrl+K live in the window bar, on every screen. */
+.titlebar-extra { display: flex; align-items: center; gap: 4px; margin-left: auto; -webkit-app-region: no-drag; }
+.titlebar-extra .icon-button { width: 28px; height: 28px; }
+.titlebar-extra + .window-controls { margin-left: 8px; }
+/* In a server the app menu stays as icons (S4): keep the header row, and line the server's name up right of both rails. */
+.app-frame:has(.app-shell.wb.in-server) { --wb-top-h: 60px; }
+.app-shell.wb.in-server { --rail-w: 68px; --home-w: 0px; }
+.app-shell.wb.in-server:has(.wb-homerail) { --home-w: 68px; }
+@media (min-width: 1280px) {
+  .app-shell.wb.in-server:has(.wb-rail.pinned) { --rail-w: 212px; }
+}
+@media (min-width: 761px) {
+  .app-shell.wb.in-server .wb-homerail { margin-top: calc(-1 * var(--wb-top-h)); margin-bottom: -12px; }
+  .app-shell.wb.in-server .wb-top { padding-left: calc(var(--home-w) + var(--rail-w) + 16px); }
+}
+/* The page title sits above the page, not in a column beside it. */
+.instance-body:has(.file-page), .instance-body:has(.overview) { flex-direction: column; }

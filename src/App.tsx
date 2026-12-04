@@ -8784,6 +8784,20 @@ ${payload.plugin}`;
           onBack: () => travelTo(-1),
           onForward: () => travelTo(1),
         }}
+        extra={
+          <>
+              {!onWeb && (
+                <TodoBell
+                  servers={instances.map((one) => ({ id: one.id, name: one.name, local: !one.remoteHost && !one.panelHost }))}
+                  onBackup={(id) => backUpFromTodo(id)}
+                  onSchedule={() => setModal("tasks")}
+                />
+              )}
+              <button type="button" className="icon-button" aria-label={tr("Find a command")} data-tip={tr("Find a command (Ctrl+K)")} onClick={() => setPaletteOpen(true)}>
+                <Icon name="search" />
+              </button>
+          </>
+        }
       />
       {!onWeb && !onMonolink && !settings.statsNoticeSeen && (
         <div className="monolink-bar stats-banner" role="status">
@@ -8905,16 +8919,6 @@ ${payload.plugin}`;
         ) : null}
         <div className="wb-top-end">
           {selected && page === "instance" && runControls}
-          {!onWeb && (
-            <TodoBell
-              servers={instances.map((one) => ({ id: one.id, name: one.name, local: !one.remoteHost && !one.panelHost }))}
-              onBackup={(id) => backUpFromTodo(id)}
-              onSchedule={() => setModal("tasks")}
-            />
-          )}
-          <button type="button" className="icon-button" aria-label={tr("Find a command")} data-tip={tr("Find a command (Ctrl+K)")} onClick={() => setPaletteOpen(true)}>
-            <Icon name="search" />
-          </button>
         </div>
         {paletteOpen && <CommandPalette items={paletteItems()} onClose={() => setPaletteOpen(false)} />}
       </header>
@@ -9383,7 +9387,7 @@ ${payload.plugin}`;
               const first = list[0];
               const running = list.find((one) => one.status === "running");
               return (
-                <FirstRunGuide
+                !list.some((one) => one.lastRunAt) && <FirstRunGuide
                   made={list.length > 0}
                   started={!!running}
                   onCreate={openCreate}
