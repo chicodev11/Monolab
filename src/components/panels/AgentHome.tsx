@@ -660,12 +660,12 @@ export function AgentHome({
                       <span className="agent-main-tools">
                         <button
                           type="button"
-                          className="wb-icon ghost"
+                          className="button ghost small"
                           aria-label={tr("Conversations")}
-                          data-tip={tr("Conversations")}
                           onClick={() => setListOpen(true)}
                         >
                           <Icon name="list" />
+                          {tr("Conversations")}
                         </button>
                         {onClose && (
                           <button

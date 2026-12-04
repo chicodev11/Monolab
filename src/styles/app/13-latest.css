@@ -446,3 +446,6 @@ button.ch-account > b { color: var(--text); }
 }
 /* The page title sits above the page, not in a column beside it. */
 .instance-body:has(.file-page), .instance-body:has(.overview) { flex-direction: column; }
+/* D4: header buttons people press often carry a word. */
+.mon-addon-button { position: relative; }
+.mon-addon-button.on { background: var(--selected); }

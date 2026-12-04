@@ -189,19 +189,19 @@ export function MonitorPage({
             )}
             {onSettings && addon?.installed && (
               <button
-                className={`wb-icon ${settingsOpen ? "on" : ""}`}
-                aria-label={tr("Add-on settings")}
+                className={`button ghost small mon-addon-button ${settingsOpen ? "on" : ""}`}
                 aria-pressed={settingsOpen}
-                data-tip={tr("Add-on settings")}
                 onClick={() => onSettings?.(!settingsOpen)}
               >
                 <Icon name="puzzle" />
+                {tr("Add-on settings")}
                 {addon.needsUpdate && <i className="wb-icon-dot" aria-hidden />}
               </button>
             )}
             {onDisk && !server.panelHost && (
-              <button className="wb-icon" aria-label={tr("Disk usage")} data-tip={tr("Disk usage")} onClick={onDisk}>
+              <button className="button ghost small" onClick={onDisk}>
                 <Icon name="disk" />
+                {tr("Disk usage")}
               </button>
             )}
           </div>
