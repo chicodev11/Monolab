@@ -145,10 +145,10 @@ export function ProposalsPanel({ serverId, canAnswer, onNotice, onError }: { ser
                 {one.state === "open" && canAnswer && (
                   <div className="proposal-actions">
                     <input value={reason} placeholder={tr("Why not (optional)")} aria-label={tr("Why not")} onChange={(event) => setReason(event.target.value)} />
-                    <button type="button" className="button ghost small" disabled={busy} onClick={() => void answer(one.id, false)}>
+                    <button type="button" className="button ghost small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void answer(one.id, false)}>
                       {tr("Reject")}
                     </button>
-                    <button type="button" className="button primary small" disabled={busy} onClick={() => void answer(one.id, true)}>
+                    <button type="button" className="button primary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void answer(one.id, true)}>
                       {tr("Merge")}
                     </button>
                   </div>

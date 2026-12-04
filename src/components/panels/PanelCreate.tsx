@@ -209,7 +209,7 @@ export function PanelCreate({
         <button className="button primary small" disabled={!ready} onClick={() => void create()}>
           {busy ? tr("Creating…") : tr("Create server")}
         </button>
-        <button className="button ghost small" disabled={busy} onClick={onCancel}>
+        <button className="button ghost small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onCancel}>
           {tr("Cancel")}
         </button>
       </div>

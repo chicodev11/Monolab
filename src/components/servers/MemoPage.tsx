@@ -494,7 +494,7 @@ export function MemoPage({
         }}
       >
         <input value={draft} placeholder={tr("Add a to-do")} aria-label={tr("Add a to-do")} onChange={(event) => setDraft(event.target.value)} />
-        <button type="submit" className="button primary small" disabled={!draft.trim()}>
+        <button type="submit" className="button primary small" disabled={!draft.trim()} data-tip={(!draft.trim()) ? tr("Fill this in first.") : undefined}>
           <Icon name="plus" />
           {tr("Add")}
         </button>

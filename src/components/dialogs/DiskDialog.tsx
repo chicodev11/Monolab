@@ -90,7 +90,7 @@ export function DiskDialog({ server, confirm, onClose, onDone }: Props) {
             <button className="icon-button" aria-label={tr("Refresh")} data-tip={tr("Refresh")} disabled={busy} onClick={load}>
               <Icon name="refresh" />
             </button>
-            <button className="close in-flow" aria-label={tr("Close")} disabled={busy} onClick={onClose}>
+            <button className="close in-flow" aria-label={tr("Close")} disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onClose}>
               <Icon name="close" />
             </button>
           </div>
@@ -127,7 +127,7 @@ export function DiskDialog({ server, confirm, onClose, onDone }: Props) {
                     title={CLEAN_LABEL[one.kind]?.() ?? one.kind}
                     meta={tr("{0} files · {1}", [one.files, fileSize(one.bytes)])}
                     actions={
-                    <button className="button secondary small" disabled={busy} onClick={() => void clean(one.kind, one.files, one.bytes)}>
+                    <button className="button secondary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void clean(one.kind, one.files, one.bytes)}>
                       {tr("Delete")}
                     </button>
                     }
@@ -138,7 +138,7 @@ export function DiskDialog({ server, confirm, onClose, onDone }: Props) {
                     title={tr("Server trash")}
                     meta={fileSize(report.trashBytes)}
                     actions={
-                    <button className="button secondary small" disabled={busy} onClick={() => void emptyTrash(report.trashBytes)}>
+                    <button className="button secondary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void emptyTrash(report.trashBytes)}>
                       {tr("Empty")}
                     </button>
                     }

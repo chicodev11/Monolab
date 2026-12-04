@@ -337,7 +337,7 @@ function AccountManager({
           <Icon name="plus" />
         </span>
         <input value={draft} placeholder={tr("New account name (e.g. Friend)")} onChange={(event) => setDraft(event.target.value)} />
-        <button className="button secondary small" type="submit" disabled={!draft.trim()}>
+        <button className="button secondary small" type="submit" disabled={!draft.trim()} data-tip={(!draft.trim()) ? tr("Fill this in first.") : undefined}>
           {tr("Add")}
         </button>
       </form>
@@ -678,7 +678,7 @@ export function AgentPage({
             }}
           >
             <input value={code} placeholder={tr("Got a code? Paste it here")} onChange={(event) => setCode(event.target.value)} />
-            <button className="button secondary small" type="submit" disabled={!code.trim()}>
+            <button className="button secondary small" type="submit" disabled={!code.trim()} data-tip={(!code.trim()) ? tr("Fill this in first.") : undefined}>
               {tr("Send")}
             </button>
           </form>

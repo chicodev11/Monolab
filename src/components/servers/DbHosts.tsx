@@ -132,7 +132,7 @@ export function DbHosts({ onError, onNotice, confirm }: { onError: (message: str
             <Button variant="ghost" onClick={() => setHostForm(null)}>
               {tr("Cancel")}
             </Button>
-            <Button variant="primary" disabled={busy || !hostForm.address.trim() || !hostForm.username.trim()} onClick={() => void saveHost()}>
+            <Button variant="primary" disabled={busy || !hostForm.address.trim() || !hostForm.username.trim()} data-tip={busy ? tr("Wait until it finishes.") : !hostForm.address.trim() ? tr("Fill this in first.") : !hostForm.username.trim() ? tr("Fill this in first.") : undefined} onClick={() => void saveHost()}>
               {tr("Save")}
             </Button>
           </div>

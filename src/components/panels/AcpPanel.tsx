@@ -673,7 +673,7 @@ export function AcpPanel({
                     {tr("Stop")}
                   </button>
                 ) : (
-                  <button className="button primary small chat-send" disabled={!draft.trim()} onClick={() => void send()}>
+                  <button className="button primary small chat-send" disabled={!draft.trim()} data-tip={(!draft.trim()) ? tr("Fill this in first.") : undefined} onClick={() => void send()}>
                     <Icon name="arrow-up" />
                     {tr("Send")}
                   </button>

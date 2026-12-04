@@ -95,7 +95,7 @@ export function PregenDialog({ server, realm: startRealm = 0, area = null, onClo
             <strong>{tr("Pre-generate chunks")}</strong> · {server.name}
           </p>
           <div className="modal-top-actions">
-            <button className="close in-flow" aria-label={tr("Close")} disabled={busy} onClick={onClose}>
+            <button className="close in-flow" aria-label={tr("Close")} disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onClose}>
               <Icon name="close" />
             </button>
           </div>
@@ -119,7 +119,7 @@ export function PregenDialog({ server, realm: startRealm = 0, area = null, onClo
                       ? tr("The well-known pre-generator. Simple and light.")
                       : tr("Based on Chunky. Slows itself down while players are online, and builds Distant Horizons / voxy distant terrain as it goes.")}
                   </small>
-                  <button className="button secondary small" disabled={busy} onClick={() => void install(tool)}>
+                  <button className="button secondary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void install(tool)}>
                     <Icon name="import" />
                     {tr("Install tool {0}", [tool.name])}
                   </button>

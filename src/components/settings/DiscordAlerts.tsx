@@ -68,7 +68,7 @@ export function DiscordAlerts({ servers, onNotice, onError }: { servers: { id: s
         }}
       >
         <input type="password" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://discord.com/api/webhooks/…" autoComplete="off" spellCheck={false} aria-label={tr("Webhook address")} />
-        <button type="submit" className="button small primary" disabled={busy || !url.trim()}>
+        <button type="submit" className="button small primary" disabled={busy || !url.trim()} data-tip={busy ? tr("Wait until it finishes.") : !url.trim() ? tr("Fill this in first.") : undefined}>
           {info.set ? tr("Replace") : tr("Save")}
         </button>
         {info.set && (
@@ -76,7 +76,7 @@ export function DiscordAlerts({ servers, onNotice, onError }: { servers: { id: s
             <button
               type="button"
               className="button small secondary"
-              disabled={busy}
+              disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}
               onClick={() =>
                 void commands
                   .testWebhook()
@@ -86,7 +86,7 @@ export function DiscordAlerts({ servers, onNotice, onError }: { servers: { id: s
             >
               {tr("Send a test")}
             </button>
-            <button type="button" className="button small ghost" disabled={busy} onClick={() => void save({ url: "" })}>
+            <button type="button" className="button small ghost" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void save({ url: "" })}>
               {tr("Remove")}
             </button>
           </>

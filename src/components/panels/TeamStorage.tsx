@@ -272,13 +272,13 @@ export function TeamStorage({
         </div>
         <div className="ts2-actions">
           {canPut && servers.length > 0 && (
-            <button type="button" className="button secondary small" disabled={busy} onClick={() => setFrom(from ? null : { server: serverId ?? servers[0].id, path: "" })}>
+            <button type="button" className="button secondary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => setFrom(from ? null : { server: serverId ?? servers[0].id, path: "" })}>
               <Icon name="server" />
               {tr("From a server")}
             </button>
           )}
           {canPut && (
-            <button type="button" className="button primary small" disabled={busy} onClick={() => void add()}>
+            <button type="button" className="button primary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void add()}>
               <Icon name="plus" />
               {tr("Add files")}
             </button>
@@ -297,7 +297,7 @@ export function TeamStorage({
           <strong>{tr("Keep a server file in Storage")}</strong>
           {servers.length > 1 && <Dropdown value={from.server} onChange={(server) => setFrom({ ...from, server })} options={servers.map((one) => ({ value: one.id, label: one.name }))} />}
           <input autoFocus value={from.path} placeholder={tr("A file in the server, e.g. plugins/MyPlugin/config.yml")} aria-label={tr("Keep a server file in Storage")} onChange={(event) => setFrom({ ...from, path: event.target.value })} />
-          <button type="submit" className="button primary small" disabled={busy || !from.path.trim()}>
+          <button type="submit" className="button primary small" disabled={busy || !from.path.trim()} data-tip={busy ? tr("Wait until it finishes.") : !from.path.trim() ? tr("Fill this in first.") : undefined}>
             {tr("Keep in Storage")}
           </button>
           <button type="button" className="button ghost small" onClick={() => setFrom(null)}>
@@ -330,7 +330,7 @@ export function TeamStorage({
           ]}
         />
         {showTrash && canTrash && trashed.length > 0 && (
-          <button type="button" className="button ghost small danger" disabled={busy} onClick={() => void emptyTrash()}>
+          <button type="button" className="button ghost small danger" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void emptyTrash()}>
             {tr("Empty trash")}
           </button>
         )}
@@ -490,7 +490,7 @@ export function TeamStorage({
                   <button type="button" className="button ghost small" onClick={() => setEdit(null)}>
                     {tr("Cancel")}
                   </button>
-                  <button type="submit" className="button primary small" disabled={busy || !edit.name.trim()}>
+                  <button type="submit" className="button primary small" disabled={busy || !edit.name.trim()} data-tip={busy ? tr("Wait until it finishes.") : !edit.name.trim() ? tr("Fill this in first.") : undefined}>
                     {tr("Save")}
                   </button>
                 </div>
@@ -535,13 +535,13 @@ export function TeamStorage({
                       <button type="button" className="button ghost small" onClick={() => setInto(null)}>
                         {tr("Cancel")}
                       </button>
-                      <button type="submit" className="button primary small" disabled={busy}>
+                      <button type="submit" className="button primary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}>
                         {into.version ? tr("Put version {0} there", [into.version]) : tr("Put it there")}
                       </button>
                     </div>
                   </form>
                 ) : (
-                  <button type="button" className="button secondary small ts2-put-go" disabled={busy} onClick={() => setInto({ server: serverId ?? servers[0].id, folder: kindOf(picked.name).folder, version: 0 })}>
+                  <button type="button" className="button secondary small ts2-put-go" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => setInto({ server: serverId ?? servers[0].id, folder: kindOf(picked.name).folder, version: 0 })}>
                     <Icon name="server" />
                     {tr("Put in a server")}
                   </button>

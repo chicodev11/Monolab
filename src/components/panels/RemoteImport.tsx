@@ -161,7 +161,7 @@ export function RemoteImport({
         <button
           className="button primary small"
           type="button"
-          disabled={busy || !!sending || !path}
+          disabled={busy || !!sending || !path} data-tip={busy ? tr("Wait until it finishes.") : sending ? tr("Wait until it finishes.") : !path ? tr("Fill this in first.") : undefined}
           onClick={() => void importHere()}
         >
           {busy ? tr("Checking…") : tr("Import this folder")}
@@ -177,7 +177,7 @@ export function RemoteImport({
           <button
             className="button secondary small"
             type="button"
-            disabled={busy || !!sending}
+            disabled={busy || !!sending} data-tip={(busy || !!sending) ? tr("Wait until it finishes.") : undefined}
             onClick={() => void sendArchive()}
           >
             {tr("Choose zip")}

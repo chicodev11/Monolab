@@ -513,7 +513,7 @@ function RenameDialog({ client, onClose, onDone, onError }: {
         <button type="button" className="button secondary" onClick={onClose}>
           {tr("Cancel")}
         </button>
-        <button type="button" className="button primary" disabled={!name.trim()} onClick={() => void save()}>
+        <button type="button" className="button primary" disabled={!name.trim()} data-tip={(!name.trim()) ? tr("Fill this in first.") : undefined} onClick={() => void save()}>
           {tr("Save")}
         </button>
       </div>

@@ -78,7 +78,7 @@ export function TrimDialog({ server, realms, confirm, onClose, onDone }: Props) 
             <strong>{tr("Clean up chunks")}</strong> · {server.name}
           </p>
           <div className="modal-top-actions">
-            <button className="close in-flow" disabled={!!busy} aria-label={tr("Close")} onClick={onClose}>
+            <button className="close in-flow" disabled={!!busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} aria-label={tr("Close")} onClick={onClose}>
               <Icon name="close" />
             </button>
           </div>
@@ -137,7 +137,7 @@ export function TrimDialog({ server, realms, confirm, onClose, onDone }: Props) 
         )}
         <div className="trim-actions">
           {running && <span className="muted">{tr("Stop the server to remove chunks. You can preview while it runs.")}</span>}
-          <button className="button secondary" disabled={!!busy} onClick={() => void run(false)}>
+          <button className="button secondary" disabled={!!busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void run(false)}>
             <Icon name="search" />
             {tr("Preview")}
           </button>

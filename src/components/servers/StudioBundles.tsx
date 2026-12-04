@@ -244,7 +244,7 @@ function ImportTab({ serverId, kindLabel, busy, setBusy, onError, onNotice, onIm
   return (
     <div className="studio-bundle-body">
       <div className="studio-bundle-pick">
-        <button type="button" className="button secondary" disabled={busy} onClick={() => void pick()}>
+        <button type="button" className="button secondary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void pick()}>
           <Icon name="import" />
           {path ? tr("Pick another file") : tr("Pick a .monolab file")}
         </button>
@@ -325,7 +325,7 @@ export function StudioBundles({
             <strong>{tr("Share and import")}</strong> · .monolab
           </p>
           <div className="modal-top-actions">
-            <button type="button" className="close in-flow" aria-label={tr("Close")} disabled={busy} onClick={close}>
+            <button type="button" className="close in-flow" aria-label={tr("Close")} disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={close}>
               <Icon name="close" />
             </button>
           </div>

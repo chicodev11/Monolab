@@ -99,7 +99,7 @@ export function DependencyDialog({
                     type="button"
                     className={`dep-card pick ${on ? "on" : ""}`}
                     key={one.projectId}
-                    disabled={busy}
+                    disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}
                     aria-pressed={on}
                     onClick={() => onToggle(one.projectId)}
                   >
@@ -135,7 +135,7 @@ export function DependencyDialog({
         )}
 
         <div className="modal-actions">
-          <button className="button primary" disabled={busy} onClick={onConfirm}>
+          <button className="button primary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onConfirm}>
             <Icon name="import" />
             {busy ? tr("Installing…") : tr("Install {0}", [picked + 1])}
           </button>

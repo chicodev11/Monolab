@@ -139,7 +139,7 @@ export function NetworkPage({
                     {tr("Copy an invite")}
                   </button>
                   {!onWeb && !server.remoteHost && !server.panelHost && (
-                    <button type="button" className="button secondary" disabled={checking} onClick={() => void testReach()}>
+                    <button type="button" className="button secondary" disabled={checking} data-tip={(checking) ? tr("Wait until it finishes.") : undefined} onClick={() => void testReach()}>
                       <Icon name="network" />
                       {checking ? tr("Testing…") : tr("Test the connection")}
                     </button>
@@ -245,7 +245,7 @@ export function NetworkPage({
                     </button>
                   </>
                 ) : (
-                  <button type="button" className="button secondary small" disabled={publicIpBusy} onClick={() => void lookUpPublicIp()}>
+                  <button type="button" className="button secondary small" disabled={publicIpBusy} data-tip={(publicIpBusy) ? tr("Wait until it finishes.") : undefined} onClick={() => void lookUpPublicIp()}>
                     {publicIpBusy ? tr("Looking up…") : tr("Look up")}
                   </button>
                 )}

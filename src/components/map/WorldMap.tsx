@@ -1031,7 +1031,7 @@ export function WorldMap({
               {copied ? tr("Copied") : tr("Copy corners")}
             </button>
             {onExport && (
-              <button className="map-area-action" disabled={exporting} onClick={() => void exportArea(area)}>
+              <button className="map-area-action" disabled={exporting} data-tip={(exporting) ? tr("Wait until it finishes.") : undefined} onClick={() => void exportArea(area)}>
                 <Icon name="image" />
                 {exporting ? tr("Saving…") : tr("Save this area as PNG")}
               </button>

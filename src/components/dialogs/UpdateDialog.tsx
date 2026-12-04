@@ -96,7 +96,7 @@ export function UpdateDialog({
       <div className="upd-dialog" role="dialog" aria-modal="true">
         <header className="upd-head">
           <h3>{tr("Update")}</h3>
-          <button className="icon-button" aria-label={tr("Close")} disabled={busy} onClick={onCancel}>
+          <button className="icon-button" aria-label={tr("Close")} disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onCancel}>
             <Icon name="close" />
           </button>
         </header>
@@ -186,7 +186,7 @@ export function UpdateDialog({
             <Icon name="alert" />
             {tr("Updates aren't guaranteed to be safe for your worlds. Review the changelog and back up first.")}
           </span>
-          <button className="button ghost" disabled={busy} onClick={onCancel}>
+          <button className="button ghost" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onCancel}>
             {tr("Cancel")}
           </button>
           <button className="button primary" disabled={busy || checked.size === 0} onClick={apply}>

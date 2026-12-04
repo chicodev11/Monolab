@@ -927,7 +927,7 @@ export function PlayersPage({
                         { value: "ban", label: tr("Ban") },
                       ]}
                     />
-                    <button type="submit" className={`button wb-pill ${playerAddKind === "ban" ? "danger" : "primary"}`} disabled={!playerName.trim()}>
+                    <button type="submit" className={`button wb-pill ${playerAddKind === "ban" ? "danger" : "primary"}`} disabled={!playerName.trim()} data-tip={(!playerName.trim()) ? tr("Fill this in first.") : undefined}>
                       {playerAddKind === "ban" ? tr("Ban") : tr("Add")}
                     </button>
                   </div>

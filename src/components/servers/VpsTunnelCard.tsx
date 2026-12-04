@@ -107,7 +107,7 @@ export function VpsTunnelCard({
             <Icon name="copy" />
           </button>
           <small className={state?.error ? "warn" : "muted"}>{state?.connected ? tr("Connected") : state?.error || tr("Connecting…")}</small>
-          <button type="button" className="button secondary small" disabled={busy} onClick={() => void stop()}>
+          <button type="button" className="button secondary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void stop()}>
             <Icon name="stop" />
             {tr("Stop")}
           </button>
@@ -119,7 +119,7 @@ export function VpsTunnelCard({
             <span>{tr("Port on the VPS")}</span>
             <input type="number" min={1024} max={65535} value={port} onChange={(event) => setPort(event.target.value)} />
           </label>
-          <button type="button" className="button secondary small" disabled={busy} onClick={() => void start()}>
+          <button type="button" className="button secondary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void start()}>
             <Icon name="cloud" />
             {busy ? tr("One moment…") : tr("Start")}
           </button>

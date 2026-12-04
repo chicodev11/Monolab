@@ -169,7 +169,7 @@ export function DatapackPanel({ serverId, query, onNotice }: Props) {
                 </div>
                 <div className="catalog-side">
                   <span />
-                  <button className="button primary small" disabled={!!busy} onClick={() => void install(hit)}>
+                  <button className="button primary small" disabled={!!busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void install(hit)}>
                     {busy === hit.projectId ? tr("Installing…") : tr("Install")}
                   </button>
                 </div>

@@ -77,13 +77,11 @@ export function Timeline({ serverId, backups, onOpenBackup, onOpenHistory }: { s
   if (!loading && !items.length)
     return <EmptyState icon="clock" title={tr("Nothing to go back to yet")} hint={tr("Backups and file changes show up here as they happen.")} />;
 
-  let lastDay = "";
   return (
     <ol className="timeline">
-      {items.map((one) => {
+      {items.map((one, index) => {
         const day = dayLabel(one.at);
-        const head = day !== lastDay;
-        lastDay = day;
+        const head = index === 0 || day !== dayLabel(items[index - 1].at);
         return (
           <li key={one.key} className={`timeline-item ${one.kind}`}>
             {head && <h3 className="timeline-day">{day}</h3>}

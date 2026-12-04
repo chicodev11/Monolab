@@ -3177,7 +3177,8 @@
     "Backups and file changes show up here as they happen.": "백업과 파일 변경이 생기면 여기에 시간순으로 나와요.",
     "Changed by {0}": "{0}님이 바꿈",
     "Agent rules": "에이전트 규칙",
-    "What every agent on this server follows": "이 서버의 모든 에이전트가 따르는 규칙"
+    "What every agent on this server follows": "이 서버의 모든 에이전트가 따르는 규칙",
+    "Fill this in first.": "먼저 입력해주세요."
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",

@@ -97,7 +97,7 @@ export function ProxyNetwork({ serverId, onNotice }: { serverId: string; onNotic
               actions={
               <>
                 {one.id !== first && (
-                  <button className="button secondary small" disabled={busy} onClick={() => void save(ids, one.id)}>
+                  <button className="button secondary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void save(ids, one.id)}>
                     {tr("Join here first")}
                   </button>
                 )}

@@ -215,7 +215,7 @@ export function LiveSettings({
         <span className="muted" data-tip={tr("Change settings and game rules while the server runs, without a restart. This turns on the server's management connection, only on this computer.")}>
           {tr("Change settings while the server runs.")}
         </span>
-        <button type="button" className="button small secondary" disabled={busy} onClick={() => void setup()}>
+        <button type="button" className="button small secondary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void setup()}>
           {tr("Set up")}
         </button>
       </div>

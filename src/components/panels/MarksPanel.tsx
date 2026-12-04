@@ -81,7 +81,7 @@ export function MarksPanel({
     />
     <button
       className="button primary"
-      disabled={!markForm.name.trim()}
+      disabled={!markForm.name.trim()} data-tip={(!markForm.name.trim()) ? tr("Fill this in first.") : undefined}
       onClick={() => onSave()}
     >
       {tr("Save")}</button>

@@ -195,7 +195,7 @@ export function MapShareDialog({ server, onClose, onNotice, onOpen, spot }: Prop
                     onKeyDown={(event) => event.key === "Enter" && portChanged && void save({ port: Number(port) })}
                   />
                   {portChanged && (
-                    <button className="button primary small" disabled={busy} onClick={() => void save({ port: Number(port) })}>
+                    <button className="button primary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void save({ port: Number(port) })}>
                       {tr("Apply")}
                     </button>
                   )}
@@ -296,7 +296,7 @@ export function MapShareDialog({ server, onClose, onNotice, onOpen, spot }: Prop
                 )}
                 {view.private && (
                   <div className="trim-actions">
-                    <button className="button ghost" disabled={busy} onClick={() => void save({ renew: true })}>
+                    <button className="button ghost" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void save({ renew: true })}>
                       {tr("Make a new secret")}
                     </button>
                   </div>

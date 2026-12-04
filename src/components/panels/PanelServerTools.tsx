@@ -170,7 +170,7 @@ function Schedules(part: Part) {
             <Button variant="ghost" onClick={() => setDraft(null)}>
               {tr("Cancel")}
             </Button>
-            <Button variant="primary" disabled={!draft.name.trim()} onClick={() => void save()}>
+            <Button variant="primary" disabled={!draft.name.trim()} data-tip={(!draft.name.trim()) ? tr("Fill this in first.") : undefined} onClick={() => void save()}>
               {tr("Save")}
             </Button>
           </div>
@@ -936,7 +936,7 @@ function Software(part: Part) {
           {eggsOf(nest).map((one) => {
             const now = currentEgg?.egg.id === one.id;
             return (
-              <button key={one.id} type="button" className={`sw-card ${now ? "current" : ""}`} disabled={!!busy} onClick={() => void pick(one)}>
+              <button key={one.id} type="button" className={`sw-card ${now ? "current" : ""}`} disabled={!!busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void pick(one)}>
                 <strong>
                   {one.name} {now && <Badge tone="ok">{tr("Now")}</Badge>}
                 </strong>
@@ -1034,12 +1034,12 @@ function Software(part: Part) {
             <Banner tone="danger">{tr("Deletes all server files and reinstalls. Worlds, settings and plugins will be lost.")}</Banner>
           )}
           <div className="pt-actions">
-            <Button variant="ghost" disabled={!!busy} onClick={() => setStep(2)}>
+            <Button variant="ghost" disabled={!!busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => setStep(2)}>
               {tr("Back")}
             </Button>
             <Button
               variant="danger"
-              disabled={!!busy}
+              disabled={!!busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}
               onClick={async () => {
                 if (!(await part.confirm(tr("Change the software?"), tr("Switching to {0}. The server will stop and the install script will run.", [egg.name]), tr("Change"), true))) return;
                 void apply();

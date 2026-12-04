@@ -119,7 +119,7 @@ export function VersionDialog({
             <strong>{title}</strong>
             <small>{tr("Choose the version to install")}</small>
           </div>
-          <button aria-label={tr("Back")} className="icon-button" disabled={busy} onClick={onCancel}>
+          <button aria-label={tr("Back")} className="icon-button" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onCancel}>
             <Icon name="arrow" />
           </button>
         </div>
@@ -202,7 +202,7 @@ export function VersionDialog({
           )}
           <span className="ver-note">
             {tr("Existing files are moved to the trash inside the server folder.")}</span>
-          <button className="button ghost" disabled={busy} onClick={onCancel}>
+          <button className="button ghost" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onCancel}>
             {tr("Cancel")}</button>
           <button
             className="button primary"

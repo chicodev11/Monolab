@@ -59,7 +59,7 @@ export function StudioSync({ serverId, onClose, onNotice }: { serverId: string; 
             <strong>{tr("Copy to other servers")}</strong>
           </p>
           <div className="modal-top-actions">
-            <button type="button" className="close in-flow" aria-label={tr("Close")} disabled={busy} onClick={close}>
+            <button type="button" className="close in-flow" aria-label={tr("Close")} disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={close}>
               <Icon name="close" />
             </button>
           </div>
@@ -96,7 +96,7 @@ export function StudioSync({ serverId, onClose, onNotice }: { serverId: string; 
             </ul>
           )}
           <div className="modal-actions">
-            <button type="button" className="button secondary" disabled={busy} onClick={close}>
+            <button type="button" className="button secondary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={close}>
               {lines.length ? tr("Done") : tr("Cancel")}
             </button>
             <button type="button" className="button primary" disabled={busy || picked.length === 0} onClick={() => void run()}>

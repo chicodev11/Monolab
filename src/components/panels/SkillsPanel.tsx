@@ -170,7 +170,7 @@ export function SkillsPanel({
                 />
               )}
               {shown && (
-                <button type="button" className="button ghost small" disabled={busy} onClick={() => void remove()}>
+                <button type="button" className="button ghost small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void remove()}>
                   <Icon name="trash" />
                   {tr("Delete")}
                 </button>

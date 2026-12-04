@@ -168,7 +168,7 @@ export function DatabasesPage({
               </Button>
               <Button
                 variant="primary"
-                disabled={busy || !newHost || !newName.trim()}
+                disabled={busy || !newHost || !newName.trim()} data-tip={busy ? tr("Wait until it finishes.") : !newHost ? tr("Fill this in first.") : !newName.trim() ? tr("Fill this in first.") : undefined}
                 onClick={async () => {
                   if (await run(() => commands.createServerDatabase(serverId, newHost, newName.trim()), tr("Created the database."))) setForm(null);
                 }}

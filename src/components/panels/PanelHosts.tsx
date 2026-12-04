@@ -216,19 +216,19 @@ export function PanelHosts({
       <div className="panel-form-actions">
         <button
           className="button secondary small"
-          disabled={!!busy || !draft.url.trim() || !hasNeededKey}
+          disabled={!!busy || !draft.url.trim() || !hasNeededKey} data-tip={busy ? tr("Wait until it finishes.") : !draft.url.trim() ? tr("Fill this in first.") : !hasNeededKey ? tr("Fill this in first.") : undefined}
           onClick={() => void test()}
         >
           {busy === "test" ? tr("Checking connection…") : tr("Test connection")}
         </button>
         <button
           className="button primary small"
-          disabled={!!busy || !draft.url.trim() || !hasNeededKey}
+          disabled={!!busy || !draft.url.trim() || !hasNeededKey} data-tip={busy ? tr("Wait until it finishes.") : !draft.url.trim() ? tr("Fill this in first.") : !hasNeededKey ? tr("Fill this in first.") : undefined}
           onClick={() => void save()}
         >
           {busy === "save" ? tr("Saving…") : tr("Save")}
         </button>
-        <button className="button ghost small" disabled={!!busy} onClick={() => setEditing(null)}>
+        <button className="button ghost small" disabled={!!busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => setEditing(null)}>
           {tr("Cancel")}
         </button>
       </div>

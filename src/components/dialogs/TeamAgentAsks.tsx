@@ -145,10 +145,10 @@ export function TeamAgentAsks({ onError, onShow, onAway }: { onError: (message: 
                 ))}
               </ol>
               <div className="team-agent-all-actions">
-                <button type="button" className="button secondary small" disabled={busy} onClick={() => void answerAll("deny")}>
+                <button type="button" className="button secondary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void answerAll("deny")}>
                   {tr("Deny all {0}", [asks.length])}
                 </button>
-                <button type="button" className="button secondary small" disabled={busy} onClick={() => void answerAll("allow")}>
+                <button type="button" className="button secondary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void answerAll("allow")}>
                   {tr("Allow all {0}", [asks.length])}
                 </button>
               </div>
@@ -159,7 +159,7 @@ export function TeamAgentAsks({ onError, onShow, onAway }: { onError: (message: 
           </button>
           {more && <pre className="team-agent-detail">{first.detail}</pre>}
           <div className="modal-actions">
-            <button type="button" className="button secondary" disabled={busy} onClick={() => void answer("deny")}>
+            <button type="button" className="button secondary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void answer("deny")}>
               {tr("Deny")}
             </button>
             {first.canChat && (
@@ -167,7 +167,7 @@ export function TeamAgentAsks({ onError, onShow, onAway }: { onError: (message: 
                 {tr("Allow for this chat")}
               </button>
             )}
-            <button type="button" className="button primary" disabled={busy} onClick={() => void answer("allow")}>
+            <button type="button" className="button primary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void answer("allow")}>
               {tr("Allow")}
             </button>
           </div>

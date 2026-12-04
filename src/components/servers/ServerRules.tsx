@@ -95,10 +95,10 @@ export function ServerRules({ serverId, webAdmin, onError, onNotice }: { serverI
             onChange={(event) => setDraft(event.target.value)}
           />
           <div className="modal-actions">
-            <button type="button" className="button secondary small" disabled={busy} onClick={() => setDraft(null)}>
+            <button type="button" className="button secondary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => setDraft(null)}>
               {tr("Cancel")}
             </button>
-            <button type="button" className="button primary small" disabled={busy} onClick={() => void save()}>
+            <button type="button" className="button primary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void save()}>
               {tr("Save")}
             </button>
           </div>

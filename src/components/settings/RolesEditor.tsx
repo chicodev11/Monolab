@@ -91,7 +91,7 @@ export function RolesEditor({
         <button type="button" className="button secondary" onClick={() => setDraft(null)}>
           {tr("Cancel")}
         </button>
-        <button type="button" className="button primary" disabled={busy || !draft.name.trim()} onClick={() => void save()}>
+        <button type="button" className="button primary" disabled={busy || !draft.name.trim()} data-tip={busy ? tr("Wait until it finishes.") : !draft.name.trim() ? tr("Fill this in first.") : undefined} onClick={() => void save()}>
           {tr("Save")}
         </button>
       </div>
@@ -181,7 +181,7 @@ export function RolesEditor({
                   <button type="button" className="button secondary small" onClick={() => setLeaving(null)}>
                     {tr("Cancel")}
                   </button>
-                  <button type="button" className="button danger small" disabled={busy} onClick={() => void remove(role, leaving.to)}>
+                  <button type="button" className="button danger small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void remove(role, leaving.to)}>
                     {tr("Move and delete")}
                   </button>
                 </div>

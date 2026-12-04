@@ -86,7 +86,7 @@ export function PlayerPermissions({
         title={tr("Groups and permissions")}
         hint={tr("Reading runs {0} in the console and removes the file afterwards.", ["lp export"])}
         action={
-          <button type="button" className="button primary small" disabled={busy} onClick={() => void load()}>
+          <button type="button" className="button primary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void load()}>
             {busy ? tr("Loading…") : tr("Load from LuckPerms")}
           </button>
         }
@@ -155,7 +155,7 @@ export function PlayerPermissions({
           <button
             type="button"
             className="button secondary small"
-            disabled={busy}
+            disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}
             onClick={async () => {
               const name = await askText(tr("New group"), tr("Group name"), "", tr("Create"));
               if (name === null) return;
@@ -197,7 +197,7 @@ export function PlayerPermissions({
                 <button
                   type="button"
                   className="button ghost small"
-                  disabled={busy}
+                  disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}
                   onClick={async () => {
                     const prefix = await askText(tr("Chat prefix of {0}", [group.name]), tr("Shown before the name in chat. Empty takes it off."), group.prefix, tr("Change"));
                     if (prefix === null) return;
@@ -209,7 +209,7 @@ export function PlayerPermissions({
                 <button
                   type="button"
                   className="button ghost small"
-                  disabled={busy}
+                  disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}
                   onClick={async () => {
                     const weight = await askText(tr("Weight of {0}", [group.name]), tr("Higher wins when groups conflict."), String(group.weight ?? 0), tr("Change"));
                     if (weight === null) return;
@@ -241,7 +241,7 @@ export function PlayerPermissions({
                 {group.parents.map((parent) => (
                   <span className="chip" key={parent}>
                     {parent}
-                    <button type="button" aria-label={tr("Remove")} disabled={busy} onClick={() => void act((root) => lp.removeParent(root, { kind: "group", name: group.name }, parent), tr("Removed {0}.", [parent]))}>
+                    <button type="button" aria-label={tr("Remove")} disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void act((root) => lp.removeParent(root, { kind: "group", name: group.name }, parent), tr("Removed {0}.", [parent]))}>
                       <Icon name="close" />
                     </button>
                   </span>
@@ -249,7 +249,7 @@ export function PlayerPermissions({
                 <button
                   type="button"
                   className="button ghost small"
-                  disabled={busy}
+                  disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}
                   onClick={async () => {
                     const choices = groupChoices.filter((one) => one.value !== group.name && !group.parents.includes(one.value));
                     if (!choices.length) return;
@@ -263,7 +263,7 @@ export function PlayerPermissions({
               </div>
               <div className="lp-perm-head">
                 <span>{tr("Permissions")}</span>
-                <button type="button" className="button ghost small" disabled={busy} onClick={() => void addPermission({ kind: "group", name: group.name })}>
+                <button type="button" className="button ghost small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void addPermission({ kind: "group", name: group.name })}>
                   <Icon name="plus" />
                   {tr("Add permission")}
                 </button>
@@ -307,7 +307,7 @@ export function PlayerPermissions({
                       <span className="chip" key={one}>
                         {one}
                         {user.groups.length > 1 && editable && (
-                          <button type="button" aria-label={tr("Remove")} disabled={busy} onClick={() => void act((root) => lp.removeParent(root, { kind: "user", name: user.name }, one), tr("Removed {0} from {1}.", [user.name, one]))}>
+                          <button type="button" aria-label={tr("Remove")} disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void act((root) => lp.removeParent(root, { kind: "user", name: user.name }, one), tr("Removed {0} from {1}.", [user.name, one]))}>
                             <Icon name="close" />
                           </button>
                         )}

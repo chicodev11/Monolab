@@ -140,7 +140,7 @@ export function StudioAssetLibrary({ serverId, pumpkin, onError, onNotice, confi
           <h2>{tr("Assets and resource pack")}</h2>
           <p className="muted">{tr("Pictures, models and sounds for your own items. Drop files here; the pack is built again after every change.")}</p>
         </div>
-        <button type="button" className="button small primary" disabled={busy} onClick={() => picker.current?.click()}>
+        <button type="button" className="button small primary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => picker.current?.click()}>
           <Icon name="upload" />
           {tr("Add files")}
         </button>
@@ -179,7 +179,7 @@ export function StudioAssetLibrary({ serverId, pumpkin, onError, onNotice, confi
           <button
             type="button"
             className="button small secondary"
-            disabled={busy}
+            disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}
             onClick={() => {
               setBusy(true);
               void commands

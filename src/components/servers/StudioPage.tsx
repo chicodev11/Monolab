@@ -667,7 +667,7 @@ export function StudioPage({
         }
         action={
           assets && (
-            <button type="button" className="button primary" disabled={downloading} onClick={() => void downloadAssets()}>
+            <button type="button" className="button primary" disabled={downloading} data-tip={(downloading) ? tr("Wait until it finishes.") : undefined} onClick={() => void downloadAssets()}>
               <Icon name="import" />
               {downloading ? tr("Downloading…") : tr("Download and open the studio")}
             </button>
@@ -738,7 +738,7 @@ export function StudioPage({
         )}
         <DropdownMenu
           trigger={
-            <button type="button" className="button primary wb-pill" disabled={busy}>
+            <button type="button" className="button primary wb-pill" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}>
               <Icon name="plus" />
               {tr("New")}
             </button>
@@ -772,7 +772,7 @@ export function StudioPage({
           <div key={one.plugin} className="git-note" data-tip={one.file}>
             <Icon name="alert" />
             <span>{tr("{0} is installed and also does {1}. Running both can clash, so you may want only one.", [one.plugin, kindList(one.kinds.filter((kind) => !offKinds.includes(kind)))])}</span>
-            <button type="button" className="button small secondary" disabled={busy} onClick={() => void setKinds(one.kinds.filter((kind) => !offKinds.includes(kind)), false)}>
+            <button type="button" className="button small secondary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void setKinds(one.kinds.filter((kind) => !offKinds.includes(kind)), false)}>
               {tr("Turn ours off")}
             </button>
             <button type="button" className="button small ghost" onClick={() => keepBoth(one.plugin)}>
@@ -784,7 +784,7 @@ export function StudioPage({
         <div className="git-note">
           <Icon name="power" />
           <span>{tr("Turned off on this server: {0}. Their files are kept but not used.", [kindList(offKinds)])}</span>
-          <button type="button" className="button small secondary" disabled={busy} onClick={() => void setKinds(offKinds, true)}>
+          <button type="button" className="button small secondary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void setKinds(offKinds, true)}>
             {tr("Turn back on")}
           </button>
         </div>
@@ -1032,7 +1032,7 @@ export function StudioPage({
                   <h3>{groupLabel(group.id)}</h3>
                   <div className="studio-start-grid">
                     {group.kinds.map((kind) => (
-                      <button key={kind} type="button" className="studio-start-card" disabled={busy} onClick={() => void create(kind as StudioKind)}>
+                      <button key={kind} type="button" className="studio-start-card" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void create(kind as StudioKind)}>
                         <span className="studio-mark" aria-hidden>
                           <Icon name={KIND_ICON[kind]} />
                         </span>

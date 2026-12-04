@@ -83,7 +83,7 @@ export function AddonSettings({ serverId, serverName, status, onUpdate, onError,
           {status.needsUpdate && (
             <button
               className="button primary small"
-              disabled={status.running || updating}
+              disabled={status.running || updating} data-tip={status.running ? tr("Stop the server first.") : updating ? tr("Wait until it finishes.") : undefined}
               onClick={async () => {
                 setUpdating(true);
                 await onUpdate();

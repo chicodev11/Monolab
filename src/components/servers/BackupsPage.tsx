@@ -373,7 +373,7 @@ export function BackupsPage({
                 title={tr("No backups yet")}
                 hint={tr("A backup is a copy of the server folder you can go back to. Make one before big changes.")}
                 action={
-                  <button className="button primary" disabled={backupBusy} onClick={() => void makeBackup()}>
+                  <button className="button primary" disabled={backupBusy} data-tip={(backupBusy) ? tr("Wait until it finishes.") : undefined} onClick={() => void makeBackup()}>
                     <Icon name="archive" />
                     {backupBusy ? tr("Backing up…") : tr("Back up now")}
                   </button>
@@ -393,7 +393,7 @@ export function BackupsPage({
               <strong>{tr("Choose what to back up")}</strong> · {server.name}
             </p>
             <div className="modal-top-actions">
-              <button className="close in-flow" aria-label={tr("Close")} disabled={backupBusy} onClick={() => setBackupPick(null)}>
+              <button className="close in-flow" aria-label={tr("Close")} disabled={backupBusy} data-tip={(backupBusy) ? tr("Wait until it finishes.") : undefined} onClick={() => setBackupPick(null)}>
                 <Icon name="close" />
               </button>
             </div>
@@ -420,7 +420,7 @@ export function BackupsPage({
               {backupPick.picked.length === backupPick.entries.length ? tr("Deselect") : tr("Select all")}
             </button>
             <span className="live-spacer" />
-            <button type="button" className="button secondary small" disabled={backupBusy} onClick={() => setBackupPick(null)}>
+            <button type="button" className="button secondary small" disabled={backupBusy} data-tip={(backupBusy) ? tr("Wait until it finishes.") : undefined} onClick={() => setBackupPick(null)}>
               {tr("Cancel")}
             </button>
             <button type="button" className="button primary small" disabled={!backupPick.picked.length || backupBusy} onClick={() => void makeBackup(false, backupPick.picked)}>

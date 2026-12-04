@@ -1799,7 +1799,7 @@ function TeamPanel({
                   <button type="button" className="button secondary small" onClick={() => setRename(null)}>
                     {tr("Cancel")}
                   </button>
-                  <button type="button" className="button primary small" disabled={!rename.trim()} onClick={() => void run(async () => { await api("PATCH", `/v2/teams/${id}`, { name: rename.trim() }); setRename(null); })}>
+                  <button type="button" className="button primary small" disabled={!rename.trim()} data-tip={(!rename.trim()) ? tr("Fill this in first.") : undefined} onClick={() => void run(async () => { await api("PATCH", `/v2/teams/${id}`, { name: rename.trim() }); setRename(null); })}>
                     {tr("Save")}
                   </button>
                 </>

@@ -406,7 +406,7 @@ export function BringDialog({
                   }}
                 >
                   <input value={extraPath} onChange={(event) => setExtraPath(event.target.value)} placeholder="plugins/Essentials/config.yml" spellCheck={false} aria-label={tr("Another file in the server folder")} />
-                  <button type="submit" className="button secondary small" disabled={!extraPath.trim()}>
+                  <button type="submit" className="button secondary small" disabled={!extraPath.trim()} data-tip={(!extraPath.trim()) ? tr("Fill this in first.") : undefined}>
                     <Icon name="plus" />
                     {tr("Add file")}
                   </button>

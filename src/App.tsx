@@ -6363,7 +6363,7 @@ ${payload.plugin}`;
                 const isMarket = hit.source === MARKET;
                 const marketUpdate = isMarket ? marketUpdates.find((one) => one.projectId === hit.projectId) : undefined;
                 const installButton = marketUpdate && !installing.has(hit.projectId) ? (
-                  <button className="button primary" disabled={marketUpdating} onClick={() => void updateMarketPlugins([marketUpdate])}>
+                  <button className="button primary" disabled={marketUpdating} data-tip={(marketUpdating) ? tr("Wait until it finishes.") : undefined} onClick={() => void updateMarketPlugins([marketUpdate])}>
                     <Icon name="import" />
                     {tr("Update to {0}", [marketUpdate.latest])}</button>
                 ) : installedProjectIds.has(hit.projectId) ? (
@@ -6666,7 +6666,7 @@ ${payload.plugin}`;
                 {geyserInstalled ? (
                   <span className="browse-bedrock-done"><Icon name="check" />{tr("Installed")}</span>
                 ) : (
-                  <button type="button" className="button small secondary" disabled={geyserBusy} onClick={() => void installGeyser()}>
+                  <button type="button" className="button small secondary" disabled={geyserBusy} data-tip={(geyserBusy) ? tr("Wait until it finishes.") : undefined} onClick={() => void installGeyser()}>
                     <Icon name={geyserBusy ? "clock" : "import"} />
                     {geyserBusy ? tr("Installing…") : tr("Add Geyser + Floodgate")}
                   </button>
@@ -6725,7 +6725,7 @@ ${payload.plugin}`;
                         placeholder={tr("CurseForge API key")}
                         onChange={(event) => setCfKeyDraft(event.target.value)}
                       />
-                      <button type="submit" className="button primary small" disabled={!cfKeyDraft.trim()}>
+                      <button type="submit" className="button primary small" disabled={!cfKeyDraft.trim()} data-tip={(!cfKeyDraft.trim()) ? tr("Fill this in first.") : undefined}>
                         {tr("Save key")}
                       </button>
                       <button type="button" className="button ghost small" onClick={() => void openExternal("https://console.curseforge.com/")}>
@@ -6761,7 +6761,7 @@ ${payload.plugin}`;
                           <span />
                           <button
                             className="button primary small"
-                            disabled={!!packGetting}
+                            disabled={!!packGetting} data-tip={(packGetting) ? tr("Wait until it finishes.") : undefined}
                             onClick={() => {
                               setBrowseOpen(false);
                               setModal("mrpack");
@@ -7051,7 +7051,7 @@ ${payload.plugin}`;
                       <button type="button" className="button small ghost" disabled={sparkBusy} data-tip={tr("Profile until you press Stop")} onClick={() => void startSpark(false)}>
                         <Icon name="play" />{tr("Start")}
                       </button>
-                      <button type="button" className="button small secondary" disabled={sparkBusy} onClick={() => void startSpark()}>
+                      <button type="button" className="button small secondary" disabled={sparkBusy} data-tip={(sparkBusy) ? tr("Wait until it finishes.") : undefined} onClick={() => void startSpark()}>
                         <Icon name={sparkBusy ? "clock" : "gauge"} />{sparkBusy ? tr("Profiling") : tr("Profile for 30 s")}
                       </button>
                     </>
@@ -7090,7 +7090,7 @@ ${payload.plugin}`;
                   {addon.needsUpdate && (
                     <button
                       className="button primary small"
-                      disabled={addon.running}
+                      disabled={addon.running} data-tip={(addon.running) ? tr("Stop the server first.") : undefined}
                       onClick={() => void installAddon()}
                     >
                       v{addon.latestVersion}{tr(": Update")}</button>
@@ -7113,7 +7113,7 @@ ${payload.plugin}`;
                   </span>
                   <button
                     className="button primary small"
-                    disabled={addon.running}
+                    disabled={addon.running} data-tip={(addon.running) ? tr("Stop the server first.") : undefined}
                     onClick={() => void installAddon()}
                   >
                     <Icon name="plus" />
@@ -7394,7 +7394,7 @@ ${payload.plugin}`;
                     type="button"
                     key={one.text || one.hint}
                     className={index === hintAt && one.text ? "first" : ""}
-                    disabled={!one.text}
+                    disabled={!one.text} data-tip={(!one.text) ? tr("Fill this in first.") : undefined}
                     onMouseDown={(event) => {
                       event.preventDefault();
                       setHeldHints(shownHints.filter((two) => two.text));
@@ -8370,7 +8370,7 @@ ${payload.plugin}`;
                 <span className="muted">{tr("{0, plural, one {# plugin has} other {# plugins have}} a newer version.", [marketUpdates.length])}</span>
                 <span className="live-spacer" />
                 {marketUpdates.length > 1 && (
-                  <button className="button ghost small" disabled={marketUpdating} onClick={() => void updateMarketPlugins(marketUpdates)}>
+                  <button className="button ghost small" disabled={marketUpdating} data-tip={(marketUpdating) ? tr("Wait until it finishes.") : undefined} onClick={() => void updateMarketPlugins(marketUpdates)}>
                     {tr("Update all")}
                   </button>
                 )}
@@ -11623,10 +11623,10 @@ ${payload.plugin}`;
                 <strong>{pop.name}</strong>
                 <small>{tr("@{0} invited you to this Monolink team.", [pop.by || "?"])}</small>
                 <div className="invite-pop-actions">
-                  <button type="button" className="button secondary small" disabled={pop.busy} onClick={() => void answerInvite(pop.team, false)}>
+                  <button type="button" className="button secondary small" disabled={pop.busy} data-tip={(pop.busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void answerInvite(pop.team, false)}>
                     {tr("Decline")}
                   </button>
-                  <button type="button" className="button primary small" disabled={pop.busy} onClick={() => void answerInvite(pop.team, true)}>
+                  <button type="button" className="button primary small" disabled={pop.busy} data-tip={(pop.busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void answerInvite(pop.team, true)}>
                     {tr("Accept")}
                   </button>
                 </div>

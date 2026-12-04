@@ -609,7 +609,7 @@ function FolderPicker({
         <button
           className="button primary small"
           type="button"
-          disabled={busy || !path}
+          disabled={busy || !path} data-tip={busy ? tr("Wait until it finishes.") : !path ? tr("Fill this in first.") : undefined}
           onClick={() => onPick(path)}
         >
           {tr("Use this folder")}
