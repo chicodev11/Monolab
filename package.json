@@ -25,6 +25,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "e2e:screens": "playwright test screens",
     "lint": "eslint .",
     "check": "npm run typecheck && npm run lint && npm test",
     "bindings": "node scripts/bindings.mjs",
