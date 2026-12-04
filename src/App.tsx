@@ -9262,71 +9262,49 @@ ${payload.plugin}`;
             <>
             {summaryPills && <div className="home-summary">{summaryPills}</div>}
             {(() => {
+              // Every card the same (L4, C12): one start or stop button, and ⋯ for restart, rename, duplicate and trash.
               const serverActions = (item: Instance) => {
                 const live = item.status === "running" || item.status === "stopping";
+                const menu: ContextItem[] = [
+                  ...(live ? [{ label: tr("Restart"), icon: "restart", disabled: item.status === "stopping", onSelect: () => void restartInstance(item) }] : []),
+                  { label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(item) },
+                  ...(!item.panelHost ? [{ label: t("card.duplicate"), icon: "copy", disabled: item.status !== "stopped", hint: item.status !== "stopped" ? tr("Stop it first") : undefined, onSelect: () => void duplicateInstance(item) }] : []),
+                  ...(serverOwner
+                    ? [
+                        "-" as const,
+                        {
+                          label: item.linked || item.remoteHost ? tr("Remove from list") : t("card.trash"),
+                          icon: "trash",
+                          danger: true,
+                          disabled: item.status !== "stopped",
+                          hint: item.status !== "stopped" ? tr("Stop it first") : undefined,
+                          onSelect: () => void trashInstance(item),
+                        },
+                      ]
+                    : []),
+                ];
                 return (
                   <>
-                  {live ? (
-                    <>
-                      <button
-                        type="button"
-                        className="wb-icon"
-                        aria-label={tr("Restart")}
-                        data-tip={tr("Restart")}
-                        disabled={item.status === "stopping"}
-                        onClick={() => void restartInstance(item)}
-                      >
-                        <Icon name="refresh" />
-                      </button>
-                      <button
-                        type="button"
-                        className="sc-play stop"
-                        aria-label={t("card.stop")}
-                        data-tip={item.status === "stopping" ? t("status.stopping") : t("card.stop")}
-                        disabled={item.status === "stopping"}
-                        onClick={() => void toggle(item)}
-                      >
-                        <Icon name="stop" />
-                      </button>
-                    </>
-                  ) : item.unreachable && item.remoteHost ? (
-                    <button type="button" className="button secondary small wb-run" data-tip={tr("Retry connection")} onClick={() => void retrySsh(item.remoteHost)}>
-                      <Icon name="refresh" />
-                      {tr("Retry")}
+                    <button type="button" className="wb-icon ghost sc-tool sc-more" aria-label={tr("More")} data-tip={tr("More")} onClick={(event) => openRunMenu(event, menu)}>
+                      <Icon name="dots" />
                     </button>
-                  ) : (
-                    <>
-                      <button type="button" className="wb-icon ghost sc-tool" aria-label={t("card.rename")} data-tip={t("card.rename")} onClick={() => void renameInstance(item)}>
-                        <Icon name="pencil" />
+                    {!live && item.unreachable && item.remoteHost ? (
+                      <button type="button" className="button secondary small wb-run" data-tip={tr("Retry connection")} onClick={() => void retrySsh(item.remoteHost)}>
+                        <Icon name="refresh" />
+                        {tr("Retry")}
                       </button>
-                      {!item.panelHost && item.status === "stopped" && (
-                        <button type="button" className="wb-icon ghost sc-tool" aria-label={t("card.duplicate")} data-tip={t("card.duplicate")} onClick={() => void duplicateInstance(item)}>
-                          <Icon name="copy" />
-                        </button>
-                      )}
-                      {item.status === "stopped" && serverOwner && (
-                        <button
-                          type="button"
-                          className="wb-icon ghost sc-tool danger-hover"
-                          aria-label={item.linked || item.remoteHost ? tr("Remove from list") : t("card.trash")}
-                          data-tip={item.linked || item.remoteHost ? tr("Remove from list") : t("card.trash")}
-                          onClick={() => void trashInstance(item)}
-                        >
-                          <Icon name="trash" />
-                        </button>
-                      )}
+                    ) : (
                       <button
                         type="button"
-                        className="sc-play"
-                        aria-label={t("card.start")}
-                        data-tip={t("card.start")}
-                        disabled={!!item.checking || !!item.unreachable}
+                        className={`sc-play ${live ? "stop" : ""}`}
+                        aria-label={live ? t("card.stop") : t("card.start")}
+                        data-tip={item.status === "stopping" ? t("status.stopping") : live ? t("card.stop") : item.unreachable ? tr("The server can't be reached right now.") : item.checking ? tr("Checking the server…") : t("card.start")}
+                        disabled={item.status === "stopping" || (!live && (!!item.checking || !!item.unreachable))}
                         onClick={() => void toggle(item)}
                       >
-                        <Icon name="play" />
+                        <Icon name={live ? "stop" : "play"} />
                       </button>
-                    </>
-                  )}
+                    )}
                   </>
                 );
               };

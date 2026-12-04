@@ -967,6 +967,7 @@ export function ClaudeChat({
                 value={pickedModel}
                 onChange={changeModel}
                 className="chat-pick"
+                label={tr("Model")}
                 options={
                   engine === "codex"
                     ? [
@@ -981,6 +982,7 @@ export function ClaudeChat({
                   value={mode}
                   onChange={changeMode}
                   className="chat-pick"
+                  label={tr("Permissions")}
                   options={
                     engine === "codex"
                       ? [

@@ -348,40 +348,34 @@ function AccountManager({
 }
 
 /**
- * How the open conversation runs: Chat (Claude Code in print mode) or Terminal (Claude Code's own screen, behind the
- * same chat view). With Terminal, the screen itself can be shown too. New conversations start as a chat.
+ * What the open conversation shows (A1–A5): the chat, or Claude Code's own screen. Picking Terminal shows that screen
+ * right away; the first time on a conversation it moves the conversation onto that screen (it carries on there). Always
+ * in the same place, also for agents that only have a chat (then it's off, with why).
  */
-function ViewSwitch({ server }: { server: string }) {
+function ViewSwitch({ server, available, confirm }: { server: string; available: boolean; confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean> }) {
   const { terminal, screen, chatId, model } = useChatEntry(server);
-  const pick = (on: boolean) => {
-    if (model.session) markTerminalChat(model.session, on);
-    setChatEntry(server, { terminal: on, screen: false });
+  const showing = terminal && screen;
+  const why = !available ? tr("This agent only has a chat view.") : !chatId ? tr("You can switch after sending the first message.") : undefined;
+  const showChat = () => setChatEntry(server, { screen: false });
+  const showTerminal = async () => {
+    if (!terminal) {
+      const sure = await confirm(tr("Restart on Claude Code's own screen?"), tr("The conversation carries on there. Slash commands and shortcuts work on that screen."), tr("Restart"));
+      if (!sure) return;
+      if (model.session) markTerminalChat(model.session, true);
+    }
+    setChatEntry(server, { terminal: true, screen: true });
   };
   return (
-    <>
-      <span className="view-switch" role="group" aria-label={tr("How the agent runs")}>
-        <button type="button" aria-pressed={!terminal} className={!terminal ? "on" : ""} onClick={() => pick(false)} data-tip={tr("Claude Code in print mode")}>
-          <Icon name="message" />
-          {tr("Chat")}
-        </button>
-        <button type="button" aria-pressed={terminal} className={terminal ? "on" : ""} disabled={!chatId} onClick={() => pick(true)} data-tip={tr("Claude Code's own screen runs behind the chat (code mode works)")}>
-          <Icon name="terminal" />
-          {tr("Terminal")}
-        </button>
-      </span>
-      {terminal && (
-        <button
-          type="button"
-          className={`button ghost small ${screen ? "on" : ""}`}
-          aria-pressed={screen}
-          onClick={() => setChatEntry(server, { screen: !screen })}
-          data-tip={screen ? tr("Back to the chat view") : tr("Show Claude Code's own screen")}
-        >
-          <Icon name={screen ? "message" : "terminal"} />
-          {screen ? tr("Chat view") : tr("Screen")}
-        </button>
-      )}
-    </>
+    <span className="view-switch" role="group" aria-label={tr("What to show")}>
+      <button type="button" aria-pressed={!showing} className={!showing ? "on" : ""} disabled={!available} onClick={showChat} data-tip={why ?? tr("Shows the conversation as a chat.")}>
+        <Icon name="message" />
+        {tr("Chat")}
+      </button>
+      <button type="button" aria-pressed={showing} className={showing ? "on" : ""} disabled={!!why} onClick={() => void showTerminal()} data-tip={why ?? tr("Claude Code's own screen. Slash commands and shortcuts work there.")}>
+        <Icon name="terminal" />
+        {tr("Terminal")}
+      </button>
+    </span>
   );
 }
 
@@ -623,30 +617,32 @@ export function AgentPage({
               : []),
           ]}
         />
-        {!more && engine === "claude" && installed && <ViewSwitch server={server.id} />}
-        {!more && engine === "claude" && installed && (
-          <button
-            className={`icon-button ${managing ? "on" : ""}`}
-            aria-label={tr("Claude accounts")}
-            data-tip={who ? tr("Signed in as {0}", [who]) : currentName ? tr("Claude account — {0}", [currentName]) : tr("Claude accounts")}
-            onClick={() => setManaging((was) => !was)}
-          >
-            <Icon name="users" />
-          </button>
-        )}
-        {!more && installed && (
-          <button className={`icon-button ${skillsOpen ? "on" : ""}`} aria-label={tr("Skills")} data-tip={tr("Skills")} aria-pressed={skillsOpen} onClick={() => setSkillsOpen((was) => !was)}>
-            <Icon name="library" />
-          </button>
-        )}
-        <button
-          className="icon-button"
-          aria-label={tr("Open workspace")}
-          onClick={() => void commands.claudeOpenFolder(server.id).catch((cause) => onError(String(cause)))}
-          data-tip={info?.workspace ? tr("Open workspace — {0}", [info.workspace]) : tr("Open workspace")}
-        >
-          <Icon name="folder" />
-        </button>
+        <ViewSwitch server={server.id} available={!more && engine === "claude" && !!installed} confirm={confirm} />
+        <span className="claude-bar-gap" />
+        {/* Account, skills and the work folder in one menu (A7, A12), the same for every agent. */}
+        <DropdownMenu
+          trigger={
+            <button type="button" className={`icon-button ${managing || skillsOpen ? "on" : ""}`} aria-label={tr("Agent options")} data-tip={tr("Agent options")}>
+              <Icon name="dots" />
+            </button>
+          }
+          items={[
+            {
+              label: tr("Claude account"),
+              icon: "users",
+              hint: engine === "claude" && !more ? who || currentName || undefined : undefined,
+              disabled: more || engine !== "claude" || !installed,
+              onSelect: () => setManaging((was) => !was),
+            },
+            { label: tr("Skills"), icon: "library", disabled: more || !installed, checked: skillsOpen, onSelect: () => setSkillsOpen((was) => !was) },
+            {
+              label: tr("Open the work folder"),
+              icon: "folder",
+              hint: info?.workspace || undefined,
+              onSelect: () => void commands.claudeOpenFolder(server.id).catch((cause) => onError(String(cause))),
+            },
+          ]}
+        />
         {!more && installed && engine === "codex" && (
           <button className="button secondary small" onClick={() => pick("")} data-tip={tr("Starts over instead of continuing. The notes in AGENTS.md stay.")}>
             <Icon name="plus" />
