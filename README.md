@@ -6,6 +6,10 @@ The easiest way to run a Minecraft server for your friends on Windows.
 - Everything in one place: console, players, worlds and map, files, plugins and mods, backups, and an undo timeline.
 - Let friends in from anywhere with playit.gg or a VPS tunnel, share servers with your team through Monolink, and get help from an AI agent.
 
+![The server list](docs/shots/servers.png)
+
+![A server's overview](docs/shots/server.png)
+
 **Download:** [latest release](https://github.com/chicodev11/Monolab/releases/latest) · **Website:** [mnlab.cc](https://mnlab.cc)
 
 ## Build

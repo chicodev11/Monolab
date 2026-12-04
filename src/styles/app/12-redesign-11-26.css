@@ -290,7 +290,7 @@
     align-items: center;
     justify-content: flex-start;
     gap: 16px;
-    padding: 0 0 0 12px;
+    padding: 0 8px 0 12px;
     overflow: hidden;
   }
   .app-shell.wb .wb-homerail button > svg,
@@ -304,7 +304,8 @@
     color: inherit;
     font-size: var(--fs-body);
     font-weight: 500;
-    text-overflow: clip;
+    min-width: 0;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
   .app-shell.wb .wb-homerail .wb-dot { right: auto; left: 30px; }
