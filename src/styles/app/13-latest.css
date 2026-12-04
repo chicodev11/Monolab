@@ -309,6 +309,7 @@ body.split-resizing { cursor: col-resize; }
 .speed-word.slow strong { color: var(--warn); }
 .speed-word.bad strong { color: var(--danger); }
 .speed-word small { color: var(--text-3); font-size: var(--fs-body); }
+.speed-word small.speed-numbers { color: var(--text-4); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 .term { display: inline-flex; align-items: center; gap: 4px; cursor: help; }
 .term > svg { width: 13px; height: 13px; color: var(--text-4); }
 /* Library: the Minecraft account is one button (P14). */

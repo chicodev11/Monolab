@@ -233,13 +233,13 @@ export function MonitorPage({
                 {orDash(server.status !== "running" ? null : live?.memoryMib != null ? live.memoryMib : resource ? resource.memoryMib : null, (v) => (v < 1024 ? fileSize(v * 1048576) : bytes(v)))}
               </strong>
             </div>
-            {live?.chunks != null && (
+            {advancedMonitor && live?.chunks != null && (
               <div>
-                <span>{tr("Loaded chunks")}</span>
+                <span><Term hint={tr("Chunks: the world is loaded in 16×16 block pieces around players. More loaded chunks use more memory.")}>{tr("Loaded chunks")}</Term></span>
                 <strong>{orDash(live.chunks, (v) => Math.round(v).toLocaleString())}</strong>
               </div>
             )}
-            {live?.entities != null && (
+            {advancedMonitor && live?.entities != null && (
               <div>
                 <span>{tr("Entities")}</span>
                 <strong>{orDash(live.entities, (v) => Math.round(v).toLocaleString())}</strong>
@@ -250,15 +250,15 @@ export function MonitorPage({
                 const value = live?.tps ?? tps?.tps ?? null;
                 return value == null || server.status !== "running" ? "" : value < 15 ? "danger" : value < 18 ? "warn" : "";
               })()}>
-                <span>TPS</span>
+                <span><Term hint={tr("TPS: how many times a second the server updates the game. 20 is normal.")}>TPS</Term></span>
                 <strong>
                   {orDash(live?.tps ?? tps?.tps ?? null, (v) => v.toFixed(2))}
                 </strong>
               </div>
             )}
-            {(
+            {advancedMonitor && (
               <div>
-                <span>MSPT</span>
+                <span><Term hint={tr("MSPT: how long one game update takes. Under 50 ms keeps 20 TPS.")}>MSPT</Term></span>
                 <strong>
                   {orDash(live?.mspt ?? tps?.mspt ?? null, (v) => `${v.toFixed(1)} ms`)}
                 </strong>
@@ -282,6 +282,7 @@ export function MonitorPage({
           {server.status === "running" && (
             <div className="monitor-insight">
               {lagCard}
+              {advancedMonitor && (
               <Card
                 className="entity-card"
                 title={<Term hint={tr("Entities: mobs, dropped items, minecarts and other moving things. Too many slow the server down.")}>{tr("Entities")}</Term>}
@@ -354,6 +355,7 @@ export function MonitorPage({
                   </>
                 )}
               </Card>
+              )}
             </div>
           )}
           {(chartView === "past" && perfHistory.length > 0) || (advancedMonitor && server.status !== "running") ? null : server.status !== "running" && history.length === 0 ? (

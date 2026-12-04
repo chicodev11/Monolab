@@ -4,7 +4,7 @@ import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
-import { SegmentedControl } from "../primitives";
+import { SegmentedControl, Term } from "../primitives";
 
 type Props = {
   server: { id: string; name: string; status: string; core: string };
@@ -92,7 +92,7 @@ export function PregenDialog({ server, realm: startRealm = 0, area = null, onClo
       <div className="add-modal pregen-dialog" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
         <div className="tool-top">
           <p>
-            <strong>{tr("Pre-generate chunks")}</strong> · {server.name}
+            <strong><Term hint={tr("Chunks: the world is loaded in 16×16 block pieces around players. More loaded chunks use more memory.")}>{tr("Pre-generate chunks")}</Term></strong> · {server.name}
           </p>
           <div className="modal-top-actions">
             <button className="close in-flow" aria-label={tr("Close")} disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onClose}>

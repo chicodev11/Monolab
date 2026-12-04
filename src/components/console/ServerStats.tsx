@@ -249,6 +249,7 @@ function SpeedWord({ mspt, tps, players, maxPlayers, uptime }: { mspt: number; t
     <div className={`speed-word ${level}`} data-tip={tr("TPS: how many times a second the server updates the game. 20 is normal.")}>
       <strong>{word}</strong>
       {parts.length > 0 && <small>{parts.join(" · ")}</small>}
+      <small className="speed-numbers">{tps != null ? `TPS ${tps.toFixed(1)} · ` : ""}{tr("{0} ms per tick", [mspt.toFixed(1)])}</small>
     </div>
   );
 }

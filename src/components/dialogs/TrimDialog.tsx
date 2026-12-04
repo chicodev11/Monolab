@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Term } from "../primitives";
 import { createPortal } from "react-dom";
 import { commands } from "../../lib/ipc";
 import { listenTo } from "../../lib/bridge";
@@ -75,7 +76,7 @@ export function TrimDialog({ server, realms, confirm, onClose, onDone }: Props) 
       <div className="add-modal trim-dialog" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
         <div className="tool-top">
           <p>
-            <strong>{tr("Clean up chunks")}</strong> · {server.name}
+            <strong><Term hint={tr("Chunks: the world is loaded in 16×16 block pieces around players. More loaded chunks use more memory.")}>{tr("Clean up chunks")}</Term></strong> · {server.name}
           </p>
           <div className="modal-top-actions">
             <button className="close in-flow" disabled={!!busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} aria-label={tr("Close")} onClick={onClose}>

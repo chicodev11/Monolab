@@ -4,7 +4,7 @@ import { commands, type Sent } from "../../lib/ipc";
 import type { BoxInfo, FoundFolder, HostKey, RemoteEntry, SshHost, SshHostView } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
-import { List, ListRow } from "../primitives";
+import { List, ListRow, Term } from "../primitives";
 
 type Host = Sent<SshHostView>;
 
@@ -346,7 +346,7 @@ export function SshHosts({
       <button className="ssh-add-card" type="button" onClick={() => setDraft(blank())}>
         <Icon name="plus" />
         <span>
-          <strong>{tr("Add SSH server")}</strong>
+          <strong><Term hint={tr("SSH: a safe way to control another computer over the network. Most Linux servers have it on.")}>{tr("Add SSH server")}</Term></strong>
           <small>{tr("Connect to servers on another computer, such as an Ubuntu machine, over SSH. Nothing is installed on that computer.")}</small>
         </span>
       </button>
