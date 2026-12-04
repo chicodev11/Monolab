@@ -121,7 +121,7 @@ export function DatabasesPage({
             <Icon name="database" />
           </span>
           <p className="muted">{tr("MySQL and MariaDB databases for plugins.")}</p>
-          {!onWeb && (
+          {!onWeb && hosts.length > 0 && (
             <>
               <Button icon="settings" onClick={onOpenHosts}>
                 {tr("Manage hosts")}
@@ -207,7 +207,30 @@ export function DatabasesPage({
           </Popup>
         )}
 
-        {!rows.length ? (
+        {!rows.length && !onWeb && !hosts.length ? (
+          // No DB server yet (T15): one step, one button; a database you already have is the quieter way.
+          <EmptyState
+            icon="database"
+            title={tr("Connect a database server first")}
+            hint={tr("Plugins like LuckPerms or CoreProtect can keep their data in MySQL or MariaDB.")}
+            action={
+              <div className="empty-actions">
+                <Button variant="primary" icon="plug" onClick={onOpenHosts}>
+                  {tr("Connect")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setForm("link");
+                    setLink({ ...BLANK, database: "" });
+                  }}
+                >
+                  {tr("Add existing database")}
+                </Button>
+              </div>
+            }
+          />
+        ) : !rows.length ? (
           <EmptyState
             icon="database"
             title={tr("No databases")}

@@ -605,8 +605,9 @@ export function MemoPage({
                   {adding ? tr("Adding pictures…") : tr("Saving…")}
                 </span>
               )}
-              <button type="button" className="wb-icon ghost" aria-label={tr("New memo")} data-tip={tr("New memo")} onClick={addNote}>
+              <button type="button" className="button ghost small memo-new" onClick={addNote}>
                 <Icon name="plus" />
+                {tr("New memo")}
               </button>
             </div>
             <div className="memo-rail-group memo-rail-notes">

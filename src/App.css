@@ -13233,3 +13233,6 @@ button.ch-account > b { color: var(--text); }
 /* To do bell (F3). */
 .todo-bell { position: relative; }
 .todo-count { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-lg); background: var(--warn); color: var(--bg); font-size: var(--fs-label); line-height: 16px; text-align: center; }
+/* Memo (T4): List/Board right beside the To-do title. */
+.memo-todo-pane .memo-pane-head { justify-content: flex-start; gap: 16px; }
+.empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }

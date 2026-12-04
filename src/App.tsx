@@ -7568,23 +7568,29 @@ ${payload.plugin}`;
             <aside className="ide-explorer ft" aria-label={tr("Explorer")}>
               <div className="ide-explorer-head">
                 <span>{tr("Explorer")}</span>
-                <button className="icon-button" aria-label={tr("New file")} data-tip={tr("New file")} disabled={locked} onClick={() => void newFileHere()}>
-                  <Icon name="file" />
-                </button>
-                <button className="icon-button" aria-label={tr("New folder")} data-tip={tr("New folder")} disabled={locked} onClick={() => void newFolderHere()}>
-                  <Icon name="folder" />
-                </button>
+                {/* One "New ▾" for files, folders and uploads, then refresh; the rest under ⋯ (T7). */}
                 <DropdownMenu
                   trigger={
-                    <button className="icon-button" aria-label={tr("Add")} data-tip={tr("Add")} disabled={locked}>
+                    <button className="button secondary small ft-new" disabled={locked} data-tip={locked ? tr("Files can't be changed while the server is busy.") : undefined}>
                       <Icon name="plus" />
+                      {tr("Create new")}
+                      <Icon name="chevron" />
                     </button>
                   }
                   items={[
+                    { label: tr("New file"), icon: "file", onSelect: () => void newFileHere() },
+                    { label: tr("New folder"), icon: "folder", onSelect: () => void newFolderHere() },
                     { label: tr("Upload files"), icon: "import", onSelect: () => void addFilesHere() },
-                    ...(onWeb
-                      ? []
-                      : [{ label: tr("Upload folder"), icon: "folder", onSelect: () => void addFolderHere() }]),
+                    ...(onWeb ? [] : [{ label: tr("Upload folder"), icon: "folder", onSelect: () => void addFolderHere() }]),
+                  ]}
+                />
+                <DropdownMenu
+                  trigger={
+                    <button className="icon-button" aria-label={tr("More")} data-tip={tr("More")}>
+                      <Icon name="dots" />
+                    </button>
+                  }
+                  items={[
                     ...(onWeb || selected.remoteHost || selected.panelHost
                       ? []
                       : [{
@@ -7594,11 +7600,9 @@ ${payload.plugin}`;
                             void commands.openServerFolder(selected.id, browsePath || null).catch((cause) => setError(String(cause)));
                           },
                         }]),
+                    { label: tr("Deleted files"), icon: "trash", hint: tr("Restore or delete for good"), onSelect: () => void openTrash() },
                   ]}
                 />
-                <button className="icon-button" aria-label={tr("Trash")} data-tip={tr("Trash — restore files or delete them permanently")} onClick={() => void openTrash()}>
-                  <Icon name="trash" />
-                </button>
                 <button className="icon-button" aria-label={tr("Refresh")} data-tip={tr("Refresh")} onClick={() => void browseTo(browsePath)}>
                   <Icon name="refresh" />
                 </button>
