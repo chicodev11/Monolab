@@ -164,14 +164,7 @@ export function MonitorPage({
           {top}
           <div className="wb-head">
             <h1>{tr("Monitor")}</h1>
-            <span className="live-spacer" />
-            {perfHistory.length > 0 && perfDays.length > 1 && server.status !== "running" && (
-              <Dropdown
-                value={perfDay}
-                onChange={(day) => void loadPerfHistory(day)}
-                options={perfDays.slice(0, 30).map((day) => ({ value: day, label: day }))}
-              />
-            )}
+            {/* Sub-tabs right after the title, on the left, like every other tab (C9). */}
             <div className="wb-seg slide mon-view" role="tablist" aria-label={tr("View")} style={{ "--at": advancedMonitor ? 1 : 0 } as CSSProperties}>
               {([[false, tr("Basic")], [true, tr("Advanced")]] as const).map(([value, label]) => (
                 <button
@@ -186,6 +179,14 @@ export function MonitorPage({
                 </button>
               ))}
             </div>
+            <span className="live-spacer" />
+            {perfHistory.length > 0 && perfDays.length > 1 && server.status !== "running" && (
+              <Dropdown
+                value={perfDay}
+                onChange={(day) => void loadPerfHistory(day)}
+                options={perfDays.slice(0, 30).map((day) => ({ value: day, label: day }))}
+              />
+            )}
             {onSettings && addon?.installed && (
               <button
                 className={`wb-icon ${settingsOpen ? "on" : ""}`}
