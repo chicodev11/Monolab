@@ -3,12 +3,16 @@ use std::path::PathBuf;
 
 const USAGE: &str = "monolab-relay [--api 127.0.0.1:8080] [--public-url https://mnlab.cc] [--data /var/lib/monolab-relay]
               [--fake-sign-in] [--grant-pin] [--notify-updates]
+              [--proxy 0.0.0.0:25565 --proxy-udp 0.0.0.0:7843] [--proxy-pin]
 
   --api           Address and port of the Monolink account server (HTTP, meant to sit behind Caddy).
   --public-url    Where people reach the account server; links and the Discord callback use it.
   --data          Folder for accounts.db and the key that signs role grants.
   --fake-sign-in  Pretend sign-in at /auth/fake instead of Discord. Only with a localhost --public-url.
   --grant-pin     Print the public key that signs Monolink role grants (apps carry it), then exit.
+  --proxy       Address and port where Minecraft players reach name.mnlab.cc in relay mode.
+  --proxy-udp   UDP address and port where Monolab apps connect to the proxy.
+  --proxy-pin   Print the proxy's endpoint id (apps carry it), then exit.
   --notify-updates  Ask the server running at --api (on this machine) to read the release list now and
                   tell connected apps about a new add-on or fork, then exit.
 
@@ -25,6 +29,9 @@ async fn main() {
     let mut fake_sign_in = false;
     let mut grant_pin = false;
     let mut notify_updates = false;
+    let mut proxy: Option<SocketAddr> = None;
+    let mut proxy_udp: SocketAddr = "0.0.0.0:7843".parse().expect("valid default");
+    let mut proxy_pin = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -36,6 +43,11 @@ async fn main() {
             "--fake-sign-in" => fake_sign_in = true,
             "--grant-pin" => grant_pin = true,
             "--notify-updates" => notify_updates = true,
+            "--proxy" => proxy = Some(args.next().and_then(|one| one.parse().ok()).unwrap_or_else(|| fail("--proxy needs an address like 0.0.0.0:25565"))),
+            "--proxy-udp" => {
+                proxy_udp = args.next().and_then(|one| one.parse().ok()).unwrap_or_else(|| fail("--proxy-udp needs an address like 0.0.0.0:7843"))
+            }
+            "--proxy-pin" => proxy_pin = true,
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return;
@@ -46,6 +58,11 @@ async fn main() {
     if grant_pin {
         let key = relay::accounts::load_or_create_grant_key(&data).unwrap_or_else(|error| fail(&error.to_string()));
         println!("{} {}", relay::accounts::GRANT_KID, relay_proto::hex(&key.verifying_key().to_bytes()));
+        return;
+    }
+    if proxy_pin {
+        let key = relay::proxy::load_or_create_key(&data).unwrap_or_else(|error| fail(&error.to_string()));
+        println!("{}", key.public());
         return;
     }
     if notify_updates {
@@ -72,6 +89,7 @@ async fn main() {
         .map(|one| one.trim().to_string())
         .filter(|one| !one.is_empty())
         .collect();
+    let data_dir = data.clone();
     let config = relay::accounts::Config {
         listen: api,
         data,
@@ -85,8 +103,26 @@ async fn main() {
     let accounts =
         relay::accounts::start(config).await.unwrap_or_else(|error| fail(&format!("Couldn't start the account server: {error}")));
     println!("account server listening on {}", accounts.addr);
+    let proxy = match proxy {
+        Some(tcp) => {
+            let config = relay::proxy::Config {
+                tcp,
+                udp: proxy_udp,
+                data: data_dir.clone(),
+                store: accounts.store.clone(),
+                limits: relay::proxy::Limits::from_env(),
+            };
+            let started = relay::proxy::start(config).await.unwrap_or_else(|error| fail(&format!("Couldn't start the proxy: {error}")));
+            println!("proxy listening on {} (apps on {}), id {}", started.tcp, proxy_udp, started.endpoint.id());
+            Some(started)
+        }
+        None => None,
+    };
     let _ = tokio::signal::ctrl_c().await;
     println!("stopping");
+    if let Some(proxy) = proxy {
+        proxy.stop();
+    }
     accounts.stop();
 }
 

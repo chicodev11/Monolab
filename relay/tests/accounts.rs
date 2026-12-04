@@ -816,3 +816,102 @@ async fn names_claim_point_and_limit() {
     let (status, _) = server.call("DELETE", "/v2/me/names/demo", Some(&token), None).await;
     assert_eq!(status, 404);
 }
+
+fn handshake(host: &str, next: i32) -> Vec<u8> {
+    let mut body = Vec::new();
+    relay::proxy::mc::put_varint(&mut body, 0);
+    relay::proxy::mc::put_varint(&mut body, 769);
+    relay::proxy::mc::put_varint(&mut body, host.len() as i32);
+    body.extend_from_slice(host.as_bytes());
+    body.extend_from_slice(&25565u16.to_be_bytes());
+    relay::proxy::mc::put_varint(&mut body, next);
+    let mut out = Vec::new();
+    relay::proxy::mc::put_varint(&mut out, body.len() as i32);
+    out.extend_from_slice(&body);
+    out
+}
+
+async fn read_text(stream: &mut tokio::net::TcpStream) -> String {
+    use tokio::io::AsyncReadExt;
+    let mut all = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(3), stream.read_to_end(&mut all)).await;
+    String::from_utf8_lossy(&all).to_string()
+}
+
+#[tokio::test]
+async fn proxy_routes_names_to_the_app() {
+    use iroh::endpoint::presets;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let dir = temp("proxy");
+    let dns = std::sync::Arc::new(FakeDns::default());
+    let server = server_full(&dir, vec![], Some(dns)).await;
+    let (token, _) = server.sign_up(51, "5100", "hoster").await;
+    let (status, _) = server.call("PUT", "/v2/me/names/demo", Some(&token), Some(json!({ "serverId": "srv1", "mode": "relay" }))).await;
+    assert_eq!(status, 200);
+    let limits = relay::proxy::Limits { per_name: 1, ..Default::default() };
+    let proxy = relay::proxy::start(relay::proxy::Config {
+        tcp: "127.0.0.1:0".parse().unwrap(),
+        udp: "127.0.0.1:0".parse().unwrap(),
+        data: dir.0.clone(),
+        store: server._accounts.store.clone(),
+        limits,
+    })
+    .await
+    .unwrap();
+
+    let mut cold = tokio::net::TcpStream::connect(proxy.tcp).await.unwrap();
+    cold.write_all(&handshake("demo.mnlab.cc", 2)).await.unwrap();
+    assert!(read_text(&mut cold).await.contains("offline"));
+
+    let app = iroh::Endpoint::builder(presets::N0).relay_mode(iroh::RelayMode::Disabled).clear_address_lookup().bind().await.unwrap();
+    let link = app.connect(proxy.endpoint.addr(), relay::proxy::ALPN_PROXY).await.unwrap();
+    let (mut control, mut answers) = link.open_bi().await.unwrap();
+    control.write_all(format!("{}\n", json!({ "token": token })).as_bytes()).await.unwrap();
+    let mut first = vec![0u8; 256];
+    let size = answers.read(&mut first).await.unwrap().unwrap();
+    assert!(String::from_utf8_lossy(&first[..size]).contains("\"ok\":true"));
+
+    let serving = link.clone();
+    let echo = tokio::spawn(async move {
+        while let Ok((mut send, mut recv)) = serving.accept_bi().await {
+            tokio::spawn(async move {
+                let mut buffer = vec![0u8; 4096];
+                while let Ok(Some(size)) = recv.read(&mut buffer).await {
+                    if size == 0 || send.write_all(&buffer[..size]).await.is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+
+    let mut player = tokio::net::TcpStream::connect(proxy.tcp).await.unwrap();
+    let shake = handshake("Demo.mnlab.cc.", 2);
+    player.write_all(&shake).await.unwrap();
+    player.write_all(b"hello-from-player").await.unwrap();
+    let mut header = Vec::new();
+    loop {
+        let byte = player.read_u8().await.unwrap();
+        if byte == b'\n' {
+            break;
+        }
+        header.push(byte);
+    }
+    let header: serde_json::Value = serde_json::from_slice(&header).unwrap();
+    assert_eq!((header["name"].as_str(), header["serverId"].as_str()), (Some("demo"), Some("srv1")));
+    let mut back = vec![0u8; shake.len() + 17];
+    player.read_exact(&mut back).await.unwrap();
+    assert_eq!(&back[..shake.len()], &shake[..]);
+    assert_eq!(&back[shake.len()..], b"hello-from-player");
+
+    let mut second = tokio::net::TcpStream::connect(proxy.tcp).await.unwrap();
+    second.write_all(&handshake("demo.mnlab.cc", 2)).await.unwrap();
+    assert!(read_text(&mut second).await.contains("full"));
+
+    let mut stranger = tokio::net::TcpStream::connect(proxy.tcp).await.unwrap();
+    stranger.write_all(&handshake("nobody.mnlab.cc", 2)).await.unwrap();
+    assert!(read_text(&mut stranger).await.contains("No server uses this address"));
+
+    echo.abort();
+    proxy.stop();
+}

@@ -10,6 +10,7 @@ axum = { version = "0.8.9", features = ["ws", "macros"] }
 base64 = "0.23.1"
 ed25519-dalek = "3.0.0"
 getrandom = "0.4.3"
+iroh = { version = "1.4", default-features = false, features = ["tls-ring"] }
 relay-proto = { version = "0.1.0", path = "../crates/relay-proto" }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "form", "rustls-no-provider"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
