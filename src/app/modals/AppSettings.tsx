@@ -12,12 +12,11 @@ import { TeamNoticeSettings } from "../../components/settings/TeamNoticeSettings
 import { TrashBrowser } from "../../components/files/TrashBrowser";
 import { BackupSettings } from "../../components/servers/ConfigPage";
 import { setAdvancedMode } from "../../lib/advanced";
-import { type Theme } from "../../lib/theme";
 import { relativeTime } from "../../lib/format";
 import type { AppController } from "../useAppController";
 
 export function AppSettingsModal({ app }: { app: AppController }) {
-  const { advanced, appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTheme, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, theme, trashEntries, trashLook, updateSettings, updateState } = app;
+  const { advanced, appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, trashEntries, trashLook, updateSettings, updateState } = app;
   return (
 <>
 {modal === "settings" && (
@@ -85,23 +84,6 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </div>
                   </div>
                   )}
-                  <div className="setting-row">
-                    <div>
-                      <strong>{tr("Theme")}</strong>
-                    </div>
-                    <div className="setting-input theme-pick">
-                      <Dropdown
-                        value={theme}
-                        onChange={(next) => setTheme(next as Theme)}
-                        options={[
-                          { value: "dark", label: tr("Dark") },
-                          { value: "light", label: tr("Light") },
-                          { value: "oled", label: tr("OLED black") },
-                          { value: "system", label: tr("System") },
-                        ]}
-                      />
-                    </div>
-                  </div>
                   <div className="setting-row">
                     <div>
                       <strong>{tr("Compact lists")}</strong>

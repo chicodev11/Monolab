@@ -71,7 +71,7 @@ import { TextureView } from "../components/files/TextureView";
 import { isNbtEditable, NbtEditor } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { languageName } from "../lib/fileLang";
-import { type Theme, readTheme, readCompact, followSystem, applyTheme, applyCompact } from "../lib/theme";
+import { readCompact, applyCompact } from "../lib/density";
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, date, relativeTime, fileSize } from "../lib/format";
 import { Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BASIC_TOOLS, BrowseEntry, CATALOG_CATEGORIES, CONSOLE_WAIT_MS, CatalogHit, CfPack, CodeEditor, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, GEYSER_CORES, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, ModelView, MrpackEntry, NEW_GROUP, NO_CONFIG_SERVER, NO_GROUP, NavPoint, OWN_TITLE, PANEL_VIEWS, PanelServerTools, Ping, PlayitStatus, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SWITCH_CORES, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, WebAccount, WebPanelView, compactCount, compareVersions, consoleCommands, fallbackVersions, hasWorlds, instanceNav, isClientOnly, isLoaderName, isNative, lanHost, loaderChip, modalShell, panelNav, pumpkinCommands, releaseVersions, samePlace, sayWhatHappened, sideLabel, sortLoaders, toolAllowed, usesMarket, versionSpan } from "./shared";
 
@@ -837,13 +837,11 @@ export function useAppController() {
 
   const [backupOpen, setBackupOpen] = useState<string | null>(null);
   const [findings, setFindings] = useState<Finding[] | null>(null);
-  const [theme, setThemeState] = useState<Theme>(readTheme);
   const [compact, setCompactState] = useState(readCompact);
   const [languageLabels, setLanguageLabels] = useState<Record<string, string>>({});
   useEffect(() => {
     void languageNames().then(setLanguageLabels);
   }, []);
-  const themeRef = useRef<Theme>(theme);
   const [playit, setPlayit] = useState<PlayitStatus | null>(null);
   const [playitBusy, setPlayitBusy] = useState(false);
   const [live, setLive] = useState<LiveState | null>(null);
@@ -1628,12 +1626,6 @@ ${payload.plugin}`;
     const timer = window.setInterval(() => void refreshJavaProcs(), javaPeriod);
     return () => window.clearInterval(timer);
   }, [javaPeriod, webAdmin]);
-  useEffect(() => followSystem(() => themeRef.current), []);
-  function setTheme(next: Theme) {
-    themeRef.current = next;
-    setThemeState(next);
-    applyTheme(next);
-  }
   function setCompact(next: boolean) {
     setCompactState(next);
     applyCompact(next);
@@ -4704,7 +4696,7 @@ ${payload.plugin}`;
       });
       if (typeof target !== "string") return;
       await call(
-        () => commands.exportSettings(target, JSON.stringify({ theme, compact })),
+        () => commands.exportSettings(target, JSON.stringify({ compact })),
         tr("Settings exported to a file."),
       );
     } catch (cause) {
@@ -4720,18 +4712,15 @@ ${payload.plugin}`;
       });
       if (typeof source !== "string") return;
       const preview = await commands.previewSettingsImport(source);
-      let display: { theme?: unknown; compact?: unknown } = {};
+      let display: { compact?: unknown } = {};
       try {
         display = preview.display ? (JSON.parse(preview.display) as typeof display) : {};
       } catch {
         display = {};
       }
-      const themes: Theme[] = ["dark", "light", "oled", "system"];
-      const nextTheme = themes.includes(display.theme as Theme) && display.theme !== theme ? (display.theme as Theme) : null;
       const nextCompact = typeof display.compact === "boolean" && display.compact !== compact ? display.compact : null;
       const lines = [
         ...preview.changes.map((change) => tr("{0}: {1} → {2}", [settingLabel(change.key), settingValue(change.from), settingValue(change.to)])),
-        ...(nextTheme ? [tr("{0}: {1} → {2}", [tr("Theme"), theme, nextTheme])] : []),
         ...(nextCompact !== null ? [tr("{0}: {1} → {2}", [tr("Compact lists"), settingValue(String(compact)), settingValue(String(nextCompact))])] : []),
         ...(preview.newServers.length ? [tr("Adds servers: {0}", [preview.newServers.join(", ")])] : []),
         ...(preview.newBookmarks ? [tr("Adds {0} coordinate bookmarks", [preview.newBookmarks])] : []),
@@ -4751,7 +4740,6 @@ ${payload.plugin}`;
         }),
       );
       if (!accepted) return;
-      if (nextTheme) setTheme(nextTheme);
       if (nextCompact !== null) setCompact(nextCompact);
       const summary = await commands.importSettings(source);
       setSettings(await commands.getAppSettings());
@@ -8726,8 +8714,6 @@ ${payload.plugin}`;
     setTaskList,
     setTeamHere,
     setTeamRole,
-    setTheme,
-    setThemeState,
     setTool,
     setToolLoading,
     setTrashBusy,
@@ -8808,8 +8794,6 @@ ${payload.plugin}`;
     taskList,
     teamHere,
     teamRole,
-    theme,
-    themeRef,
     toggle,
     toggleAgentBeside,
     toggleDirect,

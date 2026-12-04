@@ -106,7 +106,6 @@
 
 .app-shell.wb .wb-head .wb-seg.slide.mon-view { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; }
 .app-shell.wb .wb-head .wb-seg.slide.mon-view::before { content: ""; display: block; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 4px); border-radius: var(--r-full); background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / 22%); transform: translateX(calc(var(--at, 0) * (100% + 2px))); transition: transform 220ms var(--ease); }
-:root[data-theme="light"] .app-shell.wb .wb-head .wb-seg.slide.mon-view::before { background: #ffffff; box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
 .app-shell.wb .wb-head .wb-seg.slide.mon-view > button { position: relative; z-index: 1; justify-content: center; transition: color 220ms var(--ease); }
 .app-shell.wb .wb-head .wb-seg.slide.mon-view > button.on { background: transparent; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .app-shell.wb .wb-head .wb-seg.slide.mon-view::before, .app-shell.wb .wb-head .wb-seg.slide.mon-view > button { transition: none; } }

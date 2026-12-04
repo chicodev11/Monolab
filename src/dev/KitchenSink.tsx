@@ -28,12 +28,11 @@ import {
 import { ConsoleOutput } from "../components/console/ConsoleOutput";
 import { CodeEditor } from "../components/files/CodeEditor";
 import { logStore } from "../lib/logStore";
-import { applyCompact, applyTheme, type Theme } from "../lib/theme";
+import { applyCompact } from "../lib/density";
 import { Icon } from "../components/ui/Icon";
 import "../App.css";
 
 export function KitchenSink() {
-  const [theme, setTheme] = useState<Theme>("dark");
   const [seg, setSeg] = useState("whitelist");
   const [tab, setTab] = useState("one");
   const [open, setOpen] = useState(false);
@@ -79,18 +78,6 @@ export function KitchenSink() {
     <main className="sink">
       <header className="sink-head">
         <h1>Kitchen sink</h1>
-        <SegmentedControl
-          value={theme}
-          options={[
-            { value: "dark", label: "dark" },
-            { value: "light", label: "light" },
-            { value: "oled", label: "oled" },
-          ]}
-          onChange={(next) => {
-            setTheme(next);
-            applyTheme(next);
-          }}
-        />
       </header>
 
       <Card title="List · ListRow · ListGroup" aside={<Switch checked={compact} onChange={(e) => { setCompact(e.target.checked); applyCompact(e.target.checked); }} />}>

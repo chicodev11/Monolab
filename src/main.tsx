@@ -1,12 +1,11 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
-import { applyCompact, applyTheme, readCompact, readTheme } from "./lib/theme";
+import { applyCompact, readCompact } from "./lib/density";
 import { loadLanguage } from "./lib/i18n";
 import { watchDialogFocus } from "./lib/dialogFocus";
 import { watchPillMarks } from "./lib/pillMarks";
 
-applyTheme(readTheme());
 applyCompact(readCompact());
 watchDialogFocus();
 watchPillMarks();

@@ -65,13 +65,3 @@
 .nbt-cell.on { background: var(--primary); }
 .nbt-chunk-info { display: grid; gap: 2px; width: 255px; color: var(--text-3); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 .nbt-crumb { max-width: 45%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); font-family: var(--mono, ui-monospace, monospace); }
-
-:root[data-theme="light"] .nbt-badge.k1, :root[data-theme="light"] .nbt-badge.k2, :root[data-theme="light"] .nbt-badge.k3, :root[data-theme="light"] .nbt-badge.k4,
-:root[data-theme="light"] .nbt-value.k1, :root[data-theme="light"] .nbt-value.k2, :root[data-theme="light"] .nbt-value.k3, :root[data-theme="light"] .nbt-value.k4,
-:root[data-theme="light"] .nbt-value.k5, :root[data-theme="light"] .nbt-value.k6 { color: #1f6fb8; }
-:root[data-theme="light"] .nbt-badge.k5, :root[data-theme="light"] .nbt-badge.k6 { color: #7340c9; }
-:root[data-theme="light"] .nbt-badge.k8, :root[data-theme="light"] .nbt-value.k8 { color: #23803a; }
-:root[data-theme="light"] .nbt-badge.k9 { color: #a76100; }
-:root[data-theme="light"] .nbt-badge.k10 { color: #333; background: rgba(0, 0, 0, 0.07); }
-:root[data-theme="light"] .nbt-badge.k7, :root[data-theme="light"] .nbt-badge.k11, :root[data-theme="light"] .nbt-badge.k12 { color: #c0284a; }
-:root[data-theme="light"] .nbt-cell.full { background: #8fb894; }

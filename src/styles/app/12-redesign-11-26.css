@@ -410,7 +410,6 @@
 .app-shell.wb .wb-head .wb-seg > button.on,
 .app-shell.wb .wb-head .segmented > button.on,
 .segmented button.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 22%); }
-:root[data-theme="light"] :is(.ui-tab.on, .wb-seg button.on, .segmented button.on) { background: #ffffff; box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
 .wb-seg.slide::before { background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / 22%); }
 .ui-tab.on b { color: var(--text-3); opacity: 1; }
 .list-filters .ui-tabs { gap: 8px; height: auto; padding: 0; background: transparent; }
