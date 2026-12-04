@@ -225,8 +225,6 @@ export function WorldSide({
         <div
           key={menu.id}
           className="world-menu"
-          onPointerEnter={() => setHovered(menu.id)}
-          onPointerLeave={() => setHovered((was) => (was === menu.id ? null : was))}
         >
           <button
             className={`world-menu-button ${open === menu.id ? "open" : ""} ${pinned === menu.id ? "pinned" : ""}`}
@@ -235,6 +233,7 @@ export function WorldSide({
             onClick={() => setPinned((was) => (was === menu.id ? null : menu.id))}
           >
             <Icon name={menu.icon} />
+            <span>{menu.label}</span>
             {menu.badge && <span className="world-menu-badge">{menu.badge}</span>}
           </button>
           {open === menu.id && <div className="world-menu-panel">{menu.body}</div>}
