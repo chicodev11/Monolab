@@ -30,7 +30,7 @@ export function ConfigPage({ server, tab, onTab }: { server: ConfigServer; tab: 
   // The server's own settings page (a tab like the others, not a popup): things that change how the app treats this server.
   const tabs = [
     ...(!server.panelHost ? [{ value: "live" as const, label: tr("Live settings") }] : []),
-    ...(!server.remoteHost && !server.panelHost && !onWeb ? [{ value: "history" as const, label: tr("History") }] : []),
+    ...(!server.remoteHost && !server.panelHost && !onWeb ? [{ value: "history" as const, label: tr("Change history") }] : []),
     { value: "backups" as const, label: tr("Backups") },
     ...(!onWeb ? [{ value: "sync" as const, label: tr("Sync") }] : []),
     ...(!onWeb && !server.panelHost ? [{ value: "shell" as const, label: tr("Shell") }] : []),

@@ -158,6 +158,17 @@ export function RewindPage({
     return kept.map((one, index) => ({ one, heading: index === 0 || days[index - 1] !== days[index] ? days[index] : null }));
   }, [entries, query]);
 
+  async function turnOn() {
+    try {
+      await commands.setRewindEnabled(serverId, true);
+      setEnabled(true);
+      await commands.rewindScan(serverId);
+      await load();
+    } catch (cause) {
+      onError(String(cause));
+    }
+  }
+
   async function restore(side: "before" | "after") {
     if (!picked) return;
     const removes = (side === "before" ? picked.before : picked.after) === null;
@@ -180,10 +191,13 @@ export function RewindPage({
 
   return (
     <div className="git-page rewind-page">
-      {!enabled && (
+      {enabled === false && !!entries?.length && (
         <div className="msmp-bar rewind-paused">
           <Icon name="history" />
-          <span className="muted">{tr("Rewind is paused. Turn it back on in Settings → History.")}</span>
+          <span className="muted">{tr("Change history is paused, so new changes aren't kept.")}</span>
+          <button type="button" className="button secondary small" onClick={() => void turnOn()}>
+            {tr("Turn on")}
+          </button>
         </div>
       )}
       {entries === null ? (
@@ -193,6 +207,13 @@ export function RewindPage({
           icon="history"
           title={enabled ? tr("No changes yet") : tr("Rewind is paused")}
           hint={enabled ? tr("Edit a config file and it shows up here within a few seconds.") : tr("Turn it on to start keeping changes.")}
+          action={
+            enabled === false ? (
+              <button type="button" className="button primary" onClick={() => void turnOn()}>
+                {tr("Turn on")}
+              </button>
+            ) : undefined
+          }
         />
       ) : (
         <div className="git-layout with-split" style={widthVar("--side-w", listPane.width)}>

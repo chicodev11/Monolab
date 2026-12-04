@@ -187,7 +187,7 @@ export function GitPage({
           icon="git"
           title={onSsh ? tr("Git isn't installed on the SSH server") : tr("Git isn't installed")}
           hint={onSsh ? tr("Install it there (for example sudo apt install git), then come back.") : tr("Install Git from git-scm.com, then come back. Monolab uses it to keep this server's history.")}
-          action={<Button icon="refresh" onClick={load}>{tr("Check again")}</Button>}
+          action={<Button icon="refresh" onClick={load}>{tr("Try again")}</Button>}
         />
       </div>
     );
@@ -282,7 +282,7 @@ export function GitPage({
                       {state.remote && (
                         <>
                           <Button size="sm" icon="import" disabled={busy !== ""} onClick={() => void work("pull", () => commands.gitPull(serverId), () => onNotice(tr("Pulled.")))}>
-                            {tr("Pull")}
+                            {tr("Get from remote")}
                           </Button>
                           <Button size="sm" variant="primary" icon="upload" disabled={busy !== ""} onClick={() => void work("push", () => commands.gitPush(serverId), () => onNotice(tr("Pushed.")))}>
                             {busy === "push" ? tr("Pushing…") : tr("Push")}

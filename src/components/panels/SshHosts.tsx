@@ -433,7 +433,7 @@ function HostForm({
             onClick={onProbe}
           >
             <Icon name="shield" />
-            {busy === "probe" ? tr("Checking…") : keyDone ? tr("Check again") : tr("Get host key")}
+            {busy === "probe" ? tr("Checking…") : keyDone ? tr("Get host key again") : tr("Get host key")}
           </button>
         </div>
         {hostKey ? (

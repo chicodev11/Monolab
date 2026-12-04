@@ -512,7 +512,7 @@ export function ServerStats({
                 <span className="side-stats-label">{tr("Resources")}</span>
                 {onOpenTool && (
                   <button type="button" className="side-stats-link" onClick={() => onOpenTool("monitor")}>
-                    {tr("Monitor")}
+                    {tr("See details")}
                     <Icon name="arrow" />
                   </button>
                 )}

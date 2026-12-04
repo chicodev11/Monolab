@@ -491,7 +491,7 @@ const instanceNav: {
   { id: "worlds", label: tr("Worlds"), icon: "map" },
   { id: "addons", label: tr("Mods & plugins"), icon: "puzzle" },
   { id: "studio", label: tr("Studio"), icon: "wand" },
-  { id: "rewind", label: tr("History"), icon: "history" },
+  { id: "rewind", label: tr("Change history"), icon: "history" },
   { id: "databases", label: tr("Databases"), icon: "database" },
   { id: "players", label: tr("Players"), icon: "users" },
   { id: "backups", label: tr("Backups"), icon: "backup" },
@@ -6120,11 +6120,11 @@ ${payload.plugin}`;
       if (page === "home" && modal === "none" && webAdmin) {
         items.push(
           { label: tr("Create server"), icon: "plus", onSelect: () => void openCreate() },
-          { label: tr("Import server"), icon: "import", onSelect: () => setModal("import") },
+          { label: tr("Add an existing server folder"), icon: "import", onSelect: () => setModal("import") },
         );
       }
       if (page === "instance" && modal === "none") items.push({ label: tr("My servers"), icon: "home", onSelect: goHome });
-      if (!onWeb) items.push({ label: tr("Settings"), icon: "settings", onSelect: () => setModal("settings") });
+      if (!onWeb) items.push({ label: tr("App settings"), icon: "settings", onSelect: () => setModal("settings") });
     }
     return items;
   };
@@ -7840,12 +7840,12 @@ ${payload.plugin}`;
         return (
           <div className="tool-content git-tool history-tool">
             <div className="wb-head">
-              <h1>{tr("History")}</h1>
+              <h1>{tr("Change history")}</h1>
               {canAuto && canGit && (
                 <FilterTabs
                   value={view}
                   onChange={setHistoryView}
-                  label={tr("History")}
+                  label={tr("Change history")}
                   options={[
                     { value: "auto", label: tr("Auto saves") },
                     { value: "git", label: "Git" },
@@ -8895,14 +8895,14 @@ ${payload.plugin}`;
               </div>
             )}
             <button
-              data-tip={tr("New server")}
+              data-tip={tr("Create a new server")}
               data-tip-side="right"
               type="button"
               className={`wb-homerail-add ${modal === "create" ? "on" : ""}`}
               onClick={() => void openCreate()}
             >
               <Icon name="plus" />
-              <span>{tr("New server")}</span>
+              <span>{tr("Create a new server")}</span>
             </button>
             <span className="wb-homerail-gap" />
             {!onWeb && (
@@ -8921,7 +8921,7 @@ ${payload.plugin}`;
             )}
             {!onWeb && (
               <button
-                data-tip={tr("Settings")}
+                data-tip={tr("App settings")}
                 data-tip-side="right"
                 type="button"
                 className={modal === "settings" ? "on" : ""}
@@ -8931,7 +8931,7 @@ ${payload.plugin}`;
                 }}
               >
                 <Icon name="settings" />
-                <span>{tr("Settings")}</span>
+                <span>{tr("App settings")}</span>
               </button>
             )}
           </nav>
@@ -9163,7 +9163,7 @@ ${payload.plugin}`;
                   onClick={() => setModal("import")}
                 >
                   <Icon name="import" />
-                  {tr("Import server")}</button>
+                  {tr("Add an existing server folder")}</button>
                 <button className="button primary" onClick={() => void openCreate()}>
                   <Icon name="plus" />
                   {t("top.create")}
@@ -9892,7 +9892,7 @@ ${payload.plugin}`;
                   <section className="web-card web-accounts">
                     <header className="web-card-head">
                       <div>
-                        <strong>{tr("Accounts")}</strong>
+                        <strong>{tr("Web panel logins")}</strong>
                         <small>{webAccounts.length ? tr("{0, plural, one {# account} other {# accounts}} · sign in with these", [webAccounts.length]) : tr("None yet")}</small>
                       </div>
                       <button
@@ -10045,8 +10045,8 @@ ${payload.plugin}`;
             )}
             {modal === "settings" && (
               <>
-                <h2 className="settings-dialog-title">{tr("Settings")}</h2>
-                <nav className="settings-dialog-nav" aria-label={tr("Settings")}>
+                <h2 className="settings-dialog-title">{tr("App settings")}</h2>
+                <nav className="settings-dialog-nav" aria-label={tr("App settings")}>
                   {[
                     { head: "", items: [
                       { id: "general" as const, icon: "sliders", label: tr("General") },
@@ -10765,7 +10765,7 @@ ${payload.plugin}`;
             )}
             {modal === "import" && (
               <div className="import-flow">
-                <h2>{tr("Import server")}</h2>
+                <h2>{tr("Add an existing server folder")}</h2>
                 <p className="modal-copy">{tr("Add a server you already have. Its files stay as they are.")}</p>
                 <div className="import-choices">
                   <button type="button" className="import-choice" onClick={() => void pickFolderToImport()}>
