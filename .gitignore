@@ -55,3 +55,5 @@ lerna-debug.log*
 scratchpad/
 tokens.css
 src-tauri/tauri.release.conf.json
+# Reference screenshots of the e2e screen test (K3): taken from this PC's own servers, so kept local.
+e2e/screens.spec.ts-snapshots/

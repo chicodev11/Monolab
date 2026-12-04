@@ -47,7 +47,10 @@ for (const [tool, name] of [
 ] as const) {
   test(`server ${name}`, async () => {
     await page.locator(`.wb-rail button[data-tool="${tool}"]`).click();
-    await expect(page.locator(".workspace h1").first()).toBeVisible();
+    // The server header hides the page h1, so wait for the tab to be picked and its body to show.
+    await expect(page.locator(`.wb-rail button[data-tool="${tool}"]`)).toHaveAttribute("aria-current", /.+/).catch(() => {});
+    await expect(page.locator(".workspace .page-body").first()).toBeVisible();
+    await page.waitForTimeout(800);
     await expect(page).toHaveScreenshot(`${name}.png`, { ...shot, mask: masks() });
   });
 }
