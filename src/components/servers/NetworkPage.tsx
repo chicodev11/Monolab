@@ -7,9 +7,24 @@ import { Icon } from "../ui/Icon";
 import { ProxyNetwork } from "../panels/ProxyNetwork";
 import { VpsTunnelCard } from "./VpsTunnelCard";
 
-export type NetworkServer = { id: string; core: string; port: number; status?: string; version?: string; remoteHost?: string | null; panelHost?: string | null };
+export type NetworkServer = { id: string; name?: string; core: string; port: number; status?: string; version?: string; remoteHost?: string | null; panelHost?: string | null };
 
 type Check = { label: string; ok: boolean | null; fix?: string };
+
+const LOADER = /^(fabric|quilt|neoforge|forge)/i;
+
+/** The friend invite page link (F6, site/join.html): everything rides after #, so mnlab.cc never sees it. */
+async function inviteLink(server: NetworkServer, address: string): Promise<string> {
+  const loader = server.core.match(LOADER)?.[1]?.toLowerCase();
+  const mods = loader
+    ? (await commands.marketInstalled(server.id).catch(() => [])).filter((one) => /\.jar$/i.test(one.fileName)).map((one) => [one.fileName, one.projectId])
+    : [];
+  const data = { n: server.name, a: address, v: server.version, l: loader, m: mods.length ? mods : undefined };
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  let raw = "";
+  for (const byte of bytes) raw += String.fromCharCode(byte);
+  return `https://mnlab.cc/join#${btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
 
 /** A server's Network tool: the addresses friends join with, playit, a VPS tunnel and port forwarding. */
 export function NetworkPage({
@@ -128,9 +143,10 @@ export function NetworkPage({
                   <button
                     type="button"
                     className="button secondary"
-                    onClick={() => {
+                    onClick={async () => {
                       const text = server.version ? tr("Join my Minecraft server! Address: {0} · Version: {1}", [best, server.version]) : tr("Join my Minecraft server! Address: {0}", [best]);
-                      void navigator.clipboard.writeText(text);
+                      const link = await inviteLink(server, best);
+                      void navigator.clipboard.writeText(`${text}\n${tr("Steps and mods: {0}", [link])}`);
                       flashCopied("invite");
                       onNotice(tr("Invite copied. Paste it in a chat."));
                     }}
