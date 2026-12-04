@@ -3182,7 +3182,11 @@
     "Make a server": "서버 만들기",
     "Send friends the address": "친구에게 주소 보내기",
     "See the address": "주소 보기",
-    "Getting started": "시작하기 안내"
+    "Getting started": "시작하기 안내",
+    "Join my Minecraft server! Address: {0} · Version: {1}": "내 마인크래프트 서버에 들어와! 주소: {0} · 버전: {1}",
+    "Join my Minecraft server! Address: {0}": "내 마인크래프트 서버에 들어와! 주소: {0}",
+    "Invite copied. Paste it in a chat.": "초대 문구를 복사했어요. 채팅에 붙여 넣으세요.",
+    "Copy an invite": "초대 문구 복사"
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",

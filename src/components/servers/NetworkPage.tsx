@@ -7,7 +7,7 @@ import { Icon } from "../ui/Icon";
 import { ProxyNetwork } from "../panels/ProxyNetwork";
 import { VpsTunnelCard } from "./VpsTunnelCard";
 
-export type NetworkServer = { id: string; core: string; port: number; status?: string; remoteHost?: string | null; panelHost?: string | null };
+export type NetworkServer = { id: string; core: string; port: number; status?: string; version?: string; remoteHost?: string | null; panelHost?: string | null };
 
 type Check = { label: string; ok: boolean | null; fix?: string };
 
@@ -123,6 +123,20 @@ export function NetworkPage({
                   >
                     <Icon name={copied === "hero" ? "check" : "copy"} />
                     {tr("Copy")}
+                  </button>
+                  {/* An invite to paste in a chat (F6): the address and the game version friends need. */}
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => {
+                      const text = server.version ? tr("Join my Minecraft server! Address: {0} · Version: {1}", [best, server.version]) : tr("Join my Minecraft server! Address: {0}", [best]);
+                      void navigator.clipboard.writeText(text);
+                      flashCopied("invite");
+                      onNotice(tr("Invite copied. Paste it in a chat."));
+                    }}
+                  >
+                    <Icon name={copied === "invite" ? "check" : "message"} />
+                    {tr("Copy an invite")}
                   </button>
                   {!onWeb && !server.remoteHost && !server.panelHost && (
                     <button type="button" className="button secondary" disabled={checking} onClick={() => void testReach()}>
