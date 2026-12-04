@@ -13176,3 +13176,15 @@ button.ch-account > b { color: var(--text); }
 /* Row tools only on the row under the pointer (C12, A11): titles get the room the rest of the time. */
 .agent-chat-row:not(:hover):not(:focus-within) .list-actions { display: none; }
 .wb-card:not(:hover):not(:focus-within) .sc-more { opacity: 0; }
+/* New server: pick by purpose first (L7). */
+.create-purposes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.create-purpose { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); color: var(--text); text-align: left; cursor: pointer; }
+.create-purpose:hover { border-color: var(--line-strong); background: var(--panel-2); }
+.create-purpose strong { display: block; font-size: var(--fs-card); }
+.create-purpose small { display: block; margin-top: 2px; color: var(--text-3); font-size: var(--fs-body); }
+.create-more-cores { margin: 12px 0 8px; }
+.create-more-cores[aria-expanded="true"] svg { transform: rotate(180deg); }
+.wb-create-top { display: flex; align-items: center; gap: 12px; }
+.list-summary-line { margin: 0 0 12px; color: var(--text-3); font-size: var(--fs-body); }
+/* Server cards use the width (L3): two or more columns when there's room. */
+.server-layout.cards.wb-off-cards, .server-layout.cards.wb-live { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }

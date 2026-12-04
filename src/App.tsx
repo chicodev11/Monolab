@@ -939,7 +939,9 @@ function App() {
   const fileDropRef = useRef({ browsePath: "", activeFile: null as string | null, locked: false });
   const [page, setPage] = useState<"home" | "instance">("home");
   /** Outside a server: the game client Home, or the server list. */
-  const [homeView, setHomeView] = useState<"client" | "servers" | "agent">("client");
+  // The app opens on My servers (L1); the game launcher is one click away.
+  const [homeView, setHomeView] = useState<"client" | "servers" | "agent">("servers");
+  const [allCores, setAllCores] = useState(false);
   /** The Monolink page: teams, or the log of what teammates did on this PC's servers. */
   const [monolinkView, setMonolinkView] = useState<"teams" | "log" | "roles">("teams");
   /** The server Settings page's tab: live settings, history, backups or the shell. */
@@ -1737,6 +1739,13 @@ function App() {
     const ramCap = liveOnes.reduce((sum, one) => sum + (has(one.core, "java") ? one.maxMemoryMib : 0), 0);
     // Only the servers of the session tab being shown (this PC, or one SSH host / panel), never added across them.
     const cpu = liveOnes.reduce((sum, one) => sum + (resources[one.id]?.cpuPercent ?? 0), 0);
+    // A few servers say it all on their cards: one line is enough (L2).
+    if (list.length && list.length <= 3)
+      return (
+        <p className="list-summary-line">
+          {[tr("{0} servers", [list.length]), tr("{0} running", [liveOnes.length]), ...(liveOnes.length ? [tr("{0} players", [online])] : [])].join(" · ")}
+        </p>
+      );
     return list.length ? (
       <div className="monitor-grid list-summary">
         <div>
@@ -8025,7 +8034,7 @@ ${payload.plugin}`;
                 <span className="field-label">
                   {tr("Minecraft version")}
                   <label className="wb-toggle small">
-                    <span>{tr("Snapshots")}</span>
+                    <span>{tr("Show versions in development")}</span>
                     <span className="switch">
                       <input
                         type="checkbox"
@@ -10922,7 +10931,7 @@ ${payload.plugin}`;
             {modal === "create" && createStep !== "modpack" && (() => {
               const hasVersionStep = !!form.core && has(form.core, "versions") && form.version !== PUMPKIN_FORK;
               const pages: { id: "core" | "finish" | "confirm"; label: string }[] = [
-                { id: "core", label: tr("Core") },
+                { id: "core", label: tr("Type") },
                 ...(!form.core || hasVersionStep ? [{ id: "finish" as const, label: tr("Version") }] : []),
                 { id: "confirm", label: tr("Confirm") },
               ];
@@ -10934,6 +10943,12 @@ ${payload.plugin}`;
               return (
               <div className="create-flow create-wizard wb-create">
                 <div className="wb-create-top">
+                  {at > 0 && (
+                    <button type="button" className="button ghost small wizard-back" onClick={back}>
+                      <Icon name="arrow-left" />
+                      {tr("Back")}
+                    </button>
+                  )}
                   <ol className="wizard-steps">
                     {pages.map((one, index) => (
                       <li key={one.id} className={index === at ? "now" : index < at ? "done" : ""}>
@@ -10965,6 +10980,30 @@ ${payload.plugin}`;
                           />
                         </div>
                       )}
+                      {/* What it's for first (L7, L8); every core stays one click away. */}
+                      <div className="create-purposes">
+                        {[
+                          ...(cores.includes("Paper") ? [{ key: "paper", icon: "users", title: tr("Survival with friends"), hint: tr("Paper: fast, and takes plugins."), go: () => { void chooseCore("Paper"); setCreatePage("finish"); } }] : []),
+                          ...(cores.includes("Fabric") ? [{ key: "fabric", icon: "puzzle", title: tr("A server with mods"), hint: tr("Fabric, or NeoForge under other types."), go: () => { void chooseCore("Fabric"); setCreatePage("finish"); } }] : []),
+                          { key: "modpack", icon: "package", title: tr("Make it from a modpack"), hint: tr("Pick a Modrinth pack; the server is set up from it."), go: () => { setCreateStep("modpack"); if (!packHits.length) void searchPacks(""); } },
+                          ...(cores.includes("Velocity") ? [{ key: "proxy", icon: "network", title: tr("Link several servers"), hint: tr("Velocity: one address, players move between servers."), go: () => { void chooseCore("Velocity"); setCreatePage("finish"); } }] : []),
+                          ...(createWhere === "local" && !onWeb ? [{ key: "folder", icon: "folder", title: tr("Use a server folder I already have"), hint: tr("Adds it to the list as it is."), go: () => setModal("import") }] : []),
+                        ].map((one) => (
+                          <button type="button" key={one.key} className="create-purpose" onClick={one.go}>
+                            <span className="core-row-mark"><Icon name={one.icon} /></span>
+                            <span>
+                              <strong>{one.title}</strong>
+                              <small>{one.hint}</small>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                      <button type="button" className="button ghost small create-more-cores" aria-expanded={allCores} onClick={() => setAllCores((was) => !was)}>
+                        <Icon name="chevron" />
+                        {allCores ? tr("Hide other types") : tr("See other types")}
+                      </button>
+                      {allCores && (
+                      <>
                       <div className="core-rows">
                         {cores
                           .flatMap((core) => {
@@ -10996,21 +11035,12 @@ ${payload.plugin}`;
                         {createWhere === "local" && (
                           <button type="button" className="button ghost small" onClick={() => void createFromJar()}>
                             <Icon name="folder" />
-                            {tr("Choose a file")}
+                            {tr("Make it from a server jar")}
                           </button>
                         )}
-                        <button
-                          type="button"
-                          className="button ghost small"
-                          onClick={() => {
-                            setCreateStep("modpack");
-                            if (!packHits.length) void searchPacks("");
-                          }}
-                        >
-                          <Icon name="package" />
-                          {tr("From a modpack")}
-                        </button>
                       </div>
+                      </>
+                      )}
                     </>
                   )}
                   {page === "finish" && (() => {
@@ -11030,7 +11060,7 @@ ${payload.plugin}`;
                         </label>
                         {form.core !== "Pumpkin" && (
                           <label className="wb-toggle">
-                            <span>{tr("Snapshots")}</span>
+                            <span>{tr("Show versions in development")}</span>
                             <span className="switch">
                               <input
                                 type="checkbox"
@@ -11148,14 +11178,7 @@ ${payload.plugin}`;
                   )}
                 </div>
                 <div className="wizard-foot">
-                  {at > 0 ? (
-                    <button type="button" className="button ghost wizard-back" onClick={back}>
-                      <Icon name="arrow" />
-                      {tr("Back")}
-                    </button>
-                  ) : (
-                    <span />
-                  )}
+                  <span />
                   {page === "confirm" && (
                     <div className="wizard-go">
                       <span className="consent-note">{isProxy(form.core) ? tr("Creating a server means you accept its terms.") : tr("Creating a server means you accept the Minecraft EULA.")}</span>
