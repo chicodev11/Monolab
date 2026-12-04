@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod cores;
 pub mod crash;
 pub mod databases;

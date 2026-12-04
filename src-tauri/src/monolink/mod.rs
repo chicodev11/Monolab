@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod account;
 pub mod direct;
 pub mod team;

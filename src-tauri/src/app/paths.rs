@@ -195,9 +195,22 @@ mod tests {
 mod guard {
     #[test]
     fn nobody_checks_paths_by_string_again() {
-        for file in ["lib.rs", "server/logs.rs", "backups/mod.rs", "web/api.rs"] {
-            let text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(file)).unwrap();
-            assert!(!text.contains("contains(\"..\")"), "{file}: use paths::resolve_in_server instead of checking for `..`.");
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else if path.file_name().is_some_and(|name| name == "commands.rs") {
+                    out.push(path);
+                }
+            }
+        }
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files: Vec<std::path::PathBuf> = ["lib.rs", "server/logs.rs", "backups/mod.rs", "web/api.rs"].iter().map(|file| src.join(file)).collect();
+        walk(&src, &mut files);
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            assert!(!text.contains("contains(\"..\")"), "{}: use paths::resolve_in_server instead of checking for `..`.", file.display());
         }
     }
 }

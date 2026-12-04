@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod catalog;
 pub mod cfpack;
 pub mod content_sync;

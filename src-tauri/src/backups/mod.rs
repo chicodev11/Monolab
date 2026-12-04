@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod cloud;
 pub mod rewind;
 

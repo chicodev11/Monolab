@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod app_crash;
 pub mod child_job;
 pub mod data_root;

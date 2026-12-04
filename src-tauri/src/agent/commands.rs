@@ -1,0 +1,416 @@
+use crate::*;
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn agent_read_memo(app: AppHandle, id: String) -> Result<String, String> {
+    instance_by_id(&app, &id)?;
+    memo_for_agent(&app, &id)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn agent_update_todo(
+    app: AppHandle,
+    id: String,
+    action: String,
+    todo: Option<String>,
+    text: Option<String>,
+    status: Option<String>,
+    assignee: Option<String>,
+) -> Result<String, String> {
+    instance_by_id(&app, &id)?;
+    update_todo(
+        &app,
+        &id,
+        &server::memo::TodoChange {
+            action: &action,
+            todo: todo.as_deref(),
+            words: text.as_deref(),
+            status: status.as_deref(),
+            assignee: assignee.as_deref(),
+            by: "AI",
+        },
+    )
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_info(app: AppHandle, server: String) -> Result<agent::claude_agent::ClaudeInfo, String> {
+    agent::claude_agent::info(&app, &server)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_open_folder(app: AppHandle, server: String) -> Result<(), String> {
+    agent::claude_agent::open_folder(&app, &server)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_accounts(app: AppHandle, server: String) -> agent::claude_accounts::ClaudeAccounts {
+    agent::claude_accounts::list(&app, &server)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_account_add(app: AppHandle, name: String) -> Result<String, String> {
+    agent::claude_accounts::add(&app, &name)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_account_rename(app: AppHandle, id: String, name: String) -> Result<(), String> {
+    agent::claude_accounts::rename(&app, &id, &name)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_account_remove(app: AppHandle, id: String) -> Result<(), String> {
+    agent::claude_accounts::remove(&app, &id)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_account_logout(app: AppHandle, id: String) -> Result<(), String> {
+    agent::claude_accounts::logout(&app, &id)?;
+    agent::claude_chat::close_all();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn claude_account_login(app: AppHandle, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || agent::claude_accounts::login(&app, &id)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_account_login_code(code: String) -> Result<(), String> {
+    agent::claude_accounts::login_code(&code)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_account_login_cancel() {
+    agent::claude_accounts::login_cancel()
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_account_use(app: AppHandle, server: String, id: String) -> Result<(), String> {
+    agent::claude_accounts::use_for(&app, &server, &id)?;
+    agent::claude_chat::close_server(&server);
+    agent::acp::close_server(&server);
+    Ok(())
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn codex_models(app: AppHandle) -> Vec<agent::codex_chat::CodexModel> {
+    agent::codex_chat::models(&app)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn codex_login(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || agent::codex_chat::login(&app)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_state(server: String, engine: String, session: String) -> agent::claude_chat::ChatState {
+    if engine == "codex" {
+        agent::codex_chat::state(&server)
+    } else {
+        agent::claude_chat::state(&server, &session)
+    }
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn agent_skills(app: AppHandle, server: String) -> Result<Vec<agent::skills::AgentSkill>, String> {
+    agent::skills::list(&app, &server)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn save_agent_skill(app: AppHandle, server: String, old: String, name: String, description: String, body: String) -> Result<(), String> {
+    agent::skills::save(&app, &server, &old, &name, &description, &body)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn set_agent_skill_enabled(app: AppHandle, server: String, name: String, enabled: bool) -> Result<(), String> {
+    agent::skills::set_enabled(&app, &server, &name, enabled)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn delete_agent_skill(app: AppHandle, server: String, name: String) -> Result<(), String> {
+    agent::skills::delete(&app, &server, &name)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn copy_agent_skill(app: AppHandle, server: String, name: String, to: String) -> Result<(), String> {
+    agent::skills::copy(&app, &server, &name, &to)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_sessions(app: AppHandle, server: String) -> Result<Vec<agent::claude_chat::ChatSession>, String> {
+    agent::claude_chat::sessions(&app, &server)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_rename(app: AppHandle, session: String, title: String) -> Result<(), String> {
+    agent::claude_chat::rename(&app, &session, &title)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_delete(app: AppHandle, server: String, session: String) -> Result<(), String> {
+    agent::claude_chat::delete(&app, &server, &session)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn claude_chat_open(
+    app: AppHandle,
+    server: String,
+    session: String,
+    mode: String,
+    model: String,
+    engine: String,
+    code_mode: bool,
+    screen: bool,
+) -> Result<String, String> {
+    if engine == "codex" {
+        agent::codex_chat::open(&app, &server, session.is_empty(), &mode, &model)
+    } else {
+        agent::codex_chat::close_server(&server);
+        agent::claude_chat::open(&app, &server, &session, &mode, &model, code_mode, screen)
+    }
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_model(id: String, model: String) -> Result<(), String> {
+    if agent::codex_chat::is_codex(&id) {
+        agent::codex_chat::set_model(&id, &model)
+    } else {
+        agent::claude_chat::set_model(&id, &model)
+    }
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_mode(id: String, mode: String) -> Result<(), String> {
+    if agent::codex_chat::is_codex(&id) {
+        agent::codex_chat::set_mode(&id, &mode)
+    } else {
+        agent::claude_chat::set_mode(&id, &mode)
+    }
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_attach_paths(app: AppHandle, server: String, paths: Vec<String>) -> Result<Vec<String>, String> {
+    let mut done = Vec::new();
+    for path in paths {
+        let path = PathBuf::from(path);
+        if path.is_dir() {
+            return Err(format!("Folders can't be attached: {}", path.display()));
+        }
+        let name = path.file_name().map(|one| one.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+        let bytes = fs::read(&path).map_err(|error| format!("Could not read {name}: {error}"))?;
+        done.push(agent::claude_agent::attach(&app, &server, &name, &bytes)?);
+    }
+    Ok(done)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_attach_bytes(app: AppHandle, server: String, name: String, data: String) -> Result<String, String> {
+    use base64::Engine;
+    let bytes =
+        base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|_| "Could not read the attached file.".to_string())?;
+    agent::claude_agent::attach(&app, &server, &name, &bytes)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_send(app: AppHandle, id: String, content: String) -> Result<(), String> {
+    if agent::codex_chat::is_codex(&id) {
+        agent::codex_chat::send(&app, &id, &content)
+    } else {
+        agent::claude_chat::send(&app, &id, &content)
+    }
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_answer(
+    id: String,
+    request_id: String,
+    allow: bool,
+    input: Option<String>,
+    permissions: Option<String>,
+    message: Option<String>,
+) -> Result<(), String> {
+    agent::claude_chat::answer(&id, &request_id, allow, input, permissions, message)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_interrupt(app: AppHandle, id: String) -> Result<(), String> {
+    if agent::codex_chat::is_codex(&id) {
+        agent::codex_chat::interrupt(&app, &id)
+    } else {
+        agent::claude_chat::interrupt(&id)
+    }
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_history(app: AppHandle, server: String, engine: String, session: String) -> Result<Vec<String>, String> {
+    if engine == "codex" {
+        agent::codex_chat::history(&app, &server)
+    } else {
+        agent::claude_chat::history(&app, &server, &session)
+    }
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_screen(id: String) -> Result<String, String> {
+    agent::claude_chat::screen(&id)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_view(id: String, screen: bool) -> Result<(), String> {
+    agent::claude_chat::set_view(&id, screen)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_code_mode(id: String, on: bool) -> Result<(), String> {
+    agent::claude_chat::set_code_mode(&id, on)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_close(id: String) {
+    if agent::codex_chat::is_codex(&id) {
+        agent::codex_chat::close(&id)
+    } else {
+        agent::claude_chat::close(&id)
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn acp_agents(app: AppHandle, refresh: bool) -> Result<Vec<agent::acp::AcpAgent>, String> {
+    tauri::async_runtime::spawn_blocking(move || agent::acp::agents(&app, refresh)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn acp_install(app: AppHandle, agent: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || agent::acp::install(&app, &agent)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn acp_uninstall(app: AppHandle, agent: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || agent::acp_binary::remove(&app, &agent)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn acp_open(app: AppHandle, server: String, agent: String, session: String) -> Result<agent::acp::AcpOpened, String> {
+    tauri::async_runtime::spawn_blocking(move || agent::acp::open(&app, &server, &agent, &session)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn acp_authenticate(id: String, method: String) -> Result<agent::acp::AcpOpened, String> {
+    tauri::async_runtime::spawn_blocking(move || agent::acp::authenticate(&id, &method)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn acp_prompt(id: String, content: String) -> Result<(), String> {
+    agent::acp::prompt(&id, &content)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn acp_cancel(id: String) -> Result<(), String> {
+    agent::acp::cancel(&id)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn acp_answer(id: String, request_id: String, option: Option<String>) -> Result<(), String> {
+    agent::acp::answer(&id, &request_id, option)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn acp_set_mode(id: String, mode: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || agent::acp::set_mode(&id, &mode)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn acp_set_config(id: String, config: String, value: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || agent::acp::set_config(&id, &config, &value)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn acp_state(server: String) -> Vec<agent::acp::AcpLive> {
+    agent::acp::state(&server)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn acp_close(id: String) {
+    agent::acp::close(&id)
+}
+
+fn acp_chat_root(app: &AppHandle, server: &str) -> Result<PathBuf, String> {
+    if agent::team_agent::parse(server).is_none() {
+        instance_by_id(app, server)?;
+    }
+    app.path().monolab_data_dir().map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn acp_chats(app: AppHandle, server: String) -> Result<Vec<agent::acp_chats::AcpChatMeta>, String> {
+    Ok(agent::acp_chats::list(&acp_chat_root(&app, &server)?, &server))
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn acp_chat_read(app: AppHandle, server: String, id: String) -> Result<agent::acp_chats::AcpChat, String> {
+    agent::acp_chats::read(&acp_chat_root(&app, &server)?, &server, &id)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn acp_chat_save(app: AppHandle, server: String, chat: agent::acp_chats::AcpChat) -> Result<(), String> {
+    agent::acp_chats::save(&acp_chat_root(&app, &server)?, &server, &chat)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn acp_chat_delete(app: AppHandle, server: String, id: String) -> Result<(), String> {
+    agent::acp_chats::delete(&acp_chat_root(&app, &server)?, &server, &id)
+}

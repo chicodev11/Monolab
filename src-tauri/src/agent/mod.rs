@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod acp;
 pub mod acp_binary;
 pub mod acp_chats;

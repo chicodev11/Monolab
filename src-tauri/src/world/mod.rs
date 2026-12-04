@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod chunkstats;
 pub mod chunky;
 pub mod mapshare;
