@@ -7670,6 +7670,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             playit_unexpose,
             playit_forget,
             vps_tunnel_state,
+            relay_state,
+            names_refresh,
             vps_tunnel_start,
             vps_tunnel_stop,
             create_from_modpack
@@ -7873,6 +7875,7 @@ pub fn run() {
                 monolink::account::open_link(app.handle(), &arg);
             }
             monolink::account::start_live(app.handle());
+            network::names::start(app.handle());
             Ok(())
         })
         .invoke_handler({

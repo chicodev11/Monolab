@@ -314,3 +314,15 @@ pub(crate) async fn public_address() -> Result<String, String> {
     let text = text.trim();
     text.parse::<std::net::IpAddr>().map(|ip| ip.to_string()).map_err(|_| "The lookup did not return an address.".to_string())
 }
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn relay_state() -> network::names::RelayState {
+    network::names::state()
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn names_refresh(app: AppHandle) {
+    network::names::refresh(&app);
+}

@@ -62,6 +62,10 @@ pub fn is_signed_in(app: &AppHandle) -> bool {
     load_token(app).is_some()
 }
 
+pub fn session_token(app: &AppHandle) -> Option<String> {
+    load_token(app)
+}
+
 fn load_token(app: &AppHandle) -> Option<String> {
     let mut state = state().lock().expect("account poisoned");
     if state.token.is_none() {
