@@ -7,7 +7,9 @@ import { Icon } from "../ui/Icon";
 import { ProxyNetwork } from "../panels/ProxyNetwork";
 import { VpsTunnelCard } from "./VpsTunnelCard";
 
-export type NetworkServer = { id: string; core: string; port: number; remoteHost?: string | null; panelHost?: string | null };
+export type NetworkServer = { id: string; core: string; port: number; status?: string; remoteHost?: string | null; panelHost?: string | null };
+
+type Check = { label: string; ok: boolean | null; fix?: string };
 
 /** A server's Network tool: the addresses friends join with, playit, a VPS tunnel and port forwarding. */
 export function NetworkPage({
@@ -28,6 +30,43 @@ export function NetworkPage({
   const [publicIpBusy, setPublicIpBusy] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const copiedTimer = useRef<number | null>(null);
+  const [checks, setChecks] = useState<Check[] | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  /** "Can friends get in?" (F1): the server, this PC, the home network and the public address, each with what to do. */
+  async function testReach() {
+    setChecking(true);
+    const out: Check[] = [];
+    const show = () => setChecks([...out]);
+    const running = server.status === "running";
+    out.push({ label: tr("The server is running"), ok: running, fix: running ? undefined : tr("Start the server, then test again.") });
+    show();
+    if (running) {
+      const local = await commands.mapWebProbe("127.0.0.1", server.port).catch(() => false);
+      out.push({ label: tr("It answers on this PC"), ok: local, fix: local ? undefined : tr("The server isn't listening on port {0}. Check server-port in Server settings.", [server.port]) });
+      show();
+      if (lanIp) {
+        const lan = await commands.mapWebProbe(lanIp, server.port).catch(() => false);
+        out.push({ label: tr("Friends on your Wi-Fi can reach it"), ok: lan, fix: lan ? undefined : tr("Windows Firewall may be blocking Java. Allow it for private networks.") });
+        show();
+      }
+      let ip = publicIp?.ip ?? "";
+      if (!ip) ip = await commands.publicAddress().catch(() => "");
+      if (ip) {
+        if (!publicIp) setPublicIp({ ip, shown: false });
+        const outside = await commands.mapWebProbe(ip, server.port).catch(() => false);
+        out.push({
+          label: tr("It's reachable from the internet"),
+          ok: outside,
+          fix: outside ? undefined : tunnel ? tr("Friends can still join with the playit.gg address above.") : tr("Forward TCP {0} on your router, or use playit.gg below. Some routers block this test from inside the house even when it works for friends.", [server.port]),
+        });
+        show();
+      }
+      out.push({ label: tr("Friends need the same Minecraft version, and to be on the whitelist if it's on."), ok: null });
+      show();
+    }
+    setChecking(false);
+  }
 
   useEffect(() => {
     void commands.lanIp().then(setLanIp).catch(() => {});
@@ -42,6 +81,8 @@ export function NetworkPage({
     copiedTimer.current = window.setTimeout(() => setCopied(null), 1400);
   }
 
+  const tunnel = playit?.tunnels.find((one) => one.localPort === server.port);
+
   async function lookUpPublicIp() {
     setPublicIpBusy(true);
     try {
@@ -54,7 +95,6 @@ export function NetworkPage({
 
         const span = String(server.port);
         const proto = "TCP";
-        const tunnel = playit?.tunnels.find((one) => one.localPort === server.port);
         const rows = [
           { key: "local", icon: "monitor", label: tr("This PC"), who: tr("Only you"), value: `localhost:${server.port}` },
           { key: "lan", icon: "home", label: tr("Same Wi-Fi"), who: tr("Friends on your Wi-Fi"), value: lanIp ? `${lanIp}:${server.port}` : "" },
@@ -63,6 +103,53 @@ export function NetworkPage({
         return (
         <div className="tool-content reach-page">
           <div className="page-body">
+          {/* The one address to send friends (T26): playit.gg when there is a tunnel, else the home network one. */}
+          {(() => {
+            const best = tunnel?.address || (lanIp ? `${lanIp}:${server.port}` : `localhost:${server.port}`);
+            const outside = !!tunnel?.address;
+            return (
+              <section className="reach-hero">
+                <span className="reach-hero-label">{tr("Address to send friends")}</span>
+                <div className="reach-hero-row">
+                  <code>{best}</code>
+                  <button
+                    type="button"
+                    className="button primary"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(best);
+                      flashCopied("hero");
+                      onNotice(tr("Address copied!"));
+                    }}
+                  >
+                    <Icon name={copied === "hero" ? "check" : "copy"} />
+                    {tr("Copy")}
+                  </button>
+                  {!onWeb && !server.remoteHost && !server.panelHost && (
+                    <button type="button" className="button secondary" disabled={checking} onClick={() => void testReach()}>
+                      <Icon name="network" />
+                      {checking ? tr("Testing…") : tr("Test the connection")}
+                    </button>
+                  )}
+                </div>
+                {!outside && <small className="muted">{tr("Only friends on the same Wi-Fi can join with this. For friends elsewhere, set up one of the other ways below.")}</small>}
+                {checks && (
+                  <ul className="reach-checks">
+                    {checks.map((one) => (
+                      <li key={one.label} className={one.ok === null ? "note" : one.ok ? "ok" : "bad"}>
+                        <Icon name={one.ok === null ? "info" : one.ok ? "check" : "alert"} />
+                        <span>
+                          {one.label}
+                          {one.fix && <small>{one.fix}</small>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })()}
+          <details className="reach-more" open={!tunnel && !lanIp}>
+            <summary>{tr("Other ways")}</summary>
           <div className="reach-tiles">
             {rows.map((row) => (
               <div className={`reach-tile${row.value ? "" : " off"}`} key={row.key}>
@@ -151,6 +238,7 @@ export function NetworkPage({
               </div>
             )}
           </div>
+          </details>
           </div>
         </div>
         );

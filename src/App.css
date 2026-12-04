@@ -13188,3 +13188,16 @@ button.ch-account > b { color: var(--text); }
 .list-summary-line { margin: 0 0 12px; color: var(--text-3); font-size: var(--fs-body); }
 /* Server cards use the width (L3): two or more columns when there's room. */
 .server-layout.cards.wb-off-cards, .server-layout.cards.wb-live { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+/* Network: the address to send friends, big, with a connection test (T26, F1). */
+.reach-hero { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
+.reach-hero-label { color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
+.reach-hero-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.reach-hero-row code { flex: 1 1 260px; font-size: var(--fs-title); font-weight: 600; color: var(--text); }
+.reach-checks { display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.reach-checks li { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-body); }
+.reach-checks li > svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.reach-checks li.ok > svg { color: var(--ok); }
+.reach-checks li.bad > svg { color: var(--warn); }
+.reach-checks li.note { color: var(--text-3); }
+.reach-checks small { display: block; color: var(--text-3); }
+.reach-more > summary { margin: 16px 0 8px; color: var(--text-2); font-size: var(--fs-body); font-weight: 600; cursor: pointer; }
