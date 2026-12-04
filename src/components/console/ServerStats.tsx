@@ -4,6 +4,7 @@ import type { LivePlayer, PanelStats } from "../../lib/bindings";
 import { useHead } from "../../lib/heads";
 import { fileSize } from "../../lib/format";
 import { tr } from "../../lib/i18n";
+import { useAdvancedMode } from "../../lib/advanced";
 import { period, useAttention } from "../../lib/polling";
 import { Icon } from "../ui/Icon";
 import { List, ListRow } from "../primitives";
@@ -234,6 +235,24 @@ function IdleGauge() {
   );
 }
 
+/** The server's speed in one word (T1): fine, a bit slow or very slow; players and uptime under it. The gauge is advanced. */
+function SpeedWord({ mspt, tps, players, maxPlayers, uptime }: { mspt: number; tps: number | null; players: number | null; maxPlayers: number | null; uptime: number }) {
+  const level = (tps != null ? tps < 15 : mspt > 60) ? "bad" : (tps != null ? tps < 19 : mspt > 45) ? "slow" : "ok";
+  const word = level === "ok" ? tr("Running fine") : level === "slow" ? tr("A bit slow") : tr("Very slow");
+  const hours = Math.floor(uptime / 3_600_000);
+  const minutes = Math.floor((uptime % 3_600_000) / 60_000);
+  const parts = [
+    players != null ? tr("Players {0}", [maxPlayers ? `${players}/${maxPlayers}` : players]) : null,
+    uptime > 0 ? (hours ? tr("up {0} h {1} min", [hours, minutes]) : tr("up {0} min", [minutes])) : null,
+  ].filter(Boolean);
+  return (
+    <div className={`speed-word ${level}`} data-tip={tr("TPS: how many times a second the server updates the game. 20 is normal.")}>
+      <strong>{word}</strong>
+      {parts.length > 0 && <small>{parts.join(" · ")}</small>}
+    </div>
+  );
+}
+
 function TickGauge({ mspt, high, tps }: { mspt: number; high: number | null; tps: number | null }) {
   const ratio = Math.min(1, Math.max(0, mspt / BUDGET));
   const level = mspt >= BUDGET ? "danger" : mspt >= BUDGET * 0.8 ? "warn" : undefined;
@@ -319,6 +338,7 @@ export function ServerStats({
 }) {
   const toMonitor = onOpenTool ? () => onOpenTool("monitor") : undefined;
   const [stats, setStats] = useState<Stats | null>(null);
+  const advanced = useAdvancedMode();
   const [cpuTrace, setCpuTrace] = useState<number[]>([]);
   const [memTrace, setMemTrace] = useState<number[]>([]);
   const [copied, setCopied] = useState(false);
@@ -479,7 +499,7 @@ export function ServerStats({
     return (
       <div className="server-stats bare side-stats" aria-label={tr("Usage")}>
         <div className="side-stats-head">
-          <span className="side-stats-title">{mspt != null ? tr("Tick budget") : tr("Server status")}</span>
+          <span className="side-stats-title">{mspt != null ? tr("Server speed") : tr("Server status")}</span>
           {running && (
             <span className="side-stats-live">
               <span className="status-dot status-running" />
@@ -499,8 +519,9 @@ export function ServerStats({
           </>
         ) : (
           <>
-            {mspt != null && <TickGauge mspt={mspt} high={high} tps={stats.tps} />}
-            {mspt != null && <TickHistory log={msptLog} />}
+            {mspt != null && <SpeedWord mspt={mspt} tps={stats.tps} players={stats.players ?? null} maxPlayers={maxPlayers} uptime={uptime} />}
+            {mspt != null && advanced && <TickGauge mspt={mspt} high={high} tps={stats.tps} />}
+            {mspt != null && advanced && <TickHistory log={msptLog} />}
             {mspt == null && (
               <>
                 <IdleGauge />

@@ -647,7 +647,7 @@ export function StudioPage({
     return (
       <div className="studio-page">
         <div className="wb-head">{title}</div>
-        <EmptyState icon="sparkles" title={tr("Not on this server yet")} hint={tr("The studio works on Paper, Purpur, Folia and Leaf servers for now.")} />
+        <EmptyState icon="sparkles" title={tr("The studio works only on Paper, Purpur, Folia and Leaf servers")} hint={tr("Make a server with one of these cores to use it.")} />
       </div>
     );
   }

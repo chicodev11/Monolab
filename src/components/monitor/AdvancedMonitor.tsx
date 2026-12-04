@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { commands, type JvmLive } from "../../lib/bindings";
 import { fileSize } from "../../lib/format";
 import { tr } from "../../lib/i18n";
-import { Card } from "../primitives";
+import { Card, Term } from "../primitives";
 
 type Details = NonNullable<Awaited<ReturnType<typeof commands.processDetails>>>;
 type GcSample = { at: number; gc: Record<string, { count: number; ms: number }> };
@@ -17,7 +17,18 @@ function since(seconds: number) {
 }
 
 /** Extra monitor detail: tick spread, JVM, garbage collection, memory pools and this PC. */
-export function AdvancedMonitor({ serverId, local, jvm, jvmCards }: { serverId: string; local: boolean; jvm: JvmLive | null | undefined; jvmCards: boolean }) {
+export function AdvancedMonitor({ serverId, local, jvm, jvmCards, onUpdateAddon }: { serverId: string; local: boolean; jvm: JvmLive | null | undefined; jvmCards: boolean; onUpdateAddon?: () => void }) {
+  // Cards the installed add-on is too old for: say so in words, with the update right there (T23).
+  const needsUpdate = (
+    <p className="adv-note">
+      {tr("Update the add-on to see this.")}{" "}
+      {onUpdateAddon && (
+        <button type="button" className="button secondary small" onClick={onUpdateAddon}>
+          {tr("Update")}
+        </button>
+      )}
+    </p>
+  );
   const [details, setDetails] = useState<Details | null>(null);
   const [samples, setSamples] = useState<GcSample[]>([]);
   const seen = useRef<string>(serverId);
@@ -82,7 +93,7 @@ export function AdvancedMonitor({ serverId, local, jvm, jvmCards }: { serverId: 
     <div className="advanced-monitor">
       {jvmCards && (
         <div className="adv-col">
-            <Card className="adv-ticks" title={tr("Tick time")} aside={ticks ? <span className="muted">{tr("Last {0} ticks", [ticks.samples])}</span> : null}>
+            <Card className="adv-ticks" title={<Term hint={tr("How long the server takes for one game update. Under 50 ms keeps it at full speed.")}>{tr("Tick time")}</Term>} aside={ticks ? <span className="muted">{tr("Last {0} ticks", [ticks.samples])}</span> : null}>
               {ticks ? (
                 <>
                   <div className="adv-stats three">
@@ -93,11 +104,11 @@ export function AdvancedMonitor({ serverId, local, jvm, jvmCards }: { serverId: 
                   <p className="adv-note">{tr("A tick has 50 ms. The median and slowest 5% matter; one slow tick now and then is normal.")}</p>
                 </>
               ) : (
-                <p className="adv-note">{jvm ? tr("Waiting for tick times.") : tr("Shown with add-on 34 or later.")}</p>
+                jvm ? <p className="adv-note">{tr("Waiting for tick times.")}</p> : needsUpdate
               )}
             </Card>
             {(heap.length > 0 || other.length > 0) && (
-              <Card className="adv-memory" title={tr("Memory areas")}>
+              <Card className="adv-memory" title={<Term hint={tr("How Java splits the server's memory. The heap holds the game itself.")}>{tr("Memory areas")}</Term>}>
                 <ul className="adv-pools">{heap.map(pool)}</ul>
                 {other.length > 0 && (
                   <>
@@ -112,7 +123,7 @@ export function AdvancedMonitor({ serverId, local, jvm, jvmCards }: { serverId: 
       <div className="adv-col">
         {jvmCards && (
           <>
-            <Card className="adv-jvm" title="JVM" aside={jvm ? <span className="muted">{jvm.vm}</span> : null}>
+            <Card className="adv-jvm" title={<Term hint={tr("JVM: the Java program that runs the server.")}>JVM</Term>} aside={jvm ? <span className="muted">{jvm.vm}</span> : null}>
               {jvm ? (
                 <div className="adv-stats">
                   {jvm.processCpu != null && <div><span>{tr("JVM CPU")}</span><strong>{`${jvm.processCpu.toFixed(1)}%`}</strong></div>}
@@ -121,11 +132,11 @@ export function AdvancedMonitor({ serverId, local, jvm, jvmCards }: { serverId: 
                   <div><span>{tr("Running for")}</span><strong>{since(jvm.uptimeMs / 1000)}</strong></div>
                 </div>
               ) : (
-                <p className="adv-note">{tr("Shown with add-on 34 or later.")}</p>
+                needsUpdate
               )}
             </Card>
             {jvm && jvm.gc.length > 0 && (
-              <Card className="adv-gc" title={tr("Garbage collection")} aside={span >= 5 ? <span className="muted">{tr("Change over the last {0} s", [Math.round(span)])}</span> : null}>
+              <Card className="adv-gc" title={<Term hint={tr("Java clearing memory the game no longer uses. Long pauses here feel like lag.")}>{tr("Garbage collection")}</Term>} aside={span >= 5 ? <span className="muted">{tr("Change over the last {0} s", [Math.round(span)])}</span> : null}>
                 <ul className="adv-rows">
                   {jvm.gc.map((one) => {
                     const before = oldest?.gc[one.name];

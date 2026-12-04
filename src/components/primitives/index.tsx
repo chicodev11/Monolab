@@ -144,6 +144,16 @@ export function FilterTabs<T extends string>({ value, options, onChange, label, 
   );
 }
 
+/** A word that needs explaining (TPS, JVM, entities…): the word with an ⓘ, and the plain meaning on hover. */
+export function Term({ children, hint }: { children: ReactNode; hint: string }) {
+  return (
+    <span className="term" data-tip={hint} tabIndex={0} aria-label={typeof children === "string" ? `${children}: ${hint}` : hint}>
+      {children}
+      <Icon name="info" />
+    </span>
+  );
+}
+
 export function Card({ title, aside, children, className }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cx("card", className)}>

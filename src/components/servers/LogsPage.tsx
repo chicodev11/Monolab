@@ -159,15 +159,14 @@ export function LogsPage({
       <div className="wb-head log-head">
         <h1>{tr("Logs")}</h1>
         <FilterTabs
-          value={view}
+          value={view === "audit" ? "runs" : view}
           onChange={onView}
           label={tr("Logs")}
           options={[
             { value: "read", label: tr("Logs") },
             { value: "events", label: tr("Summary") },
             { value: "crash", label: tr("Crashes"), count: crashReports.length || null },
-            { value: "runs", label: tr("Run history") },
-            { value: "audit", label: tr("App log") },
+            { value: "runs", label: tr("Activity") },
           ]}
         />
         {view === "read" && (
@@ -197,18 +196,18 @@ export function LogsPage({
           data-tip={tr("Uploads {0} to mclo.gs and creates a link. IP addresses, home paths and secrets are masked.", [readLogFile])}
           onClick={() => void shareLog(readLogFile)}
         >
-          {sharingLog ? tr("Uploading…") : tr("Share")}
+          {sharingLog ? tr("Uploading…") : tr("Share as a link")}
         </button>
         </>
         )}
       </div>
       <div className="page-body">
-      {view === "audit" && (
+      {(view === "audit" || view === "runs") && (
         <div className="log-view audit">
       <section className="audit-center">
         <div className="audit-heading">
           <div>
-            <strong>{tr("Audit log")}</strong>
+            <strong>{tr("App activity")}</strong>
             <p>{tr("Records starts, stops, settings and file saves, backups and upgrades.")}</p>
           </div>
         </div>
@@ -231,7 +230,7 @@ export function LogsPage({
       </section>
         </div>
       )}
-      {view === "runs" && (
+      {(view === "runs" || view === "audit") && (
         <div className="log-view">
           {runs === null ? (
             <p className="muted tool-empty">{tr("Loading…")}</p>

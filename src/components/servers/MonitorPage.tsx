@@ -9,7 +9,7 @@ import { keepSame, keepSameLive } from "../../lib/same";
 import { tpCommand } from "../../lib/lag";
 import { period, useAttention } from "../../lib/polling";
 import { useServices } from "../../lib/services";
-import { Card, EmptyState } from "../primitives";
+import { Card, EmptyState, Term } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { Sparkline } from "../ui/Sparkline";
@@ -275,6 +275,7 @@ export function MonitorPage({
               local={!server.remoteHost && !server.panelHost}
               jvm={live?.jvm}
               jvmCards={has(server.core, "java") && !!kindOf(server.core).addons}
+              onUpdateAddon={onUpdateAddon ? () => void onUpdateAddon() : undefined}
             />
           )}
           {server.status === "running" && (
@@ -282,7 +283,7 @@ export function MonitorPage({
               {lagCard}
               <Card
                 className="entity-card"
-                title={tr("Entities")}
+                title={<Term hint={tr("Entities: mobs, dropped items, minecarts and other moving things. Too many slow the server down.")}>{tr("Entities")}</Term>}
                 aside={
                   live?.entities != null ? (
                     <span className="muted">{orDash(live.entities, (v) => tr("{0} in total", [Math.round(v).toLocaleString()]))}</span>

@@ -843,7 +843,7 @@ export function PlayersPage({
               ...(server.status === "running" ? [{ id: "online" as const, label: tr("Online"), count: players.filter((one) => onlineNames.has(one.name)).length }] : []),
               { id: "all" as const, label: tr("All"), count: players.length },
               { id: "whitelist" as const, label: tr("Whitelist"), count: players.filter((one) => one.whitelisted).length },
-              { id: "operator" as const, label: "OP", count: players.filter((one) => one.operator).length },
+              { id: "operator" as const, label: tr("Admins (OP)"), count: players.filter((one) => one.operator).length },
               { id: "ban" as const, label: tr("Ban"), count: players.filter((one) => one.banned).length },
               ...(hasLuckPerms ? [{ id: "permissions" as const, label: tr("Permissions"), count: null }] : []),
             ];
@@ -923,7 +923,7 @@ export function PlayersPage({
                       label={tr("Add to")}
                       options={[
                         { value: "whitelist", label: tr("Whitelist") },
-                        { value: "operator", label: "OP" },
+                        { value: "operator", label: tr("Admins (OP)") },
                         { value: "ban", label: tr("Ban") },
                       ]}
                     />
