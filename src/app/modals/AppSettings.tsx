@@ -1,0 +1,588 @@
+import { Fragment } from "react";
+import { commands } from "../../lib/ipc";
+import { onWeb } from "../../lib/bridge";
+import { Icon } from "../../components/ui/Icon";
+import { CoreIcon } from "../../components/ui/CoreIcon";
+import { Dropdown } from "../../components/ui/Dropdown";
+import { coreLabel } from "../../lib/kinds";
+import { tr, languageCodes, language, t } from "../../lib/i18n";
+import { LongText, List, ListRow, EmptyState, IconButton } from "../../components/primitives";
+import { DiscordAlerts } from "../../components/settings/DiscordAlerts";
+import { TeamNoticeSettings } from "../../components/settings/TeamNoticeSettings";
+import { TrashBrowser } from "../../components/files/TrashBrowser";
+import { BackupSettings } from "../../components/servers/ConfigPage";
+import { setAdvancedMode } from "../../lib/advanced";
+import { type Theme } from "../../lib/theme";
+import { relativeTime } from "../../lib/format";
+import type { AppController } from "../useAppController";
+
+/** App settings. */
+export function AppSettingsModal({ app }: { app: AppController }) {
+  const { advanced, appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTheme, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, theme, trashEntries, trashLook, updateSettings, updateState } = app;
+  return (
+<>
+{modal === "settings" && (
+              <>
+                <h2 className="settings-dialog-title">{tr("App settings")}</h2>
+                <nav className="settings-dialog-nav" aria-label={tr("App settings")}>
+                  {[
+                    { head: "", items: [
+                      { id: "general" as const, icon: "sliders", label: tr("General") },
+                      { id: "server" as const, icon: "server", label: tr("Servers & data") },
+                      { id: "notify" as const, icon: "bell", label: tr("Notifications & updates") },
+                      { id: "trash" as const, icon: "trash", label: tr("Trash"), count: trashEntries.length || null },
+                    ] },
+                    { head: "", items: [{ id: "about" as const, icon: "info", label: tr("About") }] },
+                  ].map((group, at) => (
+                    <Fragment key={at}>
+                      {group.head ? <span className="settings-nav-head">{group.head}</span> : at > 0 ? <span className="settings-nav-gap" /> : null}
+                      {group.items.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={settingsTab === item.id ? "on" : ""}
+                          aria-current={settingsTab === item.id ? "page" : undefined}
+                          onClick={() => setSettingsTab(item.id)}
+                        >
+                          <Icon name={item.icon} />
+                          <span>{item.label}</span>
+                          {"count" in item && item.count ? <b className="settings-nav-count">{item.count}</b> : null}
+                        </button>
+                      ))}
+                    </Fragment>
+                  ))}
+                </nav>
+                <div className="settings-dialog-body app-settings">
+                {settingsTab !== "trash" && (
+                <div className="settings-list">
+                  {settingsTab === "general" && (
+                  <section className="settings-group">
+                    <h3 className="settings-group-title"><Icon name="sparkles" />{tr("Display")}</h3>
+                    <div className="settings-group-rows">
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Advanced mode")}</strong>
+                      <small><LongText>{tr("Shows every server tab and the raw numbers (databases, Git, network details, studio and more). Off keeps the everyday tabs and plain words.")}</LongText></small>
+                    </div>
+                    <label className="switch">
+                      <input type="checkbox" aria-label={tr("Advanced mode")} checked={advanced} onChange={(event) => setAdvancedMode(event.target.checked)} />
+                      <span />
+                    </label>
+                  </div>
+                  {languageCodes().length > 1 && (
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Language")}</strong>
+                    </div>
+                    <div className="setting-input theme-pick">
+                      <Dropdown
+                        value={language()}
+                        onChange={(next) => switchLanguage(next)}
+                        options={languageCodes().map((code) => ({
+                          value: code,
+                          label: languageLabels[code] ?? code,
+                        }))}
+                      />
+                    </div>
+                  </div>
+                  )}
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Theme")}</strong>
+                    </div>
+                    <div className="setting-input theme-pick">
+                      <Dropdown
+                        value={theme}
+                        onChange={(next) => setTheme(next as Theme)}
+                        options={[
+                          { value: "dark", label: tr("Dark") },
+                          { value: "light", label: tr("Light") },
+                          { value: "oled", label: tr("OLED black") },
+                          { value: "system", label: tr("System") },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Compact lists")}</strong>
+                    </div>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        aria-label={tr("Compact lists")}
+                        checked={compact}
+                        onChange={(event) => setCompact(event.target.checked)}
+                      />
+                      <span />
+                    </label>
+                  </div>
+                    </div>
+                  </section>
+                  )}
+                  {!onWeb && settingsTab === "general" && (
+                  <section className="settings-group">
+                    <h3 className="settings-group-title"><Icon name="power" />{tr("App")}</h3>
+                    <div className="settings-group-rows">
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("When you close the window")}</strong>
+                      <small>
+                        {tr("What the window's close button does.")}
+                      </small>
+                    </div>
+                    <div className="setting-input theme-pick">
+                      <Dropdown
+                        value={settings.closeToTray ? "tray" : "quit"}
+                        onChange={(next) => void updateSettings({ closeToTray: next === "tray" })}
+                        options={[
+                          { value: "tray", label: tr("Hide to the tray"), hint: tr("Monolab hides in the tray. Servers, backups, schedules, the web panel and Monolink keep running. Quit from the tray icon.") },
+                          { value: "quit", label: tr("Quit"), hint: tr("Monolab quits, after the same checks as Quit (running servers, the web panel).") },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                  {/* Builds without a Discord application id can't show it, so the row isn't there at all. */}
+                  {discordAvailable && (
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Discord status")}</strong>
+                      <small>
+                        {tr("Shows on your Discord profile that you host servers with Monolab, with their core and version. Never server names, addresses or ports.")}
+                      </small>
+                    </div>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        aria-label={tr("Discord status")}
+                        checked={!!settings.discordPresence}
+                        onChange={(event) => void updateSettings({ discordPresence: event.target.checked })}
+                      />
+                      <span />
+                    </label>
+                  </div>
+                  )}
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Start with Windows")}</strong>
+                      <small>{tr("Monolab starts hidden in the tray when you sign in to Windows.")}</small>
+                    </div>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        aria-label={tr("Start with Windows")}
+                        checked={autostart}
+                        onChange={(event) => void changeAutostart(event.target.checked)}
+                      />
+                      <span />
+                    </label>
+                  </div>
+                    </div>
+                  </section>
+                  )}
+                  {!onWeb && settingsTab === "general" && (
+                  <section className="settings-group">
+                    <h3 className="settings-group-title"><Icon name="shield" />{tr("Privacy")}</h3>
+                    <div className="settings-group-rows">
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Send anonymous usage counts")}</strong>
+                      <small>{tr("A random install ID, the app, add-on and fork versions and your OS. No server names, IPs or account details.")}</small>
+                    </div>
+                    <div className="setting-buttons">
+                      <button className="button secondary small" onClick={() => void openExternal("https://mnlab.cc/privacy")}>
+                        {tr("What's sent")}
+                      </button>
+                      <label className="switch">
+                        <input
+                          type="checkbox"
+                          aria-label={tr("Send anonymous usage counts")}
+                          checked={settings.anonymousStats !== false}
+                          onChange={(event) => void updateSettings({ anonymousStats: event.target.checked, statsNoticeSeen: true })}
+                        />
+                        <span />
+                      </label>
+                    </div>
+                  </div>
+                    </div>
+                  </section>
+                  )}
+                  {settingsTab === "server" && (
+                  <section className="settings-group">
+                    <h3 className="settings-group-title"><Icon name="server" />{tr("Server")}</h3>
+                    <div className="settings-group-rows">
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Console history size")}</strong>
+                      <small>{tr("How many console lines each server keeps on screen.")}</small>
+                    </div>
+                    <div className="setting-input">
+                      <input
+                        type="number"
+                        min={200}
+                        max={20000}
+                        step={100}
+                        value={settings.consoleLineLimit}
+                        onChange={(event) =>
+                          void updateSettings({
+                            consoleLineLimit: Number(event.target.value) || 2000,
+                          })
+                        }
+                      />
+                      <span>{tr(" lines")}</span>
+                    </div>
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Server location")}</strong>
+                      <small className="setting-path">
+                        {serversRoot || tr("Loading…")}
+                      </small>
+                    </div>
+                    <div className="setting-buttons">
+                      <button
+                        className="icon-button setting-reset"
+                        aria-label={tr("Back to the default folder")}
+                        data-tip={tr("Back to the default folder")}
+                        onClick={() => void resetServersRoot()}
+                      >
+                        <Icon name="refresh" />
+                      </button>
+                      <button
+                        className="button secondary small"
+                        onClick={() => void pickServersRoot()}
+                      >
+                        {tr("Choose folder")}</button>
+                    </div>
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Default memory for new servers")}</strong>
+                    </div>
+                    <div className="setting-input">
+                      <input
+                        type="number"
+                        min={512}
+                        max={65536}
+                        step={512}
+                        value={settings.defaultMemoryMib}
+                        onChange={(event) =>
+                          void updateSettings({
+                            defaultMemoryMib: Number(event.target.value) || 4096,
+                          })
+                        }
+                      />
+                      <span>MB</span>
+                    </div>
+                  </div>
+                  <div className="setting-row java-owned">
+                    <div>
+                      <strong>{tr("Downloaded Java")}</strong>
+                      <small>
+                        {ownedJavas.length
+                          ? tr("Items downloaded by Monolab. You can remove anything you no longer use.")
+                          : tr("No Java downloaded yet. Use \"Install Java\" on a server screen.")}
+                      </small>
+                      {ownedJavas.length > 0 && (
+                        <List variant="box" density="compact" className="java-owned-list">
+                          {ownedJavas.map((one) => (
+                            <ListRow
+                              key={one.path}
+                              title={`Java ${one.major}`}
+                              subtitle={<code>{one.path}</code>}
+                              actions={
+                              <button
+                                className="button ghost small"
+                                onClick={() => void removeJava(one)}
+                              >
+                                {tr("Remove")}</button>
+                              }
+                            />
+                          ))}
+                        </List>
+                      )}
+                    </div>
+                    <button
+                      className="button secondary small"
+                      data-tip={tr("Scans this computer for installed Java versions again.")}
+                      onClick={() => void refreshJavaList()}
+                    >
+                      <Icon name="refresh" />
+                      {tr("Scan again")}</button>
+                  </div>
+                    </div>
+                  </section>
+                  )}
+                  {settingsTab === "notify" && (
+                  <section className="settings-group">
+                    <h3 className="settings-group-title"><Icon name="bell" />{tr("Notifications & updates")}</h3>
+                    <div className="settings-group-rows">
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Windows notifications")}</strong>
+                      <small>
+                        {desktopAlertsEnabled
+                          ? tr("Enabled. You'll get Windows notifications when a server crashes, lags (TPS below 15 for a minute) or a task sends an alert.")
+                          : tr("Get Windows notifications when a server crashes, lags (TPS below 15 for a minute) or a task sends an alert. Windows asks for permission the first time.")}
+                      </small>
+                    </div>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        aria-label={tr("Windows notifications")}
+                        checked={desktopAlertsEnabled}
+                        onChange={(event) => (event.target.checked ? void enableDesktopAlerts() : disableDesktopAlerts())}
+                      />
+                      <span />
+                    </label>
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Players join and leave")}</strong>
+                      <small>
+                        {desktopAlertsEnabled
+                          ? tr("A Windows notification when someone joins or leaves a server running in this app.")
+                          : tr("Turn on Windows notifications first.")}
+                      </small>
+                    </div>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        checked={desktopAlertsEnabled && playerAlertsEnabled}
+                        disabled={!desktopAlertsEnabled}
+                        onChange={(event) => setPlayerAlerts(event.target.checked)}
+                      />
+                      <span />
+                    </label>
+                  </div>
+                  <DiscordAlerts servers={instances.map((one) => ({ id: one.id, name: one.name }))} onNotice={setNotice} onError={setError} />
+                  <TeamNoticeSettings />
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Update")}</strong>
+                      <small>
+                        {updateState.stage === "found"
+                          ? tr("Version {0} is available.", [updateState.version])
+                          : updateState.stage === "downloading"
+                            ? tr("Downloading… {0}%", [updateState.percent ?? 0])
+                            : updateState.stage === "ready"
+                              ? tr("Download complete. Restarting the app.")
+                              : updateState.stage === "checking"
+                                ? tr("Checking…")
+                                : tr("You're on the latest version.")}
+                      </small>
+                    </div>
+                    <div className="setting-buttons">
+                      {updateState.stage === "found" ? (
+                        <button
+                          className="button primary small"
+                          onClick={() => void installUpdate()}
+                        >
+                          {tr("Download and install")}</button>
+                      ) : (
+                        <button
+                          className="button secondary small"
+                          disabled={
+                            updateState.stage === "checking" ||
+                            updateState.stage === "downloading"
+                          }
+                          onClick={() => void checkForUpdate()}
+                        >
+                          {tr("Check now")}</button>
+                      )}
+                    </div>
+                  </div>
+                  {!onWeb && (
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Update channel")}</strong>
+                      <small>
+                        {settings.updateChannel === "beta"
+                          ? tr("Beta: new features a little earlier, and sometimes new bugs. Stable releases still arrive when they're newer.")
+                          : tr("Stable: tested releases only.")}
+                      </small>
+                    </div>
+                    <div className="setting-input theme-pick">
+                      <Dropdown
+                        value={settings.updateChannel === "beta" ? "beta" : "stable"}
+                        onChange={(next) => {
+                          void updateSettings({ updateChannel: next });
+                          setUpdateState({ stage: "idle" });
+                        }}
+                        options={[
+                          { value: "stable", label: tr("Stable") },
+                          { value: "beta", label: tr("Beta") },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                  )}
+                  {!onWeb && (
+                  <details className="settings-advanced">
+                    <summary>{tr("Advanced")}</summary>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Install another version")}</strong>
+                      <small>{appReleases === null ? tr("Loading…") : appReleases.length ? tr("Older versions too") : tr("Could not load the version list.")}</small>
+                    </div>
+                    <div className="setting-buttons">
+                      <Dropdown
+                        value={pickedRelease}
+                        disabled={!appReleases?.length || updateState.stage === "downloading"}
+                        placeholder={tr("Version")}
+                        align="end"
+                        options={(appReleases ?? [])
+                          .filter((release) => release.version !== appVersion)
+                          .map((release) => ({ value: release.version, label: release.version, hint: release.published }))}
+                        onChange={setPickedRelease}
+                      />
+                      <button
+                        className="button secondary small"
+                        disabled={!pickedRelease || updateState.stage === "downloading"}
+                        onClick={() => void installAppVersion(pickedRelease)}
+                      >
+                        {tr("Install")}</button>
+                    </div>
+                  </div>
+                  </details>
+                  )}
+                    </div>
+                  </section>
+                  )}
+                  {settingsTab === "server" && !onWeb && <BackupSettings />}
+                  {settingsTab === "server" && (
+                  <section className="settings-group">
+                    <h3 className="settings-group-title"><Icon name="import" />{tr("Data")}</h3>
+                    <div className="settings-group-rows">
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Move settings")}</strong>
+                      <small>
+                        {tr("Transfer your server list, bookmarks and app settings to another computer using a file. Passwords, web panel accounts and Monolink teams are left out. Importing shows what changes first.")}</small>
+                    </div>
+                    <div className="setting-buttons">
+                      <button
+                        className="button secondary small"
+                        onClick={() => void exportSettings()}
+                      >
+                        {tr("Export")}</button>
+                      <button
+                        className="button ghost small"
+                        onClick={() => void importSettings()}
+                      >
+                        {tr("Import")}</button>
+                    </div>
+                  </div>
+                    </div>
+                  </section>
+                  )}
+                  {settingsTab === "about" && (
+                  <section className="settings-group">
+                    <h3 className="settings-group-title"><Icon name="info" />{tr("About")}</h3>
+                    <div className="settings-group-rows">
+                  <div className="setting-row about-row">
+                    <div>
+                      <strong>Monolab</strong>
+                      {appVersion && <small>v{appVersion}</small>}
+                      <small className="about-notice">
+                        {tr("This app is a personal project and is not affiliated with Mojang or Microsoft.")}
+                      </small>
+                      <small className="about-notice">
+                        {tr("Server files (Vanilla, Paper, Purpur, Leaf, Folia, Fabric, Forge, NeoForge, Pumpkin) are not bundled; they are downloaded from each project's official source and are subject to that project's terms.")}
+                      </small>
+                      <small className="about-notice">
+                        {tr("The Paper and Velocity logos are PaperMC brand assets. The Purpur, Fabric, Forge and NeoForge logos belong to their respective projects. All logos use their original colors and proportions.")}
+                      </small>
+                      <small className="about-notice">
+                        {tr("See the open-source notices for the full licenses of Inter, JetBrains Mono, Noto Sans KR (SIL OFL 1.1) and all open-source components used.")}
+                      </small>
+                      <small className="about-notice">
+                        {tr("Provided as is. This is a personal project, and the developer isn't liable for issues. Keep your own backups of the server folder, especially worlds.")}
+                      </small>
+                      <small className="about-notice">
+                        {tr("Anonymous usage counts (a random install ID, versions, your OS and how often each tab is opened) are sent unless you turn them off in Settings > General. Otherwise the internet is used only to download server files, plugins and mods from their distributors and to check for updates. The web panel and the relay connection open only when you turn them on.")}
+                      </small>
+                      {/* The trademark line Mojang asks for, in English as written: last and small (P13). */}
+                      <small className="about-notice about-legal">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</small>
+                    </div>
+                    {!onWeb && (
+                      <div className="setting-buttons">
+                        <button
+                          className="button secondary small"
+                          onClick={() => void call(() => commands.openNotices(), tr("Opened the open-source notices."))}
+                        >
+                          {tr("Open-source notices")}</button>
+                      </div>
+                    )}
+                  </div>
+                    </div>
+                  </section>
+                  )}
+                </div>
+                )}
+                <div className="settings-trash">
+                {settingsTab === "trash" && trashLook && (
+                  <TrashBrowser entry={trashLook} onBack={() => setTrashLook(null)} />
+                )}
+                {settingsTab === "trash" && !trashLook && (
+                  <>
+                    <div className="panel-head">
+                      <div>
+                        <h2>{tr("Trash")}</h2>
+                        <p className="modal-copy">{tr("Servers removed from the list. Restore them with their previous settings.")}</p>
+                      </div>
+                      {trashEntries.length > 0 && (
+                        <button className="button danger" type="button" onClick={() => void emptyTrash()}>
+                          <Icon name="trash" />
+                          {tr("Empty trash")}
+                        </button>
+                      )}
+                    </div>
+                    {trashEntries.length === 0 ? (
+                      <EmptyState icon="trash" title={tr("Trash is empty")} />
+                    ) : (
+                      <List className="trash-list">
+                        {trashEntries.map((entry) => (
+                          <ListRow
+                            key={entry.id}
+                            data-trash-id={entry.id}
+                            leading={
+                              <span className="rail-tile big">
+                                {entry.instance ? <CoreIcon core={entry.instance.core} /> : <Icon name="server" />}
+                              </span>
+                            }
+                            title={entry.name}
+                            subtitle={
+                              <>
+                                {entry.instance ? `${coreLabel(entry.instance.core, entry.instance.version)} · ` : ""}
+                                {tr("Deleted {0}", [relativeTime(entry.deletedAt)])}
+                              </>
+                            }
+                            actions={
+                            <>
+                            <IconButton icon="folder" label={tr("Browse files")} onClick={() => setTrashLook(entry)} />
+                            <button className="button secondary small" type="button" onClick={() => void restoreTrashInstance(entry)}>
+                              <Icon name="undo" />
+                              {t("nav.restore")}
+                            </button>
+                            <IconButton
+                              icon="trash"
+                              label={tr("Delete permanently")}
+                              className="danger"
+                              onClick={() => void purgeTrash(entry)}
+                            />
+                            </>
+                            }
+                          />
+                        ))}
+                      </List>
+                    )}
+                  </>
+                )}
+                </div>
+                </div>
+              </>
+            )}
+</>
+  );
+}

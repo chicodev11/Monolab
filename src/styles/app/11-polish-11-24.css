@@ -1,0 +1,627 @@
+/* 2026-11-24 polish — icon buttons, studio file list, rail height, side panel charts.
+   Icon-only buttons had the browser's 1px 6px padding, so an 18px icon in a 26–30px box spilled right and sat off-centre. */
+:is(.icon-button, .wb-icon, .wb-tab-add, .wb-tab-close, .search-saved) { padding: 0; line-height: 0; }
+:is(.icon-button, .wb-icon, .wb-tab-add, .search-saved) > svg { display: block; flex: none; }
+.icon-button > svg { width: clamp(14px, 60%, 18px); height: auto; aspect-ratio: 1; }
+.wb-icon > svg { width: clamp(14px, 54%, 19px); height: auto; aspect-ratio: 1; }
+.wb-tab-add:hover { background: var(--raise-hover); }
+.command-preview.one-line .icon-button { top: 50%; right: 6px; translate: 0 -50%; }
+.search .search-saved { margin-right: -2px; }
+
+/* Studio file list: the kind is a heading (icon tile, count pill, line between kinds), the files under it are lighter rows. */
+.studio-group + .studio-group,
+.studio-group + .studio-live { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.studio-group-head { min-height: 30px; padding: 2px 4px 2px 8px; color: var(--text); font-size: var(--fs-body); font-weight: 600; }
+.studio-group-head > svg { box-sizing: content-box; width: 14px; height: 14px; padding: 4px; border-radius: var(--r-xs); background: var(--raise); color: var(--text-2); }
+.studio-group-head small { min-width: 20px; padding: 1px 8px; border-radius: var(--r-lg); background: var(--raise); color: var(--text-3); font-size: var(--fs-label); font-weight: 600; line-height: 16px; text-align: center; }
+.studio-group-head small:empty { display: none; }
+.studio-rows .list-row { padding-left: 40px; }
+.studio-rows .list-title { color: var(--text-2); font-size: var(--fs-body); font-weight: 500; }
+.studio-rows .list-row:hover .list-title,
+.studio-rows .list-row.selected .list-title { color: var(--text); }
+.studio-rows .list-sub { font-size: var(--fs-label); }
+
+/* The server tool rail lost its last icon below ~950px tall. */
+@media (max-height: 960px) {
+  .wb-rail { gap: 3px; padding-top: 12px; }
+  .wb-rail button { width: 40px; height: 40px; }
+}
+
+/* Side panel: tick history bars and small traces in the resource tiles. */
+.side-tile { overflow: hidden; }
+.side-tile .stat-trace { width: calc(100% + 24px); height: 26px; margin: 2px -12px -12px; }
+.tick-history { display: flex; flex-direction: column; gap: 8px; }
+.tick-history svg { display: block; width: 100%; height: 44px; }
+.tick-history rect { fill: var(--text-4); }
+.tick-history rect:last-of-type { fill: var(--text); }
+.tick-history rect.warn { fill: var(--warn); }
+.tick-history rect.danger { fill: var(--danger); }
+.tick-history .budget { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
+.tick-history-legend { color: var(--text-4); font-family: var(--mono); font-size: var(--fs-label); }
+.tick-gauge.idle { opacity: .55; }
+.search .search-saved:hover, .search .search-saved.chosen { background: var(--raise-hover); }
+.tick-history .base { stroke: var(--line); stroke-width: 1; }
+.tick-history rect { fill: var(--text-3); }
+
+/* 2026-11-24 polish, round 2 — whole-app pass. */
+/* Home rail: no bar on the left of the chosen icon (no left bands anywhere); the raised tile is enough, like the server rail. */
+.wb-homerail button.on::before { content: none; }
+
+/* Agent chats: the server is a heading (icon tile, line between servers), the chats under it are lighter rows. */
+.agent-side-scroll { gap: 0; overflow-x: hidden; }
+.agent-group + .agent-group { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.agent-group-name { gap: 8px; padding: 4px 8px; color: var(--text); font-size: var(--fs-body); }
+.agent-group-tile { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: var(--r-xs); background: var(--raise); }
+.agent-group-tile svg { width: 13px; height: 13px; color: var(--text-2); }
+.agent-chat-rows .list-row { padding-left: 36px; }
+.agent-chat-rows .list-title { color: var(--text-2); font-size: var(--fs-body); }
+.agent-chat-rows .list-row:hover .list-title,
+.agent-chat-rows .list-row.selected .list-title { color: var(--text); }
+.agent-none { padding: 2px 8px 4px 36px; font-size: var(--fs-label); }
+.agent-chat-rows .wb-icon.danger { background: transparent; color: var(--text-3); }
+.agent-chat-rows .wb-icon.danger:hover { background: var(--danger-soft); color: var(--danger); }
+
+/* Memo: the three columns start on one line — card heads the same height, the notes column padded like a card. */
+.card-head { min-height: 32px; }
+.memo-grid > .card { background: var(--panel-2); }
+.memo-notes-col { padding-top: 20px; }
+.memo-notes-head { min-height: 32px; margin-bottom: 12px; }
+.server-rules > p.muted:not(.server-rules-hint) { font-size: var(--fs-body); line-height: 1.5; }
+
+/* Shell: the terminal fills the page down to the bottom. */
+.workspace-body:has(> .shell-tab) { display: flex; flex-direction: column; }
+.shell-tab { flex: 1 1 auto; min-height: 0; }
+
+/* History rows: who made the change sits with the change kind, so every row is the same height. */
+.rewind-meta { display: inline-flex; align-items: center; gap: 6px; }
+.rewind-meta .rewind-by { margin-left: 0; }
+
+/* playit's error on its own line, quiet. */
+.playit-error { display: block; overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
+
+/* Player info: a long value like minecraft:overworld stays on one line (full text on hover) instead of breaking mid-word. */
+.monitor-grid strong.text-value { display: block; min-width: 0; overflow: hidden; font-size: var(--fs-card); text-overflow: ellipsis; white-space: nowrap; }
+
+/* Server list summary: a cell per server (filled when running) and thin bars for CPU and memory. */
+.list-summary .summary-seats { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; }
+.list-summary .summary-seats i { width: 8px; height: 8px; border-radius: var(--r-xs); background: var(--raise-hover); }
+.list-summary .summary-seats i.on { background: var(--ok); }
+.list-summary .summary-bar { display: block; height: 4px; margin-top: 10px; overflow: hidden; border-radius: var(--r-lg); background: var(--raise-hover); }
+.list-summary .summary-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text); transition: width 500ms var(--ease); }
+@media (prefers-reduced-motion: reduce) { .list-summary .summary-bar i { transition: none; } }
+
+/* Java processes: a square icon button like its neighbours (it took the small button's 32px height). */
+.place-actions .place-java { width: 32px; height: 32px; }
+.place-actions .place-java svg { width: 17px; height: 17px; }
+.list-summary .summary-bar { align-self: stretch; width: 100%; }
+.agent-group, .agent-group-list, .agent-chat-rows, .agent-chat-rows .list-row { min-width: 0; }
+.agent-chat-rows .list-row { padding-left: 32px; }
+.agent-none { padding-left: 36px; }
+.agent-chat-rows .list-row { flex-wrap: nowrap; }
+.agent-chat-rows .list-main { min-width: 0; }
+.agent-group-name strong { min-width: 0; }
+.agent-group-name > svg { flex: none; }
+.agent-side-scroll, .agent-group { grid-template-columns: minmax(0, 1fr); }
+.agent-group-head { min-width: 0; }
+
+/* Ask dialog: technical text as one wrapped monospace block (the crash report's trace was bullets cut off on the right). */
+.ask-lines { overflow-x: hidden; overflow-wrap: anywhere; }
+.ask-code { max-height: 200px; margin: 0 0 14px; padding: 12px 12px; overflow: auto; border-radius: var(--r-sm); background: var(--inset); color: var(--text-3); font: var(--fs-label)/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Pane splitters (2026-11-24): drag the line between two panes; double-click puts the default width back. */
+.pane-splitter { position: relative; z-index: 2; flex: none; align-self: stretch; width: 10px; min-height: 0; cursor: col-resize; touch-action: none; }
+.pane-splitter::after { content: ""; position: absolute; top: 10px; bottom: 10px; left: 50%; width: 2px; margin-left: -1px; border-radius: var(--r-xs); background: transparent; transition: background var(--fast); }
+.pane-splitter:hover::after,
+.pane-splitter.dragging::after,
+.pane-splitter:focus-visible::after { background: var(--line-strong); }
+.pane-splitter:focus-visible { outline: none; }
+body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
+@media (prefers-reduced-motion: reduce) { .pane-splitter::after { transition: none; } }
+
+/* Wide windows only: below these the pages stack (the web panel on a phone). Panes never take more than their share. */
+@media (max-width: 900px) { .pane-splitter { display: none; } }
+@media (min-width: 901px) {
+  .git-layout.with-split { grid-template-columns: min(var(--side-w, 320px), 45%) 10px minmax(0, 1fr); gap: 2px; }
+  .agent-home.with-split { grid-template-columns: min(var(--side-w, 280px), 45%) 10px minmax(0, 1fr); }
+  .ide.with-split,
+  .app-shell.wb .ide.with-split { grid-template-columns: min(var(--side-w, 248px), 45%) 10px minmax(0, 1fr); gap: 0; }
+  .claude-main.with-list.with-split { grid-template-columns: min(var(--side-w, 240px), 45%) 10px minmax(0, 1fr); gap: 0; }
+  .skills-page.with-split { grid-template-columns: min(var(--side-w, 240px), 45%) 10px minmax(0, 1fr); gap: 2px; }
+  .lp-layout.with-split { grid-template-columns: min(var(--side-w, 200px), 45%) 10px minmax(0, 1fr); gap: 2px; }
+  .sftp-panes.with-split { grid-template-columns: min(var(--left-w, 50% - 7px), 70%) 10px minmax(0, 1fr); gap: 2px; }
+}
+.studio-body.with-split { grid-template-columns: minmax(0, 1fr) 10px min(var(--preview-w, 440px), 65%); }
+.studio-body.with-split > .studio-preview { margin-left: 0; }
+.wb-side { flex: 0 0 var(--status-w, 300px); }
+.wb-side-splitter { margin-right: -10px; }
+@media (max-width: 1279px) { .wb-side-splitter { display: none; } }
+@media (max-width: 1100px) {
+  .studio-body.with-split { grid-template-columns: minmax(0, 1fr); }
+  .studio-preview-splitter { display: none; }
+}
+
+/* Agent: the chat sat flush against the window's right and bottom edges; it gets the same room as the list. */
+.agent-main { padding: 0 16px 16px 8px; }
+.agent-main-head { padding-left: 16px; }
+
+/* Network page: every card the same — 18px around, icon tile + title on one line, then text, then controls.
+   The playit card used a settings row inside a card and got that row's extra top space. */
+.app-shell.wb .reach-page .setting-card { display: grid; gap: 10px; padding: 20px 20px; }
+.app-shell.wb .reach-page .setting-card > .setting-row { min-height: 0; margin: 0; padding: 0; border: 0; }
+.reach-card-title { display: flex; align-items: center; gap: 10px; margin: 0; font-size: var(--fs-card); font-weight: 700; }
+.reach-card-title .reach-icon { width: 32px; height: 32px; border-radius: var(--r-sm); }
+.reach-card-title .reach-icon svg { width: 16px; height: 16px; }
+.reach-card-title small { font-weight: 500; }
+.app-shell.wb .reach-page .playit-row > div:first-child { display: grid; gap: 6px; }
+.app-shell.wb .reach-page .reach-note { margin: 0; }
+.app-shell.wb .reach-page .setting-card > p,
+.app-shell.wb .reach-page .setting-card > small,
+.app-shell.wb .reach-page .vps-tunnel-row,
+.app-shell.wb .reach-page .playit-row > div:first-child > :not(.reach-card-title),
+.app-shell.wb .reach-page .reach-public { margin-left: 42px; }
+
+/* Player pop-up: roomier (it was ~400px with values cut short). */
+.add-modal.player-detail { width: min(780px, calc(100vw - 48px)); max-width: none; gap: 16px; padding: 24px 24px; }
+.add-modal.player-detail:has(.inv-pair) { width: min(940px, calc(100vw - 48px)); }
+.add-modal.player-detail .monitor-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.add-modal.player-detail .monitor-grid > div { padding: 16px 16px; }
+.add-modal.player-detail .monitor-grid strong { font-size: var(--fs-title); }
+.add-modal.player-detail .monitor-grid strong.text-value { font-size: var(--fs-card); }
+.add-modal.player-detail .player-detail-head strong { font-size: var(--fs-title); }
+
+/* Studio list tools: four compact chips in a 2×2 grid instead of four full-width bars (they took ~200px). */
+.studio-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.studio-tools .studio-assets-entry { min-width: 0; margin: 0; padding: 8px 12px; border-color: var(--line-soft); border-radius: var(--r-sm); font-size: var(--fs-body); }
+.studio-tools .studio-assets-entry span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-tools .studio-assets-entry svg { width: 15px; height: 15px; flex: none; color: var(--text-3); }
+.studio-tools .studio-assets-entry:hover svg,
+.studio-tools .studio-assets-entry.chosen svg { color: var(--text); }
+.add-modal.player-detail .monitor-grid > .player-world { grid-column: span 2; }
+
+/* Server cards: one line of details (no wrapping under a long name), every card the same height. */
+.server-layout.cards .server-card { align-items: center; min-height: 76px; }
+.server-layout.cards .sc-meta { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+.server-layout.cards .sc-meta-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.server-layout.cards .server-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.server-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* Number steppers grow with the number (29999984 was cut to 2999998). */
+.app-shell.wb .wb-stepper input { width: auto; field-sizing: content; min-width: 64px; max-width: 140px; padding: 0 8px; }
+/* Full-page forms (web account, tasks): fields and their buttons in one column, not stretched to the window. */
+.task-form { max-width: 640px; }
+.app-frame .modal-backdrop.as-panel .add-modal:has(.task-form) .modal-actions { max-width: 640px; }
+
+
+/* 113. Server Settings category at the bottom of the rail; logs views in one box style; server tabs apart */
+.wb-rail button.rail-bottom { margin-top: auto; }
+.config-page .page-body { display: grid; align-content: start; gap: 12px; }
+.config-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.config-head h2 { margin: 0; font-size: var(--text-lg, 18px); font-weight: 700; }
+.config-note { margin: 0; font-size: var(--fs-body); }
+.app-frame .config-page .settings-group { padding: 4px 16px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
+.app-frame .config-page .settings-group-title { display: none; }
+
+/* Every Logs view: title and filters on the page, the entries in one lighter box (like Crashes and Summary). */
+.log-page > .log-head { min-height: 36px; align-items: center; }
+.log-page .run-list,
+.app-shell.wb .log-page .audit-center { border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
+.app-shell.wb .log-page .audit-center > .audit-list { border: 0; border-radius: 0; background: transparent; }
+.log-page .crash-page.tool-content { gap: 12px; padding: 0; }
+.log-page .log-view.events { display: flex; flex-direction: column; gap: 12px; }
+.log-page .log-view.events > .daily-stats { flex: none; }
+.log-page .log-view.events > .timeline-panel { flex: 1 1 0; }
+
+/* Server tabs: each open server is its own outlined pill with its icon. */
+.wb-top > .wb-tabs { gap: 6px; }
+.wb-top > .wb-tabs .wb-tab { border: 1px solid var(--line); background: transparent; }
+.wb-top > .wb-tabs .wb-tab:hover { background: var(--panel-2); }
+.wb-top > .wb-tabs .wb-tab.on { border-color: var(--line-strong, var(--line)); background: var(--raise); }
+.wb-top > .wb-tabs .wb-tab > button:first-child { gap: 8px; padding-left: 8px; }
+.wb-tab-core { position: relative; display: grid; width: 22px; height: 22px; flex: none; place-items: center; border-radius: var(--r-xs); background: var(--panel-2); }
+.wb-tab-core > .core-logo, .wb-tab-core > svg { width: 15px; height: 15px; object-fit: contain; border-radius: var(--r-xs); }
+.wb-tab-core > .status-dot { position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--bg); }
+/* A stopped server shows no dot on its icon; only a live state does. */
+.wb-tab-core > .status-dot.status-stopped,
+.wb-homerail-servers .wb-rail-status.status-stopped { display: none; }
+.wb-tab-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Monolink page: the teams screen uses the full width. */
+.monolink-page { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+
+/* Summary timeline: rows keep their height (the list fills the box) and line up in columns. */
+.log-page .timeline-list { align-content: start; }
+.log-page .timeline-list > div { display: grid; grid-template-columns: 72px 92px minmax(0, 140px) minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 12px; font-size: var(--fs-body); }
+.log-page .timeline-list > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-page .timeline-list b { justify-self: start; font-size: var(--fs-label); }
+.log-page .timeline-list time { font-size: var(--fs-label); }
+.log-page .timeline-head > span { font-size: var(--fs-body); }
+.log-page .daily-stats > div { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.log-page .daily-stats strong { font-size: var(--fs-body); }
+.log-page .daily-stats p, .log-page .daily-stats small { font-size: var(--fs-label); }
+
+
+/* ── One toolbar look (2026-11-25): every page's search box and category buttons are the same
+   size, colour and place. SearchField = .ui-search, FilterTabs = .ui-tabs (same as .wb-seg). ── */
+.ui-search,
+.app-shell.wb .ui-search,
+.app-shell.wb .wb-head .search,
+.app-shell.wb .wb-search-field {
+  flex: 0 1 260px;
+  width: 260px;
+  min-width: 160px;
+  height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-full);
+  background: var(--raise);
+  color: var(--text-3);
+}
+.ui-search:focus-within,
+.app-shell.wb .wb-head .search:focus-within,
+.app-shell.wb .wb-search-field:focus-within { border-color: var(--accent-line); box-shadow: none; outline: none; }
+.ui-search > svg,
+.app-shell.wb .wb-head .search > svg,
+.app-shell.wb .wb-search-field > svg { flex: none; width: 15px; height: 15px; }
+.ui-search > input,
+.app-shell.wb .wb-head .search > input,
+.app-shell.wb .wb-search-field > input { flex: 1 1 auto; width: auto; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; font-size: var(--fs-body); box-shadow: none; }
+.ui-search > input:focus,
+.ui-search > input:focus-visible { outline: none; box-shadow: none; }
+.ui-search-clear { display: grid; flex: none; place-items: center; width: 22px; height: 22px; margin-right: -4px; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: var(--text-3); cursor: pointer; }
+.ui-search-clear:hover { background: var(--raise-hover); color: var(--text); }
+.ui-search-clear svg { width: 12px; height: 12px; }
+.ui-search.wide { flex-basis: 360px; width: 360px; }
+.ui-search.fill { flex: 1 1 auto; width: auto; }
+
+.ui-tabs,
+.app-shell.wb .wb-head .wb-seg,
+.app-shell.wb .wb-head .segmented { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 36px; padding: 4px; border: 0; border-radius: var(--r-full); background: var(--raise); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.ui-tabs::-webkit-scrollbar { display: none; }
+.ui-tab,
+.app-shell.wb .wb-head .wb-seg > button,
+.app-shell.wb .wb-head .segmented > button { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: var(--r-full); background: transparent; color: var(--text-2); font: 500 var(--fs-body) var(--sans); white-space: nowrap; cursor: pointer; }
+.ui-tab:hover,
+.app-shell.wb .wb-head .wb-seg > button:hover,
+.app-shell.wb .wb-head .segmented > button:hover:not(.on) { background: transparent; color: var(--text); }
+.ui-tab.on,
+.app-shell.wb .wb-head .wb-seg > button.on,
+.app-shell.wb .wb-head .segmented > button.on { background: var(--primary); color: var(--primary-ink); font-weight: 600; }
+.ui-tab b { color: var(--text-3); font-weight: 600; font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.ui-tab.on b { color: inherit; opacity: 0.7; }
+.ui-tab.danger b { color: var(--danger); }
+.ui-tab-dot { width: 6px; height: 6px; border-radius: var(--r-full); background: var(--warn); }
+.ui-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.app-shell.wb .wb-head .wb-seg.slide::before { display: none; }
+.app-shell.wb .wb-head .wb-seg.slide { display: inline-flex; }
+
+/* The page head row: title, categories, then search and buttons on the right. */
+.app-shell.wb .wb-head { gap: 8px; min-height: 40px; margin-bottom: 14px; }
+.app-shell.wb .wb-head h1 { margin-right: 10px; }
+.app-shell.wb .wb-head .button.wb-pill,
+.app-shell.wb .wb-head .button.small { height: 36px; }
+.app-shell.wb .wb-head .wb-icon { width: 36px; height: 36px; }
+@media (max-width: 980px) {
+  .ui-search, .app-shell.wb .wb-head .search, .app-shell.wb .wb-search-field { flex-basis: 180px; width: 180px; }
+}
+
+/* Server tabs move by press-and-drag; the cursor changes only while a tab is being moved. */
+.wb-top > .wb-tabs .wb-tab { user-select: none; -webkit-user-select: none; }
+.wb-top > .wb-tabs .wb-tab.dragging { opacity: 0.65; }
+body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
+
+/* Settings page: the shell fills the page like a terminal. */
+.config-page.config-shell { display: flex; flex-direction: column; min-height: 0; }
+.config-page.config-shell > .wb-head { flex: none; }
+.config-page.config-shell > :not(.wb-head) { flex: 1 1 auto; min-height: 0; }
+.config-page .msmp-card, .config-page .msmp-bar { margin: 0; }
+.msmp-note { margin: 0; font-size: var(--fs-body); }
+.rewind-page > .rewind-paused { margin: 0 0 10px; }
+
+/* Players (2026-11-25): head row like every page, a folding add form, icon toggles on each row. */
+.player-page .page-body > .wb-head { margin-bottom: 0; }
+.player-add-card { display: grid; gap: 8px; padding: 16px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
+.player-add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.player-add-row > input { flex: 1 1 220px; min-width: 0; height: 36px; padding: 0 16px; border-radius: var(--r-full); }
+.player-add-card > small { font-size: var(--fs-label); }
+.players-list .player-roles { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.player-quick { gap: 4px; }
+.player-quick-button { justify-content: center; width: 32px; padding: 0; background: transparent; color: var(--text-3); }
+.player-quick-button:hover { background: var(--raise); }
+.player-quick-button.on { background: var(--raise); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong, var(--line)); }
+.player-quick-button.danger.on { background: var(--danger-soft); color: var(--danger); box-shadow: none; }
+.player-quick-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Studio (2026-11-25 overhaul): one toolbar on top (Files · Assets · Held item, Share, Copy, New), a searchable
+   file list that folds by kind, the start page in groups. */
+.studio-page > .studio-bar { flex: none; margin-bottom: 0; }
+.studio-page .studio-list { display: flex; flex-direction: column; gap: 6px; }
+.studio-page .studio-find { flex: none; width: auto; margin-bottom: 4px; }
+.studio-page .studio-groups { display: flex; flex-direction: column; gap: 2px; }
+.studio-page .studio-list-empty { margin: 8px; color: var(--text-3); font-size: var(--fs-label); line-height: 1.5; }
+.studio-page .studio-group + .studio-group { margin-top: 2px; padding-top: 4px; }
+.studio-page .studio-group-head { padding: 0 4px 0 0; }
+.studio-group-toggle { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font: 600 var(--fs-body) var(--sans); text-align: left; cursor: pointer; }
+.studio-group-toggle:hover { background: var(--raise); }
+.studio-group-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.studio-group-toggle > svg:first-child { flex: none; width: 12px; height: 12px; color: var(--text-3); transition: transform 160ms var(--ease); }
+.studio-group-toggle[aria-expanded="false"] > svg:first-child { transform: rotate(-90deg); }
+.studio-group-toggle > svg:nth-child(2) { box-sizing: content-box; flex: none; width: 14px; height: 14px; padding: 4px; border-radius: var(--r-xs); background: var(--raise); color: var(--text-2); }
+.studio-group-toggle > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-group-toggle > small { min-width: 20px; padding: 1px 8px; border-radius: var(--r-lg); background: var(--raise); color: var(--text-3); font-size: var(--fs-label); font-weight: 600; line-height: 16px; text-align: center; }
+.studio-page .studio-live { margin-top: auto; }
+.studio-page .studio-live .studio-group-head { padding: 0; }
+.studio-page .studio-live .studio-group-toggle > small { min-width: 0; padding: 0; background: none; font-weight: 500; }
+.studio-wide { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 16px; overflow-y: auto; border-radius: var(--r-lg); background: var(--bg); }
+.studio-wide.studio-settings { gap: 28px; }
+.studio-page .studio-start { gap: 4px; padding: 24px 28px 32px; }
+.studio-start-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
+.studio-start-head h2 { margin: 0; }
+.studio-start-head p { margin: 4px 0 0; font-size: var(--fs-body); }
+.studio-start-group h3 { margin: 18px 0 8px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
+.studio-page .studio-start-card { display: flex; align-items: flex-start; gap: 12px; padding: 16px; }
+.studio-start-text { display: grid; gap: 4px; min-width: 0; }
+.studio-start-text strong { display: inline-flex; align-items: center; gap: 8px; }
+.studio-start-text strong b { padding: 0 8px; border-radius: var(--r-lg); background: var(--raise); color: var(--text-3); font-size: var(--fs-label); line-height: 16px; }
+@media (prefers-reduced-motion: reduce) {
+  .studio-group-toggle > svg:first-child { transition: none; }
+}
+
+/* Live settings and the paused-history note: one quiet bar (icon, name, words, button). */
+.msmp-bar { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px 8px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); font-size: var(--fs-body); }
+.msmp-bar > svg { flex: none; width: 16px; height: 16px; color: var(--text-3); }
+.msmp-bar > strong { flex: none; font-weight: 600; }
+.msmp-bar > .muted { flex: 1; min-width: 0; font-size: var(--fs-body); }
+.msmp-card .msmp-body { display: grid; gap: 12px; padding: 16px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
+.config-page .page-body { gap: 12px; }
+
+/* Heads that sit one level deeper (Players in its page body, Studio in its own page) follow the same
+   no-title rule as every other server page, and take the full width. */
+
+.player-page .page-body > .player-head { align-self: stretch; width: 100%; }
+.app-shell.wb .wb-head .button, .app-shell.wb .wb-head .dropdown-trigger, .app-shell.wb .wb-crumbs .button { height: 36px; }
+.app-shell.wb .wb-head .dropdown-trigger { border-radius: var(--r-full); }
+/* A search box in a column (Studio file list) keeps its pill shape instead of growing tall. */
+.app-shell.wb .ui-search { height: 36px; max-height: 36px; }
+.studio-list > .ui-search { flex: none; width: auto; margin: 0 0 8px; }
+
+/* ── 117. Monolink head, mods & plugins list, Compare servers ── */
+
+/* Monolink: the title and its tabs on one row, with room before the page below. */
+.monolink-page > .monolink-head { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 16px; min-height: 44px; margin: 0 0 22px; }
+.monolink-page > .monolink-head h1 { margin: 0; }
+.monolink-page > .team-log > .team-log-head { margin-top: 0; }
+
+/* Mods & plugins: one-tab filters say nothing, row tools show on hover or focus, a smaller icon. */
+.addon-bar .ui-tabs:has(> .ui-tab:only-child) { display: none; }
+.app-shell.wb .addon-page .addon-bar .addon-search { order: -1; }
+.monolink-page > .team-log > .team-log-head strong { display: none; }
+.addon-list .addon-icon { width: 34px; height: 34px; border-radius: var(--r-sm); }
+.addon-list .addon-icon.empty svg { width: 16px; height: 16px; }
+.addon-icon-space { width: 34px; }
+.addon-row .list-sub .addon-file { color: var(--text-4); }
+.addon-list .addon-ver strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.addon-list .addon-row .list-actions .icon-button { opacity: 0; transition: opacity var(--fast); }
+.addon-list .addon-row:hover .list-actions .icon-button,
+.addon-list .addon-row:focus-within .list-actions .icon-button,
+.addon-list .addon-row.selected .list-actions .icon-button { opacity: 1; }
+@media (hover: none) { .addon-list .addon-row .list-actions .icon-button { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .addon-list .addon-row .list-actions .icon-button { transition: none; } }
+
+/* Compare servers: both sides on top, one tab per part, a table with column heads. */
+.modal-backdrop.roomy .add-modal.compare-dialog { width: min(1120px, 100%); height: min(860px, 100%); max-height: none; margin: auto; gap: 16px; padding: 20px 24px 24px; overflow: hidden; }
+.cmp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cmp-top h2 { margin: 0; padding: 0; font-size: var(--fs-title); font-weight: 650; letter-spacing: -0.01em; }
+.cmp-sides { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); align-items: stretch; gap: 10px; }
+.cmp-side { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 58px; padding: 8px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
+.cmp-side-icon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: var(--r-sm); background: var(--raise); }
+.cmp-side-icon > img, .cmp-side-icon > svg { width: 20px; height: 20px; object-fit: contain; }
+.cmp-side-text { display: grid; min-width: 0; gap: 2px; }
+.cmp-side-text strong { overflow: hidden; font-size: var(--fs-body); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-side-text small { overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
+.cmp-side.pick { padding: 0; border: 0; background: transparent; }
+.cmp-side.pick .cmp-pick { display: flex; width: 100%; }
+.cmp-side.pick .cmp-pick .dropdown-trigger { width: 100%; height: 100%; min-height: 58px; padding: 0 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); font-size: var(--fs-body); font-weight: 600; }
+.cmp-side.pick .cmp-pick .dropdown-trigger:hover { border-color: var(--line); }
+.cmp-versus { display: grid; place-items: center; color: var(--text-4); }
+.cmp-versus svg { width: 16px; height: 16px; }
+.cmp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cmp-bar .live-spacer { flex: 1; }
+.cmp-bar .cmp-search { width: 220px; height: 36px; }
+.cmp-same { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); white-space: nowrap; cursor: pointer; }
+.cmp-body { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 10px; overflow: auto; }
+.cmp-body.files { overflow: hidden; }
+.cmp-summary { display: flex; flex: none; flex-wrap: wrap; gap: 6px; }
+.cmp-summary span { padding: 4px 12px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); font-size: var(--fs-label); }
+.cmp-table { flex: none; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
+.cmp-row { display: grid; grid-template-columns: minmax(150px, 0.9fr) minmax(0, 1.2fr) minmax(0, 1.2fr); align-items: center; gap: 16px; min-height: 38px; padding: 0 16px; border-top: 1px solid var(--line-soft); font-size: var(--fs-body); }
+.cmp-row:first-child { border-top: 0; }
+.cmp-row.cmp-head { position: sticky; top: 0; z-index: 1; min-height: 36px; border-radius: var(--r-md) var(--r-md) 0 0; background: var(--panel-2); color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
+.cmp-row.cmp-head > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-row:not(.cmp-head):hover { background: var(--raise); }
+.cmp-row:last-child { border-radius: 0 0 var(--r-md) var(--r-md); }
+.cmp-key { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.cmp-row.differ .cmp-key::before,
+.cmp-row.left .cmp-key::before,
+.cmp-row.right .cmp-key::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 9px; border-radius: 50%; background: var(--warn); vertical-align: 2px; }
+.cmp-row.left .cmp-key::before,
+.cmp-row.right .cmp-key::before { background: var(--text-4); }
+.cmp-row code { overflow: hidden; color: var(--text); font-family: var(--code); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
+.cmp-row code.none { color: var(--text-4); }
+.cmp-row.same .cmp-key, .cmp-row.same code { color: var(--text-3); }
+.cmp-empty { margin: 0; padding: 28px 0; font-size: var(--fs-body); text-align: center; }
+
+.cmp-files { display: grid; flex: 1; grid-template-columns: 260px minmax(0, 1fr); gap: 12px; min-height: 0; }
+.cmp-file-list { display: flex; min-height: 0; flex-direction: column; gap: 8px; }
+.cmp-file-form { display: flex; flex: none; gap: 6px; }
+.cmp-file-form input { flex: 1; min-width: 0; height: 36px; font-family: var(--code); font-size: var(--fs-label); }
+.cmp-file-form .wb-icon { width: 36px; height: 36px; flex: none; }
+.cmp-file-list ul { display: grid; align-content: start; gap: 2px; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.cmp-file { display: grid; width: 100%; gap: 2px; padding: 8px 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); font: inherit; text-align: left; cursor: pointer; }
+.cmp-file code { overflow: hidden; font-family: var(--code); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
+.cmp-file small { color: var(--text-3); font-size: var(--fs-label); }
+.cmp-file.differ small::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--warn); vertical-align: 1px; }
+.cmp-file:hover:not(:disabled), .cmp-file.chosen { background: var(--raise); color: var(--text); }
+.cmp-file:disabled { cursor: default; opacity: 0.55; }
+.cmp-file:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.cmp-file-view { display: flex; min-width: 0; min-height: 0; flex-direction: column; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
+.cmp-file-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; padding: 0 16px; border-bottom: 1px solid var(--line-soft); }
+.cmp-file-head > code { overflow: hidden; font: 500 var(--fs-label) var(--code); text-overflow: ellipsis; white-space: nowrap; }
+.cmp-legend { display: flex; flex: none; gap: 8px; }
+.cmp-legend .bk-line { padding: 1px 8px; border-radius: var(--r-xs); font: var(--fs-label) var(--code); }
+.cmp-diff .bk-line:not(.gap) { font-family: var(--code); }
+.cmp-diff { display: grid; flex: 1; align-content: start; min-height: 0; margin: 0; padding: 8px 0; overflow: auto; font: var(--fs-label)/1.55 var(--code); }
+@media (max-width: 760px) {
+  .cmp-sides { grid-template-columns: minmax(0, 1fr); }
+  .cmp-versus { display: none; }
+  .cmp-files { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .cmp-row { grid-template-columns: minmax(100px, 0.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 0 12px; }
+}
+
+
+/* ── 118. Side lists (Studio files, History changes), Studio right column, roomier mod/file rows,
+   server settings without the right panel, Settings tabs full width. ── */
+
+/* A search box at the top of a side list fills the list's width (.app-shell.wb .ui-search set 260px before). */
+.app-shell.wb .git-list > .ui-search { flex: none; align-self: stretch; width: auto; min-width: 0; height: 40px; max-height: 40px; margin: 0 0 10px; padding: 0 16px; }
+.app-shell.wb .git-list > .ui-search > input { font-size: var(--fs-body); }
+.app-shell.wb .git-list > .ui-search > svg { width: 16px; height: 16px; }
+.app-shell.wb .studio-page .studio-list,
+.app-shell.wb .rewind-page .git-list { padding: 12px; }
+
+/* Rows in both lists: separate rounded tiles with a little air, no hairlines between them. */
+.app-shell.wb .studio-page .studio-rows,
+.app-shell.wb .rewind-rows { display: flex; flex-direction: column; gap: 2px; }
+.app-shell.wb .studio-page .studio-rows .list-row::before,
+.app-shell.wb .rewind-rows .list-row::before { display: none; }
+.app-shell.wb .studio-page .studio-rows .list-row.selected,
+.app-shell.wb .rewind-rows .list-row.selected { background: var(--raise); outline: 1px solid var(--line); }
+.app-shell.wb .studio-page .studio-rows .list-row.selected .list-title,
+.app-shell.wb .rewind-rows .list-row.selected .list-title { font-weight: 600; }
+
+/* Studio: kind headings read as headings, files sit under them in one indent. */
+.app-shell.wb .studio-page .studio-groups { gap: 6px; }
+.app-shell.wb .studio-page .studio-group + .studio-group { margin-top: 0; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.app-shell.wb .studio-page .studio-group-head { min-height: 38px; padding: 0; }
+.app-shell.wb .studio-page .studio-group-toggle { height: 38px; gap: 10px; padding: 0 8px; border-radius: var(--r-sm); font-size: var(--fs-body); }
+.app-shell.wb .studio-page .studio-group-toggle > svg:nth-child(2) { width: 15px; height: 15px; padding: 4px; border-radius: var(--r-xs); }
+.app-shell.wb .studio-page .studio-group-toggle > small { padding: 1px 8px; font-size: var(--fs-label); }
+.app-shell.wb .studio-page .studio-group-head .icon-button { width: 30px; height: 30px; }
+.app-shell.wb .studio-page .studio-rows { padding: 2px 0 4px; }
+.app-shell.wb .studio-page .studio-rows .list-row { min-height: 40px; padding: 4px 12px 4px 32px; border-radius: var(--r-sm); }
+.studio-row-meta { display: inline-flex; align-items: center; gap: 8px; }
+.studio-row-time { color: var(--text-3); font-size: var(--fs-label); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-shell.wb .studio-page .studio-rows .list-title { color: var(--text); font-size: var(--fs-body); font-weight: 500; }
+.app-shell.wb .studio-page .studio-rows .list-sub { color: var(--text-3); font-size: var(--fs-label); }
+.app-shell.wb .studio-page .studio-rows .studio-row.off .list-title { color: var(--text-3); }
+.app-shell.wb .studio-page .studio-list-empty { margin: 0; padding: 16px 8px; color: var(--text-3); font-size: var(--fs-body); }
+
+/* History: a file mark in front, name on top, folder and time under it, day labels as plain headings. */
+.app-shell.wb .rewind-rows .list-row { min-height: 58px; padding: 8px 12px; gap: 0 12px; border-radius: var(--r-sm); }
+.app-shell.wb .rewind-rows .list-lead { width: auto; }
+.rewind-mark { display: inline-grid; flex: none; width: 34px; height: 34px; place-items: center; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }
+.rewind-mark svg { width: 16px; height: 16px; }
+.rewind-row:hover .rewind-mark,
+.rewind-row.selected .rewind-mark { background: var(--raise-hover); }
+.app-shell.wb .rewind-rows .list-title { color: var(--text); font-size: var(--fs-body); font-weight: 500; }
+.app-shell.wb .rewind-rows .list-sub { overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
+.app-shell.wb .rewind-rows .rewind-day { min-height: 34px; padding: 16px 12px 8px; color: var(--text-2); font-size: var(--fs-label); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.app-shell.wb .rewind-rows .rewind-day:first-child { padding-top: 4px; }
+.app-shell.wb .rewind-rows .rewind-meta .chip,
+.app-shell.wb .rewind-rows .git-state { font-size: var(--fs-label); }
+
+/* Studio right column: the 3D view (moved out of the form) above the game preview, one scroll. */
+.studio-side { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 12px; padding: 12px 12px 12px 0; overflow-y: auto; }
+.studio-side-3d { display: flex; flex-direction: column; gap: 12px; }
+.studio-side-3d:empty { display: none; }
+.studio-side-3d:not(:empty) + .studio-side-hint { display: none; }
+.app-shell.wb .studio-page .studio-side > .studio-preview,
+.app-shell.wb .studio-page .studio-side > .studio-preview-none { flex: none; margin: 0; overflow: visible; }
+.studio-side-card { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
+.studio-side-title { color: var(--text-2); font-size: var(--fs-label); font-weight: 600; }
+.studio-side-card .studio-pack3d { gap: 8px; }
+.studio-side-card .studio-pack3d > span { color: var(--text-2); font-size: var(--fs-label); font-weight: 600; }
+.studio-side-card .studio-model-stage,
+.studio-side-card .studio-pack3d-stage,
+.studio-side-card .studio-mob-stage { height: 320px; }
+@media (max-width: 1100px) {
+  .studio-side { padding: 0 12px 12px; overflow: visible; }
+}
+
+/* Mods and plugins: taller rows with a little space between them. */
+.app-shell.wb .addon-list .addon-row { min-height: 68px; padding-block: 12px; }
+.app-shell.wb .addon-list .addon-row + .addon-row { margin-top: 3px; }
+.app-shell.wb .addon-list .addon-icon { width: 42px; height: 42px; border-radius: var(--r-sm); }
+.app-shell.wb .addon-list .addon-icon.empty svg { width: 18px; height: 18px; }
+.app-shell.wb .addon-list .addon-icon-space { width: 42px; }
+.app-shell.wb .addon-list .addon-row .list-title { font-size: var(--fs-body); }
+.app-shell.wb .addon-list .addon-row .list-sub { margin-top: 2px; font-size: var(--fs-label); }
+
+/* Files: taller rows, bigger marks (the virtual list measures each row, ROW_ESTIMATE follows). */
+.app-shell.wb .file-virtual > .file-row { min-height: 56px; padding-block: 8px; }
+.app-shell.wb .file-row .file-mark { width: 34px; height: 34px; border-radius: var(--r-sm); }
+.app-shell.wb .file-row .file-mark svg { width: 17px; height: 17px; }
+.app-shell.wb .file-cols .list-lead { width: 62px; }
+.app-shell.wb .file-row .list-title { font-size: var(--fs-body); }
+.app-shell.wb .file-head-list .file-head { min-height: 44px; }
+
+/* Server settings: no side panel. A changed row stands out in place with its saved value and an undo,
+   and the save bar at the bottom shows at every width. */
+.app-shell.wb.in-server .props-page .save-bar,
+.app-shell.wb .props-page .save-bar { display: flex; }
+.app-shell.wb .wb-props .property-row.changed { margin: 0 -14px; padding: 12px 16px; border-bottom-color: transparent; border-radius: var(--r-md); background: var(--raise); }
+.property-was { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; color: var(--text-3); font-size: var(--fs-label); }
+.property-was code { padding: 1px 8px; border-radius: var(--r-xs); background: var(--bg); color: var(--text-2); font: var(--fs-label) var(--code); text-decoration: line-through; }
+.property-undo { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r-full); background: transparent; color: var(--text-2); font: 500 var(--fs-label) var(--sans); cursor: pointer; }
+.property-undo:hover { background: var(--raise-hover); color: var(--text); }
+.property-undo:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.property-undo svg { width: 13px; height: 13px; }
+
+/* Server Settings tabs use the whole width; rows wrap their text, not the page. */
+.config-page .page-body { max-width: none; }
+.app-frame .config-page .settings-group { width: 100%; box-sizing: border-box; }
+
+/* 119. Studio home: the files already made, by kind, as cards that open them. */
+.studio-page .studio-home { gap: 16px; }
+.studio-home .studio-start-head { margin-bottom: 4px; }
+.studio-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.studio-home-card { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--fast), border-color var(--fast); }
+.studio-home-card:hover { border-color: var(--line); background: var(--raise); }
+.studio-home-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.studio-home-card .studio-mark { flex: none; width: 36px; height: 36px; }
+.studio-home-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.studio-home-text strong { overflow: hidden; font-size: var(--fs-body); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.studio-home-text small { overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
+.studio-home-card.off strong { color: var(--text-3); }
+@media (prefers-reduced-motion: reduce) {
+  .studio-home-card { transition: none; }
+}
+
+/* 120. Studio editor: name row and view row apart (the view switch keeps its pill look), table of contents for long forms. */
+.app-shell.wb .studio-page .studio-head { border-bottom: 0; padding-bottom: 8px; }
+.studio-head-title small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-views { display: flex; flex: none; align-items: center; gap: 8px; padding: 0 16px 12px; border-bottom: 1px solid var(--line-soft); }
+.studio-views .wb-seg { flex: none; }
+.studio-form-wrap { display: flex; min-width: 0; min-height: 0; }
+.studio-form-wrap > .studio-form { flex: 1; min-width: 0; }
+.studio-toc { display: flex; flex: none; flex-direction: column; gap: 2px; width: 168px; padding: 16px 8px; overflow-y: auto; border-right: 1px solid var(--line-soft); }
+.studio-toc button { display: flex; flex: none; align-items: center; min-height: 34px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-3); font: 500 var(--fs-body) var(--sans); text-align: left; cursor: pointer; transition: background-color var(--fast), color var(--fast); }
+.studio-toc button:hover { background: var(--raise); color: var(--text); }
+.studio-toc button.on { background: var(--raise); color: var(--text); font-weight: 600; }
+.studio-toc button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (max-width: 1100px) { .studio-toc { display: none; } }
+@media (prefers-reduced-motion: reduce) { .studio-toc button { transition: none; } }
+
+/* ── 122. Monolink Roles tab: the roles editor across the page, a line on what roles are for. ── */
+.monolink-page > .monolink-roles { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.monolink-page > .monolink-roles .monolink-roles-lead { margin: 0; }
+.monolink-page > .monolink-roles > .roles-card { display: grid; gap: 16px; margin: 0; padding: 20px; }
+.monolink-roles .web-card-head { display: flex; align-items: center; gap: 14px; }
+.monolink-roles .web-card-head > div { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.monolink-roles .web-card-head strong { font-size: var(--fs-card); }
+.monolink-roles .web-card-head small { color: var(--text-3); font-size: var(--fs-body); }
+
+/* The usage-counts notice says what is sent, so it wraps instead of cutting off. */
+.stats-toast .task-head { align-items: flex-start; }
+.stats-toast .task-head small { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.45; }

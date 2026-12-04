@@ -4,7 +4,7 @@ import postcss from "postcss";
 
 const root = path.resolve(import.meta.dirname, "..");
 const prune = process.argv.includes("--prune");
-const cssFiles = ["src/App.css", "src/components/primitives/primitives.css"].map((f) => path.join(root, f));
+const cssFiles = [...fs.readdirSync(path.join(root, "src/styles/app")).map((f) => "src/styles/app/" + f), "src/components/primitives/primitives.css"].map((f) => path.join(root, f));
 
 const walk = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
