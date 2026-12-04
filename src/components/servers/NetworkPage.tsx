@@ -6,6 +6,7 @@ import { useServices } from "../../lib/services";
 import { Icon } from "../ui/Icon";
 import { ProxyNetwork } from "../panels/ProxyNetwork";
 import { VpsTunnelCard } from "./VpsTunnelCard";
+import { NamesCard } from "./NamesCard";
 
 type NetworkServer = { id: string; name?: string; core: string; port: number; status?: string; version?: string; remoteHost?: string | null; panelHost?: string | null };
 
@@ -44,6 +45,7 @@ export function NetworkPage({
   const copiedTimer = useRef<number | null>(null);
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [checking, setChecking] = useState(false);
+  const [named, setNamed] = useState<string | null>(null);
 
   async function testReach() {
     setChecking(true);
@@ -115,8 +117,8 @@ export function NetworkPage({
         <div className="tool-content reach-page">
           <div className="page-body">
           {(() => {
-            const best = tunnel?.address || (lanIp ? `${lanIp}:${server.port}` : `localhost:${server.port}`);
-            const outside = !!tunnel?.address;
+            const best = named || tunnel?.address || (lanIp ? `${lanIp}:${server.port}` : `localhost:${server.port}`);
+            const outside = !!named || !!tunnel?.address;
             return (
               <section className="reach-hero">
                 <span className="reach-hero-label">{tr("Address to send friends")}</span>
@@ -172,6 +174,9 @@ export function NetworkPage({
               </section>
             );
           })()}
+          {!onWeb && !server.remoteHost && !server.panelHost && (
+            <NamesCard key={server.id} serverId={server.id} serverPort={server.port} running={server.status === "running"} onAddress={setNamed} />
+          )}
           <details className="reach-more" open={!tunnel && !lanIp}>
             <summary>{tr("Other ways")}</summary>
           <div className="reach-tiles">

@@ -1040,3 +1040,15 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, text
 
 .chart-plot { position: relative; }
 .pj-body .project-changelog { max-width: none; }
+
+.names-card { display: grid; gap: 10px; }
+.names-count { margin-left: auto; color: var(--text-3); font-size: var(--fs-label); font-weight: 500; }
+.names-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.names-row .reach-address { flex: 0 1 auto; }
+.names-status { flex: 1 1 180px; min-width: 0; color: var(--text-2); font-size: var(--fs-body); }
+.names-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.names-input { display: flex; flex: 1 1 220px; align-items: center; height: 36px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); overflow: hidden; }
+.names-input:focus-within { border-color: var(--line-strong); }
+.names-input input { flex: 1; min-width: 0; height: 100%; padding: 0 0 0 12px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
+.names-input span { padding: 0 12px 0 2px; color: var(--text-3); }
+.names-warn { color: var(--text-2); }
