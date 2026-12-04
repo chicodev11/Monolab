@@ -1,8 +1,3 @@
-//! Port forwarding through your own VPS (instead of playit): the app keeps an SSH connection to one of your saved
-//! SSH servers and asks it to listen on a port (`ssh -R 0.0.0.0:<port>:127.0.0.1:<server port>`). Players join
-//! `<VPS address>:<port>`. Java edition only (TCP). The tunnel runs while the app is open and comes back by itself
-//! when the connection drops. The choice (which VPS, which port) is remembered per server in `vps-tunnels.json`.
-
 use crate::data_root::MonolabDirs;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -10,7 +5,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
-/// Seconds between tries when the VPS can't be reached.
 const RETRY_SECS: u64 = 10;
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -23,12 +17,9 @@ struct Saved {
 #[derive(Clone, Debug, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct VpsTunnel {
-    /// The saved SSH server, empty when none was picked yet.
     pub host: String,
     pub port: u16,
-    /// Started (and trying to stay connected).
     pub running: bool,
-    /// Connected right now: players can join `address`.
     pub connected: bool,
     pub address: String,
     pub error: String,
@@ -58,7 +49,6 @@ fn store(app: &AppHandle, all: &HashMap<String, Saved>) -> Result<(), String> {
     std::fs::write(path, text).map_err(|error| format!("Could not save the tunnel settings: {error}"))
 }
 
-/// What the Network tab shows for a server.
 pub fn state(app: &AppHandle, server: &str) -> VpsTunnel {
     if let Some(one) = live().lock().expect("tunnel poisoned").get(server) {
         return one.status.lock().expect("tunnel poisoned").clone();
@@ -67,7 +57,6 @@ pub fn state(app: &AppHandle, server: &str) -> VpsTunnel {
     VpsTunnel { host: saved.host, port: saved.port, ..Default::default() }
 }
 
-/// Starts (or restarts) the tunnel: `host` is a saved SSH server id, `port` the port players use on it.
 pub fn start(app: &AppHandle, server: &str, host: &str, port: u16, local_port: u16) -> Result<VpsTunnel, String> {
     if port < 1024 {
         return Err("Pick a port from 1024 up (lower ones need root on the VPS).".into());
@@ -119,7 +108,6 @@ async fn keep(app: AppHandle, host: String, port: u16, local_port: u16, status: 
     }
 }
 
-/// Closes the SSH connection when the tunnel task ends (stopped or aborted).
 struct Closer(Option<Arc<crate::remote::Conn>>);
 
 impl Drop for Closer {
@@ -130,14 +118,12 @@ impl Drop for Closer {
     }
 }
 
-/// Stops the tunnel (the saved choice stays for next time).
 pub fn stop(server: &str) {
     if let Some(one) = live().lock().expect("tunnel poisoned").remove(server) {
         one.task.abort();
     }
 }
 
-/// Stops and forgets the choice.
 pub fn forget(app: &AppHandle, server: &str) -> Result<(), String> {
     stop(server);
     let mut all = load(app);

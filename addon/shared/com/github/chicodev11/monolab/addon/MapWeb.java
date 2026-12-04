@@ -34,11 +34,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import javax.imageio.ImageIO;
 
-/**
- * Serves the world map on a port of its own, so friends open it straight from the server (forward the port on the
- * router). Settings come from {@code web.json} next to the map folder, which the Monolab app writes; the file is
- * watched, so changes apply without restarting the server.
- */
 final class MapWeb {
     private static final int MOST_Z = 5;
     private static final int LEAST_Z = -3;
@@ -118,8 +113,6 @@ final class MapWeb {
         close();
         writeStatus(false, 0, "");
     }
-
-    // ---- settings -----------------------------------------------------------------------------------------
 
     private void watch() {
         while (running) {
@@ -214,7 +207,6 @@ final class MapWeb {
             try {
                 old.close();
             } catch (IOException ignored) {
-                // Already closed.
             }
         }
         if (pool != null) {
@@ -235,11 +227,8 @@ final class MapWeb {
                     .end());
             Files.move(temp, status, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException ignored) {
-            // Only a status for the app to show.
         }
     }
-
-    // ---- http ---------------------------------------------------------------------------------------------
 
     private void accept(ServerSocket opened, ExecutorService workers) {
         while (running && !opened.isClosed()) {
@@ -256,7 +245,6 @@ final class MapWeb {
         }
     }
 
-    /** One connection carries many requests (keep-alive): a new TCP handshake per tile is what made far viewers slow. */
     private void handle(Socket client) {
         try (client) {
             client.setSoTimeout(15_000);
@@ -291,7 +279,6 @@ final class MapWeb {
                 }
             }
         } catch (IOException | RuntimeException ignored) {
-            // A viewer that went away, or an idle connection timing out.
         }
     }
 
@@ -311,7 +298,6 @@ final class MapWeb {
         throw new IOException("line too long");
     }
 
-    /** Answers one request; false when the connection should close afterwards. */
     private boolean route(Socket client, boolean head, String target, String match) throws IOException {
         Settings settings = now;
         String path = target;
@@ -443,7 +429,6 @@ final class MapWeb {
             stream.write(body);
             stream.flush();
         } catch (IOException ignored) {
-            // The viewer left.
         }
     }
 
@@ -474,8 +459,6 @@ final class MapWeb {
             return 0;
         }
     }
-
-    // ---- what the page asks for ---------------------------------------------------------------------------
 
     private static boolean realmOk(String realm) {
         return !realm.isEmpty() && realm.length() <= 96 && !realm.contains("..") && !realm.startsWith(".")
@@ -583,14 +566,10 @@ final class MapWeb {
                 }
             }
         } catch (Exception unreadable) {
-            // Players are a nice extra; an unreadable file just shows nobody.
         }
         return list.append(']').toString();
     }
 
-    // ---- tiles --------------------------------------------------------------------------------------------
-
-    /** Every drawn region with its stamp, so an open page can tell which tiles the add-on just redrew. */
     private String stamps(String realm) {
         StringBuilder out = new StringBuilder("[");
         for (Map.Entry<Long, Long> one : index(realm).entrySet()) {
@@ -607,7 +586,6 @@ final class MapWeb {
         return ((long) rx << 32) | (rz & 0xFFFFFFFFL);
     }
 
-    /** Which regions are drawn for a realm and when they last changed. Listed again at most every few seconds. */
     private Map<Long, Long> index(String realm) {
         synchronized (indexes) {
             Object[] held = indexes.get(realm);
@@ -632,11 +610,9 @@ final class MapWeb {
                         found.put(key(Integer.parseInt(bits[0]), Integer.parseInt(bits[1])),
                                 Files.getLastModifiedTime(one).toMillis() * 31 + Files.size(one));
                     } catch (NumberFormatException | IOException skipped) {
-                        // A tile being replaced right now.
                     }
                 }
             } catch (IOException none) {
-                // No such realm.
             }
             indexes.put(realm, new Object[] {nowMs, found});
             return found;
@@ -754,7 +730,6 @@ final class MapWeb {
                 Files.move(temp, png, StandardCopyOption.REPLACE_EXISTING);
                 Files.writeString(mark, sig);
             } catch (IOException cannotKeep) {
-                // The picture is still served; it just gets drawn again next time.
             }
         }
         synchronized (loading) {
@@ -763,12 +738,6 @@ final class MapWeb {
         return bytes;
     }
 
-    // ---- drawing ahead ------------------------------------------------------------------------------------
-
-    /**
-     * Draws the zoomed-out levels in the background so the first look at a big world doesn't wait for hundreds of
-     * regions. Steps aside whenever someone is loading tiles, and only redraws what changed.
-     */
     private void warm() {
         while (running) {
             try {
@@ -839,9 +808,6 @@ final class MapWeb {
         }
     }
 
-    // ---- player faces -------------------------------------------------------------------------------------
-
-    /** An 8x8 face (with the hat layer) for someone online, looked up once a day; null when unknown. */
     private byte[] head(String name) {
         if (!name.matches("[A-Za-z0-9_]{1,16}") || !online(name)) {
             return null;

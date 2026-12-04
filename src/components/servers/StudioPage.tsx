@@ -25,7 +25,6 @@ import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
 
 const CodeEditor = lazy(() => import("../files/CodeEditor").then((module) => ({ default: module.CodeEditor })));
 
-/** Studio kinds in the order the add-on lists them; labels are made when drawn, never at module load. */
 export const STUDIO_KINDS = [
   "scoreboard",
   "tab",
@@ -63,7 +62,6 @@ export const STUDIO_KINDS = [
   "nametag",
 ] as const;
 export type StudioKind = (typeof STUDIO_KINDS)[number];
-/** Kinds the node editor opens for (`rootsOf` in StudioGraph), besides rules. */
 const NODE_KINDS: string[] = ["command", "function", "quest", "item", "block", "furniture", "enchant", "npc", "mob"];
 
 export function kindLabel(kind: string): string {
@@ -141,7 +139,6 @@ export function kindLabel(kind: string): string {
   }
 }
 
-/** The kinds in groups, for the start page and the New menu. Group names are made when drawn. */
 const KIND_GROUPS: { id: string; kinds: string[] }[] = [
   { id: "look", kinds: ["scoreboard", "tab", "motd", "chat", "message", "announcement", "bossbar", "hologram", "nametag", "font"] },
   { id: "items", kinds: ["item", "recipe", "loot", "enchant", "song", "painting", "cosmetic", "trade", "shop"] },
@@ -166,7 +163,6 @@ function groupLabel(id: string): string {
   }
 }
 
-/** One icon per kind, for the list and the start cards. */
 const KIND_ICON: Record<string, string> = {
   scoreboard: "list",
   tab: "users",
@@ -204,7 +200,6 @@ const KIND_ICON: Record<string, string> = {
   rule: "wand",
 };
 
-/** What each kind changes in the game, for the start cards. */
 function kindHint(kind: string): string {
   switch (kind) {
     case "scoreboard":
@@ -280,7 +275,6 @@ function kindHint(kind: string): string {
   }
 }
 
-/** File names the add-on accepts: a-z, 0-9, - and _, up to 48. */
 export function studioName(input: string): string | null {
   const name = input.trim().toLowerCase().replace(/\s+/g, "-");
   return /^[a-z0-9_-]{1,48}$/.test(name) ? name : null;
@@ -289,7 +283,6 @@ export function studioName(input: string): string | null {
 const POLL_MS = 3000;
 
 type Open = { kind: string; id: string; text: string; hash: string; edited: string | null };
-/** One thing the add-on reported over the live line: a join or leave, or a rule that ran. */
 type Heard = { key: number; at: number; type: "player" | "trace"; text: string; rule?: string; passed?: boolean };
 const MOST_HEARD = 60;
 
@@ -310,15 +303,12 @@ export function StudioPage({
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
   askText: (title: string, label: string, value: string, confirmLabel: string) => Promise<string | null>;
   openAddons: () => void;
-  /** Opens History's automatic saves on one file (a path in the server folder). Missing where there are none (SSH, panel). */
   openHistory?: (path: string) => void;
-  /** False when the page above already shows the install strip, so the note here stays quiet. */
 }) {
   const listPane = usePaneWidth("studio-list", 320, 220, 560);
   const previewPane = usePaneWidth("studio-preview", 460, 260, 900);
   const [sideSlot, setSideSlot] = useState<HTMLElement | null>(null);
   const [overview, setOverview] = useState<StudioOverview | null>(null);
-  /** The Minecraft pictures this server's studio needs; the studio opens only once they are on this PC. */
   const [assets, setAssets] = useState<StudioAssets | null>(null);
   const [assetsProblem, setAssetsProblem] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -352,7 +342,6 @@ export function StudioPage({
   const [showAssets, setShowAssets] = useState(false);
   const [fileQuery, setFileQuery] = useState("");
   const [startQuery, setStartQuery] = useState("");
-  // Kinds folded in the file list; remembered per PC.
   const [folded, setFolded] = useState<string[]>(() => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem("monolab.studio.folded") ?? "[]");
@@ -367,7 +356,6 @@ export function StudioPage({
       try {
         localStorage.setItem("monolab.studio.folded", JSON.stringify(next));
       } catch {
-        // Only remembered for this visit.
       }
       return next;
     });
@@ -380,9 +368,7 @@ export function StudioPage({
   const [mode, setMode] = useState<"form" | "nodes" | "text">("form");
   const [heard, setHeard] = useState<Heard[]>([]);
   const [listening, setListening] = useState(false);
-  // Keys for live rows stay unique across reconnects.
   const heardSerial = useRef(0);
-  // Plugins the user chose to run alongside ours anyway: their warning stays hidden on this server.
   const [keptBoth, setKeptBoth] = useState<string[]>(() => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(`monolab.studio.keepBoth.${serverId}`) ?? "[]");
@@ -392,8 +378,6 @@ export function StudioPage({
     }
   });
 
-  // Glyph pictures are read once per server; a font file made, changed or turned off anywhere (a teammate,
-  // an AI, the files page) shows here as a different list, and the previews read them again.
   const fonts = useRef("");
   const load = useCallback(async () => {
     try {
@@ -414,7 +398,6 @@ export function StudioPage({
     void load();
   }, [load]);
 
-  // Joins, leaves and rule runs, live from the add-on while a server on this PC or over SSH runs.
   useEffect(() => {
     if (!running) {
       setListening(false);
@@ -448,7 +431,6 @@ export function StudioPage({
       if (entry.type === "trace" && name) entry.text = entry.text ? `${name} · ${entry.text}` : name;
       setHeard((was) => [entry, ...was].slice(0, MOST_HEARD));
     });
-    // The add-on writes live.json a moment after it starts; try again a few times.
     const tryWatch = (left: number) => {
       void commands.studioWatch(serverId).then(
         (ok) => {
@@ -467,14 +449,12 @@ export function StudioPage({
     };
   }, [running, serverId]);
 
-  // The add-on rereads files every 2 seconds; while the server runs, keep its verdicts fresh.
   useEffect(() => {
     if (!running) return;
     const timer = window.setInterval(() => void load(), POLL_MS);
     return () => window.clearInterval(timer);
   }, [running, load]);
 
-  // The kinds this server's add-on runs (Pumpkin: the looks only); a kind with files left over still shows.
   const runs = useMemo<StudioKind[]>(() => STUDIO_KINDS.filter((kind) => !overview || overview.kinds.includes(kind)), [overview]);
   const groups = useMemo(() => {
     const list = overview?.resources ?? [];
@@ -487,7 +467,6 @@ export function StudioPage({
   }, [overview, fileQuery]);
   const fileOf = (kind: string, id: string) => `${overview?.root ?? "plugins/Monolab/studio"}/${kind}/${id}.json`;
 
-  /** Every saved version of the open file, in History. Unsaved edits would be lost, so ask first. */
   async function showHistory() {
     if (!open || !openHistory) return;
     if (dirty && !(await confirm(tr("Leave without saving?"), tr("Your changes to {0} aren't saved yet.", [open.id]), tr("Leave"), true))) return;
@@ -598,7 +577,6 @@ export function StudioPage({
     }
   }
 
-  /** Turns studio kinds on or off for this server (`studio-<kind>` in the add-on's config.yml). */
   async function setKinds(kinds: string[], on: boolean) {
     setBusy(true);
     try {
@@ -617,7 +595,6 @@ export function StudioPage({
     try {
       localStorage.setItem(`monolab.studio.keepBoth.${serverId}`, JSON.stringify(next));
     } catch {
-      // Only remembered for this visit.
     }
   }
 
@@ -652,7 +629,6 @@ export function StudioPage({
     );
   }
   if (!assets?.ready) {
-    // The studio draws with the game's own pictures, so they must be here first, for this exact version.
     return (
       <div className="studio-page">
       <div className="wb-head">{title}</div>
@@ -966,7 +942,6 @@ export function StudioPage({
                 )}
                 {shownMode !== "nodes" && hasPreview(open.kind) && <Splitter pane={previewPane} side="right" label={tr("Resize the preview")} className="studio-preview-splitter" />}
                 {shownMode !== "nodes" && hasPreview(open.kind) && (
-                  // The right column: the 3D view from the form (when it has one) above the game preview.
                   <div className="studio-side">
                     <div ref={setSideSlot} className="studio-side-3d" />
                     {open.kind === "model" ? (
@@ -982,7 +957,6 @@ export function StudioPage({
             </>
           ) : (
             overview.resources.length > 0 ? (
-            // Home with files: everything already made, by kind, ready to open. New things start from New.
             <div className="studio-start studio-home">
               <div className="studio-start-head">
                 <div>

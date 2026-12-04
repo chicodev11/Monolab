@@ -35,16 +35,6 @@ import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/**
- * Studio models (M4): a Blockbench model shown as one item display per bone. The app bakes everything into a rig,
- * {@code studio/pack/models/<id>.json} (see {@code src-tauri/src/studio_pack_models.rs}): each part's item model and
- * its pose for the rest frame and every tick of every animation. Here we only spawn the displays and step through
- * frames, each change smoothed over one tick by the display's own interpolation. Nothing is saved into the world.
- *
- * <p>Other features use {@link #get()}: {@link #spawn} at a spot, {@link #attach} to an entity, then
- * {@link Instance#play} and {@link Instance#remove}. A model file with {@code place} is shown there by itself, like a
- * hologram. The {@code animation} action plays an animation on every placed copy of a model.
- */
 final class StudioModels implements Listener {
     static final long TICK_EVERY = 20L;
 
@@ -67,11 +57,8 @@ final class StudioModels implements Listener {
     private volatile List<Studio.Resource> models = List.of();
     private final Map<String, Rig> rigs = new ConcurrentHashMap<>();
     private final Map<String, Long> rigStamps = new ConcurrentHashMap<>();
-    /** Placed by their file ({@code place}), by model id. */
     private final Map<String, Instance> placed = new ConcurrentHashMap<>();
-    /** Every live copy, placed or not, by the entity uuid of any of its parts or hitbox. */
     private final Map<UUID, Instance> byEntity = new ConcurrentHashMap<>();
-    /** Copies that follow an entity (an NPC, a mob), by that entity's uuid. */
     private final Map<UUID, Instance> following = new ConcurrentHashMap<>();
     private final Set<Instance> live = ConcurrentHashMap.newKeySet();
     private final Map<String, String> reported = new ConcurrentHashMap<>();
@@ -85,7 +72,6 @@ final class StudioModels implements Listener {
         this.key = new NamespacedKey(plugin, "model");
     }
 
-    /** The running feature, for NPCs, furniture and mobs. Null before the add-on starts. */
     static StudioModels get() {
         return current;
     }
@@ -110,7 +96,6 @@ final class StudioModels implements Listener {
                         report(one.id(), problem);
                     }
                 }
-                // Placed copies are rebuilt from scratch: the next tick spawns what is there now.
                 for (String id : List.copyOf(placed.keySet())) {
                     Instance gone = placed.remove(id);
                     if (gone != null) {
@@ -127,7 +112,6 @@ final class StudioModels implements Listener {
                 return;
             }
             if (model.isEmpty()) {
-                // In a mob's skill: that mob's own model.
                 Instance own = run.caster() == null ? null : following.get(run.caster().getUniqueId());
                 if (own != null) {
                     own.play(name);
@@ -138,9 +122,6 @@ final class StudioModels implements Listener {
         });
     }
 
-    // ---------- rigs ----------
-
-    /** The model's rig, reread when the file changed. Any thread. */
     Rig rig(String id) {
         if (!id.matches("[a-z0-9_-]{1,48}")) {
             return Rig.MISSING;
@@ -233,9 +214,6 @@ final class StudioModels implements Listener {
         return null;
     }
 
-    // ---------- placed models ----------
-
-    /** Every second on the global region thread: spawn placed models whose chunk is loaded, show by permission. */
     void tick() {
         for (Studio.Resource one : models) {
             Map<String, Object> place = StudioText.object(one.data(), "place");
@@ -278,7 +256,6 @@ final class StudioModels implements Listener {
         }
     }
 
-    /** Plays an animation (or role) on every placed copy of a model. Any thread. */
     void playOn(String model, String animation) {
         for (Instance one : live) {
             if (one.model.equals(model)) {
@@ -287,9 +264,6 @@ final class StudioModels implements Listener {
         }
     }
 
-    // ---------- the API ----------
-
-    /** Shows a model at a spot (on that spot's region thread). Null when it has no rig yet or the server is too old. */
     Instance spawn(String model, Location at) {
         Rig rig = rig(model);
         Studio.Resource file = resource(model);
@@ -305,10 +279,6 @@ final class StudioModels implements Listener {
 
     private final Map<java.util.UUID, Instance> emotes = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /**
-     * The {@code emote} action: the model rides the player, plays the animation once and goes (a new emote ends the
-     * last one). On the player's thread. Returns why it couldn't, or null.
-     */
     String emote(org.bukkit.entity.Player player, String model, String animation) {
         Instance was = emotes.remove(player.getUniqueId());
         if (was != null) {
@@ -332,15 +302,10 @@ final class StudioModels implements Listener {
         return null;
     }
 
-    /** Shows a model on an entity, following it (on that entity's thread). The model goes when the entity does. */
     Instance attach(String model, Entity entity) {
         return attach(model, entity, true);
     }
 
-    /**
-     * The same; {@code withHitbox} false leaves out the model's hitbox and seat, for a mob whose own (invisible) body
-     * is what players hit and click.
-     */
     Instance attach(String model, Entity entity, boolean withHitbox) {
         Rig rig = rig(model);
         Studio.Resource file = resource(model);
@@ -356,7 +321,6 @@ final class StudioModels implements Listener {
         return made;
     }
 
-    /** One copy of a model in the world. */
     final class Instance {
         final String model;
         private final Rig rig;
@@ -373,7 +337,6 @@ final class StudioModels implements Listener {
         private int lastFrame = Integer.MIN_VALUE;
         private String lastAnimation;
         private volatile boolean removed;
-        /** Set by {@link #finish}: stays where it is, plays its last animation and goes. */
         private volatile boolean finishing;
 
         private Instance(String model, Rig rig, Map<String, Object> data, Entity follow, boolean withHitbox) {
@@ -390,7 +353,6 @@ final class StudioModels implements Listener {
             return rig.animations().containsKey(name) ? name : null;
         }
 
-        /** A role (idle, walk...) or an animation's own name. */
         private String resolve(String name) {
             String byRole = StudioText.text(StudioText.object(data, "animations"), name, "");
             if (rig.animations().containsKey(byRole)) {
@@ -465,7 +427,6 @@ final class StudioModels implements Listener {
         }
 
         private static Location seatAt(Location at, float[] spot) {
-            // The rig is in model space; turn the seat by the model's yaw like the displays turn.
             double yaw = Math.toRadians(-at.getYaw());
             double x = spot[0] * Math.cos(yaw) + spot[2] * Math.sin(yaw);
             double z = -spot[0] * Math.sin(yaw) + spot[2] * Math.cos(yaw);
@@ -476,7 +437,6 @@ final class StudioModels implements Listener {
             return !removed && !parts.isEmpty() && parts.get(0).isValid();
         }
 
-        /** Plays an animation or role from its start. Unknown names are ignored. Any thread. */
         void play(String name) {
             String found = resolve(name);
             if (found != null) {
@@ -485,23 +445,17 @@ final class StudioModels implements Listener {
             }
         }
 
-        /** Ticks an animation (or role) lasts, 0 when the model has none by that name. */
         long length(String name) {
             String found = resolve(name);
             Animation animation = found == null ? null : rig.animations().get(found);
             return animation == null ? 0 : animation.frames().size();
         }
 
-        /** Back to idle (or the rest pose). */
         void stopAnimation() {
             playing = idle();
             started = -1;
         }
 
-        /**
-         * For a mob: walk while it moves, idle while it stands. Leaves a one-off animation (attack, hurt...) playing
-         * until it ends. Any thread.
-         */
         void moving(boolean moving) {
             if (finishing) {
                 return;
@@ -519,10 +473,6 @@ final class StudioModels implements Listener {
             }
         }
 
-        /**
-         * Stops following (its entity died), plays a role or animation once where it is, then goes; goes at once when
-         * the model has no such animation. Any thread.
-         */
         void finish(String name) {
             if (removed) {
                 return;
@@ -543,7 +493,6 @@ final class StudioModels implements Listener {
             }
         }
 
-        /** Every tick on the first part's thread. */
         private void step() {
             if (removed) {
                 return;
@@ -582,7 +531,7 @@ final class StudioModels implements Listener {
                     case "hold" -> index = (int) Math.min(elapsed, count - 1);
                     default -> {
                         if (elapsed >= count && finishing) {
-                            return; // Holds the last frame until it goes.
+                            return;
                         }
                         if (elapsed >= count) {
                             String back = idle();
@@ -608,7 +557,6 @@ final class StudioModels implements Listener {
             }
         }
 
-        /** Shows permission-only models to players who have the permission (every second). */
         private void showByPermission() {
             if (removed || !"permission".equals(StudioText.text(data, "visibility", "everyone"))) {
                 return;
@@ -640,7 +588,6 @@ final class StudioModels implements Listener {
             actions.run(data.get("clickActions"), run);
         }
 
-        /** Takes the model out of the world. Any thread. */
         void remove() {
             if (removed) {
                 return;
@@ -669,7 +616,6 @@ final class StudioModels implements Listener {
             }
         }
 
-        /** When the plugin turns off: right here, nothing can be scheduled any more. */
         private void removeNow() {
             removed = true;
             List<Entity> all = new ArrayList<>(parts);
@@ -685,13 +631,11 @@ final class StudioModels implements Listener {
                         one.remove();
                     }
                 } catch (RuntimeException otherThread) {
-                    // Folia: not this region's entity. It isn't saved, so it goes with its chunk.
                 }
             }
         }
     }
 
-    /** The part's transformation in a frame: 10 numbers each (translation, rotation x y z w, scale). */
     static Transformation pose(float[] frame, int part) {
         int at = part * 10;
         if (frame.length < at + 10) {
@@ -704,7 +648,6 @@ final class StudioModels implements Listener {
                 new Quaternionf());
     }
 
-    /** {width, height} in blocks, or null for no hitbox. Same rules as {@code studio_format::model::hitbox}. */
     static double[] hitboxOf(Map<String, Object> data) {
         Map<String, Object> box = StudioText.object(data, "hitbox");
         double width = box.get("width") instanceof Double one ? Math.max(0, Math.min(16, one)) : 0;
@@ -731,7 +674,6 @@ final class StudioModels implements Listener {
         }
     }
 
-    /** When the plugin turns off. */
     void stop() {
         models = List.of();
         for (Instance one : live) {

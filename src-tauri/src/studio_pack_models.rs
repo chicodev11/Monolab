@@ -1,49 +1,24 @@
-//! Studio maker M4 (`docs/studio-maker.md`): studio models (`studio/model/*.json`) into the resource pack, and the
-//! rig the add-ons play. Each model file names a Blockbench asset (`studio/assets/models/<model>.bbmodel`):
-//!
-//! - every bone with cubes becomes one item model `assets/monolab/models/model/<id>/p<n>.json` and an item model
-//!   definition `assets/monolab/items/model/<id>/p<n>.json` (the add-on sets `item_model` to `monolab:model/<id>/p<n>`),
-//!   with the cubes given relative to the bone's pivot. Cubes turned in a way item models can't (more than one axis,
-//!   or not a 22.5° step up to 45°) get a part of their own that the display entity turns instead.
-//! - item model elements must stay inside -16..32, so a big bone is drawn smaller and the display scales it back up.
-//! - pictures kept inside the `.bbmodel` go to `assets/monolab/textures/model/<id>/<n>.png`; a linked one is taken
-//!   from the studio texture of the same name.
-//! - the rig, `studio/pack/models/<id>.json` ([`RIG_FOLDER`]): per part its bone, item and a pose for the rest frame
-//!   and every tick of every animation (translation, rotation, scale for the display's transformation, in blocks).
-//!   The add-ons only step through frames, so the Blockbench rules live in one place (`studio_format::bbmodel`).
-//!
-//! Item model definitions came in 1.21.4 (pack format 46); older versions get no model files and a status line.
-
-// TEMPORARY until studio_pack_write calls model_files (see the M4 handover); remove this line then.
-
 use crate::studio_pack::{pack_format, Source, NAMESPACE};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use studio_format::bbmodel::{self, Model, Pose, Quat, Vec3};
 use studio_format::model as rules;
 
-/// Where rigs go, under the studio folder: `studio/pack/models/<id>.json`.
 pub const RIG_FOLDER: &str = "pack/models";
-/// Pack format 46 = 1.21.4.
 const DEFINITIONS_FROM: u32 = 46;
-/// Item model elements may reach from -16 to 32: 24 either side of the middle.
 const REACH: f64 = 24.0;
-/// The item model element rotations the game takes.
 const ANGLES: [f64; 4] = [-45.0, -22.5, 22.5, 45.0];
 
 type Data = Map<String, Value>;
 
-/// What the pack builder adds: files in the zip, and rigs to write next to it (id, bytes).
 #[derive(Default, Debug)]
 pub struct ModelOutput {
     pub files: Vec<(String, Vec<u8>)>,
     pub rigs: Vec<(String, Vec<u8>)>,
 }
 
-/// One display entity: a bone's cubes, or one turned cube of it.
 struct Part {
     bone: usize,
-    /// For a turned cube: its pivot (relative to the bone's) and turn.
     own: Option<(Vec3, Quat)>,
     cubes: Vec<usize>,
 }
@@ -56,7 +31,6 @@ fn round(value: f64) -> f64 {
     (value * 10000.0).round() / 10000.0
 }
 
-/// The single axis and angle an item model element can take for this turn, if it can.
 fn element_turn(rotation: Vec3) -> Option<Option<(&'static str, f64)>> {
     let turned: Vec<usize> = (0..3).filter(|at| rotation[*at].abs() > 1e-6).collect();
     match turned.as_slice() {
@@ -87,7 +61,6 @@ fn parts(model: &Model) -> Vec<Part> {
     out
 }
 
-/// The part's pivot in model pixels: the bone's, or the turned cube's own.
 fn pivot(model: &Model, part: &Part) -> Vec3 {
     match part.own {
         Some(_) => model.cubes[part.cubes[0]].origin,
@@ -95,7 +68,6 @@ fn pivot(model: &Model, part: &Part) -> Vec3 {
     }
 }
 
-/// How much smaller the part is drawn so its cubes fit an item model (1 = as is).
 fn shrink(model: &Model, part: &Part) -> f64 {
     let center = pivot(model, part);
     let reach = part.cubes.iter().flat_map(|&cube| {
@@ -105,7 +77,6 @@ fn shrink(model: &Model, part: &Part) -> f64 {
     (reach.fold(0.0, f64::max) / REACH).max(1.0)
 }
 
-/// The item model for one part. `textures`: the model's texture index → resource name (missing = not available).
 fn part_model(model: &Model, part: &Part, textures: &BTreeMap<usize, String>) -> Value {
     let center = pivot(model, part);
     let small = shrink(model, part);
@@ -152,7 +123,6 @@ fn part_model(model: &Model, part: &Part, textures: &BTreeMap<usize, String>) ->
     json!({ "textures": names, "elements": elements })
 }
 
-/// The pose of each part in a frame, as the display's transformation wants it (blocks, model scale applied).
 fn frame(parts: &[Part], shrinks: &[f64], bones: &[Pose], scale: f64) -> Vec<f64> {
     let mut out = Vec::with_capacity(parts.len() * 10);
     for (part, small) in parts.iter().zip(shrinks) {
@@ -168,7 +138,6 @@ fn frame(parts: &[Part], shrinks: &[f64], bones: &[Pose], scale: f64) -> Vec<f64
     out.into_iter().map(round).collect()
 }
 
-/// The rig file for one model: parts, rest frame, baked animations, the seat spot, problems.
 fn rig(id: &str, data: &Data, model: &Model, parts: &[Part], problems: Vec<String>) -> Value {
     let scale = rules::scale(data);
     let shrinks: Vec<f64> = parts.iter().map(|part| shrink(model, part)).collect();
@@ -217,7 +186,6 @@ fn problem_rig(id: &str, problems: Vec<String>) -> (String, Vec<u8>) {
     (id.to_string(), bytes(&json!({ "schema": 1, "id": id, "parts": [], "rest": [], "animations": {}, "problems": problems })))
 }
 
-/// The pack files and rigs for every good model file.
 pub fn model_files(version: &str, models: &[(String, Data)], sources: &[Source]) -> ModelOutput {
     let mut output = ModelOutput::default();
     let new_enough = pack_format(version) >= DEFINITIONS_FROM;
@@ -330,7 +298,6 @@ mod tests {
         ];
         let models = data(json!({ "model": "pet", "scale": 2, "seat": "saddle", "animations": { "idle": "wag" } }));
         let out = model_files("1.21.4", &models, &sources);
-        // body (with the 22.5° cube inside), its odd cube on its own, the tail: 3 parts.
         assert!(out.files.iter().any(|(path, _)| path == "assets/monolab/textures/model/pet/0.png"));
         let body: Value = serde_json::from_slice(find(&out.files, "assets/monolab/models/model/pet/p0.json")).unwrap();
         assert_eq!(body["elements"].as_array().unwrap().len(), 2);
@@ -352,7 +319,6 @@ mod tests {
         assert_eq!(rig["parts"].as_array().unwrap().len(), 3);
         assert_eq!(rig["parts"][1]["bone"], "body");
         assert_eq!(rig["rest"].as_array().unwrap().len(), 30);
-        // The tail is drawn at 24/80 size, so its display scales back up by 80/24, times the model's 2.
         let tail_scale = rig["rest"][27].as_f64().unwrap();
         assert!((tail_scale - 2.0 * 80.0 / 24.0).abs() < 1e-3, "{tail_scale}");
         assert_eq!(rig["seat"], json!([0.0, 2.0, 0.0]));
@@ -361,7 +327,6 @@ mod tests {
         assert_eq!(wag["frames"].as_array().unwrap().len(), 11);
         assert_ne!(wag["frames"][0][24], wag["frames"][10][24], "the tail turns");
         assert!(rig["problems"].as_array().unwrap().is_empty(), "{:?}", rig["problems"]);
-        // Same input, same output.
         let again = model_files("1.21.4", &models, &sources);
         assert_eq!(out.files, again.files);
     }

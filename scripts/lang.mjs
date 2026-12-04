@@ -57,7 +57,6 @@ function sourceFiles(dir, out = []) {
   return out;
 }
 
-/** What the app's code says: the first argument of every tr()/t() call, and every string literal (for "still used"). */
 export function codeStrings() {
   const keys = new Set();
   const literals = new Set();

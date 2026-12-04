@@ -1,6 +1,3 @@
-//! Progress and cancelling for long commands. A command opens a [`Task`] under its own name and the
-//! server it works on; the app's job card for that call shows the steps and can cancel it.
-
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,7 +7,6 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-/// The error a cancelled command returns; the app shows no error for it.
 pub const CANCELLED: &str = "Cancelled.";
 
 const EVERY: Duration = Duration::from_millis(120);
@@ -31,12 +27,10 @@ pub struct Step<'a> {
     server_id: &'a str,
     done: u64,
     total: u64,
-    /// "bytes" or "items".
     unit: &'a str,
     note: &'a str,
 }
 
-/// Sends one step to the app. Kept behind a box so code that never follows a task (tests) doesn't link the app.
 type Say = Box<dyn Fn(&Step) + Send + Sync>;
 
 pub struct Task {
@@ -47,7 +41,6 @@ pub struct Task {
     said: Mutex<Option<Instant>>,
 }
 
-/// Starts a task that the app can follow and cancel. `kind` is the command's name as the app calls it.
 pub fn begin(app: &AppHandle, kind: &'static str, server: &str) -> Task {
     let stop = Arc::new(AtomicBool::new(false));
     table().lock().unwrap_or_else(|poison| poison.into_inner()).insert(key(kind, server), stop.clone());
@@ -58,7 +51,6 @@ pub fn begin(app: &AppHandle, kind: &'static str, server: &str) -> Task {
     Task { say: Some(say), kind, server: server.to_string(), stop, said: Mutex::new(None) }
 }
 
-/// Asks a running task to stop. False when nothing by that name runs.
 pub fn cancel(kind: &str, server: &str) -> bool {
     let table = table().lock().unwrap_or_else(|poison| poison.into_inner());
     match table.get(&key(kind, server)) {
@@ -71,7 +63,6 @@ pub fn cancel(kind: &str, server: &str) -> bool {
 }
 
 impl Task {
-    /// A task nobody follows (tests, callers without an app).
     pub fn quiet() -> Task {
         Task { say: None, kind: "", server: String::new(), stop: Arc::new(AtomicBool::new(false)), said: Mutex::new(None) }
     }
@@ -80,7 +71,6 @@ impl Task {
         self.stop.load(Ordering::Relaxed)
     }
 
-    /// The flag worker threads can check.
     pub fn flag(&self) -> Arc<AtomicBool> {
         self.stop.clone()
     }
@@ -93,7 +83,6 @@ impl Task {
         }
     }
 
-    /// Reports how far along it is, at most every 120 ms (the last step always goes out).
     pub fn step(&self, done: u64, total: u64, unit: &str, note: &str) {
         let Some(say) = &self.say else { return };
         let mut said = self.said.lock().unwrap_or_else(|poison| poison.into_inner());
@@ -105,7 +94,6 @@ impl Task {
         say(&Step { kind: self.kind, server_id: &self.server, done, total, unit, note });
     }
 
-    /// Copies everything, counting into `done` and stopping when cancelled.
     pub fn copy(&self, from: &mut impl Read, to: &mut impl Write, done: &mut u64, total: u64, note: &str) -> Result<u64, String> {
         let mut buffer = vec![0_u8; 256 * 1024];
         let mut copied = 0;

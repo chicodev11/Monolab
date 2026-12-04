@@ -1,13 +1,8 @@
-//! Content sync: a folder on this PC kept copied into a folder of a server (a plugin's build output, a datapack, a
-//! mod pack's `mods` and `config`). Only files that changed since the last push go over, and with
-//! `mirror_deletes` only files this sync put there are taken away again, never anything else in the target.
-
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-/// Folders never copied.
 const SKIPPED: [&str; 4] = [".git", "node_modules", ".gradle", ".idea"];
 pub const MOST_FILES: usize = 5_000;
 pub const MOST_BYTES: u64 = 512 * 1024 * 1024;
@@ -16,33 +11,24 @@ pub const MOST_BYTES: u64 = 512 * 1024 * 1024;
 #[serde(rename_all = "camelCase")]
 pub struct SyncLink {
     pub id: String,
-    /// A folder on this PC.
     pub source: String,
-    /// A folder inside the server, with forward slashes.
     pub target: String,
-    /// Push by itself a few seconds after files stop changing.
     pub auto: bool,
-    /// Take away files this sync pushed once they are gone from `source`.
     pub mirror_deletes: bool,
-    /// A console command to send after a push that changed something (empty: none).
     pub after_command: String,
-    /// Unix seconds of the last push, and what it did or why it failed.
     pub last_at: u64,
     pub last_note: String,
 }
 
-/// A file's size and modified time (ms), by path inside the folder.
 pub type Listing = BTreeMap<String, (u64, u64)>;
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Saved {
     pub links: Vec<SyncLink>,
-    /// What each link pushed last, by link id.
     pub pushed: BTreeMap<String, Listing>,
 }
 
-/// `target` as a clean path inside the server, or why it can't be used.
 pub fn clean_target(target: &str) -> Result<String, String> {
     let parts: Vec<&str> = target.split(['/', '\\']).map(str::trim).filter(|one| !one.is_empty() && *one != ".").collect();
     if parts.is_empty() {
@@ -54,7 +40,6 @@ pub fn clean_target(target: &str) -> Result<String, String> {
     Ok(parts.join("/"))
 }
 
-/// Every file under `source` (not following links), or why it can't be read.
 pub fn scan(source: &Path) -> Result<Listing, String> {
     if !source.is_dir() {
         return Err("The folder on this PC is gone.".into());
@@ -91,7 +76,6 @@ pub fn scan(source: &Path) -> Result<Listing, String> {
     Ok(out)
 }
 
-/// What to copy (new or changed) and what to take away (pushed before, gone now; only with `mirror`).
 pub fn plan(now: &Listing, pushed: &Listing, mirror: bool) -> (Vec<String>, Vec<String>) {
     let changed = now.iter().filter(|(path, seen)| pushed.get(*path) != Some(seen)).map(|(path, _)| path.clone()).collect();
     let removed = if mirror { pushed.keys().filter(|path| !now.contains_key(*path)).cloned().collect() } else { Vec::new() };
@@ -109,7 +93,6 @@ pub fn write(path: &Path, saved: &Saved) -> Result<(), String> {
     fs::rename(&temp, path).map_err(|error| format!("Could not save the sync settings: {error}"))
 }
 
-/// The links to keep from what the app sent: ids made for new ones, targets cleaned, sources that are folders.
 pub fn checked(links: Vec<SyncLink>, kept: &[SyncLink]) -> Result<Vec<SyncLink>, String> {
     let mut out = Vec::new();
     for (at, mut one) in links.into_iter().enumerate() {

@@ -5,34 +5,21 @@ import type { AppGlyph } from "./studioGlyphs";
 import type { StudioData } from "./StudioPreview";
 import type { StudioNames } from "./studioKinds";
 
-/*
- * Studio maker M2: canvas dialogs (`"layout": "canvas"`), the rules without the screen. The editor and the previews
- * draw with these, and they follow the add-ons (`StudioCanvas.java` on Paper, `crates/studio-format/src/canvas.rs`
- * on Pumpkin), which came from the user's DialogUI: 9-pixel rows, pictures at any pixel, text moved down by whole
- * pixels unless it has unifont letters (Korean...), click areas that grow to whole rows, and on overlaps a lower row
- * drawing over the rows above it. Keep the three in step.
- */
-
 export const LINE = 9;
 export const BODY_PADDING = 4;
 export const WRAP_SLACK = 32;
 export const MOST_BODY = 1024;
 export const MOST_ELEMENTS = 400;
 export const MOST_WIDTH = MOST_BODY - BODY_PADDING * 2 - WRAP_SLACK;
-/** The pack's see-through hit glyph moves the pen this far (it sits at both ends of a row with click areas). */
 const HIT_ADVANCE = 2;
 export const CANVAS_TYPES = ["image", "text", "button", "area"] as const;
 export type CanvasType = (typeof CANVAS_TYPES)[number];
 export const AFTERS = ["close", "stay", "refresh"] as const;
 export type After = (typeof AFTERS)[number];
 export const ALIGNS = ["left", "center", "right"] as const;
-/** Actions that take the player somewhere else, so the canvas isn't drawn again after them. */
 export const LEAVING = ["dialog", "menu", "close", "shop", "trade"];
 export const MOST_VARIABLES = 64;
 
-/* ---------- letter widths ---------- */
-
-/** The game's widths for the first 128 letters (with the 1-pixel gap), used until the full table has loaded. */
 const ASCII: [number, number, number][] = [
   [0x20, 0x20, 4], [0x21, 0x21, 2], [0x22, 0x22, 4], [0x23, 0x26, 6], [0x27, 0x27, 2], [0x28, 0x2a, 4], [0x2b, 0x2b, 6], [0x2c, 0x2c, 2],
   [0x2d, 0x2d, 6], [0x2e, 0x2e, 2], [0x2f, 0x39, 6], [0x3a, 0x3b, 2], [0x3c, 0x3c, 5], [0x3d, 0x3d, 6], [0x3e, 0x3e, 5], [0x3f, 0x3f, 6],
@@ -41,12 +28,10 @@ const ASCII: [number, number, number][] = [
   [0x6d, 0x73, 6], [0x74, 0x74, 4], [0x75, 0x7a, 6], [0x7b, 0x7b, 4], [0x7c, 0x7c, 2], [0x7d, 0x7d, 4], [0x7e, 0x7e, 7],
 ];
 
-/** The add-ons' own table (`vanilla_widths.txt`: start, end, width, b = bitmap / u = unifont), once loaded. */
 type Table = { starts: number[]; ends: number[]; widths: number[]; bitmap: boolean[] };
 let table: Table | null = null;
 let asked = false;
 const listeners = new Set<() => void>();
-/** Letters the table doesn't know (emoji...), like the add-ons. */
 const UNKNOWN_WIDTH = 8;
 
 export function parseWidths(text: string): Table {
@@ -67,13 +52,11 @@ export function parseWidths(text: string): Table {
   return out;
 }
 
-/** Uses a table now (tests, or one read elsewhere). */
 export function setWidths(next: Table | null) {
   table = next;
   for (const one of listeners) one();
 }
 
-/** Loads the add-ons' width table once, in its own chunk. */
 export function loadWidths(): void {
   if (asked) return;
   asked = true;
@@ -84,7 +67,6 @@ export function loadWidths(): void {
     });
 }
 
-/** True once the full width table is in; components re-render when it lands. */
 export function useVanillaWidths(): boolean {
   loadWidths();
   return useSyncExternalStore(
@@ -111,7 +93,6 @@ function find(code: number): number {
   return at >= 0 && code <= table.ends[at] ? at : -1;
 }
 
-/** A letter's advance in GUI pixels (with the 1-pixel gap). */
 export function letterWidth(code: number): number {
   if (table) {
     const at = find(code);
@@ -124,7 +105,6 @@ export function letterWidth(code: number): number {
   return code < 0x2000 ? 6 : 8;
 }
 
-/** Bitmap letters move by the pixel (the text_N fonts); unifont ones (Hangul, CJK...) snap to a row. */
 export function isBitmap(code: number): boolean {
   if (table) {
     const at = find(code);
@@ -138,8 +118,6 @@ export function textWidth(text: string): number {
   for (const letter of text) width += letterWidth(letter.codePointAt(0) ?? 32);
   return width;
 }
-
-/* ---------- reading the file ---------- */
 
 export function plainOf(text: string): string {
   return miniMessageLines(text)
@@ -165,14 +143,12 @@ export function canvasSize(canvas: StudioData): { width: number; height: number 
   return { width: num(canvas, "width", 176, 1, MOST_BODY), height: num(canvas, "height", 166, 1, 2048) };
 }
 
-/** What a click does to the dialog: `after`, or the older `"close": false` (stay). */
 export function afterOf(canvas: StudioData): After {
   const after = canvas.after;
   if (typeof after === "string" && (AFTERS as readonly string[]).includes(after)) return after as After;
   return canvas.close === false ? "stay" : "close";
 }
 
-/** The leaving action types anywhere in some actions (not inside conditions). */
 export function leavingOf(steps: unknown): string[] {
   const out = new Set<string>();
   const walk = (value: unknown, depth: number) => {
@@ -196,9 +172,6 @@ export function validGlyph(name: string): boolean {
   return /^[a-z0-9_]{1,32}$/.test(name);
 }
 
-/* ---------- layout ---------- */
-
-/** Where one element lands in the game. */
 export type Laid = {
   index: number;
   el: StudioData;
@@ -207,22 +180,15 @@ export type Laid = {
   y: number;
   w: number;
   h: number;
-  /** The 9-pixel row it is drawn with (decides overlaps). */
   line: number;
   glyph: AppGlyph | null;
-  /** A picture element whose glyph isn't known. */
   missing: boolean;
-  /** Text with unifont letters, moved to the nearest row. */
   snapped: boolean;
   plain: string;
-  /** How far it moves the pen (decides how wide the body gets). */
   advance: number;
-  /** Drawn with its pressed glyph. */
   pressed: boolean;
 };
 
-/** Every element where the game draws it, in the game's drawing order (later draws on top). `pressed`: a button to
- * draw with its pressed picture. */
 export function layoutCanvas(canvas: StudioData, glyphs: Record<string, AppGlyph>, pressed: number | null = null): Laid[] {
   const laid = elementsOf(canvas)
     .slice(0, MOST_ELEMENTS)
@@ -263,14 +229,12 @@ export function layoutCanvas(canvas: StudioData, glyphs: Record<string, AppGlyph
   return laid.slice().sort((a, b) => a.line - b.line || a.index - b.index);
 }
 
-/** An area's real click box: whole rows from the first it touches to the last. */
 export function hitBox(one: Laid): { x: number; y: number; w: number; h: number } {
   const first = Math.floor(one.y / LINE);
   const last = Math.floor((one.y + Math.max(1, one.h) - 1) / LINE);
   return { x: one.x, y: first * LINE, w: one.w, h: (last - first + 1) * LINE };
 }
 
-/** The box a click lands in: an area's whole rows, a picture's own box. */
 export function clickBox(one: Laid): { x: number; y: number; w: number; h: number } {
   return one.type === "area" ? hitBox(one) : { x: one.x, y: one.y, w: one.w, h: one.h };
 }
@@ -281,7 +245,6 @@ export function boxesMeet(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-/** How the body comes out: rows drawn, how wide the widest row's pen goes, and the body width the dialog gets. */
 export function bodyOf(canvas: StudioData, laid: Laid[]): { rows: number; reach: number; body: number } {
   const { width, height } = canvasSize(canvas);
   let rows = Math.max(1, Math.ceil(height / LINE));
@@ -305,8 +268,6 @@ export function bodyOf(canvas: StudioData, laid: Laid[]): { rows: number; reach:
   return { rows, reach: most, body: most + BODY_PADDING * 2 + WRAP_SLACK };
 }
 
-/* ---------- problems ---------- */
-
 export type Problem = { index: number | null; level: "error" | "warn" | "info"; message: string };
 
 function walkSteps(value: unknown, visit: (step: StudioData) => void, depth = 0) {
@@ -319,7 +280,6 @@ function walkSteps(value: unknown, visit: (step: StudioData) => void, depth = 0)
   }
 }
 
-/** Studio files actions name that don't exist (when the names are known). */
 function missingRefs(steps: unknown, names: StudioNames | undefined): string[] {
   if (!names) return [];
   const out: string[] = [];
@@ -333,11 +293,6 @@ function missingRefs(steps: unknown, names: StudioNames | undefined): string[] {
   return out;
 }
 
-/**
- * What may go wrong in the game, like DialogUI's editor: the add-ons' own checks (an error there and the add-on
- * won't load the dialog), and what will look or act differently than the editor suggests. `known` is false while
- * the glyphs are still loading.
- */
 export function canvasProblems(dialog: StudioData, canvas: StudioData, laid: Laid[], known: boolean, names?: StudioNames): Problem[] {
   const out: Problem[] = [];
   const add = (index: number | null, level: Problem["level"], message: string) => out.push({ index, level, message });
@@ -389,7 +344,6 @@ export function canvasProblems(dialog: StudioData, canvas: StudioData, laid: Lai
     if (one.type === "button") {
       const pressed = str(one.el, "pressed");
       if (pressed) {
-        // Whether the glyph exists is pressedProblems' part (it needs the table).
         if (!validGlyph(pressed)) add(n, "error", tr("The pressed picture must be a glyph name."));
         if (after === "close") add(n, "info", tr("The pressed picture only shows while the dialog stays open (after a click: stay or refresh)."));
         else if (leavingOf(one.el.actions).length) add(n, "info", tr("Its actions open or close something, so the pressed picture is skipped."));
@@ -409,13 +363,11 @@ export function canvasProblems(dialog: StudioData, canvas: StudioData, laid: Lai
     if (clickable) {
       const steps = one.el.actions;
       if (!(Array.isArray(steps) && steps.length)) add(n, "warn", tr("Clicking it does nothing yet (no actions)."));
-      // A click on the canvas is a text click: the game sends only that, never what was typed into the inputs.
       if (JSON.stringify(steps ?? []).includes("<input:")) add(n, "warn", tr("Clicks on the canvas can't read the inputs, so <input:…> stays empty here. Read them from a button under the canvas."));
       for (const ref of missingRefs(steps, names)) add(n, "error", tr("Its actions name {0}, which doesn't exist.", [ref]));
       if (after === "refresh" && leavingOf(steps).some((type) => type !== "close")) add(n, "info", tr("It opens something else, so the canvas isn't drawn again after it."));
     }
   }
-  // An element later in the list but drawn under an earlier one, because its row is higher up.
   const drawn = laid.filter((one) => one.type === "image" || one.type === "button" || one.type === "text");
   for (let a = 0; a < drawn.length; a += 1) {
     for (let b = a + 1; b < drawn.length; b += 1) {
@@ -424,7 +376,6 @@ export function canvasProblems(dialog: StudioData, canvas: StudioData, laid: Lai
       if (over.index < under.index && boxesMeet(under, over)) add(under.index, "warn", tr("It is after #{0} in the list but the game draws it under #{0}, because it starts on a higher row.", [over.index + 1]));
     }
   }
-  // Clicks: where two clickables meet, the one drawn later gets the click.
   const clicks = laid.filter((one) => (one.type === "button" && one.glyph) || (one.type === "area" && one.w > 0 && one.h > 0));
   for (let a = 0; a < clicks.length; a += 1) {
     for (let b = a + 1; b < clicks.length; b += 1) {
@@ -434,7 +385,6 @@ export function canvasProblems(dialog: StudioData, canvas: StudioData, laid: Lai
   return out;
 }
 
-/** Problems about a button's pressed picture that need the glyph table. */
 export function pressedProblems(laid: Laid[], glyphs: Record<string, AppGlyph>, known: boolean): Problem[] {
   const out: Problem[] = [];
   if (!known) return out;
@@ -449,7 +399,6 @@ export function pressedProblems(laid: Laid[], glyphs: Record<string, AppGlyph>, 
   return out;
 }
 
-/** A label for an element in lists. */
 export function elementLabel(el: StudioData): string {
   const name = str(el, "name").trim();
   if (name) return name;

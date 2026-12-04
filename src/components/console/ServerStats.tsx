@@ -58,7 +58,6 @@ function fromPanel(stats: PanelStats): Partial<Stats> {
   };
 }
 
-/** A small filled line of the last readings, drawn with plain SVG. */
 function Trace({ values, zero, tone }: { values: number[]; zero?: boolean; tone?: string }) {
   if (values.length < 2) return <svg className="stat-trace" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true" />;
   const high = Math.max(...values);
@@ -153,7 +152,6 @@ function PlayerRow({ player, onOpen }: { player: LivePlayer; onOpen: (name: stri
   );
 }
 
-/** Short numbers for the side tiles: "3.1" GB, "488" GB, "900" MB. */
 function splitSize(bytes: number) {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let value = Math.max(0, bytes);
@@ -215,8 +213,6 @@ const BUDGET = 50;
 const RING = 2 * Math.PI * 80;
 const ARC = RING * 0.75;
 
-/** A 270° ring: how much of the 50 ms tick the server uses. */
-/** The gauge with no reading: the empty ring. */
 function IdleGauge() {
   return (
     <div className="tick-gauge idle" aria-hidden="true">
@@ -235,7 +231,6 @@ function IdleGauge() {
   );
 }
 
-/** The server's speed in one word (T1): fine, a bit slow or very slow; players and uptime under it. The gauge is advanced. */
 function SpeedWord({ mspt, tps, players, maxPlayers, uptime }: { mspt: number; tps: number | null; players: number | null; maxPlayers: number | null; uptime: number }) {
   const level = (tps != null ? tps < 15 : mspt > 60) ? "bad" : (tps != null ? tps < 19 : mspt > 45) ? "slow" : "ok";
   const word = level === "ok" ? tr("Running fine") : level === "slow" ? tr("A bit slow") : tr("Very slow");
@@ -257,7 +252,6 @@ function SpeedWord({ mspt, tps, players, maxPlayers, uptime }: { mspt: number; t
 function TickGauge({ mspt, high, tps }: { mspt: number; high: number | null; tps: number | null }) {
   const ratio = Math.min(1, Math.max(0, mspt / BUDGET));
   const level = mspt >= BUDGET * 0.8 ? "warn" : undefined;
-  // Numbers are a state, not a danger (D5, R1): orange when slow, never red.
   const byTps = tps == null ? undefined : tps < 18 ? "warn" : undefined;
   const tpsLevel = byTps ?? level;
   return (
@@ -282,11 +276,9 @@ function TickGauge({ mspt, high, tps }: { mspt: number; high: number | null; tps
   );
 }
 
-/** The last five minutes of tick times as thin bars under the ring, with the 50 ms line. */
 function TickHistory({ log }: { log: { at: number; value: number }[] }) {
   const bars = log.slice(-60);
   if (bars.length < 2) return null;
-  // Scale to the readings (at least 5 ms) so a quiet server still shows its shape; the 50 ms line only when it fits.
   const peak = Math.max(...bars.map((one) => one.value));
   const top = peak >= BUDGET * 0.6 ? Math.max(BUDGET * 1.2, peak * 1.1) : Math.max(5, Math.ceil(peak * 1.4));
   const width = 100 / 60;
@@ -405,7 +397,6 @@ export function ServerStats({
           }
         }
       } catch {
-        // Keep the last numbers; the next round tries again.
       }
       const wait = period(panel ? 2000 : 1500, attention);
       if (!gone && wait) timer = window.setTimeout(() => void read(), wait);
@@ -479,7 +470,6 @@ export function ServerStats({
           : null,
       ]
     : [];
-
 
   if (bare) {
     const mspt = stats?.mspt ?? null;

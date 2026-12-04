@@ -1,16 +1,12 @@
 import { tr } from "../../lib/i18n";
 import type { StudioData } from "./StudioPreview";
 
-/** What can start a rule. Matches StudioRules.EVENTS in the add-on. */
 export const RULE_EVENTS = ["join", "first_join", "quit", "chat", "death", "respawn", "break", "place", "world_change", "command", "timer", "schedule", "click", "click_entity", "kill", "hit", "hurt", "eat", "craft", "fish", "sneak", "drop", "pickup", "level_up", "teleport", "gamemode", "server_start"] as const;
-/** Where a recipe is made. Matches StudioItems.RECIPE_TYPES in the add-on. */
 export const RECIPE_TYPES = ["shaped", "shapeless", "furnace", "blasting", "smoking", "campfire", "stonecutting"] as const;
 
-/** Studio names other files can point at: menus to open, items to give, dialogs, loot tables, advancements. */
 export type StudioNames = { menu: string[]; item: string[]; dialog: string[]; loot: string[]; advancement: string[]; model: string[]; mob: string[]; enchant: string[]; song: string[]; cosmetic: string[]; trade: string[]; function: string[]; quest: string[]; structure: string[]; biome: string[]; shop: string[] };
 export const NO_NAMES: StudioNames = { menu: [], item: [], dialog: [], loot: [], advancement: [], model: [], mob: [], enchant: [], song: [], cosmetic: [], trade: [], function: [], quest: [], structure: [], biome: [], shop: [] };
 
-/** Studio maker M2: glyph images (`studio/font/<id>.json`), used as `:name:` in text and as canvas pictures. */
 export const FONT_KIND = "font";
 export const FONT_ICON = "image";
 
@@ -108,7 +104,6 @@ export function objectOf(value: unknown): StudioData {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as StudioData) : {};
 }
 
-/** A short "when" line for a rule: the event and its filter. */
 export function whenSummary(when: StudioData): string {
   const event = typeof when.event === "string" ? when.event : "";
   const list = (key: string) => (Array.isArray(when[key]) ? (when[key] as unknown[]).filter((one) => typeof one === "string" && one).join(", ") : "");

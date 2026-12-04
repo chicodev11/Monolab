@@ -29,14 +29,8 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Studio NPCs: a mob that stands at a spot, has a name over its head and runs actions when a player right-clicks it.
- * Like holograms, the entity is never saved into the world, so a crash or a removed file leaves nothing behind;
- * {@link #tick} puts it back while its chunk is loaded. It can't be hurt, doesn't move and turns to the nearest player.
- */
 final class StudioNpcs implements Listener {
     static final long TICK_EVERY = 5L;
-    /** How far an NPC looks for a player to turn to. */
     private static final double LOOK_DISTANCE = 8;
 
     private final Plugin plugin;
@@ -82,7 +76,6 @@ final class StudioNpcs implements Listener {
         });
     }
 
-    /** Every 5 ticks on the global region thread: once a second spawn what is missing, every time turn heads. */
     void tick() {
         boolean spawn = ticks++ % 4 == 0;
         for (Studio.Resource one : npcs.values()) {
@@ -125,7 +118,6 @@ final class StudioNpcs implements Listener {
         return new Location(world, x, y, z, yaw, 0f);
     }
 
-    /** The entity type by its Minecraft name; only living ones that can stand somewhere. */
     static EntityType type(String name) {
         String clean = name.trim().toLowerCase(Locale.ROOT);
         NamespacedKey id = NamespacedKey.fromString(clean.isEmpty() ? "villager" : clean);
@@ -136,7 +128,6 @@ final class StudioNpcs implements Listener {
         return type;
     }
 
-    /** On the region thread of {@code at}. */
     private void spawn(String id, Map<String, Object> data, Location at) {
         EntityType type = type(StudioText.text(data, "entity", "villager"));
         if (type == null) {
@@ -188,7 +179,6 @@ final class StudioNpcs implements Listener {
         return id == null || name.isBlank() ? null : Registry.VILLAGER_PROFESSION.get(id);
     }
 
-    /** Turns to the nearest player close by; back to its own facing when nobody is. On the entity's region thread. */
     private static void look(LivingEntity entity, Location home) {
         Player nearest = null;
         double best = LOOK_DISTANCE * LOOK_DISTANCE;
@@ -203,13 +193,11 @@ final class StudioNpcs implements Listener {
             entity.setRotation(home.getYaw(), 0f);
             return;
         }
-        // Its AI is off, so set the rotation itself (the look controller only runs with AI).
         Location eyes = entity.getEyeLocation();
         Location face = eyes.clone().setDirection(nearest.getEyeLocation().toVector().subtract(eyes.toVector()));
         entity.setRotation(face.getYaw(), face.getPitch());
     }
 
-    /** The studio id of an NPC entity, or null. */
     String idOf(Entity entity) {
         return entity.getPersistentDataContainer().get(key, PersistentDataType.STRING);
     }
@@ -219,16 +207,11 @@ final class StudioNpcs implements Listener {
         clicked(event);
     }
 
-    /**
-     * Older clients send a plain and an "at" interact for one click, 26.x only the "at" one: whichever comes first
-     * runs, the other one of the same click is only cancelled.
-     */
     private void clicked(PlayerInteractEntityEvent event) {
         String id = idOf(event.getRightClicked());
         if (id == null) {
             return;
         }
-        // Never trade, ride or dye: an NPC only runs its actions, once per click (not for the off hand too).
         event.setCancelled(true);
         if (event.getHand() != EquipmentSlot.HAND || !firstOfClick(event.getPlayer(), event.getRightClicked())) {
             return;
@@ -263,7 +246,6 @@ final class StudioNpcs implements Listener {
 
     private static final Map<String, Long> LAST_CLICK = new ConcurrentHashMap<>();
 
-    /** True for the first interact event of a click on {@code entity} (both kinds arrive in the same tick). */
     static boolean firstOfClick(Player player, Entity entity) {
         long now = System.currentTimeMillis();
         Long before = LAST_CLICK.put(player.getUniqueId() + "/" + entity.getUniqueId(), now);
@@ -293,7 +275,6 @@ final class StudioNpcs implements Listener {
         }
     }
 
-    /** When the plugin turns off: nothing can be scheduled any more, so this runs right here. */
     void stop() {
         npcs = Map.of();
         for (LivingEntity entity : shown.values()) {
@@ -302,7 +283,6 @@ final class StudioNpcs implements Listener {
                     entity.remove();
                 }
             } catch (RuntimeException otherThread) {
-                // Folia: not this region's entity. It isn't saved, so it goes with its chunk.
             }
         }
         shown.clear();

@@ -1,6 +1,3 @@
-//! Structures on Pumpkin (`studio_format::structure`): the block lists the app made from `.schem`/`.nbt` files,
-//! put down by the `structure` action a slice at a time (so a big build doesn't stall the server).
-
 use super::Studio;
 use super::play::Run;
 use pumpkin_plugin_api::common::BlockPos;
@@ -14,7 +11,6 @@ use std::time::SystemTime;
 use studio_format::fields::{self, Data};
 use studio_format::structure::{self, Structure};
 
-/// Blocks put down per studio tick (every 10 server ticks).
 const PER_TICK: usize = 8192;
 
 struct Job {
@@ -25,14 +21,12 @@ struct Job {
 
 #[derive(Default)]
 pub struct Structures {
-    /// By id: when its block list file was written, and what it holds.
     cache: HashMap<String, (SystemTime, Arc<Structure>)>,
     states: HashMap<String, Option<u16>>,
     queue: VecDeque<Job>,
 }
 
 impl Studio {
-    /// A structure's block list, read again when the app has written a new one.
     pub(super) fn structure(&mut self, id: &str) -> Option<Arc<Structure>> {
         if !studio_format::valid_id(id) {
             return None;
@@ -60,7 +54,6 @@ impl Studio {
         found
     }
 
-    /// The `structure` action: at the player (default) or at a spot, turned as the action or the file says.
     pub(super) async fn place_structure_action(&mut self, server: &Server, player: Option<&Player>, one: &Data, _run: &Run) {
         let id = fields::text(one, "structure", "").trim().to_string();
         let Some(data) = self.data_of("structure", &id) else { return };
@@ -81,7 +74,6 @@ impl Studio {
         self.place_structure(&id, &data, world, at, structure::quarter_of(&rotation, roll));
     }
 
-    /// Queues a structure with its middle (or corner) at `at`.
     pub(super) fn place_structure(&mut self, id: &str, data: &Data, world: World, at: (i32, i32, i32), quarter: u8) {
         let Some(built) = self.structure(id) else { return };
         let corner = structure::corner(data, &built, quarter, at);
@@ -94,7 +86,6 @@ impl Studio {
         self.play.structures.queue.push_back(Job { world, blocks, at: 0 });
     }
 
-    /// Puts down the next slice of queued structures.
     pub(super) async fn tick_structures(&mut self) {
         let mut left = PER_TICK;
         while left > 0 {

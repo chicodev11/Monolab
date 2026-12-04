@@ -1,5 +1,3 @@
-//! Reading resource fields the way the Paper add-on's `StudioText` does: wrong types fall back quietly.
-
 use serde_json::{Map, Value};
 
 pub type Data = Map<String, Value>;
@@ -8,8 +6,6 @@ pub fn text(data: &Data, key: &str, fallback: &str) -> String {
     data.get(key).and_then(Value::as_str).unwrap_or(fallback).to_string()
 }
 
-/// A field that may be text, a number or true/false (a variable's value), as text, like the Paper add-on's
-/// `StudioText.scalar`: whole numbers without a `.0`.
 pub fn scalar(data: &Data, key: &str, fallback: &str) -> String {
     match data.get(key) {
         Some(Value::String(text)) => text.clone(),
@@ -22,7 +18,6 @@ pub fn scalar(data: &Data, key: &str, fallback: &str) -> String {
     }
 }
 
-/// The key holds text (an empty text counts: it means "show nothing").
 pub fn has(data: &Data, key: &str) -> bool {
     data.get(key).is_some_and(Value::is_string)
 }
@@ -32,7 +27,6 @@ pub fn number(data: &Data, key: &str, fallback: i64, least: i64, most: i64) -> i
     read.clamp(least, most)
 }
 
-/// A list of texts (anything else in it becomes an empty line), or one text as a list of one.
 pub fn lines(data: &Data, key: &str) -> Vec<String> {
     match data.get(key) {
         Some(Value::Array(list)) => list.iter().map(|one| one.as_str().unwrap_or_default().to_string()).collect(),
@@ -41,14 +35,10 @@ pub fn lines(data: &Data, key: &str) -> Vec<String> {
     }
 }
 
-/// A value a player typed (a dialog input) may go into a command as `<input:key>` only when it is a name,
-/// a number or an id: letters, digits, `_`, `.` and `-`, up to 64. `<input:key|raw>` puts it in as typed.
 pub fn safe_input(value: &str) -> bool {
     value.len() <= 64 && value.bytes().all(|one| one.is_ascii_alphanumeric() || matches!(one, b'_' | b'.' | b'-'))
 }
 
-/// A command's text with the typed inputs (`input:*` in `extra`) checked and `<input:key|raw>` filled by
-/// `fill` around the other placeholders. `None` = an `<input:key>` isn't [`safe_input`], so nothing runs.
 pub fn command_line(text: &str, extra: &[(String, String)], fill: impl FnOnce(&str) -> String) -> Option<String> {
     let mut out = text.to_string();
     let mut raw = Vec::new();
@@ -70,7 +60,6 @@ pub fn command_line(text: &str, extra: &[(String, String)], fill: impl FnOnce(&s
     Some(out)
 }
 
-/// Who a resource shows for: `show.worlds` (empty = every world) and `show.permission` (empty = everyone).
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Show {
     pub worlds: Vec<String>,
@@ -86,14 +75,12 @@ pub fn show(data: &Data) -> Show {
 }
 
 impl Show {
-    /// `has_permission` is only asked when a permission is set.
     pub fn allows(&self, world: &str, has_permission: impl FnOnce(&str) -> bool) -> bool {
         (self.worlds.is_empty() || self.worlds.iter().any(|one| one == world))
             && (self.permission.is_empty() || has_permission(&self.permission))
     }
 }
 
-/// One of `allowed` (case doesn't matter), else `fallback`.
 pub fn choice(data: &Data, key: &str, allowed: &[&str], fallback: &'static str) -> String {
     let read = text(data, key, fallback).trim().to_ascii_lowercase();
     if allowed.contains(&read.as_str()) {
@@ -103,7 +90,6 @@ pub fn choice(data: &Data, key: &str, allowed: &[&str], fallback: &'static str) 
     }
 }
 
-/// A number from 0 to 1 (boss bar progress); anything else gives `fallback`.
 pub fn fraction(data: &Data, key: &str, fallback: f64) -> f64 {
     data.get(key).and_then(Value::as_f64).filter(|one| one.is_finite()).unwrap_or(fallback).clamp(0.0, 1.0)
 }
@@ -112,7 +98,6 @@ pub fn priority(data: &Data) -> i64 {
     number(data, "priority", 0, -1000, 1000)
 }
 
-/// The one with the highest `priority` that `shows`; on a tie the first wins (the list is sorted by name).
 pub fn pick<T>(items: &[T], data_of: impl Fn(&T) -> &Data, shows: impl Fn(&Data) -> bool) -> Option<&T> {
     let mut best: Option<(&T, i64)> = None;
     for one in items {
@@ -143,7 +128,6 @@ mod tests {
         let fill = |text: &str| text.replace("<player>", "alex").replace("<input:name>", "Steve_1");
         assert_eq!(command_line("ban <input:name> by <player>", &extra, fill).as_deref(), Some("ban Steve_1 by alex"));
         assert_eq!(command_line("say <input:why>", &extra, fill), None);
-        // Raw text goes in last, so a placeholder typed into it stays as typed.
         assert_eq!(command_line("report <input:why|raw>", &extra, fill).as_deref(), Some("report @a <player> hi"));
         assert!(safe_input("") && safe_input("1.5") && !safe_input("a b") && !safe_input(&"a".repeat(65)));
     }

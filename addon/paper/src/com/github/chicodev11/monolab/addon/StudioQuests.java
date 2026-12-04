@@ -37,12 +37,6 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Quests ({@code quest} files, same rules as {@code studio_format::quest} on Pumpkin): steps in order (kill, collect,
- * break, place, craft, fish, talk to a studio NPC, go to a spot), then {@code rewards} and an optional studio
- * advancement. The {@code quest} action starts, abandons or completes one; the {@code quest} condition checks a
- * player's state with it. Progress is kept on the player ({@code monolab:quests}) as JSON.
- */
 final class StudioQuests implements Listener {
     static final String[] STEP_TYPES = {"kill", "collect", "break", "place", "craft", "fish", "talk", "visit"};
     private static final int MOST_DEPTH_STEPS = 32;
@@ -59,7 +53,6 @@ final class StudioQuests implements Listener {
 
     private record Step(String kind, List<String> targets, int amount, String text, String world, double x, double y, double z, double radius) {}
 
-    /** quest id → (step, count); and the done ones. */
     private record Progress(Map<String, int[]> active, Set<String> done) {}
 
     StudioQuests(Plugin plugin, StudioActions actions, Studio studio, Function<Entity, String> mobId, Function<Entity, String> npcId) {
@@ -107,8 +100,6 @@ final class StudioQuests implements Listener {
             task.cancel();
         }
     }
-
-    // ---------- rules (studio_format::quest) ----------
 
     private static String clean(String text) {
         String out = text.trim().toLowerCase(Locale.ROOT);
@@ -215,7 +206,6 @@ final class StudioQuests implements Listener {
                 root.getAsJsonArray("done").forEach(one -> out.done().add(one.getAsString()));
             }
         } catch (RuntimeException ignored) {
-            // A broken record starts over.
         }
         return out;
     }
@@ -240,13 +230,10 @@ final class StudioQuests implements Listener {
         return progress.active().containsKey(id) ? "active" : progress.done().contains(id) ? "done" : "new";
     }
 
-    // ---------- what happens ----------
-
     private interface Fits {
         boolean test(Step step);
     }
 
-    /** Moves the player's active quests on; on the player's own thread. */
     private void advance(Player player, Fits fits, int amount) {
         if (quests.isEmpty()) {
             return;
@@ -415,7 +402,6 @@ final class StudioQuests implements Listener {
         }
     }
 
-    /** Talking to a studio NPC; their own click handler cancels the event, so this listens to cancelled ones too. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onTalk(PlayerInteractEntityEvent event) {
         if (quests.isEmpty() || event.getHand() != EquipmentSlot.HAND) {
@@ -425,7 +411,6 @@ final class StudioQuests implements Listener {
         if (id == null) {
             return;
         }
-        // A click can come as two events (plain and "at"); count it once.
         long now = System.currentTimeMillis();
         Long last = lastTalk.put(event.getPlayer().getUniqueId(), now);
         if (last != null && now - last < 250) {

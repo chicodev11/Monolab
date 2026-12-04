@@ -54,10 +54,6 @@ function Compare({ texts }: { texts: ProposalTexts }) {
   );
 }
 
-/**
- * F8: changes waiting for review on this server. The host's window and team Admins/Owners merge or reject them; a
- * Developer sees their own and how they were answered. Shown above the History list while any exist.
- */
 export function ProposalsPanel({ serverId, canAnswer, onNotice, onError }: { serverId: string; canAnswer: boolean; onNotice: (message: string) => void; onError: (message: string) => void }) {
   const [list, setList] = useState<Proposal[]>([]);
   const [open, setOpen] = useState<string | null>(null);

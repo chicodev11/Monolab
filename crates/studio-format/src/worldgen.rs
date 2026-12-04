@@ -1,36 +1,3 @@
-//! Studio world generator: a world file with `"type": "custom"` and a `"generator"` block. Pure math, no blocks
-//! are placed here: the app draws its preview from it, the Pumpkin add-on runs it in its chunk generator, and the
-//! Paper add-on has the same steps in Java (`StudioWorldGen.java`) — keep the two in step, number for number
-//! (same hash, same noise, same order), so the preview shows what the server makes.
-//!
-//! ```jsonc
-//! "generator": {
-//!   "warp": { "type": "spiral", "strength": 1, "x": 0, "z": 0 },   // none | spiral | domain (+ "scale", "amount")
-//!   "sea": 63, "base": 68, "height": 40, "overhangs": 0, "climate": 512,
-//!   "layers": [{ "noise": "perlin", "scale": 512, "octaves": 5, "amount": 1 }],   // perlin | ridged | billow | cellular
-//!   "stone": "stone", "fluid": "water", "bedrock": true,
-//!   "biomes": [{ "biome": "desert", "temperature": [0.6, 1], "humidity": [0, 0.4], "height": [64, 400] }],
-//!   "surface": [{ "biome": "desert", "top": "sand", "under": "sandstone", "depth": 4, "underwater": "sand" }],
-//!   "caves": [{ "type": "spaghetti", "scale": 64, "width": 0.07 }, { "type": "cheese", "scale": 96, "threshold": 0.55 }],
-//!   "features": [{ "type": "ore", "block": "iron_ore", "y": [-48, 64], "per_chunk": 8, "size": 6 },
-//!                { "type": "tree", "trunk": "oak_log", "leaves": "oak_leaves", "per_chunk": 2, "height": [4, 6], "biomes": ["forest"] },
-//!                { "type": "boulder", "block": "mossy_cobblestone", "per_chunk": 0.1, "size": 2 },
-//!                { "type": "patch", "block": "short_grass", "per_chunk": 12 },
-//!                { "type": "structure", "structure": "ruin", "per_chunk": 0.05, "rotation": "random", "lift": 0 }],
-//!   "keep": { "structures": false, "mobs": true, "carvers": false, "decorations": false }
-//! }
-//! ```
-//!
-//! More (2026-11-23):
-//! - `"shape"`: a tree of nodes that makes the ground instead of `layers` (`{"type": "add", "inputs": [...]}`, see
-//!   `SHAPES`). Its value is used like the layers' sum: height = base + height × value.
-//! - Biome rules may lift (`offset`, blocks) and stretch (`stretch`, × hills) the ground where they hold; across
-//!   `"blend"` (climate units, 0.05 by default) the next rule's ground fades in, so edges don't step.
-//! - Biomes may be our own (`studio:<id>`, the `biome` kind).
-//! - `"mode": "vanilla"`: the server's own ground (`"terrain"`: normal, amplified, large_biomes). Paper puts the biome
-//!   rules on it (by warmth and wetness; where none holds the server's own biome stays); Pumpkin twists it with a
-//!   spiral `warp` (fork `noise-warped`). Layers, surface, caves and features are not used then.
-
 use crate::structure::{self, Structure};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -42,20 +9,13 @@ pub const NOISES: [&str; 4] = ["perlin", "ridged", "billow", "cellular"];
 pub const WARPS: [&str; 3] = ["none", "spiral", "domain"];
 pub const CAVES: [&str; 2] = ["spaghetti", "cheese"];
 pub const FEATURES: [&str; 5] = ["ore", "tree", "boulder", "patch", "structure"];
-/// Shape nodes. `noise` (noise, scale, octaves, amount), `constant` (value), `add`/`multiply`/`min`/`max` (inputs),
-/// `clamp` (input, min, max), `abs` (input), `power` (input, exponent; keeps the sign), `terrace` (input, steps),
-/// `remap` (input, from, to), `climate` (which: warmth or wetness, -1..1), `distance` (x, z, radius: 1 in the middle,
-/// 0 at the radius, lower beyond).
 pub const SHAPES: [&str; 13] =
     ["noise", "constant", "add", "multiply", "min", "max", "clamp", "abs", "power", "terrace", "remap", "climate", "distance"];
 pub const MODES: [&str; 2] = ["custom", "vanilla"];
 pub const TERRAINS: [&str; 3] = ["normal", "amplified", "large_biomes"];
-/// How deep a shape may nest, and how many nodes it may have.
 pub const MOST_SHAPE_DEPTH: usize = 12;
 pub const MOST_SHAPE_NODES: usize = 64;
 
-/// The seed a custom world generates from: a number as it is, other text the way Java hashes a string, and with
-/// no seed the world's name (so the preview and the server agree without a seed).
 pub fn seed_of(seed: &str, world: &str) -> i64 {
     let seed = seed.trim();
     if seed.is_empty() {
@@ -64,12 +24,9 @@ pub fn seed_of(seed: &str, world: &str) -> i64 {
     seed.parse::<i64>().unwrap_or_else(|_| java_hash(seed) as i64)
 }
 
-/// Java's `String.hashCode`.
 pub fn java_hash(text: &str) -> i32 {
     text.encode_utf16().fold(0i32, |hash, unit| hash.wrapping_mul(31).wrapping_add(unit as i32))
 }
-
-// ---------- hash, random, noise (the Java copy must match these exactly) ----------
 
 fn mix(mut h: u64) -> u64 {
     h ^= h >> 33;
@@ -86,7 +43,6 @@ fn hash(seed: i64, x: i32, y: i32, z: i32) -> u64 {
         ^ (z as i64 as u64).wrapping_mul(0x1656_67b1_9e37_79f9))
 }
 
-/// A small random sequence (splitmix64).
 pub struct Rng(u64);
 
 impl Rng {
@@ -97,11 +53,9 @@ impl Rng {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         mix(self.0)
     }
-    /// 0 up to (not including) 1.
     fn unit(&mut self) -> f64 {
         (self.next() >> 11) as f64 / (1u64 << 53) as f64
     }
-    /// `from..=to`.
     fn between(&mut self, from: i32, to: i32) -> i32 {
         if to <= from {
             return from;
@@ -144,7 +98,6 @@ fn grad3(h: u64, x: f64, y: f64, z: f64) -> f64 {
     (if h & 1 == 0 { u } else { -u }) + (if h & 2 == 0 { v } else { -v })
 }
 
-/// Gradient noise, about -1..1.
 fn perlin2(seed: i64, x: f64, z: f64) -> f64 {
     let (x0, z0) = (x.floor(), z.floor());
     let (fx, fz) = (x - x0, z - z0);
@@ -179,7 +132,6 @@ fn perlin3(seed: i64, x: f64, y: f64, z: f64) -> f64 {
     (lerp(w, lerp(v, x00, x10), lerp(v, x01, x11)) * 0.9).clamp(-1.0, 1.0)
 }
 
-/// Distance to the nearest random point, as 1 (on a point) down to -1.
 fn cellular2(seed: i64, x: f64, z: f64) -> f64 {
     let (cx, cz) = (x.floor() as i32, z.floor() as i32);
     let mut nearest = 2.0f64;
@@ -207,7 +159,6 @@ fn one_noise(kind: Noise, seed: i64, x: f64, z: f64) -> f64 {
     }
 }
 
-/// Octaves of one noise, each twice as fine and half as strong, kept about -1..1.
 fn fbm(kind: Noise, seed: i64, x: f64, z: f64, octaves: u32) -> f64 {
     let (mut sum, mut total, mut amp, mut freq) = (0.0, 0.0, 1.0, 1.0);
     for octave in 0..octaves.max(1) {
@@ -218,8 +169,6 @@ fn fbm(kind: Noise, seed: i64, x: f64, z: f64, octaves: u32) -> f64 {
     }
     sum / total
 }
-
-// ---------- the generator ----------
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Noise {
@@ -250,13 +199,10 @@ struct BiomeRule {
     temperature: (f64, f64),
     humidity: (f64, f64),
     height: (f64, f64),
-    /// Blocks the ground is lifted by where this rule holds.
     offset: f64,
-    /// How much of the hills it keeps there (1 = all).
     stretch: f64,
 }
 
-/// One node of a `shape` tree. Noise nodes carry their own seed: the world's plus their place in the tree.
 #[derive(Clone, Debug)]
 enum Shape {
     Noise { noise: Noise, scale: f64, octaves: u32, amount: f64, seed: i64 },
@@ -275,8 +221,6 @@ enum Shape {
 }
 
 impl Shape {
-    /// Reads a node and what feeds it, pre-order (noise seeds count in that order). Too deep or too many nodes,
-    /// and the rest reads as 0.
     fn read(data: &Data, seed: i64, depth: usize, count: &mut usize) -> Shape {
         *count += 1;
         if depth > MOST_SHAPE_DEPTH || *count > MOST_SHAPE_NODES {
@@ -313,7 +257,6 @@ impl Shape {
         }
     }
 
-    /// The value at a warped spot with its climate (0..1 each).
     fn value(&self, x: f64, z: f64, temperature: f64, humidity: f64) -> f64 {
         let all = |list: &[Shape]| list.iter().map(|one| one.value(x, z, temperature, humidity)).collect::<Vec<f64>>();
         match self {
@@ -351,8 +294,6 @@ impl Shape {
     }
 }
 
-/// How much a climate value is inside a rule's range, 0..1, with `blend` wide soft edges. An edge at the end of the
-/// scale (0 or 1) is always inside.
 fn inside(value: f64, (from, to): (f64, f64), blend: f64) -> f64 {
     if blend <= 0.0 {
         return if value >= from && value <= to { 1.0 } else { 0.0 };
@@ -396,7 +337,6 @@ enum FeatureKind {
     Patch {
         block: String,
     },
-    /// A studio structure (`structures/<id>.json`, given with `add_structure`), its middle on the ground.
     Structure {
         id: String,
         rotation: String,
@@ -411,7 +351,6 @@ struct Feature {
     biomes: Vec<String>,
 }
 
-/// What the generator keeps from the server's own world generation (Paper only for now).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Keep {
     pub structures: bool,
@@ -439,31 +378,23 @@ pub struct Generator {
     caves: Vec<Cave>,
     features: Vec<Feature>,
     pub keep: Keep,
-    /// Structures the features use, each turned 0–3 quarters: (width, depth, blocks from the low corner).
     structures: HashMap<String, Arc<[Turned; 4]>>,
-    /// The node tree that makes the ground instead of `layers`.
     shape: Option<Shape>,
-    /// How wide (in climate units) biome rules' ground fades into the next.
     blend: f64,
-    /// Whether any biome rule lifts or stretches the ground (else the plain sum is used, as before).
     shaped: bool,
-    /// `"mode": "vanilla"`: the server's own ground of this preset.
     vanilla: Option<String>,
 }
 
 type Turned = (i32, i32, Vec<(i32, i32, i32, String)>);
 
-/// One column's 2D facts: its terrain height (before caves and overhangs), climate and biome.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Column {
     pub height: i32,
     pub temperature: f64,
     pub humidity: f64,
-    /// Index into the biome rules; `usize::MAX` for plains.
     biome: usize,
 }
 
-/// A block a feature puts down, and what may be there already.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
     pub x: i32,
@@ -475,15 +406,11 @@ pub struct Place {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Only {
-    /// Anything there is replaced.
     Any,
-    /// Only into air (leaves, plants).
     Air,
-    /// Only where the generator's stone is (ores).
     Stone,
 }
 
-/// What a stretch of one column is, bottom `from` to top `to`, both inclusive.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
     pub from: i32,
@@ -520,7 +447,6 @@ fn objects<'a>(data: &'a Data, key: &str) -> impl Iterator<Item = &'a Data> {
     data.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object)
 }
 
-/// `minecraft:desert`, `desert` → `desert`; `studio:ruby` stays as it is.
 pub fn short(name: &str) -> String {
     let name = name.trim().to_ascii_lowercase();
     name.strip_prefix("minecraft:").map(str::to_string).unwrap_or(name)
@@ -536,7 +462,6 @@ fn noise_of(name: &str) -> Noise {
 }
 
 impl Generator {
-    /// Reads a `"generator"` block. Unknown or missing values fall back quietly; `problems` names them.
     pub fn new(data: &Data, seed: i64) -> Self {
         let warp_data = data.get("warp").and_then(Value::as_object).cloned().unwrap_or_default();
         let warp = match text(&warp_data, "type", "none").as_str() {
@@ -663,12 +588,10 @@ impl Generator {
         }
     }
 
-    /// `"mode": "vanilla"`: the preset of the server's own ground (normal, amplified, large_biomes).
     pub fn vanilla(&self) -> Option<&str> {
         self.vanilla.as_deref()
     }
 
-    /// A spiral warp's strength and middle, for the fork's `noise-warped` on vanilla ground.
     pub fn spiral(&self) -> Option<(f64, f64, f64)> {
         match self.warp {
             Warp::Spiral { strength, x, z } => Some((strength, x, z)),
@@ -676,15 +599,12 @@ impl Generator {
         }
     }
 
-    /// The climate (warmth, wetness; 0..1) at a spot already warped.
     fn climate_at(&self, wx: f64, wz: f64) -> (f64, f64) {
         let temperature = (fbm(Noise::Perlin, self.seed.wrapping_add(11), wx / self.climate, wz / self.climate, 3) + 1.0) / 2.0;
         let humidity = (fbm(Noise::Perlin, self.seed.wrapping_add(12), wx / self.climate, wz / self.climate, 3) + 1.0) / 2.0;
         (temperature, humidity)
     }
 
-    /// On vanilla ground: the biome the rules give a spot by warmth and wetness only (heights aren't known), or
-    /// none where no rule holds and the server's own biome stays. Not warped: the fork's twist is its own.
     pub fn vanilla_biome(&self, x: i32, z: i32) -> Option<&str> {
         let (temperature, humidity) = self.climate_at(f64::from(x), f64::from(z));
         let within = |value: f64, (from, to): (f64, f64)| value >= from && value <= to;
@@ -694,7 +614,6 @@ impl Generator {
             .map(|rule| rule.biome.as_str())
     }
 
-    /// The lift and stretch the biome rules give a climate, each rule fading into the next across `blend`.
     fn lift(&self, temperature: f64, humidity: f64) -> (f64, f64) {
         let (mut offset, mut stretch, mut left) = (0.0, 0.0, 1.0);
         for rule in &self.biomes {
@@ -706,7 +625,6 @@ impl Generator {
         (offset, stretch + left)
     }
 
-    /// The structure ids the features use, for the add-ons to read and hand over with `add_structure`.
     pub fn structure_ids(&self) -> Vec<String> {
         let mut out: Vec<String> = self
             .features
@@ -718,7 +636,6 @@ impl Generator {
         out
     }
 
-    /// Gives a feature its structure. One wider or deeper than `structure::MOST_FEATURE_SIZE` is refused (false).
     pub fn add_structure(&mut self, id: &str, built: &Structure) -> bool {
         if built.size.0 > structure::MOST_FEATURE_SIZE || built.size.2 > structure::MOST_FEATURE_SIZE {
             return false;
@@ -731,14 +648,12 @@ impl Generator {
         true
     }
 
-    /// Where a spot reads its noise, after the warp.
     fn warped(&self, x: f64, z: f64) -> (f64, f64) {
         match self.warp {
             Warp::None => (x, z),
             Warp::Spiral { strength, x: cx, z: cz } => {
                 let (dx, dz) = (x - cx, z - cz);
                 let r = (dx * dx + dz * dz).sqrt();
-                // Twists fast near the middle and slower further out, so arms form around it.
                 let theta = strength * 2.0 * (1.0 + r / 96.0).ln();
                 let (sin, cos) = theta.sin_cos();
                 (cx + dx * cos - dz * sin, cz + dx * sin + dz * cos)
@@ -791,7 +706,6 @@ impl Generator {
         self.biomes.get(column.biome).map_or("plains", |rule| rule.biome.as_str())
     }
 
-    /// Every biome this generator can give, for the add-ons' biome lists.
     pub fn biome_names(&self) -> Vec<String> {
         let mut names: Vec<String> = self.biomes.iter().map(|rule| rule.biome.clone()).collect();
         names.push("plains".into());
@@ -804,7 +718,6 @@ impl Generator {
         self.surface.iter().find(|one| one.biome == biome).unwrap_or(&self.fallback_surface)
     }
 
-    /// The block a map shows from above: the top block, or the fluid over sunken ground.
     pub fn top_block(&self, column: &Column) -> &str {
         if column.height < self.sea {
             &self.fluid
@@ -837,12 +750,10 @@ impl Generator {
         })
     }
 
-    /// The highest y the ground can reach in a column.
     fn reach(&self, column: &Column) -> i32 {
         column.height + (16.0 * self.overhangs).ceil() as i32 + 1
     }
 
-    /// The column's blocks, bottom first, from `min_y` to `max_y` (both inclusive). Air isn't listed.
     pub fn runs(&self, x: i32, z: i32, min_y: i32, max_y: i32) -> Vec<Run> {
         let column = self.column(x, z);
         let surface = self.surface(&column).clone();
@@ -852,7 +763,6 @@ impl Generator {
             Some(last) if last.block == block && last.from == y + 1 => last.from = y,
             _ => out.push(Run { from: y, to: y, block: block.to_string() }),
         };
-        // How deep under the last open sky (or water) we are; -1 while in the open.
         let mut depth = -1;
         let mut wet = false;
         for y in (min_y..=top).rev() {
@@ -895,7 +805,6 @@ impl Generator {
         out
     }
 
-    /// The top solid y of a column (caves ignored), for features.
     fn top_y(&self, x: i32, z: i32, column: &Column) -> i32 {
         if self.overhangs <= 0.0 {
             return column.height;
@@ -907,12 +816,9 @@ impl Generator {
         y
     }
 
-    /// Feature blocks inside chunk (`cx`, `cz`), including the parts of features that start next door, so trees
-    /// and boulders aren't cut at chunk edges.
     pub fn features(&self, cx: i32, cz: i32, min_y: i32, max_y: i32) -> Vec<Place> {
         let mut out = Vec::new();
         for (index, feature) in self.features.iter().enumerate() {
-            // A structure reaches up to 16 blocks from its middle, so it may start two chunks away.
             let reach = if matches!(feature.kind, FeatureKind::Structure { .. }) { 2 } else { 1 };
             for nx in cx - reach..=cx + reach {
                 for nz in cz - reach..=cz + reach {
@@ -1021,7 +927,6 @@ impl Generator {
         }
     }
 
-    /// Every block name the generator puts down, for the add-ons to look up once.
     pub fn block_names(&self) -> Vec<String> {
         let mut names = vec![self.stone.clone(), self.fluid.clone(), "bedrock".into()];
         for one in self.surface.iter().chain(std::iter::once(&self.fallback_surface)) {
@@ -1047,7 +952,6 @@ impl Generator {
     }
 }
 
-/// What is wrong in a `"generator"` block, for the app and the add-ons' status.
 pub fn problems(data: &Data) -> Vec<String> {
     let mut out = Vec::new();
     let mut known = |value: Option<&str>, list: &[&str], what: &str| {
@@ -1063,7 +967,6 @@ pub fn problems(data: &Data) -> Vec<String> {
     }
     known(data.get("mode").and_then(Value::as_str), &MODES, "mode");
     known(data.get("terrain").and_then(Value::as_str), &TERRAINS, "terrain");
-    // (node count, deepest) of the shape, told after the names.
     let mut shape_size = None;
     if let Some(shape) = data.get("shape").and_then(Value::as_object) {
         let mut nodes = Vec::new();
@@ -1103,7 +1006,6 @@ pub fn problems(data: &Data) -> Vec<String> {
     out
 }
 
-/// Every node of a shape with its depth, pre-order.
 fn shape_nodes<'a>(data: &'a Data, depth: usize, out: &mut Vec<(&'a Data, usize)>) {
     out.push((data, depth));
     if out.len() > MOST_SHAPE_NODES * 4 {
@@ -1117,8 +1019,6 @@ fn shape_nodes<'a>(data: &'a Data, depth: usize, out: &mut Vec<(&'a Data, usize)
     }
 }
 
-/// A top-down map for the app: `size`×`size` spots `step` blocks apart from (`x`, `z`), row by row: the height,
-/// the block seen from above and the biome. On vanilla ground only the biome is known (empty: the server's own).
 pub fn preview(generator: &Generator, x: i32, z: i32, size: u32, step: u32) -> Vec<(i32, String, String)> {
     let step = step.max(1) as i32;
     let mut out = Vec::with_capacity((size * size) as usize);
@@ -1235,8 +1135,6 @@ mod tests {
     }
 }
 
-/// Numbers the Java copy (`StudioWorldGen.java`) gave for the same files on 2026-11-22. If these change, the Paper
-/// add-on must change the same way.
 #[cfg(test)]
 mod parity {
     use super::*;
@@ -1265,7 +1163,6 @@ mod parity {
         assert!((made.column(100, -37).temperature - 0.498_444_494).abs() < 1e-6);
     }
 
-    /// Shapes, biome lifts and vanilla biomes (2026-11-23, `StudioWorldGen.java` gave the same).
     #[test]
     fn matches_the_java_copy_with_shapes() {
         let specs: Vec<Value> = serde_json::from_str(r#"[{"shape":{"type":"add","inputs":[{"type":"noise","noise":"ridged","scale":120,"octaves":3,"amount":0.8},{"type":"terrace","steps":5,"input":{"type":"noise","scale":300}},{"type":"multiply","inputs":[{"type":"climate","which":"wetness"},{"type":"constant","value":0.3}]},{"type":"power","exponent":1.5,"input":{"type":"distance","x":40,"z":-20,"radius":900}},{"type":"clamp","min":-0.2,"max":0.4,"input":{"type":"noise","noise":"cellular","scale":80}},{"type":"remap","from":[-1,1],"to":[0,0.5],"input":{"type":"max","inputs":[{"type":"noise","noise":"billow","scale":64},{"type":"abs","input":{"type":"noise","scale":40}}]}}]},"biomes":[{"biome":"desert","temperature":[0.55,1],"offset":25,"stretch":1.6},{"biome":"studio:ash","humidity":[0.6,1],"offset":-12,"stretch":0.4}],"blend":0.12,"warp":{"type":"spiral","strength":1.5}},{"mode":"vanilla","biomes":[{"biome":"studio:ash","temperature":[0.5,1],"humidity":[0,0.5]}]}]"#).unwrap();
@@ -1348,7 +1245,6 @@ mod shape_tests {
             json!({ "base": 0, "height": 100, "shape": { "type": "power", "exponent": 2, "input": { "type": "constant", "value": -0.5 } } }),
         );
         assert_eq!(Generator::new(&power, 1).column(0, 0).height, -25);
-        // The same noise as a layer and as a node gives hills, and two noise nodes don't share a seed.
         let noisy = data(
             json!({ "shape": { "type": "add", "inputs": [{ "type": "noise", "scale": 64 }, { "type": "noise", "scale": 64, "amount": -1 }] } }),
         );
@@ -1380,7 +1276,6 @@ mod shape_tests {
             biggest_soft = biggest_soft.max((c - d).abs());
         }
         assert!(steps_hard > 0);
-        // Softer edges climb in many small steps instead of a few 40-block cliffs.
         assert!(steps_soft > steps_hard);
         assert!(biggest_soft < 40);
     }

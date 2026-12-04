@@ -1,14 +1,9 @@
-//! Files inside a server folder, with the app's rules (`src-tauri/src/paths.rs`, `browse_server_files`,
-//! `read_editable_file`, `save_editable_file`): no `..`, no absolute paths, and the real path (links
-//! followed) must stay inside the server folder.
-
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 
-/// Text files larger than this aren't opened or saved, as in the app.
 pub const MAX_TEXT: u64 = 8 * 1024 * 1024;
 const BROWSE_PAGE: usize = 500;
 
@@ -37,7 +32,6 @@ fn bad_component(name: &str) -> bool {
     lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c")
 }
 
-/// A relative path made of plain names only. Absolute paths and `..` are escapes.
 pub fn check_relative(relative: &str) -> Result<PathBuf, PathError> {
     let trimmed = relative.trim();
     if trimmed.starts_with(['/', '\\']) || trimmed.starts_with('~') {
@@ -67,8 +61,6 @@ pub fn check_relative(relative: &str) -> Result<PathBuf, PathError> {
     Ok(out)
 }
 
-/// The real path of an existing file or folder in the server folder. Links are followed, and where
-/// they lead must still be inside.
 pub fn resolve_in_server(root: &Path, relative: &str) -> Result<PathBuf, PathError> {
     let root = root.canonicalize().map_err(|_| PathError::Missing)?;
     let relative = check_relative(relative)?;
@@ -79,7 +71,6 @@ pub fn resolve_in_server(root: &Path, relative: &str) -> Result<PathBuf, PathErr
     Ok(candidate)
 }
 
-/// Whether the editor may open a file, by its extension (the app's list).
 pub fn editable_file(path: &Path) -> bool {
     let Some(extension) = path.extension().and_then(|one| one.to_str()) else { return true };
     !matches!(
@@ -130,7 +121,6 @@ pub fn editable_file(path: &Path) -> bool {
     )
 }
 
-/// Bytes that aren't text (NUL early on, or mostly undecodable).
 pub fn looks_binary(text: &str) -> bool {
     let head: Vec<char> = text.chars().take(8192).collect();
     let broken = head.iter().filter(|one| **one == '\u{FFFD}').count();
@@ -164,7 +154,6 @@ fn escape_text(error: PathError) -> String {
     }
 }
 
-/// One page of a folder, like the app's `browse_server_files`. `""` (or `/`) is the server folder.
 pub fn browse(root: &Path, path: &str, offset: Option<u64>, limit: Option<u64>) -> Result<BrowsePage, String> {
     let root = root.canonicalize().map_err(|error| format!("Server folder not found: {error}"))?;
     let requested = path.trim();
@@ -203,7 +192,6 @@ pub fn browse(root: &Path, path: &str, offset: Option<u64>, limit: Option<u64>) 
     Ok(BrowsePage { entries: page, total, offset: offset as u64 })
 }
 
-/// An existing text file the editor may open (the app's `safe_editable_path`).
 fn editable_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let path = resolve_in_server(root, relative).map_err(|error| match error {
         PathError::Missing => "File not found.".to_string(),
@@ -228,7 +216,6 @@ pub fn read_text(root: &Path, relative: &str) -> Result<String, String> {
     Ok(text)
 }
 
-/// Saves over an existing text file (new files aren't made here, as in the app's editor).
 pub fn save_text(root: &Path, relative: &str, content: &str) -> Result<(), String> {
     if content.len() as u64 > MAX_TEXT {
         return Err("Content larger than 8 MB cannot be saved.".into());
@@ -241,7 +228,6 @@ pub fn save_text(root: &Path, relative: &str, content: &str) -> Result<(), Strin
 pub mod tests {
     use super::*;
 
-    /// A fresh folder for one test.
     pub fn sandbox(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("monolab-node-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -283,7 +269,6 @@ pub mod tests {
         assert!(browse(&root, "away", None, None).unwrap_err().contains("outside"));
         assert!(browse(&root, "../outside", None, None).unwrap_err().contains("outside"));
         assert!(read_text(&root, "/etc/hostname").unwrap_err().contains("outside"));
-        // A link that stays inside is fine.
         assert_eq!(read_text(&root, "plugins/props.txt").unwrap(), "motd=hi\n");
         fs::remove_dir_all(&base).unwrap();
     }

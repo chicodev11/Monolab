@@ -10,10 +10,6 @@ import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
 
 type Choice = { value: string; label: string };
 
-/**
- * The Players page's Permissions tab: LuckPerms groups and players. Reading runs `lp export` in the console (when
- * the user presses Load) and every change is one `lp` command, so LuckPerms stays the one that keeps them.
- */
 export function PlayerPermissions({
   serverId,
   running,
@@ -54,7 +50,6 @@ export function PlayerPermissions({
     }
   }, [serverId, onError]);
 
-  /** One change, then read again so the screen shows what LuckPerms has now. */
   async function act(make: (root: string) => string, done: string) {
     if (!data) return;
     let line: string;
@@ -112,7 +107,6 @@ export function PlayerPermissions({
     ) : (
       <List variant="box" density="compact" className="integ-rows lp-perms">
         {list.map((perm) => {
-          // Ones with a context (world=..., server=...) or an expiry are shown but changed in LuckPerms itself.
           const plain = !perm.context && !perm.temporary;
           return (
             <ListRow

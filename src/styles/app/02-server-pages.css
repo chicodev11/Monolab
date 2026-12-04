@@ -231,8 +231,6 @@
 .file-sort + .file-sort {
   justify-content: flex-end;
 }
-/* Row checkboxes are small and a bit to the right (user 2026-09-17). Two classes override the global rule
-   (`input[type="checkbox"]`) with higher specificity. */
 .file-more {
   border: 0;
   border-radius: var(--r-xs);

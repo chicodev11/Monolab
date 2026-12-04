@@ -10,7 +10,6 @@ import type { StudioData } from "./StudioPreview";
 import { InSide, Studio3dStage } from "./StudioPack3d";
 import "./StudioModels.css";
 
-/** The roles other kinds ask a model for (`studio_format::model::ROLES`). */
 const ROLES = ["idle", "walk", "run", "attack", "hurt", "death", "spawn", "interact"] as const;
 const VISIBILITY = ["everyone", "permission"] as const;
 
@@ -21,7 +20,6 @@ type BbGroup = { uuid?: string; name?: string; children?: (string | BbGroup)[] }
 type BbAnimation = { name?: string; loop?: string; length?: number; animators?: Record<string, { keyframes?: { time?: number }[] }> };
 type ModelInfo = { bones: string[]; animations: { name: string; length: number; loop: string }[] };
 
-/** Bone and animation names in a `.bbmodel`, read without three.js (the 3D view loads only when shown). */
 function modelInfo(source: string): ModelInfo | null {
   let model: { outliner?: (string | BbGroup)[]; groups?: BbGroup[]; animations?: BbAnimation[] };
   try {
@@ -74,7 +72,6 @@ function Decimal({ data, name, label, fallback, least, most, step = 0.1, hint, o
   );
 }
 
-/** The model's rig problems from the last pack build (`studio/pack/models/<id>.json`). */
 function useRigProblems(serverId: string | undefined, root: string | null, id: string) {
   const [problems, setProblems] = useState<string[] | null>(null);
   useEffect(() => {
@@ -98,11 +95,6 @@ function useRigProblems(serverId: string | undefined, root: string | null, id: s
   return problems;
 }
 
-/**
- * Studio maker M4: a Blockbench model (`model` file) shown in the game as one item display per bone. The pack build
- * bakes its animations; this form picks the model, names which animation plays for each role, and where (if
- * anywhere) it stands by itself.
- */
 export function ModelFields({ id: given, data, onChange, serverId, names }: { id?: string; data: StudioData; onChange: (next: StudioData) => void; serverId?: string; names?: StudioNames }) {
   const id = given ?? text(data, "id");
   const [assets, setAssets] = useState<StudioAsset[]>([]);

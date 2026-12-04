@@ -14,7 +14,6 @@ import { LogLines } from "../console/ConsoleOutput";
 type Of<T extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<T>>;
 export type LogView = "read" | "events" | "crash" | "runs" | "audit";
 
-/** A server's Logs tool: log files, the daily summary, crashes, run history and the app's own log. */
 export function LogsPage({
   serverId,
   running,
@@ -30,7 +29,6 @@ export function LogsPage({
   running: boolean;
   view: LogView;
   onView: (view: LogView) => void;
-  /** The crash report open in the Crashes tab. */
   crash: string | null;
   onCrash: (fileName: string | null) => void;
   onError: (message: string) => void;
@@ -82,7 +80,6 @@ export function LogsPage({
     };
   }, [serverId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The open latest.log follows a running server.
   useEffect(() => {
     if (view !== "read" || readLogFile !== "latest.log" || !running) return;
     const every = period(3000, attention);
@@ -380,7 +377,6 @@ export function LogsPage({
   );
 }
 
-/** The Logs tool on its own (a window pane): keeps its tab and open crash itself. */
 export function LogsPane(props: Omit<Parameters<typeof LogsPage>[0], "view" | "onView" | "crash" | "onCrash">) {
   const [view, setView] = useState<LogView>("read");
   const [crash, setCrash] = useState<string | null>(null);

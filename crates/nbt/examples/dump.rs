@@ -1,5 +1,3 @@
-//! Prints any NBT file or region chunk as SNBT:
-//! `cargo run -p monolab-nbt --example dump -- <file> [chunk index]`
 use monolab_nbt::*;
 
 fn main() {

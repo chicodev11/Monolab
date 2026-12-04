@@ -7,16 +7,11 @@ import { Icon } from "../ui/Icon";
 import type { StudioData } from "./StudioPreview";
 import { NO_NAMES, type StudioNames } from "./studioKinds";
 
-/** What the add-on can do in a command, menu slot, item use or rule. Matches StudioActions.ACTIONS. */
 export const ACTION_TYPES = ["message", "broadcast", "title", "actionbar", "sound", "command", "teleport", "give", "menu", "close", "set", "wait", "dialog", "advancement", "loot", "animation", "damage", "heal", "potion", "launch", "particle", "projectile", "summon", "enchant", "cosmetic", "emote", "trade", "function", "quest", "structure", "shop", "money", "if", "repeat", "each_player", "cancel", "stop", "take", "xp", "gamemode", "kick", "block", "fill", "bossbar", "food", "health", "set_permission", "set_group", "manage_world", "region", "history"] as const;
-/** Game modes, as the game names them. */
 export const GAMEMODES = ["survival", "creative", "adventure", "spectator"] as const;
-/** What the projectile action can fire (`studio_format::mob::PROJECTILES`). */
 export const PROJECTILES = ["arrow", "snowball", "fireball", "small_fireball", "wither_skull", "trident"] as const;
-/** A few vanilla effects and particles to pick from; any other game name works too. */
 export const EFFECTS = ["speed", "slowness", "haste", "mining_fatigue", "strength", "instant_health", "instant_damage", "jump_boost", "nausea", "regeneration", "resistance", "fire_resistance", "water_breathing", "invisibility", "blindness", "night_vision", "hunger", "weakness", "poison", "wither", "health_boost", "absorption", "glowing", "levitation", "slow_falling", "darkness"];
 const PARTICLES = ["flame", "soul_fire_flame", "smoke", "large_smoke", "explosion", "heart", "angry_villager", "happy_villager", "crit", "enchanted_hit", "witch", "portal", "end_rod", "dragon_breath", "cloud", "snowflake", "totem_of_undying", "lava", "dripping_water", "note", "sweep_attack", "damage_indicator", "electric_spark", "sculk_soul"];
-/** What a rule or menu slot can check. Matches StudioActions.CONDITIONS. */
 export const CONDITION_TYPES = ["permission", "world", "variable", "chance", "online", "holding", "advancement", "quest", "money", "has_item", "gamemode", "health", "level", "sneaking", "time", "weather", "group"] as const;
 
 export function actionLabel(type: string, expansions?: Expansion[]): string {
@@ -169,7 +164,6 @@ export function conditionLabel(type: string, expansions?: Expansion[]): string {
   }
 }
 
-/** A short line saying what one action does, for lists and nodes. */
 export function actionSummary(one: StudioData): string {
   const text = (key: string) => (typeof one[key] === "string" ? (one[key] as string) : "");
   const number = (key: string, fallback: number) => (typeof one[key] === "number" ? (one[key] as number) : fallback);
@@ -316,7 +310,6 @@ export function conditionSummary(one: StudioData): string {
   }
 }
 
-/** A new action of a type, with the fields it needs filled in. */
 export function newAction(type: string): StudioData {
   switch (type) {
     case "message":
@@ -417,7 +410,6 @@ export function newAction(type: string): StudioData {
   }
 }
 
-/** A spot's x y z as written (`~` = the player's own), for summaries. */
 function spotText(one: StudioData, suffix: string): string {
   const part = (axis: string) => {
     const value = one[`${axis}${suffix}`];
@@ -469,16 +461,11 @@ export function listOf(value: unknown): StudioData[] {
   return Array.isArray(value) ? value.filter((one): one is StudioData => !!one && typeof one === "object" && !Array.isArray(one)) : [];
 }
 
-
-/* Studio maker M6: plugins add their own actions, conditions, triggers and placeholders. The add-on runs them
-   (MonolabApi.studioAction…); a plugin's plugins/<folder>/monolab-studio.json tells the app how to draw their forms. */
-
 export type ExpansionFieldType = "text" | "number" | "bool" | "choice" | "player";
 export type ExpansionField = { key: string; label: string; type: ExpansionFieldType; default?: unknown; choices: string[] };
 export type ExpansionStep = { type: string; label: string; fields: ExpansionField[] };
 export type ExpansionTrigger = { event: string; label: string; vars: string[] };
 export type ExpansionPlaceholder = { key: string; label: string };
-/** One plugin's monolab-studio.json, as `studio_expansions` reads it. */
 export type Expansion = { folder: string; owner: string; actions: ExpansionStep[]; conditions: ExpansionStep[]; triggers: ExpansionTrigger[]; placeholders: ExpansionPlaceholder[]; problems: string[] };
 
 const FIELD_TYPES: readonly string[] = ["text", "number", "bool", "choice", "player"];
@@ -503,7 +490,6 @@ function stepOf(value: unknown): ExpansionStep | null {
   return { type, label: stringOf(one.label) || type, fields: arrayOf(one.fields).map(fieldOf).filter((field): field is ExpansionField => field !== null) };
 }
 
-/** Reads what `studio_expansions` returned, whatever its exact shape, keeping only what can be drawn. */
 export function expansionsOf(value: unknown): Expansion[] {
   return arrayOf(value).map((raw) => {
     const one = recordOf(raw);
@@ -532,7 +518,6 @@ export function expansionsOf(value: unknown): Expansion[] {
   });
 }
 
-// One read per server, shared by every step list on the page, read again when a little old (plugins come and go).
 const expansionReads = new Map<string, { at: number; list: Promise<Expansion[]> }>();
 
 function readExpansions(serverId: string): Promise<Expansion[]> {
@@ -543,7 +528,6 @@ function readExpansions(serverId: string): Promise<Expansion[]> {
   return list;
 }
 
-/** The plugins on this server that describe studio additions (`plugins/<folder>/monolab-studio.json`). */
 export function useStudioExpansions(serverId: string | undefined): Expansion[] {
   const [list, setList] = useState<Expansion[]>([]);
   useEffect(() => {
@@ -560,10 +544,8 @@ export function useStudioExpansions(serverId: string | undefined): Expansion[] {
   return list;
 }
 
-/** What plugins add on the open server; step lists and step fields read it. Provide it once around the form. */
 export const StudioExpansions = createContext<Expansion[]>([]);
 
-/** A plugin's action or condition by its "plugin:name" type. */
 export function expansionStep(expansions: Expansion[] | undefined, side: "actions" | "conditions", type: string): ExpansionStep | undefined {
   if (!expansions || !type.includes(":")) return undefined;
   for (const one of expansions) {
@@ -573,7 +555,6 @@ export function expansionStep(expansions: Expansion[] | undefined, side: "action
   return undefined;
 }
 
-/** A plugin's rule trigger by its "plugin:name" event, with who adds it. */
 export function expansionTrigger(expansions: Expansion[], event: string): (ExpansionTrigger & { owner: string }) | undefined {
   for (const one of expansions) {
     const found = one.triggers.find((trigger) => trigger.event === event);
@@ -582,12 +563,10 @@ export function expansionTrigger(expansions: Expansion[], event: string): (Expan
   return undefined;
 }
 
-/** Rule events plugins add, for the rule's "When" list (after the built-in ones). */
 export function expansionEventOptions(expansions: Expansion[]): { value: string; label: string; hint: string }[] {
   return expansions.flatMap((one) => one.triggers.map((trigger) => ({ value: trigger.event, label: trigger.label, hint: one.owner })));
 }
 
-/** Under a rule whose event comes from a plugin: who adds it and the values it hands to the actions. */
 export function ExpansionEventNote({ event }: { event: string }) {
   const expansions = useContext(StudioExpansions);
   if (!event.includes(":")) return null;
@@ -600,12 +579,10 @@ export function ExpansionEventNote({ event }: { event: string }) {
   );
 }
 
-/** Placeholders plugins add, as they are written in studio text. */
 export function expansionPlaceholders(expansions: Expansion[]): string[] {
   return expansions.flatMap((one) => one.placeholders.map((placeholder) => `<ext:${placeholder.key}>`));
 }
 
-/** The value a new step starts with for one plugin field. */
 function fieldStart(field: ExpansionField): unknown {
   switch (field.type) {
     case "number":
@@ -619,14 +596,12 @@ function fieldStart(field: ExpansionField): unknown {
   }
 }
 
-/** A new plugin step with its declared fields at their defaults. */
 export function newExpansionStep(step: ExpansionStep): StudioData {
   const next: StudioData = { type: step.type };
   for (const field of step.fields) next[field.key] = fieldStart(field);
   return next;
 }
 
-/** "key value, key value" for a step Monolab can't draw, so lists still say something. */
 function rawSummary(one: StudioData): string {
   const type = typeof one.type === "string" ? one.type : "";
   if (!type.includes(":")) return "";
@@ -638,7 +613,6 @@ function rawSummary(one: StudioData): string {
 
 const OPS = ["=", "!=", ">", "<", ">=", "<="];
 
-/** The fields of one action or condition. Unknown keys stay as they were. */
 export function StepFields({ step, onChange, names = NO_NAMES, conditions = false, nested = true }: { step: StudioData; onChange: (next: StudioData) => void; names?: StudioNames; conditions?: boolean; nested?: boolean }) {
   const expansions = useContext(StudioExpansions);
   const menus = names.menu;
@@ -1171,13 +1145,11 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
   }
 }
 
-/** Studio mob names, once `StudioNames` carries them (the "mob" kind). */
 function mobNamesOf(names: StudioNames): string[] {
   const mob = (names as unknown as Record<string, unknown>).mob;
   return Array.isArray(mob) ? mob.filter((one): one is string => typeof one === "string") : [];
 }
 
-/** A plugin's step drawn from its monolab-studio.json; with no description, its values as they are. */
 function ExpansionStepFields({ step, onChange, definition }: { step: StudioData; onChange: (next: StudioData) => void; definition: ExpansionStep | undefined }) {
   const type = String(step.type ?? "");
   const set = (key: string, value: unknown) => onChange({ ...step, [key]: value });
@@ -1236,7 +1208,6 @@ function ExpansionStepFields({ step, onChange, definition }: { step: StudioData;
               </label>
             );
           case "choice": {
-            // A step written without this field (by hand or by an AI) gets the plugin's default, so show that.
             const current = stringOf(value) || stringOf(fieldStart(field));
             const options = field.choices.map((one) => ({ value: one, label: one }));
             if (current && !field.choices.includes(current)) options.push({ value: current, label: current });
@@ -1268,7 +1239,6 @@ function move<T>(list: T[], from: number, to: number): T[] {
   return next;
 }
 
-/** An editable list of actions or conditions. */
 export function StepList({
   value,
   onChange,
@@ -1288,7 +1258,6 @@ export function StepList({
   const list = listOf(value);
   const types: readonly string[] = conditions ? CONDITION_TYPES : ACTION_TYPES;
   const nameOf = (type: string) => (conditions ? conditionLabel(type, expansions) : actionLabel(type, expansions));
-  // Plugin steps after the built-in ones, under their plugin's name.
   const added = expansions.flatMap((one) =>
     (conditions ? one.conditions : one.actions).map((step, at) => ({
       label: step.label,

@@ -1,9 +1,7 @@
 .ch { display: flex; min-height: 0; height: 100%; gap: 0; }
 
-/* Empty: the same welcome block as the server list. */
 .ch-empty-page { display: grid; place-items: center; padding: 24px; }
 
-/* With instances: library on the left, account and servers on the right. */
 .ch-main { flex: 1; min-width: 0; overflow-y: auto; padding: 4px 24px 32px 4px; }
 .ch-side { flex: none; width: 300px; overflow-y: auto; border-left: 1px solid var(--line-soft); }
 .ch-section { margin-bottom: 28px; }
@@ -100,13 +98,10 @@
 .ch-field small { color: var(--text-4); font-size: var(--fs-label); }
 .ch-field small.bad { color: var(--danger); }
 
-/* No instances yet: the Library stays as it is, with a welcome in the empty space. */
 .ch-welcome { display: grid; justify-items: center; gap: 10px; margin-top: 12px; padding: 64px 24px; border: 1px dashed var(--line); border-radius: var(--r-lg); text-align: center; }
 .ch-welcome h2 { margin: 6px 0 0; font-size: var(--fs-title); font-weight: 650; }
 .ch-welcome p { max-width: 380px; margin: 0 0 8px; color: var(--text-3); font-size: var(--fs-body); }
 
-/* No side panel: the account sits on the Library heading's line, plain. The same gap on the right as
-   from the menu rail on the left, so nothing touches the window edge. */
 .ch-main { padding-right: 24px; }
 .ch-headline { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
 .ch-headline .ch-heading { margin: 0; }

@@ -1,4 +1,3 @@
-// The friend invite page (F6). The app puts the invite after # as base64url JSON, so it stays in the browser.
 const ko = (navigator.languages?.[0] ?? navigator.language ?? "").toLowerCase().startsWith("ko");
 const words = ko
   ? {

@@ -39,10 +39,8 @@ export function Dropdown({
   align?: "start" | "end";
   search?: string;
   className?: string;
-  /** A word before the value on the button, like "Sort by", so a short value still says what it is. */
   label?: string;
   icon?: string;
-  /** Shown on hover while it is disabled: why it can't be used right now. */
   why?: string;
 }) {
   const [openList, setOpenList] = useState(false);

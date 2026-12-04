@@ -20,13 +20,6 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
-/**
- * In-game test tool: the app writes {@code live/fire.json} ({@code nonce}, {@code event}, {@code rule}, {@code player},
- * {@code vars}) to make a rule event happen without anyone doing it. The rules run as for the real event (cooldowns
- * skipped) and the answer goes to {@code live/fired.json} with the same nonce: {@code runs} (one per rule for that event:
- * {@code rule}, {@code matched}, {@code passed}, {@code ran}) or {@code error}. Only the app writes the request, and only
- * when the user presses its button.
- */
 final class StudioTests {
     private final Plugin plugin;
     private final Path live;
@@ -64,7 +57,6 @@ final class StudioTests {
             try {
                 Files.deleteIfExists(file);
             } catch (IOException ignored) {
-                // Tried again next check.
             }
             return;
         }
@@ -77,7 +69,6 @@ final class StudioTests {
             request.getAsJsonObject("vars").entrySet().forEach(entry -> vars.put(entry.getKey(),
                     entry.getValue().isJsonPrimitive() ? entry.getValue().getAsString() : entry.getValue().toString()));
         }
-        // The real break and place events give plain block names.
         vars.computeIfPresent("block", (key, block) -> block.trim().toLowerCase(Locale.ROOT).replaceFirst("^minecraft:", ""));
         if (!java.util.Arrays.asList(StudioRules.EVENTS).contains(event) && !MonolabApi.studioName(event)) {
             answer(nonce, null, "There's no event called " + event + ".");

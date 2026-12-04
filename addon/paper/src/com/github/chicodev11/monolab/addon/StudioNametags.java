@@ -24,12 +24,6 @@ import org.bukkit.util.Transformation;
 import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
-/**
- * Studio nametags: text over a player's head, from the {@code nametag} file with the highest {@code priority} whose
- * {@code show} fits that player. It is a text display riding the player (never saved into the world), filled with
- * that player's placeholders, so everyone sees the same tag on them. {@code hideVanilla} puts the player in a team
- * that hides the normal name on each viewer's scoreboard, unless a team of something else already holds them.
- */
 final class StudioNametags implements Listener {
     static final long TICK_EVERY = 10L;
     private static final String TEAM = "monolab_nametag";
@@ -39,7 +33,6 @@ final class StudioNametags implements Listener {
     private final NamespacedKey key;
     private volatile List<Studio.Resource> nametags = List.of();
     private final Map<UUID, TextDisplay> shown = new ConcurrentHashMap<>();
-    /** Names whose normal name this hides. */
     private final Set<String> hidden = ConcurrentHashMap.newKeySet();
     private long ticks;
 
@@ -59,7 +52,6 @@ final class StudioNametags implements Listener {
             @Override
             public void apply(List<Studio.Resource> resources) {
                 nametags = List.copyOf(resources);
-                // Rebuilt from scratch: the next tick puts up what is there now.
                 for (UUID id : List.copyOf(shown.keySet())) {
                     take(id);
                 }
@@ -68,7 +60,6 @@ final class StudioNametags implements Listener {
         });
     }
 
-    /** Every half second on the global region thread. */
     void tick() {
         long now = ticks++;
         Set<String> hide = new HashSet<>();
@@ -97,7 +88,6 @@ final class StudioNametags implements Listener {
         teams(hide);
     }
 
-    /** On the player's own thread. */
     private void show(Player player, String id, Map<String, Object> data, boolean refresh) {
         TextDisplay tag = shown.get(player.getUniqueId());
         String made = tag == null ? null : tag.getPersistentDataContainer().get(key, PersistentDataType.STRING);
@@ -147,7 +137,6 @@ final class StudioNametags implements Listener {
         entity.setTransformation(new Transformation(new Vector3f(0, height, 0), new AxisAngle4f(), new Vector3f(scale, scale, scale), new AxisAngle4f()));
     }
 
-    /** Puts {@code names} in the hiding team on every viewer's scoreboard, and takes out who no longer needs it. */
     private void teams(Set<String> names) {
         Set<Scoreboard> boards = new HashSet<>();
         boards.add(Bukkit.getScoreboardManager().getMainScoreboard());
@@ -191,7 +180,6 @@ final class StudioNametags implements Listener {
         }
     }
 
-    /** When the plugin turns off: nothing can be scheduled any more, so this runs right here. */
     void stop() {
         nametags = List.of();
         for (TextDisplay tag : shown.values()) {
@@ -200,14 +188,12 @@ final class StudioNametags implements Listener {
                     tag.remove();
                 }
             } catch (RuntimeException otherThread) {
-                // Folia: not this region's entity. It isn't saved, so it goes with its chunk.
             }
         }
         shown.clear();
         try {
             teams(Set.of());
         } catch (RuntimeException late) {
-            // Scoreboards may already be gone at shutdown.
         }
     }
 }

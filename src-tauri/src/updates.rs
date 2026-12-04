@@ -1,10 +1,3 @@
-//! Add-on and PumpkinMC fork updates without a new app, and the app's live connection to the
-//! account server (`/v2/app`). See `docs/updates-and-stats.md` sections 1–3.
-//!
-//! Only a manifest signed with the updater key (`plugins.updater.pubkey` in tauri.conf.json) is
-//! believed, and a downloaded file is used only when its sha256 and size match that manifest. The
-//! live connection's `updates` message is just a hint to read the manifest again.
-
 use crate::data_root::MonolabDirs;
 use crate::events::{self, AddonKind};
 use futures_util::{SinkExt, StreamExt};
@@ -21,18 +14,13 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio_tungstenite::tungstenite::Message;
 
-/// Where the signed update list is read, in order: our own server (OVH, mnlab.cc), then the GitHub release. Either
-/// one is fine to trust the same way: only a list signed with the updater key is believed, and files must match it.
 pub const MANIFEST_URLS: [&str; 2] =
     ["https://mnlab.cc/updates/updates.json", "https://github.com/chicodev11/Monolab/releases/download/updates/updates.json"];
-/// Tells the screens a download finished: `{ "kind": "addon" | "fork", "version": n }`.
 pub const READY: &str = "app-updates-ready";
 const SCHEMA: u32 = 1;
 const ADDONS: &str = "addons";
 const FORKS: &str = "forks";
 const KEEP_ADDONS: usize = 2;
-
-// ── the manifest ───────────────────────────────────────────────────────────
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -60,7 +48,6 @@ pub struct AddonEntry {
 pub struct AddonFile {
     pub sha256: String,
     pub size: u64,
-    /// A Pumpkin wasm built against a newer fork: skipped while this PC's fork build is lower.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_fork: Option<u32>,
 }
@@ -73,7 +60,6 @@ pub struct ForkEntry {
     #[serde(default)]
     pub notes: String,
     pub base: String,
-    /// Keyed by platform, like `windows-x86_64`.
     pub files: BTreeMap<String, ForkFile>,
 }
 
@@ -93,7 +79,6 @@ pub fn parse_manifest(bytes: &[u8]) -> Result<Manifest, String> {
     Ok(manifest)
 }
 
-/// Whether this app (`running`) is at least `min_app`. A version that doesn't parse never fits.
 pub fn app_fits(min_app: &str, running: &str) -> bool {
     match (semver::Version::parse(min_app.trim()), semver::Version::parse(running.trim())) {
         (Ok(min), Ok(running)) => running >= min,
@@ -105,14 +90,10 @@ fn app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
-/// The platform key the fork files are listed under: `windows-x86_64`, `linux-aarch64`, `macos-aarch64`…
 pub fn platform() -> String {
     format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
 }
 
-// ── the signature ──────────────────────────────────────────────────────────
-
-/// The updater's public key: base64 of a minisign public key file.
 fn updater_pubkey() -> Result<String, String> {
     let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).map_err(|error| error.to_string())?;
     config["plugins"]["updater"]["pubkey"].as_str().map(str::to_string).ok_or_else(|| "The app has no updater key.".to_string())
@@ -130,8 +111,6 @@ fn decode_text(text: &str) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|error| error.to_string())
 }
 
-/// Checks `bytes` against a minisign signature (the .sig file, plain or base64 like tauri's signer
-/// writes it) made with the key `pubkey` (base64 of a minisign public key file).
 pub fn verify_signature(bytes: &[u8], signature: &str, pubkey: &str) -> Result<(), String> {
     let key_text = decode_text(pubkey).map_err(|error| format!("The updater key is malformed: {error}"))?;
     let key = minisign_verify::PublicKey::decode(&key_text)
@@ -142,8 +121,6 @@ pub fn verify_signature(bytes: &[u8], signature: &str, pubkey: &str) -> Result<(
         .map_err(|error| format!("The update list's signature is malformed: {error}"))?;
     key.verify(bytes, &signature, true).map_err(|error| format!("The update list's signature doesn't match: {error}"))
 }
-
-// ── files on disk ──────────────────────────────────────────────────────────
 
 static RESOURCES: OnceLock<PathBuf> = OnceLock::new();
 
@@ -167,7 +144,6 @@ fn exe(name: &str) -> String {
     }
 }
 
-/// Plain file names only: what the add-on release holds, nothing that could leave the folder.
 fn safe_addon_name(name: &str) -> bool {
     name.starts_with(events::PREFIX)
         && (name.ends_with(".jar") || name.ends_with(".wasm"))
@@ -179,7 +155,6 @@ fn safe_url_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 120 && name.chars().all(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '.' | '-' | '_'))
 }
 
-/// The add-on version a file name carries, whatever kind of server it's for.
 fn version_in_file(name: &str) -> Option<u32> {
     [AddonKind::Paper, AddonKind::NeoForge, AddonKind::Fabric, AddonKind::Pumpkin]
         .into_iter()
@@ -190,7 +165,6 @@ fn record_name(version: u32) -> String {
     format!("addon-{version}.json")
 }
 
-/// Downloaded add-on versions whose files were all checked, newest first.
 fn downloaded_addons(dir: &Path) -> Vec<AddonEntry> {
     let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
     let mut found: Vec<AddonEntry> = entries
@@ -211,7 +185,6 @@ fn read_build(path: &Path) -> Option<u32> {
     value["build"].as_u64().and_then(|build| u32::try_from(build).ok())
 }
 
-/// This PC's fork build: `<data>/forks/fork.json`, else the bundled `resources/forks/fork.json`, else 0.
 pub fn local_fork_build() -> u32 {
     forks_dir()
         .and_then(|dir| read_build(&dir.join("fork.json")))
@@ -219,16 +192,11 @@ pub fn local_fork_build() -> u32 {
         .unwrap_or(0)
 }
 
-/// A downloaded fork build waiting to be swapped in.
 fn pending_fork_build() -> Option<u32> {
     let dir = forks_dir()?;
     dir.join(format!("{}.new", exe("pumpkin"))).is_file().then(|| read_build(&dir.join("fork.json.new"))).flatten()
 }
 
-// ── which add-on to use ────────────────────────────────────────────────────
-
-/// What a server gets when its add-on is installed or checked: the bundled version or a newer
-/// downloaded one, chosen per server kind and game version.
 pub struct Addons {
     downloaded: Vec<AddonEntry>,
     addons: Option<PathBuf>,
@@ -236,7 +204,6 @@ pub struct Addons {
     fork: u32,
 }
 
-/// The add-ons this app can install right now (`app` only settles the folders first).
 pub fn current_addon(app: &AppHandle) -> Addons {
     let _ = app.path().monolab_data_dir();
     current()
@@ -253,7 +220,6 @@ pub fn current() -> Addons {
 }
 
 impl Addons {
-    /// The version and file name a server of `kind` on `game` gets; `None` when nothing is built for it.
     pub fn pick(&self, kind: AddonKind, game: &str) -> Option<(u32, String)> {
         let addons = self.addons.clone();
         choose(kind, game, events::ADDON_VERSION, &self.downloaded, self.fork, |name| {
@@ -261,12 +227,10 @@ impl Addons {
         })
     }
 
-    /// Where the file `name` is: the downloaded folder first, then the app's resources.
     pub fn resolve(&self, name: &str) -> Option<PathBuf> {
         if !safe_addon_name(name) {
             return None;
         }
-        // The bundle keeps `resources/*` under its own `resources` folder inside the resource dir.
         let bundled = self.resources.as_ref().map(|dir| dir.join("resources"));
         let found = [self.addons.as_ref(), bundled.as_ref(), self.resources.as_ref()]
             .into_iter()
@@ -277,9 +241,6 @@ impl Addons {
     }
 }
 
-/// Per kind and game version: the highest downloaded version newer than the bundled one whose file
-/// for this server is there (and, for Pumpkin, whose `minFork` this PC's fork meets); else the
-/// bundled version's file.
 fn choose(
     kind: AddonKind,
     game: &str,
@@ -301,7 +262,6 @@ fn choose(
     events::jar_name(kind, game, bundled).map(|name| (bundled, name))
 }
 
-/// The newest add-on version this app holds, for the live hello.
 fn have_addon() -> u32 {
     let downloaded = addons_dir().as_deref().map(downloaded_addons).unwrap_or_default();
     downloaded.first().map(|entry| entry.version).unwrap_or(0).max(events::ADDON_VERSION)
@@ -310,8 +270,6 @@ fn have_addon() -> u32 {
 fn have_fork() -> u32 {
     local_fork_build().max(pending_fork_build().unwrap_or(0))
 }
-
-// ── downloads ──────────────────────────────────────────────────────────────
 
 fn http() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -324,7 +282,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Whether what arrived is what the manifest lists.
 fn check_digest(got_size: u64, want_size: u64, got_sha256: &str, want_sha256: &str) -> Result<(), String> {
     if got_size != want_size {
         return Err(format!("Expected {want_size} bytes, got {got_size}."));
@@ -335,7 +292,6 @@ fn check_digest(got_size: u64, want_size: u64, got_sha256: &str, want_sha256: &s
     Ok(())
 }
 
-/// Whether a file already on disk is the one listed.
 fn file_matches(path: &Path, sha256: &str, size: u64) -> bool {
     let Ok(meta) = fs::metadata(path) else { return false };
     if meta.len() != size {
@@ -345,7 +301,6 @@ fn file_matches(path: &Path, sha256: &str, size: u64) -> bool {
     check_digest(bytes.len() as u64, size, &hex(&Sha256::digest(&bytes)), sha256).is_ok()
 }
 
-/// Downloads `url` into `dest` through `dest.part`, keeping it only when size and sha256 match.
 async fn download(url: &str, dest: &Path, sha256: &str, size: u64) -> Result<(), String> {
     let part = dest.with_file_name(format!("{}.part", dest.file_name().and_then(|name| name.to_str()).unwrap_or("download")));
     let result = async {
@@ -437,7 +392,6 @@ async fn download_addon(dir: &Path, entry: &AddonEntry) -> Result<(), String> {
     Ok(())
 }
 
-/// Keeps the newest two downloaded versions; older files, records and leftovers go.
 fn prune_addons(dir: &Path) {
     let all = downloaded_addons(dir);
     let kept: Vec<&AddonEntry> = all.iter().take(KEEP_ADDONS).collect();
@@ -475,8 +429,6 @@ async fn download_fork(dir: &Path, entry: &ForkEntry, file: &ForkFile) -> Result
 
 static SWAP: Mutex<()> = Mutex::new(());
 
-/// Puts a downloaded fork in place when no running server uses `<data>/forks/pumpkin(.exe)`.
-/// Servers run their own copy, so this almost always goes through. `true` when it swapped.
 pub fn swap_fork(app: &AppHandle) -> bool {
     let _guard = SWAP.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(dir) = forks_dir() else { return false };
@@ -506,8 +458,6 @@ pub fn swap_fork(app: &AppHandle) -> bool {
     true
 }
 
-/// Right before a server on the bundled fork starts: swaps in a downloaded fork, then gives the
-/// server's own copy the newer program when it's behind.
 pub fn before_pumpkin_start(app: &AppHandle, server: &Path, server_jar: Option<&str>) {
     swap_fork(app);
     let dest = server.join(crate::cores::PUMPKIN_EXE);
@@ -534,9 +484,6 @@ pub fn before_pumpkin_start(app: &AppHandle, server: &Path, server_jar: Option<&
 
 static CHECKING: AtomicBool = AtomicBool::new(false);
 
-/// For a new server on the fork when this PC has none yet (an installer built without it): downloads
-/// the newest listed build for this platform from the signed manifest and puts it in place. Waits for
-/// a running check so the two never write `pumpkin.exe.new` at once.
 pub async fn fetch_fork(app: &AppHandle) -> Result<PathBuf, String> {
     while CHECKING.swap(true, Ordering::SeqCst) {
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -547,7 +494,6 @@ pub async fn fetch_fork(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 async fn fetch_fork_once(app: &AppHandle) -> Result<PathBuf, String> {
-    // A check that just finished may have brought it.
     if let Some(found) = crate::forks::find("pumpkin") {
         return Ok(found);
     }
@@ -565,7 +511,6 @@ async fn fetch_fork_once(app: &AppHandle) -> Result<PathBuf, String> {
     crate::forks::find("pumpkin").ok_or_else(|| "The PumpkinMC fork was downloaded but could not be put in place.".to_string())
 }
 
-/// Reads the signed manifest and downloads what's newer and fits this app. One at a time.
 pub async fn check(app: &AppHandle) -> Result<(), String> {
     if CHECKING.swap(true, Ordering::SeqCst) {
         return Ok(());
@@ -596,16 +541,11 @@ async fn check_once(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-// ── the live connection ────────────────────────────────────────────────────
-
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 static CONNECTED: AtomicBool = AtomicBool::new(false);
-/// Tabs opened since the last `tabs` report (R5), sent with usage counts on only. Names only, nothing inside.
 static TAB_OPENS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
-/// How often the tab counts go out.
 const TABS_EVERY: Duration = Duration::from_secs(15 * 60);
 
-/// Counts one opening of an app tab (`console`, `files`…). Kept in memory until the next report.
 pub fn count_tab(tab: &str) {
     let ok = !tab.is_empty() && tab.len() <= 24 && tab.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
     if !ok {
@@ -618,7 +558,6 @@ pub fn count_tab(tab: &str) {
     }
 }
 
-/// The `tabs` message to send now, taking the counts out; None when there's nothing or counts are off.
 fn tabs_message(counting: bool) -> Option<String> {
     let mut opens = TAB_OPENS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if !counting {
@@ -637,8 +576,6 @@ fn live() -> &'static Mutex<Option<tauri::async_runtime::JoinHandle<()>>> {
     LIVE.get_or_init(|| Mutex::new(None))
 }
 
-/// At app start: settles a waiting fork, opens the live connection and, when it isn't up within
-/// 20 seconds, reads the manifest once.
 pub fn init(app: &AppHandle) {
     if let Ok(resources) = app.path().resource_dir() {
         let _ = RESOURCES.set(resources);
@@ -657,7 +594,6 @@ pub fn init(app: &AppHandle) {
     });
 }
 
-/// (Re)starts the live connection, e.g. after the anonymous counts switch changed.
 pub fn start(app: &AppHandle) {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
@@ -685,7 +621,6 @@ pub fn reconnect(app: &AppHandle) {
     start(app);
 }
 
-/// Closes the live connection (app closing).
 pub fn stop() {
     GENERATION.fetch_add(1, Ordering::SeqCst);
     if let Some(task) = live().lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take() {
@@ -693,7 +628,6 @@ pub fn stop() {
     }
 }
 
-/// The random install id, made the first time; `None` while anonymous counts are off.
 fn install_id(app: &AppHandle) -> Option<String> {
     if !crate::read_app_settings(app).anonymous_stats {
         return None;
@@ -792,7 +726,6 @@ async fn session(app: &AppHandle) -> Result<(), String> {
     }
 }
 
-/// Whether an `updates` message names something newer than this app holds.
 fn newer_than_held(message: &Value) -> bool {
     let addon = message["addon"].as_u64().unwrap_or(0);
     let fork = message["fork"].as_u64().unwrap_or(0);
@@ -839,7 +772,6 @@ mod tests {
         assert!(parse_manifest(b"not json").is_err());
     }
 
-    /// A minisign key pair made in the test, so a good signature can be checked too.
     fn keys() -> (ed25519_dalek::SigningKey, String, [u8; 8]) {
         use base64::Engine;
         let secret = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
@@ -871,15 +803,11 @@ mod tests {
         let (secret, pubkey, keynum) = keys();
         let good = sign(&secret, keynum, SAMPLE.as_bytes());
         assert!(verify_signature(SAMPLE.as_bytes(), &good, &pubkey).is_ok());
-        // The same signature over changed bytes.
         assert!(verify_signature(b"{\"schema\":1}", &good, &pubkey).is_err());
-        // Signed by another key.
         let other = ed25519_dalek::SigningKey::from_bytes(&[9u8; 32]);
         assert!(verify_signature(SAMPLE.as_bytes(), &sign(&other, keynum, SAMPLE.as_bytes()), &pubkey).is_err());
-        // Garbage and nothing.
         assert!(verify_signature(SAMPLE.as_bytes(), "not a signature", &pubkey).is_err());
         assert!(verify_signature(SAMPLE.as_bytes(), "", &pubkey).is_err());
-        // The app's real key doesn't accept the test key's signature.
         assert!(verify_signature(SAMPLE.as_bytes(), &good, &updater_pubkey().unwrap()).is_err());
     }
 
@@ -904,21 +832,15 @@ mod tests {
             entry(42, &[("Monolab-42.jar", None), ("Monolab-pumpkin-26.63-42.wasm", Some(3))]),
         ];
         let all = |_: &str| true;
-        // Paper takes the newest downloaded jar.
         assert_eq!(choose(AddonKind::Paper, "1.21.1", 41, &downloaded, 0, all), Some((43, "Monolab-43.jar".into())));
-        // Pumpkin: 43 needs fork 5, 42 needs fork 3.
         assert_eq!(choose(AddonKind::Pumpkin, fork, 41, &downloaded, 5, all), Some((43, "Monolab-pumpkin-26.63-43.wasm".into())));
         assert_eq!(choose(AddonKind::Pumpkin, fork, 41, &downloaded, 4, all), Some((42, "Monolab-pumpkin-26.63-42.wasm".into())));
-        // An older fork falls back to the bundled wasm, while Paper still gets 43.
         assert_eq!(choose(AddonKind::Pumpkin, fork, 41, &downloaded, 0, all), Some((41, "Monolab-pumpkin-26.63-41.wasm".into())));
-        // A file the release didn't list, or that isn't on disk, is skipped.
         let only_42 = |name: &str| name.contains("-42");
         assert_eq!(choose(AddonKind::Paper, "1.21.1", 41, &downloaded, 0, only_42), Some((42, "Monolab-42.jar".into())));
         assert_eq!(choose(AddonKind::NeoForge, "1.21.1", 41, &downloaded, 0, all), Some((41, "Monolab-mod-mc1_21_1-41.jar".into())));
-        // Downloaded versions not newer than the bundled one are ignored.
         assert_eq!(choose(AddonKind::Paper, "1.21.1", 43, &downloaded, 0, all), Some((43, "Monolab-43.jar".into())));
         assert_eq!(choose(AddonKind::Paper, "1.21.1", 44, &downloaded, 0, all), Some((44, "Monolab-44.jar".into())));
-        // Nothing built for this game.
         assert_eq!(choose(AddonKind::NeoForge, "1.20.1", 41, &downloaded, 0, all), None);
     }
 

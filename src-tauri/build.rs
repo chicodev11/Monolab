@@ -1,7 +1,4 @@
 fn main() {
-    // The tray (tray-icon) needs Common Controls v6. tauri-build would embed that manifest in the app
-    // only, so the test binaries stopped at start with STATUS_ENTRYPOINT_NOT_FOUND. Embed the same
-    // manifest (tauri's default) in every binary instead, tests included.
     let mut windows = tauri_build::WindowsAttributes::new();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         windows = tauri_build::WindowsAttributes::new_without_app_manifest();

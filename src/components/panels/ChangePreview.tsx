@@ -2,15 +2,10 @@ import { useMemo } from "react";
 import { foldDiff, lineDiff } from "../../lib/lineDiff";
 import { tr } from "../../lib/i18n";
 
-/** A file change an agent asks to make: what is there now (null: not known) and what it would be. */
 export type AgentChange = { path: string; before: string | null; after: string };
 
 const str = (value: unknown) => (typeof value === "string" ? value : null);
 
-/**
- * The change behind an agent's permission request, when it is one: Claude Code's Edit, MultiEdit and Write,
- * Monolab's own edit_file and write_file (any MCP prefix), and an ACP tool call's `diff` content.
- */
 export function changeOf(tool: string, input: Record<string, unknown>, content?: unknown): AgentChange | null {
   if (Array.isArray(content)) {
     for (const one of content as Record<string, unknown>[]) {
@@ -43,7 +38,6 @@ export function changeOf(tool: string, input: Record<string, unknown>, content?:
   }
 }
 
-/** The exact lines a change takes out and puts in, for the approval card. */
 export function ChangePreview({ change }: { change: AgentChange }) {
   const rows = useMemo(() => {
     const diff = lineDiff(change.before ?? "", change.after, 400_000);

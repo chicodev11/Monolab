@@ -1,6 +1,5 @@
 import { tr } from "./i18n";
 
-/** The Settings row a portable setting belongs to (keys from PORTABLE_SETTINGS in src-tauri/src/lib.rs). */
 export function settingLabel(key: string): string {
   const labels: Record<string, string> = {
     autoBackupOnSave: tr("Back up before saving files"),
@@ -19,7 +18,6 @@ export function settingLabel(key: string): string {
   return labels[key] ?? key;
 }
 
-/** A setting's JSON value as a person reads it. */
 export function settingValue(json: string): string {
   let value: unknown;
   try {

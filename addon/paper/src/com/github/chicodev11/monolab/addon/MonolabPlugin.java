@@ -69,7 +69,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onEnable() {
-        // Enabled at STARTUP (for getDefaultWorldGenerator); the rest waits for the worlds as it did before.
         if (getServer().getWorlds().isEmpty()) {
             getServer().getPluginManager().registerEvents(new Listener() {
                 @EventHandler
@@ -85,10 +84,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         start();
     }
 
-    /**
-     * The main world's generator when bukkit.yml says {@code generator: Monolab:<id>}: the studio world file
-     * {@code <id>} marked "main" (the app writes both). Asked before the add-on has started, so the file is read here.
-     */
     @Override
     public org.bukkit.generator.ChunkGenerator getDefaultWorldGenerator(String worldName, String id) {
         return StudioWorlds.mainGenerator(eventFolder().resolve("studio"), id,
@@ -259,7 +254,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                 getServer().getWorldContainer().toPath().toAbsolutePath(),
                 eventFolder().resolve("map"),
                 (message, error) -> getLogger().log(Level.WARNING, message, error));
-        // The block registry, not Material.values(): touching LEGACY_* materials makes Paper load legacy support.
         for (org.bukkit.block.BlockType type : io.papermc.paper.registry.RegistryAccess.registryAccess()
                 .getRegistry(io.papermc.paper.registry.RegistryKey.BLOCK)) {
             try {
@@ -275,7 +269,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                     }
                 }
             } catch (RuntimeException skipped) {
-                // A block this server can't make data for.
             }
         }
         map.game(getServer().getMinecraftVersion());
@@ -287,7 +280,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         }
     }
 
-    /** Studio files are checked every 2 seconds off the server thread; features run on the global region thread. */
     private void startStudio() {
         studio = new Studio(
                 eventFolder().resolve("studio"),
@@ -304,12 +296,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         studioHeldItems = new StudioHeldItems(this, eventFolder().resolve("studio"), (message, error) -> getLogger().log(Level.WARNING, message, error));
         studioHeldItems.start();
         studioFeatures.onEvents(studioLive::broadcast);
-        // S3-S5: actions shared by commands, menus, items and rules. Items register before recipes and menus
-        // before commands, so each finds what it points at.
         java.util.function.BiConsumer<String, Throwable> warn = (message, error) -> getLogger().log(Level.WARNING, message, error);
         studioActions = new StudioActions(this, eventFolder().resolve("studio"), warn);
         studioActions.functions(studio);
-        // Before items: changing an advancement reloads the server's data, and recipes are added again after it.
         studioAdvancements = new StudioAdvancements(this, studio, studioActions, eventFolder().resolve("studio"), warn);
         studioAdvancements.register();
         getServer().getPluginManager().registerEvents(studioAdvancements, this);
@@ -319,7 +308,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         StudioExpansions.install(this, studioRules, warn);
         studioTests = new StudioTests(this, eventFolder().resolve("studio"), studioRules, warn);
         studioTests.start();
-        // M3: blocks and furniture give their own items as studio:block/<id> and studio:furniture/<id>.
         studioBlocks = new StudioBlocks(this, studio, studioActions, warn);
         studioFurniture = new StudioFurniture(this, studio, studioActions, warn);
         StudioBlocks blocks = studioBlocks;
@@ -345,7 +333,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         try {
             getServer().getPluginManager().registerEvents(new StudioPicks(studioBlocks, studioFurniture), this);
         } catch (LinkageError old) {
-            // A server before the pick events: middle click picks what the game picks.
         }
         StudioLoot studioLoot = new StudioLoot(studioActions, studio);
         studioLoot.register();
@@ -389,13 +376,11 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(studioNametags, this);
         studioNametagTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
                 this, task -> studioNametags.tick(), StudioNametags.TICK_EVERY, StudioNametags.TICK_EVERY);
-        // M4: models from the pack's rigs, and the `animation` action.
         studioModels = new StudioModels(this, studio, studioActions, eventFolder().resolve("studio"), warn);
         studioModels.register();
         getServer().getPluginManager().registerEvents(studioModels, this);
         studioModelTick = getServer().getGlobalRegionScheduler().runAtFixedRate(
                 this, task -> studioModels.tick(), StudioModels.TICK_EVERY, StudioModels.TICK_EVERY);
-        // M5: mobs and their skills.
         studioMobs = new StudioMobs(this, studio, studioActions, warn);
         studioMobs.register();
         getServer().getPluginManager().registerEvents(studioMobs, this);
@@ -412,7 +397,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(studioRules, this);
         studioRules.started();
         studioSecond = getServer().getGlobalRegionScheduler().runAtFixedRate(this, task -> studioRules.second(), 20L, 20L);
-        // M0: the studio's resource pack, checked every 3 seconds off the server thread.
         studioPack = new StudioPack(this, eventFolder().resolve("studio"), warn);
         getServer().getPluginManager().registerEvents(studioPack, this);
         StudioPack pack = studioPack;
@@ -430,7 +414,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         }
     }
 
-    /** Live map samples; Folia has no single thread that may touch every chunk, so it only gets the saved-file map. */
     private final class PaperChunks implements MapLive.Source {
         private final java.util.Map<org.bukkit.Material, Object[]> materials = new java.util.EnumMap<>(org.bukkit.Material.class);
         private final java.util.Map<org.bukkit.block.Biome, String> biomes = new java.util.IdentityHashMap<>();
@@ -478,7 +461,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                             try {
                                 wet = material.isBlock() && material.createBlockData() instanceof org.bukkit.block.data.Waterlogged;
                             } catch (RuntimeException legacy) {
-                                // No block data for this material.
                             }
                             return new Object[] {material.getKey().toString(), wet};
                         });
@@ -548,7 +530,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                     args = found.size() > MOST_ARGS ? found.subList(0, MOST_ARGS) : found;
                 }
             } catch (Throwable ignored) {
-                // Some commands complain when asked from the console. Then only the name is passed.
             }
             String usage = command.getUsage();
             if (usage != null && usage.startsWith("/")) {

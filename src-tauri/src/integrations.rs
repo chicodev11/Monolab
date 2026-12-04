@@ -1,6 +1,3 @@
-//! Read-side of plugin integrations (EssentialsX files, LuckPerms exports). Changes go through console commands.
-
-/// Just enough YAML for plugin data files: nested maps, scalars and `- item` lists.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Yaml {
     Map(Vec<(String, Yaml)>),
@@ -121,7 +118,6 @@ fn split_key(line: &str) -> Option<(String, &str)> {
     Some((line[..colon].trim().to_string(), line.get(colon + 1..).unwrap_or("")))
 }
 
-/// Replaces the value of a top-level `key: value` line, keeping everything else (comments, order) as it was.
 pub fn set_top_level(text: &str, key: &str, value: &str) -> Option<String> {
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut found = false;
@@ -143,9 +139,7 @@ pub fn set_top_level(text: &str, key: &str, value: &str) -> Option<String> {
 #[serde(rename_all = "camelCase")]
 pub struct Integrations {
     pub essentials: bool,
-    /// LuckPerms data folder, empty when it isn't installed.
     pub luckperms: String,
-    /// Plugin or mod folders that hold a monolab.json.
     pub extensions: Vec<String>,
 }
 
@@ -194,7 +188,6 @@ pub struct EssentialsData {
     pub settings: Vec<EssSetting>,
 }
 
-/// Top-level config.yml keys the app shows as fields.
 pub const ESS_SETTINGS: &[&str] = &[
     "teleport-cooldown",
     "teleport-delay",
@@ -289,7 +282,6 @@ pub struct LpUser {
     pub primary: String,
     pub groups: Vec<String>,
     pub permissions: u32,
-    /// Their own permissions (not from groups).
     pub own: Vec<LpPermission>,
 }
 
@@ -303,7 +295,6 @@ pub struct LpTrack {
 #[derive(serde::Serialize, specta::Type, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LuckPermsData {
-    /// Console command root: `lp`, or `lpv` on Velocity.
     pub command: String,
     pub groups: Vec<LpGroup>,
     pub users: Vec<LpUser>,
@@ -375,7 +366,6 @@ fn nodes(list: Option<&serde_json::Value>) -> Nodes {
     out
 }
 
-/// Reads the JSON written by `lp export <name>` (LuckPerms 5).
 pub fn luckperms(json: &str, command: &str) -> Result<LuckPermsData, String> {
     let root: serde_json::Value = serde_json::from_str(json).map_err(|error| format!("Could not read the LuckPerms export: {error}"))?;
     let mut groups: Vec<LpGroup> = root
@@ -436,7 +426,6 @@ pub fn luckperms(json: &str, command: &str) -> Result<LuckPermsData, String> {
     Ok(LuckPermsData { command: command.to_string(), groups, users, tracks })
 }
 
-/// Users ordered newest first, so the list can stop early on servers with many players.
 pub fn newest_first(mut files: Vec<(String, u64)>) -> Vec<String> {
     files.sort_by_key(|one| std::cmp::Reverse(one.1));
     files.into_iter().map(|(name, _)| name).collect()

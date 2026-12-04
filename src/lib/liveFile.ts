@@ -5,13 +5,6 @@ import { call, listenTo, onMonolink } from "./bridge";
 import { cleanLivePath as clean, liveKey as keyOf, liveSessions as sessions } from "./liveSessions";
 import { tr } from "./i18n";
 
-/**
- * F2 live: several windows edit one text file together. The host keeps the document and orders every change
- * (live_file.rs); this side is @codemirror/collab plus the others' cursors. A change made on an older version is
- * turned away; then this window pulls what it missed, collab rebases its own edits on top, and it sends them again.
- * Saving stays the normal Save; a save at the current version tells everyone the file is saved.
- */
-
 export type LiveTarget = { serverId: string; path: string };
 type Wire = { clientID: string; changes: unknown };
 type Pushed = { ok?: boolean; gone?: boolean };
@@ -29,14 +22,12 @@ function step<T>(target: LiveTarget, op: string, body: Record<string, unknown>):
 
 const COLORS = ["#e85d75", "#4d96ff", "#6bcb77", "#ffb84c", "#9d4edd", "#00b4d8", "#f28482", "#43aa8b"];
 
-/** The same colour for the same person on every screen. */
 export function colorOf(who: string): string {
   let hash = 0;
   for (const char of who) hash = (hash * 31 + char.charCodeAt(0)) | 0;
   return COLORS[Math.abs(hash) % COLORS.length];
 }
 
-/** How a name reads on a cursor: the host's own window is "the host". */
 function nameOf(who: string): string {
   return who === "host" ? tr("the host") : who;
 }
@@ -132,17 +123,10 @@ function parse(updates: readonly Wire[]): Update[] {
   return updates.map((one) => ({ clientID: one.clientID, changes: ChangeSet.fromJSON(one.changes) }));
 }
 
-/** The document as the host keeps it: a plain newline between lines whatever the file uses. */
 function plain(state: EditorState): string {
   return state.doc.toString();
 }
 
-
-/**
- * Joins the live session of target with this editor and keeps it in step until the returned function is called.
- * slot must be an empty compartment of the editor. onSaved gets the editor's text when someone saved the
- * version this window shows; onRole says whether this window may change the file (false: it still follows).
- */
 export function startLive(
   view: EditorView,
   slot: Compartment,
@@ -244,7 +228,6 @@ export function startLive(
 
   async function push() {
     if (!joined || gone || pushing || !canEdit) return;
-    // Wait for the last batch to come back; a lost echo is caught by the pull.
     if (waitFor >= 0 && synced() < waitFor) {
       pushTimer = window.setTimeout(() => {
         pushTimer = 0;
@@ -273,7 +256,6 @@ export function startLive(
         await pull();
       }
     } catch {
-      // A failed send stays unconfirmed and goes again with the next edit or check.
     } finally {
       pushing = false;
     }
@@ -308,7 +290,6 @@ export function startLive(
     if (event.version === synced() && !sendableUpdates(view.state).length) onSaved(view.state.sliceDoc());
   }).then((stop) => (gone ? stop() : stops.push(stop)));
 
-  // Every 30 seconds: catch anything missed (and stay a member); forget cursors quiet for 90 seconds.
   const beat = window.setInterval(() => {
     void pull().catch(() => {});
     if (joined) view.dispatch({ effects: dropQuiet.of(Date.now() - 90_000) });

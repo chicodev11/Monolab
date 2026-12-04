@@ -1,6 +1,3 @@
-//! The node's device key: 32 random bytes in `<data>/device.key`, readable by the service user only.
-//! It is the iroh key, so the node's device id is the hash of its public half (like the app's).
-
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -8,7 +5,6 @@ use std::path::Path;
 
 pub const FILE: &str = "device.key";
 
-/// Reads the key, or makes one the first time. A key file others can read is refused.
 pub fn load_or_create(data: &Path) -> Result<[u8; 32], String> {
     let path = data.join(FILE);
     match fs::metadata(&path) {

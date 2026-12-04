@@ -1,6 +1,5 @@
 export type DiffLine = { kind: "same" | "add" | "remove"; text: string };
 
-/** Line-by-line difference from `before` to `after`, or null when the changed middle is too large to compare. */
 export function lineDiff(before: string, after: string, limit = 4_000_000): DiffLine[] | null {
   const a = before.replace(/\r\n/g, "\n").split("\n");
   const b = after.replace(/\r\n/g, "\n").split("\n");
@@ -47,7 +46,6 @@ export function lineDiff(before: string, after: string, limit = 4_000_000): Diff
 
 export type DiffRow = DiffLine | { kind: "gap"; count: number };
 
-/** Keeps `context` unchanged lines around each change and folds the rest into gaps. */
 export function foldDiff(lines: DiffLine[], context = 2): DiffRow[] {
   const near = lines.map(() => false);
   lines.forEach((line, at) => {

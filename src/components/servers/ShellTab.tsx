@@ -5,10 +5,6 @@ import { Icon } from "../ui/Icon";
 import { PtyTerminal } from "../ui/PtyTerminal";
 import "./ShellTab.css";
 
-/**
- * Shell tab: this PC's shell in the server's folder (PowerShell on Windows), or a login shell on the server's SSH
- * machine. Each open is a new shell; "New shell" starts again after it ends.
- */
 export function ShellTab({ serverId, remote, onError }: { serverId: string; remote: boolean; onError: (message: string) => void }) {
   const [round, setRound] = useState(0);
   const [ended, setEnded] = useState<string | null>(null);

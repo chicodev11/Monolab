@@ -1,7 +1,3 @@
-//! Backup copies to S3-compatible storage (AWS S3, Backblaze B2, Cloudflare R2, MinIO). One signed PUT per
-//! backup (AWS Signature V4, path-style addresses), so files above 5 GB are refused. Keys are sealed in
-//! `cloud-backup.json`; the screen only sees the endpoint, bucket and whether a secret is set.
-
 use crate::data_root::MonolabDirs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -34,7 +30,6 @@ pub struct CloudInfo {
     pub key_id: String,
     pub has_secret: bool,
     pub on: bool,
-    /// What happened to the last copy ("" before the first).
     pub last: String,
 }
 
@@ -67,7 +62,6 @@ pub fn info(app: &AppHandle) -> CloudInfo {
     }
 }
 
-/// `secret`: `None` keeps the saved one.
 pub fn save(app: &AppHandle, next: CloudInfo, secret: Option<String>) -> Result<CloudInfo, String> {
     let mut saved = load(app);
     let endpoint = next.endpoint.trim().trim_end_matches('/').to_string();
@@ -108,7 +102,6 @@ fn hmac(key: &[u8], data: &[u8]) -> Vec<u8> {
     Sha256::new().chain_update(&outer).chain_update(first).finalize().to_vec()
 }
 
-/// S3's path encoding: everything but unreserved characters and `/`.
 fn encode(path: &str) -> String {
     path.bytes()
         .map(|one| {
@@ -121,7 +114,6 @@ fn encode(path: &str) -> String {
         .collect()
 }
 
-/// The `Authorization` header for a PUT of a body whose SHA-256 is `payload`, at `stamp` (`YYYYMMDDTHHMMSSZ`).
 pub fn authorization(key_id: &str, secret: &str, region: &str, host: &str, path: &str, payload: &str, stamp: &str) -> String {
     let date = &stamp[..8];
     let headers = format!("host:{host}\nx-amz-content-sha256:{payload}\nx-amz-date:{stamp}\n");
@@ -184,7 +176,6 @@ fn upload(saved: &Saved, file: &Path, server: &str) -> Result<String, String> {
     }
 }
 
-/// Copies a finished backup in the background when cloud copies are on, and remembers how it went.
 pub fn copy_after_backup(app: &AppHandle, file: PathBuf, server: &str) {
     let saved = load(app);
     if !saved.on {
@@ -202,7 +193,6 @@ pub fn copy_after_backup(app: &AppHandle, file: PathBuf, server: &str) {
     });
 }
 
-/// A one-off copy of a small test file, to check the settings.
 pub fn test(app: &AppHandle) -> Result<String, String> {
     let saved = load(app);
     if saved.endpoint.is_empty() || saved.bucket.is_empty() || saved.key_id.is_empty() || saved.secret.is_empty() {
@@ -221,7 +211,6 @@ mod tests {
 
     #[test]
     fn hmac_matches_rfc4231() {
-        // RFC 4231 test case 2.
         assert_eq!(
             hex(&hmac(b"Jefe", b"what do ya want for nothing?")),
             "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
@@ -230,7 +219,6 @@ mod tests {
 
     #[test]
     fn signs_like_aws() {
-        // AWS's documented signing key example (sig v4 "Examples of how to derive a signing key").
         let mut key = hmac(b"AWS4wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", b"20120215");
         for part in ["us-east-1", "iam", "aws4_request"] {
             key = hmac(&key, part.as_bytes());

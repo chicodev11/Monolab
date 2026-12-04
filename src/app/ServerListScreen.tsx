@@ -16,10 +16,8 @@ import { statusInfo, shownStatus, relativeTime, used, bytes } from "../lib/forma
 import { Instance, NO_GROUP, orDash } from "./shared";
 import type { AppController } from "./useAppController";
 
-/** The server list on the home screen. */
 export function ServerListScreen({ app }: { app: AppController }) {
   const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openRunMenu, panelHostViews, panelHosts, pickGroup, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setModal, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
-  // Basic mode shows plain state, not CPU and memory numbers (R2).
   const advanced = useAdvancedMode();
   return (
 <>
@@ -171,7 +169,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
             })()}
             {summaryPills && <div className="home-summary">{summaryPills}</div>}
             {(() => {
-              // Every card the same (L4, C12): one start or stop button, and ⋯ for restart, rename, duplicate and trash.
               const serverActions = (item: Instance) => {
                 const live = item.status === "running" || item.status === "stopping";
                 const menu: ContextItem[] = [

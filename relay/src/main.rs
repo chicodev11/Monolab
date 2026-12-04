@@ -15,7 +15,6 @@ const USAGE: &str = "monolab-relay [--api 127.0.0.1:8080] [--public-url https://
 Discord sign-in reads MONOLAB_DISCORD_CLIENT_SECRET (and MONOLAB_DISCORD_CLIENT_ID to use another app).
 MONOLAB_ADMIN_USERS: account ids or 8-digit numbers (comma-separated) who may open /admin.";
 
-/// The Monolab app on Discord. Public by design (it shows in every sign-in link); the secret is not.
 const DISCORD_CLIENT_ID: &str = "1572893457385783387";
 
 #[tokio::main]
@@ -90,8 +89,6 @@ async fn main() {
     accounts.stop();
 }
 
-/// `--notify-updates`: a loopback-only call to the running server (it refuses anything that came
-/// through Caddy, and Caddy hides the path).
 async fn notify(api: SocketAddr) {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let mut target = api;

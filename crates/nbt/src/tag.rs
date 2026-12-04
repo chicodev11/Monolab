@@ -1,6 +1,3 @@
-//! The NBT value model. Compounds keep their keys in file order so a load and
-//! save round trip leaves the file byte-identical apart from what was edited.
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Kind {
@@ -61,7 +58,6 @@ impl Kind {
         }
     }
 
-    /// Every kind a user can create, in the order an "add" menu lists them.
     pub const CREATABLE: [Kind; 12] = [
         Kind::Byte,
         Kind::Short,
@@ -77,7 +73,6 @@ impl Kind {
         Kind::LongArray,
     ];
 
-    /// The empty or zero value of this kind.
     pub fn default_tag(self) -> Tag {
         match self {
             Kind::End | Kind::Byte => Tag::Byte(0),
@@ -134,7 +129,6 @@ impl Tag {
         }
     }
 
-    /// How many children a container has; 0 for plain values.
     pub fn len(&self) -> usize {
         match self {
             Tag::ByteArray(v) => v.len(),
@@ -181,8 +175,6 @@ impl Tag {
         }
     }
 
-    /// The child at one step of a path, if this is a container that has it.
-    /// Array elements come back as owned tags, so they are not reachable here.
     pub fn child(&self, step: &Step) -> Option<&Tag> {
         match (self, step) {
             (Tag::Compound(map), Step::Key(key)) => map.get(key),
@@ -208,7 +200,6 @@ impl Tag {
     }
 }
 
-/// One step into a container: a compound key or a list / array index.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Step {
     Key(String),
@@ -226,7 +217,6 @@ impl std::fmt::Display for Step {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct List {
-    /// The element kind. Kept for empty lists, which still carry one on disk.
     pub kind: Kind,
     pub items: Vec<Tag>,
 }
@@ -244,7 +234,6 @@ impl List {
         Ok(List { kind, items })
     }
 
-    /// Whether `tag` may join this list: empty lists take anything.
     pub fn accepts(&self, tag: &Tag) -> bool {
         self.items.is_empty() || self.kind == tag.kind()
     }
@@ -263,8 +252,6 @@ impl List {
     }
 }
 
-/// A compound that keeps insertion order. Lookups are linear, which is faster
-/// than hashing for the small compounds NBT is made of.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Compound(Vec<(String, Tag)>);
 
@@ -309,7 +296,6 @@ impl Compound {
         self.position(key).is_some()
     }
 
-    /// Sets `key`, keeping its place if it already exists. Returns the old value.
     pub fn insert(&mut self, key: impl Into<String>, tag: Tag) -> Option<Tag> {
         let key = key.into();
         match self.position(&key) {
@@ -321,7 +307,6 @@ impl Compound {
         }
     }
 
-    /// Inserts a new key at `at`, or replaces an existing key's value in place.
     pub fn insert_at(&mut self, at: usize, key: impl Into<String>, tag: Tag) {
         let key = key.into();
         match self.position(&key) {
@@ -335,7 +320,6 @@ impl Compound {
         Some(self.0.remove(at).1)
     }
 
-    /// Renames a key in place. Fails if the new name is taken.
     pub fn rename(&mut self, from: &str, to: &str) -> Result<(), String> {
         if from == to {
             return Ok(());
@@ -348,7 +332,6 @@ impl Compound {
         Ok(())
     }
 
-    /// A key not used yet, starting from `base` ("name", "name 2", "name 3"…).
     pub fn free_key(&self, base: &str) -> String {
         if !self.contains(base) {
             return base.to_string();

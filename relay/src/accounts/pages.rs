@@ -1,7 +1,3 @@
-//! The few web pages the account server serves on `mnlab.cc`: sign-in results, invite links and the
-//! admin page. The rest of mnlab.cc (home, privacy, changelog) is the static site in `site/`, served
-//! by Caddy. Plain HTML, grey only (the app's colour rules), English only for now.
-
 use super::store::Stats;
 
 pub const DOWNLOAD: &str = "https://github.com/chicodev11/Monolab/releases/latest";
@@ -25,9 +21,6 @@ fn page(title: &str, body: &str) -> String {
     layout(title, "", body)
 }
 
-/// The shared look of every page here, matching https://mnlab.cc: greys only, the system's dark or
-/// light, a small wordmark and the site's footer links. Self-contained: no scripts, fonts or images
-/// from anywhere. `class` widens `main` for the admin page.
 fn layout(title: &str, class: &str, body: &str) -> String {
     format!(
         r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -156,10 +149,8 @@ pub fn admin_forbidden() -> String {
 
 pub struct AdminView<'a> {
     pub handle: &'a str,
-    /// Apps connected to `/v2/app` now, and how many of them send no usage counts.
     pub connected: u64,
     pub anonymous: u64,
-    /// The release list's add-on version and fork build.
     pub addon: u64,
     pub fork: u64,
     pub stats: &'a Stats,

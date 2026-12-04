@@ -31,16 +31,12 @@ export type ChatModel = {
   serial: number;
   session?: string;
   todos?: ChatTodo[];
-  /** Goes up each time Claude Code's own screen restarts, so a terminal showing it opens on the new one. */
   screenRound?: number;
-  /** Goes up when Claude Code waits on a question in its own screen (first run, folder trust), to show it. */
   screenAsks?: number;
 };
 
-/** What the agent answers, alone, when the newest message is a separate task; the app then moves it to a fresh chat. */
 export const NEW_CHAT = "[new-chat]";
 
-/** The text-only message to move to a fresh chat, when the finished reply asks for one. */
 export function topicToMove(model: ChatModel): { key: string; text: string } | null {
   if (model.busy) return null;
   let at = model.items.length - 1;
@@ -55,9 +51,7 @@ export function topicToMove(model: ChatModel): { key: string; text: string } | n
 
 export const emptyChat: ChatModel = { items: [], busy: false, model: "", serial: 0 };
 
-// Claude Code's own wording for the summary it writes when a long chat is compacted.
 const SUMMARY_START = "This session is being continued from a previous conversation";
-// And for a stopped reply.
 const INTERRUPTED = "[Request interrupted by user";
 
 function todosOf(input: unknown): ChatTodo[] | undefined {
@@ -118,7 +112,6 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
         items.push({ kind: "summary", key: key(), text: whole.trim() });
         break;
       }
-      // What Claude Code writes when a reply is stopped: the reply ended, it isn't a new message.
       if (whole.trimStart().startsWith(INTERRUPTED)) {
         busy = false;
         for (let at = 0; at < items.length; at += 1) {

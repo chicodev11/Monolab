@@ -5,10 +5,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
-/**
- * The Vault economy, when a Vault plugin and an economy plugin (EssentialsX, CMI...) are installed. Found through the
- * services manager by name and called by reflection, so the add-on needs no Vault jar and loads without it.
- */
 final class StudioEconomy {
     private static final String ECONOMY = "net.milkbowl.vault.economy.Economy";
 
@@ -28,7 +24,6 @@ final class StudioEconomy {
         return provider() != null;
     }
 
-    /** The balance, or null when there is no economy. */
     static Double balance(OfflinePlayer player) {
         Object economy = provider();
         if (economy == null) {
@@ -42,7 +37,6 @@ final class StudioEconomy {
         }
     }
 
-    /** Takes (negative) or gives (positive) money; false when there is no economy or it said no. */
     static boolean change(OfflinePlayer player, double amount) {
         Object economy = provider();
         if (economy == null || amount == 0) {

@@ -1,5 +1,3 @@
-/* Studio maker M6: the .monolab share / import dialog (StudioBundles.tsx). Grey only, no side stripes. */
-
 .studio-bundle-dialog {
   display: grid;
   gap: 12px;

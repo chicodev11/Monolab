@@ -16,7 +16,6 @@ import { type Theme } from "../../lib/theme";
 import { relativeTime } from "../../lib/format";
 import type { AppController } from "../useAppController";
 
-/** App settings. */
 export function AppSettingsModal({ app }: { app: AppController }) {
   const { advanced, appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTheme, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, theme, trashEntries, trashLook, updateSettings, updateState } = app;
   return (
@@ -142,7 +141,6 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       />
                     </div>
                   </div>
-                  {/* Builds without a Discord application id can't show it, so the row isn't there at all. */}
                   {discordAvailable && (
                   <div className="setting-row">
                     <div>
@@ -502,7 +500,6 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       <small className="about-notice">
                         {tr("Anonymous usage counts (a random install ID, versions, your OS and how often each tab is opened) are sent unless you turn them off in Settings > General. Otherwise the internet is used only to download server files, plugins and mods from their distributors and to check for updates. The web panel and the relay connection open only when you turn them on.")}
                       </small>
-                      {/* The trademark line Mojang asks for, in English as written: last and small (P13). */}
                       <small className="about-notice about-legal">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</small>
                     </div>
                     {!onWeb && (

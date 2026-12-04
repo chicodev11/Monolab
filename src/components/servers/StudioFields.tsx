@@ -31,15 +31,10 @@ function showOf(data: StudioData): StudioData {
   return show && typeof show === "object" && !Array.isArray(show) ? (show as StudioData) : {};
 }
 
-/** Rounds a position to two decimals, as people would type it. */
 function near(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-/**
- * "Use a player's spot": the players online now (from the add-on's live snapshot, a couple of seconds old), and
- * picking one fills World, X, Y and Z with where they stand. Reading only; nothing is sent to the server.
- */
 function PlayerSpot({ serverId, data, onChange }: { serverId?: string; data: StudioData; onChange: (next: StudioData) => void }) {
   const [players, setPlayers] = useState<LivePlayer[] | null>(null);
   const [problem, setProblem] = useState(false);
@@ -48,7 +43,6 @@ function PlayerSpot({ serverId, data, onChange }: { serverId?: string; data: Stu
     setPlayers(null);
     setProblem(false);
     commands.readLive(serverId).then(
-      // A snapshot older than a minute is from a server that stopped without clearing it.
       (live) => setPlayers((live && Date.now() - live.at < 60_000 ? live.players : []).filter((one) => typeof one.x === "number" && typeof one.y === "number" && typeof one.z === "number")),
       () => setProblem(true),
     );
@@ -61,7 +55,6 @@ function PlayerSpot({ serverId, data, onChange }: { serverId?: string; data: Stu
         ? [{ label: tr("No one is online, or the Monolab add-on isn't running."), disabled: true, onSelect: () => undefined }]
         : players.map((one) => ({
             label: one.name,
-            // Only players with a position are kept above.
             icon: "user",
             hint: `${one.world ? `${one.world} · ` : ""}${Math.round(one.x ?? 0)} ${Math.round(one.y ?? 0)} ${Math.round(one.z ?? 0)}`,
             onSelect: () => onChange({ ...data, ...(one.world ? { world: one.world } : {}), x: near(one.x ?? 0), y: near(one.y ?? 0), z: near(one.z ?? 0) }),
@@ -82,8 +75,6 @@ function PlayerSpot({ serverId, data, onChange }: { serverId?: string; data: Stu
   );
 }
 
-/** Kind-specific fields over the resource's JSON. Unknown keys are kept as they are. */
-/** `art` is the client version for the game's pictures (null = the user hasn't said yes): item slots show icons with it. */
 export function StudioFields({ art = null, ...props }: { kind: string; id?: string; data: StudioData; onChange: (next: StudioData) => void; names?: StudioNames; serverId?: string; art?: string | null }) {
   return (
     <ItemPickerSource version={art} studio={(props.names ?? NO_NAMES).item} items={itemsIn(props.kind, props.data)}>
@@ -344,13 +335,11 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
   );
 }
 
-/** Boss bar colors and styles as Minecraft names them (the shared format crate has the same lists). */
 export const BOSSBAR_COLORS = ["pink", "blue", "red", "green", "yellow", "purple", "white"];
 export const BOSSBAR_STYLES = ["progress", "notched_6", "notched_10", "notched_12", "notched_20"];
 export const HOLOGRAM_BILLBOARDS = ["center", "fixed", "vertical", "horizontal"];
 export const HOLOGRAM_ANIMATIONS = ["none", "float", "bounce", "pulse", "sway", "spin"];
 
-/** Each page's lines; one page is kept as `lines`, several as `pages`. */
 function HologramPages({ data, onChange }: { data: StudioData; onChange: (next: StudioData) => void }) {
   const pages = hologramPages(data);
   const save = (next: string[][]) => {
@@ -396,7 +385,6 @@ function choiceOf(data: StudioData, key: string, allowed: string[], fallback: st
   return allowed.includes(value) ? value : fallback;
 }
 
-/** The shared format crate has the same lists. */
 export const LOOT_SOURCES = ["none", "block", "mob", "chest", "fishing"];
 export const ADVANCEMENT_FRAMES = ["task", "goal", "challenge"];
 export const DIALOG_INPUTS = ["text", "bool", "number", "choice"];
@@ -426,7 +414,6 @@ function Lines({ data, name, label, hint, onChange }: FieldProps) {
   );
 }
 
-/** A comma-separated list kept as a JSON array. */
 function List({ data, name, label, hint, placeholder, onChange }: FieldProps) {
   return (
     <label className="field studio-field">
@@ -511,7 +498,6 @@ function MenuFields({ data, onChange, names, serverId }: KindProps & { serverId?
   const indexAt = (place: number) => slots.findIndex((one) => one.slot === place);
   const itemOf = (slot: StudioData) => (typeof slot.item === "string" ? (slot.item as string) : textOf(objectOf(slot.item), "material"));
   const setSlot = (at: number, next: StudioData) => onChange({ ...data, slots: slots.map((one, index) => (index === at ? next : one)) });
-  /** Puts an item in a place: changes the slot there, or adds one. An empty pick removes it. */
   const putItem = (place: number, item: string) => {
     const at = indexAt(place);
     if (!item) {
@@ -707,7 +693,6 @@ function RecipeFields({ data, onChange }: KindProps) {
   const setCell = (at: number, item: string) => onChange(withRecipeGrid(data, cells.map((one, index) => (index === at ? item : one))));
   const setResult = (next: StudioData) => onChange({ ...data, result: { ...result, ...next } });
   const changeType = (next: string) => {
-    // Switching between the two table kinds keeps what is on the table.
     const nextCrafting = next === "shaped" || next === "shapeless";
     onChange(crafting && nextCrafting && next !== type ? withRecipeGrid({ ...data, type: next }, cells) : { ...data, type: next });
   };
@@ -780,7 +765,6 @@ function RuleFields({ data, onChange, names }: KindProps) {
   );
 }
 
-/** A rule's trigger: the event, its filters and the cooldown. Also the node editor's trigger panel. */
 export function RuleWhen({ data, onChange }: { data: StudioData; onChange: (next: StudioData) => void }) {
   const when = objectOf(data.when);
   const event = textOf(when, "event") || "join";
@@ -840,7 +824,6 @@ function Pick({ data, name, label, options, fallback, hint, onChange }: Omit<Fie
   );
 }
 
-/** World and position, for things that stand at a spot. */
 function Place({ data, onChange, yaw = false, serverId }: { data: StudioData; onChange: (next: StudioData) => void; yaw?: boolean; serverId?: string }) {
   return (
     <>
@@ -945,7 +928,6 @@ function LootFields({ data, onChange }: KindProps) {
   );
 }
 
-/** What a studio enchantment may go on (`crates/studio-format/src/enchant.rs`). */
 const ENCHANT_GROUPS = ["any", "weapon", "tool", "armor", "sword", "axe", "pickaxe", "shovel", "hoe", "bow", "crossbow", "trident", "mace", "fishing_rod", "helmet", "chestplate", "leggings", "boots", "elytra"];
 const enchantGroupLabel = (one: string) =>
   (({ any: tr("Any item"), weapon: tr("Weapons"), tool: tr("Tools"), armor: tr("Armor") }) as Record<string, string>)[one] ?? one.replace(/_/g, " ");
@@ -1117,7 +1099,6 @@ function ShopFields({ data, onChange }: KindProps) {
   );
 }
 
-/** Quest step types (`crates/studio-format/src/quest.rs`). */
 const QUEST_STEPS = ["kill", "collect", "break", "place", "craft", "fish", "talk", "visit"];
 
 function questStepLabel(type: string): string {
@@ -1141,7 +1122,6 @@ function questStepLabel(type: string): string {
   }
 }
 
-/** A quest: steps in order, then rewards (`crates/studio-format/src/quest.rs`). */
 function QuestFields({ data, onChange, names, serverId }: KindProps & { serverId?: string }) {
   const steps = listOf(data.steps);
   const setSteps = (next: StudioData[]) => onChange({ ...data, steps: next });
@@ -1228,7 +1208,6 @@ function QuestFields({ data, onChange, names, serverId }: KindProps & { serverId
   );
 }
 
-/** A function: a named action list other lists run with the Run function action (`crates/studio-format/src/function.rs`). */
 function FunctionFields({ data, onChange, names }: { data: StudioData; onChange: (next: StudioData) => void; names: StudioNames }) {
   return (
     <>
@@ -1238,7 +1217,6 @@ function FunctionFields({ data, onChange, names }: { data: StudioData; onChange:
   );
 }
 
-/** Where a cosmetic goes (`crates/studio-format/src/cosmetic.rs`). */
 const COSMETIC_SLOTS = ["hat", "back", "trail"];
 const cosmeticSlotLabel = (slot: string) => (({ hat: tr("Hat"), back: tr("Back"), trail: tr("Walking trail") }) as Record<string, string>)[slot] ?? slot;
 
@@ -1354,7 +1332,6 @@ function AdvancementFields({ data, onChange, names }: KindProps) {
   );
 }
 
-/** "name value" rows to a JSON object of game rules (true/false and numbers become those). */
 function rulesFrom(text: string): StudioData {
   return Object.fromEntries(
     text
@@ -1444,7 +1421,6 @@ function WorldFields({ data, onChange, names }: KindProps) {
   );
 }
 
-/** Worlds and permission (the shared "show" block), for kinds whose main form doesn't have it. */
 function ShowFields({ data, onChange }: { data: StudioData; onChange: (next: StudioData) => void }) {
   const show = objectOf(data.show);
   const set = (key: string, value: unknown) => onChange({ ...data, show: { ...show, [key]: value } });
@@ -1475,7 +1451,6 @@ function ShowFields({ data, onChange }: { data: StudioData; onChange: (next: Stu
   );
 }
 
-/** Rotations a structure can be put down at (`crates/studio-format/src/structure.rs`). */
 export const STRUCTURE_ROTATIONS = ["0", "90", "180", "270", "random"];
 
 async function fileBase64(file: File): Promise<string> {
@@ -1485,7 +1460,6 @@ async function fileBase64(file: File): Promise<string> {
   return btoa(text);
 }
 
-/** A structure: a build brought in from a .schem or .nbt file (`crates/studio-format/src/structure.rs`). */
 function StructureFields({ data, onChange, id, serverId }: { data: StudioData; onChange: (next: StudioData) => void; id?: string; serverId?: string }) {
   const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);

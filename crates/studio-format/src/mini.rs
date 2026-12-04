@@ -1,10 +1,5 @@
-//! MiniMessage → Minecraft JSON text, for servers without Adventure (Pumpkin). Covers what the studio uses and
-//! the app's preview (`src/lib/miniMessage.ts`) draws: colors, hex, `color:`, decorations and `!` to turn one
-//! off, reset, newline, gradient and rainbow. Unknown tags stay as text, as in MiniMessage.
-
 use serde_json::{json, Map, Value};
 
-/// Minecraft's 16 named text colors.
 const NAMED: [(&str, &str); 18] = [
     ("black", "#000000"),
     ("dark_blue", "#0000aa"),
@@ -44,13 +39,10 @@ const DECORATION_KEYS: [&str; 5] = ["bold", "italic", "underlined", "strikethrou
 #[derive(Clone, Default, Debug, PartialEq)]
 struct Style {
     color: Option<String>,
-    /// Each decoration set on or off; unset ones follow the parent.
     decorations: [Option<bool>; 5],
-    /// `<font:monolab:glyph>`, which glyph images (`:ruby:`) use.
     font: Option<String>,
 }
 
-/// `<font:name>` or `<font:namespace:name>` → `namespace:name`, when it is a valid resource name.
 fn font_of(args: &[&str]) -> Option<String> {
     let joined = match args {
         [name] => format!("minecraft:{name}"),
@@ -76,16 +68,13 @@ enum Item {
 struct Frame {
     tag: String,
     style: Style,
-    /// A gradient (stops) or rainbow (no stops) recolors each letter of what it wraps when it closes.
     paint: Option<(Option<Vec<String>>, usize)>,
 }
 
-/// Puts `\` before `<` and `\` so a value can't add tags.
 pub fn escape(text: &str) -> String {
     text.replace('\\', "\\\\").replace('<', "\\<")
 }
 
-/// Fills `<name>` placeholders with escaped values. Other tags stay for the MiniMessage reader.
 pub fn fill(text: &str, values: &[(&str, String)]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -146,7 +135,6 @@ fn rainbow(at: f64) -> String {
     hex([f(5.0) * 255.0, f(3.0) * 255.0, f(1.0) * 255.0])
 }
 
-/// Reads MiniMessage into styled runs and line breaks.
 fn parse(input: &str) -> Vec<Item> {
     let letters: Vec<char> = input.chars().collect();
     let mut items: Vec<Item> = Vec::new();
@@ -276,7 +264,6 @@ fn parse(input: &str) -> Vec<Item> {
     items
 }
 
-/// MiniMessage as a Minecraft JSON text component: `{"text":"","extra":[...]}`, lines joined with `\n`.
 pub fn to_json(input: &str) -> Value {
     let mut extra: Vec<Value> = Vec::new();
     for item in parse(input) {
@@ -306,7 +293,6 @@ pub fn to_json(input: &str) -> Value {
     json!({ "text": "", "extra": extra })
 }
 
-/// The plain text a player would read.
 pub fn plain(input: &str) -> String {
     parse(input)
         .into_iter()
@@ -337,7 +323,6 @@ mod tests {
     fn newlines_reset_and_unknown_tags() {
         assert_eq!(plain("one<newline>two<br>three"), "one\ntwo\nthree");
         assert_eq!(to_json("<red>a<reset>b")["extra"][1], json!({ "text": "b" }));
-        // An unmatched closing tag is dropped, as in the app preview; an unknown opening tag stays.
         assert_eq!(plain("<hover:x>keep</nope> 1 < 2"), "<hover:x>keep 1 < 2");
         assert_eq!(plain("\\<red>literal"), "<red>literal");
         assert_eq!(to_json(""), json!({ "text": "" }));
@@ -366,7 +351,6 @@ mod tests {
         assert_eq!(gem["font"], "monolab:glyph");
         assert_eq!(gem["color"], "#ffffff");
         assert_eq!(gem["bold"], false);
-        // Text after the glyph is back to red and bold.
         assert_eq!(extra.last().unwrap(), &json!({ "text": " here", "color": "#ff5555", "bold": true }));
     }
 

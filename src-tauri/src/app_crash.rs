@@ -1,30 +1,22 @@
-//! Opt-in crash reports. When Monolab itself breaks (a Rust panic, or a screen that can't draw), the
-//! report is kept on this PC. Next time the app asks, showing exactly what would be sent; nothing goes
-//! anywhere unless the user says so. The account server keeps it without any account or address.
-
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// What the account server takes (relay/src/accounts/http.rs).
 pub const MESSAGE_MAX: usize = 1_000;
 pub const DETAIL_MAX: usize = 12_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingCrash {
-    /// "panic" (the app's core) or "ui" (a screen).
     pub kind: String,
     pub message: String,
     pub detail: String,
     pub version: String,
     pub os: String,
-    /// Unix seconds.
     pub at: u64,
 }
 
-/// Where the report waits: next to the app's crash log.
 pub fn folder() -> Option<PathBuf> {
     Some(crate::data_root::current()?.join("logs"))
 }
@@ -37,7 +29,6 @@ fn cut(text: &str, most: usize) -> String {
     text.chars().take(most).collect()
 }
 
-/// The user's own folder names don't go into a report.
 pub fn scrub(text: &str) -> String {
     let mut text = text.to_string();
     for variable in ["USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA"] {
@@ -66,7 +57,6 @@ pub fn make(kind: &str, message: &str, detail: &str, at: u64) -> PendingCrash {
     }
 }
 
-/// Keeps a report for the next start. The first one waiting wins: it's usually the cause.
 pub fn keep(report: &PendingCrash) {
     let Some(path) = file() else { return };
     if path.exists() {
@@ -91,7 +81,6 @@ pub fn forget() {
     }
 }
 
-/// Sends the waiting report to the account server, then forgets it.
 pub async fn send(server: &str) -> Result<(), String> {
     let report = pending().ok_or("There is no crash report to send.")?;
     let body = serde_json::json!({

@@ -16,14 +16,12 @@ function bytesOf(base64: string): Uint8Array {
   return out;
 }
 
-/** Terminal colors from the app's own tokens, so the terminal follows light and dark. */
 function themeOf(element: HTMLElement, hideCursor = false) {
   const style = getComputedStyle(element);
   const pick = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
   return {
     background: pick("--raise", "#141414"),
     foreground: pick("--text", "#e8e8e8"),
-    // A program that draws its own cursor (Claude Code) leaves the real one wherever its last redraw stopped.
     cursor: hideCursor ? "#00000000" : pick("--text", "#e8e8e8"),
     selectionBackground: pick("--line", "#444444"),
   };
@@ -34,17 +32,14 @@ type Live = {
   term: Terminal;
   fit: FitAddon;
   round: number;
-  /** The message the shell ended with, kept while nobody shows the terminal. */
   ended: string | null;
   onEnded: (message: string | null) => void;
   onError: (message: string) => void;
   dispose: () => void;
 };
 
-/** Terminals given a `keep` name: they stay open (and their program keeps running) while their screen is away. */
 const kept = new Map<string, Live>();
 
-/** Closes a kept terminal and the program in it. */
 export function dropTerminal(keep: string) {
   const live = kept.get(keep);
   if (!live) return;
@@ -72,7 +67,6 @@ function openLive(
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const term = new Terminal({
     cursorBlink: !reduce,
-    // A real fixed-width font: the app's --mono is the UI font, and xterm needs equal cell widths.
     fontFamily: '"Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, monospace',
     fontSize: 13,
     scrollback: 5000,
@@ -85,7 +79,6 @@ function openLive(
   try {
     fit.fit();
   } catch {
-    // Zero size: fit on the next change.
   }
   let session: string | null = null;
   let gone = false;
@@ -95,8 +88,6 @@ function openLive(
     live.ended = message;
     live.onEnded(message);
   };
-  // Keys go out one call at a time, in order (calls can otherwise overtake each other); what's typed meanwhile
-  // goes in the next call.
   let waiting = "";
   let sending = false;
   const flush = async () => {
@@ -111,7 +102,6 @@ function openLive(
   };
   const typed = term.onData((data) => {
     if (!session) return;
-    // The app already answers where the cursor is for a program it runs (also to what the backlog replays).
     // eslint-disable-next-line no-control-regex
     const sent = attach ? data.replace(/\x1b\[\d+;\d+R/g, "") : data;
     if (!sent) return;
@@ -119,8 +109,6 @@ function openLive(
     waiting += sent;
     void flush();
   });
-  // Copy and paste: Ctrl+C copies when something is selected (otherwise it stays the interrupt key), Ctrl+V and
-  // Ctrl+Shift+V paste, Ctrl+Shift+C copies. A right click pastes, like Windows Terminal.
   const copySelection = () => {
     const picked = term.getSelection();
     if (!picked) return false;
@@ -145,15 +133,12 @@ function openLive(
       return false;
     }
     if (key === "v") {
-      // The browser's own paste would put it in a second time.
       event.preventDefault();
       pasteClipboard();
       return false;
     }
     return true;
   });
-  // The wheel scrolls back through what the terminal has shown, also while the program asks for the mouse (the
-  // console in between drops mouse input, so the wheel would do nothing).
   term.attachCustomWheelEventHandler((event) => {
     const buffer = term.buffer.active;
     if (buffer.type !== "normal" || buffer.baseY === 0 || event.deltaY === 0) return true;
@@ -170,17 +155,13 @@ function openLive(
     if (session) void commands.shellResize(session, cols, rows).catch(() => {});
   });
   const watch = new ResizeObserver(() => {
-    // Away from the screen (no size): keep the last size until it's shown again.
     if (!host.isConnected || !host.clientWidth || !host.clientHeight) return;
     try {
       fit.fit();
     } catch {
-      // Fit again on the next change.
     }
   });
   watch.observe(host);
-  // Korean and other IMEs draw the letter being put together at the terminal's cursor, which a program that draws
-  // its own cursor leaves wherever its last redraw stopped. Move it to the drawn cursor (an inverted cell).
   let unplace = () => {};
   if (hideCursor) {
     const view = host.querySelector<HTMLElement>(".composition-view");
@@ -243,8 +224,6 @@ function openLive(
         return;
       }
       if (attach) {
-        // Already running, drawn at another size: replaying what it printed would land in the wrong places. Size it
-        // to this terminal instead and nudge the width, so the console and the program draw the whole screen again.
         session = opened;
         term.reset();
         const { cols, rows } = term;
@@ -264,7 +243,6 @@ function openLive(
 
   live.dispose = () => {
     gone = true;
-    // An attached terminal only shows a program something else owns; it keeps running.
     if (session && !attach) void commands.shellClose(session);
     offs.forEach((off) => off());
     typed.dispose();
@@ -274,19 +252,11 @@ function openLive(
     host.removeEventListener("contextmenu", rightClick);
     colors.removeEventListener("change", recolor);
     host.remove();
-    // xterm still has a frame queued right after opening (React opens twice in development); disposing in the
-    // same frame makes that callback read a renderer that's gone.
     window.requestAnimationFrame(() => window.setTimeout(() => term.dispose(), 0));
   };
   return live;
 }
 
-/**
- * One terminal on a pseudo terminal the app opened (`shell-output`/`shell-exit` events, `shell*` calls).
- * `start` opens it at the given size and resolves its session id; a new `round` opens a fresh one.
- * With `keep`, leaving the screen doesn't close it: the next terminal with the same `keep` and `round` picks it
- * up where it was. `dropTerminal(keep)` closes it for good.
- */
 export function PtyTerminal({
   start,
   round,
@@ -302,11 +272,8 @@ export function PtyTerminal({
   round: number;
   keep?: string;
   className?: string;
-  /** `start` names a session that is already running (and stays running when this closes); it draws again at this size. */
   attach?: boolean;
-  /** The program draws its own cursor, so the terminal's stays hidden. */
   hideCursor?: boolean;
-  /** The user typed into it. */
   onTyped?: () => void;
   onEnded: (message: string | null) => void;
   onError: (message: string) => void;
@@ -345,7 +312,6 @@ export function PtyTerminal({
         try {
           shown.fit.fit();
         } catch {
-          // Fit on the next change.
         }
         shown.term.refresh(0, shown.term.rows - 1);
         shown.term.focus();
@@ -357,7 +323,6 @@ export function PtyTerminal({
     }
     const mine = live;
     return () => {
-      // Still kept: only take it off this screen. Another screen may have picked it up already.
       if (kept.get(keep) !== mine) return;
       mine.onEnded = () => {};
       if (mine.host.parentElement === parent) mine.host.remove();

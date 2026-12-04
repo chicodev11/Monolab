@@ -1,21 +1,10 @@
-//! Biomes (`biome` files): biomes of our own, `monolab:<id>`, with their sky, fog, water, grass and leaf colours,
-//! floating particles, music and ambient sound. A world generator names one as `studio:<id>` in its biome rules.
-//! Both add-ons add them while the server starts (Paper writes them into a data pack its bootstrap hands over, the
-//! fork takes them with `register-registry-entry("worldgen/biome")`), so one made or changed later works after
-//! the next restart.
-//!
-//! The vanilla server needs more than looks: which caves, ores, plants and mobs a biome has. Ours take plains' (the
-//! fork treats every custom biome as plains on the server anyway), so a vanilla world with them still has ores.
-
 use crate::{fields, item};
 use serde_json::{json, Map, Value};
 
 type Data = Map<String, Value>;
 
 pub const REGISTRY: &str = "worldgen/biome";
-/// Plains' carvers, features and mob spawns (Minecraft 26.x), which every studio biome copies.
 const PLAINS_LIFE: &str = include_str!("biome_plains.json");
-/// The colour fields: the file's name, and the biome's.
 pub const COLORS: [(&str, &str); 6] = [
     ("sky", "sky_color"),
     ("fog", "fog_color"),
@@ -26,14 +15,12 @@ pub const COLORS: [(&str, &str); 6] = [
 ];
 pub const WATER: &str = "#3f76e4";
 
-/// `#rrggbb` in lower case, or nothing when the field is empty or not a colour.
 pub fn color(data: &Data, key: &str) -> Option<String> {
     let raw = fields::text(data, key, "").trim().to_ascii_lowercase();
     let hex = raw.strip_prefix('#').unwrap_or(&raw);
     (hex.len() == 6 && hex.bytes().all(|one| one.is_ascii_hexdigit())).then(|| format!("#{hex}"))
 }
 
-/// A sound by a studio sound's name (`monolab:studio.<name>`) or a sound id with `:`, like `song::sound`.
 pub fn sound(data: &Data, key: &str) -> String {
     let raw = fields::text(data, key, "").trim().to_ascii_lowercase();
     if raw.is_empty() || raw.contains(':') {
@@ -43,7 +30,6 @@ pub fn sound(data: &Data, key: &str) -> String {
     }
 }
 
-/// A particle id (`minecraft:` added when it has none).
 pub fn particle(data: &Data) -> String {
     let raw = fields::text(data, "particle", "").trim().to_ascii_lowercase();
     if raw.is_empty() || raw.contains(':') {
@@ -61,7 +47,6 @@ pub fn downfall(data: &Data) -> f64 {
     item::float(data, "downfall", 0.4, 0.0, 1.0)
 }
 
-/// The vanilla biome a server shows where it can't place this one (the fork's generator for now).
 pub fn like(data: &Data) -> String {
     let raw = fields::text(data, "like", "plains").trim().to_ascii_lowercase();
     let raw = raw.strip_prefix("minecraft:").unwrap_or(&raw).to_string();
@@ -72,8 +57,6 @@ pub fn like(data: &Data) -> String {
     }
 }
 
-/// The vanilla datapack JSON (Minecraft 26.x: looks are environment attributes). What both add-ons register, and
-/// what tells a changed biome apart.
 pub fn registry_json(data: &Data) -> String {
     let life: Value = serde_json::from_str(PLAINS_LIFE).unwrap_or(Value::Null);
     let mut attributes = Map::new();
@@ -121,7 +104,6 @@ pub fn registry_json(data: &Data) -> String {
     .to_string()
 }
 
-/// `studio:<id>` in a generator → `monolab:<id>` on the server.
 pub fn game_name(reference: &str) -> Option<String> {
     reference.strip_prefix("studio:").map(|id| format!("monolab:{id}"))
 }

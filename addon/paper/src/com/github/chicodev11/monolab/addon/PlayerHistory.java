@@ -33,12 +33,6 @@ import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Player history the app's Players tab shows: first and last seen, total play time, sessions (with dates, kept
- * across days unlike latest.log) and events (deaths, advancements, kicks, world and game mode changes, and the
- * studio {@code history} action's own entries). One {@code players/<uuid>.json} each in the add-on's folder, kept in
- * memory while the player is on and written a little later off the server threads. Commands and chat are not kept.
- */
 final class PlayerHistory implements Listener {
     static final int MOST_SESSIONS = 200;
     static final int MOST_EVENTS = 500;
@@ -56,7 +50,6 @@ final class PlayerHistory implements Listener {
         this.warn = warn;
     }
 
-    /** The {@code history} action: {@code entry} (a short kind of your own, like "vote") and {@code text}. */
     void register(StudioActions actions) {
         actions.action("history", (step, run) -> {
             Player player = run.player();
@@ -217,7 +210,6 @@ final class PlayerHistory implements Listener {
         note(event.getPlayer(), "gamemode", event.getNewGameMode().name().toLowerCase(java.util.Locale.ROOT));
     }
 
-    /** Every minute, off the server threads: writes the histories that changed. */
     void flush() {
         for (UUID id : List.copyOf(dirty)) {
             save(id);
@@ -248,7 +240,6 @@ final class PlayerHistory implements Listener {
         }
     }
 
-    /** When the plugin turns off: ends the open sessions and writes everything here. */
     void stop() {
         long now = System.currentTimeMillis() / 1000;
         for (Map.Entry<UUID, JsonObject> one : open.entrySet()) {

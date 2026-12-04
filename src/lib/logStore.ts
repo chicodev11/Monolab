@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 import type { ServerLogEvent } from "./bindings";
 import type { Sent } from "./sent";
 
-/** `by` (who sent a command through Monolink) is left out when it's this PC's own user. */
 export type LogLine = Sent<Omit<ServerLogEvent, "by">> & { by?: string };
 
 export const LIMIT = 10_000;

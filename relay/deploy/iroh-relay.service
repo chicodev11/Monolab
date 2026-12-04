@@ -6,7 +6,6 @@ Wants=network-online.target
 [Service]
 User=iroh-relay
 Group=iroh-relay
-# Only on loopback: Caddy serves https://mnlab.cc/relay on 443 and passes it here.
 ExecStart=/usr/local/bin/iroh-relay --config-path /etc/monolab-relay/iroh-relay.toml
 Restart=always
 RestartSec=3

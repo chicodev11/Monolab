@@ -36,13 +36,7 @@ import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
-/**
- * The rule steps added with the node editor: take items, experience, game mode, kick, blocks and areas (set, fill,
- * copy and paste), boss bars, hunger and health, permissions and groups (LuckPerms when it's installed), and world
- * management; and the conditions has items, game mode, health, level, sneaking, time, weather and group.
- */
 final class StudioSteps {
-    /** A fill may change this many blocks at most; a copied area may hold this many. */
     static final int MOST_FILL = 32768;
     static final int MOST_REGION = 262144;
     private static final Pattern NAME = Pattern.compile("[a-z0-9_-]{1,64}");
@@ -125,8 +119,6 @@ final class StudioSteps {
         attachments.clear();
     }
 
-    // ---------- items, experience ----------
-
     private boolean matches(ItemStack stack, String wanted) {
         if (stack == null || stack.getType().isAir()) {
             return false;
@@ -205,8 +197,6 @@ final class StudioSteps {
         }
     }
 
-    // ---------- boss bar ----------
-
     private void bossbar(Map<String, Object> one, StudioActions.Run run) {
         Player player = run.player();
         actions.onPlayer(player, () -> {
@@ -238,9 +228,6 @@ final class StudioSteps {
         });
     }
 
-    // ---------- blocks and areas ----------
-
-    /** The world a step names, else the player's, else the main one. */
     private World worldOf(Map<String, Object> one, StudioActions.Run run) {
         String name = actions.plain(StudioText.text(one, "world", ""), run).trim();
         if (!name.isEmpty()) {
@@ -249,7 +236,6 @@ final class StudioSteps {
         return run.player() != null ? run.player().getWorld() : Bukkit.getWorlds().get(0);
     }
 
-    /** One axis of a spot: a number, {@code ~} (the player's) or {@code ~3} (three past it); placeholders work. */
     private int axis(Map<String, Object> one, String key, int base, StudioActions.Run run) {
         String text = actions.plain(StudioText.scalar(one, key, "~"), run).trim();
         try {
@@ -272,7 +258,6 @@ final class StudioSteps {
         };
     }
 
-    /** A game block ({@code oak_stairs[facing=east]}) or one of ours ({@code studio:block/<id>}); null when unknown. */
     static BlockData blockData(String text) {
         String name = text.trim();
         if (name.startsWith("studio:")) {
@@ -286,7 +271,6 @@ final class StudioSteps {
         }
     }
 
-    /** Runs {@code work} for every chunk the box touches, on that chunk's region thread, then {@code done}. */
     private void perChunk(World world, int[] low, int[] high, Consumer<int[]> work, Runnable done) {
         List<int[]> chunks = new ArrayList<>();
         for (int cx = low[0] >> 4; cx <= high[0] >> 4; cx++) {
@@ -390,7 +374,6 @@ final class StudioSteps {
         }, () -> Bukkit.getAsyncScheduler().runNow(plugin, task -> save(name, width, height, depth, states)));
     }
 
-    /** {@code {"size":[w,h,d],"palette":[...],"blocks":[...]}}: blocks go x, then z, then y; numbers into the palette. */
     private void save(String name, int width, int height, int depth, String[] states) {
         Map<String, Integer> palette = new HashMap<>();
         List<String> order = new ArrayList<>();
@@ -457,7 +440,6 @@ final class StudioSteps {
                     data.rotate(rotation);
                 }
             } catch (IllegalArgumentException | NoSuchMethodError unknown) {
-                // An unknown block (another version) or no rotate: left out or unturned.
             }
             palette.add(data);
         }
@@ -488,7 +470,6 @@ final class StudioSteps {
         }, null);
     }
 
-    /** Where (x, z) inside a w × d area lands after turning it a quarter clockwise {@code quarter} times. */
     static int[] turn(int x, int z, int width, int depth, int quarter) {
         return switch (quarter) {
             case 1 -> new int[] {depth - 1 - z, x};
@@ -497,8 +478,6 @@ final class StudioSteps {
             default -> new int[] {x, z};
         };
     }
-
-    // ---------- permissions (LuckPerms when installed) ----------
 
     private static Object luckPerms() {
         for (Class<?> service : Bukkit.getServicesManager().getKnownServices()) {
@@ -510,7 +489,6 @@ final class StudioSteps {
         return null;
     }
 
-    /** Changes a player's LuckPerms data and saves it; false when LuckPerms isn't there or something failed. */
     private boolean modify(Object luckPerms, UUID player, Consumer<Object> change) {
         try {
             Object users = luckPerms.getClass().getMethod("getUserManager").invoke(luckPerms);
@@ -575,7 +553,6 @@ final class StudioSteps {
             });
             return;
         }
-        // No LuckPerms: until the player leaves.
         actions.onPlayer(player, () -> {
             PermissionAttachment attachment = attachments.compute(player.getUniqueId(), (id, was) -> was != null && was.getPermissible() == player ? was : player.addAttachment(plugin));
             if (give) {
@@ -624,8 +601,6 @@ final class StudioSteps {
             }
         });
     }
-
-    // ---------- worlds ----------
 
     private void world(Map<String, Object> one, StudioActions.Run run) {
         String op = StudioText.text(one, "op", "time");
@@ -701,7 +676,6 @@ final class StudioSteps {
                 try {
                     world.setDifficulty(Difficulty.valueOf(value.toUpperCase(Locale.ROOT)));
                 } catch (IllegalArgumentException unknown) {
-                    // Not a difficulty.
                 }
             }
             case "border" -> {
@@ -721,17 +695,13 @@ final class StudioSteps {
                     try {
                         world.setGameRule((GameRule<Integer>) rule, Integer.parseInt(value));
                     } catch (NumberFormatException bad) {
-                        // Not a number.
                     }
                 }
             }
             default -> {
-                // Unknown: skipped.
             }
         }
     }
-
-    // ---------- helpers ----------
 
     private static double decimal(Object value, double fallback) {
         if (value instanceof Number number) {

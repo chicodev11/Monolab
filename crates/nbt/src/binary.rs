@@ -1,10 +1,7 @@
-//! Java edition binary NBT: big-endian, strings in Java's modified UTF-8.
-
 use crate::tag::{Compound, Kind, List, Tag};
 use flate2::{read::GzDecoder, read::ZlibDecoder, write::GzEncoder, write::ZlibEncoder};
 use std::io::{Read, Write};
 
-/// Nesting deeper than this is refused, as the game itself does.
 const MAX_DEPTH: usize = 512;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,7 +57,6 @@ pub fn compress(bytes: &[u8], how: Compression) -> Vec<u8> {
     }
 }
 
-/// A whole NBT document: the named root compound and how it was stored.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NbtFile {
     pub name: String,
@@ -73,7 +69,6 @@ impl NbtFile {
         NbtFile { name: String::new(), root, compression: Compression::Gzip }
     }
 
-    /// Reads a file's bytes, compressed or not.
     pub fn read(bytes: &[u8]) -> Result<NbtFile, String> {
         let compression = Compression::sniff(bytes);
         let raw = decompress(bytes, compression)?;
@@ -86,7 +81,6 @@ impl NbtFile {
     }
 }
 
-/// Parses an uncompressed document with a named root compound.
 pub fn read_root(raw: &[u8]) -> Result<(String, Compound), String> {
     let mut reader = Reader { bytes: raw, at: 0 };
     let kind = reader.u8()?;
@@ -179,7 +173,6 @@ impl<'a> Reader<'a> {
                 if kind == Kind::End && n > 0 {
                     return Err("A list of End tags is not valid.".into());
                 }
-                // Guard the allocation: each item takes at least one byte.
                 let mut items = Vec::with_capacity(n.min(self.bytes.len() - self.at));
                 for _ in 0..n {
                     items.push(self.payload(kind, depth + 1)?);
@@ -203,7 +196,6 @@ impl<'a> Reader<'a> {
 
 fn put_string(out: &mut Vec<u8>, text: &str) {
     let bytes = encode_mutf8(text);
-    // Longer strings cannot be stored; the game truncates the same way.
     let n = bytes.len().min(u16::MAX as usize);
     out.extend_from_slice(&(n as u16).to_be_bytes());
     out.extend_from_slice(&bytes[..n]);
@@ -255,8 +247,6 @@ fn put_payload(out: &mut Vec<u8>, tag: &Tag) {
     }
 }
 
-/// Java's modified UTF-8: NUL is two bytes and characters outside the BMP are
-/// written as two encoded UTF-16 surrogates.
 pub fn encode_mutf8(text: &str) -> Vec<u8> {
     if text.bytes().all(|b| b != 0 && b < 0x80) {
         return text.as_bytes().to_vec();
@@ -305,7 +295,6 @@ pub fn decode_mutf8(bytes: &[u8]) -> Result<String, String> {
             units.push(((a & 0x0f) << 12) | (next(at + 1)? << 6) | next(at + 2)?);
             at += 3;
         } else if a & 0xf8 == 0xf0 {
-            // Plain UTF-8 four-byte form: some tools write it, so accept it.
             let s = std::str::from_utf8(bytes.get(at..at + 4).ok_or_else(bad)?).map_err(|_| bad())?;
             units.extend(s.encode_utf16());
             at += 4;

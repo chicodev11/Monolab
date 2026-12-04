@@ -11,12 +11,6 @@ import { shapeFromLayers, WorldgenNodes } from "./StudioWorldgenNodes";
 import "./StudioWorldgen.css";
 import { LongText } from "../primitives";
 
-/**
- * A custom world's generator (`"type": "custom"`): the `"generator"` block of a world file, the same field names
- * as `crates/studio-format/src/worldgen.rs`. The map on the right is drawn by that same code, so it shows what the
- * server makes.
- */
-
 export const WORLDGEN_NOISES = ["perlin", "ridged", "billow", "cellular"];
 export const WORLDGEN_WARPS = ["none", "spiral", "domain"];
 export const WORLDGEN_CAVES = ["spaghetti", "cheese"];
@@ -51,7 +45,6 @@ function words(text: string): string[] | undefined {
   return list.length ? list : undefined;
 }
 
-/** Ready-made generators to start from. */
 function presets(): { id: string; label: string; generator: StudioData }[] {
   const common = {
     biomes: [
@@ -111,7 +104,6 @@ export function defaultGenerator(): StudioData {
   return presets()[0].generator;
 }
 
-/** Map colors for the usual top blocks, close to how Minecraft's maps draw them; others get a grey. */
 const BLOCK_COLORS: Record<string, [number, number, number]> = {
   grass_block: [127, 178, 56],
   water: [64, 64, 255],
@@ -139,7 +131,6 @@ function colorOf(block: string): [number, number, number] {
   return BLOCK_COLORS[short] ?? [128, 128, 128];
 }
 
-/** A steady colour per biome name for the biome map; the server's own biomes (empty name) are dark grey. */
 export function biomeColor(name: string): [number, number, number] {
   if (!name) return [58, 58, 58];
   let hash = 0;
@@ -169,9 +160,7 @@ function draw(canvas: HTMLCanvasElement, map: WorldgenPreview, byBiome: boolean)
       const block = blocks[tops[at]] ?? "";
       let [r, g, b] = byBiome ? biomeColor(biomeNames[biomes[at]] ?? "") : colorOf(block);
       const height = heights[at];
-      if (byBiome && map.vanilla) {
-        // Only biomes are known on the server's own ground: no shading.
-      } else if (height < sea && /water|lava/.test(block)) {
+      if (!(byBiome && map.vanilla) && height < sea && /water|lava/.test(block)) {
         const deep = Math.min(1, (sea - height) / 24);
         const shade = 1 - deep * 0.45;
         r *= shade;
@@ -196,7 +185,6 @@ function draw(canvas: HTMLCanvasElement, map: WorldgenPreview, byBiome: boolean)
 
 const STEPS = [1, 2, 4, 8, 16];
 
-/** The top-down map, drawn by the app from the generator text (no server needed). */
 function WorldgenMap({ generator, seed, world }: { generator: StudioData; seed: string; world: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [center, setCenter] = useState<[number, number]>([0, 0]);
@@ -328,7 +316,6 @@ function moved<T>(list: T[], from: number, to: number): T[] {
   return next;
 }
 
-/** A list of rows in the generator (layers, biomes, …) with add, move and remove. */
 function Rows({ generator, name, label, empty, fresh, title, onChange, children }: { generator: StudioData; name: string; label: string; empty: string; fresh: StudioData; title: (row: StudioData) => string; onChange: (next: StudioData) => void; children: (row: StudioData, set: (key: string, value: unknown) => void) => ReactNode }) {
   const rows = listIn(generator, name);
   const setRows = (next: StudioData[]) => onChange({ ...generator, [name]: next });

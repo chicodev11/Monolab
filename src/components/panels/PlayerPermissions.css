@@ -1,4 +1,3 @@
-/* Players page → Permissions (LuckPerms). Base rows and group list are .integ-* / .lp-* in App.css. */
 .lp-page { display: grid; gap: 12px; }
 .lp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lp-perm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }

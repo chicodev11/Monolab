@@ -9,11 +9,6 @@ import { textOf, type StudioData } from "./StudioPreview";
 import { objectOf, type StudioNames } from "./studioKinds";
 import "./StudioBlocks.css";
 
-/**
- * Studio maker M3: furniture. An item display showing the picked texture or model, a hitbox players click and hit,
- * and optional barrier or light blocks on its cells. The same field names as `crates/studio-format/src/furniture.rs`.
- */
-
 export const FURNITURE_DISPLAYS = ["fixed", "none", "head", "ground"];
 export const FURNITURE_TURNS = [1, 4, 8];
 const MOST_CELLS = 27;
@@ -29,7 +24,6 @@ function cellsOf(data: StudioData): Cell[] {
   return list.map((one) => objectOf(one)).map((one) => ({ x: Number(one.x) || 0, y: Number(one.y) || 0, z: Number(one.z) || 0 }));
 }
 
-/** Cells as rows of "x y z", one block each, from the block it is placed on. */
 function CellsField({ data, onChange }: { data: StudioData; onChange: (next: StudioData) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? cellsOf(data).map((one) => `${one.x} ${one.y} ${one.z}`).join("\n");

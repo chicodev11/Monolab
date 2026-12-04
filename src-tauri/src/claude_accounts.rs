@@ -34,7 +34,6 @@ pub struct ClaudeAccount {
     pub plan: String,
 }
 
-/// Plain words from the signed-in profile Claude Code keeps beside the credentials.
 pub fn profile_of(text: &str) -> (String, String, String) {
     let Ok(doc) = serde_json::from_str::<serde_json::Value>(text) else { return Default::default() };
     let account = &doc["oauthAccount"];
@@ -235,7 +234,6 @@ pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
     write(app, &store)
 }
 
-/// Signs the account out by removing its saved sign-in; the account and its chats stay.
 pub fn logout(app: &AppHandle, id: &str) -> Result<(), String> {
     let file = config_dir(app, id)?.join(".credentials.json");
     if file.is_file() {
@@ -288,7 +286,6 @@ pub fn login(app: &AppHandle, id: &str) -> Result<(), String> {
     drive_login(app, command, &|| logged_in(app, id) && credentials_time(app, id) != before)
 }
 
-/// Runs a CLI sign-in, streaming its output as `claude-login` events. One at a time across Claude and Codex.
 pub(crate) fn drive_login(app: &AppHandle, command: std::process::Command, signed_in: &dyn Fn() -> bool) -> Result<(), String> {
     if LOGIN_BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return Err("Another account is still signing in. Finish that one first.".into());

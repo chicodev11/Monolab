@@ -1,6 +1,5 @@
 import { tr } from "./i18n";
 
-// Names and hints for Minecraft game rules, by their camelCase key.
 export const gameRuleLabels: Record<string, { name: string; hint: string }> = {
   doDaylightCycle: { name: tr("Daylight cycle"), hint: tr("When off, time stays frozen.") },
   doWeatherCycle: { name: tr("Weather cycle"), hint: tr("When off, rain and thunder don't start automatically.") },

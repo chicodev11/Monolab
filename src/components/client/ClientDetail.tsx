@@ -19,16 +19,13 @@ type Sort = "name" | "name-desc" | "kind";
 type Filter = Shown | "update" | "off";
 type Tab = "content";
 
-/** A Modrinth card's key: the kind and the file name without `.disabled`, so it survives turning off and on. */
 const keyOf = (kind: string, fileName: string) => `${kind}:${fileName.replace(/\.disabled$/, "")}`;
-/** A row's own key. `a.jar` and `a.jar.disabled` can both be there, so the full name. */
 const rowOf = (one: { kind: string; fileName: string }) => `${one.kind}:${one.fileName}`;
 
 function kindLabel(kind: string) {
   return kind === "mod" ? tr("Mod") : kind === "shader" ? tr("Shader pack") : tr("Resource pack");
 }
 
-/** Where to look for more of a kind on Modrinth, for this instance's version and loader. */
 function browseUrl(kind: Kind, client: Client) {
   const version = `v=${encodeURIComponent(client.version)}`;
   if (kind === "resourcepack") return `https://modrinth.com/resourcepacks?${version}`;
@@ -42,8 +39,6 @@ function openOutside(url: string) {
   else void openUrl(url);
 }
 
-/** The inside of one Library instance: its header and everything in its mods, resource packs and
- * shader packs folders, with on/off, remove and Modrinth updates. */
 export function ClientDetail({
   client,
   playButton,
@@ -57,7 +52,6 @@ export function ClientDetail({
   client: Client;
   playButton: ReactNode;
   menu: { label: string; icon: string; danger?: boolean; onSelect: () => void }[];
-  /** The game is starting or running; files can't change under it. */
   running: boolean;
   onBack: () => void;
   onError: (message: string) => void;
@@ -72,7 +66,6 @@ export function ClientDetail({
   const [sort, setSort] = useState<Sort>("name");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<Set<string>>(new Set());
-  /** The page's tab. Only Content for now; Files, Worlds, Screenshots and Logs can join this row later. */
   const [tab, setTab] = useState<Tab>("content");
 
   const fail = (cause: unknown) => onError(trBack(String(cause)));
@@ -85,14 +78,12 @@ export function ClientDetail({
       setItems([]);
     }
   }
-  /** Names, icons and updates from Modrinth; quiet when offline. */
   async function lookUp() {
     setChecking(true);
     try {
       const list = await commands.clientContentCards(client.id);
       setCards(Object.fromEntries(list.map((card) => [keyOf(card.kind, card.fileName), card])));
     } catch {
-      // Offline or Modrinth busy: the page keeps what the files say.
     } finally {
       setChecking(false);
     }
@@ -236,7 +227,6 @@ export function ClientDetail({
   const tabs: { id: Tab; label: string; icon: string }[] = [{ id: "content", label: tr("Content"), icon: "package" }];
   const total = counts.all;
   const modded = client.loader !== "Vanilla" && client.loader !== "Nova";
-  // The same chips as a server's Mods tab: kinds, then Update and Off.
   const chips: { id: Filter; label: string; count: number }[] = [
     { id: "all", label: tr("All"), count: total },
     { id: "mod", label: tr("Mods"), count: counts.mod },

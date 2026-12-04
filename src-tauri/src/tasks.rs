@@ -21,21 +21,16 @@ pub struct Task {
     pub daily_time: String,
     #[serde(default)]
     pub last_run_at: u64,
-    /// 0 = Monday … 6 = Sunday, for the weekly schedule.
     #[serde(default)]
     pub weekdays: Vec<u8>,
-    /// Minutes of in-game warning before a restart or stop.
     #[serde(default)]
     pub warn_minutes: u32,
-    /// Seconds before the restart or stop at which players are warned. Empty means no warning.
     #[serde(default)]
     pub warn_at: Vec<u32>,
-    /// "say", "tellraw" or "title".
     #[serde(default)]
     pub warn_style: String,
     #[serde(default)]
     pub final_message: String,
-    /// How "{time}" is written: [minutes template, seconds template], each with {0}.
     #[serde(default)]
     pub time_words: Vec<String>,
     #[serde(default)]
@@ -198,8 +193,6 @@ pub fn parse_daily(value: &str) -> Option<u32> {
     Some(hour * 60 + minute)
 }
 
-/// How long before its set time a scheduled restart or stop starts warning players, so that it
-/// happens at the time the user set (05:00 with a 5 minute warning starts warning at 04:55).
 pub fn lead_seconds(task: &Task) -> u64 {
     if matches!(task.kind.as_str(), "restart" | "stop") && matches!(task.schedule.as_str(), "daily" | "weekly") {
         warn_marks(task).first().map_or(0, |most| u64::from(*most))
@@ -223,7 +216,6 @@ pub fn is_due(task: &Task, now: u64, minutes_today: u32, weekday: u8) -> bool {
             };
             let lead = lead_seconds(task);
             let today_started = now.saturating_sub(u64::from(minutes_today) * 60);
-            // Today's run, and tomorrow's when its warning starts before midnight.
             [(0u64, weekday), (1, (weekday + 1) % 7)].into_iter().any(|(days, day)| {
                 if task.schedule == "weekly" && !task.weekdays.contains(&day) {
                     return false;

@@ -16,7 +16,6 @@ import net.minecraft.world.Heightmap;
 import net.minecraft.world.LightType;
 import net.minecraft.world.chunk.WorldChunk;
 
-/** Live map samples for Fabric on Yarn names (1.21 – 1.21.11). Server thread only. */
 final class YarnChunks implements MapLive.Source {
     private final MinecraftServer server;
     private final Map<Block, String> names = new IdentityHashMap<>();

@@ -1,13 +1,7 @@
 import { call } from "./bridge";
 
-/** Piece of a download the host sends at a time is its own; this only asks for the next until it is empty. */
 type Begun = { download: string; size: number; name: string };
 
-/**
- * Downloads a file the host offers to a teammate's window (F6: a Storage file, or a studio bundle the host makes),
- * piece by piece (`__download_begin` / `__download_part`), and saves it through the browser.
- * `onProgress` gets the fraction done.
- */
 export async function downloadFromHost(begin: Record<string, unknown>, onProgress?: (done: number) => void): Promise<string> {
   const { download, size, name } = await call<Begun>("__download_begin", begin);
   const parts: Uint8Array[] = [];

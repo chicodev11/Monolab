@@ -34,7 +34,6 @@ function readAdvanced() {
   }
 }
 
-/** A server's Monitor tool: live CPU, memory and TPS while it runs, the add-on's minute records once it's stopped. */
 export function MonitorPage({
   server,
   addon: given,
@@ -46,9 +45,7 @@ export function MonitorPage({
   onUpdateAddon,
 }: {
   server: MonitorServer;
-  /** The add-on's state when the caller already tracks it; read here otherwise. */
   addon?: AddonStatus | null;
-  /** Shown above the head: the add-on install strip. */
   top?: ReactNode;
   lagCard?: ReactNode;
   onDisk?: () => void;
@@ -134,7 +131,6 @@ export function MonitorPage({
 
   function toggleAdvancedMonitor(on: boolean) {
     if (on !== advancedMonitor && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      // The page below the head fades and rises in after the switch, so the change of view reads as one.
       requestAnimationFrame(() => {
         pageRef.current?.querySelectorAll<HTMLElement>(":scope > :not(.wb-head)").forEach((one) => {
           one.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" });
@@ -145,7 +141,6 @@ export function MonitorPage({
     try {
       localStorage.setItem("monolab-monitor-advanced", on ? "1" : "0");
     } catch {
-      // Kept for this session only.
     }
   }
 
@@ -157,14 +152,12 @@ export function MonitorPage({
   }
 
   const recentHistory = history.slice(-100);
-        // Live graphs while the server runs, the add-on's minute records once it's stopped.
         const chartView = server.status === "running" || perfHistory.length === 0 ? "now" : "past";
         return (
         <div className="tool-content monitor-page" ref={pageRef}>
           {top}
           <div className="wb-head">
             <h1>{tr("Monitor")}</h1>
-            {/* Sub-tabs right after the title, on the left, like every other tab (C9). */}
             <div className="wb-seg slide mon-view" role="tablist" aria-label={tr("View")} style={{ "--at": advancedMonitor ? 1 : 0 } as CSSProperties}>
               {([[false, tr("Basic")], [true, tr("Advanced")]] as const).map(([value, label]) => (
                 <button

@@ -1,4 +1,3 @@
-//! Checks the codec against fastnbt, which the current app already relies on.
 use monolab_nbt::*;
 
 #[test]
@@ -9,7 +8,6 @@ fn fastnbt_reads_what_we_write_and_we_read_what_it_writes() {
     let value: fastnbt::Value = fastnbt::from_bytes(&ours).unwrap();
     let theirs = fastnbt::to_bytes(&value).unwrap();
     let (_, back) = binary::read_root(&theirs).unwrap();
-    // fastnbt does not keep key order, so compare key by key.
     assert_eq!(back.len(), root.len());
     for (key, tag) in root.iter() {
         assert_eq!(back.get(key), Some(tag), "{key}");

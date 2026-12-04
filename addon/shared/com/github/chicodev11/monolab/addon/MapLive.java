@@ -7,20 +7,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Keeps the map up to date between saves: on the server thread it samples loaded chunks near players a few at a
- * time, and hands the ones whose surface changed to {@link MapRender}, which patches them into the tiles.
- */
 final class MapLive {
     interface Reader {
         int minY();
 
-        /** The y of the highest non-air block in the column, or {@link Integer#MIN_VALUE} if there is none. */
         int top(int x, int z);
 
         String block(int x, int y, int z);
 
-        /** True when water is in this block (a water block or a waterlogged one). */
         boolean water(int x, int y, int z);
 
         String biome(int x, int y, int z);
@@ -29,10 +23,8 @@ final class MapLive {
     }
 
     interface Source {
-        /** Players as {dimension id, block x, block z}. */
         List<Object[]> players();
 
-        /** A loaded chunk, or null; must never load or generate one. */
         Reader chunk(String dimension, int cx, int cz);
     }
 
@@ -61,7 +53,6 @@ final class MapLive {
         this.map = map;
     }
 
-    /** Called every tick on the server thread. */
     void tick(Source source) {
         if (broken || !AddonConfig.on("map") || !AddonConfig.on("live-map")) {
             return;
@@ -101,7 +92,6 @@ final class MapLive {
         }
     }
 
-    /** The disk pass redrew this region from saved chunks, so the next sample must patch it again if it differs. */
     void forget(String layer, int rx, int rz) {
         String prefix = layer + "|";
         seen.keySet().removeIf(key -> {

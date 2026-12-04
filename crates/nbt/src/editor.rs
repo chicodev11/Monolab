@@ -1,6 +1,3 @@
-//! The state behind an NBT editor view, kept free of any UI toolkit:
-//! which nodes are open, the visible rows, edits with undo and redo, search.
-
 use crate::binary::{Compression, NbtFile};
 use crate::snbt;
 use crate::tag::{Compound, Kind, Tag};
@@ -13,14 +10,11 @@ pub type Path = Vec<Step>;
 pub struct Row {
     pub path: Path,
     pub depth: usize,
-    /// The key, or `[n]` for list items. Empty for the root.
     pub label: String,
     pub kind: Kind,
-    /// A one-line summary of the value.
     pub preview: String,
     pub children: usize,
     pub open: bool,
-    /// Whether this row matched the search (ancestors are shown but dimmed).
     pub hit: bool,
 }
 
@@ -32,20 +26,17 @@ impl Row {
 
 #[derive(Clone, Debug)]
 enum Op {
-    /// The value at `path` changes from `before` to `after`.
     Set {
         path: Path,
         before: Tag,
         after: Tag,
     },
-    /// A child appears in the container at `parent`, at `at`, named `step`.
     Add {
         parent: Path,
         step: Step,
         at: usize,
         tag: Tag,
     },
-    /// The reverse of `Add`.
     Remove {
         parent: Path,
         step: Step,
@@ -77,7 +68,6 @@ pub struct Editor {
     open: HashSet<Path>,
     undo: Vec<Op>,
     redo: Vec<Op>,
-    /// `undo.len()` at the last save; `None` once that point is unreachable.
     saved: Option<usize>,
 }
 
@@ -88,7 +78,6 @@ fn container_len(tag: &Tag) -> usize {
     }
 }
 
-/// A short summary of a value for its row.
 pub fn preview(tag: &Tag) -> String {
     fn count(n: usize, one: &str, many: &str) -> String {
         format!("{n} {}", if n == 1 { one } else { many })
@@ -154,7 +143,6 @@ impl Editor {
         self.root.at(path)
     }
 
-    /// The document as it should be written back.
     pub fn file(&self) -> NbtFile {
         NbtFile { name: self.name.clone(), root: self.root().clone(), compression: self.compression }
     }
@@ -193,7 +181,6 @@ impl Editor {
         }
     }
 
-    /// Opens every container under `path` (the whole tree for the root).
     pub fn expand_all(&mut self, path: &[Step]) {
         let mut stack = vec![path.to_vec()];
         while let Some(at) = stack.pop() {
@@ -217,8 +204,6 @@ impl Editor {
         self.open.insert(Vec::new());
     }
 
-    /// The rows to draw, in order. With a search, only matching rows and the
-    /// containers that lead to them, all shown open.
     pub fn rows(&self, search: &str) -> Vec<Row> {
         let needle = search.trim().to_lowercase();
         let mut out = Vec::new();
@@ -304,7 +289,6 @@ impl Editor {
         Ok(())
     }
 
-    /// Keeps open/closed state attached to the right nodes after a change.
     fn fix_open(&mut self, op: &Op) {
         let shift = |paths: &HashSet<Path>, parent: &Path, f: &dyn Fn(&Step) -> Option<Step>| {
             paths
@@ -374,7 +358,6 @@ impl Editor {
         Ok(())
     }
 
-    /// Replaces a value with what the user typed, read as the same type.
     pub fn set_text(&mut self, path: &[Step], text: &str) -> Result<(), String> {
         let before = self.get(path).ok_or("That value no longer exists.")?.clone();
         let after = snbt::parse_as(before.kind(), text)?;
@@ -425,8 +408,6 @@ impl Editor {
         self.run(Op::Remove { parent: parent.to_vec(), step: step.clone(), at, tag })
     }
 
-    /// Adds `tag` inside the container at `parent` (or after `parent` when it
-    /// is not a container) and returns the new value's path.
     pub fn add(&mut self, target: &[Step], tag: Tag, name: &str) -> Result<Path, String> {
         let into_target = matches!(self.get(target), Some(Tag::Compound(_) | Tag::List(_)));
         let (parent, at) = if into_target {
@@ -461,7 +442,6 @@ impl Editor {
         Ok(path)
     }
 
-    /// What a new child of `target` should be: a list's own item type, else `Int`.
     pub fn suggested_kind(&self, target: &[Step]) -> Kind {
         match self.get(target) {
             Some(Tag::List(list)) if !list.items.is_empty() => list.kind,
@@ -482,7 +462,6 @@ fn child_steps(tag: &Tag) -> Vec<Step> {
     }
 }
 
-/// Pushes rows for every match under `tag`; returns whether anything matched.
 fn search_walk(tag: &Tag, path: &mut Path, step: Option<&Step>, depth: usize, needle: &str, out: &mut Vec<Row>) -> bool {
     let name = label(step);
     let hit = !path.is_empty()

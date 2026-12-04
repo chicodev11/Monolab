@@ -1,17 +1,12 @@
-/* Memo page: a notes app with a list of pages on the left and the open page on the right.
-   App.css loads after this file, so every rule is scoped under .tool-content.memo-page to win. */
-
 .tool-content.memo-page > .page-body > .memo-shell {
   display: grid;
   flex: 1 0 auto;
   grid-template-columns: 248px minmax(0, 1fr);
   gap: 12px;
-  /* The list and the open page are always the same height. */
   align-items: stretch;
   min-height: 460px;
 }
 
-/* Left list */
 .tool-content.memo-page .memo-rail {
   position: relative;
   margin: 0;
@@ -74,13 +69,11 @@
 .tool-content.memo-page .memo-state { color: var(--text-3); font-size: var(--fs-label); font-weight: 400; white-space: nowrap; }
 .tool-content.memo-page .memo-rail-head .memo-state { margin-left: auto; }
 
-/* Right page */
 .tool-content.memo-page .memo-main { display: flex; flex-direction: column; min-width: 0; }
 .tool-content.memo-page .memo-main > .memo-pane,
 .tool-content.memo-page .memo-main > .memo-rules { flex: 1 1 auto; }
 .tool-content.memo-page .memo-rules { display: flex; flex-direction: column; }
 .tool-content.memo-page .memo-rules > .card { flex: 1 1 auto; margin: 0; }
-/* The foot stays at the bottom of the list however tall the page is. */
 .tool-content.memo-page .memo-rail-notes { flex: 1 1 auto; }
 .tool-content.memo-page .memo-pane {
   display: flex;
@@ -124,13 +117,11 @@
 .tool-content.memo-page .memo-done summary svg { width: 14px; height: 14px; color: var(--text-3); transform: rotate(-90deg); transition: transform 0.15s ease; }
 .tool-content.memo-page .memo-done[open] summary svg { transform: none; }
 
-/* Board inside the to-do page */
 .tool-content.memo-page .memo-board { margin: 0; gap: 10px; }
 .tool-content.memo-page .memo-column { border-color: var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
 .tool-content.memo-page .memo-card { border-color: var(--line-soft); border-radius: var(--r-sm); background: var(--panel-2); }
 .tool-content.memo-page .memo-card:hover { border-color: var(--line); }
 
-/* A memo */
 .tool-content.memo-page .memo-note { gap: 10px; }
 .tool-content.memo-page .memo-note-head { display: flex; align-items: center; gap: 8px; }
 .tool-content.memo-page .memo-note-title {
@@ -166,7 +157,6 @@
 .tool-content.memo-page .memo-notes::placeholder { color: var(--text-4); }
 .tool-content.memo-page .memo-note .memo-images { margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line-soft); }
 
-/* Team rules card sits in the page column as it is */
 .tool-content.memo-page .memo-rules > .card { background: var(--panel-2); }
 
 @media (max-width: 820px) {

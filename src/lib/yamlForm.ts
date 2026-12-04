@@ -1,22 +1,14 @@
-/** Reads plugin config.yml files into editable fields and writes single values back, keeping comments and order. */
-
 export type YamlKind = "bool" | "number" | "text" | "list" | "block";
 
 export type YamlField = {
-  /** Dotted path, e.g. "economy.start". */
   path: string;
   key: string;
-  /** Top-level section this field sits in ("" for top-level values). */
   section: string;
   value: string;
   kind: YamlKind;
-  /** Line index in the file. */
   line: number;
-  /** Comment lines right above the key. */
   hint: string;
-  /** Item count for lists. */
   items: number;
-  /** The value was quoted in the file. */
   quoted: "'" | '"' | "";
 };
 
@@ -121,7 +113,6 @@ function literal(field: YamlField, value: string) {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
-/** Puts a new value on the field's line; the key, indentation and any trailing comment stay as they were. */
 export function setYamlField(text: string, field: YamlField, value: string): string {
   const newline = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
@@ -138,7 +129,6 @@ export function setYamlField(text: string, field: YamlField, value: string): str
   return lines.join(newline);
 }
 
-/** TOML configs (most mod configs): `[section]` headers and `key = value` lines, read the same way as YAML fields. */
 export function readTomlFields(text: string): YamlField[] {
   const lines = text.split(/\r?\n/);
   const fields: YamlField[] = [];
@@ -186,7 +176,6 @@ export function readTomlFields(text: string): YamlField[] {
   return fields;
 }
 
-/** Writes one TOML value back on its line, keeping the key and any trailing comment. */
 export function setTomlField(text: string, field: YamlField, value: string): string {
   const newline = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);

@@ -20,7 +20,6 @@ const KIND_LABEL: Record<string, () => string> = {
 
 type Compare = "change" | "now";
 
-/** Day headings for the timeline: Today, Yesterday, or the date. */
 export function dayLabel(at: number, now = Date.now() / 1000): string {
   const day = (seconds: number) => {
     const one = new Date(seconds * 1000);
@@ -69,10 +68,6 @@ function RewindDiff({ versions, entry, compare }: { versions: RewindVersions; en
   );
 }
 
-/**
- * Rewind: every change to a server's text files, newest first, with a diff and one-click restore.
- * The app keeps the history by itself in the background; worlds, logs and jars are left out.
- */
 export function RewindPage({
   serverId,
   onError,
@@ -84,7 +79,6 @@ export function RewindPage({
   onError: (message: string) => void;
   onNotice: (message: string) => void;
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
-  /** Open on one file: the list is filtered to it and its newest change is shown. */
   file?: string;
 }) {
   const listPane = usePaneWidth("rewind-list", 320, 220, 560);
@@ -129,7 +123,6 @@ export function RewindPage({
     };
   }, [serverId, load]);
 
-  // Opened on one file: show its newest change once the list is in.
   const [focused, setFocused] = useState(false);
   useEffect(() => {
     if (!file || focused || !entries) return;
@@ -294,7 +287,6 @@ export function RewindPage({
   );
 }
 
-/** Settings → History: whether this server keeps every change to its text files. */
 export function RewindSettings({ serverId, onError }: { serverId: string; onError: (message: string) => void }) {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {

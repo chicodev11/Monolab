@@ -147,7 +147,6 @@ pub fn read_region(bytes: &[u8]) -> RegionStats {
     out
 }
 
-/// Reads the per-chunk stats file the Monolab addon (27+) writes next to each map tile (`r.X.Z.mst`).
 #[allow(clippy::needless_range_loop)]
 pub fn read_mst(bytes: &[u8]) -> Option<(RegionStats, Grid)> {
     let mut raw = Vec::new();

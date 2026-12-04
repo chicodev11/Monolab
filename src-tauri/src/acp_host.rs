@@ -1,7 +1,3 @@
-//! What Monolab offers ACP agents as a client: reading and writing text files (`fs/*`) and running
-//! commands in terminals (`terminal/*`). Everything stays inside the agent's folders: its workspace and,
-//! for a server on this computer, the server folder (where Rewind keeps every change it makes).
-
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::Read;
@@ -10,16 +6,12 @@ use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-/// Text files bigger than this aren't read or written for an agent.
 const MAX_TEXT: usize = 8 * 1024 * 1024;
-/// Output kept per terminal when the agent doesn't ask for less.
 const DEFAULT_OUTPUT: usize = 1024 * 1024;
-/// Terminals one agent may keep at a time.
 const MAX_TERMINALS: usize = 8;
 
 const OUTSIDE: &str = "Monolab only lets agents reach their workspace and this server's folder.";
 
-/// `path` as a real path inside one of `roots`. `new` allows a file that doesn't exist yet (its folder must).
 pub fn resolve(roots: &[PathBuf], path: &str, new: bool) -> Result<PathBuf, String> {
     let wanted = Path::new(path.trim());
     if !wanted.is_absolute() {
@@ -38,7 +30,6 @@ pub fn resolve(roots: &[PathBuf], path: &str, new: bool) -> Result<PathBuf, Stri
     Err(OUTSIDE.into())
 }
 
-/// `fs/read_text_file`: `line` is 1-based, `limit` counts lines.
 pub fn read_text(roots: &[PathBuf], params: &Value) -> Result<Value, String> {
     let path = resolve(roots, params["path"].as_str().unwrap_or_default(), false)?;
     let size = std::fs::metadata(&path).map_err(|error| error.to_string())?.len();
@@ -59,7 +50,6 @@ fn lines_of(text: &str, line: Option<u64>, limit: Option<u64>) -> String {
     text.split_inclusive('\n').skip(skip).take(take).collect()
 }
 
-/// `fs/write_text_file`: makes or replaces the whole file.
 pub fn write_text(roots: &[PathBuf], params: &Value) -> Result<Value, String> {
     let content = params["content"].as_str().ok_or("Nothing to write.")?;
     if content.len() > MAX_TEXT {
@@ -80,13 +70,10 @@ pub fn write_text(roots: &[PathBuf], params: &Value) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-// ---------- terminals ----------
-
 #[derive(Default)]
 struct Output {
     text: String,
     truncated: bool,
-    /// (exit code, signal) once the command has ended.
     exit: Option<(Option<i32>, Option<String>)>,
 }
 
@@ -100,7 +87,6 @@ fn terminals() -> &'static Mutex<HashMap<(String, String), Terminal>> {
     ALL.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Adds output, keeping only the newest `limit` bytes (cut on a character edge).
 fn push_output(output: &mut Output, more: &str, limit: usize) {
     output.text.push_str(more);
     if output.text.len() > limit {
@@ -113,8 +99,6 @@ fn push_output(output: &mut Output, more: &str, limit: usize) {
     }
 }
 
-/// The program and its arguments. A single line with spaces and no args goes through the shell,
-/// as agents often send whole command lines.
 fn command_line(command: &str, args: &[String]) -> (String, Vec<String>) {
     let shell = |line: String| {
         if cfg!(windows) {
@@ -127,7 +111,6 @@ fn command_line(command: &str, args: &[String]) -> (String, Vec<String>) {
         return shell(command.trim().to_string());
     }
     if cfg!(windows) {
-        // npm, npx, gradlew and the like are .cmd/.bat files that only cmd can start.
         let lower = command.to_ascii_lowercase();
         if !lower.ends_with(".exe") && !Path::new(command).is_absolute() {
             let mut line = vec![command.to_string()];
@@ -148,7 +131,6 @@ fn reader(mut stream: impl Read + Send + 'static, output: Arc<Mutex<Output>>, li
                 Ok(read) => read,
             };
             carry.extend_from_slice(&buffer[..read]);
-            // Hold back a cut-off UTF-8 character until the rest arrives.
             let good = match std::str::from_utf8(&carry) {
                 Ok(_) => carry.len(),
                 Err(error) if error.error_len().is_none() => error.valid_up_to(),
@@ -164,7 +146,6 @@ fn reader(mut stream: impl Read + Send + 'static, output: Arc<Mutex<Output>>, li
     });
 }
 
-/// `terminal/create`: starts the command and returns at once with its id.
 pub fn create(owner: &str, roots: &[PathBuf], params: &Value) -> Result<Value, String> {
     let command = params["command"].as_str().unwrap_or_default().trim().to_string();
     if command.is_empty() {
@@ -247,7 +228,6 @@ fn exit_json(exit: &(Option<i32>, Option<String>)) -> Value {
     json!({ "exitCode": exit.0, "signal": exit.1 })
 }
 
-/// `terminal/output`: what it printed so far, and how it ended if it has.
 pub fn output(owner: &str, params: &Value) -> Result<Value, String> {
     let output = output_of(owner, params)?;
     let now = output.lock().expect("terminal poisoned");
@@ -258,7 +238,6 @@ pub fn output(owner: &str, params: &Value) -> Result<Value, String> {
     Ok(answer)
 }
 
-/// `terminal/wait_for_exit`: blocks until the command ends (or its terminal is released).
 pub fn wait_for_exit(owner: &str, params: &Value) -> Result<Value, String> {
     let output = output_of(owner, params)?;
     let key = (owner.to_string(), params["terminalId"].as_str().unwrap_or_default().to_string());
@@ -281,7 +260,6 @@ fn stop(terminal: &Terminal) {
     }
 }
 
-/// `terminal/kill`: ends the command but keeps the terminal so its output can still be read.
 pub fn kill(owner: &str, params: &Value) -> Result<Value, String> {
     let id = params["terminalId"].as_str().unwrap_or_default();
     let all = terminals().lock().expect("terminals poisoned");
@@ -290,7 +268,6 @@ pub fn kill(owner: &str, params: &Value) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-/// `terminal/release`: ends the command if it still runs and forgets the terminal.
 pub fn release(owner: &str, params: &Value) -> Result<Value, String> {
     let id = params["terminalId"].as_str().unwrap_or_default();
     if let Some(one) = terminals().lock().expect("terminals poisoned").remove(&(owner.to_string(), id.to_string())) {
@@ -299,7 +276,6 @@ pub fn release(owner: &str, params: &Value) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-/// Ends and forgets every terminal of an agent that closed.
 pub fn release_all(owner: &str) {
     let gone: Vec<Terminal> = {
         let mut all = terminals().lock().expect("terminals poisoned");
@@ -311,7 +287,6 @@ pub fn release_all(owner: &str) {
     }
 }
 
-/// Answers one client-side request from an agent, or `None` when it isn't one of ours.
 pub fn handle(owner: &str, roots: &[PathBuf], method: &str, params: &Value) -> Option<Result<Value, String>> {
     Some(match method {
         "fs/read_text_file" => read_text(roots, params),
@@ -388,7 +363,6 @@ mod tests {
         let id = made["terminalId"].clone();
         let exit = wait_for_exit("t1", &json!({ "terminalId": id })).unwrap();
         assert_eq!(exit["exitCode"], 0);
-        // The readers may finish a moment after the process; on a busy machine that moment can be long.
         let mut got = output("t1", &json!({ "terminalId": id })).unwrap();
         for _ in 0..50 {
             if got["output"].as_str().unwrap_or("").contains("hello-acp") {

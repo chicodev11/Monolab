@@ -3,25 +3,15 @@ import { commands } from "../../lib/ipc";
 import type { StudioData } from "./StudioPreview";
 import type { Run } from "../../lib/miniMessage";
 
-/**
- * Studio maker M2: the server's glyph images (`font` files) for the editors and previews: each `:name:`, its
- * picture and the size it draws at. Same rules as the pack builder (`src-tauri/src/studio_pack_fonts.rs`).
- */
 export type AppGlyph = {
-  /** The `font` file. */
   id: string;
-  /** What `:name:` uses. */
   name: string;
-  /** The texture asset (without `.png`). */
   image: string;
-  /** The picture as a data URL, once loaded. */
   url: string;
   height: number;
   ascent: number;
-  /** Drawn size in GUI pixels, and how far it moves the pen (its colored part + 1). */
   width: number;
   advance: number;
-  /** The picture's own pixels. */
   pictureWidth: number;
   pictureHeight: number;
 };
@@ -31,7 +21,6 @@ const EMPTY: Loaded = { glyphs: [], ready: false };
 const cache = new Map<string, Loaded>();
 const loading = new Set<string>();
 const listeners = new Set<() => void>();
-/** The server the studio last showed, for previews that aren't told which one. */
 let lastServer = "";
 
 function tell() {
@@ -47,7 +36,6 @@ export function validGlyphName(name: string): boolean {
   return /^[a-z0-9_]{1,32}$/.test(name);
 }
 
-/** The picture's size and its colored width (the rightmost column with any color, plus one). */
 export async function measurePicture(url: string): Promise<{ width: number; height: number; drawn: number }> {
   const picture = new Image();
   picture.src = url;
@@ -71,7 +59,6 @@ export async function measurePicture(url: string): Promise<{ width: number; heig
   return { width: canvas.width, height: canvas.height, drawn };
 }
 
-/** A font file's numbers the way the pack builder reads them. */
 export function glyphSize(data: StudioData, picture: { width: number; height: number; drawn: number }) {
   const round = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? Math.round(value) : fallback);
   const height = Math.min(256, Math.max(1, round(data.height, picture.height || 8)));
@@ -98,7 +85,6 @@ async function load(serverId: string) {
         const size = glyphSize(data, picture);
         glyphs.push({ id: font.id, name: nameOf(font.id, data), image, url, ...size, pictureWidth: picture.width, pictureHeight: picture.height });
       } catch {
-        // A broken font file or a missing picture is skipped here; the pack's table says why.
       }
     }
     cache.set(serverId, { glyphs, ready: true });
@@ -110,7 +96,6 @@ async function load(serverId: string) {
   }
 }
 
-/** Reads the glyphs again (after a font file or picture changed). */
 export function reloadGlyphs(serverId?: string) {
   const id = serverId || lastServer;
   if (!id) return;
@@ -119,13 +104,11 @@ export function reloadGlyphs(serverId?: string) {
   void load(id);
 }
 
-/** The server a hook was given, remembered for hooks called without one; returns the server to use. */
 function rememberServer(serverId?: string): string {
   if (serverId) lastServer = serverId;
   return serverId || lastServer;
 }
 
-/** The server's glyph images, loaded once and shared. Without `serverId`, the server the studio last showed. */
 export function useStudioGlyphs(serverId?: string): Loaded {
   const id = rememberServer(serverId);
   const loaded = useSyncExternalStore(
@@ -141,7 +124,6 @@ export function useStudioGlyphs(serverId?: string): Loaded {
   return loaded;
 }
 
-/** One server's glyphs, or none when `serverId` is null (no falling back to the studio's last server). */
 export function useServerGlyphs(serverId: string | null): AppGlyph[] {
   const loaded = useSyncExternalStore(
     (listener) => {
@@ -159,7 +141,6 @@ export function useServerGlyphs(serverId: string | null): AppGlyph[] {
 type Picture = { url: string; width: number; height: number; drawn: number };
 const pictures = new Map<string, Picture | null>();
 
-/** One texture asset (`ruby` → `ruby.png`) as a data URL with its size, or null while loading or when missing. */
 export function usePicture(image: string, serverId?: string): Picture | null {
   const id = rememberServer(serverId);
   const key = `${id}/${image}`;
@@ -184,7 +165,6 @@ export function usePicture(image: string, serverId?: string): Picture | null {
   return picture;
 }
 
-/** Glyphs by `:name:`. */
 export function byName(glyphs: AppGlyph[]): Record<string, AppGlyph> {
   const out: Record<string, AppGlyph> = {};
   for (const one of glyphs) if (!out[one.name]) out[one.name] = one;
@@ -193,8 +173,6 @@ export function byName(glyphs: AppGlyph[]): Record<string, AppGlyph> {
 
 export type TextPiece = { runs: Run[] } | { glyph: AppGlyph };
 
-/** A line cut where a known `:name:` glyph is, so the glyph's picture can show there (the add-on swaps the same
- * names for the glyph's letter; unknown names stay as written). */
 export function glyphPieces(line: Run[], known: Record<string, AppGlyph>): TextPiece[] {
   const out: TextPiece[] = [];
   let runs: Run[] = [];
@@ -203,7 +181,6 @@ export function glyphPieces(line: Run[], known: Record<string, AppGlyph>): TextP
     for (let found = /:([a-z0-9_]{1,32}):/.exec(rest); found; found = /:([a-z0-9_]{1,32}):/.exec(rest)) {
       const glyph = known[found[1]];
       if (!glyph) {
-        // Not a glyph: keep the text up to the second colon, which may start a real one.
         const keep = found.index + found[0].length - 1;
         runs.push({ ...run, text: rest.slice(0, keep) });
         rest = rest.slice(keep);

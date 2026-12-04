@@ -11,7 +11,6 @@ import { isProxy, bytes, roughSize, fileSize } from "../../lib/format";
 import { compactCount, cores } from "../shared";
 import type { AppController } from "../useAppController";
 
-/** New server wizard: the modpack step. */
 export function CreateModpackStep({ app }: { app: AppController }) {
   const { createFromModpack, createFromModpackFile, createStep, creating, modal, packBusy, packHits, packQuery, packSearched, searchPacks, setCreateStep, setPackQuery } = app;
   return (
@@ -67,7 +66,6 @@ export function CreateModpackStep({ app }: { app: AppController }) {
   );
 }
 
-/** New server wizard: kind, version and the last checks. */
 export function CreateWizard({ app }: { app: AppController }) {
   const { allCores, buildsBusy, chooseCore, coreBuilds, create, createFree, createFromJar, createPage, createSnapshots, createStep, createVersionMore, createVersionQuery, createWhere, creating, form, loadCoreBuilds, modal, packHits, searchPacks, setAllCores, setCreatePage, setCreateSnapshots, setCreateStep, setCreateVersionMore, setCreateVersionQuery, setCreateWhere, setForm, setModal, setVersions, setVersionsBusy, sshHostViews, suggestedName, versions, versionsBusy } = app;
   return (
@@ -124,7 +122,6 @@ export function CreateWizard({ app }: { app: AppController }) {
                           />
                         </div>
                       )}
-                      {/* What it's for first (L7, L8); every core stays one click away. */}
                       <div className="create-purposes">
                         {[
                           ...(cores.includes("Paper") ? [{ key: "paper", icon: "users", title: tr("Survival with friends"), hint: tr("Paper: fast, and takes plugins."), go: () => { void chooseCore("Paper"); setCreatePage("finish"); } }] : []),
@@ -152,7 +149,6 @@ export function CreateWizard({ app }: { app: AppController }) {
                         {cores
                           .flatMap((core) => {
                             const plain = { key: core, core, pinned: undefined as string | undefined, name: core, kind: coreInfo[core]?.kind };
-                            // The PumpkinMC fork bundled with Monolab is its own choice, right after Pumpkin.
                             return core === "Pumpkin" ? [plain, { key: "pumpkin-fork", core, pinned: PUMPKIN_FORK, name: tr("PumpkinMC fork"), kind: tr("Fork") }] : [plain];
                           })
                           .map((one) => {

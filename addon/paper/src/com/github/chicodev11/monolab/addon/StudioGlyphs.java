@@ -13,12 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
-/**
- * Studio maker M2: glyph images. The app builds {@code studio/pack/glyphs.json} with the resource pack: each
- * {@code font} file's short name, the character it got and how wide it draws. Studio text turns {@code :ruby:}
- * into that character ({@link #swap}), and canvas dialogs ({@link StudioCanvas}) place them. The Pumpkin add-on
- * has the same rules in {@code crates/studio-format/src/glyphs.rs}; keep the two in step.
- */
 final class StudioGlyphs {
     static final String GLYPH_FONT = "monolab:glyph";
     static final String SPACE_FONT = "monolab:space";
@@ -29,7 +23,6 @@ final class StudioGlyphs {
 
     record Glyph(String id, String text, int advance, int width, int height, boolean canvas) {}
 
-    /** {@code glyphs.json}, read; {@code hit} is the see-through glyph that makes a canvas line clickable. */
     record Table(Map<String, Glyph> byName, String hit, int hitAdvance, Map<String, String> problems) {
         static final Table EMPTY = new Table(Map.of(), null, 2, Map.of());
 
@@ -82,7 +75,6 @@ final class StudioGlyphs {
         }
     }
 
-    /** The table, reread at most every 2 seconds when the file changed. Any thread. */
     static Table table() {
         refresh(false);
         return table;
@@ -158,12 +150,10 @@ final class StudioGlyphs {
         return name != null && !name.isEmpty() && name.length() <= MOST_NAME && name.chars().allMatch(one -> (one >= 'a' && one <= 'z') || (one >= '0' && one <= '9') || one == '_');
     }
 
-    /** One glyph as MiniMessage, white and plain so the text around it doesn't tint it. */
     static String glyphMini(String character) {
         return "<font:" + GLYPH_FONT + "><white><!bold><!italic><!underlined><!strikethrough><!obfuscated>" + character + "</font>";
     }
 
-    /** {@code :ruby:} → its glyph. Unknown names and anything inside a {@code <tag>} stay; {@code \:} keeps a colon. */
     static String swap(String text) {
         if (text == null || text.indexOf(':') < 0) {
             return text;
@@ -218,14 +208,8 @@ final class StudioGlyphs {
         return out.toString();
     }
 
-    /** How far in a menu's title starts from the screen's left edge. */
     static final int MENU_TITLE_LEFT = 8;
 
-    /**
-     * A menu's title with its {@code background} glyph drawn under the whole screen: the pen goes back to the
-     * screen's left edge, draws the glyph and comes back, so the title sits where it was. An unknown name leaves
-     * the title alone. Same as {@code Glyphs::menu_title} in {@code crates/studio-format/src/glyphs.rs}.
-     */
     static String menuTitle(String background, String title) {
         Glyph glyph = background == null || background.isBlank() ? null : table().get(background.trim());
         if (glyph == null) {
@@ -235,7 +219,6 @@ final class StudioGlyphs {
                 + "<font:" + SPACE_FONT + ">" + spaces(MENU_TITLE_LEFT - glyph.advance()) + "</font>" + title;
     }
 
-    /** Characters of {@link #SPACE_FONT} that move the pen {@code pixels} (left when below 0). */
     static String spaces(int pixels) {
         StringBuilder out = new StringBuilder();
         int base = pixels >= 0 ? SPACE_UP : SPACE_DOWN;
@@ -267,10 +250,6 @@ final class StudioGlyphs {
         return now;
     }
 
-    /**
-     * The game's own letter widths ({@code minecraft:default}, Minecraft 26.3), with the 1-pixel gap. The table
-     * ({@code vanilla_widths.txt}: start, end, width, b bitmap or u unifont) comes from the user's DialogUI.
-     */
     static final class Widths {
         private static final int UNKNOWN = 8;
         private final int[] starts;
@@ -317,7 +296,6 @@ final class StudioGlyphs {
                     }
                 }
             } catch (IOException | RuntimeException broken) {
-                // No table: every letter counts as 8 wide, so text may sit a little off.
             }
             return new Widths(Arrays.copyOf(starts, count), Arrays.copyOf(ends, count), Arrays.copyOf(sizes, count), Arrays.copyOf(bitmap, count));
         }

@@ -8,7 +8,6 @@ import { minecraftCores, has, PUMPKIN_FORK, kindOf } from "../lib/kinds";
 import { tr } from "../lib/i18n";
 
 export const SPARK_MODRINTH_ID = "l6YH9Als";
-/** Cores Geyser runs on (src-tauri/src/geyser.rs). */
 export const GEYSER_CORES = ["Paper", "Purpur", "Folia", "Leaf", "Velocity", "BungeeCord", "Fabric", "NeoForge"];
 
 export const CHANGELOG_URL = "https://github.com/chicodev11/Monolab/releases";
@@ -18,7 +17,6 @@ export const PanelAdmin = lazy(() => import("../components/panels/PanelAdmin").t
 export const PanelServerTools = lazy(() => import("../components/panels/PanelServerTools").then((module) => ({ default: module.PanelServerTools })));
 export const SftpPage = lazy(() => import("../components/panels/SftpPage").then((module) => ({ default: module.SftpPage })));
 export const AgentHome = lazy(() => import("../components/panels/AgentHome").then((module) => ({ default: module.AgentHome })));
-
 
 export type Instance = Sent<GenInstance>;
 export type WebPanelView = Sent<GenWebPanelView>;
@@ -127,8 +125,6 @@ export function packFitsServer(
   return sameVersion && sameLoader;
 }
 
-/** A team role as the app shows it: owner → Owner. */
-
 export function orDash(value: number | null | undefined, format: (value: number) => string) {
   return value == null ? "—" : format(value);
 }
@@ -208,14 +204,6 @@ export function versionSpan(list: string[]) {
   return low === high ? low : `${low} – ${high}`;
 }
 
-/** "12h 5m" from seconds played. */
-
-
-/** Names for the statistics the info window shows (ids from the world's stats file). */
-
-
-
-/** How long a remote server's console may stay empty after Start before it is closed again. */
 export const CONSOLE_WAIT_MS = 30_000;
 
 export const REMOTE_TOOLS: string[] = [
@@ -264,11 +252,8 @@ export type NavPoint = {
   browse?: boolean;
   project?: CatalogHit | null;
   panel?: Modal;
-  /** The tool's inner tab: log view, settings category, plugin list or settings, map, player list. */
   view?: string;
-  /** What is open inside it: a crash report or a backup. */
   item?: string;
-  /** On the home page: Library, server list or agent. */
   home?: string;
 };
 export function samePlace(a: NavPoint, b: NavPoint) {
@@ -298,14 +283,11 @@ export type SshJob = { kind: string; name: string; stage: string; sent: number; 
 export const cores = minecraftCores;
 
 export const isNative = (core: string) => !has(core, "java");
-// The catalog source name for Pumpkin's wasm plugins (market.rs SOURCE).
 export const MARKET = "Pumpkin Market";
-/** Pumpkin Market's plugins are built for upstream Pumpkin, so servers on our fork don't use it. */
 export const usesMarket = (server: { core: string; version: string }) => server.core === "Pumpkin" && server.version !== PUMPKIN_FORK;
 export const NO_GROUP = "\u0000none";
 export const NEW_GROUP = "\u0000new";
 
-// Cores a server can switch between in place: same worlds and same Bukkit plugins.
 export const SWITCH_CORES = ["Paper", "Purpur", "Leaf", "Folia"];
 
 export const toolAllowed = (core: string, tool: Tool) => {
@@ -313,7 +295,6 @@ export const toolAllowed = (core: string, tool: Tool) => {
   if (tool === "worlds") return has(core, "worlds");
   if (tool === "players") return has(core, "players");
   if (tool === "addons") return kindOf(core).addons !== null;
-  // The studio runs in the Paper add-on, and its looks (scoreboard, tab list, MOTD, chat, messages) on Pumpkin.
   if (tool === "studio") return ["Paper", "Purpur", "Folia", "Leaf", "Pumpkin"].includes(core);
   return true;
 };
@@ -325,18 +306,13 @@ export function isClientOnly(
   return (card?.compatibility ?? one.compatibility) === "Client only";
 }
 
-
-
 export const SLASH_TAIL = /[\\/][^\\/]*$/;
-
-
 
 export const instanceNav: {
   id: Tool;
   label: string;
   icon: string;
 }[] = [
-  // Most-used first (C8): the console, players, the world and files, plugins, backups and settings; the rest after.
   { id: "overview", label: tr("Overview"), icon: "dashboard" },
   { id: "players", label: tr("Players"), icon: "users" },
   { id: "worlds", label: tr("Worlds"), icon: "map" },
@@ -353,9 +329,7 @@ export const instanceNav: {
   { id: "storage", label: tr("Storage"), icon: "archive" },
   { id: "memo", label: tr("Memo"), icon: "memo" },
 ];
-/** Server pages that draw a head with their own title; the rest get one from the app. */
 export const OWN_TITLE = new Set<Tool>(["console", "rewind", "databases", "addons", "logs", "monitor", "players", "properties", "worlds", "studio", "config", "shell"]);
-/** Tabs basic mode shows (R2); advanced mode shows them all. */
 export const BASIC_TOOLS = new Set<Tool>(["overview", "console", "players", "worlds", "files", "addons", "backups", "properties", "config"]);
 export const NO_CONFIG_SERVER = { id: "", status: "stopped" };
 export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "more" | "app">> = {
@@ -442,7 +416,6 @@ export const pumpkinCommands: { name: string; args?: "player"; hint: string }[] 
   { name: "pumpkin", hint: tr("Server info") },
 ];
 
-/** Account in a dialog in the middle of the screen, over any page: closes on Escape, the X or a click outside it. */
 export function AccountPopup({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {

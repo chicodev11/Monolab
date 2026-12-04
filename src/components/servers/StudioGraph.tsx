@@ -32,7 +32,6 @@ import {
   type RootDef,
 } from "./studioGraphModel";
 
-/** The lists a file of this kind starts from; none = no node editor for it. */
 export function rootsOf(kind: string, data: StudioData): RootDef[] {
   const list = (key: string, label: string): RootDef => ({
     key,
@@ -106,7 +105,6 @@ export function rootsOf(kind: string, data: StudioData): RootDef[] {
   }
 }
 
-
 function pinLabel(type: string, pin: string): string {
   if (pin === "then") return tr("Yes");
   if (pin === "else") return tr("No");
@@ -145,19 +143,12 @@ type Wire = { from: From; x: number; y: number } | { value: string; root: string
 
 const MIN_ZOOM = 0.35;
 const MAX_ZOOM = 1.6;
-/** Spot of an output pin, relative to its node. "next" is under the middle; a flow step's lists are on its right. */
 function pinSpot(pins: string[], pin: string): [number, number] {
   if (pin === "next") return [NODE_W / 2, NODE_H];
   const index = pins.indexOf(pin);
   return [NODE_W, ((index + 1) * NODE_H) / (pins.length + 1)];
 }
 
-/**
- * The node editor: every list a file starts from as a node on a canvas you can pan and zoom, its steps as nodes
- * wired "next" and into a flow step's own lists. Drag nodes to move them, drag from an output dot to wire it (drop on
- * nothing to add a node there), right-click or double-click the canvas to add a loose one. Same JSON as the fields
- * view; spots and loose nodes go in "graph".
- */
 export function StudioGraph({ kind, data, onChange, names }: { kind: string; data: StudioData; onChange: (next: StudioData) => void; names: StudioNames }) {
   const defs = useMemo(() => rootsOf(kind, data), [kind, data]);
   const graph = useMemo(() => readGraph(data, defs), [data, defs]);
@@ -177,7 +168,6 @@ export function StudioGraph({ kind, data, onChange, names }: { kind: string; dat
   const trigger = event.includes(":") ? expansionTrigger(expansions, event) : undefined;
   const values = trigger ? ["player", ...trigger.vars] : eventValues(event);
 
-  // Wheel zooms around the pointer (dragging the board pans). Not passive, so the page doesn't scroll too.
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
@@ -206,7 +196,6 @@ export function StudioGraph({ kind, data, onChange, names }: { kind: string; dat
     return rect ? [clientX - rect.left, clientY - rect.top] : [0, 0];
   };
 
-  // A dragged node's spot while the drag is on, so the file isn't rewritten on every move.
   const [live, setLive] = useState<{ id: string; x: number; y: number } | null>(null);
   const at = (id: string, x: number, y: number): [number, number] => (live && live.id === id ? [live.x, live.y] : [x, y]);
 
@@ -315,7 +304,6 @@ export function StudioGraph({ kind, data, onChange, names }: { kind: string; dat
     const x = Math.round(menu.at[0]);
     let y = Math.round(menu.at[1]);
     if (!menu.from) {
-      // A loose node goes down until it covers no other node (nor a trigger's value dots beside it).
       const taken = [...box.entries()].map(([id, one]) => ({ x: one.x, y: one.y, w: NODE_W + (id.startsWith("@") ? 90 : 0) }));
       const covers = () => taken.some((one) => x < one.x + one.w + 16 && x + NODE_W + 16 > one.x && y < one.y + NODE_H + 16 && y + NODE_H + 16 > one.y);
       for (let tries = 0; tries < 50 && covers(); tries += 1) y += NODE_H + 24;
@@ -373,7 +361,6 @@ export function StudioGraph({ kind, data, onChange, names }: { kind: string; dat
     const right = Math.max(...spots.map((one) => one.x + NODE_W));
     const bottom = Math.max(...spots.map((one) => one.y + NODE_H));
     const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((rect.width - 64) / (right - left), (rect.height - 104) / (bottom - top), 1)));
-    // The tool bar sits over the top left, so the nodes start under it.
     setView({ zoom, x: 32 - left * zoom, y: 72 - top * zoom });
   };
 
@@ -402,7 +389,6 @@ export function StudioGraph({ kind, data, onChange, names }: { kind: string; dat
     return [one.x + NODE_W + 10, one.y + 14 + index * 18];
   };
 
-  // Values a node uses: a dotted wire from the trigger's value dot for each <value> in its text.
   const valueWires: { key: string; root: string; value: string; to: string }[] = [];
   for (const def of defs) {
     if (!def.event) continue;
@@ -642,8 +628,6 @@ export function StudioGraph({ kind, data, onChange, names }: { kind: string; dat
   );
 }
 
-
-/** The searchable list of nodes to add. */
 function AddMenu({ x, y, expansions, onPick, onClose }: { x: number; y: number; expansions: Expansion[]; onPick: (step: StudioData) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -651,7 +635,6 @@ function AddMenu({ x, y, expansions, onPick, onClose }: { x: number; y: number; 
   const shell = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState({ x, y });
   useEffect(() => input.current?.focus(), []);
-  // Keeps the whole menu inside the canvas (a double-click near an edge would cut it off).
   useLayoutEffect(() => {
     const own = shell.current;
     const room = own?.offsetParent;

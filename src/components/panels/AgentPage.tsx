@@ -64,7 +64,6 @@ function ChatList({
   onError: (message: string) => void;
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
-  // Like picking the agent when starting a workspace: a new conversation runs as a chat or in the terminal.
   const newItems = [
     { label: tr("Claude (chat)"), icon: "message", hint: tr("Talks to Claude Code directly"), onSelect: () => onNew(false) },
     { label: tr("Claude (terminal)"), icon: "terminal", hint: tr("Claude Code's own screen runs behind the chat"), onSelect: () => onNew(true) },
@@ -348,11 +347,6 @@ function AccountManager({
   );
 }
 
-/**
- * What the open conversation shows (A1–A5): the chat, or Claude Code's own screen. Picking Terminal shows that screen
- * right away; the first time on a conversation it moves the conversation onto that screen (it carries on there). Always
- * in the same place, also for agents that only have a chat (then it's off, with why).
- */
 function ViewSwitch({ server, available, confirm }: { server: string; available: boolean; confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean> }) {
   const { terminal, screen, chatId, model } = useChatEntry(server);
   const showing = terminal && screen;
@@ -392,25 +386,18 @@ export function AgentPage({
   webAdmin = false,
 }: {
   server: { id: string; name: string };
-  /** A web panel admin: may edit the agent rules there too. */
   webAdmin?: boolean;
   onError: (message: string) => void;
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
-  /** Open this conversation first ("" = a new one). The main Agent page passes it; it keeps its own list. */
   startSession?: string;
   listHidden?: boolean;
   onSessionsChanged?: () => void;
-  /** Shown at the start of the top bar (the Agent page puts the server's name there). */
   head?: ReactNode;
-  /** Shown at the end of the top bar. */
   tools?: ReactNode;
 }) {
   const listPane = usePaneWidth("chat-list", 240, 180, 480);
   const [skillsOpen, setSkillsOpen] = useState(false);
-  // The server's AGENTS.md, moved here from Memo (T3): it's what the agents read.
   const [rulesOpen, setRulesOpen] = useState(false);
-  // "More agents": any ACP agent instead of the built-in Claude and Codex chats.
-  // A saved ACP conversation comes in as "acp:<id>".
   const acpChat = startSession?.startsWith("acp:") ? startSession.slice(4) : "";
   const [more, setMore] = useState(() => {
     if (acpChat) return true;
@@ -420,7 +407,6 @@ export function AgentPage({
       return false;
     }
   });
-  // The ACP agent picked in the agent menu, and the registry list behind that menu.
   const [acpWanted, setAcpWanted] = useState(() => {
     try {
       return localStorage.getItem(AGENT_KEY) ?? "";
@@ -450,7 +436,6 @@ export function AgentPage({
     try {
       localStorage.setItem("monolab-chat-list-folded", next ? "1" : "0");
     } catch {
-      /* keep it for this session only */
     }
   };
   const entry = useChatEntry(server.id);
@@ -583,7 +568,6 @@ export function AgentPage({
               className="agent-picker"
               aria-label={tr("Agent")}
               onPointerDown={() => {
-                // Fresh each time: an agent downloaded since shows as ready.
                 void commands.acpAgents(false).then(setAcpAgents, () => setAcpAgents((was) => was ?? []));
               }}
             >
@@ -625,7 +609,6 @@ export function AgentPage({
         />
         <ViewSwitch server={server.id} available={!more && engine === "claude" && !!installed} confirm={confirm} />
         <span className="claude-bar-gap" />
-        {/* Account, skills and the work folder in one menu (A7, A12), the same for every agent. */}
         <DropdownMenu
           trigger={
             <button type="button" className={`icon-button ${managing || skillsOpen ? "on" : ""}`} aria-label={tr("Agent options")} data-tip={tr("Agent options")}>

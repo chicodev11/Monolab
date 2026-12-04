@@ -10,14 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Studio biomes ({@code biome} files, {@code crates/studio-format/src/biome.rs}): {@code monolab:<id>} biomes with
- * their own sky, fog, water, grass and leaf colours, particles, music and ambient sound. Paper takes new biomes only
- * from data packs while it starts, so the bootstrap writes them into {@code studio-datapack} in the add-on's folder
- * and hands that pack over ({@link StudioBootstrap}). Every biome copies plains' caves, ores, plants and mobs.
- */
 final class StudioBiomes {
-    /** Biomes the data pack had at this start, with the JSON they were written as. */
     static final Map<String, String> BIOMES = new ConcurrentHashMap<>();
     static final String[][] COLORS = {{"sky", "sky_color"}, {"fog", "fog_color"}, {"water", "water_color"}, {"waterFog", "water_fog_color"}, {"grass", "grass_color"}, {"foliage", "foliage_color"}};
     static final String WATER = "#3f76e4";
@@ -27,7 +20,6 @@ final class StudioBiomes {
 
     private StudioBiomes() {}
 
-    /** {@code #rrggbb} in lower case, or null. */
     static String color(Map<String, Object> data, String key) {
         String raw = StudioText.text(data, key, "").trim().toLowerCase(Locale.ROOT);
         String hex = raw.startsWith("#") ? raw.substring(1) : raw;
@@ -44,7 +36,6 @@ final class StudioBiomes {
         return raw.isEmpty() || raw.contains(":") ? raw : "minecraft:" + raw;
     }
 
-    /** {@code biome::registry_json}: the vanilla data pack JSON (Minecraft 26.x environment attributes). */
     static String json(Map<String, Object> data) {
         Json attributes = new Json().raw("minecraft:gameplay/natural_mob_spawns", SPAWNS)
                 .put("minecraft:visual/sky_color", color(data, "sky"))
@@ -75,7 +66,6 @@ final class StudioBiomes {
                 .end();
     }
 
-    /** {@code biome::problems}. */
     static String problem(Map<String, Object> data) {
         for (String[] one : COLORS) {
             if (!StudioText.text(data, one[0], "").isBlank() && color(data, one[0]) == null) {
@@ -100,10 +90,6 @@ final class StudioBiomes {
         return colon > 0 && colon < name.length() - 1 && name.matches("[a-z0-9_.:/-]+");
     }
 
-    /**
-     * Writes the data pack the bootstrap hands to Paper: {@code pack.mcmeta} and one file per biome (old ones go).
-     * Returns the biomes written, by id, with their JSON.
-     */
     static Map<String, String> writePack(Path folder, Map<String, Map<String, Object>> biomes) throws IOException {
         Path files = folder.resolve("data").resolve("monolab").resolve("worldgen").resolve("biome");
         Files.createDirectories(files);
@@ -125,7 +111,6 @@ final class StudioBiomes {
         return written;
     }
 
-    /** The biome kind's status: wrong fields, and biomes this start didn't take. */
     static void feature(Studio studio) {
         studio.add(new Studio.Feature() {
             @Override

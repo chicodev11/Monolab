@@ -1,24 +1,6 @@
-//! Studio custom enchantments (`enchant` kind, `studio/enchant/<id>.json`). The game's own enchantments can't be added
-//! while a Paper server runs, so ours live on the item: `monolab:enchants` (custom data / PDC) holds
-//! `id=level;id=level`, and the item's lore starts with one line per enchantment (`<gray>Lifesteal II`), counted in
-//! `monolab:enchant_lines` so the next change replaces them. Their effects are action lists:
-//!
-//! ```json
-//! "name": "Lifesteal", "maxLevel": 3,
-//! "items": ["sword", "axe"],             // what it goes on (see ITEM_GROUPS); empty = anything
-//! "chance": 100,                          // percent each time
-//! "hitActions": [], "mineActions": [], "hurtActions": []
-//! ```
-//!
-//! `hitActions` run when the holder hits something, `mineActions` when they break a block, `hurtActions` when a worn
-//! piece's wearer is hurt. Placeholders: `<enchant>`, `<level>` (a number), `<target>` / `<block>` like items.
-//! Items get them from the item's `enchantments` (`"studio:lifesteal": 2`) or the `enchant` action (held item).
-//! Same rules in the Paper add-on's `StudioEnchants.java`.
-
 use crate::fields::{self, Data};
 use serde_json::Value;
 
-/// What an enchantment may go on: groups of item names (by the end of the name, like the game's tags).
 pub const ITEM_GROUPS: [&str; 15] = [
     "sword",
     "axe",
@@ -36,13 +18,10 @@ pub const ITEM_GROUPS: [&str; 15] = [
     "boots",
     "elytra",
 ];
-/// Wider groups the editor offers too.
 pub const WIDE_GROUPS: [&str; 4] = ["weapon", "tool", "armor", "any"];
 pub const ACTION_LISTS: [&str; 3] = ["hitActions", "mineActions", "hurtActions"];
 pub const MOST_LEVEL: u32 = 255;
-/// The prefix of a studio enchantment in an item's `enchantments`.
 pub const PREFIX: &str = "studio:";
-/// Keys on the item.
 pub const KEY_ENCHANTS: &str = "enchants";
 pub const KEY_LINES: &str = "enchant_lines";
 
@@ -54,7 +33,6 @@ pub fn chance(data: &Data) -> f64 {
     fields::number(data, "chance", 100, 0, 100) as f64 / 100.0
 }
 
-/// Whether an item (`minecraft:diamond_sword`) may carry it.
 pub fn fits(data: &Data, material: &str) -> bool {
     let groups: Vec<String> =
         fields::lines(data, "items").iter().map(|one| one.trim().to_ascii_lowercase()).filter(|one| !one.is_empty()).collect();
@@ -78,7 +56,6 @@ fn in_group(group: &str, bare: &str) -> bool {
     }
 }
 
-/// `II` for 2: roman numerals up to 10, the number past it (like the game).
 pub fn numeral(level: u32) -> String {
     const ROMAN: [&str; 10] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
     if (1..=10).contains(&level) {
@@ -88,7 +65,6 @@ pub fn numeral(level: u32) -> String {
     }
 }
 
-/// The lore line for one enchantment: its name (MiniMessage) and level, grey unless the name has its own colour.
 pub fn lore_line(data: &Data, id: &str, level: u32) -> String {
     let name = fields::text(data, "name", id);
     let shown = if max_level(data) == 1 && level == 1 { name.clone() } else { format!("{name} {}", numeral(level)) };
@@ -99,7 +75,6 @@ pub fn lore_line(data: &Data, id: &str, level: u32) -> String {
     }
 }
 
-/// `id=level;id=level` read back, in order, levels at least 1.
 pub fn parse(text: &str) -> Vec<(String, u32)> {
     text.split(';')
         .filter_map(|one| {
@@ -115,7 +90,6 @@ pub fn write(list: &[(String, u32)]) -> String {
     list.iter().map(|(id, level)| format!("{id}={level}")).collect::<Vec<_>>().join(";")
 }
 
-/// `list` with `id` set to `level` (0 takes it off), keeping the order.
 pub fn with(list: &[(String, u32)], id: &str, level: u32) -> Vec<(String, u32)> {
     let mut out: Vec<(String, u32)> = list.iter().filter(|(one, _)| one != id).cloned().collect();
     if level > 0 {
@@ -127,7 +101,6 @@ pub fn with(list: &[(String, u32)], id: &str, level: u32) -> Vec<(String, u32)> 
     out
 }
 
-/// The studio enchantments an item file lists in `enchantments` (`studio:<id>`).
 pub fn on_item(item: &Data) -> Vec<(String, u32)> {
     let Some(Value::Object(map)) = item.get("enchantments") else { return Vec::new() };
     map.iter()

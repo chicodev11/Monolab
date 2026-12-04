@@ -1,7 +1,5 @@
 [package]
 name = "monolab-pumpkin"
-# The addon version (`ADDON_VERSION` in `events.rs`) lives in `VERSION` in `src/lib.rs`.
-# This number is the crate's own and never shows on screen.
 version = "0.1.0"
 edition = "2024"
 publish = false
@@ -10,10 +8,6 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-# **Must match the server release.** The WIT ABI changes between releases, so on a
-# server of another release it won't load at all. Which release it targets is written
-# in `targets.json`, and the app installs by that table. This is the user's fork
-# (`dev`), which adds the plugin API the studio needs; it runs only on the fork's server.
 pumpkin-plugin-api = { git = "https://github.com/chicodev11/PumpkinMC-fork", rev = "1ce2960a2ba35a1ba0a04e7aa15dd65a9e0cddeb" }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 serde_json = "1"
@@ -28,7 +22,5 @@ strip = true
 
 [workspace]
 
-# Debug builds of the SDK's v0.2 export glue exceed wasm's local variable limit, so the
-# server can't compile them. Optimizing just the SDK keeps debug builds loadable.
 [profile.dev.package.pumpkin-plugin-api]
 opt-level = 1

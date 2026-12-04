@@ -1,9 +1,3 @@
-//! The studio's resource pack on Pumpkin. The app builds it into `studio/pack/monolab.zip` and says in `pack.json`
-//! how players get it: `url` (an address the user uploaded the zip to) or `self`, where the fork serves the zip on
-//! the game port itself (`server.host-resource-pack`) and each player gets the address they joined with. The `port`
-//! field of `self` is the Paper add-on's own web server and means nothing here. Like on Paper, the pack goes next to
-//! the server's own pack (`pumpkin.toml`), never instead of it, and a rebuilt pack replaces the old one.
-
 use pumpkin_plugin_api::player::JavaResourcePack;
 use pumpkin_plugin_api::text::TextComponent;
 use pumpkin_plugin_api::uuid::Uuid;
@@ -15,7 +9,6 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wanted {
-    /// The pack's address; none = served from this server.
     pub url: Option<String>,
     pub sha1: String,
     pub required: bool,
@@ -26,9 +19,7 @@ pub struct Pack {
     zip: PathBuf,
     stamp: Option<u64>,
     wanted: Option<Wanted>,
-    /// The SHA-1 of the zip we serve now (`self`), so a rebuilt one replaces it.
     hosted: Option<String>,
-    /// What each player was sent, by uuid.
     sent: HashMap<(u64, u64), Wanted>,
 }
 
@@ -45,7 +36,6 @@ impl Pack {
         }
     }
 
-    /// Rereads `pack.json` when it changed.
     pub fn check(&mut self) {
         let stamp = fs::metadata(&self.file)
             .ok()
@@ -61,8 +51,6 @@ impl Pack {
         self.wanted = fs::read_to_string(&self.file).ok().and_then(|text| wanted(&text));
     }
 
-    /// Serves the built zip for `self` (and stops serving an old build). Returns the SHA-1 players check it with:
-    /// the zip's own, which is the one `pack.json` names unless the zip was rebuilt since.
     fn host(&mut self, server: &Server, sha1: &str) -> Option<String> {
         if let Some(hosted) = &self.hosted
             && hosted == sha1
@@ -82,15 +70,12 @@ impl Pack {
         Some(served)
     }
 
-    /// Stops serving the zip (sending turned off, or the add-on stops).
     pub fn unhost(&mut self, server: &Server) {
         if let Some(old) = self.hosted.take() {
             server.unhost_resource_pack(&old);
         }
     }
 
-    /// Sends the pack to whoever doesn't have the current one (just joined, or it was rebuilt), and takes it off
-    /// players when sending was turned off.
     pub async fn send(&mut self, server: &Server, players: &[&Player]) {
         let wanted = match self.wanted.clone() {
             Some(Wanted { url: None, sha1, required }) => self.host(server, &sha1).map(|sha1| Wanted { url: None, sha1, required }),
@@ -135,7 +120,6 @@ impl Pack {
     }
 }
 
-/// What `pack.json` asks to send: `url` with an http(s) address, or `self`, for a built pack.
 pub fn wanted(text: &str) -> Option<Wanted> {
     let data: Value = serde_json::from_str(text).ok()?;
     let sha1 = data.get("sha1")?.as_str()?.to_ascii_lowercase();
@@ -154,10 +138,8 @@ pub fn wanted(text: &str) -> Option<Wanted> {
     }
 }
 
-/// One id per pack build (from its hash), so a rebuilt pack is a new pack the old one can be taken off for.
 pub fn pack_id(sha1: &str) -> Uuid {
     let half = |at: usize| sha1.get(at..at + 16).and_then(|hex| u64::from_str_radix(hex, 16).ok()).unwrap_or(0);
-    // A name-based (version 3-style) uuid: version and variant bits set.
     Uuid { high: (half(0) & !0xF000) | 0x3000, low: (half(16) & !(0b11 << 62)) | (0b10 << 62) }
 }
 

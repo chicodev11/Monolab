@@ -1,9 +1,3 @@
-//! Shell tab: a real terminal in the server's folder. A local server gets this PC's shell (PowerShell on
-//! Windows, `$SHELL` elsewhere) through a pseudo terminal; an SSH server gets a login shell on that machine with a
-//! PTY, started in its folder. Output goes to the window as `shell-output` events (base64, so escape codes and
-//! split UTF-8 survive), `shell-exit` when the shell ends. App only: the web panel never gets these commands,
-//! since a shell runs anything on the host.
-
 use base64::Engine;
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use serde::Serialize;
@@ -13,11 +7,8 @@ use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
-/// The most shells open at once (each is a process or an SSH channel).
 const MOST: usize = 8;
-/// The most programs (Claude Code screens behind the agent chats) open at once, apart from the shells.
 const MOST_PROGRAMS: usize = 16;
-/// How much of a program's screen output is kept, so a terminal opened later can show it.
 const BACKLOG: usize = 1024 * 1024;
 
 enum Input {
@@ -36,11 +27,9 @@ fn sessions() -> &'static Mutex<HashMap<String, UnboundedSender<Input>>> {
 struct Output<'a> {
     session: &'a str,
     data: String,
-    /// Where this piece starts in everything the session has printed, to line it up with `backlog`.
     at: f64,
 }
 
-/// What a session has printed: the running total, and for programs the last `BACKLOG` bytes.
 struct Printed {
     end: u64,
     keep: bool,
@@ -60,18 +49,14 @@ fn programs() -> &'static Mutex<HashSet<String>> {
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Backlog {
-    /// Base64, like `shell-output`.
     pub data: String,
-    /// Output pieces that start before this are already in `data`.
     pub end: f64,
 }
 
-/// How many bytes a session has printed so far, to tell when it has gone quiet.
 pub fn printed_so_far(session: &str) -> Option<u64> {
     printed().lock().expect("shell poisoned").get(session).map(|one| one.end)
 }
 
-/// A program's recent output as text with the escape codes left out, to look for words on its screen.
 pub fn backlog_text(session: &str) -> Option<String> {
     let bytes: Vec<u8> = printed().lock().expect("shell poisoned").get(session)?.bytes.iter().copied().collect();
     let raw = String::from_utf8_lossy(&bytes);
@@ -82,7 +67,6 @@ pub fn backlog_text(session: &str) -> Option<String> {
             text.push(if one.is_control() { ' ' } else { one });
             continue;
         }
-        // CSI (`ESC [ … final`) and OSC (`ESC ] … BEL`) sequences; other escapes are one character long.
         match chars.next() {
             Some('[') => {
                 for next in chars.by_ref() {
@@ -100,13 +84,11 @@ pub fn backlog_text(session: &str) -> Option<String> {
             }
             _ => {}
         }
-        // Cursor moves often stand where spaces were.
         text.push(' ');
     }
     Some(text)
 }
 
-/// A program's recent output, for a terminal that opens on it after it started.
 pub fn backlog(session: &str) -> Result<Backlog, String> {
     let all = printed().lock().expect("shell poisoned");
     let Some(one) = all.get(session) else { return Err("This shell has ended.".into()) };
@@ -152,7 +134,6 @@ fn size(cols: u16, rows: u16) -> (u16, u16) {
     (cols.clamp(10, 1000), rows.clamp(4, 500))
 }
 
-/// Opens a shell for a server. `remote` is the SSH host id (empty for this PC), `folder` where it starts.
 pub async fn open(app: AppHandle, remote: String, folder: String, cols: u16, rows: u16) -> Result<String, String> {
     let shells = {
         let open = sessions().lock().expect("shell poisoned").len();
@@ -187,9 +168,6 @@ fn new_session() -> String {
     format!("sh-{stamp}-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
 }
 
-/// The Windows console asks where the cursor is when a program starts (and programs may ask too), and handles
-/// input oddly until it hears back (Enter only adds a line in Claude Code's input box). A program nobody shows
-/// has no terminal to answer, so the app does; a terminal showing it leaves these answers out.
 const CURSOR_ASK: &[u8] = b"\x1b[6n";
 const CURSOR_REPLY: &[u8] = b"\x1b[1;1R";
 
@@ -197,12 +175,8 @@ fn asks_cursor(bytes: &[u8]) -> usize {
     bytes.windows(CURSOR_ASK.len()).filter(|one| *one == CURSOR_ASK).count()
 }
 
-/// What runs once a program has ended, with the message it ended with.
 pub type OnExit = Box<dyn FnOnce(String) + Send>;
 
-/// Runs one program (not a shell) in a terminal on this PC, e.g. Claude Code's own interactive screen behind an
-/// agent chat. Input, resize and close go through the same calls as a shell; its recent output stays readable
-/// through `backlog`, so a terminal can open on it later.
 pub fn open_program(app: AppHandle, command: CommandBuilder, cols: u16, rows: u16, on_exit: Option<OnExit>) -> Result<String, String> {
     if programs().lock().expect("shell poisoned").len() >= MOST_PROGRAMS {
         return Err(format!("{MOST_PROGRAMS} agent screens are open already. Close a chat first."));

@@ -11,11 +11,6 @@ import { Icon } from "../ui/Icon";
 import "./StudioItems.css";
 import "./StudioBundles.css";
 
-/**
- * Studio maker M6: share studio files as one `.monolab` file (a zip of the files, their assets and pack numbers)
- * and bring one in. Resources others point at (a mob's model, loot, gear) come along by themselves.
- */
-
 type Ref = { kind: string; id: string };
 type Peek = { name: string; resources: Ref[]; assets: string[]; clashes: string[] };
 
@@ -29,7 +24,6 @@ function refsOf(value: unknown): Ref[] {
     .filter((one) => one.kind && one.id);
 }
 
-/** Assets as "folder/name", from objects or plain strings. */
 function assetsOf(value: unknown): string[] {
   return arrayOf(value)
     .map((one) => (typeof one === "string" ? one : [stringOf(recordOf(one).folder), stringOf(recordOf(one).name)].filter(Boolean).join("/")))
@@ -38,7 +32,6 @@ function assetsOf(value: unknown): string[] {
 
 const keyOf = (one: Ref) => `${one.kind}/${one.id}`;
 
-/** "Ruby pack" → "ruby_pack.monolab". */
 function fileNameOf(name: string): string {
   const stem = name
     .toLowerCase()
@@ -49,7 +42,6 @@ function fileNameOf(name: string): string {
 }
 
 function Check({ on, label, hint, onToggle }: { on: boolean; label: string; hint?: string; onToggle: () => void }) {
-  // A large checkbox in front, like picking what an invite link allows (the user's call, 2026-11-21).
   return (
     <button type="button" className={`studio-item-check ${on ? "on" : ""}`} aria-pressed={on} onClick={onToggle}>
       <span className="studio-item-check-box" aria-hidden>
@@ -86,7 +78,6 @@ function ShareTab({ serverId, resources, kindLabel, busy, setBusy, onError, onNo
   const share = async () => {
     const title = name.trim() || chosen[0]?.id || "studio";
     if (onMonolink) {
-      // A teammate's window: the host makes the bundle and this window downloads it (F6).
       setBusy(true);
       try {
         const saved = await downloadFromHost({ id: serverId, kind: "bundle", name: title, resources: chosen, includeAssets: withAssets });
@@ -196,7 +187,6 @@ function ImportTab({ serverId, kindLabel, busy, setBusy, onError, onNotice, onIm
   const [peek, setPeek] = useState<Peek | null>(null);
   const [replace, setReplace] = useState(false);
 
-  // In a teammate's or web window the file is sent to the host first and named by its upload.
   const choose = async (): Promise<string | null> => {
     if (!onWeb) {
       const chosen = await openFile({ title: tr("Import .monolab"), multiple: false, directory: false, filters: [{ name: "Monolab", extensions: ["monolab", "zip"] }] });
@@ -294,7 +284,6 @@ function ImportTab({ serverId, kindLabel, busy, setBusy, onError, onNotice, onIm
   );
 }
 
-/** The share / import dialog. `resources` are the server's studio files; `kindLabel` names a kind for headings. */
 export function StudioBundles({
   serverId,
   resources,

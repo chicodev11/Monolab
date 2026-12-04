@@ -80,7 +80,6 @@ export function LogLines({
 }: {
   logs: readonly LogLine[];
   filter: string;
-  /** One level, or several (an empty list shows every line). */
   level?: ConsoleLevel | readonly ConsoleLevel[];
   emptyText?: string;
 }) {
@@ -138,7 +137,6 @@ export function LogLines({
   }, [chunks, followTail, total]);
   const followRef = useRef(followTail);
   followRef.current = followTail;
-  // While reading older lines, old lines drop off the front of the capped log; keep the same line in view.
   const anchor = useRef<{ row: LogLine; index: number; offset: number } | null>(null);
   useLayoutEffect(() => {
     const node = box.current;
@@ -219,7 +217,6 @@ export function LogLines({
             })}
           </div>
         ) : emptyText ? (
-          // Same empty block as every other tab (C10).
           <div className="log-lines-empty">
             <EmptyState icon="logs" title={emptyText} />
           </div>
@@ -265,7 +262,6 @@ function RawLine({ row }: { row: LogLine }) {
   return <PlainLine row={row} />;
 }
 
-/** Text with IPs, link paths and secrets blurred; clicking one shows it. */
 function Masked({ text }: { text: string }) {
   const parts = useMemo(() => maskParts(text), [text]);
   if (parts.length === 1 && !parts[0].hidden) return <>{text}</>;
@@ -328,7 +324,6 @@ function PlayerCommandLine({ player, command }: { player: string; command: strin
   );
 }
 
-/** A command sent from Monolab: by this PC's user, or by a Monolink teammate (`by` is their handle). */
 function SentLine({ text, by }: { text: string; by?: string }) {
   return (
     <div className={by ? "console-cmd" : "console-cmd mine"}>

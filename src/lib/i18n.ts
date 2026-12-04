@@ -4,17 +4,9 @@ export type Language = string;
 
 type Sectioned = Record<string, string | Record<string, string>>;
 const files = import.meta.glob<Sectioned>("../lang/*.json", { import: "default" });
-/**
- * A language still being translated has `"ready": false` at the top of its file: it stays out of the Language
- * setting (dev builds show it anyway, to try the translation). Only that one value is bundled eagerly.
- */
 const readiness = import.meta.glob<boolean | undefined>(["../lang/*.json", "!../lang/*.*.json"], { import: "ready", eager: true });
 const showUnready = import.meta.env.DEV;
 
-/**
- * Every sentence of a file in one table. Empty translations (still to do) are left out, so English shows instead;
- * `keepEmpty` keeps them (English itself, where a keyed text like `suffix.people` may really be empty).
- */
 export function flatten(table: Sectioned, keepEmpty = false): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(table)) {
@@ -31,7 +23,6 @@ async function load(file: string | undefined, keepEmpty = false): Promise<Record
   return file ? flatten(await files[file](), keepEmpty) : {};
 }
 
-/** English's keyed texts (`card.start`, `suffix.people`): what a key shows when the language has none of its own. */
 function english(): Promise<Record<string, string>> {
   return load(Object.keys(files).find((one) => one.endsWith("/en.json")), true);
 }
@@ -147,8 +138,6 @@ function rememberedLanguage(): Language {
 let current: Language = rememberedLanguage();
 document.documentElement.lang = current;
 
-// Dates and numbers written without a locale follow the app's language, not Windows' (an English app on a Korean
-// PC shouldn't say "오후"). Calls that pass their own locale are left alone.
 const nativeLocale = {
   dateTime: Date.prototype.toLocaleString,
   date: Date.prototype.toLocaleDateString,
@@ -186,7 +175,6 @@ export function setLanguage(next: Language): Promise<void> {
   return loadLanguage(next);
 }
 
-/** Marks a sentence that reaches tr() later through a variable, so the translation checks still find it. */
 export function tk<T extends string>(source: T): T {
   return source;
 }

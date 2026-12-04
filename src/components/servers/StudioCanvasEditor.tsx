@@ -39,21 +39,9 @@ import {
 } from "./canvasModel";
 import "./StudioCanvasEditor.css";
 
-/*
- * The canvas dialog editor, built into the studio in place of DialogUI's web editor. A drafting table: rulers in GUI
- * pixels and 9-pixel rows around a stage that draws the canvas with the add-ons' rules (canvasModel.ts), layers and
- * pictures on the left, the inspector on the right, and the problems the game will have along the bottom.
- *
- * Keys (with the stage or the layers focused): arrows move 1 pixel, Shift+arrows 9 (a row); Ctrl+Z / Ctrl+Y (or
- * Ctrl+Shift+Z) undo and redo; Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste, Delete removes; Alt+Up/Down moves
- * a layer; PageUp/PageDown pick the next element; Escape lets go; Ctrl+wheel, + and - zoom, 0 fits.
- * While dragging, Shift snaps y to a row and Alt turns off the edge guides.
- */
-
 const MOST_ZOOM = 8;
 const MOST_HISTORY = 200;
 const GLYPH_DRAG = "application/x-monolab-glyph";
-/** Where the guides catch an edge, in GUI pixels. */
 const SNAP = 3;
 
 type Tool = "image" | "button" | "text" | "area" | "item";
@@ -64,7 +52,6 @@ type Drag =
 type Guides = { x: number[]; y: number[] };
 type History = { past: StudioData[]; future: StudioData[]; key: string | null; at: number };
 
-/** Copied elements outlive the editor, so one can go from one dialog to another. */
 let clipboard: StudioData | null = null;
 
 function copied(): StudioData | null {
@@ -121,7 +108,6 @@ function afterHint(after: After): string {
   }
 }
 
-/** Indexes kept in a set (hidden, locked) after the list changed: `map` gives an index's new place, or null. */
 function remap(set: Set<number>, map: (at: number) => number | null): Set<number> {
   const out = new Set<number>();
   for (const at of set) {
@@ -140,7 +126,6 @@ function moveMap(from: number, to: number) {
   };
 }
 
-/** A font file id from a name: a-z, 0-9 and _, at most 32. */
 function glyphId(name: string): string {
   return (
     name
@@ -152,7 +137,6 @@ function glyphId(name: string): string {
   );
 }
 
-/** Makes a glyph image (a `font` file) for a studio texture; resolves its name. An existing one is used as it is. */
 async function makeGlyph(serverId: string, image: string, height: number, taken: Set<string>): Promise<string> {
   const base = glyphId(image);
   for (let n = 1; n < 8; n += 1) {
@@ -163,7 +147,6 @@ async function makeGlyph(serverId: string, image: string, height: number, taken:
       try {
         await commands.studioPackBuild(serverId);
       } catch {
-        // The glyph shows in the editor already; the pack builds again with the next change.
       }
       reloadGlyphs(serverId);
       return id;
@@ -184,7 +167,6 @@ async function addTexture(serverId: string, file: File): Promise<void> {
   }
 }
 
-/** An item's game icon as a 16×16 studio texture and glyph (`item_diamond`); resolves the glyph name. */
 async function makeItemGlyph(serverId: string, item: string, icon: string, taken: Set<string>): Promise<string> {
   const id = glyphId("item_" + item.replace(/^minecraft:/, ""));
   const picture = new Image();
@@ -203,10 +185,6 @@ async function makeItemGlyph(serverId: string, item: string, icon: string, taken
   return makeGlyph(serverId, id, 16, taken);
 }
 
-/**
- * The canvas editor. `dialog` is the whole dialog file (the canvas is its `canvas`; title, variables and on-open
- * actions are the dialog's own); every change comes back through `onChange`.
- */
 export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }: { dialog: StudioData; onChange: (next: StudioData) => void; names: StudioNames; serverId?: string; onBack?: () => void }) {
   useVanillaWidths();
   const { glyphs, ready } = useStudioGlyphs(serverId);
@@ -245,8 +223,6 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
   const problems: Problem[] = [...canvasProblems(dialog, canvas, laid, ready, names), ...pressedProblems(laid, named, ready)];
   const body = bodyOf(canvas, laid);
   const worst = problems.some((one) => one.level === "error") ? "error" : problems.some((one) => one.level === "warn") ? "warn" : problems.length ? "info" : "";
-
-  /* ----- changes and history ----- */
 
   const commit = useCallback(
     (next: StudioData, key: string | null = null) => {
@@ -337,7 +313,6 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
     return next;
   };
 
-  /** A new element near the middle of what the stage shows, on a row. */
   const spot = (): { x: number; y: number } => {
     const box = scroller.current;
     const area = surface.current;
@@ -373,8 +348,6 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
     insert({ type: "image", glyph: name, x: at.x, y: at.y });
   };
 
-  /* ----- zoom ----- */
-
   const fit = useCallback(() => {
     const box = scroller.current;
     if (!box) return;
@@ -393,7 +366,6 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
       setZoom((was) => {
         const next = clamp(was + by, 1, MOST_ZOOM);
         if (next !== was && box && area && around) {
-          // Keep the pixel under the pointer where it is.
           const at = area.getBoundingClientRect();
           const gx = (around.clientX - at.left) / was;
           const gy = (around.clientY - at.top) / was;
@@ -420,15 +392,12 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
     return () => box.removeEventListener("wheel", wheel);
   }, [zoomBy]);
 
-  /* ----- pointer ----- */
-
   const toGui = (clientX: number, clientY: number) => {
     const at = surface.current?.getBoundingClientRect();
     if (!at) return { x: 0, y: 0 };
     return { x: Math.floor((clientX - at.left) / zoom), y: Math.floor((clientY - at.top) / zoom) };
   };
 
-  /** Edges the dragged box can catch: the canvas's edges and middle, and every other element's. */
   const snapTargets = (skip: number) => {
     const xs = [0, width, Math.round(width / 2)];
     const ys = [0, height, Math.round(height / 2)];
@@ -537,7 +506,6 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
       h = held.h + (held.y - y);
     }
     if (event.shiftKey) {
-      // Rows: the click box grows to whole rows anyway, so line the box up with them.
       const top = Math.round(y / LINE) * LINE;
       const bottom = Math.max(top + LINE, Math.round((y + h) / LINE) * LINE);
       if (dir.includes("n")) y = top;
@@ -578,8 +546,6 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
     }
   };
 
-  /* ----- pictures ----- */
-
   const taken = useMemo(() => new Set(glyphs.map((one) => one.id)), [glyphs]);
   const upload = async (files: File[], place?: { x: number; y: number }) => {
     if (!serverId) return;
@@ -619,8 +585,6 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
       setBusy("");
     }
   };
-
-  /* ----- keys ----- */
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
@@ -716,7 +680,6 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
     }
     if (event.altKey && (key === "ArrowUp" || key === "ArrowDown")) {
       done();
-      // The layers list shows the top of the drawing first, so up is later in the file.
       move(picked, picked + (key === "ArrowUp" ? 1 : -1));
       return;
     }
@@ -734,8 +697,6 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
   const onKeyUp = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === " ") space.current = false;
   };
-
-  /* ----- drawing ----- */
 
   const renderText = (text: string, shadow: boolean) => <MiniText text={text} shadow={shadow} />;
   const pickedLaid = picked !== null ? laidAt.get(picked) : undefined;
@@ -1043,9 +1004,6 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
   );
 }
 
-/* ---------- rulers ---------- */
-
-/** A ruler along the stage, in GUI pixels (x) or 9-pixel rows (y), with the pointer and the picked element marked. */
 function Ruler({ axis, length, zoom, mark, span, limit }: { axis: "x" | "y"; length: number; zoom: number; mark: number | null; span: [number, number] | null; limit: number }) {
   const labels: number[] = [];
   if (axis === "x") {
@@ -1070,8 +1028,6 @@ function Ruler({ axis, length, zoom, mark, span, limit }: { axis: "x" | "y"; len
     </div>
   );
 }
-
-/* ---------- layers ---------- */
 
 function Layers({
   elements,
@@ -1101,11 +1057,9 @@ function Layers({
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<{ at: number; above: boolean } | null>(null);
   if (elements.length === 0) return <p className="scv-quiet scv-side-empty">{tr("Nothing yet. Elements show here, the one drawn on top first.")}</p>;
-  // Top of the list = drawn last (on top); the file keeps them the other way round.
   const shown = elements.map((_, at) => at).reverse();
   const land = (target: number, above: boolean) => {
     if (dragging === null) return;
-    // Above a row in the list = after it in the file.
     let to = above ? target + 1 : target;
     if (dragging < to) to -= 1;
     onMove(dragging, to);
@@ -1117,7 +1071,6 @@ function Layers({
         const one = laidAt.get(at);
         const level = problemAt.get(at);
         const glyph = one?.glyph;
-        // Drawn under something that comes before it in the file: its row is higher up.
         const sunk = one && [...laidAt.values()].some((other) => other.index < at && (order.get(other.index) ?? 0) > (order.get(at) ?? 0) && other.type !== "area" && one.type !== "area");
         const mark = over && over.at === at && dragging !== null ? (over.above ? " drop-above" : " drop-below") : "";
         return (
@@ -1188,8 +1141,6 @@ function Layers({
     </div>
   );
 }
-
-/* ---------- pictures ---------- */
 
 function TextureTile({ name, serverId, onMake }: { name: string; serverId?: string; onMake: (name: string, height: number) => void }) {
   const picture = usePicture(name, serverId);
@@ -1292,8 +1243,6 @@ function Pictures({ glyphs, ready, serverId, busy, current, onPick, onTexture, o
   );
 }
 
-/* ---------- inspector ---------- */
-
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
     <section className="scv-section">
@@ -1349,7 +1298,6 @@ function ProblemList({ problems }: { problems: Problem[] }) {
   );
 }
 
-/** A glyph picker: the picture, its size, and a searchable list. */
 function GlyphPick({ label, value, glyphs, onChange, optional = false, hint }: { label: string; value: string; glyphs: AppGlyph[]; onChange: (next: string) => void; optional?: boolean; hint?: string }) {
   const glyph = glyphs.find((one) => one.name === value);
   const options = [...(optional ? [{ value: "", label: tr("None") }] : []), ...glyphs.map((one) => ({ value: one.name, label: ":" + one.name + ":  " + one.width + "×" + one.height }))];
@@ -1368,7 +1316,6 @@ function GlyphPick({ label, value, glyphs, onChange, optional = false, hint }: {
   );
 }
 
-/** Makes the glyph for an item icon once the game's icon is in (the item picker loads it). */
 function ItemIconMaker({ item, glyph, glyphs, serverId, taken, onGlyph, onError }: { item: string; glyph: string; glyphs: AppGlyph[]; serverId?: string; taken: Set<string>; onGlyph: (name: string) => void; onError: (message: string) => void }) {
   const art = useArt();
   const id = item.trim().toLowerCase().replace(/^minecraft:/, "");
@@ -1385,7 +1332,6 @@ function ItemIconMaker({ item, glyph, glyphs, serverId, taken, onGlyph, onError 
     if (!icon || !serverId || making.current === id) return;
     making.current = id;
     makeItemGlyph(serverId, id, icon, taken).then(onGlyph, (failed: unknown) => onError(trBack(String(failed instanceof Error ? failed.message : failed))));
-    // Runs when the icon arrives or the item changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, icon, have?.name]);
   if (!id) return <p className="scv-quiet">{tr("Pick an item: its game icon becomes a 16×16 glyph (item_<name>).")}</p>;
@@ -1594,7 +1540,6 @@ function ElementInspector({
   );
 }
 
-/** Nothing picked: the dialog and canvas settings, starting variables and on-open actions. */
 function ScreenInspector({ dialog, canvas, names, problems, onDialog, onCanvas }: { dialog: StudioData; canvas: StudioData; names: StudioNames; problems: Problem[]; onDialog: (next: StudioData, key?: string) => void; onCanvas: (next: StudioData, key?: string) => void }) {
   const { width, height } = canvasSize(canvas);
   const after = afterOf(canvas);

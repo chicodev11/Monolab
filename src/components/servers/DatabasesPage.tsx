@@ -25,7 +25,6 @@ export function DatabasesPage({
 }: {
   serverId: string;
   remoteHost: string;
-  /** Goes up each time the hosts dialog closes; the host list is read again in place, without redrawing the page. */
   hostsSeen?: number;
   onOpenHosts: () => void;
   onError: (message: string) => void;
@@ -208,7 +207,6 @@ export function DatabasesPage({
         )}
 
         {!rows.length && !onWeb && !hosts.length ? (
-          // No DB server yet (T15): one step, one button; a database you already have is the quieter way.
           <EmptyState
             icon="database"
             title={tr("Connect a database server first")}
@@ -341,7 +339,6 @@ export function DatabasesPage({
   );
 }
 
-/** A form over the page, like the other dialogs, instead of a grey box pushed into the list. */
 function Popup({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return createPortal(
     <div className="modal-backdrop roomy" onClick={onClose} role="presentation">

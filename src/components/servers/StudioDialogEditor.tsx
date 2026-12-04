@@ -14,13 +14,6 @@ import { useStudioGlyphs } from "./studioGlyphs";
 import { objectOf, type StudioNames } from "./studioKinds";
 import "./StudioDialog.css";
 
-/**
- * The built-in dialog editor (Minecraft 1.21.6+ dialog screens). Three panes over the same JSON the add-ons read:
- * an outline of the dialog's parts (drag to reorder), a stage that draws the dialog the way the game does (click a
- * part to pick it), and an inspector for the picked part. A canvas dialog swaps the stage for the canvas editor
- * while the canvas is picked. The keys are the ones StudioDialogView.java (Paper) and the Pumpkin add-on read.
- */
-
 type Group = "body" | "inputs" | "buttons";
 type Picked = { part: "dialog" } | { part: "title" } | { part: "canvas" } | { part: "exit" } | { part: Group; at: number };
 
@@ -31,7 +24,6 @@ const CHECK_OFF = "gui/sprites/widget/checkbox.png";
 const FIELD = "gui/sprites/widget/text_field.png";
 const BUTTON = "gui/sprites/widget/button.png";
 
-/** Text without MiniMessage tags, for outline labels. */
 function plain(text: string): string {
   return text.replace(/<[^>]*>/g, "").trim();
 }
@@ -60,12 +52,10 @@ function optionsOf(input: StudioData): Option[] {
   );
 }
 
-/** An option goes back as a plain id unless it has a label of its own. */
 function optionsBack(options: Option[]): unknown[] {
   return options.map((one) => (one.label && one.label !== one.id ? { id: one.id, label: one.label } : one.id));
 }
 
-/** The same checks the add-ons make when they load the file, so a problem shows on its part before saving. */
 function problemsOf(data: StudioData): Map<string, string> {
   const out = new Map<string, string>();
   const seen = new Set<string>();
@@ -102,7 +92,6 @@ export function StudioDialogEditor({ data, onChange, names, serverId }: { data: 
   const canvas = textOf(data, "layout") === "canvas";
   const problems = problemsOf(data);
 
-  // A pick that no longer exists (removed, undone, another layout) falls back to the title.
   const exists = (one: Picked): boolean => {
     if ("at" in one) return one.at < listIn(data, one.part).length && !(canvas && one.part === "body");
     if (one.part === "exit") return exitOf(data) !== null;
@@ -145,7 +134,6 @@ export function StudioDialogEditor({ data, onChange, names, serverId }: { data: 
     const list = listIn(data, group);
     const row = structuredClone(list[at]);
     const one = itemRow(row);
-    // A copied input needs its own key.
     if (group === "inputs" && one) {
       const keys = new Set(listOf(data.inputs).map((input) => textOf(input, "key")));
       const base = textOf(one, "key") || "input";
@@ -285,8 +273,6 @@ function newInput(type: string, inputs: StudioData[]): StudioData {
   return base;
 }
 
-/* ---------- Outline ---------- */
-
 type OutlineTools = {
   picked: Picked;
   pick: (next: Picked) => void;
@@ -316,10 +302,6 @@ function OutlineRow({ icon, label, hint, self, tools }: { icon: string; label: s
   );
 }
 
-/**
- * One list of the outline. Rows drag to a new place in the same list (a line shows where it lands); Alt+Up and
- * Alt+Down move the focused row for the keyboard.
- */
 function OutlineGroup({ group, rows, tools, empty, describe }: { group: Group; rows: unknown[]; tools: OutlineTools; empty: string; describe: (row: unknown) => { icon: string; label: string; hint?: string } }) {
   const [drag, setDrag] = useState<number | null>(null);
   const [over, setOver] = useState<{ at: number; after: boolean } | null>(null);
@@ -398,9 +380,6 @@ function OutlineGroup({ group, rows, tools, empty, describe }: { group: Group; r
   );
 }
 
-/* ---------- Stage ---------- */
-
-/** The dialog as the game draws it; every part is a hit area that picks it. */
 function Stage({ data, picked, pick, problems, serverId }: { data: StudioData; picked: Picked; pick: (next: Picked) => void; problems: Map<string, string>; serverId?: string }) {
   const { files } = useArt();
   const { glyphs } = useStudioGlyphs(serverId);
@@ -498,7 +477,6 @@ function Stage({ data, picked, pick, problems, serverId }: { data: StudioData; p
   );
 }
 
-/** The canvas editor takes the whole editor while the canvas is picked; its back button returns to the outline. */
 function CanvasPane({ data, onChange, names, serverId, onBack }: { data: StudioData; onChange: (next: StudioData) => void; names: StudioNames; serverId?: string; onBack: () => void }) {
   return (
     <div className="sdlg-canvas">
@@ -506,8 +484,6 @@ function CanvasPane({ data, onChange, names, serverId, onBack }: { data: StudioD
     </div>
   );
 }
-
-/* ---------- Inspector ---------- */
 
 function TextField({ label, value, onChange, placeholder, hint, many = false }: { label: string; value: string; onChange: (next: string) => void; placeholder?: string; hint?: ReactNode; many?: boolean }) {
   return (
@@ -523,7 +499,6 @@ function TextField({ label, value, onChange, placeholder, hint, many = false }: 
   );
 }
 
-/** A number box; blank removes the key when optional (the add-on then uses its own default). */
 function NumberField({ label, data, name, fallback, least, most, whole = false, optional = false, onChange }: { label: string; data: StudioData; name: string; fallback: number; least?: number; most?: number; whole?: boolean; optional?: boolean; onChange: (next: StudioData) => void }) {
   const value = typeof data[name] === "number" ? (data[name] as number) : optional ? "" : fallback;
   return (
@@ -763,7 +738,6 @@ function Inspector({ data, onChange, names, picked, problems, tools, setExit }: 
   );
 }
 
-/** A choice's options: the id goes into <input:key>, the label is what the player sees; one is picked at first. */
 function ChoiceList({ input, onChange }: { input: StudioData; onChange: (next: StudioData) => void }) {
   const options = optionsOf(input);
   const initial = textOf(input, "initial");

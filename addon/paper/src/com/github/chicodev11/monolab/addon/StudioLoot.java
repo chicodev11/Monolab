@@ -15,10 +15,6 @@ import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.inventory.ItemStack;
 
-/**
- * Studio loot tables: a weighted list of items rolled a few times. A table can add to (or replace) what a block
- * or mob drops, and the {@code loot} action gives a player one roll — a crate, a reward, a daily gift.
- */
 final class StudioLoot implements Listener {
     static final String[] SOURCES = {"none", "block", "mob", "chest", "fishing"};
 
@@ -26,10 +22,8 @@ final class StudioLoot implements Listener {
     private final Studio studio;
     private final Random random = new Random();
     private volatile Map<String, Studio.Resource> tables = Map.of();
-    /** Tables that drop from blocks / mobs, by the block or mob name they drop from ({@code *} = any). */
     private volatile Map<String, List<Studio.Resource>> fromBlocks = Map.of();
     private volatile Map<String, List<Studio.Resource>> fromMobs = Map.of();
-    /** By vanilla loot table path ({@code chests/simple_dungeon}). */
     private volatile Map<String, List<Studio.Resource>> fromChests = Map.of();
     private volatile List<Studio.Resource> fromFishing = List.of();
     private static volatile StudioLoot current;
@@ -39,7 +33,6 @@ final class StudioLoot implements Listener {
         this.studio = studio;
     }
 
-    /** The running feature, for mobs' drops. Null before the add-on starts. */
     static StudioLoot get() {
         return current;
     }
@@ -109,7 +102,6 @@ final class StudioLoot implements Listener {
         });
     }
 
-    /** {@code minecraft:diamond_ore} and {@code DIAMOND_ORE} both become {@code diamond_ore}. */
     static String clean(String name) {
         String lower = name.trim().toLowerCase(Locale.ROOT);
         return lower.startsWith("minecraft:") ? lower.substring(10) : lower;
@@ -122,7 +114,6 @@ final class StudioLoot implements Listener {
         return null;
     }
 
-    /** Rolls the table: {@code rolls} times (or a random count up to {@code rollsMax}) one entry by weight. */
     List<ItemStack> roll(Map<String, Object> data) {
         int least = StudioText.number(data, "rolls", 1, 0, 64);
         int most = Math.max(least, StudioText.number(data, "rollsMax", least, 0, 64));
@@ -164,7 +155,6 @@ final class StudioLoot implements Listener {
         return out;
     }
 
-    /** One roll of a table by id (a studio mob's {@code loot}); empty when there is no such table. Any thread. */
     List<ItemStack> roll(String id) {
         Studio.Resource table = tables.get(id);
         return table == null ? List.of() : roll(table.data());
@@ -203,7 +193,7 @@ final class StudioLoot implements Listener {
             return;
         }
         if (StudioMobs.ownDropsOnly(event.getEntity())) {
-            return; // A studio mob with vanillaDrops off drops only what its file says.
+            return;
         }
         List<Studio.Resource> found = matching(fromMobs, clean(event.getEntityType().getKey().getKey()));
         if (found.isEmpty()) {
@@ -224,7 +214,6 @@ final class StudioLoot implements Listener {
         }
     }
 
-    /** A container filling from a vanilla loot table: ours add to (or replace) what it rolled. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onChestLoot(org.bukkit.event.world.LootGenerateEvent event) {
         List<Studio.Resource> found = matching(fromChests, clean(event.getLootTable().getKey().getKey()));
@@ -245,7 +234,6 @@ final class StudioLoot implements Listener {
         event.setLoot(loot);
     }
 
-    /** A catch: ours go into the player's inventory; one that replaces the catch takes the caught item away. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onFish(org.bukkit.event.player.PlayerFishEvent event) {
         if (event.getState() != org.bukkit.event.player.PlayerFishEvent.State.CAUGHT_FISH || fromFishing.isEmpty()) {
@@ -269,7 +257,6 @@ final class StudioLoot implements Listener {
         }
     }
 
-    /** With no player to ask, only the world part of {@code show} can be checked; a permission means "players only". */
     private static boolean worldOnly(Studio.Resource one, String world) {
         Map<String, Object> show = StudioText.object(one.data(), "show");
         if (!StudioText.text(show, "permission", "").isBlank()) {

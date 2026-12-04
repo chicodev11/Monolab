@@ -266,9 +266,6 @@ pub(crate) fn resolve_java_runtime(app: &AppHandle, core: &str, version: &str, j
     })
 }
 
-/// A Java of exactly `major` for a game client (old versions break on newer
-/// Java): Monolab's own, then one already installed, then a download. Without
-/// a download for this system, any newer installed Java is tried.
 pub(crate) fn java_for_client(app: &AppHandle, major: u32) -> Result<PathBuf, String> {
     if let Some(executable) = runtime_root(app, major).ok().and_then(|root| find_java_executable(&root)) {
         return Ok(executable);

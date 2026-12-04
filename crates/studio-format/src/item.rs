@@ -1,36 +1,13 @@
-//! Studio maker M1: what a custom item (`item` kind) may say beyond material, name and lore. Shared by the app's pack
-//! builder (`src-tauri/src/studio_pack_items.rs`) and the Pumpkin add-on; the Paper add-on keeps the same rules in
-//! `StudioItems.java`.
-//!
-//! ```json
-//! "look": { "texture": "ruby_sword", "handheld": true },          // or { "model": "ruby_sword" }
-//! "look": { "texture": "ruby_bow", "pulling": ["ruby_bow_0", "ruby_bow_1", "ruby_bow_2"] },
-//! "maxStack": 16, "rarity": "rare", "durability": 500, "hideTooltip": false, "cooldown": 1.5,
-//! "food": { "nutrition": 4, "saturation": 2.4, "alwaysEat": false, "seconds": 1.6, "animation": "eat", "leftover": "bowl" },
-//! "tool": { "mines": ["pickaxe"], "speed": 8, "damagePerBlock": 1,
-//!           "rules": [{ "blocks": ["obsidian", "studio:ruby_ore"], "speed": 20, "drops": true }] },
-//! "attack": { "damage": 7, "speed": 1.6 },
-//! "equip": { "slot": "head", "armor": 3, "toughness": 0, "texture": "ruby_armor", "legsTexture": "ruby_armor_legs",
-//!            "set": "ruby", "setEffects": [{ "effect": "speed", "level": 1 }],
-//!            "trim": { "pattern": "sentry", "material": "gold" } },
-//! "useActions": [], "eatActions": [], "hitActions": [], "breakActions": []
-//! ```
-
 use crate::fields::{self, Data};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const RARITIES: [&str; 4] = ["common", "uncommon", "rare", "epic"];
 pub const EQUIP_SLOTS: [&str; 4] = ["head", "chest", "legs", "feet"];
-/// Which blocks a tool mines fast: the game's `mineable/<kind>` block tags.
 pub const TOOL_KINDS: [&str; 4] = ["pickaxe", "axe", "shovel", "hoe"];
 pub const FOOD_ANIMATIONS: [&str; 2] = ["eat", "drink"];
-/// The action lists an item can have, and what starts each.
 pub const ACTION_LISTS: [&str; 4] = ["useActions", "eatActions", "hitActions", "breakActions"];
-/// Bow-style pulling frames, at most.
 pub const MOST_FRAMES: usize = 3;
-/// Vanilla armor trim patterns and materials (1.21.5). Other `namespace:path` ids are taken as they are (a pattern a
-/// datapack or the Pumpkin fork registered).
 pub const TRIM_PATTERNS: [&str; 18] = [
     "sentry",
     "dune",
@@ -53,18 +30,13 @@ pub const TRIM_PATTERNS: [&str; 18] = [
 ];
 pub const TRIM_MATERIALS: [&str; 11] =
     ["quartz", "iron", "netherite", "redstone", "copper", "gold", "emerald", "diamond", "lapis", "amethyst", "resin"];
-/// How long a set effect lasts each time it is given (seconds): given again every second while the set is worn, and
-/// long enough that night vision doesn't flicker.
 pub const SET_EFFECT_SECONDS: u32 = 15;
 
-/// How an item looks, from the studio's assets (`studio/assets/textures/<texture>.png` or `models/<model>.json`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Look {
     pub texture: String,
     pub model: String,
-    /// Held like a tool (`item/handheld`) instead of flat (`item/generated`). `None` = guess from the material.
     pub handheld: Option<bool>,
-    /// Textures shown while the item is being used (drawn back), first to last.
     pub pulling: Vec<String>,
 }
 
@@ -74,7 +46,6 @@ impl Look {
     }
 }
 
-/// The item's look, or `None` when it has none (or names nothing).
 pub fn look(data: &Data) -> Option<Look> {
     let Some(Value::Object(look)) = data.get("look") else { return None };
     let texture = fields::text(look, "texture", "").trim().to_string();
@@ -91,7 +62,6 @@ pub fn look(data: &Data) -> Option<Look> {
     Some(Look { texture, model, handheld: look.get("handheld").and_then(Value::as_bool), pulling })
 }
 
-/// Tools and weapons are held like one when the item doesn't say.
 pub fn handheld_material(material: &str) -> bool {
     let bare = material.trim().trim_start_matches("minecraft:");
     ["_sword", "_axe", "_pickaxe", "_shovel", "_hoe", "_spear"].iter().any(|end| bare.ends_with(end))
@@ -109,7 +79,6 @@ pub fn handheld_material(material: &str) -> bool {
         )
 }
 
-/// The object under `key`, when there is one.
 pub fn part<'a>(data: &'a Data, key: &str) -> Option<&'a Data> {
     data.get(key).and_then(Value::as_object)
 }
@@ -118,12 +87,10 @@ pub fn float(data: &Data, key: &str, fallback: f64, least: f64, most: f64) -> f6
     data.get(key).and_then(Value::as_f64).filter(|one| one.is_finite()).unwrap_or(fallback).clamp(least, most)
 }
 
-/// A tool's own rule for some blocks: vanilla names (`minecraft:obsidian`) or studio blocks (`studio:<id>`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToolRule {
     pub blocks: Vec<String>,
     pub speed: f64,
-    /// Breaking those blocks with it drops their loot (counts as the right tool).
     pub drops: bool,
 }
 
@@ -155,8 +122,6 @@ pub fn tool_rules(data: &Data) -> Vec<ToolRule> {
         .collect()
 }
 
-/// How a studio item digs one of our blocks (`id`, which wants `block_tool`): (speed, counts as the right tool), from
-/// its own rule naming `studio:<id>`, else its `tool.mines` holding that tool kind. `None` = like any other item.
 pub fn digs_studio_block(item: &Data, id: &str, block_tool: &str) -> Option<(f64, bool)> {
     let name = format!("studio:{id}");
     if let Some(rule) = tool_rules(item).into_iter().find(|rule| rule.blocks.contains(&name)) {
@@ -168,16 +133,12 @@ pub fn digs_studio_block(item: &Data, id: &str, block_tool: &str) -> Option<(f64
         .then(|| (float(tool, "speed", 6.0, 0.0, 1000.0), true))
 }
 
-/// One effect a full armor set gives.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SetEffect {
-    /// Without `minecraft:`.
     pub effect: String,
-    /// 1 = the first level.
     pub level: u32,
 }
 
-/// An armor set: every studio item with the same `equip.set`, and the effects their pieces list.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ArmorSet {
     pub pieces: BTreeSet<String>,
@@ -185,13 +146,11 @@ pub struct ArmorSet {
 }
 
 impl ArmorSet {
-    /// Whether `worn` (the studio item ids in the armor slots) holds every piece.
     pub fn complete(&self, worn: &[String]) -> bool {
         !self.pieces.is_empty() && self.pieces.iter().all(|piece| worn.contains(piece))
     }
 }
 
-/// The set an item belongs to, when it says one.
 pub fn set_name(data: &Data) -> Option<String> {
     let name = fields::text(part(data, "equip")?, "set", "").trim().to_string();
     (!name.is_empty()).then_some(name)
@@ -208,7 +167,6 @@ fn set_effects(equip: &Data) -> Vec<SetEffect> {
         .collect()
 }
 
-/// Every armor set among enabled items: set name → its pieces and effects (each effect once, the highest level).
 pub fn armor_sets<'a>(items: impl IntoIterator<Item = (&'a str, &'a Data)>) -> BTreeMap<String, ArmorSet> {
     let mut out: BTreeMap<String, ArmorSet> = BTreeMap::new();
     for (id, data) in items {
@@ -228,7 +186,6 @@ pub fn armor_sets<'a>(items: impl IntoIterator<Item = (&'a str, &'a Data)>) -> B
     out
 }
 
-/// An armor trim on the item: pattern and material, each `namespace:path`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trim {
     pub pattern: String,
@@ -252,8 +209,6 @@ pub fn trim(data: &Data) -> Option<Trim> {
         .then(|| Trim { pattern: namespaced(&pattern), material: namespaced(&material) })
 }
 
-/// What is wrong with the M1 fields, for the file's status. Empty = fine.
-/// The studio song (`song` kind) the item plays in a jukebox, as `monolab:<id>`.
 pub fn disc(data: &Data) -> Option<String> {
     let id = fields::text(data, "disc", "").trim().to_string();
     crate::valid_id(&id).then(|| format!("monolab:{id}"))

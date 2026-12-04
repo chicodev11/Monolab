@@ -1,13 +1,3 @@
-//! Git for servers, with the `git` program the user has installed:
-//! - **History**: the server folder as a git repository (configs, plugin settings, scripts; never worlds,
-//!   logs or jars), with changes, commits, diffs, putting a file back, and push/pull to a remote.
-//! - **Dev repos**: a plugin/mod source repository linked to a server. "Build" pulls it, runs its build
-//!   (Gradle or Maven) and drops the newest jar into the server's plugins/mods folder.
-//!
-//! History works for servers on this PC and on SSH servers (git runs on that machine, over the app's SSH
-//! connection). Dev repos are cloned and built on this PC, then the jar goes to the server either way.
-//! Sign-in for remotes is git's own (Git Credential Manager, SSH keys) on whichever machine runs git.
-
 use crate::data_root::MonolabDirs;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,7 +8,6 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::{hidden_command, instance_by_id, AppState};
 
-/// What a fresh history leaves out: worlds (added separately by name), logs, caches, jars and the app's own folders.
 const IGNORE: &str = "# Made by Monolab: what stays out of this server's history.
 # Worlds, logs and downloads are big or change all the time; backups cover worlds.
 logs/
@@ -48,21 +37,17 @@ plugins/*/web/
 #[serde(rename_all = "camelCase")]
 pub struct GitChange {
     pub path: String,
-    /// `added`, `changed`, `deleted`, `renamed` or `new` (not tracked yet).
     pub state: String,
 }
 
 #[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GitState {
-    /// The `git` program was found.
     pub installed: bool,
-    /// The server folder is a git repository.
     pub repo: bool,
     pub branch: String,
     pub remote: String,
     pub changes: Vec<GitChange>,
-    /// Commits not pushed yet / commits on the remote not pulled yet (when a remote is set and known).
     pub ahead: u32,
     pub behind: u32,
 }
@@ -73,7 +58,6 @@ pub struct GitCommit {
     pub hash: String,
     pub short: String,
     pub author: String,
-    /// Seconds since 1970.
     pub at: u64,
     pub message: String,
     pub files: u32,
@@ -85,14 +69,10 @@ pub struct DevRepo {
     pub id: String,
     pub server_id: String,
     pub url: String,
-    /// Where it is cloned, under the app's data folder.
     pub dir: String,
-    /// `gradle`, `maven` or `custom`.
     pub build: String,
-    /// The command for `custom` builds (run in the repository folder).
     #[serde(default)]
     pub command: String,
-    /// Where built jars land, relative to the repository (empty: build/libs or target).
     #[serde(default)]
     pub output: String,
     #[serde(default)]
@@ -117,7 +97,6 @@ fn git(dir: &Path, args: &[&str]) -> Result<Output, String> {
         })
 }
 
-/// Runs git on this PC and gives its output, or its error text.
 fn run(dir: &Path, args: &[&str]) -> Result<String, String> {
     let out = git(dir, args)?;
     if out.status.success() {
@@ -128,13 +107,11 @@ fn run(dir: &Path, args: &[&str]) -> Result<String, String> {
     }
 }
 
-/// Where a server's folder is, and so where git runs.
 enum Place {
     Here(PathBuf),
     Ssh { app: AppHandle, host: String, folder: String },
 }
 
-/// A finished git run: whether it worked, its output and its error text.
 struct Ran {
     ok: bool,
     out: String,
@@ -157,9 +134,7 @@ impl Place {
         Ok(Place::Here(PathBuf::from(instance.path)))
     }
 
-    /// Runs a shell command on the SSH server.
     fn shell(app: &AppHandle, host: &str, command: &str, long: bool) -> Result<crate::remote::Output, String> {
-        // The git commands run on a runtime thread; blocking on SSH there panics, so wait on a plain thread.
         crate::off_runtime(|| {
             tauri::async_runtime::block_on(async {
                 let conn = crate::remote::connect(app, host).await?;
@@ -201,7 +176,6 @@ impl Place {
         }
     }
 
-    /// Runs git and gives its output, or its error text.
     fn run(&self, args: &[&str]) -> Result<String, String> {
         self.run_for(args, false)
     }
@@ -223,7 +197,6 @@ impl Place {
         }
     }
 
-    /// Whether something exists at a path inside the server folder.
     fn has(&self, relative: &str) -> bool {
         match self {
             Place::Here(dir) => dir.join(relative).exists(),
@@ -250,7 +223,6 @@ impl Place {
         }
     }
 
-    /// Folders holding a `level.dat` at the top of the server folder: worlds, whatever their names.
     fn worlds(&self) -> Vec<String> {
         match self {
             Place::Here(dir) => world_folders(dir),
@@ -271,7 +243,6 @@ fn installed() -> bool {
     hidden_command("git").arg("--version").output().is_ok_and(|out| out.status.success())
 }
 
-/// One line of `git status --porcelain=v1 -z` split into entries.
 fn parse_status(raw: &str) -> Vec<GitChange> {
     let mut out = Vec::new();
     let mut parts = raw.split('\0').filter(|one| !one.is_empty());
@@ -284,7 +255,6 @@ fn parse_status(raw: &str) -> Vec<GitChange> {
         let state = match code {
             "??" => "new",
             c if c.contains('R') => {
-                // A rename is followed by the old path.
                 parts.next();
                 "renamed"
             }
@@ -297,7 +267,6 @@ fn parse_status(raw: &str) -> Vec<GitChange> {
     out
 }
 
-/// Folders holding a `level.dat` at the top of a folder on this PC.
 fn world_folders(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .map(|entries| {
@@ -310,7 +279,6 @@ fn world_folders(dir: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Who commits: git's own name when set, else the app.
 fn author_args(place: &Place) -> Vec<String> {
     let named = place.run(&["config", "user.name"]).is_ok_and(|name| !name.trim().is_empty());
     let mailed = place.run(&["config", "user.email"]).is_ok_and(|mail| !mail.trim().is_empty());
@@ -335,8 +303,6 @@ fn commit_all(place: &Place, message: &str) -> Result<bool, String> {
     place.run(&refs)?;
     Ok(true)
 }
-
-// ── history ────────────────────────────────────────────────────────────────
 
 #[tauri::command(async)]
 #[specta::specta]
@@ -371,14 +337,12 @@ pub fn git_state(app: AppHandle, id: String) -> Result<GitState, String> {
     Ok(GitState { installed: true, repo: true, branch, remote, changes, ahead, behind })
 }
 
-/// Starts a history in the server folder: a .gitignore that leaves out worlds, logs and jars, then a first commit.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn git_start(app: AppHandle, id: String) -> Result<GitState, String> {
     let place = Place::of(&app, &id)?;
     if !place.has(".git") {
         place.run(&["init", "-q"])?;
-        // `init -b` needs git 2.28; this works on older servers too.
         let _ = place.run(&["symbolic-ref", "HEAD", "refs/heads/main"]);
     }
     if !place.has(".gitignore") {
@@ -443,7 +407,6 @@ fn hash_ok(hash: &str) -> bool {
     (4..=64).contains(&hash.len()) && hash.chars().all(|one| one.is_ascii_hexdigit())
 }
 
-/// The diff of one commit (`commit` set) or of what changed since the last commit, for one file or all.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn git_diff(app: AppHandle, id: String, commit: Option<String>, path: Option<String>) -> Result<String, String> {
@@ -471,8 +434,6 @@ pub fn git_diff(app: AppHandle, id: String, commit: Option<String>, path: Option
     Ok(text)
 }
 
-/// Puts one file back as it was in a commit (or at the last commit). The current version is committed first
-/// when it has changes, so this can be undone from the history too.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn git_restore(app: AppHandle, id: String, path: String, commit: Option<String>) -> Result<(), String> {
@@ -484,12 +445,10 @@ pub fn git_restore(app: AppHandle, id: String, path: String, commit: Option<Stri
         None => "HEAD".into(),
     };
     commit_all(&place, &format!("Before putting back {path}"))?;
-    // `checkout <commit> -- path` (not `restore`) so older git on servers works too.
     place.run(&["checkout", &source, "--", &path])?;
     Ok(())
 }
 
-/// Sets (or clears, with an empty url) the remote everything is pushed to.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn git_set_remote(app: AppHandle, id: String, url: String) -> Result<(), String> {
@@ -525,15 +484,12 @@ pub fn git_push(app: AppHandle, id: String) -> Result<String, String> {
     }
 }
 
-/// Pulls from the remote (fast-forward only, so nothing is merged behind the user's back).
 #[tauri::command(async)]
 #[specta::specta]
 pub fn git_pull(app: AppHandle, id: String) -> Result<String, String> {
     let place = Place::of(&app, &id)?;
     place.run_for(&["pull", "--ff-only"], true).map(|text| text.trim().to_string())
 }
-
-// ── dev repos ──────────────────────────────────────────────────────────────
 
 fn repos_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().monolab_data_dir().map_err(|error| error.to_string())?;
@@ -550,7 +506,6 @@ fn save_repos(app: &AppHandle, repos: &[DevRepo]) -> Result<(), String> {
     crate::store::write(&repos_path(app)?, &text).map_err(|error| format!("Couldn't save the linked repositories: {error}"))
 }
 
-/// A folder name from a repository address: `https://github.com/me/cool-plugin.git` → `cool-plugin`.
 fn repo_name(url: &str) -> String {
     let last = url.trim_end_matches('/').rsplit(['/', ':']).next().unwrap_or("repo");
     let name: String =
@@ -582,7 +537,6 @@ pub fn dev_repos(app: AppHandle, id: String) -> Result<Vec<DevRepo>, String> {
     Ok(load_repos(&app)?.into_iter().filter(|repo| repo.server_id == id).collect())
 }
 
-/// Clones a repository for a server and works out how it builds.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn dev_repo_add(app: AppHandle, id: String, url: String) -> Result<DevRepo, String> {
@@ -638,7 +592,6 @@ pub fn dev_repo_set(app: AppHandle, repo: String, build: String, command: String
     Ok(saved)
 }
 
-/// Unlinks a repository. Its clone is kept, moved aside to `dev-repos/.unlinked/`, in case it had local work.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn dev_repo_remove(app: AppHandle, repo: String) -> Result<(), String> {
@@ -656,7 +609,6 @@ pub fn dev_repo_remove(app: AppHandle, repo: String) -> Result<(), String> {
     Ok(())
 }
 
-/// The newest .jar under a folder (not -sources / -javadoc / -dev / -plain jars).
 fn newest_jar(dir: &Path) -> Option<PathBuf> {
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
     for entry in fs::read_dir(dir).ok()?.flatten() {
@@ -677,13 +629,10 @@ fn newest_jar(dir: &Path) -> Option<PathBuf> {
 #[serde(rename_all = "camelCase")]
 pub struct BuildResult {
     pub ok: bool,
-    /// The jar put into the server (file name), when the build worked.
     pub jar: String,
-    /// The end of the build's output.
     pub log: String,
 }
 
-/// Pulls, builds and puts the newest jar into the server (queued for the next start if it's running).
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn dev_repo_build(app: AppHandle, state: State<'_, AppState>, repo: String) -> Result<BuildResult, String> {
@@ -769,9 +718,6 @@ mod tests {
         );
     }
 
-    /// A real history on this PC: change, commit, read the status and log back, put the file back.
-    /// Uses only the local helpers: anything reaching the SSH code links the window libraries, and a test
-    /// exe without the comctl32 v6 manifest then can't start at all.
     #[test]
     fn history_round_trip() {
         if !installed() {

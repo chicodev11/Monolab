@@ -3,20 +3,12 @@ import { commands } from "../../lib/bindings";
 import type { Run } from "../../lib/miniMessage";
 import { FONT_SHEETS } from "./gameFont";
 
-/**
- * The game's own pictures for the studio previews: its font, item icons and GUI textures, from the Minecraft client
- * the app downloads from Mojang once the user says yes. Without them the previews draw their plain look.
- */
 export type GameArt = {
-  /** Texture path → data URL. */
   files: Record<string, string>;
-  /** Item id (`diamond`) → icon data URL. */
   icons: Record<string, string>;
-  /** The font sheet and each character's width, once loaded. */
   font: Font | null;
 };
 
-/** One character's place in a font picture, its width and how far above the base line it starts, in game pixels. */
 type Glyph = { sheet: HTMLImageElement; x: number; y: number; wide: number; high: number; ascent: number; width: number };
 type Font = Map<string, Glyph>;
 
@@ -27,7 +19,6 @@ export function useArt(): GameArt {
   return useContext(ArtContext);
 }
 
-/** What the previews draw with, under `assets/minecraft/textures/`. */
 export const BOSSBAR_SPRITES = ["pink", "blue", "red", "green", "yellow", "purple", "white"].flatMap((color) => [
   `gui/sprites/boss_bar/${color}_background.png`,
   `gui/sprites/boss_bar/${color}_progress.png`,
@@ -54,7 +45,6 @@ export const ART_FILES = [
   ...NOTCH_SPRITES,
 ];
 
-/** Loaded once per client version for the whole app; icons are added as previews ask for them. */
 const loaded = new Map<string, { version: string; files: Record<string, string>; font: Font | null }>();
 const icons = new Map<string, Record<string, string>>();
 
@@ -67,8 +57,6 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-/** The game's font pictures read with the client's own character tables (not by code: in the ascii picture cell 183
- * is a box line, not the middle dot). A glyph is as wide as its rightmost lit column; a space is 3. */
 async function readFont(files: Record<string, string>): Promise<Font | null> {
   if (!files["font/ascii.png"]) return null;
   const font: Font = new Map();
@@ -96,7 +84,6 @@ async function readFont(files: Record<string, string>): Promise<Font | null> {
   return font.size ? font : null;
 }
 
-/** Wraps a preview: loads the textures for `version` (null = the user hasn't said yes) and the `items` it shows. */
 export function GameArtProvider({ version, items, children }: { version: string | null; items: string[]; children: ReactNode }) {
   const [art, setArt] = useState<GameArt>(NONE);
   const wanted = [...new Set(items.map((one) => one.trim().toLowerCase().replace(/^minecraft:/, "")).filter((one) => one && !one.startsWith("studio:")))].sort();
@@ -127,13 +114,11 @@ export function GameArtProvider({ version, items, children }: { version: string 
     return () => {
       alive = false;
     };
-    // `key` stands for `wanted`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, key]);
   return <ArtContext.Provider value={art}>{children}</ArtContext.Provider>;
 }
 
-/** Text pixels per game pixel in the previews. */
 export const SCALE = 2;
 
 function shadeOf(color: string): string {
@@ -144,17 +129,14 @@ function shadeOf(color: string): string {
   return `rgb(${quarter(16)}, ${quarter(8)}, ${quarter(0)})`;
 }
 
-/** How far one character moves the pen, in game pixels (bold adds one). */
 function advance(font: Font, text: string, bold: boolean, fallback: CanvasRenderingContext2D): number {
   const glyph = font.get(text);
   if (glyph) return glyph.width + 1 + (bold ? 1 : 0);
   return Math.ceil(fallback.measureText(text).width / SCALE) + 1;
 }
 
-/** Room above the line for accents (the accented letters start 3 pixels higher). */
 const RISE = 3;
 
-/** One line of game text drawn with the game's font on a canvas (shadow, bold, underline, strikethrough). */
 function GameLine({ runs, base, shadow, font }: { runs: Run[]; base: string; shadow: boolean; font: Font }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const plain = runs.map((one) => one.text).join("");
@@ -175,7 +157,6 @@ function GameLine({ runs, base, shadow, font }: { runs: Run[]; base: string; sha
     target.style.marginTop = `${-RISE * SCALE}px`;
     ctx.setTransform(ratio, 0, 0, ratio, 0, RISE * SCALE * ratio);
     ctx.imageSmoothingEnabled = false;
-    // Each glyph is drawn white into a scratch canvas, then tinted: first the shadow, then the glyph.
     const glyph = document.createElement("canvas");
     glyph.width = 12 * SCALE;
     glyph.height = 12 * SCALE;
@@ -206,7 +187,6 @@ function GameLine({ runs, base, shadow, font }: { runs: Run[]; base: string; sha
           const left = x * SCALE + offset;
           const skew = run.italic ? 1 : 0;
           if (skew) {
-            // Italic leans each row a little, like the game.
             for (let row = 0; row < (known?.high ?? 8); row += 1) {
               const lean = ((7 - row) / 7) * SCALE;
               ctx.drawImage(glyph, 0, row * SCALE, glyph.width, SCALE, left + lean, row * SCALE + offset + rise, glyph.width, SCALE);
@@ -231,7 +211,6 @@ function GameLine({ runs, base, shadow, font }: { runs: Run[]; base: string; sha
   );
 }
 
-/** MiniMessage lines drawn with the game font. */
 export function GameText({ lines, base, shadow, font }: { lines: Run[][]; base: string; shadow: boolean; font: Font }) {
   return (
     <>
@@ -242,7 +221,6 @@ export function GameText({ lines, base, shadow, font }: { lines: Run[][]; base: 
   );
 }
 
-/** A piece of a texture, scaled up without blurring. `at` is where the piece starts in the texture. */
 export function Piece({ url, at = [0, 0], size, scale = SCALE, sheet = 256, className, children }: { url: string; at?: [number, number]; size: [number, number]; scale?: number; sheet?: number; className?: string; children?: ReactNode }) {
   return (
     <div

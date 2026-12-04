@@ -17,12 +17,6 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 
-/**
- * The studio's live line on this computer: a TCP port on 127.0.0.1, one JSON message per line. The port and a
- * random token go to {@code studio/live.json}, so only someone who can read the server folder can connect.
- * The app sends {@code hello{token}} first, then {@code reload} after saving a file. Files stay the real data:
- * without this line the add-on still rereads them every two seconds.
- */
 final class StudioLive {
     private static final int MOST_CLIENTS = 4;
     private static final int MOST_LINE = 64 * 1024;
@@ -72,24 +66,20 @@ final class StudioLive {
                 server.close();
             }
         } catch (IOException ignored) {
-            // Closing anyway.
         }
         for (Socket one : clients) {
             try {
                 one.close();
             } catch (IOException ignored) {
-                // Already gone.
             }
         }
         clients.clear();
         try {
             Files.deleteIfExists(root.resolve("live.json"));
         } catch (IOException ignored) {
-            // A stale live.json only means the app tries once and falls back to files.
         }
     }
 
-    /** Sends one message to every connected app. */
     void broadcast(String json) {
         for (Socket one : clients) {
             send(one, json);
@@ -108,7 +98,6 @@ final class StudioLive {
                 try {
                     socket.close();
                 } catch (IOException ignored) {
-                    // Turned away.
                 }
                 continue;
             }
@@ -133,7 +122,6 @@ final class StudioLive {
                 return;
             }
             clients.add(socket);
-            // After the hello the app may stay connected to hear events.
             socket.setSoTimeout(0);
             send(socket, new Json().put("type", "welcome").put("addon", studio.version()).end());
             String line;
@@ -150,7 +138,6 @@ final class StudioLive {
                 }
             }
         } catch (IOException gone) {
-            // The app went away.
         } finally {
             clients.remove(socket);
         }
@@ -172,7 +159,6 @@ final class StudioLive {
                 out.flush();
             }
         } catch (IOException gone) {
-            // Dropped; the read loop cleans up.
         }
     }
 }

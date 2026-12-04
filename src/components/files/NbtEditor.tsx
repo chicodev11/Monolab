@@ -10,7 +10,6 @@ import { tr, trBack } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import "./NbtEditor.css";
 
-/** NBT type ids, their short badge and the name shown in menus. */
 export const NBT_KINDS: Record<number, { badge: string; name: string }> = {
   1: { badge: "B", name: "Byte" },
   2: { badge: "S", name: "Short" },
@@ -27,13 +26,11 @@ export const NBT_KINDS: Record<number, { badge: string; name: string }> = {
 };
 const ADD_ORDER = [10, 9, 8, 1, 2, 3, 4, 5, 6, 7, 11, 12];
 
-/** Files the NBT editor opens: single documents and Anvil regions. */
 export const isNbtEditable = (name: string) =>
   !name.includes("!/") && /\.(dat|dat_old|nbt|schem|schematic|litematic|mca|mcr)$/i.test(name);
 
 const ROW_HEIGHT = 26;
 
-/** A row's value as shown: quoted strings, counted compounds and lists. */
 function summary(row: NbtRow): string {
   if (row.kind === 8) return `"${row.preview}"`;
   if (row.kind === 10) return tr("{0, plural, one {# entry} other {# entries}}", [row.children]);
@@ -114,7 +111,6 @@ export function NbtEditor({
     void act({ type: "refresh" });
   }, [act]);
 
-  // Search runs on the backend over the whole tree; wait for a pause in typing.
   const firstSearch = useRef(true);
   useEffect(() => {
     if (firstSearch.current) {
@@ -210,7 +206,6 @@ export function NbtEditor({
   }
 
   async function commitEdit() {
-    // Enter commits and the blur that follows must not commit again.
     const now = editRef.current;
     if (!now) return;
     editRef.current = null;
@@ -451,7 +446,6 @@ export function NbtEditor({
                       if (!edit) setSelected(row.path);
                     }}
                     onClick={(event) => {
-                      // One click opens or closes a compound or list; the second click of a double-click does not.
                       if (edit || event.detail !== 1 || row.children === 0) return;
                       if ((event.target as HTMLElement).closest("input")) return;
                       void act({ type: "toggle", path: row.path });
@@ -486,7 +480,6 @@ export function NbtEditor({
                       <span
                         className={`nbt-value k${row.kind}${row.text == null ? " summary" : ""}`}
                         onDoubleClick={() => {
-                          // Compounds and lists already opened on the first click.
                           if (row.text != null) startEdit(row, "value");
                         }}
                       >
@@ -549,7 +542,6 @@ function EditField({ edit, onChange, onCommit, onCancel }: {
   );
 }
 
-/** The 32×32 chunks of a region: filled cells hold data, click one to open it. */
 function ChunkGrid({ chunks, current, regionAt, busy, onOpen }: {
   chunks: NbtChunk[];
   current: number | null;

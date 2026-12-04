@@ -39,13 +39,6 @@ import org.bukkit.util.Transformation;
 import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
-/**
- * Studio maker M3: furniture ({@code furniture}). A placed piece is an item display (the look, from the app's pack:
- * {@code monolab:furniture/<id>}) and an interaction entity for its hitbox, both saved with the world and tagged with
- * the file name; a solid piece also fills its cells with barriers, a lit one with light blocks. Right click sits
- * (when it has a seat) and runs its use actions; hitting it breaks it. Turning and cell rules are the same as
- * {@code crates/studio-format/src/furniture.rs}.
- */
 final class StudioFurniture implements Listener {
     static final String[] DISPLAYS = {"fixed", "none", "head", "ground"};
     static final int[] TURNS = {1, 4, 8};
@@ -59,14 +52,11 @@ final class StudioFurniture implements Listener {
     private final BiConsumer<String, Throwable> warn;
     private final StudioBlocks.PackIds ids;
     private final boolean definitions;
-    /** On both entities: the file name. On the display: its cells and its hitbox; on the hitbox: its display. */
     private final NamespacedKey tag;
     private final NamespacedKey cellsKey;
     private final NamespacedKey hitboxKey;
     private final NamespacedKey displayKey;
     private final NamespacedKey seatKey;
-    /** When each player last placed a piece: one click can arrive as two interact events, and the second would put
-     * another piece against the first one's barrier. */
     private final Map<UUID, Long> lastPlaced = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile Map<String, Studio.Resource> pieces = Map.of();
     private volatile Map<String, Studio.Resource> byItem = Map.of();
@@ -117,9 +107,6 @@ final class StudioFurniture implements Listener {
         });
     }
 
-    // ---------- the shared rules ----------
-
-    /** What is wrong with a furniture file, or null. */
     static String problem(Map<String, Object> data) {
         String look = StudioItemParts.problem(Map.of("look", data.getOrDefault("look", Map.of())));
         if (look != null) {
@@ -156,7 +143,6 @@ final class StudioFurniture implements Listener {
         return 4;
     }
 
-    /** Facing the player, snapped to {@code turns} ways (0 = south). Always in [0, 360). */
     static float snapYaw(double playerYaw, int turns) {
         double facing = ((playerYaw + 180) % 360 + 360) % 360;
         if (turns <= 1) {
@@ -166,7 +152,6 @@ final class StudioFurniture implements Listener {
         return (float) (((Math.round(facing / step) * step) % 360 + 360) % 360);
     }
 
-    /** Cells before turning: (x, y, z) each, at least the one placed on. */
     static List<int[]> cells(Map<String, Object> data) {
         List<int[]> out = new ArrayList<>();
         if (data.get("cells") instanceof List<?> list) {
@@ -194,7 +179,6 @@ final class StudioFurniture implements Listener {
         return out;
     }
 
-    /** A cell turned by the nearest quarter of {@code yaw}. */
     static int[] turnCell(int[] cell, double yaw) {
         int quarter = (int) Math.floorMod(Math.round((((yaw % 360) + 360) % 360) / 90.0), 4L);
         return switch (quarter) {
@@ -213,9 +197,6 @@ final class StudioFurniture implements Listener {
         return solid(data) ? 0 : StudioText.number(data, "light", 0, 0, 15);
     }
 
-    // ---------- items ----------
-
-    /** A piece's own item ({@code furniture/<id>}), for the {@code give} action. Null when there is none. */
     ItemStack stack(String ref) {
         if (!ref.startsWith("furniture/")) {
             return null;
@@ -247,14 +228,12 @@ final class StudioFurniture implements Listener {
         return stack;
     }
 
-    /** A flint showing the piece's look: what the display holds, and its own item's base. */
     private ItemStack look(String id) {
         ItemStack stack = new ItemStack(Material.FLINT);
         if (definitions) {
             try {
                 StudioBlocks.Model.set(stack, "furniture/" + id);
             } catch (RuntimeException | LinkageError old) {
-                // Shows as flint.
             }
         } else {
             int number = ids.number("cmd", "furniture:" + id);
@@ -278,8 +257,6 @@ final class StudioFurniture implements Listener {
         String item = StudioItems.idOf(plugin, stack);
         return item == null ? null : byItem.get(item);
     }
-
-    // ---------- placing ----------
 
     @EventHandler(priority = EventPriority.LOW)
     public void onPlace(PlayerInteractEvent event) {
@@ -340,7 +317,6 @@ final class StudioFurniture implements Listener {
             tags.set(cellsKey, PersistentDataType.STRING, cellText.toString());
         });
         Map<String, Object> box = StudioText.object(data, "hitbox");
-        // A solid piece's barriers fill the same space: a hair wider so clicks find the hitbox first.
         float grow = solid(data) ? 0.02f : 0;
         Interaction hitbox = base.getWorld().spawn(at, Interaction.class, entity -> {
             entity.setInteractionWidth((float) StudioItemParts.number(box, "width", 1, 0.1, 8) + grow);
@@ -379,15 +355,11 @@ final class StudioFurniture implements Listener {
         };
     }
 
-    // ---------- using and breaking ----------
-
-    /** A middle click on a piece's display or hitbox: what breaking it gives, known by the piece it places. */
     StudioPicks.Pick pick(Entity entity) {
         ItemDisplay display = displayOf(entity);
         return display == null ? null : pickOf(display);
     }
 
-    /** A middle click on a solid piece's barrier or a lit piece's light: the piece whose cell it is. */
     StudioPicks.Pick pick(Block block) {
         if (pieces.isEmpty() || block.getType() != Material.BARRIER && block.getType() != Material.LIGHT) {
             return null;
@@ -416,7 +388,6 @@ final class StudioFurniture implements Listener {
         });
     }
 
-    /** The display of a piece from either of its entities, or null when it isn't ours. */
     private ItemDisplay displayOf(Entity entity) {
         if (entity instanceof ItemDisplay display && display.getPersistentDataContainer().has(tag)) {
             return display;
@@ -504,7 +475,6 @@ final class StudioFurniture implements Listener {
         }
     }
 
-    /** Takes a piece out of the world: its two entities and what it put on its cells. */
     private void remove(ItemDisplay display) {
         PersistentDataContainer tags = display.getPersistentDataContainer();
         String hitbox = tags.get(hitboxKey, PersistentDataType.STRING);
@@ -523,7 +493,6 @@ final class StudioFurniture implements Listener {
                     spot.setType(Material.AIR, false);
                 }
             } catch (NumberFormatException skipped) {
-                // A cell we didn't write.
             }
         }
         display.remove();

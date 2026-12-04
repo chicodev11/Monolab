@@ -1,8 +1,3 @@
-//! Database certificates: the app looks at the certificate a MySQL/MariaDB server shows before sending a
-//! password, so a database with a self-signed certificate can be trusted on first use, the way SSH does.
-//! mysql_async takes no custom verifier, so this opens its own short connection: the MySQL greeting, an
-//! SSL request, and a TLS handshake that only records the certificate.
-
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
@@ -17,7 +12,6 @@ const CLIENT_PROTOCOL_41: u32 = 0x200;
 const CLIENT_SSL: u32 = 0x800;
 const CLIENT_SECURE_CONNECTION: u32 = 0x8000;
 
-/// What the database said when the app asked for its certificate.
 #[derive(Debug, PartialEq)]
 pub enum Peek {
     Certificate(String),
@@ -66,7 +60,6 @@ impl ServerCertVerifier for Recorder {
     }
 }
 
-/// SHA-256 of a certificate, as `AB:CD:…`.
 pub fn fingerprint(der: &[u8]) -> String {
     sha2::Sha256::digest(der).iter().map(|byte| format!("{byte:02X}")).collect::<Vec<_>>().join(":")
 }
@@ -80,16 +73,13 @@ fn read_packet(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
     Ok(body)
 }
 
-/// The capability flags in a MySQL protocol 10 greeting, or None for an error packet or something else.
 fn greeting_flags(body: &[u8]) -> Option<u32> {
     if body.first() != Some(&10) {
         return None;
     }
     let end_of_version = body.iter().skip(1).position(|byte| *byte == 0)? + 1;
-    // version NUL, connection id (4), auth data part 1 (8), filler (1)
     let low = end_of_version + 1 + 4 + 8 + 1;
     let lower = u16::from_le_bytes([*body.get(low)?, *body.get(low + 1)?]) as u32;
-    // charset (1), status (2), then the upper flags, which very old servers leave out
     let high = low + 2 + 1 + 2;
     let upper = match (body.get(high), body.get(high + 1)) {
         (Some(first), Some(second)) => u16::from_le_bytes([*first, *second]) as u32,
@@ -98,18 +88,16 @@ fn greeting_flags(body: &[u8]) -> Option<u32> {
     Some(lower | (upper << 16))
 }
 
-/// The SSL request packet (sequence 1) a client sends to switch to TLS before logging in.
 fn ssl_request() -> Vec<u8> {
     let flags = CLIENT_LONG_PASSWORD | CLIENT_PROTOCOL_41 | CLIENT_SSL | CLIENT_SECURE_CONNECTION;
     let mut out = vec![32, 0, 0, 1];
     out.extend(flags.to_le_bytes());
     out.extend(16_777_216_u32.to_le_bytes());
-    out.push(45); // utf8mb4_general_ci
+    out.push(45);
     out.extend([0_u8; 23]);
     out
 }
 
-/// Connects far enough to see the database's certificate and returns its fingerprint. Sends no login.
 pub fn peek(address: &str, port: u16, wait: Duration) -> Result<Peek, String> {
     let unreachable = "Could not connect to the database. Check the address, port and firewall.";
     let target = (address, port).to_socket_addrs().map_err(|_| unreachable.to_string())?.next().ok_or(unreachable)?;

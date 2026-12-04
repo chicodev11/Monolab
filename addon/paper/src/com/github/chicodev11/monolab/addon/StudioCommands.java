@@ -26,11 +26,6 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Studio S3: custom commands ({@code command}) that run a list of actions, and chest menus
- * ({@code menu}) whose slots run actions when clicked. Commands are registered on the server's
- * command map under the {@code monolab:} prefix too, and removed again when their file goes.
- */
 final class StudioCommands implements Listener {
     private static final Pattern NAME = Pattern.compile("[a-z0-9_-]{1,32}");
     private static final String PREFIX = "monolab";
@@ -60,7 +55,6 @@ final class StudioCommands implements Listener {
                 next.put(one.id(), one);
             }
             menus = next;
-            // A menu's own command (its "command" field) goes with the command list.
             registerAll();
         }));
         studio.add(feature("command", list -> {
@@ -83,8 +77,6 @@ final class StudioCommands implements Listener {
         };
     }
 
-    // ---------- commands ----------
-
     private CommandMap map() {
         return Bukkit.getCommandMap();
     }
@@ -99,7 +91,6 @@ final class StudioCommands implements Listener {
         registered.clear();
     }
 
-    /** Puts every studio command (and every menu's own command) on the command map again. */
     private void registerAll() {
         unregisterAll();
         CommandMap map = map();
@@ -142,7 +133,6 @@ final class StudioCommands implements Listener {
             }
             registered.add(command);
         }
-        // Players' clients learn the new command list (for tab completion and red/white typing).
         for (Player player : Bukkit.getOnlinePlayers()) {
             player.getScheduler().run(plugin, task -> player.updateCommands(), null);
         }
@@ -220,9 +210,6 @@ final class StudioCommands implements Listener {
         }
     }
 
-    // ---------- menus ----------
-
-    /** Marks our inventories so clicks in them are ours to handle. */
     static final class MenuHolder implements InventoryHolder {
         final String menu;
         final UUID viewer;
@@ -240,7 +227,6 @@ final class StudioCommands implements Listener {
         }
     }
 
-    /** Opens a menu for a player; runs on the player's thread. */
     void open(Player player, String id) {
         Studio.Resource one = menus.get(id);
         if (one == null) {
@@ -320,7 +306,6 @@ final class StudioCommands implements Listener {
             if (actions.test(slot.get("if"), new StudioActions.Run(player, Map.of()))) {
                 StudioActions.Run run = new StudioActions.Run(player, Map.of("menu", holder.menu));
                 if (Boolean.TRUE.equals(slot.get("close"))) {
-                    // Close first: closing after the actions would also close a dialog or menu they just opened.
                     player.getScheduler().run(plugin, task -> {
                         player.closeInventory();
                         actions.run(slot.get("actions"), run);
@@ -352,7 +337,6 @@ final class StudioCommands implements Listener {
                 try {
                     player.closeInventory();
                 } catch (RuntimeException ignored) {
-                    // Shutting down.
                 }
             }
         }

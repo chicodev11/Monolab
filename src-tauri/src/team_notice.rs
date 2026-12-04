@@ -1,22 +1,12 @@
-//! Team notices (F4): small events for the people working on a server — a to-do given to someone, a file saved
-//! while others have it open, a picture or model added to the studio, a change proposal. They go out as
-//! `team-notice { serverId, kind, to, text }` to the host's window and, filtered by server, to teammates' windows;
-//! each window shows the ones meant for it (`to` empty = everyone) when its switch is on (Settings → Notifications).
-
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoticeKind {
-    /// A to-do was given to `to`.
     Assigned,
-    /// A file was saved; whoever else has it open should reload. `text` is the path.
     SavedOver,
-    /// A picture, model or sound went into the studio. `text` is the file name.
     AssetAdded,
-    /// A teammate's change waits for review (`to` empty: the host's window and admins decide).
     ProposalNew,
-    /// A change proposal was merged or rejected. `to` is whoever proposed it.
     ProposalDone,
 }
 
@@ -37,7 +27,6 @@ impl NoticeKind {
 pub struct Notice {
     pub server_id: String,
     pub kind: &'static str,
-    /// `@handle` it is for, or empty for everyone on the server.
     pub to: String,
     pub text: String,
 }
@@ -46,7 +35,6 @@ pub fn notice(server: &str, kind: NoticeKind, to: Option<&str>, text: &str) -> N
     Notice { server_id: server.to_string(), kind: kind.as_str(), to: to.unwrap_or_default().to_string(), text: text.to_string() }
 }
 
-/// Sends a notice to the host's window and to teammates on that server.
 pub fn send(app: &AppHandle, server: &str, kind: NoticeKind, to: Option<&str>, text: &str) {
     if server.is_empty() {
         return;
@@ -56,7 +44,6 @@ pub fn send(app: &AppHandle, server: &str, kind: NoticeKind, to: Option<&str>, t
     crate::remember_for_web(app, "team-notice", &one);
 }
 
-/// To-dos whose assignee changed to someone between two versions of a memo: (assignee, to-do text).
 pub fn newly_assigned(before: &serde_json::Value, after: &serde_json::Value) -> Vec<(String, String)> {
     let old = |id: &str| {
         before["todos"]

@@ -1,16 +1,9 @@
-//! This device's identity and Windows-protected secrets.
-//!
-//! The device key is made once and kept in the app data folder, wrapped with Windows DPAPI so a copy
-//! of the file is useless on another PC or account. Monolink knows this device by it (the account
-//! server and iroh both use it), and `seal`/`unseal` also protect other saved secrets.
-
 use crate::data_root::MonolabDirs;
 use std::path::PathBuf;
 
 use ed25519_dalek::SigningKey;
 use tauri::{AppHandle, Manager};
 
-/// Same file name as before, so the device keeps its id.
 const KEY_FILE: &str = "relay-device.key";
 
 fn key_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -23,8 +16,6 @@ fn existing_key(app: &AppHandle) -> Option<SigningKey> {
     Some(SigningKey::from_bytes(&seed))
 }
 
-/// This device's key, made on first use. A file that can't be opened here (copied from another PC)
-/// is replaced, which makes this a new device (teams see it as a new device).
 pub(crate) fn device_key(app: &AppHandle) -> Result<SigningKey, String> {
     if let Some(key) = existing_key(app) {
         return Ok(key);
@@ -49,8 +40,6 @@ fn dpapi(data: &[u8], protect: bool) -> Option<Vec<u8>> {
     use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
     let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
     let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
-    // SAFETY: `input` points at `data`, which outlives the call; Windows allocates `output`, which is
-    // copied out and then released with LocalFree as the API requires.
     unsafe {
         let ok = if protect {
             CryptProtectData(

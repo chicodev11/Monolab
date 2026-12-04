@@ -1,6 +1,3 @@
-//! Ties server processes to the app. Stopping the app normally stops servers politely (RunEvent::Exit);
-//! this covers a crash or Task Manager: the job closes with the app, and Windows ends every process in it.
-
 #[cfg(windows)]
 mod imp {
     use std::os::windows::io::AsRawHandle;
@@ -11,12 +8,10 @@ mod imp {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
 
-    /// The job handle as a number (0 when Windows refused to make one); it stays open until the app ends.
     static JOB: OnceLock<usize> = OnceLock::new();
 
     fn job() -> Option<HANDLE> {
         let raw = *JOB.get_or_init(|| {
-            // SAFETY: plain Win32 calls on a handle this function owns; info lives across the call.
             unsafe {
                 let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
                 if job.is_null() {
@@ -42,7 +37,6 @@ mod imp {
 
     pub fn bind(child: &std::process::Child) {
         if let Some(job) = job() {
-            // SAFETY: both handles are valid; the child's handle is owned by `child`, which outlives the call.
             unsafe {
                 AssignProcessToJobObject(job, child.as_raw_handle() as HANDLE);
             }
@@ -50,7 +44,6 @@ mod imp {
     }
 }
 
-/// Ends `child` (and what it starts afterwards) when the app ends, however it ends. Best effort.
 pub fn bind(child: &std::process::Child) {
     #[cfg(windows)]
     imp::bind(child);

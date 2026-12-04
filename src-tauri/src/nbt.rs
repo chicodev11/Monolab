@@ -522,7 +522,6 @@ pub fn write_level_data(
     Ok(original_hash)
 }
 
-/// Change one stack's count in a player file (0 removes it). Returns the new gzip bytes; the caller saves them.
 pub fn edit_player_item(raw: Vec<u8>, ender: bool, slot: i64, count: i64) -> Result<Vec<u8>, String> {
     let mut value = decode_nbt(raw)?;
     let root = compound_mut(&mut value).ok_or("The player data is malformed.")?;

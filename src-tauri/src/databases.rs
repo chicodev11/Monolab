@@ -14,7 +14,6 @@ const QUERY_WAIT: Duration = Duration::from_secs(30);
 pub const PAGE: u32 = 100;
 const CELL_LIMIT: usize = 2000;
 
-/// A MySQL or MariaDB account the app may create databases with.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DbHost {
@@ -25,7 +24,6 @@ pub struct DbHost {
     pub username: String,
     #[serde(default)]
     pub ssh_host: String,
-    /// The last connection went over the network without encryption.
     #[serde(default)]
     pub plain: bool,
 }
@@ -56,7 +54,6 @@ pub struct DbHostInput {
     pub ssh_host: String,
 }
 
-/// An existing database someone else made, added by its login details.
 #[derive(Clone, Debug, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DbLinkInput {
@@ -68,7 +65,6 @@ pub struct DbLinkInput {
     pub ssh_host: String,
 }
 
-/// One server's database. Without `host_id` it was linked, so the app never drops it.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerDb {
@@ -128,7 +124,6 @@ fn pins_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(book_path(app)?.with_file_name("database-pins.json"))
 }
 
-/// Certificate fingerprints trusted on first use, by `address:port`.
 fn pins(app: &AppHandle) -> Result<HashMap<String, String>, String> {
     Ok(crate::store::read(&pins_path(app)?)?.unwrap_or_default())
 }
@@ -178,7 +173,6 @@ fn random_text(length: usize) -> Result<String, String> {
         let mut bytes = [0_u8; 32];
         getrandom::fill(&mut bytes).map_err(|error| format!("Could not make a password: {error}"))?;
         for byte in bytes {
-            // 248 is the largest multiple of 62 in a byte, so every letter is equally likely.
             if byte < 248 && out.len() < length {
                 out.push(LETTERS[byte as usize % LETTERS.len()] as char);
             }
@@ -203,7 +197,6 @@ fn ident(name: &str) -> String {
     format!("`{}`", name.replace('`', "``"))
 }
 
-/// `_` and `%` are wildcards in a GRANT's database name, which would reach other databases.
 fn grant_ident(name: &str) -> String {
     let slash = char::from(92);
     ident(&name.replace('_', &format!("{slash}_")).replace('%', &format!("{slash}%")))
@@ -224,7 +217,6 @@ fn check_endpoint(address: &str, port: u16) -> Result<(), String> {
     Ok(())
 }
 
-/// Everything needed to log in to one database or host.
 pub struct Reach {
     pub address: String,
     pub port: u16,
@@ -254,7 +246,6 @@ impl Link {
     }
 }
 
-/// Carries a local port to the database through an SSH server, for a database only that machine can reach.
 async fn open_tunnel(app: &AppHandle, reach: &Reach) -> Result<(Tunnel, u16), String> {
     let conn = crate::remote::connect(app, &reach.ssh_host).await?;
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
@@ -277,13 +268,9 @@ async fn open_tunnel(app: &AppHandle, reach: &Reach) -> Result<(Tunnel, u16), St
     }
 }
 
-/// How much the TLS connection checks the database's certificate.
 #[derive(Clone, Copy)]
 enum Trust {
-    /// A certificate from a public authority, for this address.
     Strict,
-    /// Any certificate: only after its fingerprint matched the pinned one, or inside an SSH tunnel whose host
-    /// key was already checked.
     Checked,
     Plain,
 }
@@ -304,7 +291,6 @@ fn options(address: &str, port: u16, reach: &Reach, trust: Trust) -> mysql_async
     .into()
 }
 
-/// True when the traffic never leaves this computer or the local network.
 fn stays_local(address: &str) -> bool {
     let address = address.trim();
     if address.eq_ignore_ascii_case("localhost") {
@@ -321,7 +307,6 @@ async fn bounded<T>(work: impl std::future::Future<Output = Result<T, String>>) 
     tokio::time::timeout(QUERY_WAIT, work).await.map_err(|_| "The database took too long to answer. Try again.".to_string())?
 }
 
-/// The TLS handshake failed on the certificate (self-signed, expired, another name), not on the network.
 fn certificate_refused(error: &mysql_async::Error) -> bool {
     let text = format!("{error:?}");
     text.contains("InvalidCertificate") || text.contains("InvalidDnsName")
@@ -343,9 +328,6 @@ async fn connect(address: &str, port: u16, reach: &Reach, trust: Trust) -> Resul
     mysql_async::Conn::new(options(address, port, reach, trust)).await
 }
 
-/// Connects with encryption when the database offers it. A certificate no public authority signed is trusted
-/// on first use: `pinned` is the fingerprint kept from before, and a connection whose certificate differs
-/// never sends the password. Returns the connection, whether it is encrypted, and a fingerprint to keep.
 async fn dial_with(
     address: &str,
     port: u16,
@@ -353,7 +335,6 @@ async fn dial_with(
     tunneled: bool,
     pinned: Option<&str>,
 ) -> Result<(mysql_async::Conn, bool, Option<String>), String> {
-    // Both rustls backends are in the build, so the driver can't pick one by itself.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let no_tls =
         |error: &mysql_async::Error| matches!(error, mysql_async::Error::Driver(mysql_async::DriverError::NoClientSslFlagFromServer));
@@ -433,7 +414,6 @@ fn plain_error(error: &mysql_async::Error) -> String {
             _ => format!("The database returned an error: {}", server.message),
         },
         mysql_async::Error::Io(_) => "Could not connect to the database. Check the address, port and firewall.".into(),
-        // Windows MariaDB falls back to this for root when the password is wrong.
         mysql_async::Error::Driver(mysql_async::DriverError::UnknownAuthPlugin { name }) => {
             format!("The database refused this login. Check the username and password. If they are right, this account uses a login method the app doesn't support ({name}).")
         }
@@ -480,7 +460,6 @@ pub fn list_hosts(app: &AppHandle) -> Result<Vec<DbHostView>, String> {
         .collect())
 }
 
-/// Checks the login first, so a saved host is one that worked. Returns the database's version.
 pub async fn save_host(app: &AppHandle, input: DbHostInput) -> Result<String, String> {
     check_endpoint(&input.address, input.port)?;
     if input.username.trim().is_empty() {
@@ -548,7 +527,6 @@ pub async fn check_host(app: &AppHandle, id: &str) -> Result<String, String> {
     Ok(version)
 }
 
-/// Forgets the host and its records. The databases themselves stay on the host.
 pub fn delete_host(app: &AppHandle, id: &str) -> Result<(), String> {
     let _guard = WRITING.lock().expect("database store poisoned");
     let mut book = load(app)?;
@@ -563,7 +541,6 @@ pub fn delete_host(app: &AppHandle, id: &str) -> Result<(), String> {
     keep(app, &book)?;
     keep_secrets(app, &keys)?;
     drop(_guard);
-    // Adding the host again trusts the certificate it shows then.
     match gone {
         Some(key) => set_pin(app, &key, None),
         None => Ok(()),
@@ -596,7 +573,6 @@ async fn run_all(conn: &mut mysql_async::Conn, statements: &[String]) -> Result<
 }
 
 async fn make_database(conn: &mut mysql_async::Conn, database: &str, username: &str, password: &str) -> Result<(), String> {
-    // Stops here if the name is taken, so the clean-up below can only drop what this call made.
     run_all(conn, &[format!("CREATE DATABASE {} CHARACTER SET utf8mb4", ident(database))]).await?;
     let account = format!("{}@'%'", text_literal(username));
     let made = run_all(
@@ -654,7 +630,6 @@ pub async fn create(app: &AppHandle, server_id: &str, host_id: &str, given: &str
     Ok(made)
 }
 
-/// Remembers a database made elsewhere, once its login works.
 pub async fn link_existing(app: &AppHandle, server_id: &str, input: DbLinkInput) -> Result<ServerDb, String> {
     check_endpoint(&input.address, input.port)?;
     if input.database.trim().is_empty() || input.username.trim().is_empty() {
@@ -720,7 +695,6 @@ pub async fn rotate_password(app: &AppHandle, server_id: &str, db: &str) -> Resu
     set_secret(app, &one.id, Some(&password))
 }
 
-/// Drops a database the app made; a linked one is only forgotten.
 pub async fn delete(app: &AppHandle, server_id: &str, db: &str) -> Result<(), String> {
     let one = record(app, server_id, db)?;
     if !one.host_id.is_empty() {
@@ -742,7 +716,6 @@ pub async fn delete(app: &AppHandle, server_id: &str, db: &str) -> Result<(), St
     set_secret(app, &one.id, None)
 }
 
-/// Databases whose server is gone from the app and its trash, so no server tab can reach them any more.
 pub fn orphans(app: &AppHandle, known: &[String]) -> Result<Vec<ServerDb>, String> {
     Ok(load(app)?.databases.into_iter().filter(|one| !known.contains(&one.server_id)).collect())
 }
@@ -758,7 +731,6 @@ pub const PLUGIN_FILES: [(&str, &str); 3] = [
     ("CoreProtect", "plugins/CoreProtect/config.yml"),
 ];
 
-/// Writes one database's login into a plugin's own config, keeping the rest of the file as it is.
 pub fn fill_plugin(plugin: &str, file: &str, text: &str, one: &ServerDb, password: &str) -> Result<String, String> {
     let port = one.port.to_string();
     let address = format!("{}:{port}", one.address);
@@ -791,7 +763,6 @@ pub fn export(app: &AppHandle) -> Result<serde_json::Value, String> {
     serde_json::to_value(load(app)?).map_err(|error| error.to_string())
 }
 
-/// Adds hosts and records that aren't here yet. Passwords never travel, so each asks for its own again.
 pub fn import(app: &AppHandle, incoming: serde_json::Value) -> Result<usize, String> {
     let incoming: Book = serde_json::from_value(incoming).unwrap_or_default();
     let _guard = WRITING.lock().expect("database store poisoned");
@@ -874,7 +845,6 @@ fn paged(columns: Vec<String>, mut rows: Vec<Vec<Option<String>>>) -> TablePage 
 
 pub fn is_sqlite_name(name: &str) -> bool {
     let low = name.to_ascii_lowercase();
-    // H2 files end in .mv.db or .h2.db but aren't SQLite.
     if low.ends_with(".mv.db") || low.ends_with(".h2.db") {
         return false;
     }
@@ -1084,7 +1054,6 @@ mod tests {
         assert!(sqlite_tables(&other).is_err());
     }
 
-    /// Needs a real server: MONOLAB_TEST_DB=host:port:user:password cargo test --lib real_database -- --ignored
     #[tokio::test]
     #[ignore]
     async fn real_database_lifecycle() {
@@ -1114,12 +1083,10 @@ mod tests {
         let _ = drop_database(&mut admin, &database, &username, "%").await;
         make_database(&mut admin, &database, &username, &password).await.unwrap();
 
-        // A taken name fails without touching the database that has it.
         let other = format!("u{}_{}", server_tag("real-test"), random_text(8).unwrap().to_lowercase());
         let taken = make_database(&mut admin, &database, &other, &password).await.unwrap_err();
         assert_eq!(taken, "A database with this name already exists on the host.");
 
-        // The new account can reach its own database.
         let (mut user, _) = dial(address, port, &reach(&username, &password, Some(&database))).await.unwrap();
         user.query_drop("CREATE TABLE `od``d` (id INT, name VARCHAR(20), data BLOB, at DATETIME)").await.unwrap();
         user.query_drop("CREATE TABLE empty_one (only_column TEXT)").await.unwrap();
@@ -1144,7 +1111,6 @@ mod tests {
         assert!(mysql_page(&mut user, "nope`; DROP TABLE empty_one; --", 0).await.is_err());
         assert_eq!(mysql_table_names(&mut user).await.unwrap().len(), 2);
 
-        // It can't reach another database, even one its name would match if _ stayed a wildcard.
         let similar = database.replacen('_', "x", 1);
         admin.query_drop(format!("CREATE DATABASE IF NOT EXISTS {}", ident(&similar))).await.unwrap();
         assert!(user.query_drop(format!("CREATE TABLE {}.t (id INT)", ident(&similar))).await.is_err());

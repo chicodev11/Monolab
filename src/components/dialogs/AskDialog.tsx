@@ -6,13 +6,10 @@ export type AskRequest = {
   body?: string;
   confirmLabel: string;
   cancelLabel?: string;
-  /** A third button; it resolves to "alt". */
   altLabel?: string;
   danger?: boolean;
   input?: { label: string; value: string; placeholder?: string };
-  /** A list under the text, e.g. what an import changes. */
   lines?: string[];
-  /** Technical text (a stack trace, a path) shown as one monospace block that wraps instead of bullets. */
   code?: string;
   choices?: { value: string; label: string }[];
   value?: string;

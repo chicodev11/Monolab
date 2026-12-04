@@ -21,7 +21,6 @@ describe("canvas model", () => {
   it("lays text out like the add-ons", () => {
     const laid = layoutCanvas({ width: 100, height: 27, elements: [{ type: "text", text: "Shop", x: 50, y: 4, align: "center" }, { type: "text", text: "상점", x: 0, y: 13 }] }, glyphs);
     const shop = laid.find((one) => one.index === 0);
-    // "Shop" is 24 across, 23 drawn: centered on 50 starts at 50 - 11.
     expect(shop?.x).toBe(39);
     expect(shop?.y).toBe(4);
     const korean = laid.find((one) => one.index === 1);

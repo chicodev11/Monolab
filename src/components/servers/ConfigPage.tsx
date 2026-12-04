@@ -11,12 +11,9 @@ import { LiveSettings } from "./LiveSettings";
 import { RewindSettings } from "./RewindPage";
 import { CloudBackup } from "../settings/CloudBackup";
 
-/** "shell" and "backups" are old names: the shell opens from the console now, backup settings live in App settings. */
 export type ConfigTab = "live" | "history" | "sync" | "backups" | "shell";
 export type ConfigServer = { id: string; status: string; remoteHost?: string | null; panelHost?: string | null };
 
-/** The parts of a server's settings besides its game settings (server.properties), in the order the tabs show them.
- * Live settings only where the server's version has a management connection (T27). */
 export function useConfigTabs(server: ConfigServer, onWeb: boolean): { value: ConfigTab; label: string }[] {
   const [live, setLive] = useState(false);
   useEffect(() => {
@@ -37,7 +34,6 @@ export function useConfigTabs(server: ConfigServer, onWeb: boolean): { value: Co
   ];
 }
 
-/** The rest of a server's settings (live settings, change history, sync), under Server settings with its game settings. */
 export function ConfigPage({ server, tab, areas }: { server: ConfigServer; tab: ConfigTab; areas?: ReactNode }) {
   const { onError, onNotice, onWeb } = useServices();
   const tabs = useConfigTabs(server, onWeb);
@@ -57,14 +53,12 @@ export function ConfigPage({ server, tab, areas }: { server: ConfigServer; tab: 
   );
 }
 
-/** Server settings on their own (a window pane): game settings live in their own pane, so this shows the rest. */
 export function ConfigPane({ server }: { server: ConfigServer }) {
   const tabs = useConfigTabs(server, useServices().onWeb);
   const [tab, setTab] = useState<ConfigTab>("history");
   return <ConfigPage server={server} tab={tab} areas={tabs.length > 1 ? <FilterTabs value={tab} onChange={setTab} label={tr("Server settings")} options={tabs} /> : null} />;
 }
 
-/** Backups for every server on this PC: where they go, what scheduled ones keep, the cloud copy (App settings → Servers & data). */
 export function BackupSettings() {
   const { onError, onNotice, settings, updateSettings } = useServices();
   async function pickBackupRoot() {

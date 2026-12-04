@@ -1,10 +1,3 @@
-//! A small WorldEdit for Pumpkin servers. The wooden axe (`//wand`) picks two corners: left click the first, right
-//! click the second. Commands are typed with two slashes like WorldEdit's (`//set stone`); Pumpkin takes the first
-//! slash off, so each is registered under a name that starts with `/`.
-//!
-//! Who can use it: operators (level 2) and anyone given `monolab:worldedit`. `worldedit: false` in config.yml turns
-//! it off. Edits go down a slice per tick, so a big one doesn't stall the server, and each one can be undone.
-
 use pumpkin_plugin_api::command::CommandSender;
 use pumpkin_plugin_api::common::{BlockPos, Hand};
 use pumpkin_plugin_api::text::TextComponent;
@@ -14,21 +7,15 @@ use pumpkin_plugin_api::{Item, ItemStack, Player, Server};
 use std::collections::{HashMap, HashSet, VecDeque};
 use studio_format::structure;
 
-/// The permission node for the commands and the wand.
 pub const PERMISSION: &str = "monolab:worldedit";
-/// The most blocks one command may change (or read, for `//copy`, `//count`, `//stack` and `//move`).
 pub const MAX_BLOCKS: u64 = 250_000;
-/// Blocks put down per server tick.
 const PER_TICK: usize = 4096;
-/// Undo steps kept per player.
 const HISTORY: usize = 15;
-/// How far `//hpos1` and `//hpos2` look.
 const REACH: f64 = 300.0;
 const WAND: &str = "minecraft:wooden_axe";
 
 type Spot = (i32, i32, i32);
 
-/// The commands: name (as registered, one slash), what follows it, and what it does.
 pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("/wand", "", "Gives you the selection wand (a wooden axe)."),
     ("/pos1", "", "Sets the first corner where you stand."),
@@ -57,7 +44,6 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("/help", "", "Lists these commands."),
 ];
 
-/// One player's selection, copy and history.
 #[derive(Default)]
 struct Session {
     world: String,
@@ -68,13 +54,11 @@ struct Session {
     redo: Vec<Change>,
 }
 
-/// Blocks measured from where the player stood.
 #[derive(Clone)]
 struct Copy {
     blocks: Vec<(Spot, u16)>,
 }
 
-/// What a finished edit replaced, in the order it was put down.
 struct Change {
     world: World,
     blocks: Vec<(Spot, u16)>,
@@ -82,9 +66,7 @@ struct Change {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Undo {
-    /// A new edit, or a redo: what it replaced goes on the undo list.
     Forward,
-    /// An undo: what it replaced goes on the redo list.
     Back,
 }
 
@@ -95,7 +77,6 @@ struct Job {
     at: usize,
     before: Vec<(Spot, u16)>,
     kind: Undo,
-    /// A new edit clears the redo list once it is done.
     fresh: bool,
 }
 
@@ -106,8 +87,6 @@ pub struct Edit {
     busy: HashSet<String>,
     seed: u64,
 }
-
-// ---- Things that don't need the server (tested below) ----
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Dir {
@@ -143,7 +122,6 @@ impl Dir {
         })
     }
 
-    /// The way a player looks (Minecraft yaw: 0 south, 90 west; pitch below -50 is up).
     pub fn looking(yaw: f32, pitch: f32) -> Dir {
         if pitch < -50.0 {
             return Dir::Up;
@@ -160,7 +138,6 @@ impl Dir {
     }
 }
 
-/// A direction word, or the way the player looks when there is none (or it's `me`).
 fn dir_or(word: Option<&str>, looking: Dir) -> Result<Dir, String> {
     match word {
         None | Some("me") | Some("forward") | Some("f") => Ok(looking),
@@ -168,7 +145,6 @@ fn dir_or(word: Option<&str>, looking: Dir) -> Result<Dir, String> {
     }
 }
 
-/// The box two corners make.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cuboid {
     pub min: Spot,
@@ -189,18 +165,15 @@ impl Cuboid {
         x as u64 * y as u64 * z as u64
     }
 
-    /// Every block, x fastest then z then y (bottom layer first).
     pub fn spots(&self) -> impl Iterator<Item = Spot> + '_ {
         (self.min.1..=self.max.1)
             .flat_map(move |y| (self.min.2..=self.max.2).flat_map(move |z| (self.min.0..=self.max.0).map(move |x| (x, y, z))))
     }
 
-    /// The four side walls (no floor or roof).
     pub fn walls(&self) -> impl Iterator<Item = Spot> + '_ {
         self.spots().filter(|&(x, _, z)| x == self.min.0 || x == self.max.0 || z == self.min.2 || z == self.max.2)
     }
 
-    /// All six faces.
     pub fn faces(&self) -> impl Iterator<Item = Spot> + '_ {
         self.spots().filter(|&(x, y, z)| {
             x == self.min.0 || x == self.max.0 || y == self.min.1 || y == self.max.1 || z == self.min.2 || z == self.max.2
@@ -227,12 +200,10 @@ fn scale(a: Spot, by: i32) -> Spot {
     (a.0 * by, a.1 * by, a.2 * by)
 }
 
-/// Grows the selection: the corner furthest that way moves out.
 pub fn expand(first: Spot, second: Spot, dir: Dir, amount: i32) -> (Spot, Spot) {
     move_face(first, second, dir, amount, true)
 }
 
-/// Shrinks the selection: the face on the far side moves in, that way (WorldEdit's `//contract`).
 pub fn contract(first: Spot, second: Spot, dir: Dir, amount: i32) -> (Spot, Spot) {
     move_face(first, second, dir, amount, false)
 }
@@ -250,7 +221,6 @@ fn move_face(mut first: Spot, mut second: Spot, dir: Dir, amount: i32, out: bool
         }
     };
     let positive = step.0 + step.1 + step.2 > 0;
-    // Growing moves the face that way; shrinking moves the opposite face.
     let first_leads = if positive == out { axis(first) >= axis(second) } else { axis(first) <= axis(second) };
     if first_leads {
         first = add(first, delta);
@@ -260,7 +230,6 @@ fn move_face(mut first: Spot, mut second: Spot, dir: Dir, amount: i32, out: bool
     (first, second)
 }
 
-/// A block name as the server writes it, with properties: `minecraft:oak_stairs[facing=north]`.
 pub fn state_text(name: &str, props: &[(String, String)]) -> String {
     let name = if name.contains(':') { name.to_string() } else { format!("minecraft:{name}") };
     if props.is_empty() {
@@ -270,7 +239,6 @@ pub fn state_text(name: &str, props: &[(String, String)]) -> String {
     format!("{name}[{}]", joined.join(","))
 }
 
-/// A pattern's blocks and their weights: `stone`, `stone,dirt`, `70%stone,30%cobblestone`, `oak_log[axis=x]`.
 pub fn parse_pattern(text: &str) -> Result<Vec<(u32, String)>, String> {
     let mut out = Vec::new();
     for part in split_top(text.trim()) {
@@ -299,7 +267,6 @@ pub fn parse_pattern(text: &str) -> Result<Vec<(u32, String)>, String> {
     Ok(out)
 }
 
-/// Splits on commas outside `[...]`.
 fn split_top(text: &str) -> Vec<&str> {
     let (mut parts, mut depth, mut start) = (Vec::new(), 0, 0);
     for (at, char) in text.char_indices() {
@@ -317,7 +284,6 @@ fn split_top(text: &str) -> Vec<&str> {
     parts
 }
 
-/// A mask: blocks (any state unless properties are given), or `!` in front for everything else.
 #[derive(Debug, PartialEq)]
 pub struct MaskText {
     pub not: bool,
@@ -338,7 +304,6 @@ pub fn parse_mask(text: &str) -> Result<MaskText, String> {
     Ok(MaskText { not, blocks })
 }
 
-/// A copied block's place after `quarter` clockwise turns seen from above (north to east).
 pub fn turn(spot: Spot, quarter: u8) -> Spot {
     let (mut x, y, mut z) = spot;
     for _ in 0..quarter % 4 {
@@ -347,7 +312,6 @@ pub fn turn(spot: Spot, quarter: u8) -> Spot {
     (x, y, z)
 }
 
-/// A mirrored place: across the x axis for east/west, z for north/south, y for up/down.
 pub fn mirror(spot: Spot, dir: Dir) -> Spot {
     match dir {
         Dir::East | Dir::West => (-spot.0, spot.1, spot.2),
@@ -356,8 +320,6 @@ pub fn mirror(spot: Spot, dir: Dir) -> Spot {
     }
 }
 
-/// A block state mirrored the same way: facing, side connections, sign and banner turns, hinges, stair corners,
-/// and top/bottom halves.
 pub fn mirror_state(state: &str, dir: Dir) -> String {
     let Some((name, props)) = state.split_once('[') else { return state.to_string() };
     let vertical = matches!(dir, Dir::Up | Dir::Down);
@@ -412,7 +374,6 @@ pub fn mirror_state(state: &str, dir: Dir) -> String {
                 },
                 _ => value.into(),
             };
-            // A side connection (`east=true`) moves to the mirrored side.
             let key = if !vertical && (key == pair.0 || key == pair.1) { swap(key) } else { key.to_string() };
             format!("{key}={value}")
         })
@@ -420,7 +381,6 @@ pub fn mirror_state(state: &str, dir: Dir) -> String {
     format!("{name}[{}]", turned.join(","))
 }
 
-/// Quarter turns for `//rotate`: 90, 180, 270 (or -90).
 pub fn quarters(text: &str) -> Result<u8, String> {
     let degrees: i32 = text.trim().parse().map_err(|_| "Turn by 90, 180 or 270.".to_string())?;
     if degrees % 90 != 0 {
@@ -444,7 +404,6 @@ fn plural(count: u64, one: &str) -> String {
     if count == 1 { format!("1 {one}") } else { format!("{} {one}s", group(count)) }
 }
 
-/// 12345 as 12,345.
 fn group(count: u64) -> String {
     let digits = count.to_string();
     let mut out = String::new();
@@ -457,9 +416,6 @@ fn group(count: u64) -> String {
     out
 }
 
-// ---- With the server ----
-
-/// A pattern made into block states, picked by weight.
 struct Pattern {
     states: Vec<(u32, u16)>,
     total: u32,
@@ -490,7 +446,6 @@ impl Pattern {
     }
 }
 
-/// xorshift: enough to scatter a pattern.
 fn next(seed: &mut u64) -> u64 {
     let mut x = *seed | 1;
     x ^= x << 13;
@@ -514,7 +469,6 @@ fn air() -> u16 {
     pumpkin_plugin_api::world::resolve_block_state("minecraft:air", &[]).unwrap_or(0)
 }
 
-/// A mask made ready: whole blocks by name, exact states by id.
 struct Mask {
     not: bool,
     names: HashSet<String>,
@@ -581,7 +535,6 @@ fn read_blocks(world: &World, area: &Cuboid) -> Vec<(Spot, u16)> {
     area.spots().map(|spot| (spot, world.get_block_state_id(BlockPos { x: spot.0, y: spot.1, z: spot.2 }))).collect()
 }
 
-/// Whether the player is holding the wand.
 pub async fn holds_wand(player: &Player) -> bool {
     match player.get_item_in_hand(Hand::Right) {
         Some(held) => held.get_registry_key().await == WAND,
@@ -590,7 +543,6 @@ pub async fn holds_wand(player: &Player) -> bool {
 }
 
 impl Edit {
-    /// A wand click on a block: left sets the first corner, right the second.
     pub fn wand(&mut self, player: &Player, first: bool, at: Spot) {
         let name = player.get_name();
         let world = player.get_world().get_id();
@@ -606,7 +558,6 @@ impl Edit {
     fn session(&mut self, name: &str, world: &str) -> &mut Session {
         let session = self.sessions.entry(name.to_string()).or_default();
         if session.world != world {
-            // A selection doesn't follow the player into another world.
             session.world = world.to_string();
             session.first = None;
             session.second = None;
@@ -614,7 +565,6 @@ impl Edit {
         session
     }
 
-    /// Runs a command. What it returns goes back as an error.
     pub fn run(&mut self, name: &str, sender: &CommandSender, args: &str) -> Result<Option<Give>, String> {
         let player = sender.as_player().ok_or("Only players can use WorldEdit commands.")?;
         let who = player.get_name();
@@ -875,7 +825,6 @@ impl Edit {
             return Err(if undo { "Nothing left to undo." } else { "Nothing left to redo." }.into());
         }
         for step in steps {
-            // Put back in reverse: where an edit touched a block twice, its first old state ends up last.
             let blocks: Vec<(Spot, u16)> = step.blocks.into_iter().rev().collect();
             self.busy.insert(who.to_string());
             self.jobs.push_back(Job {
@@ -892,12 +841,10 @@ impl Edit {
         Ok(())
     }
 
-    /// The front job, taken out to work on outside the lock.
     pub fn take_job(&mut self) -> Option<JobSlot> {
         self.jobs.pop_front().map(JobSlot)
     }
 
-    /// Back in the queue (unfinished) or done: its history kept and the player told.
     pub fn put_back(&mut self, slot: JobSlot, server: &Server) {
         let job = slot.0;
         if job.at < job.blocks.len() {
@@ -936,11 +883,9 @@ impl Edit {
     }
 }
 
-/// A job being put down, outside the lock.
 pub struct JobSlot(Job);
 
 impl JobSlot {
-    /// Puts down the next slice; what was there is kept for undo (blocks already right are skipped).
     pub async fn work(&mut self) {
         let job = &mut self.0;
         let end = (job.at + PER_TICK).min(job.blocks.len());
@@ -957,7 +902,6 @@ impl JobSlot {
     }
 }
 
-/// Something a command hands out after the lock is let go.
 pub enum Give {
     Wand(Player),
 }
@@ -1020,10 +964,8 @@ mod tests {
 
     #[test]
     fn grows_and_shrinks_like_worldedit() {
-        // Growing up moves the higher corner; growing down the lower one.
         assert_eq!(expand((0, 60, 0), (5, 70, 5), Dir::Up, 3), ((0, 60, 0), (5, 73, 5)));
         assert_eq!(expand((0, 70, 0), (5, 60, 5), Dir::Down, 3), ((0, 70, 0), (5, 57, 5)));
-        // Shrinking west moves the east face west.
         assert_eq!(contract((0, 0, 0), (9, 0, 0), Dir::West, 2), ((0, 0, 0), (7, 0, 0)));
         assert_eq!(contract((9, 0, 0), (0, 0, 0), Dir::East, 2), ((9, 0, 0), (2, 0, 0)));
     }
@@ -1055,7 +997,6 @@ mod tests {
 
     #[test]
     fn turns_and_mirrors() {
-        // North (z -1) turns to east (x +1), like `rotate_state`'s facing.
         assert_eq!(turn((0, 5, -1), 1), (1, 5, 0));
         assert_eq!(turn((2, 0, 1), 4), (2, 0, 1));
         assert_eq!(turn((2, 0, 1), 2), (-2, 0, -1));

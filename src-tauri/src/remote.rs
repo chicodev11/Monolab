@@ -167,7 +167,6 @@ fn fingerprint_of(key: &russh::keys::PublicKey) -> (String, String) {
 struct Client {
     expect: Option<String>,
     seen: Arc<Mutex<Option<(String, String)>>>,
-    /// For a reverse tunnel: connections the SSH server forwards to us go to this port on this PC.
     forward_to: Option<u16>,
 }
 
@@ -290,8 +289,6 @@ async fn dial_with(one: &SshHost, secret: Option<String>) -> Result<Arc<Conn>, S
     dial_forwarding(one, secret, None).await
 }
 
-/// A connection of its own (not pooled) whose forwarded connections go to `local_port` on this PC, with the SSH
-/// server listening on `remote_port` for them (`ssh -R`). Dropping or disconnecting the handle ends the tunnel.
 pub async fn reverse_tunnel(app: &AppHandle, host_id: &str, remote_port: u16, local_port: u16) -> Result<Arc<Conn>, String> {
     let one = host(app, host_id)?;
     let conn = dial_forwarding(&one, load_secrets(app).get(&one.id).cloned(), Some(local_port)).await?;
@@ -382,7 +379,6 @@ impl Conn {
         self.shared.lock().await.take();
     }
 
-    /// A TCP stream to `address:port` as the SSH server sees it, for databases only that machine can reach.
     pub async fn forward(&self, address: &str, port: u16) -> Result<russh::ChannelStream<russh::client::Msg>, String> {
         let channel = self
             .handle
@@ -392,7 +388,6 @@ impl Conn {
         Ok(channel.into_stream())
     }
 
-    /// An interactive login shell with a PTY (the Shell tab).
     pub async fn open_shell(&self, cols: u16, rows: u16) -> Result<russh::Channel<russh::client::Msg>, String> {
         let channel = self.handle.channel_open_session().await.map_err(|error| format!("Could not open an SSH channel: {error}"))?;
         channel
@@ -833,8 +828,6 @@ pub fn launch_line(custom: &str, java: &str, launch: &Launch, min_mib: u32, max_
     }
     bits.push(format!("-Xms{min_mib}M"));
     bits.push(format!("-Xmx{max_mib}M"));
-    // Each argument on its own in quotes: this line runs in a shell on the SSH machine, and the
-    // arguments can come from the web panel or a Monolink teammate.
     for arg in jvm_args.split_whitespace() {
         bits.push(quote(arg));
     }
@@ -1324,9 +1317,6 @@ fn inside(folder: &str, relative: &str) -> Result<String, String> {
     Ok(format!("{base}/{relative}"))
 }
 
-/// `inside` only looks at the words of a path. This follows links on the SSH machine: `at` (or, for a
-/// file that doesn't exist yet, its folder) must really be in `folder`, so a link someone unpacked
-/// into the server folder (`keys -> ~/.ssh`) can't be used to read or write outside it.
 async fn really_inside(sftp: &SftpSession, folder: &str, at: &str) -> Result<(), String> {
     let base = folder.trim_end_matches('/');
     if base.is_empty() {
@@ -1645,7 +1635,6 @@ pub fn backup_vault(folder: &str) -> String {
     format!("{folder}/../.monolab-backups/{own}")
 }
 
-/// Packs the server folder, or only the folders in `only` (top-level names) when it isn't empty.
 pub async fn make_backup(app: &AppHandle, host_id: &str, folder: &str, label: &str, only: &[String]) -> Result<String, String> {
     let folder = folder.trim_end_matches('/');
     let vault = backup_vault(folder);
@@ -1718,7 +1707,6 @@ fn backup_archive(folder: &str, file_name: &str) -> Result<String, String> {
     Ok(format!("{}/{name}", backup_vault(folder.trim_end_matches('/'))))
 }
 
-/// Regular files in a `tar -tzv` listing with their sizes, without the leading `./`.
 pub fn tar_files(listing: &str) -> Vec<(String, u64)> {
     listing
         .lines()
@@ -1738,7 +1726,6 @@ pub fn tar_files(listing: &str) -> Vec<(String, u64)> {
         .collect()
 }
 
-/// A backup's files and the server's files now, both with sizes.
 pub async fn backup_listing(
     app: &AppHandle,
     host_id: &str,
@@ -1787,7 +1774,6 @@ pub async fn backup_entry_text(
     Ok((!binary).then_some(text))
 }
 
-/// Puts back only the picked paths from a backup; the current versions go into a backup first.
 pub async fn restore_backup_paths(
     app: &AppHandle,
     host_id: &str,
@@ -2278,7 +2264,6 @@ pub async fn zip_paths(app: &AppHandle, host_id: &str, folder: &str, paths: &[St
     let mut bits = Vec::new();
     for one in paths {
         inside(folder, one)?;
-        // "./" first, so a name like "-T" or "--checkpoint-action=…" is a file, not an option.
         bits.push(quote(&format!("./{}", one.trim_start_matches('/'))));
     }
     let target = inside(folder, name)?;
@@ -2295,7 +2280,6 @@ pub async fn zip_paths(app: &AppHandle, host_id: &str, folder: &str, paths: &[St
 }
 
 #[allow(dead_code)]
-/// Copies a server folder next to itself (`name-copy`, `name-copy-2` …) and returns where it went.
 pub async fn copy_folder(app: &AppHandle, host_id: &str, folder: &str) -> Result<String, String> {
     let folder = folder.trim_end_matches('/');
     let base = format!("{folder}-copy");

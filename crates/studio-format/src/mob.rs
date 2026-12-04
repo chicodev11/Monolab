@@ -1,38 +1,14 @@
-//! Studio maker M5: the `mob` kind, a vanilla mob with its own name, stats, gear, look (an M4 model riding an
-//! invisible base), drops, natural spawning and skills. Shared by the app and the Pumpkin add-on; the Paper add-on keeps
-//! the same rules in `StudioMobs.java`.
-//!
-//! ```json
-//! "base": "zombie", "name": "<red>Ruby Golem", "showName": true,
-//! "health": 40, "damage": 6, "speed": 0.25, "armor": 4, "toughness": 0,
-//! "knockbackResistance": 0, "followRange": 32, "size": 1,            // missing = the base's own
-//! "equipment": { "head": "diamond_helmet", "hand": "studio:item/ruby_sword" }, "dropEquipment": false,
-//! "model": "",                                                         // a model kind id
-//! "loot": "", "vanillaDrops": false, "exp": 5,
-//! "ai": { "attack": true, "wander": true, "look": true, "burn": false, "pickup": false },
-//! "silent": false, "glowing": false, "persistent": false,
-//! "spawn": { "enabled": false, "worlds": [], "biomes": [], "lightMin": 0, "lightMax": 15, "max": 10, "every": 30, "chance": 50, "radius": 32 },
-//! "skills": [{ "trigger": "attack", "every": 0, "cooldown": 2, "chance": 100, "targets": "trigger", "radius": 8, "conditions": [], "actions": [] }]
-//! ```
-
 use crate::fields::{self, Data};
 use crate::item;
 use serde_json::Value;
 
-/// When a skill runs: on spawn, when the mob hits something, is hurt, dies, every few seconds, is right-clicked, or
-/// picks a new target.
 pub const TRIGGERS: [&str; 7] = ["spawn", "attack", "damaged", "death", "timer", "interact", "target"];
-/// Who a skill's actions run on: the mob, its target, the other entity of the trigger, or players close by.
 pub const TARGETS: [&str; 4] = ["self", "target", "trigger", "nearby"];
 pub const SLOTS: [&str; 6] = ["head", "chest", "legs", "feet", "hand", "offhand"];
-/// Simple AI switches, and what each is when the file doesn't say.
 pub const AI: [&str; 5] = ["attack", "wander", "look", "burn", "pickup"];
 pub const AI_DEFAULTS: [bool; 5] = [true, true, true, false, false];
-/// What the `projectile` action fires.
 pub const PROJECTILES: [&str; 6] = ["arrow", "snowball", "fireball", "small_fireball", "wither_skull", "trident"];
-/// The actions M5 adds (usable everywhere actions are; in skills they act on each target).
 pub const NEW_ACTIONS: [&str; 7] = ["damage", "heal", "potion", "launch", "particle", "projectile", "summon"];
-/// Stat key, least, most. `size` is the game's scale attribute.
 pub const STATS: [(&str, f64, f64); 8] = [
     ("health", 1.0, 1024.0),
     ("damage", 0.0, 2048.0),
@@ -44,15 +20,12 @@ pub const STATS: [(&str, f64, f64); 8] = [
     ("size", 0.0625, 16.0),
 ];
 pub const BASE: &str = "zombie";
-/// Living entities a mob can't be based on (not mobs, or bosses with their own rules).
 pub const NOT_MOBS: [&str; 4] = ["player", "armor_stand", "ender_dragon", "wither"];
 pub const MOST_SKILLS: usize = 32;
 pub const MOST_EXP: i64 = 100_000;
-/// Seconds: the longest timer or cooldown (a day).
 pub const MOST_SECONDS: f64 = 86_400.0;
 pub const MOST_ALIVE: i64 = 200;
 
-/// One skill, with every number clamped. `conditions` and `actions` are lists, as written.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Skill {
     pub trigger: String,
@@ -65,8 +38,6 @@ pub struct Skill {
     pub actions: Value,
 }
 
-/// Natural spawning: every `every` seconds, for each online player in one of `worlds` (empty = all), a `chance`% try
-/// at one spot 16..`radius` blocks away on the surface.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spawn {
     pub enabled: bool,
@@ -80,7 +51,6 @@ pub struct Spawn {
     pub radius: f64,
 }
 
-/// `minecraft:Zombie` and `zombie` both become `zombie`.
 pub fn clean(name: &str) -> String {
     let lower = name.trim().to_ascii_lowercase();
     if let Some(rest) = lower.strip_prefix("minecraft:") {
@@ -89,7 +59,6 @@ pub fn clean(name: &str) -> String {
     lower
 }
 
-/// The vanilla entity it is, lower case, `zombie` when missing.
 pub fn base(data: &Data) -> String {
     let one = clean(&fields::text(data, "base", ""));
     if one.is_empty() {
@@ -99,28 +68,23 @@ pub fn base(data: &Data) -> String {
     }
 }
 
-/// The model kind id riding it, or empty.
 pub fn model(data: &Data) -> String {
     fields::text(data, "model", "").trim().to_string()
 }
 
-/// The loot kind id it drops, or empty.
 pub fn loot(data: &Data) -> String {
     fields::text(data, "loot", "").trim().to_string()
 }
 
-/// A stat (see [`STATS`]) clamped to its range; `None` when missing (the base's own) or not a stat.
 pub fn stat(data: &Data, key: &str) -> Option<f64> {
     let (_, least, most) = STATS.iter().find(|(name, _, _)| *name == key)?;
     data.get(key).and_then(Value::as_f64).filter(|one| one.is_finite()).map(|one| one.clamp(*least, *most))
 }
 
-/// Experience dropped on death; `None` = the base's own.
 pub fn exp(data: &Data) -> Option<i64> {
     data.get("exp").and_then(Value::as_f64).filter(|one| one.is_finite()).map(|one| (one.round() as i64).clamp(0, MOST_EXP))
 }
 
-/// (slot, item) for every slot with an item, in [`SLOTS`] order.
 pub fn equipment(data: &Data) -> Vec<(String, String)> {
     let Some(gear) = item::part(data, "equipment") else { return Vec::new() };
     SLOTS
@@ -132,7 +96,6 @@ pub fn equipment(data: &Data) -> Vec<(String, String)> {
         .collect()
 }
 
-/// An AI switch (see [`AI`]); unknown names are off.
 pub fn ai(data: &Data, switch: &str) -> bool {
     let Some(index) = AI.iter().position(|one| *one == switch) else { return false };
     item::part(data, "ai").and_then(|ai| ai.get(switch)).and_then(Value::as_bool).unwrap_or(AI_DEFAULTS[index])
@@ -145,7 +108,6 @@ pub fn skills(data: &Data) -> Vec<Skill> {
 
 fn skill(one: &Data) -> Skill {
     let trigger = fields::text(one, "trigger", "").trim().to_ascii_lowercase();
-    // A timer runs at most once a second.
     let least_every = if trigger == "timer" { 1.0 } else { 0.0 };
     let list = |key: &str| one.get(key).filter(|value| value.is_array()).cloned().unwrap_or_else(|| Value::Array(Vec::new()));
     Skill {
@@ -176,8 +138,6 @@ pub fn spawn(data: &Data) -> Spawn {
     }
 }
 
-/// What is wrong with the file on its own, for its status. Empty = fine. (Whether the base, model and loot exist is
-/// checked by each add-on.)
 pub fn problems(data: &Data) -> Vec<String> {
     let mut out = Vec::new();
     let base = base(data);

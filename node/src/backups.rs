@@ -1,6 +1,3 @@
-//! Backups of a server folder, kept in `<data>/backups/<server>/` as `.tar.gz` made by the system's
-//! `tar`, with a small `.json` beside each for the note. Shapes are the app's `BackupFile`.
-
 use std::fs;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
@@ -15,7 +12,6 @@ use crate::config::ServerConfig;
 pub struct BackupFile {
     pub file_name: String,
     pub size_mib: f64,
-    /// Seconds.
     pub created_at: u64,
     pub note: String,
     pub worlds_only: bool,
@@ -37,7 +33,6 @@ pub struct Backups {
     pub tar: String,
 }
 
-/// The backup's name in its folder: what this node made, nothing else.
 fn backup_name(name: &str) -> Result<&str, String> {
     let ok = name.ends_with(".tar.gz")
         && !name.starts_with('.')
@@ -45,7 +40,6 @@ fn backup_name(name: &str) -> Result<&str, String> {
     if ok { Ok(name) } else { Err("Unknown backup.".into()) }
 }
 
-/// The top folders that hold a world (a `level.dat`).
 fn world_folders(root: &Path) -> Vec<String> {
     let mut found: Vec<String> = fs::read_dir(root)
         .into_iter()
@@ -96,9 +90,6 @@ impl Backups {
         list
     }
 
-    /// `create_backup` `{id,note,worldsOnly,paths}`. `paths` (inside the server folder) narrows it; else
-    /// the worlds, or the whole folder. A server that keeps running is fine: files that changed while
-    /// `tar` read them are kept as read.
     pub fn create(&self, server: &ServerConfig, note: &str, worlds_only: bool, paths: &[String]) -> Result<BackupFile, String> {
         let root = server.path.canonicalize().map_err(|error| format!("Server folder not found: {error}"))?;
         let items: Vec<String> = if !paths.is_empty() {
@@ -145,7 +136,6 @@ impl Backups {
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
         let out = command.output().map_err(|error| format!("Could not run tar: {error}"))?;
-        // GNU tar: 1 means some files changed while they were read; the backup is still whole.
         if !matches!(out.status.code(), Some(0) | Some(1)) {
             let _ = fs::remove_file(&partial);
             return Err(format!("The backup failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
@@ -167,16 +157,12 @@ impl Backups {
         Ok(())
     }
 
-    /// `restore_backup` `{id,fileName}`, with the server stopped: a backup of the folder as it is now
-    /// ("Before restoring …") comes first, then the backup's files are written over the folder.
-    /// Files the backup doesn't have stay. Gives the safety backup, as the app does.
     pub fn restore(&self, server: &ServerConfig, name: &str) -> Result<BackupFile, String> {
         let name = backup_name(name)?;
         let path = self.folder(&server.id).join(name);
         if !path.is_file() {
             return Err("Unknown backup.".into());
         }
-        // A tar made elsewhere could hold `../` or absolute names; this node's own never do, but check.
         let listed = Command::new(&self.tar)
             .arg("-tzf")
             .arg(&path)
@@ -241,7 +227,6 @@ mod tests {
         assert!(backup_name("x.zip").is_err());
     }
 
-    /// Needs `tar` (every Linux has it).
     #[test]
     fn back_up_list_restore_delete() {
         let base = crate::files::tests::sandbox("backups");

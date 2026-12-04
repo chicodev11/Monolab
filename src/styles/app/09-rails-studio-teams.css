@@ -1,4 +1,3 @@
-/* Outside a server: a slim icon rail on the left, like a game launcher (user 2026-11-15). */
 .wb-homerail { display: flex; flex: 0 0 68px; margin: 0; border-right: 1px solid color-mix(in srgb, var(--text) 24%, transparent); flex-direction: column; align-items: center; gap: 8px; padding: 16px 0 16px; overflow-y: auto; scrollbar-width: none; }
 .wb-homerail::-webkit-scrollbar { display: none; }
 .wb-homerail button { position: relative; display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-3); cursor: pointer; transition: background var(--fast), color var(--fast); }
@@ -14,13 +13,10 @@
 .app-shell.wb:not(.in-server) .wb-body .workspace { padding-left: 20px; }
 .app-frame:has(.wb-homerail) .modal-backdrop.as-panel { left: 69px; }
 .app-shell.wb:not(.in-server) .wb-top > .wb-top-end { grid-column: 3; }
-/* Home and its pages need no header row: the logo sits on the rail and the title bar names the app. */
 .app-shell.wb:not(.in-server) .wb-top { display: none; }
 .app-frame:has(.wb-homerail) { --wb-top-h: 0px; }
 .app-shell.wb:not(.in-server) .wb-body .workspace { padding-top: 12px; }
 
-
-/* Server tools rail: icons only, like the main menu rail. Names show as tips; groups are split by a line. */
 .wb-rail { flex: 0 0 68px; align-items: center; gap: 8px; padding: 16px 0 16px; border-right: 1px solid color-mix(in srgb, var(--text) 24%, transparent); transition: none; }
 .wb-rail button { position: relative; display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: var(--r-md); color: var(--text-3); font: inherit; }
 .wb-rail button svg { width: 21px; height: 21px; }
@@ -29,11 +25,9 @@
 .wb-rail button.selected { background: var(--raise); color: var(--text); font-weight: inherit; }
 .wb-rail .wb-homerail-line { flex: none; }
 
-/* Code inputs (Monolink team join and invites). */
 .relay-join { display: flex; gap: 8px; }
 .relay-join input { width: 150px; letter-spacing: 0.06em; }
 
-/* Studio: kinds and their files on the left, the JSON editor on the right. */
 .studio-list { gap: 8px; }
 .studio-group { display: grid; gap: 2px; }
 .studio-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 2px 12px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
@@ -46,7 +40,6 @@
 .studio-editor { display: flex; flex: 1; min-height: 0; flex-direction: column; padding-top: 8px; }
 .studio-editor > .code-editor { flex: 1; min-height: 0; }
 
-/* Studio S1: fields or editor on the left, a game-like preview on the right. */
 .studio-body { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) clamp(280px, 30%, 560px); }
 .studio-body > .studio-editor { min-width: 0; }
 .studio-form { min-height: 0; overflow-y: auto; padding: 16px 16px 20px; }
@@ -77,7 +70,6 @@
 .studio-preview-label { color: var(--text-3); font-size: var(--fs-label); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
 .studio-preview-note { color: var(--text-3); font-size: var(--fs-body); }
 .studio-preview-none { margin: 8px 8px 8px 0; padding: 16px 16px; }
-/* The scene stands in for the game: a fixed dark backdrop so game colors read the same in both themes. */
 .mc-scene { display: flex; min-height: 180px; align-items: center; justify-content: center; padding: 20px 12px; border-radius: var(--r-md); background: #1c1c1c; font-family: var(--mono); font-size: var(--fs-body); line-height: 1.35; }
 .mc-line { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mc-obf { filter: blur(2px); }
@@ -102,7 +94,6 @@
   .studio-preview, .studio-preview-none { margin: 0 8px 8px; }
 }
 
-/* Live settings (MSMP): server settings and game rules changed while the server runs. */
 .msmp-note { margin-bottom: 12px; }
 .msmp-card { display: grid; gap: 12px; margin-bottom: 16px; }
 .msmp-head, .msmp-rules-head { display: flex; align-items: center; gap: 12px; }
@@ -117,7 +108,6 @@
 .msmp-number { width: 96px; }
 .msmp-text { width: min(220px, 45%); }
 
-/* Job cards: the line under the title stays one line; the cancel mark is a small icon button. */
 .task-head small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-x { flex: none; width: 28px; height: 28px; }
 .task-x svg { width: 14px; height: 14px; }
@@ -126,13 +116,11 @@
 .reach-public > span { margin-right: auto; color: var(--text-2); font-weight: 500; }
 .reach-public code { font-family: var(--mono); font-size: var(--fs-body); }
 
-/* Console and logs: IPs, link paths and secrets stay blurred until clicked. */
 .console-secret { display: inline; margin: 0; padding: 0 2px; border: 0; border-radius: var(--r-xs); background: var(--raise); color: inherit; font: inherit; cursor: pointer; filter: blur(4px); user-select: none; }
 .console-secret:hover { filter: blur(3px); }
 .console-secret.shown { background: transparent; filter: none; user-select: text; }
 .console-secret:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; filter: blur(2px); }
 
-/* Player info window */
 .player-detail .segmented { align-self: flex-start; }
 .player-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .player-flag { padding: 4px 12px; border-radius: var(--r-full); background: var(--raise); color: var(--text-3); font-size: var(--fs-label); font-weight: 500; }
@@ -144,7 +132,6 @@
 .player-files-title { margin: 8px 0 0; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
 .player-file-kind { overflow: hidden; font-size: var(--fs-body); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Browse mods and plugins (2026-11): one header line at one height, cards that read top to bottom. */
 .browse-head { gap: 12px; margin-bottom: 12px; }
 .browse-back { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--r-md); background: var(--raise); color: var(--text-2); cursor: pointer; }
 .browse-back:hover { background: var(--raise-hover); color: var(--text); }
@@ -172,7 +159,6 @@
   .catalog-side { grid-column: 1 / -1; grid-auto-flow: column; justify-content: space-between; align-items: center; }
 }
 
-/* Home: the server list starts close to the menu rail and says what it is. */
 .app-shell.wb:not(.in-server) .wb-body .workspace { padding-left: 0; }
 .app-shell.wb:not(.in-server) .workspace > .topbar,
 .app-shell.wb:not(.in-server) .workspace > .workspace-body { padding-left: 24px; padding-right: 24px; }
@@ -180,12 +166,10 @@
 .app-shell.wb:not(.in-server) .topbar-title.home-title h1 { font-size: var(--fs-title); font-weight: 650; letter-spacing: -.01em; }
 .app-shell.wb:not(.in-server) .topbar:has(> .home-title) { align-items: center; }
 
-/* Manage sessions: a large window over the home screen, not a whole page. */
 .app-frame .modal-backdrop.session-pop .add-modal.modal-session { position: relative; width: min(960px, calc(100vw - 48px)); max-width: none; max-height: calc(100vh - 96px); padding: 0; overflow-y: auto; }
 .session-pop .modal-session .session-close { top: 16px; right: 16px; left: auto; }
 .session-pop .session-wrap { max-width: none; padding: 28px 32px 32px; }
 
-/* Backups (2026-11): a plain summary line, actions on the right, backups grouped by day. */
 .bk-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .bk-summary { display: grid; gap: 4px; min-width: 0; }
 .bk-summary h2 { margin: 0; font-size: var(--fs-title); font-weight: 650; letter-spacing: -.01em; }
@@ -197,13 +181,11 @@
 .bk-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }
 .bk-mark svg { width: 17px; height: 17px; }
 
-/* A value that can't be edited right now is shown as text on the background, not as an input box. */
 .setting-row .setting-input input:disabled,
 .setting-row .setting-input input[readonly] { border-color: transparent; background: transparent; box-shadow: none; color: var(--text-2); opacity: 1; text-align: right; cursor: default; }
 .setting-row .setting-input:has(input:disabled),
 .setting-row .setting-input:has(input[readonly]) { border-color: transparent; background: transparent; box-shadow: none; }
 
-/* Agent on the main menu: conversations by server on the left, the chat on the right. */
 .agent-home { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100%; min-height: 0; }
 .agent-home.empty { display: grid; place-items: center; }
 .agent-side { display: flex; min-height: 0; flex-direction: column; gap: 8px; padding: 16px 12px 16px 16px; border-right: 1px solid var(--line-soft); }
@@ -234,31 +216,24 @@
 .agent-main > .claude-page { flex: 1; min-height: 0; }
 @media (max-width: 760px) { .agent-home { grid-template-columns: minmax(0, 1fr); } .agent-side { border-right: 0; max-height: 40vh; } }
 
-/* The Library keeps its own gap from the menu rail now that home pages start at the rail. */
 .app-shell.wb:not(.in-server) .workspace .ch-main { padding-left: 24px; }
-/* Agent: no line between the conversation list and the chat; no servers → one centred note. */
 .agent-side { border-right: 0; }
 .agent-home.empty { grid-template-columns: minmax(0, 1fr); }
 
-/* Job cards never run past the window: the stack fits the screen and scrolls; each card keeps its width. */
 .toast-stack { width: min(330px, calc(100vw - 36px)); max-height: calc(100vh - 120px); overflow-y: auto; overflow-x: hidden; }
 .toast-stack > .task-toast { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .task-toast .task-head > div { min-width: 0; }
 .task-toast .task-bar { width: 100%; }
 
-/* Recent servers on the home rail, newest first: the core icon, with a dot for its state. */
 .wb-homerail-servers { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .wb-homerail-servers button { position: relative; }
 .wb-homerail-servers button svg, .wb-homerail-servers button img { width: 22px; height: 22px; }
 .wb-homerail-servers .wb-rail-status { position: absolute; right: 7px; bottom: 7px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--bg-rail, var(--bg)); }
 
-/* Monolink in the same window: says whose servers these are and leads back. */
 .monolink-bar { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 20px; border-bottom: 1px solid var(--line-soft); background: var(--panel); color: var(--text-2); font-size: var(--fs-body); }
 .monolink-bar > svg { width: 15px; height: 15px; color: var(--text-3); }
 .monolink-bar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-
-/* More agents (ACP): one bar of choices, the conversation, and the message box. */
 .acp-page { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 8px; }
 .acp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .acp-pick { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-label); }
@@ -268,19 +243,16 @@
 .acp-signin-list { display: grid; gap: 8px; }
 .acp-signin-list .button { display: grid; justify-items: start; height: auto; padding: 12px 16px; text-align: left; }
 .acp-signin-list small { color: var(--text-3); font-weight: 400; }
-/* Downloading an agent (AcpPanel.tsx): a plain grey bar. */
 .acp-install-bar { display: block; width: 260px; max-width: 100%; height: 6px; overflow: hidden; border-radius: var(--r-full); background: var(--raise); }
 .acp-install-bar > span { display: block; height: 100%; background: var(--text-2); transition: width 0.2s ease; }
 .acp-install-bar > span.unknown { opacity: 0.45; }
 @media (prefers-reduced-motion: reduce) { .acp-install-bar > span { transition: none; } }
 .acp-page > .chat { min-height: 0; }
 .agent-chat-tag { flex: none; padding: 1px 8px; border-radius: var(--r-xs); background: var(--raise); color: var(--text-3); font-size: var(--fs-label); }
-/* Agent list rows: rename and delete show on hover or for the open conversation. */
 .agent-chat-rename { height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: var(--fs-body) var(--sans); outline: none; }
 .monolink-route { flex: none; padding: 2px 8px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); font-size: var(--fs-label); font-weight: 500; }
 .monolink-route.direct { color: var(--text); }
 
-/* Monolink teams (MonolinkTeams.tsx). Grey only; the online dot is the one status colour. */
 .mlt-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .mlt-me { display: flex; align-items: center; gap: 12px; }
 .mlt-live { display: flex; align-items: center; gap: 8px; }
@@ -325,23 +297,18 @@
 .mlt-me > div { display: grid; gap: 2px; text-align: left; }
 .setting-input.mlt-handle input { text-align: left; }
 
-/* Monolink connection: status sits under the switch; custom relay folds away. */
-
-/* Agent page: one agent menu (Claude, Codex, then ACP agents) instead of a tab row. */
 .agent-picker { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; transition: background var(--fast); }
 .agent-picker:hover, .agent-picker[data-state="open"] { background: var(--raise); }
 .agent-picker svg { width: 15px; height: 15px; color: var(--text-3); }
 .agent-picker span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .agent-picker { transition: none; } }
 
-/* Import server: nothing may push the window wider than it is. */
 .import-flow { min-width: 0; overflow-x: hidden; }
 .import-flow > * { min-width: 0; max-width: 100%; }
 .import-where { flex-wrap: wrap; }
 .import-where .segmented { flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
 .import-where .segmented button { white-space: normal; }
 
-/* Studio (2026-11-19): file list with kind icons and counts, a status word in the head, start cards. */
 .studio-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 8px 12px; }
 .studio-list-head strong { font-size: var(--fs-body); }
 .studio-group-head { justify-content: flex-start; text-transform: none; letter-spacing: 0; font-size: var(--fs-label); color: var(--text-2); }
@@ -369,10 +336,8 @@
 .studio-start-card small { color: var(--text-3); font-size: var(--fs-label); line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) { .studio-group-head .icon-button, .studio-start-card { transition: none; } }
 
-/* Pumpkin Market has no filters, so the results take the rail's column too. */
 .browse-page .browse-body.solo { grid-template-columns: minmax(0, 1fr); }
 
-/* A teammate's agent asking the host (TeamAgentAsks). */
 .team-agent-ask { width: min(520px, 100%); }
 .team-agent-ask .link-button { margin-top: 8px; font-size: var(--fs-body); }
 .team-agent-all { display: grid; gap: 8px; max-height: 220px; margin: 8px 0 0; padding: 0 0 0 20px; overflow: auto; font-size: var(--fs-body); }
@@ -381,13 +346,11 @@
 .team-agent-all-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .team-agent-detail { max-height: 180px; margin: 8px 0 0; padding: 8px 12px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel-2); color: var(--text-2); font: var(--fs-label)/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
 
-/* The server's shared AGENTS.md (Memo tab). */
 .server-rules-hint { margin: 0 0 8px; font-size: var(--fs-body); }
 .server-rules-text { max-height: 320px; margin: 0; overflow: auto; color: var(--text-2); font: var(--fs-label)/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; }
 .server-rules-edit { width: 100%; min-height: 240px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel-2); color: var(--text); font: var(--fs-label)/1.55 var(--mono); resize: vertical; }
 .server-rules .modal-actions { margin-top: 8px; }
 
-/* Team switcher on the server list (2026-11-20): the title is the picker. */
 .space-pick { display: inline-flex; align-items: center; gap: 8px; margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); cursor: pointer; }
 .space-pick h1 { margin: 0; }
 .space-pick > svg:first-child { color: var(--text-3); }
@@ -397,7 +360,6 @@
 .team-space { max-width: 980px; }
 .team-space .mlt-panel { border: 0; padding: 0; background: none; }
 
-/* Git tab (2026-11-20) */
 .git-page .card { display: grid; gap: 8px; }
 .git-start { display: flex; align-items: center; gap: 16px; justify-content: space-between; flex-wrap: wrap; }
 .git-start p { margin: 0; max-width: 60ch; }
@@ -423,24 +385,19 @@
 .git-repo-head .git-url { flex: 1; min-width: 0; }
 .git-field { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 8px; font-size: var(--fs-body); color: var(--text-3); }
 
-/* Java processes as a big popup (2026-11-20) */
 .modal-backdrop.mid .add-modal.modal-java { width: min(900px, 100%); height: min(720px, 100%); max-height: none; display: flex; flex-direction: column; }
 .modal-java .panel-head { padding-right: 44px; }
 .modal-java .java-page { flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
-/* The SSH/panel chip on a server card shrinks with "…" instead of hiding under the buttons. */
 .wb-card .sc-meta .host-chip { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .wb-card .sc-meta .host-chip svg { flex: none; }
 .host-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Console input shades: the typed text is drawn under the input (same font, same widths), the input's own text
-   is see-through so only the caret and selection show. No colors, only how strong the text is. */
 .console-command-field input.colored { color: transparent; caret-color: var(--text); }
 .console-token.command { color: var(--text); }
 .console-token.word { color: var(--text-2); }
 .console-token.selector { color: var(--text); text-decoration: underline; text-decoration-color: var(--text-4); text-underline-offset: 3px; }
 .console-token.number { color: var(--text-3); }
 
-/* Roles editor (web panel settings) and role pickers. No animation of its own; switches use the shared ones. */
 .web-layout .roles-card { grid-column: 1 / -1; }
 .role-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--raise); color: var(--text-2); }
 .role-mark svg { width: 16px; height: 16px; }
@@ -469,9 +426,6 @@
   .role-move { margin-left: 0; }
 }
 
-/* The host's agent chats, read-only, in web panel and Monolink windows (Memo tab). */
-
-/* Monolink team: the person's monolab-node machines. */
 .mlt-nodes { display: grid; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .mlt-nodes-head { display: grid; gap: 2px; }
 .mlt-node-code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -479,8 +433,6 @@
 .mlt-node-code code { padding: 8px 12px; border-radius: var(--r-sm); background: var(--panel-2); font-family: var(--code); font-size: var(--fs-body); user-select: all; }
 .mlt-node-input { min-width: 140px; }
 
-
-/* Discord alerts (settings > notifications): the row wraps under its title. */
 .setting-row.discord-alerts { flex-wrap: wrap; }
 .setting-row.discord-alerts > div:first-child { flex: 1 1 320px; }
 .discord-url { display: flex; flex: 1 1 360px; gap: 8px; }
@@ -491,11 +443,9 @@
 .setting-row.cloud-backup > div:first-child { flex: 1 1 320px; }
 .cloud-fields { display: grid; flex: 1 1 100%; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 12px; }
 .cloud-actions { display: flex; flex: 1 1 100%; justify-content: flex-end; gap: 8px; }
-/* Saved searches: a small button at the end of a log search field. */
 .search .search-saved { display: grid; flex: none; place-items: center; width: 26px; height: 26px; margin-right: -8px; border: 0; border-radius: var(--r-xs); background: none; color: var(--text-3); cursor: pointer; }
 .search .search-saved:hover, .search .search-saved.chosen { background: var(--raise); color: var(--text); }
 .search .search-saved svg { width: 15px; height: 15px; }
-/* Studio preview, full screen. */
 .studio-preview-label { display: flex; align-items: center; gap: 8px; }
 .studio-preview-full { width: 26px; height: 26px; margin-left: auto; }
 .studio-preview-full svg { width: 14px; height: 14px; }
@@ -504,7 +454,6 @@
 .studio-preview-screen.off > .mc-scene { opacity: 0.45; }
 .studio-preview-close { position: absolute; top: 14px; right: 14px; }
 
-/* Studio maker M0: assets and the resource pack. */
 .studio-assets-entry { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: none; color: var(--text-2); font: inherit; font-size: var(--fs-body); font-weight: 600; text-align: left; cursor: pointer; }
 .studio-assets-entry:hover, .studio-assets-entry.chosen { background: var(--raise); color: var(--text); }
 .studio-assets-entry svg { width: 16px; height: 16px; }
@@ -529,26 +478,21 @@
 .studio-pack-fields .wide { grid-column: 1 / -1; }
 .studio-pack-fields p { grid-column: 1 / -1; margin: 0; font-size: var(--fs-label); }
 
-/* Plugin groups (H): the group form in the selection bar, and the group name next to a plugin. */
 .addon-group-form { display: flex; align-items: center; gap: 8px; }
 .addon-group-form input { width: 200px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: inherit; font-size: var(--fs-body); }
 .addon-group-chip { margin-left: 8px; font-size: var(--fs-label); font-weight: 500; vertical-align: middle; }
 
-/* VPS tunnel card (H) in the Network tab. */
 .vps-tunnel { display: grid; gap: 8px; }
 .vps-tunnel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .vps-tunnel-port { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); }
 .vps-tunnel-port input { width: 96px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: inherit; }
 .vps-tunnel small.warn { color: var(--text-2); }
 
-/* F2: who made a Rewind change. */
 .rewind-by { margin-left: 8px; font-size: var(--fs-label); vertical-align: middle; }
 
-/* F2: who else has this file open. */
 .editing-chip { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin: 8px 8px 0; font-size: var(--fs-label); }
 .editing-chip svg { width: 13px; height: 13px; }
 
-/* F3: Memo board (to do / doing / done). */
 .memo-view-switch { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 .memo-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .memo-column { display: flex; min-height: 160px; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--raise); }
@@ -561,7 +505,6 @@
 .memo-assignee { font-size: var(--fs-label); }
 @media (max-width: 760px) { .memo-board { grid-template-columns: minmax(0, 1fr); } }
 
-/* F8: change proposals above the History list. */
 .proposals { display: grid; gap: 8px; margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-md); }
 .proposals header { display: flex; align-items: center; gap: 8px; }
 .proposals ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -572,7 +515,6 @@
 .proposal-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .proposal-actions input { flex: 1; min-width: 160px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: inherit; font-size: var(--fs-body); }
 
-/* Web panel: where it listens and HTTPS (both states of the card). */
 .web-options { display: grid; gap: 0; border-top: 1px solid var(--line-soft); }
 .web-options .setting-row { padding-left: 0; padding-right: 0; }
 .web-fingerprint {
@@ -585,8 +527,6 @@
   user-select: all;
 }
 
-/* Phones (the web panel at 375px): the menus become one bar along the bottom, everything else gets the whole width.
- * The desktop window never gets this narrow (its least width is 1180). */
 @media (max-width: 760px) {
   .app-shell.wb .wb-body { flex-direction: column; }
   .app-shell.wb.in-server .wb-body { margin: 0; border-radius: 0; }
@@ -623,7 +563,6 @@
   .wb-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 }
 
-/* Plugins/Mods: sort and filter chips sit in the header row (its left side was empty); Refresh is an icon there. */
 .app-shell.wb .addon-page .addon-bar { flex-wrap: wrap; row-gap: 8px; }
 .addon-bar .pick-chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 @media (max-width: 760px) {
@@ -634,16 +573,13 @@
   .app-shell.wb .wb-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 }
 
-/* Log filters: plugin, time range and saved filters above a log file. */
 .log-filters { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; }
 .log-filters > .dropdown, .log-filters > div:first-child { min-width: 180px; }
 .log-filters-time { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-label); color: var(--text-3); cursor: pointer; }
 .log-filters .button.chosen { color: var(--text); }
 
-/* A list of what a confirmation will change. */
 .ask-lines { margin: 0 0 16px; padding: 0 0 0 20px; max-height: 240px; overflow: auto; font-size: var(--fs-body); color: var(--text-2); display: grid; gap: 4px; }
 
-/* Compare: which usual config files differ. */
 .compare-files { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .compare-file-pick { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-label); cursor: pointer; }
 .compare-file-pick code { font-family: var(--code); }
@@ -654,7 +590,6 @@
 .browse-bedrock-done { display: inline-flex; flex: none; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-label); }
 .browse-bedrock-done .icon, .browse-bedrock-done svg { color: var(--ok); }
 
-/* Modpack source and the CurseForge key note. */
 .pack-source { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .cf-key { display: grid; gap: 8px; max-width: 620px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--text-2); font-size: var(--fs-body); }
 .cf-key strong { color: var(--text); font-size: var(--fs-body); }
@@ -663,12 +598,10 @@
 .cf-key-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .cf-key-form input { flex: 1; min-width: 220px; }
 
-/* Keyboard focus stays visible where a field's own outline is turned off: the ring goes on its box. */
 :is(.ver-search, .agent-search, .team-log-filter, .event-filters .search, .rule-search .search):has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 .setting-row .setting-input:has(> input[type=number]:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 .compare-file-pick:focus-visible, .log-filters .button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* Console side panel: tick ring, resources, players, address (2026-11-24). */
 .wb-side:has(> .side-stats) { gap: 0; }
 .wb-side .server-stats.bare.side-stats { gap: 16px; }
 .side-stats-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }

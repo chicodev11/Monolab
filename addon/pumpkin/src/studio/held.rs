@@ -1,8 +1,3 @@
-//! Item quick edit (same files as the Paper add-on's `StudioHeldItems`): the app writes `live/item-ask.json` to read a
-//! player's main-hand item or `live/item-set.json` (with `nbtHex`, item NBT as the fork's `to-nbt` makes it) to put
-//! one there; the answer goes to `live/item.json` with the same `nonce`, as `nbtHex` or `error`. Only the app writes
-//! these, when the user presses its buttons.
-
 use super::Studio;
 use pumpkin_plugin_api::common::Hand;
 use pumpkin_plugin_api::{ItemStack, Player};

@@ -47,17 +47,12 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Studio S5: rules — "when (an event) → if (conditions) → then (actions), else (other actions)".
- * Every run is reported on the live line as a {@code trace}, so the app can show what happened.
- */
 final class StudioRules implements Listener {
     static final String[] EVENTS = {
         "join", "first_join", "quit", "chat", "death", "respawn", "break", "place", "world_change", "command", "timer", "schedule",
         "click", "click_entity", "kill", "hit", "hurt", "eat", "craft", "fish", "sneak", "drop", "pickup", "level_up", "teleport",
         "gamemode", "server_start"
     };
-    /** Traces sent per second at most; the rest are counted, not sent. */
     private static final int MOST_TRACES = 20;
 
     private final Plugin plugin;
@@ -116,7 +111,6 @@ final class StudioRules implements Listener {
 
     private String problem(Map<String, Object> data) {
         String event = event(data);
-        // M6: "plugin:name" is an event another plugin fires through MonolabApi.studioTrigger.
         if (!java.util.Arrays.asList(EVENTS).contains(event) && !MonolabApi.studioName(event)) {
             return "\"when.event\" must be one of: " + String.join(", ", EVENTS) + ", or a plugin's event like shop:buy.";
         }
@@ -131,9 +125,6 @@ final class StudioRules implements Listener {
         return text.matches("([01]\\d|2[0-3]):[0-5]\\d");
     }
 
-    // ---------- running ----------
-
-    /** Runs every rule for {@code event} that matches; {@code extra} are the event's placeholders. */
     private void fire(String event, Player player, Map<String, String> extra, java.util.function.Predicate<Map<String, Object>> matches) {
         List<Studio.Resource> rules = byEvent.get(event);
         if (rules != null) {
@@ -173,12 +164,10 @@ final class StudioRules implements Listener {
         fire(event, player, extra, matcher(event, extra));
     }
 
-    /** Events that need no player: the timed ones, the server starting and other plugins' events. */
     static boolean playerless(String event) {
         return "timer".equals(event) || "schedule".equals(event) || "server_start".equals(event) || event.contains(":");
     }
 
-    /** Runs the rules for an event a {@code cancel} step may stop; true when one did. Call on the event's thread. */
     private boolean fireCancellable(String event, Player player, Map<String, String> extra) {
         boolean[] cancel = {false};
         boolean[] before = StudioActions.CANCEL.get();
@@ -195,18 +184,15 @@ final class StudioRules implements Listener {
         return byEvent.containsKey(event);
     }
 
-    /** Fires {@code server_start} once, a few seconds after the add-on starts (rules are read by then). */
     void started() {
         Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> fire("server_start", null, Map.of()), 100L);
     }
 
-    /** A mob as rules name it: a studio mob's id, else the game's name ({@code zombie}, {@code player}). */
     static String entityName(Entity entity) {
         String own = StudioMobs.mobIdOf(entity);
         return own != null ? own : entity.getType().getKey().getKey();
     }
 
-    /** An item as rules name it: {@code studio:<id>} for ours, else the game's name ({@code bread}). */
     private String itemName(ItemStack stack) {
         if (stack == null) {
             return "";
@@ -220,14 +206,12 @@ final class StudioRules implements Listener {
         return out.startsWith("minecraft:") ? out.substring(10) : out;
     }
 
-    /** True when the list is empty or names the value (case and {@code minecraft:} don't matter). */
     private static boolean named(Map<String, Object> when, String key, String value) {
         List<String> wanted = StudioText.lines(when, key);
         wanted.removeIf(String::isBlank);
         return wanted.isEmpty() || wanted.stream().anyMatch(one -> clean(one).equals(clean(value)));
     }
 
-    /** Whether a rule's {@code when} settings take an event with these placeholders (the same check the real events use). */
     static java.util.function.Predicate<Map<String, Object>> matcher(String event, Map<String, String> extra) {
         String value = switch (event) {
             case "chat" -> extra.getOrDefault("message", "");
@@ -271,11 +255,6 @@ final class StudioRules implements Listener {
         };
     }
 
-    /**
-     * The app's test tool: runs the rules for {@code event} (only {@code only} when it isn't blank) as if it happened to
-     * {@code player} with these placeholders. Cooldowns are skipped and not started. Call it on the player's thread
-     * (the global region's when {@code player} is null). Each run is traced as usual and also returned.
-     */
     List<Map<String, Object>> test(String event, String only, Player player, Map<String, String> extra) {
         List<Map<String, Object>> out = new java.util.ArrayList<>();
         java.util.function.Predicate<Map<String, Object>> matches = matcher(event, extra);
@@ -341,10 +320,6 @@ final class StudioRules implements Listener {
         return false;
     }
 
-    /**
-     * M6: a plugin fired {@code event} ("shop:buy") through MonolabApi.studioTrigger, from any thread. The rules run
-     * on the player's thread (the server's when there is none or they left); {@code vars} are their placeholders.
-     */
     void fireExternal(String event, UUID playerId, Map<String, String> vars) {
         if (!MonolabApi.studioName(event) || !byEvent.containsKey(event)) {
             return;
@@ -358,7 +333,6 @@ final class StudioRules implements Listener {
         }
     }
 
-    /** Called once a second on the global region thread: timers and schedules. */
     void second() {
         sentThisSecond.set(0);
         List<Studio.Resource> timed = byEvent.get("timer");
@@ -387,7 +361,6 @@ final class StudioRules implements Listener {
         }
     }
 
-    /** A timed rule runs once for the server, or once per online player when {@code when.perPlayer} is on. */
     private void runTimed(Studio.Resource rule, String event) {
         List<Studio.Resource> one = List.of(rule);
         if (Boolean.TRUE.equals(when(rule.data()).get("perPlayer"))) {
@@ -398,8 +371,6 @@ final class StudioRules implements Listener {
             fire(one, event, null, Map.of(), when -> true);
         }
     }
-
-    // ---------- events ----------
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
@@ -422,7 +393,6 @@ final class StudioRules implements Listener {
     public void onChat(AsyncChatEvent event) {
         Player player = event.getPlayer();
         String message = PlainTextComponentSerializer.plainText().serialize(event.message());
-        // Chat arrives off the server thread; rules run on the player's.
         player.getScheduler().run(plugin, task -> fire("chat", player, Map.of("message", message)), null);
     }
 
@@ -443,7 +413,6 @@ final class StudioRules implements Listener {
         return Map.of(key, value, "x", String.valueOf(block.getX()), "y", String.valueOf(block.getY()), "z", String.valueOf(block.getZ()));
     }
 
-    // Events a rule may cancel run at HIGH, so the cancel lands before MONITOR listeners see it.
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         if (!has("break")) {
@@ -466,7 +435,6 @@ final class StudioRules implements Listener {
         }
     }
 
-    /** Clicks on air come in already cancelled, so this one listens to cancelled events too. */
     @EventHandler(priority = EventPriority.HIGH)
     public void onClick(PlayerInteractEvent event) {
         if (!has("click") || event.getHand() != EquipmentSlot.HAND || event.getAction() == Action.PHYSICAL) {
@@ -596,7 +564,6 @@ final class StudioRules implements Listener {
         }
     }
 
-    /** Teleports by plugins (ours too) don't count, so a rule that teleports can't set itself off. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
         if (!has("teleport") || event.getCause() == PlayerTeleportEvent.TeleportCause.PLUGIN || event.getCause() == PlayerTeleportEvent.TeleportCause.UNKNOWN) {

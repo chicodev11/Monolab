@@ -1,6 +1,3 @@
-//! Studio nametags on Pumpkin: a text display riding each player that a nametag file picks, like the Paper add-on.
-//! It isn't saved with the world; the normal name is hidden with a team on every viewer's scoreboard.
-
 use super::{Studio, Who, render, values};
 use pumpkin_plugin_api::scoreboard::NametagVisibility;
 use pumpkin_plugin_api::world::Entity;
@@ -11,17 +8,14 @@ use serde_json::Value;
 use std::collections::HashSet;
 use studio_format::fields::{self, Data};
 
-/// The team that hides the normal name of players with one of ours.
 const TEAM: &str = "monolab_nametag";
 
-/// One player's tag: the display riding them and the file contents it was made from.
 pub struct Tag {
     entity: Entity,
     made_from: String,
 }
 
 impl Studio {
-    /// Every half second: puts up, refreshes or takes down each player's tag.
     pub(super) async fn tick_nametags(&mut self, server: &Server, players: &[(Player, Who)]) {
         let mut hide = HashSet::new();
         let online: HashSet<&str> = players.iter().map(|(_, who)| who.uuid.as_str()).collect();
@@ -95,7 +89,6 @@ impl Studio {
         }
     }
 
-    /// Puts `names` in the hiding team on every online player's scoreboard and takes out who no longer needs it.
     fn nametag_teams(&mut self, players: &[(Player, Who)], names: &HashSet<String>) {
         let gone: Vec<String> = self.nametag_hidden.difference(names).cloned().collect();
         for (player, _) in players {
@@ -113,7 +106,6 @@ impl Studio {
                 }
             }
             for name in names {
-                // A player already on another team (the sidebar's or a plugin's) keeps it.
                 if board.get_player_team(name).is_none() {
                     board.add_player_to_team(TEAM, name);
                 }
@@ -125,7 +117,6 @@ impl Studio {
         self.nametag_hidden = names.clone();
     }
 
-    /// When the add-on stops: every tag down and the names back.
     pub(super) fn stop_nametags(&mut self, server: &Server) {
         for uuid in self.nametags.keys().cloned().collect::<Vec<_>>() {
             self.take_nametag(&uuid);
@@ -142,7 +133,6 @@ impl Studio {
     }
 }
 
-/// A second handle to the same entity, for calls that take one.
 fn copy(entity: &Entity) -> Entity {
     entity.as_display().map(|display| display.get_entity()).expect("a text display")
 }

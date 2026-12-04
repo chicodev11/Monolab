@@ -23,7 +23,6 @@ if (targets.length !== 1) {
   throw new Error("targets.json must list exactly one release.");
 }
 const [target] = targets;
-// A release tag, or (the user's fork) the commit in `rev`.
 const apiPin = [`pumpkin-plugin-api = "${target.api}"`, `tag = "${target.api}"`, ...(target.rev ? [`rev = "${target.rev}"`] : [])];
 if (!apiPin.some((pin) => cargoToml.includes(pin))) {
   throw new Error(

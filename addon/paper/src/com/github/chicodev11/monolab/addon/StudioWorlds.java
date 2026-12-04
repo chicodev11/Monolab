@@ -16,19 +16,12 @@ import org.bukkit.block.Block;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
 
-/**
- * Studio worlds: extra worlds the server loads (and makes the first time): normal, flat with your own layers,
- * amplified, large biomes or empty (void). Game rules and PvP apply every time. The way a world generates only
- * matters when it is first made; removing the file never unloads or deletes a world. Folia can't add worlds
- * while it runs.
- */
 final class StudioWorlds {
     static final String[] TYPES = {"normal", "flat", "amplified", "large_biomes", "void", "custom"};
     static final String[] ENVIRONMENTS = {"normal", "nether", "end"};
 
     private final Studio studio;
     private final BiConsumer<String, Throwable> warn;
-    /** Our blocks by id, for custom generators that place {@code studio:<id>}. */
     private final java.util.function.Function<String, org.bukkit.block.data.BlockData> studioBlocks;
 
     StudioWorlds(Studio studio, BiConsumer<String, Throwable> warn, java.util.function.Function<String, org.bukkit.block.data.BlockData> studioBlocks) {
@@ -58,7 +51,6 @@ final class StudioWorlds {
         });
     }
 
-    /** World folder names: letters, digits, {@code _} and {@code -}. */
     static String name(Studio.Resource one) {
         String name = StudioText.text(one.data(), "name", one.id()).trim();
         return name.isEmpty() ? one.id() : name;
@@ -76,7 +68,6 @@ final class StudioWorlds {
                 studio.problem("world", one.id(), problem);
             }
         }
-        // The main world took this generator when the server made it (MonolabPlugin.getDefaultWorldGenerator).
         if (isMain(data)) {
             return;
         }
@@ -120,12 +111,10 @@ final class StudioWorlds {
         return List.of(TYPES).contains(type) ? type : "normal";
     }
 
-    /** A custom world file that gives the server's main world its generator instead of making a world of its own. */
     static boolean isMain(Map<String, Object> data) {
         return "custom".equals(type(data)) && Boolean.TRUE.equals(data.get("main"));
     }
 
-    /** The generator for the main world from {@code studio/world/<id>.json}, or null (the server's own) when it can't be used. */
     @SuppressWarnings("unchecked")
     static ChunkGenerator mainGenerator(java.nio.file.Path studioRoot, String id, java.util.function.Function<String, org.bukkit.block.data.BlockData> studioBlocks, java.util.function.Consumer<String> warn) {
         if (id == null || !id.matches("[a-z0-9_-]{1,64}")) {
@@ -181,12 +170,10 @@ final class StudioWorlds {
                 creator.generateStructures(false);
             }
             case "custom" -> {
-                // Chosen again on every start: Bukkit doesn't save a plugin's generator with the world.
                 StudioWorldGen generator = new StudioWorldGen(generatorOf(data), StudioWorldGen.seedOf(seed, name), studioBlocks, structureFolder);
                 creator.generator(generator);
                 creator.biomeProvider(generator.getDefaultBiomeProvider(null));
                 if (generator.vanilla != null) {
-                    // The server's own ground of this preset, with the biome rules on it.
                     creator.type(switch (generator.vanilla) {
                         case "amplified" -> WorldType.AMPLIFIED;
                         case "large_biomes" -> WorldType.LARGE_BIOMES;
@@ -202,7 +189,6 @@ final class StudioWorlds {
         return creator;
     }
 
-    /** A number as it is; any other text the way Minecraft turns a typed seed into one. */
     static long seedOf(String seed) {
         try {
             return Long.parseLong(seed);
@@ -211,7 +197,6 @@ final class StudioWorlds {
         }
     }
 
-    /** Flat layers, bottom first: {@code [{"block": "bedrock", "height": 1}, ...]}; none gives the usual grass. */
     static String flatSettings(Map<String, Object> data) {
         StringBuilder layers = new StringBuilder("[");
         if (data.get("layers") instanceof List<?> list) {
@@ -238,10 +223,6 @@ final class StudioWorlds {
         return new Json().raw("layers", layers.toString()).put("biome", biome.contains(":") ? biome : "minecraft:" + biome).raw("structure_overrides", "[]").end();
     }
 
-    /**
-     * By its old name ({@code doDaylightCycle}) or, on 26.x, its registry name ({@code advance_time}). 26.x renamed
-     * the rules but kept the old constants ({@code DO_DAYLIGHT_CYCLE}), so the old names are looked up there.
-     */
     @SuppressWarnings("removal")
     static GameRule<?> rule(String name) {
         try {
@@ -250,7 +231,6 @@ final class StudioWorlds {
                 return found;
             }
         } catch (IllegalArgumentException notAKey) {
-            // An old camelCase name on 26.x: tried below.
         }
         try {
             java.lang.reflect.Field constant = GameRule.class.getField(name.replaceAll("([a-z])([A-Z])", "$1_$2").toUpperCase(Locale.ROOT));
@@ -292,7 +272,6 @@ final class StudioWorlds {
         }
     }
 
-    /** Generates nothing: an empty world. */
     static final class Empty extends ChunkGenerator {
         @Override
         public boolean shouldGenerateNoise(WorldInfo info, Random random, int x, int z) {

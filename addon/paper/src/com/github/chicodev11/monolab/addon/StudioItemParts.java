@@ -34,20 +34,12 @@ import org.bukkit.inventory.ItemRarity;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Studio maker M1: the parts of a custom item past name and lore, set with Paper's data component API. The look is
- * the {@code item_model} {@code monolab:<id>} on 1.21.4 and later (the app's pack has {@code items/<id>.json}), and
- * custom model data from {@code studio/pack/ids.json} before. Each part is tried on its own: a server too old for one
- * skips it, and {@link #apply} says which were skipped.
- */
 final class StudioItemParts {
     static final String[] RARITIES = {"common", "uncommon", "rare", "epic"};
     static final String[] EQUIP_SLOTS = {"head", "chest", "legs", "feet"};
     static final String[] TOOL_KINDS = {"pickaxe", "axe", "shovel", "hoe"};
-    /** The same lists as {@code item::TRIM_PATTERNS} and {@code item::TRIM_MATERIALS}. */
     static final String[] TRIM_PATTERNS = {"sentry", "dune", "coast", "wild", "ward", "eye", "vex", "tide", "snout", "rib", "spire", "wayfinder", "shaper", "silence", "raiser", "host", "flow", "bolt"};
     static final String[] TRIM_MATERIALS = {"quartz", "iron", "netherite", "redstone", "copper", "gold", "emerald", "diamond", "lapis", "amethyst", "resin"};
-    /** The player's own attack damage and speed, which item modifiers add to. */
     private static final double BASE_DAMAGE = 1;
     private static final double BASE_SPEED = 4;
 
@@ -71,7 +63,6 @@ final class StudioItemParts {
         }
     }
 
-    /** 1.21.4 brought item model definitions ({@code assets/<ns>/items/}) and the data component API. */
     static boolean definitionsOn(String version) {
         String[] parts = version.split("[^0-9]+");
         int major = parts.length > 0 && !parts[0].isEmpty() ? Integer.parseInt(parts[0]) : 0;
@@ -83,7 +74,6 @@ final class StudioItemParts {
         return minor > 21 || (minor == 21 && patch >= 4);
     }
 
-    /** What is wrong with the M1 fields, or null. Same rules as {@code crates/studio-format/src/item.rs}. */
     static String problem(Map<String, Object> data) {
         if (data.get("look") instanceof Map<?, ?> raw) {
             Map<String, Object> look = StudioActions.map(raw);
@@ -137,7 +127,6 @@ final class StudioItemParts {
         return !StudioText.text(look, "texture", "").isBlank() || !StudioText.text(look, "model", "").isBlank();
     }
 
-    /** Before 1.21.4: the custom model data number the app's pack gave this item, or -1 (no pack built yet). */
     @SuppressWarnings("unchecked")
     int oldModel(String id) {
         if (definitions) {
@@ -160,10 +149,6 @@ final class StudioItemParts {
         return numbers.get(id) instanceof Double number ? number.intValue() : -1;
     }
 
-    /**
-     * Sets the item's components on {@code stack} (after its meta is set, which would replace them). Returns the
-     * names of the parts this server couldn't take.
-     */
     List<String> apply(String id, Map<String, Object> data, ItemStack stack) {
         List<String> skipped = new ArrayList<>();
         String safe = id == null ? "item" : id;
@@ -186,7 +171,6 @@ final class StudioItemParts {
             part("glow", skipped, () -> Components.glow(stack));
         }
         if (Boolean.TRUE.equals(data.get("hideTooltip"))) {
-            // 1.21.5 and later; 1.21.4's hide_tooltip isn't in this API any more.
             part("hide tooltip", skipped, () -> Components.hideTooltip(stack));
         }
         if (data.get("food") instanceof Map<?, ?> raw) {
@@ -224,8 +208,6 @@ final class StudioItemParts {
         try {
             set.run();
         } catch (RuntimeException | LinkageError missing) {
-            // An older server without this component (NoSuchFieldError, NoClassDefFoundError, or Components failing
-            // to load at all before 1.21.4) or a value it refused.
             skipped.add(name);
         }
     }
@@ -235,10 +217,6 @@ final class StudioItemParts {
         return Math.max(least, Math.min(most, value));
     }
 
-    /**
-     * Every use of the data component API, in a class of its own: on a server without that API this class fails to
-     * load (inside {@link #part}'s try) instead of taking {@link StudioItemParts} and the items down with it.
-     */
     private static final class Components {
         private Components() {
         }
@@ -298,8 +276,6 @@ final class StudioItemParts {
             float speed = (float) number(tool, "speed", 6, 0, 1000);
             Tool.Builder builder = Tool.tool().defaultMiningSpeed(1).damagePerBlock(StudioText.number(tool, "damagePerBlock", 1, 0, 1000));
             var blocks = RegistryAccess.registryAccess().getRegistry(RegistryKey.BLOCK);
-            // Own rules first (the game takes the first that matches): vanilla blocks by name; studio blocks
-            // (studio:<id>) are dug on the add-on's clock, which reads the same rules.
             if (tool.get("rules") instanceof List<?> rules) {
                 for (Object raw : rules) {
                     if (!(raw instanceof Map<?, ?> rawRule)) {
@@ -352,13 +328,11 @@ final class StudioItemParts {
             Equippable.Builder builder = Equippable.equippable(slot(StudioText.text(equip, "slot", "head")));
             boolean worn = !StudioText.text(equip, "texture", "").isBlank() || !StudioText.text(equip, "legsTexture", "").isBlank();
             if (worn) {
-                // The app's pack has equipment/<id>.json drawing the armor textures.
                 builder.assetId(Key.key("monolab", id));
             }
             stack.setData(DataComponentTypes.EQUIPPABLE, builder.build());
         }
 
-        /** A studio song (registered when the server started) for jukeboxes to play. */
         static void disc(ItemStack stack, String song) {
             org.bukkit.JukeboxSong found = RegistryAccess.registryAccess().getRegistry(RegistryKey.JUKEBOX_SONG).get(Key.key("monolab", song));
             if (found == null) {
@@ -367,7 +341,6 @@ final class StudioItemParts {
             stack.setData(DataComponentTypes.JUKEBOX_PLAYABLE, io.papermc.paper.datacomponent.item.JukeboxPlayable.jukeboxPlayable(found).build());
         }
 
-        /** An armor trim from the server's registries (vanilla, or one a datapack added). */
         static void trim(ItemStack stack, String pattern, String material) {
             Key patternKey = Key.key(pattern.contains(":") ? pattern.trim().toLowerCase(Locale.ROOT) : "minecraft:" + pattern.trim().toLowerCase(Locale.ROOT));
             Key materialKey = Key.key(material.contains(":") ? material.trim().toLowerCase(Locale.ROOT) : "minecraft:" + material.trim().toLowerCase(Locale.ROOT));

@@ -48,17 +48,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
-/**
- * What studio commands, menus, items and rules do: a list of actions ("send a message", "play a sound",
- * "give an item"...) run for a player, and conditions that decide whether they run. Variables (per player
- * and for the whole server) live in {@code studio/data/variables.json}.
- */
 final class StudioActions {
-    /**
-     * Text placeholders for one run: {@code <arg1>}, {@code <message>}... Values are plain text. A mob's skill (M5) also
-     * names its {@code caster} (the mob) and the {@code target} entity the actions run on; elsewhere both are null and
-     * entity actions use the player.
-     */
     record Run(Player player, Map<String, String> extra, Entity caster, Entity target) {
         Run(Player player, Map<String, String> extra) {
             this(player, extra, null, null);
@@ -70,12 +60,10 @@ final class StudioActions {
             return new Run(player, more, caster, target);
         }
 
-        /** Who entity actions (damage, heal, potion...) act on: the skill's target, else the player. */
         Entity subject() {
             return target != null ? target : player;
         }
 
-        /** Who fires projectiles and pushes away: the mob in a skill, else the player. */
         Entity source() {
             return caster != null ? caster : player;
         }
@@ -89,19 +77,13 @@ final class StudioActions {
         "health", "set_permission", "set_group", "manage_world", "region", "history"
     };
     static final String[] PROJECTILES = {"arrow", "snowball", "fireball", "small_fireball", "wither_skull", "trident"};
-    /** Set while a skill's {@code damage} action hurts something, so that hit doesn't start more skills. */
     private static final ThreadLocal<Boolean> SKILL_HIT = ThreadLocal.withInitial(() -> false);
     static final String[] CONDITIONS = {"permission", "world", "variable", "chance", "online", "holding", "advancement", "quest", "money",
         "has_item", "gamemode", "health", "level", "sneaking", "time", "weather", "group"};
-    /** A repeat runs its steps this many times at most. */
     private static final int MOST_REPEATS = 100;
-    /** Steps one run may go through in all, counting each branch and round. */
     private static final int MOST_RUN = 2000;
-    /** Set by a {@code cancel} step while a cancellable event's rules run on this thread (StudioRules reads it). */
     static final ThreadLocal<boolean[]> CANCEL = new ThreadLocal<>();
-    /** A step put in front of a repeat's round: the rest of the run sees {@code <index>} as that round. */
     private static final String ROUND = "\0round";
-    /** A run may not wait longer than ten minutes in all, nor chain more than this many actions. */
     private static final int MOST_WAIT = 20 * 60 * 10;
     private static final int MOST_STEPS = 200;
 
@@ -114,7 +96,6 @@ final class StudioActions {
     private volatile boolean dirty;
     private volatile Function<String, ItemStack> items = id -> null;
     private volatile BiConsumer<Player, String> menus = (player, id) -> {};
-    /** Actions and conditions other studio features add (open a dialog, grant an advancement...), by type. */
     private final Map<String, BiConsumer<Map<String, Object>, Run>> moreActions = new ConcurrentHashMap<>();
     private final Map<String, java.util.function.BiPredicate<Map<String, Object>, Run>> moreConditions = new ConcurrentHashMap<>();
 
@@ -126,13 +107,11 @@ final class StudioActions {
         StudioText.variables = this::variables;
     }
 
-    /** Where studio items come from (by id) and how menus open. */
     void connect(Function<String, ItemStack> items, BiConsumer<Player, String> menus) {
         this.items = items;
         this.menus = menus;
     }
 
-    /** Another feature's action type; it runs on whatever thread the run is on, so it hops to the player's itself. */
     void action(String type, BiConsumer<Map<String, Object>, Run> step) {
         moreActions.put(type, step);
     }
@@ -141,14 +120,10 @@ final class StudioActions {
         moreConditions.put(type, test);
     }
 
-    // ---------- text ----------
-
-    /** Text with our placeholders, the run's extras and {@code <var:name>} / {@code <pvar:name>}, as a component. */
     Component render(String text, Run run) {
         return StudioText.render(variables(text, run), run.player(), escaped(run));
     }
 
-    /** The same, as plain text for commands (no MiniMessage). */
     String plain(String text, Run run) {
         String out = StudioText.fill(variables(text, run), run.player(), Map.of());
         for (Map.Entry<String, String> one : run.extra().entrySet()) {
@@ -157,14 +132,8 @@ final class StudioActions {
         return out;
     }
 
-    /** Values a player typed (a dialog's inputs) go into a command only as a name, number or id. */
     static final java.util.regex.Pattern SAFE = java.util.regex.Pattern.compile("[A-Za-z0-9_.-]{0,64}");
 
-    /**
-     * A command's text with placeholders filled. {@code <input:key>} must be {@link #SAFE} (else {@code null}:
-     * the command doesn't run, so nobody can type {@code @a} or a second argument into it); {@code <input:key|raw>}
-     * puts it in as typed, on one line, for a plugin's last free-text argument.
-     */
     String commandLine(String text, Run run) {
         String out = text == null ? "" : text;
         Map<String, String> raw = new HashMap<>();
@@ -173,7 +142,6 @@ final class StudioActions {
                 if (out.contains("<" + one.getKey() + ">") && !SAFE.matcher(one.getValue()).matches()) {
                     return null;
                 }
-                // Put raw text in after the other placeholders, so what was typed is never read as one.
                 String mark = "\u0000" + raw.size() + "\u0000";
                 if (out.contains("<" + one.getKey() + "|raw>")) {
                     out = out.replace("<" + one.getKey() + "|raw>", mark);
@@ -200,7 +168,6 @@ final class StudioActions {
         return variables(text, run.player());
     }
 
-    /** {@code <var:name>} and, with a player, {@code <pvar:name>} filled in. */
     String variables(String text, Player player) {
         if (text == null || text.indexOf("var:") < 0) {
             return text == null ? "" : text;
@@ -243,9 +210,6 @@ final class StudioActions {
         return String.valueOf(value);
     }
 
-    // ---------- conditions ----------
-
-    /** True when every condition holds (an empty list always holds). */
     boolean test(Object conditions, Run run) {
         if (!(conditions instanceof List<?> list)) {
             return true;
@@ -336,13 +300,8 @@ final class StudioActions {
         return parsed == null ? fallback : parsed;
     }
 
-    // ---------- actions ----------
-
-    /** Runs the actions in order on the right thread; a {@code wait} puts the rest off. Returns the types it started. */
     List<String> run(Object actions, Run run) {
         List<Map<String, Object>> steps = new ArrayList<>();
-        // Functions go in place of their step now (studio_format::function::expand), so a wait inside one puts the
-        // rest of the whole run off.
         expand(actions, steps, 0);
         List<String> started = new ArrayList<>();
         for (Map<String, Object> one : steps) {
@@ -352,18 +311,15 @@ final class StudioActions {
         return started;
     }
 
-    /** {@code then}/{@code else} of an if, or a loop's body, with functions put in place. */
     private List<Map<String, Object>> branch(Object actions) {
         List<Map<String, Object>> out = new ArrayList<>();
         expand(actions, out, 0);
         return out;
     }
 
-    /** Functions inside functions, at most (that also stops one that runs itself). */
     private static final int MOST_DEPTH = 8;
     private volatile Map<String, Map<String, Object>> functions = Map.of();
 
-    /** Reads the {@code function} files: named action lists other lists run with {@code {"type": "function"}}. */
     void functions(Studio studio) {
         studio.add(new Studio.Feature() {
             @Override
@@ -415,7 +371,6 @@ final class StudioActions {
         for (int at = from; at < steps.size(); at++) {
             Map<String, Object> one = steps.get(at);
             String kind = StudioText.text(one, "type", "");
-            // Flow: an if or a repeat puts its steps in front of the rest, so a wait inside one waits for all after it.
             if ("if".equals(kind) || "repeat".equals(kind)) {
                 List<Map<String, Object>> next = new ArrayList<>();
                 if ("if".equals(kind)) {
@@ -593,7 +548,6 @@ final class StudioActions {
                 if (more != null) {
                     more.accept(one, run);
                 }
-                // Unknown actions are skipped, so newer files still half-work on an older add-on.
             }
         }
     }
@@ -612,14 +566,10 @@ final class StudioActions {
         return "subtract".equals(op) ? now - by : now + by;
     }
 
-    // ---------- entity actions (M5) ----------
-
-    /** True while a skill's own {@code damage} action is hurting something (on that thread). */
     static boolean bySkill() {
         return SKILL_HIT.get();
     }
 
-    /** damage, heal, potion, launch, particle, projectile and summon: on the run's target, else its player. */
     private void entityStep(String type, Map<String, Object> one, Run run) {
         Entity subject = run.subject();
         Entity source = run.source();
@@ -667,7 +617,6 @@ final class StudioActions {
                 double forward = Math.max(-4, Math.min(4, number(one.get("forward"), 0)));
                 Vector way = null;
                 if (run.caster() != null && run.caster() != subject && run.caster().getWorld().equals(subject.getWorld())) {
-                    // In a skill: away from the mob.
                     way = subject.getLocation().toVector().subtract(run.caster().getLocation().toVector()).setY(0);
                 }
                 if (way == null || way.lengthSquared() < 1e-6) {
@@ -714,12 +663,10 @@ final class StudioActions {
                 }
             });
             default -> {
-                // Not an entity action.
             }
         }
     }
 
-    /** Fires from the shooter toward the target (its middle), or where the shooter looks. On the shooter's thread. */
     private static void shoot(LivingEntity shooter, Entity target, Map<String, Object> one) {
         Class<? extends Projectile> kind = switch (StudioText.text(one, "projectile", "arrow").trim().toLowerCase(Locale.ROOT)) {
             case "snowball" -> Snowball.class;
@@ -749,7 +696,6 @@ final class StudioActions {
         }
     }
 
-    /** A vanilla effect by its key ({@code speed}, {@code minecraft:regeneration}). */
     static PotionEffectType effect(String name) {
         NamespacedKey key = NamespacedKey.fromString(StudioLoot.clean(name));
         if (key == null) {
@@ -762,7 +708,6 @@ final class StudioActions {
         }
     }
 
-    /** A vanilla particle by its key ({@code flame}); only ones that need no extra data (colour, block...). */
     static Particle particle(String name) {
         String key = StudioLoot.clean(name);
         for (Particle one : Particle.values()) {
@@ -771,13 +716,11 @@ final class StudioActions {
                     return one.getDataType() == Void.class ? one : null;
                 }
             } catch (RuntimeException | LinkageError skipped) {
-                // A particle this server can't name.
             }
         }
         return null;
     }
 
-    /** On an entity's own thread; nothing when it is gone. */
     void onEntity(Entity entity, Runnable task) {
         if (entity == null || !entity.isValid()) {
             return;
@@ -785,7 +728,6 @@ final class StudioActions {
         entity.getScheduler().run(plugin, scheduled -> task.run(), null);
     }
 
-    /** Where an entity is, on that spot's thread; a dead mob (a death skill) still has its last spot. */
     private void atSpot(Entity entity, java.util.function.Consumer<Location> task) {
         if (entity.isValid()) {
             entity.getScheduler().run(plugin, scheduled -> task.accept(entity.getLocation()), null);
@@ -804,11 +746,9 @@ final class StudioActions {
         player.getScheduler().run(plugin, scheduled -> task.run(), null);
     }
 
-    /** A studio item ({@code studio:<id>}) or a material ({@code diamond}). */
     ItemStack stack(String item, int amount) {
         ItemStack stack;
         if (item.startsWith("studio:")) {
-            // studio:item/<id> is the same as studio:<id> (mobs' equipment names items that way).
             String ref = item.substring(7);
             ItemStack made = items.apply(ref.startsWith("item/") ? ref.substring(5) : ref);
             stack = made == null ? null : made.clone();
@@ -822,9 +762,6 @@ final class StudioActions {
         return stack;
     }
 
-    // ---------- variables ----------
-
-    /** A player variable as a number: 0 when it isn't set or isn't a number (shops keep money there). */
     double playerNumber(Player player, String name) {
         Object value = mine(player).get(name);
         Double number = value instanceof Double one ? one : (value == null ? null : parse(String.valueOf(value)));
@@ -878,7 +815,6 @@ final class StudioActions {
                             playerVars.put(uuid, mine);
                         }
                     } catch (IllegalArgumentException skipped) {
-                        // Not a player id.
                     }
                 });
             }
@@ -887,7 +823,6 @@ final class StudioActions {
         }
     }
 
-    /** Writes the variables when they changed. Runs off the server thread. */
     void save() {
         if (!dirty) {
             return;
@@ -937,7 +872,6 @@ final class StudioActions {
         return (Map<String, Object>) raw;
     }
 
-    /** Checks an action list's shape, for status.json. {@code null} = fine. */
     static String problem(Object actions, BiFunction<String, String, Boolean> known) {
         if (actions == null) {
             return null;
@@ -953,7 +887,6 @@ final class StudioActions {
                 return "There is no menu called " + menu + ".";
             }
             if ("give".equals(type) && one.get("item") instanceof String item && item.startsWith("studio:")) {
-                // studio:<item>, or studio:block/<id> and studio:furniture/<id> for their own items.
                 String ref = item.substring(7);
                 int slash = ref.indexOf('/');
                 String kind = slash > 0 ? ref.substring(0, slash) : "item";

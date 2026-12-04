@@ -1,18 +1,9 @@
-//! Team Storage (F6): files a team keeps for later — a friend's .bbmodel, a resource pack, a plugin jar, a bundle
-//! of settings — outside any server folder, so deleting a server doesn't take them. They live on the PC that
-//! hosts the team's servers (the place teammates can reach over Monolink), in
-//! `<app data>/team-storage/<team>/`: `index.json` and `files/<id>-<version>`. The same name again adds a version.
-//! Trash keeps files until emptied. Roles: Viewer lists and downloads, Developer adds and puts files into servers,
-//! Admin and Owner trash, restore and change the limit.
-
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Default space per team.
 pub const DEFAULT_LIMIT_GB: u64 = 5;
-/// Biggest single file.
 pub const MOST_FILE: u64 = 4 * 1024 * 1024 * 1024;
 const GB: u64 = 1024 * 1024 * 1024;
 
@@ -46,13 +37,11 @@ pub struct StorageItem {
 pub struct StorageIndex {
     #[serde(default)]
     pub items: Vec<StorageItem>,
-    /// Space for the team in GB (0 = the default).
     #[serde(default)]
     #[specta(type = f64)]
     pub limit_gb: u64,
 }
 
-/// What the screens show: the items, the space used and the limit (bytes).
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StorageView {
@@ -63,7 +52,6 @@ pub struct StorageView {
     pub limit: u64,
 }
 
-/// One team's storage folder.
 pub struct Storage {
     dir: PathBuf,
 }
@@ -72,7 +60,6 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0)
 }
 
-/// A team id as a folder name (ids are the account server's, but never trust a path piece).
 fn safe(team: &str) -> Result<&str, String> {
     if !team.is_empty() && team.len() <= 64 && team.chars().all(|one| one.is_ascii_alphanumeric() || one == '-' || one == '_') {
         Ok(team)
@@ -81,7 +68,6 @@ fn safe(team: &str) -> Result<&str, String> {
     }
 }
 
-/// A file name people see: no folders, no control characters, up to 120 characters.
 fn clean_name(name: &str) -> Result<String, String> {
     let name = name.trim().rsplit(['/', '\\']).next().unwrap_or_default().trim().to_string();
     if name.is_empty() || name == "." || name == ".." || name.chars().any(char::is_control) || name.chars().count() > 120 {
@@ -117,7 +103,6 @@ impl Storage {
         (if gb == 0 { DEFAULT_LIMIT_GB } else { gb }) * GB
     }
 
-    /// Bytes kept, every version and the trash included.
     pub fn used(&self) -> u64 {
         self.index().items.iter().flat_map(|item| item.versions.iter()).map(|one| one.size).sum()
     }
@@ -136,7 +121,6 @@ impl Storage {
         Ok(self.dir.join("files").join(format!("{id}-{version}")))
     }
 
-    /// Adds a file (copied from `source`) under `name`; the same name adds a version to that item.
     pub fn put(&self, source: &Path, name: &str, note: &str, tags: &[String], by: &str) -> Result<StorageItem, String> {
         let name = clean_name(name)?;
         let size = fs::metadata(source).map_err(|error| format!("Could not read the file: {error}"))?.len();
@@ -183,7 +167,6 @@ impl Storage {
         self.save(&index)
     }
 
-    /// Deletes trashed items for good.
     pub fn empty_trash(&self) -> Result<u32, String> {
         let mut index = self.index();
         let gone: Vec<StorageItem> = index.items.iter().filter(|one| one.trashed).cloned().collect();
@@ -197,7 +180,6 @@ impl Storage {
         Ok(gone.len() as u32)
     }
 
-    /// Renames an item and sets its note and tags (empty clears them). The name can't be another live item's.
     pub fn edit(&self, id: &str, name: &str, note: &str, tags: &[String]) -> Result<StorageItem, String> {
         let name = clean_name(name)?;
         let mut index = self.index();
@@ -219,7 +201,6 @@ impl Storage {
         Ok(done)
     }
 
-    /// Deletes one old version of an item for good. The last version stays: trash the item instead.
     pub fn drop_version(&self, id: &str, version: u32) -> Result<(), String> {
         let mut index = self.index();
         let item = index.items.iter_mut().find(|one| one.id == id).ok_or("There is no such file in Storage.")?;
@@ -244,8 +225,6 @@ impl Storage {
     }
 }
 
-/// What a team role may do with Storage: `list`/`get` (everyone), `put`/`use` (Developer and up),
-/// `trash`/`limit` (Admin and Owner).
 pub fn may(role: &str, action: &str) -> bool {
     let rank = match role {
         "owner" => 3,
@@ -261,12 +240,10 @@ pub fn may(role: &str, action: &str) -> bool {
     }
 }
 
-/// The piece of a download starting at `at` (bytes `at..end`), or None past the end.
 pub fn part_range(size: u64, at: u64, part: u64) -> Option<(u64, u64)> {
     (at < size).then(|| (at, (at + part).min(size)))
 }
 
-/// Where a Storage file goes in a server: a folder inside it (no `..`), and the item's name.
 pub fn target_in_server(folder: &str, name: &str) -> Result<String, String> {
     let folder = folder.replace('\\', "/");
     let folder = folder.trim_matches('/');

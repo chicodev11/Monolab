@@ -28,7 +28,6 @@ function when(at: number) {
   return new Date(at * 1000).toLocaleString();
 }
 
-/** A file's kind from its name: the icon and a short word for it. */
 function kindOf(name: string): { icon: string; label: string; folder: string } {
   const ext = name.toLowerCase().split(".").pop() ?? "";
   if (ext === "jar") return { icon: "package", label: tr("Plugin or mod"), folder: "plugins" };
@@ -44,11 +43,6 @@ function kindOf(name: string): { icon: string; label: string; folder: string } {
 const last = (item: StorageItem) => item.versions[item.versions.length - 1];
 const itemSize = (item: StorageItem) => item.versions.reduce((sum, one) => sum + Number(one.size ?? 0), 0);
 
-/**
- * F6: the team's Storage. The host's window (`team`) works on its own folder; a teammate's server window
- * (`serverId`) asks the host over Monolink, and downloads and uploads in pieces. Files on the left (search,
- * tags, sort); the picked file on the right with its note, tags and every version.
- */
 export function TeamStorage({
   team,
   serverId,
@@ -59,15 +53,10 @@ export function TeamStorage({
   onError,
   confirm,
 }: {
-  /** The host's window: this team's storage on this PC. */
   team?: string;
-  /** A teammate's window: the server it shows (the storage is its host's). */
   serverId?: string;
-  /** Servers a file can be put into. */
   servers: Server[];
-  /** Admin or Owner: trash, restore, empty the trash, delete old versions, change the space. */
   canTrash: boolean;
-  /** Developer and up: add files, edit them, put them into servers. */
   canPut?: boolean;
   onNotice: (message: string) => void;
   onError: (message: string) => void;
@@ -129,7 +118,6 @@ export function TeamStorage({
     await call("__storage_put", { id: serverId, upload, name: file.name, note: "", tags: [] });
   };
 
-  /** Files dropped on the list: a teammate's window sends them up in pieces. (The host adds files with Add files.) */
   const canDrop = canPut && !host;
   const drop = (files: File[]) => {
     if (!files.length || !canDrop) return;

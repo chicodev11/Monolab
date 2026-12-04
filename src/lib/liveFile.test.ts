@@ -3,7 +3,6 @@ import { Compartment, EditorState } from "@codemirror/state";
 import { ChangeSet, Text } from "@codemirror/state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// A host like live_file.rs, in memory: one document, one order, events to every listener.
 type Wire = { clientID: string; changes: unknown };
 const host = { doc: Text.of([""]), version: 0, log: [] as Wire[], members: new Set<string>() };
 const listeners = new Map<string, ((payload: unknown) => void)[]>();
@@ -85,11 +84,9 @@ describe("live editing", { timeout: 40_000 }, () => {
     const amy = editor("motd: hello\nport: 25565");
     await settle();
     amy.view.dispatch({ changes: { from: 11, insert: " world" } });
-    // Bob opened an older copy: he gets Amy's text, not his own.
     const bob = editor("motd: hello\nport: 25565");
     await settle();
     expect(bob.view.state.doc.toString()).toBe("motd: hello world\nport: 25565");
-    // Both type at the same moment in different places.
     amy.view.dispatch({ changes: { from: 0, insert: "# amy\n" } });
     bob.view.dispatch({ changes: { from: bob.view.state.doc.length, insert: "\nmax-players: 20" } });
     await settle();
@@ -127,12 +124,10 @@ describe("live editing", { timeout: 40_000 }, () => {
     for (let round = 0; round < 4; round += 1) await settle();
     amy.view.dispatch({ changes: { from: 0, insert: "a" } });
     for (let round = 0; round < 3; round += 1) await settle();
-    // Bob saw nothing yet; his next edit is turned away, he pulls, and both end the same.
     bob.view.dispatch({ changes: { from: bob.view.state.doc.length, insert: "b" } });
     for (let round = 0; round < 6; round += 1) await settle();
     expect(host.doc.toString().length).toBe(5);
     expect(bob.view.state.doc.toString()).toBe(host.doc.toString());
-    // Amy only reads now: without events she catches up on the next 30-second check.
     expect(host.doc.toString().startsWith(amy.view.state.doc.toString())).toBe(true);
     amy.stop();
     bob.stop();

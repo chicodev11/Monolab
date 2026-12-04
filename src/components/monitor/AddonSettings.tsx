@@ -18,7 +18,6 @@ const LABELS: Record<string, [() => string, () => string]> = {
   studio: [() => tr("Studio"), () => tr("Scoreboards, tab list, MOTD and more from the Studio tab")],
 };
 
-/** Feature switches of the Monolab add-on, kept in its config.yml. */
 export function AddonSettings({ serverId, serverName, status, onUpdate, onError, onClose }: {
   serverId: string;
   serverName: string;
@@ -29,7 +28,6 @@ export function AddonSettings({ serverId, serverName, status, onUpdate, onError,
 }) {
   const [updating, setUpdating] = useState(false);
   const [switches, setSwitches] = useState<Switch[] | null>(null);
-  // Pumpkin only: whether pumpkin.toml lets the plugin use its data folder (null elsewhere).
   const [allowed, setAllowed] = useState<boolean | null>(null);
   useEffect(() => {
     commands.addonConfig(serverId).then(setSwitches).catch((cause) => onError(String(cause)));

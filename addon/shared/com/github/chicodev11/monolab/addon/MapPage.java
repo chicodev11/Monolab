@@ -1,6 +1,5 @@
 package com.github.chicodev11.monolab.addon;
 
-/** The page friends see: a pannable, zoomable canvas over the tiles {@link MapWeb} serves. No backslashes in here. */
 final class MapPage {
     private MapPage() {
     }

@@ -14,10 +14,6 @@ import java.util.Map;
 import java.util.zip.GZIPInputStream;
 import javax.imageio.ImageIO;
 
-/**
- * Draws the {@code .mnm} tiles {@link MapRender} writes as top-down PNG pictures. This is the same picture the
- * Monolab app draws (worldmap.rs), so the web map and the in-app map look alike.
- */
 final class MapView {
     static final int SPAN = MapRender.SPAN;
     static final int TILE = 128;
@@ -27,7 +23,6 @@ final class MapView {
     private MapView() {
     }
 
-    /** One 512 x 512 region of the map. */
     static final class Tile {
         String[] blocks = new String[0];
         String[] biomes = new String[0];
@@ -137,8 +132,6 @@ final class MapView {
         return 0;
     }
 
-    // ---- colors -------------------------------------------------------------------------------------------
-
     private static final int T_NONE = 0;
     private static final int T_GRASS = 1;
     private static final int T_FOLIAGE = 2;
@@ -154,7 +147,6 @@ final class MapView {
         String modifier = "";
     }
 
-    /** Block colors and biome tints, read from the palette.json the addon builds next to the tiles. */
     static final class Palette {
         private final Map<String, int[]> blocks = new HashMap<>();
         private final Map<String, Biome> biomes = new HashMap<>();
@@ -208,7 +200,6 @@ final class MapView {
                     }
                 }
             } catch (Exception unreadable) {
-                // Without a palette every block is plain grey; the map still draws.
             }
             BufferedImage grass = image(folder.resolve("grass.png"));
             if (grass != null) {
@@ -261,7 +252,6 @@ final class MapView {
 
         private static final Biome FALLBACK = new Biome();
 
-        /** Grass, foliage and water tint of a biome. */
         int[] tints(Biome biome) {
             Biome b = biome == null ? FALLBACK : biome;
             int grassTint = b.grass >= 0 ? b.grass : colormap(grass, grassW, grassH, b, 0x91bd59);
@@ -321,9 +311,6 @@ final class MapView {
         return (int) Math.min(255f, Math.max(0f, v));
     }
 
-    // ---- smooth biome tints -------------------------------------------------------------------------------
-
-    /** Source of regions while drawing, so the caller can cache them. */
     interface Regions {
         Tile get(int rx, int rz);
     }
@@ -453,7 +440,6 @@ final class MapView {
             return new float[][] {out, outFlag};
         }
 
-        /** Smoothed tints at one block, or null where no biome is known. */
         int[] at(int x, int z) {
             float fx = (x - x0) / (float) cell - 0.5f;
             float fz = (z - z0) / (float) cell - 0.5f;
@@ -486,8 +472,6 @@ final class MapView {
             return new int[] {pack(sum[0], sum[1], sum[2]), pack(sum[3], sum[4], sum[5]), pack(sum[6], sum[7], sum[8])};
         }
     }
-
-    // ---- shading ------------------------------------------------------------------------------------------
 
     private static float[] mute(float[] c, float dark, float saturation) {
         float luma = c[0] * 0.299f + c[1] * 0.587f + c[2] * 0.114f;
@@ -595,9 +579,6 @@ final class MapView {
         return new int[] {8, 0, 24};
     }
 
-    // ---- drawing ------------------------------------------------------------------------------------------
-
-    /** Draws {@code size} x {@code size} pixels, each covering {@code bpp} blocks, starting at block (left, top). ARGB. */
     static int[] render(Regions regions, Palette palette, int left, int top, int size, float bpp, boolean night, int[] voidRgb) {
         int stride = Math.max((int) Math.floor(bpp), 1);
         Cursor cursor = new Cursor(regions);
@@ -680,7 +661,6 @@ final class MapView {
         return out.toByteArray();
     }
 
-    /** Four pictures one zoom level closer, joined into one that covers four times the ground. */
     static int[] shrink(int[][] quarters, int size) {
         int half = size / 2;
         int[] out = new int[size * size];

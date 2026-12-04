@@ -1,8 +1,3 @@
-# Every push to main or dev and every pull request: the same checks as before a commit.
-# web: types, lint, unit tests, translations, the production build.
-# app: clippy and tests for src-tauri on Windows (it only builds there), the bindings, and the e2e smoke test.
-# relay / node / crates: the account server, the Linux node, the shared Monolink types and the studio file
-# format, on Linux (node only builds there).
 name: Check
 
 on:
@@ -42,7 +37,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # The web panel bundles dist/ into the app, so it must exist before cargo builds.
       - run: npm run build
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
@@ -60,8 +54,6 @@ jobs:
       - name: test nbt crate
         run: cargo test --manifest-path crates/nbt/Cargo.toml
       - run: npm run bindings:check
-      # e2e: the debug app with its web panel on 127.0.0.1:25566, driven by Playwright. The tests make one
-      # Paper 1.21.4 server (e2e/app.ts ensureTestServer), start it, read the console and stop it.
       - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4
         with:
           distribution: temurin
@@ -82,7 +74,6 @@ jobs:
             test-results/
           if-no-files-found: ignore
 
-  # One rustfmt style for every crate (rustfmt.toml at the root). Fix with `cargo fmt` in the crate's folder.
   fmt:
     name: rustfmt
     runs-on: ubuntu-latest

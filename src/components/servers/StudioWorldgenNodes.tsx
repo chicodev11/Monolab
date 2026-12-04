@@ -7,12 +7,6 @@ import { NumberField, put } from "./StudioItemFields";
 import { textOf, type StudioData } from "./StudioPreview";
 import { objectOf } from "./studioKinds";
 
-/**
- * A custom world's ground as a tree of nodes (`"shape"` in the generator, `Shape` in
- * `crates/studio-format/src/worldgen.rs`): the top node's value makes the height (middle height + hills × value).
- * Nodes that take several inputs (`inputs`) or one (`input`) show them in a row underneath.
- */
-
 export const WORLDGEN_SHAPES = ["noise", "constant", "add", "multiply", "min", "max", "clamp", "abs", "power", "terrace", "remap", "climate", "distance"];
 const MANY = ["add", "multiply", "min", "max"];
 const ONE = ["clamp", "abs", "power", "terrace", "remap"];
@@ -70,7 +64,6 @@ function summary(node: StudioData, noiseLabel: (one: string) => string): string 
   }
 }
 
-/** The nodes feeding one: `inputs` for nodes that take many, `input` for those that take one. */
 export function inputsOf(node: StudioData): StudioData[] {
   const type = typeOf(node);
   if (MANY.includes(type)) return Array.isArray(node.inputs) ? (node.inputs as unknown[]).map(objectOf) : [];
@@ -100,7 +93,6 @@ function replaced(root: StudioData, path: number[], next: StudioData | undefined
   return withInputs(root, changed);
 }
 
-/** A fresh node of a type (with a noise under nodes that take inputs, so they do something at once). */
 export function freshNode(type: string): StudioData {
   switch (type) {
     case "noise":
@@ -126,7 +118,6 @@ export function freshNode(type: string): StudioData {
   }
 }
 
-/** Noise layers as the same ground in nodes: their sum. */
 export function shapeFromLayers(layers: StudioData[]): StudioData {
   return { type: "add", inputs: layers.map((one) => ({ type: "noise", noise: textOf(one, "noise") || "perlin", scale: num(one, "scale", 256), octaves: num(one, "octaves", 4), amount: num(one, "amount", 1) })) };
 }
@@ -138,7 +129,6 @@ const GAP_Y = 46;
 
 type Placed = { path: number[]; node: StudioData; x: number; y: number };
 
-/** Lays the tree out top-down: each node above the middle of what feeds it. */
 function layout(root: StudioData): { boxes: Placed[]; edges: [number, number, number, number][]; width: number; height: number } {
   const boxes: Placed[] = [];
   const edges: [number, number, number, number][] = [];
@@ -244,7 +234,6 @@ export function WorldgenNodes({ shape, onChange, noises, noiseLabel }: { shape: 
           <Dropdown
             value={type}
             onChange={(next) => {
-              // Keep what fed it when the new kind takes inputs too.
               const fed = inputsOf(node);
               const made = freshNode(next);
               set(fed.length && (MANY.includes(next) || ONE.includes(next)) ? withInputs(made, MANY.includes(next) ? fed : fed.slice(0, 1)) : made);

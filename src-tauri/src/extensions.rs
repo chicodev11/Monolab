@@ -1,5 +1,3 @@
-//! `monolab.json` in a plugin or mod folder: declared settings, console actions and status values the app shows.
-
 use crate::integrations::{parse, Yaml};
 use serde::Deserialize;
 
@@ -59,7 +57,6 @@ pub struct Extension {
     pub settings: Vec<ExtSetting>,
     pub actions: Vec<ExtAction>,
     pub status: Vec<ExtStatus>,
-    /// Why the file couldn't be used, when it couldn't.
     pub problem: String,
 }
 
@@ -67,7 +64,6 @@ pub struct Extension {
 #[serde(rename_all = "camelCase")]
 pub struct ExtSetting {
     pub label: String,
-    /// number, text, bool or choice
     pub kind: String,
     pub options: Vec<String>,
     pub min: Option<f64>,
@@ -82,9 +78,7 @@ pub struct ExtSetting {
 #[serde(rename_all = "camelCase")]
 pub struct ExtAction {
     pub label: String,
-    /// Console command template (monolab.json); empty for MonolabApi buttons, which call the plugin instead.
     pub command: String,
-    /// True for MonolabApi buttons: the app leaves a request for the add-on rather than typing in the console.
     pub call: bool,
     pub args: Vec<ExtArg>,
     pub confirm: String,
@@ -95,7 +89,6 @@ pub struct ExtAction {
 pub struct ExtArg {
     pub name: String,
     pub label: String,
-    /// player, text or number
     pub kind: String,
 }
 
@@ -120,12 +113,10 @@ fn format_of(file: &str) -> &'static str {
     }
 }
 
-/// Files a declaration may point at: inside its own folder, a supported format.
 pub fn usable_file(file: &str) -> bool {
     !file.is_empty() && !format_of(file).is_empty() && crate::paths::check_relative(file).is_ok() && !file.contains("..")
 }
 
-/// Tabs the add-on's MonolabApi wrote to integrations.json; empty when the file is old (server stopped).
 pub fn from_api(json: &str, now_ms: u64) -> Vec<Extension> {
     let Ok(root) = serde_json::from_str::<serde_json::Value>(json) else { return Vec::new() };
     let at = root.get("at").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -183,7 +174,6 @@ pub fn from_api(json: &str, now_ms: u64) -> Vec<Extension> {
         .unwrap_or_default()
 }
 
-/// Files a declaration reads (settings and status), so the caller can fetch them first.
 pub fn declared_files(json: &str) -> Vec<String> {
     let Ok(declared) = serde_json::from_str::<Declared>(json) else { return Vec::new() };
     let mut files: Vec<String> = declared
@@ -198,13 +188,11 @@ pub fn declared_files(json: &str) -> Vec<String> {
     files
 }
 
-/// A folder that may hold a declaration: one plugin or mod config folder.
 pub fn usable_folder(folder: &str) -> bool {
     let Some((base, name)) = folder.split_once('/') else { return false };
     matches!(base, "plugins" | "config") && !name.is_empty() && !name.contains(['/', '\\']) && name != ".." && name != "."
 }
 
-/// Turns a declaration into what the app shows; `read` returns a declared file's text (or None when missing).
 pub fn build(folder: &str, json: &str, mut read: impl FnMut(&str) -> Option<String>) -> Extension {
     let fallback = folder.rsplit('/').next().unwrap_or(folder).to_string();
     let declared: Declared = match serde_json::from_str(json) {
@@ -334,7 +322,6 @@ pub fn value_at(file: &str, text: &str, key: &str) -> Option<String> {
     }
 }
 
-/// Checks a new value against the declared kind and limits; returns it normalised.
 pub fn check(setting: &ExtSetting, value: &str) -> Result<String, String> {
     let value = value.trim();
     if value.contains(['\r', '\n']) || value.len() > 500 {
@@ -370,7 +357,6 @@ fn yaml_scalar(kind: &str, value: &str) -> String {
     }
 }
 
-/// Writes a value at a dotted key, keeping the rest of the file as it was.
 pub fn set_at(file: &str, text: &str, key: &str, kind: &str, value: &str) -> Result<String, String> {
     let cannot = || "The value couldn't be changed safely in this file. Edit it in the Files tab.".to_string();
     let path: Vec<&str> = key.split('.').collect();

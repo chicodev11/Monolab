@@ -1,7 +1,3 @@
-//! What a teammate may do here, by their role grant: the rules of the app's `monolink_team::serve`
-//! and `web::api::run`. Requests and answers have the app's JSON shapes, so the app's Monolink window
-//! can talk to a node like it talks to a host PC.
-
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
@@ -17,12 +13,9 @@ use crate::power::Power;
 use crate::teamlog::TeamLog;
 use crate::transfer::Uploads;
 
-/// The app-wide admin commands that touch one server (the app's `SERVER_ADMINS`, `SERVER_OWNER`).
-/// Only `restore_backup` runs on a node, but the role rule comes first for all of them, as on a host PC.
 const SERVER_ADMINS: &[&str] = &["restore_backup", "restore_backup_paths", "upgrade_instance", "rollback_last_upgrade"];
 const SERVER_OWNER: &[&str] = &["trash_instance"];
 
-/// What changes a server: Developers and up (a Viewer only looks).
 const WRITES: &[&str] = &[
     "save_editable_file",
     "send_console_command",
@@ -42,13 +35,11 @@ const WRITES: &[&str] = &[
 ];
 
 const NOT_HERE: &str = "This isn't available on a Monolab node yet.";
-/// How long `__events` waits for something new (the app's wait).
 const EVENTS_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 pub struct Node {
     pub config: Config,
     pub keys: Vec<(u8, [u8; 32])>,
-    /// This machine's device id (the hash of its iroh key).
     pub me: DeviceId,
     pub log: TeamLog,
     pub tmux: Tmux,
@@ -56,13 +47,11 @@ pub struct Node {
     pub power: Power,
     pub uploads: Uploads,
     pub backups: Backups,
-    /// What the team hears besides server status (plugins added); `activity::report` reads the other end.
     pub activity: std::sync::mpsc::Sender<crate::activity::Item>,
     pub activity_out: std::sync::Mutex<Option<std::sync::mpsc::Receiver<crate::activity::Item>>>,
 }
 
 impl Node {
-    /// A node with its state under `data` (team log, uploads, backups).
     pub fn new(config: Config, me: DeviceId, data: &Path, tmux: Tmux) -> Node {
         let (activity, activity_out) = std::sync::mpsc::channel();
         Node {
@@ -89,15 +78,11 @@ pub fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_secs()).unwrap_or(0)
 }
 
-/// The servers a grant may reach here: named in the grant, attached to that team in the config, and
-/// configured on this machine.
 pub fn reach(config: &Config, grant: &Grant) -> Vec<String> {
     let Some(team) = config.team(&grant.team) else { return Vec::new() };
     grant.servers.iter().filter(|id| team.servers.contains(id) && config.server(id).is_some()).cloned().collect()
 }
 
-/// Whether a grant (text) lets `peer` in now: signature, key, device, host, time, team version, and at
-/// least one server shared here. Gives the grant or a reason code (the app's codes).
 pub fn admit(node: &Node, text: &str, peer: &DeviceId, now: u64, seen: u64) -> Result<Grant, String> {
     let grant = relay_proto::grant::open(text, &node.keys).map_err(|refused| refused.code().to_string())?;
     grant.check(peer, &node.me, now, seen).map_err(|refused| refused.code().to_string())?;
@@ -107,25 +92,20 @@ pub fn admit(node: &Node, text: &str, peer: &DeviceId, now: u64, seen: u64) -> R
     Ok(grant)
 }
 
-/// What a teammate's app learns about the servers when it connects (the app's `welcome`).
 pub fn welcome(config: &Config, grant: &Grant) -> Value {
     let list: Vec<Value> = reach(config, grant)
         .iter()
         .filter_map(|id| config.server(id))
         .map(|server| json!({ "instance": server.id, "name": server.name, "adminOnly": config.admin_only(&grant.team, &server.id) }))
         .collect();
-    // `node`: the window hides what a node can't do yet (start, stop, uploads, backups, plugins).
     json!({ "role": grant.role.as_str(), "servers": list, "node": true })
 }
 
-/// Answers one request and writes it to the team log.
 pub fn serve(node: &Node, peer: &DeviceId, grant: &Grant, command: &str, body: &Value) -> Result<Value, String> {
     let result = serve_one(node, peer, grant, command, body);
-    // The window's long wait and each piece of an upload would fill the log (the app leaves them out too).
     if matches!(command, "__events" | "__upload_part") {
         return result;
     }
-    // A plugin's bytes are not something to keep in a log.
     let mut body = body.clone();
     if let Some(files) = body.get_mut("files").and_then(Value::as_array_mut) {
         for one in files.iter_mut().filter_map(Value::as_object_mut) {
@@ -151,7 +131,6 @@ fn serve_one(node: &Node, peer: &DeviceId, grant: &Grant, command: &str, body: &
     if viewer && WRITES.contains(&command) {
         return Err("You can look at this server but not change it.".into());
     }
-    // The server a request is about, if the teammate may open it.
     let server = || -> Result<&ServerConfig, String> {
         let id = text_arg(body, "id");
         if !servers.iter().any(|one| one == id) {
@@ -164,7 +143,6 @@ fn serve_one(node: &Node, peer: &DeviceId, grant: &Grant, command: &str, body: &
             let role = if viewer { "Viewer" } else { "Manager" };
             json!({ "name": format!("@{}", grant.handle), "role": role, "teamRole": grant.role.as_str(), "node": true })
         }
-        // F7: the team's Owner reads this node's teammate log (the host app shows it like its own).
         "__team_log" => {
             if grant.role < Role::Owner {
                 return Err("Only the team owner can read this node's teammate log.".into());
@@ -177,7 +155,6 @@ fn serve_one(node: &Node, peer: &DeviceId, grant: &Grant, command: &str, body: &
         "list_instances" => Value::Array(
             servers.iter().filter_map(|id| config.server(id)).enumerate().map(|(at, one)| instance_view(node, one, at)).collect(),
         ),
-        // Console lines and status changes of the servers this grant reaches, as they happen.
         "__events" => {
             let after = body.get("after").and_then(Value::as_u64).unwrap_or(0);
             node.events.wait(after, &servers, EVENTS_WAIT)
@@ -205,7 +182,6 @@ fn serve_one(node: &Node, peer: &DeviceId, grant: &Grant, command: &str, body: &
             let found = server()?;
             let path = text_arg(body, "path");
             match crate::files::read_text(&found.path, path) {
-                // A Viewer gets text files with their secrets hidden, like in the editor.
                 Ok(text) if viewer => {
                     let mut text = Value::String(text);
                     hide_secrets(&mut text);
@@ -260,7 +236,6 @@ fn serve_one(node: &Node, peer: &DeviceId, grant: &Grant, command: &str, body: &
             }
             added
         }
-        // The Monolab add-on (studio, map) isn't managed by a node: the plugins page shows it as not here.
         "addon_status" => {
             server()?;
             json!({ "supported": false, "reason": "A Monolab node doesn't manage the Monolab add-on.", "kind": "", "installed": false, "installedVersion": null, "latestVersion": 0, "needsUpdate": false, "running": false, "folder": "" })
@@ -308,7 +283,6 @@ fn serve_one(node: &Node, peer: &DeviceId, grant: &Grant, command: &str, body: &
     Ok(value)
 }
 
-/// The `server-port` in `server.properties`, or Minecraft's default.
 fn server_port(path: &Path) -> u16 {
     std::fs::read_to_string(path.join("server.properties"))
         .ok()
@@ -316,8 +290,6 @@ fn server_port(path: &Path) -> u16 {
         .unwrap_or(25565)
 }
 
-/// One server in the app's `InstanceView` shape (a `ServerInstance` with its state). Fields the node
-/// doesn't know are left at their defaults.
 fn instance_view(node: &Node, server: &ServerConfig, at: usize) -> Value {
     let missing = !server.path.is_dir();
     let running = node.running(server);
@@ -367,7 +339,6 @@ fn instance_view(node: &Node, server: &ServerConfig, at: usize) -> Value {
     })
 }
 
-/// A setting name that holds a secret (the app's `secret_name`).
 fn secret_name(name: &str) -> bool {
     let name = name.trim().trim_matches('"').trim_matches('\'').to_ascii_lowercase();
     ["password", "passwd", "secret", "token", "apikey", "api-key", "api_key", "private-key", "private_key", "webhook"]
@@ -375,8 +346,6 @@ fn secret_name(name: &str) -> bool {
         .any(|one| name.contains(one))
 }
 
-/// What a Viewer gets back: secret values in file text and console lines replaced by asterisks
-/// (the app's `hide_secrets`).
 pub fn hide_secrets(value: &mut Value) {
     static LINE: OnceLock<regex::Regex> = OnceLock::new();
     let line = LINE.get_or_init(|| {
@@ -425,8 +394,6 @@ mod tests {
         SigningKey::from_bytes(&[7; 32])
     }
 
-    /// A node with two servers, `survival` (attached, admin-only commands) and `creative` (attached)
-    /// in team `T1`, and `secret` attached to no team. `tmux` is a stand-in that always fails.
     fn node(name: &str) -> (Node, PathBuf) {
         let data = crate::files::tests::sandbox(name);
         for server in ["survival", "creative", "secret"] {
@@ -485,7 +452,6 @@ admin_only = ["survival"]
         let admitted = admit(&node, &good, &GUEST, NOW, 0).unwrap();
         assert_eq!(reach(&node.config, &admitted), ["survival", "creative"], "a server attached to no team stays shut");
 
-        // Signed with a key this node doesn't trust, or under a key number it doesn't know.
         let stranger = SigningKey::from_bytes(&[8; 32]);
         assert_eq!(admit(&node, &sign(&grant(Role::Developer), &stranger), &GUEST, NOW, 0).unwrap_err(), "bad_signature");
         let mut other_kid = grant(Role::Developer);
@@ -493,11 +459,9 @@ admin_only = ["survival"]
         assert_eq!(admit(&node, &sign(&other_kid, &signing()), &GUEST, NOW, 0).unwrap_err(), "unknown_key");
         assert_eq!(admit(&node, "garbage", &GUEST, NOW, 0).unwrap_err(), "malformed");
 
-        // Expired, or made in the future.
         assert_eq!(admit(&node, &good, &GUEST, NOW + LIFE_SECS, 0).unwrap_err(), "expired");
         assert_eq!(admit(&node, &good, &GUEST, NOW - 1000, 0).unwrap_err(), "clock");
 
-        // Another team, another device, another host, an older team version.
         let mut other_team = grant(Role::Owner);
         other_team.team = "T2".into();
         assert_eq!(admit(&node, &sign(&other_team, &signing()), &GUEST, NOW, 0).unwrap_err(), "not_shared");
@@ -507,7 +471,6 @@ admin_only = ["survival"]
         assert_eq!(admit(&node, &sign(&other_host, &signing()), &GUEST, NOW, 0).unwrap_err(), "wrong_host");
         assert_eq!(admit(&node, &good, &GUEST, NOW, 4).unwrap_err(), "outdated");
 
-        // Only servers this node never attached for the team.
         let mut elsewhere = grant(Role::Developer);
         elsewhere.servers = vec!["secret".into()];
         assert_eq!(admit(&node, &sign(&elsewhere, &signing()), &GUEST, NOW, 0).unwrap_err(), "not_shared");
@@ -528,14 +491,12 @@ admin_only = ["survival"]
         );
         assert_eq!(std::fs::read_to_string(data.join("creative/server.properties")).unwrap().lines().last(), Some("motd=hi"));
 
-        // Viewers read, with secrets hidden.
         let text = serve(&node, &GUEST, &viewer, "read_editable_file", &json!({ "id": "creative", "path": "server.properties" })).unwrap();
         assert!(text.as_str().unwrap().contains("rcon.password=********"));
         assert!(!text.as_str().unwrap().contains("hunter2"));
         let whoami = serve(&node, &GUEST, &viewer, "__whoami", &json!({})).unwrap();
         assert_eq!(whoami, json!({ "name": "@bob", "role": "Viewer", "teamRole": "viewer", "node": true }));
 
-        // A Developer saves; the file changes.
         let developer = grant(Role::Developer);
         serve(&node, &GUEST, &developer, "save_editable_file", &save).unwrap();
         assert_eq!(std::fs::read_to_string(data.join("creative/server.properties")).unwrap(), "motd=changed\n");
@@ -543,8 +504,6 @@ admin_only = ["survival"]
             serve(&node, &GUEST, &developer, "read_editable_file", &json!({ "id": "survival", "path": "server.properties" })).unwrap();
         assert!(text.as_str().unwrap().contains("hunter2"), "secrets are hidden from Viewers only");
 
-        // "Commands: admins only" on survival: a Developer is refused, an Admin gets past the role check
-        // (and then finds no tmux session, as the stand-in tmux always fails).
         let command = json!({ "id": "survival", "command": "list" });
         assert!(serve(&node, &GUEST, &developer, "send_console_command", &command).unwrap_err().contains("Only admins"));
         assert_eq!(serve(&node, &GUEST, &grant(Role::Admin), "send_console_command", &command).unwrap_err(), "The server is not running.");
@@ -553,7 +512,6 @@ admin_only = ["survival"]
             "The server is not running."
         );
 
-        // Owner-only and admin-only app commands keep their role rule.
         assert!(serve(&node, &GUEST, &grant(Role::Admin), "trash_instance", &json!({ "id": "creative" })).unwrap_err().contains("owner"));
         assert!(serve(&node, &GUEST, &developer, "restore_backup", &json!({ "id": "creative" })).unwrap_err().contains("Only admins"));
         assert_eq!(serve(&node, &GUEST, &grant(Role::Owner), "trash_instance", &json!({ "id": "creative" })).unwrap_err(), NOT_HERE);
@@ -568,7 +526,6 @@ admin_only = ["survival"]
         let developer = grant(Role::Developer);
         let at = |name: &str| json!({ "id": "creative", "fileName": name, "kind": "plugin", "path": "server.properties" });
 
-        // A Viewer looks: no power, uploads, backups or plugin changes.
         for command in [
             "start_instance",
             "stop_instance",
@@ -584,18 +541,15 @@ admin_only = ["survival"]
         ] {
             assert!(serve(&node, &GUEST, &viewer, command, &at("a.jar")).unwrap_err().contains("not change"), "{command}");
         }
-        // Downloads: a Viewer's text file has its secrets hidden.
         let handed = serve(&node, &GUEST, &viewer, "read_server_file_download", &at("")).unwrap();
         let text = String::from_utf8(crate::transfer::decode(handed["data"].as_str().unwrap()).unwrap()).unwrap();
         assert!(text.contains("rcon.password=********") && !text.contains("hunter2"), "{text}");
         let handed = serve(&node, &GUEST, &developer, "read_server_file_download", &at("")).unwrap();
         assert!(String::from_utf8(crate::transfer::decode(handed["data"].as_str().unwrap()).unwrap()).unwrap().contains("hunter2"));
 
-        // Starting needs a start command (none in this config); the stand-in tmux runs nothing.
         assert!(serve(&node, &GUEST, &developer, "start_instance", &at("")).unwrap_err().contains("start command"));
         assert!(serve(&node, &GUEST, &developer, "stop_instance", &at("")).unwrap_err().contains("not running"));
 
-        // Plugins: list, turn off, the add-on card says "not here".
         std::fs::create_dir_all(data.join("creative/plugins")).unwrap();
         std::fs::write(data.join("creative/plugins/A.jar"), "a").unwrap();
         let list = serve(&node, &GUEST, &viewer, "scan_addons", &at("")).unwrap();
@@ -603,7 +557,6 @@ admin_only = ["survival"]
         assert_eq!(serve(&node, &GUEST, &developer, "toggle_addon", &at("A.jar")).unwrap(), "A.jar.disabled");
         assert_eq!(serve(&node, &GUEST, &viewer, "addon_status", &at("")).unwrap()["supported"], false);
 
-        // Backups (needs `tar`): made by a Developer, restored only by an Admin.
         let made =
             serve(&node, &GUEST, &developer, "create_backup", &json!({ "id": "creative", "note": "n", "worldsOnly": false, "paths": [] }))
                 .unwrap();
@@ -623,7 +576,6 @@ admin_only = ["survival"]
         assert!(std::fs::read_to_string(data.join("creative/server.properties")).unwrap().contains("motd=hi"));
         serve(&node, &GUEST, &developer, "delete_backup", &at(&name)).unwrap();
 
-        // Events: only the servers this grant reaches.
         node.events.status("secret", "running");
         node.events.status("creative", "running");
         let heard = serve(&node, &GUEST, &viewer, "__events", &json!({ "after": 0 })).unwrap();
@@ -670,12 +622,10 @@ admin_only = ["survival"]
         let page = serve(&node, &GUEST, &owner, "browse_server_files", &json!({ "id": "creative", "path": "" })).unwrap();
         assert_eq!(page["entries"][0]["name"], "server.properties");
 
-        // A grant whose servers aren't attached here gets nothing at all.
         let mut stranger = grant(Role::Owner);
         stranger.servers = vec!["secret".into()];
         assert!(serve(&node, &GUEST, &stranger, "list_instances", &json!({})).unwrap_err().contains("No server"));
 
-        // Every request above went to the team log.
         let file = std::fs::read_dir(data.join("state/team-log")).unwrap().next().unwrap().unwrap().path();
         let lines = std::fs::read_to_string(file).unwrap();
         assert_eq!(lines.lines().count(), 9);

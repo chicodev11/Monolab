@@ -20,7 +20,6 @@ type Instance = Sent<InstanceView>;
 export const aikarJvmArgs =
   "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1";
 
-/** A server's Overview tool: its core and version, memory, Java and how it starts. */
 export function OverviewPage({ server, panelName, onVersion }: { server: Instance; panelName?: string; onVersion?: () => void }) {
   const { onError, onNotice, confirm, askText, askChoice, call, refresh } = useServices();
   const [systemMemoryMib, setSystemMemoryMib] = useState<number | null>(null);
@@ -57,7 +56,6 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server.id]);
 
-  // Launch settings save themselves a moment after a change, while the server is off.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -171,7 +169,6 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
         await save();
         await refresh();
       } catch {
-        // Saved on the next change.
       }
       return;
     }

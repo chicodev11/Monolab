@@ -1,20 +1,3 @@
-# Push a tag like v0.9.0 → builds the signed installer and publishes a GitHub Release with latest.json (the updater
-# reads it from releases/latest/download/latest.json). Needs the repository secret TAURI_SIGNING_PRIVATE_KEY.
-# The repository must stay public: the in-app updater (which doesn't sign in) downloads latest.json and the
-# installer from the release, and checks 4 s after start and every 10 minutes.
-# The forks are left out unless the repository variable BUNDLE_FORKS is `true`: building them took about 38 of a
-# release's 58 minutes, and the app fetches the PumpkinMC fork from its signed update list when a server needs it.
-# With it on: the PumpkinMC fork (chicodev11/PumpkinMC-fork, public; branch from the FORK_REF variable, default dev)
-# is bundled, and Horizon/Nova (private) too when FORKS_TOKEN, a fine-grained token with read access, is set.
-# A tag with a dash (v2.1.0-beta.1) is a pre-release: its latest.json is also copied to the release tagged
-# `beta`, which the Beta update channel reads. The repository variable DISCORD_CLIENT_ID turns on the
-# Discord status (Settings); without it the switch says this build has none.
-# Windows code signing (Authenticode) turns on when the secret WINDOWS_CERTIFICATE (a .pfx as base64) is
-# set, with WINDOWS_CERTIFICATE_PASSWORD; scripts/sign-windows.mjs signs the exe, installer and uninstaller.
-# Without it the installer is unsigned and SmartScreen warns, as before.
-# forks.mjs writes src-tauri/forks/fork.json {"build": N} from MONOLAB_FORK_BUILD: set the repository variable
-# FORK_BUILD to the fork-<n> release this installer's PumpkinMC matches (fork-release.yml); unset it stays 0,
-# which the app treats as the oldest build, so any published fork-<n> replaces the bundled copy.
 name: Release
 
 on:

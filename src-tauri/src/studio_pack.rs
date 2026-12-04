@@ -1,14 +1,3 @@
-//! Studio maker M0 (`docs/studio-maker.md`): the studio's own assets (`studio/assets/`) built into one resource
-//! pack (`studio/pack/monolab.zip`) that the add-on hands to players. The app builds it, so Paper, Pumpkin, SSH and
-//! panel servers all get the same pack, and the editor's previews can follow the same rules.
-//!
-//! - `assets/textures/<name>.png` (+ `<name>.png.mcmeta` for animation) → `monolab:studio/<name>`
-//! - `assets/models/<name>.json` → `monolab:studio/<name>` (Blockbench `.bbmodel` → `studio_pack_models.rs`)
-//! - `assets/sounds/<name>.ogg` → sound event `monolab:studio.<name>`
-//!
-//! The zip is the same bytes for the same assets (sorted, fixed times), so an unchanged pack keeps its SHA-1 and
-//! players aren't asked to download it again.
-
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
@@ -19,12 +8,9 @@ pub const FOLDERS: [&str; 3] = ["textures", "models", "sounds"];
 pub const MOST_TEXTURE: usize = 2 * 1024 * 1024;
 pub const MOST_SOUND: usize = 8 * 1024 * 1024;
 pub const MOST_MODEL: usize = 512 * 1024;
-/// Blockbench files carry their pictures inside, so they get more room.
 pub const MOST_BBMODEL: usize = 8 * 1024 * 1024;
-/// The whole pack. Clients refuse packs much over 250 MB anyway; a studio pack this big is a mistake.
 pub const MOST_PACK: usize = 100 * 1024 * 1024;
 
-/// What a folder takes: (file ending, most bytes).
 pub fn kind_of(folder: &str) -> Option<(&'static [&'static str], usize)> {
     match folder {
         "textures" => Some((&[".png", ".png.mcmeta"], MOST_TEXTURE)),
@@ -34,14 +20,12 @@ pub fn kind_of(folder: &str) -> Option<(&'static [&'static str], usize)> {
     }
 }
 
-/// `ruby_sword.png` in `textures` → `ruby_sword`. Names follow the studio's file names (a-z, 0-9, `-`, `_`).
 pub fn asset_name<'a>(folder: &str, file: &'a str) -> Option<&'a str> {
     let (endings, _) = kind_of(folder)?;
     let name = endings.iter().find_map(|ending| file.strip_suffix(ending))?;
     crate::studio::valid_id(name).then_some(name)
 }
 
-/// Checks an upload before it is written.
 pub fn check_upload(folder: &str, file: &str, bytes: &[u8]) -> Result<(), String> {
     let Some((_, most)) = kind_of(folder) else { return Err("Assets go in textures, models or sounds.".into()) };
     if asset_name(folder, file).is_none() {
@@ -79,8 +63,6 @@ pub fn check_upload(folder: &str, file: &str, bytes: &[u8]) -> Result<(), String
     Ok(())
 }
 
-/// The resource pack format for a Minecraft version, and the oldest the pack says it works with. Newer versions than
-/// the table get the newest known number plus an open range, which clients accept.
 pub fn pack_format(version: &str) -> u32 {
     let mut parts =
         version.split(|one: char| !one.is_ascii_digit()).filter(|one| !one.is_empty()).map(|one| one.parse::<u32>().unwrap_or(0));
@@ -104,7 +86,6 @@ pub fn pack_format(version: &str) -> u32 {
 
 pub fn mcmeta(version: &str) -> String {
     let format = pack_format(version);
-    // pack_format + supported_formats for clients before 1.21.9, min/max_format for 1.21.9 and later.
     serde_json::to_string_pretty(&serde_json::json!({
         "pack": {
             "description": "Monolab studio",
@@ -117,20 +98,14 @@ pub fn mcmeta(version: &str) -> String {
     .unwrap_or_default()
 }
 
-/// One file the pack is built from: folder, file name, bytes.
 pub type Source = (String, String, Vec<u8>);
 
-/// How the add-on gets the pack to players. Kept in `pack.json` next to the zip.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Sending {
-    /// `self`: the add-on's own small web server · `url`: an address the user uploads the zip to · `off`.
     pub mode: String,
-    /// The add-on's web server port (`self`).
     pub port: u16,
-    /// `url` mode's address, or for `self` a fixed public host (empty = the address the player joined with).
     pub address: String,
-    /// Players who decline are kicked.
     pub required: bool,
 }
 
@@ -144,32 +119,22 @@ impl Default for Sending {
 #[serde(rename_all = "camelCase")]
 pub struct PackInfo {
     pub schema: u32,
-    /// SHA-1 of the zip (hex), what the client checks. Empty before the first build.
     pub sha1: String,
     pub bytes: u64,
-    /// Unix seconds.
     pub built: u64,
     pub format: u32,
-    /// How many textures, models and sounds went in.
     pub counts: BTreeMap<String, u32>,
     #[serde(default)]
     pub sending: Sending,
 }
 
-/// A sound bigger than this streams from disk in the game (`"stream": true`).
 const STREAM_BYTES: usize = 256 * 1024;
 
-/// The pack zip. Unknown or misnamed files are skipped (the screen only lets good ones in).
-/// `extra`: files other studio kinds add (item models, fonts), by their path in the pack; they win over assets.
 pub fn build(version: &str, sources: &[Source], extra: &[(String, Vec<u8>)]) -> Result<(Vec<u8>, PackInfo), String> {
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut counts: BTreeMap<String, u32> = BTreeMap::new();
     let mut sounds = serde_json::Map::new();
     files.insert("pack.mcmeta".into(), mcmeta(version).into_bytes());
-    // A model only finds textures that are in an atlas, and the game's atlases list just its own folders
-    // (`block/`, `item/`, …): add ours (`studio/` assets, `model/` Blockbench skins) to the block atlas. Only that
-    // one: items take block-atlas textures too (like saplings), but 26.x rejects block models whose texture is also in
-    // the item atlas (it keeps one copy of a sprite and may pick the item one).
     let atlas = serde_json::to_vec_pretty(&serde_json::json!({
         "sources": [
             { "type": "directory", "source": "studio", "prefix": "studio/" },
@@ -186,7 +151,6 @@ pub fn build(version: &str, sources: &[Source], extra: &[(String, Vec<u8>)]) -> 
             }
             "models" if file.ends_with(".json") => format!("assets/{NAMESPACE}/models/studio/{name}.json"),
             "sounds" => {
-                // Long sounds (music discs, over 256 KB) stream, as the game's own music does, instead of loading whole.
                 let sound = if bytes.len() > STREAM_BYTES {
                     serde_json::json!({ "name": format!("{NAMESPACE}:studio/{name}"), "stream": true })
                 } else {
@@ -215,7 +179,6 @@ pub fn build(version: &str, sources: &[Source], extra: &[(String, Vec<u8>)]) -> 
         let mut zip = zip::ZipWriter::new(&mut out);
         let stamp = zip::DateTime::default();
         for (path, bytes) in &files {
-            // Pictures and sounds are already compressed; storing them is faster and the zip barely grows.
             let method = if path.ends_with(".png") || path.ends_with(".ogg") {
                 zip::CompressionMethod::Stored
             } else {
@@ -244,20 +207,15 @@ pub fn build(version: &str, sources: &[Source], extra: &[(String, Vec<u8>)]) -> 
     Ok((bytes, info))
 }
 
-/// Numbers that must never change once given out (glyph characters, block states, model data), by kind and name.
-/// A removed name keeps its number so it is never handed to something else (M1/M2 use this).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Ids {
     pub schema: u32,
-    /// kind → name → number
     pub given: BTreeMap<String, BTreeMap<String, u32>>,
-    /// kind → the next number to give (so a removed name's number is never given again)
     #[serde(default)]
     pub next: BTreeMap<String, u32>,
 }
 
 impl Ids {
-    /// The name's number, giving it the next free one (from `first`) the first time.
     pub fn number(&mut self, kind: &str, name: &str, first: u32) -> u32 {
         let given = self.given.entry(kind.to_string()).or_default();
         if let Some(one) = given.get(name) {

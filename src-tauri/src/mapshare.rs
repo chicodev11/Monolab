@@ -1,11 +1,7 @@
-//! The world map's web page runs inside the server's Monolab add-on, on a port of its own (like BlueMap), so friends
-//! reach it through a router port forward. The app only writes the add-on's `web.json` and reads `web-status.json`.
-
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 pub const DEFAULT_PORT: u16 = 8100;
-/// The first add-on version that carries the web map.
 pub const FIRST_ADDON: u32 = 28;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -13,7 +9,6 @@ pub const FIRST_ADDON: u32 = 28;
 pub struct Settings {
     pub enabled: bool,
     pub port: u16,
-    /// A secret first part of the address; empty means anyone who finds the port can look.
     pub token: String,
     pub players: bool,
     pub name: String,
@@ -60,7 +55,6 @@ pub fn make_token() -> String {
     crate::web::make_key().chars().take(32).collect()
 }
 
-/// What follows `host:port` in the address friends open.
 pub fn path_of(settings: &Settings) -> String {
     if settings.token.is_empty() {
         "/".to_string()

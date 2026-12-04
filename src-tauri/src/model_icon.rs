@@ -1,25 +1,19 @@
-//! Item icons drawn from the game's own models: every element box of the model, turned and scaled the way the
-//! inventory shows it (the model's \`display.gui\`), with each face's own texture, UVs and rotation.
-
 use image::{Rgba, RgbaImage};
 use serde_json::Value;
 use std::collections::HashMap;
 
-/// Reads one file out of the client jar.
 pub trait Source {
     fn bytes(&mut self, path: &str) -> Option<Vec<u8>>;
 }
 
 type V3 = [f32; 3];
 
-/// A model with its parents folded in: the nearest one's elements, gui transform and light win.
 #[derive(Default)]
 pub struct Model {
     pub textures: HashMap<String, String>,
     pub elements: Option<Vec<Value>>,
     pub gui: Option<Value>,
     pub front_light: Option<bool>,
-    /// \`generated\` or \`entity\` when the chain ends in a built-in model.
     pub builtin: Option<String>,
 }
 
@@ -77,7 +71,6 @@ pub fn load_model(src: &mut dyn Source, name: &str) -> Option<Model> {
     found_any.then_some(model)
 }
 
-/// \`#side\` → \`block/stone\`, following references.
 pub fn resolve(textures: &HashMap<String, String>, key: &str) -> Option<String> {
     let mut at = key.trim_start_matches('#').to_string();
     for _ in 0..8 {
@@ -90,7 +83,6 @@ pub fn resolve(textures: &HashMap<String, String>, key: &str) -> Option<String> 
     None
 }
 
-/// A texture's first frame (animated ones are tall strips).
 pub fn texture(src: &mut dyn Source, cache: &mut HashMap<String, Option<RgbaImage>>, name: &str) -> Option<RgbaImage> {
     if let Some(found) = cache.get(name) {
         return found.clone();
@@ -121,7 +113,6 @@ fn rotate(p: V3, axis: usize, degrees: f32) -> V3 {
     }
 }
 
-/// Places a model point (block units, centred) in the inventory slot: scale, then turn (z, then y, then x), then move.
 struct Gui {
     rotation: V3,
     translation: V3,
@@ -148,7 +139,6 @@ impl Gui {
 
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 
-/// The four corners of a face as seen from outside (top-left, top-right, bottom-right, bottom-left) and its default UVs.
 fn corners(face: &str, f: V3, t: V3) -> ([V3; 4], [f32; 4], V3) {
     match face {
         "down" => (
@@ -194,7 +184,6 @@ impl Canvas {
     }
 }
 
-/// One quad: screen corners with depth, the UV at each corner, its texture and brightness.
 fn fill(
     canvas: &mut Canvas,
     points: [[f32; 3]; 4],
@@ -264,7 +253,6 @@ fn fill(
     }
 }
 
-/// Draws a model made of element boxes, or None when it has none.
 pub fn draw_elements_tinted(
     src: &mut dyn Source,
     cache: &mut HashMap<String, Option<RgbaImage>>,
@@ -352,7 +340,6 @@ pub fn draw_elements_tinted(
     for (screen, uvs, image, light, tint) in &quads {
         fill(&mut canvas, *screen, *uvs, image, *light, *tint, true);
     }
-    // See-through texels after the solid ones, far to near.
     let mut order: Vec<usize> = (0..quads.len()).collect();
     let mid = |i: usize| quads[i].0.iter().map(|p| p[2]).sum::<f32>();
     order.sort_by(|a, b| mid(*a).total_cmp(&mid(*b)));
@@ -368,7 +355,6 @@ pub fn draw_elements_tinted(
     Some(out)
 }
 
-/// A flat item: its layers stacked, each stretched to the icon.
 pub fn draw_layers(
     src: &mut dyn Source,
     cache: &mut HashMap<String, Option<RgbaImage>>,
@@ -396,8 +382,6 @@ pub fn draw_layers(
     out
 }
 
-/// What an item shows in the inventory (\`items/<id>.json\` since 1.21.4): its model, the special renderer if any, and
-/// the colour for each tint index.
 pub struct ItemEntry {
     pub model: String,
     pub special: Option<Value>,
@@ -437,7 +421,6 @@ pub fn item_entry(src: &mut dyn Source, id: &str) -> Option<ItemEntry> {
                     let base = map.get("base").and_then(Value::as_str).unwrap_or_default().to_string();
                     return Some(ItemEntry { model: base, special: map.get("model").cloned(), tints: Vec::new() });
                 }
-                // Selects and conditions: their fallback first, else the first case.
                 ["fallback", "on_false", "on_true", "cases", "entries", "model"]
                     .iter()
                     .find_map(|key| map.get(*key).and_then(find))
@@ -452,9 +435,6 @@ pub fn item_entry(src: &mut dyn Source, id: &str) -> Option<ItemEntry> {
     find(json.get("model")?)
 }
 
-/// The faces of one box from an entity texture, laid out the way the game's model parts are (\`(u, v)\` is the box's
-/// corner in the texture, in pixels). \`flipped\`: the part is turned upside down into the block (heads, shulker boxes,
-/// banners), so its \`-y\` side is the top and its \`-z\` side faces south; otherwise it stands as built (chests).
 fn box_faces(at: (f32, f32), size: (f32, f32, f32), texture: (u32, u32), flipped: bool, tint: bool) -> Value {
     let (u, v) = at;
     let (w, h, d) = size;
@@ -497,13 +477,10 @@ fn entity_box_tinted(from: V3, to: V3, at: (f32, f32), texture: (u32, u32), flip
     serde_json::json!({ "from": from, "to": to, "faces": box_faces(at, size, texture, flipped, tint) })
 }
 
-/// A box given in the entity's own space (y down, front at -z), turned upside down into the block the way the game's
-/// head items are: centred on x and z, \`lift\` entity pixels above the floor, and scaled by \`scale\`.
 fn flipped_part(from: V3, to: V3, at: (f32, f32), texture: (u32, u32), scale: f32, lift: f32) -> Value {
     let a = [8.0 + from[0] * scale, (lift - to[1]) * scale, 8.0 - to[2] * scale];
     let b = [8.0 + to[0] * scale, (lift - from[1]) * scale, 8.0 - from[2] * scale];
     let mut part = entity_box(a, b, at, texture, true);
-    // The faces are laid out for the box's size in texture pixels, not its scaled size.
     part["faces"] = box_faces(at, (to[0] - from[0], to[1] - from[1], to[2] - from[2]), texture, true, false);
     part
 }
@@ -533,8 +510,6 @@ fn named(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(Value::as_str).map(|one| one.trim_start_matches("minecraft:").to_string())
 }
 
-/// Items the game draws with its entity renderers (chests, shulker boxes, heads, banners), rebuilt from their entity
-/// textures as boxes. None for the ones not covered.
 fn draw_special(
     src: &mut dyn Source,
     cache: &mut HashMap<String, Option<RgbaImage>>,
@@ -627,7 +602,6 @@ fn draw_special(
             build(src, cache, texture_name, elements, &[])
         }
         "banner" => {
-            // The standing banner, scaled by 2/3 and turned upside down into the block as the game's item does.
             let color = dye(&named(special, "color").unwrap_or_default());
             let k = 2.0 / 3.0;
             let place = |x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32| -> (V3, V3) {
@@ -649,7 +623,6 @@ fn draw_special(
     }
 }
 
-/// An item's inventory icon drawn from its model, or None when this can't draw it (the caller has a simpler look).
 pub fn draw_item(src: &mut dyn Source, cache: &mut HashMap<String, Option<RgbaImage>>, id: &str, size: u32) -> Option<RgbaImage> {
     let entry = item_entry(src, id).unwrap_or_else(|| ItemEntry { model: format!("item/{id}"), special: None, tints: Vec::new() });
     let model = load_model(src, &entry.model);

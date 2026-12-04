@@ -1,16 +1,9 @@
-//! A studio advancement file as a Minecraft advancement JSON. The Paper add-on loads its own copy of this
-//! (`StudioAdvancements.java`); the Pumpkin add-on registers the same JSON with the fork (`register-advancement`),
-//! placing them on the tab itself with [`layout`] since the fork takes positions from the plugin.
-
 use crate::fields::{self, Data};
 use crate::mini;
 use serde_json::{json, Value};
 
-/// The criterion only the studio's `advancement` action grants.
 pub const CRITERION: &str = "granted";
 
-/// The advancement JSON for one file. `namespace` is the add-on's (`monolab`), `items` turns an item name into
-/// its registry key (`diamond` → `minecraft:diamond`), or `None` when the server doesn't know it.
 pub fn json(id: &str, data: &Data, namespace: &str, items: impl Fn(&str) -> Option<String>) -> Value {
     let icon = items(&fields::text(data, "icon", "diamond")).unwrap_or_else(|| "minecraft:diamond".into());
     let frame = fields::choice(data, "frame", &crate::ADVANCEMENT_FRAMES, "task");
@@ -35,7 +28,6 @@ pub fn json(id: &str, data: &Data, namespace: &str, items: impl Fn(&str) -> Opti
     out
 }
 
-/// The tab background: a texture path as it is, or a block name in the 1.21.5+ form (`minecraft:block/stone`).
 pub fn background(given: &str) -> String {
     let name = given.trim().to_ascii_lowercase();
     if name.contains('/') {
@@ -45,7 +37,6 @@ pub fn background(given: &str) -> String {
     format!("minecraft:block/{}", if block.is_empty() { "stone" } else { block })
 }
 
-/// Parents first; files whose parent is missing (or that loop) are left out.
 pub fn order(all: &[(String, Data)]) -> Vec<&(String, Data)> {
     fn visit<'a>(id: &str, all: &'a [(String, Data)], out: &mut Vec<&'a (String, Data)>, path: &mut Vec<String>) -> bool {
         if out.iter().any(|(done, _)| done == id) {
@@ -76,8 +67,6 @@ pub fn order(all: &[(String, Data)]) -> Vec<&(String, Data)> {
     out
 }
 
-/// Where each advancement of `ordered` (parents first, as [`order`] gives) sits on its tab, like the game lays out
-/// a data pack's: a child one column right of its parent, each leaf on its own row, a parent on its first child's.
 pub fn layout(ordered: &[&(String, Data)]) -> std::collections::HashMap<String, (f32, f32)> {
     fn place(
         id: &str,
@@ -108,7 +97,6 @@ pub fn layout(ordered: &[&(String, Data)]) -> std::collections::HashMap<String, 
     }
     let mut out = std::collections::HashMap::new();
     for root in roots {
-        // Every root is its own tab, counted from the top.
         let mut row = 0.0;
         place(&root, 0.0, &children, &mut row, &mut out);
     }

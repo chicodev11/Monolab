@@ -41,7 +41,6 @@ pub fn table(app: &AppHandle, version: &str) -> HashMap<String, String> {
     map
 }
 
-/// English names come from assets/minecraft/lang/en_us.json inside the client jar.
 fn fetch(app: &AppHandle, version: &str) -> Result<HashMap<String, String>, String> {
     let jar = crate::textures::client_jar(app, version)?;
     let file = fs::File::open(&jar).map_err(|error| error.to_string())?;
@@ -102,7 +101,6 @@ mod tests {
         assert_eq!(item_keys("stone")[0], "item.minecraft.stone");
     }
 
-    /// Don't keep 8,557 lines we won't use.
     #[test]
     fn keeps_only_what_we_show() {
         assert!(worth_keeping("item.minecraft.netherite_sword"));

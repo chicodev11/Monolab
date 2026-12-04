@@ -46,8 +46,6 @@ for (const button of document.querySelectorAll(".lang button")) {
 }
 setLanguage(pickLanguage());
 
-// The repo also has add-on (addon-<n>), fork (fork-<n>) and "updates" releases, so pick the newest
-// app release (tag v<x.y.z>) that has an installer instead of trusting releases/latest.
 async function wireDownload() {
   const links = document.querySelectorAll(".get");
   if (!links.length) return;

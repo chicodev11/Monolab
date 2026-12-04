@@ -1,8 +1,3 @@
-//! Quests (`quest` files): steps a player goes through in order (kill, collect, break, place, craft, fish, talk to a
-//! studio NPC, go to a spot), then `rewards` (an action list) and, if set, a studio advancement. The `quest` action
-//! starts, abandons or completes one; the `quest` condition checks where a player is with it. Progress is kept on
-//! the player (`monolab:quests`) as JSON, so it survives rejoins and restarts. Both add-ons share this file's rules.
-
 use crate::fields;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,15 +7,12 @@ type Data = Map<String, Value>;
 pub const STEP_TYPES: [&str; 8] = ["kill", "collect", "break", "place", "craft", "fish", "talk", "visit"];
 pub const MODES: [&str; 3] = ["start", "abandon", "complete"];
 pub const STATES: [&str; 3] = ["active", "done", "new"];
-/// The player's data key.
 pub const KEY: &str = "quests";
 pub const MOST_STEPS: usize = 32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Step {
     pub kind: String,
-    /// What counts, lower case without `minecraft:`; several split by commas; empty = anything. A studio mob is
-    /// `studio:<id>`, an NPC its file id.
     pub targets: Vec<String>,
     pub amount: u32,
     pub text: String,
@@ -59,7 +51,6 @@ pub fn steps(data: &Data) -> Vec<Step> {
         .collect()
 }
 
-/// What the player sees for a step: its own `text`, or one made from the step.
 pub fn step_text(step: &Step) -> String {
     if !step.text.is_empty() {
         return step.text.clone();
@@ -94,10 +85,8 @@ pub fn advancement(data: &Data) -> String {
     fields::text(data, "advancement", "").trim().to_string()
 }
 
-/// Where one player is with every quest.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Progress {
-    /// quest id → (step index, count on that step).
     pub active: BTreeMap<String, (usize, u32)>,
     pub done: BTreeSet<String>,
 }
@@ -135,7 +124,6 @@ pub fn state(progress: &Progress, id: &str) -> &'static str {
     }
 }
 
-/// Starts a quest unless it runs already, or was done and isn't repeatable. True when it started.
 pub fn start(progress: &mut Progress, id: &str, data: &Data) -> bool {
     if progress.active.contains_key(id) || (progress.done.contains(id) && !repeatable(data)) || steps(data).is_empty() {
         return false;
@@ -146,15 +134,11 @@ pub fn start(progress: &mut Progress, id: &str, data: &Data) -> bool {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
-    /// Counted on the current step: (count, amount, step text).
     Counted(u32, u32, String),
-    /// A step finished; the text of the next one.
     Next(String),
-    /// The last step finished: the quest is done.
     Finished,
 }
 
-/// Marks a quest done (the `complete` mode, or its last step).
 pub fn finish(progress: &mut Progress, id: &str) {
     progress.active.remove(id);
     progress.done.insert(id.to_string());
@@ -164,8 +148,6 @@ fn matches(step: &Step, target: &str) -> bool {
     step.targets.is_empty() || step.targets.iter().any(|one| one == &clean(target))
 }
 
-/// Something happened to the player (`kind` is a step type, `target` what it was, `amount` how many). Every active
-/// quest whose current step it fits moves on. `quest` gives a quest file by id.
 pub fn record(
     progress: &mut Progress,
     quest: &dyn Fn(&str) -> Option<Data>,
@@ -176,7 +158,6 @@ pub fn record(
     advance(progress, quest, |step| step.kind == kind && matches(step, target), amount)
 }
 
-/// The player stands at (x, y, z) in `world`: `visit` steps there finish.
 pub fn visit(progress: &mut Progress, quest: &dyn Fn(&str) -> Option<Data>, world: &str, at: (f64, f64, f64)) -> Vec<(String, Change)> {
     advance(
         progress,
@@ -203,7 +184,6 @@ fn advance(
         let list = steps(&data);
         let Some(&(at, count)) = progress.active.get(&id) else { continue };
         let Some(step) = list.get(at) else {
-            // The file lost steps since: whatever is left counts as done.
             finish(progress, &id);
             out.push((id, Change::Finished));
             continue;
@@ -226,7 +206,6 @@ fn advance(
     out
 }
 
-/// True when some active quest waits on a `visit` step (so the add-on checks positions only then).
 pub fn wants_visit(progress: &Progress, quest: &dyn Fn(&str) -> Option<Data>) -> bool {
     progress.active.iter().any(|(id, (at, _))| quest(id).is_some_and(|data| steps(&data).get(*at).is_some_and(|step| step.kind == "visit")))
 }

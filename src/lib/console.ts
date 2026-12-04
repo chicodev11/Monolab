@@ -150,12 +150,10 @@ export function readChat(line: string): { player: string; text: string } | null 
   return { player, text: body.slice(close + 2) };
 }
 
-/** Whether a command argument with this name takes a player (Brigadier node names and usage lines). */
 export function wantsPlayerName(name: string | null | undefined): boolean {
   return /^(targets?|players?|player_?names?|target_?players?)$/i.test(name ?? "");
 }
 
-/** Splits at `sep` outside brackets: `(a|b) <c>` at " " is `(a|b)`, `<c>`. */
 function splitTop(text: string, sep: string): string[] {
   const out: string[] = [];
   let depth = 0;
@@ -173,7 +171,6 @@ function splitTop(text: string, sep: string): string[] {
   return out.filter((one) => one.length > 0);
 }
 
-/** Takes off brackets around the whole text: `[<reason>]` is `<reason>`, `(a|b)` is `a|b`. */
 function unwrap(text: string): string {
   let out = text.trim();
   for (;;) {
@@ -190,11 +187,6 @@ function unwrap(text: string): string {
   }
 }
 
-/**
- * What a command's usage line says goes at argument `index` (0 = the first word after the command): the plain
- * words it offers and whether a player name fits there. `kick <targets> [<reason>]`, `difficulty (peaceful|easy)`,
- * `tp (<targets>|<location>)`.
- */
 export function usageSlot(usage: string | null | undefined, index: number): { words: string[]; players: boolean } {
   const parts = splitTop((usage ?? "").trim().replace(/^\//, ""), " ");
   const token = parts[index + 1];
@@ -202,7 +194,6 @@ export function usageSlot(usage: string | null | undefined, index: number): { wo
   let players = false;
   if (!token) return { words, players };
   for (const alternative of splitTop(unwrap(token), "|")) {
-    // A longer form (`add <targets>`) offers its first word here.
     const first = unwrap(splitTop(unwrap(alternative), " ")[0] ?? "");
     const argument = /^<([^<>]+)>$/.exec(first);
     if (argument) {
@@ -214,11 +205,6 @@ export function usageSlot(usage: string | null | undefined, index: number): { wo
   return { words, players };
 }
 
-/**
- * The faded rest of a completion shown after the cursor, as Pumpkin's console does.
- * `typed` is the command without its leading spaces or slash; `hint` is a full completion
- * of that same text. Returns "" unless the hint really continues what was typed.
- */
 export function ghostSuffix(typed: string, hint: string | undefined): string {
   if (!typed || !hint || hint.length <= typed.length) return "";
   if (!hint.toLowerCase().startsWith(typed.toLowerCase())) return "";

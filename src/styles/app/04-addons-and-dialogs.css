@@ -66,8 +66,6 @@
   opacity: 0.62;
 }
 
-
-
 .addon-pick {
   position: relative;
   display: grid;
@@ -153,7 +151,6 @@
 .addon-new:disabled {
   opacity: 0.55;
 }
-
 
 .addon-note {
   margin-top: 8px;
@@ -281,7 +278,6 @@ body.drag-scrolling * {
     transform: translate(-50%, calc(-100% - 9px)) scale(0.82);
   }
 }
-
 
 .toast.error {
   border-color: var(--danger);
@@ -731,7 +727,6 @@ body.drag-scrolling * {
   user-select: none;
   outline: 0.5px solid transparent;
 }
-/* All tiles move together: dragging and zooming change only this sheet's transform. */
 .map-sheet {
   position: absolute;
   top: 0;
@@ -1093,7 +1088,6 @@ input[type="number"]::-webkit-inner-spin-button {
     font-size: var(--fs-title);
   }
 
-
   .modal-backdrop {
     padding: 12px;
   }
@@ -1316,7 +1310,6 @@ input[type="number"]::-webkit-inner-spin-button {
 .addon-strip .muted {
   font-size: var(--fs-body);
 }
-
 
 .backup-page {
   align-content: start;

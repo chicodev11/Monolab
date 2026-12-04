@@ -33,7 +33,6 @@ final class EventLog {
         try {
             Files.createDirectories(folder.resolve("actions"));
         } catch (IOException ignored) {
-            // Buttons from the app just won't arrive.
         }
     }
 
@@ -119,7 +118,6 @@ final class EventLog {
                         Files.deleteIfExists(path);
                     }
                 } catch (RuntimeException ignored) {
-                    // Not a date name. Not ours, so leave it.
                 }
             }
         } catch (IOException error) {

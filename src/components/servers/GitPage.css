@@ -1,6 +1,3 @@
-/* Git page: every section sits in a card so no text lands on the page background.
-   App.css loads after this file, so rules are scoped one class deeper than its .git-page rules. */
-
 .page-body.git-page .card {
   display: grid;
   gap: 10px;

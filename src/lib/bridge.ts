@@ -1,20 +1,11 @@
-
 import { tr } from "./i18n";
 const inApp = "__TAURI_INTERNALS__" in window || "__TAURI__" in window;
-/** This webview's label ("main", or "monolink-…" for a team view opened with `monolink_open` inside the Monolab window). */
 const windowLabel: string =
   (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWebview?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWebview
     ?.label ?? "";
-/**
- * A team view showing a teammate's servers through Monolink: the web panel's screens, carried by this app
- * in a webview of its own over the Monolab window. Only that webview (the app limits what it may call)
- * becomes one, never the main one.
- */
 export const monolinkPeer = inApp && windowLabel.startsWith("monolink-") ? (new URLSearchParams(location.search).get("monolink") ?? "") : "";
 export const onMonolink = monolinkPeer !== "";
-/** The host's name, for the window title. */
 export const monolinkHost = onMonolink ? (new URLSearchParams(location.search).get("name") ?? "") : "";
-/** The team this window reaches the host through (its role grant). */
 export const monolinkTeam = onMonolink ? (new URLSearchParams(location.search).get("team") ?? "") : "";
 export const onWeb = !inApp || onMonolink;
 
@@ -24,12 +15,10 @@ async function viaMonolink<T>(command: string, body: Record<string, unknown>): P
   return JSON.parse(text) as T;
 }
 
-/** Who else is on a server right now: other teammates, and "host" while the host's own window shows it (team windows only). */
 export function monolinkPresence(id: string) {
   return viaMonolink<string[]>("__presence", { id });
 }
 
-/** Who this window is signed in as on the host (Monolink windows only). */
 export function monolinkWhoAmI() {
   return viaMonolink<{ name: string; role: string; teamRole?: string; node?: boolean }>("__whoami", {});
 }
@@ -144,7 +133,6 @@ function startPolling() {
   })();
 }
 
-/** Tells this window's own listeners (listenTo) that something changed; nothing on the web panel. */
 export async function emitHere(event: string) {
   if (onWeb) return;
   const { emit } = await import("@tauri-apps/api/event");

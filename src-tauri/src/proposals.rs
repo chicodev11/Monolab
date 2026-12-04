@@ -1,26 +1,16 @@
-//! Change proposals (F8, like a pull request): with the server's "Review changes" switch on, a Developer's file and
-//! studio changes (theirs or their agent's) don't go in right away. The host keeps each as a proposal — the request,
-//! who sent it, and the hash of every file it touches as it was then — in `<app data>/proposals/<server>.json`
-//! (uploaded files in `proposals/files/`). The host's window, or a team Admin or Owner, merges it (the request runs
-//! as the host's own, refused when one of those files changed since: "Conflicts with a newer change.") or rejects it
-//! with a reason. Console commands and starting or stopping are never held.
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Requests that become proposals.
 pub const PROPOSABLE: &[&str] =
     &["save_editable_file", "create_server_file", "trash_server_path", "studio_save", "studio_asset_add_upload", "studio_asset_remove"];
-/// Open proposals kept per server.
 const MOST_OPEN: usize = 200;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FileBefore {
     pub path: String,
-    /// SHA-256 of the file's bytes when the proposal came, None when there was no file.
     pub hash: Option<String>,
 }
 
@@ -29,20 +19,16 @@ pub struct FileBefore {
 pub struct Proposal {
     pub id: String,
     pub server: String,
-    /// `@amy` or `@amy's AI`.
     pub by: String,
     #[specta(type = f64)]
     pub at: u64,
     pub command: String,
-    /// The request as it came (an upload's bytes are kept beside it, see `file`).
     #[specta(type = String)]
     pub body: Value,
     pub before: Vec<FileBefore>,
-    /// `open`, `merged` or `rejected`.
     pub state: String,
     #[serde(default)]
     pub reason: String,
-    /// The uploaded file this proposal carries, if any (a studio asset).
     #[serde(default)]
     pub file: Option<String>,
 }
@@ -86,7 +72,6 @@ impl Proposals {
         self.dir.join("files")
     }
 
-    /// Keeps a new proposal. `upload` is a file to move in beside it (a studio asset's bytes).
     pub fn add(&self, mut proposal: Proposal, upload: Option<&Path>) -> Result<Proposal, String> {
         let mut list = self.list(&proposal.server);
         if list.iter().filter(|one| one.state == "open").count() >= MOST_OPEN {
@@ -109,7 +94,6 @@ impl Proposals {
         self.list(server).into_iter().find(|one| one.id == id).ok_or_else(|| "There is no such proposal.".to_string())
     }
 
-    /// Marks a proposal merged or rejected (with a reason) and drops its kept file.
     pub fn close(&self, server: &str, id: &str, state: &str, reason: &str) -> Result<Proposal, String> {
         let mut list = self.list(server);
         let one = list.iter_mut().find(|one| one.id == id).ok_or("There is no such proposal.")?;
@@ -127,12 +111,10 @@ impl Proposals {
     }
 }
 
-/// Whether a request is held for review: the switch is on, the sender is a Developer, and it changes files.
 pub fn held(switch_on: bool, role: &str, command: &str) -> bool {
     switch_on && role == "developer" && PROPOSABLE.contains(&command)
 }
 
-/// Whether a merge must stop: a file the proposal touches is not as it was when the proposal came.
 pub fn moved_on(before: &[FileBefore], now: &dyn Fn(&str) -> Option<String>) -> bool {
     before.iter().any(|one| now(&one.path) != one.hash)
 }

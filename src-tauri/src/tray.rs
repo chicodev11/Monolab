@@ -1,19 +1,12 @@
-//! Tray residency: the main window's X hides Monolab (servers, backups, the web panel and Monolink
-//! keep running) and the tray's Quit is the way out. Quitting goes through the screen first, which
-//! runs the same checks closing the window used to (running servers, the web panel, unsaved edits).
-
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Window};
 use tauri_plugin_notification::NotificationExt;
 
-/// Sent to the main window when the user asks to quit; the screen answers with `quit_app`.
 pub const QUIT_REQUESTED: &str = "quit-requested";
-/// Given by "Start with Windows": the app starts in the tray without showing the window.
 pub const HIDDEN_ARG: &str = "--hidden";
 
 pub fn show_main(app: &AppHandle) {
-    // The window, not its webview: a team view inside it makes it hold more than one.
     if let Some(window) = app.get_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -51,7 +44,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The main window's X: hide to the tray, or quit (through the screen's checks) when the user chose that.
 pub fn on_close(window: &Window) {
     let app = window.app_handle();
     let mut settings = crate::read_app_settings(app);
@@ -67,7 +59,6 @@ pub fn on_close(window: &Window) {
     }
 }
 
-/// Ends the app. The screen calls it once the quit checks pass; `RunEvent::Exit` cleanup follows.
 #[tauri::command]
 #[specta::specta]
 pub fn quit_app(app: AppHandle) {

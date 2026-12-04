@@ -10,7 +10,6 @@ import { Icon } from "../ui/Icon";
 import { ChangePreview, changeOf, type AgentChange } from "./ChangePreview";
 import { ChatStarters, Markdown, TodoPanel } from "./ClaudeChat";
 
-/** One line of the conversation, built from the agent's `session/update` notices. */
 type Line =
   | { kind: "user"; text: string }
   | { kind: "agent"; text: string }
@@ -39,7 +38,6 @@ function textOf(content: unknown): string {
   return one.type === "text" && typeof one.text === "string" ? one.text : "";
 }
 
-/** What a tool call shows when opened: its text output, the files it changed, or its raw result. */
 function outputOf(update: Record<string, unknown>): string | undefined {
   const parts: string[] = [];
   if (Array.isArray(update.content)) {
@@ -60,7 +58,6 @@ function outputOf(update: Record<string, unknown>): string | undefined {
   return parts.length ? parts.join("\n\n") : undefined;
 }
 
-/** Folds one `session/update` into the lines: chunks join the line before them, tool calls update in place. */
 function fold(lines: Line[], update: Record<string, unknown>): Line[] {
   const kind = update.sessionUpdate;
   const last = lines[lines.length - 1];
@@ -99,7 +96,6 @@ function fold(lines: Line[], update: Record<string, unknown>): Line[] {
 function choicesOf(opened: AcpOpened): { modes: Choice | null; options: Choice[] } {
   const modes = parse<{ currentModeId?: string; availableModes?: { id: string; name: string }[] } | null>(opened.modes, null);
   const options = parse<{ id: string; name: string; type?: string; currentValue?: string; options?: { value: string; name: string }[] }[]>(opened.configOptions, []);
-  // Newer agents send the mode as a config option too; show it once.
   const modeOption = (Array.isArray(options) ? options : []).some((one) => one.id === "mode" || (one as { category?: string }).category === "mode");
   return {
     modes:
@@ -126,11 +122,6 @@ function newChatId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/**
- * Agents that speak ACP (Agent Client Protocol): pick one from the public registry, then chat with it
- * in this server's workspace. It looks like the Claude and Codex chats, uses the same Monolab tools
- * and asks here before risky steps.
- */
 export function AcpPanel({
   server,
   onError,
@@ -139,12 +130,9 @@ export function AcpPanel({
   wanted = "",
 }: {
   server: { id: string; name: string };
-  /** The agent picked in the page's own agent menu; its picker here then hides. */
   wanted?: string;
   onError: (message: string) => void;
-  /** A saved conversation to open again; empty starts a new one. */
   chatId?: string;
-  /** A conversation was saved, or an agent was downloaded, so lists can refresh. */
   onChanged?: () => void;
 }) {
   const [agents, setAgents] = useState<AcpAgent[] | null>(null);
@@ -166,7 +154,6 @@ export function AcpPanel({
   const live = useRef<string>("");
   const scroller = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);
-  // The conversation being shown, as saved: its file id and the agent's own session.
   const chat = useRef({ id: "", sessionId: "" });
   const linesNow = useRef<Line[]>([]);
   linesNow.current = lines;
@@ -190,7 +177,6 @@ export function AcpPanel({
     void loadAgents();
   }, [loadAgents]);
 
-  // Events of this conversation's agent process.
   useEffect(() => {
     const off = listenTo<{ id: string; kind: string; data: string }>("acp-event", (event) => {
       if (event.id !== live.current) return;
@@ -234,7 +220,6 @@ export function AcpPanel({
     };
   }, []);
 
-  // Download progress of the agent being installed.
   useEffect(() => {
     const off = listenTo<{ agent: string; done: number; total: number; step: string }>("acp-install", (event) => {
       if (event.agent !== agent) return;
@@ -245,7 +230,6 @@ export function AcpPanel({
     };
   }, [agent]);
 
-  // The process closes with the page.
   useEffect(
     () => () => {
       if (live.current) void commands.acpClose(live.current);
@@ -257,7 +241,6 @@ export function AcpPanel({
     if (stick.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
   }, [lines, asks]);
 
-  /** Starts the agent: a new conversation, or a saved one (shown again; picked up by the agent when it can). */
   const start = useCallback(
     async (id: string, saved?: { id: string; sessionId: string; lines: Line[] }) => {
       if (live.current) void commands.acpClose(live.current);
@@ -268,7 +251,6 @@ export function AcpPanel({
       setAsks([]);
       setBusy(false);
       stick.current = true;
-      // A downloadable agent that isn't here yet waits for the user's Download press.
       const known = agents?.find((one) => one.id === id);
       if (known && !known.ready && known.download) return;
       setStarting(true);
@@ -289,7 +271,6 @@ export function AcpPanel({
     [server.id, onError, agents],
   );
 
-  // Open a saved conversation, or start the last used agent for a new one (once the list is in).
   useEffect(() => {
     if (agents === null) return;
     if (!chatId) {
@@ -308,11 +289,9 @@ export function AcpPanel({
     return () => {
       gone = true;
     };
-    // Only when the conversation to show changes, or the agent list first arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId, server.id, agents === null]);
 
-  // Save after each turn (and when one starts, so it shows in the list right away).
   useEffect(() => {
     const now = linesNow.current;
     const first = now.find((one) => one.kind === "user");
@@ -328,7 +307,6 @@ export function AcpPanel({
         lines: JSON.stringify(now),
       })
       .then(() => onChanged?.(), () => undefined);
-    // Saved on turn edges only, not on every streamed piece.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy]);
 
@@ -337,15 +315,12 @@ export function AcpPanel({
     try {
       localStorage.setItem(AGENT_KEY, id);
     } catch {
-      /* this session only */
     }
     void start(id);
   };
 
-  // The page's agent menu picked a different agent.
   useEffect(() => {
     if (wanted && wanted !== agent) pick(wanted);
-    // Only when the menu's choice changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted]);
 

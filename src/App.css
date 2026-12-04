@@ -1,6 +1,3 @@
-/* The app's styles, in parts under styles/app. Order matters: a later part wins over an earlier one at
-   the same specificity, so keep the numbers. New rules go at the end of the newest part
-   (or a new, higher-numbered part); don't move rules between parts without checking the screens. */
 @import "./styles/app/01-base.css";
 @import "./styles/app/02-server-pages.css";
 @import "./styles/app/03-home-and-tools.css";

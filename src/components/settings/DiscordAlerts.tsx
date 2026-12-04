@@ -22,10 +22,6 @@ function eventLabel(event: string): { title: string; hint: string } {
   }
 }
 
-/**
- * Alerts to a Discord channel through a webhook. The address stays in this PC's sealed secrets; this screen only
- * learns whether one is set.
- */
 export function DiscordAlerts({ servers, onNotice, onError }: { servers: { id: string; name: string }[]; onNotice: (text: string) => void; onError: (text: string) => void }) {
   const [info, setInfo] = useState<WebhookInfo | null>(null);
   const [url, setUrl] = useState("");
@@ -124,7 +120,6 @@ export function DiscordAlerts({ servers, onNotice, onError }: { servers: { id: s
                         const all = info.servers.length ? info.servers : servers.map((one) => one.id);
                         const next = toggle(all, server.id, change.target.checked);
                         if (next.length === 0) return;
-                        // Every server ticked is the same as "all", which also covers servers added later.
                         void save({ servers: next.length === servers.length ? [] : next });
                       }}
                     />

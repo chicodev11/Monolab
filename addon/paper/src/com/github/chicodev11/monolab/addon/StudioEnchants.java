@@ -21,12 +21,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Studio custom enchantments ({@code enchant}). Paper can't add enchantments to the game's registry while it runs, so
- * ours live on the item: {@code monolab:enchants} holds {@code id=level;...} and the lore starts with one line each
- * (how many in {@code monolab:enchant_lines}). Their effects are action lists run on hits, block breaks and hurts.
- * Same rules as {@code crates/studio-format/src/enchant.rs}.
- */
 final class StudioEnchants implements Listener {
     static final String[] ITEM_GROUPS = {"sword", "axe", "pickaxe", "shovel", "hoe", "bow", "crossbow", "trident", "mace", "fishing_rod", "helmet", "chestplate", "leggings", "boots", "elytra"};
     static final String[] WIDE_GROUPS = {"weapon", "tool", "armor", "any"};
@@ -49,7 +43,6 @@ final class StudioEnchants implements Listener {
         this.linesKey = new NamespacedKey(plugin, "enchant_lines");
     }
 
-    /** The running feature (items and the {@code enchant} action use it). Null before the add-on starts. */
     static StudioEnchants get() {
         return current;
     }
@@ -83,8 +76,6 @@ final class StudioEnchants implements Listener {
     boolean has(String id) {
         return enchants.containsKey(id);
     }
-
-    // ---------- the shared rules ----------
 
     static String problem(Map<String, Object> data) {
         for (String group : StudioText.lines(data, "items")) {
@@ -170,15 +161,11 @@ final class StudioEnchants implements Listener {
                     out.add(Map.entry(id, level));
                 }
             } catch (NumberFormatException skipped) {
-                // Not ours.
             }
         }
         return out;
     }
 
-    // ---------- items ----------
-
-    /** The studio enchantments on a stack, in order. */
     List<Map.Entry<String, Integer>> on(ItemStack stack) {
         if (stack == null || !stack.hasItemMeta()) {
             return List.of();
@@ -186,7 +173,6 @@ final class StudioEnchants implements Listener {
         return parse(stack.getItemMeta().getPersistentDataContainer().get(enchantsKey, PersistentDataType.STRING));
     }
 
-    /** Sets one enchantment on a stack (0 takes it off), with its lore line. False when it doesn't fit the item. */
     boolean set(ItemStack stack, String id, int level, Player viewer) {
         Map<String, Object> data = enchants.get(id);
         if (stack == null || stack.getType().isAir() || data == null || !fits(data, stack.getType().getKey().toString())) {
@@ -210,7 +196,6 @@ final class StudioEnchants implements Listener {
         return true;
     }
 
-    /** Writes the list to the stack and puts its lore lines first (in place of the old ones). */
     void write(ItemStack stack, List<Map.Entry<String, Integer>> list, Player viewer) {
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
@@ -242,7 +227,6 @@ final class StudioEnchants implements Listener {
         stack.setItemMeta(meta);
     }
 
-    /** A studio item's own {@code studio:<id>} enchantments, put on a stack just built from it. */
     void fromItem(ItemStack stack, Map<String, Object> item, Player viewer) {
         if (!(item.get("enchantments") instanceof Map<?, ?> map)) {
             return;
@@ -258,8 +242,6 @@ final class StudioEnchants implements Listener {
             write(stack, list, viewer);
         }
     }
-
-    // ---------- effects ----------
 
     private void fire(ItemStack stack, String key, Player player, Entity target, Map<String, String> extra) {
         if (enchants.isEmpty()) {

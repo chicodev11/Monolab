@@ -1,4 +1,3 @@
-# Dependencies and build output
 node_modules/
 target/
 /dist/
@@ -11,7 +10,6 @@ src-tauri/target/
 *.tsbuildinfo
 *.local
 
-# Add-on builds
 .gradle/
 addon/lib/
 addon/build/
@@ -20,18 +18,15 @@ addon/*/bin/
 addon/pumpkin/target/
 *.hprof
 
-# Releases and signing keys (keep keys outside the repository; see scripts/build.mjs)
 release/
 *.key
 *.key.pub
 
-# Tests
 test-results/
 playwright-report/
 e2e/.app.pid
 e2e/.app.log
 
-# Logs
 logs/
 *.log
 npm-debug.log*
@@ -40,7 +35,6 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Editors and OS
 .vscode/*
 !.vscode/extensions.json
 .idea/
@@ -51,9 +45,7 @@ lerna-debug.log*
 *.sln
 *.sw?
 
-# Local working files
 scratchpad/
 tokens.css
 src-tauri/tauri.release.conf.json
-# Reference screenshots of the e2e screen test (K3): taken from this PC's own servers, so kept local.
 e2e/screens.spec.ts-snapshots/

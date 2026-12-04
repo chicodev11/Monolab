@@ -1,7 +1,3 @@
-//! What the central server remembers for Monolink: people, their devices, teams, roles,
-//! invites and a short activity log. Never server files, console text or commands.
-//! See `docs/monolink.md` section 3.
-
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
@@ -9,27 +5,18 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::util::{DAY, Role, new_id, random};
 
-/// How long a session stays valid without being used.
 pub const SESSION_SECS: u64 = 30 * DAY;
-/// Time between two handle changes, and how long a dropped handle stays reserved.
 pub const HANDLE_COOLDOWN: u64 = 30 * DAY;
-/// Teams one person may own, devices one person may have, open invites per team.
 pub const TEAMS_PER_OWNER: i64 = 10;
 pub const DEVICES_PER_USER: i64 = 10;
 pub const INVITES_PER_TEAM: i64 = 50;
-/// Activity rows older than this are dropped.
 pub const ACTIVITY_KEEP: u64 = 90 * DAY;
-/// Servers one team may have attached.
 pub const SERVERS_PER_TEAM: i64 = 50;
-/// Crash reports are dropped after this, and only this many are kept at all.
 pub const CRASH_KEEP: u64 = 90 * DAY;
 pub const CRASH_MOST: i64 = 20_000;
-/// Daily usage rows (and installs not seen) older than this are dropped.
 pub const INSTALL_KEEP_DAYS: u64 = 400;
-/// How long a browser sign-in to the admin page lasts.
 pub const ADMIN_SESSION_SECS: u64 = 12 * 3600;
 
-/// What one app said in its `/v2/app` hello (with usage counts on). No IP, account or device.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InstallSeen {
     pub id: String,
@@ -39,7 +26,6 @@ pub struct InstallSeen {
     pub os: String,
 }
 
-/// The numbers the admin page shows.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stats {
     pub today: u64,
@@ -48,16 +34,13 @@ pub struct Stats {
     pub installs: u64,
     pub accounts: u64,
     pub devices: u64,
-    /// Among installs seen in the last 30 days: (value, count), most first.
     pub by_app: Vec<(String, u64)>,
     pub by_addon: Vec<(String, u64)>,
     pub by_fork: Vec<(String, u64)>,
     pub by_os: Vec<(String, u64)>,
-    /// App tabs opened in the last 30 days: (tab, opens), most first.
     pub by_tab: Vec<(String, u64)>,
 }
 
-/// An app crash report someone chose to send. No account, device or address is stored with it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CrashReport {
     pub version: String,
@@ -67,12 +50,10 @@ pub struct CrashReport {
     pub detail: String,
 }
 
-/// A server attached to a team. The central server knows its name and where it runs, nothing inside it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TeamServer {
     pub id: String,
     pub host_device: String,
-    /// The member whose device runs it (None right after attaching).
     pub host_user: Option<String>,
     pub instance_id: String,
     pub name: String,
@@ -86,7 +67,6 @@ pub struct User {
     pub handle: String,
     pub avatar: Option<String>,
     pub handle_changed_at: u64,
-    /// Permanent 8-digit number, given once at sign-up and never changed (the handle can change).
     pub number: u64,
 }
 
@@ -96,7 +76,6 @@ pub struct Device {
     pub name: String,
     pub created_at: u64,
     pub last_seen: u64,
-    /// "app" (a person's PC) or "node" (a monolab-node machine they paired).
     pub kind: String,
 }
 
@@ -130,7 +109,6 @@ pub struct Invite {
 }
 
 impl Invite {
-    /// Why this invite can't be used now, if it can't.
     pub fn unusable(&self, now: u64) -> Option<&'static str> {
         if self.revoked {
             Some("revoked")
@@ -327,8 +305,6 @@ impl Store {
         Ok(Self(Mutex::new(db)))
     }
 
-    /// Older databases: adds the permanent `number` column and gives every person without one a number.
-    /// Devices got a kind later: "app" for every device made before, "node" for paired monolab-node machines.
     fn give_kinds(db: &Connection) -> rusqlite::Result<()> {
         let has: bool =
             db.query_row("SELECT EXISTS (SELECT 1 FROM pragma_table_info('devices') WHERE name = 'kind')", [], |row| row.get(0))?;
@@ -357,7 +333,6 @@ impl Store {
         Ok(())
     }
 
-    /// A random unused 8-digit number (10000000 to 99999999).
     fn free_number(db: &Connection) -> rusqlite::Result<u64> {
         loop {
             let raw = u64::from_le_bytes(random::<8>());
@@ -374,9 +349,6 @@ impl Store {
         self.0.lock().expect("accounts store poisoned")
     }
 
-    // ── devices ─────────────────────────────────────────────────────────────
-
-    /// Adds a device, or refreshes its name and last-seen time. Refused for a revoked device.
     pub fn device_seen(&self, id: &str, public_key: &[u8], name: &str, now: u64) -> rusqlite::Result<bool> {
         let db = self.db();
         let revoked: Option<Option<i64>> =
@@ -409,18 +381,15 @@ impl Store {
         rows.collect()
     }
 
-    /// Marks a device as a paired monolab-node machine.
     pub fn set_node(&self, device: &str) -> rusqlite::Result<()> {
         self.db().execute("UPDATE devices SET kind = 'node' WHERE id = ?1", params![device])?;
         Ok(())
     }
 
-    /// Whether `device` is a device of some account (app or node) that wasn't removed.
     pub fn device_active(&self, device: &str) -> rusqlite::Result<bool> {
         self.db().query_row("SELECT EXISTS (SELECT 1 FROM devices WHERE id = ?1 AND revoked_at IS NULL)", params![device], |row| row.get(0))
     }
 
-    /// Whether `device` is a paired monolab-node machine (not revoked).
     pub fn is_node(&self, device: &str) -> rusqlite::Result<bool> {
         self.db().query_row(
             "SELECT EXISTS (SELECT 1 FROM devices WHERE id = ?1 AND kind = 'node' AND revoked_at IS NULL)",
@@ -429,7 +398,6 @@ impl Store {
         )
     }
 
-    /// Whether `device` is a node `user` paired and hasn't revoked.
     pub fn is_node_of(&self, device: &str, user: &str) -> rusqlite::Result<bool> {
         self.db().query_row(
             "SELECT EXISTS (SELECT 1 FROM devices WHERE id = ?1 AND user_id = ?2 AND kind = 'node' AND revoked_at IS NULL)",
@@ -438,7 +406,6 @@ impl Store {
         )
     }
 
-    /// Takes a device away from its owner: its sessions end and it can't sign in again.
     pub fn revoke_device(&self, user: &str, device: &str, now: u64) -> rusqlite::Result<bool> {
         let db = self.db();
         let changed = db.execute(
@@ -451,8 +418,6 @@ impl Store {
         }
         Ok(changed > 0)
     }
-
-    // ── users and sign-in ──────────────────────────────────────────────────
 
     pub fn user_by_identity(&self, provider: &str, subject: &str) -> rusqlite::Result<Option<(User, bool)>> {
         self.db()
@@ -479,9 +444,6 @@ impl Store {
         self.db().query_row(&format!("SELECT {USER_COLS} FROM users WHERE number = ?1"), params![number as i64], user_row).optional()
     }
 
-    // ── direct invites (by handle or number) ─────────────────────────────────
-
-    /// Invites a person straight to a team; they still have to accept. Replaces an older invite to the same team.
     pub fn invite_person(&self, team: &str, user: &str, role: Role, by: &str, now: u64, expires: u64) -> rusqlite::Result<()> {
         self.db().execute(
             "INSERT INTO direct_invites (team_id, user_id, role, invited_by, created_at, expires) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -492,7 +454,6 @@ impl Store {
         Ok(())
     }
 
-    /// Open invites for one person: (team, role, inviter's user id).
     pub fn invites_for(&self, user: &str, now: u64) -> rusqlite::Result<Vec<(Team, Role, String)>> {
         let db = self.db();
         let mut query = db.prepare(
@@ -510,7 +471,6 @@ impl Store {
         rows.collect()
     }
 
-    /// Accepts or declines a direct invite. Gives the role, or None when there was no open invite.
     pub fn answer_invite(&self, team: &str, user: &str, accept: bool, now: u64) -> rusqlite::Result<Option<Role>> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -534,7 +494,6 @@ impl Store {
         Ok(role)
     }
 
-    /// Whether a (valid, lowercase) handle is free for `user` (None for a new person).
     pub fn handle_free(&self, handle: &str, user: Option<&str>, now: u64) -> rusqlite::Result<bool> {
         let db = self.db();
         let taken: Option<String> = db.query_row("SELECT id FROM users WHERE handle = ?1", params![handle], |row| row.get(0)).optional()?;
@@ -544,14 +503,12 @@ impl Store {
         let held: Option<String> = db
             .query_row("SELECT user_id FROM handle_holds WHERE handle = ?1 AND until > ?2", params![handle, now as i64], |row| row.get(0))
             .optional()?;
-        // A person may take back the handle they just dropped.
         Ok(match held {
             None => true,
             Some(holder) => user == Some(holder.as_str()),
         })
     }
 
-    /// Makes a new person with their first sign-in. Fails with `Ok(None)` when the handle was taken meanwhile.
     pub fn create_user(
         &self,
         handle: &str,
@@ -594,7 +551,6 @@ impl Store {
         Ok(())
     }
 
-    /// Changes a handle and holds the old one. The caller checks the cooldown and that the new one is free.
     pub fn change_handle(&self, user: &User, handle: &str, now: u64) -> rusqlite::Result<bool> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -617,7 +573,6 @@ impl Store {
         Ok(true)
     }
 
-    /// Removes a person. Refused (false) while they own a team.
     pub fn delete_user(&self, user: &User, now: u64) -> rusqlite::Result<bool> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -635,10 +590,6 @@ impl Store {
         Ok(true)
     }
 
-    // ── sessions ───────────────────────────────────────────────────────────
-
-    /// Signs a device in as `user`. A device belongs to one person; signing in as someone else moves it
-    /// and ends the old person's sessions on it. Refused (false) when the person has too many devices.
     pub fn open_session(&self, token_hash: &[u8], user: &str, device: &str, now: u64) -> rusqlite::Result<bool> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -661,7 +612,6 @@ impl Store {
         Ok(true)
     }
 
-    /// The person and device behind a session token, stretching the session when it's used.
     pub fn session(&self, token_hash: &[u8], now: u64) -> rusqlite::Result<Option<(User, String)>> {
         let db = self.db();
         let found: Option<(User, String, u64)> = db
@@ -678,7 +628,6 @@ impl Store {
             )
             .optional()?;
         let Some((user, device, expires)) = found else { return Ok(None) };
-        // Stretch at most once a day, so reads don't turn into writes.
         if expires < now + SESSION_SECS - DAY {
             db.execute("UPDATE sessions SET expires = ?2 WHERE token_hash = ?1", params![token_hash, (now + SESSION_SECS) as i64])?;
             db.execute("UPDATE devices SET last_seen = ?2 WHERE id = ?1", params![device, now as i64])?;
@@ -690,8 +639,6 @@ impl Store {
         self.db().execute("DELETE FROM sessions WHERE token_hash = ?1", params![token_hash])?;
         Ok(())
     }
-
-    // ── teams ──────────────────────────────────────────────────────────────
 
     pub fn create_team(&self, owner: &str, name: &str, now: u64) -> rusqlite::Result<Option<Team>> {
         let mut db = self.db();
@@ -718,7 +665,6 @@ impl Store {
             .optional()
     }
 
-    /// Teams a person is in, with their role.
     pub fn teams_of(&self, user: &str) -> rusqlite::Result<Vec<(Team, Role)>> {
         let db = self.db();
         let mut query = db.prepare(
@@ -752,7 +698,6 @@ impl Store {
         rows.collect()
     }
 
-    /// Everyone who shares at least one team with `user`, `user` included.
     pub fn teammates(&self, user: &str) -> rusqlite::Result<Vec<String>> {
         let db = self.db();
         let mut query = db.prepare(
@@ -762,7 +707,6 @@ impl Store {
         rows.collect()
     }
 
-    /// Marks a team as changed so hosts re-check what they allowed. Gives the new version.
     pub fn bump(&self, team: &str) -> rusqlite::Result<u64> {
         let version: i64 =
             self.db()
@@ -785,7 +729,6 @@ impl Store {
         Ok(())
     }
 
-    /// Takes someone out of a team, with the servers their devices had attached to it.
     pub fn remove_member(&self, team: &str, user: &str) -> rusqlite::Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -797,10 +740,6 @@ impl Store {
         tx.commit()
     }
 
-    // ── servers attached to teams ──────────────────────────────────────────
-
-    /// Attaches a server running on `host` to a team. None when that server is already in a team
-    /// or the team is full.
     pub fn attach_server(&self, team: &str, host: &str, instance: &str, name: &str, now: u64) -> rusqlite::Result<Option<TeamServer>> {
         let db = self.db();
         let count: i64 = db.query_row("SELECT COUNT(*) FROM servers WHERE team_id = ?1", params![team], |row| row.get(0))?;
@@ -825,7 +764,6 @@ impl Store {
         Ok(self.db().execute("DELETE FROM servers WHERE team_id = ?1 AND id = ?2", params![team, id])? > 0)
     }
 
-    /// A team's servers whose host device still belongs to a member, with that member's id.
     pub fn team_servers(&self, team: &str) -> rusqlite::Result<Vec<TeamServer>> {
         let db = self.db();
         let mut query = db.prepare(
@@ -846,7 +784,6 @@ impl Store {
         rows.collect()
     }
 
-    /// Hands a team to `to` (who becomes owner); the old owner becomes an admin.
     pub fn transfer(&self, team: &str, from: &str, to: &str) -> rusqlite::Result<()> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -856,9 +793,6 @@ impl Store {
         tx.commit()
     }
 
-    // ── invites ────────────────────────────────────────────────────────────
-
-    /// Opens an invite. Refused (false) when the team already has too many open.
     pub fn open_invite(&self, invite: &Invite, now: u64) -> rusqlite::Result<bool> {
         let db = self.db();
         let open: i64 = db.query_row(
@@ -912,7 +846,6 @@ impl Store {
             .optional()
     }
 
-    /// Invites of a team that can still be used, newest first.
     pub fn open_invites(&self, team: &str, now: u64) -> rusqlite::Result<Vec<Invite>> {
         let db = self.db();
         let mut query = db.prepare(&format!(
@@ -932,8 +865,6 @@ impl Store {
         Ok(changed > 0)
     }
 
-    /// Uses an invite once: adds the person to the team, or files a join request when it needs approval.
-    /// Gives `None` when the invite stopped being usable meanwhile.
     pub fn use_invite(&self, code_hash: &[u8], user: &str, now: u64) -> rusqlite::Result<Option<Joined>> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -991,7 +922,6 @@ impl Store {
         rows.collect()
     }
 
-    /// Answers a join request. Gives the role the person joined with, or None when there was no request.
     pub fn answer_request(&self, team: &str, user: &str, accept: bool, by: &str, now: u64) -> rusqlite::Result<Option<Role>> {
         let mut db = self.db();
         let tx = db.transaction()?;
@@ -1010,13 +940,10 @@ impl Store {
         Ok(Some(role))
     }
 
-    // ── activity ───────────────────────────────────────────────────────────
-
     pub fn record(&self, team: &str, actor: Option<&str>, kind: &str, data: &serde_json::Value, now: u64) -> rusqlite::Result<Activity> {
         self.record_for(team, None, actor, kind, data, now)
     }
 
-    /// An activity row, about one of the team's servers or none.
     pub fn record_for(
         &self,
         team: &str,
@@ -1036,8 +963,6 @@ impl Store {
         Ok(Activity { id: db.last_insert_rowid(), actor: actor.map(Into::into), kind: kind.into(), data: text, at: now })
     }
 
-    // ── crash reports ──────────────────────────────────────────────────────
-
     pub fn add_crash(&self, report: &CrashReport, now: u64) -> rusqlite::Result<i64> {
         let db = self.db();
         db.execute("DELETE FROM crash_reports WHERE at < ?1", params![now.saturating_sub(CRASH_KEEP) as i64])?;
@@ -1052,7 +977,6 @@ impl Store {
         Ok(db.last_insert_rowid())
     }
 
-    /// The newest crash reports, for whoever runs the server (`sqlite3 accounts.db` works too).
     pub fn crashes(&self, most: u32) -> rusqlite::Result<Vec<(i64, CrashReport, u64)>> {
         let db = self.db();
         let mut query = db.prepare("SELECT id, version, os, kind, message, detail, at FROM crash_reports ORDER BY id DESC LIMIT ?1")?;
@@ -1066,9 +990,6 @@ impl Store {
         rows.collect()
     }
 
-    // ── anonymous usage counts (/v2/app) ───────────────────────────────────
-
-    /// One app said hello with usage counts on: remember its versions and that it was used today (UTC).
     pub fn install_seen(&self, seen: &InstallSeen, now: u64) -> rusqlite::Result<()> {
         let db = self.db();
         db.execute(
@@ -1081,8 +1002,6 @@ impl Store {
         Ok(())
     }
 
-    /// Which app tabs an install opened since its last report, added to today's totals (UTC). Only the
-    /// tab names and counts are kept, not which install sent them.
     pub fn tabs_seen(&self, counts: &[(String, u64)], now: u64) -> rusqlite::Result<()> {
         let db = self.db();
         let day = (now / DAY) as i64;
@@ -1096,8 +1015,6 @@ impl Store {
         Ok(())
     }
 
-    /// Drops daily rows older than `INSTALL_KEEP_DAYS`, installs not seen for that long, and ended admin
-    /// sign-ins. Gives how many daily rows went.
     pub fn prune_usage(&self, now: u64) -> rusqlite::Result<usize> {
         let db = self.db();
         let first_day = (now / DAY).saturating_sub(INSTALL_KEEP_DAYS) as i64;
@@ -1145,8 +1062,6 @@ impl Store {
         })
     }
 
-    // ── admin page sign-ins ────────────────────────────────────────────────
-
     pub fn open_admin_session(&self, token_hash: &[u8], user: &str, now: u64) -> rusqlite::Result<()> {
         let db = self.db();
         db.execute("DELETE FROM admin_sessions WHERE expires <= ?1", params![now as i64])?;
@@ -1157,7 +1072,6 @@ impl Store {
         Ok(())
     }
 
-    /// The person behind an admin sign-in that hasn't ended (and whose account isn't disabled).
     pub fn admin_session(&self, token_hash: &[u8], now: u64) -> rusqlite::Result<Option<User>> {
         self.db()
             .query_row(
@@ -1176,7 +1090,6 @@ impl Store {
         Ok(())
     }
 
-    /// Up to `most` rows of a team's activity before `before` (or the newest), newest first.
     pub fn activity(&self, team: &str, before: Option<i64>, most: u32) -> rusqlite::Result<Vec<Activity>> {
         let db = self.db();
         let mut query =
@@ -1191,9 +1104,7 @@ impl Store {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Joined {
     Joined(String, Role),
-    /// A join request was just filed.
     Requested(String),
-    /// A join request was already waiting.
     Waiting(String),
     Already(String),
 }
@@ -1219,11 +1130,10 @@ mod tests {
         let today = 20_000 * DAY + 3600;
         let a = "a".repeat(32);
         let b = "b".repeat(32);
-        // a: used 401 days ago and today; b: only 401 days ago.
         store.install_seen(&seen(&a), today - 401 * DAY).unwrap();
         store.install_seen(&seen(&b), today - 401 * DAY).unwrap();
         store.install_seen(&seen(&a), today).unwrap();
-        store.install_seen(&seen(&a), today + 60).unwrap(); // same day: one row
+        store.install_seen(&seen(&a), today + 60).unwrap();
         let days: i64 = store.db().query_row("SELECT COUNT(*) FROM install_days", [], |row| row.get(0)).unwrap();
         assert_eq!(days, 3);
         let stats = store.stats(today).unwrap();
@@ -1246,7 +1156,6 @@ mod tests {
             query.query_map([], |row| row.get(0)).unwrap().collect::<rusqlite::Result<_>>().unwrap()
         };
         assert_eq!(installs, vec![a]);
-        // Exactly 400 days back stays.
         store.install_seen(&seen(&b), today - 400 * DAY).unwrap();
         assert_eq!(store.prune_usage(today).unwrap(), 0);
         drop(store);

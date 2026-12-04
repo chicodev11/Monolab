@@ -15,13 +15,7 @@ import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 
-/**
- * The Studio: in-server features (scoreboard, tab list, MOTD...) defined by JSON files the Monolab app edits.
- * One resource = one file, {@code studio/<kind>/<id>.json}. The files are the real data: this class rereads
- * them when they change and writes {@code studio/status.json} so the app can show what loaded and what didn't.
- */
 final class Studio {
-    /** File format version. Older files are read as they are; newer ones are left alone until the add-on updates. */
     static final int SCHEMA = 1;
     static final String[] KINDS = {
         "scoreboard", "tab", "motd", "chat", "message", "announcement", "bossbar", "hologram", "npc", "dialog",
@@ -30,14 +24,12 @@ final class Studio {
     private static final Pattern ID = Pattern.compile("[a-z0-9_-]{1,48}");
     private static final long MOST_BYTES = 256 * 1024;
 
-    /** A loaded file. {@code data} is null when it couldn't be used; {@code error} says why. */
     record Resource(String kind, String id, Map<String, Object> data, String error) {
         boolean enabled() {
             return data != null && !Boolean.FALSE.equals(data.get("enabled"));
         }
     }
 
-    /** A feature that runs one kind of resource. Called on the server thread with the usable, enabled ones. */
     interface Feature {
         String kind();
 
@@ -51,10 +43,8 @@ final class Studio {
     private final List<Feature> features = new ArrayList<>();
     private final Map<Path, Long> stamps = new HashMap<>();
     private final Map<String, Resource> loaded = new TreeMap<>();
-    /** What a feature found wrong with a file it was given (a recipe the server refused...), by kind/id. */
     private final Map<String, String> problems = new java.util.concurrent.ConcurrentHashMap<>();
     private boolean wasOn;
-    /** Kinds turned off one by one ({@code studio-<kind>: false} in config.yml), e.g. because another plugin does that job. */
     private java.util.Set<String> off = java.util.Set.of();
     private boolean statusWritten;
     private String lastStatus = "{}";
@@ -70,7 +60,6 @@ final class Studio {
         return addonVersion;
     }
 
-    /** The studio folder ({@code <server>/monolab/studio}). */
     java.nio.file.Path root() {
         return root;
     }
@@ -79,7 +68,6 @@ final class Studio {
         features.add(feature);
     }
 
-    /** Checks the files for changes; cheap when nothing changed. Runs off the server thread. */
     synchronized void poll() {
         boolean on = AddonConfig.on("studio");
         if (!on) {
@@ -108,7 +96,6 @@ final class Studio {
         try {
             Files.createDirectories(root);
         } catch (IOException ignored) {
-            // Read-only folder: nothing to load.
         }
         for (String kind : KINDS) {
             Path folder = root.resolve(kind);
@@ -145,13 +132,11 @@ final class Studio {
         }
     }
 
-    /** Rereads now instead of waiting for the next poll, and returns status.json as it is after. */
     synchronized String reloadNow() {
         poll();
         return lastStatus;
     }
 
-    /** A feature couldn't use a file: shows as that file's error in status.json. Any thread. */
     void problem(String kind, String id, String text) {
         problems.put(kind + "/" + id, text == null ? "This file couldn't be used." : text);
         synchronized (this) {
@@ -159,13 +144,11 @@ final class Studio {
         }
     }
 
-    /** Whether a usable, enabled resource exists (for checks across kinds, like a menu a command opens). */
     synchronized boolean has(String kind, String id) {
         Resource one = loaded.get(kind + "/" + id);
         return one != null && one.enabled() && !off.contains(kind);
     }
 
-    /** Forgets what was loaded, for when the plugin stops; each feature cleans up after itself. */
     synchronized void stop() {
         loaded.clear();
         stamps.clear();
@@ -191,7 +174,6 @@ final class Studio {
         }
     }
 
-    /** The turned-off kinds as a JSON array (kind names need no escaping). */
     private String offList() {
         StringBuilder out = new StringBuilder("[");
         for (String kind : off) {
@@ -220,7 +202,6 @@ final class Studio {
         }
     }
 
-    /** Parses and checks one file's text. Kind-specific fields are checked by each feature. */
     @SuppressWarnings("unchecked")
     static Resource check(String kind, String id, String text) {
         if (!ID.matcher(id).matches()) {

@@ -1,12 +1,7 @@
-//! Minecraft names to the Pumpkin plugin API's enums, which have no lookup by name. Made from the API's WIT
-//! files (`entity-types.wit`, `game-rules.wit`, `enchantments.wit`) by a script; names are Minecraft's
-//! (`armor_stand`, `keep_inventory`, `sharpness`). Remake it when the API version changes.
-
 use pumpkin_plugin_api::EntityType;
 use pumpkin_plugin_api::GameRule;
 use pumpkin_plugin_api::enchantments_wit::Enchantment;
 
-/// An entity type by its Minecraft name, without `minecraft:`.
 pub fn entity_type(name: &str) -> Option<EntityType> {
     Some(match name {
         "acacia_boat" => EntityType::AcaciaBoat,
@@ -174,7 +169,6 @@ pub fn entity_type(name: &str) -> Option<EntityType> {
     })
 }
 
-/// A game rule by its 26.x name (`advance_time`).
 pub fn game_rule(name: &str) -> Option<GameRule> {
     Some(match name {
         "advance_time" => GameRule::AdvanceTime,
@@ -240,7 +234,6 @@ pub fn game_rule(name: &str) -> Option<GameRule> {
     })
 }
 
-/// An enchantment by its Minecraft name.
 pub fn enchantment(name: &str) -> Option<Enchantment> {
     Some(match name {
         "aqua_affinity" => Enchantment::AquaAffinity,

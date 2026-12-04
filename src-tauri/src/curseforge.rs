@@ -1,7 +1,3 @@
-//! FTB modpacks from CurseForge. CurseForge's API needs a key of the user's own (console.curseforge.com);
-//! it is sealed on this PC like the cloud backup secret and never shown again. Mods whose authors
-//! block third-party downloads stay on the pack's download list.
-
 use crate::catalog::CatalogHit;
 use crate::data_root::MonolabDirs;
 use serde::{Deserialize, Serialize};
@@ -35,7 +31,6 @@ pub fn has_key(app: &AppHandle) -> bool {
     key(app).is_some()
 }
 
-/// Saves the key, or forgets it with an empty one.
 pub fn set_key(app: &AppHandle, key: &str) -> Result<(), String> {
     let key = key.trim();
     if key.chars().any(|letter| letter.is_control() || letter == ' ') || key.len() > 200 {
@@ -75,7 +70,6 @@ fn post(app: &AppHandle, url: &str, body: &Value) -> Result<Value, String> {
         .map_err(|error| format!("Could not reach CurseForge: {error}"))
 }
 
-/// Whether a search result is one of FTB's own packs.
 pub fn is_ftb(project: &Value) -> bool {
     let name = project.get("name").and_then(Value::as_str).unwrap_or_default();
     let by_ftb = project.get("authors").and_then(Value::as_array).is_some_and(|authors| {
@@ -115,7 +109,6 @@ pub fn hit(project: &Value) -> Option<CatalogHit> {
     })
 }
 
-/// FTB's packs matching `query`, the most downloaded first.
 pub fn search(app: &AppHandle, query: &str) -> Result<Vec<CatalogHit>, String> {
     let mut url = reqwest::Url::parse(&format!("{API}/mods/search")).map_err(|error| error.to_string())?;
     let filter = format!("FTB {}", query.trim());
@@ -134,7 +127,6 @@ pub fn search(app: &AppHandle, query: &str) -> Result<Vec<CatalogHit>, String> {
         .unwrap_or_default())
 }
 
-/// A file name CurseForge gave, without folders or odd characters.
 fn safe_name(name: &str) -> String {
     let name: String = name
         .rsplit(['/', '\\'])
@@ -161,7 +153,6 @@ fn sha1_of(file: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Downloads the pack's newest file (the client pack: its manifest lists the mods) and returns where it is.
 pub fn download_pack(app: &AppHandle, project: u64) -> Result<PathBuf, String> {
     let info = get(app, &format!("{API}/mods/{project}"))?;
     let main = info.pointer("/data/mainFileId").and_then(Value::as_u64).ok_or("This pack has no file to download.")?;
@@ -186,19 +177,16 @@ pub fn download_pack(app: &AppHandle, project: u64) -> Result<PathBuf, String> {
 #[serde(rename_all = "camelCase")]
 pub struct FetchedMods {
     pub fetched: usize,
-    /// Mods CurseForge won't hand out; they stay on the download list.
     pub left: usize,
     pub client_only: usize,
 }
 
-/// A file marked for the client only (CurseForge tags files "Client" / "Server").
 pub fn client_only(file: &Value) -> bool {
     let tags: Vec<&str> =
         file.get("gameVersions").and_then(Value::as_array).map(|list| list.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     tags.contains(&"Client") && !tags.contains(&"Server")
 }
 
-/// Puts the pack's mods into `mods/` where CurseForge allows it. `folder` is the server folder.
 pub fn fetch_mods(app: &AppHandle, files: &[u64], folder: &Path) -> Result<FetchedMods, String> {
     let mods = folder.join("mods");
     fs::create_dir_all(&mods).map_err(|error| error.to_string())?;

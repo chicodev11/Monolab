@@ -1,39 +1,15 @@
-//! Studio maker M3: furniture (`furniture` kind). A piece of furniture is an item display showing the studio
-//! texture or model (the M1 look), an interaction entity players click and hit, and, when it is solid, barrier
-//! blocks on its cells. It turns to face the player who placed it (snapped to 4 or 8 ways), may take more than one
-//! block, may be sat on, and runs actions on right click and when it breaks. Shared by the app's pack builder
-//! (`src-tauri/src/studio_pack_blocks.rs`) and the Pumpkin add-on; Paper keeps the same rules in `StudioFurniture.java`.
-//!
-//! ```json
-//! "look": { "texture": "chair" },                    // or { "model": "chair" } — like an item's
-//! "display": "fixed", "scale": 1, "y": 0.5,          // how the item display draws it
-//! "turns": 4,                                        // 1 (never turns), 4 or 8
-//! "hitbox": { "width": 1, "height": 1 },
-//! "solid": true,                                     // barrier blocks on every cell
-//! "cells": [{ "x": 0, "y": 0, "z": 0 }, { "x": 1, "y": 0, "z": 0 }],
-//! "seat": { "height": 0.5 },                         // right click sits; leave out for none
-//! "light": 0,                                        // light blocks on its cells (not when solid)
-//! "drops": true, "item": "", "name": "Chair", "lore": [],
-//! "useActions": [], "breakActions": []
-//! ```
-
 use crate::fields::{self, Data};
 use crate::item;
 use serde_json::Value;
 
-/// How the item display draws the item, as the game names it.
 pub const DISPLAYS: [&str; 4] = ["fixed", "none", "head", "ground"];
 pub const TURNS: [i64; 3] = [1, 4, 8];
 pub const ACTION_LISTS: [&str; 2] = ["useActions", "breakActions"];
-/// `ids.json` kind for furniture items before 1.21.4 (custom model data) is the items' `cmd`, named `furniture:<id>`.
 pub const CMD_PREFIX: &str = "furniture:";
-/// The item furniture is placed with when it has no studio item of its own, and its base before 1.21.4.
 pub const ITEM: &str = "flint";
 pub const MOST_CELLS: usize = 27;
-/// Cells reach at most this far from the one it was placed on.
 pub const MOST_REACH: i64 = 4;
 
-/// One block a piece of furniture takes, from where it was placed, before turning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cell {
     pub x: i64,
@@ -70,8 +46,6 @@ pub fn turns(data: &Data) -> i64 {
     }
 }
 
-/// The yaw a piece placed by a player looking at `player_yaw` gets: facing the player, snapped to `turns` ways
-/// (0 = south, like the game). Always in `[0, 360)`.
 pub fn snap_yaw(player_yaw: f64, turns: i64) -> f64 {
     let facing = (player_yaw + 180.0).rem_euclid(360.0);
     if turns <= 1 {
@@ -81,11 +55,8 @@ pub fn snap_yaw(player_yaw: f64, turns: i64) -> f64 {
     ((facing / step).round() * step).rem_euclid(360.0)
 }
 
-/// Where a cell lands once the piece is turned to `yaw`: cells turn by the nearest quarter (an 8-way piece's cells
-/// follow its nearest straight direction).
 pub fn turn_cell(cell: Cell, yaw: f64) -> Cell {
     let quarter = ((yaw.rem_euclid(360.0) / 90.0).round() as i64).rem_euclid(4);
-    // The game's yaw turns clockwise seen from above: south (+z) → west (-x) → north → east.
     let (x, z) = match quarter {
         1 => (-cell.z, cell.x),
         2 => (-cell.x, -cell.z),
@@ -108,12 +79,10 @@ pub fn scale(data: &Data) -> f64 {
     item::float(data, "scale", 1.0, 0.05, 8.0)
 }
 
-/// How high above the block's bottom the display sits.
 pub fn lift(data: &Data) -> f64 {
     item::float(data, "y", 0.5, -4.0, 8.0)
 }
 
-/// The hitbox: (width, height).
 pub fn hitbox(data: &Data) -> (f64, f64) {
     let empty = Data::new();
     let box_ = item::part(data, "hitbox").unwrap_or(&empty);
@@ -124,12 +93,10 @@ pub fn solid(data: &Data) -> bool {
     data.get("solid").and_then(Value::as_bool) == Some(true)
 }
 
-/// How high a player sits above the block's bottom, or `None` when it isn't a seat.
 pub fn seat(data: &Data) -> Option<f64> {
     item::part(data, "seat").map(|seat| item::float(seat, "height", 0.5, -1.0, 4.0))
 }
 
-/// Light level on its cells; a solid piece can't have light (both need the cell's block).
 pub fn light(data: &Data) -> u8 {
     if solid(data) {
         0
@@ -142,7 +109,6 @@ pub fn drops(data: &Data) -> bool {
     data.get("drops").and_then(Value::as_bool) != Some(false)
 }
 
-/// What is wrong with a furniture file, for its status. Empty = fine.
 pub fn problems(data: &Data) -> Vec<String> {
     let mut out: Vec<String> = item::problems(data).into_iter().filter(|one| one.starts_with("\"look")).collect();
     if item::look(data).is_none() && out.is_empty() {
@@ -187,7 +153,6 @@ mod tests {
 
     #[test]
     fn snaps_and_turns() {
-        // A player looking north (yaw 180) places a piece facing south (0), toward them.
         assert_eq!(snap_yaw(180.0, 4), 0.0);
         assert_eq!(snap_yaw(0.0, 4), 180.0);
         assert_eq!(snap_yaw(-90.0, 4), 90.0);

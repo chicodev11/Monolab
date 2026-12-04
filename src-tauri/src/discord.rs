@@ -1,30 +1,19 @@
-//! Discord Rich Presence through Discord's local IPC pipe. Opt-in (Settings, off by default).
-//! It shows only what the app is doing (how many servers run, their core and version), never
-//! a server's address, port or folder. Nothing leaves this PC except to the local Discord app.
-
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-/// The Discord application whose name and art the status shows. Set at build time; without it the
-/// switch says the build has no Discord status.
 pub const CLIENT_ID: Option<&str> = option_env!("MONOLAB_DISCORD_CLIENT_ID");
 
-/// Discord takes at most five updates per 20 seconds.
 const GAP: Duration = Duration::from_secs(4);
-/// How often to try again when Discord isn't open yet.
 const RETRY: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscordPresence {
-    /// The first line, e.g. "Hosting 2 servers".
     pub details: String,
-    /// The second line, e.g. "Paper 1.21.4".
     pub state: String,
-    /// Unix seconds the elapsed timer counts from.
     pub started_at: Option<u64>,
 }
 
@@ -44,7 +33,6 @@ fn sender() -> &'static Mutex<Sender<Option<DiscordPresence>>> {
     })
 }
 
-/// Shows `presence`, or clears it with `None`. Never blocks: the pipe is handled on its own thread.
 pub fn set(presence: Option<DiscordPresence>) {
     if !available() {
         return;
@@ -68,7 +56,6 @@ fn worker(receive: Receiver<Option<DiscordPresence>>) {
             Err(RecvTimeoutError::Disconnected) => return,
         }
         let Some(presence) = wanted.clone() else {
-            // Closing the pipe takes the status off the profile.
             pipe = None;
             shown = None;
             continue;
@@ -91,7 +78,6 @@ fn worker(receive: Receiver<Option<DiscordPresence>>) {
     }
 }
 
-/// Cuts `text` to what Discord shows (2 to 128 characters).
 fn fit(text: &str) -> String {
     let text: String = text.trim().chars().take(128).collect();
     if text.chars().count() < 2 {
@@ -101,7 +87,6 @@ fn fit(text: &str) -> String {
     }
 }
 
-/// The SET_ACTIVITY request for `presence` (`None` clears it).
 pub fn activity_json(presence: Option<&DiscordPresence>, pid: u32, nonce: u64) -> serde_json::Value {
     let activity = presence.map(|one| {
         let mut activity = serde_json::json!({
@@ -121,7 +106,6 @@ pub fn activity_json(presence: Option<&DiscordPresence>, pid: u32, nonce: u64) -
     })
 }
 
-/// One frame: opcode and length (little endian), then the JSON.
 pub fn frame(op: u32, body: &serde_json::Value) -> Vec<u8> {
     let text = body.to_string();
     let mut bytes = Vec::with_capacity(8 + text.len());
@@ -172,7 +156,6 @@ impl Pipe {
         }
         let mut body = vec![0u8; length];
         self.stream.read_exact(&mut body).map_err(|error| error.to_string())?;
-        // 2 is Discord closing the pipe (a wrong application id, for one).
         if op == 2 {
             return Err("Discord closed the connection.".into());
         }

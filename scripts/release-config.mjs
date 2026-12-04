@@ -1,8 +1,3 @@
-// Merges the optional Tauri config pieces for a build into src-tauri/tauri.release.conf.json and prints
-// `args=--config …` (for $GITHUB_OUTPUT), or `args=` when no piece is wanted.
-//   --forks  bundle the PumpkinMC and Nova forks (tauri.forks.conf.json)
-//   --sign   Authenticode-sign the Windows files (tauri.sign.conf.json, needs WINDOWS_CERTIFICATE…)
-// One merged file, because one --config is all the Tauri CLI reliably takes.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

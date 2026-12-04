@@ -1,7 +1,3 @@
-//! ACP agents the registry ships as downloads (`distribution.binary.<platform>`): fetched only when the
-//! user presses Download, checked against the registry's sha256 when it gives one, and unpacked into
-//! `<data>/acp-agents/<agent>/<version>/`. Older versions of the same agent are removed after.
-
 use crate::data_root::MonolabDirs;
 use serde::Serialize;
 use serde_json::Value;
@@ -12,17 +8,14 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 const DONE: &str = ".monolab-installed";
-/// Agent downloads are a few hundred MB at most; anything bigger is refused.
 const MAX_DOWNLOAD: u64 = 1024 * 1024 * 1024;
 
 #[derive(Serialize, Clone, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpInstallProgress {
     pub agent: String,
-    /// Bytes so far and in all (0 when the server didn't say).
     pub done: f64,
     pub total: f64,
-    /// `download`, `unpack` or `done`.
     pub step: String,
 }
 
@@ -44,7 +37,6 @@ pub fn installed(root: &Path, agent: &str, version: &str) -> bool {
     folder(root, agent, version).join(DONE).is_file()
 }
 
-/// The program inside the agent's folder; `cmd` must not leave it.
 pub fn program(dir: &Path, cmd: &str) -> Result<PathBuf, String> {
     let relative = cmd.trim().replace('\\', "/");
     let relative = relative.trim_start_matches("./");
@@ -68,7 +60,6 @@ fn kind_of(url: &str, cmd: &str) -> Kind {
     } else if path.ends_with(".tar.gz") || path.ends_with(".tgz") {
         Kind::TarGz
     } else {
-        // A bare program: saved under the name the registry runs it by.
         let name = cmd.trim().replace('\\', "/");
         Kind::Plain(name.rsplit('/').next().unwrap_or("agent").to_string())
     }
@@ -83,7 +74,6 @@ fn unpack_zip(file: &Path, into: &Path) -> Result<(), String> {
     let mut archive = zip::ZipArchive::new(reader).map_err(|error| format!("The download isn't a valid zip: {error}"))?;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(|error| error.to_string())?;
-        // `enclosed_name` drops entries that would land outside the folder.
         let Some(name) = entry.enclosed_name() else { continue };
         let target = into.join(name);
         if entry.is_dir() {
@@ -109,7 +99,6 @@ fn unpack_tar_gz(file: &Path, into: &Path) -> Result<(), String> {
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(reader));
     for entry in archive.entries().map_err(|error| format!("The download isn't a valid archive: {error}"))? {
         let mut entry = entry.map_err(|error| error.to_string())?;
-        // `unpack_in` refuses paths that climb out of the folder; links are skipped altogether.
         if entry.header().entry_type().is_symlink() || entry.header().entry_type().is_hard_link() {
             continue;
         }
@@ -118,7 +107,6 @@ fn unpack_tar_gz(file: &Path, into: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Downloads and unpacks the agent's build for this computer. Progress goes out as `acp-install` events.
 pub fn install(app: &AppHandle, registry: &Value, agent: &str) -> Result<(), String> {
     let entry = registry
         .get("agents")
@@ -215,7 +203,6 @@ pub fn install(app: &AppHandle, registry: &Value, agent: &str) -> Result<(), Str
         let _ = std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755));
     }
     std::fs::write(dir.join(DONE), &got).map_err(|error| error.to_string())?;
-    // Only the newest version of an agent is kept.
     if let Ok(siblings) = std::fs::read_dir(root.join(safe(agent))) {
         for one in siblings.flatten() {
             if one.path() != dir {
@@ -227,7 +214,6 @@ pub fn install(app: &AppHandle, registry: &Value, agent: &str) -> Result<(), Str
     Ok(())
 }
 
-/// Removes a downloaded agent (every version).
 pub fn remove(app: &AppHandle, agent: &str) -> Result<(), String> {
     let dir = root(app)?.join(safe(agent));
     match std::fs::remove_dir_all(&dir) {

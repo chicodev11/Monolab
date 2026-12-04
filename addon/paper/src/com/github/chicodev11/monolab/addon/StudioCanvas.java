@@ -25,26 +25,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/**
- * Studio maker M2: canvas dialogs ({@code "layout": "canvas"}). Pictures, text and click areas at pixel spots,
- * drawn into one dialog body text with glyphs and spaces, ported from the user's DialogUI ({@code UiCanvas},
- * {@code ClickRouter}):
- * <ul>
- *   <li>The body is text in 9-pixel lines: {@code y} splits into the line and the spot in it, which picks one of
- *       the {@code monolab:canvas_0..8} fonts (the same glyphs with lower ascents).</li>
- *   <li>{@code x} is reached with spaces ({@code monolab:space}); every line is padded to the same width, and
- *       lines are centered, so they all start at the same {@code x}.</li>
- *   <li>A click on a glyph sends a custom click ({@code monolab:canvas/<token>}). Tokens are per player and
- *       thrown away when that player opens another canvas, so an old or someone else's token does nothing.</li>
- *   <li>On one line later elements draw over earlier ones; a lower line draws over the lines above it.</li>
- *   <li>{@code if} (conditions) hides an element for players it doesn't hold for. The canvas's {@code after} says
- *       what a click does: {@code close}, {@code stay} (the older {@code "close": false}) or {@code refresh} (draw it
- *       again once the actions ran). A button's {@code pressed} glyph shows for {@link #PRESSED_TICKS} ticks after a
- *       click while the dialog stays open.</li>
- * </ul>
- * Same rules as {@code crates/studio-format/src/canvas.rs} (Pumpkin) and the app's {@code StudioCanvas.tsx}.
- * Only loaded on servers with dialogs (1.21.6+).
- */
 final class StudioCanvas implements Listener {
     static final int LINE = 9;
     static final int BODY_PADDING = 4;
@@ -53,7 +33,6 @@ final class StudioCanvas implements Listener {
     static final int MOST_ELEMENTS = 400;
     static final List<String> TYPES = List.of("image", "text", "button", "area");
     static final List<String> AFTERS = List.of("close", "stay", "refresh");
-    /** Actions that take the player somewhere else, so the canvas isn't drawn again after them. */
     static final List<String> LEAVING = List.of("dialog", "menu", "close", "shop", "trade");
     static final int PRESSED_TICKS = 3;
     static final int MOST_VARIABLES = 64;
@@ -62,15 +41,12 @@ final class StudioCanvas implements Listener {
     private static final Style NO_SHADOW = Style.style().shadowColor(ShadowColor.none()).build();
     private static final Key SPACE = Key.key("monolab", "space");
 
-    /** What a player's tokens run: the dialog, the element (its {@code actions}), its index and the canvas's {@code after}. */
     private record Target(String dialog, Map<String, Object> element, int index, String after) {}
 
     private final StudioActions actions;
     private final SecureRandom random = new SecureRandom();
     private final Map<UUID, Map<String, Target>> tokens = new ConcurrentHashMap<>();
-    /** A button to draw pressed the next time this player's canvas is drawn. */
     private final Map<UUID, Integer> pressing = new ConcurrentHashMap<>();
-    /** Draws a dialog again for a player, on that player's thread (set by {@link StudioDialogs}). */
     private volatile BiConsumer<Player, String> redraw;
 
     StudioCanvas(StudioActions actions) {
@@ -83,7 +59,6 @@ final class StudioCanvas implements Listener {
         this.redraw = drawer;
     }
 
-    /** What a click does to the dialog: {@code after}, or the older {@code "close": false} (stay). */
     static String after(Map<String, Object> canvas) {
         Object after = canvas.get("after");
         if (after instanceof String one && AFTERS.contains(one)) {
@@ -92,7 +67,6 @@ final class StudioCanvas implements Listener {
         return Boolean.FALSE.equals(canvas.get("close")) ? "stay" : "close";
     }
 
-    /** The leaving action types ({@link #LEAVING}) anywhere in some actions, nested ones too (not in conditions). */
     static java.util.Set<String> leaving(Object steps) {
         java.util.Set<String> out = new java.util.LinkedHashSet<>();
         walk(steps, out, 0);
@@ -119,13 +93,11 @@ final class StudioCanvas implements Listener {
         }
     }
 
-    /** The glyph a button shows just after a click, or null. */
     static String pressedGlyph(Map<String, Object> element) {
         String name = StudioText.text(element, "pressed", "");
         return "button".equals(StudioText.text(element, "type", "")) && StudioGlyphs.validName(name) ? name : null;
     }
 
-    /** What is wrong with a dialog's starting {@code variables} ({@code {"name": value}}). */
     static String variablesProblem(Map<String, Object> dialog) {
         Object value = dialog.get("variables");
         if (value == null) {
@@ -149,13 +121,11 @@ final class StudioCanvas implements Listener {
         return null;
     }
 
-    /** Forgets a player's canvas clicks (another, non-canvas dialog took its place). */
     void forget(Player player) {
         tokens.remove(player.getUniqueId());
         pressing.remove(player.getUniqueId());
     }
 
-    /** The dialog's canvas object, or null when it isn't a canvas dialog. */
     static Map<String, Object> canvasOf(Map<String, Object> dialog) {
         return "canvas".equals(dialog.get("layout")) ? StudioText.object(dialog, "canvas") : null;
     }
@@ -172,7 +142,6 @@ final class StudioCanvas implements Listener {
         return out;
     }
 
-    /** What is wrong with a canvas. Glyph names are checked once the pack has a glyph table. */
     static String problem(Map<String, Object> canvas) {
         int width = StudioText.number(canvas, "width", 176, 1, 4096);
         if (width + BODY_PADDING * 2 + WRAP_SLACK > MOST_BODY) {
@@ -246,8 +215,6 @@ final class StudioCanvas implements Listener {
         return null;
     }
 
-    // ---------- clicks ----------
-
     @EventHandler
     public void onCustomClick(PlayerCustomClickEvent event) {
         Key key = event.getIdentifier();
@@ -282,7 +249,6 @@ final class StudioCanvas implements Listener {
             }
             actions.run(steps, new StudioActions.Run(player, extra));
             if (pressed) {
-                // Put the button back unless another dialog took this one's place meanwhile.
                 Map<String, Target> shown = tokens.get(id);
                 player.getScheduler().runDelayed(JavaPlugin.getProvidingPlugin(StudioCanvas.class), task -> {
                     if (tokens.get(id) == shown) {
@@ -292,7 +258,6 @@ final class StudioCanvas implements Listener {
             } else if (stays && "refresh".equals(target.after()) && drawer != null) {
                 drawer.accept(player, target.dialog());
             } else if (!"close".equals(target.after()) && leaves.equals(java.util.Set.of("close"))) {
-                // The close action shuts the open dialog too when it was left open.
                 player.closeDialog();
             }
         });
@@ -312,8 +277,6 @@ final class StudioCanvas implements Listener {
         return ClickEvent.custom(Key.key(NAMESPACE, PREFIX + token));
     }
 
-    // ---------- drawing ----------
-
     private sealed interface Element permits Image, Text, Area {}
 
     private record Image(StudioGlyphs.Glyph glyph, int x, int y, Style style) implements Element {}
@@ -322,10 +285,6 @@ final class StudioCanvas implements Listener {
 
     private record Area(int x, int y, int w, int h, Style style) implements Element {}
 
-    /**
-     * Draws the dialog's canvas for a player, and forgets that player's older click tokens. Null when the dialog
-     * isn't a canvas or is too wide to show.
-     */
     Rendered render(Player player, String dialogId, Map<String, Object> data) {
         Map<String, Object> canvas = canvasOf(data);
         if (canvas == null) {
@@ -382,7 +341,6 @@ final class StudioCanvas implements Listener {
                     Component content = StudioText.render(StudioText.text(one, "text", ""), player);
                     String plain = PlainTextComponentSerializer.plainText().serialize(content);
                     if (plain.indexOf('\n') >= 0) {
-                        // A line break would push every line under it down; the canvas keeps one line.
                         content = content.replaceText(builder -> builder.matchLiteral("\n").replacement(" "));
                         plain = plain.replace('\n', ' ');
                     }
@@ -403,7 +361,6 @@ final class StudioCanvas implements Listener {
                     }
                 }
                 default -> {
-                    // Unknown elements are skipped, so newer files still half-work.
                 }
             }
         }
@@ -454,8 +411,6 @@ final class StudioCanvas implements Listener {
                 }
             }
         }
-        // The game only looks for a click on spaces inside the box of the glyphs drawn on that line, so a
-        // see-through glyph goes at both ends of every line with an area.
         if (glyphs.hit() != null) {
             for (int at = 0; at < count; at++) {
                 if (left[at] > right[at]) {
@@ -486,7 +441,6 @@ final class StudioCanvas implements Listener {
         return new Rendered(root.build(), body);
     }
 
-    /** The line text lands on: pixel spots for bitmap letters, the nearest line when unifont ones (Korean...) are in. */
     private static int textLine(StudioGlyphs.Widths widths, Text text) {
         return widths.allBitmap(text.plain()) ? text.y() / LINE : Math.round(text.y() / (float) LINE);
     }
@@ -495,7 +449,6 @@ final class StudioCanvas implements Listener {
         return Key.key("monolab", "canvas_" + Math.max(0, Math.min(LINE - 1, offset)));
     }
 
-    /** One line: where the pen is, and runs of the same font and style merged into one part. */
     private static final class LineBuilder {
         private final List<Component> parts = new ArrayList<>();
         private final StringBuilder pending = new StringBuilder();

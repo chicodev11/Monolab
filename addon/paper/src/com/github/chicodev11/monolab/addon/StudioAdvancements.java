@@ -24,12 +24,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Studio advancements: your own tab in the advancements screen. Each one has a single criterion that only the
- * {@code advancement} action grants (from a rule, a command, an NPC...), and may run reward actions when a player
- * gets it. The server keeps loaded advancements in its own data pack across restarts, so this only loads what
- * changed; changing or removing one reloads the server's data once (Folia can't: it says to restart).
- */
 final class StudioAdvancements implements Listener {
     static final String[] FRAMES = {"task", "goal", "challenge"};
     static final String CRITERION = "granted";
@@ -39,7 +33,6 @@ final class StudioAdvancements implements Listener {
     private final StudioActions actions;
     private final BiConsumer<String, Throwable> warn;
     private final Path record;
-    /** What this add-on loaded, by id: the JSON it gave the server (the server keeps it across restarts). */
     private final Map<String, String> loaded = new TreeMap<>();
     private volatile Map<String, Studio.Resource> current = Map.of();
 
@@ -90,8 +83,7 @@ final class StudioAdvancements implements Listener {
         });
     }
 
-    /** On the server thread: removes what changed or went, reloads the server's data if it had to, loads the rest. */
-    @SuppressWarnings("deprecation") // Bukkit.getUnsafe(): the only way to add an advancement while running.
+    @SuppressWarnings("deprecation")
     private void sync(List<Studio.Resource> resources) {
         Map<String, Studio.Resource> byId = new HashMap<>();
         for (Studio.Resource one : resources) {
@@ -135,7 +127,6 @@ final class StudioAdvancements implements Listener {
             }
             try {
                 if (Bukkit.getAdvancement(key(id)) != null) {
-                    // Left in the server's data pack by an older copy of this file; it takes a reload to replace.
                     Bukkit.getUnsafe().removeAdvancement(key(id));
                     studio.problem("advancement", id, "An older copy is still loaded. Save again or restart the server.");
                     continue;
@@ -152,7 +143,6 @@ final class StudioAdvancements implements Listener {
         writeRecord();
     }
 
-    /** Parents first; one whose parent is missing (or loops) is reported and left out. */
     private List<String> order(Map<String, Studio.Resource> byId) {
         List<String> out = new ArrayList<>();
         for (String id : new TreeMap<>(byId).keySet()) {
@@ -186,7 +176,6 @@ final class StudioAdvancements implements Listener {
         return true;
     }
 
-    /** The Minecraft advancement JSON for one file. */
     String json(Map<String, Object> data, String id) {
         GsonComponentSerializer gson = GsonComponentSerializer.gson();
         Material icon = Material.matchMaterial(StudioText.text(data, "icon", "diamond"));
@@ -217,10 +206,6 @@ final class StudioAdvancements implements Listener {
         return out.end();
     }
 
-    /**
-     * The tab's background: a texture path as it is, or a block name. Minecraft 1.21.5 changed the format from
-     * {@code minecraft:textures/block/stone.png} to {@code minecraft:block/stone}.
-     */
     static String background(String given) {
         String name = given.trim().toLowerCase(Locale.ROOT);
         if (name.contains("/")) {
@@ -230,7 +215,6 @@ final class StudioAdvancements implements Listener {
         return newBackgrounds(Bukkit.getMinecraftVersion()) ? "minecraft:block/" + block : "minecraft:textures/block/" + block + ".png";
     }
 
-    /** 1.21.5 and later, and the 26.x numbering. */
     static boolean newBackgrounds(String version) {
         String[] parts = version.split("[.\\-]");
         try {

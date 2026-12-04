@@ -20,7 +20,6 @@ export type PropertiesServer = { id: string; core: string; status: string; unrea
 
 const isNative = (core: string) => !has(core, "java");
 
-/** A server's server.properties (or pumpkin.toml) editor, with its icon and the app's recent changes. */
 export function PropertiesPage({
   server,
   tab: propsTab,
@@ -37,12 +36,9 @@ export function PropertiesPage({
   onTab: (tab: Category) => void;
   icon?: string;
   onIcon: (icon: string) => void;
-  /** Opens the bring-from-another-server dialog; no button without it. */
   onImport?: () => void;
-  /** Tabs for the other parts of Server settings (live settings, change history, sync), beside the title. */
   areas?: ReactNode;
   onRetry?: (host: string) => void;
-  /** Bumped when something else rewrote the file, so it's read again. */
   reload?: number;
 }) {
   const { onError, onNotice, call, onWeb } = useServices();
@@ -54,7 +50,6 @@ export function PropertiesPage({
   const away = !!server.unreachable && !!server.remoteHost;
 
   useEffect(() => {
-    // Reading over SSH would only wait out the timeout; the page says the server can't be reached.
     if (away) return;
     let live = true;
     void (async () => {
@@ -356,8 +351,6 @@ export function PropertiesPage({
         );
 }
 
-
-/** The properties editor in a pane: the category tab stays with the pane. */
 export function PropertiesPane(props: Omit<Parameters<typeof PropertiesPage>[0], "tab" | "onTab">) {
   const [tab, setTab] = useState<Category>("General");
   return <PropertiesPage {...props} tab={tab} onTab={setTab} />;

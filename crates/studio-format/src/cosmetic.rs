@@ -1,26 +1,17 @@
-//! Cosmetics (`cosmetic` files): a hat or a back piece (a studio or vanilla item shown on an item display riding
-//! the player) or a trail (a particle where the player walks). A player wears at most one per slot; the `cosmetic`
-//! action puts one on or takes it off, and what they wear is kept on the player (`monolab:cosmetics`), so it is
-//! there again after a rejoin or a restart.
-
 use crate::{fields, item};
 use serde_json::{Map, Value};
 
 type Data = Map<String, Value>;
 
 pub const SLOTS: [&str; 3] = ["hat", "back", "trail"];
-/// What the action does: `toggle` (the default, for menu buttons), `wear` or `remove`.
 pub const MODES: [&str; 3] = ["toggle", "wear", "remove"];
-/// The player's data key that holds `slot=id;...`.
 pub const KEY: &str = "cosmetics";
-/// Ticks between cosmetic updates (displays follow the body's turn, trails puff).
 pub const EVERY_TICKS: u64 = 2;
 
 pub fn slot(data: &Data) -> String {
     fields::choice(data, "slot", &SLOTS, "hat")
 }
 
-/// The shown item for a hat or back piece: `studio:<id>` or a vanilla material.
 pub fn item(data: &Data) -> String {
     fields::text(data, "item", "").trim().to_string()
 }
@@ -29,13 +20,10 @@ pub fn scale(data: &Data) -> f32 {
     item::float(data, "scale", 1.0, 0.1, 4.0) as f32
 }
 
-/// Extra lift (up) and push (back, for back pieces) in blocks.
 pub fn offset(data: &Data) -> (f32, f32) {
     (item::float(data, "up", 0.0, -2.0, 2.0) as f32, item::float(data, "back", 0.0, -2.0, 2.0) as f32)
 }
 
-/// Where the item sits in the display, from the rider's spot on top of the player's head: a hat just over the head, a
-/// back piece between the shoulders and behind.
 pub fn translation(data: &Data) -> (f32, f32, f32) {
     let (up, back) = offset(data);
     match slot(data).as_str() {
@@ -56,7 +44,6 @@ pub fn permission(data: &Data) -> String {
     fields::text(data, "permission", "").trim().to_string()
 }
 
-/// `slot=id;...` as kept on the player.
 pub fn parse(text: &str) -> Vec<(String, String)> {
     text.split(';')
         .filter_map(|one| one.split_once('='))
@@ -69,8 +56,6 @@ pub fn write(list: &[(String, String)]) -> String {
     list.iter().map(|(slot, id)| format!("{slot}={id}")).collect::<Vec<_>>().join(";")
 }
 
-/// The worn list after the action: `wear` replaces that slot's piece, `remove` takes this one off, `toggle` does
-/// whichever fits.
 pub fn after(list: &[(String, String)], slot: &str, id: &str, mode: &str) -> Vec<(String, String)> {
     let wearing = list.iter().any(|(one, worn)| one == slot && worn == id);
     let wear = match mode {

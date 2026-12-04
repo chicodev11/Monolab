@@ -51,7 +51,6 @@ export function fileSize(bytes?: number | null): string {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
-/** A rounded size for estimates: 110 MB, 2.1 GB, 14 GB. */
 export function roughSize(bytes: number): string {
   const mb = bytes / 1024 / 1024;
   if (mb < 1024) return `${Math.max(10, Math.round(mb / 10) * 10)} MB`;
@@ -110,7 +109,6 @@ export const date = (seconds: number) =>
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(seconds * 1000));
-/** Date and time to the second, in the app's language (not the PC's). */
 export const dateTimeSeconds = (milliseconds: number) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: "short", timeStyle: "medium" }).format(new Date(milliseconds));
 export const clock = (milliseconds: number) =>
@@ -132,7 +130,6 @@ export const realVersion = (text: string | null | undefined) =>
 
 const VIEWABLE = ["class", "jar", "zip", "mrpack", "gz", "dat", "dat_old", "nbt", "schem", "schematic", "litematic", "mcstructure", "mca", "mcr"];
 
-/** Files the editor can't change but the app can show read-only (decompiled, NBT, archive contents). */
 export const isViewable = (name: string) =>
   name.includes("!/") || VIEWABLE.includes((name.split(".").pop() ?? "").toLowerCase());
 

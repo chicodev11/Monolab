@@ -1,4 +1,3 @@
-/* ---------- server list: stopped servers as ListRow ---------- */
 .list-row.drag-ghost { list-style: none; border-radius: var(--r-md); background: var(--raise); }
 .server-row.dragging { opacity: 0.3; }
 .server-rows:has(.dragging) { user-select: none; }
@@ -19,7 +18,6 @@
 .server-row-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .server-row .list-sub .host-chip { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-/* ---------- players: ListRow ---------- */
 .players-list .player-face { position: relative; flex: none; }
 .players-list .player-head { width: 40px; height: 40px; border-radius: var(--r-sm); }
 .players-list .player-face i { position: absolute; top: auto; right: -3px; bottom: -3px; left: auto; width: 12px; height: 12px; box-shadow: 0 0 0 3px var(--panel); }
@@ -34,7 +32,6 @@
 .stat-player-head { width: 26px; height: 26px; flex: none; border-radius: var(--r-xs); image-rendering: pixelated; }
 .stat-player-list { min-height: 0; overflow-y: auto; }
 
-/* ---------- files: ListRow (virtualized) ---------- */
 .file-list { gap: 0; }
 .file-head-list { position: sticky; top: 0; z-index: 3; border-bottom: 1px solid var(--line-soft); border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--panel-2); }
 .file-head-list .file-head { min-height: 40px; padding-block: 2px; }
@@ -53,7 +50,6 @@
 .file-more-menu:hover,
 .file-more-menu[data-state="open"] { color: var(--text); }
 
-/* ---------- backups: ListRow ---------- */
 .bk-days .list-row:hover .bk-mark { background: var(--raise-hover); }
 .bk-days .list-actions .button svg { width: 14px; height: 14px; }
 .bk-entry .list-lead,
@@ -66,8 +62,6 @@
 .bk-child { padding-left: calc(var(--list-pad) + 24px); }
 .bk-more { min-height: 36px; font-size: var(--fs-label); }
 
-/* ---------- plugins / mods: ListRow ---------- */
-/* The head sits flush with the card (no inset band): it covers the card's 4px padding and keeps the rows' columns. */
 .addon-list > .addon-head { position: sticky; top: -4px; z-index: 2; min-height: 40px; margin: -4px -4px 0; padding: 2px calc(var(--list-pad) + 4px); border-bottom: 1px solid var(--line-soft); border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--panel-2); }
 .addon-list .list-lead { gap: 12px; }
 .addon-icon-space { display: inline-block; width: 40px; }
@@ -89,7 +83,6 @@
   .addon-list .list-meta { display: none; }
 }
 
-/* ---------- tasks: ListRow ---------- */
 .tasks-page > .task-list { margin-top: 16px; }
 .task-row.off .list-title,
 .task-row.off .list-sub { opacity: 0.6; }
@@ -97,48 +90,38 @@
 .task-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-last { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-label); }
 
-/* ---------- crash reports: ListRow ---------- */
 .crash-row .list-meta svg { width: 16px; height: 16px; transition: transform var(--fast); }
 .crash-row.open .list-meta svg { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .crash-row .list-meta svg { transition: none; } }
 
-/* ---------- bookmarks: ListRow ---------- */
 .mark-list .list-title .chip { margin-left: 8px; vertical-align: middle; }
 .mark-list .list-meta code { color: var(--text-2); font: var(--fs-label) var(--mono); }
 
-/* ---------- datapacks: ListRow ---------- */
 .dp-installed .list { margin: 0 -16px; }
 
-/* ---------- java processes: ListRow ---------- */
 .java-proc-row.orphan .java-mark { color: var(--warn); }
 
-/* ---------- downloaded java: ListRow ---------- */
 .java-owned-list { margin-top: 8px; }
 .java-owned-list .list-sub code { font: var(--fs-label) var(--mono); }
 
-/* ---------- project versions: ListRow ---------- */
 .project-versions .list-row.dim { opacity: 0.55; }
 .project-versions .list-title .chip { margin-left: 8px; vertical-align: middle; }
 .project-versions .list-sub { display: flex; align-items: center; gap: 8px; }
 .project-versions .list-meta .pv-meta { justify-content: flex-end; }
 .project-more { display: flex; margin: 8px auto 0; }
 
-/* ---------- modpack search: ListRow ---------- */
 .pack-skeletons { display: grid; gap: 4px; }
 .pack-list .pack-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: var(--r-sm); background: var(--raise); object-fit: cover; }
 .pack-list .pack-count { display: inline-flex; align-items: center; gap: 4px; }
 .pack-list .pack-count svg { width: 13px; height: 13px; }
 
-/* ---------- create: version rows ---------- */
 .wb-version-list { display: grid; gap: 8px; }
 .wb-radio.on { box-shadow: inset 0 0 0 5px var(--text); }
 .wb-version-more { min-height: 44px; border: 0; border-radius: var(--r-md); background: var(--panel); color: var(--text-2); font: 500 var(--fs-body) var(--sans); cursor: pointer; }
 .wb-version-more:hover { background: var(--raise); }
 
-/* ---------- close blockers: ListRow ---------- */
 .close-server-list { margin: 4px 0 8px; }
 
-/* ---------- update dialog: ListRow ---------- */
 .upd-list .list-lead { gap: 12px; }
 .upd-list .upd-icon,
 .upd-list .upd-icon-empty { flex: none; width: 30px; height: 30px; border-radius: var(--r-sm); object-fit: cover; background: var(--raise); }
@@ -149,11 +132,9 @@
 .upd-list .upd-issue { margin-left: 56px; }
 .upd-list .upd-log { margin: 4px 0 8px 56px; }
 
-/* ---------- version picker: ListRow ---------- */
 .ver-scroll .list { --list-pad: 10px; border-radius: var(--r-sm); }
 .ver-scroll .list-title { font: var(--fs-body) var(--mono); }
 
-/* ---------- disk usage: ListRow ---------- */
 .disk-rows .list-title { font-weight: var(--weight-medium); }
 .disk-entry.child { padding-left: calc(var(--list-pad) + 24px); color: var(--text-2); }
 .disk-entry.child .list-title { font-size: var(--fs-body); font-weight: var(--weight-normal); }
@@ -162,32 +143,26 @@
 .disk-rows .disk-bar { display: block; width: 100%; }
 @media (prefers-reduced-motion: reduce) { .disk-entry .list-actions svg { transition: none; } }
 
-/* ---------- share dialog: ListRow ---------- */
 .share-people .share-mark.online::after,
 .share-people .share-mark.here::after { border-color: var(--panel); }
 
-/* ---------- roles: ListRow ---------- */
 .role-list .list-title .chip { margin-left: 8px; vertical-align: middle; }
 
-/* ---------- map side panel: ListRow ---------- */
 .world-side-list { --list-pad: 10px; }
 .world-side-list .list-sub code { font: var(--fs-label) var(--mono); }
 
-/* ---------- monolink teams: ListRow ---------- */
 .mlt-members .list-actions,
 .mlt-invites .list-actions { flex-wrap: wrap; justify-content: flex-end; }
 .mlt-members .list-lead svg { width: 16px; height: 16px; }
 .mlt-invites .list-title code { font: var(--fs-label) var(--mono); }
 .mlt-invites .list-title .chip { margin-left: 8px; vertical-align: middle; }
 
-/* ---------- panel tools / databases: ListRow ---------- */
 .pt-list .list-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; white-space: normal; }
 .pt-list .list-title svg { width: 16px; height: 16px; color: var(--text-3); }
 .pt-list .list-actions { flex-wrap: wrap; justify-content: flex-end; }
 .pt-list .list-row.pt-block,
 .pt-list .db-row { align-items: flex-start; }
 
-/* ---------- remote folder pickers: ListRow ---------- */
 .remote-list .list { --list-pad: 10px; }
 .remote-list .list-lead svg { width: 17px; height: 17px; }
 .remote-list .list-row:not(.is-server) .list-title { color: var(--text-2); font-weight: var(--weight-normal); }
@@ -195,13 +170,10 @@
 .ssh-found-list { margin-top: 8px; }
 .ssh-found-list code { font: var(--fs-label) var(--code); color: var(--text-2); }
 
-/* ---------- proxy network: ListRow ---------- */
 .proxy-net-list .list-sub code { font: var(--fs-label) var(--mono); }
 
-/* ---------- panel activity: ListRow ---------- */
 .pt-activity .list-title { font-weight: var(--weight-medium); }
 
-/* ---------- git page: ListRow ---------- */
 .git-files .list-row.open,
 .git-log .list-row.open { background: var(--raise); }
 .git-file-path { font: var(--fs-body) var(--code); }
@@ -214,15 +186,12 @@
 .git-log .list-detail { padding-bottom: 8px; }
 @media (prefers-reduced-motion: reduce) { .git-chevron svg { transition: none; } }
 
-/* ---------- archive viewer: ListRow ---------- */
 .file-view-archive .list { --list-pad: 10px; border-radius: var(--r-sm); }
 .file-view-archive .list-lead svg { width: 14px; height: 14px; color: var(--text-3); }
 .file-view-archive .list-title { font: var(--fs-body) var(--mono, ui-monospace, monospace); }
 
-/* ---------- lists inside a server: the page is --panel, so the list box steps up one shade ---------- */
 .app-shell.wb.in-server .list-card { background: var(--panel-2); }
 
-/* ---------- lag findings: ListRow (long text wraps) ---------- */
 .lag-list .list-row { align-items: flex-start; padding-block: 12px; }
 .lag-list .list-lead { min-width: 12px; padding-top: 8px; }
 .lag-list .list-title,
@@ -233,7 +202,6 @@
 .lag-list .lag-row.high .lag-mark { border-radius: var(--r-xs); background: var(--danger); box-shadow: none; transform: rotate(45deg) scale(0.9); }
 .wb-side .lag-card .lag-list .list-actions { padding-left: calc(12px + var(--space-3)); }
 
-/* ---------- side lists (left list, right detail): ListRow ---------- */
 .side-rows { --list-pad: 10px; }
 .side-rows .list-title { font-size: var(--fs-body); }
 .side-rows .list-sub .chip { margin-left: 8px; vertical-align: middle; }
@@ -242,7 +210,6 @@
 .rewind-search,
 .git-list > .rewind-rows { flex: none; }
 
-/* ---------- studio files: ListRow ---------- */
 .studio-rows .list-row { padding-left: 32px; }
 .studio-rows .studio-row.off .list-title { color: var(--text-3); }
 
@@ -258,12 +225,10 @@
 
 .lp-groups { display: block; max-height: 520px; overflow-y: auto; }
 
-/* ---------- checkbox lists: ListRow, the whole row still flips the box ---------- */
 .check-list { max-height: 320px; overflow-y: auto; }
 .check-list .list-lead input { width: 16px; height: 16px; accent-color: var(--text); }
 .check-list .list-title { font-size: var(--fs-body); font-weight: var(--weight-normal); }
 
-/* ---------- claude accounts: ListRow (row picks the account; the name stays an input) ---------- */
 .claude-account-rows .claude-account-row { cursor: pointer; }
 .claude-account-rows .claude-account-row.on { cursor: default; }
 .claude-account-rows .claude-account-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -272,14 +237,12 @@
 .claude-account-rows input.claude-account-name:focus { background: var(--panel); }
 .claude-account-rows .claude-account-who { display: inline; max-width: none; text-align: left; }
 
-/* ---------- sftp transfers: ListRow (bar and file line under the row) ---------- */
 .sftp-job-rows { --list-pad: 0px; }
 .sftp-job-rows .list-title { font-size: var(--fs-body); }
 .sftp-job-rows .list-detail { display: grid; gap: 4px; padding-top: 2px; }
 .sftp-job.done .sftp-bar i { background: var(--text); }
 .sftp-job.bad .sftp-bar i { background: var(--warn); }
 
-/* ---------- explorer (editor and trash): ListRow ---------- */
 .ide-rows { --list-pad: 10px; }
 .ide-rows .list-lead svg { width: 14px; height: 14px; color: var(--text-3); }
 .ide-rows .list-title { font-size: var(--fs-body); font-weight: var(--weight-normal); }

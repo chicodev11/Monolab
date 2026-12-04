@@ -69,7 +69,5 @@ if (process.argv.includes("--dump")) {
     if (missing.length > 10) console.log(`    … and ${missing.length - 10} more`);
   }
 }
-// Only en.json must be complete: other languages fall back to English per string while they're being translated.
-// `--strict` makes every language count.
 const strict = process.argv.includes("--strict");
 process.exitCode = Object.entries(report).some(([lang, missing]) => missing.length && (strict || lang === "en")) ? 1 : 0;

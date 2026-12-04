@@ -75,10 +75,8 @@ import { type Theme, readTheme, readCompact, followSystem, applyTheme, applyComp
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, date, relativeTime, fileSize } from "../lib/format";
 import { Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BASIC_TOOLS, BrowseEntry, CATALOG_CATEGORIES, CONSOLE_WAIT_MS, CatalogHit, CfPack, CodeEditor, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, GEYSER_CORES, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, ModelView, MrpackEntry, NEW_GROUP, NO_CONFIG_SERVER, NO_GROUP, NavPoint, OWN_TITLE, PANEL_VIEWS, PanelServerTools, Ping, PlayitStatus, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SWITCH_CORES, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, WebAccount, WebPanelView, compactCount, compareVersions, consoleCommands, fallbackVersions, hasWorlds, instanceNav, isClientOnly, isLoaderName, isNative, lanHost, loaderChip, modalShell, panelNav, pumpkinCommands, releaseVersions, samePlace, sayWhatHappened, sideLabel, sortLoaders, toolAllowed, usesMarket, versionSpan } from "./shared";
 
-/** Everything App keeps: its state, effects and handlers. The screens in src/app take it as one "app" prop. */
 export function useAppController() {
   const statusPane = usePaneWidth("status-panel", 300, 260, 560);
-  // The agent beside a server: stays open across server tabs until closed.
   const agentPane = usePaneWidth("agent-beside", 460, 340, 960);
   const [agentBeside, setAgentBeside] = useState(() => {
     try {
@@ -92,7 +90,6 @@ export function useAppController() {
     try {
       localStorage.setItem("monolab-agent-beside", on ? "1" : "0");
     } catch {
-      /* kept for this session only */
     }
   };
   const explorerPane = usePaneWidth("file-explorer", 248, 180, 480);
@@ -109,7 +106,6 @@ export function useAppController() {
   useEffect(() => {
     if (onWeb) return;
     let unlisten: (() => void) | undefined;
-    /** Quit (tray, or X when the window closes instead of hiding): the checks closing used to run. */
     async function tryQuit() {
       if (!(await leaveEditorRef.current())) return;
       const alive = instancesRef.current.filter(
@@ -147,7 +143,6 @@ export function useAppController() {
   const [useRcon] = useState(false);
   const [lagReport, setLagReport] = useState<LagDiagnosis | null>(null);
   const [sparkStartedAt, setSparkStartedAt] = useState<number | null>(null);
-  /** A profile started without a time limit, running until Stop. */
   const [sparkOpen, setSparkOpen] = useState(false);
 
   const [updatePlan, setUpdatePlan] = useState<UpdateRow[] | null>(null);
@@ -184,7 +179,6 @@ export function useAppController() {
   const [projectShown, setProjectShown] = useState(40);
   const projectFromRef = useRef<"browse" | "installed">("browse");
   const [shotView, setShotView] = useState<{ list: ProjectShot[]; at: number } | null>(null);
-  /** The Pumpkin Market entry an installed file came from (also when the file was turned off: `x.jar.disabled`). */
   function marketFileOf(one: Addon) {
     return marketFiles.find((file) => one.fileName === file.fileName || one.fileName.startsWith(`${file.fileName}.`));
   }
@@ -196,7 +190,6 @@ export function useAppController() {
       projectFromRef.current = "installed";
       setBrowseKind("addon");
       setBrowseOpen(true);
-      // The market page fills the rest (title, picture, text) once its detail arrives.
       void openProject({
         source: MARKET,
         projectId: market.projectId,
@@ -244,7 +237,6 @@ export function useAppController() {
   async function openProject(hit: CatalogHit) {
     if (!selected) return;
     if (hit.source === MARKET) {
-      // Market plugins have one version and no changelog here: the page is the description.
       setProjectView({ hit, tab: "overview", detail: null, versions: [] });
       try {
         const detail = await commands.marketProjectDetail(hit.projectId);
@@ -300,7 +292,6 @@ export function useAppController() {
   const [addonQuery, setAddonQuery] = useState("");
   const [addonView, setAddonView] = useState<"list" | "settings">("list");
   const [addonFilter, setAddonFilter] = useState("all");
-  // Plugin groups: the user's own labels per server, kept in this PC's browser storage (like saved log searches).
   const [addonGroups, setAddonGroups] = useState<Record<string, string>>({});
   const [groupDraft, setGroupDraft] = useState<string | null>(null);
   const [addonTab, setAddonTab] = useState<"plugin" | "mod">("plugin");
@@ -385,7 +376,6 @@ export function useAppController() {
     discordPresence: false,
     updateChannel: "stable",
     anonymousStats: true,
-    // True until the real settings arrive, so the first-run notice doesn't flash.
     statsNoticeSeen: true,
   });
   const settingsRef = useRef(settings);
@@ -394,7 +384,6 @@ export function useAppController() {
   const [navMark, setNavMark] = useState({ top: 0, height: 0, ready: false });
   const [trashEntries, setTrashEntries] = useState<TrashEntry[]>([]);
   const [filter, setFilter] = useState("");
-  /** Why the server list couldn't load, kept on the empty screen (a toast alone is easy to miss in a team view). */
   const [loadError, setLoadError] = useState("");
   const [draggedInstanceId, setDraggedInstanceId] = useState<string | null>(
     null,
@@ -422,15 +411,11 @@ export function useAppController() {
   }
   const fileDropRef = useRef({ browsePath: "", activeFile: null as string | null, locked: false });
   const [page, setPage] = useState<"home" | "instance">("home");
-  /** Outside a server: the game client Home, or the server list. */
-  // The app opens on My servers (L1); the game launcher is one click away.
   const [homeView, setHomeView] = useState<"client" | "servers" | "agent">("servers");
   const [allCores, setAllCores] = useState(false);
-  // R5: the main screens count as tabs too (servers, agent, game launcher).
   useEffect(() => {
     if (!onWeb && page === "home") void commands.countTab(`home-${homeView}`).catch(() => {});
   }, [page, homeView]);
-  // Server tool names stay shown unless the user folds the rail (S1, S3); the choice is kept.
   const [railPinned, setRailPinned] = useState(() => {
     try {
       const saved = localStorage.getItem("monolab.railPinned");
@@ -456,12 +441,9 @@ export function useAppController() {
       } catch {}
       return !was;
     });
-  /** The Monolink page: teams, or the log of what teammates did on this PC's servers. */
   const [monolinkView, setMonolinkView] = useState<"teams" | "log" | "roles">("teams");
-  /** The server Settings page's tab: live settings, history, backups or the shell. */
   const [configTab, setConfigTab] = useState<ConfigTab>("history");
   const advanced = useAdvancedMode();
-  // The server's Settings open as a dialog over the current tab (like the app's own Settings).
   const [historyView, setHistoryViewState] = useState<"auto" | "git">(() => {
     try {
       return localStorage.getItem("monolab.historyView") === "git" ? "git" : "auto";
@@ -469,25 +451,18 @@ export function useAppController() {
       return "auto";
     }
   });
-  // History opened on one file (the studio's "Change history"); cleared once History is left.
   const [historyFile, setHistoryFile] = useState("");
   const setHistoryView = useCallback((next: "auto" | "git") => {
     setHistoryViewState(next);
     try {
       localStorage.setItem("monolab.historyView", next);
     } catch {
-      // Only remembers the choice.
     }
   }, []);
-  // On the web panel only Admins get the game-client page; everyone else starts on their servers.
   const [webAdmin, setWebAdmin] = useState(!onWeb);
-  /** A Monolink team window: the teammate's team role ("owner", "admin", "developer", "viewer"), else "". */
   const [teamRole, setTeamRole] = useState("");
-  /** A Monolink window to a monolab-node: it only has the overview/console and files so far. */
   const [onNode, setOnNode] = useState(false);
-  /** Teammates (`@handle`, or "host") on the open server right now, through a Monolink team. */
   const [teamHere, setTeamHere] = useState<string[]>([]);
-  // Restoring backups and changing the core need a web panel Admin or a team Admin/Owner; the trash, a team Owner.
   const serverAdmin = webAdmin || teamRole === "admin" || teamRole === "owner";
   const serverOwner = webAdmin || teamRole === "owner";
   const adminOnly = serverAdmin ? undefined : tr("Only team admins and the owner can do this.");
@@ -563,17 +538,13 @@ export function useAppController() {
   const stoppingRef = useRef<Map<string, string>>(new Map());
   const [errorLeaving, setErrorLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A job the user cancelled ends with "Cancelled."; that isn't an error to show.
   useLayoutEffect(() => {
     if (isCancelled(error)) setError(null);
   }, [error]);
   const [desktopAlertsEnabled, setDesktopAlertsEnabled] = useState(
     () => localStorage.getItem("monolab-desktop-alerts") === "enabled",
   );
-  // Team invites sent to me: a notice wherever I am in the app, and a Windows notification while the
-  // window isn't in front. Once per team per run; invites that came while the app was closed show at start.
   const invitesTold = useRef(new Set<string>());
-  // Invites shown as cards in the top right, answered right there.
   const [invitePops, setInvitePops] = useState<{ team: string; name: string; by: string; busy?: boolean }[]>([]);
   async function answerInvite(team: string, accept: boolean) {
     const one = invitePops.find((pop) => pop.team === team);
@@ -582,7 +553,6 @@ export function useAppController() {
       await commands.accountApi("POST", `/v2/me/invites/${encodeURIComponent(team)}`, JSON.stringify({ accept }));
       setInvitePops((now) => now.filter((pop) => pop.team !== team));
       setNotice(accept ? tr("You joined {0}.", [one?.name ?? team]) : tr("Turned down the invite to {0}.", [one?.name ?? team]));
-      // Team lists and the Account page read again.
       void emitHere("account-changed");
     } catch (cause) {
       setInvitePops((now) => now.map((pop) => (pop.team === team ? { ...pop, busy: false } : pop)));
@@ -603,7 +573,6 @@ export function useAppController() {
         if (!allowed) allowed = (await requestPermission()) === "granted";
         if (allowed) sendNotification({ title: "Monolab · Monolink", body: text });
       } catch {
-        // The notice in the window is enough.
       }
     }
     function lookForInvites() {
@@ -628,7 +597,6 @@ export function useAppController() {
       void changed.then((stop) => stop());
     };
   }, []);
-  // Add-on and fork downloads that finished in the background (docs/updates-and-stats.md §2).
   useEffect(() => {
     if (onWeb || onMonolink) return;
     const off = listenTo<{ kind: string; version: number }>("app-updates-ready", (ready) => {
@@ -642,7 +610,6 @@ export function useAppController() {
       void off.then((stop) => stop());
     };
   }, []);
-  /** Pumpkin plugins already asked about this session (server + plugin), and the questions waiting their turn. */
   const refusedAsked = useRef(new Set<string>());
   const refusedQueue = useRef<Promise<void>>(Promise.resolve());
   async function askRefusedPlugin(serverId: string, plugin: string) {
@@ -651,7 +618,6 @@ export function useAppController() {
     try {
       permissions = await commands.pumpkinRefusedPermissions(serverId, plugin);
     } catch {
-      // Still say it wasn't loaded.
     }
     if (!permissions.length) {
       setError(tr("Pumpkin didn't load {0} on {1}: it asked for permissions and nobody could answer at the console.", [plugin, server]));
@@ -672,7 +638,6 @@ export function useAppController() {
   }
   const askRefusedRef = useRef(askRefusedPlugin);
   askRefusedRef.current = askRefusedPlugin;
-  /** Also a Windows notification when someone joins or leaves a server (needs Windows notifications on). This PC only. */
   const [playerAlertsEnabled, setPlayerAlertsEnabled] = useState(() => {
     try {
       return localStorage.getItem("monolab-player-alerts") === "enabled";
@@ -685,7 +650,6 @@ export function useAppController() {
       if (on) localStorage.setItem("monolab-player-alerts", "enabled");
       else localStorage.removeItem("monolab-player-alerts");
     } catch {
-      // Kept for this session only.
     }
     setPlayerAlertsEnabled(on);
   }
@@ -744,7 +708,6 @@ export function useAppController() {
   }, []);
   const [resources, setResources] = useState<Record<string, Resource>>({});
   const [pings, setPings] = useState<Record<string, Ping>>({});
-  /** The Players page: the search box, and whether the add form is open. */
   const [addons, setAddons] = useState<Addon[]>([]);
   const [geyserBusy, setGeyserBusy] = useState(false);
   const addonUpdateBy = useMemo(
@@ -818,7 +781,6 @@ export function useAppController() {
     try {
       localStorage.setItem(`monolab-addon-groups:${selectedId}`, JSON.stringify(next));
     } catch {
-      // No storage (private window): the groups last until the app closes.
     }
     if (addonFilter.startsWith("group:") && !Object.values(next).includes(addonFilter.slice(6))) setAddonFilter("all");
     setGroupDraft(null);
@@ -842,9 +804,7 @@ export function useAppController() {
       return next;
     });
   };
-  // Pumpkin Market plugins the app installed, by file name; Modrinth doesn't know them.
   const [marketFiles, setMarketFiles] = useState<{ fileName: string; projectId: string }[]>([]);
-  // Of those, the ones with a newer version on the market.
   const [marketUpdates, setMarketUpdates] = useState<MarketUpdate[]>([]);
   const [marketUpdating, setMarketUpdating] = useState(false);
   const marketCheckFor = useRef("");
@@ -886,7 +846,6 @@ export function useAppController() {
   const themeRef = useRef<Theme>(theme);
   const [playit, setPlayit] = useState<PlayitStatus | null>(null);
   const [playitBusy, setPlayitBusy] = useState(false);
-  // This PC's public IP: looked up only when the user asks, and hidden until they choose to see it.
   const [live, setLive] = useState<LiveState | null>(null);
   const [addonSettingsOpen, setAddonSettingsOpen] = useState(false);
   const [sideClosed, setSideClosed] = useState(() => {
@@ -901,7 +860,6 @@ export function useAppController() {
     try {
       localStorage.setItem("monolab-console-side", closed ? "closed" : "open");
     } catch {
-      // Kept for this session only.
     }
   }
   const [upgradeHistory, setUpgradeHistory] = useState<UpgradeHistory[]>([]);
@@ -918,7 +876,6 @@ export function useAppController() {
     if (modal !== "settings" || settingsTab !== "trash") setTrashLook(null);
   }, [modal, settingsTab]);
   const [dbHostsOpen, setDbHostsOpen] = useState(false);
-  // Bumped when the hosts dialog closes, so the Databases page picks up new hosts.
   const [dbHostsSeen, setDbHostsSeen] = useState(0);
   const [trashBusy, setTrashBusy] = useState(false);
   const [browsePath, setBrowsePath] = useState("");
@@ -928,7 +885,6 @@ export function useAppController() {
   const [fileSaved, setFileSaved] = useState("");
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const tabBuffers = useRef(new Map<string, { content: string; saved: string; image: string | null; view?: FileView | null }>());
-  /** Tabs open in the NBT editor: the backend session behind each and whether it has unsaved edits. */
   const nbtTabs = useRef(new Map<string, { session: string; dirty: boolean }>());
   const [, setNbtTick] = useState(0);
   function dropNbt(path?: string) {
@@ -939,7 +895,6 @@ export function useAppController() {
     }
   }
   const nbtDirty = (path: string) => !!nbtTabs.current.get(path)?.dirty;
-  // The open file as of the last render, for handlers created by an older render.
   const editorNow = useRef({ path: null as string | null, content: "", saved: "" });
   editorNow.current = { path: activeFile, content: fileContent, saved: fileSaved };
   const filesOwner = useRef<string | null>(null);
@@ -981,7 +936,6 @@ export function useAppController() {
     setSessionOpen(null);
   }, [modal]);
   const [webBusy, setWebBusy] = useState(false);
-  // A Monolink invite link the app was opened with (monolab://invite/…): shown on the Monolink page.
   const [monolinkInvite, setMonolinkInvite] = useState<string | null>(null);
   useEffect(() => {
     if (onWeb) return;
@@ -1069,7 +1023,6 @@ export function useAppController() {
   );
   const selectedStatus = selected?.status;
   const configTabs = useConfigTabs(selected ?? NO_CONFIG_SERVER, onWeb);
-  // Who else has which file open, for the file tree's editing marks.
   const openFiles = useOpenFiles(tool === "files" ? selectedId || null : null);
   const fileGlyphs = useServerGlyphs(tool === "files" && selectedId ? selectedId : null);
   const glyphLooks = useMemo(() => Object.fromEntries(fileGlyphs.map((one) => [one.name, { url: one.url }])), [fileGlyphs]);
@@ -1092,7 +1045,6 @@ export function useAppController() {
     };
   }, [selectedId, selectedStatus, addonShown]);
   const [place, setPlace] = useState("local");
-  // A state ref: the bar only exists once servers load, and its size settles after fonts load.
   const [placeBar, setPlaceBar] = useState<HTMLDivElement | null>(null);
   const [placeMark, setPlaceMark] = useState({ left: 0, width: 0, ready: false });
   useEffect(() => {
@@ -1108,7 +1060,6 @@ export function useAppController() {
     return () => watch.disconnect();
   }, [placeBar, place, instances, sshHosts, panelHosts]);
   const [shownGroup, setShownGroup] = useState(() => {
-    // A team view starts with every shared server shown; this PC's own group pick is for its own servers.
     if (onMonolink) return "";
     try {
       return localStorage.getItem("monolab-group-filter") ?? "";
@@ -1127,7 +1078,6 @@ export function useAppController() {
         (item) =>
           item.name.toLowerCase().includes(filter.toLowerCase()) &&
           (!groupShown || (groupShown === NO_GROUP ? !item.group : item.group === groupShown)) &&
-          // A team view has no place tabs (SSH hosts and panels are the host's): every shared server shows.
           (onMonolink ||
           (place === "local"
             ? !item.remoteHost && !item.panelHost
@@ -1143,7 +1093,6 @@ export function useAppController() {
     try {
       localStorage.setItem("monolab-group-filter", next);
     } catch {
-      // Kept for this session only.
     }
   }
   async function pickGroup(instance: Instance) {
@@ -1198,7 +1147,6 @@ export function useAppController() {
     if (next === undefined || next === group) return;
     if (await call(() => commands.renameServerGroup(group, next), next ? tr("Renamed the group to {0}.", [next]) : tr("Removed the group."))) showGroup(next);
   }
-  // Opened from a team's server list: go straight to the server that was picked.
   const openedLinked = useRef(false);
   useEffect(() => {
     if (!onMonolink || openedLinked.current || !instances.length) return;
@@ -1251,9 +1199,7 @@ export function useAppController() {
     const onlineNames = [...new Set(liveOnes.flatMap((one) => pings[one.id]?.names ?? []))];
     const ram = liveOnes.reduce((sum, one) => sum + (resources[one.id]?.memoryMib ?? 0), 0);
     const ramCap = liveOnes.reduce((sum, one) => sum + (has(one.core, "java") ? one.maxMemoryMib : 0), 0);
-    // Only the servers of the session tab being shown (this PC, or one SSH host / panel), never added across them.
     const cpu = liveOnes.reduce((sum, one) => sum + (resources[one.id]?.cpuPercent ?? 0), 0);
-    // A few servers say it all on their cards: one line is enough (L2).
     if (list.length && list.length <= 3)
       return (
         <p className="list-summary-line">
@@ -1309,7 +1255,6 @@ export function useAppController() {
     );
   }
 
-  /** Everything Ctrl+K can find: the open server's tabs and actions, other servers, and app places. */
   function paletteItems(): PaletteItem[] {
     const out: PaletteItem[] = [];
     if (selected && page === "instance") {
@@ -1420,7 +1365,6 @@ const ERROR_LIFE = 8_000;
   useEffect(() => {
     if (!error) return;
     setErrorLeaving(false);
-    // Errors go away on their own like notices, just a little later so there is time to read them.
     const fade = window.setTimeout(() => setErrorLeaving(true), ERROR_LIFE - 220);
     const gone = window.setTimeout(() => setError(null), ERROR_LIFE);
     return () => {
@@ -1450,13 +1394,11 @@ const ERROR_LIFE = 8_000;
   });
   async function askWhoAmI() {
     if (!onWeb) return;
-    // An invite link opens the join page even when someone is already signed in on this browser.
     if (/[#&]invite=/.test(window.location.hash)) {
       setWebReady(false);
       return;
     }
     if (onMonolink) {
-      // Signed in by this device's key; there is no password page.
       try {
         const me = await monolinkWhoAmI();
         setWebAdmin(me.role === "Admin");
@@ -1488,7 +1430,6 @@ const ERROR_LIFE = 8_000;
       setLoadError("");
       const [nextInstances, nextTrash, nextRoot] = await Promise.all([
         commands.listInstances(),
-        // Admins only on the web panel; other accounts just see no trash.
         commands.listTrashInstances().catch(() => []),
         commands.getServersRoot().catch(() => ""),
         commands.getAppSettings()
@@ -1529,7 +1470,6 @@ const ERROR_LIFE = 8_000;
     const nextResources: Record<string, Resource> = {};
     for (const snapshot of snapshots) {
       if (snapshot.resource.status !== "fulfilled") continue;
-      // Java heap in use, from the add-on, like the console side panel and the Resources tab.
       const heap = snapshot.live.status === "fulfilled" ? snapshot.live.value?.memoryMib : null;
       nextResources[snapshot.instance.id] = heap ? { ...snapshot.resource.value, memoryMib: heap } : snapshot.resource.value;
     }
@@ -1549,7 +1489,6 @@ const ERROR_LIFE = 8_000;
   const hereId = page === "instance" ? (selected?.id ?? "") : "";
   useEffect(() => {
     setTeamHere([]);
-    // The host's own window, and team windows; not the web panel (it has its own list of who is signed in).
     if (!hereId || (onWeb && !(onMonolink && monolinkTeam))) return;
     let alive = true;
     const look = () =>
@@ -1601,8 +1540,6 @@ const ERROR_LIFE = 8_000;
       },
     );
     const refused = listenTo<{ serverId: string; plugin: string }>("pumpkin-permission-denied", (payload) => {
-      // Pumpkin asks at its console, where nobody is when Monolab starts it: ask here instead, once per plugin
-      // and server while the app is open, one question at a time.
       const key = `${payload.serverId}
 ${payload.plugin}`;
       if (refusedAsked.current.has(key)) return;
@@ -1617,7 +1554,6 @@ ${payload.plugin}`;
         body: payload.kind === "Join" ? tr("{0} joined the server.", [payload.player]) : tr("{0} left the server.", [payload.player]),
       });
     });
-    // F4: team notices meant for me (a to-do, a file I have open, new studio assets, proposals).
     const teamNotice = listenTo<TeamNotice>("team-notice", (payload) => {
       if (!wantsNotice(payload, myHandle.current, readSwitches())) return;
       const server = instancesRef.current.find((one) => one.id === payload.serverId)?.name ?? "";
@@ -1627,7 +1563,6 @@ ${payload.plugin}`;
       else if (payload.kind === "proposalNew") text = tr("A change to {0} waits for review on {1}.", [payload.text, server]);
       else if (payload.kind === "proposalDone") text = payload.text;
       else if (payload.kind === "savedOver") {
-        // Only when I have that file open and didn't just save it myself.
         const path = payload.text.replace(/\\/g, "/").replace(/^\/+/, "");
         if (editorNow.current.path !== path || Date.now() - lastSaved.current < 5000) return;
         text = tr("Someone else saved {0}. Reload it to see their change.", [path.split("/").pop() ?? path]);
@@ -1688,7 +1623,6 @@ ${payload.plugin}`;
   }, [instances, serverIcons]);
   const javaPeriod = period(15_000, attention);
   useEffect(() => {
-    // Only admins see the app's Java processes (friends on Monolink work on their servers only).
     if (javaPeriod === null || !webAdmin) return;
     void refreshJavaProcs();
     const timer = window.setInterval(() => void refreshJavaProcs(), javaPeriod);
@@ -1798,7 +1732,6 @@ ${payload.plugin}`;
       setSuggestedName(tr("New server"));
     }
   }
-  /** `pinned`: a version picked with the core (the PumpkinMC fork row), so there is no version step. */
   async function chooseCore(core: string, pinned?: string) {
     const versionless = !has(core, "versions");
     setForm({ ...form, core, version: versionless ? "latest" : pinned ?? "", coreBuild: "" });
@@ -1810,7 +1743,6 @@ ${payload.plugin}`;
     }
     setVersionsBusy(true);
     try {
-      // The fork has its own row in the core list, so Pumpkin's versions are the official releases only.
       const list = (await commands.listCoreVersions(core, createSnapshots)).filter((one) => one !== PUMPKIN_FORK);
       setVersions(list.length ? list : fallbackVersions);
     } catch (cause) {
@@ -1844,7 +1776,6 @@ ${payload.plugin}`;
       setOpenDirect(next.direct);
     } catch {}
   }
-  /** The stronger question before the panel is reachable from the internet (port forwarding). */
   function confirmInternet(port: number) {
     return confirmAction(
       tr("Open the web panel to the internet?"),
@@ -1859,7 +1790,6 @@ ${payload.plugin}`;
   }
   async function toggleWebPanel(on: boolean, port?: number) {
     if (on) {
-      // Port forwarding gets the internet warning; the same Wi-Fi gets the network one.
       const ok = openDirect
         ? await confirmInternet(port ?? webPanel.port)
         : webPanel.https
@@ -1917,7 +1847,6 @@ ${payload.plugin}`;
       setWebBusy(false);
     }
   }
-  /** Where the panel listens and whether it speaks HTTPS; shown whether it is on or off. */
   function webOptions() {
     const known = webBinds.some((one) => one.address === webPanel.bind);
     return (
@@ -2521,7 +2450,6 @@ ${payload.plugin}`;
         .catch(() => undefined);
     }
   }
-  /** Installs the market's newest version; a renamed plugin's old file goes to the trash. */
   async function updateMarketPlugins(list: MarketUpdate[]) {
     if (!selected || !list.length) return;
     const instance = selected;
@@ -2571,11 +2499,8 @@ ${payload.plugin}`;
   }
   async function loadTool(next: Tool, instance = selected, keepBrowse = false) {
     if (!instance) return;
-    // The agent moved to the main menu; old links to the server's agent tab open the overview.
     if (!toolAllowed(instance.core, next) || next === "claude") next = "overview";
-    // Which tabs get used (R5): only the tab's name, and only while anonymous usage counts are on.
     if (!onWeb) void commands.countTab(next).catch(() => {});
-    // Server settings: the old Settings tab is part of it now; its shell opens from the console, backups from App settings.
     if (next === "config" && (configTab === "shell" || configTab === "backups")) next = configTab === "shell" ? "shell" : "properties";
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
     if (!keepBrowse) {
@@ -2593,7 +2518,6 @@ ${payload.plugin}`;
       setShotView(null);
       setVersionOpen(false);
     }
-    // History always opens on its automatic saves; Git is one click away.
     if (next === "rewind") setHistoryViewState("auto");
     setTool(next);
     setToolLoading(true);
@@ -2667,10 +2591,8 @@ ${payload.plugin}`;
     try {
       localStorage.setItem("monolab-tabs", JSON.stringify(serverTabs));
     } catch {
-      /* private window */
     }
   }, [serverTabs]);
-  // When a remote server comes back, load the page that was waiting for it.
   const selectedUnreachable = !!selected?.unreachable;
   const wasUnreachable = useRef(selectedUnreachable);
   useEffect(() => {
@@ -2678,7 +2600,6 @@ ${payload.plugin}`;
     wasUnreachable.current = selectedUnreachable;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedUnreachable]);
-  /** A remote server's page while its machine can't be reached. */
   function unreachableState() {
     if (!selected?.unreachable || !selected.remoteHost) return null;
     const host = selected.remoteHost;
@@ -2714,12 +2635,10 @@ ${payload.plugin}`;
     goHome();
     setHomeView("client");
   }
-  // Servers by when they last ran (or were made), newest first: the home rail and Monolink sharing list them.
   const recentServers = useMemo(
     () => [...instances].sort((a, b) => (b.lastRunAt || b.createdAt) - (a.lastRunAt || a.createdAt)),
     [instances],
   );
-  // How this window reaches the host: direct or through an iroh relay.
   const [monolinkRoute, setMonolinkRoute] = useState("");
   useEffect(() => {
     if (!onMonolink) return;
@@ -2738,13 +2657,11 @@ ${payload.plugin}`;
       window.clearInterval(timer);
     };
   }, []);
-  /** A team view lies over the Monolab window: leaving it closes the view, and Monolab is underneath. */
   function leaveMonolink() {
     void import("@tauri-apps/api/core").then(({ invoke }) =>
       invoke("monolink_close", { peer: monolinkPeer, team: monolinkTeam }).catch((cause) => setError(String(cause))),
     );
   }
-  // Window panes: any screen dragged to a side opens there, in its own copy of the app.
   const split = useSplit(openViewInMain);
   function openViewInMain(view: PaneView) {
     if (view.kind === "agent") {
@@ -2761,23 +2678,17 @@ ${payload.plugin}`;
     const toolLabel = view.tool === "console" ? tr("Console") : view.tool ? [...instanceNav, ...panelNav].find((item) => item.id === view.tool)?.label : undefined;
     return [one?.name ?? tr("Server"), toolLabel].filter(Boolean).join(" · ");
   }
-  /** A pane drawn right here instead of a second copy of the app; null leaves it to the copy (whole server screens). */
-  /** The tools a server's rail lists, in order; `line` names the section a divider starts before the tool. */
   function railSlots(server: Instance, all = false) {
     let lastGroup = "";
     const out: { slot: (typeof instanceNav)[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
     for (const item of server.panelHost ? panelNav : instanceNav) {
       if (!toolAllowed(server.core, item.id)) continue;
-      // Basic mode (R2) keeps the everyday tabs; the one open stays so a link into another tab still shows where you are.
       if (!all && !advanced && !server.panelHost && !BASIC_TOOLS.has(item.id) && item.id !== tool) continue;
-      // What a monolab-node answers today (doc: docs/monolab-node.md, "Requests").
       if (onNode && !["overview", "files", "addons", "backups"].includes(item.id)) continue;
       if (item.id === "rewind" && server.remoteHost && onWeb) continue;
       if (item.id === "databases" && onWeb && !server.panelHost) continue;
       if (item.id === "shell" && onWeb) continue;
-      // This PC's own settings for its servers; the web panel has no settings screen.
       if (item.id === "config" && onWeb) continue;
-      // F6: the team's Storage lives on the host; its window shows it in the team screen.
       if (item.id === "storage" && !(onMonolink && monolinkTeam)) continue;
       if (item.id === "software" && (panelHostViews.find((one) => one.id === server.panelHost)?.kind ?? "hydrodactyl") !== "hydrodactyl") continue;
       const live = server.status === "running" || server.status === "stopping";
@@ -2846,7 +2757,6 @@ ${payload.plugin}`;
       </div>
     );
   }
-  /** A tool of any server drawn in a pane, or null when it only works in the main view. */
   function toolPane(one: Instance, tool: Tool): React.ReactNode | null {
     switch (tool) {
       case "console":
@@ -2958,7 +2868,6 @@ ${payload.plugin}`;
     goHome();
     setHomeView("agent");
   }
-  // Server tabs can be put in another order: press, hold and move. The cursor changes only while moving.
   const tabGrab = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
   const tabDragged = useRef(false);
   const [draggingTab, setDraggingTab] = useState<string | null>(null);
@@ -2969,7 +2878,6 @@ ${payload.plugin}`;
       const grab = tabGrab.current;
       if (!grab) return;
       if (Math.abs(moved.clientY - grab.y) > 40) {
-        // Pulled down out of the tab bar: the server becomes a pane wherever it's dropped.
         const id = grab.id;
         const one = instances.find((item) => item.id === id);
         drop();
@@ -3011,7 +2919,6 @@ ${payload.plugin}`;
       if (!grab?.moved) return;
       setDraggingTab(null);
       document.body.classList.remove("dragging-tab");
-      // The click that ends a drag doesn't open the tab.
       tabDragged.current = true;
       window.setTimeout(() => {
         tabDragged.current = false;
@@ -3186,7 +3093,6 @@ ${payload.plugin}`;
       setError(String(cause));
     }
   }
-  // A remote start whose console stays empty: close the console instead of leaving a blank screen.
   const [consoleWatch, setConsoleWatch] = useState<{ id: string; until: number } | null>(null);
   useEffect(() => {
     if (!consoleWatch) return;
@@ -3203,7 +3109,6 @@ ${payload.plugin}`;
       setNotice(tr("The console didn't come up in time, so it was closed. Check the server's status."));
     }, Math.max(0, consoleWatch.until - Date.now()));
     return () => window.clearTimeout(timer);
-    // loadTool is a fresh function every render; the timer only needs the watch, the tool and the server.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [consoleWatch, tool, selected?.id]);
   async function cancelCreate() {
@@ -3233,8 +3138,6 @@ ${payload.plugin}`;
     if (starting) {
       setStartingServer({ id: instance.id, name: instance.name, at: Date.now() });
       logStore.clear(instance.id);
-      // Show the console right away (an SSH start can take a while before it answers), unless this server is
-      // already open on another page: then the start doesn't pull the user away from what they were doing.
       const elsewhere = page === "instance" && selected?.id === instance.id && tool !== "console" && tool !== "overview";
       if (!elsewhere) {
         jumped = true;
@@ -3447,7 +3350,6 @@ ${payload.plugin}`;
       return next;
     });
   }
-  // Who's online, for the console's name completion (the Monitor, Worlds and Players read their own).
   const livePeriod = period(5_000, attention);
   const liveId = selected?.status === "running" ? selected.id : null;
   useEffect(() => {
@@ -3480,7 +3382,6 @@ ${payload.plugin}`;
   const sparkReport = lagReport?.spark?.report ?? null;
   const sparkBusy = sparkStartedAt !== null && !(sparkReport && sparkReport.at >= sparkStartedAt);
   useEffect(() => {
-    // A stopped server or another server ends an open profile.
     setSparkOpen(false);
   }, [selectedRunning]);
   useEffect(() => {
@@ -3609,10 +3510,6 @@ ${payload.plugin}`;
     if (!picked) return;
     await addAddonFiles(Array.isArray(picked) ? picked : [picked]);
   }
-  /**
-   * Pumpkin asks at its console before a plugin may use files, and nobody is there when Monolab starts it.
-   * `null` = cancelled (nothing is installed).
-   */
   function askPumpkinPermission(): Promise<boolean | null> {
     return new Promise((resolve) =>
       setAsk({
@@ -3626,12 +3523,10 @@ ${payload.plugin}`;
       }),
     );
   }
-  /** Installs or updates the add-on on the open server, or on `target` (a server shown in a pane). True once it's in. */
   async function installAddon(target?: Instance): Promise<boolean> {
     const instance = target ?? selected;
     if (!instance) return false;
     const here = instance.id === selected?.id;
-    // Asked once, on the first install; updates keep the answer (the add-on settings can change it).
     const asks = instance.core === "Pumpkin" && !(here && addon?.installed);
     const allow = asks ? await askPumpkinPermission() : null;
     if (asks && allow === null) return false;
@@ -3819,7 +3714,6 @@ ${payload.plugin}`;
                     ? tr("playit connected")
                     : tr("playit is off — starting a server turns it back on.")
                 : tr("Public access is off. Enable it to get an address for friends to join.");
-          // playit's error is a raw log line ("2026-…Z ERROR playit_agent_core::…: text"); show the text on its own line.
           const playitRaw = (playit?.error ?? "").replace(/^\S*\d{4}-\d\d-\d\dT\S+\s+/, "").replace(/^(ERROR|WARN|INFO|DEBUG)\s+[\w:]+:?\s*/, "");
           const playitError = !playitRaw ? "" : /ping|connect|timed? ?out|unreachable|dns/i.test(playitRaw) ? tr("Couldn't reach playit.gg. Check the internet connection.") : playitRaw.charAt(0).toUpperCase() + playitRaw.slice(1);
           return (
@@ -3992,7 +3886,6 @@ ${payload.plugin}`;
       await refresh();
     }
   }
-  // The Files explorer is a tree: each opened folder's rows, how many it has in all, and which folders are open.
   const [treeKids, setTreeKids] = useState<Record<string, BrowseEntry[]>>({});
   const [treeTotal, setTreeTotal] = useState<Record<string, number>>({});
   const [treeOpen, setTreeOpen] = useState<Set<string>>(new Set());
@@ -4002,7 +3895,6 @@ ${payload.plugin}`;
     setTreeTotal({});
     setTreeOpen(new Set());
   }, [treeServer]);
-  /** Loads one folder's rows into the tree (the root is ""). */
   async function loadTreeFolder(path: string) {
     if (!selected) return null;
     const page = await commands.browseServerFiles(selected.id, path, null, null);
@@ -4021,7 +3913,6 @@ ${payload.plugin}`;
       setPickedFiles((now) => new Set([...now].filter((one) => page.entries.some((entry) => entry.path === one))));
       setTreeKids((now) => ({ ...now, [path]: page.entries }));
       setTreeTotal((now) => ({ ...now, [path]: page.total }));
-      // The folder and every folder above it are open in the tree, the ones not loaded yet load too.
       const pieces = path.split("/").filter(Boolean);
       const above = pieces.map((_, at) => pieces.slice(0, at + 1).join("/"));
       setTreeOpen((now) => new Set([...now, ...above]));
@@ -4030,7 +3921,6 @@ ${payload.plugin}`;
       setError(String(cause));
     }
   }
-  /** Opens or closes a folder in the tree; opening makes it the folder new files go to. */
   async function toggleTreeFolder(path: string) {
     if (treeOpen.has(path)) {
       setTreeOpen((now) => {
@@ -4100,7 +3990,6 @@ ${payload.plugin}`;
   function editorDirtyHere() {
     return page === "instance" && tool === "files" && dirtyTabs().length > 0;
   }
-  /** Before unsaved tabs are left behind: save them, drop the changes, or stay. */
   async function leaveEditor(): Promise<boolean> {
     const dirty = dirtyTabs();
     if (!dirty.length || !selected) return true;
@@ -4532,11 +4421,8 @@ ${payload.plugin}`;
       setError(String(cause));
     }
   }
-  /** F2: the hash of each file's text as this editor got it, so the host can refuse to save over someone else. */
   const openedHashes = useRef(new Map<string, string>());
-  /** When this window last saved a file, so its own save doesn't come back as "someone else saved it". */
   const lastSaved = useRef(0);
-  /** My `@handle` for team notices (F4): the Monolink account here, or who this teammate window is on the host. */
   const myHandle = useRef("");
   useEffect(() => {
     if (onMonolink) {
@@ -4556,10 +4442,6 @@ ${payload.plugin}`;
   async function rememberOpened(id: string, path: string, text: string) {
     openedHashes.current.set(`${id}\u0000${path}`, await sha256Hex(text));
   }
-  /**
-   * Saves with the opened hash. When someone saved the file meanwhile, asks: save anyway, reload theirs, or keep
-   * editing. True when it saved.
-   */
   async function saveChecked(id: string, path: string, content: string): Promise<boolean> {
     const key = `${id}\u0000${path}`;
     try {
@@ -4617,7 +4499,6 @@ ${payload.plugin}`;
       void browseTo(browsePath);
     }
   }
-  /** Saves every open text tab with changes (pictures and data views can't be edited). */
   async function saveAllTabs() {
     if (!selected) return;
     const id = selected.id;
@@ -4641,7 +4522,6 @@ ${payload.plugin}`;
         }
       }
     }, tr("Saved {0, plural, one {# file} other {# files}}.", [jobs.length]));
-    // Redraw the tab dots either way: some may have saved before a failure.
     setOpenTabs((tabs) => [...tabs]);
     if (ok) void browseTo(browsePath);
   }
@@ -5009,7 +4889,6 @@ ${payload.plugin}`;
   async function installWithDependencies(item: CatalogHit) {
     if (!selected) return;
     if (item.source === MARKET) {
-      // Market plugins name no dependencies, so there is nothing to plan.
       markInstalling(item.projectId, true);
       const ok = await call(
         () => commands.installMarketPlugin(selected.id, item.projectId),
@@ -5305,7 +5184,6 @@ ${payload.plugin}`;
     const words = head.trim().split(/\s+/);
     const first = words[0].toLowerCase();
     const found = flat.find((one) => one.name === first);
-    // Which argument is being typed: 0 is the first word after the command.
     const index = words.length - 1;
     const slot = usageSlot(found?.usage, index);
     const out: { text: string; hint: string }[] = [];
@@ -5337,7 +5215,6 @@ ${payload.plugin}`;
     const pick = consoleHints.filter((one) => one.text)[hintAt];
     const rest = ghostSuffix(commandTyped, pick?.text);
     if (rest) return rest;
-    // Nothing to complete but an argument is expected: show its name faintly, like Pumpkin does.
     const only = consoleHints[0];
     if (consoleHints.length === 1 && !only.text && command.endsWith(" ")) {
       const name = /<[^>]+>/.exec(only.hint)?.[0];
@@ -5385,19 +5262,16 @@ ${payload.plugin}`;
   useEffect(() => {
     if (tool !== "console" || !selected) return;
     if (selected.status !== "stopped" && selected.status !== "crashed") return;
-    // Just pressed Start: the console waits for the server instead of closing at once.
     if (startingServer?.id === selected.id && !startingServer.done) return;
     void loadTool("overview", selected);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, selected?.status, startingServer?.id]);
   useEffect(() => {
-    // Escape acts like a click outside the topmost popup, so each popup keeps its own closing rules.
     const close = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector(".ask-backdrop, .dropdown-menu, .context-menu")) return;
       const popups = [...document.querySelectorAll<HTMLElement>(".modal-backdrop:not(.as-panel)")];
       popups.at(-1)?.click();
     };
-    // A terminal swallows Escape, so Escape typed in one is caught on the way down and still closes its dialog.
     const fromTerminal = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !(event.target instanceof Element) || !event.target.closest(".xterm")) return;
       if (document.querySelector(".ask-backdrop, .dropdown-menu, .context-menu")) return;
@@ -5462,8 +5336,6 @@ ${payload.plugin}`;
       return;
     }
     if (travelling.current) {
-      // A travel can take a few renders (a tool loads, a folder opens): keep the entry it lands on
-      // in step with what is shown, and let the timer end the travel so later moves are recorded.
       historyRef.current[historyAt.current] = point;
       if (same) travelling.current = false;
       syncNavState();
@@ -5516,7 +5388,6 @@ ${payload.plugin}`;
     if (point.tool === "players" && point.view) setPlayerTab((point.view === "recent" ? "all" : point.view) as typeof playerTab);
     if (point.tool === "backups") setBackupOpen(point.item || null);
   }
-  /** After loadTool: put back the folder, open file, catalog page and inner tab of a remembered place. */
   async function restoreInside(point: NavPoint) {
     applyInner(point);
     if (point.tool === "addons") {
@@ -5775,10 +5646,6 @@ ${payload.plugin}`;
     void loadTool(point.tool, instance).then((ok) => { if (ok !== false) void restoreInside(point); });
     syncNavState();
   }
-  /**
-   * The mouse's back button: closes the topmost popup or menu first, steps back inside server
-   * creation, and only then goes back in the app's history (from a server with no history left: home).
-   */
   function goBack() {
     const escape = () => {
       const target = document.activeElement instanceof HTMLElement ? document.activeElement : document.body;
@@ -6562,7 +6429,6 @@ ${payload.plugin}`;
   );
 
   const sidePanel = page === "instance" && tool === "console" && !sideClosed;
-  /** The add-on strip: install or update Monolab's add-on. Monitor and Studio both need it. */
   const addonStrip = (missing: string) =>
     addon?.supported && (!addon.installed || addon.needsUpdate) && (
             <div className="addon-strip">
@@ -6610,12 +6476,10 @@ ${payload.plugin}`;
               )}
             </div>
           );
-  /** The ⋯ menu beside the run buttons: what the header doesn't need in view all the time. */
   const openRunMenu = (event: React.MouseEvent<HTMLElement>, items: ContextItem[]) => {
     const box = event.currentTarget.getBoundingClientRect();
     setContextMenu({ x: box.left, y: box.bottom + 4, items });
   };
-  /** The rail button lit for the page shown: the rest of Server settings counts as Server settings, the terminal as the console. */
   const railOn = (id: Tool) => tool === id || (id === "properties" && tool === "config") || ((id === "console" || id === "overview") && tool === "shell");
   const settingsAreas =
     configTabs.length > 0 ? (
@@ -6715,7 +6579,6 @@ ${payload.plugin}`;
         onClick={(event) =>
           openRunMenu(event, [
             ...(!onWeb && !selected.remoteHost && !selected.panelHost ? [{ label: t("card.folder"), icon: "folder", onSelect: () => void openServerFolder(selected) }] : []),
-            // A monolab-node starts and stops servers but can't rename them.
             ...(!onNode ? [{ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(selected) }] : []),
           ])
         }
@@ -6756,7 +6619,6 @@ ${payload.plugin}`;
           onSwap={(version) => void swapVersion(version)}
         />
       )}
-      {/* Every server page starts with its name (pages that draw their own head carry it there). */}
       {!toolLoading && !OWN_TITLE.has(tool) && (
         <div className="wb-head tool-title">
           <h1>{(selected.panelHost ? panelNav : instanceNav).find((one) => one.id === tool)?.label ?? ""}</h1>
@@ -6820,8 +6682,6 @@ ${payload.plugin}`;
                     event.currentTarget.selectionStart === command.length &&
                     event.currentTarget.selectionEnd === command.length;
                   if (
-                    // Tab takes the ghost when it is the only choice (several keep cycling below);
-                    // → at the end of the line always takes it.
                     ((event.key === "Tab" && list.length === 1 && !heldHints) ||
                       (event.key === "ArrowRight" && atEnd)) &&
                     !event.shiftKey &&
@@ -7056,7 +6916,6 @@ ${payload.plugin}`;
             <aside className="ide-explorer ft" aria-label={tr("Explorer")}>
               <div className="ide-explorer-head">
                 <span>{tr("Explorer")}</span>
-                {/* One "New ▾" for files, folders and uploads, then refresh; the rest under ⋯ (T7). */}
                 <DropdownMenu
                   trigger={
                     <button className="button secondary small ft-new" disabled={locked} data-tip={locked ? tr("Files can't be changed while the server is busy.") : undefined}>
@@ -7439,7 +7298,6 @@ ${payload.plugin}`;
         </div>
       )}
       {!toolLoading && (tool === "rewind" || tool === "git") && (() => {
-        // History: automatic saves (Rewind, this PC only) and Git (app only: it runs programs; SSH servers too).
         const away = unreachableState();
         if (away) return away;
         const canAuto = !selected.remoteHost;
@@ -7522,7 +7380,6 @@ ${payload.plugin}`;
         <BringDialog
           current={selected}
           start={compareOpen}
-          // Only servers of the same family: Pumpkin (pumpkin.toml, .wasm plugins) with Pumpkin, Java servers with Java servers.
           others={instances.filter((one) => one.id !== selected.id && isNative(one.core) === isNative(selected.core))}
           onClose={() => setCompareOpen(null)}
           onDone={(result) => {
@@ -7530,7 +7387,6 @@ ${payload.plugin}`;
             setNotice(result.message);
             if (result.props) setPropsReload((count) => count + 1);
             if (result.addons) void refreshAddons(selected).catch(() => {});
-            // New launch settings: the Overview reads them again once the list has them.
             void refresh().then(() => result.launch && setLaunchGen((count) => count + 1));
           }}
         />
@@ -7729,7 +7585,6 @@ ${payload.plugin}`;
             )}
             {tabAddons.length === 0 && <span className="live-spacer" />}
             {(() => {
-              // One "Add" button (T10): search and install, a file from this PC, or copy from another server.
               const canCopy = instances.some((one) => one.id !== selected.id && isNative(one.core) === isNative(selected.core));
               const running = selected.status !== "stopped";
               const kind = addonKind(selected.core);

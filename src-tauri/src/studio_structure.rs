@@ -1,6 +1,3 @@
-//! Turns a `.schem` (Sponge schematic v1–v3, WorldEdit's) or `.nbt` (vanilla structure block) file into the plain
-//! block list both add-ons read (`studio_format::structure`). Air and structure voids are left out.
-
 use fastnbt::Value as Nbt;
 use std::collections::HashMap;
 use studio_format::structure::{Structure, MOST_BLOCKS};
@@ -38,7 +35,6 @@ fn short(state: &str) -> String {
     state.strip_prefix("minecraft:").unwrap_or(state).to_string()
 }
 
-/// Reads either kind of file (gzip or not).
 pub fn read(bytes: Vec<u8>, file_name: &str) -> Result<Structure, String> {
     let root = crate::nbt::decode_nbt(bytes)?;
     let Nbt::Compound(root) = root else { return Err("That file isn't a structure.".into()) };
@@ -100,7 +96,6 @@ fn sponge(root: &HashMap<String, Nbt>) -> Result<Structure, String> {
         (Some(w), Some(h), Some(l)) => (w as i32 & 0xFFFF, h as i32 & 0xFFFF, l as i32 & 0xFFFF),
         _ => return Err("The .schem file has no size.".into()),
     };
-    // v3 keeps blocks under "Blocks" (Palette + Data), v1/v2 at the top (Palette + BlockData).
     let (palette_map, data) = match compound(root.get("Blocks")) {
         Some(blocks) => (compound(blocks.get("Palette")), blocks.get("Data")),
         None => (compound(root.get("Palette")), root.get("BlockData")),
@@ -121,7 +116,6 @@ fn sponge(root: &HashMap<String, Nbt>) -> Result<Structure, String> {
     let mut blocks = Vec::new();
     let (mut at, mut index) = (0usize, 0i64);
     while at < bytes.len() {
-        // Varints, one per block, x fastest, then z, then y.
         let (mut value, mut shift) = (0u32, 0);
         loop {
             let byte = *bytes.get(at).ok_or("The .schem block data is cut short.")?;

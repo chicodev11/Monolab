@@ -11,7 +11,6 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"]],
   use: {
-    // The web panel port e2e/app.ts writes into the test settings (PORT).
     baseURL: "http://127.0.0.1:25566",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",

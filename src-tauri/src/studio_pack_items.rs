@@ -1,26 +1,11 @@
-//! Studio maker M1 (`docs/studio-maker.md`): the resource pack files that give studio items (`studio/item/*.json`)
-//! their look. The item's `look` names a studio texture or model asset (M0, `studio_pack.rs`); this adds what points
-//! the item at it.
-//!
-//! - 1.21.4 and later: an item model definition `assets/monolab/items/<id>.json` (the add-on sets the item's
-//!   `item_model` to `monolab:<id>`) and the model `assets/monolab/models/item/<id>.json`.
-//! - Older: `custom_model_data` overrides on the base item's own model (`assets/minecraft/models/item/<material>.json`),
-//!   numbers from `ids.json` (kind `cmd`, from 10000) so they never move. The add-on reads the same `ids.json`.
-//! - Armor (`equip.texture` / `equip.legsTexture`, 1.21.2 and later): an equipment model `monolab:<id>` and its
-//!   textures, copied from the studio texture assets ([`item_copies`]).
-
 use crate::studio_pack::{pack_format, Ids, NAMESPACE};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use studio_format::item::{self, Look};
 
-/// The first custom model data number studio items get.
 pub const FIRST_CMD: u32 = 10000;
-/// Pack format 46 = 1.21.4, where `items/` model definitions came in.
 const DEFINITIONS_FROM: u32 = 46;
-/// Pack format 42 = 1.21.2, where equipment models came in.
 const EQUIPMENT_FROM: u32 = 42;
-/// How far along a use each pulling frame starts, like the vanilla bow.
 const PULL_AT: [f64; 2] = [0.65, 0.9];
 
 type Data = Map<String, Value>;
@@ -38,12 +23,10 @@ fn material_of(data: &Data) -> String {
     raw.strip_prefix("minecraft:").unwrap_or(&raw).to_string()
 }
 
-/// A flat (or held) item model drawing one studio texture.
 fn flat(texture: &str, handheld: bool) -> Value {
     json!({ "parent": if handheld { "minecraft:item/handheld" } else { "minecraft:item/generated" }, "textures": { "layer0": asset(texture) } })
 }
 
-/// The models one item needs, by model name under `monolab:item/`: the base, then each pulling frame.
 fn models(id: &str, material: &str, look: &Look) -> Vec<(String, Value)> {
     let handheld = look.handheld.unwrap_or_else(|| item::handheld_material(material));
     let base = if look.is_model() { json!({ "parent": asset(&look.model) }) } else { flat(&look.texture, handheld) };
@@ -58,7 +41,6 @@ fn model_ref(name: &str) -> Value {
     json!({ "type": "minecraft:model", "model": format!("{NAMESPACE}:item/{name}") })
 }
 
-/// The 1.21.4+ item model definition: the base model, or while used the pulling frames by how long it is held.
 fn definition(id: &str, look: &Look) -> Value {
     if look.pulling.is_empty() {
         return json!({ "model": model_ref(id) });
@@ -84,7 +66,6 @@ fn definition(id: &str, look: &Look) -> Value {
     })
 }
 
-/// The armor textures an item wears: (equipment layer, studio texture name).
 fn armor_layers(data: &Data) -> Vec<(&'static str, String)> {
     let Some(equip) = item::part(data, "equip") else { return Vec::new() };
     let mut out = Vec::new();
@@ -97,16 +78,13 @@ fn armor_layers(data: &Data) -> Vec<(&'static str, String)> {
     out
 }
 
-/// Items worth looking at: a good id. Bad files are the add-on's to report.
 fn usable(items: &[(String, Data)]) -> impl Iterator<Item = &(String, Data)> {
     items.iter().filter(|(id, data)| studio_format::valid_id(id) && studio_format::enabled(data))
 }
 
-/// The pack files for the items' looks and armor, sorted by path. Paths are inside the zip.
 pub fn item_files(version: &str, items: &[(String, Data)], ids: &mut Ids) -> Vec<(String, Vec<u8>)> {
     let format = pack_format(version);
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    // Older versions: material → (number, item id, look), all overrides of one base item go in one file.
     let mut overrides: BTreeMap<String, Vec<(u32, String, Look)>> = BTreeMap::new();
     for (id, data) in usable(items) {
         if let Some(look) = item::look(data).filter(|_| item::problems(data).iter().all(|one| !one.starts_with("\"look"))) {
@@ -148,7 +126,6 @@ pub fn item_files(version: &str, items: &[(String, Data)], ids: &mut Ids) -> Vec
                 entries.push(json!({ "predicate": predicate, "model": format!("{NAMESPACE}:item/{id}_pulling_{at}") }));
             }
         }
-        // The base item keeps a plain look of its own; block items lose their 3D one (the field hint says so).
         let parent = if item::handheld_material(&material) { "minecraft:item/handheld" } else { "minecraft:item/generated" };
         let model = json!({ "parent": parent, "textures": { "layer0": format!("minecraft:item/{material}") }, "overrides": entries });
         files.insert(format!("assets/minecraft/models/item/{material}.json"), bytes(&model));
@@ -156,8 +133,6 @@ pub fn item_files(version: &str, items: &[(String, Data)], ids: &mut Ids) -> Vec
     files.into_iter().collect()
 }
 
-/// Studio textures the pack needs a second copy of, where the game looks for armor: (texture asset name, path in the
-/// zip). The caller reads `studio/assets/textures/<name>.png` and adds it at that path.
 pub fn item_copies(version: &str, items: &[(String, Data)]) -> Vec<(String, String)> {
     if pack_format(version) < EQUIPMENT_FROM {
         return Vec::new();
@@ -206,7 +181,6 @@ mod tests {
         assert_eq!(sword["textures"]["layer0"], "monolab:studio/ruby_sword");
         assert_eq!(read(&files, "assets/monolab/models/item/gem.json")["parent"], "monolab:studio/gem");
         assert!(ids.given.is_empty(), "no numbers on 1.21.4+");
-        // Same input, same files.
         assert_eq!(files, item_files("1.21.4", &list, &mut ids));
     }
 
@@ -244,7 +218,6 @@ mod tests {
         assert_eq!(paper["overrides"][0]["predicate"]["custom_model_data"], 10000);
         assert_eq!(paper["overrides"][1]["model"], "monolab:item/b");
         assert_eq!(read(&files, "assets/minecraft/models/item/stick.json")["parent"], "minecraft:item/handheld");
-        // Removing one never moves the others or hands its number on.
         let fewer = items(
             json!({ "b": { "material": "paper", "look": { "texture": "b" } }, "d": { "material": "paper", "look": { "texture": "d" } } }),
         );

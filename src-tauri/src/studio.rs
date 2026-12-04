@@ -1,18 +1,10 @@
-//! Studio: in-server features (scoreboard, tab list, MOTD...) the Monolab add-on runs from JSON files.
-//! One resource = one file, `<root>/<kind>/<id>.json` (`plugins/Monolab/studio` on Paper,
-//! `plugins/data/monolab/studio` on Pumpkin). The app reads, checks and writes those files; the add-on rereads
-//! them within two seconds and reports what loaded in `<root>/status.json`. The checks are the shared
-//! `studio-format` crate's, which the Pumpkin add-on uses too and the Paper add-on's `Studio.check` matches.
-
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 pub use studio_format::{valid_id, valid_kind, KINDS, PUMPKIN_KINDS, SCHEMA};
 
-/// Where the Paper add-on (`plugins/Monolab`) keeps the studio.
 pub const PAPER_ROOT: &str = "plugins/Monolab/studio";
-/// The Pumpkin add-on may only write in its own data folder.
 pub const PUMPKIN_ROOT: &str = "plugins/data/monolab/studio";
 
 #[derive(Serialize, Clone, Debug, PartialEq, specta::Type)]
@@ -21,9 +13,7 @@ pub struct StudioResource {
     pub kind: String,
     pub id: String,
     pub enabled: bool,
-    /// What the add-on said when it loaded the file; empty when it loaded fine or hasn't read it yet.
     pub error: String,
-    /// The add-on has read this file (it is in status.json).
     pub seen: bool,
     pub modified: f64,
 }
@@ -31,37 +21,26 @@ pub struct StudioResource {
 #[derive(Serialize, Clone, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StudioOverview {
-    /// The server runs an add-on with a studio (Paper family or Pumpkin).
     pub supported: bool,
-    /// The studio folder in the server folder.
     pub root: String,
-    /// The kinds this server's add-on runs (all on Paper, the looks on Pumpkin).
     pub kinds: Vec<String>,
-    /// The add-on has written status.json at least once.
     pub has_status: bool,
-    /// The add-on's `studio` switch.
     pub on: bool,
     pub addon_version: String,
-    /// When the add-on last wrote status.json, in ms.
     pub status_at: f64,
     pub resources: Vec<StudioResource>,
-    /// Kinds turned off one by one in the add-on's config.yml (`studio-<kind>: false`).
     pub off: Vec<String>,
-    /// Installed plugins that do the same job as some kinds.
     pub overlaps: Vec<StudioOverlap>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StudioOverlap {
-    /// The plugin's usual name, e.g. `TAB`.
     pub plugin: String,
-    /// The jar it was found by.
     pub file: String,
     pub kinds: Vec<String>,
 }
 
-/// Plugins known to do what a studio kind does. Both running at once fight (two scoreboards, two chat formats).
 const OVERLAPS: &[(&str, &[&str])] = &[
     ("TAB", &["tab", "scoreboard"]),
     ("FeatherBoard", &["scoreboard"]),
@@ -91,11 +70,6 @@ const OVERLAPS: &[(&str, &[&str])] = &[
     ("Multiverse-Core", &["world"]),
 ];
 
-/// Which known plugins are in `plugins/`: each jar's file name (`TAB v4.1.jar`, `DeluxeMenus-1.14.0.jar`) and,
-/// when it could be read, the name its `plugin.yml` gives (so `tab-bukkit.jar` is still TAB).
-/// A file name counts when the jar starts with the plugin's name and the next character isn't a letter or digit,
-/// so `TabList.jar` isn't TAB; a `plugin.yml` name must be the same (any case). Turned-off jars
-/// (`.jar.disabled` and the like) don't count.
 pub fn overlaps(jars: &[(String, Option<String>)]) -> Vec<StudioOverlap> {
     let mut found: Vec<StudioOverlap> = Vec::new();
     for (name, declared) in jars {
@@ -130,7 +104,6 @@ pub fn overlaps(jars: &[(String, Option<String>)]) -> Vec<StudioOverlap> {
 #[serde(rename_all = "camelCase")]
 pub struct StudioFile {
     pub text: String,
-    /// What the file looked like when read, to spot changes made elsewhere before saving over them.
     pub hash: String,
 }
 
@@ -144,8 +117,6 @@ pub fn path_of(root: &str, kind: &str, id: &str) -> Result<String, String> {
     Ok(format!("{root}/{kind}/{id}.json"))
 }
 
-/// The custom world file (`"type": "custom"`, `"main": true`, on) that gives the server's main world its generator.
-/// The first by id when there are more.
 pub fn main_world(files: &[(String, serde_json::Map<String, Value>)]) -> Option<&str> {
     files
         .iter()
@@ -157,9 +128,6 @@ pub fn main_world(files: &[(String, serde_json::Map<String, Value>)]) -> Option<
         .map(|(id, _)| id.as_str())
 }
 
-/// `bukkit.yml` text with `worlds.<level>.generator` set to `Monolab:<id>`, or (`None`) with Monolab's taken out.
-/// Another plugin's generator is only replaced when one of ours is asked for. Written by line, as Bukkit does
-/// (two spaces a level), so the rest of the file and its comments stay as they are.
 pub fn bukkit_generator(text: &str, level: &str, id: Option<&str>) -> String {
     let wanted = id.map(|id| format!("Monolab:{id}"));
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
@@ -205,12 +173,10 @@ pub fn hash(text: &str) -> String {
     Sha256::digest(text.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The add-on's checks, so a broken file is caught before it is saved. `None` = fine.
 pub fn check(id: &str, text: &str) -> Option<String> {
     studio_format::check(id, text).err()
 }
 
-/// A starting file for a new resource of `kind`.
 pub fn template(kind: &str, id: &str) -> String {
     let body = match kind {
         "scoreboard" => json!({
@@ -350,9 +316,6 @@ pub fn template(kind: &str, id: &str) -> String {
             "enchantments": { "sharpness": 5 },
             "unbreakable": false,
             "glow": false,
-            // M1: "look": { "texture": "<studio texture>" } or { "model": "<studio model>" }, and components
-            // (maxStack, rarity, durability, food, tool, attack, equip, cooldown, hideTooltip). See
-            // crates/studio-format/src/item.rs.
             "rarity": "rare",
             "attack": { "damage": 8, "speed": 1.6 },
             "useActions": [],
@@ -373,9 +336,7 @@ pub fn template(kind: &str, id: &str) -> String {
             "else": [],
             "cooldownSeconds": 0,
         }),
-        // M4: a Blockbench model from the studio's assets (see crates/studio-format/src/model.rs).
         "model" => json!({ "model": "", "scale": 1, "animations": { "idle": "" }, "clickActions": [] }),
-        // M3: a block that borrows a vanilla block state, and a piece of furniture (block.rs, furniture.rs).
         "block" => json!({
             "shape": "cube",
             "look": { "texture": "" },
@@ -396,7 +357,6 @@ pub fn template(kind: &str, id: &str) -> String {
             "useActions": [],
             "breakActions": [],
         }),
-        // M5: a custom mob with stats, a look, drops, natural spawning and skills (crates/studio-format/src/mob.rs).
         "mob" => json!({
             "base": "zombie",
             "name": "",
@@ -502,7 +462,6 @@ pub fn template(kind: &str, id: &str) -> String {
         }),
         _ => json!({}),
     };
-    // schema, id and enabled first, then the kind's own fields (serde_json alone would sort them).
     let mut text = format!("{{\n  \"schema\": {SCHEMA},\n  \"id\": {},\n  \"enabled\": true", json!(id));
     for (key, one) in body.as_object().into_iter().flatten() {
         let pretty = serde_json::to_string_pretty(one).unwrap_or_default().replace('\n', "\n  ");
@@ -517,7 +476,6 @@ struct Status {
     on: bool,
     addon: String,
     at: f64,
-    /// (kind, id, enabled, error) per file the add-on read.
     rows: Vec<(String, String, bool, String)>,
 }
 
@@ -541,13 +499,8 @@ fn read_status(text: &str) -> Status {
     }
 }
 
-/// The first line of the studio's `AGENTS.md`. The app rewrites a file that starts with it when the text
-/// changes, and leaves a file without it alone (somebody wrote their own).
 pub const GUIDE_MARK: &str = "<!-- Written by Monolab. Edit freely: remove this line and Monolab stops updating the file. -->";
 
-/// `studio/AGENTS.md`: how the studio files are written, for an AI agent (Claude Code, Codex, the app's own) that is
-/// asked to make or change them. Agents read the `AGENTS.md` nearest the files they touch. The format stays JSON
-/// (the editor, both add-ons and Rewind read it); this is what makes it easy to write by hand.
 pub fn guide(root: &str, kinds: &[&str]) -> String {
     let mut out = format!(
         "{GUIDE_MARK}\n# Monolab studio files\n\n\
@@ -631,7 +584,6 @@ A hologram can also take `pages` (a list of line lists that take turns every `pa
     out
 }
 
-/// Whether to write the guide: there is none yet, or ours is out of date (never over somebody else's file).
 pub fn guide_update(now: Option<&str>, next: &str) -> bool {
     match now {
         None => true,
@@ -639,7 +591,6 @@ pub fn guide_update(now: Option<&str>, next: &str) -> bool {
     }
 }
 
-/// Lists files (kind, id, modified secs) against what the add-on reported.
 pub fn overview(root: Option<&str>, kinds: &[&str], status: Option<&str>, files: Vec<(String, String, u64)>) -> StudioOverview {
     let Status { on, addon: addon_version, at: status_at, rows } = status.map(read_status).unwrap_or_default();
     let mut resources: Vec<StudioResource> = files
@@ -672,27 +623,21 @@ pub fn overview(root: Option<&str>, kinds: &[&str], status: Option<&str>, files:
     }
 }
 
-/// A top-down look at a custom world's generator, `size`×`size` spots, row by row.
 #[derive(Serialize, Clone, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldgenPreview {
     pub size: u32,
     pub step: u32,
     pub sea: i32,
-    /// Ground height of each spot.
     pub heights: Vec<i32>,
-    /// Index into `blocks` of the block seen from above.
     pub tops: Vec<u16>,
     pub blocks: Vec<String>,
-    /// Index into `biome_names` of each spot's biome (empty name: the server's own, on vanilla ground).
     pub biomes: Vec<u16>,
     pub biome_names: Vec<String>,
-    /// `"mode": "vanilla"`: only the biomes are known.
     pub vanilla: bool,
     pub problems: Vec<String>,
 }
 
-/// Draws a custom world's generator for the editor. `generator` is the world file's `"generator"` block as JSON.
 pub fn worldgen_preview(generator: &str, seed: &str, world: &str, x: i32, z: i32, size: u32, step: u32) -> Result<WorldgenPreview, String> {
     let value: serde_json::Value = serde_json::from_str(generator).map_err(|error| format!("Invalid JSON: {error}"))?;
     let data = value.as_object().cloned().unwrap_or_default();
@@ -734,12 +679,9 @@ pub fn worldgen_preview(generator: &str, seed: &str, world: &str, x: i32, z: i32
 #[serde(rename_all = "camelCase")]
 pub struct StudioSaved {
     pub hash: String,
-    /// The running server took it at once over the live line; otherwise it reads it within two seconds.
     pub applied: bool,
 }
 
-/// Where the add-on's live line listens, from `studio/live.json`. The port is on the server machine's own
-/// 127.0.0.1: here for a local server, through an SSH tunnel for an SSH one.
 pub struct Live {
     pub port: u16,
     pub token: String,
@@ -752,11 +694,9 @@ pub fn read_live(live_json: &str) -> Result<Live, String> {
     Ok(Live { port, token })
 }
 
-/// A live line: a socket to a server on this PC, or an SSH tunnel to one elsewhere.
 pub trait Line: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
 impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Line for T {}
 
-/// The live line of a server on this PC.
 pub async fn local_line(port: u16) -> Result<tokio::net::TcpStream, String> {
     match tokio::time::timeout(std::time::Duration::from_millis(800), tokio::net::TcpStream::connect(("127.0.0.1", port))).await {
         Ok(Ok(stream)) => Ok(stream),
@@ -780,7 +720,6 @@ async fn send<W: tokio::io::AsyncWrite + Unpin>(writer: &mut W, message: Value) 
     writer.flush().await.map_err(|error| error.to_string())
 }
 
-/// Asks the add-on to reread now, over its live line (a local socket or an SSH tunnel). Returns status.json as JSON text.
 pub async fn reload_on<S>(stream: S, token: &str) -> Result<String, String>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
@@ -789,8 +728,6 @@ where
     let (reader, mut writer) = tokio::io::split(stream);
     let mut lines = tokio::io::BufReader::new(reader).lines();
     let talk = async {
-        // The reload goes only after the welcome: a refused hello closes the line, and unread data there would turn
-        // the refusal into a connection reset.
         send(&mut writer, json!({ "type": "hello", "token": token })).await?;
         let mut welcomed = false;
         for _ in 0..32 {
@@ -803,7 +740,6 @@ where
                 }
                 Some("status") => return Ok(message.get("status").cloned().unwrap_or(Value::Null).to_string()),
                 Some("error") => return Err(message.get("message").and_then(Value::as_str).unwrap_or("The add-on said no.").to_string()),
-                // Player events and the like.
                 _ => {}
             }
         }
@@ -812,8 +748,6 @@ where
     tokio::time::timeout(std::time::Duration::from_secs(3), talk).await.unwrap_or_else(|_| Err("The add-on didn't answer.".into()))
 }
 
-/// Stays on the live line and hands every message the add-on sends (player joins, rule traces) to `heard`,
-/// until `stop` is set or the line closes. Returns why it ended.
 pub async fn watch_on<S>(stream: S, token: &str, stop: &std::sync::atomic::AtomicBool, heard: impl Fn(Value)) -> Result<(), String>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
@@ -824,7 +758,6 @@ where
     let mut lines = tokio::io::BufReader::new(reader).lines();
     send(&mut writer, json!({ "type": "hello", "token": token })).await?;
     while !stop.load(Ordering::Relaxed) {
-        // Wake up now and then to notice `stop`, and ping so a dead line shows. `next_line` loses nothing when cut short.
         match tokio::time::timeout(std::time::Duration::from_secs(5), lines.next_line()).await {
             Ok(Ok(None)) => return Ok(()),
             Ok(Ok(Some(line))) => {
@@ -852,7 +785,6 @@ mod tests {
         tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(work)
     }
 
-    /// What `studio_save` does for a server on this PC.
     fn live_reload(live_json: &str) -> Result<String, String> {
         block(async {
             let live = read_live(live_json)?;
@@ -867,7 +799,6 @@ mod tests {
         })
     }
 
-    /// The SSH path hands over a tunnel instead of a socket; any byte stream works the same.
     #[test]
     fn reloads_over_any_stream() {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
@@ -898,7 +829,6 @@ mod tests {
         });
     }
 
-    /// Against the real add-on code: `STUDIO_LIVE=<path to live.json> cargo test real_live -- --ignored --nocapture`.
     #[test]
     #[ignore = "needs the add-on's live line running"]
     fn real_live() {
@@ -911,7 +841,6 @@ mod tests {
         assert_eq!(live_reload(&wrong).unwrap_err(), "Wrong token.");
     }
 
-    /// A fake add-on: checks the hello, sends a player event first, then the status.
     #[test]
     fn reloads_over_the_live_line() {
         use std::io::{BufRead, BufReader, Write};
@@ -941,7 +870,6 @@ mod tests {
         assert!(live_reload("not json").is_err());
     }
 
-    /// A fake add-on that sends a join and a trace, then closes: both reach `heard`, pongs and welcomes don't.
     #[test]
     fn watches_the_live_line() {
         use std::io::{BufRead, BufReader, Write};
@@ -977,7 +905,6 @@ mod tests {
             ("ChatControlRed-10.jar", None),
             ("FeatherBoard.jar.disabled", Some("FeatherBoard")),
             ("config.yml", None),
-            // Named differently on disk, found by what its plugin.yml says.
             ("hologram-plugin-2.8.jar", Some("DecentHolograms")),
             ("whatever.jar", Some("SomethingElse")),
         ]

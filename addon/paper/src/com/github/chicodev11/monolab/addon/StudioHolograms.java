@@ -30,16 +30,6 @@ import org.bukkit.util.Transformation;
 import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
-/**
- * Studio holograms: floating text at a spot, one text display each. The entity is never saved into the world
- * (it goes when its chunk unloads), so a crash or a removed file leaves nothing behind; {@link #tick} puts it back
- * while the chunk is loaded and keeps {@code <online>}, {@code <max>} and {@code <tps>} fresh. Player placeholders
- * don't apply: everyone sees the same text.
- *
- * <p>{@code pages} (lists of lines) take turns every {@code pageSeconds}, or on a click with {@code clickToFlip};
- * {@code animation} moves the text in a loop the client smooths between the once-a-second steps; {@code actions}
- * run on a right click, which an invisible interaction entity over the text catches.
- */
 final class StudioHolograms implements Listener {
     static final long TICK_EVERY = 20L;
     static final List<String> ANIMATIONS = List.of("none", "float", "bounce", "pulse", "sway", "spin");
@@ -50,11 +40,9 @@ final class StudioHolograms implements Listener {
     private final BiConsumer<String, Throwable> warn;
     private final NamespacedKey key;
     private volatile Map<String, Studio.Resource> holograms = Map.of();
-    /** Per hologram id: the entity showing it, its click box, and the problem already reported (status.json is written once). */
     private final Map<String, TextDisplay> shown = new ConcurrentHashMap<>();
     private final Map<String, Interaction> boxes = new ConcurrentHashMap<>();
     private final Map<String, String> reported = new ConcurrentHashMap<>();
-    /** The page each hologram shows and when it last turned (in ticks of this class). */
     private final Map<String, int[]> pages = new ConcurrentHashMap<>();
     private final Map<String, Long> cooldowns = new ConcurrentHashMap<>();
     private long seconds;
@@ -83,7 +71,6 @@ final class StudioHolograms implements Listener {
                 holograms = Map.copyOf(next);
                 reported.clear();
                 pages.clear();
-                // Rebuilt from scratch: the next tick spawns what is there now.
                 for (String id : List.copyOf(shown.keySet())) {
                     take(id);
                 }
@@ -92,7 +79,6 @@ final class StudioHolograms implements Listener {
         });
     }
 
-    /** The pages of a hologram: {@code pages} when it has any, else {@code lines} as the only one. */
     static List<List<String>> pagesOf(Map<String, Object> data) {
         List<List<String>> out = new ArrayList<>();
         if (data.get("pages") instanceof List<?> list) {
@@ -116,7 +102,6 @@ final class StudioHolograms implements Listener {
         return out;
     }
 
-    /** Every second on the global region thread: spawn what is missing in loaded chunks, turn pages, refresh the text. */
     void tick() {
         long now = seconds++;
         for (Studio.Resource one : holograms.values()) {
@@ -154,7 +139,6 @@ final class StudioHolograms implements Listener {
         }
     }
 
-    /** On the region thread of {@code at}. */
     private void show(String id, Map<String, Object> data, Location at, String text, int lines, long now) {
         TextDisplay entity = shown.get(id);
         Component rendered = StudioText.render(text, null);
@@ -167,7 +151,6 @@ final class StudioHolograms implements Listener {
             });
             shown.put(id, entity);
         } else {
-            // Placeholders and pages change; the rest only with the file, which respawns it.
             entity.text(rendered);
         }
         animate(entity, data, now);
@@ -207,7 +190,6 @@ final class StudioHolograms implements Listener {
         entity.setTransformation(pose(StudioText.text(data, "animation", "none"), 0, 1, scaleOf(data)));
     }
 
-    /** Sets the pose one second ahead and lets the client slide there over that second. */
     private static void animate(TextDisplay entity, Map<String, Object> data, long now) {
         String animation = StudioText.text(data, "animation", "none").trim().toLowerCase(Locale.ROOT);
         if (animation.isEmpty() || animation.equals("none")) {
@@ -220,7 +202,6 @@ final class StudioHolograms implements Listener {
         entity.setTransformation(pose(animation, phase, cycle, scaleOf(data)));
     }
 
-    /** The text's pose at {@code phase} (0..1) of an animation's loop. */
     static Transformation pose(String animation, double phase, int cycle, float scale) {
         double wave = Math.sin(phase * Math.PI * 2);
         Vector3f move = new Vector3f();
@@ -238,7 +219,6 @@ final class StudioHolograms implements Listener {
         return new Transformation(move, turn, new Vector3f(size, size, size), new AxisAngle4f());
     }
 
-    /** {@code center}, {@code fixed}, {@code vertical} or {@code horizontal}; anything else faces the player. */
     static Display.Billboard billboard(String name) {
         return switch (name.trim().toLowerCase(Locale.ROOT)) {
             case "fixed" -> Display.Billboard.FIXED;
@@ -321,7 +301,6 @@ final class StudioHolograms implements Listener {
         }
     }
 
-    /** When the plugin turns off: nothing can be scheduled any more, so this runs right here. */
     void stop() {
         holograms = Map.of();
         List<Entity> all = new ArrayList<>(shown.values());
@@ -332,7 +311,6 @@ final class StudioHolograms implements Listener {
                     entity.remove();
                 }
             } catch (RuntimeException otherThread) {
-                // Folia: not this region's entity. It isn't saved, so it goes with its chunk.
             }
         }
         shown.clear();

@@ -8,12 +8,10 @@ function readWidth(key: string, fallback: number, min: number, max: number) {
     const saved = Number(window.localStorage.getItem(KEY + key));
     if (Number.isFinite(saved) && saved > 0) return Math.min(max, Math.max(min, saved));
   } catch {
-    // No storage (web panel in a private window): the default width.
   }
   return fallback;
 }
 
-/** A pane width the user can drag, kept per place (`key`) across restarts. */
 export function usePaneWidth(key: string, fallback: number, min: number, max: number) {
   const [width, setWidth] = useState(() => readWidth(key, fallback, min, max));
   const set = useCallback(
@@ -23,7 +21,6 @@ export function usePaneWidth(key: string, fallback: number, min: number, max: nu
       try {
         window.localStorage.setItem(KEY + key, String(kept));
       } catch {
-        // Not kept; it still applies until the page closes.
       }
     },
     [key, max, min],
@@ -33,16 +30,11 @@ export function usePaneWidth(key: string, fallback: number, min: number, max: nu
     try {
       window.localStorage.removeItem(KEY + key);
     } catch {
-      // Nothing kept anyway.
     }
   }, [fallback, key]);
   return { width, set, reset, min, max };
 }
 
-/**
- * The handle between two panes. `side` is where the sized pane sits: "left" grows when dragged right, "right" grows
- * when dragged left. Double-click puts the default width back; arrow keys move it 16 px.
- */
 export function Splitter({ pane, side, label, className }: { pane: ReturnType<typeof usePaneWidth>; side: "left" | "right"; label: string; className?: string }) {
   const start = useRef<{ x: number; width: number } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -89,7 +81,6 @@ export function Splitter({ pane, side, label, className }: { pane: ReturnType<ty
   );
 }
 
-/** The CSS variable a layout reads the pane width from. */
 export function widthVar(name: string, width: number): CSSProperties {
   return { [name]: `${width}px` } as CSSProperties;
 }

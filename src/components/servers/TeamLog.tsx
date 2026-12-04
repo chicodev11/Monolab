@@ -10,35 +10,25 @@ import "./TeamLog.css";
 
 const PAGE = 200;
 
-/** What each filter set last showed this session, so coming back to the tab shows it at once while it refreshes. */
 const seen = new Map<string, TeamLogEntry[]>();
 const seenKey = (serverId: string, who: string, text: string, refused: boolean) => JSON.stringify([serverId, who, text, refused]);
 
-/** To the second: the log is for finding out exactly when. */
 const when = dateTimeSeconds;
 
-/** Typing in a filter waits this long before asking again. */
 const TYPING_MS = 250;
 
-/**
- * The host's log of what other people did on this server: Monolink teammates and web
- * panel accounts. Kept on this PC only; only this PC can clear or export it (the app refuses it
- * anywhere else). The same read again within a minute is one line with a count.
- */
 export function TeamLog({
   servers,
   confirm,
   onError,
   onDone,
 }: {
-  /** This PC's servers, for the picker; the log can show all of them together or one. */
   servers: { id: string; name: string }[];
   confirm: (title: string, body: string, confirmLabel: string, danger?: boolean) => Promise<boolean>;
   onError: (message: string) => void;
   onDone: (message: string) => void;
 }) {
   const [entries, setEntries] = useState<TeamLogEntry[] | null>(() => seen.get(seenKey("", "", "", false)) ?? null);
-  // "" = every server together.
   const [serverId, setServerId] = useState("");
   const serverName = (id: string) => servers.find((one) => one.id === id)?.name ?? (id ? tr("Deleted server") : tr("No server"));
   const [who, setWho] = useState("");

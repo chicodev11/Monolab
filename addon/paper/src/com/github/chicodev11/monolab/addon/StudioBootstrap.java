@@ -17,16 +17,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 
-/**
- * Runs before the server builds its registries: the studio's {@code song} files become jukebox songs and its
- * {@code painting} files painting variants ({@code monolab:<id>}, {@code crates/studio-format/src/song.rs} and
- * {@code painting.rs}). Paper only takes registry entries now, so a song
- * made or changed later is reported in its file's status until the next restart.
- */
 public final class StudioBootstrap implements PluginBootstrap {
-    /** Songs registered at this start, with what they were registered as ({@link #fingerprint}). */
     static final Map<String, String> SONGS = new ConcurrentHashMap<>();
-    /** Paintings registered at this start, the same way ({@link #paintingPrint}). */
     static final Map<String, String> PAINTINGS = new ConcurrentHashMap<>();
 
     @Override
@@ -83,10 +75,6 @@ public final class StudioBootstrap implements PluginBootstrap {
         }));
     }
 
-    /**
-     * Studio biomes: Paper only takes new biomes from data packs, so they are written into one in the add-on's folder
-     * ({@link StudioBiomes#writePack}) that is handed over while the server finds its packs.
-     */
     private static void biomes(BootstrapContext context) {
         Map<String, Map<String, Object>> biomes = read(context.getDataDirectory().resolve("studio").resolve("biome"));
         if (biomes.isEmpty()) {
@@ -124,12 +112,10 @@ public final class StudioBootstrap implements PluginBootstrap {
                 }
             }
         } catch (IOException | RuntimeException ignored) {
-            // Unreadable folder: no songs this start; the studio reports the files later.
         }
         return out;
     }
 
-    /** {@code song::sound}. */
     static String sound(Map<String, Object> data) {
         String raw = StudioText.text(data, "sound", "").trim().toLowerCase(java.util.Locale.ROOT);
         return raw.isEmpty() || raw.contains(":") ? raw : "monolab:studio." + raw;
@@ -148,7 +134,6 @@ public final class StudioBootstrap implements PluginBootstrap {
         return name.isEmpty() ? id.replace('_', ' ').replace('-', ' ') : name;
     }
 
-    /** {@code song::fingerprint}: the same text the Rust side makes, so a changed song is told apart. */
     static String fingerprint(Map<String, Object> data, String id) {
         double seconds = seconds(data);
         String shown = seconds == Math.floor(seconds) ? String.valueOf((long) seconds) : String.valueOf(seconds);
@@ -164,12 +149,10 @@ public final class StudioBootstrap implements PluginBootstrap {
         return name.isEmpty() ? id.replace('_', ' ').replace('-', ' ') : name;
     }
 
-    /** {@code painting::fingerprint}. */
     static String paintingPrint(Map<String, Object> data, String id) {
         return blocks(data, "width") + "|" + blocks(data, "height") + "|" + title(data, id) + "|" + StudioText.text(data, "author", "").trim();
     }
 
-    /** {@code studio:painting/<id>}: a painting item that hangs ours (registered when the server started). */
     static org.bukkit.inventory.ItemStack painting(String ref) {
         if (!ref.startsWith("painting/")) {
             return null;
@@ -187,7 +170,6 @@ public final class StudioBootstrap implements PluginBootstrap {
         return stack;
     }
 
-    /** The song kind's status: wrong fields, and songs this start didn't take. */
     static void feature(Studio studio) {
         studio.add(new Studio.Feature() {
             @Override

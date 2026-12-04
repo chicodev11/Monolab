@@ -1,6 +1,3 @@
-//! Agent Client Protocol (v1) client: runs any ACP agent from the public registry as a child process and talks
-//! newline-delimited JSON-RPC 2.0 over its stdin/stdout. The agent reaches the server through the Monolab MCP tools.
-
 use crate::data_root::MonolabDirs;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -19,16 +16,12 @@ use crate::claude_agent;
 pub const PROTOCOL_VERSION: u64 = 1;
 const REGISTRY_URL: &str = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 const REGISTRY_FRESH: Duration = Duration::from_secs(24 * 60 * 60);
-/// The first `npx` run downloads the agent, so starting up may take a while.
 const START_TIMEOUT: Duration = Duration::from_secs(300);
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
-/// Agents that keep running in the background per server; the oldest idle one is closed past this.
 const LIVE_AGENTS: usize = 3;
 const AUTH_REQUIRED: i64 = -32000;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INTERNAL_ERROR: i64 = -32603;
-
-// ---------- registry ----------
 
 #[derive(Serialize, Clone, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -40,11 +33,8 @@ pub struct AcpAgent {
     pub icon: String,
     pub repository: String,
     pub license: String,
-    /// `npx`, `uvx` or `binary`: how it would be started on this computer.
     pub launch: String,
-    /// The launcher is on this computer (or the download is already here), so it can start right away.
     pub ready: bool,
-    /// The registry has a download of it for this computer; Monolab can fetch it when the user asks.
     pub download: bool,
 }
 
@@ -59,7 +49,6 @@ fn registry_file(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("acp-registry.json"))
 }
 
-/// The registry, from a day-old copy when there is one, otherwise downloaded; an old copy beats none offline.
 fn registry(app: &AppHandle, refresh: bool) -> Result<Value, String> {
     let file = registry_file(app)?;
     let cached = std::fs::read_to_string(&file).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
@@ -143,7 +132,6 @@ fn downloaded(entry: &Value, root: Option<&Path>) -> bool {
     root.is_some_and(|root| crate::acp_binary::installed(root, &text(entry, "id"), &text(entry, "version")))
 }
 
-/// The ways an agent can start, best first: a package runner we already have beats a download.
 fn launch_kinds(entry: &Value, has_npx: bool, has_uvx: bool, has_binary: bool) -> Vec<(&'static str, bool)> {
     let distribution = entry.get("distribution");
     let has = |key: &str| distribution.and_then(|one| one.get(key)).is_some();
@@ -156,7 +144,6 @@ fn launch_kinds(entry: &Value, has_npx: bool, has_uvx: bool, has_binary: bool) -
         kinds.push(("uvx", has_uvx));
     }
     if binary {
-        // Ready once the user has downloaded it.
         kinds.push(("binary", has_binary));
     }
     kinds.sort_by_key(|(_, ready)| !*ready);
@@ -230,13 +217,10 @@ pub fn agents(app: &AppHandle, refresh: bool) -> Result<Vec<AcpAgent>, String> {
     Ok(agent_list(&registry(app, refresh)?, npx().is_some(), uvx().is_some(), root.as_deref()))
 }
 
-/// Downloads a registry agent that ships as a program for this computer (the user pressed Download).
 pub fn install(app: &AppHandle, agent: &str) -> Result<(), String> {
     let registry = registry(app, false)?;
     crate::acp_binary::install(app, &registry, agent)
 }
-
-// ---------- JSON-RPC connection ----------
 
 #[derive(Debug, Clone, PartialEq)]
 struct RpcError {
@@ -250,7 +234,6 @@ impl From<RpcError> for String {
     }
 }
 
-/// What a line from the agent is.
 #[derive(Debug, PartialEq)]
 enum Incoming {
     Response { id: u64, result: Result<Value, RpcError> },
@@ -267,7 +250,6 @@ fn classify(line: &str) -> Incoming {
         (Some(id), Some(method)) => Incoming::Request { id: id.clone(), method, params },
         (None, Some(method)) => Incoming::Notification { method, params },
         (Some(id), None) => {
-            // Our ids are numbers; anything else isn't an answer to us.
             let Some(id) = id.as_u64() else { return Incoming::Junk };
             let result = match value.get("error") {
                 Some(error) => Err(RpcError {
@@ -294,21 +276,16 @@ fn next_id() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-/// A fresh number for ids made elsewhere (terminals).
 pub(crate) fn next_number() -> u64 {
     next_id()
 }
 
-/// Where an agent's events go: (connection id, kind, data). The app sends them to the screen; tests collect them.
 type Sink = Arc<dyn Fn(&str, &str, Value) + Send + Sync>;
 
-/// Builds the `mcpServers` list from what the agent said it can take.
 type McpList = Box<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
 
-/// What a conversation is set up with, kept so signing in later can start one the same way.
 struct Setup {
     dir: PathBuf,
-    /// Folders the agent may read, write and run commands in: its workspace, and the server folder when it's on this computer.
     roots: Vec<PathBuf>,
     briefing: String,
     mcp: McpList,
@@ -322,10 +299,8 @@ struct Agent {
     child: Child,
     alive: bool,
     busy: bool,
-    /// Permission requests the user hasn't answered: (key, JSON-RPC id, line for the screen).
     pending: Vec<(String, Value, String)>,
     capabilities: Value,
-    /// Sent ahead of the first prompt when the agent can't take a system prompt.
     briefing: Option<String>,
     sink: Sink,
     setup: Arc<Setup>,
@@ -340,9 +315,7 @@ fn live() -> &'static Mutex<HashMap<String, Agent>> {
 #[serde(rename_all = "camelCase")]
 pub struct AcpEvent {
     pub id: String,
-    /// `update` (a `session/update`), `permission`, `done` (a prompt ended), `stderr`, `exited`.
     pub kind: String,
-    /// JSON text.
     pub data: String,
 }
 
@@ -414,7 +387,6 @@ fn request_key(id: &Value) -> String {
     id.to_string()
 }
 
-/// Handles one line from the agent: answers go to whoever waits, updates and questions go to the screen.
 fn handle_line(sink: &Sink, key: &str, line: &str) {
     match classify(line) {
         Incoming::Response { id, result } => {
@@ -435,7 +407,6 @@ fn handle_line(sink: &Sink, key: &str, line: &str) {
                 }
                 sink(key, "permission", shown);
             } else if method.starts_with("fs/") || method.starts_with("terminal/") {
-                // Files and terminals run off the reading thread: waiting for a command must not stall the agent's other lines.
                 let roots = live().lock().expect("acp poisoned").get(key).map(|one| one.setup.roots.clone()).unwrap_or_default();
                 let key = key.to_string();
                 std::thread::spawn(move || {
@@ -523,26 +494,20 @@ fn spawn(sink: Sink, setup: Setup, server: &str, agent: &str, launch: &Launch, c
             one.pending.clear();
             let _ = one.child.wait();
         }
-        // Dropping the senders wakes everyone still waiting on this agent.
         waiters().lock().expect("acp waiters poisoned").retain(|(owner, _), _| owner != &key);
         sink(&key, "exited", Value::Null);
     });
     Ok(id)
 }
 
-// ---------- sessions ----------
-
 #[derive(Serialize, Clone, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpOpened {
     pub id: String,
-    /// Empty when the agent wants a sign-in first; pick one of `auth_methods` and call authenticate.
     pub session_id: String,
-    /// The agent's `agentInfo`, modes and config options, as JSON text.
     pub agent_info: String,
     pub modes: String,
     pub config_options: String,
-    /// JSON array of the agent's `authMethods`.
     pub auth_methods: String,
     pub can_load: bool,
 }
@@ -557,7 +522,6 @@ pub struct AcpLive {
     pub pending: Vec<String>,
 }
 
-/// The Monolab tools for this server: over http when the agent takes it, otherwise through the app's own stdio bridge.
 fn mcp_servers(url: &str, token: &str, exe: &Path, capabilities: &Value) -> Value {
     let http = capabilities.pointer("/mcpCapabilities/http").and_then(Value::as_bool).unwrap_or(false);
     if http {
@@ -592,7 +556,6 @@ fn make_room(server: &str) {
     }
 }
 
-/// Starts `agent` for `server`. `session` empty starts a new conversation, otherwise loads that one when the agent can.
 pub fn open(app: &AppHandle, server: &str, agent: &str, session: &str) -> Result<AcpOpened, String> {
     let instance = crate::team_agent::instance_for(app, server)?;
     let dir = claude_agent::workspace(app, server)?;
@@ -604,7 +567,6 @@ pub fn open(app: &AppHandle, server: &str, agent: &str, session: &str) -> Result
     let (url, token) = crate::mcp::ensure_running(app)?;
     let url = format!("{url}?server={server}");
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-    // A server on this computer: its folder too (Rewind keeps what the agent changes there).
     let local = crate::team_agent::place_of(&instance.id).is_none() && instance.remote_host.is_empty() && instance.panel_host.is_empty();
     let mut roots = vec![dir.clone()];
     if local && !instance.path.is_empty() && Path::new(&instance.path).is_dir() {
@@ -666,8 +628,6 @@ fn start_session(id: &str, session: &str) -> Result<AcpOpened, String> {
     };
     let wanted = if can_load { session } else { "" };
     let first = new_session(id, wanted);
-    // The agent may not have the old conversation any more (another folder, cleared, expired): it answers
-    // "Resource not found". Start a new one; the screen keeps the saved messages and says it starts fresh.
     let started = match first {
         Err(error) if !wanted.is_empty() && error.code != AUTH_REQUIRED => new_session(id, ""),
         other => other,
@@ -679,7 +639,6 @@ fn start_session(id: &str, session: &str) -> Result<AcpOpened, String> {
             opened.config_options = started.2.to_string();
             Ok(opened)
         }
-        // Signing in is the user's call; the screen offers the agent's methods and then calls authenticate.
         Err(error) if error.code == AUTH_REQUIRED => Ok(opened),
         Err(error) => Err(error.into()),
     }
@@ -708,7 +667,6 @@ fn new_session(id: &str, session: &str) -> Result<(String, Value, Value), RpcErr
     Ok((session_id, modes, options))
 }
 
-/// Signs in with one of the agent's `type`-less (agent-handled) methods, then starts the conversation.
 pub fn authenticate(id: &str, method: &str) -> Result<AcpOpened, String> {
     let (_, capabilities) = setup_of(id)?;
     request(id, "authenticate", json!({ "methodId": method }), Some(START_TIMEOUT))?;
@@ -733,7 +691,6 @@ fn session_of(id: &str) -> Result<String, String> {
     Ok(one.session.clone())
 }
 
-/// `content` is a JSON array of ACP content blocks. Returns at once; the end of the turn arrives as a `done` event.
 pub fn prompt(id: &str, content: &str) -> Result<(), String> {
     let mut blocks: Vec<Value> = serde_json::from_str(content).map_err(|error| format!("The content to send is invalid: {error}"))?;
     if blocks.is_empty() || !blocks.iter().all(|one| one.get("type").and_then(Value::as_str).is_some()) {
@@ -767,7 +724,6 @@ pub fn prompt(id: &str, content: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Stops the current turn. Unanswered permission requests are answered `cancelled`, as the protocol asks.
 pub fn cancel(id: &str) -> Result<(), String> {
     let session = session_of(id)?;
     let waiting: Vec<Value> = live()
@@ -782,7 +738,6 @@ pub fn cancel(id: &str) -> Result<(), String> {
     notify(id, "session/cancel", json!({ "sessionId": session }))
 }
 
-/// Answers a permission request with one of its `optionId`s, or `None` to dismiss it.
 pub fn answer(id: &str, request_id: &str, option: Option<String>) -> Result<(), String> {
     let request = {
         let mut all = live().lock().expect("acp poisoned");
@@ -803,7 +758,6 @@ pub fn set_mode(id: &str, mode: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `value` is JSON: a string picks a select option, a boolean flips a toggle. Returns the agent's new options as JSON.
 pub fn set_config(id: &str, config: &str, value: &str) -> Result<String, String> {
     let session = session_of(id)?;
     let value: Value = serde_json::from_str(value).map_err(|error| error.to_string())?;
@@ -837,7 +791,6 @@ pub fn state(server: &str) -> Vec<AcpLive> {
 pub fn close(id: &str) {
     crate::acp_host::release_all(id);
     if let Some(mut one) = live().lock().expect("acp poisoned").remove(id) {
-        // npx runs the agent under cmd and node, so take the whole tree down.
         crate::kill_process_tree(one.child.id());
         let _ = one.child.kill();
     }
@@ -858,10 +811,6 @@ pub fn close_all() {
     }
 }
 
-// ---------- MCP stdio bridge ----------
-
-/// `monolab.exe --mcp-stdio <url>` relays MCP messages between stdio and the app's local MCP endpoint,
-/// for agents that only take stdio MCP servers. The token comes in the environment, never on the command line.
 pub const MCP_STDIO_FLAG: &str = "--mcp-stdio";
 pub const MCP_TOKEN_ENV: &str = "MONOLAB_MCP_TOKEN";
 
@@ -896,7 +845,6 @@ pub fn mcp_stdio_bridge(url: &str) -> i32 {
             Ok(body) => body,
             Err(error) => {
                 eprintln!("monolab: {error}");
-                // Requests still deserve an answer so the agent doesn't hang.
                 let id = serde_json::from_str::<Value>(line).ok().and_then(|value| value.get("id").cloned());
                 match id {
                     Some(id) if !id.is_null() => {
@@ -910,7 +858,6 @@ pub fn mcp_stdio_bridge(url: &str) -> i32 {
         if body.is_empty() {
             continue;
         }
-        // One line per message: compact whatever came back.
         let compact = serde_json::from_str::<Value>(body).map(|value| value.to_string()).unwrap_or_else(|_| body.replace('\n', " "));
         if writeln!(stdout, "{compact}").and_then(|()| stdout.flush()).is_err() {
             break;
@@ -987,8 +934,6 @@ mod tests {
         assert_eq!(classify("npm WARN something"), Incoming::Junk);
     }
 
-    /// Runs a real registry agent (downloads it with npx) through the same code the app uses, without MCP tools:
-    /// `ACP_AGENT=gemini [ACP_AUTH=<methodId>] cargo test real_agent -- --ignored --nocapture`
     #[test]
     #[ignore = "starts a real agent from npm"]
     fn real_agent_round_trip() {

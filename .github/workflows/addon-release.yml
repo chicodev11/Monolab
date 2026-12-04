@@ -1,15 +1,3 @@
-# Push a tag like addon-v42 (or run it by hand with the version) → builds every add-on like `npm run build:addon`
-# does locally (Paper, NeoForge and Fabric jars with Gradle on JDK 21 + 25, the Pumpkin .wasm with Rust's
-# wasm32-wasip2 target), publishes them as the GitHub Release addon-42 and rewrites the addon section of the signed
-# update list (scripts/updates-manifest.mjs → updates.json + updates.json.sig on the release tagged `updates`).
-# The app reads that list and downloads the new add-on without a new app release (docs/updates-and-stats.md §1, §6).
-# The number must already be in the repository: seAddonVersion in gradle.properties, ADDON_VERSION in
-# src-tauri/src/events.rs and VERSION in addon/pumpkin/src/lib.rs. If the tag says another number the run stops.
-# addon-<n> is created with --latest=false so releases/latest (the app updater's latest.json) keeps pointing at the app.
-# Secrets: TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the app updater's key; signs the list),
-# FORKS_TOKEN (read access to the private chicodev11/PumpkinMC, which the Pumpkin add-on's pumpkin-plugin-api
-# comes from as a git dependency). By hand: min_fork sets minFork on the Pumpkin .wasm (older fork builds skip it),
-# min_app the oldest app that may use it (default: the version in package.json), notes a short English line.
 name: Add-on release
 
 on:
@@ -40,7 +28,6 @@ jobs:
   addon:
     if: github.repository == 'chicodev11/Monolab'
     runs-on: ubuntu-latest
-    # updates.json is read, changed and uploaded whole; one writer at a time (fork-release.yml uses the same group).
     concurrency:
       group: updates-manifest
       cancel-in-progress: false
@@ -53,8 +40,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # Paper and NeoForge targets compile for 21, Minecraft 26.x for 25 (Fabric asks Gradle for a toolchain).
-      # The last one listed becomes JAVA_HOME and runs Gradle.
       - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4
         with:
           distribution: temurin
@@ -105,7 +90,6 @@ jobs:
             exit 0
           fi
           git config --global url."https://x-access-token:${FORKS_TOKEN}@github.com/chicodev11/".insteadOf "https://github.com/chicodev11/"
-      # Gradle finds the JDK 21 toolchain through the variables setup-java sets.
       - name: Point Gradle at both JDKs
         shell: bash
         run: |
@@ -163,7 +147,6 @@ jobs:
           [ -n "$MIN_FORK" ] && args+=(--min-fork "$MIN_FORK")
           [ -n "$MIN_APP" ] && args+=(--min-app "$MIN_APP")
           node scripts/updates-manifest.mjs "${args[@]}" --to github
-          # Our server too (the app reads it first), when the secret OVH_SSH_KEY (a key for root@15.235.253.119) is set.
           if [ -n "$OVH_SSH_KEY" ]; then
             key="$RUNNER_TEMP/ovh-key"
             printf '%s\n' "$OVH_SSH_KEY" > "$key"

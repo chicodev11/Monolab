@@ -9,10 +9,8 @@ import "./StudioModels.css";
 
 const ModelView = lazy(() => import("../files/ModelView").then((module) => ({ default: module.ModelView })));
 
-/** The right-hand preview column of the studio page; 3D views move there when it's shown (null = stay in the form). */
 export const StudioSideSlot = createContext<HTMLElement | null>(null);
 
-/** Puts a 3D view in the studio's right column when there is one, else leaves it where it is in the form. */
 export function InSide({ title, children }: { title?: string; children: ReactNode }) {
   const slot = useContext(StudioSideSlot);
   if (!slot) return <>{children}</>;
@@ -25,7 +23,6 @@ export function InSide({ title, children }: { title?: string; children: ReactNod
   );
 }
 
-/** What the pack draws for a block, a furniture piece or a piece of armor. */
 export type PackShape =
   | { kind: "cube"; side: string; top?: string; bottom?: string }
   | { kind: "plant"; texture: string }
@@ -33,7 +30,6 @@ export type PackShape =
   | { kind: "armor"; slot: string; texture: string }
   | { kind: "sprite"; texture: string };
 
-/** Which pixels of a picture are solid (alpha over about 10%), read from the picture itself. */
 function solidPixels(url: string): Promise<{ width: number; height: number; solid: (x: number, y: number) => boolean } | null> {
   return new Promise((resolve) => {
     const image = new Image();
@@ -86,7 +82,6 @@ async function sourceOf(serverId: string, shape: PackShape): Promise<string> {
   }
 }
 
-/** The pack's look turned in 3D (drag to turn, scroll to zoom), with the studio's own pictures. */
 export function StudioPack3d({ serverId, shape }: { serverId?: string; shape: PackShape | null }) {
   const key = shape ? JSON.stringify(shape) : "";
   const [source, setSource] = useState<string | null>(null);
@@ -120,10 +115,6 @@ export function StudioPack3d({ serverId, shape }: { serverId?: string; shape: Pa
   );
 }
 
-/**
- * The 3D stage the studio forms share: ModelView in a framed box with a reset button (it builds the view again,
- * which puts the camera back). Nothing turns by itself, so reduced motion has nothing to stop here.
- */
 export function Studio3dStage({ source, animation, time, className = "" }: { source: string | null; animation?: string | null; time?: number | null; className?: string }) {
   const [round, setRound] = useState(0);
   return (

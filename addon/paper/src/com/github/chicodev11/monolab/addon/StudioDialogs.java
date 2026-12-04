@@ -8,11 +8,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/**
- * Studio dialogs: a window with text, inputs (text, a switch, a slider, a choice) and buttons that run actions.
- * The {@code dialog} action opens one; what the player typed or picked is {@code <input:key>} in the button's
- * actions. Dialogs came with Minecraft 1.21.6, so on older servers each file says so instead.
- */
 final class StudioDialogs {
     static final String[] INPUTS = {"text", "bool", "number", "choice"};
 
@@ -21,7 +16,6 @@ final class StudioDialogs {
     private final BiConsumer<String, Throwable> warn;
     private final boolean supported = supported();
     private volatile Map<String, Studio.Resource> dialogs = Map.of();
-    /** Draws canvas dialogs and hears their clicks; only made where dialogs exist (its event is 1.21.6+). */
     private Object canvas;
 
     StudioDialogs(Studio studio, StudioActions actions, BiConsumer<String, Throwable> warn) {
@@ -30,7 +24,6 @@ final class StudioDialogs {
         this.warn = warn;
     }
 
-    /** Paper's dialog API, from 1.21.6. Its classes are only touched through {@link StudioDialogView}. */
     private static boolean supported() {
         try {
             Class.forName("io.papermc.paper.dialog.Dialog");
@@ -93,10 +86,6 @@ final class StudioDialogs {
         });
     }
 
-    /**
-     * The dialog's starting {@code variables} the player has none of yet, then its {@code onOpen} actions, before it
-     * draws (so a canvas shows them).
-     */
     private void start(Player player, String id, Map<String, Object> data) {
         List<Object> steps = new java.util.ArrayList<>();
         if (data.get("variables") instanceof Map<?, ?> vars) {
@@ -121,7 +110,6 @@ final class StudioDialogs {
         }
     }
 
-    /** Draws a dialog for a player as it is now; on the player's thread (a canvas click draws it again this way). */
     void draw(Player player, String id) {
         Studio.Resource one = dialogs.get(id);
         if (player == null || one == null || !supported || !player.isOnline()) {

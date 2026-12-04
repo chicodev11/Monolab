@@ -3,22 +3,16 @@ import { useSyncExternalStore } from "react";
 import { applyLine, emptyChat, settle, type ChatModel, type ChatUsage } from "./claudeChat";
 
 type Line = { id: string; line?: string; exited?: boolean };
-/**
- * `terminal`: Claude Code runs on its own screen behind the chat (else in print mode).
- * `screen`: that screen is shown as it is, in a terminal, instead of the chat.
- */
 export type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; terminal: boolean; screen: boolean };
 
 const EMPTY: ChatEntry = { chatId: null, model: emptyChat, ended: false, terminal: false, screen: false };
 
-/** The conversation the main Agent page shows when it opens again. */
 const LAST_KEY = "monolab-agent-last";
 export function readLastChat(): { server: string; session: string } | null {
   try {
     const value = JSON.parse(localStorage.getItem(LAST_KEY) ?? "null") as { server?: unknown; session?: unknown } | null;
     if (value && typeof value.server === "string" && typeof value.session === "string") return { server: value.server, session: value.session };
   } catch {
-    /* nothing remembered */
   }
   return null;
 }
@@ -27,11 +21,9 @@ export function rememberLastChat(server: string, session: string) {
   try {
     localStorage.setItem(LAST_KEY, JSON.stringify({ server, session }));
   } catch {
-    /* remembered for this session only */
   }
 }
 
-/** Each server's last conversation, for the agent beside a server. */
 const SERVER_LAST_KEY = "monolab-agent-last-by-server";
 function serverChats(): Record<string, string> {
   try {
@@ -49,11 +41,9 @@ export function rememberServerChat(server: string, session: string) {
   try {
     localStorage.setItem(SERVER_LAST_KEY, JSON.stringify({ ...serverChats(), [server]: session }));
   } catch {
-    /* remembered for this session only */
   }
 }
 
-/** Whether the next new conversation runs in the terminal; the New chat menu sets it. */
 let nextTerminal = false;
 export function setNextChatTerminal(on: boolean) {
   nextTerminal = on;
@@ -62,7 +52,6 @@ export function nextChatTerminal() {
   return nextTerminal;
 }
 
-/** Conversations that go on in the terminal (Claude Code's own screen): they open there again. New ones start as a chat. */
 const TERMINAL_CHATS_KEY = "monolab-claude-terminal-chats";
 function terminalChats(): string[] {
   try {
@@ -80,7 +69,6 @@ export function markTerminalChat(session: string, on: boolean) {
   try {
     localStorage.setItem(TERMINAL_CHATS_KEY, JSON.stringify(on ? [...rest, session].slice(-500) : rest));
   } catch {
-    /* remembered for this session only */
   }
 }
 

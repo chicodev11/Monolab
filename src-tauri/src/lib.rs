@@ -236,7 +236,6 @@ struct ServerInstance {
     port: u16,
     #[serde(default)]
     sort_order: u32,
-    /// Home screen group, empty when the server is in none.
     #[serde(default)]
     group: String,
     #[serde(default)]
@@ -264,8 +263,6 @@ struct ServerInstance {
     panel_server: String,
     #[serde(default)]
     panel_daemon: String,
-    /// The user picked this name (created with it or renamed). Otherwise it is the default "Server N",
-    /// which the app shows in its own language.
     #[serde(default)]
     named: bool,
 }
@@ -308,14 +305,12 @@ struct UpgradeInput {
     target_build: Option<String>,
     #[serde(default)]
     skip_backup: bool,
-    /// Another core to switch to (Paper, Purpur, Leaf, Folia; from Vanilla too); empty keeps the current one.
     #[serde(default)]
     target_core: Option<String>,
 }
 
 const PLUGIN_CORES: &[&str] = &["Paper", "Purpur", "Leaf", "Folia"];
 
-/// The core an upgrade ends on: the requested one when worlds and plugins carry over to it.
 fn core_after(current: &str, wanted: Option<&str>) -> Result<String, String> {
     let wanted = wanted.map(str::trim).filter(|one| !one.is_empty() && *one != current);
     let Some(next) = wanted else { return Ok(current.to_string()) };
@@ -379,7 +374,6 @@ struct InstanceView {
     checking: bool,
     #[serde(default)]
     unreachable: bool,
-    /// A server on this computer whose folder is gone (moved, renamed, deleted or on an unplugged drive).
     #[serde(default)]
     missing: bool,
 }
@@ -406,7 +400,6 @@ struct ServerLogEvent {
     noise: bool,
     #[serde(default)]
     ansi: String,
-    /// For a sent command (`input`): the Monolink teammate who sent it (their handle), or "" for this PC.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[specta(optional)]
     by: String,
@@ -447,7 +440,6 @@ struct ManagedProcess {
 }
 
 impl ManagedProcess {
-    /// Asks the server to stop with its console command.
     fn send_stop(&mut self) -> Result<(), String> {
         let stdin = self.child.stdin.as_mut().ok_or("The server's console is closed.")?;
         stdin.write_all(b"stop\n").map_err(|error| format!("Could not send the stop command: {error}"))?;
@@ -560,7 +552,6 @@ struct UpgradeHistoryEntry {
     to_version: String,
     previous_jar: String,
     created_at: u64,
-    /// Set when the upgrade also switched the core, so a rollback switches it back.
     from_core: Option<String>,
     to_core: Option<String>,
 }
@@ -574,10 +565,8 @@ struct ChunkFolder {
     entities: HashMap<String, (u64, u64)>,
 }
 type TileKey = (String, String, i32, i32, i32);
-/// Server, layer, region, shrink and the region file's stamp, so a redrawn region never hits an old entry.
 type CoarseKey = (String, String, i32, i32, usize, Option<(u64, u64)>);
 
-/// Drops the least recently used entries once past `cap`, so browsing a big map can't grow memory without end.
 struct Lru<K, V> {
     map: HashMap<K, (V, u64)>,
     clock: u64,
@@ -761,9 +750,6 @@ fn record_automation(app: &AppHandle, server_id: &str, action: &str, detail: &st
         .and_then(|text| fs::write(path, text).map_err(|error| error.to_string()));
 }
 
-/// F2: whether the file changed since an editor opened it. `opened` is the SHA-256 of the text the editor got
-/// (`studio::hash`); `None` means the editor didn't say, and the save goes ahead as before. A file that is gone now
-/// counts as changed.
 fn saved_since(now: Option<&str>, opened: Option<&str>) -> bool {
     match (now, opened) {
         (_, None) => false,
@@ -772,8 +758,6 @@ fn saved_since(now: Option<&str>, opened: Option<&str>) -> bool {
     }
 }
 
-/// F2: remembers who wrote the paths a request writes (see `authorship`), for the Rewind history. The latest note
-/// wins, so the host's own command notes `host` first and the web panel, a teammate or an agent then names itself.
 pub(crate) fn note_writes(app: &AppHandle, server_id: &str, command: &str, body: &serde_json::Value, who: &str) {
     let paths = authorship::paths_of(command, body);
     if paths.is_empty() {
@@ -786,7 +770,6 @@ pub(crate) fn note_writes(app: &AppHandle, server_id: &str, command: &str, body:
 }
 
 fn record_audit(app: &AppHandle, server_id: &str, category: &str, action: &str, detail: &str) {
-    // A plugin added to a server shared with a team shows in the team's activity (names only).
     for name in monolink_team::added_plugins(category, action, detail) {
         monolink_team::report(app, server_id, "plugin_added", serde_json::json!({ "name": name }));
     }
@@ -916,7 +899,6 @@ fn servers_root_setting_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn default_servers_root(app: &AppHandle) -> Result<PathBuf, String> {
-    // Servers made by older versions stay where they are; new installs keep them in the data folder.
     if let Ok(appdata) = std::env::var("APPDATA") {
         let path = PathBuf::from(appdata).join("Monolab").join("servers");
         if path.is_dir() {
@@ -964,43 +946,30 @@ struct AppSettings {
     web_panel_port: u16,
     #[serde(default)]
     web_direct: bool,
-    /// The web panel speaks HTTPS with this app's own certificate. Off: plain HTTP.
     #[serde(default)]
     web_https: bool,
-    /// Where the web panel listens: "" every network, "127.0.0.1" this PC only, or one network card's IPv4.
     #[serde(default)]
     web_bind: String,
     #[serde(default)]
     web_accounts: Vec<web::auth::Account>,
-    /// Open invite links; only digests of their tokens are stored.
     #[serde(default)]
     web_invites: Vec<web::auth::Invite>,
-    /// Roles the host made, with the permissions they ticked. Web accounts and
-    /// teammates (on this PC's servers) can be given them next to the built-in ones.
     #[serde(default)]
     custom_roles: Vec<web::auth::CustomRole>,
-    /// What teammates see this device as (empty: the PC's name).
     #[serde(default)]
     relay_name: String,
-    /// This PC's servers attached to Monolink teams. A grant opens only servers listed here.
     #[serde(default)]
     monolink_teams: Vec<monolink_team::TeamLink>,
-    /// The main window's X hides Monolab to the tray (servers keep running) instead of quitting.
     #[serde(default = "default_true")]
     close_to_tray: bool,
-    /// The "still running in the tray" notice was shown once already.
     #[serde(default)]
     tray_hint_shown: bool,
-    /// Show in Discord what Monolab is doing (never server addresses). Off by default.
     #[serde(default)]
     discord_presence: bool,
-    /// "stable" or "beta": beta also reads the beta update manifest.
     #[serde(default = "default_update_channel")]
     update_channel: String,
-    /// Send anonymous usage counts (an install id, versions, OS) on the live connection to mnlab.cc.
     #[serde(default = "default_true")]
     anonymous_stats: bool,
-    /// The first-run notice about anonymous counts was shown and closed.
     #[serde(default)]
     stats_notice_seen: bool,
 }
@@ -1104,12 +1073,10 @@ fn set_app_settings(app: AppHandle, settings: AppSettings) -> Result<AppSettings
         update_channel: if settings.update_channel == "beta" { "beta".into() } else { default_update_channel() },
         web_accounts: saved.web_accounts,
         web_invites: saved.web_invites,
-        // Changed only through the roles commands, which keep people's roles valid.
         custom_roles: saved.custom_roles,
         relay_name: saved.relay_name,
         monolink_teams: saved.monolink_teams,
         tray_hint_shown: saved.tray_hint_shown,
-        // Changed only through set_web_https / set_web_bind, which also restart the panel.
         web_https: saved.web_https,
         web_bind: saved.web_bind,
         ..settings
@@ -1125,14 +1092,12 @@ fn set_app_settings(app: AppHandle, settings: AppSettings) -> Result<AppSettings
     Ok(settings.without_secrets())
 }
 
-/// Whether this build can show a Discord status (it needs a Discord application id).
 #[tauri::command]
 #[specta::specta]
 fn discord_presence_available() -> bool {
     discord::available()
 }
 
-/// Shows what the app is doing in Discord, or clears it. Does nothing while the setting is off.
 #[tauri::command(async)]
 #[specta::specta]
 fn set_discord_presence(app: AppHandle, presence: Option<discord::DiscordPresence>) {
@@ -1145,19 +1110,16 @@ fn relay_name_or_default(name: &str) -> String {
         return name;
     }
     let computer = std::env::var("COMPUTERNAME").unwrap_or_default();
-    // A second profile on the same PC needs a name of its own, or both devices look the same.
     match dev_profile() {
         Some(profile) => relay_proto::clean_name(&format!("{computer} ({profile})")),
         None => relay_proto::clean_name(&computer),
     }
 }
 
-/// A role's name for logs: the custom role's name, or the built-in name as it is.
 pub(crate) fn role_name(role: &str, custom: &[web::auth::CustomRole]) -> String {
     custom.iter().find(|one| one.id == role).map(|one| one.name.clone()).unwrap_or_else(|| role.to_string())
 }
 
-/// The host's own roles.
 pub(crate) fn custom_roles(app: &AppHandle) -> Vec<web::auth::CustomRole> {
     read_app_settings(app).custom_roles
 }
@@ -1219,7 +1181,6 @@ mod role_tests {
     }
 }
 
-/// A file a teammate is sending in pieces.
 struct MonolinkUpload {
     peer: relay_proto::DeviceId,
     slot: PathBuf,
@@ -1228,9 +1189,7 @@ struct MonolinkUpload {
     touched: std::time::Instant,
 }
 
-/// Largest file a guest may send, the same as through the web panel.
 const MONOLINK_UPLOAD_MAX: u64 = 4 * 1024 * 1024 * 1024;
-/// A piece is at most this much (before base64).
 const MONOLINK_UPLOAD_PART: usize = 4 * 1024 * 1024;
 
 fn monolink_uploads() -> &'static Mutex<HashMap<String, MonolinkUpload>> {
@@ -1238,8 +1197,6 @@ fn monolink_uploads() -> &'static Mutex<HashMap<String, MonolinkUpload>> {
     UPLOADS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Receives a file from a guest in order: begin (name and size) → parts → end, which gives the same
-/// token the web panel's upload gives, for the commands that take uploaded files.
 fn monolink_upload(
     app: &AppHandle,
     peer: &relay_proto::DeviceId,
@@ -1250,7 +1207,6 @@ fn monolink_upload(
     use std::io::Write;
     let text = |name: &str| body.get(name).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
     let mut uploads = monolink_uploads().lock().expect("uploads poisoned");
-    // Forget uploads nobody finished within an hour.
     uploads.retain(|_, one| {
         let keep = one.touched.elapsed() < Duration::from_secs(3600);
         if !keep {
@@ -1306,15 +1262,12 @@ fn monolink_upload(
     }
 }
 
-/// How this PC reaches a team host right now: "direct", "relayed" or "none".
 #[tauri::command]
 #[specta::specta]
 fn monolink_team_route(team: String, host: String) -> String {
     relay_proto::DeviceId::parse(&host).map(|host| direct::team_route(&team, &host)).unwrap_or("none").to_string()
 }
 
-/// Runs a web panel command on a teammate's host through Monolink, with this team's grant. Used by host windows.
-/// `body` and the answer are JSON text (a JSON value type in the signature trips the bindings generator).
 #[tauri::command]
 #[specta::specta]
 async fn monolink_call(app: AppHandle, peer: String, command: String, body: String, team: String) -> Result<String, String> {
@@ -1323,7 +1276,6 @@ async fn monolink_call(app: AppHandle, peer: String, command: String, body: Stri
     }
     let peer = relay_proto::DeviceId::parse(&peer).ok_or("Unknown device.")?;
     let body: serde_json::Value = serde_json::from_str(&body).map_err(|error| error.to_string())?;
-    // Events are a long wait on the host; everything else should answer quickly.
     let wait = std::time::Duration::from_secs(if command == "__events" { 40 } else { 90 });
     if team.is_empty() {
         return Err("Open the server from its team.".into());
@@ -1331,23 +1283,16 @@ async fn monolink_call(app: AppHandle, peer: String, command: String, body: Stri
     Ok(direct::call_team(&app, &team, peer, &command, &body, wait).await?.to_string())
 }
 
-/// The label of the team view that shows `device`'s servers through `team`: a webview of its own
-/// inside the Monolab window. Its label is what [`monolink_guard`] trusts, so the host and team are in it.
 fn monolink_label(device: &relay_proto::DeviceId, team: &str) -> String {
     let mut label = format!("monolink-{}-", device.text().to_ascii_lowercase());
     label.extend(team.bytes().map(|byte| format!("{byte:02x}")));
     label
 }
 
-/// The only app commands a team view may call. Everything else it shows comes from the host
-/// through `monolink_call`, so a host that slips a script into the page can't reach this PC.
 const MONOLINK_WINDOW_COMMANDS: &[&str] = &["monolink_call", "monolink_team_route", "monolink_close"];
 
-/// Commands the main window may send to a team host on its own (the team log); opening their
-/// servers happens in a Monolink window.
 const MAIN_WINDOW_MONOLINK: &[&str] = &["__team_log"];
 
-/// Checks an app command against the window that sent it. `None` lets it through.
 fn monolink_guard(label: &str, command: &str, args: Option<&serde_json::Value>) -> Option<&'static str> {
     let text = |key: &str| args.and_then(|one| one.get(key)).and_then(|one| one.as_str()).unwrap_or_default().to_string();
     if !label.starts_with("monolink-") {
@@ -1359,7 +1304,6 @@ fn monolink_guard(label: &str, command: &str, args: Option<&serde_json::Value>) 
     if !MONOLINK_WINDOW_COMMANDS.contains(&command) {
         return Some("A Monolink window can't use this.");
     }
-    // A team view talks only to the host (and through the team) it was opened for, and closes only itself.
     let peer = if command == "monolink_team_route" { text("host") } else { text("peer") };
     let team = text("team");
     let Some(device) = relay_proto::DeviceId::parse(&peer) else {
@@ -1371,9 +1315,6 @@ fn monolink_guard(label: &str, command: &str, args: Option<&serde_json::Value>) 
     None
 }
 
-/// Opens a teammate's servers through Monolink as a team view over the whole Monolab window (its own
-/// webview, so [`monolink_guard`] still limits it). One team view at a time. Async: making a webview
-/// from a sync command blocks the main thread on Windows.
 #[tauri::command]
 #[specta::specta]
 async fn monolink_open(app: AppHandle, peer: String, name: String, team: String, server: Option<String>) -> Result<(), String> {
@@ -1414,8 +1355,6 @@ async fn monolink_open(app: AppHandle, peer: String, name: String, team: String,
     Ok(())
 }
 
-/// Closes the team view for `peer` through `team` and goes back to Monolab. The guard lets a team view
-/// close only itself.
 #[tauri::command]
 #[specta::specta]
 async fn monolink_close(app: AppHandle, peer: String, team: String) -> Result<(), String> {
@@ -1429,8 +1368,6 @@ async fn monolink_close(app: AppHandle, peer: String, team: String) -> Result<()
     Ok(())
 }
 
-/// Opens the window maximized. Its restored size is 1600 × 1000 where that fits comfortably: on a smaller or
-/// scaled screen (a 1920 × 1080 laptop at 125–150%) about four fifths of the free area, centered.
 fn fit_main_to_screen(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -1452,7 +1389,6 @@ fn fit_main_to_screen(app: &AppHandle) {
         let _ = window.set_size(tauri::LogicalSize::new(width, height));
         let _ = window.center();
     }
-    // It opens maximized; the size above is what "restore" goes back to.
     let _ = window.maximize();
 }
 
@@ -1717,8 +1653,6 @@ fn backup_for_task(app: &AppHandle, state: &AppState, id: &str) -> Result<String
     Ok(if running { format!("Paused saving and backed up: {}", made.file_name) } else { format!("Backed up: {}", made.file_name) })
 }
 
-/// A scheduled update: every plugin and mod with a newer version that has no known problem (those are left for
-/// the user to look at). On a running server the files are downloaded now and swapped in on the next start.
 async fn update_task(app: &AppHandle, id: &str) -> Result<String, String> {
     let updates = check_addon_updates(app.clone(), id.to_string()).await?;
     let (safe, risky): (Vec<_>, Vec<_>) = updates.into_iter().partition(|one| one.issues.is_empty());
@@ -1845,7 +1779,6 @@ fn list_runs(app: AppHandle, id: String) -> Result<Vec<runlog::RunEntry>, String
     Ok(runlog::list(&instance_data_dir(&app, &id)?))
 }
 
-/// The user's notes and todos for one server, as JSON text (empty when there are none yet).
 #[tauri::command(async)]
 #[specta::specta]
 fn server_memo(app: AppHandle, id: String) -> Result<String, String> {
@@ -1862,7 +1795,6 @@ fn set_server_memo(app: AppHandle, id: String, memo: String, expect_hash: Option
         return Err("Could not save the memo. It is too large or damaged.".into());
     }
     let file = instance_data_dir(&app, &id)?.join("memo.json");
-    // F3: refuse when someone changed the memo after this window read it; the window merges and saves again.
     if let Some(want) = expect_hash.as_deref().filter(|one| !one.is_empty()) {
         let now = store::read::<serde_json::Value>(&file)?.map(|one| one.to_string()).unwrap_or_default();
         if saved_since(Some(&now), Some(want)) {
@@ -1877,14 +1809,11 @@ fn set_server_memo(app: AppHandle, id: String, memo: String, expect_hash: Option
             team_notice::send(&app, &id, team_notice::NoticeKind::Assigned, Some(&who), &text);
         }
     }
-    // The hash of the memo as `server_memo` will give it back, for the next save.
     Ok(store::read::<serde_json::Value>(&file)?.map(|one| studio::hash(&one.to_string())).unwrap_or_default())
 }
 
-/// One scan or restore at a time, so the watcher and a click never write the same history together.
 static REWIND_LOCK: Mutex<()> = Mutex::new(());
 
-/// The Rewind history of a server on this PC, and its folder.
 fn rewind_store(app: &AppHandle, id: &str) -> Result<(rewind::Store, PathBuf), String> {
     let instance = instance_by_id(app, id)?;
     if !instance.remote_host.is_empty() || !instance.panel_host.is_empty() {
@@ -1898,7 +1827,6 @@ fn rewind_off_marker(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     Ok(instance_data_dir(app, id)?.join("rewind-off"))
 }
 
-/// Looks for changed files now and returns how many changes it found.
 #[tauri::command(async)]
 #[specta::specta]
 fn rewind_scan(app: AppHandle, id: String) -> Result<u32, String> {
@@ -1910,7 +1838,6 @@ fn rewind_scan(app: AppHandle, id: String) -> Result<u32, String> {
     Ok(store.scan(&root, &|path, at| authorship::who_changed(&id, path, at))?.len() as u32)
 }
 
-/// Newest changes first; only one file's when `path` is given.
 #[tauri::command(async)]
 #[specta::specta]
 fn rewind_list(app: AppHandle, id: String, path: Option<String>, limit: u32) -> Result<Vec<rewind::RewindEntry>, String> {
@@ -1925,13 +1852,11 @@ fn rewind_versions(app: AppHandle, id: String, entry: String) -> Result<rewind::
     store.versions(&root, &entry)
 }
 
-/// Puts a file back as it was before or after a change. `side` is "before" or "after".
 #[tauri::command(async)]
 #[specta::specta]
 fn rewind_restore(app: AppHandle, id: String, entry: String, side: String) -> Result<rewind::RewindEntry, String> {
     let (store, root) = rewind_store(&app, &id)?;
     let _held = REWIND_LOCK.lock().expect("rewind lock poisoned");
-    // Catch up first, so edits made since the last look are in the history before they are overwritten.
     store.scan(&root, &|path, at| authorship::who_changed(&id, path, at))?;
     let done = store.restore(&root, &entry, &side)?;
     record_audit(&app, &id, "Files", "Rewind", &format!("Restored {} ({side} a change).", done.path));
@@ -1958,10 +1883,7 @@ fn set_rewind_enabled(app: AppHandle, id: String, on: bool) -> Result<(), String
     }
 }
 
-// ---------- content sync ----------
-
 static SYNC_BUSY: std::sync::LazyLock<Mutex<HashSet<String>>> = std::sync::LazyLock::new(|| Mutex::new(HashSet::new()));
-/// The last scan of each auto link, so a push waits until files stop changing.
 static SYNC_SEEN: std::sync::LazyLock<Mutex<HashMap<String, content_sync::Listing>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -1969,7 +1891,6 @@ fn sync_file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     Ok(instance_data_dir(app, id)?.join("content-sync.json"))
 }
 
-/// Copies what changed in one link's folder into the server; says what it did.
 async fn sync_link(app: &AppHandle, id: &str, link_id: &str) -> Result<String, String> {
     let key = format!("{id}/{link_id}");
     if !SYNC_BUSY.lock().expect("sync lock poisoned").insert(key.clone()) {
@@ -2066,7 +1987,6 @@ async fn sync_link_inner(app: &AppHandle, id: &str, link_id: &str) -> Result<Str
     })
 }
 
-/// Every few seconds: pushes the auto links whose files changed and then held still for one more look.
 fn start_content_sync(app: AppHandle) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_secs(3));
@@ -2096,7 +2016,6 @@ fn start_content_sync(app: AppHandle) {
     });
 }
 
-/// The server's content sync links: folders on this PC copied into it.
 #[tauri::command(async)]
 #[specta::specta]
 fn content_sync_links(app: AppHandle, id: String) -> Result<Vec<content_sync::SyncLink>, String> {
@@ -2104,7 +2023,6 @@ fn content_sync_links(app: AppHandle, id: String) -> Result<Vec<content_sync::Sy
     Ok(content_sync::read(&sync_file(&app, &id)?).links)
 }
 
-/// Replaces the server's links; a removed link forgets what it pushed (the files stay).
 #[tauri::command(async)]
 #[specta::specta]
 fn content_sync_save(app: AppHandle, id: String, links: Vec<content_sync::SyncLink>) -> Result<Vec<content_sync::SyncLink>, String> {
@@ -2118,14 +2036,12 @@ fn content_sync_save(app: AppHandle, id: String, links: Vec<content_sync::SyncLi
     Ok(saved.links)
 }
 
-/// Copies one link now; says what it did.
 #[tauri::command(async)]
 #[specta::specta]
 async fn content_sync_now(app: AppHandle, id: String, link_id: String) -> Result<String, String> {
     sync_link(&app, &id, &link_id).await
 }
 
-/// Looks at every local server's text files every few seconds, whether or not the server runs.
 fn start_rewind_watcher(app: AppHandle) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_secs(6));
@@ -2148,14 +2064,12 @@ fn start_rewind_watcher(app: AppHandle) {
     });
 }
 
-/// The Memo tab as plain text for an agent, with the paths of attached pictures so it can open them.
 pub(crate) fn memo_for_agent(app: &AppHandle, id: &str) -> Result<String, String> {
     let dir = instance_data_dir(app, id)?;
     let doc: serde_json::Value = store::read(&dir.join("memo.json"))?.unwrap_or_default();
     Ok(memo::as_text(&doc, &dir.join("memo-images")))
 }
 
-/// Adds a to-do or marks one done/open for an agent; the open Memo tab reloads on `memo-changed`.
 pub(crate) fn update_todo(app: &AppHandle, id: &str, change: &memo::TodoChange) -> Result<String, String> {
     let file = instance_data_dir(app, id)?.join("memo.json");
     let mut doc: serde_json::Value = store::read(&file)?.unwrap_or_default();
@@ -2177,13 +2091,10 @@ pub(crate) fn update_todo(app: &AppHandle, id: &str, change: &memo::TodoChange) 
     Ok(said)
 }
 
-/// The Memo changed: the host's window reloads it, and so do teammates' windows on that server (F3).
 pub(crate) fn memo_changed(app: &AppHandle, id: &str) {
     let _ = app.emit("memo-changed", id.to_string());
     remember_for_web(app, "memo-changed", &serde_json::json!({ "serverId": id }));
 }
-
-// ── F6: team Storage (host side) ─────────────────────────────────────────
 
 fn team_storage_root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("team-storage"))
@@ -2193,7 +2104,6 @@ pub(crate) fn team_storage_of(app: &AppHandle, team: &str) -> Result<team_storag
     team_storage::Storage::open(&team_storage_root(app)?, team)
 }
 
-/// Puts a Storage file into a server folder (`folder` inside it). Gives the path it went to.
 pub(crate) async fn storage_into_server(
     app: &AppHandle,
     team: &str,
@@ -2227,7 +2137,6 @@ pub(crate) async fn storage_into_server(
     Ok(target)
 }
 
-/// Keeps a file of a server in Storage (a new item, or a new version of the same name).
 pub(crate) async fn storage_from_server(
     app: &AppHandle,
     team: &str,
@@ -2260,7 +2169,6 @@ fn storage_view(app: AppHandle, team: String) -> Result<team_storage::StorageVie
     Ok(team_storage_of(&app, &team)?.view())
 }
 
-/// Adds a file on this PC to the team's Storage (the host's own window).
 #[tauri::command(async)]
 #[specta::specta]
 fn storage_put_file(
@@ -2280,7 +2188,6 @@ fn storage_trash(app: AppHandle, team: String, item: String, trashed: bool) -> R
     team_storage_of(&app, &team)?.set_trashed(&item, trashed)
 }
 
-/// Renames a Storage file and sets its note and tags (the host's own window).
 #[tauri::command(async)]
 #[specta::specta]
 fn storage_edit(
@@ -2294,7 +2201,6 @@ fn storage_edit(
     team_storage_of(&app, &team)?.edit(&item, &name, &note, &tags)
 }
 
-/// Deletes one old version of a Storage file for good (the host's own window).
 #[tauri::command(async)]
 #[specta::specta]
 fn storage_drop_version(app: AppHandle, team: String, item: String, version: u32) -> Result<(), String> {
@@ -2325,7 +2231,6 @@ async fn storage_put_from_server(app: AppHandle, team: String, id: String, path:
     storage_from_server(&app, &team, &id, &path, "host").await
 }
 
-/// Saves a copy of a Storage file somewhere on this PC (the host's own window).
 #[tauri::command(async)]
 #[specta::specta]
 fn storage_save_copy(app: AppHandle, team: String, item: String, version: u32, target: String) -> Result<(), String> {
@@ -2333,8 +2238,6 @@ fn storage_save_copy(app: AppHandle, team: String, item: String, version: u32, t
     fs::copy(source, target).map(|_| ()).map_err(|error| format!("Could not save the copy: {error}"))
 }
 
-/// Copies files from one server into the same place in another (plugins, mods, config files), for "Bring from
-/// another server". Each is at most 256 MB; a file already there is replaced. Gives how many were copied.
 #[tauri::command(async)]
 #[specta::specta]
 async fn copy_between_servers(app: AppHandle, from: String, to: String, paths: Vec<String>) -> Result<u32, String> {
@@ -2359,8 +2262,6 @@ async fn copy_between_servers(app: AppHandle, from: String, to: String, paths: V
     Ok(copied)
 }
 
-// ── F8: change proposals ─────────────────────────────────────────────────
-
 fn proposals_store(app: &AppHandle) -> Result<proposals::Proposals, String> {
     proposals::Proposals::open(&app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("proposals"))
 }
@@ -2369,7 +2270,6 @@ pub(crate) fn proposals_of(app: &AppHandle, server: &str) -> Result<Vec<proposal
     Ok(proposals_store(app)?.list(server))
 }
 
-/// SHA-256 of a server file's bytes now, None when there is none.
 async fn file_hash_now(app: &AppHandle, instance: &ServerInstance, path: &str) -> Option<String> {
     use sha2::{Digest, Sha256};
     let bytes = server_bytes(app, instance, path, 64 * 1024 * 1024).await.ok()?;
@@ -2386,7 +2286,6 @@ async fn hashes_now(app: &AppHandle, instance: &ServerInstance, command: &str, b
     out
 }
 
-/// Holds a teammate's change for review (F8) and tells the server's people.
 pub(crate) async fn propose(
     app: &AppHandle,
     server: &str,
@@ -2421,7 +2320,6 @@ pub(crate) async fn propose(
     Ok(done)
 }
 
-/// Runs a proposal as the host's own change, unless a file it touches changed since (F8).
 pub(crate) async fn merge_proposal(app: &AppHandle, server: &str, id: &str, by: &str) -> Result<(), String> {
     use base64::Engine;
     let store = proposals_store(app)?;
@@ -2482,7 +2380,6 @@ pub(crate) fn reject_proposal(app: &AppHandle, server: &str, id: &str, reason: &
     Ok(())
 }
 
-/// What a text proposal changes: the file now and as proposed (for the compare view).
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProposalTexts {
@@ -2497,7 +2394,6 @@ pub(crate) async fn proposal_texts_of(app: &AppHandle, server: &str, id: &str) -
     let path = proposal.before.first().map(|one| one.path.clone()).unwrap_or_default();
     let now = if path.is_empty() { None } else { server_text(app, &instance, &path).await.ok().flatten() };
     let text = |key: &str| proposal.body.get(key).and_then(serde_json::Value::as_str).map(str::to_string);
-    // (Not a `match` on command names: the web tests read "<command>" => arms in this file as web_invoke's.)
     let command = proposal.command.as_str();
     let proposed = if command == "save_editable_file" {
         text("content")
@@ -2535,14 +2431,12 @@ async fn proposal_texts(app: AppHandle, id: String, proposal: String) -> Result<
     proposal_texts_of(&app, &id, &proposal).await
 }
 
-/// F3: the teammates a to-do on this server can be given to (`@handle`), empty when the server isn't shared.
 #[tauri::command(async)]
 #[specta::specta]
 async fn memo_people(app: AppHandle, id: String) -> Vec<String> {
     monolink_team::team_people(&app, &id).await
 }
 
-/// The Memo as an agent reads it, for a teammate's agent on a shared server (F3; this PC's agent reads it directly).
 #[tauri::command(async)]
 #[specta::specta]
 fn agent_read_memo(app: AppHandle, id: String) -> Result<String, String> {
@@ -2550,7 +2444,6 @@ fn agent_read_memo(app: AppHandle, id: String) -> Result<String, String> {
     memo_for_agent(&app, &id)
 }
 
-/// `update_todo` for a teammate's agent on a shared server.
 #[tauri::command(async)]
 #[specta::specta]
 #[allow(clippy::too_many_arguments)]
@@ -2578,7 +2471,6 @@ fn agent_update_todo(
     )
 }
 
-/// A picture kept with a server's memo: a file name the app made, so it never points outside the memo folder.
 fn memo_image_path(app: &AppHandle, id: &str, name: &str) -> Result<PathBuf, String> {
     instance_by_id(app, id)?;
     let fine = !name.is_empty()
@@ -2591,7 +2483,6 @@ fn memo_image_path(app: &AppHandle, id: &str, name: &str) -> Result<PathBuf, Str
     Ok(instance_data_dir(app, id)?.join("memo-images").join(name))
 }
 
-/// Saves a picture for the memo and returns its new file name.
 #[tauri::command(async)]
 #[specta::specta]
 fn add_memo_image(app: AppHandle, id: String, extension: String, data: String) -> Result<String, String> {
@@ -2876,11 +2767,8 @@ struct ProxyBackend {
     name: String,
     core: String,
     port: u16,
-    /// What velocity.toml points at: 127.0.0.1 on the same machine, the SSH host's address otherwise.
     address: String,
-    /// Listed in velocity.toml.
     linked: bool,
-    /// `Ready`, `Setup` (can be set up), `NeedsMod` (FabricProxy-Lite missing), `StartFirst` or `Unsupported`.
     state: String,
 }
 
@@ -2893,7 +2781,6 @@ struct ProxyNetwork {
     backends: Vec<ProxyBackend>,
 }
 
-/// A text file in the server folder, or None when it isn't there.
 async fn server_text(app: &AppHandle, instance: &ServerInstance, relative: &str) -> Result<Option<String>, String> {
     if is_far(instance) {
         return match far_read(app, instance, relative).await {
@@ -2933,7 +2820,6 @@ async fn has_fabric_proxy(app: &AppHandle, instance: &ServerInstance) -> bool {
     names.iter().any(|name| name.to_lowercase().contains("fabricproxy-lite") && name.ends_with(".jar"))
 }
 
-/// Servers a proxy can reach at 127.0.0.1: on this computer for a local proxy, on the same SSH host for an SSH one.
 fn proxy_neighbors(app: &AppHandle, proxy: &ServerInstance) -> Result<Vec<ServerInstance>, String> {
     if !proxy.panel_host.is_empty() {
         return Err("Panel proxies can't be linked from the app yet.".into());
@@ -3000,7 +2886,6 @@ fn is_local_address(address: &str, port: u16) -> bool {
     at.parse::<u16>().ok() == Some(port) && matches!(host, "127.0.0.1" | "localhost" | "0.0.0.0")
 }
 
-/// Where a proxy reaches a backend: loopback on the same machine, the SSH host's address for a local proxy.
 fn backend_address(app: &AppHandle, proxy: &ServerInstance, backend: &ServerInstance) -> Result<String, String> {
     let port = backend_port(backend);
     if backend.remote_host == proxy.remote_host {
@@ -3063,8 +2948,6 @@ async fn proxy_network(app: AppHandle, id: String) -> Result<ProxyNetwork, Strin
     Ok(ProxyNetwork { modern: config.modern, first, proxy_port: backend_port(&instance), backends })
 }
 
-/// Lists the chosen servers in velocity.toml with modern forwarding, sets each of them up to accept it,
-/// and turns forwarding back off on servers taken out of the list. Returns what still needs doing.
 #[tauri::command(async)]
 #[specta::specta]
 async fn link_proxy(app: AppHandle, id: String, servers: Vec<String>, first: String) -> Result<Vec<String>, String> {
@@ -3082,7 +2965,6 @@ async fn link_proxy(app: AppHandle, id: String, servers: Vec<String>, first: Str
     let mut notes = Vec::new();
     let mut entries: Vec<(String, String)> = Vec::new();
     let mut first_key = String::new();
-    // Ports already taken on each machine (the proxy's and the linked servers'), to hand out free ones on a clash.
     let everyone = load_instances(&app)?;
     let mut taken_ports: Vec<(String, u16)> = vec![(instance.remote_host.clone(), proxy_port)];
     for one in neighbors.iter().filter(|one| servers.contains(&one.id)) {
@@ -3094,7 +2976,6 @@ async fn link_proxy(app: AppHandle, id: String, servers: Vec<String>, first: Str
                     one.name
                 ));
             }
-            // A server on this PC moves to the next free port by itself (applies when it restarts).
             let mut next = next_free_port(&everyone, port.max(25565));
             while taken_ports.iter().any(|(host, used)| *host == one.remote_host && *used == next) || !port_free(next) {
                 next = next_free_port(&everyone, next);
@@ -3196,7 +3077,6 @@ async fn backup_contents(app: AppHandle, id: String, file_name: String) -> Resul
     off_runtime(|| backups::contents(Path::new(&instance.path), &vault, &file_name, &task))
 }
 
-/// Stops a long command the app shows a job for. `kind` is the command's name in the app.
 #[tauri::command]
 #[specta::specta]
 fn cancel_task(kind: String, server_id: String) -> bool {
@@ -3372,14 +3252,12 @@ fn item_icons(app: AppHandle, version: String, ids: Vec<String>) -> Result<HashM
     off_runtime(|| textures::icons(&app, &version, &ids))
 }
 
-/// Every item id the Minecraft client has (`diamond`, `oak_planks`...), sorted, for the studio's item picker.
 #[tauri::command(async)]
 #[specta::specta]
 fn item_ids(app: AppHandle, version: String) -> Result<Vec<String>, String> {
     off_runtime(|| textures::item_ids(&app, &version))
 }
 
-/// The game's pictures for the studio previews: the client version they come from, and data URLs by texture path.
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct GameFiles {
@@ -3387,8 +3265,6 @@ struct GameFiles {
     files: HashMap<String, String>,
 }
 
-/// Texture files from the Minecraft client (`gui/container/generic_54.png`, `font/ascii.png`...) for the studio
-/// previews. `version` is the one `studio_assets` named; it must already be downloaded (this never downloads).
 #[tauri::command(async)]
 #[specta::specta]
 fn game_files(app: AppHandle, version: String, paths: Vec<String>) -> Result<GameFiles, String> {
@@ -3402,7 +3278,6 @@ fn game_files(app: AppHandle, version: String, paths: Vec<String>) -> Result<Gam
     })
 }
 
-/// The Minecraft pictures a server's studio needs: the client version and whether it is on this PC yet.
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct StudioAssets {
@@ -3410,8 +3285,6 @@ struct StudioAssets {
     ready: bool,
 }
 
-/// Which client version this server's studio needs (its own Minecraft version, or the newest release for Pumpkin
-/// and the like) and whether it is downloaded. The studio can't be used until it is.
 #[tauri::command(async)]
 #[specta::specta]
 fn studio_assets(app: AppHandle, id: String) -> Result<StudioAssets, String> {
@@ -3423,7 +3296,6 @@ fn studio_assets(app: AppHandle, id: String) -> Result<StudioAssets, String> {
     })
 }
 
-/// Downloads the Minecraft client file this server's studio needs from Mojang (checked against Mojang's sha1).
 #[tauri::command(async)]
 #[specta::specta]
 fn download_studio_assets(app: AppHandle, id: String) -> Result<StudioAssets, String> {
@@ -3435,7 +3307,6 @@ fn download_studio_assets(app: AppHandle, id: String) -> Result<StudioAssets, St
     })
 }
 
-/// The studio only works with the pictures for its version on this PC.
 fn studio_assets_ready(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
     let version = textures::art_version(app, &instance.version)?;
     if textures::has_client(app, &version) {
@@ -3510,8 +3381,6 @@ fn list_core_versions(core: String, snapshots: Option<bool>) -> Result<Vec<Strin
 
 pub(crate) type WebEvents = Arc<Mutex<Vec<(u64, String, serde_json::Value)>>>;
 
-/// Keeps an event for web panel and Monolink guests, who catch up with `__events`. Kept even while
-/// the web panel is off, since Monolink guests read the same list (2000 newest).
 fn remember_for_web<T: serde::Serialize>(app: &AppHandle, event: &str, payload: &T) {
     let Ok(value) = serde_json::to_value(payload) else {
         return;
@@ -3559,7 +3428,6 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
         "rewind_versions" => ok(rewind_versions(app.clone(), arg(body, "id")?, arg(body, "entry")?)?),
         "rewind_restore" => ok(rewind_restore(app.clone(), arg(body, "id")?, arg(body, "entry")?, arg(body, "side")?)?),
         "rewind_enabled" => ok(rewind_enabled(app.clone(), arg(body, "id")?)?),
-        // Live settings (MSMP): the agent's tools, the web panel and teammates.
         "msmp_state" => ok(tauri::async_runtime::block_on(msmp_state(app.clone(), app.state(), arg(body, "id")?))?),
         "msmp_setup" => ok(tauri::async_runtime::block_on(msmp_setup(app.clone(), arg(body, "id")?))?),
         "msmp_settings" => ok(tauri::async_runtime::block_on(msmp_settings(app.clone(), arg(body, "id")?))?),
@@ -3680,8 +3548,6 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "step")?,
         )?),
         "studio_watch" => ok(tauri::async_runtime::block_on(studio_watch_for(app.clone(), arg(body, "id")?, true))?),
-        // A guest leaving doesn't close a line the host or other guests may use (the id is still read, so the
-        // per-server check runs).
         "studio_unwatch" => {
             let _server: String = arg(body, "id")?;
             ok(())
@@ -3912,7 +3778,6 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
         "item_ids" => ok(item_ids(app.clone(), arg(body, "version")?)?),
         "game_files" => ok(game_files(app.clone(), arg(body, "version")?, arg(body, "paths")?)?),
         "studio_assets" => ok(studio_assets(app.clone(), arg(body, "id")?)?),
-        // F1: the studio's assets and pack for teammates and the web panel (uploads only, never a path on the host).
         "studio_asset_list" => ok(tauri::async_runtime::block_on(studio_asset_list(app.clone(), arg(body, "id")?))?),
         "studio_asset_image" => ok(tauri::async_runtime::block_on(studio_asset_image(app.clone(), arg(body, "id")?, arg(body, "file")?))?),
         "studio_expansions" => ok(tauri::async_runtime::block_on(studio_expansions::studio_expansions(app.clone(), arg(body, "id")?))?),
@@ -3923,7 +3788,6 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "file")?,
             arg(body, "upload")?,
         ))?),
-        // This PC's own agent passes the file's bytes (base64); never reachable from the web (not in the lists).
         "studio_asset_add" => ok(tauri::async_runtime::block_on(studio_asset_add(
             app.clone(),
             arg(body, "id")?,
@@ -3956,7 +3820,6 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
         "kill_java_process" => ok(kill_java_process(app.clone(), arg(body, "pid")?)?),
         "export_mrpack_download" => ok(tauri::async_runtime::block_on(export_mrpack_download(app.clone(), arg(body, "id")?))?),
         "add_addon_files" => {
-            // From the web panel or Monolink: only files uploaded to this PC first, never any other path here.
             let paths: Vec<String> =
                 arg::<Vec<String>>(body, "paths")?.iter().map(|one| remote_upload_path(app, one)).collect::<Result<_, _>>()?;
             let done = tauri::async_runtime::block_on(add_addon_files(app.clone(), app.state(), arg(body, "id")?, paths.clone()));
@@ -4127,8 +3990,6 @@ fn stash(app: &AppHandle, name: &str, data: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// What an uploaded file is called afterwards (`<folder>/<name>` under the uploads folder), as the
-/// web panel and Monolink hand it back.
 pub(crate) fn upload_token(slot: &Path) -> String {
     slot.strip_prefix(slot.parent().and_then(|one| one.parent()).unwrap_or(slot))
         .map(|one| one.to_string_lossy().replace('\\', "/"))
@@ -4145,7 +4006,6 @@ pub(crate) fn stash_slot(app: &AppHandle, name: &str) -> Result<PathBuf, String>
         .filter(|letter| !matches!(letter, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
         .collect();
     sweep_uploads(&dir)?;
-    // A random folder name: the token that names an upload can't be guessed by someone else.
     let mut random = [0u8; 16];
     getrandom::fill(&mut random).map_err(|error| error.to_string())?;
     let folder = dir.join(random.iter().map(|byte| format!("{byte:02x}")).collect::<String>());
@@ -4153,8 +4013,6 @@ pub(crate) fn stash_slot(app: &AppHandle, name: &str) -> Result<PathBuf, String>
     Ok(folder.join(safe))
 }
 
-/// Uploads (and downloaded modpacks) are only on their way somewhere: anything left for a day is
-/// removed, and new ones are refused once the folder holds this much.
 const UPLOADS_KEEP: Duration = Duration::from_secs(24 * 60 * 60);
 const UPLOADS_MAX_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 
@@ -4204,8 +4062,6 @@ fn uploaded_path(app: &AppHandle, token: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// A file named from the web panel or Monolink: only something uploaded, or a modpack this app
-/// downloaded (both in the uploads folder) — never any other path on this PC.
 fn remote_upload_path(app: &AppHandle, text: &str) -> Result<String, String> {
     let text = text.trim();
     let outside = || "Upload the file first: only uploaded files can be used from here.".to_string();
@@ -4281,13 +4137,10 @@ struct WebPanelView {
     viewers: usize,
     direct: bool,
     https: bool,
-    /// The saved bind setting ("" = every network).
     bind: String,
-    /// SHA-256 of the HTTPS certificate (AB:CD:…), empty before HTTPS was ever turned on.
     fingerprint: String,
 }
 
-/// This PC's address on the home network, for the Network tab.
 #[tauri::command(async)]
 #[specta::specta]
 fn lan_ip() -> String {
@@ -4340,14 +4193,12 @@ fn web_panel_state(app: AppHandle, running: State<'_, web::Running>) -> WebPanel
     }
 }
 
-/// This PC's network cards, for "where the web panel listens".
 #[tauri::command(async)]
 #[specta::specta]
 fn web_bind_choices() -> Vec<web::BindChoice> {
     web::bind_choices()
 }
 
-/// Starts the panel again with the saved settings when it is on (HTTPS or the network changed).
 fn restart_web_panel(app: &AppHandle) -> Result<(), String> {
     let running = app.state::<web::Running>().inner().clone();
     let port = match running.lock().expect("web panel poisoned").as_ref() {
@@ -4358,7 +4209,6 @@ fn restart_web_panel(app: &AppHandle) -> Result<(), String> {
     web::start(app, port).map(|_| ())
 }
 
-/// HTTPS for the web panel. Turning it on makes the certificate (if there is none or it is old).
 #[tauri::command(async)]
 #[specta::specta]
 fn set_web_https(app: AppHandle, running: State<'_, web::Running>, on: bool) -> Result<WebPanelView, String> {
@@ -4372,7 +4222,6 @@ fn set_web_https(app: AppHandle, running: State<'_, web::Running>, on: bool) -> 
     Ok(web_panel_state(app.clone(), running))
 }
 
-/// Where the web panel listens: "" every network, "127.0.0.1" this PC only, or one network card's IPv4.
 #[tauri::command(async)]
 #[specta::specta]
 fn set_web_bind(app: AppHandle, running: State<'_, web::Running>, bind: String) -> Result<WebPanelView, String> {
@@ -4457,7 +4306,6 @@ fn delete_web_account(app: AppHandle, running: State<'_, web::Running>, name: St
     save_web_accounts(&app, &running, settings)
 }
 
-/// A role as the screens show it: built-in ones first, then the host's own, with how many people have it.
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct RoleView {
@@ -4465,23 +4313,18 @@ struct RoleView {
     name: String,
     builtin: bool,
     perms: Vec<String>,
-    /// Web accounts and teammates (on this PC) with this role.
     people: u32,
-    /// Who they are, web accounts first.
     holders: Vec<RoleHolder>,
 }
 
-/// One person who has a role on this PC: a web panel account, or a Monolink teammate (`team` is the team's id).
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct RoleHolder {
     name: String,
-    /// `web` or `monolink`.
     via: String,
     team: String,
 }
 
-/// Everyone on this PC who has `role`: web accounts and teammates given it here.
 fn role_holders(settings: &AppSettings, role: &str) -> Vec<RoleHolder> {
     let web = settings.web_accounts.iter().filter(|one| one.role == role).map(|one| RoleHolder {
         name: one.name.clone(),
@@ -4502,7 +4345,6 @@ fn role_users(settings: &AppSettings, role: &str) -> u32 {
     role_holders(settings, role).len() as u32
 }
 
-/// Gives everyone (and every open invite) with role `from` the role `to` instead.
 fn move_role(settings: &mut AppSettings, from: &str, to: &str) {
     settings.web_accounts.iter_mut().filter(|one| one.role == from).for_each(|one| one.role = to.to_string());
     settings.web_invites.iter_mut().filter(|one| one.role == from).for_each(|one| one.role = to.to_string());
@@ -4534,14 +4376,12 @@ fn role_views(settings: &AppSettings) -> Vec<RoleView> {
     builtin.chain(custom).collect()
 }
 
-/// The roles people can be given: Admin, Manager, Viewer and the host's own.
 #[tauri::command(async)]
 #[specta::specta]
 fn role_catalog(app: AppHandle) -> Vec<RoleView> {
     role_views(&read_app_settings(&app))
 }
 
-/// Makes a role (empty `id`) or renames one and changes its permissions. Takes effect on the next request.
 #[tauri::command(async)]
 #[specta::specta]
 fn save_custom_role(app: AppHandle, id: String, name: String, perms: Vec<String>) -> Result<Vec<RoleView>, String> {
@@ -4567,8 +4407,6 @@ fn save_custom_role(app: AppHandle, id: String, name: String, perms: Vec<String>
     Ok(role_views(&settings))
 }
 
-/// Deletes one of the host's roles. While people have it, `move_to` (Manager, Viewer or another
-/// custom role) says what they get instead; without it nothing is deleted.
 #[tauri::command(async)]
 #[specta::specta]
 fn delete_custom_role(app: AppHandle, id: String, move_to: Option<String>) -> Result<Vec<RoleView>, String> {
@@ -4597,13 +4435,11 @@ pub(crate) fn write_app_settings(app: &AppHandle, settings: &AppSettings) -> Res
 #[serde(rename_all = "camelCase")]
 struct InviteLink {
     id: String,
-    /// The whole link to send. It works once and is shown only now.
     link: String,
     role: String,
     expires: u64,
 }
 
-/// Where invited people reach the web panel: this PC on the home network.
 fn web_panel_base(running: &State<'_, web::Running>) -> Result<String, String> {
     let port = running
         .lock()
@@ -4614,7 +4450,6 @@ fn web_panel_base(running: &State<'_, web::Running>) -> Result<String, String> {
     Ok(format!("http://{}:{port}/", lan_address()))
 }
 
-/// A one-time link that lets someone make their own account for this server, as Manager or Viewer.
 #[tauri::command(async)]
 #[specta::specta]
 fn create_web_invite(app: AppHandle, running: State<'_, web::Running>, id: String, role: String) -> Result<InviteLink, String> {
@@ -4634,7 +4469,6 @@ fn create_web_invite(app: AppHandle, running: State<'_, web::Running>, id: Strin
     Ok(InviteLink { id: invite.id, link: format!("{base}#invite={token}"), role, expires: invite.expires })
 }
 
-/// Open invites for a server (without their tokens).
 #[tauri::command(async)]
 #[specta::specta]
 fn list_web_invites(app: AppHandle, id: String) -> Result<Vec<web::auth::Invite>, String> {
@@ -4659,14 +4493,12 @@ fn revoke_web_invite(app: AppHandle, invite: String) -> Result<(), String> {
     write_app_settings(&app, &settings)
 }
 
-/// Someone who can open a server from the web panel.
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct ServerPerson {
     name: String,
     role: String,
     online: bool,
-    /// Online and looking at this server right now.
     here: bool,
 }
 
@@ -4687,7 +4519,6 @@ fn server_people(app: AppHandle, running: State<'_, web::Running>, id: String) -
     Ok(people)
 }
 
-/// Takes this server away from an account. An account left with no servers is deleted. Admins can't be removed here.
 #[tauri::command(async)]
 #[specta::specta]
 fn remove_server_access(app: AppHandle, running: State<'_, web::Running>, id: String, name: String) -> Result<(), String> {
@@ -4706,14 +4537,12 @@ fn remove_server_access(app: AppHandle, running: State<'_, web::Running>, id: St
     save_web_accounts(&app, &running, settings)
 }
 
-/// Everyone using the web panel right now.
 #[tauri::command(async)]
 #[specta::specta]
 fn web_online(running: State<'_, web::Running>) -> Vec<web::auth::Online> {
     running.lock().expect("web panel poisoned").as_ref().map(|one| one.online()).unwrap_or_default()
 }
 
-/// Uses an invite from the web panel's sign-in page. Returns the account name to sign in as.
 pub(crate) fn accept_web_invite(app: &AppHandle, token: &str, name: &str, password: &str) -> Result<String, String> {
     static ACCEPTING: Mutex<()> = Mutex::new(());
     let _held = ACCEPTING.lock().expect("invite lock poisoned");
@@ -4727,7 +4556,6 @@ pub(crate) fn accept_web_invite(app: &AppHandle, token: &str, name: &str, passwo
     }
     web::auth::accept_invite(&mut settings.web_accounts, &invite, name, password, &settings.custom_roles)?;
     settings.web_invites.retain(|one| one.id != invite.id && one.expires > now);
-    // Only rights were added, so nobody else has to sign in again.
     write_app_settings(app, &settings)?;
     record_audit(
         app,
@@ -4739,7 +4567,6 @@ pub(crate) fn accept_web_invite(app: &AppHandle, token: &str, name: &str, passwo
     Ok(name.trim().to_string())
 }
 
-/// What an invite link is for, so the sign-in page can say so before anyone types a password.
 pub(crate) fn web_invite_info(app: &AppHandle, token: &str) -> Option<serde_json::Value> {
     let settings = read_app_settings(app);
     let invite = web::auth::find_invite(&settings.web_invites, token, unix_now())?;
@@ -4747,7 +4574,6 @@ pub(crate) fn web_invite_info(app: &AppHandle, token: &str) -> Option<serde_json
     Some(serde_json::json!({ "server": server.name, "role": invite.role, "roleName": role_name(&invite.role, &settings.custom_roles) }))
 }
 
-/// The servers a web request is about: from `id`, `input`, `task`, or a task or bookmark it names.
 pub(crate) fn web_servers_of(app: &AppHandle, command: &str, body: &serde_json::Value) -> Vec<String> {
     let text = |value: &serde_json::Value| value.as_str().filter(|one| !one.is_empty()).map(str::to_string);
     let id = body.get("id").and_then(text);
@@ -4782,12 +4608,10 @@ pub(crate) fn web_servers_of(app: &AppHandle, command: &str, body: &serde_json::
     id.into_iter().collect()
 }
 
-/// Each server's id and port, for matching playit tunnels to servers.
 pub(crate) fn web_server_ports(app: &AppHandle) -> Vec<(String, u16)> {
     load_instances(app).unwrap_or_default().into_iter().map(|one| (one.id, one.port)).collect()
 }
 
-/// Audit-log line for a change made from the web panel, so everyone sees who did what.
 pub(crate) fn web_audit(app: &AppHandle, server: &str, who: &str, command: &str) {
     if matches!(command, "stash_upload" | "set_server_memo" | "search_modpacks" | "preview_mrpack" | "preview_cfpack") {
         return;
@@ -5477,28 +5301,24 @@ fn claude_chat_history(app: AppHandle, server: String, engine: String, session: 
     }
 }
 
-/// The terminal session a Claude chat's own screen runs in, to show it (app only, like the shell).
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_screen(id: String) -> Result<String, String> {
     claude_chat::screen(&id)
 }
 
-/// Runs a Claude chat on Claude Code's own screen (Terminal) or in print mode (Chat), on the same conversation.
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_view(id: String, screen: bool) -> Result<(), String> {
     claude_chat::set_view(&id, screen)
 }
 
-/// Turns code mode on or off for a Claude chat, restarting its Claude Code (the same value just restarts it).
 #[tauri::command(async)]
 #[specta::specta]
 fn claude_chat_code_mode(id: String, on: bool) -> Result<(), String> {
     claude_chat::set_code_mode(&id, on)
 }
 
-/// What a program in a terminal printed so far, for a terminal that opens on it later.
 #[tauri::command(async)]
 #[specta::specta]
 fn shell_backlog(session: String) -> Result<shell::Backlog, String> {
@@ -5521,7 +5341,6 @@ async fn acp_agents(app: AppHandle, refresh: bool) -> Result<Vec<acp::AcpAgent>,
     tauri::async_runtime::spawn_blocking(move || acp::agents(&app, refresh)).await.map_err(|error| error.to_string())?
 }
 
-/// Downloads an agent the registry ships as a program for this computer. Progress comes as `acp-install` events.
 #[tauri::command]
 #[specta::specta]
 async fn acp_install(app: AppHandle, agent: String) -> Result<(), String> {
@@ -5589,14 +5408,12 @@ fn acp_close(id: String) {
 }
 
 fn acp_chat_root(app: &AppHandle, server: &str) -> Result<PathBuf, String> {
-    // A server shared through a team keeps its chats here too, under its reference.
     if team_agent::parse(server).is_none() {
         instance_by_id(app, server)?;
     }
     app.path().monolab_data_dir().map_err(|error| error.to_string())
 }
 
-/// Saved conversations with ACP agents on this server, newest first.
 #[tauri::command(async)]
 #[specta::specta]
 fn acp_chats(app: AppHandle, server: String) -> Result<Vec<acp_chats::AcpChatMeta>, String> {
@@ -5678,8 +5495,6 @@ fn sftp_cancel(job: String) {
     sftp::cancel(&job);
 }
 
-/// F2: the host's window has `path` open (every 30 seconds) or closed it. Gives everyone with a file of that
-/// server open, so the window can show "@amy is editing" right away.
 #[tauri::command(async)]
 #[specta::specta]
 fn file_editing(app: AppHandle, id: String, path: String, closed: bool) -> Vec<editing::OpenFile> {
@@ -5689,8 +5504,6 @@ fn file_editing(app: AppHandle, id: String, path: String, closed: bool) -> Vec<e
     editing::open_files(&id)
 }
 
-/// F2 live: one step of editing a file together (join, push, pull, cursor, leave, saved) from the host's window.
-/// `body` and the answer are JSON text (`clientID` and the step's own fields).
 #[tauri::command(async)]
 #[specta::specta]
 fn live_file(app: AppHandle, id: String, path: String, op: String, body: String) -> Result<String, String> {
@@ -5698,7 +5511,6 @@ fn live_file(app: AppHandle, id: String, path: String, op: String, body: String)
     live_file::run(&app, &id, &path, "host", true, &op, &body).map(|answer| answer.to_string())
 }
 
-/// Opens the Shell tab for a server: this PC's shell in its folder, or a login shell on its SSH host. App only.
 #[tauri::command(async)]
 #[specta::specta]
 async fn shell_open(app: AppHandle, id: String, cols: u16, rows: u16) -> Result<String, String> {
@@ -5929,7 +5741,6 @@ async fn upload_instance_to_host(app: AppHandle, state: State<'_, AppState>, id:
     made
 }
 
-/// Creating on an SSH machine: the server is built here first, then moved over and the local copy removed.
 #[tauri::command]
 #[specta::specta]
 async fn move_instance_to_host(app: AppHandle, state: State<'_, AppState>, id: String, host_id: String) -> Result<InstanceView, String> {
@@ -6067,7 +5878,6 @@ fn vps_tunnel_state(app: AppHandle, id: String) -> vps_tunnel::VpsTunnel {
     vps_tunnel::state(&app, &id)
 }
 
-/// Opens the server to players through a port on one of your saved SSH servers (`ssh -R`). This PC's servers only.
 #[tauri::command(async)]
 #[specta::specta]
 fn vps_tunnel_start(app: AppHandle, id: String, host: String, port: u16) -> Result<vps_tunnel::VpsTunnel, String> {
@@ -6122,7 +5932,6 @@ fn picked_build(value: &str) -> Option<&str> {
     }
 }
 
-/// A sharper copy of the server icon for the app's own lists; server-icon.png stays 64×64 for Minecraft.
 fn large_icon_path(app: &AppHandle, id: &str) -> Option<PathBuf> {
     instance_data_dir(app, id).ok().map(|dir| dir.join("server-icon-large.png"))
 }
@@ -6137,7 +5946,6 @@ fn save_large_icon(app: &AppHandle, id: &str, picture: &image::DynamicImage) {
     let _ = large.save_with_format(&path, image::ImageFormat::Png);
 }
 
-/// The sharper copy as a data URL; for a local server only while it is newer than server-icon.png.
 fn large_icon_url(app: &AppHandle, id: &str, local_icon: Option<&Path>) -> Option<String> {
     let path = large_icon_path(app, id)?;
     if let Some(icon) = local_icon {
@@ -6222,7 +6030,6 @@ async fn set_server_icon(app: AppHandle, id: String, source: String) -> Result<S
         let mut png = std::io::Cursor::new(Vec::new());
         square.write_to(&mut png, image::ImageFormat::Png).map_err(|error| format!("Could not create the icon: {error}"))?;
         let png = png.into_inner();
-        // Don't use `block_on` here: this runs on a tokio worker and would deadlock.
         remote::upload(&app, &instance.remote_host, &instance.path, "server-icon.png", &png).await?;
         record_audit(&app, &id, "Server", "Change icon (SSH)", "Saved server-icon.png at 64×64.");
         if let Some(large) = large_icon_url(&app, &id, None) {
@@ -6237,7 +6044,6 @@ async fn set_server_icon(app: AppHandle, id: String, source: String) -> Result<S
         pumpkin::set_favicon(Path::new(&instance.path), Some("server-icon.png"))?;
     }
     record_audit(&app, &id, "Server", "Icon changed", "Saved server-icon.png at 64×64.");
-    // Saved after server-icon.png, so it counts as fresh.
     save_large_icon(&app, &id, &picture);
     if let Some(large) = large_icon_url(&app, &id, Some(&target)) {
         return Ok(large);
@@ -6624,7 +6430,6 @@ pub(crate) fn download_file_watched(
     destination: &Path,
     tick: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<(), String> {
-    // Must be HTTPS from a known distributor (net.rs).
     net::check_download_url(url)?;
     let mut response = client
         .get(url)
@@ -6707,8 +6512,6 @@ pub(crate) fn download_server_file(
     let mut buffer = [0_u8; 64 * 1024];
     let mut received = 0_u64;
     let mut total: Option<u64> = None;
-    // Some download servers (new Purpur builds before their CDN caches them) stall part way;
-    // a stalled read is retried from the byte it stopped at instead of starting over.
     let mut attempt = 0;
     loop {
         attempt += 1;
@@ -6726,7 +6529,6 @@ pub(crate) fn download_server_file(
             Err(error) => return Err(format!("The download server did not provide the file: {error}")),
         };
         if received > 0 && response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
-            // The server ignored the range, so the whole file comes again.
             file = fs::File::create(&temporary).map_err(|error| format!("Could not create the download file: {error}"))?;
             received = 0;
         }
@@ -7409,7 +7211,6 @@ fn clean_group(group: &str) -> Result<String, String> {
     Ok(group.to_string())
 }
 
-/// Puts a server in a home screen group; an empty name takes it out.
 #[tauri::command]
 #[specta::specta]
 fn set_server_group(app: AppHandle, state: State<'_, AppState>, id: String, group: String) -> Result<InstanceView, String> {
@@ -7423,7 +7224,6 @@ fn set_server_group(app: AppHandle, state: State<'_, AppState>, id: String, grou
     Ok(instance_view(saved, &state))
 }
 
-/// Renames a group for every server in it; an empty new name ungroups them.
 #[tauri::command]
 #[specta::specta]
 fn rename_server_group(app: AppHandle, from: String, to: String) -> Result<u32, String> {
@@ -7454,7 +7254,6 @@ async fn duplicate_instance(app: AppHandle, state: State<'_, AppState>, id: Stri
     Ok(instance_view(made, &state))
 }
 
-/// A new local server's port: 25565 unless another local server or program has it, then one up at a time.
 fn new_server_port(instances: &[ServerInstance], from: u16) -> u16 {
     let mut port = from;
     while port < u16::MAX
@@ -7465,7 +7264,6 @@ fn new_server_port(instances: &[ServerInstance], from: u16) -> u16 {
     port
 }
 
-/// Writes a picked port into a new server folder before its first start (only when it is not the default).
 fn claim_new_server_port(app: &AppHandle, folder: &Path, core: &str, default_port: u16) -> u16 {
     if kinds::is_proxy(core) || pumpkin::is_pumpkin(core) {
         return default_port;
@@ -7481,12 +7279,10 @@ fn claim_new_server_port(app: &AppHandle, folder: &Path, core: &str, default_por
     port
 }
 
-/// Nothing on this PC listens on the port yet.
 fn port_free(port: u16) -> bool {
     std::net::TcpListener::bind(("0.0.0.0", port)).is_ok()
 }
 
-/// Saves a server's port in the app's list (after server.properties changed).
 fn set_instance_port(app: &AppHandle, id: &str, port: u16) -> Result<(), String> {
     let mut all = load_instances(app)?;
     if let Some(one) = all.iter_mut().find(|one| one.id == id) {
@@ -8122,8 +7918,6 @@ fn set_custom_command(app: AppHandle, id: String, command: String) -> Result<(),
     Ok(())
 }
 
-/// From the web panel or Monolink, Java can only be one this PC found itself (or stay as it is):
-/// checking a path runs it, so a path to a file someone uploaded would run their program here.
 fn remote_java_allowed(app: &AppHandle, input: &LaunchSettingsInput) -> Result<(), String> {
     let java = input.java_path.trim();
     if java.is_empty() || java == "java" {
@@ -8259,9 +8053,7 @@ fn publish_log(app: &AppHandle, logs: &Arc<Mutex<HashMap<String, Vec<ServerLogEv
     if is_crash_line(&event.line) {
         mark_crash_seen(app, &event.server_id);
     }
-    // Pumpkin refused a plugin's permissions (nobody can answer its console question when Monolab starts it).
     pumpkin_permission_watch(app, &event);
-    // Joins and leaves for the "players join and leave" notification (the screen decides whether to show one).
     if event.stream != "input" {
         if let Some(seen) = logs::classify(&event.line).filter(|one| one.kind == "Join" || one.kind == "Leave") {
             let _ =
@@ -8575,7 +8367,6 @@ fn start_marked_servers(app: &AppHandle) {
     }
 }
 
-/// Says plainly that the folder is gone, rather than the OS error a launch in a missing folder gives ("The directory name is invalid").
 fn ensure_folder_present(instance: &ServerInstance) -> Result<(), String> {
     if Path::new(&instance.path).is_dir() {
         return Ok(());
@@ -8835,7 +8626,6 @@ async fn restart_remote(app: &AppHandle, state: &AppState, instance: &ServerInst
                 return Err("Timed out waiting for the stop. Try End task.".into());
             }
         }
-        // Must be removed from the table too — otherwise below it backs off with "already running".
         state.remote_running.lock().expect("remote state poisoned").remove(&id);
         state.remote_starting.lock().expect("remote state poisoned").remove(&id);
     }
@@ -8887,7 +8677,6 @@ async fn start_remote(app: &AppHandle, state: &AppState, instance: &ServerInstan
             &instance.jvm_args,
         )?
     };
-    // Don't start if it's already running outside.
     let already = |live: &remote::Live| {
         if live.session.is_empty() {
             format!(
@@ -9417,7 +9206,6 @@ async fn list_worlds(app: AppHandle, id: String) -> Result<Vec<WorldEntry>, Stri
             let Some(region) = worldmap::region_dir(root, &name, realm) else {
                 continue;
             };
-            // Don't list twice what was already listed as a sibling folder.
             if !region.starts_with(&path) {
                 continue;
             }
@@ -9488,7 +9276,6 @@ fn editable_file(path: &Path) -> bool {
     )
 }
 
-/// Bytes that aren't text (NUL early on, or mostly undecodable) — opening them in the editor and saving would wreck them.
 pub(crate) fn looks_binary(text: &str) -> bool {
     let head: Vec<char> = text.chars().take(8192).collect();
     let broken = head.iter().filter(|one| **one == '\u{FFFD}').count();
@@ -9806,7 +9593,6 @@ async fn add_addon_files(app: AppHandle, state: State<'_, AppState>, id: String,
                     queued_at: unix_now(),
                     source: "Added manually".into(),
                 },
-                // A copy: queueing moves the file it is given, and this one is the user's own (Downloads, a build).
                 &{
                     let copy = stash_slot(&app, &name)?;
                     fs::copy(source, &copy).map_err(|error| format!("Could not queue {name}: {error}"))?;
@@ -9851,7 +9637,6 @@ struct AddonAddResult {
     queued: Vec<String>,
 }
 
-/// Whether a running Pumpkin server was started from `exe` itself (not its own copy).
 pub(crate) fn pumpkin_exe_in_use(app: &AppHandle, exe: &Path) -> bool {
     let state = app.state::<AppState>();
     let running: HashSet<String> = state.processes.lock().expect("process state poisoned").keys().cloned().collect();
@@ -9914,7 +9699,6 @@ async fn install_addon(app: AppHandle, state: State<'_, AppState>, id: String) -
         },
         _ => String::new(),
     };
-    // Whether Pumpkin may let it use its data folder is asked separately (`set_pumpkin_addon_allowed`).
     if kind == events::AddonKind::Pumpkin {
         events::write_timezone(server)?;
     }
@@ -10087,8 +9871,6 @@ async fn render_map_tile(
     Ok(if partial { format!("partial:{url}") } else { url })
 }
 
-/// The desktop map loads tiles as plain images from `http://maptile.localhost/<id>/<layer>/<z>/<tx>/<ty>/<d|n>`, skipping
-/// base64 and JSON on the way. `?probe` draws the tile and answers without the image, telling whether it is partial.
 fn map_tile_protocol(app: AppHandle, request: tauri::http::Request<Vec<u8>>, responder: tauri::UriSchemeResponder) {
     tauri::async_runtime::spawn(async move {
         let uri = request.uri();
@@ -10116,7 +9898,6 @@ fn map_tile_protocol(app: AppHandle, request: tauri::http::Request<Vec<u8>>, res
     });
 }
 
-/// One map tile as PNG bytes, from memory, the saved copy or a fresh drawing; `true` when part of it couldn't be read yet.
 async fn map_tile_png(
     app: AppHandle,
     id: String,
@@ -10217,7 +9998,6 @@ async fn map_tile_png(
                     return worldmap::Tile::blank();
                 };
                 let one = found.and_then(|bytes| worldmap::parse_tile(&bytes)).map(Arc::new).unwrap_or_else(worldmap::Tile::blank);
-                // Far-out views keep only the shrunken copy, leaving room for the regions close-up views need.
                 if scale == 1 && one.present {
                     cells.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(key, one.clone());
                 }
@@ -10321,9 +10101,7 @@ fn supply_client_jar(app: &AppHandle, instance: &ServerInstance) {
     });
 }
 
-/// `0.2.1+26.3-26.51` → `26.3`.
 fn pumpkin_game_version(version: &str) -> String {
-    // The bundled fork's own version is the one the add-on was built against (`0.2.2+26.3-26.63`).
     let version = match events::pumpkin_target(version) {
         Some(target) if version == forks::PUMPKIN_FORK => target.games.first().map(String::as_str).unwrap_or(version),
         _ => version,
@@ -10348,7 +10126,6 @@ fn supply_map_palette(app: &AppHandle, instance: &ServerInstance, jar: &Path) ->
     let state = app.state::<AppState>();
     state.map_palettes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&instance.id);
     state.map_tiles.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|key, _| key.0 != instance.id);
-    // An open map only redraws regions it is told changed, so report every region once.
     for (key, stamps) in state.map_index.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter_mut() {
         if key.0 == instance.id {
             *stamps = Arc::new(RegionStamps::default());
@@ -10446,7 +10223,6 @@ async fn map_stamps(app: &AppHandle, instance: &ServerInstance, realm: &str) -> 
     rows.map(|rows| rows.iter().filter_map(|(name, at, size)| worldmap::tile_coords(name).map(|spot| (spot, (*at, *size)))).collect())
 }
 
-/// Regions whose tile was added, removed or redrawn between two listings.
 fn changed_regions(old: &RegionStamps, fresh: &RegionStamps) -> Vec<(i32, i32)> {
     let mut out: Vec<(i32, i32)> = fresh
         .iter()
@@ -10458,7 +10234,6 @@ fn changed_regions(old: &RegionStamps, fresh: &RegionStamps) -> Vec<(i32, i32)> 
     out
 }
 
-/// Whether a rendered tile could show anything from this region, counting the one-block edge its shading reads.
 fn tile_touches_region(z: i32, tx: i32, ty: i32, rx: i32, rz: i32) -> bool {
     let span = (TILE as f64 * 2f64.powi(z)) as i64;
     let (left, top) = (tx as i64 * span, ty as i64 * span);
@@ -10466,8 +10241,6 @@ fn tile_touches_region(z: i32, tx: i32, ty: i32, rx: i32, rz: i32) -> bool {
     left < rleft + 514 && rleft < left + span && top < rtop + 514 && rtop < top + span
 }
 
-/// What changed in the map since the last look: drops just those regions from the caches, so an open map can
-/// refetch the tiles that show them while the add-on keeps drawing.
 #[tauri::command(async)]
 #[specta::specta]
 async fn map_changes(app: AppHandle, state: State<'_, AppState>, id: String, realm: Option<String>) -> Result<Vec<(i32, i32)>, String> {
@@ -10531,7 +10304,6 @@ async fn world_map_bounds(
             }
         });
     }
-    // Drawn tiles stay unless a region under them changed (opening the map again used to redraw everything).
     let changed = match (&old, &fresh) {
         (Some(old), Some(fresh)) => Some(changed_regions(old, fresh)),
         _ => None,
@@ -10867,7 +10639,6 @@ async fn map_web_set(
     Ok(map_web_view(&app, &state, &instance).await)
 }
 
-/// The address friends outside the house reach this computer by. Asked only when the user presses the button.
 #[tauri::command(async)]
 #[specta::specta]
 async fn public_address() -> Result<String, String> {
@@ -10888,9 +10659,6 @@ async fn public_address() -> Result<String, String> {
     text.parse::<std::net::IpAddr>().map(|ip| ip.to_string()).map_err(|_| "The lookup did not return an address.".to_string())
 }
 
-/// Whether something answers on this address and port from here. A router that can't loop back to itself can say no
-/// even when friends get through, so the dialog words a "no" carefully.
-/// The app opened one of its tabs; counted for the anonymous usage counts when they're on (R5).
 #[tauri::command]
 #[specta::specta]
 fn count_tab(tab: String) {
@@ -11246,7 +11014,6 @@ async fn lag_report(app: &AppHandle, state: &AppState, id: &str) -> Result<lag::
 }
 
 const LAG_ALERT_TPS: f64 = 15.0;
-/// Must last this long to notify (seconds).
 const LAG_ALERT_HOLD_SECS: u64 = 60;
 const LAG_ALERT_COOLDOWN_SECS: u64 = 600;
 
@@ -11306,7 +11073,6 @@ fn ssh_paused(app: &AppHandle, host: &str) -> bool {
         .is_some_and(|failed| *failed >= SSH_GIVE_UP_AFTER)
 }
 
-/// Lets the watcher dial an SSH host again after it gave up.
 #[tauri::command(async)]
 #[specta::specta]
 fn retry_ssh_host(app: AppHandle, id: String) {
@@ -11823,7 +11589,6 @@ async fn read_server_image(app: AppHandle, id: String, path: String) -> Result<S
     Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
 }
 
-/// Names in a server folder (name, is folder, modified), for local, SSH and panel servers alike.
 async fn server_names(app: &AppHandle, instance: &ServerInstance, relative: &str) -> Vec<(String, bool, u64)> {
     if is_far(instance) {
         return far_list(app, instance, relative)
@@ -11863,7 +11628,6 @@ async fn server_has_dir(app: &AppHandle, instance: &ServerInstance, relative: &s
 struct AddonSwitch {
     key: String,
     on: bool,
-    /// Takes effect only after the server restarts.
     restart: bool,
 }
 
@@ -11895,25 +11659,19 @@ fn addon_config_path(instance: &ServerInstance) -> Option<&'static str> {
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct MsmpState {
-    /// This server can have live settings: a Java server on 1.21.9 or newer, on this computer.
     supported: bool,
-    /// Why not, when `supported` is false.
     reason: String,
-    /// server.properties is set up so Monolab can connect (on, local, fixed port, secret, no TLS).
     ready: bool,
     running: bool,
-    /// Connected just now; empty `error` means it worked.
     connected: bool,
     api_version: String,
     error: String,
 }
 
-/// Live settings reach this server: on this computer, or an SSH server (through a tunnel). Not panel servers.
 fn msmp_reachable(instance: &ServerInstance) -> bool {
     instance.panel_host.is_empty()
 }
 
-/// Where the management server is (this computer or through SSH) and its secret, when Monolab can use it.
 async fn msmp_target(app: &AppHandle, id: &str) -> Result<(msmp::Link, String), String> {
     let instance = instance_by_id(app, id)?;
     if !msmp_reachable(&instance) {
@@ -11978,7 +11736,6 @@ async fn msmp_state(app: AppHandle, state: State<'_, AppState>, id: String) -> R
     Ok(out)
 }
 
-/// Turns the management server on in server.properties (local only, no TLS). Applies at the next start.
 #[tauri::command(async)]
 #[specta::specta]
 async fn msmp_setup(app: AppHandle, id: String) -> Result<(), String> {
@@ -11993,7 +11750,6 @@ async fn msmp_setup(app: AppHandle, id: String) -> Result<(), String> {
             .map(|address| address.port())
             .map_err(|error| format!("Could not find a free port: {error}"))?
     } else {
-        // On the SSH machine: a high port picked at random (it only listens on that machine's localhost).
         let mut random = [0u8; 2];
         getrandom::fill(&mut random).map_err(|error| error.to_string())?;
         40_000 + u16::from_le_bytes(random) % 20_000
@@ -12012,7 +11768,6 @@ async fn msmp_settings(app: AppHandle, id: String) -> Result<Vec<msmp::MsmpSetti
     msmp::settings(&link, &secret).await
 }
 
-/// `value` is JSON text: true/false, a number, or a quoted word. Returns what the server now has.
 #[tauri::command(async)]
 #[specta::specta]
 async fn msmp_set_setting(app: AppHandle, id: String, key: String, value: String) -> Result<String, String> {
@@ -12037,7 +11792,6 @@ async fn msmp_set_rule(app: AppHandle, id: String, key: String, value: String) -
     msmp::set_rule(&link, &secret, &api, &key, value).await
 }
 
-/// The studio folder for this server's add-on, or `None` when its add-on has no studio.
 fn studio_root(instance: &ServerInstance) -> Option<&'static str> {
     if pumpkin::is_pumpkin(&instance.core) {
         Some(studio::PUMPKIN_ROOT)
@@ -12052,7 +11806,6 @@ fn studio_supported(instance: &ServerInstance) -> bool {
     studio_root(instance).is_some()
 }
 
-/// The kinds this server's add-on runs.
 fn studio_kinds(instance: &ServerInstance) -> &'static [&'static str] {
     if pumpkin::is_pumpkin(&instance.core) {
         &studio::PUMPKIN_KINDS
@@ -12061,7 +11814,6 @@ fn studio_kinds(instance: &ServerInstance) -> &'static [&'static str] {
     }
 }
 
-/// Where one studio file lives on this server; refuses kinds its add-on doesn't run.
 fn studio_path(instance: &ServerInstance, kind: &str, name: &str) -> Result<String, String> {
     let root = studio_root(instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
     if studio::valid_kind(kind) && !studio_kinds(instance).contains(&kind) {
@@ -12126,7 +11878,6 @@ async fn studio_asset_rows(app: &AppHandle, instance: &ServerInstance, root: &st
     out
 }
 
-/// Every good file of one studio kind, for the pack (items' looks, fonts' glyphs).
 async fn studio_kind_files(
     app: &AppHandle,
     instance: &ServerInstance,
@@ -12151,8 +11902,6 @@ async fn studio_pack_info(app: &AppHandle, instance: &ServerInstance, root: &str
     serde_json::from_str(&text).ok()
 }
 
-/// Builds `studio/pack/monolab.zip` from the assets and writes `pack.json` (keeping how it is sent). The add-on
-/// notices the new SHA-1 and hands the pack to players again.
 async fn studio_pack_write(app: &AppHandle, instance: &ServerInstance, root: &str) -> Result<studio_pack::PackInfo, String> {
     let mut sources = Vec::new();
     for asset in studio_asset_rows(app, instance, root).await {
@@ -12174,15 +11923,12 @@ async fn studio_pack_write(app: &AppHandle, instance: &ServerInstance, root: &st
         .unwrap_or_default();
     ids.schema = 1;
     let ids_before = serde_json::to_string(&ids).unwrap_or_default();
-    // A Pumpkin server's version is Pumpkin's own (0.2.1+26.3-26.51); the pack needs the game's. Pumpkin follows
-    // the newest Minecraft, so a build without one counts as the newest.
     let version = if pumpkin::is_pumpkin(&instance.core) {
         Some(pumpkin_game_version(&instance.version)).filter(|one| looks_like_version(one)).unwrap_or_else(|| "26.1".to_string())
     } else {
         instance.version.clone()
     };
     let (zip, mut info, ids, glyphs, rigs) = tauri::async_runtime::spawn_blocking(move || {
-        // M1: item models (and armor pictures copied where the game looks for them); M2: glyph fonts.
         let mut extra = studio_pack_items::item_files(&version, &items, &mut ids);
         for (texture, path) in studio_pack_items::item_copies(&version, &items) {
             if let Some((_, _, bytes)) = sources.iter().find(|(folder, file, _)| folder == "textures" && *file == format!("{texture}.png"))
@@ -12190,7 +11936,6 @@ async fn studio_pack_write(app: &AppHandle, instance: &ServerInstance, root: &st
                 extra.push((path, bytes.clone()));
             }
         }
-        // Paintings: their picture where the game's painting atlas looks.
         for (id, data) in paintings.iter().filter(|(_, data)| studio_format::enabled(data)) {
             let texture = studio_format::painting::texture(data);
             if let Some((_, _, bytes)) = sources.iter().find(|(folder, file, _)| folder == "textures" && *file == format!("{texture}.png"))
@@ -12198,14 +11943,12 @@ async fn studio_pack_write(app: &AppHandle, instance: &ServerInstance, root: &st
                 extra.push((studio_format::painting::pack_path(id), bytes.clone()));
             }
         }
-        // M3: borrowed block states and furniture looks (old-version overrides join M1's on the same base item).
         let more = studio_pack_blocks::block_files(&version, &blocks, &furniture, &mut ids);
         studio_pack_blocks::merge(&mut extra, more);
         let (table, fonts): (Vec<_>, Vec<_>) = studio_pack_fonts::font_files(&fonts, &sources, &mut ids)
             .into_iter()
             .partition(|(path, _)| path == studio_pack_fonts::TABLE_FILE);
         extra.extend(fonts);
-        // M4: one item model per bone, and a rig file per model that the add-ons step through.
         let modeled = studio_pack_models::model_files(&version, &models, &sources);
         extra.extend(modeled.files);
         let (zip, info) = studio_pack::build(&version, &sources, &extra)?;
@@ -12239,7 +11982,6 @@ async fn studio_pack_write(app: &AppHandle, instance: &ServerInstance, root: &st
     Ok(info)
 }
 
-/// The studio's assets and its resource pack.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_asset_list(app: AppHandle, id: String) -> Result<StudioAssetList, String> {
@@ -12248,7 +11990,6 @@ async fn studio_asset_list(app: AppHandle, id: String) -> Result<StudioAssetList
     Ok(StudioAssetList { assets: studio_asset_rows(&app, &instance, root).await, pack: studio_pack_info(&app, &instance, root).await })
 }
 
-/// Adds (or replaces) an asset, base64, then rebuilds the pack.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_asset_add(app: AppHandle, id: String, folder: String, file: String, data: String) -> Result<studio_pack::PackInfo, String> {
@@ -12264,7 +12005,6 @@ async fn studio_asset_add(app: AppHandle, id: String, folder: String, file: Stri
     studio_pack_write(&app, &instance, root).await
 }
 
-/// `studio_asset_add` for the web panel and teammates: the file came in pieces (`__upload_*`) and is named by its upload.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_asset_add_upload(
@@ -12302,7 +12042,6 @@ async fn studio_asset_remove(app: AppHandle, id: String, folder: String, file: S
     studio_pack_write(&app, &instance, root).await
 }
 
-/// A picture asset as a data URL, for the library's thumbnails.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_asset_image(app: AppHandle, id: String, file: String) -> Result<String, String> {
@@ -12324,7 +12063,6 @@ async fn studio_pack_build(app: AppHandle, id: String) -> Result<studio_pack::Pa
     studio_pack_write(&app, &instance, root).await
 }
 
-/// How the add-on sends the pack (`pack.json`'s `sending`); builds the pack first if there is none.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_pack_sending(app: AppHandle, id: String, sending: studio_pack::Sending) -> Result<studio_pack::PackInfo, String> {
@@ -12349,7 +12087,6 @@ async fn studio_pack_sending(app: AppHandle, id: String, sending: studio_pack::S
     Ok(info)
 }
 
-/// Keeps `studio/AGENTS.md` (how to write the files, for AI agents) current. Best effort: a failure changes nothing.
 async fn studio_guide(app: &AppHandle, instance: &ServerInstance, root: &str) {
     let path = format!("{root}/AGENTS.md");
     let next = studio::guide(root, studio_kinds(instance));
@@ -12359,7 +12096,6 @@ async fn studio_guide(app: &AppHandle, instance: &ServerInstance, root: &str) {
     }
 }
 
-/// The studio files on this server and what the add-on said about them.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_overview(app: AppHandle, id: String) -> Result<studio::StudioOverview, String> {
@@ -12389,7 +12125,6 @@ async fn studio_overview(app: AppHandle, id: String) -> Result<studio::StudioOve
     }
     let names: Vec<String> =
         server_names(&app, &instance, "plugins").await.into_iter().filter(|(_, dir, _)| !dir).map(|(name, _, _)| name).collect();
-    // On this PC, each jar's plugin.yml name too (a jar renamed on download is still found); over SSH only file names.
     let jars: Vec<(String, Option<String>)> = if is_far(&instance) {
         names.into_iter().map(|name| (name, None)).collect()
     } else {
@@ -12407,14 +12142,12 @@ async fn studio_overview(app: AppHandle, id: String) -> Result<studio::StudioOve
         .unwrap_or_default()
     };
     overview.overlaps = studio::overlaps(&jars);
-    // The Pumpkin add-on registers advancements itself now: an older app's data pack for them is taken out.
     if pumpkin::is_pumpkin(&instance.core) {
         let _ = pumpkin_old_advancement_pack(&app, &instance).await;
     }
     Ok(overview)
 }
 
-/// Where the studio advancement data pack goes on a Pumpkin server.
 fn pumpkin_pack_dir(instance: &ServerInstance) -> String {
     let level = if instance.remote_host.is_empty() && instance.panel_host.is_empty() {
         pumpkin::level_name(Path::new(&instance.path))
@@ -12424,8 +12157,6 @@ fn pumpkin_pack_dir(instance: &ServerInstance) -> String {
     format!("{level}/datapacks/monolab-studio")
 }
 
-/// Takes out the data pack older apps wrote studio advancements into on Pumpkin (`manifest.txt` marks ours); the
-/// add-on now registers them with the server (`register-advancement`) and turns that pack off.
 async fn pumpkin_old_advancement_pack(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
     let pack = pumpkin_pack_dir(instance);
     if server_text(app, instance, &format!("{pack}/manifest.txt")).await.ok().flatten().is_none() {
@@ -12441,7 +12172,6 @@ async fn pumpkin_old_advancement_pack(app: &AppHandle, instance: &ServerInstance
     server_remove_file(app, instance, &format!("{pack}/manifest.txt")).await
 }
 
-/// Removes one file the app made on the server (local: deleted; SSH and panel: moved to their trash).
 async fn server_remove_file(app: &AppHandle, instance: &ServerInstance, relative: &str) -> Result<(), String> {
     if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(app, instance)?;
@@ -12463,14 +12193,11 @@ async fn server_remove_file(app: &AppHandle, instance: &ServerInstance, relative
 async fn studio_read(app: AppHandle, id: String, kind: String, name: String) -> Result<studio::StudioFile, String> {
     let instance = instance_by_id(&app, &id)?;
     let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
-    // Reading works for every kind, so a file made on Paper still opens after moving the server.
     let path = studio::path_of(root, &kind, &name)?;
     let text = server_text(&app, &instance, &path).await?.ok_or("This file is gone. It may have been deleted elsewhere.")?;
     Ok(studio::StudioFile { hash: studio::hash(&text), text })
 }
 
-/// Saves one studio file. `hash` is what it looked like when opened (empty for a new file), so changes made
-/// elsewhere in the meantime aren't overwritten. Returns the new hash.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_save(
@@ -12514,14 +12241,11 @@ async fn studio_save(
     if kind == "world" {
         studio_main_world(&app, &instance).await?;
     }
-    // Items' looks and fonts live in the resource pack: build it again so the add-on sends the new one.
     if matches!(kind.as_str(), "item" | "font" | "model" | "block" | "furniture") {
         if let Some(root) = studio_root(&instance) {
             studio_pack_write(&app, &instance, root).await?;
         }
     }
-    // A running server on this PC or over SSH rereads at once over the live line; any trouble there just leaves it
-    // to the file watch.
     let apply = async {
         let (line, token, _conn) = studio_line(&app, &instance).await?;
         studio::reload_on(line, &token).await
@@ -12530,9 +12254,6 @@ async fn studio_save(
     Ok(studio::StudioSaved { hash: studio::hash(&text), applied })
 }
 
-/// Points the server's main world at the custom world file marked "main" (or takes Monolab's generator back out):
-/// `bukkit.yml` `worlds.<level-name>.generator` on Paper, `pumpkin.toml` `[world.generators]` on Pumpkin. The
-/// server reads it when it starts; only chunks it hasn't made yet use the generator.
 async fn studio_main_world(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
     let Some(root) = studio_root(instance) else { return Ok(()) };
     let files = studio_kind_files(app, instance, root, "world").await;
@@ -12570,8 +12291,6 @@ async fn studio_main_world(app: &AppHandle, instance: &ServerInstance) -> Result
     Ok(())
 }
 
-/// Pumpkin's add-on can't open a socket, so the app leaves `studio/live/reload` and waits (up to 2.5 seconds)
-/// for status.json to be rewritten. True when the running server took it.
 async fn pumpkin_reload(app: &AppHandle, instance: &ServerInstance) -> bool {
     let root = studio::PUMPKIN_ROOT;
     let at = |text: Option<String>| {
@@ -12592,9 +12311,6 @@ async fn pumpkin_reload(app: &AppHandle, instance: &ServerInstance) -> bool {
     false
 }
 
-/// The studio live line of a server, with its token. On this PC it's a plain socket; on an SSH server it's a
-/// tunnel to that machine's 127.0.0.1, so the add-on never opens a port to the outside. Panel servers have none.
-/// The SSH connection comes along so the tunnel outlives a reconnect elsewhere.
 async fn studio_line(
     app: &AppHandle,
     instance: &ServerInstance,
@@ -12615,8 +12331,6 @@ async fn studio_line(
     Ok((Box::new(tunnel), live.token, Some(conn)))
 }
 
-/// One open live line per server, shared by everyone watching it: the app's own studio screens (counted)
-/// and web panel or Monolink guests (who only keep it open; it ends when the line closes).
 struct StudioWatch {
     stop: Arc<std::sync::atomic::AtomicBool>,
     here: usize,
@@ -12631,22 +12345,16 @@ fn studio_watchers() -> &'static std::sync::Mutex<HashMap<String, StudioWatch>> 
 #[derive(Serialize, Clone, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct StudioLiveEvent {
-    /// `serverId` so web panel and Monolink guests get only their own servers' lines.
     server_id: String,
-    /// One message from the add-on as JSON text: `player` (join/leave) or `trace` (a rule ran).
     data: String,
 }
 
-/// Listens on a running server's studio live line (this PC or SSH) and passes joins and rule traces on as
-/// `studio-live` events, until `studio_unwatch` or the line closes (then `studio-live` comes with `data` empty).
 #[tauri::command]
 #[specta::specta]
 async fn studio_watch(app: AppHandle, id: String) -> Result<bool, String> {
     studio_watch_for(app, id, false).await
 }
 
-/// `guest`: asked from the web panel or Monolink. A guest can't close a line others use, so theirs just stays
-/// open until the server's line closes.
 async fn studio_watch_for(app: AppHandle, id: String, guest: bool) -> Result<bool, String> {
     let instance = instance_by_id(&app, &id)?;
     if !studio_supported(&instance) || !instance.panel_host.is_empty() {
@@ -12673,7 +12381,6 @@ async fn studio_watch_for(app: AppHandle, id: String, guest: bool) -> Result<boo
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     {
         let mut all = studio_watchers().lock().unwrap_or_else(|poison| poison.into_inner());
-        // Someone else opened it meanwhile: use theirs.
         if join(&mut all) {
             return Ok(true);
         }
@@ -12697,8 +12404,6 @@ async fn studio_watch_for(app: AppHandle, id: String, guest: bool) -> Result<boo
     Ok(true)
 }
 
-/// Pumpkin's "live line": the add-on appends rule traces to `studio/live/out.jsonl`, and this reads the new ones
-/// every second and passes them on like the socket line does.
 fn studio_watch_pumpkin(app: AppHandle, instance: ServerInstance, id: String, guest: bool) -> bool {
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     {
@@ -12721,7 +12426,6 @@ fn studio_watch_pumpkin(app: AppHandle, instance: ServerInstance, id: String, gu
                 .and_then(|one| one.get("at").and_then(serde_json::Value::as_f64))
                 .unwrap_or(0.0)
         };
-        // Only what happens from now on.
         let mut seen = server_text(&app, &instance, &path).await.ok().flatten().unwrap_or_default().lines().map(stamp).fold(0.0, f64::max);
         while !stop.load(std::sync::atomic::Ordering::Relaxed) {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
@@ -12753,8 +12457,6 @@ fn studio_unwatch(id: String) {
     }
 }
 
-/// Brings a `.schem` or `.nbt` file in as studio structure `name`: its block list goes to `structures/<name>.json`
-/// and the `structure/<name>.json` file is made (or its size updated). Returns its size and how many blocks it has.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_structure_import(
@@ -12816,18 +12518,14 @@ struct StudioSyncTarget {
     id: String,
     name: String,
     core: String,
-    /// Behind the same Velocity proxy as this server (listed in its velocity.toml).
     network: bool,
 }
 
-/// The servers this one's studio can be copied to: every other server with a studio, the ones behind the same
-/// Velocity proxy first.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_sync_targets(app: AppHandle, id: String) -> Result<Vec<StudioSyncTarget>, String> {
     let instance = instance_by_id(&app, &id)?;
     let everyone = load_instances(&app)?;
-    // Servers listed by each Velocity proxy that lists this one.
     let mut network: Vec<String> = Vec::new();
     for proxy in everyone.iter().filter(|one| one.core == "Velocity" && one.panel_host.is_empty()) {
         let Some(text) = server_text(&app, proxy, "velocity.toml").await.ok().flatten() else { continue };
@@ -12849,10 +12547,6 @@ async fn studio_sync_targets(app: AppHandle, id: String) -> Result<Vec<StudioSyn
     Ok(out)
 }
 
-/// Copies this server's whole studio (every file, the assets and the pack numbers in `pack/ids.json`) to other
-/// servers, such as the others behind the same Velocity proxy, so players find the same items, blocks and pack on
-/// each. `mirror` also takes out studio files and assets the others have that this one doesn't. Runtime data
-/// (`data/`, `live/`, `status.json`) stays on each server. Returns one line per server.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_sync(app: AppHandle, id: String, targets: Vec<String>, mirror: bool) -> Result<Vec<String>, String> {
@@ -12910,7 +12604,6 @@ async fn studio_copy_to(app: &AppHandle, from: &ServerInstance, root: &str, to: 
             }
         }
     }
-    // The same numbers, so the same item looks and borrowed block states on every server.
     if let Some(ids) = server_text(app, from, &format!("{root}/pack/ids.json")).await? {
         server_write_text(app, to, &format!("{to_root}/pack/ids.json"), &ids).await?;
     }
@@ -12933,7 +12626,6 @@ async fn studio_copy_to(app: &AppHandle, from: &ServerInstance, root: &str, to: 
     Ok(line)
 }
 
-/// Asks the server's add-on for `player`'s main-hand item and returns it as pretty item JSON (all components).
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_held_item(app: AppHandle, id: String, player: String) -> Result<String, String> {
@@ -12941,7 +12633,6 @@ async fn studio_held_item(app: AppHandle, id: String, player: String) -> Result<
     studio_held_ask(&app, &instance, studio_held::ASK_FILE, |nonce| Ok(serde_json::json!({ "player": player, "nonce": nonce }))).await
 }
 
-/// Puts `item` (item JSON) in `player`'s main hand and returns the item the game made of it.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_set_held_item(app: AppHandle, id: String, player: String, item: String) -> Result<String, String> {
@@ -12960,7 +12651,6 @@ async fn studio_held_ask(
     studio_held::read_answer(&value)
 }
 
-/// Leaves a request in the studio's `live/` folder and waits (up to 6 seconds) for the add-on's answer with the same nonce.
 async fn studio_live_ask(
     app: &AppHandle,
     instance: &ServerInstance,
@@ -12984,8 +12674,6 @@ async fn studio_live_ask(
     Err("The add-on didn't answer. Is the server running with the Monolab add-on, and the player online?".into())
 }
 
-/// The in-game test tool: makes the rule event `event` happen to `player` (empty for timers, schedules and plugin
-/// events) with `vars` as its placeholders, and returns what each rule for it did. `rule` narrows it to one rule.
 #[tauri::command(async)]
 #[specta::specta]
 async fn studio_test_event(
@@ -13011,7 +12699,6 @@ fn studio_template(kind: String, name: String) -> Result<String, String> {
     Ok(studio::template(&kind, &name))
 }
 
-/// The editor's top-down look at a custom world's generator (no server needed).
 #[tauri::command(async)]
 #[specta::specta]
 #[allow(clippy::too_many_arguments)]
@@ -13027,11 +12714,8 @@ fn studio_worldgen_preview(
     studio::worldgen_preview(&generator, &seed, &world, x, z, size, step)
 }
 
-/// The one permission the Pumpkin add-on asks for: its own data folder (map, records, studio).
 const PUMPKIN_ADDON_PERMISSION: &str = "fs.write.data";
 
-/// What each Pumpkin server's console last listed per plugin: (server, plugin) → permissions it asked for,
-/// and the plugin whose list is being read right now per server.
 #[derive(Default)]
 struct PumpkinAsked {
     asked: HashMap<(String, String), Vec<String>>,
@@ -13048,7 +12732,6 @@ fn pumpkin_permission_watch(app: &AppHandle, event: &ServerLogEvent) {
         return;
     }
     let Some(seen) = pumpkin::permission_line(&event.line) else {
-        // Anything else ends a permission list.
         if !event.line.trim().is_empty() {
             pumpkin_asked().lock().unwrap_or_else(|poison| poison.into_inner()).reading.remove(&event.server_id);
         }
@@ -13078,8 +12761,6 @@ fn pumpkin_permission_watch(app: &AppHandle, event: &ServerLogEvent) {
     }
 }
 
-/// The permissions a plugin Pumpkin refused asked for: as its console listed them this session, else every
-/// refused permission in Pumpkin's cache (that file doesn't name plugins).
 #[tauri::command(async)]
 #[specta::specta]
 async fn pumpkin_refused_permissions(app: AppHandle, id: String, plugin: String) -> Result<Vec<String>, String> {
@@ -13101,8 +12782,6 @@ async fn pumpkin_refused_permissions(app: AppHandle, id: String, plugin: String)
     Ok(pumpkin::refused_permissions(&cache))
 }
 
-/// Lets a plugin Pumpkin refused have the permissions it asked for (in `pumpkin.toml`, next start). Only
-/// permissions [`pumpkin_refused_permissions`] names can be given.
 #[tauri::command(async)]
 #[specta::specta]
 async fn allow_pumpkin_plugin(app: AppHandle, id: String, plugin: String, permissions: Vec<String>) -> Result<(), String> {
@@ -13129,7 +12808,6 @@ async fn allow_pumpkin_plugin(app: AppHandle, id: String, plugin: String, permis
     Ok(())
 }
 
-/// Whether `pumpkin.toml` lets the Monolab plugin use its data folder. `None` for servers that aren't Pumpkin.
 #[tauri::command(async)]
 #[specta::specta]
 async fn pumpkin_addon_allowed(app: AppHandle, id: String) -> Result<Option<bool>, String> {
@@ -13141,9 +12819,6 @@ async fn pumpkin_addon_allowed(app: AppHandle, id: String) -> Result<Option<bool
     Ok(Some(pumpkin::plugin_permission_allowed(&text, events::PUMPKIN_PLUGIN_NAME, PUMPKIN_ADDON_PERMISSION)))
 }
 
-/// The user's answer to "may the Monolab plugin use its data folder?". Pumpkin asks at its console, where nobody
-/// is when Monolab starts the server, so it would refuse; this writes the answer into `pumpkin.toml` instead.
-/// Applies on the next start.
 #[tauri::command(async)]
 #[specta::specta]
 async fn set_pumpkin_addon_allowed(app: AppHandle, id: String, allow: bool) -> Result<(), String> {
@@ -13167,7 +12842,6 @@ async fn set_pumpkin_addon_allowed(app: AppHandle, id: String, allow: bool) -> R
     Ok(())
 }
 
-/// The add-on's feature switches (config.yml); missing file or key = on.
 #[tauri::command(async)]
 #[specta::specta]
 async fn addon_config(app: AppHandle, id: String) -> Result<Vec<AddonSwitch>, String> {
@@ -13187,7 +12861,6 @@ async fn addon_config(app: AppHandle, id: String) -> Result<Vec<AddonSwitch>, St
 #[tauri::command(async)]
 #[specta::specta]
 async fn set_addon_config(app: AppHandle, id: String, key: String, on: bool) -> Result<(), String> {
-    // `studio-<kind>`: one studio kind on or off (missing = on), e.g. because another plugin does that job.
     let studio_kind = key.strip_prefix("studio-").is_some_and(studio::valid_kind);
     if !studio_kind && !ADDON_SWITCHES.iter().any(|(one, _)| *one == key) {
         return Err("This setting can't be changed here.".into());
@@ -13207,7 +12880,6 @@ async fn set_addon_config(app: AppHandle, id: String, key: String, on: bool) -> 
     server_write_text(&app, &instance, path, &changed).await
 }
 
-/// Which plugin integrations this server has (EssentialsX, LuckPerms).
 #[tauri::command(async)]
 #[specta::specta]
 async fn plugin_integrations(app: AppHandle, id: String) -> Result<integrations::Integrations, String> {
@@ -13239,7 +12911,6 @@ async fn plugin_integrations(app: AppHandle, id: String) -> Result<integrations:
     Ok(found)
 }
 
-/// Tabs other plugins publish through MonolabApi (the add-on writes them to integrations.json).
 async fn api_extensions(app: &AppHandle, instance: &ServerInstance) -> Vec<extensions::Extension> {
     let Some(config) = addon_config_path(instance).filter(|_| !pumpkin::is_pumpkin(&instance.core)) else { return Vec::new() };
     let path = config.replace("config.yml", "integrations.json");
@@ -13257,8 +12928,6 @@ async fn read_extension(app: &AppHandle, instance: &ServerInstance, folder: &str
     Ok(extensions::build(folder, &json, |file| texts.get(file).cloned().flatten()))
 }
 
-/// Presses a MonolabApi button: leaves a request for the add-on, which calls the plugin's handler on the server
-/// thread, then waits for its answer. Nothing goes through the console.
 #[tauri::command(async)]
 #[specta::specta]
 async fn run_extension_action(app: AppHandle, id: String, folder: String, label: String, args_json: String) -> Result<String, String> {
@@ -13285,7 +12954,6 @@ async fn run_extension_action(app: AppHandle, id: String, folder: String, label:
     Err("The plugin didn't answer in 15 seconds. Check that the server is running with add-on 37 or later.".into())
 }
 
-/// Removes one of the add-on's own exchange files; a leftover is harmless, so failures are ignored.
 async fn drop_server_file(app: &AppHandle, instance: &ServerInstance, relative: &str) {
     if !instance.panel_host.is_empty() {
         if let Ok((api, target)) = panel_of(app, instance) {
@@ -13298,7 +12966,6 @@ async fn drop_server_file(app: &AppHandle, instance: &ServerInstance, relative: 
     }
 }
 
-/// Controls declared in monolab.json files of this server's plugins and mods.
 #[tauri::command(async)]
 #[specta::specta]
 async fn extension_data(app: AppHandle, id: String) -> Result<Vec<extensions::Extension>, String> {
@@ -13377,7 +13044,6 @@ async fn essentials_set_setting(app: AppHandle, id: String, key: String, value: 
     server_write_text(&app, &instance, "plugins/Essentials/config.yml", &changed).await
 }
 
-/// Runs `lp export` on the running server, reads the file it writes, then removes it.
 #[tauri::command(async)]
 #[specta::specta]
 async fn luckperms_data(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<integrations::LuckPermsData, String> {
@@ -13418,7 +13084,6 @@ async fn luckperms_data(app: AppHandle, state: State<'_, AppState>, id: String) 
     Err("LuckPerms didn't finish exporting in 20 seconds. Check the console.".into())
 }
 
-/// Read-only view of files the editor can't open: class files, NBT, archives (and files inside them), gzip.
 #[tauri::command(async)]
 #[specta::specta]
 async fn view_server_file(app: AppHandle, id: String, path: String) -> Result<viewer::FileView, String> {
@@ -13448,7 +13113,6 @@ async fn view_server_file(app: AppHandle, id: String, path: String) -> Result<vi
         .map_err(|error| error.to_string())?
 }
 
-/// The folder of a trashed server, for looking only; nothing reached through it writes there.
 fn trash_root(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     let entry = load_trash_entries(app)?.into_iter().find(|entry| entry.id == id).ok_or("Trashed server not found.")?;
     Path::new(&entry.trash_path).canonicalize().map(plain_path).map_err(|_| "The trashed server folder was not found.".to_string())
@@ -13489,7 +13153,6 @@ async fn view_trash_file(app: AppHandle, id: String, path: String) -> Result<vie
         .map_err(|error| error.to_string())?
 }
 
-/// Server ids a database record can still belong to: the server list and the server trash.
 fn known_server_ids(app: &AppHandle) -> Result<Vec<String>, String> {
     let mut known: Vec<String> = load_instances(app)?.into_iter().map(|one| one.id).collect();
     known.extend(load_trash_entries(app)?.into_iter().map(|one| one.id));
@@ -13545,7 +13208,6 @@ async fn link_server_database(app: AppHandle, id: String, input: databases::DbLi
     Ok(made)
 }
 
-/// App only: kept out of the web panel's allow list and Monolink on purpose.
 #[tauri::command(async)]
 #[specta::specta]
 fn server_database_password(app: AppHandle, id: String, db: String) -> Result<String, String> {
@@ -13582,7 +13244,6 @@ async fn delete_orphan_database(app: AppHandle, db: String) -> Result<(), String
     databases::delete_orphan(&app, &known, &db).await
 }
 
-/// The settings file of each plugin the app knows how to fill, when the server has it.
 async fn db_plugin_files(app: &AppHandle, instance: &ServerInstance) -> Vec<(&'static str, &'static str)> {
     let mut found: Vec<(&'static str, &'static str)> = Vec::new();
     for (plugin, file) in databases::PLUGIN_FILES {
@@ -13661,11 +13322,9 @@ struct SqliteScan {
     incomplete: bool,
 }
 
-/// Where plugins and mods keep their SQLite files.
 const SQLITE_DIRS: [&str; 3] = ["plugins", "mods", "config"];
 const SQLITE_DEPTH: usize = 4;
 const SQLITE_VISITS: usize = 4000;
-/// Far servers' SQLite files are copied to this computer before they're opened.
 const SQLITE_COPY_LIMIT: u64 = 256 * 1024 * 1024;
 
 fn scan_sqlite_local(root: &Path) -> SqliteScan {
@@ -13750,7 +13409,6 @@ async fn server_sqlite_files(app: AppHandle, id: String) -> Result<SqliteScan, S
     tauri::async_runtime::spawn_blocking(move || scan_sqlite_local(&root)).await.map_err(|error| error.to_string())
 }
 
-/// A SQLite file to open read-only: the file itself, or for a far server a copy on this computer.
 async fn sqlite_at(app: &AppHandle, id: &str, path: &str, fresh: bool) -> Result<PathBuf, String> {
     let instance = instance_by_id(app, id)?;
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
@@ -13806,7 +13464,6 @@ struct MarketInstall {
     version: String,
 }
 
-/// Plugins installed from Pumpkin Market on this server, by file name.
 #[tauri::command(async)]
 #[specta::specta]
 fn market_installed(app: AppHandle, id: String) -> Result<Vec<MarketInstall>, String> {
@@ -13818,7 +13475,6 @@ fn market_installed(app: AppHandle, id: String) -> Result<Vec<MarketInstall>, St
     Ok(all)
 }
 
-/// Downloads a free Pumpkin Market plugin into plugins/. Returns the file name.
 #[tauri::command(async)]
 #[specta::specta]
 async fn install_market_plugin(app: AppHandle, state: State<'_, AppState>, id: String, project: String) -> Result<String, String> {
@@ -13878,7 +13534,6 @@ async fn install_market_plugin(app: AppHandle, state: State<'_, AppState>, id: S
     Ok(name)
 }
 
-/// A Pumpkin Market plugin's page, shaped like a Modrinth one so the same screen draws it.
 #[tauri::command(async)]
 #[specta::specta]
 async fn market_project_detail(project: String) -> Result<ProjectDetail, String> {
@@ -13934,8 +13589,6 @@ struct MarketUpdate {
     latest: String,
 }
 
-/// Pumpkin Market plugins on this server with a newer version on the market. Plugins the market
-/// can't be asked about right now are left out.
 #[tauri::command(async)]
 #[specta::specta]
 async fn market_updates(app: AppHandle, id: String) -> Result<Vec<MarketUpdate>, String> {
@@ -14047,7 +13700,6 @@ async fn save_editable_file(
     content: String,
     expect_hash: Option<String>,
 ) -> Result<(), String> {
-    // F2: refuse to overwrite a file someone saved after this editor opened it (no hash = the old way).
     if let Some(want) = expect_hash.as_deref().filter(|one| !one.is_empty()) {
         let now = read_editable_file(app.clone(), id.clone(), path.clone()).await.ok();
         if saved_since(now.as_deref(), Some(want)) {
@@ -14060,14 +13712,11 @@ async fn save_editable_file(
     }
     note_writes(&app, &id, "save_editable_file", &serde_json::json!({ "path": path }), "host");
     save_editable_file_inner(app.clone(), state, id.clone(), path.clone(), content).await?;
-    // F4: whoever else has this file open hears it changed (the saver's window ignores its own).
-    // Not when they edit it together live: they already have this text.
     if !live_file::active(&id, &path)
         && editing::people(&id).iter().any(|(open, people)| *open == path.replace('\\', "/").trim_start_matches('/') && !people.is_empty())
     {
         team_notice::send(&app, &id, team_notice::NoticeKind::SavedOver, None, &path);
     }
-    // The team sees which file changed (not what changed in it).
     monolink_team::file_changed(&app, &id, &path);
     Ok(())
 }
@@ -14823,7 +14472,6 @@ fn zip_into<W: std::io::Write + std::io::Seek>(
     zip_into_counted(writer, base, path, skip, options, &progress::Task::quiet(), &mut 0, 0)
 }
 
-/// Bytes of every file under a path (or the file itself).
 fn tree_size(path: &Path) -> u64 {
     if path.is_dir() {
         fs::read_dir(path).map(|entries| entries.flatten().map(|entry| tree_size(&entry.path())).sum()).unwrap_or(0)
@@ -14918,7 +14566,6 @@ async fn unzip_server_path(app: AppHandle, state: State<'_, AppState>, id: Strin
         Ok(())
     })();
     if let Err(error) = outcome {
-        // The folder is new, made just now for this zip.
         let _ = fs::remove_dir_all(&into);
         return Err(error);
     }
@@ -15123,7 +14770,6 @@ struct ProcessDetails {
 
 static DISK_TOTALS: Mutex<Option<(String, Instant, u64, u64)>> = Mutex::new(None);
 
-/// Machine-side detail for the advanced monitor (local servers only; far servers return None).
 #[tauri::command]
 #[specta::specta]
 fn process_details(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Option<ProcessDetails>, String> {
@@ -15792,15 +15438,12 @@ fn list_addon_versions(app: AppHandle, id: String, project_id: String, project_t
     })
 }
 
-/// The Discord webhook for alerts: whether one is set (never the address itself) and what it sends.
 #[tauri::command]
 #[specta::specta]
 fn webhook_info(app: AppHandle) -> webhook::WebhookInfo {
     webhook::info(&app)
 }
 
-/// `url`: null keeps the saved address, "" forgets it. `events` from crash, lag, join, leave, task, server;
-/// `servers` empty = every server.
 #[tauri::command]
 #[specta::specta]
 fn set_webhook(app: AppHandle, url: Option<String>, events: Vec<String>, servers: Vec<String>) -> Result<webhook::WebhookInfo, String> {
@@ -15813,28 +15456,24 @@ fn test_webhook(app: AppHandle) -> Result<(), String> {
     webhook::test(&app)
 }
 
-/// Backup copies to S3-compatible storage: the settings (never the secret key).
 #[tauri::command]
 #[specta::specta]
 fn cloud_info(app: AppHandle) -> cloud::CloudInfo {
     cloud::info(&app)
 }
 
-/// `secret`: null keeps the saved one.
 #[tauri::command]
 #[specta::specta]
 fn set_cloud(app: AppHandle, info: cloud::CloudInfo, secret: Option<String>) -> Result<cloud::CloudInfo, String> {
     cloud::save(&app, info, secret)
 }
 
-/// Writes a small test file to the bucket; returns where it went.
 #[tauri::command(async)]
 #[specta::specta]
 fn test_cloud(app: AppHandle) -> Result<String, String> {
     cloud::test(&app)
 }
 
-/// Geyser and Floodgate in one go, so Bedrock players can join. Returns what to tell the user.
 #[tauri::command(async)]
 #[specta::specta]
 fn install_geyser(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<String, String> {
@@ -15898,7 +15537,6 @@ fn install_geyser(app: AppHandle, state: State<'_, AppState>, id: String) -> Res
     Ok(installed)
 }
 
-/// The newest Minecraft release, from Mojang's version list.
 fn latest_release() -> Result<String, String> {
     let client =
         crate::net::builder().user_agent(net::USER_AGENT).timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
@@ -15915,7 +15553,6 @@ fn latest_release() -> Result<String, String> {
         .ok_or_else(|| "The Minecraft version list has no latest release.".into())
 }
 
-/// Puts a downloaded plugin jar into the server's plugins folder: a game panel, SSH or this PC.
 fn put_plugin(app: &AppHandle, instance: &ServerInstance, running: bool, file_name: &str, bytes: Vec<u8>) -> Result<(), String> {
     if !instance.panel_host.is_empty() {
         let (api, target) = panel_of(app, instance)?;
@@ -16174,14 +15811,12 @@ struct CfImportResult {
     list_path: String,
 }
 
-/// Whether a CurseForge API key is saved (the key itself never leaves the app).
 #[tauri::command]
 #[specta::specta]
 fn curseforge_key_set(app: AppHandle) -> bool {
     curseforge::has_key(&app)
 }
 
-/// Saves a CurseForge API key; an empty one forgets it.
 #[tauri::command(async)]
 #[specta::specta]
 fn set_curseforge_key(app: AppHandle, key: String) -> Result<bool, String> {
@@ -16189,14 +15824,12 @@ fn set_curseforge_key(app: AppHandle, key: String) -> Result<bool, String> {
     Ok(curseforge::has_key(&app))
 }
 
-/// FTB modpacks on CurseForge.
 #[tauri::command(async)]
 #[specta::specta]
 fn search_ftb_packs(app: AppHandle, query: String) -> Result<Vec<catalog::CatalogHit>, String> {
     off_runtime(|| curseforge::search(&app, &query))
 }
 
-/// Downloads a CurseForge pack's newest file; the path goes to preview_cfpack and import_cfpack.
 #[tauri::command(async)]
 #[specta::specta]
 fn download_curseforge_pack(app: AppHandle, project: String) -> Result<String, String> {
@@ -16204,7 +15837,6 @@ fn download_curseforge_pack(app: AppHandle, project: String) -> Result<String, S
     off_runtime(|| curseforge::download_pack(&app, project)).map(|path| path.to_string_lossy().to_string())
 }
 
-/// After import_cfpack: downloads the pack's mods CurseForge allows into the server's mods folder.
 #[tauri::command(async)]
 #[specta::specta]
 fn fetch_curseforge_mods(app: AppHandle, state: State<'_, AppState>, id: String, path: String) -> Result<curseforge::FetchedMods, String> {
@@ -16363,7 +15995,6 @@ fn search_modpacks(query: String, page: Option<u32>) -> Result<CatalogPage, Stri
     })
 }
 
-/// Where datapacks go for this server, relative to its folder.
 #[tauri::command(async)]
 #[specta::specta]
 async fn datapack_folder(app: AppHandle, id: String) -> Result<String, String> {
@@ -16437,7 +16068,6 @@ fn search_datapacks(app: AppHandle, id: String, query: String, page: Option<u32>
     })
 }
 
-/// Downloads the newest datapack file made for this server's Minecraft version into the world's datapacks folder.
 #[tauri::command(async)]
 #[specta::specta]
 async fn install_datapack(app: AppHandle, id: String, project_id: String) -> Result<String, String> {
@@ -17382,8 +17012,6 @@ async fn read_player_nbt(app: AppHandle, id: String, uuid: String) -> Result<nbt
     Ok(snapshot)
 }
 
-/// Everything the info window shows about one player: statistics, sessions in the current log and the files
-/// that hold their data (the world's and plugins').
 #[tauri::command(async)]
 #[specta::specta]
 async fn player_info(app: AppHandle, id: String, uuid: String, name: String) -> Result<player_info::PlayerInfo, String> {
@@ -17450,7 +17078,6 @@ fn local_player_info(root: &Path, level: &str, uuid: &str, name: &str) -> player
         add(&path, "advancements");
         info.advancements = player_info::count_advancements(&fs::read_to_string(&path).unwrap_or_default());
     }
-    // Plugins keep per-player files under their own folder; look a few levels down, not through map tiles.
     let mut seen = 0;
     let mut found = Vec::new();
     fn look(dir: &Path, depth: u32, uuid: &str, name: &str, seen: &mut u32, found: &mut Vec<PathBuf>) {
@@ -17517,8 +17144,6 @@ async fn far_player_info(app: &AppHandle, instance: &ServerInstance, uuid: &str)
     info
 }
 
-/// Change or remove one stack in a saved player file. The server has to be stopped (it would overwrite the file),
-/// and the old file is kept under the app's restore folder first.
 #[tauri::command(async)]
 #[specta::specta]
 async fn edit_player_item(
@@ -17701,7 +17326,6 @@ fn trim_candidates(level: &str, realm: &str) -> Vec<String> {
     }
 }
 
-/// Files in a folder with (size, modified time), used to tell when a cached reading is stale.
 async fn stamp_list(app: &AppHandle, instance: &ServerInstance, relative: &str) -> Vec<(String, (u64, u64))> {
     if is_far(instance) {
         return far_list(app, instance, relative)
@@ -18188,7 +17812,6 @@ fn search_addon_catalog(
         let categories = categories.unwrap_or_default();
         let environment = environment.unwrap_or_default();
         let instance = instance_by_id(&app, &id)?;
-        // Pumpkin runs its own wasm plugins, which only Pumpkin Market lists. The fork doesn't use the market.
         if pumpkin::is_pumpkin(&instance.core) && instance.version == forks::PUMPKIN_FORK {
             return Ok(CatalogPage { hits: Vec::new(), has_more: false, page });
         }
@@ -18248,7 +17871,6 @@ fn search_modrinth_page(
     }
     let picked = loader.trim();
     if picked == "all" {
-        // No condition at all.
     } else if !picked.is_empty() {
         facets.push(vec![format!("categories:{picked}")]);
     } else if let Ok((_, found)) = modrinth_loader(instance, kind) {
@@ -19399,8 +19021,6 @@ fn save_map_png(target: String, png: String) -> Result<(), String> {
     fs::write(&destination, bytes).map_err(|error| format!("Could not save the picture: {error}"))
 }
 
-/// App settings that travel in a settings file. Web panel accounts, invites, roles, Monolink teams and the
-/// web panel's switches stay on this PC: they hold secrets or open the PC to others.
 const PORTABLE_SETTINGS: &[&str] = &[
     "autoBackupOnSave",
     "openConsoleOnStart",
@@ -19421,7 +19041,6 @@ fn portable_settings(settings: &AppSettings) -> serde_json::Map<String, serde_js
     PORTABLE_SETTINGS.iter().filter_map(|key| all.get(*key).map(|value| (key.to_string(), value.clone()))).collect()
 }
 
-/// `current` with the portable settings of `incoming` laid over it; anything else in `incoming` is ignored.
 fn merged_settings(current: &AppSettings, incoming: &serde_json::Value) -> Result<AppSettings, String> {
     let mut all = serde_json::to_value(current).map_err(|error| error.to_string())?;
     if let (Some(target), Some(source)) = (all.as_object_mut(), incoming.as_object()) {
@@ -19438,7 +19057,6 @@ fn merged_settings(current: &AppSettings, incoming: &serde_json::Value) -> Resul
 #[serde(rename_all = "camelCase")]
 struct SettingChange {
     key: String,
-    /// JSON text of the value now and in the file.
     from: String,
     to: String,
 }
@@ -19447,12 +19065,9 @@ struct SettingChange {
 #[serde(rename_all = "camelCase")]
 struct SettingsImportPreview {
     changes: Vec<SettingChange>,
-    /// Names of servers that would be added.
     new_servers: Vec<String>,
-    /// Servers already here or without a folder on this PC.
     skipped_servers: usize,
     new_bookmarks: usize,
-    /// The display preferences in the file (JSON text, "" when it has none).
     display: String,
 }
 
@@ -19478,7 +19093,6 @@ fn setting_changes(current: &AppSettings, incoming: &serde_json::Value) -> Resul
         .collect())
 }
 
-/// What importing `source` would change, without changing anything.
 #[tauri::command(async)]
 #[specta::specta]
 fn preview_settings_import(app: AppHandle, source: String) -> Result<SettingsImportPreview, String> {
@@ -19507,7 +19121,6 @@ fn preview_settings_import(app: AppHandle, source: String) -> Result<SettingsImp
     Ok(SettingsImportPreview { changes, new_servers, skipped_servers, new_bookmarks, display })
 }
 
-/// `display` is JSON text of this window's own preferences (theme, compact lists), kept in the file as they are.
 #[tauri::command(async)]
 #[specta::specta]
 fn export_settings(app: AppHandle, target: String, display: Option<String>) -> Result<usize, String> {
@@ -19526,9 +19139,7 @@ fn export_settings(app: AppHandle, target: String, display: Option<String>) -> R
         "exportedAt": unix_now(),
         "instances": instances,
         "bookmarks": load_bookmarks(&app),
-        // Hosts and records only; passwords never leave this computer.
         "databases": databases::export(&app).unwrap_or_default(),
-        // No accounts, invites, teams or web panel switches: see PORTABLE_SETTINGS.
         "app": portable_settings(&read_app_settings(&app)),
         "display": display,
     });
@@ -19600,7 +19211,6 @@ fn import_settings(app: AppHandle, source: String) -> Result<ImportSummary, Stri
 #[tauri::command(async)]
 #[specta::specta]
 fn stop_servers_for_update(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
-    // The installer ends the app without RunEvent::Exit, so the playit helper would outlive it.
     playit::stop();
     let running = {
         let processes = state.processes.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -19670,12 +19280,9 @@ async fn app_releases() -> Result<Vec<AppRelease>, String> {
     tauri::async_runtime::spawn_blocking(|| off_runtime(fetch_app_releases)).await.map_err(|error| error.to_string())?
 }
 
-/// The stable channel's manifest (also in tauri.conf.json) and the beta one next to it: a release
-/// tagged `beta` whose latest.json points at the newest pre-release.
 const STABLE_UPDATES: &str = "https://github.com/chicodev11/Monolab/releases/latest/download/latest.json";
 const BETA_UPDATES: &str = "https://github.com/chicodev11/Monolab/releases/download/beta/latest.json";
 
-/// The newest update for the beta channel: the beta manifest, or the stable one when that is newer.
 async fn beta_update(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>, String> {
     use tauri_plugin_updater::UpdaterExt;
     let check = |url: &str| {
@@ -19702,7 +19309,6 @@ async fn beta_update(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Upd
     })
 }
 
-/// Whether `a` is a newer release than `b` ("2.0.0" beats "2.0.0-beta.3").
 fn newer_version(a: &str, b: &str) -> bool {
     match (semver::Version::parse(a.trim_start_matches('v')), semver::Version::parse(b.trim_start_matches('v'))) {
         (Ok(a), Ok(b)) => a > b,
@@ -19721,14 +19327,12 @@ mod channel_tests {
     }
 }
 
-/// The version the beta channel would install, or `None` when this is the newest.
 #[tauri::command(async)]
 #[specta::specta]
 async fn check_beta_update(app: AppHandle) -> Result<Option<String>, String> {
     Ok(beta_update(&app).await?.map(|update| update.version))
 }
 
-/// Downloads and installs the beta channel's update, then restarts.
 #[tauri::command(async)]
 #[specta::specta]
 async fn install_beta_update(app: AppHandle) -> Result<(), String> {
@@ -19758,7 +19362,6 @@ async fn install_update(app: AppHandle, update: tauri_plugin_updater::Update, ve
     app.restart();
 }
 
-/// Installs a chosen release (older ones too) through the signed updater bundle of that release.
 #[tauri::command(async)]
 #[specta::specta]
 async fn install_app_version(app: AppHandle, version: String) -> Result<(), String> {
@@ -19784,8 +19387,6 @@ async fn install_app_version(app: AppHandle, version: String) -> Result<(), Stri
     install_update(app, update, &version).await
 }
 
-/// cloudflared and playitd started by an earlier run that ended without cleaning up (crash, force quit, update).
-/// Only our own copies in the app data folder whose Monolab is gone; another running Monolab keeps its own.
 fn sweep_stray_helpers(app: &AppHandle) {
     let Ok(dir) = app.path().monolab_data_dir() else { return };
     let dir = dir.to_string_lossy().to_lowercase();
@@ -20377,7 +19978,7 @@ fn export_bindings(path: &std::path::Path) -> Result<(), String> {
 fn export_bindings_here(path: &std::path::Path) -> Result<(), String> {
     specta_builder()
         .export(
-            specta_typescript::Typescript::default().header("// Generated file — do not edit. `npm run bindings:check` keeps it in sync."),
+            specta_typescript::Typescript::default().header(""),
             path,
         )
         .map_err(|error| error.to_string())?;
@@ -20390,14 +19991,12 @@ fn export_bindings_here(path: &std::path::Path) -> Result<(), String> {
     fs::write(path, text).map_err(|error| error.to_string())
 }
 
-/// A crash report from the last run that the user hasn't answered yet.
 #[tauri::command]
 #[specta::specta]
 fn pending_crash() -> Option<app_crash::PendingCrash> {
     app_crash::pending()
 }
 
-/// The user's answer to the crash dialog: send the report to the account server, or forget it.
 #[tauri::command]
 #[specta::specta]
 async fn answer_crash(send: bool) -> Result<(), String> {
@@ -20408,7 +20007,6 @@ async fn answer_crash(send: bool) -> Result<(), String> {
     app_crash::send(&monolink_account::server()).await
 }
 
-/// A screen that couldn't draw; kept like a panic and asked about on the next start.
 #[tauri::command]
 #[specta::specta]
 fn save_ui_crash(message: String, detail: String) {
@@ -20422,7 +20020,6 @@ fn record_panics() {
         let where_at = info.location().map(|at| format!("{}:{}", at.file(), at.line())).unwrap_or_else(|| "?".into());
         let trace = std::backtrace::Backtrace::force_capture().to_string();
         let line = format!("[{}] {where_at} — {info}\n{trace}\n\n", unix_now());
-        // Asked about on the next start; sent only if the user agrees.
         let message = info
             .payload()
             .downcast_ref::<&str>()
@@ -20449,7 +20046,6 @@ pub fn run() {
     let specta = specta_builder();
     let mut args = std::env::args().skip(1);
     let first = args.next();
-    // An agent's stdio MCP server: runs headless and never opens a window.
     if first.as_deref() == Some(acp::MCP_STDIO_FLAG) {
         std::process::exit(acp::mcp_stdio_bridge(&args.next().unwrap_or_default()));
     }
@@ -20470,9 +20066,7 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("maptile", |context, request, responder| {
             map_tile_protocol(context.app_handle().clone(), request, responder)
         })
-        // A second launch (double click, shortcut, autostart) brings this window forward instead of opening another app.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            // A Monolink invite link opened while the app runs arrives as an argument of the second launch.
             for arg in args.iter().filter(|one| one.starts_with("monolab://")) {
                 monolink_account::open_link(app, arg);
             }
@@ -20513,7 +20107,6 @@ pub fn run() {
             panel_backlog: Arc::new(Mutex::new(HashSet::new())),
             panel_kick: Arc::new(tokio::sync::Notify::new()),
             system: Arc::new(Mutex::new(System::new())),
-            // A region is about 3 MB in memory and a tile about 30 KB.
             map_cells: Arc::new(Mutex::new(Lru::new(64))),
             map_coarse: Arc::new(Mutex::new(Lru::new(256))),
             map_tiles: Arc::new(Mutex::new(Lru::new(1200))),
@@ -20531,7 +20124,6 @@ pub fn run() {
         .setup(|app| {
             data_root::init(app.handle());
             tray::build(app.handle())?;
-            // Started by "Start with Windows": stay in the tray until the user opens the window.
             fit_main_to_screen(app.handle());
             if !std::env::args().any(|one| one == tray::HIDDEN_ARG) {
                 tray::show_main(app.handle());
@@ -20570,7 +20162,6 @@ pub fn run() {
                 start_marked_servers(&handle);
             });
             sweep_stray_helpers(app.handle());
-            // Earlier versions downloaded cloudflared here for the web panel; it's no longer used.
             if let Ok(dir) = app.path().monolab_data_dir() {
                 let _ = std::fs::remove_dir_all(dir.join("tunnel"));
             }
@@ -20584,7 +20175,6 @@ pub fn run() {
             if settings.web_panel {
                 let _ = web::start(app.handle(), settings.web_panel_port);
             }
-            // monolab:// links: the installer registers the scheme; a dev build registers itself here.
             #[cfg(debug_assertions)]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
@@ -20626,9 +20216,6 @@ pub fn run() {
         });
 }
 
-/// Development builds only: `MONOLAB_PROFILE=b` runs a second, separate Monolab next to the usual one.
-/// It gets its own identifier, so its own data folder, device key, web storage and single-instance lock,
-/// which is what trying Monolink between two "devices" on one PC needs.
 fn dev_profile() -> Option<String> {
     if !cfg!(debug_assertions) {
         return None;
@@ -20667,7 +20254,6 @@ mod tests {
 
     #[test]
     fn hash_is_of_the_text_the_editor_got() {
-        // A CRLF file hashes the same as the text the editor was given (the read function's string), not as LF.
         let text = "a: 1\r\nb: 2\r\n";
         assert!(!super::saved_since(Some(text), Some(&crate::studio::hash(text))));
         assert!(super::saved_since(Some(text), Some(&crate::studio::hash("a: 1\nb: 2\n"))));
@@ -20680,11 +20266,9 @@ mod tests {
         let teammate = super::monolink_label(&host, "team-1");
         let call = |peer: &relay_proto::DeviceId, team: &str, command: &str| serde_json::json!({ "peer": peer.text(), "team": team, "command": command, "body": "{}" });
         let guard = |label: &str, command: &str, args: serde_json::Value| super::monolink_guard(label, command, Some(&args));
-        // The main window: every app command, but only the team log from a host.
         assert!(guard("main", "set_custom_command", serde_json::json!({})).is_none());
         assert!(guard("main", "monolink_call", call(&host, "team-1", "__team_log")).is_none());
         assert!(guard("main", "monolink_call", call(&host, "team-1", "send_command")).is_some());
-        // A Monolink window: its own host and team only, and no other app command.
         assert!(guard(&teammate, "monolink_call", call(&host, "team-1", "send_command")).is_none());
         assert!(guard(&teammate, "monolink_call", call(&other, "team-1", "list_instances")).is_some());
         assert!(guard(&teammate, "monolink_call", call(&host, "", "list_instances")).is_some());
@@ -20694,7 +20278,6 @@ mod tests {
         assert!(guard(&teammate, "set_custom_command", serde_json::json!({})).is_some());
         assert!(guard(&teammate, "read_editable_file", serde_json::json!({})).is_some());
         assert!(super::monolink_guard(&teammate, "monolink_call", None).is_some());
-        // A team view closes only itself.
         assert!(guard(&teammate, "monolink_close", call(&host, "team-1", "")).is_none());
         assert!(guard(&teammate, "monolink_close", call(&other, "team-1", "")).is_some());
     }

@@ -13,18 +13,13 @@ import "./ClientDetail.css";
 type Client = Sent<RawClient>;
 type Run = Sent<RawRun>;
 
-
-/** Loaders the launcher can start today. NeoForge and Forge need their installers run first.
- * Nova (Minecraft rebuilt in Rust) is offered when this copy of Monolab bundles it. */
 const LOADERS = ["Vanilla", "Fabric", "Quilt", "Nova"] as const;
-/** The one Minecraft version Nova plays. */
 const NOVA_VERSION = "26.3";
 type Loader = (typeof LOADERS)[number];
 type Sort = "played" | "name" | "created";
 
 const TILE_COLORS = ["#f2c94c", "#3aa0ff", "#ef4f6b", "#f08a3c", "#a46cff", "#35c26b", "#2fc7c0", "#e86fd1"];
 
-/** A stable colour and letter for an instance without its own icon. */
 function Tile({ client, size = "md" }: { client: Client; size?: "sm" | "md" | "lg" }) {
   const hash = [...client.id].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7);
   const color = TILE_COLORS[hash % TILE_COLORS.length];
@@ -70,10 +65,8 @@ export function ClientHome({
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<Client | null>(null);
   const [offlineName, setOfflineName] = useState<string | null>(null);
-  /** Open the name dialog; launch this instance once a name is saved. */
   const [naming, setNaming] = useState<{ then: Client | null } | null>(null);
   const [runs, setRuns] = useState<Record<string, Run>>({});
-  /** The instance whose detail page is open, by id. */
   const [openId, setOpenId] = useState<string | null>(null);
 
   const fail = (cause: unknown) => onError(trBack(String(cause)));
@@ -94,7 +87,6 @@ export function ClientHome({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once
   }, []);
 
-  // Installs and running games are watched by polling; it is cheap and works on the web panel too.
   const runsNow = useRef<Record<string, Run>>({});
   useEffect(() => {
     let gone = false;
@@ -118,7 +110,6 @@ export function ClientHome({
         runsNow.current = next;
         setRuns(next);
       } catch {
-        // The next tick tries again.
       }
       if (!gone) timer = window.setTimeout(tick, Object.keys(runsNow.current).length ? 700 : 2000);
     }
@@ -162,7 +153,6 @@ export function ClientHome({
       fail(cause);
     }
   }
-  /** The play control: Play, progress while installing, Stop while running. */
   function playButton(client: Client, compact = false) {
     const run = runs[client.id];
     if (run?.stage === "running") {
@@ -351,7 +341,6 @@ export function ClientHome({
                   key={client.id}
                   className={`ch-card${runs[client.id] ? " live" : ""}`}
                   onClick={(event) => {
-                    // The play and menu buttons inside the card do their own thing.
                     if (!(event.target as HTMLElement).closest("button, [role='menu']")) setOpenId(client.id);
                   }}
                 >
@@ -407,7 +396,6 @@ function CreateDialog({ onClose, onCreated, onError }: {
   useEffect(() => {
     commands.bundledForks().then((forks) => setNova(forks.nova)).catch(() => setNova(false));
   }, []);
-  // Fabric and Quilt follow Fabric's list; the others start from every release.
   const source = loader === "Fabric" || loader === "Quilt" ? "Fabric" : "Vanilla";
   useEffect(() => {
     if (loader === "Nova") {

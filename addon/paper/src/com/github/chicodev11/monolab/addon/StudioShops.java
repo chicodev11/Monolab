@@ -20,11 +20,6 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Studio shops ({@code shop}): the {@code shop} action opens a chest screen of goods. Left click buys, right click
- * sells, shift + right click sells all. Money is a player variable or the Vault economy. Same rules as
- * {@code crates/studio-format/src/shop.rs}. Also the {@code money} action and condition (Vault).
- */
 final class StudioShops implements Listener {
     private static final int MOST_GOODS = 54;
     private static final List<String> CURRENCIES = List.of("variable", "vault");
@@ -36,7 +31,6 @@ final class StudioShops implements Listener {
 
     record Good(String item, int amount, double buy, double sell) {}
 
-    /** Marks our shop screens. */
     static final class ShopHolder implements InventoryHolder {
         final String shop;
         Inventory inventory;
@@ -121,8 +115,6 @@ final class StudioShops implements Listener {
         return Double.isFinite(value) ? Math.max(0, Math.min(value, 1e12)) : 0;
     }
 
-    // ---------- the file ----------
-
     static List<Good> goods(Map<String, Object> data) {
         List<Good> out = new ArrayList<>();
         if (data.get("goods") instanceof List<?> list) {
@@ -201,13 +193,10 @@ final class StudioShops implements Listener {
         return null;
     }
 
-    // ---------- money ----------
-
     private Double balance(Player player, Map<String, Object> data) {
         return "vault".equals(currency(data)) ? StudioEconomy.balance(player) : Double.valueOf(actions.playerNumber(player, variable(data)));
     }
 
-    /** Adds (or with a negative amount takes) money; false when it couldn't. */
     private boolean pay(Player player, Map<String, Object> data, double amount) {
         if ("vault".equals(currency(data))) {
             return StudioEconomy.change(player, amount);
@@ -217,9 +206,6 @@ final class StudioShops implements Listener {
         return true;
     }
 
-    // ---------- the screen ----------
-
-    /** The {@code shop} action. On the player's thread. */
     void open(Player player, String id) {
         Map<String, Object> data = shops.get(id);
         if (data == null || problem(data) != null) {
@@ -348,7 +334,6 @@ final class StudioShops implements Listener {
         return "<green>Sold " + times * good.amount() + " " + good.item() + " for " + moneyText(earned) + " " + name + ".";
     }
 
-    /** Whether a stack is the good: our items by id, vanilla ones by material (and not one of ours). */
     private boolean same(ItemStack stack, String item) {
         if (stack == null || stack.getType().isAir()) {
             return false;
@@ -375,7 +360,6 @@ final class StudioShops implements Listener {
                 try {
                     player.closeInventory();
                 } catch (RuntimeException ignored) {
-                    // Shutting down.
                 }
             }
         }

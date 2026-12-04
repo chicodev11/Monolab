@@ -35,7 +35,6 @@ pub fn is_our_addon(name: &str) -> bool {
 }
 
 pub fn event_folder(server: &Path) -> PathBuf {
-    // A Pumpkin server that never ran has no pumpkin.toml yet, only its program.
     if server.join(crate::pumpkin::CONFIG).is_file() || server.join(crate::cores::PUMPKIN_EXE).is_file() {
         server.join("plugins").join("data").join(PUMPKIN_PLUGIN_NAME)
     } else if server.join("mods").is_dir() && !server.join("plugins").is_dir() {
@@ -122,7 +121,6 @@ struct PumpkinTargetFile {
 pub struct PumpkinTarget {
     pub id: String,
     pub games: Vec<String>,
-    /// Set when the add-on is built against the user's PumpkinMC fork (a commit, not a release).
     #[serde(default)]
     pub rev: Option<String>,
 }
@@ -135,7 +133,6 @@ fn pumpkin_targets() -> &'static [PumpkinTarget] {
 }
 
 pub fn pumpkin_target(version: &str) -> Option<&'static PumpkinTarget> {
-    // A server on the bundled fork is named `monolab-fork`; it runs the add-on built against that fork.
     if version == crate::forks::PUMPKIN_FORK {
         return pumpkin_targets().iter().find(|target| target.rev.is_some());
     }
@@ -318,7 +315,6 @@ pub struct LiveState {
     pub jvm: Option<JvmLive>,
 }
 
-/// JVM detail the add-on (34+) sends for the advanced monitor.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct JvmLive {

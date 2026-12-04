@@ -1,4 +1,3 @@
-
 import { call, onMonolink } from "./bridge";
 import { tr } from "./i18n";
 export type PickedFile = { name: string; data: string };
@@ -30,7 +29,6 @@ export function pickRawFiles(accept: string, multiple = false): Promise<File[]> 
   });
 }
 
-/** Piece size for sending a file through Monolink (the host accepts up to 4 MB). */
 const MONOLINK_PART = 1024 * 1024;
 
 function base64Of(bytes: Uint8Array) {
@@ -39,7 +37,6 @@ function base64Of(bytes: Uint8Array) {
   return btoa(text);
 }
 
-/** Sends a file to the host in pieces over Monolink; gives the same token as the web panel's upload. */
 async function uploadViaMonolink(file: File): Promise<string> {
   const { upload } = await call<{ upload: string }>("__upload_begin", { name: file.name, size: file.size });
   for (let at = 0; at < file.size; at += MONOLINK_PART) {

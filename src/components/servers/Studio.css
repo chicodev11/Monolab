@@ -1,9 +1,6 @@
-/* Studio S3-S6 (StudioActions, StudioFields, StudioPreview, StudioNodes, StudioPage). Grey only, no side stripes. */
-
 .wb-seg.slide.three { grid-template-columns: 1fr 1fr 1fr; }
 .wb-seg.slide.three::before { width: calc(33.333% - 4px); }
 
-/* Action and condition lists */
 .studio-steps { display: grid; gap: 8px; }
 .studio-steps-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-2); font-size: var(--fs-body); font-weight: 600; }
 .studio-steps-empty { margin: 0; padding: 12px 12px; border: 1px dashed var(--line); border-radius: var(--r-sm); color: var(--text-3); font-size: var(--fs-label); }
@@ -31,7 +28,6 @@
 .studio-step-unknown { margin: 0; font-size: var(--fs-label); }
 .studio-shape { font-family: var(--mono); letter-spacing: 0.4em; }
 
-/* Live activity under the file list */
 .studio-live { display: grid; gap: 2px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .studio-live .studio-group-head { justify-content: flex-start; }
 .studio-live .studio-group-head small { margin-left: auto; font-weight: 500; text-transform: none; letter-spacing: 0; }
@@ -44,7 +40,6 @@
 .studio-live-row em { margin-right: 6px; color: var(--text-3); font-style: normal; }
 .studio-runs { display: flex; align-items: center; gap: 8px; margin: 10px 16px 0; padding: 8px 12px; border-radius: var(--r-md); background: var(--panel-2); color: var(--text-2); font-size: var(--fs-label); }
 .studio-runs svg { flex: none; width: 14px; height: 14px; color: var(--text-3); }
-/* In-game test tool above a rule's fields. */
 .studio-test { margin: 10px 16px 0; border-radius: var(--r-md); background: var(--panel-2); }
 .studio-test-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-label); text-align: left; cursor: pointer; border-radius: var(--r-md); }
 .studio-test-head small { flex: 1; min-width: 0; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -57,7 +52,6 @@
 .studio-test-run { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-label); color: var(--text-2); }
 .studio-test-run svg { flex: none; width: 14px; height: 14px; margin-top: 2px; color: var(--text-3); }
 
-/* Previews: chat command line, chest menu, item tooltip, recipe grid. Game greys only. */
 .mc-typed { color: #ccc; }
 .mc-menu { display: grid; gap: 6px; padding: 8px; border-radius: var(--r-xs); background: #c6c6c6; }
 .mc-menu-title { color: #404040; font-size: var(--fs-label); }
@@ -75,7 +69,6 @@
 .mc-recipe-grid { display: grid; grid-template-columns: repeat(3, 26px); gap: 2px; }
 .mc-recipe-arrow { color: #404040; font-size: var(--fs-title); }
 
-/* Rule nodes: the graph on the left, the picked node's fields on the right. */
 .studio-body.nodes { grid-template-columns: minmax(0, 1fr); }
 .studio-nodes { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); }
 .studio-nodes-canvas { min-width: 0; min-height: 0; overflow: auto; padding: 24px 20px 28px; }
@@ -93,7 +86,6 @@
 .studio-nodes-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .studio-nodes-panel .studio-step-fields .studio-field { flex-basis: 100%; }
 .studio-nodes-hint { margin: 0; font-size: var(--fs-label); }
-/* Node editor (StudioGraph). The canvas pans and zooms; wires are SVG under the nodes. */
 .studio-graph { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); }
 .studio-graph-canvas { position: relative; min-width: 0; min-height: 420px; overflow: clip; outline: none; background-color: var(--bg); background-image: radial-gradient(var(--line-soft) 1px, transparent 1px); background-size: 22px 22px; cursor: default; touch-action: none; user-select: none; }
 .studio-graph-canvas.panning { cursor: grabbing; }
@@ -150,28 +142,24 @@
   .studio-node { transition: none; }
 }
 
-/* Boss bar preview: the game's bar at the top of the screen (game colors, like the other previews). */
 .mc-bossbar { display: grid; justify-items: center; gap: 4px; width: min(320px, 100%); align-self: flex-start; }
 .mc-bossbar-title { text-align: center; color: #fff; }
 .mc-bossbar-track { position: relative; width: 100%; height: 6px; background: color-mix(in srgb, var(--bar) 30%, #000); }
 .mc-bossbar-fill { height: 100%; background: var(--bar); }
 .mc-bossbar-notch { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0, 0, 0, 0.6); }
 
-/* Hologram preview: a text display floating in the world (the game's default dark backing). */
 .mc-hologram { display: grid; justify-items: center; padding: 2px 4px; background: rgba(0, 0, 0, 0.25); color: #fff; text-align: center; }
 .mc-hologram.bare { background: none; }
 .mc-hologram.shadow { text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.6); }
 .studio-fields-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .studio-fields-row.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
-/* NPC preview: its name tag over a stand-in for the mob. */
 .mc-npc { display: grid; justify-items: center; gap: 6px; }
 .mc-npc-name { padding: 1px 4px; background: rgba(0, 0, 0, 0.25); color: #fff; text-align: center; }
 .mc-npc-body { display: grid; place-items: center; width: 64px; height: 110px; background: #4a4a4a; color: #ddd; font-size: var(--fs-label); text-align: center; }
 .mc-npc-body.baby { width: 40px; height: 64px; }
 .mc-npc-body.glow { outline: 2px solid #fff; }
 
-/* Dialog preview: the game's dialog screen (dark backing, grey buttons). */
 .mc-dialog { display: grid; justify-items: center; gap: 6px; width: min(340px, 100%); color: #fff; }
 .mc-dialog-title { margin-bottom: 4px; text-align: center; }
 .mc-dialog-text { width: 100%; text-align: center; }
@@ -186,7 +174,6 @@
 .mc-dialog-item { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
 .mc-dialog-exit { width: 60%; margin-top: 4px; }
 
-/* Loot preview: each entry's share of a roll. */
 .mc-loot { display: grid; gap: 3px; width: min(320px, 100%); color: #fff; }
 .mc-loot-rolls { color: #aaa; }
 .mc-loot-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
@@ -194,20 +181,17 @@
 .mc-loot-share { color: #aaa; }
 .studio-loot-chance { margin-left: auto; }
 
-/* Advancement preview: the toast in the corner of the screen. */
 .mc-toast { display: flex; align-items: center; gap: 8px; width: min(300px, 100%); padding: 8px 8px; border: 2px solid #555; background: #212121; color: #fff; }
 .mc-toast-text { display: grid; gap: 1px; min-width: 0; }
 .mc-toast-head { color: #ffff55; }
 .mc-toast-head.challenge { color: #ff55ff; }
 
-/* World preview: name, kind and flat layers. */
 .mc-world { display: grid; gap: 4px; width: min(260px, 100%); color: #fff; }
 .mc-world-name { font-weight: 700; }
 .mc-world-kind { color: #aaa; }
 .mc-world-layers { display: grid; gap: 1px; margin-top: 4px; }
 .mc-world-layer { display: flex; justify-content: space-between; padding: 2px 8px; background: #3a3a3a; }
 .mc-inline .mc-line { display: inline; }
-/* The game's own pictures (gameArt.tsx): pixel art scaled without blurring. */
 .mc-piece { position: relative; flex: none; background-repeat: no-repeat; image-rendering: pixelated; }
 .mc-art-line { display: block; line-height: 0; }
 .mc-art-line canvas { display: inline-block; image-rendering: pixelated; }
@@ -234,7 +218,6 @@
 .mc-fit { display: flex; width: 100%; min-width: 0; justify-content: center; }
 .mc-fit-body { display: flex; flex-direction: column; align-items: center; min-width: 100%; width: max-content; }
 
-/* Item slots in the forms: a game-like table to click items into, and the item picker. Game greys only. */
 .studio-slot { position: relative; display: grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 4px; border: 2px solid; border-color: #373737 #fff #fff #373737; border-radius: 0; background: #8b8b8b; cursor: pointer; transition: background-color 120ms var(--ease); }
 .studio-slot:hover { background: #a8a8a8; }
 .studio-slot:focus-visible { outline: 2px solid var(--focus, #fff); outline-offset: 2px; }
@@ -275,12 +258,10 @@
 .studio-picker-choice .mc-slot.pictured { background: none; }
 .studio-picker-more { margin: 0; color: var(--text-3); font-size: var(--fs-label); }
 
-/* Block and furniture looks in the preview (no motion, so nothing to turn off for reduced motion). */
 .mc-look { display: grid; place-items: center; min-height: 180px; perspective: 600px; }
 .mc-look img { image-rendering: pixelated; }
 .mc-look-flat { width: 128px; height: 128px; object-fit: cover; object-position: top; }
 .mc-cube, .mc-cross { position: relative; width: 96px; height: 96px; transform-style: preserve-3d; transform: rotateX(-30deg) rotateY(-45deg); }
-/* An animated picture (a tall strip with a .png.mcmeta) shows its first frame. */
 .mc-cube img, .mc-cross img { position: absolute; inset: 0; width: 96px; height: 96px; object-fit: cover; object-position: top; backface-visibility: hidden; }
 .mc-cube .top { transform: rotateX(90deg) translateZ(48px); }
 .mc-cube .bottom { transform: rotateX(-90deg) translateZ(48px); filter: brightness(0.5); }
@@ -291,14 +272,12 @@
 .mc-cross img:last-child { transform: rotateY(-45deg); }
 .studio-trade-row { grid-template-columns: minmax(0, 1fr) minmax(0, 96px); align-items: end; }
 
-/* Held item quick edit */
 .studio-held-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .studio-held-bar .studio-field { flex: 1 1 220px; min-width: 0; margin: 0; }
 .studio-held-text { width: 100%; min-height: 360px; padding: 12px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); color: var(--text); font-family: var(--code); font-size: var(--fs-label); line-height: 1.5; resize: vertical; }
 .studio-held-problem { margin: 0; font-size: var(--fs-label); color: var(--danger); }
 .studio-sync-lines { display: grid; gap: 4px; margin: 0; padding-left: 20px; font-size: var(--fs-label); color: var(--text-2); }
 
-/* Structure file */
 .studio-structure-file {
   display: flex;
   align-items: center;
@@ -327,17 +306,13 @@
   font-size: var(--fs-label);
 }
 
-/* Phone width: the view tabs (three with Nodes) get their own row under the name. */
 @media (max-width: 520px) {
   .studio-head { flex-wrap: wrap; }
   .studio-head .title-actions { flex: 1 0 100%; justify-content: flex-end; }
 }
 
-/* 2026-11-24: closer to the game's own look, with its textures where the client has them. */
-/* Tooltip: the game's colors — near-black purple fill and the purple gradient frame one pixel inside. */
 .mc-tooltip { position: relative; padding: 4px 8px; border: 2px solid rgba(16, 0, 16, 0.94); background: rgba(16, 0, 16, 0.94); }
 .mc-tooltip::before { content: ""; position: absolute; inset: 0; border: 2px solid transparent; border-image: linear-gradient(rgba(80, 0, 255, 0.55), rgba(40, 0, 127, 0.55)) 1; pointer-events: none; }
-/* Slots: the game's bevel (dark top-left, light bottom-right) around the gray. */
 .mc-scene .mc-slot:not(.bare):not(.art) { box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #ffffff; }
 .mc-server-icon.art { width: 64px; height: 64px; image-rendering: pixelated; }
 .mc-ping { width: 20px; height: 16px; margin-left: 6px; vertical-align: -3px; image-rendering: pixelated; }
@@ -356,7 +331,6 @@
 .mc-world-block .mc-slot { width: 24px; height: 24px; }
 .mc-world-layer { align-items: center; }
 
-/* The game's own slot and tooltip pictures, in its pixels (one game pixel is 2). */
 .mc-scene .mc-slot.art { width: 36px; height: 36px; padding: 2px; background: var(--slot) 0 0 / 36px 36px no-repeat; image-rendering: pixelated; }
 .mc-scene .mc-slot small { right: 0; bottom: 0; line-height: 0; }
 .mc-trade-gap { width: 36px; }
@@ -367,10 +341,6 @@
 .mc-tooltip-name { margin-bottom: 4px; }
 .mc-scene .mc-slot.pictured:not(.art):not(.bare) { width: 36px; height: 36px; padding: 2px; }
 
-/* ---------- 2026-11-25 studio overhaul: one rhythm (4/8/12/16), neutral cards, aligned labels. ---------- */
-/* Scoped under .studio-page so it wins over the older studio rules in App.css (loaded after this file). */
-
-/* File list */
 .studio-page .studio-list { gap: 4px; padding: 12px; }
 .studio-page .studio-tools { gap: 8px; margin-bottom: 8px; }
 .studio-page .studio-tools .studio-assets-entry { height: 32px; padding: 0 12px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--r-sm); transition: background-color var(--fast), border-color var(--fast); }
@@ -386,7 +356,6 @@
 .studio-page .studio-live { gap: 4px; }
 .studio-page .studio-live-row { padding: 4px 8px; }
 
-/* Head: icon tile, name and kind, state chip, view switch, more, save. */
 .studio-page .studio-head { min-height: 60px; gap: 12px; padding: 12px 16px; }
 .studio-page .studio-mark { width: 36px; height: 36px; border-radius: var(--r-sm); border: 1px solid var(--line-soft); }
 .studio-page .studio-head-title { gap: 2px; }
@@ -399,7 +368,6 @@
 .studio-page .studio-alert,
 .studio-page .studio-runs { padding: 8px 12px; border: 1px solid var(--line-soft); }
 
-/* Form: a readable column of fields; labels above inputs, hints under them. */
 .studio-page .studio-form { padding: 16px 16px 24px; }
 .studio-page .studio-fields { gap: 16px; }
 .studio-page .studio-fields-row { gap: 12px; align-items: start; }
@@ -408,7 +376,6 @@
 .studio-page .studio-field small { color: var(--text-3); font-size: var(--fs-label); line-height: 1.45; }
 .studio-page .studio-field textarea { min-height: 64px; padding: 8px 12px; border-radius: var(--r-sm); }
 .studio-page .studio-number input { max-width: 180px; }
-/* Switch rows read as one setting each: label left, switch right, in a quiet card. */
 .studio-page .studio-toggle { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: var(--panel); color: var(--text); font-size: var(--fs-body); font-weight: 550; }
 .studio-page .studio-fields > .studio-toggle:first-child { background: var(--panel-2); }
 .studio-page .studio-item-part { gap: 8px; padding: 0; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: var(--panel); }
@@ -420,12 +387,10 @@
 .studio-page .studio-steps-head { font-size: var(--fs-label); }
 .studio-page .studio-placeholders { padding: 8px 12px; border-radius: var(--r-sm); background: var(--panel-2); }
 
-/* Preview pane: a framed card with a small heading. */
 .studio-page .studio-preview { gap: 12px; margin: 12px 12px 12px 0; padding: 12px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
 .studio-page .studio-preview-label { min-height: 26px; color: var(--text-2); font-size: var(--fs-label); font-weight: 600; letter-spacing: 0; text-transform: none; }
 .studio-page .mc-scene { border-radius: var(--r-sm); }
 
-/* Start screen */
 .studio-page .studio-start { gap: 8px; padding: 32px; }
 .studio-page .studio-start > p { margin: 0 0 16px; }
 .studio-page .studio-start-grid { gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
@@ -436,7 +401,6 @@
   .studio-page .studio-tools .studio-assets-entry { transition: none; }
 }
 
-/* Announcement schedule (StudioAnnouncementFields). */
 .studio-schedule { display: grid; gap: 16px; }
 .studio-times { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .studio-time { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 2px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: var(--panel); }
@@ -444,7 +408,6 @@
 .studio-time .icon-button { width: 26px; height: 26px; }
 .studio-time .icon-button svg { width: 14px; height: 14px; }
 .studio-days { display: flex; flex-wrap: wrap; gap: 8px; }
-/* Big checkbox in front of the name (the app's multi-pick style). */
 .studio-days .studio-day { display: inline-flex; align-items: center; gap: 8px; min-width: 76px; height: 40px; padding: 0 12px 0 12px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: var(--panel); color: var(--text-2); font-family: var(--mono); font-size: var(--fs-body); cursor: pointer; transition: border-color var(--fast), background-color var(--fast); }
 .studio-days .studio-day:hover { border-color: var(--line); background: var(--raise); }
 .studio-days .studio-day:has(input:checked) { border-color: var(--text-3); color: var(--text); }

@@ -1,6 +1,3 @@
-//! `/etc/monolab-node/config.toml`: which account-server keys to trust, which server folders this
-//! machine has, and which team may reach which of them.
-
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -12,15 +9,11 @@ pub const DEFAULT_DATA: &str = "/var/lib/monolab-node";
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// The account server's grant keys, `kid:hex` (what `monolab-relay --data … --grant-pin` prints).
     pub grant_keys: Vec<String>,
-    /// How many console lines a teammate gets at most.
     #[serde(default = "default_console_lines")]
     pub console_lines: usize,
-    /// The tmux socket the servers run under (`tmux -S`). Empty: the service user's own tmux.
     #[serde(default)]
     pub tmux_socket: String,
-    /// The account server, for pairing and saying where this node is.
     #[serde(default = "default_accounts")]
     pub accounts_url: String,
     #[serde(default)]
@@ -32,22 +25,15 @@ pub struct Config {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServerConfig {
-    /// The server's id here; grants name servers by it.
     pub id: String,
     pub name: String,
-    /// The server folder (absolute).
     pub path: PathBuf,
-    /// The tmux session the server's console runs in. Empty: the id.
     #[serde(default)]
     pub tmux: String,
-    /// The console log, inside the server folder.
     #[serde(default = "default_log")]
     pub log: String,
-    /// What starts the server in its tmux session, run by `sh -c` in the server folder
-    /// (`java -Xmx4G -jar server.jar nogui`). Empty: teammates can't start it from the app.
     #[serde(default)]
     pub start: String,
-    /// What is typed into the console to stop the server.
     #[serde(default = "default_stop")]
     pub stop: String,
 }
@@ -55,11 +41,8 @@ pub struct ServerConfig {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TeamConfig {
-    /// The team's id on the account server.
     pub id: String,
-    /// Server ids (above) attached to this team.
     pub servers: Vec<String>,
-    /// Of those, the ones where console commands are for Admins and the Owner only.
     #[serde(default)]
     pub admin_only: Vec<String>,
 }
@@ -90,7 +73,6 @@ fn plain_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '-' | '_' | '.'))
 }
 
-/// `1:<hex>`; `None` when malformed.
 pub fn parse_key(text: &str) -> Option<(u8, [u8; 32])> {
     let (kid, key) = text.trim().split_once(':')?;
     Some((kid.trim().parse().ok()?, relay_proto::unhex(key.trim())?.try_into().ok()?))

@@ -4,10 +4,8 @@ import { tr } from "../../lib/i18n";
 import { readSwitches, saveSwitches, type NoticeSwitches } from "../../lib/teamNotice";
 import { Switch } from "../primitives";
 
-/** Settings → Notifications: which team notices (F4) this PC shows. */
 export function TeamNoticeSettings() {
   const [switches, setSwitches] = useState<NoticeSwitches>(readSwitches);
-  // Team notices only mean something in a team (P11): shown once the account says it has one.
   const [inTeam, setInTeam] = useState(false);
   useEffect(() => {
     let gone = false;

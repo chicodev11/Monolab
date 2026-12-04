@@ -1,13 +1,3 @@
-//! The host's record of everything other people did on its servers: Monolink teammates and
-//! web panel accounts. One JSON line per request in
-//! `team-log/<YYYY-MM>.jsonl` (app data), never trimmed: when something breaks — a world setting
-//! changed, a file deleted, a plugin added — the host can see who did it. Only the host can read or
-//! clear it: neither command is on the web allow list, and Monolink windows can't call them.
-//!
-//! A screen left open asks the same thing again and again, so the same person reading the same thing
-//! with the same arguments within a minute stays one line with a count. Writes and refusals always get
-//! their own line.
-
 use crate::data_root::MonolabDirs;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -20,42 +10,28 @@ use tauri::{AppHandle, Manager};
 
 const FOLDER: &str = "team-log";
 
-/// Asked over and over by the screens; they say nothing about what someone did.
 const QUIET: &[&str] = &["__events", "__whoami", "__upload_part", "__presence", "__editing", "__live", "__download_part"];
 
-/// Argument names whose values are never written down.
-// (Not plain `key`: setting edits name the setting that way, like `"key": "difficulty"`.)
 const SECRET: &[&str] = &["password", "secret", "token", "apiKey", "api_key", "privateKey", "pin", "data", "bytes"];
 
-/// A repeat of the same read within this long joins the line before.
 const SAME_READ_MS: f64 = 60_000.0;
 
-/// How far back from the end of the month file a repeat is looked for.
 const TAIL_BYTES: u64 = 64 * 1024;
 
 #[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamLogEntry {
-    /// Milliseconds since 1970.
     pub at: f64,
-    /// `@handle` for a teammate, the web account's name otherwise.
     pub who: String,
-    /// `team` or `web`, with the role: `team · developer`, `web · Manager`.
     pub via: String,
-    /// The device the request came from (Monolink), empty for the web panel.
     pub device: String,
-    /// The server it was about, empty for requests about no server.
     pub server: String,
     pub command: String,
-    /// The arguments, with secrets left out and long text shortened.
     pub detail: String,
     pub ok: bool,
-    /// Why it was refused or failed.
     pub error: String,
-    /// How many times this same read came in a row (1 for most lines).
     #[serde(default = "one")]
     pub count: u32,
-    /// When the last of them came: the same as `at` for a single request.
     #[serde(default)]
     pub last_at: f64,
 }
@@ -72,7 +48,6 @@ impl TeamLogEntry {
         Some(entry)
     }
 
-    /// Only successful reads fold together.
     fn folds(&self) -> bool {
         self.ok && self.error.is_empty() && crate::web::api::is_read(&self.command)
     }
@@ -89,8 +64,6 @@ impl TeamLogEntry {
     }
 }
 
-/// What to show and export: one server (or all), one person (or everyone), a command or its
-/// arguments containing some text, refused requests only.
 #[derive(Clone, Debug, Default)]
 struct Filter {
     server: String,
@@ -123,7 +96,6 @@ fn lock() -> std::sync::MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(|poison| poison.into_inner())
 }
 
-/// The arguments as they should be kept: secrets out, long strings cut (with their length).
 pub fn redact(value: &Value) -> Value {
     match value {
         Value::Object(map) => Value::Object(
@@ -146,7 +118,6 @@ pub fn redact(value: &Value) -> Value {
     }
 }
 
-/// Writes down one request. `via` is like `team · developer`.
 #[allow(clippy::too_many_arguments)]
 pub fn record(app: &AppHandle, who: &str, via: &str, device: &str, command: &str, body: &Value, result: &Result<Value, String>) {
     if QUIET.contains(&command) {
@@ -193,8 +164,6 @@ fn append(app: &AppHandle, entry: &TeamLogEntry) -> Result<(), String> {
     writeln!(file, "{line}").map_err(|error| error.to_string())
 }
 
-/// Adds `entry` to the same read near the end of the file, if one came within a minute. Only the
-/// lines from that one on are written again; nothing is dropped.
 fn fold(path: &Path, entry: &TeamLogEntry) -> std::io::Result<bool> {
     let Ok(mut file) = OpenOptions::new().read(true).write(true).open(path) else { return Ok(false) };
     let length = file.metadata()?.len();
@@ -202,7 +171,6 @@ fn fold(path: &Path, entry: &TeamLogEntry) -> std::io::Result<bool> {
     file.seek(SeekFrom::Start(from))?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
-    // Start at a whole line.
     let skip = if from == 0 {
         0
     } else {
@@ -220,8 +188,6 @@ fn fold(path: &Path, entry: &TeamLogEntry) -> std::io::Result<bool> {
     Ok(true)
 }
 
-/// Looks for the same read in `tail` (whole lines). Returns where the rewrite starts in `tail` and
-/// the text from there on: that line with the count raised, then every line after it as it was.
 fn fold_into(tail: &str, entry: &TeamLogEntry) -> Option<(usize, String)> {
     let mut lines = Vec::new();
     let mut offset = 0;
@@ -244,7 +210,6 @@ fn fold_into(tail: &str, entry: &TeamLogEntry) -> Option<(usize, String)> {
     None
 }
 
-/// The month files, newest first.
 fn months(app: &AppHandle) -> Vec<PathBuf> {
     let Ok(dir) = folder(app) else { return Vec::new() };
     let mut files: Vec<PathBuf> = fs::read_dir(dir)
@@ -257,9 +222,6 @@ fn months(app: &AppHandle) -> Vec<PathBuf> {
     files
 }
 
-/// What other people did, newest first: for one server (or all, with `server` empty), one person
-/// (or everyone), a command or arguments holding `text`, only refused ones, before a time (for
-/// paging), at most `limit`.
 #[tauri::command(async)]
 #[specta::specta]
 #[allow(clippy::too_many_arguments)]
@@ -292,8 +254,6 @@ pub fn team_log(
     out
 }
 
-/// Saves what the filters show as a CSV file, oldest first (this PC only: not on the web allow list,
-/// refused in Monolink windows). Returns how many lines were written.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn export_team_log(
@@ -355,8 +315,6 @@ fn csv_row(fields: &[&str]) -> String {
     line
 }
 
-/// One CSV cell. Quotes, commas and line breaks are quoted; text a spreadsheet would run as a formula
-/// (teammates choose what they send) starts with `'` so it stays text.
 fn csv_field(value: &str) -> String {
     let guarded = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) { format!("'{value}") } else { value.to_string() };
     if guarded.contains([',', '"', '\n', '\r']) {
@@ -366,8 +324,6 @@ fn csv_field(value: &str) -> String {
     }
 }
 
-/// Clears the log (this PC only: not on the web allow list, refused in Monolink windows). The
-/// clearing itself is the first line of the new log.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn clear_team_log(app: AppHandle) -> Result<u32, String> {
@@ -409,7 +365,6 @@ mod tests {
         list.iter().map(|one| serde_json::to_string(one).unwrap() + "\n").collect()
     }
 
-    /// Writes `entry` the way `append` does, on a file held as text.
     fn append(file: &mut String, entry: &TeamLogEntry) {
         if entry.folds() {
             if let Some((offset, text)) = fold_into(file, entry) {

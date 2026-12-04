@@ -944,7 +944,6 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, text
 .adv-col { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
 .adv-col > .card:last-child { flex: 1; }
 @media (max-width: 1100px) { .advanced-monitor { grid-template-columns: minmax(0, 1fr); } }
-/* Two columns share rows so the first cards line up side by side */
 @media (min-width: 1101px) {
   .advanced-monitor:not(:has(> .adv-col:only-child)) > .adv-col { display: contents; }
   .advanced-monitor:not(:has(> .adv-col:only-child)) .adv-ticks { grid-column: 1; grid-row: 1; }

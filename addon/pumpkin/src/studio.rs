@@ -1,9 +1,3 @@
-//! The studio on Pumpkin: the looks (scoreboard, tab list, MOTD, chat format, join and leave messages,
-//! announcements, boss bar, holograms) from the same JSON files the Paper add-on reads, in `<data folder>/studio/<kind>/<id>.json`.
-//! The interactive kinds (commands, menus, items, recipes, rules, NPCs, dialogs, loot, advancements, worlds) are in `play`.
-//! Files are rechecked every 2 seconds and what loaded goes to `studio/status.json` for the app.
-//! The checks and the MiniMessage reader are the shared `studio-format` crate's.
-
 use pumpkin_plugin_api::boss_bar::{BossBar, BossBarColor, BossBarDivision};
 use pumpkin_plugin_api::scoreboard::{DisplaySlot, NumberFormat, RenderType, Scoreboard};
 use pumpkin_plugin_api::text::TextComponent;
@@ -32,18 +26,12 @@ pub mod structures;
 mod tests_tool;
 pub mod worldgen;
 
-/// The feature tick runs every this many server ticks; files are rechecked every 4th.
 pub const TICK_EVERY: u64 = 10;
 const OBJECTIVE: &str = "monolab";
 const MOST_LINES: usize = 15;
-/// Our hologram entities carry this plus the file name as a hidden custom name. They aren't saved with their chunk;
-/// ones an older add-on saved still come back and are taken over or removed by name.
 const HOLOGRAM_TAG: &str = "monolab-hologram:";
-/// Holograms are matched against the world this often.
 const HOLOGRAM_SCAN_SECONDS: u64 = 5;
-/// The invisible click box over a hologram that has `actions` or `clickToFlip`.
 const HOLOGRAM_BOX_TAG: &str = "monolab-hologram-box:";
-/// The text animations, as in the Paper add-on.
 const HOLOGRAM_ANIMATIONS: [&str; 6] = ["none", "float", "bounce", "pulse", "sway", "spin"];
 
 struct Loaded {
@@ -62,50 +50,33 @@ pub struct Studio {
     status_written: bool,
     off: BTreeSet<String>,
     ticks: u64,
-    /// Per player (uuid): when the sidebar / tab list was last drawn, and whether ours is showing.
     board_at: HashMap<String, u64>,
     boarded: HashSet<String>,
     tab_at: HashMap<String, u64>,
     tabbed: HashSet<String>,
     bar_at: HashMap<String, u64>,
     bars: HashMap<String, BossBar>,
-    /// Hologram entities in use, by file name; rebuilt from the world on every scan.
     holograms: HashMap<String, Entity>,
-    /// The hologram files changed: the next tick removes ours and makes them again.
     holograms_dirty: bool,
-    /// Click boxes of the holograms that react to a right click, by file name.
     hologram_boxes: HashMap<String, Entity>,
-    /// The page each hologram shows and the second it last turned.
     hologram_pages: HashMap<String, (usize, u64)>,
-    /// `<id>/<player uuid>`: when the player may click again (cooldown), and their last click (one click can
-    /// arrive as two interact events).
     hologram_cooldowns: HashMap<String, u64>,
     hologram_clicks: HashMap<String, u64>,
-    /// Nametags riding players, by player uuid, and the names whose normal name is hidden.
     nametags: HashMap<String, nametags::Tag>,
     nametag_hidden: HashSet<String>,
-    /// Per announcement: seconds counted and the next message.
     announce: HashMap<String, (i64, usize)>,
-    /// `after-start` announcements that have had their first message.
     announce_started: HashSet<String>,
-    /// `after-join` announcements waiting: (file name, player uuid, seconds left).
     announce_joins: Vec<(String, String, i64)>,
-    /// The minute `daily` announcements last looked at, so each time is sent once.
     announce_minute: String,
-    /// Players seen joining since the add-on was installed, for `firstJoin`.
     seen: Option<HashSet<String>>,
     random: u64,
-    /// Bumped whenever the files change, so the interactive kinds rebuild once.
     generation: u64,
-    /// What a feature found wrong with a file it was given (a recipe Pumpkin refused...), by kind/id.
     problems: BTreeMap<String, String>,
     play: play::Play,
-    /// M3: studio blocks and furniture. Taken out while a decision names items with the studio's text.
     blocks: Option<blocks::Blocks>,
     pack: pack::Pack,
 }
 
-/// What text placeholders need about a player.
 pub struct Who {
     pub uuid: String,
     pub name: String,
@@ -158,9 +129,6 @@ impl Studio {
         }
     }
 
-    // ---------- files ----------
-
-    /// Rereads changed files. `on` is the `studio` switch, `off` the kinds turned off one by one.
     pub fn poll(&mut self, on: bool, off: BTreeSet<String>) {
         if !on {
             if self.was_on || !self.status_written {
@@ -203,8 +171,6 @@ impl Studio {
                 }
             }
         }
-        // The pack's block numbers and model rigs are the app's too: a rebuilt pack (a block saved just after its
-        // file was read) reloads the interactive kinds like a changed file does.
         let pack = self.root.join("pack");
         let rigs = fs::read_dir(pack.join("models")).into_iter().flatten().flatten().map(|entry| entry.path());
         for path in std::iter::once(pack.join("ids.json")).chain(rigs) {
@@ -228,7 +194,6 @@ impl Studio {
         }
         self.stamps = seen;
         if changed {
-            // Redraw everything with what is there now.
             self.board_at.clear();
             self.tab_at.clear();
             self.bar_at.clear();
@@ -243,7 +208,6 @@ impl Studio {
         }
     }
 
-    /// The usable, enabled resources of a kind that runs here, with their file names.
     fn active_rows(&self, kind: &str) -> Vec<(&str, &Data)> {
         if !self.was_on || self.off.contains(kind) || !PUMPKIN_KINDS.contains(&kind) {
             return Vec::new();
@@ -293,7 +257,6 @@ impl Studio {
         }
     }
 
-    /// A feature couldn't use a file: shows as that file's error in status.json (written only when it's new).
     fn problem(&mut self, kind: &str, id: &str, text: &str) {
         let key = format!("{kind}/{id}");
         if self.problems.get(&key).map(String::as_str) != Some(text) {
@@ -302,15 +265,12 @@ impl Studio {
         }
     }
 
-    /// Rechecks the files every 40 ticks (2 seconds), like the Paper add-on.
     pub fn poll_every(&mut self, on: bool, off: BTreeSet<String>) {
         if self.ticks.is_multiple_of(40) {
             self.poll(on, off);
             self.pack.check();
         }
     }
-
-    // ---------- every 10 ticks ----------
 
     pub async fn tick(&mut self, server: &Server, players: &[(Player, Who)]) {
         self.ticks += TICK_EVERY;
@@ -336,7 +296,6 @@ impl Studio {
         }
     }
 
-    /// Takes our sidebar and tab list off everyone and our holograms out of the worlds, for when the add-on stops.
     pub async fn stop(&mut self, server: &Server, players: &[(Player, Who)]) {
         self.stop_play(server).await;
         self.pack.unhost(server);
@@ -362,8 +321,6 @@ impl Studio {
         self.bar_at.clear();
     }
 
-    // ---------- scoreboard ----------
-
     fn refresh_board(&mut self, server: &Server, player: &Player, who: &Who) {
         let Some(one) = self.pick("scoreboard", Some(player), &who.world) else {
             self.clear_board(player, who);
@@ -378,8 +335,6 @@ impl Studio {
         let board = java.get_scoreboard();
         let values = values(server, Some(who));
         let title = render(&self.vars_in(&fields::text(&one, "title", ""), Some(player)), &values);
-        // Asked, not only remembered: Pumpkin may keep a player's board across a rejoin we missed, and a second
-        // "add" disconnects the client.
         if self.boarded.insert(who.uuid.clone()) || !board.has_objective(OBJECTIVE) {
             if board.has_objective(OBJECTIVE) {
                 board.update_objective(OBJECTIVE, title, RenderType::Integer, Some(NumberFormat::Blank));
@@ -390,8 +345,6 @@ impl Studio {
         } else {
             board.update_objective(OBJECTIVE, title, RenderType::Integer, Some(NumberFormat::Blank));
         }
-        // A score line can't carry its own text here, so each line is an invisible entry in a team whose
-        // prefix is the line (the usual way, and it keeps colors, hex and gradients).
         let lines = fields::lines(&one, "lines");
         let count = lines.len().min(MOST_LINES);
         for at in 0..MOST_LINES {
@@ -423,8 +376,6 @@ impl Studio {
         }
     }
 
-    // ---------- tab list ----------
-
     fn refresh_tab(&mut self, server: &Server, player: &Player, who: &Who) {
         let Some(one) = self.pick("tab", Some(player), &who.world) else {
             self.clear_tab(player, who);
@@ -454,8 +405,6 @@ impl Studio {
         }
     }
 
-    // ---------- boss bar ----------
-
     async fn refresh_bar(&mut self, server: &Server, player: &Player, who: &Who) {
         let Some(one) = self.pick("bossbar", Some(player), &who.world) else {
             self.clear_bar(who).await;
@@ -478,7 +427,6 @@ impl Studio {
                 bar.set_health(health).await;
             }
             None => {
-                // Showing it takes a player handle of its own.
                 let Some(owned) = server.get_player_by_uuid(player.get_id()) else { return };
                 let bar = BossBar::new(title, color, division);
                 bar.set_health(health).await;
@@ -495,11 +443,6 @@ impl Studio {
         }
     }
 
-    // ---------- holograms ----------
-
-    /// Once a second: refresh the text. Every 5 seconds (or after a file change): match the world's tagged text
-    /// displays to the files: take over one per file, remove extras and leftovers, make what is missing in a
-    /// loaded chunk.
     async fn refresh_holograms(&mut self, server: &Server) {
         let wanted: Vec<(String, Data)> =
             self.active_rows("hologram").into_iter().map(|(id, data)| (id.to_string(), data.clone())).collect();
@@ -521,7 +464,6 @@ impl Studio {
             texts.push(self.vars_in(&text, None));
         }
         let scan = self.holograms_dirty || seconds.is_multiple_of(HOLOGRAM_SCAN_SECONDS);
-        // One gone from the world between scans (killed, its chunk unloaded): scan now so it is made again.
         let lost = self.holograms.values().any(|entity| !entity.is_valid());
         if !scan && !lost {
             for ((id, data), text) in wanted.iter().zip(&texts) {
@@ -543,7 +485,6 @@ impl Studio {
         for ((id, data), text) in wanted.iter().zip(&texts) {
             let mut mine = found.remove(id).unwrap_or_default();
             if fresh {
-                // The file changed: start over so position and looks match it.
                 removed += mine.len();
                 mine.drain(..).for_each(|(entity, _)| entity.remove());
             }
@@ -572,7 +513,6 @@ impl Studio {
             }
             self.hologram_box(server, id, data).await;
         }
-        // Click boxes nobody uses any more (file gone, no actions, made by an earlier run).
         for (id, boxes) in tagged_entities(server, EntityType::Interaction, HOLOGRAM_BOX_TAG) {
             for (entity, _) in boxes {
                 if self.hologram_boxes.get(&id).is_none_or(|mine| mine.get_id() != entity.get_id()) {
@@ -581,7 +521,6 @@ impl Studio {
                 }
             }
         }
-        // Tagged ones whose file is gone or turned off.
         for (_, leftovers) in found {
             removed += leftovers.len();
             leftovers.into_iter().for_each(|(entity, _)| entity.remove());
@@ -591,7 +530,6 @@ impl Studio {
         }
     }
 
-    /// Keeps the click box over a hologram that reacts to clicks, and takes it away from one that doesn't.
     async fn hologram_box(&mut self, server: &Server, id: &str, data: &Data) {
         if !hologram_clickable(data) {
             if let Some(entity) = self.hologram_boxes.remove(id) {
@@ -619,8 +557,6 @@ impl Studio {
         self.hologram_boxes.insert(id.to_string(), entity);
     }
 
-    /// A player clicked an entity: when it is a hologram's click box, a right click turns the page
-    /// (`clickToFlip`) and runs its `actions`. True when it was ours (the click is used up).
     pub async fn hologram_clicked(&mut self, server: &Server, player: &Player, entity_id: i32, attack: bool) -> bool {
         let Some(id) =
             self.hologram_boxes.iter().find(|(_, entity)| i64::from(entity.get_id()) == i64::from(entity_id)).map(|(id, _)| id.clone())
@@ -659,9 +595,6 @@ impl Studio {
         true
     }
 
-    // ---------- MOTD ----------
-
-    /// The server list text, when a MOTD resource has lines.
     pub fn motd(&self, server: &Server) -> Option<TextComponent> {
         let one = self.pick("motd", None, "")?;
         let lines = fields::lines(&one, "lines");
@@ -671,9 +604,6 @@ impl Studio {
         Some(render(&lines[..lines.len().min(2)].join("<newline>"), &values(server, None)))
     }
 
-    // ---------- chat ----------
-
-    /// The formatted chat line, when a chat resource has a `format`.
     pub fn chat(&self, server: &Server, player: &Player, who: &Who, message: &str) -> Option<TextComponent> {
         let one = self.pick("chat", Some(player), &who.world)?;
         if !fields::has(&one, "format") {
@@ -684,9 +614,6 @@ impl Studio {
         Some(render(&fields::text(&one, "format", ""), &values))
     }
 
-    // ---------- join & leave ----------
-
-    /// `Some(None)` hides the message (an empty text), `None` leaves the server's own.
     pub fn joined(&mut self, server: &Server, player: &Player, who: &Who) -> Option<Option<TextComponent>> {
         let first = self.first_time(&who.uuid);
         if first {
@@ -730,7 +657,6 @@ impl Studio {
         Some((!text.trim().is_empty()).then(|| render(&text, &values(server, Some(who)))))
     }
 
-    /// Whether this is the player's first join since the add-on came; remembered in `studio/data/seen.txt`.
     fn first_time(&mut self, uuid: &str) -> bool {
         let file = self.root.join("data").join("seen.txt");
         let seen = self
@@ -746,11 +672,6 @@ impl Studio {
         true
     }
 
-    // ---------- announcements ----------
-
-    /// Once a second: each announcement sends its next message when its schedule says so (see
-    /// `studio_format::announcement`): every N seconds, at clock times, once after the studio loads, or after a
-    /// player joins (to that player).
     fn announce(&mut self, server: &Server, players: &[(Player, Who)]) {
         let minute = crate::local_minute();
         let new_minute = minute != self.announce_minute;
@@ -829,7 +750,6 @@ impl Studio {
         }
     }
 
-    /// Which message goes next: a random one, or the next in turn.
     fn next_announcement(&mut self, id: &str, one: &Data, count: usize) -> usize {
         if one.get("random").and_then(Value::as_bool) == Some(true) {
             self.random ^= self.random << 13;
@@ -844,17 +764,14 @@ impl Studio {
     }
 }
 
-/// An announcement's messages, without the empty rows.
 fn announcement_lines(one: &Data) -> Vec<String> {
     fields::lines(one, "messages").into_iter().filter(|line| !line.trim().is_empty()).collect()
 }
 
-/// Our tagged text displays in every world: file name -> (entity, world name).
 fn tagged_holograms(server: &Server) -> HashMap<String, Vec<(Entity, String)>> {
     tagged_entities(server, EntityType::TextDisplay, HOLOGRAM_TAG)
 }
 
-/// Our entities of one type in every world, by the file name after `prefix` in their hidden name, with their world.
 fn tagged_entities(server: &Server, kind: EntityType, prefix: &str) -> HashMap<String, Vec<(Entity, String)>> {
     let mut out: HashMap<String, Vec<(Entity, String)>> = HashMap::new();
     for world in server.get_all_worlds() {
@@ -871,7 +788,6 @@ fn tagged_entities(server: &Server, kind: EntityType, prefix: &str) -> HashMap<S
     out
 }
 
-/// Where a hologram goes: world name and position, when the file has them.
 fn hologram_place(data: &Data) -> Option<(String, f64, f64, f64)> {
     let at = |key: &str| data.get(key).and_then(Value::as_f64).filter(|one| one.is_finite());
     Some((fields::text(data, "world", "world"), at("x")?, at("y")?, at("z")?))
@@ -881,7 +797,6 @@ fn world_named(server: &Server, name: &str) -> Option<World> {
     server.get_all_worlds().into_iter().find(|world| crate::world_name(&world.get_id(), &world.get_dimension()) == name)
 }
 
-/// Makes the text display, only where the chunk is loaded.
 async fn spawn_hologram(server: &Server, id: &str, world: &str, (x, y, z): (f64, f64, f64), data: &Data) -> Option<Entity> {
     let world = world_named(server, world)?;
     world.get_chunk((x.floor() as i32).div_euclid(16), (z.floor() as i32).div_euclid(16))?;
@@ -916,7 +831,6 @@ fn hologram_scale(data: &Data) -> f32 {
     data.get("scale").and_then(Value::as_f64).filter(|one| one.is_finite()).unwrap_or(1.0).clamp(0.1, 10.0) as f32
 }
 
-/// The pages of a hologram: `pages` when it has any, else `lines` as the only one.
 fn hologram_pages(data: &Data) -> Vec<Vec<String>> {
     let mut out: Vec<Vec<String>> = Vec::new();
     if let Some(Value::Array(pages)) = data.get("pages") {
@@ -942,7 +856,6 @@ fn hologram_clickable(data: &Data) -> bool {
     flips || data.get("actions").and_then(Value::as_array).is_some_and(|list| !list.is_empty())
 }
 
-/// Sets the pose one second ahead and lets the client slide there over that second.
 fn animate_hologram(entity: &Entity, data: &Data, seconds: u64) {
     let animation = fields::choice(data, "animation", &HOLOGRAM_ANIMATIONS, "none");
     if animation == "none" {
@@ -957,12 +870,10 @@ fn animate_hologram(entity: &Entity, data: &Data, seconds: u64) {
     display.set_transformation(hologram_pose(&animation, phase, hologram_scale(data)));
 }
 
-/// The text's pose at `phase` (0..1) of an animation's loop.
 fn hologram_pose(animation: &str, phase: f64, scale: f32) -> DisplayTransformation {
     let wave = (phase * std::f64::consts::TAU).sin();
     let mut lift = 0.0;
     let mut size = scale;
-    // Axis and angle of the turn.
     let mut turn = ((0.0, 0.0, 1.0), 0.0);
     match animation {
         "float" => lift = 0.15 * wave,
@@ -987,7 +898,6 @@ fn hologram_pose(animation: &str, phase: f64, scale: f32) -> DisplayTransformati
     }
 }
 
-/// `text` is the file's lines joined, variables already filled.
 fn set_hologram_text(entity: &Entity, text: &str, values: &[(&str, String)]) {
     if let Some(display) = entity.as_text_display() {
         display.set_text(render(text, values));
@@ -1034,12 +944,10 @@ fn stem(path: &Path) -> String {
     path.file_stem().and_then(|one| one.to_str()).unwrap_or_default().to_string()
 }
 
-/// `show.worlds` and `show.permission`. A permission counts only when it is set for the player.
 fn shows(data: &Data, player: &Player, world: &str) -> bool {
     fields::show(data).allows(world, |node| player.has_permission_set(node) == Some(true))
 }
 
-/// Our placeholders: `<online>`, `<max>`, `<tps>`, and for a player `<player>`, `<world>`, `<ping>`.
 fn values(server: &Server, who: Option<&Who>) -> Vec<(&'static str, String)> {
     let mut out = vec![
         ("online", server.get_player_count().to_string()),
@@ -1054,13 +962,10 @@ fn values(server: &Server, who: Option<&Who>) -> Vec<(&'static str, String)> {
     out
 }
 
-/// MiniMessage with placeholders filled, as a text component (Pumpkin's own MiniMessage reader, like Paper's
-/// Adventure; placeholder values are escaped by `mini::fill`).
 pub fn render(text: &str, values: &[(&str, String)]) -> TextComponent {
     TextComponent::from_minimessage(&mini::fill(&canvas::swap(text), values))
 }
 
-/// Line `at`'s invisible entry (a color code nobody sees) and its team.
 fn line_names(at: usize) -> (String, String) {
     (format!("\u{a7}{:x}\u{a7}r", at), format!("monolab_line{at}"))
 }
@@ -1114,23 +1019,19 @@ mod tests {
         let row = |kind: &str| rows.iter().find(|one| one["kind"] == kind).unwrap().clone();
         assert_eq!(row("motd")["enabled"], true);
         assert!(row("motd").get("error").is_none());
-        // Every kind runs on Pumpkin now.
         assert!(row("menu").get("error").is_none());
         assert!(row("tab")["error"].as_str().unwrap().starts_with("Invalid JSON"));
         assert_eq!(studio.active("motd").len(), 1);
         assert_eq!(studio.active("menu").len(), 1);
 
-        // A kind turned off: kept and reported, not used.
         studio.poll(true, BTreeSet::from(["motd".to_string()]));
         assert!(studio.active("motd").is_empty());
         assert_eq!(status(&root)["off"], json!(["motd"]));
 
-        // The whole studio off.
         studio.poll(false, BTreeSet::new());
         assert_eq!(status(&root)["on"], false);
         assert!(studio.active("motd").is_empty());
 
-        // A removed file goes from the list.
         studio.poll(true, BTreeSet::new());
         fs::remove_file(studio_dir.join("menu/shop.json")).unwrap();
         studio.poll(true, BTreeSet::new());

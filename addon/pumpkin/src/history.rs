@@ -1,8 +1,3 @@
-//! Player history the app's Players tab shows, like the Paper add-on's: first and last seen, total play time,
-//! sessions and events (deaths, advancements, kicks, world and game mode changes, and the studio `history` action's
-//! own entries). One `players/<uuid>.json` each in the add-on's folder, kept in memory while the player is on.
-//! Commands and chat are not kept.
-
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -39,7 +34,6 @@ impl History {
         self.folder.join(format!("{uuid}.json"))
     }
 
-    /// The player's history, read from disk the first time; `true` with it when there was none yet.
     fn of(&mut self, uuid: &str) -> (&mut Map<String, Value>, bool) {
         let mut fresh = false;
         if !self.open.contains_key(uuid) {
@@ -89,7 +83,6 @@ fn trim(list: &mut Vec<Value>, most: usize) {
     }
 }
 
-/// Ends the open session, adding its length to the play time.
 fn close(history: &mut Map<String, Value>, at: i64) {
     let sessions = list(history, "sessions");
     let Some(Value::Object(last)) = sessions.last_mut() else { return };
@@ -103,7 +96,6 @@ fn close(history: &mut Map<String, Value>, at: i64) {
     history.insert("lastSeen".into(), json!(at));
 }
 
-/// A player joined (or was already on when the add-on started): opens a session. True on their first time.
 pub fn begin(uuid: &str, name: &str, world: &str, joined: bool) -> bool {
     with(|all| {
         let at = now();
@@ -137,7 +129,6 @@ pub fn note(uuid: &str, kind: &str, text: &str) {
     });
 }
 
-/// A player left: closes the session and writes the file.
 pub fn end(uuid: &str) {
     with(|all| {
         let (history, _) = all.of(uuid);
@@ -148,7 +139,6 @@ pub fn end(uuid: &str) {
     });
 }
 
-/// Every minute: writes the histories that changed.
 pub fn flush() {
     with(|all| {
         for uuid in all.dirty.clone() {
@@ -157,7 +147,6 @@ pub fn flush() {
     });
 }
 
-/// When the add-on stops: ends the open sessions and writes everything.
 pub fn stop() {
     with(|all| {
         let at = now();

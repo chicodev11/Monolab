@@ -25,7 +25,6 @@ const ALWAYS_WET: [&str; 6] = [
     "minecraft:bubble_column",
 ];
 
-/// Vanilla map item colors by map color id, used until the app supplies a palette from the client jar.
 const MAP_COLORS: [u32; 62] = [
     0x000000, 0x7FB238, 0xF7E9A3, 0xC7C7C7, 0xFF0000, 0xA0A0FF, 0xA7A7A7, 0x007C00, 0xFFFFFF, 0xA4A8B8, 0x976D4D, 0x707070, 0x4040FF,
     0x8F7748, 0xFFFCF5, 0xD87F33, 0xB24CD8, 0x6699D8, 0xE5E533, 0x7FCC19, 0xF27FA5, 0x4C4C4C, 0x999999, 0x4C7F99, 0x7F3FB2, 0x334CB2,
@@ -68,8 +67,6 @@ struct Region {
 type Key = (String, i32, i32);
 type Batch = Vec<(i32, i32, Columns)>;
 
-/// Draws the map from loaded chunks near players, the way `MapLive` does on Java servers.
-/// Pumpkin plugins can't read region files, so this is the only source of map tiles there.
 pub struct Map {
     out: PathBuf,
     worlds: HashMap<String, (World, i32)>,
@@ -193,8 +190,6 @@ impl Map {
 
     fn sample(&mut self, layer: &str, cx: i32, cz: i32) -> Option<Columns> {
         let cutoff = if layer == "nether" { NETHER_CEILING } else { i32::MAX };
-        // Only the loaded check goes through the chunk resource: its other calls trap the whole plugin
-        // when the chunk unloads mid-sample, while the world calls read loaded chunks and fall back to air.
         let (world, min_y) = self.worlds.remove(layer)?;
         let loaded = world.get_chunk(cx, cz).is_some();
         let out = loaded.then(|| self.columns(&world, cx, cz, min_y, cutoff));
@@ -488,7 +483,6 @@ fn text_hash(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3))
 }
 
-/// `BambooJungle` → `minecraft:bamboo_jungle`; the same for entity types.
 pub fn biome_name(debug: &str) -> String {
     let short = debug.rsplit("::").next().unwrap_or(debug);
     let mut name = String::from("minecraft:");
@@ -505,8 +499,6 @@ pub fn biome_name(debug: &str) -> String {
     name
 }
 
-/// Removes the height layers older addons drew (`overworld-y32`, `overworld-cave`) and the app's old
-/// `requests.json`; the map is drawn from the sky only now.
 fn clean_layers(out: &Path) {
     let _ = fs::remove_file(out.join("requests.json"));
     let Ok(list) = fs::read_dir(out) else {
@@ -520,7 +512,6 @@ fn clean_layers(out: &Path) {
     }
 }
 
-/// An old height layer folder name like `overworld-y32` or `overworld-y-20`.
 fn depth_layer(name: &str) -> bool {
     let Some((realm, y)) = name.rsplit_once("-y") else {
         return false;

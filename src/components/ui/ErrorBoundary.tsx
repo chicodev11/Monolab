@@ -15,7 +15,6 @@ export class ErrorBoundary extends Component<
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(tr("Couldn't display this screen."), error, info.componentStack);
-    // Kept on this PC; the app asks before sending it anywhere (next start).
     if (!onWeb && !onMonolink) void commands.saveUiCrash(error.message || String(error), `${error.stack ?? ""}\n${info.componentStack ?? ""}`).catch(() => {});
   }
 

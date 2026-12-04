@@ -9,7 +9,6 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
-/// Separates an archive from a file inside it, as in `mods/x.jar!/a/B.class`.
 pub const SPLIT: &str = "!/";
 pub const FILE_LIMIT: u64 = 64 * 1024 * 1024;
 const ENTRY_LIMIT: u64 = 32 * 1024 * 1024;
@@ -23,11 +22,9 @@ const VINEFLOWER_SHA1: &str = "85570609a0a5941a7d2918b6260b209de810f66f";
 #[derive(serde::Serialize, specta::Type, Default, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct FileView {
-    /// text, java, nbt, archive, image or hex
     pub kind: String,
     pub text: String,
     pub entries: Vec<ArchiveEntry>,
-    /// decompiled, truncated or binary
     pub note: String,
 }
 

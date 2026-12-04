@@ -64,16 +64,11 @@ const colours = HighlightStyle.define([
   { tag: [tags.variableName, tags.meta], color: "var(--syn-var)" },
 ]);
 
-/** Spaces one Tab press stands for: config files (YAML, JSON) use 2, the rest 4. */
 export function tabWidthOf(path: string): number {
   const kind = languageKind(path);
   return kind === "yaml" || kind === "json" ? 2 : 4;
 }
 
-/**
- * Tab types spaces at the cursor up to the next tab stop, as if the space bar was pressed, so YAML
- * never gets a tab character. With several lines selected it indents those lines instead.
- */
 function tabKeys(width: number) {
   return [
     {
@@ -135,7 +130,6 @@ const look = EditorView.theme({
 
 export type Cursor = { line: number; column: number; selected: number; lines: number };
 
-/** Keep a file's own line breaks: CodeMirror would otherwise turn CRLF into LF, so a file looks edited the moment it opens. */
 function lineBreakOf(text: string) {
   return text.includes("\r\n") ? EditorState.lineSeparator.of("\r\n") : [];
 }
@@ -157,14 +151,10 @@ export function CodeEditor({
   readOnly: boolean;
   onChange: (text: string) => void;
   onSave: () => void;
-  /** Ctrl+Shift+S: every open tab with changes. */
   onSaveAll?: () => void;
   onCursor: (cursor: Cursor) => void;
-  /** Edit together with everyone else who has this file open (F2 live). */
   live?: LiveTarget | null;
-  /** Someone saved the text this editor shows: it counts as saved now. */
   onLiveSaved?: (text: string) => void;
-  /** The server's studio glyphs by name: `:name:` shows its picture. */
   glyphs?: Record<string, GlyphLook>;
 }) {
   const host = useRef<HTMLDivElement>(null);

@@ -4,7 +4,6 @@ import { Icon } from "./ui/Icon";
 
 const KEY = "monolab.firstRunDone";
 
-/** First run (F5): make a server, start it, send friends the address. Shown once, until all three are done or it's closed. */
 export function FirstRunGuide({ made, started, onCreate, onStart, onAddress }: { made: boolean; started: boolean; onCreate: () => void; onStart: (() => void) | null; onAddress: (() => void) | null }) {
   const [gone, setGone] = useState(() => {
     try {

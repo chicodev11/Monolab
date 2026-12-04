@@ -1,6 +1,3 @@
-//! HTTPS for the web panel: a self-signed certificate this app makes when the host turns HTTPS on.
-//! Browsers warn once per device; the app shows the fingerprint so the host can compare it.
-
 use crate::data_root::MonolabDirs;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -10,9 +7,7 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 
-/// iOS refuses certificates that last longer than this.
 const LIFETIME_DAYS: i64 = 397;
-/// Made again once fewer days than this are left.
 const RENEW_DAYS: i64 = 30;
 
 fn folder(app: &AppHandle) -> Result<PathBuf, String> {
@@ -25,7 +20,6 @@ fn now() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
 }
 
-/// The names the certificate covers: this PC by name, loopback and every LAN address it has now.
 pub fn names() -> Vec<String> {
     let mut names = vec!["localhost".to_string(), "127.0.0.1".to_string()];
     if let Ok(computer) = std::env::var("COMPUTERNAME") {
@@ -63,8 +57,6 @@ fn fresh(dir: &Path) -> bool {
     dir.join("cert.der").is_file() && dir.join("key.der").is_file() && now() - made < (LIFETIME_DAYS - RENEW_DAYS) * 86_400
 }
 
-/// Makes the certificate if there is none or it runs out within a month. Called when HTTPS is turned on
-/// and when the panel starts with HTTPS on.
 pub fn ensure(app: &AppHandle) -> Result<(), String> {
     let dir = folder(app)?;
     if fresh(&dir) {
@@ -73,7 +65,6 @@ pub fn ensure(app: &AppHandle) -> Result<(), String> {
     make(&dir)
 }
 
-/// The TLS settings for the listener, from the saved certificate.
 pub fn server_config(app: &AppHandle) -> Result<Arc<rustls::ServerConfig>, String> {
     let dir = folder(app)?;
     let cert = std::fs::read(dir.join("cert.der")).map_err(|error| format!("Could not read the certificate: {error}"))?;
@@ -88,7 +79,6 @@ pub fn server_config(app: &AppHandle) -> Result<Arc<rustls::ServerConfig>, Strin
     Ok(Arc::new(config))
 }
 
-/// SHA-256 of the certificate, as browsers show it (AB:CD:…). Empty when there is none yet.
 pub fn fingerprint(app: &AppHandle) -> String {
     let Ok(dir) = folder(app) else { return String::new() };
     std::fs::read(dir.join("cert.der")).map(|der| colon_hex(&Sha256::digest(der))).unwrap_or_default()
@@ -98,7 +88,6 @@ fn colon_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02X}")).collect::<Vec<_>>().join(":")
 }
 
-/// `Host` header → the https address of the same path, for plain requests while HTTPS is on.
 pub fn https_location(host: &str, target: &str, port: u16) -> String {
     let host = host.trim();
     let host = if host.is_empty() { format!("127.0.0.1:{port}") } else { host.to_string() };
@@ -106,7 +95,6 @@ pub fn https_location(host: &str, target: &str, port: u16) -> String {
     format!("https://{host}{target}")
 }
 
-/// Where to reach a listener bound to `bound` from this PC (every network → loopback).
 pub fn knock_address(bound: IpAddr) -> IpAddr {
     if bound.is_unspecified() {
         IpAddr::from([127, 0, 0, 1])

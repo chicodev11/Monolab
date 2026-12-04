@@ -18,7 +18,6 @@ const HOSTS: &[&str] = &[
     "download.microsoft.com",
     "repo1.maven.org",
     "geysermc.org",
-    // CurseForge files (FTB packs and their mods).
     "forgecdn.net",
 ];
 

@@ -1,24 +1,7 @@
-//! Studio maker M4: the `model` kind, a Blockbench model (`studio/assets/models/<model>.bbmodel`) shown in the world as
-//! one item display per bone. Shared by the app's pack builder (`src-tauri/src/studio_pack_models.rs`) and the Pumpkin
-//! add-on; the Paper add-on reads the baked rig (`studio/pack/models/<id>.json`) and keeps the field rules in
-//! `StudioModels.java`.
-//!
-//! ```json
-//! "model": "dragon", "scale": 1,
-//! "animations": { "idle": "idle", "walk": "walk_cycle" },     // role → the .bbmodel's animation name
-//! "hitbox": { "width": 1.5, "height": 2 },                    // an interaction entity; none when missing or 0
-//! "seat": "saddle",                                           // a bone players can ride
-//! "visibility": "everyone",                                    // or "permission" with "permission": "node"
-//! "place": { "world": "world", "x": 0, "y": 64, "z": 0, "yaw": 90 },  // shown there by itself (optional)
-//! "clickActions": []
-//! ```
-//! NPCs, mobs and furniture name a model by id later; the `animation` action plays one by name on placed models.
-
 use crate::bbmodel::Model;
 use crate::fields::{self, Data};
 use serde_json::Value;
 
-/// The roles other kinds ask for. Any other key is kept too (an action can play it by name).
 pub const ROLES: [&str; 8] = ["idle", "walk", "run", "attack", "hurt", "death", "spawn", "interact"];
 pub const VISIBILITY: [&str; 2] = ["everyone", "permission"];
 pub const MOST_SCALE: f64 = 16.0;
@@ -33,7 +16,6 @@ pub fn scale(data: &Data) -> f64 {
     data.get("scale").and_then(Value::as_f64).filter(|one| one.is_finite() && *one > 0.0).unwrap_or(1.0).clamp(LEAST_SCALE, MOST_SCALE)
 }
 
-/// role → animation name, as written.
 pub fn roles(data: &Data) -> Vec<(String, String)> {
     let Some(Value::Object(map)) = data.get("animations") else { return Vec::new() };
     map.iter()
@@ -42,7 +24,6 @@ pub fn roles(data: &Data) -> Vec<(String, String)> {
         .collect()
 }
 
-/// (width, height) in blocks, or `None` for no hitbox.
 pub fn hitbox(data: &Data) -> Option<(f64, f64)> {
     let Some(Value::Object(box_)) = data.get("hitbox") else { return None };
     let get = |key| box_.get(key).and_then(Value::as_f64).filter(|one| one.is_finite()).unwrap_or(0.0).clamp(0.0, MOST_HITBOX);
@@ -54,7 +35,6 @@ pub fn seat(data: &Data) -> String {
     fields::text(data, "seat", "").trim().to_string()
 }
 
-/// What is wrong with the file on its own, for its status. Empty = fine.
 pub fn problems(data: &Data) -> Vec<String> {
     let mut out = Vec::new();
     let asset = asset(data);
@@ -90,7 +70,6 @@ pub fn problems(data: &Data) -> Vec<String> {
     out
 }
 
-/// What doesn't match the model itself: animation names and the seat bone.
 pub fn problems_with(data: &Data, model: &Model) -> Vec<String> {
     let mut out = Vec::new();
     for (role, name) in roles(data) {

@@ -1,8 +1,3 @@
-//! In-game test tool (same files as the Paper add-on's `StudioTests`): the app writes `live/fire.json` (`nonce`,
-//! `event`, `rule`, `player`, `vars`) to make a rule event happen without anyone doing it. The rules run as for the
-//! real event (cooldowns skipped); the answer goes to `live/fired.json` with the same `nonce`, as `runs` or `error`.
-//! Only the app writes the request, when the user presses its button.
-
 use super::Studio;
 use super::play::RULE_EVENTS;
 use pumpkin_plugin_api::{Player, Server};
@@ -50,7 +45,6 @@ impl Studio {
     }
 }
 
-/// The request's placeholders; block names lose `minecraft:` like the real events give them.
 fn vars_of(request: &Value) -> Vec<(String, String)> {
     let Some(vars) = request.get("vars").and_then(Value::as_object) else { return Vec::new() };
     vars.iter()

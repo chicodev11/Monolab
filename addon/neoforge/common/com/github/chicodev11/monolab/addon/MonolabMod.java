@@ -21,7 +21,6 @@ import org.slf4j.LoggerFactory;
 
 @Mod(value = MonolabMod.ID, dist = {Dist.DEDICATED_SERVER})
 public final class MonolabMod {
-    // Must match {@code modId} in {@code neoforge.mods.toml}.
     public static final String ID = "monolab";
 
     private static final int LIVE_TICKS = 20;
@@ -67,7 +66,6 @@ public final class MonolabMod {
                     return (java.util.Collection<Long>) set;
                 }
             } catch (ReflectiveOperationException | RuntimeException missing) {
-                // Older and newer versions name this differently; try the other name.
             }
         }
         return java.util.List.of();
@@ -106,7 +104,6 @@ public final class MonolabMod {
                     map.color(state.toString(),
                             state.getMapColor(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO).col);
                 } catch (Throwable skipped) {
-                    // A modded block that needs a world to know its color — it's simply left off the map.
                 }
             }
         }

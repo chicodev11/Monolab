@@ -134,7 +134,6 @@ pub fn logged_in(app: &AppHandle) -> bool {
     codex_home(app).is_some_and(|dir| dir.join("auth.json").is_file())
 }
 
-/// Email and plan from the id token in auth.json. Read for display only.
 pub fn account_of(text: &str) -> (String, String) {
     use base64::Engine;
     let Ok(doc) = serde_json::from_str::<Value>(text) else { return Default::default() };
@@ -281,7 +280,6 @@ fn toml_string(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into())
 }
 
-/// Splits what the chat screen sends (a string, or Claude-style content blocks) into text and pictures.
 fn prompt_parts(app: &AppHandle, server: &str, content: &Value) -> Result<(String, Vec<PathBuf>), String> {
     use base64::Engine;
     if let Some(text) = content.as_str() {
@@ -436,7 +434,6 @@ fn mcp_text(result: &Value) -> String {
         .unwrap_or_default()
 }
 
-/// Turns one `codex exec --json` event into the Claude stream-json lines the chat screen already draws.
 fn translate(event: &Value) -> Vec<Value> {
     let kind = event.get("type").and_then(Value::as_str).unwrap_or("");
     let item = event.get("item").cloned().unwrap_or_default();

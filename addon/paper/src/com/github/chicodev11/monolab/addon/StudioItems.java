@@ -41,14 +41,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-/**
- * Studio S4: custom items ({@code item}) and crafting recipes ({@code recipe}). Items carry a
- * {@code monolab:item} tag with their id, so rules and recipes can tell them apart from plain ones,
- * and may run actions when a player uses them (right click), eats them, hits with them or breaks a block
- * with them. M1: their look and components ({@link StudioItemParts}).
- */
 final class StudioItems implements Listener {
-    /** What starts each action list: right click, eating it, hitting with it, breaking a block with it. */
     static final String[] ACTION_LISTS = {"useActions", "eatActions", "hitActions", "breakActions"};
     static final String[] RECIPE_TYPES = {"shaped", "shapeless", "furnace", "blasting", "smoking", "campfire", "stonecutting"};
 
@@ -58,15 +51,11 @@ final class StudioItems implements Listener {
     private volatile Map<String, Studio.Resource> items = Map.of();
     private final Set<NamespacedKey> added = new HashSet<>();
     private final StudioItemParts parts;
-    /** Armor sets (`equip.set`): set name → its pieces and the effects a full set gives. */
     private volatile Map<String, ArmorSet> sets = Map.of();
-    /** Set effects each player has from us, to take away when the set comes off. */
     private final Map<java.util.UUID, Set<PotionEffectType>> setGiven = new java.util.concurrent.ConcurrentHashMap<>();
     private io.papermc.paper.threadedregions.scheduler.ScheduledTask setTask;
-    /** Seconds a set effect lasts each time (given again every second); the same as {@code item::SET_EFFECT_SECONDS}. */
     private static final int SET_EFFECT_SECONDS = 15;
 
-    /** The same as {@code item::ArmorSet}: effects are (type, level 1..). */
     private record ArmorSet(Set<String> pieces, Map<PotionEffectType, Integer> effects) {}
 
     StudioItems(Plugin plugin, StudioActions actions, Studio studio) {
@@ -80,7 +69,6 @@ final class StudioItems implements Listener {
         return new NamespacedKey(plugin, "item");
     }
 
-    /** The studio id an item stack was made from, or null. */
     static String idOf(Plugin plugin, ItemStack stack) {
         if (stack == null || !stack.hasItemMeta()) {
             return null;
@@ -98,7 +86,6 @@ final class StudioItems implements Listener {
                     continue;
                 }
                 next.put(one.id(), one);
-                // Built once here so a server too old for some parts says which.
                 List<String> skipped = parts.apply(one.id(), one.data(), build(one.id(), one.data(), null, false));
                 if (!skipped.isEmpty()) {
                     studio.problem("item", one.id(), "This server can't do: " + String.join(", ", skipped) + ". The rest works.");
@@ -161,7 +148,6 @@ final class StudioItems implements Listener {
         return Map.copyOf(out);
     }
 
-    /** Once a second for each player: full sets give their effects; ones we gave that no set gives now go. */
     private void wearSets(Player player) {
         List<String> worn = new ArrayList<>();
         for (ItemStack piece : player.getInventory().getArmorContents()) {
@@ -191,7 +177,6 @@ final class StudioItems implements Listener {
         }
     }
 
-    /** The file of the studio item a stack was made from, or null. */
     Map<String, Object> dataOf(ItemStack stack) {
         String id = idOf(plugin, stack);
         Studio.Resource one = id == null ? null : items.get(id);
@@ -201,8 +186,6 @@ final class StudioItems implements Listener {
     boolean has(String id) {
         return items.containsKey(id);
     }
-
-    // ---------- items ----------
 
     private static String itemProblem(Map<String, Object> data) {
         Material material = Material.matchMaterial(StudioText.text(data, "material", ""));
@@ -222,18 +205,15 @@ final class StudioItems implements Listener {
         return null;
     }
 
-    /** A fresh stack of a studio item, or null when there is none by that id. */
     ItemStack stack(String id) {
         Studio.Resource one = items.get(id);
         return one == null ? null : build(id, one.data(), null);
     }
 
-    /** Builds an item from its fields. Text is rendered for {@code player} (may be null). */
     ItemStack build(String id, Map<String, Object> data, Player player) {
         return build(id, data, player, true);
     }
 
-    /** {@code withParts} false leaves the M1 components off (the caller sets them and wants to know what failed). */
     private ItemStack build(String id, Map<String, Object> data, Player player, boolean withParts) {
         Material material = Material.matchMaterial(StudioText.text(data, "material", "stone"));
         if (material == null || !material.isItem() || material.isAir()) {
@@ -257,7 +237,6 @@ final class StudioItems implements Listener {
         }
         int oldModel = id == null || !StudioItemParts.hasLook(data) ? -1 : parts.oldModel(id);
         if (oldModel >= 0) {
-            // Before 1.21.4 the look is a custom model data override in the app's pack.
             setModel(meta, oldModel);
         } else if (data.get("model") instanceof Double model) {
             setModel(meta, model.intValue());
@@ -293,11 +272,9 @@ final class StudioItems implements Listener {
 
     @SuppressWarnings("deprecation")
     private static void setModel(ItemMeta meta, int model) {
-        // The number form still works on 1.21.4+, where it became the first float of the model data.
         meta.setCustomModelData(model);
     }
 
-    /** Item names show as written, not in the game's default italic. */
     private static Component plainStyle(Component text) {
         return text.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
@@ -319,7 +296,6 @@ final class StudioItems implements Listener {
         if (event.getHand() != EquipmentSlot.HAND || (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK)) {
             return;
         }
-        // A studio block or furniture piece placed with this item already took the click.
         if (event.useItemInHand() == org.bukkit.event.Event.Result.DENY) {
             return;
         }
@@ -332,7 +308,6 @@ final class StudioItems implements Listener {
         actions.run(list, new StudioActions.Run(event.getPlayer(), Map.of("item", id)));
     }
 
-    /** The item's action list {@code key}, or null when it has none. */
     private List<?> listOf(String id, String key) {
         Studio.Resource one = id == null ? null : items.get(id);
         return one != null && one.data().get(key) instanceof List<?> list && !list.isEmpty() ? list : null;
@@ -368,8 +343,6 @@ final class StudioItems implements Listener {
             actions.run(list, new StudioActions.Run(event.getPlayer(), Map.of("item", id, "block", event.getBlock().getType().getKey().getKey())));
         }
     }
-
-    // ---------- recipes ----------
 
     private void applyRecipes(List<Studio.Resource> list) {
         for (NamespacedKey key : added) {
@@ -465,7 +438,6 @@ final class StudioItems implements Listener {
         return stack;
     }
 
-    /** {@code diamond} matches the material; {@code studio:<id>} matches only that studio item. */
     private RecipeChoice choice(String name) {
         if (name.startsWith("studio:")) {
             ItemStack exact = stack(name.substring(7));
@@ -487,7 +459,6 @@ final class StudioItems implements Listener {
             try {
                 Bukkit.removeRecipe(key);
             } catch (RuntimeException ignored) {
-                // Shutting down.
             }
         }
         added.clear();

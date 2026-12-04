@@ -1,7 +1,6 @@
 import { type Extension, RangeSetBuilder } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 
-/** A glyph the editor can draw: its picture as a data URL. */
 export type GlyphLook = { url: string };
 
 const NAME = /:([a-z0-9_]{1,32}):/g;
@@ -29,7 +28,6 @@ class GlyphWidget extends WidgetType {
   }
 }
 
-/** Where known `:name:` glyphs are in the visible lines, each with its picture in front. */
 export function findGlyphs(text: string, known: Record<string, GlyphLook>): { at: number; name: string }[] {
   const out: { at: number; name: string }[] = [];
   NAME.lastIndex = 0;
@@ -40,7 +38,6 @@ export function findGlyphs(text: string, known: Record<string, GlyphLook>): { at
   return out;
 }
 
-/** Draws each `:name:` the server's studio fonts know as a small picture in front of the name (the text stays). */
 export function glyphMarks(known: Record<string, GlyphLook>): Extension {
   if (!Object.keys(known).length) return [];
   const build = (view: EditorView): DecorationSet => {

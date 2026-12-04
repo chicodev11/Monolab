@@ -12,9 +12,7 @@ import { Switch } from "../primitives";
 import { ServicesContext } from "../../lib/services";
 import "../servers/ShellTab.css";
 
-// "-2": a pick kept from before; with none, chats start on "Auto-accept edits".
 const MODE_KEY = "monolab-claude-permission-2";
-// v2 (2026-12-02): everyone starts on the recommended model again, and with code mode on.
 const MODEL_KEY = "monolab-claude-model-v2";
 const CODE_MODE_KEY = "monolab-claude-code-mode-v2";
 const ALLOW_ALL_SEEN_KEY = "monolab-agent-allow-all-warned";
@@ -32,7 +30,6 @@ function remember(key: string, value: string) {
   } catch {}
 }
 type Starter = { icon: "puzzle" | "alert" | "gauge" | "sliders" | "wrench" | "shield"; title: string; prompt: string };
-// Prompts stay English for the agent; titles are translated on screen.
 const MINECRAFT_STARTERS: Starter[] = [
   {
     icon: "wrench",
@@ -86,11 +83,8 @@ export type Engine = "claude" | "codex";
 const keyFor = (key: string, engine: Engine) => (engine === "codex" ? `${key}:codex` : key);
 function savedMode(engine: Engine): Mode {
   const value = remembered(keyFor(MODE_KEY, engine));
-  // Edits on their own, commands asked: "Allow all" only once someone picks it (and sees the warning).
   return value === "default" || value === "bypassPermissions" ? value : "acceptEdits";
 }
-/** Claude models; the first one is picked until the user picks another. "default" lets Claude Code pick the model
- * it recommends for the account, "opusplan" plans with Opus and does the work with Sonnet. */
 const CLAUDE_MODELS = [
   { value: "default", label: tr("Auto") },
   { value: "opusplan", label: tr("Plan: Opus, work: Sonnet") },
@@ -104,7 +98,6 @@ const CLAUDE_MODELS = [
   { value: "claude-sonnet-4-6", label: "Sonnet 4.6" },
   { value: "claude-haiku-4-5", label: "Haiku 4.5" },
 ];
-// Short names picked before the list had full names.
 const OLD_MODELS: Record<string, string> = { fable: "claude-fable-5-2", opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
 function savedModel(engine: Engine) {
   const value = remembered(keyFor(MODEL_KEY, engine));
@@ -241,7 +234,6 @@ function MarkdownBody({ text }: { text: string }) {
   return <div className="md">{blocks}</div>;
 }
 
-// Streaming changes one message at a time; the others keep their props and skip re-parsing.
 export const Markdown = memo(MarkdownBody);
 
 function ToolRowBody({ item, live }: { item: Extract<ChatItem, { kind: "tool" }>; live: boolean }) {
@@ -386,7 +378,6 @@ function PermissionCard({
   );
 }
 
-/** The starter buttons of an empty chat; every agent screen shows the same ones. */
 export function ChatStarters({ onPick }: { onPick: (prompt: string) => void }) {
   return (
     <div className="chat-starters">
@@ -436,9 +427,7 @@ export function ClaudeChat({
 }: {
   server: { id: string; name: string };
   engine: Engine;
-  /** "" starts a new chat, "last" continues the newest one, otherwise a Claude session id. */
   session: string;
-  /** Text to put in the message box, e.g. from the skills panel. */
   seed?: { serial: number; text: string } | null;
   onError: (message: string) => void;
   onLogin: () => void;
@@ -528,8 +517,6 @@ export function ClaudeChat({
     void commands.codexModels().then(setCodexModels, () => setCodexModels([]));
   }, [engine]);
   const modeRef = useRef(mode);
-  // The Claude chat runs Claude Code's own interactive screen behind it (so code mode works); the terminal button
-  // shows that screen in place of the chat, e.g. for its first-run questions.
   const [screenEnded, setScreenEnded] = useState<string | null>(null);
   const [codeMode, setCodeMode] = useState(() => remembered(CODE_MODE_KEY) !== "0");
   const codeModeRef = useRef(codeMode);
@@ -548,7 +535,6 @@ export function ClaudeChat({
         let start = emptyChat;
         if (target) for (const line of await commands.claudeChatHistory(server.id, engine, target === "last" ? "" : target)) start = applyLine(start, line);
         setModel(settle(start));
-        // Chat (Claude Code in print mode) unless this conversation goes on in the terminal, or a new one was started there.
         const terminal = engine === "claude" && (target === "" ? nextChatTerminal() : isTerminalChat(target));
         const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, codeModeRef.current, terminal);
         chatRef.current = id;
@@ -604,7 +590,6 @@ export function ClaudeChat({
   const services = useContext(ServicesContext);
   const changeMode = async (next: string) => {
     const value = next as Mode;
-    // "Allow all" lets the agent start and stop servers and delete files without asking: warned the first time.
     if (value === "bypassPermissions" && services && remembered(ALLOW_ALL_SEEN_KEY) !== "1") {
       const sure = await services.confirm(
         tr("Allow everything?"),
@@ -622,7 +607,6 @@ export function ClaudeChat({
     remember(keyFor(MODE_KEY, engine), value);
     if (chatRef.current) void commands.claudeChatMode(chatRef.current, value).catch((cause) => onError(String(cause)));
   };
-  /** Restarts Claude Code behind the chat, with code mode on or off. */
   const restartScreen = (on = codeMode) => {
     setCodeMode(on);
     codeModeRef.current = on;
@@ -636,11 +620,9 @@ export function ClaudeChat({
         : Promise.reject(new Error(tr("This conversation has ended. Reopen it to pick up where you left off."))),
     [chat],
   );
-  // Chat runs Claude Code in print mode, Terminal on its own screen: switching moves the conversation over.
   useEffect(() => {
     if (chat && engine === "claude" && !ended) void commands.claudeChatView(chat, terminal).catch((cause) => onError(String(cause)));
   }, [chat, engine, ended, onError, terminal]);
-  // Claude Code waits on a question in its own screen (first run, folder trust): show it.
   const asked = useRef(model.screenAsks ?? 0);
   useEffect(() => {
     const now = model.screenAsks ?? 0;
@@ -649,8 +631,6 @@ export function ClaudeChat({
     if (engine === "claude") setChatEntry(server.id, { terminal: true, screen: true });
   }, [engine, model.screenAsks, server.id]);
 
-  // A conversation talked to on the screen goes on there: a message that came from typing on the screen (not from
-  // the chat box; answering a first-run question doesn't count) marks it, and opening it again shows the screen.
   const typedOnScreen = useRef(false);
   const sentFromChat = useRef(false);
   const onTypedOnScreen = useCallback(() => {
@@ -677,7 +657,6 @@ export function ClaudeChat({
   useEffect(() => {
     if (engine === "claude" && model.session && (fromScreen.current || terminal)) markTerminalChat(model.session, true);
   }, [engine, model.session, asks, terminal]);
-  // Opening a conversation that goes on in the terminal runs it there again. (The Chat/Terminal switch changes it.)
   useEffect(() => {
     if (engine === "claude" && isTerminalChat(model.session)) setChatEntry(server.id, { terminal: true });
   }, [engine, model.session, server.id]);
@@ -694,7 +673,6 @@ export function ClaudeChat({
     if (box && stick.current) box.scrollTop = box.scrollHeight;
   }, [model]);
 
-  // Prompts go to the agent in English.
   const send = async (text?: string) => {
     const typed = (text ?? draft).trim();
     if ((!typed && !pictures.length && !attached.length) || !chatRef.current) return;
@@ -720,7 +698,6 @@ export function ClaudeChat({
     }
   };
 
-  // Only a reply that finishes while this chat is open moves a message; old ones in the history stay put.
   const wasBusy = useRef(model.busy);
   useEffect(() => {
     const finished = wasBusy.current && !model.busy;

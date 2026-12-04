@@ -1,9 +1,3 @@
-//! Installs and starts a game client instance in offline mode: the version
-//! files, libraries, natives and assets the official launcher would fetch,
-//! Fabric or Quilt on top when asked, then the game with an offline name.
-//! Shared files live in `<data>/minecraft`; each instance keeps its own
-//! game folder (saves, mods, options).
-
 use crate::data_root::MonolabDirs;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -26,12 +20,9 @@ const MANIFEST: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_
 const ASSETS: &str = "https://resources.download.minecraft.net";
 const WORKERS: usize = 8;
 
-// ---------- offline account ----------
-
 #[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientAccount {
-    /// The name shown in game when playing offline. Empty until set.
     #[serde(default)]
     pub offline_name: String,
 }
@@ -53,7 +44,6 @@ pub fn valid_name(name: &str) -> Result<(), String> {
     }
 }
 
-/// The UUID an offline server gives this name: a v3 UUID of `OfflinePlayer:<name>`.
 pub fn offline_uuid(name: &str) -> String {
     use md5::{Digest as _, Md5};
     let mut bytes: [u8; 16] = Md5::digest(format!("OfflinePlayer:{name}").as_bytes()).into();
@@ -80,13 +70,10 @@ pub fn set_offline_name(app: AppHandle, name: String) -> Result<ClientAccount, S
     Ok(account)
 }
 
-// ---------- progress and running games ----------
-
 #[derive(Clone, Debug, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientRun {
     pub id: String,
-    /// "preparing", "java", "libraries", "assets", "starting", "running", "failed", "" when idle.
     pub stage: String,
     pub done: u32,
     pub total: u32,
@@ -118,7 +105,6 @@ fn fail(id: &str, error: String) {
     }
 }
 
-/// What every instance is doing right now; idle ones are left out.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn client_runs() -> Vec<ClientRun> {
@@ -134,7 +120,6 @@ pub fn stop_client(id: String) -> Result<(), String> {
     child.kill().map_err(|e| format!("Could not stop the game: {e}"))
 }
 
-/// Clears a failed state once the page has shown it.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn dismiss_client_run(id: String) {
@@ -145,8 +130,6 @@ pub fn dismiss_client_run(id: String) {
     }
 }
 
-/// Installs what is missing and starts the game. Returns at once; progress is
-/// read with `client_runs`.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn launch_client(app: AppHandle, id: String) -> Result<(), String> {
@@ -169,8 +152,6 @@ pub fn launch_client(app: AppHandle, id: String) -> Result<(), String> {
     });
     Ok(())
 }
-
-// ---------- install ----------
 
 fn http() -> Result<reqwest::blocking::Client, String> {
     crate::net::builder().timeout(Duration::from_secs(120)).build().map_err(|e| e.to_string())
@@ -246,7 +227,6 @@ fn fetch_one(client: &reqwest::blocking::Client, one: &Fetch) -> Result<(), Stri
     Err(last)
 }
 
-/// Downloads everything missing on a few threads, reporting `stage` progress.
 fn fetch_all(client: &reqwest::blocking::Client, id: &str, stage: &str, list: Vec<Fetch>) -> Result<(), String> {
     let missing: Vec<Fetch> = list.into_iter().filter(|one| !one.present()).collect();
     let total = missing.len() as u32;
@@ -296,7 +276,6 @@ fn os_name() -> &'static str {
     }
 }
 
-/// Mojang's allow/disallow rules. Features (demo, custom size, quick play) are all off.
 fn allowed(rules: Option<&Value>) -> bool {
     let Some(rules) = rules.and_then(Value::as_array) else { return true };
     let mut ok = false;
@@ -315,7 +294,6 @@ fn allowed(rules: Option<&Value>) -> bool {
     ok
 }
 
-/// `group:artifact:version[:classifier]` → `group/path/artifact/version/artifact-version[-classifier].jar`.
 pub fn maven_path(name: &str) -> Option<String> {
     let (coords, ext) = name.split_once('@').unwrap_or((name, "jar"));
     let parts: Vec<&str> = coords.split(':').collect();
@@ -324,7 +302,6 @@ pub fn maven_path(name: &str) -> Option<String> {
     Some(format!("{}/{artifact}/{version}/{artifact}-{version}{classifier}.{ext}", group.replace('.', "/")))
 }
 
-/// The library's identity without its version, to let a loader's copy replace Mojang's.
 fn lib_key(name: &str) -> String {
     let parts: Vec<&str> = name.split(':').collect();
     match parts.as_slice() {
@@ -377,7 +354,6 @@ fn plan(root: &Path, vanilla: &Value, loader: Option<&Value>) -> Result<Plan, St
     let mut natives = Vec::new();
     let mut seen = HashSet::new();
 
-    // A loader's libraries come first and win over Mojang's copy of the same one.
     for lib in loader.and_then(|l| l.get("libraries")).and_then(Value::as_array).into_iter().flatten() {
         let Some(name) = lib.get("name").and_then(Value::as_str) else { continue };
         if !allowed(lib.get("rules")) || !seen.insert(lib_key(name)) {
@@ -416,7 +392,6 @@ fn plan(root: &Path, vanilla: &Value, loader: Option<&Value>) -> Result<Plan, St
                 classpath.push(to);
             }
         }
-        // Old versions keep natives in a classifier per system.
         if let Some(classifier) = lib.get("natives").and_then(|n| n.get(os_name())).and_then(Value::as_str) {
             let classifier = classifier.replace("${arch}", if cfg!(target_pointer_width = "64") { "64" } else { "32" });
             if let Some(native) = downloads.and_then(|d| d.get("classifiers")).and_then(|c| c.get(&classifier)) {
@@ -488,7 +463,6 @@ fn plan(root: &Path, vanilla: &Value, loader: Option<&Value>) -> Result<Plan, St
 
 fn loader_profile(client: &reqwest::blocking::Client, loader: &str, mc: &str) -> Result<Option<Value>, String> {
     let base = match loader {
-        // Nova reads the vanilla files and prepares its own resources from them.
         "Vanilla" | "Nova" => return Ok(None),
         "Fabric" => "https://meta.fabricmc.net/v2",
         "Quilt" => "https://meta.quiltmc.org/v3",
@@ -521,7 +495,6 @@ fn extract_natives(jars: &[PathBuf], into: &Path) -> Result<(), String> {
             if entry.is_dir() || name.starts_with("META-INF") || !wanted {
                 continue;
             }
-            // Flatten: LWJGL looks for the library by file name only.
             let Some(file_name) = Path::new(&name).file_name() else { continue };
             let to = into.join(file_name);
             let mut out = fs::File::create(&to).map_err(|e| format!("Could not write {}: {e}", to.display()))?;
@@ -560,7 +533,6 @@ fn install_and_start(app: &AppHandle, instance: &crate::clients::ClientInstance,
                 .and_then(|all| all.iter().find(|one| one.get("id").and_then(Value::as_str) == Some(mc)))
                 .ok_or_else(|| format!("Minecraft {mc} was not found."))?;
             let url = entry.get("url").and_then(Value::as_str).ok_or("The version list is malformed.")?;
-            // Kept byte for byte: Nova checks this file against Mojang's own checksum.
             fetch_one(
                 &client,
                 &Fetch { url: url.into(), to: version_file.clone(), sha1: entry.get("sha1").and_then(Value::as_str).map(String::from) },
@@ -577,7 +549,6 @@ fn install_and_start(app: &AppHandle, instance: &crate::clients::ClientInstance,
 
     fetch_all(&client, id, "libraries", plan.fetch.clone())?;
 
-    // Assets: the index, then every object it names.
     let index_id = plan.asset_index.get("id").and_then(Value::as_str).unwrap_or("legacy").to_string();
     let assets_dir = root.join("assets");
     let index_file = assets_dir.join("indexes").join(format!("{index_id}.json"));
@@ -605,7 +576,6 @@ fn install_and_start(app: &AppHandle, instance: &crate::clients::ClientInstance,
         });
     }
     fetch_all(&client, id, "assets", asset_fetch)?;
-    // Very old versions read assets by name instead of by hash.
     let virtual_dir = if index.get("map_to_resources").and_then(Value::as_bool) == Some(true) {
         Some(game_dir.join("resources"))
     } else if index.get("virtual").and_then(Value::as_bool) == Some(true) {
@@ -671,8 +641,6 @@ fn install_and_start(app: &AppHandle, instance: &crate::clients::ClientInstance,
     run_game(app, id, command, &game_dir, None)
 }
 
-/// Starts the game, records the launch, and watches it until it closes.
-/// A game that fails within 20 seconds is reported with its log.
 fn run_game(app: &AppHandle, id: &str, mut command: std::process::Command, game_dir: &Path, stdin: Option<String>) -> Result<(), String> {
     let logs = game_dir.join("logs");
     fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
@@ -692,7 +660,6 @@ fn run_game(app: &AppHandle, id: &str, mut command: std::process::Command, game_
     if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
         use std::io::Write;
         let _ = pipe.write_all(text.as_bytes());
-        // Dropping the pipe closes it, which tells the game the session is complete.
     }
     crate::clients::mark_played(app, id);
     let child = Arc::new(Mutex::new(child));
@@ -720,10 +687,6 @@ fn run_game(app: &AppHandle, id: &str, mut command: std::process::Command, game_
     }
 }
 
-// ---------- Nova ----------
-
-/// Copies what `horizon-prepare` reads beside itself (the lock file and the exporters'
-/// Java sources) into a writable folder, since the bundle may sit in a read-only place.
 fn nova_root(data: &Path, bundle: &Path) -> Result<PathBuf, String> {
     let root = data.join("nova").join("root");
     let lock = bundle.join("research-lock.json");
@@ -755,8 +718,6 @@ fn copy_tree(from: &Path, to: &Path, only: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
-/// The folder Java is installed in (the one holding `bin/java`), for a path or a
-/// bare `java` found on the PATH; links are followed to the real install.
 fn java_home(java: &Path) -> Option<PathBuf> {
     let found = if java.components().count() > 1 {
         java.to_path_buf()
@@ -771,7 +732,6 @@ fn java_home(java: &Path) -> Option<PathBuf> {
     Some(home)
 }
 
-/// A line of `horizon-prepare --progress json`: how far it is, or why it failed.
 fn prepare_line(line: &str) -> (Option<f64>, Option<String>) {
     let Ok(value) = serde_json::from_str::<Value>(line) else { return (None, None) };
     (value.get("fraction").and_then(Value::as_f64), value.get("error").and_then(Value::as_str).map(String::from))
@@ -803,7 +763,6 @@ fn start_nova(
         .output()
         .map_err(|e| format!("Could not run Nova's preparer: {e}"))?;
     if !checked.status.success() {
-        // The server jar: Nova reads the game's data from it once.
         let mc = plan.version_id.as_str();
         let server = vanilla.pointer("/downloads/server").ok_or("This version has no server download.")?;
         let server_jar = root.join("versions").join(mc).join(format!("{mc}-server.jar"));
@@ -890,7 +849,6 @@ mod tests {
 
     #[test]
     fn offline_uuid_matches_the_server() {
-        // What an offline-mode server computes for "Notch".
         assert_eq!(offline_uuid("Notch"), "b50ad385-829d-3141-a216-7e7d7539ba7f");
     }
 
@@ -917,7 +875,6 @@ mod tests {
         fs::create_dir_all(&bin).unwrap();
         let exe = bin.join(if cfg!(windows) { "java.exe" } else { "java" });
         fs::write(&exe, b"").unwrap();
-        // Both sides canonical: on Windows one may carry the `\\?\` prefix and the other not, for the same folder.
         let home = java_home(&exe).unwrap();
         assert_eq!(fs::canonicalize(&home).unwrap_or(home), fs::canonicalize(dir.join("jdk")).unwrap_or(dir.join("jdk")));
         fs::remove_dir_all(&dir).unwrap();

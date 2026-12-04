@@ -17,7 +17,6 @@ const newId = () => `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
 const names = (value: unknown) => (Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : []);
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** Reads memo.json; the single notes field of the first version becomes the first memo. */
 export function parseMemo(raw: string): Memo {
   try {
     const doc = JSON.parse(raw) as Record<string, unknown>;
@@ -43,21 +42,15 @@ export function parseMemo(raw: string): Memo {
   }
 }
 
-/** A to-do's board column; files from before the board only have `done` (F3). */
 export function statusOf(one: { status?: unknown; done?: unknown }): Status {
   if (one.status === "todo" || one.status === "doing" || one.status === "done") return one.status;
   return one.done === true ? "done" : "todo";
 }
 
-/** Moves a to-do to a column, keeping `done` in step so an older app still reads it. */
 export function withStatus(todo: Todo, status: Status): Todo {
   return { ...todo, status, done: status === "done", updated: Date.now() };
 }
 
-/**
- * Someone saved the memo meanwhile (F3): their version with mine on top. To-dos and memos are matched by id; a
- * to-do changed on both sides keeps the newer one, anything only one side has stays.
- */
 export function mergeMemos(theirs: Memo, mine: Memo): Memo {
   const todos = [...theirs.todos];
   for (const one of mine.todos) {
@@ -85,7 +78,6 @@ function personLabel(name: string) {
 const PICTURE = new RegExp("^image/(png|jpeg|gif|webp|bmp)$");
 const ACCEPT = "image/png,image/jpeg,image/gif,image/webp,image/bmp";
 
-/** A file as base64 without the data URL prefix. */
 function base64Of(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -139,7 +131,6 @@ function MemoImage({ serverId, name, big, onOpen, onClose }: { serverId: string;
   );
 }
 
-/** Thumbnails with a larger view of the one picked; `small` drops the add tile for to-do rows. */
 function Pictures({ serverId, list, small, onAdd, onRemove }: { serverId: string; list: string[]; small?: boolean; onAdd: (files: File[]) => void; onRemove: (name: string) => void }) {
   const [big, setBig] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -183,13 +174,11 @@ export function MemoPage({
   extra,
 }: {
   serverId: string;
-  /** More cards for the grid (the server's shared AGENTS.md). */
   extra?: ReactNode;
   onError: (message: string) => void;
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
 }) {
   const [memo, setMemoState] = useState<Memo | null>(null);
-  // The newest memo, for picture uploads that finish after more edits.
   const latest = useRef<Memo | null>(null);
   const [adding, setAdding] = useState(0);
   const [draft, setDraft] = useState("");
@@ -199,7 +188,6 @@ export function MemoPage({
   const timer = useRef<number | undefined>(undefined);
   const todoPicker = useRef<HTMLInputElement>(null);
   const todoTarget = useRef<string | null>(null);
-  // F3: the hash of the memo as last read or saved, so the host refuses to save over someone else's change.
   const opened = useRef<string | null>(null);
   const [view, setView] = useState<"list" | "board">(() => {
     try {
@@ -210,7 +198,6 @@ export function MemoPage({
   });
   const [people, setPeople] = useState<string[]>([]);
   const [dragged, setDragged] = useState<string | null>(null);
-  // The page shown on the right: "todo", "rules" or a memo's id.
   const [picked, setPicked] = useState("todo");
 
   const reload = async () => {
@@ -233,15 +220,12 @@ export function MemoPage({
     try {
       localStorage.setItem("monolab-memo-view", next);
     } catch {
-      // No storage: the choice lasts until the tab closes.
     }
   };
 
-  // The agent can add or check off to-dos; reload unless an edit here is still waiting to be saved.
   useEffect(() => {
     let stop: (() => void) | undefined;
     let gone = false;
-    // The host's window gets the server id; teammates' windows get `{ serverId }`.
     void listen<string | { serverId?: string }>("memo-changed", (event) => {
       const id = typeof event.payload === "string" ? event.payload : event.payload?.serverId;
       if (id !== serverId || pending.current) return;
@@ -268,7 +252,6 @@ export function MemoPage({
         opened.current = await commands.setServerMemo(serverId, JSON.stringify(next), opened.current);
       } catch (cause) {
         if (!String(cause).includes("saved this memo after you opened it")) throw cause;
-        // Someone saved meanwhile: put my changes on top of theirs and save once more.
         const raw = await commands.serverMemo(serverId);
         const merged = mergeMemos(parseMemo(raw), next);
         latest.current = merged;
@@ -298,7 +281,6 @@ export function MemoPage({
   const setTodo = (id: string, patch: (todo: Todo) => Partial<Todo>) =>
     edit((now) => ({ ...now, todos: now.todos.map((one) => (one.id === id ? { ...one, ...patch(one) } : one)) }), true);
 
-  /** Saves each picture and hands its name to `place` as soon as it is stored. */
   const upload = async (files: File[], place: (name: string) => void) => {
     const pictures = files.filter((one) => PICTURE.test(one.type));
     setAdding((was) => was + pictures.length);

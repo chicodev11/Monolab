@@ -26,7 +26,6 @@ import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Scoreboard;
 
-/** The studio's S1 features. Each keeps the resources it was last given; {@link #tick} runs every 10 ticks. */
 final class StudioFeatures implements Listener {
     static final long TICK_EVERY = 10L;
 
@@ -46,11 +45,8 @@ final class StudioFeatures implements Listener {
     private final Map<UUID, Long> tabAt = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> tabbed = new ConcurrentHashMap<>();
     private final Map<String, int[]> announceState = new HashMap<>();
-    /** {@code after-start} announcements that have had their first message. */
     private final java.util.Set<String> announceStarted = new java.util.HashSet<>();
-    /** {@code after-join} announcements waiting: file name, player and seconds left. */
     private final List<JoinWait> announceJoins = new ArrayList<>();
-    /** The minute {@code daily} announcements last looked at, so each time is sent once. */
     private String announceMinute = "";
 
     private static final class JoinWait {
@@ -74,7 +70,6 @@ final class StudioFeatures implements Listener {
         this.warn = warn;
     }
 
-    /** Join and leave events go to the live line too. */
     void onEvents(java.util.function.Consumer<String> sink) {
         events = sink;
     }
@@ -138,7 +133,6 @@ final class StudioFeatures implements Listener {
         };
     }
 
-    /** Called on the global region thread every {@link #TICK_EVERY} ticks. */
     void tick() {
         ticks += TICK_EVERY;
         if (!scoreboards.isEmpty() || !tabs.isEmpty() || !bossbars.isEmpty()) {
@@ -153,7 +147,6 @@ final class StudioFeatures implements Listener {
         }
     }
 
-    /** When the plugin turns off: nothing can be scheduled any more, so this runs right here. */
     void stop() {
         scoreboards = List.of();
         tabs = List.of();
@@ -180,8 +173,6 @@ final class StudioFeatures implements Listener {
             }, null);
         }
     }
-
-    // ---------- scoreboard ----------
 
     private void refreshBoard(Player player, boolean now) {
         if (noScoreboards) {
@@ -240,8 +231,6 @@ final class StudioFeatures implements Listener {
         }
     }
 
-    // ---------- tab list ----------
-
     private void refreshTab(Player player, boolean now) {
         Studio.Resource one = StudioText.pick(tabs, player);
         if (one == null) {
@@ -274,8 +263,6 @@ final class StudioFeatures implements Listener {
     private static Component join(List<String> lines, Player player) {
         return StudioText.render(String.join("<newline>", lines), player);
     }
-
-    // ---------- boss bar ----------
 
     private void refreshBar(Player player, boolean now) {
         Studio.Resource one = StudioText.pick(bossbars, player);
@@ -314,7 +301,6 @@ final class StudioFeatures implements Listener {
         }
     }
 
-    /** {@code pink}, {@code blue}… as Minecraft names them; anything else is purple. */
     static BossBar.Color barColor(String name) {
         return switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
             case "pink" -> BossBar.Color.PINK;
@@ -327,7 +313,6 @@ final class StudioFeatures implements Listener {
         };
     }
 
-    /** {@code progress} or {@code notched_6/10/12/20}; anything else is a plain bar. */
     static BossBar.Overlay barOverlay(String name) {
         return switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
             case "notched_6" -> BossBar.Overlay.NOTCHED_6;
@@ -337,8 +322,6 @@ final class StudioFeatures implements Listener {
             default -> BossBar.Overlay.PROGRESS;
         };
     }
-
-    // ---------- MOTD ----------
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPing(PaperServerListPingEvent event) {
@@ -352,8 +335,6 @@ final class StudioFeatures implements Listener {
         }
     }
 
-    // ---------- chat ----------
-
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onChat(AsyncChatEvent event) {
         Studio.Resource one = StudioText.pick(chats, event.getPlayer());
@@ -364,8 +345,6 @@ final class StudioFeatures implements Listener {
         event.renderer((source, name, message, viewer) ->
                 StudioText.render(format, source, Map.of("message", StudioText.mini(message))));
     }
-
-    // ---------- join & leave ----------
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onJoin(PlayerJoinEvent event) {
@@ -411,18 +390,10 @@ final class StudioFeatures implements Listener {
         barAt.remove(player.getUniqueId());
     }
 
-    /** An empty text hides the message. */
     private static Component message(String text, Player player) {
         return text.isBlank() ? null : StudioText.render(text, player);
     }
 
-    // ---------- announcements ----------
-
-    /**
-     * Once a second: each announcement sends its next message when its schedule says so (see
-     * {@link StudioAnnouncements}): every N seconds, at clock times, once after the studio loads, or after a player
-     * joins (to that player). A file without {@code schedule} repeats every {@code everySeconds}, as before.
-     */
     private void announce() {
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
         String minute = String.format("%02d:%02d", now.getHour(), now.getMinute());
@@ -506,7 +477,6 @@ final class StudioFeatures implements Listener {
         return all;
     }
 
-    /** Which message goes next: a random one, or the next in turn. */
     private int nextMessage(Studio.Resource one, int[] state, int count) {
         return Boolean.TRUE.equals(one.data().get("random")) ? random.nextInt(count) : state[1]++ % count;
     }

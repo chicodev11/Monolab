@@ -1,13 +1,3 @@
-//! Monolink v2 over iroh (ALPN `monolab/monolink/2`), host side, with the app's rules
-//! (`src-tauri/src/direct.rs`, `serve_team`): the first stream is the control stream, where the
-//! teammate shows a grant (`hello`), the node checks it and answers `welcome` or `denied`; newer
-//! grants replace it (`renew` → `renewed`); the connection closes when the grant runs out. Every
-//! other stream is one request, answered with what the connection's grant allows *now*.
-//!
-//! The node learns that a team changed two ways: a grant with a newer team version, and the team versions it
-//! reads from the account server every 30 seconds (`main.rs`, F7). Either raises the version this node
-//! accepts, and older connections of that team get `renew_now` and ten seconds to show a newer grant.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -20,12 +10,9 @@ use serde_json::{Value, json};
 use crate::serve::{Node, admit, serve, unix_now, welcome};
 
 pub const ALPN_TEAM: &[u8] = b"monolab/monolink/2";
-/// A control frame (a grant is well under this).
 const MAX_FRAME: usize = 64 * 1024;
-/// A request (the app's limit; the node's own requests are far smaller).
 const MAX_REQUEST: usize = 16 * 1024 * 1024;
 const HELLO_WAIT: Duration = Duration::from_secs(8);
-/// How long a teammate has to send a newer grant after `renew_now`.
 const RENEW_WITHIN: Duration = Duration::from_secs(10);
 
 type Control = Arc<tokio::sync::Mutex<SendStream>>;
@@ -41,7 +28,6 @@ struct TeamConn {
 #[derive(Default)]
 struct State {
     conns: Vec<TeamConn>,
-    /// The newest version seen of each team; older grants are refused.
     seen: HashMap<String, u64>,
     next: u64,
 }
@@ -59,7 +45,6 @@ pub fn device_of(id: &iroh::EndpointId) -> DeviceId {
     DeviceId::of(id.as_bytes())
 }
 
-/// Writes one control frame: length (u32, big end) then JSON.
 async fn write_frame(send: &mut SendStream, value: &Value) -> Result<(), String> {
     let body = value.to_string().into_bytes();
     let mut frame = (body.len() as u32).to_be_bytes().to_vec();
@@ -84,11 +69,8 @@ impl Server {
         Arc::new(Server { node: Arc::new(node), state: Mutex::new(State::default()) })
     }
 
-    /// Checks a grant and, when it is newer than any seen for its team, makes it the floor and asks
-    /// older connections of that team to renew.
     fn admit(&self, text: &str, peer: &DeviceId) -> Result<Grant, String> {
         let seen = |team: &str| locked(&self.state).seen.get(team).copied().unwrap_or(0);
-        // The team isn't known before opening, so open once to learn it, then check against its floor.
         let first = admit(&self.node, text, peer, unix_now(), 0)?;
         let grant = admit(&self.node, text, peer, unix_now(), seen(&first.team))?;
         self.raise(&grant.team, grant.team_version);
@@ -122,7 +104,6 @@ impl Server {
         }
     }
 
-    /// One teammate's connection, from the hello to the close.
     pub async fn serve_team(self: Arc<Self>, connection: Connection) {
         let peer = device_of(&connection.remote_id());
         let Ok(Ok((mut send, mut recv))) = tokio::time::timeout(HELLO_WAIT, connection.accept_bi()).await else {
@@ -138,7 +119,6 @@ impl Server {
                 self.node.log.record("(unknown)", "team", &peer.text(), "__hello", &json!({}), &Err(format!("denied: {code}")));
                 let _ = write_frame(&mut send, &json!({ "type": "denied", "reason": code })).await;
                 let _ = send.finish();
-                // Let the denial arrive before closing.
                 tokio::time::sleep(Duration::from_millis(300)).await;
                 connection.close(2u32.into(), b"denied");
                 return;
@@ -164,7 +144,6 @@ impl Server {
             id
         };
 
-        // Control stream: newer grants for the same person and team.
         {
             let (server, connection, grant, control) = (self.clone(), connection.clone(), grant.clone(), control.clone());
             tokio::spawn(async move {
@@ -190,7 +169,6 @@ impl Server {
                 }
             });
         }
-        // Grants run out: close when the current one has, unless a newer one came.
         {
             let (connection, grant) = (connection.clone(), grant.clone());
             tokio::spawn(async move {
@@ -215,10 +193,8 @@ impl Server {
                         Ok(request) => {
                             let command = request.get("cmd").and_then(Value::as_str).unwrap_or_default().to_string();
                             let body = request.get("body").cloned().unwrap_or(Value::Null);
-                            // The grant as it is now: a renewal that lowered the role applies to the next request.
                             let grant = locked(&grant).clone();
                             let ran = tokio::task::spawn_blocking(move || {
-                                // Checked again per request: a grant that ran out between checks answers nothing.
                                 if unix_now() >= grant.exp {
                                     return Err("Your access ran out. Open the server again.".to_string());
                                 }

@@ -42,7 +42,6 @@ pub fn asset(path: &str) -> Option<(&'static str, Vec<u8>)> {
 const READS: &[&str] = &[
     "panel_usage",
     "read_server_agents_md",
-    // Studio: the files under plugins/Monolab/studio and the add-on's live line (joins, rule runs).
     "studio_overview",
     "studio_assets",
     "studio_asset_list",
@@ -156,15 +155,11 @@ const READS: &[&str] = &[
     "web_online",
 ];
 
-/// Whether a command only reads: on the read list and not on a change list (some, like rewind, are
-/// on both). The teammate log folds repeats of these into one line, and teammates' agents use them
-/// without asking the host.
 pub fn is_read(command: &str) -> bool {
     READS.contains(&command) && !WRITES.contains(&command) && !ADMINS.contains(&command)
 }
 
 const ADMINS: &[&str] = &[
-    // The shared AGENTS.md: web panel admins; team Admins and the Owner through `monolink_team`.
     "save_server_agents_md",
     "list_clients",
     "get_client_account",
@@ -199,7 +194,6 @@ const ADMINS: &[&str] = &[
     "list_web_accounts",
     "save_web_account",
     "delete_web_account",
-    // The host's own roles: web panel admins manage them like accounts.
     "role_catalog",
     "save_custom_role",
     "delete_custom_role",
@@ -264,7 +258,6 @@ const WRITES: &[&str] = &[
     "delete_bookmark",
     "force_stop_instance",
     "install_addon",
-    // Granting a plugin a permission is the same kind of change as installing it.
     "set_pumpkin_addon_allowed",
     "allow_pumpkin_plugin",
     "install_addon_with_dependencies",
@@ -312,8 +305,6 @@ const WRITES: &[&str] = &[
     "studio_bundle_import_upload",
 ];
 
-/// The permissions (any one of them) a command needs beyond opening its server; empty = none.
-/// Every command on the change lists needs one (a test checks), so a role with nothing ticked changes nothing.
 pub fn needs(command: &str) -> &'static [&'static str] {
     match command {
         "get_console_logs" | "list_log_files" | "summarize_logs" | "read_log_timeline" | "list_log_entries" | "list_crash_reports"
@@ -348,7 +339,6 @@ pub fn needs(command: &str) -> &'static [&'static str] {
         | "add_server_uploads"
         | "zip_server_paths"
         | "unzip_server_path" => &["files.write"],
-        // Whole files and packs as they are: secrets in them can't be hidden.
         "read_server_file_download" | "export_mrpack_download" => &["secrets"],
         "set_addon_config"
         | "toggle_addon"
@@ -417,19 +407,16 @@ pub fn needs(command: &str) -> &'static [&'static str] {
         | "msmp_setup"
         | "msmp_set_setting"
         | "msmp_set_rule" => &["settings"],
-        // A file waiting to be used by another change (an icon, a plugin, an upload): any change will do.
         "stash_upload" => &["files.write", "plugins", "settings", "studio.write"],
         _ => &[],
     }
 }
 
-/// Whether permissions cover a command.
 pub fn permits(perms: &[String], command: &str) -> bool {
     let need = needs(command);
     need.is_empty() || need.iter().any(|one| perms.iter().any(|mine| mine == one))
 }
 
-/// The permissions of whoever is asking: everything for an Admin, else their role's (built-in or the host's own).
 pub fn perms_for(app: &AppHandle, who: &Account) -> Vec<String> {
     if who.is_admin() {
         return auth::PERMS.iter().map(|one| one.to_string()).collect();
@@ -437,7 +424,6 @@ pub fn perms_for(app: &AppHandle, who: &Account) -> Vec<String> {
     auth::perms_of(&who.role, &crate::custom_roles(app))
 }
 
-/// Takes console lines out of an events answer for a role that may not watch the console.
 pub fn without_console(mut value: serde_json::Value, perms: &[String]) -> serde_json::Value {
     if perms.iter().any(|one| one == "console.view") {
         return value;
@@ -472,7 +458,6 @@ pub fn run(app: &AppHandle, command: &str, body: &serde_json::Value, who: Option
         });
     }
     if !who.is_admin() {
-        // Every request about a server is checked, reads too; requests about no server must be harmless.
         if servers.is_empty() && !ANY_SERVER.contains(&command) {
             return Err("Admins only.".into());
         }
@@ -505,8 +490,6 @@ pub fn run(app: &AppHandle, command: &str, body: &serde_json::Value, who: Option
     Ok(value)
 }
 
-/// A setting name that holds a secret: `rcon.password`, `management-server-secret`, `token`,
-/// `discord.bot-token`, `api_key`, `password` in a plugin's config…
 fn secret_name(name: &str) -> bool {
     let name = name.trim().trim_matches('"').trim_matches('\'').to_ascii_lowercase();
     ["password", "passwd", "secret", "token", "apikey", "api-key", "api_key", "private-key", "private_key", "webhook"]
@@ -514,8 +497,6 @@ fn secret_name(name: &str) -> bool {
         .any(|one| name.contains(one))
 }
 
-/// What a role without `secrets` (a Viewer) gets back: secret values in settings and in file text replaced by asterisks.
-/// Lines like `key=value`, `key: value` and `"key": "value"` are covered, and `{key, value}` pairs.
 fn hide_secrets(value: &mut serde_json::Value) {
     use std::sync::OnceLock;
     static LINE: OnceLock<regex::Regex> = OnceLock::new();
@@ -550,7 +531,6 @@ fn hide_secrets(value: &mut serde_json::Value) {
     }
 }
 
-/// Commands that name no server and are safe for anyone signed in. Lists are trimmed by [`hide_other_servers`].
 const ANY_SERVER: &[&str] = &[
     "list_instances",
     "get_app_settings",
@@ -571,7 +551,6 @@ const ANY_SERVER: &[&str] = &[
     "list_java_runtimes",
     "playit_state",
     "bundled_forks",
-    // NBT editor sessions are reached by an unguessable key that nbt_open (checked per server) hands out.
     "nbt_open_chunk",
     "nbt_act",
     "nbt_copy",
@@ -581,13 +560,10 @@ const ANY_SERVER: &[&str] = &[
     "preview_mrpack",
     "preview_cfpack",
     "download_modpack",
-    // A starting file for a new studio resource, made from its kind and name only.
     "studio_template",
-    // A custom world generator's preview, made from the file's text only.
     "studio_worldgen_preview",
 ];
 
-/// Leaves only the servers this account may open in answers that cover every server.
 fn hide_other_servers(app: &AppHandle, command: &str, value: &mut serde_json::Value, who: &Account) {
     let keep = |item: &serde_json::Value, key: &str| item.get(key).and_then(|one| one.as_str()).is_some_and(|id| who.may(id));
     match command {
@@ -607,7 +583,6 @@ fn hide_other_servers(app: &AppHandle, command: &str, value: &mut serde_json::Va
             }
         }
         "playit_state" => {
-            // Tunnels are matched to servers by port; only show the ones for servers this account may open.
             let ports: Vec<u64> =
                 crate::web_server_ports(app).into_iter().filter(|(id, _)| who.may(id)).map(|(_, port)| port as u64).collect();
             if let Some(list) = value.get_mut("tunnels").and_then(|one| one.as_array_mut()) {
@@ -621,7 +596,6 @@ fn hide_other_servers(app: &AppHandle, command: &str, value: &mut serde_json::Va
             if let Some(map) = value.as_object_mut() {
                 map.insert("webAccounts".into(), serde_json::json!([]));
                 map.insert("webInvites".into(), serde_json::json!([]));
-                // Who else was let in through Monolink, and the open codes, are the host's business.
                 map.insert("monolinkPeople".into(), serde_json::json!([]));
                 map.insert("monolinkInvites".into(), serde_json::json!([]));
                 map.insert("monolinkTeams".into(), serde_json::json!([]));
@@ -631,13 +605,9 @@ fn hide_other_servers(app: &AppHandle, command: &str, value: &mut serde_json::Va
     }
 }
 
-/// App-wide admin commands that touch only one server. A Monolink team Admin or Owner may run these
-/// on the team's servers (section 7 of `docs/monolink.md`); nothing else app-wide ever opens.
 pub const SERVER_ADMINS: &[&str] = &["restore_backup", "restore_backup_paths", "upgrade_instance", "rollback_last_upgrade"];
-/// Only a team Owner: putting the server in the trash.
 pub const SERVER_OWNER: &[&str] = &["trash_instance"];
 
-/// Runs one of [`SERVER_ADMINS`] / [`SERVER_OWNER`] for someone who may change every server it names.
 pub fn run_server_admin(app: &AppHandle, command: &str, body: &serde_json::Value, who: &Account) -> Result<serde_json::Value, String> {
     if !SERVER_ADMINS.contains(&command) && !SERVER_OWNER.contains(&command) && command != "save_server_agents_md" {
         return Err("Admins only.".into());
@@ -654,8 +624,6 @@ pub fn run_server_admin(app: &AppHandle, command: &str, body: &serde_json::Value
     Ok(value)
 }
 
-/// Keeps only events about `servers` in an `events_since` answer. Events that name no server are dropped,
-/// so nothing about other servers on this PC leaks to a guest.
 pub fn events_for(text: &str, servers: &[String]) -> serde_json::Value {
     let mut value: serde_json::Value = serde_json::from_str(text).unwrap_or_else(|_| serde_json::json!({ "events": [], "at": 0 }));
     let ours = |item: &serde_json::Value| {
@@ -707,7 +675,6 @@ pub fn events_since(app: &AppHandle, after: u64) -> String {
 mod secret_tests {
     use serde_json::json;
 
-    /// F1: teammates (and the web panel) can upload studio assets and rebuild the pack, through uploads only.
     #[test]
     fn studio_assets_open_to_teammates() {
         for read in ["studio_asset_list", "studio_asset_image", "studio_expansions"] {
@@ -726,7 +693,6 @@ mod secret_tests {
         }
     }
 
-    /// F1: commands that take a path on the host (or raw base64, or the pack's sending setting) stay closed.
     #[test]
     fn bundle_paths_stay_closed() {
         for closed in ["studio_bundle_export", "studio_bundle_peek", "studio_bundle_import", "studio_asset_add", "studio_pack_sending"] {
@@ -734,8 +700,6 @@ mod secret_tests {
         }
     }
 
-    /// S8: guests may look at studio files and watch the live line; saving is a change (no Viewers), and nothing
-    /// studio-related is admin-only.
     #[test]
     fn studio_is_open_to_guests() {
         for read in ["studio_overview", "studio_read", "studio_watch", "studio_unwatch"] {
@@ -755,7 +719,6 @@ mod secret_tests {
         super::auth::perms_of(role, &custom)
     }
 
-    /// Every change needs a permission, so a role with nothing ticked can change nothing.
     #[test]
     fn every_change_needs_a_permission() {
         for one in super::WRITES.iter().chain(super::SERVER_ADMINS).chain(super::SERVER_OWNER).chain(["save_server_agents_md"].iter()) {
@@ -765,7 +728,6 @@ mod secret_tests {
         }
     }
 
-    /// Built-in roles act as before: Manager does everything on its servers, Viewer only looks.
     #[test]
     fn built_in_roles_keep_their_rights() {
         let manager = perms(super::auth::MANAGER);

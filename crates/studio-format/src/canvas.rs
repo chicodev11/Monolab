@@ -1,55 +1,24 @@
-//! Studio maker M2: canvas dialogs (`"layout": "canvas"`). Pictures, text and click areas at pixel spots, drawn
-//! into one dialog body text with glyphs and spaces, the way the user's DialogUI does it (`UiCanvas.java`):
-//!
-//! - The body is text in 9-pixel lines, so `y` splits into the line (`y / 9`) and the spot in it (`y % 9`); the
-//!   spot picks one of the `canvas_0` … `canvas_8` fonts, the same glyphs with lower ascents.
-//! - `x` is reached with space characters (`monolab:space`), left or right.
-//! - Every line is padded to the same width, and lines are centered, so they all start at the same `x`.
-//! - A click on a glyph runs its click event: a picture's whole box (to the pixel), or for an area, spaces as
-//!   wide as it across every 9-pixel line it touches (with a see-through glyph at both ends of the line, because
-//!   the game only looks for clicks inside the drawn glyphs' box).
-//! - Overlaps: on one line, later elements draw over earlier ones; a lower line draws over the lines above it.
-//!
-//! - `if` (conditions, like an action's `if`) hides an element for players it doesn't hold for; a button's
-//!   `pressed` glyph shows for a moment after a click while the dialog stays open; the canvas's `after` says what
-//!   a click does to the dialog (`close`, `stay`, or `refresh`: draw it again after the actions).
-//!
-//! The Pumpkin add-on draws with this; Paper has the same rules in `StudioCanvas.java` and the app's editor in
-//! `canvasModel.ts`. Keep the three in step.
-
 use crate::glyphs::{self, Glyph, Glyphs, Widths};
 use serde_json::{json, Map, Value};
 
 pub const LINE: i32 = 9;
-/// The body text's padding on each side.
 pub const BODY_PADDING: i32 = 4;
-/// Dialog body widths go up to 1024.
 pub const MOST_BODY: i32 = 1024;
-/// Extra body width so a letter a little wider than the table never wraps a line.
 pub const WRAP_SLACK: i32 = 32;
 pub const MOST_ELEMENTS: usize = 400;
 pub const TYPES: [&str; 4] = ["image", "text", "button", "area"];
 pub const ALIGNS: [&str; 3] = ["left", "center", "right"];
-/// What a click on the canvas does to the dialog: close it, leave it open, or draw it again after the actions
-/// (new variables, conditions...).
 pub const AFTERS: [&str; 3] = ["close", "stay", "refresh"];
-/// Actions that take the player somewhere else, so a canvas isn't drawn again after them.
 pub const LEAVING: [&str; 5] = ["dialog", "menu", "close", "shop", "trade"];
-/// Most variables a dialog can start.
 pub const MOST_VARIABLES: usize = 64;
 
-/// How to draw a canvas for one player.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
-    /// Write `"shadow_color": 0` so pictures get no shadow (servers whose text type can say so).
     pub shadow_off: bool,
-    /// Elements whose `if` doesn't hold for this player: left out, with no click.
     pub hidden: std::collections::HashSet<usize>,
-    /// A button drawn with its `pressed` glyph (just clicked).
     pub pressed: Option<usize>,
 }
 
-/// What a click does to the dialog: `after`, or the older `"close": false` (stay). Unknown values close.
 pub fn after(canvas: &Map<String, Value>) -> &'static str {
     match canvas.get("after").and_then(Value::as_str) {
         Some("stay") => "stay",
@@ -60,7 +29,6 @@ pub fn after(canvas: &Map<String, Value>) -> &'static str {
     }
 }
 
-/// The leaving action types (`LEAVING`) anywhere in some actions, nested ones too.
 pub fn leaving(actions: Option<&Value>) -> Vec<&'static str> {
     fn walk(value: &Value, out: &mut Vec<&'static str>) {
         match value {
@@ -71,7 +39,6 @@ pub fn leaving(actions: Option<&Value>) -> Vec<&'static str> {
                         out.push(found);
                     }
                 }
-                // Conditions (an `if` step's list) can't open anything.
                 map.iter().filter(|(key, _)| key.as_str() != "if").for_each(|(_, inner)| walk(inner, out));
             }
             _ => {}
@@ -84,13 +51,11 @@ pub fn leaving(actions: Option<&Value>) -> Vec<&'static str> {
     out
 }
 
-/// The glyph a button shows just after a click, if it names one.
 pub fn pressed_glyph(element: &Map<String, Value>) -> Option<String> {
     let name = text(element, "pressed");
     (text(element, "type") == "button" && glyphs::valid_name(&name)).then_some(name)
 }
 
-/// What is wrong with a dialog's starting `variables` (`{"name": value}`, set when the player has none yet).
 pub fn variables_problem(dialog: &Map<String, Value>) -> Option<String> {
     let value = dialog.get("variables")?;
     let Some(vars) = value.as_object() else { return Some("\"variables\" must be an object of names and values.".into()) };
@@ -108,7 +73,6 @@ pub fn variables_problem(dialog: &Map<String, Value>) -> Option<String> {
     None
 }
 
-/// A drawn canvas: the body text and the width to give the body.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rendered {
     pub content: Value,
@@ -123,7 +87,6 @@ fn text(data: &Map<String, Value>, key: &str) -> String {
     data.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-/// The canvas object of a dialog, if it is a canvas dialog.
 pub fn canvas_of(dialog: &Map<String, Value>) -> Option<&Map<String, Value>> {
     if dialog.get("layout").and_then(Value::as_str) != Some("canvas") {
         return None;
@@ -139,8 +102,6 @@ pub fn elements(canvas: &Map<String, Value>) -> Vec<Map<String, Value>> {
     }
 }
 
-/// What is wrong with a canvas, the way the add-ons check it before using the file. Glyph names are only
-/// checked when the table is given (the add-on may start before the pack is built).
 pub fn problem(canvas: &Map<String, Value>, glyphs: Option<&Glyphs>) -> Option<String> {
     let width = int(canvas, "width", 176, 1, 4096);
     if width + BODY_PADDING * 2 + WRAP_SLACK > MOST_BODY {
@@ -208,7 +169,6 @@ enum Element {
     Area { x: i32, y: i32, w: i32, h: i32, style: Map<String, Value> },
 }
 
-/// One line being built: where the pen is, and runs of the same font and style merged into one part.
 #[derive(Default)]
 struct Line {
     parts: Vec<Value>,
@@ -269,12 +229,6 @@ fn canvas_font(offset: i32) -> String {
     format!("{}{}", glyphs::CANVAS_FONT, offset.clamp(0, LINE - 1))
 }
 
-/// Draws a canvas with every element shown and none pressed.
-///
-/// - `text`: MiniMessage (already with placeholders) → its text component JSON and plain text.
-/// - `click`: an element's index and object → its `click_event` JSON, or `None` when it isn't clickable for this
-///   player (no permission...).
-/// - `shadow_off`: write `"shadow_color": 0` so pictures get no shadow (servers whose text type can say so).
 pub fn render(
     canvas: &Map<String, Value>,
     glyphs: &Glyphs,
@@ -285,7 +239,6 @@ pub fn render(
     render_with(canvas, glyphs, draw_text, click, &Options { shadow_off, ..Options::default() })
 }
 
-/// Draws a canvas for one player (`Options`: hidden elements, a pressed button).
 pub fn render_with(
     canvas: &Map<String, Value>,
     glyphs: &Glyphs,
@@ -319,7 +272,6 @@ pub fn render_with(
                         style.insert("hover_event".into(), json!({ "action": "show_text", "value": draw_text(&tooltip).0 }));
                     }
                 }
-                // Not for this player: a button still shows its picture, an area is left out.
                 None if text(one, "type") == "area" => continue,
                 None => {}
             }
@@ -338,7 +290,6 @@ pub fn render_with(
             }
             "text" => {
                 let (content, words) = draw_text(&text(one, "text"));
-                // A line break would push every line under it down; the canvas keeps one line.
                 let words = words.replace('\n', " ");
                 let advance = widths.text(&words);
                 let shown = (advance - 1).max(0);
@@ -477,17 +428,14 @@ mod tests {
         let drawn =
             render(&canvas, &table(), plain, |at, _| Some(json!({ "action": "custom", "id": format!("monolab:dialog/shop/c{at}") })), true)
                 .unwrap();
-        // The background moves the pen 177 (176 drawn + the gap), one past the canvas width.
         assert_eq!(drawn.width, 177 + 8 + 32);
         let lines = drawn.content["extra"].as_array().unwrap();
-        // 166 / 9 rounds up to 19 lines, joined by 18 line breaks.
         assert_eq!(lines.len(), 19 * 2 - 1);
         let mut first = Vec::new();
         flat(&lines[0], &mut first);
         assert_eq!(first[0]["font"], "monolab:canvas_0");
         assert_eq!(first[0]["text"], "\u{e000}");
         assert_eq!(first[0]["shadow_color"], 0);
-        // y 40 = line 4, 4 pixels down.
         let mut fifth = Vec::new();
         flat(&lines[8], &mut fifth);
         let button = fifth.iter().find(|one| one["text"] == "\u{e001}").unwrap();
@@ -521,7 +469,6 @@ mod tests {
         let lines = drawn.content["extra"].as_array().unwrap();
         let wrapper = lines[0]["extra"].as_array().unwrap().iter().find(|one| one.get("extra").is_some()).unwrap();
         assert_eq!(wrapper["font"], "monolab:text_4");
-        // 상점 at y 13 rounds to line 1 (y 9) and keeps the default font.
         let korean = lines[2]["extra"].as_array().unwrap().iter().find(|one| one.get("extra").is_some()).unwrap();
         assert!(korean.get("font").is_none());
     }
@@ -557,14 +504,12 @@ mod tests {
             &options,
         )
         .unwrap();
-        // The hidden area gets no click and isn't drawn; the button shows its pressed picture.
         assert_eq!(clicks, vec![0]);
         let mut parts = Vec::new();
         flat(&drawn.content, &mut parts);
         assert!(parts.iter().any(|one| one["text"] == "\u{e000}"));
         assert!(!parts.iter().any(|one| one["text"] == "\u{e001}"));
         assert!(!parts.iter().any(|one| one["text"] == "\u{f8ff}"));
-        // Not pressed: the usual picture.
         let normal = render(&canvas, &table(), plain, |_, _| Some(json!({ "action": "custom", "id": "x" })), true).unwrap();
         let mut parts = Vec::new();
         flat(&normal.content, &mut parts);

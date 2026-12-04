@@ -12,13 +12,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Studio M6: what other plugins add to the studio through {@link MonolabApi} — action and condition types
- * ("shop:give_money"), placeholders ({@code <ext:shop:balance>}) and rule events ("shop:buy"). Studio steps whose
- * "type" has a colon come here; their other keys go to the plugin as text, placeholders filled.
- */
 final class StudioExpansions {
-    /** The same trouble is logged at most once a minute per type. */
     private static final long QUIET_MS = 60_000;
     private static final int MOST_FIELDS = 50;
     private static final int TEXT = 200;
@@ -28,28 +22,20 @@ final class StudioExpansions {
 
     private StudioExpansions() {}
 
-    /** Hands {@link MonolabApi#studioTrigger} on to the rules. Call once the rules exist. */
     static void install(Plugin owner, StudioRules rules, BiConsumer<String, Throwable> warnings) {
         plugin = owner;
         warn = warnings;
         MonolabApi.studioTriggers(rules::fireExternal);
     }
 
-    /** On disable: plugin triggers go nowhere again. */
     static void uninstall() {
         MonolabApi.studioTriggers(null);
     }
 
-    /** A plugin's type ("shop:give_money"), not one of the studio's own. */
     static boolean external(String type) {
         return type != null && type.indexOf(':') > 0;
     }
 
-    /**
-     * Runs a plugin's action on the player's thread (the server's when there is no player). {@code fill} fills
-     * placeholders in the step's texts (StudioActions#plain for the run). False when no plugin offers the type
-     * (the step is skipped, like an unknown one) or there is no player online to run it for.
-     */
     static boolean action(String type, Map<String, Object> step, Player player, UnaryOperator<String> fill) {
         MonolabApi.StudioAction handler = MonolabApi.studioActionFor(type);
         if (handler == null) {
@@ -80,7 +66,6 @@ final class StudioExpansions {
         return true;
     }
 
-    /** A plugin's condition, tested here and now. A type no plugin offers, or one that throws, is false. */
     static boolean condition(String type, Map<String, Object> step, Player player, UnaryOperator<String> fill) {
         MonolabApi.StudioCondition test = MonolabApi.studioConditionFor(type);
         if (test == null) {
@@ -95,7 +80,6 @@ final class StudioExpansions {
         }
     }
 
-    /** {@code <ext:shop:balance>}'s value as plain text, or null when no plugin offers it. */
     static String placeholder(String key, Player player) {
         if (!MonolabApi.studioName(key)) {
             return null;
@@ -113,7 +97,6 @@ final class StudioExpansions {
         }
     }
 
-    /** Every key but "type" (and a condition's "negate"), as text: texts filled, whole numbers without ".0". */
     private static Map<String, String> fields(Map<String, Object> step, UnaryOperator<String> fill) {
         Map<String, String> out = new LinkedHashMap<>();
         for (Map.Entry<String, Object> one : step.entrySet()) {

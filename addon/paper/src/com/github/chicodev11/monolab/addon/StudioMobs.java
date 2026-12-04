@@ -51,19 +51,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Studio maker M5: mobs ({@code mob}). A studio mob is a vanilla mob ({@code base}) with its own name, stats, gear,
- * drops and skills, tagged {@code monolab:mob} = its file name so it is known again after a restart (it is saved with
- * the world like any mob). With a {@code model} (M4) the base is invisible and the model rides it, walking while it
- * moves and playing its spawn, attack, hurt, interact and death roles. Skills run actions (the shared ones plus damage,
- * heal, potion...) on targets when something happens: spawn, attack, damaged, death, timer, interact, target. The
- * field rules are the same as {@code crates/studio-format/src/mob.rs}.
- *
- * <p>Threads: everything about one mob runs on its own entity scheduler (Folia); natural spawning picks a spot on the
- * player's thread and spawns on that spot's region thread.
- */
 final class StudioMobs implements Listener {
-    /** {@link #tick} runs once a second on the global region thread. */
     static final long TICK_EVERY = 20L;
     static final String[] TRIGGERS = {"spawn", "attack", "damaged", "death", "timer", "interact", "target"};
     static final String[] TARGETS = {"self", "target", "trigger", "nearby"};
@@ -77,13 +65,10 @@ final class StudioMobs implements Listener {
     static final int MOST_EXP = 100_000;
     static final int MOST_ALIVE = 200;
     static final double MOST_SECONDS = 86_400;
-    /** How often each live mob looks at itself (walk or idle, timers, its model), in ticks. */
     private static final long PULSE = 5L;
-    /** Every this many seconds, tagged mobs near players that aren't run yet (loaded before the add-on) are picked up. */
     private static final int SCAN_EVERY = 5;
     private static final int MOST_PICKED = 36;
 
-    /** A stat: its key in the file, its range, and the game's attribute names (now, then before 1.21.3). */
     private record Stat(String key, double least, double most, String... names) {}
 
     private static final Stat[] STATS = {
@@ -98,16 +83,13 @@ final class StudioMobs implements Listener {
     };
     private static final Map<String, Optional<Attribute>> ATTRIBUTES = new ConcurrentHashMap<>();
 
-    /** One studio mob in the world that we run. */
     private static final class Alive {
         final String id;
         final LivingEntity entity;
         volatile StudioModels.Instance model;
         volatile ScheduledTask task;
         volatile UUID lastTarget;
-        /** When each skill (by its place in the list) may run again, in millis. */
         final Map<Integer, Long> ready = new ConcurrentHashMap<>();
-        /** What it picked up from the ground: still drops when vanilla drops are off. */
         final List<ItemStack> picked = java.util.Collections.synchronizedList(new ArrayList<>());
         long pulses;
         Location last;
@@ -138,36 +120,26 @@ final class StudioMobs implements Listener {
         this.key = new NamespacedKey(plugin, "mob");
     }
 
-    // ---------- for other features ----------
-
-    /** The running feature. Null before the add-on starts. */
     static StudioMobs get() {
         return current;
     }
 
-    /** The studio mob an entity is, or null (for rule events that name mobs). */
     static String mobIdOf(org.bukkit.entity.Entity entity) {
         StudioMobs running = current;
         return running == null || entity == null ? null : entity.getPersistentDataContainer().get(running.key, org.bukkit.persistence.PersistentDataType.STRING);
     }
 
-    /** Whether a usable studio mob has this id (for the summon action). */
     static boolean has(String id) {
         StudioMobs running = current;
         return running != null && id != null && running.mobs.containsKey(id);
     }
 
-    /**
-     * Spawns a studio mob at a spot. Call on that spot's region thread. Null when there is no such mob or it couldn't
-     * spawn (another plugin stopped it).
-     */
     static LivingEntity summon(String id, Location at) {
         StudioMobs running = current;
         Studio.Resource one = running == null || id == null ? null : running.mobs.get(id);
         return one == null ? null : running.spawn(one, at, CreatureSpawnEvent.SpawnReason.CUSTOM);
     }
 
-    /** A studio mob with vanilla drops off: loot tables for its base mob don't drop from it either. */
     static boolean ownDropsOnly(Entity entity) {
         StudioMobs running = current;
         if (running == null) {
@@ -178,7 +150,6 @@ final class StudioMobs implements Listener {
         return one != null && !Boolean.TRUE.equals(one.data().get("vanillaDrops"));
     }
 
-    /** A stat's attribute on an entity ({@code health}, {@code speed}...), or null when it has none. */
     static AttributeInstance attributeOf(LivingEntity living, String stat) {
         Attribute attribute = attribute(stat);
         return attribute == null ? null : living.getAttribute(attribute);
@@ -197,7 +168,6 @@ final class StudioMobs implements Listener {
                             return Optional.of(found);
                         }
                     } catch (RuntimeException | LinkageError older) {
-                        // Try the older name.
                     }
                 }
             }
@@ -233,7 +203,6 @@ final class StudioMobs implements Listener {
                     }
                 }
                 mobs = Map.copyOf(next);
-                // Mobs already out there take the new file: name, stats, look and AI (gear and health stay).
                 for (Alive alive : live.values()) {
                     Studio.Resource now = next.get(alive.id);
                     alive.ready.clear();
@@ -243,9 +212,6 @@ final class StudioMobs implements Listener {
         });
     }
 
-    // ---------- the shared rules ----------
-
-    /** What is wrong with a mob file, or null. Numbers out of range are clamped, not refused. */
     static String problem(Map<String, Object> data) {
         String base = base(data);
         if (type(base) == null) {
@@ -297,13 +263,11 @@ final class StudioMobs implements Listener {
         return null;
     }
 
-    /** The base mob's name, lower case; {@code zombie} when missing. */
     static String base(Map<String, Object> data) {
         String one = StudioLoot.clean(StudioText.text(data, "base", ""));
         return one.isEmpty() ? "zombie" : one;
     }
 
-    /** The entity type a mob can be based on: a living, spawnable mob (not a player, armor stand or boss). */
     static EntityType type(String name) {
         EntityType type = StudioNpcs.type(name);
         if (type == null || type.getEntityClass() == null || !Mob.class.isAssignableFrom(type.getEntityClass())) {
@@ -312,7 +276,6 @@ final class StudioMobs implements Listener {
         return type;
     }
 
-    /** An AI switch; see {@link #AI} for what each is when the file doesn't say. */
     static boolean ai(Map<String, Object> data, String name) {
         for (int at = 0; at < AI.length; at++) {
             if (AI[at].equals(name)) {
@@ -328,7 +291,6 @@ final class StudioMobs implements Listener {
         return Math.max(least, Math.min(most, read));
     }
 
-    /** The skills that are objects, at most {@link #MOST_SKILLS}; a skill's place in this list is its cooldown key. */
     private static List<Map<String, Object>> skills(Map<String, Object> data) {
         List<Map<String, Object>> out = new ArrayList<>();
         if (data.get("skills") instanceof List<?> list) {
@@ -344,14 +306,10 @@ final class StudioMobs implements Listener {
         return out;
     }
 
-    /** The studio id of a mob entity, or null. */
     String idOf(Entity entity) {
         return entity.getPersistentDataContainer().get(key, PersistentDataType.STRING);
     }
 
-    // ---------- spawning ----------
-
-    /** On the region thread of {@code at}. */
     private LivingEntity spawn(Studio.Resource one, Location at, CreatureSpawnEvent.SpawnReason reason) {
         Map<String, Object> data = one.data();
         EntityType type = type(base(data));
@@ -371,7 +329,7 @@ final class StudioMobs implements Listener {
             return null;
         }
         if (!(made instanceof LivingEntity living) || !living.isValid()) {
-            return null; // Another plugin stopped the spawn.
+            return null;
         }
         Alive alive = adopt(living, one);
         if (alive != null) {
@@ -384,7 +342,6 @@ final class StudioMobs implements Listener {
         return living;
     }
 
-    /** Name, flags and stats; when {@code fresh} (just spawned) also full health and gear. On the entity's thread. */
     private void looks(LivingEntity entity, Map<String, Object> data, boolean fresh) {
         String name = StudioText.text(data, "name", "");
         if (name.isBlank()) {
@@ -438,7 +395,6 @@ final class StudioMobs implements Listener {
                 gear.setItem(SLOT_TYPES[at], stack);
             }
         }
-        // Gear drops by dropEquipment on death, never by the game's chances.
         gear.setHelmetDropChance(0f);
         gear.setChestplateDropChance(0f);
         gear.setLeggingsDropChance(0f);
@@ -447,7 +403,6 @@ final class StudioMobs implements Listener {
         gear.setItemInOffHandDropChance(0f);
     }
 
-    /** The AI switches that are off. Goals aren't saved, so this runs again whenever a mob is picked up. */
     private void ai(LivingEntity entity, Map<String, Object> data) {
         entity.setCanPickupItems(ai(data, "pickup"));
         if (!(entity instanceof Mob mob)) {
@@ -474,7 +429,6 @@ final class StudioMobs implements Listener {
                 }
             }
         } catch (RuntimeException | LinkageError unsupported) {
-            // A server without Paper's goal API: those switches do nothing (attack still works by cancelling targets).
         }
     }
 
@@ -482,7 +436,6 @@ final class StudioMobs implements Listener {
         return goal.contains("stroll") || goal.contains("wander") || goal.contains("random_swim") || goal.contains("random_fly");
     }
 
-    /** Starts running a mob that is in the world. On the entity's thread. Null when it is already gone. */
     private Alive adopt(LivingEntity entity, Studio.Resource one) {
         Alive known = live.get(entity.getUniqueId());
         if (known != null) {
@@ -501,7 +454,6 @@ final class StudioMobs implements Listener {
         return alive;
     }
 
-    /** A tagged mob loaded from the world (a restart, a chunk coming back). On the entity's thread. */
     private void adoptLoaded(LivingEntity entity) {
         if (!entity.isValid() || live.containsKey(entity.getUniqueId())) {
             return;
@@ -513,7 +465,6 @@ final class StudioMobs implements Listener {
         }
     }
 
-    /** The mob's file changed (or went: {@code one} null). On the entity's thread. */
     private void refresh(Alive alive, Studio.Resource one) {
         LivingEntity entity = alive.entity;
         if (!entity.isValid()) {
@@ -525,7 +476,6 @@ final class StudioMobs implements Listener {
             old.remove();
         }
         if (one == null) {
-            // Its file is gone or off: it stays a plain mob, seen as itself.
             entity.setInvisible(false);
             return;
         }
@@ -534,7 +484,6 @@ final class StudioMobs implements Listener {
         attachModel(alive, one.data());
     }
 
-    /** Puts the file's model on the mob (the base turns invisible), or shows the base when there is none. */
     private void attachModel(Alive alive, Map<String, Object> data) {
         String model = StudioText.text(data, "model", "").trim();
         StudioModels models = StudioModels.get();
@@ -566,9 +515,6 @@ final class StudioMobs implements Listener {
         return out;
     }
 
-    // ---------- every few ticks, per mob ----------
-
-    /** Every {@link #PULSE} ticks on the mob's thread: walk or idle, timers, a model that wasn't there yet. */
     private void pulse(Alive alive) {
         LivingEntity entity = alive.entity;
         if (!entity.isValid() || entity.isDead()) {
@@ -585,7 +531,6 @@ final class StudioMobs implements Listener {
             model = null;
         }
         if (model == null && alive.pulses % 20 == 0 && !StudioText.text(one.data(), "model", "").isBlank()) {
-            // The model's rig wasn't built yet, or it went with its chunk: try again every 5 seconds.
             attachModel(alive, one.data());
             model = alive.model;
         }
@@ -614,9 +559,6 @@ final class StudioMobs implements Listener {
         }
     }
 
-    // ---------- skills ----------
-
-    /** Runs every skill of this trigger. {@code other} is the trigger's other entity (who was hit, who hurt it...). */
     private void fire(Alive alive, String trigger, Entity other) {
         Studio.Resource one = mobs.get(alive.id);
         if (one == null) {
@@ -685,7 +627,6 @@ final class StudioMobs implements Listener {
         };
     }
 
-    /** The mob's name as plain text (the file's name, else its own). */
     private String displayName(Alive alive) {
         Studio.Resource one = mobs.get(alive.id);
         String name = one == null ? "" : StudioText.text(one.data(), "name", "");
@@ -703,7 +644,6 @@ final class StudioMobs implements Listener {
         return custom != null ? PlainTextComponentSerializer.plainText().serialize(custom) : entity.getName();
     }
 
-    /** Who really did it: an arrow's shooter, else the entity itself. */
     private static Entity source(Entity damager) {
         if (damager instanceof Projectile shot && shot.getShooter() instanceof Entity shooter) {
             return shooter;
@@ -711,12 +651,10 @@ final class StudioMobs implements Listener {
         return damager;
     }
 
-    // ---------- events ----------
-
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
         if (StudioActions.bySkill()) {
-            return; // A skill's own damage doesn't start more skills.
+            return;
         }
         Entity hurt = event.getEntity();
         Entity by = event instanceof EntityDamageByEntityEvent hit ? source(hit.getDamager()) : null;
@@ -738,7 +676,6 @@ final class StudioMobs implements Listener {
         }
     }
 
-    /** Drops first (before loot tables add theirs), so vanillaDrops off clears only the game's own. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onDrops(EntityDeathEvent event) {
         LivingEntity entity = event.getEntity();
@@ -810,7 +747,6 @@ final class StudioMobs implements Listener {
         interacted(event);
     }
 
-    /** 26.x clients send only the "at" interact; older ones send both (see {@link StudioNpcs#firstOfClick}). */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInteractAt(PlayerInteractAtEntityEvent event) {
         interacted(event);
@@ -818,7 +754,7 @@ final class StudioMobs implements Listener {
 
     private void interacted(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) {
-            return; // The off hand sends one more.
+            return;
         }
         Alive alive = live.get(event.getRightClicked().getUniqueId());
         if (alive == null || !StudioNpcs.firstOfClick(event.getPlayer(), event.getRightClicked())) {
@@ -831,7 +767,6 @@ final class StudioMobs implements Listener {
         fire(alive, "interact", event.getPlayer());
     }
 
-    /** {@code ai.attack} off: it never picks a target. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onTargetCheck(EntityTargetLivingEntityEvent event) {
         if (event.getTarget() == null) {
@@ -862,11 +797,10 @@ final class StudioMobs implements Listener {
         fire(alive, "target", target);
     }
 
-    /** {@code ai.burn} off: no burning in daylight (fire and lava still burn). */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onCombust(EntityCombustEvent event) {
         if (event.getClass() != EntityCombustEvent.class) {
-            return; // By a block or an entity: a real fire.
+            return;
         }
         String id = idOf(event.getEntity());
         Studio.Resource one = id == null ? null : mobs.get(id);
@@ -905,9 +839,6 @@ final class StudioMobs implements Listener {
         }
     }
 
-    // ---------- once a second ----------
-
-    /** Every second on the global region thread: natural spawning, and picking up tagged mobs near players. */
     void tick() {
         long now = ++seconds;
         if (mobs.isEmpty()) {
@@ -936,7 +867,6 @@ final class StudioMobs implements Listener {
         }
     }
 
-    /** On the player's thread: picks a spot 16..radius blocks away and spawns there on that spot's thread. */
     private void trySpawn(Studio.Resource one, Player player) {
         if (!player.isOnline() || player.getGameMode() == GameMode.SPECTATOR) {
             return;
@@ -959,7 +889,6 @@ final class StudioMobs implements Listener {
         Bukkit.getRegionScheduler().execute(plugin, world, x >> 4, z >> 4, () -> spawnAt(one.id(), world, x, z));
     }
 
-    /** On the region thread of (x, z): on the surface, when light, biome and the alive count allow. */
     private void spawnAt(String id, World world, int x, int z) {
         try {
             Studio.Resource one = mobs.get(id);
@@ -972,7 +901,7 @@ final class StudioMobs implements Listener {
             }
             Block ground = world.getHighestBlockAt(x, z);
             if (!ground.getType().isSolid()) {
-                return; // Water, lava or nothing.
+                return;
             }
             Block air = ground.getRelative(BlockFace.UP);
             if (air.getY() >= world.getMaxHeight()) {
@@ -1004,7 +933,6 @@ final class StudioMobs implements Listener {
         }
     }
 
-    /** On the player's thread: tagged mobs close by that we don't run yet. */
     private void scan(Player player) {
         if (!player.isOnline()) {
             return;
@@ -1022,10 +950,6 @@ final class StudioMobs implements Listener {
         }
     }
 
-    /**
-     * When the plugin turns off: nothing can be scheduled any more. Models go (StudioModels removes them), so mobs
-     * are made visible again here, where this thread may touch them; the rest turn visible when picked up again.
-     */
     void stop() {
         mobs = Map.of();
         for (Alive alive : live.values()) {
@@ -1038,7 +962,6 @@ final class StudioMobs implements Listener {
                     alive.entity.setInvisible(false);
                 }
             } catch (RuntimeException otherThread) {
-                // Folia: not this region's entity.
             }
         }
         live.clear();

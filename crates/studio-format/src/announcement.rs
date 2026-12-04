@@ -1,11 +1,3 @@
-//! Announcement schedules, read the same way by the Pumpkin add-on and (in Java) the Paper add-on's
-//! `StudioFeatures`. A file without `schedule` is `every`: its next message every `everySeconds`.
-//!
-//! - `every`: `everySeconds` (10 to a day, 300 if missing), to everyone it shows to.
-//! - `daily`: at each `times` ("HH:MM", the server's clock), on `days` (`mon`..`sun`; none = every day).
-//! - `after-start`: once `delaySeconds` after the studio loads, then every `repeatSeconds` (0 = only once).
-//! - `after-join`: `delaySeconds` after each player joins, to that player only.
-
 use crate::fields::{self, Data};
 
 pub const SCHEDULES: [&str; 4] = ["every", "daily", "after-start", "after-join"];
@@ -24,7 +16,6 @@ pub fn delay_seconds(data: &Data) -> i64 {
     fields::number(data, "delaySeconds", 60, 0, DAY)
 }
 
-/// 0 = once; anything else is at least 10 seconds, like `everySeconds`.
 pub fn repeat_seconds(data: &Data) -> i64 {
     match fields::number(data, "repeatSeconds", 0, 0, DAY) {
         0 => 0,
@@ -32,7 +23,6 @@ pub fn repeat_seconds(data: &Data) -> i64 {
     }
 }
 
-/// "8:05" and "08:05" both read as "08:05"; anything that isn't a clock time is left out.
 pub fn clock(text: &str) -> Option<String> {
     let (hour, minute) = text.trim().split_once(':')?;
     if hour.is_empty() || hour.len() > 2 || minute.len() != 2 || !hour.bytes().chain(minute.bytes()).all(|one| one.is_ascii_digit()) {
@@ -49,18 +39,15 @@ pub fn times(data: &Data) -> Vec<String> {
     out
 }
 
-/// The weekdays picked, in order; empty = every day.
 pub fn days(data: &Data) -> Vec<&'static str> {
     let picked: Vec<String> = fields::lines(data, "days").iter().map(|one| one.trim().to_ascii_lowercase()).collect();
     DAYS.into_iter().filter(|day| picked.iter().any(|one| one.starts_with(day))).collect()
 }
 
-/// The weekday of a day counted from 1970-01-01 (a Thursday).
 pub fn weekday(days_since_epoch: i64) -> &'static str {
     DAYS[(days_since_epoch + 3).rem_euclid(7) as usize]
 }
 
-/// A `daily` announcement is due in this minute ("HH:MM") of this weekday (`mon`..).
 pub fn daily_due(data: &Data, minute: &str, day: &str) -> bool {
     let days = days(data);
     (days.is_empty() || days.contains(&day)) && times(data).iter().any(|one| one == minute)

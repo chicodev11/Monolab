@@ -1,7 +1,3 @@
-//! The NBT editor behind the Files tab: open sessions keep the parsed file,
-//! its open rows and undo history here, and the page asks for rows to draw.
-//! Editing works on local servers; remote ones keep the read-only view.
-
 use monolab_nbt::{region_coords, ChunkInfo, Editor, FileKind, Kind, NbtFile, Region, Step, Tag};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -13,19 +9,16 @@ use std::{
 };
 use tauri::AppHandle;
 
-/// Region files run larger than the text viewer's limit; a full one is ~10 MB.
 const OPEN_LIMIT: u64 = 256 * 1024 * 1024;
 
 struct RegionDoc {
     region: Region,
     current: Option<usize>,
-    /// Chunks changed in memory but not yet written to disk.
     changed: bool,
 }
 
 struct Session {
     path: PathBuf,
-    /// Modification time when opened or last saved, to catch outside writes.
     stamp: Option<SystemTime>,
     region: Option<RegionDoc>,
     editor: Option<Editor>,
@@ -36,7 +29,6 @@ impl Session {
         self.region.as_ref().is_some_and(|one| one.changed) || self.editor.as_ref().is_some_and(Editor::dirty)
     }
 
-    /// Folds the open chunk's edits back into the region in memory.
     fn stash_chunk(&mut self) -> Result<(), String> {
         let (Some(region), Some(editor)) = (self.region.as_mut(), self.editor.as_mut()) else {
             return Ok(());
@@ -64,7 +56,6 @@ fn with<T>(session: &str, work: impl FnOnce(&mut Session) -> Result<T, String>) 
     work(one)
 }
 
-/// One step into a container: a compound key (string) or a list index (number).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(untagged)]
 pub enum NbtStep {
@@ -96,14 +87,11 @@ pub struct NbtRow {
     pub path: Vec<NbtStep>,
     pub depth: u32,
     pub label: String,
-    /// The NBT type id (1 Byte … 12 Long array).
     pub kind: u8,
     pub preview: String,
     pub children: u32,
     pub open: bool,
-    /// Matched the search; ancestors of matches are listed with this false.
     pub hit: bool,
-    /// What an inline edit starts from, for values short enough to type.
     pub text: Option<String>,
 }
 
@@ -141,13 +129,9 @@ pub struct NbtView {
     pub can_redo: bool,
     pub compression: String,
     pub is_region: bool,
-    /// Region coordinates from the file name, when it is a region file.
     pub region_at: Option<[i32; 2]>,
-    /// The chunk being edited, for region files.
     pub chunk: Option<u32>,
-    /// Sent only when the chunk list may have changed.
     pub chunks: Option<Vec<NbtChunk>>,
-    /// The row an action produced (a new value), to select and scroll to.
     pub focus: Option<Vec<NbtStep>>,
 }
 
@@ -201,7 +185,6 @@ fn stamp_of(path: &Path) -> Option<SystemTime> {
     fs::metadata(path).and_then(|meta| meta.modified()).ok()
 }
 
-/// Opens a local server's NBT or region file for editing.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn nbt_open(app: AppHandle, id: String, path: String) -> Result<NbtView, String> {
@@ -229,7 +212,6 @@ pub fn nbt_open(app: AppHandle, id: String, path: String) -> Result<NbtView, Str
             session.editor = Some(Editor::new(NbtFile::read(&bytes)?));
         }
     }
-    // Unguessable, since web panel users reach sessions by this key alone.
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
     let key = format!("nbt-{}", bytes.iter().map(|b| format!("{b:02x}")).collect::<String>());
@@ -238,7 +220,6 @@ pub fn nbt_open(app: AppHandle, id: String, path: String) -> Result<NbtView, Str
     Ok(out)
 }
 
-/// Switches a region session to one of its chunks, keeping earlier chunk edits.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn nbt_open_chunk(session: String, index: u32) -> Result<NbtView, String> {
@@ -267,7 +248,6 @@ pub fn nbt_open_chunk(session: String, index: u32) -> Result<NbtView, String> {
 #[derive(Clone, Debug, Deserialize, specta::Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum NbtAction {
-    /// List the rows again, chunks included (on mount or a search change).
     Refresh,
     Toggle {
         path: Vec<NbtStep>,
@@ -276,12 +256,10 @@ pub enum NbtAction {
         path: Vec<NbtStep>,
     },
     CollapseAll,
-    /// Replace a value with typed text, read as the value's own type.
     Set {
         path: Vec<NbtStep>,
         text: String,
     },
-    /// Replace a value with SNBT of any type, e.g. a pasted compound.
     SetSnbt {
         path: Vec<NbtStep>,
         snbt: String,
@@ -293,13 +271,11 @@ pub enum NbtAction {
     Remove {
         path: Vec<NbtStep>,
     },
-    /// Add a new value inside `path` (a container) or after it.
     Add {
         path: Vec<NbtStep>,
         kind: u8,
         name: String,
     },
-    /// Insert pasted SNBT inside or after `path`.
     Paste {
         path: Vec<NbtStep>,
         snbt: String,
@@ -309,7 +285,6 @@ pub enum NbtAction {
     Redo,
 }
 
-/// Applies one action and returns the rows to show. Failed edits change nothing.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn nbt_act(session: String, action: NbtAction, search: String) -> Result<NbtView, String> {
@@ -353,7 +328,6 @@ pub fn nbt_act(session: String, action: NbtAction, search: String) -> Result<Nbt
     })
 }
 
-/// The value at `path` as SNBT, for copying.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn nbt_copy(session: String, path: Vec<NbtStep>, pretty: bool) -> Result<String, String> {
@@ -364,9 +338,6 @@ pub fn nbt_copy(session: String, path: Vec<NbtStep>, pretty: bool) -> Result<Str
     })
 }
 
-/// Writes the file back. Refuses when something else wrote it since it was
-/// opened, unless `force`; the server rewrites level.dat and player data while
-/// it runs.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn nbt_save(app: AppHandle, id: String, session: String, force: bool) -> Result<NbtView, String> {
@@ -380,7 +351,6 @@ pub fn nbt_save(app: AppHandle, id: String, session: String, force: bool) -> Res
             (None, Some(editor)) => editor.file().write(),
             _ => return Err("Nothing to save.".into()),
         };
-        // Write beside the file, then swap, so a crash never leaves half a file.
         let temp = one.path.with_extension("monolab-tmp");
         fs::write(&temp, &bytes).and_then(|_| fs::rename(&temp, &one.path)).map_err(|error| {
             let _ = fs::remove_file(&temp);

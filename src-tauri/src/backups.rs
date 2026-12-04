@@ -11,7 +11,6 @@ pub const FOLDER: &str = ".monolab-backups";
 
 const SKIP: [&str; 2] = [FOLDER, ".monolab-trash"];
 
-/// Off unless the user asks for git history in backups (app setting, refreshed whenever settings are read).
 pub static INCLUDE_GIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn skip_git() -> bool {
@@ -50,7 +49,6 @@ pub fn world_dirs(server: &Path) -> Vec<String> {
         .collect()
 }
 
-/// What goes into a backup.
 pub enum Pack<'a> {
     All,
     Worlds,
@@ -61,7 +59,6 @@ pub fn create(server: &Path, note: &str, vault: &Path, worlds_only: bool) -> Res
     make(server, note, vault, if worlds_only { Pack::Worlds } else { Pack::All }, &crate::progress::Task::quiet())
 }
 
-/// A backup the app shows progress for and can cancel.
 pub fn create_followed(
     server: &Path,
     note: &str,
@@ -72,7 +69,6 @@ pub fn create_followed(
     make(server, note, vault, if worlds_only { Pack::Worlds } else { Pack::All }, task)
 }
 
-/// A backup of only the picked files and folders.
 pub fn create_picked(
     server: &Path,
     note: &str,
@@ -83,7 +79,6 @@ pub fn create_picked(
     make(server, note, vault, Pack::Picked(picks), task)
 }
 
-/// Bytes packed so far, for the progress shown in the app.
 struct Count<'a> {
     task: &'a crate::progress::Task,
     done: u64,
@@ -183,7 +178,6 @@ fn pack<W: Write + Seek>(
     Ok(())
 }
 
-/// The bytes `pack` would read, with the same skips.
 fn pack_size(root: &Path, here: &Path, only: Option<&[String]>) -> u64 {
     if here.is_file() {
         return fs::metadata(here).map(|meta| meta.len()).unwrap_or(0);
@@ -305,7 +299,6 @@ pub fn restore(server: &Path, file_name: &str, vault: &Path) -> Result<BackupFil
     let file = fs::File::open(&path).map_err(|error| format!("Could not open the backup: {error}"))?;
     let mut archive = ZipArchive::new(file).map_err(|error| format!("The backup is corrupted: {error}"))?;
     if is_worlds_only(file_name) {
-        // A world backup replaces those world folders whole, so chunks made after it don't linger.
         let mut tops: Vec<String> =
             archive.file_names().filter_map(|name| name.ok()?.split_once('/').map(|(top, _)| top.to_string())).collect();
         tops.sort();
@@ -344,7 +337,6 @@ pub fn restore(server: &Path, file_name: &str, vault: &Path) -> Result<BackupFil
 pub struct BackupEntry {
     pub path: String,
     pub size_bytes: u64,
-    /// `Same`, `Changed`, `Removed` (only in the backup) or `Added` (only on the server now).
     pub state: String,
 }
 
@@ -352,11 +344,9 @@ pub struct BackupEntry {
 #[serde(rename_all = "camelCase")]
 pub struct BackupContents {
     pub entries: Vec<BackupEntry>,
-    /// False when files of the same size are taken as unchanged without reading them (SSH).
     pub exact: bool,
 }
 
-/// Lines up a backup's files with the server's: `same` settles files whose sizes match.
 pub fn compare(
     then: Vec<(String, u64)>,
     mut now: std::collections::HashMap<String, u64>,
@@ -375,7 +365,6 @@ pub fn compare(
         };
         out.push(BackupEntry { path, size_bytes: size, state: state.into() });
     }
-    // A worlds-only backup says nothing about the rest of the server.
     for (path, size) in now {
         if !worlds_only || tops.contains(&top(&path)) {
             out.push(BackupEntry { path, size_bytes: size, state: "Added".into() });
@@ -389,7 +378,6 @@ pub fn is_worlds_only(file_name: &str) -> bool {
     file_name.trim_end_matches(".zip").trim_end_matches(".tar.gz").ends_with("worlds_only")
 }
 
-/// Worlds-only and picked backups hold part of the server, so files outside them aren't "added since".
 pub fn is_partial(file_name: &str) -> bool {
     is_worlds_only(file_name) || file_name.trim_end_matches(".zip").trim_end_matches(".tar.gz").ends_with("picked")
 }
@@ -416,7 +404,6 @@ fn open_archive(vault: &Path, file_name: &str) -> Result<ZipArchive<fs::File>, S
     ZipArchive::new(file).map_err(|error| format!("The backup is corrupted: {error}"))
 }
 
-/// What a backup holds next to the server as it is now; same-size files are compared by checksum.
 pub fn contents(server: &Path, vault: &Path, file_name: &str, task: &crate::progress::Task) -> Result<BackupContents, String> {
     let mut archive = open_archive(vault, file_name)?;
     let mut then = Vec::new();
@@ -437,7 +424,6 @@ pub fn contents(server: &Path, vault: &Path, file_name: &str, task: &crate::prog
     let mut now = std::collections::HashMap::new();
     walk(server, server, &mut now);
     task.check()?;
-    // Only files whose size matches need reading; read them on a few threads at once.
     let wanted: Vec<(usize, u64)> =
         then.iter().enumerate().filter(|(_, (path, size))| now.get(path) == Some(size)).map(|(at, (_, size))| (at, *size)).collect();
     let same = same_files(server, &then, &sums, &wanted, task)?;
@@ -445,7 +431,6 @@ pub fn contents(server: &Path, vault: &Path, file_name: &str, task: &crate::prog
     Ok(BackupContents { entries, exact: true })
 }
 
-/// Which of the `wanted` backup entries still match the file on disk, by CRC.
 fn same_files(
     server: &Path,
     then: &[(String, u64)],
@@ -508,7 +493,6 @@ fn crc_counted(path: &Path, done: &std::sync::atomic::AtomicU64, stop: &std::syn
     }
 }
 
-/// One file from a backup as text, or None when it is large or binary.
 pub fn entry_text(vault: &Path, file_name: &str, inside: &str) -> Result<Option<String>, String> {
     let mut archive = open_archive(vault, file_name)?;
     let mut item = match archive.by_name(inside) {
@@ -532,7 +516,6 @@ pub fn as_text(bytes: Vec<u8>) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// Checked relative paths with forward slashes, without duplicates or entries already covered by a picked folder.
 pub fn clean_picks(paths: &[String]) -> Result<Vec<String>, String> {
     let mut out: Vec<String> = Vec::new();
     for one in paths {
@@ -553,7 +536,6 @@ pub fn picked(picks: &[String], inside: &str) -> bool {
     picks.iter().any(|one| inside == one || inside.starts_with(&format!("{one}/")))
 }
 
-/// Puts back only the picked files and folders; their current versions are backed up first.
 pub fn restore_paths(server: &Path, file_name: &str, vault: &Path, picks: &[String]) -> Result<BackupFile, String> {
     let picks = clean_picks(picks)?;
     let mut archive = open_archive(vault, file_name)?;

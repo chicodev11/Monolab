@@ -9,7 +9,6 @@ type Props = {
   onClose: () => void;
   onNotice: (message: string) => void;
   onOpen: (url: string) => void;
-  /** Web map hash for the spot and height shown in the app: realm,x,z,scale,night,y. */
   spot?: string;
 };
 

@@ -97,7 +97,6 @@ pub struct Tile {
     pub present: bool,
     pub void: Vec<bool>,
     pub marks_void: bool,
-    /// Blocks per stored column; far-out views draw from shrunken regions.
     pub scale: usize,
 }
 
@@ -106,7 +105,6 @@ impl Tile {
         self.present && (!self.marks_void || self.void[at])
     }
 
-    /// One shared empty region, so unexplored areas cost no memory.
     pub fn blank() -> std::sync::Arc<Tile> {
         static BLANK: std::sync::OnceLock<std::sync::Arc<Tile>> = std::sync::OnceLock::new();
         BLANK.get_or_init(|| std::sync::Arc::new(Tile::empty())).clone()
@@ -129,13 +127,11 @@ impl Tile {
         }
     }
 
-    /// Where world column (x, z) sits in this region's arrays.
     pub fn index(&self, x: i32, z: i32) -> usize {
         let side = SPAN / self.scale;
         z.rem_euclid(SPAN as i32) as usize / self.scale * side + x.rem_euclid(SPAN as i32) as usize / self.scale
     }
 
-    /// Every `scale`-th column both ways: a far-out view only samples those, at a fraction of the memory.
     pub fn shrink(&self, scale: usize) -> Tile {
         fn every<T: Copy>(from: &[T], scale: usize) -> Vec<T> {
             let side = SPAN / scale;
@@ -158,7 +154,6 @@ impl Tile {
     }
 }
 
-/// How much a region can be shrunk for a zoom level: the step between the columns that level samples.
 pub fn shrink_for(z: i32) -> usize {
     if z >= 3 {
         1 << (z - 2).min(3)
@@ -189,7 +184,6 @@ pub fn parse_tile(bytes: &[u8]) -> Option<Tile> {
         return None;
     }
     let mut at = 4;
-    // Pumpkin addon 31 wrote bare block names (`stone`); the palette is keyed by `minecraft:stone`.
     let blocks: Vec<String> =
         read_names(&raw, &mut at)?.into_iter().map(|name| if name.contains(':') { name } else { format!("minecraft:{name}") }).collect();
     let biomes = read_names(&raw, &mut at)?;
@@ -682,7 +676,6 @@ pub fn render_view(
             pixels[out + 3] = 255;
         }
     }
-    // Fast compression: tiles are small and drawn often; size matters less than time here.
     use image::ImageEncoder;
     let mut png = Vec::new();
     image::codecs::png::PngEncoder::new_with_quality(
@@ -852,7 +845,6 @@ mod tests {
         assert_eq!((shrink_for(2), shrink_for(3), shrink_for(4), shrink_for(5)), (1, 2, 4, 8));
     }
 
-    /// SE_MAP_DIR=<map/overworld folder>: times a far-out tile drawn from whole regions and from shrunken ones.
     #[test]
     #[ignore]
     fn times_far_tiles_from_real_regions() {

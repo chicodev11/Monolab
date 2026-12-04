@@ -1,7 +1,3 @@
-/* Studio maker M2: canvas dialogs as the game draws them (StudioCanvas.tsx, for previews and the editor's stage) and
-   glyph images (StudioFontFields.tsx). Grey only. No side stripes. The editor's own look is StudioCanvasEditor.css. */
-
-/* The game's canvas: GUI pixels drawn at 2×. */
 .mc-canvas { position: relative; flex: none; margin: 0 auto; outline: 1px dashed rgba(255, 255, 255, 0.25); user-select: none; }
 .mc-canvas-el { position: absolute; box-sizing: border-box; }
 .mc-canvas-el img { display: block; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
@@ -11,11 +7,9 @@
 .mc-canvas-el.area { background: rgba(255, 255, 255, 0.06); outline: 1px dashed rgba(255, 255, 255, 0.35); }
 .mc-canvas-el.empty { display: grid; place-items: center; overflow: hidden; outline: 1px dashed rgba(255, 255, 255, 0.4); color: #bbb; font-size: var(--fs-label); }
 
-/* The dialog preview with a canvas body. */
 .mc-dialog.canvas { width: auto; max-width: 100%; }
 .mc-dialog-canvas { overflow: auto; max-width: 100%; }
 
-/* Glyph images: the font form and its preview. */
 .studio-glyph-picture { display: flex; align-items: center; gap: 12px; }
 .studio-glyph-picture img { width: 48px; height: 48px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: #1b1b1b; object-fit: contain; image-rendering: pixelated; }
 .studio-glyph-picture small { color: var(--text-3); font-size: var(--fs-label); }

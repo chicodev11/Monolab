@@ -1,11 +1,3 @@
-// Signs one Windows file (the app exe, the NSIS installer and its uninstaller) with signtool.
-// Tauri calls it through src-tauri/tauri.sign.conf.json as `node scripts/sign-windows.mjs <file>`.
-//
-// The certificate comes from one of:
-//   WINDOWS_CERTIFICATE (a .pfx as base64) + WINDOWS_CERTIFICATE_PASSWORD — CI secrets;
-//   WINDOWS_CERTIFICATE_THUMBPRINT — a certificate already in the Windows store (a USB token, say).
-// SIGNTOOL can point at signtool.exe; otherwise the newest Windows SDK one is used.
-// WINDOWS_TIMESTAMP_URL overrides the timestamp server.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -57,7 +49,6 @@ if (process.env.WINDOWS_CERTIFICATE) {
 args.push(file);
 
 let status = 1;
-// A timestamp server sometimes refuses for a moment; try three times.
 for (let attempt = 1; attempt <= 3 && status !== 0; attempt++) {
   status = spawnSync(signtool, args, { stdio: "inherit" }).status ?? 1;
   if (status !== 0 && attempt < 3) console.warn(`sign-windows: attempt ${attempt} failed, trying again`);

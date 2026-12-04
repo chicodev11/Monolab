@@ -37,7 +37,6 @@ export type WorldsServer = { id: string; name: string; core: string; status: str
 const isNative = (core: string) => !has(core, "java");
 let mapTileSerial = 0;
 
-/** A server's Worlds tool: the add-on's map with players and bookmarks, the world list, and level.dat settings. */
 export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; onInstallAddon?: () => Promise<boolean> }) {
   const { onError, onNotice, confirm, askText, call, onWeb } = useServices();
   const attention = useAttention();
@@ -359,7 +358,6 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
         level,
       });
     } catch (cause) {
-      // An empty map already shows its own note on the page; it isn't an error.
       if (!String(cause).includes("No map drawn yet")) onError(String(cause));
     } finally {
       setMapBusy(false);

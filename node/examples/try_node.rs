@@ -1,10 +1,3 @@
-//! Talks to a running monolab-node the way the app's Monolink window will, for trying a node by hand:
-//! signs a grant with a test key, connects over iroh, shows it, and sends requests.
-//!
-//!   cargo run --example try_node -- <node data dir> <seed hex (32 bytes)> <team> <role> <servers,…> '<cmd> <json body>'… ['sleep <seconds>']
-//!
-//! The node's config must trust `1:<public key of the seed>` (printed first). Test keys only.
-
 use std::time::Duration;
 
 use ed25519_dalek::SigningKey;
@@ -39,13 +32,11 @@ async fn main() {
         handle: "tester".into(),
         device: DeviceId::of(key.public().as_bytes()),
         team: args[2].clone(),
-        // TRY_VERSION=<n>: a newer team version, to see older connections asked to renew and dropped.
         team_version: std::env::var("TRY_VERSION").ok().and_then(|one| one.parse().ok()).unwrap_or(1),
         role: Role::parse(&args[3]).expect("role"),
         host: DeviceId::of(addr.id.as_bytes()),
         servers: args[4].split(',').map(str::to_string).collect(),
         iat: now,
-        // TRY_LIFE=<seconds>: a short grant, to see the node close the connection when it runs out.
         exp: now + std::env::var("TRY_LIFE").ok().and_then(|one| one.parse().ok()).unwrap_or(LIFE_SECS),
     };
     let endpoint = Endpoint::builder(presets::N0).secret_key(key).clear_address_lookup().bind().await.expect("endpoint");

@@ -1,17 +1,3 @@
-//! `/v2/app`: one WebSocket per running Monolab app, signed in or not, for update notices and
-//! anonymous usage counts. Section 3 of `docs/updates-and-stats.md`.
-//!
-//! app → server: `{"type":"hello","app":"1.0.2","addon":41,"fork":0,"os":"windows-x86_64","install":"<32 hex>"|null}`
-//! first, then `{"type":"ping"}` every 60 seconds.
-//! app → server (usage counts on only): `{"type":"tabs","counts":{"console":3,"files":1}}` now and then, the
-//! tabs opened since the last one. Only the daily totals per tab are kept, not which install sent them.
-//! server → app: `{"type":"updates","addon":N,"fork":M}` right after the hello and whenever the release
-//! list changes, `pong`, `error {code}`.
-//!
-//! IP addresses are only held in memory while a connection is open (for the per-address caps) and in
-//! the rate limiter's short windows; they are never written anywhere. `install` is null when the person
-//! turned usage counts off: then only the in-memory connection count goes up.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -25,25 +11,17 @@ use super::Shared;
 use super::store::InstallSeen;
 use super::util::now;
 
-/// Where the signed release list lives. The server only reads the two numbers; apps check the signature.
 pub const UPDATES_URL: &str = "https://github.com/chicodev11/Monolab/releases/download/updates/updates.json";
-/// How often the release list is read.
 pub const UPDATES_EVERY: Duration = Duration::from_secs(5 * 60);
 
-/// Open app connections in all, and from one address (a household or a school shares one).
 const MOST: usize = 50_000;
 const PER_IP: u32 = 16;
-/// New connections one address may open per minute.
 pub const CONNECTS_PER_MINUTE: u32 = 20;
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
-/// Apps ping every 60 seconds; two missed pings and a bit close the connection.
 const IDLE: Duration = Duration::from_secs(150);
-/// Messages per minute an app may send after its hello.
 const PER_MINUTE: u32 = 10;
 const QUEUE: usize = 16;
-/// Longest version or OS text accepted in a hello.
 pub const TEXT_MAX: usize = 32;
-/// Biggest add-on or fork number accepted (they're small counters).
 const NUMBER_MAX: u64 = 1_000_000_000;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,7 +30,6 @@ pub struct Hello {
     pub addon: u64,
     pub fork: u64,
     pub os: String,
-    /// The random install id, or None when usage counts are off.
     pub install: Option<String>,
 }
 
@@ -71,13 +48,10 @@ fn small_number(value: &Value) -> Option<u64> {
     }
 }
 
-/// An install id: exactly 32 lowercase hex digits.
 pub fn valid_install(text: &str) -> bool {
     text.len() == 32 && text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// Reads and checks the first message. `install` must be 32 lowercase hex digits or null; the versions and
-/// OS are short plain texts; add-on and fork are whole numbers (missing counts as 0).
 pub fn parse_hello(text: &str) -> Result<Hello, &'static str> {
     let value: Value = serde_json::from_str(text).map_err(|_| "bad_hello")?;
     if value["type"] != "hello" {
@@ -95,13 +69,10 @@ pub fn parse_hello(text: &str) -> Result<Hello, &'static str> {
     Ok(Hello { app, addon, fork, os, install })
 }
 
-/// Tab names in a `tabs` message: at most this many, each this long at most.
 pub const TABS_MOST: usize = 40;
 const TAB_NAME_MAX: usize = 24;
-/// Most opens of one tab one report may add.
 const TAB_OPENS_MAX: u64 = 10_000;
 
-/// Reads a `tabs` message: tab names are short lowercase words, counts whole numbers from 1 to 10 000.
 pub fn parse_tabs(value: &Value) -> Option<Vec<(String, u64)>> {
     let counts = value["counts"].as_object()?;
     if counts.is_empty() || counts.len() > TABS_MOST {
@@ -117,8 +88,6 @@ pub fn parse_tabs(value: &Value) -> Option<Vec<(String, u64)>> {
         .collect()
 }
 
-/// The add-on version and fork build in the release list (`updates.json`). A number that's missing or
-/// isn't a whole number keeps the one from before (0 at first); a list that doesn't read keeps both.
 pub fn manifest_numbers(text: &str, before: (u64, u64)) -> (u64, u64) {
     let Ok(value) = serde_json::from_str::<Value>(text) else { return before };
     let addon = value["addon"]["version"].as_u64().unwrap_or(before.0);
@@ -130,7 +99,6 @@ pub fn updates_message(numbers: (u64, u64)) -> String {
     json!({ "type": "updates", "addon": numbers.0, "fork": numbers.1 }).to_string()
 }
 
-/// Open app connections, kept in memory only.
 #[derive(Default)]
 pub struct AppHub {
     connections: Mutex<HashMap<u64, mpsc::Sender<String>>>,
@@ -138,11 +106,9 @@ pub struct AppHub {
     open: AtomicU64,
     anonymous: AtomicU64,
     next: AtomicU64,
-    /// The last add-on version and fork build read from the release list.
     updates: Mutex<(u64, u64)>,
 }
 
-/// A place for one connection from one address. Gives the place back when dropped.
 pub(crate) struct Slot {
     hub: Arc<Shared>,
     ip: String,
@@ -163,7 +129,6 @@ impl Drop for Slot {
 }
 
 impl AppHub {
-    /// Takes a place for a new connection, or None when this address or the whole server is full.
     pub(crate) fn reserve(shared: &Arc<Shared>, ip: &str) -> Option<Slot> {
         let hub = &shared.apps;
         let mut per_ip = hub.per_ip.lock().expect("app hub poisoned");
@@ -179,7 +144,6 @@ impl AppHub {
         Some(Slot { hub: shared.clone(), ip: ip.to_string() })
     }
 
-    /// Apps connected now that said hello, and how many of them send no usage counts.
     pub fn connected(&self) -> (u64, u64) {
         (self.connections.lock().expect("app hub poisoned").len() as u64, self.anonymous.load(Ordering::Relaxed))
     }
@@ -188,7 +152,6 @@ impl AppHub {
         *self.updates.lock().expect("app hub poisoned")
     }
 
-    /// Takes the numbers from a freshly read release list; tells every app when either changed.
     pub fn set_updates(&self, numbers: (u64, u64)) -> bool {
         {
             let mut current = self.updates.lock().expect("app hub poisoned");
@@ -199,7 +162,6 @@ impl AppHub {
         }
         let text = updates_message(numbers);
         for outbox in self.connections.lock().expect("app hub poisoned").values() {
-            // A full queue is a stuck app; it gets the numbers again when it reconnects.
             let _ = outbox.try_send(text.clone());
         }
         true
@@ -273,7 +235,6 @@ pub(crate) async fn run(shared: Arc<Shared>, mut socket: WebSocket, slot: Slot) 
                 let value = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
                 match value["type"].as_str() {
                     Some("ping") => alive = send(&mut socket, json!({ "type": "pong" }).to_string()).await,
-                    // Counted only for apps that said hello with usage counts on.
                     Some("tabs") if hello.install.is_some() => {
                         if let Some(counts) = parse_tabs(&value)
                             && let Err(error) = shared.store.tabs_seen(&counts, now())
@@ -298,7 +259,6 @@ pub(crate) async fn run(shared: Arc<Shared>, mut socket: WebSocket, slot: Slot) 
     drop(slot);
 }
 
-/// Reads the release list now and then (and right away when told), and tells apps when it changed.
 pub(crate) async fn watch_updates(shared: Arc<Shared>, url: String) {
     loop {
         match fetch(&shared.http, &url).await {
@@ -348,7 +308,6 @@ mod tests {
         assert_eq!(ok, Hello { app: "1.0.2".into(), addon: 41, fork: 0, os: "windows-x86_64".into(), install: Some(id.into()) });
         let anonymous = parse_hello(r#"{"type":"hello","app":"1.0.2","addon":41,"fork":3,"os":"linux-aarch64","install":null}"#).unwrap();
         assert_eq!(anonymous.install, None);
-        // Missing numbers count as 0, a missing install as null.
         let bare = parse_hello(r#"{"type":"hello","app":"1.0.2","os":"macos-aarch64"}"#).unwrap();
         assert_eq!((bare.addon, bare.fork, bare.install), (0, 0, None));
 
@@ -394,7 +353,6 @@ mod tests {
     fn manifest_numbers_are_read() {
         let full = r#"{"schema":1,"addon":{"version":42,"files":{}},"fork":{"build":3,"files":{}}}"#;
         assert_eq!(manifest_numbers(full, (0, 0)), (42, 3));
-        // Missing parts keep what was there before.
         assert_eq!(manifest_numbers(r#"{"schema":1,"addon":{"version":43}}"#, (42, 3)), (43, 3));
         assert_eq!(manifest_numbers(r#"{"schema":1,"fork":{"build":4}}"#, (0, 0)), (0, 4));
         assert_eq!(manifest_numbers(r#"{"addon":{"version":"44"},"fork":{"build":-1}}"#, (42, 3)), (42, 3));

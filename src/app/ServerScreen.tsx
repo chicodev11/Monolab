@@ -7,10 +7,8 @@ import { t, tr } from "../lib/i18n";
 import { statusInfo, shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
 
-/** Inside a server: its header and the open tab. */
 export function ServerScreen({ app }: { app: AppController }) {
   const { browseOpen, browsePage, depAsk, dialogBusy, forceStop, hostChip, manage, openRunMenu, openServerFolder, renameInstance, restartInstance, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, toggle, tool } = app;
-  // Only drawn inside a server, so a server is always picked here.
   if (!selected) return null;
   return (
 <>

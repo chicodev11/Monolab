@@ -23,11 +23,6 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Structures ({@code structure} files, same rules as {@code studio_format::structure} on Pumpkin): the block lists
- * the app made from {@code .schem}/{@code .nbt} files ({@code studio/structures/<id>.json}). The {@code structure}
- * action puts one down, a slice each tick, at the player or at a spot.
- */
 final class StudioStructures {
     static final String[] ROTATIONS = {"0", "90", "180", "270", "random"};
     private static final int PER_TICK = 8192;
@@ -106,8 +101,6 @@ final class StudioStructures {
         }
     }
 
-    // ---------- rules (studio_format::structure) ----------
-
     private static double decimal(Map<String, Object> data, String name, double fallback) {
         Object value = data.get(name);
         if (value instanceof Number number) {
@@ -142,7 +135,6 @@ final class StudioStructures {
         return null;
     }
 
-    /** The state turned {@code quarter} times clockwise (facing, axis, rotation, fence/wall/pane sides). */
     static String rotateState(String state, int quarter) {
         quarter = Math.floorMod(quarter, 4);
         int open = state.indexOf('[');
@@ -191,7 +183,6 @@ final class StudioStructures {
         }
     }
 
-    /** Reads a block list file ({@code structures/<id>.json}). */
     static Built load(Path file, long stamp) throws java.io.IOException {
         {
             JsonObject root = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
@@ -210,7 +201,6 @@ final class StudioStructures {
         }
     }
 
-    /** The blocks turned {@code quarter} times clockwise around the low corner, still starting at (0, 0, 0). */
     static int[] turned(Built built, int quarter) {
         int[] blocks = built.blocks().clone();
         for (int i = 0; i < blocks.length; i += 4) {
@@ -230,7 +220,6 @@ final class StudioStructures {
         return blocks;
     }
 
-    /** Queues a structure with its middle (or corner) at {@code at}. */
     void place(String id, Map<String, Object> data, World world, int[] at, int quarter) {
         Built built = read(id);
         if (built == null || world == null) {
@@ -269,7 +258,6 @@ final class StudioStructures {
         }
     }
 
-    /** Hands the next slice of queued blocks to the regions that own them. */
     private void tick() {
         int left = PER_TICK;
         while (left > 0) {

@@ -12,7 +12,6 @@ function stateText(state: string) {
   return tr("Not supported");
 }
 
-/** The servers behind a Velocity proxy; adding or removing one sets up velocity.toml, the secret and that server's config. */
 export function ProxyNetwork({ serverId, onNotice }: { serverId: string; onNotice: (message: string) => void }) {
   const [network, setNetwork] = useState<Network | null>(null);
   const [failed, setFailed] = useState<string | null>(null);

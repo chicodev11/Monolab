@@ -43,13 +43,9 @@ pub fn tree_size(path: &Path) -> (u64, u32) {
     if meta.is_file() {
         return (meta.len(), 1);
     }
-    // Depth 2 and up names nothing, so only the sizes are added up.
     walk(path, "", 2, &mut |_, _, _| {})
 }
 
-/// Adds up a folder in one pass. File sizes come from the directory listing itself (on Windows that needs no
-/// extra open per file), so folders with tens of thousands of files are measured once, not once per level.
-/// `seen` is called for every entry less than two levels down, with its path, size and whether it's a folder.
 fn walk(dir: &Path, prefix: &str, depth: u8, seen: &mut dyn FnMut(String, u64, bool)) -> (u64, u32) {
     let Ok(entries) = fs::read_dir(dir) else { return (0, 0) };
     let mut total = (0u64, 0u32);

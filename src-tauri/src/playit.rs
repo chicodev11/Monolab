@@ -16,7 +16,6 @@ const DOWNLOAD: &str = "https://github.com/playit-cloud/playit-agent/releases/do
 const API: &str = "https://api.playit.gg";
 const PIPE: &str = r"\\.\pipe\monolab-playitd";
 const CLAIM_WAIT: Duration = Duration::from_secs(600);
-/// Don't ask the API for the tunnel list more often than this.
 const TUNNELS_FRESH: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Debug, Default, Serialize, specta::Type)]
@@ -45,7 +44,6 @@ pub struct Tunnel {
     pub local_port: u16,
     pub address: String,
     pub disabled: bool,
-    /// "tcp", "udp" or "both".
     pub protocol: String,
 }
 

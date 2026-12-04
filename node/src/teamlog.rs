@@ -1,8 +1,3 @@
-//! The node's record of every teammate request: one JSON line per request in
-//! `<data>/team-log/<YYYY-MM>.jsonl`, in the app's `TeamLogEntry` shape (`src-tauri/src/teamlog.rs`)
-//! so the host app can read it later. Never trimmed; only root on this machine can clear it (the folder is
-//! 0700, the files 0600). The team's Owner reads it through `__team_log` (F7), nobody else.
-
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -12,13 +7,11 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Argument names whose values are never written down (the app's list).
 const SECRET: &[&str] = &["password", "secret", "token", "apiKey", "api_key", "privateKey", "pin", "data", "bytes"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamLogEntry {
-    /// Milliseconds since 1970.
     pub at: f64,
     pub who: String,
     pub via: String,
@@ -35,7 +28,6 @@ pub struct TeamLog {
     lock: Mutex<()>,
 }
 
-/// The arguments as they should be kept: secrets out, long strings cut (with their length).
 pub fn redact(value: &Value) -> Value {
     match value {
         Value::Object(map) => Value::Object(
@@ -63,7 +55,6 @@ impl TeamLog {
         TeamLog { folder: data.join("team-log"), lock: Mutex::new(()) }
     }
 
-    /// The entry for one request (what [`TeamLog::record`] writes).
     pub fn entry(who: &str, via: &str, device: &str, command: &str, body: &Value, result: &Result<Value, String>) -> TeamLogEntry {
         let mut detail = redact(body).to_string();
         if detail.chars().count() > 4000 {
@@ -82,7 +73,6 @@ impl TeamLog {
         }
     }
 
-    /// Writes down one request. `via` is like `team · developer`. A failed write is reported, not fatal.
     pub fn record(&self, who: &str, via: &str, device: &str, command: &str, body: &Value, result: &Result<Value, String>) {
         let entry = TeamLog::entry(who, via, device, command, body, result);
         if let Err(error) = self.append(&entry) {
@@ -90,8 +80,6 @@ impl TeamLog {
         }
     }
 
-    /// Entries newest first, at most `limit`, older than `before` (ms) when given, narrowed by server, who and
-    /// text in the command or detail.
     pub fn read(&self, server: &str, who: &str, text: &str, before: Option<f64>, limit: usize) -> Vec<TeamLogEntry> {
         let mut months: Vec<PathBuf> = fs::read_dir(&self.folder)
             .map(|dir| dir.flatten().map(|one| one.path()).filter(|path| path.extension().is_some_and(|ext| ext == "jsonl")).collect())

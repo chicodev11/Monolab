@@ -24,8 +24,6 @@ fn token() -> &'static str {
 }
 
 pub fn ensure_running(app: &AppHandle) -> Result<(String, String), String> {
-    // Chats warm up side by side at launch; without this, a second caller could fail to bind while the first is
-    // still between binding and setting the flag, then read the cleared error and report a generic failure.
     static STARTING: Mutex<()> = Mutex::new(());
     let _one = STARTING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     start(app, token());
@@ -35,7 +33,6 @@ pub fn ensure_running(app: &AppHandle) -> Result<(String, String), String> {
     Ok((format!("http://127.0.0.1:{PORT}/mcp"), token().to_string()))
 }
 
-/// Where Claude Code's hooks for agent chats call back, and the token they send.
 pub fn hook_url(app: &AppHandle) -> Result<(String, String), String> {
     ensure_running(app)?;
     Ok((format!("http://127.0.0.1:{PORT}/hook"), token().to_string()))
@@ -147,7 +144,6 @@ fn serve(app: &AppHandle, token: &str, mut stream: TcpStream) -> std::io::Result
     let mut body = vec![0u8; length];
     reader.read_exact(&mut body)?;
     if path == "/hook" {
-        // Claude Code's hooks and status line for an agent chat; a permission question waits here for the answer.
         let (kind, out) = crate::claude_chat::hook(app, query, &body);
         return reply(&mut stream, 200, kind, out.as_bytes());
     }
@@ -174,14 +170,11 @@ Paths are relative to the server folder and cannot leave it. \
 live_settings / set_gamerule change a running server without a restart; rewind_history / rewind_restore undo file changes. \
 Plugin servers (Paper/Purpur/Folia) take plugins, Fabric/NeoForge/Forge take mods.";
 
-/// Tools that act on this PC's own copy of a server, so they can't reach a teammate's server.
 const LOCAL_ONLY: &[&str] = &["read_memo", "update_todo", "list_core_versions", "create_server"];
 
-/// Tools that work across servers: a server-locked agent doesn't get them.
 const APP_WIDE: &[&str] = &["list_servers", "list_core_versions", "create_server"];
 
 thread_local! {
-    /// The shared server (team reference) this thread's tool call is for, if any.
     static ON_HOST: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -194,7 +187,6 @@ fn on_host<T>(server: &str, run: impl FnOnce() -> T) -> T {
 
 fn handle(app: &AppHandle, message: &Value, locked: Option<&str>) -> Option<Value> {
     let id = message.get("id").cloned()?;
-    // An agent for a server shared through a Monolink team (`team_agent`).
     let shared = locked.and_then(crate::team_agent::parse);
     let method = message.get("method").and_then(Value::as_str).unwrap_or_default();
     let params = message.get("params").cloned().unwrap_or(Value::Null);
@@ -220,7 +212,6 @@ fn handle(app: &AppHandle, message: &Value, locked: Option<&str>) -> Option<Valu
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             let ran = match &shared {
                 Some(_) if LOCAL_ONLY.contains(&name) => Err(format!("`{name}` doesn't work on a teammate's server.")),
-                // Every request of this call goes to the host, with this user's team role.
                 Some(target) => on_host(locked.unwrap_or_default(), || call(app, name, &args, Some(&target.instance))),
                 None => call(app, name, &args, locked),
             };
@@ -307,8 +298,6 @@ fn is_warning(line: &str) -> bool {
 fn wait_ready(app: &AppHandle, id: &str, before: Option<String>) -> String {
     let began = std::time::Instant::now();
     let limit = Duration::from_secs(300);
-    // On a teammate's shared server each check is a call to the host (and a line in its teammate log): ask
-    // less often, and give up once the host stops answering instead of failing every few seconds for minutes.
     let shared = ON_HOST.with(|one| one.borrow().is_some());
     let mut failed = 0;
     let outcome = loop {
@@ -380,12 +369,9 @@ fn wait_ready(app: &AppHandle, id: &str, before: Option<String>) -> String {
     out
 }
 
-/// Biggest plugin file an agent sends to a teammate's host, and the piece size (the host takes up to 4 MB).
 const HOST_UPLOAD_MAX: u64 = 256 * 1024 * 1024;
 const HOST_UPLOAD_PART: usize = 1024 * 1024;
 
-/// Sends a file on this PC to the host of the shared server this call is for, in pieces (`__upload_*`, the
-/// same steps a teammate's window uses), and gives the host's name for the upload.
 fn upload_to_host(app: &AppHandle, path: &std::path::Path) -> Result<String, String> {
     use base64::Engine;
     let name = path.file_name().and_then(|one| one.to_str()).ok_or("Could not read the file name.")?.to_string();
@@ -413,8 +399,6 @@ fn upload_to_host(app: &AppHandle, path: &std::path::Path) -> Result<String, Str
         .ok_or_else(|| "The host didn't take the file.".to_string())
 }
 
-/// How long to wait before the next "is it up yet?" check: every 2 s on this PC; on a shared server 5 s, then
-/// 10 s after the first half minute and 15 s after two minutes.
 fn poll_gap(shared: bool, waited: Duration) -> Duration {
     if !shared {
         return Duration::from_secs(2);
@@ -459,7 +443,6 @@ fn clip(text: &str) -> String {
     format!("{}\n… (truncated: {} characters total)", &text[..cut], text.len())
 }
 
-/// Lines start..start+count (from 1) under a header, so a big file can be read in parts.
 fn line_window(content: &str, start: usize, count: Option<usize>) -> String {
     let all: Vec<&str> = content.lines().collect();
     let from = start.clamp(1, all.len().max(1)) - 1;
@@ -467,10 +450,8 @@ fn line_window(content: &str, start: usize, count: Option<usize>) -> String {
     format!("(lines {}-{} of {})\n{}", from + 1, to, all.len(), all[from..to].join("\n"))
 }
 
-/// What an agent sees in place of a secret value; writing it back keeps the real value.
 pub const HIDDEN: &str = "(hidden by Monolab)";
 
-/// A config key whose value an agent never needs to see: passwords, tokens, forwarding secrets, API keys.
 pub fn secret_key(key: &str) -> bool {
     let key = key.trim().trim_matches(['"', '\'']).to_ascii_lowercase();
     ["password", "secret", "token", "api-key", "api_key", "apikey", "webhook", "private-key", "private_key"]
@@ -478,7 +459,6 @@ pub fn secret_key(key: &str) -> bool {
         .any(|word| key.contains(word))
 }
 
-/// The key and where its value starts on a `key=value`, `key: value` or `key = value` line.
 fn secret_at(line: &str) -> Option<(&str, usize)> {
     let lead = line.len() - line.trim_start().len();
     let body = &line[lead..];
@@ -498,7 +478,6 @@ fn secret_at(line: &str) -> Option<(&str, usize)> {
     Some((key, lead + split + 1 + (rest.len() - rest.trim_start().len())))
 }
 
-/// A text file as an agent may read it: every secret value turned into [HIDDEN].
 pub fn hide_secrets(text: &str) -> String {
     text.split_inclusive('\n')
         .map(|line| {
@@ -511,7 +490,6 @@ pub fn hide_secrets(text: &str) -> String {
         .collect()
 }
 
-/// `edited` (made from the hidden view) with each [HIDDEN] value put back from `real`, matched by key and order.
 pub fn restore_secrets(edited: &str, real: &str) -> Result<String, String> {
     let mut known: Vec<(String, String)> = Vec::new();
     for line in real.lines() {
@@ -543,7 +521,6 @@ pub fn restore_secrets(edited: &str, real: &str) -> Result<String, String> {
     Ok(out)
 }
 
-/// Agents send \n even when the file uses CRLF, so their text is matched in the file's own line breaks.
 fn replace_once(content: &str, old: &str, new: &str) -> Result<String, String> {
     let crlf = content.contains("\r\n") && old.contains('\n') && !old.contains("\r\n");
     let (old, new) = if crlf {
@@ -558,7 +535,6 @@ fn replace_once(content: &str, old: &str, new: &str) -> Result<String, String> {
     }
 }
 
-/// A tool's `value` as the JSON text MSMP takes: numbers and true/false stay, a word gets quotes.
 fn json_text(value: Option<&Value>) -> Result<String, String> {
     match value {
         None | Some(Value::Null) => Err("`value` is missing.".into()),
@@ -584,7 +560,6 @@ fn field_of(one: &Value, key: &str) -> String {
     }
 }
 
-/// "5 min ago" for a Unix second.
 fn ago(at: u64) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_secs()).unwrap_or(at);
     match now.saturating_sub(at) {
@@ -612,7 +587,6 @@ struct Tool {
     destructive: bool,
 }
 
-/// The studio's asset folders (`studio_pack::check_upload`).
 const STUDIO_FOLDERS: [&str; 3] = ["textures", "models", "sounds"];
 
 const SERVER: (&str, &str, &str, bool) =
@@ -674,7 +648,6 @@ const TOOLS: &[Tool] = &[
     Tool { name: "create_backup", description: "Make a backup of the whole server folder now. Good idea before risky changes.", args: &[SERVER, ("note", "string", "Short label (optional).", false)], read_only: false, destructive: false },
 ];
 
-/// A locked agent gets no `list_servers` and no `server` argument: every tool schema is sent with every turn.
 fn tool_list(locked: bool) -> Vec<Value> {
     TOOLS
         .iter()
@@ -706,7 +679,6 @@ fn invoke(app: &AppHandle, command: &str, body: Value) -> Result<Value, String> 
         return crate::team_agent::call(app, &server, command, body);
     }
     let value = crate::web_invoke(app, command, &body)?;
-    // This PC's agent wrote it (F2, Rewind "who"); a shared server's host notes the teammate's agent itself.
     crate::note_writes(app, body.get("id").and_then(Value::as_str).unwrap_or_default(), command, &body, "AI");
     Ok(value)
 }
@@ -776,7 +748,6 @@ fn pick(app: &AppHandle, args: &Value, locked: Option<&str>) -> Result<Value, St
     }
 }
 
-/// The core's proper name (any case), or an error listing the ones that work.
 fn known_core(wanted: &str) -> Result<&'static str, String> {
     let cores = crate::kinds::creatable();
     cores
@@ -836,7 +807,6 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
                 "maxMemoryMib": memory, "minMemoryMib": memory, "eulaAccepted": true,
             } }),
         )?;
-        // The server list refreshes on any status message.
         let _ = app.emit("server-status", json!({ "serverId": made.get("id"), "status": "stopped" }));
         return Ok(json!({
             "id": made.get("id"), "name": made.get("name"), "core": made.get("core"), "version": made.get("version"),
@@ -1045,7 +1015,6 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
                 return Err(format!("No file at {local} on this computer."));
             }
             if ON_HOST.with(|one| one.borrow().is_some()) {
-                // A teammate's server: the file goes to the host first, then the host adds that upload.
                 let token = upload_to_host(app, path)?;
                 return invoke(app, "add_addon_files", with(json!({ "paths": [token] })));
             }
@@ -1318,7 +1287,6 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
         }
         "rewind_history" => {
             let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(30).clamp(1, 200);
-            // Catch up first, so a change the agent just made is there.
             let _ = invoke(app, "rewind_scan", with(json!({})));
             let list =
                 invoke(app, "rewind_list", with(json!({ "path": text(args, "path").filter(|one| !one.is_empty()), "limit": limit })))?;
@@ -1352,7 +1320,6 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
             let done = invoke(app, "rewind_restore", with(json!({ "entry": need(args, "entry")?, "side": side })))?;
             Ok(Value::String(format!("Put {} back as it was {side} that change.", field_of(&done, "path"))))
         }
-        // A shared server's memo is on the host: ask it (F3).
         "storage_list" if ON_HOST.with(|one| one.borrow().is_some()) => invoke(app, "__storage_view", with(json!({}))),
         "storage_list" => {
             let team = crate::monolink_team::team_of(app, &id).ok_or("This server isn't shared with a team, so it has no Storage.")?;

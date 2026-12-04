@@ -10,7 +10,6 @@ const HASH =
   "$argon2id$v=19$m=19456,t=2,p=1$jAY3KZxbc2chhi0relMV9A$SfZqMCtHgTHjHN2XCCo/PZklRp/kuDTfRWaq054M9es";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-// The app's data folder (src-tauri/src/data_root.rs): ~/.monolab since 2026-11 (it moves the old %APPDATA% one there).
 export const dataDir = join(process.env.USERPROFILE ?? process.env.HOME ?? "", ".monolab");
 const settingsPath = join(dataDir, "settings.json");
 const backupPath = join(dataDir, "settings.json.e2e-backup");
@@ -26,7 +25,6 @@ export function appRunning(): boolean {
 
 export function installTestSettings() {
   if (!existsSync(dataDir)) {
-    // A fresh machine (CI) has never run the app; anywhere else a missing folder means the wrong place.
     if (!process.env.CI) throw new Error(`No app data folder: ${dataDir}`);
     mkdirSync(dataDir, { recursive: true });
   }
@@ -91,7 +89,6 @@ export function stopApp() {
   }
 }
 
-/** Signs in to the web panel and returns a caller for its API. */
 export async function webApi() {
   const login = await fetch(`${BASE}/login`, {
     method: "POST",
@@ -110,7 +107,6 @@ export async function webApi() {
   };
 }
 
-/** On a machine with no servers (CI), makes one Paper server for the smoke test to start and stop. */
 export async function ensureTestServer() {
   const call = await webApi();
   const list = ((await call("list_instances")) ?? []) as unknown[];

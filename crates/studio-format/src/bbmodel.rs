@@ -1,45 +1,28 @@
-//! Studio maker M4 (`docs/studio-maker.md`): Blockbench `.bbmodel` files (a public JSON format), read into a bone
-//! tree with cubes and keyframe animations, and posed at any time. The app's pack builder
-//! (`src-tauri/src/studio_pack_models.rs`) turns each bone into one item model and bakes the poses into a rig file the
-//! add-ons play back (one item display per bone), so the Paper add-on never reads `.bbmodel` itself.
-//!
-//! Units are Blockbench pixels (16 = one block), Y up. A bone's pose maps its cubes, given relative to the bone's
-//! pivot, into model space: `point → translation + rotation * (scale ⊙ point)`. Scales multiply down the tree per
-//! axis (exact for even scales, close enough for the rest).
-
 use serde_json::{Map, Value};
 
-/// Bones (with the parts rotated cubes need) a model may have; more is a model nobody should send as entities.
 pub const MOST_BONES: usize = 128;
-/// Animations are baked at the game's tick rate, and no longer than this.
 pub const FPS: f64 = 20.0;
 pub const MOST_SECONDS: f64 = 30.0;
 
 type Data = Map<String, Value>;
 pub type Vec3 = [f64; 3];
-/// x, y, z, w
 pub type Quat = [f64; 4];
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Texture {
     pub name: String,
-    /// `data:image/png;base64,...` when Blockbench kept the picture inside the file (the usual case). Empty = linked.
     pub source: String,
-    /// The size face UVs are given in.
     pub uv_width: f64,
     pub uv_height: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Face {
-    /// u1, v1, u2, v2 in the texture's UV size.
     pub uv: [f64; 4],
     pub texture: usize,
-    /// 0, 90, 180 or 270
     pub rotation: i32,
 }
 
-/// Face order: north, east, south, west, up, down (the game's names).
 pub const FACES: [&str; 6] = ["north", "east", "south", "west", "up", "down"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -85,10 +68,8 @@ pub struct Key {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Loop {
-    /// Plays once and goes back to the rest pose.
     Once,
     Loop,
-    /// Plays once and stays on the last frame.
     Hold,
 }
 
@@ -123,14 +104,12 @@ pub struct Model {
     pub bones: Vec<Bone>,
     pub cubes: Vec<Cube>,
     pub animations: Vec<Animation>,
-    /// Things read but not used (meshes, expressions in keyframes...), for the file's status.
     pub problems: Vec<String>,
 }
 
 fn num(value: Option<&Value>) -> Option<f64> {
     match value? {
         Value::Number(one) => one.as_f64(),
-        // Keyframe values are often strings ("12.5"); expressions don't parse and count as missing.
         Value::String(text) => text.trim().parse::<f64>().ok(),
         _ => None,
     }
@@ -146,7 +125,6 @@ fn text<'a>(data: &'a Data, key: &str) -> &'a str {
     data.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// Reads a `.bbmodel`. Fails only when it isn't one at all; odd parts land in [`Model::problems`].
 pub fn parse(source: &str) -> Result<Model, String> {
     let root: Value = serde_json::from_str(source).map_err(|error| format!("Not a Blockbench model: {error}"))?;
     let Value::Object(root) = root else { return Err("Not a Blockbench model.".into()) };
@@ -170,7 +148,6 @@ pub fn parse(source: &str) -> Result<Model, String> {
         });
     }
 
-    // Cubes by uuid; meshes and locators have no item-model shape.
     let mut cube_ids: Vec<(String, usize)> = Vec::new();
     let mut skipped_meshes = 0;
     for raw in root.get("elements").and_then(Value::as_array).into_iter().flatten() {
@@ -193,7 +170,6 @@ pub fn parse(source: &str) -> Result<Model, String> {
             let face = one.get("faces")?.get(name)?.as_object()?;
             let texture = match face.get("texture") {
                 Some(Value::Number(at)) => at.as_u64().map(|at| at as usize),
-                // Newer files may name the texture by uuid.
                 Some(Value::String(id)) => texture_ids.iter().position(|one| one == id),
                 _ => None,
             }?;
@@ -218,13 +194,11 @@ pub fn parse(source: &str) -> Result<Model, String> {
         model.problems.push(format!("{skipped_meshes} mesh element(s) left out: only cubes can be item models."));
     }
 
-    // Groups: older files keep them whole in the outliner, newer ones in "groups" with the outliner naming uuids.
     let groups: Vec<&Data> = root.get("groups").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object).collect();
     let mut loose = Vec::new();
     for child in root.get("outliner").and_then(Value::as_array).into_iter().flatten() {
         walk(child, None, &groups, &cube_ids, &mut model, &mut loose);
     }
-    // Cubes outside any group (or files without an outliner) hang off a root bone.
     let placed: Vec<usize> = model.bones.iter().flat_map(|one| one.cubes.iter().copied()).chain(loose.iter().copied()).collect();
     let orphans: Vec<usize> = (0..model.cubes.len()).filter(|at| !placed.contains(at)).collect();
     loose.extend(orphans);
@@ -307,7 +281,6 @@ pub fn parse(source: &str) -> Result<Model, String> {
     Ok(model)
 }
 
-/// Group uuids in the order [`walk`] adds bones.
 fn bone_uuids(root: &Data, groups: &[&Data]) -> Vec<String> {
     fn visit(node: &Value, groups: &[&Data], out: &mut Vec<String>) {
         let Some(node) = node.as_object() else { return };
@@ -364,8 +337,6 @@ fn walk(node: &Value, parent: Option<usize>, groups: &[&Data], cubes: &[(String,
     }
 }
 
-// ---------- sampling ----------
-
 fn lerp(a: Vec3, b: Vec3, t: f64) -> Vec3 {
     [0, 1, 2].map(|at| a[at] + (b[at] - a[at]) * t)
 }
@@ -380,8 +351,6 @@ fn catmull(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f64) -> Vec3 {
     })
 }
 
-/// A track's value at `time` seconds: held before the first key and after the last, step / linear / Catmull-Rom
-/// between (Catmull-Rom when either side asks for it, like Blockbench).
 pub fn sample(keys: &[Key], time: f64) -> Option<Vec3> {
     let first = keys.first()?;
     if time <= first.time || keys.len() == 1 {
@@ -403,13 +372,11 @@ pub fn sample(keys: &[Key], time: f64) -> Option<Vec3> {
     Some(lerp(a.value, b.value, t))
 }
 
-/// Euler degrees in Blockbench's order (Z·Y·X, as three.js `ZYX`) as a quaternion.
 pub fn euler(degrees: Vec3) -> Quat {
     let half = degrees.map(|one| one.to_radians() / 2.0);
     let (sx, cx) = half[0].sin_cos();
     let (sy, cy) = half[1].sin_cos();
     let (sz, cz) = half[2].sin_cos();
-    // q = qz * qy * qx
     [sx * cy * cz - cx * sy * sz, cx * sy * cz + sx * cy * sz, cx * cy * sz - sx * sy * cz, cx * cy * cz + sx * sy * sz]
 }
 
@@ -430,7 +397,6 @@ pub fn rotate(q: Quat, v: Vec3) -> Vec3 {
     [0, 1, 2].map(|at| v[at] + q[3] * t[at] + c[at])
 }
 
-/// Where a bone (or part) sits: `point relative to its pivot → translation + rotation * (scale ⊙ point)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
     pub translation: Vec3,
@@ -441,8 +407,6 @@ pub struct Pose {
 impl Pose {
     pub const ROOT: Pose = Pose { translation: [0.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] };
 
-    /// A child placed at `offset` (relative to this pose's pivot, before this pose's rotation), turned by `rotation`
-    /// and sized by `scale`.
     pub fn child(&self, offset: Vec3, rotation: Quat, scale: Vec3) -> Pose {
         let moved = rotate(self.rotation, [0, 1, 2].map(|at| offset[at] * self.scale[at]));
         Pose {
@@ -453,8 +417,6 @@ impl Pose {
     }
 }
 
-/// Every bone's pose, at rest (`None`) or `time` seconds into an animation. Animation values follow Blockbench:
-/// rotation X and Y and position X are mirrored, rotations add to the bone's own, scales multiply.
 pub fn pose(model: &Model, animation: Option<(&Animation, f64)>) -> Vec<Pose> {
     let mut out: Vec<Pose> = Vec::with_capacity(model.bones.len());
     for (at, bone) in model.bones.iter().enumerate() {
@@ -479,7 +441,6 @@ pub fn pose(model: &Model, animation: Option<(&Animation, f64)>) -> Vec<Pose> {
     out
 }
 
-/// The animation time for `elapsed` seconds of play: wrapped when it loops, `None` once a `once` animation is over.
 pub fn play_time(animation: &Animation, elapsed: f64) -> Option<f64> {
     if animation.length <= 0.0 {
         return (animation.looping != Loop::Once).then_some(0.0);
@@ -491,7 +452,6 @@ pub fn play_time(animation: &Animation, elapsed: f64) -> Option<f64> {
     }
 }
 
-/// How many baked frames an animation has (one per tick, both ends).
 pub fn frame_count(animation: &Animation) -> usize {
     ((animation.length.min(MOST_SECONDS) * FPS).ceil() as usize).max(1) + 1
 }
@@ -590,16 +550,13 @@ mod tests {
     fn poses_follow_the_tree() {
         let model = parse(SAMPLE).unwrap();
         let rest = pose(&model, None);
-        // The head's pivot sits 8 px up, turned 10° on X.
         assert!(close(rest[2].translation[1], 8.0));
         let turned = rotate(rest[2].rotation, [0.0, 0.0, 1.0]);
         assert!(close(turned[1], -(10f64.to_radians().sin())), "{turned:?}");
-        // Half way through "nod": the head is at 10 - (-10)... X is mirrored, so 10 + 10 = 20°.
         let nod = &model.animations[0];
         let mid = pose(&model, Some((nod, 0.25)));
         let turned = rotate(mid[2].rotation, [0.0, 0.0, 1.0]);
         assert!(close(turned[1], -(20f64.to_radians().sin())), "{turned:?}");
-        // A parent's scale moves and sizes its children.
         let pop = &model.animations[1];
         let big = pose(&model, Some((pop, 0.25)));
         assert!(close(big[2].translation[1], 16.0));
@@ -609,7 +566,6 @@ mod tests {
     #[test]
     fn euler_order_is_zyx() {
         let q = euler([90.0, 90.0, 0.0]);
-        // X first, then Y: +Y goes to +Z under X, then to +X... no: Y-axis (0,1,0) → X 90° → (0,0,1) → Y 90° → (1,0,0).
         let v = rotate(q, [0.0, 1.0, 0.0]);
         assert!(close(v[0], 1.0) && close(v[1], 0.0) && close(v[2], 0.0), "{v:?}");
     }

@@ -5,7 +5,6 @@ import { commands } from "../../lib/ipc";
 import { SearchField, Switch } from "../primitives";
 import { Icon } from "../ui/Icon";
 
-/** Names for the management server's settings; labels are made when drawn. */
 function settingLabel(key: string): string {
   switch (key) {
     case "difficulty":
@@ -66,7 +65,6 @@ function parse(value: string): unknown {
   }
 }
 
-/** A text or number box that sends its value on Enter or when it loses focus. */
 function Typed({ value, numeric, label, onSend }: { value: string; numeric: boolean; label: string; onSend: (next: string) => void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
@@ -104,7 +102,6 @@ export function LiveSettings({
   ruleName: (key: string) => string;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
-  /** On the Settings page: always open, and says why when there's nothing to change. */
   embedded?: boolean;
 }) {
   const [state, setState] = useState<MsmpState | null>(null);
@@ -112,7 +109,6 @@ export function LiveSettings({
   const [rules, setRules] = useState<MsmpRule[]>([]);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
-  // Folded by default so the settings page starts with its own settings; the choice is remembered.
   const [openChoice, setOpen] = useState(() => {
     try {
       return localStorage.getItem("monolab.liveSettings") === "open";
@@ -126,7 +122,6 @@ export function LiveSettings({
     try {
       localStorage.setItem("monolab.liveSettings", next ? "open" : "closed");
     } catch {
-      // Only remembers the choice.
     }
   };
 
@@ -144,7 +139,6 @@ export function LiveSettings({
     }
   }, [serverId, onError]);
 
-  // Reconnect when the server starts or stops; the management server comes up with it.
   useEffect(() => {
     void load();
   }, [load, status]);
@@ -197,7 +191,6 @@ export function LiveSettings({
       </div>
     ) : null;
   }
-  // Ready but stopped: nothing to change live, so nothing to show.
   if (state.ready && !state.running) {
     return embedded ? (
       <div className="msmp-bar">

@@ -16,12 +16,6 @@ import java.nio.file.StandardCopyOption;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
-/**
- * Item quick edit: the app writes {@code live/item-ask.json} ({@code player}, {@code nonce}) to read a player's
- * main-hand item, or {@code live/item-set.json} (plus {@code json}, the game's item JSON) to put one there. The
- * answer goes to {@code live/item.json} with the same nonce: {@code json} (the item as the game reads it back) or
- * {@code error}. Only the app writes these files, and only when the user presses its buttons.
- */
 final class StudioHeldItems {
     private final Plugin plugin;
     private final Path live;
@@ -61,7 +55,6 @@ final class StudioHeldItems {
             try {
                 Files.deleteIfExists(file);
             } catch (IOException ignored) {
-                // Tried again next check.
             }
             return;
         }

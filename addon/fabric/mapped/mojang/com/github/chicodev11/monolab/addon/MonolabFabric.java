@@ -66,7 +66,6 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
                     map.color(state.toString(),
                             state.getMapColor(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO).col);
                 } catch (Throwable skipped) {
-                    // A modded block that needs a world to know its color — it's simply left off the map.
                 }
             }
         }

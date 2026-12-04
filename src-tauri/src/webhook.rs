@@ -1,7 +1,3 @@
-//! Discord webhook alerts (TODO 1-1 I): a crash, lag, players joining or leaving, a task's alert, sent to a
-//! Discord channel. The webhook address is a secret (anyone who has it can post there), so it lives sealed in
-//! `discord-webhook.json` like other passwords and the screen only ever sees whether one is set.
-
 use crate::data_root::MonolabDirs;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -9,7 +5,6 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
-/// What can be sent: the app's own alert kinds ("Crash", "Task", "Server" from `announce`) plus lag and players.
 pub const EVENTS: [&str; 6] = ["crash", "lag", "join", "leave", "task", "server"];
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -17,17 +12,14 @@ pub const EVENTS: [&str; 6] = ["crash", "lag", "join", "leave", "task", "server"
 struct Saved {
     url: String,
     events: Vec<String>,
-    /// Server ids to send for; empty = every server.
     #[serde(default)]
     servers: Vec<String>,
 }
 
-/// What the screen sees.
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WebhookInfo {
     pub set: bool,
-    /// The channel's webhook id (the number in the address), so the user can tell which one it is.
     pub hint: String,
     pub events: Vec<String>,
     pub servers: Vec<String>,
@@ -43,7 +35,6 @@ fn load(app: &AppHandle) -> Saved {
     path(app).ok().and_then(|path| crate::store::read_secret(&path).ok().flatten()).unwrap_or_default()
 }
 
-/// Only Discord's own webhook addresses, so the alerts can't be pointed anywhere else.
 pub fn valid_url(url: &str) -> bool {
     let Some(rest) = [
         "https://discord.com/api/webhooks/",
@@ -74,7 +65,6 @@ pub fn info(app: &AppHandle) -> WebhookInfo {
     WebhookInfo { set: !saved.url.is_empty(), hint: hint_of(&saved.url), events: saved.events, servers: saved.servers }
 }
 
-/// `url`: `None` keeps the saved one, `Some("")` forgets it.
 pub fn save(app: &AppHandle, url: Option<String>, events: Vec<String>, servers: Vec<String>) -> Result<WebhookInfo, String> {
     let mut saved = load(app);
     if let Some(url) = url {
@@ -93,7 +83,6 @@ pub fn save(app: &AppHandle, url: Option<String>, events: Vec<String>, servers: 
     Ok(info(app))
 }
 
-/// One message, as Discord takes it. `allowed_mentions` is empty so a player called "@everyone" pings nobody.
 pub fn body(server: &str, event: &str, message: &str) -> serde_json::Value {
     let title = match event {
         "crash" => "Crash",
@@ -107,9 +96,7 @@ pub fn body(server: &str, event: &str, message: &str) -> serde_json::Value {
     serde_json::json!({ "username": "Monolab", "content": line.chars().take(1900).collect::<String>(), "allowed_mentions": { "parse": [] } })
 }
 
-/// Server and player names are typed by people: keep them from turning into Discord markup or links.
 fn clean(text: &str) -> String {
-    // A zero-width space after the colon keeps Discord from making a link.
     let mut out = String::new();
     for one in text.chars() {
         if matches!(one, '\\' | '*' | '_' | '`' | '~' | '|' | '>' | '#' | '[' | ']') {
@@ -136,7 +123,6 @@ fn post(url: &str, body: &serde_json::Value) -> Result<(), String> {
     }
 }
 
-/// Sends a test message now, and says what went wrong.
 pub fn test(app: &AppHandle) -> Result<(), String> {
     let saved = load(app);
     if saved.url.is_empty() {
@@ -145,8 +131,6 @@ pub fn test(app: &AppHandle) -> Result<(), String> {
     post(&saved.url, &body("Monolab", "server", "Alerts from Monolab will show up here."))
 }
 
-/// Sends an alert in the background when the user chose this event (and this server). At most 20 a minute, so a
-/// crash loop or a busy server can't flood the channel (Discord would block the webhook).
 pub fn send(app: &AppHandle, server_id: &str, server: &str, event: &str, message: &str) {
     let saved = load(app);
     if saved.url.is_empty()

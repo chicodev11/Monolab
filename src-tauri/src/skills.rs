@@ -3,7 +3,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
-/// A Claude Code skill in a server's agent workspace: `.claude/skills/<name>/SKILL.md` (turned off: `.claude/skills-off`).
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSkill {
@@ -34,7 +33,6 @@ pub fn check_name(name: &str) -> Result<(), String> {
     }
 }
 
-/// Splits SKILL.md into its front matter lines and the body.
 fn split(text: &str) -> (Vec<String>, String) {
     let text = text.trim_start_matches('\u{feff}');
     let normal = text.replace("\r\n", "\n");
@@ -68,7 +66,6 @@ fn quoted(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
-/// SKILL.md text with the given name and description; other front matter keys (allowed-tools…) are kept.
 pub fn compose(old: &str, name: &str, description: &str, body: &str) -> String {
     let (head, _) = split(old);
     let mut lines = vec![format!("name: {name}"), format!("description: {}", quoted(description.trim()))];
@@ -107,7 +104,6 @@ pub fn list(app: &AppHandle, server: &str) -> Result<Vec<AgentSkill>, String> {
     Ok(out)
 }
 
-/// Where a skill lives now, on or off.
 fn locate(app: &AppHandle, server: &str, name: &str) -> Result<Option<(PathBuf, bool)>, String> {
     check_name(name)?;
     let (on, off) = folders(app, server)?;
@@ -155,7 +151,6 @@ pub fn set_enabled(app: &AppHandle, server: &str, name: &str, enabled: bool) -> 
     crate::move_tree(&dir, &target).map_err(|error| format!("Could not move the skill: {error}"))
 }
 
-/// Moves the skill into the server's app data, so it can still be found by hand.
 pub fn delete(app: &AppHandle, server: &str, name: &str) -> Result<(), String> {
     let Some((dir, _)) = locate(app, server, name)? else { return Ok(()) };
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis()).unwrap_or(0);
@@ -173,7 +168,6 @@ pub fn copy(app: &AppHandle, server: &str, name: &str, to: &str) -> Result<(), S
     crate::copy_tree_counting(&dir, &if enabled { on } else { off }.join(name), &|| {}).map(|_| ())
 }
 
-/// One line per turned-on skill, for an agent that doesn't read skill folders itself (Codex).
 pub fn summary(app: &AppHandle, server: &str) -> String {
     let lines: Vec<String> = list(app, server)
         .unwrap_or_default()

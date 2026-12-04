@@ -1,5 +1,3 @@
-/* Studio maker M4: the model form (StudioModelFields.tsx). Monochrome, no side bars. */
-
 .studio-model-preview {
   display: grid;
   gap: 8px;
@@ -84,7 +82,6 @@
   padding-left: 20px;
 }
 
-/* 3D stage (Studio3dStage): the reset button sits in the corner over the view. */
 .studio-model-stage {
   position: relative;
 }

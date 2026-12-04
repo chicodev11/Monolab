@@ -6,7 +6,6 @@ import { Icon } from "../ui/Icon";
 const KEY = "monolab.savedLogSearches";
 const MOST = 20;
 
-/** Saved log searches, shared by the console and the log files. Kept in this PC's browser storage. */
 export function readSaved(): string[] {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
@@ -20,11 +19,9 @@ function writeSaved(list: string[]) {
   try {
     localStorage.setItem(KEY, JSON.stringify(list.slice(0, MOST)));
   } catch {
-    // Storage can be off; the list just doesn't stay.
   }
 }
 
-/** Adds `query` to the front (once), or takes it out. */
 export function toggleSaved(list: string[], query: string): string[] {
   const text = query.trim();
   if (!text) return list;

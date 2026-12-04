@@ -4,6 +4,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const strip = (text) =>
+  text
+    .replace(/^[ \t]*\/\*[\s\S]*?\*\/[ \t]*\n/gm, "")
+    .replace(/^[ \t]*\/\/.*\n/gm, "")
+    .replace(/[ \t]+\/\/ .*$/gm, "")
+    .replace(/\n([ \t]*\n){2,}/g, "\n\n")
+    .replace(/^\s+/, "");
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const check = process.argv.includes("--check");
 const stored = join(root, "src", "lib", "bindings.ts");
@@ -16,7 +24,7 @@ const dir = mkdtempSync(join(tmpdir(), "se-bindings-"));
 const fresh = join(dir, "bindings.ts");
 try {
   execFileSync(exe, ["--export-bindings", fresh], { stdio: "inherit" });
-  const text = readFileSync(fresh, "utf8").replace(/\r\n/g, "\n");
+  const text = strip(readFileSync(fresh, "utf8").replace(/\r\n/g, "\n"));
   const old = existsSync(stored) ? readFileSync(stored, "utf8").replace(/\r\n/g, "\n") : "";
   if (text === old) {
     console.log("bindings.ts is up to date.");

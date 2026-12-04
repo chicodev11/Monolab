@@ -1,8 +1,3 @@
-//! What a teammate's window hears without asking again and again (`__events`, the app's `wait_for_events`):
-//! console lines as they are written (`log:batch`) and servers starting and stopping (`server-status`).
-//! A watcher thread reads the end of each server's log and asks tmux which sessions are there once a
-//! second; the window long-polls with the `at` of the last answer.
-
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::{Arc, Condvar, Mutex};
@@ -15,9 +10,7 @@ use crate::console::{ServerLogEvent, Tmux};
 
 pub const LOG: &str = "log:batch";
 pub const STATUS: &str = "server-status";
-/// Events kept for windows that ask late.
 const KEEP: usize = 2000;
-/// Most of a log read in one go (a server that prints faster than this loses the middle, not the end).
 const READ_MOST: u64 = 256 * 1024;
 
 #[derive(Default)]
@@ -26,8 +19,6 @@ struct Queue {
     last: u64,
 }
 
-/// The events of this node, newest last. `at` numbers start from the time the node started (ms), so a
-/// window that knew an earlier run of the node still gets the new events.
 pub struct Events {
     queue: Mutex<Queue>,
     woke: Condvar,
@@ -47,7 +38,6 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poison| poison.into_inner())
 }
 
-/// Whether an event's payload is about one of `servers`; an array payload keeps only those items.
 fn keep_for(payload: &Value, servers: &[String]) -> Option<Value> {
     let ours = |item: &Value| item.get("serverId").and_then(Value::as_str).is_some_and(|id| servers.iter().any(|mine| mine == id));
     match payload {
@@ -75,7 +65,6 @@ impl Events {
         self.push(STATUS, json!({ "serverId": server, "status": status }));
     }
 
-    /// The events after `after` about `servers`, waiting up to `most` for one: `{events:[{event,payload}], at}`.
     pub fn wait(&self, after: u64, servers: &[String], most: Duration) -> Value {
         let until = Instant::now() + most;
         let mut queue = locked(&self.queue);
@@ -87,27 +76,21 @@ impl Events {
                 .filter_map(|(_, event, payload)| keep_for(payload, servers).map(|payload| json!({ "event": event, "payload": payload })))
                 .collect();
             let newest = queue.last;
-            // Something new for this window, or the wait is over (then `at` moves on past events about other servers).
             if !found.is_empty() || Instant::now() >= until {
                 return json!({ "events": found, "at": newest });
             }
-            // Events about other servers move `at` on without waking this window.
             let left = until.saturating_duration_since(Instant::now());
             queue = self.woke.wait_timeout(queue, left).map(|(guard, _)| guard).unwrap_or_else(|poison| poison.into_inner().0);
         }
     }
 }
 
-/// Where the watcher is in one server's log.
 struct Seen {
     offset: u64,
-    /// The start of a line that wasn't finished yet.
     partial: String,
     running: bool,
 }
 
-/// Reads what the log gained since `seen.offset`, as whole lines. The first look only notes where the
-/// log ends (the window gets the earlier lines with `get_console_logs`).
 fn new_lines(server: &ServerConfig, seen: &mut Option<Seen>, running: bool) -> Vec<String> {
     let Ok(path) = crate::files::resolve_in_server(&server.path, &server.log) else {
         if let Some(seen) = seen.as_mut() {
@@ -122,7 +105,6 @@ fn new_lines(server: &ServerConfig, seen: &mut Option<Seen>, running: bool) -> V
         return Vec::new();
     };
     if size < state.offset {
-        // A new log (the server started again and rolled the old one away).
         state.offset = 0;
         state.partial.clear();
     }
@@ -146,8 +128,6 @@ fn new_lines(server: &ServerConfig, seen: &mut Option<Seen>, running: bool) -> V
     lines
 }
 
-/// The watcher: once a second, new console lines and sessions that came or went. `stopping` holds the
-/// servers the node is stopping (their status stays `stopping` until the session is gone).
 pub fn watch(servers: Vec<ServerConfig>, tmux: Tmux, events: Arc<Events>) {
     std::thread::spawn(move || {
         let mut seen: HashMap<String, Option<Seen>> = HashMap::new();
@@ -188,13 +168,11 @@ mod tests {
         let list = first["events"].as_array().unwrap();
         assert_eq!(list.len(), 2);
         assert_eq!(list[1]["payload"], json!([{ "serverId": "a", "line": "one" }]));
-        // Nothing new: waits, then moves on.
         let at = first["at"].as_u64().unwrap();
         let began = Instant::now();
         let next = events.wait(at, &mine, Duration::from_millis(120));
         assert!(next["events"].as_array().unwrap().is_empty());
         assert!(began.elapsed() >= Duration::from_millis(100));
-        // Only about another server: still nothing, but `at` moves past it.
         events.status("b", "stopped");
         let other = events.wait(at, &mine, Duration::from_millis(20));
         assert!(other["events"].as_array().unwrap().is_empty());
@@ -240,7 +218,6 @@ mod tests {
         assert_eq!(new_lines(&server, &mut seen, false), ["new one"]);
         append(" done\r\n");
         assert_eq!(new_lines(&server, &mut seen, false), ["half done"]);
-        // Rolled over: a shorter file starts again from its beginning.
         std::fs::write(root.join("logs/latest.log"), "fresh\n").unwrap();
         assert_eq!(new_lines(&server, &mut seen, false), ["fresh"]);
         std::fs::remove_dir_all(&root).unwrap();

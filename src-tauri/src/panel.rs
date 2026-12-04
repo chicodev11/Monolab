@@ -258,8 +258,6 @@ impl Api {
         self.kind
     }
 
-    /// Hydrodactyl puts the daemon in client paths and says which one in `meta.daemonType`;
-    /// Pterodactyl and Pelican have neither, so the page title tells those apart.
     pub async fn detect_kind(&self, servers: &[PanelServer]) -> PanelKind {
         if let Some(first) = servers.first().filter(|_| self.key.is_some()) {
             if let Ok(got) = self.get(&format!("/servers/{}", first.identifier)).await {

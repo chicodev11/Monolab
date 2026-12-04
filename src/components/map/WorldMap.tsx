@@ -11,7 +11,6 @@ const TILE = 128;
 
 type Layer = { key: string; url: string; left: number; top: number; px: number; depth: number };
 
-/** Tile images; kept apart so hovering (which only moves the cursor readout) doesn't touch hundreds of images. */
 const MapTiles = memo(function MapTiles({ layers }: { layers: Layer[] }) {
   return (
     <>
@@ -56,7 +55,6 @@ export type MapChanges = () => Promise<[number, number][]>;
 
 const CHANGES_MS = 3000;
 
-/** Whether a tile shows any of a region, counting the one-block edge its shading reads. */
 export function tileTouchesRegion(level: number, tx: number, ty: number, rx: number, rz: number) {
   const span = TILE * 2 ** level;
   const left = tx * span;
@@ -72,7 +70,6 @@ const KEEP_MS = 3 * 60 * 1000;
 const KEEP_TILES = 500;
 const held = new Map<string, { at: number; tiles: Record<string, string> }>();
 
-/** Sizes a canvas only when the view size changed (resizing reallocates it) and clears it. */
 function prepareCanvas(canvas: HTMLCanvasElement, w: number, h: number) {
   const ratio = window.devicePixelRatio || 1;
   const width = Math.round(w * ratio);
@@ -238,7 +235,6 @@ export function WorldMap({
   nightRef.current = night;
   const fetchRef = useRef(fetchTile);
   fetchRef.current = fetchTile;
-  // Tiles that came in are added once per frame: six workers each copying the whole list was most of the load.
   const arrived = useRef<Record<string, string>>({});
   const flushFrame = useRef(0);
   const flushSoon = () => {
@@ -346,7 +342,6 @@ export function WorldMap({
   const [gridTick, setGridTick] = useState(0);
   const statsRef = useRef(stats);
   statsRef.current = stats;
-  // Region bounds only change when the view crosses a region edge, so panning doesn't rebuild the list every frame.
   const firstRegion = Math.floor(corner.x / 512);
   const lastRegion = Math.floor((corner.x + size.w * bpp) / 512);
   const topRegion = Math.floor(corner.z / 512);
@@ -375,7 +370,6 @@ export function WorldMap({
         } catch {
           grids.current.delete(key);
         }
-        // Draw it even if the view moved on meanwhile; the next queue skips keys already started.
         setGridTick((was) => was + 1);
       }
     };
@@ -399,7 +393,6 @@ export function WorldMap({
     scaleRef.current = next;
     return next;
   }, [metric, shown]);
-  // One 32x32 picture per region (a pixel per chunk), redrawn only when its data or the colour scale changes.
   const pictures = useRef(new Map<string, { scale: Scale; grid: StatGrid; canvas: HTMLCanvasElement }>());
   useEffect(() => {
     pictures.current.clear();
@@ -641,8 +634,6 @@ export function WorldMap({
   }, []);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
-  // Tiles sit on one sheet laid out at the zoom step's own scale around an anchor; moving and zooming only change the
-  // sheet's transform, so React lays the images out again only when tiles arrive or the view crosses a screen-sized step.
   const levelBpp = 2 ** level;
   const stepW = Math.max(1, size.w) * levelBpp;
   const stepH = Math.max(1, size.h) * levelBpp;
@@ -659,7 +650,6 @@ export function WorldMap({
       const [p, l, x, y] = key.split("/");
       if (p !== prefix) continue;
       const tl = Number(l);
-      // Coarser tiles fill gaps while loading; finer ones only one step down, or a zoomed-out view draws thousands.
       if (tl > level + 3 || tl < level - 1) continue;
       const span = TILE * 2 ** tl;
       const wx = Number(x) * span;
@@ -703,7 +693,6 @@ export function WorldMap({
           drag.current = { x: event.clientX, y: event.clientY, from: { x: event.clientX, z: event.clientY }, moved: false };
         }}
         onPointerMove={(event) => {
-          // Mice can report up to 1000 moves a second; act on the latest one once per frame.
           pointer.current = { x: event.clientX, y: event.clientY };
           if (pointerFrame.current) return;
           pointerFrame.current = requestAnimationFrame(() => {
@@ -967,7 +956,6 @@ export function WorldMap({
             </code>
             {onSendPlayer && players && players.length > 0 && (() => {
               const spot = clicked.current;
-              // A plain right-click selects one chunk; then the clicked block is the target, otherwise the middle.
               const exact = spot && width === 16 && height === 16 && spot.x >= area.minX && spot.x <= area.maxX && spot.z >= area.minZ && spot.z <= area.maxZ;
               const x = exact ? spot.x : Math.floor((area.minX + area.maxX) / 2);
               const z = exact ? spot.z : Math.floor((area.minZ + area.maxZ) / 2);

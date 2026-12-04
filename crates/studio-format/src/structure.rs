@@ -1,27 +1,17 @@
-//! Structures (`structure` files): a build brought in from a `.schem` (WorldEdit) or `.nbt` (structure block) file.
-//! The app turns the file into a plain block list kept next to the studio files, in `structures/<id>.json`
-//! (`{"size": [x, y, z], "palette": ["oak_planks", "oak_stairs[facing=east,half=bottom]", ...], "blocks": [x, y, z, i, ...]}`,
-//! air left out), so both add-ons place it without reading NBT. The `structure` action puts it down (a custom
-//! world's `structure` feature is planned; `MOST_FEATURE_SIZE` is for it). Block entities (chest contents, sign text) aren't brought along.
-
 use crate::fields;
 use serde_json::{json, Map, Value};
 
 type Data = Map<String, Value>;
 
-/// Where the block lists live, inside the studio folder.
 pub const FOLDER: &str = "structures";
 pub const ROTATIONS: [&str; 5] = ["0", "90", "180", "270", "random"];
-/// The most blocks one structure may hold.
 pub const MOST_BLOCKS: usize = 1_000_000;
-/// A world feature's structure must fit in this many blocks across (it is cut at the chunks it reaches).
 pub const MOST_FEATURE_SIZE: i32 = 32;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Structure {
     pub size: (i32, i32, i32),
     pub palette: Vec<String>,
-    /// (x, y, z, palette index), from the structure's low corner.
     pub blocks: Vec<(i32, i32, i32, u32)>,
 }
 
@@ -63,8 +53,6 @@ impl Structure {
         json!({ "size": [self.size.0, self.size.1, self.size.2], "palette": self.palette, "blocks": flat }).to_string()
     }
 
-    /// Every block turned `quarter` times clockwise (seen from above) around the low corner, so it still starts
-    /// at (0, 0, 0): (dx, dy, dz, block state).
     pub fn placements(&self, quarter: u8) -> Vec<(i32, i32, i32, String)> {
         let turned: Vec<String> = self.palette.iter().map(|state| rotate_state(state, quarter)).collect();
         let (sx, _, sz) = self.size;
@@ -82,7 +70,6 @@ impl Structure {
             .collect()
     }
 
-    /// Width and depth after turning.
     pub fn footprint(&self, quarter: u8) -> (i32, i32) {
         if quarter % 2 == 1 {
             (self.size.2, self.size.0)
@@ -92,7 +79,6 @@ impl Structure {
     }
 }
 
-/// `oak_stairs[facing=east,half=bottom]` → (`minecraft:oak_stairs`, [(facing, east), (half, bottom)]).
 pub fn split_state(state: &str) -> (String, Vec<(String, String)>) {
     let (name, rest) = match state.split_once('[') {
         Some((name, rest)) => (name, rest.trim_end_matches(']')),
@@ -113,8 +99,6 @@ fn turn_side(side: &str, quarter: u8) -> Option<&'static str> {
     SIDES.iter().position(|one| *one == side).map(|at| SIDES[(at + quarter as usize) % 4])
 }
 
-/// The state turned `quarter` times clockwise: `facing`, `axis`, sign and banner `rotation`, and fence/wall/pane
-/// sides (`north=true`...).
 pub fn rotate_state(state: &str, quarter: u8) -> String {
     let quarter = quarter % 4;
     if quarter == 0 || !state.contains('[') {
@@ -141,7 +125,6 @@ pub fn rotate_state(state: &str, quarter: u8) -> String {
     format!("{name}[{}]", turned.join(","))
 }
 
-/// How many quarter turns a file's or action's `rotation` means; `random` takes one from `roll` (0..4).
 pub fn quarter_of(rotation: &str, roll: u8) -> u8 {
     match rotation.trim() {
         "90" => 1,
@@ -156,12 +139,10 @@ pub fn rotation(data: &Data) -> String {
     fields::choice(data, "rotation", &ROTATIONS, "0")
 }
 
-/// Whether it is placed with its middle (x, z) on the spot rather than its corner.
 pub fn centered(data: &Data) -> bool {
     data.get("centered").and_then(Value::as_bool) != Some(false)
 }
 
-/// Lifts it by this many blocks (negative sinks it into the ground).
 pub fn lift(data: &Data) -> i32 {
     fields::number(data, "lift", 0, -64, 64) as i32
 }
@@ -170,7 +151,6 @@ pub fn data_path(id: &str) -> String {
     format!("{FOLDER}/{id}.json")
 }
 
-/// The spot of a structure's low corner when it is put at (x, y, z).
 pub fn corner(data: &Data, structure: &Structure, quarter: u8, at: (i32, i32, i32)) -> (i32, i32, i32) {
     let (w, d) = structure.footprint(quarter);
     let (x, z) = if centered(data) { (at.0 - w / 2, at.2 - d / 2) } else { (at.0, at.2) };

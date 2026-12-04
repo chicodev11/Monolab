@@ -24,11 +24,9 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-/** The part of studio dialogs that uses Paper's dialog API; only loaded on servers that have it (1.21.6+). */
 final class StudioDialogView {
     private StudioDialogView() {}
 
-    /** On the player's thread. {@code canvas} draws {@code "layout": "canvas"} dialogs (null: never a canvas). */
     static void show(Player player, String id, Map<String, Object> data, StudioActions actions, StudioCanvas canvas) {
         List<DialogBody> body = new ArrayList<>();
         StudioCanvas.Rendered drawn = canvas == null ? null : canvas.render(player, id, data);
@@ -76,8 +74,6 @@ final class StudioDialogView {
         ActionButton exit = data.get("exit") instanceof Map<?, ?> one ? button(StudioActions.map(one), player, actions, types, id, once) : null;
         DialogType type;
         if (drawn != null && buttons.isEmpty()) {
-            // An empty dialog list has no buttons at all, so only the title and the canvas show (DialogUI's way);
-            // an exit button still goes under it.
             var list = DialogType.dialogList(RegistrySet.valueSet(RegistryKey.DIALOG, List.of()));
             if (exit != null) {
                 list.exitAction(exit);
@@ -88,7 +84,6 @@ final class StudioDialogView {
         } else if (exit == null && buttons.size() == 1) {
             type = DialogType.notice(buttons.get(0));
         } else {
-            // With an exit button, Esc (and the button under the grid) runs the exit button's actions.
             var multi = DialogType.multiAction(buttons).columns(StudioText.number(data, "columns", 2, 1, 4));
             if (exit != null) {
                 multi.exitAction(exit);
@@ -100,8 +95,6 @@ final class StudioDialogView {
                 .body(body)
                 .inputs(inputs);
         if (drawn != null) {
-            // A click on the canvas closes the dialog, leaves it open ("stay", or the older "close": false), or waits
-            // while the add-on draws it again ("refresh").
             made.afterAction(switch (StudioCanvas.after(StudioCanvas.canvasOf(data))) {
                 case "stay" -> DialogBase.DialogAfterAction.NONE;
                 case "refresh" -> DialogBase.DialogAfterAction.WAIT_FOR_RESPONSE;
@@ -113,7 +106,6 @@ final class StudioDialogView {
         player.showDialog(dialog);
     }
 
-    /** A body line: text, or {@code {"item": "diamond", "count": 3, "text": "..."}} drawn with the words beside it. */
     private static DialogBody body(Object line, Player player) {
         if (line instanceof String text) {
             return DialogBody.plainMessage(StudioText.render(text, player));
@@ -134,10 +126,6 @@ final class StudioDialogView {
         return item.build();
     }
 
-    /**
-     * One button, hidden without its {@code permission}. A {@code url} button opens the link on the player's side
-     * (the server never hears the click), so it runs no actions.
-     */
     private static ActionButton button(Map<String, Object> button, Player player, StudioActions actions, Map<String, String> types, String id, ClickCallback.Options once) {
         String permission = StudioText.text(button, "permission", "");
         if (!permission.isBlank() && !player.hasPermission(permission)) {
@@ -178,7 +166,6 @@ final class StudioDialogView {
                 String initial = StudioText.text(input, "initial", "");
                 if (input.get("options") instanceof List<?> options) {
                     for (Object raw : options) {
-                        // "warrior", or {"id": "warrior", "label": "<red>Warrior"}; <input:key> is the id.
                         Map<String, Object> one = raw instanceof Map<?, ?> map ? StudioActions.map(map) : Map.of();
                         String option = raw instanceof String text ? text : StudioText.text(one, "id", "");
                         String shown = raw instanceof String ? option : StudioText.text(one, "label", option);
@@ -202,7 +189,6 @@ final class StudioDialogView {
         };
     }
 
-    /** What the player typed or picked, as {@code input:key} for the actions' {@code <input:key>}. */
     private static Map<String, String> answers(DialogResponseView response, Map<String, String> types, String id) {
         Map<String, String> out = new HashMap<>();
         out.put("dialog", id);
@@ -218,7 +204,6 @@ final class StudioDialogView {
                     yield read == null ? "" : read;
                 }
             };
-            // Typed text may go into a command: keep it to one line of printable characters.
             out.put("input:" + one.getKey(), value.replaceAll("\\p{Cntrl}", " ").strip());
         }
         return out;

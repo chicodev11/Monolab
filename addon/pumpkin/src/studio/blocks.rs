@@ -1,35 +1,3 @@
-//! Studio maker M3 on Pumpkin: custom blocks (`block`) and furniture (`furniture`), from the same files and the same
-//! `ids.json` numbers as Paper (`StudioBlocks.java`, `StudioFurniture.java`). The rules (which state a number borrows,
-//! break times, turning cells) are the shared `studio_format::{block, furniture}`.
-//!
-//! This file decides; the studio runs what it decides (action lists, giving items, loot rolls), so it only needs
-//! Pumpkin's world and entity calls. The event handlers in `lib.rs` call in here.
-//!
-//! Breaking runs on our own clock, like Paper: while a player digs one of ours their break speed is held at 0, the
-//! cracks are sent from here every tick, and when its time is up the studio breaks it ([`Blocks::tick_digging`]).
-//! Broken furniture drops its item where it stood.
-//!
-//! Every borrowed state of ours, and the plain note block state, is frozen on the fork (`server.freeze-block-state`):
-//! the game leaves it out of neighbour shape updates, redstone, ticks and its own use/attack, like CraftEngine's real
-//! blocks. The physics, note and piston holds below stay as a second guard. A state is given back when it stops
-//! being ours and when the add-on stops; one another plugin had already frozen is left alone.
-//!
-//! Blocks enabled when the server starts are real blocks of the fork's (`custom-block.wit`, [`Blocks::register`]):
-//! `monolab:<id>` with its own hardness, tool tags, light and sounds, shown to players as the same borrowed state, so
-//! the pack draws them unchanged. The server digs them itself (cracks, tool speed, `needsTool`) and asks us for their
-//! drops (the `drops` callback). The fork only takes new blocks while plugins load, so a block made later, or one
-//! whose shape, hardness, tool, sounds or light changed since, works the old way until the next start: placed as its
-//! borrowed state and dug on our clock. Blocks placed before this (borrowed states in the world) keep working that
-//! way too.
-//!
-//! Crops (`growth`) borrow a plant state per stage (`<id>/<stage>` in `ids.json`). Registered at start they are one
-//! fork block with an `age` property, each age shown as its stage's borrowed state, growing on the fork's random
-//! ticks and bone meal (`on-random-tick`, `on-bonemeal`). Pumpkin can't tell us a block's light yet, so `light` is
-//! Paper's only. A crop made after the start breaks and harvests like one, but doesn't grow until a restart.
-//!
-//! Standing up from a seat (the fork's `EntityDismountEvent`) takes the seat away and puts the player on top, like
-//! Paper's `onStand`; [`Blocks::tick`] still clears empty seats once a second in case the event was missed.
-
 use pumpkin_plugin_api::common::Hand;
 use pumpkin_plugin_api::particles::Particle;
 use pumpkin_plugin_api::persistent_data::PersistentDataHolder;
@@ -50,16 +18,11 @@ use std::path::{Path, PathBuf};
 use studio_format::fields::{self, Data};
 use studio_format::{block, furniture};
 
-/// Our tag namespace (the same as `play::TAG`).
 const TAG: &str = "monolab";
-/// The attribute modifier that matches a player's dig time to one of our blocks.
 const DIG_MODIFIER: &str = "monolab:block_breaking";
-/// How far a player reaches to place.
 const REACH: f64 = 5.0;
-/// Players this near a block being dug see its cracks.
 const CRACK_DISTANCE: f64 = 32.0;
 
-/// A player digging one of ours, on our clock.
 struct Digging {
     world: World,
     at: (i32, i32, i32),
@@ -67,23 +30,17 @@ struct Digging {
     done: u32,
 }
 
-/// A loaded block.
 struct Loaded {
     id: String,
     data: Data,
     shape: String,
-    /// The borrowed state (what players see, and what blocks placed the old way are).
     state: u16,
-    /// Its own state on the fork, when it was registered at start and hasn't changed since (a crop's age 0).
     custom: Option<u16>,
-    /// A crop's later stages' borrowed states (stage 1..).
     stages: Vec<u16>,
-    /// How many ages a registered crop has on the fork (its states run from `custom`); 1 for other blocks.
     ages: u16,
 }
 
 impl Loaded {
-    /// A crop's stage for a state of its own: 0 for its first, then 1.. (borrowed or fork ages alike).
     fn stage(&self, state: u16) -> u32 {
         if let Some(first) = self.custom
             && state >= first
@@ -95,19 +52,13 @@ impl Loaded {
     }
 }
 
-/// A block registered with the fork when the server started.
 pub struct Registered {
-    /// Its own state (a crop's age 0).
     state: u16,
-    /// How many states it has (a crop's ages).
     count: u16,
-    /// The borrowed state players are shown.
     client: u16,
-    /// What it was registered with ([`print`]): a change needs a restart.
     print: String,
 }
 
-/// The parts of a block file the fork's registration holds, to tell when a restart is needed.
 fn print(data: &Data, shape: &str, client: u16, stages: &[u16]) -> String {
     serde_json::json!({
         "stages": stages,
@@ -122,7 +73,6 @@ fn print(data: &Data, shape: &str, client: u16, stages: &[u16]) -> String {
     .to_string()
 }
 
-/// A crop's later stages' borrowed states, as far as `ids.json` has them (fewer than its stages = not built yet).
 fn stage_states(given: &serde_json::Map<String, Value>, id: &str, data: &Data) -> Vec<u16> {
     let Some(growth) = block::growth(data) else { return Vec::new() };
     let mut out = Vec::new();
@@ -137,7 +87,6 @@ fn stage_states(given: &serde_json::Map<String, Value>, id: &str, data: &Data) -
     out
 }
 
-/// The borrowed state for block number `number` of `shape`, or what is wrong.
 fn borrowed_state(shape: &str, number: u32) -> Result<u16, String> {
     let Some(state) = block::state(shape, number) else {
         return Err(format!("No free block state is left for this block ({} at most).", block::most(shape)));
@@ -147,7 +96,6 @@ fn borrowed_state(shape: &str, number: u32) -> Result<u16, String> {
         .ok_or_else(|| format!("Pumpkin doesn't know the block state {}.", state.text()))
 }
 
-/// The fork's definition of a studio block: one state shown as `client`.
 fn definition(id: &str, data: &Data, shape: &str, client: u16, stages: &[u16]) -> pumpkin_plugin_api::custom_block::BlockDefinition {
     use pumpkin_plugin_api::custom_block::{
         BlockCallbacks, BlockDefinition, BlockProperty, BlockShape, BlockStateDefinition, PistonReaction, ShapeBox, SoundGroup,
@@ -187,7 +135,6 @@ fn definition(id: &str, data: &Data, shape: &str, client: u16, stages: &[u16]) -
         redstone_conductor: plant.then_some(false),
         occludes: plant.then_some(false),
     };
-    // A crop: one state per age, each shown as its stage's borrowed state; all but the last get random ticks.
     let crop = !stages.is_empty();
     let mut states = vec![BlockStateDefinition { random_ticks: crop, ..state.clone() }];
     for (at, stage_client) in stages.iter().enumerate() {
@@ -214,27 +161,19 @@ fn definition(id: &str, data: &Data, shape: &str, client: u16, stages: &[u16]) -
         item: Some(format!("minecraft:{}", if plant { block::PLANT_ITEM } else { block::CUBE_ITEM })),
         flammable: None,
         tags: if tool.is_empty() { Vec::new() } else { vec![format!("minecraft:mineable/{tool}")] },
-        // Drops come from us (own item, linked item, loot roll), like the borrowed blocks'.
         callbacks,
         block_entity: None,
     }
 }
 
-/// Something the studio should do after a click or a break.
 #[derive(Default)]
 pub struct Outcome {
-    /// Cancel the event (the click was ours).
     pub cancel: bool,
-    /// An action list to run for the player, with its placeholders.
     pub actions: Option<Value>,
     pub extra: Vec<(String, String)>,
-    /// Items for the player or the drop list.
     pub items: Vec<ItemStack>,
-    /// A studio item to give (`studio:<id>` for a linked item; the caller builds it).
     pub studio_item: Option<String>,
-    /// Studio loot tables to roll into the drops.
     pub loot: Vec<String>,
-    /// Drop the items here (furniture) instead of giving them to the player.
     pub drop_at: Option<(World, (f64, f64, f64))>,
 }
 
@@ -245,36 +184,20 @@ pub struct Blocks {
     by_item: HashMap<String, String>,
     furniture: HashMap<String, Data>,
     furniture_by_item: HashMap<String, String>,
-    /// Blocks just broken, by position, for the drop event that follows: id and whether it was a grown crop.
     broken: HashMap<(i32, i32, i32), (String, bool)>,
-    /// A small random source for crop growth (wasm has no other).
     seed: u64,
-    /// The vanilla state each borrowed block is reset to when placed plainly (note block: harp, note 0).
     plain_note: Option<u16>,
-    /// The states we froze (and so give back), not ones another plugin froze first.
     frozen: HashSet<u16>,
-    /// Blocks registered with the fork at start, by file id.
     registered: HashMap<String, Registered>,
-    /// Blocks the fork turned down at start, with why.
     refused: HashMap<String, String>,
-    /// The states we gave a break hardness (`set-block-state-hardness`), so the client's own guess (a tripwire
-    /// breaks at once) is held back while our digging counts.
     hardened: HashSet<u16>,
-    /// The plain note state is frozen, so the game no longer plays it when hit: we do.
     plain_quiet: bool,
-    /// Who is digging one of ours, by player uuid.
     digging: HashMap<(u64, u64), Digging>,
-    /// The online players as of the last digging tick, who see the cracks.
     viewers: Vec<Player>,
-    /// Who stood up from which seat (rider id, seat id), handled on the next tick.
     stood: Vec<(u32, u32)>,
-    /// When each player last placed one of ours (ms): one click can arrive as two interact events, and the second
-    /// would place another against the first.
     last_placed: HashMap<(u64, u64), u64>,
 }
 
-/// The crack overlay id for a block: negative (no entity has it) and the same for the same block, so two blocks
-/// dug near one player don't share an overlay.
 fn crack_source(at: (i32, i32, i32)) -> i32 {
     let mixed = (at.0 as u32).wrapping_mul(73_856_093) ^ (at.1 as u32).wrapping_mul(19_349_663) ^ (at.2 as u32).wrapping_mul(83_492_791);
     -1 - (mixed & 0x3FFF_FFFF) as i32
@@ -292,7 +215,6 @@ fn var_int(out: &mut Vec<u8>, value: i32) {
     }
 }
 
-/// An item showing `monolab:<path>` from the app's pack.
 async fn with_model(material: &str, path: &str) -> ItemStack {
     let stack = ItemStack::new(material, 1);
     let name = format!("monolab:{path}");
@@ -319,7 +241,6 @@ fn flags() -> BlockFlags {
     BlockFlags::NOTIFY_LISTENERS | BlockFlags::FORCE_STATE
 }
 
-/// The vanilla sound group a block name sounds like, for Pumpkin's named sounds.
 fn sound_group(name: &str) -> &'static str {
     let has = |part: &str| name.contains(part);
     if has("planks") || has("log") || has("wood") || has("chest") {
@@ -341,7 +262,6 @@ fn sound_group(name: &str) -> &'static str {
     }
 }
 
-/// The block name at a spot (`minecraft:stone`).
 fn name_at(world: &World, at: (i32, i32, i32)) -> String {
     pumpkin_plugin_api::world::block_state_to_info(world.get_block_state_id(pos(at))).map(|info| info.name).unwrap_or_default()
 }
@@ -377,13 +297,10 @@ fn step(at: (i32, i32, i32), face: BlockDirection) -> (i32, i32, i32) {
 }
 
 impl Blocks {
-    /// The state one of our blocks is placed as (its own when registered), for world generators.
     pub fn state_of(&self, id: &str) -> Option<u16> {
         self.blocks.get(id).map(|one| one.custom.unwrap_or(one.state))
     }
 
-    /// While plugins load: makes every enabled block a block of the fork's own, its drops answered by `handler`. A
-    /// block the fork turns down is remembered for its status.
     pub fn register<H: pumpkin_plugin_api::custom_block::CustomBlockHandler + Clone + 'static>(
         &mut self,
         rows: &[(String, Data)],
@@ -423,12 +340,10 @@ impl Blocks {
         }
     }
 
-    /// The loaded blocks placed as their own fork block.
     pub fn custom_ids(&self) -> Vec<String> {
         self.blocks.values().filter(|one| one.custom.is_some()).map(|one| one.id.clone()).collect()
     }
 
-    /// Whether the state at `at` is one of our registered blocks (the server digs and drops it itself).
     fn custom_at(&self, world: &World, at: (i32, i32, i32)) -> bool {
         let state = world.get_block_state_id(pos(at));
         self.registered.values().any(|one| state >= one.state && state < one.state + one.count)
@@ -457,7 +372,6 @@ impl Blocks {
         }
     }
 
-    /// Takes the enabled block and furniture files after a reload. Returns what was wrong: (kind, id, text).
     pub fn load(
         &mut self,
         server: &Server,
@@ -557,8 +471,6 @@ impl Blocks {
         problems
     }
 
-    /// Freezes the states in use now (ours and, while there are any, the plain note block) and gives back the ones we
-    /// froze that aren't any more.
     fn freeze(&mut self, server: &Server) {
         let mut wanted: HashSet<u16> = self.by_state.keys().copied().collect();
         if !self.blocks.is_empty()
@@ -593,7 +505,6 @@ impl Blocks {
         }
     }
 
-    /// Gives every state we froze its vanilla behaviour back (the add-on stops).
     pub fn unfreeze_all(&mut self, server: &Server) {
         for state in self.frozen.drain() {
             server.unfreeze_block_state(state);
@@ -611,7 +522,6 @@ impl Blocks {
         self.by_state.get(&world.get_block_state_id(pos(at))).and_then(|id| self.blocks.get(id))
     }
 
-    /// The block or piece of furniture a held stack places: its own item, or a studio item one links to.
     async fn placed_by(&self, stack: &ItemStack) -> (Option<String>, Option<String>) {
         if let Some(id) = stack.get_string(TAG, "block").await.filter(|id| self.blocks.contains_key(id)) {
             return (Some(id), None);
@@ -623,8 +533,6 @@ impl Blocks {
         (self.by_item.get(&item).cloned(), self.furniture_by_item.get(&item).cloned())
     }
 
-    /// A block's or piece's own item (`block/<id>`, `furniture/<id>`), named by `name`. `None` for a linked one (the
-    /// studio gives `studio:<item>`) or an unknown id.
     pub async fn own_item(&self, reference: &str, name: &dyn Fn(&str) -> TextComponent) -> Option<ItemStack> {
         let (data, stack) = if let Some(id) = reference.strip_prefix("block/") {
             let one = self.blocks.get(id)?;
@@ -652,7 +560,6 @@ impl Blocks {
         Some(stack)
     }
 
-    /// The linked studio item that stands for a block or piece, when it has one.
     fn link(data: &Data) -> Option<String> {
         let link = fields::text(data, "item", "").trim().to_string();
         (!link.is_empty()).then_some(link)
@@ -665,8 +572,6 @@ impl Blocks {
         }
     }
 
-    /// What a middle click on one of ours picks: what breaking it gives back (its own item or the linked studio
-    /// item). `state` is the picked block's; `None` when it isn't ours.
     pub async fn pick_block(&self, state: u16, name: &dyn Fn(&str) -> TextComponent) -> Option<Outcome> {
         let one = self.by_state.get(&state).and_then(|id| self.blocks.get(id))?;
         let mut out = Outcome::default();
@@ -674,7 +579,6 @@ impl Blocks {
         Some(out)
     }
 
-    /// What a middle click on a piece's display or hitbox picks, like [`Self::pick_block`].
     pub async fn pick_piece(&self, player: &Player, entity_id: i32, name: &dyn Fn(&str) -> TextComponent) -> Option<Outcome> {
         let (_, _, id) = Self::piece(player, entity_id).await?;
         let data = self.furniture.get(&id)?;
@@ -683,9 +587,6 @@ impl Blocks {
         Some(out)
     }
 
-    // ---------- clicks ----------
-
-    /// A right click on a block: our block's use actions, or placing a held studio block or piece of furniture.
     pub async fn right_click(&mut self, player: &Player, name: &dyn Fn(&str) -> TextComponent) -> Outcome {
         let mut out = Outcome::default();
         if self.blocks.is_empty() && self.furniture.is_empty() {
@@ -710,7 +611,6 @@ impl Blocks {
             return out;
         }
         if let Some(one) = self.at(&world, clicked).filter(|_| !sneaking) {
-            // Bone meal on a crop is the fork's (`on-bonemeal`), so the click goes through.
             if block::growth(&one.data).is_some()
                 && let Some(held) = held_now.as_ref()
                 && held.get_registry_key().await.trim_start_matches("minecraft:") == "bone_meal"
@@ -857,8 +757,6 @@ impl Blocks {
         world.play_custom_sound("minecraft:block.wood.place", SoundCategory::Blocks, center, 1.0, 0.9);
     }
 
-    /// A note block placed by a player goes to its plain state, so it never matches one of ours. (Ours are set
-    /// straight into the world and never fire a place event.)
     pub async fn placed_plain(&self, world: &World, at: (i32, i32, i32), block_name: &str) {
         if self.blocks.is_empty() || !block_name.trim_start_matches("minecraft:").starts_with("note_block") {
             return;
@@ -869,18 +767,10 @@ impl Blocks {
         Self::forget_note(world, at).await;
     }
 
-    /// Whether to cancel a physics update, note or piston at `at` (ours never change).
     pub fn holds(&self, world: &World, at: (i32, i32, i32)) -> bool {
         self.at(world, at).is_some()
     }
 
-    // ---------- plain note blocks ----------
-    // A plain note block stays `harp, note 0` in the world (every other state may be one of ours), so its note is
-    // kept in the chunk and we tune and play it ourselves, like CraftEngine's real blocks leave vanilla ones alone.
-    // Its state is frozen too, so the game never retunes or powers it on a neighbour update: hitting it plays from
-    // `dig_started`, and a neighbour update reads the redstone it gets (`powered_plain`), as the game would.
-
-    /// A vanilla note block while studio blocks borrow note block states.
     pub fn plain_note_at(&self, world: &World, at: (i32, i32, i32)) -> bool {
         !self.blocks.is_empty() && self.at(world, at).is_none() && name_at(world, at).trim_start_matches("minecraft:") == "note_block"
     }
@@ -905,8 +795,6 @@ impl Blocks {
         format!("powered.{}.{}.{}", at.0, at.1, at.2)
     }
 
-    /// A neighbour changed next to a plain note block: it plays when it starts getting power (the game's
-    /// `powered` false → true), with the last power kept in the chunk like its note.
     pub async fn powered_plain(&self, world: &World, at: (i32, i32, i32)) {
         let Some(chunk) = world.get_chunk(at.0.div_euclid(16), at.2.div_euclid(16)) else { return };
         let now = world.is_block_indirectly_powered(pos(at));
@@ -922,7 +810,6 @@ impl Blocks {
         }
     }
 
-    /// A right click on a plain note block: one note up, then play it (what the game would do).
     pub async fn tune_plain(&self, world: &World, at: (i32, i32, i32)) {
         let note = (Self::stored_note(world, at).await + 1) % block::NOTES;
         if let Some(chunk) = world.get_chunk(at.0.div_euclid(16), at.2.div_euclid(16)) {
@@ -931,7 +818,6 @@ impl Blocks {
         Self::play_plain(world, at).await;
     }
 
-    /// Plays a plain note block's own note with the instrument under it (only with air above, like the game).
     pub async fn play_plain(world: &World, at: (i32, i32, i32)) {
         if !is_air(&name_at(world, (at.0, at.1 + 1, at.2))) {
             return;
@@ -949,10 +835,6 @@ impl Blocks {
         world.spawn_particle(Particle::Note, (center.0, center.1 + 0.7, center.2), (f64::from(note) / 24.0, 0.0, 0.0), 1.0, 0);
     }
 
-    // ---------- breaking ----------
-
-    /// A player started digging: on one of ours their own break speed is held at 0 and [`Self::tick_digging`]
-    /// counts its time (Paper does the same). Creative players and blocks that break at once are left to the game.
     pub async fn dig_started(&mut self, player: &Player, at: (i32, i32, i32), item: Option<&Data>) {
         self.dig_stopped(player);
         let body = player.as_entity();
@@ -981,7 +863,6 @@ impl Blocks {
         self.digging.insert(key(player.get_id()), Digging { world, at, needed, done: 0 });
     }
 
-    /// The player stopped digging (or broke it): their speed comes back and the cracks go.
     pub fn dig_stopped(&mut self, player: &Player) {
         if let Some(living) = player.as_entity().as_living() {
             living.remove_attribute_modifier(Attribute::BlockBreakSpeed, DIG_MODIFIER);
@@ -991,8 +872,6 @@ impl Blocks {
         }
     }
 
-    /// Every server tick: one more tick of digging for each player at it, with the cracks drawn. Returns the
-    /// blocks whose time is up, for the studio to break (actions, drops) like the player broke them.
     pub fn tick_digging(&mut self, server: &Server) -> Vec<(Player, World, (i32, i32, i32))> {
         if self.digging.is_empty() {
             self.viewers.clear();
@@ -1041,8 +920,6 @@ impl Blocks {
         out
     }
 
-    /// Cracks at `at` for the players near it: `progress` 0..1, anything else clears them. One overlay per block
-    /// (a negative id no entity has).
     fn cracks(&self, world: &World, at: (i32, i32, i32), progress: f32) {
         let (x, y, z) = (f64::from(at.0) + 0.5, f64::from(at.1) + 0.5, f64::from(at.2) + 0.5);
         let here = world.get_id();
@@ -1057,12 +934,10 @@ impl Blocks {
         }
     }
 
-    /// Air where one of ours was (after its break was handled).
     pub async fn clear(&self, world: &World, at: (i32, i32, i32)) {
         world.set_block_by_name(pos(at), "minecraft:air".into(), flags()).await;
     }
 
-    /// The experience a block just marked as dropping ([`Self::breaking`]) gives, when it gives any.
     pub fn exp_if_dropping(&self, at: (i32, i32, i32)) -> Option<u32> {
         let (id, grown) = self.broken.get(&at)?;
         let one = self.blocks.get(id)?;
@@ -1071,7 +946,6 @@ impl Blocks {
         (exp > 0).then_some(exp)
     }
 
-    /// A block is breaking (before it goes): remembers ours for the drop event and returns its break actions.
     pub async fn breaking(&mut self, player: Option<&Player>, world: &World, at: (i32, i32, i32), item: Option<&Data>) -> Outcome {
         let mut out = Outcome::default();
         let Some(one) = self.at(world, at) else { return out };
@@ -1095,7 +969,6 @@ impl Blocks {
             let grown = block::growth(&one.data).is_some_and(|growth| one.stage(state) >= growth.last());
             self.broken.insert(at, (id, grown));
         }
-        // A registered block makes its own break sound.
         if !self.custom_at(world, at) {
             world.play_custom_sound(
                 &format!("minecraft:block.{group}.break"),
@@ -1108,8 +981,6 @@ impl Blocks {
         out
     }
 
-    /// The drop event after [`Self::breaking`]: our own item (or the linked studio item) and the loot table instead
-    /// of the borrowed block's. `cancel` = clear the event's items first.
     pub async fn drops(&mut self, at: (i32, i32, i32), name: &dyn Fn(&str) -> TextComponent) -> Outcome {
         let mut out = Outcome::default();
         let Some((id, grown)) = self.broken.remove(&at) else { return out };
@@ -1128,7 +999,6 @@ impl Blocks {
         out
     }
 
-    /// A fork drops callback with no break before it (an explosion, a piston): it is ours to drop like a broken one.
     pub fn dropping_without_break(&mut self, at: (i32, i32, i32), state: u16) {
         if self.broken.contains_key(&at) {
             return;
@@ -1138,17 +1008,13 @@ impl Blocks {
         self.broken.insert(at, (one.id.clone(), grown));
     }
 
-    // ---------- crops ----------
-
     fn roll(&mut self) -> f64 {
-        // xorshift64
         self.seed ^= self.seed << 13;
         self.seed ^= self.seed >> 7;
         self.seed ^= self.seed << 17;
         (self.seed >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// A registered crop at `state`: its file and its stage, when it may still grow.
     fn growing(&self, state: u16) -> Option<(&Loaded, block::Growth, u32)> {
         let one = self.by_state.get(&state).and_then(|id| self.blocks.get(id))?;
         one.custom?;
@@ -1157,12 +1023,10 @@ impl Blocks {
         (stage < growth.last()).then_some((one, growth, stage))
     }
 
-    /// Whether bone meal works on a crop now (the fork asks before it uses the meal up).
     pub fn can_bonemeal(&self, state: u16) -> bool {
         self.growing(state).is_some_and(|(_, growth, _)| growth.bonemeal)
     }
 
-    /// The fork's random tick on a crop: its chance per tick, on the right soil (moist farmland when it wants water).
     pub async fn crop_tick(&mut self, world: &World, at: (i32, i32, i32), state: u16) {
         let Some((_, growth, _)) = self.growing(state) else { return };
         if self.roll() >= growth.chance(block::RANDOM_TICK_SECONDS) || !Self::soil_lets(world, at, &growth) {
@@ -1171,7 +1035,6 @@ impl Blocks {
         self.grow(world, at, state, 1).await;
     }
 
-    /// Bone meal on a crop: one or two stages.
     pub async fn bonemeal(&mut self, world: &World, at: (i32, i32, i32), state: u16) {
         if !self.can_bonemeal(state) {
             return;
@@ -1197,9 +1060,6 @@ impl Blocks {
         !growth.water || properties.iter().any(|(key, value)| key == "moisture" && value.parse::<u8>().is_ok_and(|wet| wet > 0))
     }
 
-    // ---------- furniture entities ----------
-
-    /// Our furniture entity with this network id near the player: (display, hitbox, furniture id).
     async fn piece(player: &Player, entity_id: i32) -> Option<(Entity, Option<Entity>, String)> {
         let mut near = player.as_entity().get_nearby_entities(8.0, 8.0, 8.0);
         let at = near.iter().position(|one| one.get_id() as i32 == entity_id)?;
@@ -1219,7 +1079,6 @@ impl Blocks {
         }
     }
 
-    /// A right click on a piece: sit (when it has a seat) and its use actions.
     pub async fn use_piece(&self, player: &Player, entity_id: i32) -> Outcome {
         let mut out = Outcome::default();
         let Some((display, hitbox, id)) = Self::piece(player, entity_id).await else { return out };
@@ -1228,7 +1087,6 @@ impl Blocks {
         let body = player.as_entity();
         if let (Some(height), None) = (furniture::seat(data), body.get_vehicle()) {
             let (x, y, z) = hitbox.as_ref().unwrap_or(&display).get_position();
-            // Someone already sits here (Paper's `taken`): no second seat on top.
             let mut taken = false;
             for one in body.get_nearby_entities(8.0, 8.0, 8.0) {
                 let (sx, sy, sz) = one.get_position();
@@ -1256,8 +1114,6 @@ impl Blocks {
         out
     }
 
-    /// A hit on a piece breaks it: its entities and cells go; its item (unless creative or `drops: false`) and break
-    /// actions come back.
     pub async fn hit_piece(&self, player: &Player, entity_id: i32, name: &dyn Fn(&str) -> TextComponent) -> Outcome {
         let mut out = Outcome::default();
         let Some((display, hitbox, id)) = Self::piece(player, entity_id).await else { return out };
@@ -1290,15 +1146,12 @@ impl Blocks {
         out
     }
 
-    /// An entity got off another (the dismount event). If it was one of our seats, the next tick takes it away.
     pub fn stood_up(&mut self, rider_id: i32, seat_id: i32) {
         if !self.furniture.is_empty() {
             self.stood.push((rider_id as u32, seat_id as u32));
         }
     }
 
-    /// Every server tick: seats someone just stood up from go, and the rider is put 0.6 up (Paper's `onStand`), so
-    /// they don't end up inside the chair. Not when they left by teleport (they're already far from the seat).
     pub async fn tick_seats(&mut self, server: &Server) {
         if self.stood.is_empty() {
             return;
@@ -1306,7 +1159,6 @@ impl Blocks {
         let players = server.get_all_players();
         for (rider_id, seat_id) in std::mem::take(&mut self.stood) {
             let Some(player) = players.iter().find(|one| one.as_entity().get_id() == rider_id) else {
-                // Not a player: just the seat, found in every world.
                 for world in server.get_all_worlds() {
                     for seat in world.get_entities().into_iter().filter(|one| one.get_id() == seat_id) {
                         if seat.get_string(TAG, "furniture_seat").await.is_some() {
@@ -1331,14 +1183,12 @@ impl Blocks {
             if body.get_vehicle().is_none() {
                 let (x, y, z) = body.get_position();
                 if (x - sx).powi(2) + (y - sy).powi(2) + (z - sz).powi(2) < 4.0 {
-                    // A plain move: `teleport_world` sends a world change (a loading screen, a fresh spawn spot).
                     player.teleport((x, y + 0.6, z), None, None, body.get_world()).await;
                 }
             }
         }
     }
 
-    /// Removes seats nobody sits on. Call every few seconds.
     pub async fn tick(&self, worlds: &[World]) {
         if self.furniture.is_empty() {
             return;
@@ -1353,7 +1203,6 @@ impl Blocks {
     }
 }
 
-/// A player's uuid as a map key.
 fn key(id: Uuid) -> (u64, u64) {
     (id.high, id.low)
 }

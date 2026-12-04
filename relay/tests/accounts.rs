@@ -1,6 +1,3 @@
-//! Monolink account server, end to end on this machine with the pretend sign-in:
-//! sign up, pick handles, make a team, invite with approval, change roles, see each other online.
-
 use std::time::Duration;
 
 use ed25519_dalek::{Signer, SigningKey};
@@ -76,7 +73,6 @@ impl Server {
         (status, serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 
-    /// Starts a sign-in from a device and finishes the pretend Discord step. Gives what polling says.
     async fn sign_in(&self, seed: u8, subject: &str, name: &str) -> Value {
         let key = SigningKey::from_bytes(&[seed; 32]);
         let at = now();
@@ -100,34 +96,28 @@ impl Server {
         let poll = json!({ "login_id": begin["login_id"], "poll_secret": begin["poll_secret"] });
         let (_, waiting) = self.call("POST", "/v2/auth/poll", None, Some(poll.clone())).await;
         assert_eq!(waiting["state"], "waiting");
-        // The browser step: the returned url points at the public address, so take its path.
         let url = begin["url"].as_str().unwrap();
         let path = &url[url.find("/auth/").unwrap()..];
         let browser = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
         let page = browser.get(format!("{}{path}&subject={subject}&name={name}", self.base)).send().await.unwrap();
-        // Sent to the app that started it, on 127.0.0.1, with the proof.
         assert_eq!(page.status().as_u16(), 303);
         let back = page.headers()["location"].to_str().unwrap().to_string();
         assert!(back.starts_with("http://127.0.0.1:50123/monolab-login?login="), "{back}");
         let proof = back.split("proof=").nth(1).unwrap().to_string();
-        // Without the proof (someone else's browser finished the sign-in), nothing is handed out.
         let (_, still) = self.call("POST", "/v2/auth/poll", None, Some(poll.clone())).await;
         assert_eq!(still["state"], "waiting");
         let wrong = json!({ "login_id": begin["login_id"], "poll_secret": begin["poll_secret"], "proof": "0".repeat(proof.len()) });
         let (_, still) = self.call("POST", "/v2/auth/poll", None, Some(wrong)).await;
         assert_eq!(still["state"], "waiting");
-        // The same link can't be finished twice.
         let twice = browser.get(format!("{}{path}&subject=999&name=intruder", self.base)).send().await.unwrap();
         assert_eq!(twice.status().as_u16(), 200, "an expired page, not another redirect");
         let poll = json!({ "login_id": begin["login_id"], "poll_secret": begin["poll_secret"], "proof": proof });
         let (_, result) = self.call("POST", "/v2/auth/poll", None, Some(poll.clone())).await;
-        // Handed out once.
         let (_, again) = self.call("POST", "/v2/auth/poll", None, Some(poll)).await;
         assert_eq!(again["reason"], "expired");
         result
     }
 
-    /// A new person: sign in, then pick a handle. Gives the session token and user id.
     async fn sign_up(&self, seed: u8, subject: &str, handle: &str) -> (String, String) {
         let result = self.sign_in(seed, subject, handle).await;
         assert_eq!(result["state"], "needs_handle", "{result}");
@@ -164,7 +154,6 @@ impl Live {
         }
     }
 
-    /// Skips messages until one of `kind` arrives.
     async fn until(&mut self, kind: &str) -> Value {
         loop {
             let message = self.next().await;
@@ -187,7 +176,6 @@ async fn team_invite_and_roles() {
     assert_eq!(check["reason"], "reserved");
     let (bob, bob_id) = server.sign_up(2, "200", "bob").await;
 
-    // Signing in again with the same Discord account goes straight in.
     let again = server.sign_in(3, "100", "whatever").await;
     assert_eq!(again["state"], "signed_in");
     assert_eq!(again["user"]["handle"], "alice");
@@ -198,7 +186,6 @@ async fn team_invite_and_roles() {
     assert_eq!(team["role"], "owner");
     let team_id = team["id"].as_str().unwrap().to_string();
 
-    // Not in the team: looks like it doesn't exist.
     let (status, _) = server.call("GET", &format!("/v2/teams/{team_id}"), Some(&bob), None).await;
     assert_eq!(status, 404);
 
@@ -223,7 +210,6 @@ async fn team_invite_and_roles() {
 
     let mut alice_live = server.live(&alice).await;
 
-    // The whole link works as well as the bare code, in any case.
     let link = format!("https://mnlab.cc/invite/{}", code.to_uppercase());
     let (_, preview) = server.call("GET", &format!("/v2/invites/{}", urlencode(&link)), None, None).await;
     assert_eq!(preview["valid"], true, "{preview}");
@@ -242,7 +228,6 @@ async fn team_invite_and_roles() {
     assert_eq!(notice["kind"], "join_request");
     assert_eq!(notice["data"]["user"], "bob");
 
-    // Still waiting: no second request, no second notice.
     let (_, joined) = server.call("POST", &format!("/v2/invites/{code}/accept"), Some(&bob), None).await;
     assert_eq!(joined["state"], "waiting");
 
@@ -263,7 +248,6 @@ async fn team_invite_and_roles() {
     assert_eq!(team["members"].as_array().unwrap().len(), 2);
     assert_eq!(team["members"][0]["online"], true);
 
-    // A developer runs nothing in the team.
     let (status, _) = server.call("POST", &format!("/v2/teams/{team_id}/invites"), Some(&bob), Some(json!({ "role": "viewer" }))).await;
     assert_eq!(status, 403);
     let (status, _) = server.call("DELETE", &format!("/v2/teams/{team_id}/members/{alice_id}"), Some(&bob), None).await;
@@ -293,7 +277,6 @@ async fn team_invite_and_roles() {
     assert_eq!(status, 204);
     let (_, team) = server.call("GET", &format!("/v2/teams/{team_id}"), Some(&alice), None).await;
     assert_eq!(team["members"].as_array().unwrap().len(), 1);
-    // Bob hears that the team changed one last time, so his app drops it.
     assert_eq!(bob_live.until("team_changed").await["team"], team_id.as_str());
 }
 
@@ -304,7 +287,6 @@ async fn invites_handles_and_devices() {
     let (alice, _) = server.sign_up(1, "100", "alice").await;
     let (bob, _) = server.sign_up(2, "200", "bob").await;
 
-    // A new handle can't be changed for 30 days.
     let (status, bad) = server.call("PATCH", "/v2/me", Some(&alice), Some(json!({ "handle": "alice2" }))).await;
     assert_eq!((status, bad["error"].as_str()), (409, Some("too_soon")));
     assert!(bad["next"].as_u64().unwrap() > now() + 29 * 86_400);
@@ -337,7 +319,6 @@ async fn invites_handles_and_devices() {
     let (_, preview) = server.call("GET", "/v2/invites/not-a-code", None, None).await;
     assert_eq!(preview["reason"], "not_found");
 
-    // A second device for Alice, then taken away: its session stops working at once.
     let other = server.sign_in(9, "100", "alice").await;
     let other_token = other["token"].as_str().unwrap();
     let (_, devices) = server.call("GET", "/v2/me/devices", Some(&alice), None).await;
@@ -349,7 +330,6 @@ async fn invites_handles_and_devices() {
     let (status, _) = server.call("GET", "/v2/me", Some(other_token), None).await;
     assert_eq!(status, 401);
 
-    // Owners can't delete their account; others can, and their handle stays reserved.
     let (status, bad) = server.call("DELETE", "/v2/me", Some(&alice), None).await;
     assert_eq!((status, bad["error"].as_str()), (409, Some("owns_team")));
     let (status, _) = server.call("DELETE", "/v2/me", Some(&bob), None).await;
@@ -388,7 +368,6 @@ async fn servers_and_grants() {
     let (status, joined) = server.call("POST", &format!("/v2/invites/{}/accept", invite["code"].as_str().unwrap()), Some(&bob), None).await;
     assert_eq!(status, 200, "{joined}");
 
-    // A developer can't attach servers; the owner attaches one from the device that runs it.
     let (status, _) =
         server.call("POST", &format!("/v2/teams/{team_id}/servers"), Some(&bob), Some(json!({ "instance_id": "x", "name": "X" }))).await;
     assert_eq!(status, 403);
@@ -405,13 +384,11 @@ async fn servers_and_grants() {
     assert_eq!(team["servers"][0]["mine"], true);
     let server_id = team["servers"][0]["id"].as_str().unwrap().to_string();
     let version = team["version"].as_u64().unwrap();
-    // The same server can't go in twice.
     let (status, _) = server
         .call("POST", &format!("/v2/teams/{team_id}/servers"), Some(&alice), Some(json!({ "instance_id": "survival-1", "name": "Again" })))
         .await;
     assert_eq!(status, 409);
 
-    // The host says where it is; bob gets a grant for alice's device with that address.
     let (status, _) = server.call("PUT", "/v2/me/addr", Some(&alice), Some(json!({ "addr": { "id": "abc", "addrs": [] } }))).await;
     assert_eq!(status, 204);
     let (status, got) = server.call("POST", "/v2/grants", Some(&bob), Some(json!({ "team": team_id }))).await;
@@ -435,11 +412,9 @@ async fn servers_and_grants() {
     assert_eq!(grant.servers, vec!["survival-1".to_string()]);
     assert_eq!(grant.team_version, version);
     assert_eq!(grant.check(&bob_device, &alice_device, now(), version), Ok(()));
-    // The host gets no grant for its own servers.
     let (_, own) = server.call("POST", "/v2/grants", Some(&alice), Some(json!({ "team": team_id }))).await;
     assert_eq!(own["grants"].as_array().unwrap().len(), 0);
 
-    // Only the host device may report what happened on its server.
     let (status, _) = server
         .call("POST", &format!("/v2/teams/{team_id}/activity"), Some(&bob), Some(json!({ "server": server_id, "kind": "server_started" })))
         .await;
@@ -461,14 +436,12 @@ async fn servers_and_grants() {
     assert_eq!(activity["items"][0]["kind"], "file_changed");
     assert_eq!(activity["items"][0]["data"]["server"], "Survival");
 
-    // Lowering bob's role raises the version, so the old grant is now outdated at the host.
     let (_, team) =
         server.call("PATCH", &format!("/v2/teams/{team_id}/members/{bob_id}"), Some(&alice), Some(json!({ "role": "viewer" }))).await;
     let newer = team["version"].as_u64().unwrap();
     assert!(newer > version);
     assert_eq!(grant.check(&bob_device, &alice_device, now(), newer), Err(relay_proto::grant::Refused::Outdated));
 
-    // Detaching leaves nothing to grant.
     let (status, _) = server.call("DELETE", &format!("/v2/teams/{team_id}/servers/{server_id}"), Some(&bob), None).await;
     assert_eq!(status, 403);
     let (status, _) = server.call("DELETE", &format!("/v2/teams/{team_id}/servers/{server_id}"), Some(&alice), None).await;
@@ -490,7 +463,6 @@ async fn nodes_pair_and_host_servers() {
         .await;
     server.call("POST", &format!("/v2/invites/{}/accept", invite["code"].as_str().unwrap()), Some(&bob), None).await;
 
-    // Alice gets a code; the node signs it with its own key.
     let (status, made) = server.call("POST", "/v2/me/nodes", Some(&alice), None).await;
     assert_eq!(status, 200, "{made}");
     let code = made["code"].as_str().unwrap().to_string();
@@ -499,7 +471,6 @@ async fn nodes_pair_and_host_servers() {
     let public = hex(&node_key.verifying_key().to_bytes());
     let node_device = relay_proto::DeviceId::of(&node_key.verifying_key().to_bytes());
     let sign = |text: &str| hex(&node_key.sign(relay::accounts::node_pair_message(text).as_bytes()).to_bytes());
-    // A wrong signature, then a code nobody made, are refused.
     let (status, _) = server
         .call(
             "POST",
@@ -529,7 +500,6 @@ async fn nodes_pair_and_host_servers() {
     assert_eq!(status, 200, "{paired}");
     assert_eq!(paired["device"], node_device.text());
     let node = paired["token"].as_str().unwrap().to_string();
-    // The code works once.
     let (status, _) = server
         .call("POST", "/v2/nodes/pair", None, Some(json!({ "code": code, "public_key": public, "signature": sign(&code), "name": "box" })))
         .await;
@@ -537,7 +507,6 @@ async fn nodes_pair_and_host_servers() {
     let (_, devices) = server.call("GET", "/v2/me/devices", Some(&alice), None).await;
     assert!(devices["devices"].as_array().unwrap().iter().any(|one| one["id"] == node_device.text() && one["kind"] == "node"), "{devices}");
 
-    // Alice attaches a server that lives on the node; bob can't name alice's node.
     let (status, _) = server
         .call(
             "POST",
@@ -561,7 +530,6 @@ async fn nodes_pair_and_host_servers() {
     assert_eq!(team["servers"][0]["host"], "alice");
     assert_eq!(team["servers"][0]["host_online"], false, "no address yet");
 
-    // The node says where it is with its own session, and bob's grant is for the node.
     let (status, _) = server.call("PUT", "/v2/me/addr", Some(&node), Some(json!({ "addr": { "id": "node-addr", "addrs": [] } }))).await;
     assert_eq!(status, 204);
     let (_, got) = server.call("POST", "/v2/grants", Some(&bob), Some(json!({ "team": team_id }))).await;
@@ -576,14 +544,11 @@ async fn nodes_pair_and_host_servers() {
     let grant = relay_proto::grant::open(one["grant"].as_str().unwrap(), &[(1, key)]).unwrap();
     assert_eq!(grant.host, node_device);
     assert_eq!(grant.servers, vec!["survival".to_string()]);
-    // The node reports activity on its server.
     let (status, _) = server
         .call("POST", &format!("/v2/teams/{team_id}/activity"), Some(&node), Some(json!({ "server": server_id, "kind": "server_started" })))
         .await;
     assert_eq!(status, 204);
 
-    // The iroh relay asks whether an endpoint may use it: the node may, a stranger may not, and a call
-    // that came through Caddy (X-Forwarded-For) is not answered.
     let access = |id: String, forwarded: bool| {
         let mut request = server.http.post(format!("{}/v2/relay-access", server.base)).header("X-Iroh-Endpoint-Id", id);
         if forwarded {
@@ -599,7 +564,6 @@ async fn nodes_pair_and_host_servers() {
     assert_eq!(access("not hex".into(), false).await.0, 403);
     assert_eq!(access(public.clone(), true).await.0, 404);
 
-    // Revoking the node drops its servers and its session.
     let (status, _) = server.call("DELETE", &format!("/v2/me/devices/{}", node_device.text()), Some(&alice), None).await;
     assert_eq!(status, 204);
     assert_eq!(access(public.clone(), false).await.0, 403, "a removed node may not use the relay");
@@ -617,7 +581,6 @@ async fn numbers_and_person_invites() {
     let (bob, bob_id) = server.sign_up(2, "200", "bob").await;
     let (carol, _) = server.sign_up(3, "300", "carol").await;
 
-    // Everyone gets a permanent 8-digit number, all different.
     let mut numbers = Vec::new();
     for token in [&alice, &bob, &carol] {
         let (_, me) = server.call("GET", "/v2/me", Some(token), None).await;
@@ -633,7 +596,6 @@ async fn numbers_and_person_invites() {
     let members_path = format!("/v2/teams/{team_id}/members");
     let invite = |who: Value| server.call("POST", &members_path, Some(&alice), Some(json!({ "who": who, "role": "developer" })));
 
-    // By handle (with or without @) and by number.
     let (status, sent) = invite(json!("@bob")).await;
     assert_eq!(status, 200, "{sent}");
     assert_eq!(sent["user"]["id"], bob_id.as_str());
@@ -642,7 +604,6 @@ async fn numbers_and_person_invites() {
     let (status, bad) = invite(json!("nobody")).await;
     assert_eq!((status, bad["error"].as_str()), (404, Some("no_such_user")));
 
-    // Bob sees it and joins; Carol declines.
     let (_, mine) = server.call("GET", "/v2/me/invites", Some(&bob), None).await;
     assert_eq!(mine["invites"][0]["name"], "Build");
     assert_eq!(mine["invites"][0]["by"], "alice");
@@ -656,7 +617,6 @@ async fn numbers_and_person_invites() {
     let (status, _) = server.call("POST", &format!("/v2/me/invites/{team_id}"), Some(&carol), Some(json!({ "accept": true }))).await;
     assert_eq!(status, 404);
 
-    // Already in: refused. Developers can't invite.
     let (status, bad) = invite(json!("bob")).await;
     assert_eq!((status, bad["error"].as_str()), (409, Some("already_member")));
     let (status, _) = server.call("POST", &members_path, Some(&bob), Some(json!({ "who": "carol", "role": "viewer" }))).await;
@@ -678,7 +638,6 @@ async fn crash_reports_are_checked_limited_and_stored() {
     let big = json!({ "version": "2.0.0", "os": "windows", "kind": "ui", "message": "m".repeat(1001) });
     let (status, answer) = server.call("POST", "/v2/crash", None, Some(big)).await;
     assert_eq!((status, answer["error"].as_str()), (400, Some("crash_too_big")));
-    // The router caps a body at 16 KB.
     let huge = json!({ "version": "2.0.0", "os": "windows", "kind": "ui", "message": "m", "detail": "d".repeat(20_000) });
     let (status, _) = server.call("POST", "/v2/crash", None, Some(huge)).await;
     assert_eq!(status, 413);
@@ -709,14 +668,12 @@ async fn app_connection_hello_updates_and_counts() {
     app.socket.send(Message::Text(json!({ "type": "ping" }).to_string().into())).await.unwrap();
     assert_eq!(app.next().await["type"], "pong");
 
-    // With usage counts off nothing is stored, but the app still gets notices.
     let (socket, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
     let mut quiet = Live { socket };
     let hello = json!({ "type": "hello", "app": "1.0.2", "addon": 41, "fork": 0, "os": "linux-x86_64", "install": null });
     quiet.socket.send(Message::Text(hello.to_string().into())).await.unwrap();
     assert_eq!(quiet.next().await["type"], "updates");
 
-    // A bad install id is refused.
     let (socket, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
     let mut bad = Live { socket };
     let hello = json!({ "type": "hello", "app": "1.0.2", "os": "windows-x86_64", "install": "ABC" });
@@ -727,7 +684,6 @@ async fn app_connection_hello_updates_and_counts() {
     assert_eq!((stats.today, stats.installs), (1, 1));
     assert_eq!(stats.by_os, vec![("windows-x86_64".to_string(), 1)]);
 
-    // Only from this machine, without X-Forwarded-For (as Caddy adds).
     let through_caddy =
         server.http.post(format!("{}/v2/admin/notify-updates", server.base)).header("x-forwarded-for", "203.0.113.9").send().await.unwrap();
     assert_eq!(through_caddy.status().as_u16(), 404);
@@ -753,7 +709,6 @@ async fn admin_page_needs_an_admin() {
     assert!(page.headers()["content-security-policy"].to_str().unwrap().contains("default-src 'none'"));
     assert!(page.text().await.unwrap().contains("/admin/login"));
 
-    // Someone who isn't an admin gets 403 and no cookie.
     let other = browser.get(format!("{}/admin/login?subject=302", server.base)).send().await.unwrap();
     assert_eq!(other.status().as_u16(), 403);
     assert!(other.headers().get("set-cookie").is_none());

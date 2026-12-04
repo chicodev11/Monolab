@@ -5,7 +5,6 @@ import { logStore } from "../../lib/logStore";
 import { Icon } from "../ui/Icon";
 import { ConsoleLevels, ConsoleOutput, type ConsoleLevel } from "./ConsoleOutput";
 
-/** A server's console in a window pane: its log and a command line, drawn in the main window (no second app). */
 export function PaneConsole({ serverId, running, onError }: { serverId: string; running: boolean; onError: (message: string) => void }) {
   const [level, setLevel] = useState<ConsoleLevel>("all");
   const [filter, setFilter] = useState("");
@@ -13,7 +12,6 @@ export function PaneConsole({ serverId, running, onError }: { serverId: string; 
   const [history, setHistory] = useState<string[]>([]);
   const [at, setAt] = useState(-1);
   useEffect(() => {
-    // The main window only loads the log of the server it shows; new lines reach every server's log anyway.
     if (logStore.get(serverId).length) return;
     commands.getConsoleLogs(serverId).then((stored) => logStore.replace(serverId, stored), (cause) => onError(String(cause)));
   }, [serverId]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,7 +1,3 @@
-//! Monolink central server: Discord sign-in, unique handles, teams, roles, invite links,
-//! who is online, and a short activity log. HTTP + one WebSocket, meant to sit behind Caddy on
-//! `mnlab.cc`. Server files, console text and commands never come here. See `docs/monolink.md`.
-
 mod admin;
 pub mod app;
 mod http;
@@ -29,14 +25,10 @@ use util::{Limiter, Role};
 pub struct Config {
     pub listen: SocketAddr,
     pub data: PathBuf,
-    /// Where people reach this server, like `https://mnlab.cc`. Used for links and the OAuth callback.
     pub public_url: String,
     pub discord: Option<oauth::Discord>,
-    /// A pretend sign-in at `/auth/fake`, for tests and trying things out on this machine.
     pub fake_sign_in: bool,
-    /// The release list to read every 5 minutes for update notices (`app::UPDATES_URL`); None reads nothing.
     pub updates_url: Option<String>,
-    /// Who may open `/admin`: account ids or permanent 8-digit numbers (`MONOLAB_ADMIN_USERS`).
     pub admins: Vec<String>,
 }
 
@@ -54,12 +46,9 @@ impl Accounts {
     }
 }
 
-/// The number of the key that signs grants now. Apps carry the public keys they trust (by number);
-/// a new key goes out in an app update first.
 pub const GRANT_KID: u8 = 1;
 const GRANT_KEY_FILE: &str = "grant-key.bin";
 
-/// The key that signs role grants, made the first time (only this server's user may read it).
 pub fn load_or_create_grant_key(data: &std::path::Path) -> io::Result<SigningKey> {
     let path = data.join(GRANT_KEY_FILE);
     match std::fs::read(&path) {
@@ -85,7 +74,6 @@ pub fn load_or_create_grant_key(data: &std::path::Path) -> io::Result<SigningKey
     }
 }
 
-/// How long a sign-in may wait in the browser, and a new person has to pick a handle.
 const LOGIN_SECS: u64 = 10 * 60;
 const SIGNUP_SECS: u64 = 30 * 60;
 
@@ -104,12 +92,8 @@ struct Login {
     verifier: String,
     created: u64,
     result: Option<LoginResult>,
-    /// The port the signing-in app listens on at 127.0.0.1. After Discord, the browser is sent there
-    /// with `proof`, and polling only gives the session with it: a sign-in link someone else opens in
-    /// their browser sends the proof to their PC, not to the app that started it.
     port: u16,
     proof: String,
-    /// Who signed in at Discord, kept until the app comes back with `proof`.
     identity: Option<oauth::Identity>,
 }
 
@@ -132,22 +116,15 @@ pub(crate) struct Shared {
     hub: live::Hub,
     limits: Limiter,
     grant_key: SigningKey,
-    /// Where each host device can be reached over iroh, as it last said (JSON), and when. Kept in
-    /// memory only and handed only to teammates who get a grant for that host.
     addrs: Mutex<HashMap<String, (String, u64)>>,
-    /// One-time codes for pairing a monolab-node machine: code hash → (user, until). Memory only.
     node_codes: Mutex<HashMap<Vec<u8>, (String, u64)>>,
-    /// Open `/v2/app` connections and the release list numbers. Memory only.
     apps: app::AppHub,
-    /// Wakes the release list reader early (`monolab-relay --notify-updates`).
     updates_now: tokio::sync::Notify,
     admins: Vec<String>,
-    /// Browser sign-ins to `/admin` waiting for Discord: state → (PKCE verifier, started). Memory only.
     web_logins: Mutex<HashMap<String, (String, u64)>>,
 }
 
 pub async fn start(config: Config) -> io::Result<Accounts> {
-    // reqwest is built without a crypto provider; this relay uses ring everywhere.
     let _ = rustls::crypto::ring::default_provider().install_default();
     std::fs::create_dir_all(&config.data)?;
     let store = Arc::new(Store::open(&config.data.join("accounts.db")).map_err(io::Error::other)?);
@@ -180,7 +157,6 @@ pub async fn start(config: Config) -> io::Result<Accounts> {
     if let Some(url) = config.updates_url {
         tasks.push(tokio::spawn(app::watch_updates(shared.clone(), url)));
     }
-    // Old daily usage rows and ended admin sign-ins go once a day (and once at start).
     let pruner = shared.clone();
     tasks.push(tokio::spawn(async move {
         let mut every = tokio::time::interval(Duration::from_secs(util::DAY));
@@ -195,8 +171,6 @@ pub async fn start(config: Config) -> io::Result<Accounts> {
 }
 
 impl Shared {
-    /// Whether this person may open `/admin`: their account id or permanent number is in
-    /// `MONOLAB_ADMIN_USERS`. Handles aren't accepted: they can change hands.
     fn is_admin(&self, user: &store::User) -> bool {
         self.admins.iter().any(|one| *one == user.id || one.parse::<u64>().is_ok_and(|number| number == user.number && number != 0))
     }
@@ -209,14 +183,12 @@ impl Shared {
         format!("{}/invite/{code}", self.public_url)
     }
 
-    /// Drops sign-ins and sign-ups nobody finished.
     fn sweep(&self, now: u64) {
         self.logins.lock().expect("logins poisoned").retain(|_, login| now < login.created + LOGIN_SECS);
         self.signups.lock().expect("signups poisoned").retain(|_, signup| now < signup.created + SIGNUP_SECS);
         self.web_logins.lock().expect("web logins poisoned").retain(|_, (_, created)| now < *created + LOGIN_SECS);
     }
 
-    /// The provider said who this is: sign them in, or ask the app for a handle.
     fn identified(&self, login_id: &str, identity: oauth::Identity, now: u64) -> LoginResult {
         let Some((device, provider)) =
             self.logins.lock().expect("logins poisoned").get(login_id).map(|one| (one.device.clone(), one.provider))
@@ -249,14 +221,11 @@ impl Shared {
         result
     }
 
-    /// A new session token for a device, or None when the person has too many devices.
     fn new_session(&self, user: &str, device: &str, now: u64) -> rusqlite::Result<Option<String>> {
         let token = util::new_secret();
         Ok(self.store.open_session(&util::sha256(&token), user, device, now)?.then_some(token))
     }
 
-    /// A team's members, roles or name changed: raise its version and tell everyone in it,
-    /// plus anyone in `also` (someone who just left or was removed).
     fn team_changed(&self, team: &str, also: &[String]) {
         let Ok(version) = self.store.bump(team) else { return };
         let mut people: Vec<String> = self.store.members(team).unwrap_or_default().into_iter().map(|one| one.user.id).collect();
@@ -268,7 +237,6 @@ impl Shared {
         self.hub.send(people, &json!({ "type": "notice", "kind": kind, "data": data }));
     }
 
-    /// Writes one activity row and pushes it to the team.
     fn record(&self, team: &str, actor: Option<&str>, kind: &str, data: serde_json::Value, now: u64) {
         self.record_for(team, None, actor, kind, data, now);
     }
@@ -284,7 +252,6 @@ impl Shared {
     }
 }
 
-/// Whether `actor` may give `target` (currently `current`) the role `new`. See section 8 of the design.
 pub fn may_set_role(actor: Role, current: Role, new: Role, same_person: bool) -> Result<(), &'static str> {
     if !actor.manages() {
         return Err("forbidden");
@@ -307,7 +274,6 @@ pub fn may_set_role(actor: Role, current: Role, new: Role, same_person: bool) ->
     Ok(())
 }
 
-/// Whether `actor` may remove someone whose role is `target`. Leaving yourself is handled apart.
 pub fn may_remove(actor: Role, target: Role) -> Result<(), &'static str> {
     if !actor.manages() {
         return Err("forbidden");

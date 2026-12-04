@@ -7,7 +7,6 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import "./NewChatDialog.css";
 
-/** `claude-chat`, `claude-terminal`, `codex` or `acp:<agent id>`. */
 export type NewChatAgent = string;
 type Server = { id: string; name: string; detail: string };
 
@@ -20,7 +19,6 @@ function lastAgent(): NewChatAgent {
   }
 }
 
-/** Starting a conversation: which server it works in and which agent runs it, like making a workspace in Orca. */
 export function NewChatDialog({
   open,
   servers,
@@ -58,13 +56,11 @@ export function NewChatDialog({
     try {
       localStorage.setItem(LAST_AGENT_KEY, agent);
     } catch {
-      /* picked again next time */
     }
     onCreate(server, agent);
   };
 
   return (
-    // Not modal to Radix: the pickers open in a layer of their own outside the dialog, which a modal dialog blocks.
     <RadixDialog.Root open={open} modal={false} onOpenChange={(next) => !next && onClose()}>
       <RadixDialog.Portal>
         <div className="ask-backdrop modal-backdrop" onPointerDown={onClose} />

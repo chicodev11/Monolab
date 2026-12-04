@@ -14,7 +14,6 @@ export type DropResult = "pane" | "main" | null;
 let seq = 0;
 const newKey = () => `p${Date.now().toString(36)}${(seq++).toString(36)}`;
 
-/** The split layout and the drag that puts a screen into it. */
 export function useSplit(openInMain: (view: PaneView) => void) {
   const [cols, setCols] = useState<SplitCol[]>(readSplit);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -63,7 +62,6 @@ export function useSplit(openInMain: (view: PaneView) => void) {
     }
     if (from) remove(from);
     const at = next.findIndex((one) => one.key === target.key);
-    // Half of the column it lands beside, but never narrower than a pane can be: the rest comes from the widest column.
     const width = rowRef.current?.getBoundingClientRect().width || 1600;
     const total = next.reduce((sum, one) => sum + one.weight, 0);
     const floor = (one: SplitCol) => ((one.view === "main" ? MIN_MAIN : MIN) / width) * total;
@@ -76,7 +74,6 @@ export function useSplit(openInMain: (view: PaneView) => void) {
       if (weight >= want - 1e-9) break;
     }
     if (!weight) {
-      // No room anywhere: split it after all.
       weight = next[at].weight / 2;
       next[at].weight -= weight;
     }
@@ -85,7 +82,6 @@ export function useSplit(openInMain: (view: PaneView) => void) {
     return { next, result: "pane" };
   }
 
-  /** Follows the pointer from now until it's let go; a screen dropped on a side becomes a pane there. */
   function startDrag(view: PaneView, label: string, x: number, y: number, done?: (result: DropResult) => void, from?: string) {
     const state: Drag = { view, label, from, x, y, target: targetAt(x, y) };
     setDrag(state);
@@ -135,10 +131,6 @@ export function useSplit(openInMain: (view: PaneView) => void) {
 
 export type Split = ReturnType<typeof useSplit>;
 
-/**
- * Starts a split drag from a pointer-down once the pointer has moved past `reach` px, so a plain click still clicks.
- * Returns nothing; the click that ends a drag is swallowed.
- */
 export function dragOut(event: React.PointerEvent, split: Split, view: PaneView, label: string, done?: (result: DropResult) => void, reach = 24, from?: string) {
   if (event.button !== 0) return;
   const x0 = event.clientX;
@@ -173,7 +165,6 @@ function PaneFrame({ col, title, split, native }: { col: SplitCol; title: string
         className="split-pane-head"
         onPointerDown={(event) => {
           if ((event.target as HTMLElement).closest("button")) return;
-          // Moving a pane: the drag carries its key so the old place closes.
           dragOut(event, split, view, title, undefined, 8, col.key);
         }}
       >
@@ -183,7 +174,6 @@ function PaneFrame({ col, title, split, native }: { col: SplitCol; title: string
           <Icon name="close" />
         </button>
       </header>
-      {/* Drawn in this window: no second copy of the app. */}
       <div className="app-shell wb in-server split-native">
         <div className="instance-body">
           <ErrorBoundary>{native ?? <p className="muted split-native-empty">{tr("This screen can't be shown in a pane.")}</p>}</ErrorBoundary>
@@ -193,7 +183,6 @@ function PaneFrame({ col, title, split, native }: { col: SplitCol; title: string
   );
 }
 
-/** The window's panes side by side: `main` is the app itself, the others are panes. */
 export function SplitRow({ split, main, titleOf, renderPane }: { split: Split; main: ReactNode; titleOf: (view: PaneView) => string; renderPane?: (view: PaneView, go: (view: PaneView) => void) => ReactNode | null }) {
   const { drag, rowRef } = split;
   const cols = split.cols;

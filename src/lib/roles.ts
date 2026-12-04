@@ -3,7 +3,6 @@ import type { RoleView } from "./bindings";
 import { tr } from "./i18n";
 import { commands } from "./ipc";
 
-/** The permissions a host can tick for a role, in the order the editor shows them (same as `PERMS` in `web/auth.rs`). */
 export const PERMS = [
   "console.view",
   "console.send",
@@ -50,14 +49,12 @@ export function permLabel(perm: string): string {
   }
 }
 
-/** Built-in roles, for when the list can't be read (a web panel guest). */
 const BUILT_IN: RoleView[] = [
   { id: "Admin", name: "Admin", builtin: true, perms: [...PERMS], people: 0, holders: [] },
   { id: "Manager", name: "Manager", builtin: true, perms: [...PERMS], people: 0, holders: [] },
   { id: "Viewer", name: "Viewer", builtin: true, perms: ["console.view", "files.read", "studio.read"], people: 0, holders: [] },
 ];
 
-/** A role's name to show: built-in names translated, a custom role by its name, a deleted one as such. */
 export function roleName(id: string, roles: RoleView[]): string {
   if (id === "Admin") return tr("Admin");
   if (id === "Manager") return tr("Manager");
@@ -67,7 +64,6 @@ export function roleName(id: string, roles: RoleView[]): string {
   return id.startsWith("role:") ? tr("Deleted role") : id;
 }
 
-/** What a role may do, in a few words, for hints under pickers. */
 export function roleHint(role: RoleView | undefined): string {
   if (!role) return "";
   if (role.id === "Admin") return tr("Every server, and the app's own settings");
@@ -79,12 +75,10 @@ export function roleHint(role: RoleView | undefined): string {
 
 const CHANGED = "monolab-roles-changed";
 
-/** Tells every open role list to read the roles again. */
 export function rolesChanged() {
   window.dispatchEvent(new Event(CHANGED));
 }
 
-/** Every role (built-in first, then the host's own), kept fresh when the roles editor saves. */
 export function useRoles(): { roles: RoleView[]; reload: () => Promise<void> } {
   const [roles, setRoles] = useState<RoleView[]>(BUILT_IN);
   const reload = useCallback(async () => {
@@ -103,7 +97,6 @@ export function useRoles(): { roles: RoleView[]; reload: () => Promise<void> } {
   return { roles, reload };
 }
 
-/** Roles that can be given on chosen servers: Manager, Viewer and the host's own (never Admin). */
 export function serverRoles(roles: RoleView[]): RoleView[] {
   return roles.filter((one) => one.id !== "Admin");
 }

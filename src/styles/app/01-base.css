@@ -53,7 +53,6 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-7: 32px;
-  /* Type scale (2026-12-04): only these five sizes. Body and descriptions never go under --fs-body. */
   --fs-label: 12px;
   --fs-body: 14px;
   --fs-card: 16px;
@@ -184,8 +183,6 @@
 body {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  /* No fixed minimum width: the window's own minimum (tauri.conf) is its outer frame, so 1180px here cut the
-     right edge off by the frame's width, and the web panel between 900px and 1180px lost up to 280px. */
   min-height: 100vh;
   overflow-x: clip;
   margin: 0;
@@ -998,7 +995,6 @@ input[type="checkbox"]:disabled {
   border-color: var(--line-strong);
   background: var(--raise-hover);
 }
-
 
 .skeleton {
   height: 174px;

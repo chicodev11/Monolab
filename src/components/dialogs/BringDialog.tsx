@@ -24,7 +24,6 @@ type Side = {
   panelHost?: string;
 };
 
-/** A server that is off or out of reach shouldn't keep the dialog on "Loading…" forever. */
 const WAIT_MS = 15_000;
 function inTime<T>(work: Promise<T>, name: string): Promise<T> {
   return Promise.race([
@@ -37,7 +36,6 @@ const far = (side: Side) => Boolean(side.remoteHost || side.panelHost);
 type Loaded = { props: PropertyInfo[] | null; addons: AddonEntry[] | null };
 const NOTHING: Loaded = { props: null, addons: null };
 
-/** Same on both sides, different, only here (can't be brought), or only there. */
 type RowState = "same" | "differ" | "left" | "right";
 type Row = { key: string; label: string; left: string; right: string; state: RowState };
 const MISSING = "—";
@@ -94,11 +92,6 @@ function readText(side: Side, path: string): Promise<string | null> {
 
 export type BringResult = { message: string; launch?: InstanceView; props?: boolean; addons?: boolean };
 
-/**
- * Bring from another server (was Compare): pick a server, tick what to take from it — start settings,
- * server.properties values, plugins and mods, config files — and bring them into this one. What differs is
- * shown side by side; a config file shows its changed lines when picked.
- */
 export function BringDialog({
   current,
   others: given,
@@ -112,7 +105,6 @@ export function BringDialog({
   onClose: () => void;
   onDone: (result: BringResult) => void;
 }) {
-  // Servers on this PC first (they answer at once), SSH and panel servers after them.
   const others = useMemo(() => [...given].sort((a, b) => Number(far(a)) - Number(far(b))), [given]);
   const [otherId, setOtherId] = useState(others[0]?.id ?? "");
   const other = others.find((one) => one.id === otherId) ?? null;
@@ -131,7 +123,6 @@ export function BringDialog({
   useEffect(() => {
     setMine(NOTHING);
     return load(current, (change) => setMine((now) => ({ ...now, ...change })));
-    // The id says which server this is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current.id]);
   useEffect(() => {
@@ -144,7 +135,6 @@ export function BringDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [otherId]);
 
-  // Config files: the usual ones and any added by hand, compared by their text.
   const [fileList, setFileList] = useState<string[]>(COMMON_FILES);
   useEffect(() => {
     if (!other || onWeb) return;
@@ -195,7 +185,6 @@ export function BringDialog({
         const mineOne = left.get(key);
         const theirOne = right.get(key);
         const made = row(key, (mineOne ?? theirOne)!.name, show(mineOne), show(theirOne));
-        // The same version but another file (a re-download) still counts as the same.
         return made.state === "differ" && mineOne && theirOne && mineOne.fileName === theirOne.fileName ? { ...made, state: "same" as const } : made;
       })
       .sort((a, b) => a.label.localeCompare(b.label));
@@ -247,7 +236,6 @@ export function BringDialog({
         const keyOf = (one: AddonEntry) => `${one.kind}:${one.name.toLowerCase()}`;
         const wanted = theirs.addons.filter((one) => picked.addons.has(keyOf(one)));
         await commands.copyBetweenServers(other.id, current.id, wanted.map(addonPath));
-        // A different version under another file name: the old file goes, so the server doesn't load both.
         for (const one of wanted) {
           const old = mine.addons.find((mineOne) => keyOf(mineOne) === keyOf(one));
           if (old && old.fileName !== one.fileName) await commands.deleteAddon(current.id, old.fileName, old.kind);
@@ -442,7 +430,6 @@ export function BringDialog({
   );
 }
 
-/** One config file's changed lines: what's here (−) and what would come (+). */
 function FileChanges({ path, left, right }: { path: string; left: Side; right: Side }) {
   const [rows, setRows] = useState<DiffRow[] | "big" | "same" | null>(null);
   const [failed, setFailed] = useState("");

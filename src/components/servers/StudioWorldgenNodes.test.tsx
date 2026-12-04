@@ -16,7 +16,6 @@ describe("WorldgenNodes", () => {
   it("removes a picked input from the tree", () => {
     const onChange = vi.fn();
     render(<WorldgenNodes shape={shape} onChange={onChange} noises={["perlin"]} noiseLabel={(one) => one} />);
-    // Boxes are laid out from the bottom up: the first is the plain noise.
     fireEvent.click(document.querySelectorAll(".studio-node")[0]);
     fireEvent.click(document.querySelector("[aria-label='Remove']")!);
     const next = onChange.mock.calls[0][0] as StudioData;

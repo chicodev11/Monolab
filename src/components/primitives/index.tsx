@@ -88,15 +88,12 @@ export function SegmentedControl<T extends string>({ value, options, onChange, c
   );
 }
 
-/** The one search box every page toolbar uses: same height, width, colour and place. */
 export function SearchField({ value, onChange, placeholder, label, className, children, autoFocus }: {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
-  /** read aloud; the placeholder when left out */
   label?: string;
   className?: string;
-  /** extra buttons inside the box, after the input (saved searches) */
   children?: ReactNode;
   autoFocus?: boolean;
 }) {
@@ -116,7 +113,6 @@ export function SearchField({ value, onChange, placeholder, label, className, ch
 
 export type FilterTab<T extends string> = { value: T; label: ReactNode; count?: number | null; dot?: boolean; tone?: "danger" };
 
-/** The one row of category buttons every page uses (General · Gameplay, All · Whitelist, Logs · Summary). */
 export function FilterTabs<T extends string>({ value, options, onChange, label, className }: {
   value: T;
   options: FilterTab<T>[];
@@ -144,7 +140,6 @@ export function FilterTabs<T extends string>({ value, options, onChange, label, 
   );
 }
 
-/** A word that needs explaining (TPS, JVM, entities…): the word with an ⓘ, and the plain meaning on hover. */
 export function Term({ children, hint }: { children: ReactNode; hint: string }) {
   return (
     <span className="term" data-tip={hint} tabIndex={0} aria-label={typeof children === "string" ? `${children}: ${hint}` : hint}>
@@ -176,9 +171,6 @@ export function StatusDot({ status }: { status: string }) {
   return <span className={`status-dot status-${status}`} aria-label={status} />;
 }
 
-/**
- * Long help text (W7): the first sentence shows, the rest opens with "More". Text of 100 characters or less shows whole.
- */
 export function LongText({ children, limit = 100 }: { children: string; limit?: number }) {
   const [open, setOpen] = useState(false);
   const cut = children.length > limit ? children.search(/[.!?。](\s|$)/) : -1;
@@ -357,16 +349,11 @@ export function Tooltip({ text, children }: { text: string; children: ReactNode 
 
 export type ListProps = Omit<HTMLAttributes<HTMLUListElement>, "children"> & {
   children?: ReactNode;
-  /** card: filled box; box: bordered box; plain: no box (already inside a Card) */
   variant?: "card" | "box" | "plain";
-  /** auto follows the app density; compact forces 40px rows */
   density?: "auto" | "compact";
   label?: string;
-  /** shown instead of the list when it has no rows */
   empty?: ReactNode;
-  /** grid columns for the meta slot, e.g. "110px 140px", for table-like lists with a ListHeader */
   columns?: string;
-  /** width of the actions column when columns is set (default 40px) */
   actionsWidth?: string;
 };
 
@@ -435,15 +422,11 @@ export type ListRowProps = Omit<LiHTMLAttributes<HTMLLIElement>, "title" | "onCl
   subtitle?: ReactNode;
   meta?: ReactNode | ReactNode[];
   actions?: ReactNode;
-  /** makes the row a real button (the whole row is the hit area; actions stay separate) */
   onClick?: (event: MouseEvent<HTMLElement>) => void;
-  /** makes the row a real link instead */
   href?: string;
   selected?: boolean;
   disabled?: boolean;
-  /** extra attributes for the main button/link (aria-*, data-tip, onDoubleClick…) */
   mainProps?: HTMLAttributes<HTMLElement> & { [key: `data-${string}`]: string | undefined };
-  /** content shown under the row, full width (expanded diff, inline editor) */
   detail?: ReactNode;
 };
 

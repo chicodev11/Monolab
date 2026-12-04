@@ -1,7 +1,3 @@
-// Splitting the window into side-by-side panes, like snapping windows in Windows.
-// The first column is the app as it is ("main"); every other column is a pane drawn in the same window, showing one
-// server (and tool) or the agent, so any screen can sit beside any other.
-
 export type PaneView = { kind: "server"; id: string; tool?: string } | { kind: "agent" };
 export type SplitCol = { key: string; view: PaneView | "main"; weight: number; gen?: number };
 
@@ -27,6 +23,5 @@ export function saveSplit(cols: SplitCol[]) {
     if (cols.length === 1) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, JSON.stringify(cols));
   } catch {
-    // Kept for this session only.
   }
 }

@@ -4,7 +4,6 @@ import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { Switch } from "../primitives";
 
-/** Copies of each backup to S3-compatible storage (Backblaze B2, AWS S3, Cloudflare R2...). */
 export function CloudBackup({ onNotice, onError }: { onNotice: (text: string) => void; onError: (text: string) => void }) {
   const [info, setInfo] = useState<CloudInfo | null>(null);
   const [draft, setDraft] = useState<CloudInfo | null>(null);

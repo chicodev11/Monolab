@@ -1,8 +1,3 @@
-//! What is inside a client instance (the Library detail page): mods, resource packs and shader packs
-//! in its game folder. Listing is local and quick; Modrinth names, icons and updates come in a
-//! second call so the list shows at once. Turning off renames to `.disabled` (the way launchers
-//! do), removing moves the file to `old/clients/<id>/`, and updating keeps the old file there too.
-
 use crate::data_root::MonolabDirs;
 use crate::{addons, client_launch, clients};
 use serde::Serialize;
@@ -15,27 +10,21 @@ use std::{
 use tauri::{AppHandle, Manager};
 use zip::ZipArchive;
 
-/// The folders the page shows, with the Modrinth loader their updates are looked up for
-/// (mods use the instance's own loader).
 const KINDS: &[(&str, &str)] = &[("mod", "mods"), ("resourcepack", "resourcepacks"), ("shader", "shaderpacks")];
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientContent {
-    /// "mod", "resourcepack" or "shader".
     pub kind: String,
     pub file_name: String,
     pub name: String,
     pub version: String,
     pub enabled: bool,
-    /// A folder pack (unzipped) rather than a file.
     pub folder: bool,
     pub size: f64,
-    /// The icon inside the file, as a data URL.
     pub icon: Option<String>,
 }
 
-/// What Modrinth knows about one file.
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientContentCard {
@@ -44,7 +33,6 @@ pub struct ClientContentCard {
     pub project_id: String,
     pub title: String,
     pub icon_url: Option<String>,
-    /// The newer version for this instance's Minecraft version and loader, empty when up to date.
     pub new_version: String,
 }
 
@@ -52,7 +40,6 @@ fn folder_of(kind: &str) -> Result<&'static str, String> {
     KINDS.iter().find(|(one, _)| *one == kind).map(|(_, folder)| *folder).ok_or_else(|| "Unknown content kind.".to_string())
 }
 
-/// The Modrinth loader whose versions fit this kind in this instance.
 fn modrinth_loader(kind: &str, loader: &str) -> Option<String> {
     match kind {
         "mod" => match loader {
@@ -65,7 +52,6 @@ fn modrinth_loader(kind: &str, loader: &str) -> Option<String> {
     }
 }
 
-/// One plain file name inside the kind's folder; no paths, no tricks.
 fn checked_name(name: &str) -> Result<&str, String> {
     let bad =
         name.is_empty() || name.len() > 255 || name.contains(['/', '\\', ':']) || name == "." || name == ".." || name.starts_with('.');
@@ -99,7 +85,6 @@ fn put_aside(app: &AppHandle, id: &str, path: &Path, file_name: &str) -> Result<
     crate::move_file(path, &target).map_err(|error| format!("Could not move {file_name} aside: {error}"))
 }
 
-/// pack.png of a resource or shader pack, zipped or a folder.
 fn pack_icon(path: &Path, folder: bool) -> Option<String> {
     let bytes = if folder {
         let file = path.join("pack.png");
@@ -131,7 +116,6 @@ fn scan_kind(game: &Path, kind: &str, folder_name: &str) -> Vec<ClientContent> {
         }
         let path = entry.path();
         let folder = path.is_dir();
-        // Folder packs exist for resource and shader packs only.
         if folder && kind == "mod" {
             continue;
         }
@@ -165,7 +149,6 @@ pub fn client_content(app: AppHandle, id: String) -> Result<Vec<ClientContent>, 
     Ok(list)
 }
 
-/// Hashes the files of one kind as the shape `addons` works with.
 fn hashed(game: &Path, kind: &str) -> Vec<addons::InstalledAddon> {
     let Ok(folder) = folder_of(kind) else { return Vec::new() };
     let Ok(entries) = fs::read_dir(game.join(folder)) else {
@@ -199,8 +182,6 @@ fn hashed(game: &Path, kind: &str) -> Vec<addons::InstalledAddon> {
     .collect()
 }
 
-/// Modrinth names, icons and updates for everything in the instance. Files Modrinth doesn't know
-/// are left out (the page keeps what the file itself says).
 #[tauri::command(async)]
 #[specta::specta]
 pub fn client_content_cards(app: AppHandle, id: String) -> Result<Vec<ClientContentCard>, String> {
@@ -285,7 +266,6 @@ pub fn remove_client_content(app: AppHandle, id: String, kind: String, file_name
     Ok(moved)
 }
 
-/// Copies files the user picked into the kind's folder. App only: the paths are on this computer.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn add_client_content(app: AppHandle, id: String, kind: String, paths: Vec<String>) -> Result<u32, String> {
@@ -307,7 +287,6 @@ pub fn add_client_content(app: AppHandle, id: String, kind: String, paths: Vec<S
     Ok(added)
 }
 
-/// Downloads the newer versions of the named files; the old files go to `old/clients/<id>/`.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn update_client_content(app: AppHandle, id: String, kind: String, file_names: Vec<String>) -> Result<u32, String> {
@@ -329,7 +308,6 @@ pub fn update_client_content(app: AppHandle, id: String, kind: String, file_name
         for update in updates.into_iter().filter(|update| file_names.contains(&update.file_name)) {
             let current = folder.join(checked_name(&update.file_name)?);
             let new_name = checked_name(&update.new_file_name)?.to_string();
-            // A file that was off stays off after the update.
             let target = if update.file_name.ends_with(".disabled") { format!("{new_name}.disabled") } else { new_name };
             let staging = folder.join(format!(".{target}.download"));
             crate::download_file(&client, &update.download_url, &staging)?;

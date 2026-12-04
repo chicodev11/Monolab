@@ -11,12 +11,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
-/**
- * Studio text: MiniMessage with our placeholders ({@code <player>}, {@code <online>}...), other plugins' through
- * MonolabApi ({@code <ext:shop:balance>}) and, when installed, PlaceholderAPI's {@code %...%}. Only MiniMessage
- * methods that Adventure 4 (1.21 servers) and 5 (26.x) both have are used, so placeholders are put into the text,
- * escaped, before it is parsed.
- */
 final class StudioText {
     private static final MiniMessage MINI = MiniMessage.miniMessage();
     private static Method papi;
@@ -24,7 +18,6 @@ final class StudioText {
 
     private StudioText() {}
 
-    /** Our placeholders for a player (or the server, when {@code player} is null). */
     static String fill(String text, Player player, Map<String, String> extra) {
         if (text == null || text.isEmpty()) {
             return "";
@@ -48,7 +41,6 @@ final class StudioText {
         return out;
     }
 
-    /** {@code <ext:plugin:key>}: a plugin's placeholder (StudioExpansions). One no plugin offers stays as written. */
     private static String external(String text, Player player) {
         if (!text.contains("<ext:")) {
             return text;
@@ -80,13 +72,8 @@ final class StudioText {
         return render(text, player, Map.of());
     }
 
-    /**
-     * Fills {@code <var:name>} and {@code <pvar:name>} (set by {@link StudioActions}), so boards, tab lists, boss bars
-     * and holograms show variables like actions do. The player may be null (then only server variables).
-     */
     static volatile java.util.function.BiFunction<String, Player, String> variables = (text, player) -> text;
 
-    /** A field that may be text, a number or true/false (a variable's value), as text. */
     static String scalar(Map<String, Object> data, String key, String fallback) {
         Object value = data.get(key);
         if (value instanceof String one) {
@@ -101,10 +88,6 @@ final class StudioText {
         return fallback;
     }
 
-    /**
-     * {@code extra} values are MiniMessage already (see {@link #mini}). Glyph images ({@code :ruby:}) are swapped
-     * in the studio's own text before placeholders are filled, so a player's name or chat line never becomes one.
-     */
     static Component render(String text, Player player, Map<String, String> extra) {
         String filled = fill(StudioGlyphs.swap(variables.apply(text, player)), player, extra);
         try {
@@ -114,12 +97,10 @@ final class StudioText {
         }
     }
 
-    /** A component as MiniMessage, to put into another text as an {@code extra} value. */
     static String mini(Component component) {
         return MINI.serialize(component);
     }
 
-    /** Plain text with tags escaped, to put into another text as an {@code extra} value. */
     static String plain(String text) {
         return MINI.escapeTags(text);
     }
@@ -154,8 +135,6 @@ final class StudioText {
         }
     }
 
-    // ---------- reading resource fields ----------
-
     static String text(Map<String, Object> data, String key, String fallback) {
         Object value = data.get(key);
         return value instanceof String one ? one : fallback;
@@ -183,13 +162,11 @@ final class StudioText {
         return out;
     }
 
-    /** A nested object, or an empty one. */
     @SuppressWarnings("unchecked")
     static Map<String, Object> object(Map<String, Object> data, String key) {
         return data.get(key) instanceof Map<?, ?> one ? (Map<String, Object>) one : Map.of();
     }
 
-    /** {@code show.worlds} (empty = every world) and {@code show.permission} (empty = everyone). */
     @SuppressWarnings("unchecked")
     static boolean shows(Map<String, Object> data, Player player) {
         if (!(data.get("show") instanceof Map<?, ?> raw)) {
@@ -205,7 +182,6 @@ final class StudioText {
         return permission.isBlank() || player.hasPermission(permission);
     }
 
-    /** The one with the highest {@code priority} (then the first by name) that shows for this player. */
     static Studio.Resource pick(List<Studio.Resource> resources, Player player) {
         Studio.Resource best = null;
         int top = Integer.MIN_VALUE;

@@ -1,5 +1,3 @@
-/** LuckPerms console commands the Permissions tab runs (only when the user presses something). */
-
 export const LP_NAME = /^[A-Za-z0-9_]{1,16}$/;
 export const LP_GROUP = /^[A-Za-z0-9_-]{1,36}$/;
 export const LP_NODE = /^[A-Za-z0-9_.*-]{1,128}$/;
@@ -22,7 +20,6 @@ function group(value: string): string {
   return value.toLowerCase();
 }
 
-/** `lp` (or `lpv` on Velocity) plus one change. Throws on names LuckPerms would read as more than one word. */
 export const lp = {
   setPermission: (root: string, who: LpTarget, permission: string, value: boolean) => `${root} ${target(who)} permission set ${node(permission)} ${value}`,
   unsetPermission: (root: string, who: LpTarget, permission: string) => `${root} ${target(who)} permission unset ${node(permission)}`,

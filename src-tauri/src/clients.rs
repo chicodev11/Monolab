@@ -1,7 +1,3 @@
-//! Game client instances for the Home page: a name, a Minecraft version and a
-//! mod loader, each with its own game folder under the app data folder.
-//! Installing and launching live in `client_launch`.
-
 use crate::data_root::MonolabDirs;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, sync::Mutex};
@@ -19,7 +15,6 @@ pub struct ClientInstance {
     #[serde(default)]
     pub group: String,
     pub created_at: u64,
-    /// Unix seconds of the last launch, 0 when never played.
     #[serde(default)]
     pub last_played: u64,
 }
@@ -36,7 +31,6 @@ fn list_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("clients.json"))
 }
 
-/// The instance's game folder (saves, mods, resource packs, options).
 pub fn game_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("That instance was not found.".into());
@@ -74,7 +68,6 @@ pub fn find(app: &AppHandle, id: &str) -> Result<ClientInstance, String> {
     load(app)?.into_iter().find(|one| one.id == id).ok_or_else(|| "That instance was not found.".into())
 }
 
-/// Records a launch so the instance moves to the top of Jump in.
 pub fn mark_played(app: &AppHandle, id: &str) {
     let Ok(_guard) = LOCK.lock() else { return };
     let Ok(mut list) = load(app) else { return };
@@ -84,7 +77,6 @@ pub fn mark_played(app: &AppHandle, id: &str) {
     }
 }
 
-/// Client instances, most recently played (then created) first.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn list_clients(app: AppHandle) -> Result<Vec<ClientInstance>, String> {
@@ -104,7 +96,6 @@ pub fn create_client(app: AppHandle, name: String, version: String, loader: Stri
     if !LOADERS.contains(&loader.as_str()) {
         return Err("Unknown mod loader.".into());
     }
-    // Nova is Minecraft rebuilt in Rust for one version only.
     let version = if loader == "Nova" { crate::forks::NOVA_VERSION.to_string() } else { version };
     let _guard = LOCK.lock().map_err(|_| "The instance list is busy.".to_string())?;
     let mut list = load(&app)?;
@@ -126,7 +117,6 @@ pub fn rename_client(app: AppHandle, id: String, name: String) -> Result<(), Str
     save(&app, &list)
 }
 
-/// Removes the instance and its game folder (worlds included).
 #[tauri::command(async)]
 #[specta::specta]
 pub fn delete_client(app: AppHandle, id: String) -> Result<(), String> {

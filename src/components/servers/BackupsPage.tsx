@@ -11,7 +11,6 @@ import { Icon } from "../ui/Icon";
 
 const BackupBrowser = lazy(() => import("../files/BackupBrowser").then((module) => ({ default: module.BackupBrowser })));
 
-/** "Daily 04:00", "Every 30 min": how often a scheduled task runs. */
 function scheduleText(task: Task): string {
   const days = [tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"), tr("Fri"), tr("Sat"), tr("Sun")];
   if (task.schedule === "daily") return tr("Daily {0}", [task.dailyTime ?? ""]);
@@ -23,7 +22,6 @@ function scheduleText(task: Task): string {
 type BackupFile = Awaited<ReturnType<typeof commands.listBackups>>[number];
 export type BackupServer = { id: string; name: string; core: string; status: string; panelHost?: string | null };
 
-/** A server's Backups tool: the list by day, backing up all or part, restoring and looking inside one. */
 export function BackupsPage({
   server,
   open,
@@ -33,14 +31,10 @@ export function BackupsPage({
   onHistory,
 }: {
   server: BackupServer;
-  /** The backup whose files are open, by file name. */
   open: string | null;
   onOpen: (fileName: string | null) => void;
-  /** Why restoring is refused (not a team admin); undefined when allowed. */
   adminOnly?: string;
-  /** Opens scheduled tasks, where automatic backups are set. */
   onSchedule?: () => void;
-  /** Opens Change history, where a recorded file change is compared and put back. */
   onHistory?: () => void;
 }) {
   const [view, setView] = useState<"backups" | "timeline">("backups");
@@ -435,7 +429,6 @@ export function BackupsPage({
   );
 }
 
-/** The Backups tool on its own (a window pane). */
 export function BackupsPane(props: Omit<Parameters<typeof BackupsPage>[0], "open" | "onOpen">) {
   const [open, setOpen] = useState<string | null>(null);
   return <BackupsPage {...props} open={open} onOpen={setOpen} />;

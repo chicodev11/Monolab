@@ -6,12 +6,6 @@ import { Icon } from "../ui/Icon";
 import { GameArtProvider } from "./gameArt";
 import { ItemCell, itemName } from "./StudioPreview";
 
-/**
- * Item slots for the studio forms: a slot that shows the item's picture and opens a picker (search the game's items
- * or the studio's own) when clicked. Right click empties it, like taking an item out in the game.
- */
-
-/** The client version the game's pictures come from (null when the user hasn't said yes), and the studio items. */
 type PickerSource = { version: string | null; studio: string[] };
 const PickerContext = createContext<PickerSource>({ version: null, studio: [] });
 
@@ -26,7 +20,6 @@ export function ItemPickerSource({ version, studio, items, children }: { version
   );
 }
 
-/** Every item id per client version, asked for once. */
 const idLists = new Map<string, Promise<string[]>>();
 
 function useItemIds(version: string | null): string[] | null {
@@ -55,16 +48,13 @@ function useItemIds(version: string | null): string[] | null {
   return ids;
 }
 
-/** How many results the picker draws at once; the search narrows the rest. */
 const SHOWN = 96;
 
-/** `diamond sword` and `Diamond_Sword` both find `diamond_sword`. */
 export function matchItems(ids: string[], query: string): string[] {
   const words = query.trim().toLowerCase().replace(/^minecraft:/, "").split(/[\s_]+/).filter(Boolean);
   if (!words.length) return ids;
   const hits = ids.filter((id) => words.every((word) => id.includes(word)));
   const whole = query.trim().toLowerCase().replace(/\s+/g, "_");
-  // Exact and starting-with matches first, then the rest in order.
   return [...hits.filter((id) => id === whole), ...hits.filter((id) => id !== whole && id.startsWith(whole)), ...hits.filter((id) => id !== whole && !id.startsWith(whole))];
 }
 
@@ -161,7 +151,6 @@ function PickerDialog({ open, value, empty, onPick, onClose }: { open: boolean; 
   );
 }
 
-/** Loads the pictures for what the picker shows (the dialog is in a portal, so it needs its own provider). */
 function PickerIcons({ items, children }: { items: string[]; children: ReactNode }) {
   const { version } = useContext(PickerContext);
   return (
@@ -179,10 +168,6 @@ function PickerChoice({ item, chosen, onPick }: { item: string; chosen: boolean;
   );
 }
 
-/**
- * One slot. `value` is an item name (`diamond`, `studio:<name>`) or "" for empty. `amount` draws the count like the
- * game does. `empty` lets the picker clear it.
- */
 export function ItemSlot({ value, onChange, amount, empty = true, big = false, label }: { value: string; onChange: (item: string) => void; amount?: number; empty?: boolean; big?: boolean; label?: string }) {
   const [open, setOpen] = useState(false);
   const name = itemName(value);
@@ -202,7 +187,6 @@ export function ItemSlot({ value, onChange, amount, empty = true, big = false, l
   );
 }
 
-/** A labelled slot with the name next to it, typed or picked: drop-in for an item text field. */
 export function ItemField({ label, value, placeholder, hint, empty = true, onChange }: { label: string; value: string; placeholder?: string; hint?: string; empty?: boolean; onChange: (item: string) => void }) {
   return (
     <div className="field studio-field studio-item-field">

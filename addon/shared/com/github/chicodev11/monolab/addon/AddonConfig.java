@@ -8,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/** config.yml next to the add-on's data: which features run. Reread within a few seconds of a change. */
 final class AddonConfig {
     static final String[][] KEYS = {
         {"map", "World map tiles drawn from saved region files. Needs a restart."},
@@ -36,7 +35,6 @@ final class AddonConfig {
                 Files.createDirectories(folder);
                 Files.writeString(file, defaults(), StandardCharsets.UTF_8);
             } catch (IOException ignored) {
-                // Read-only folder: every feature stays on.
             }
         }
         checkedAt = 0;

@@ -13,7 +13,6 @@ const FOLDERS = [
   { id: "sounds", label: () => tr("Sounds"), accept: ".ogg", hint: () => tr("Ogg, up to 8 MB. Plays as monolab:studio.<name>.") },
 ] as const;
 
-/** "Ruby Sword.PNG" → "ruby_sword.png", the studio's file-name rule. */
 export function assetFileName(name: string): string {
   const lower = name.toLowerCase();
   const ending = [".png.mcmeta", ".png", ".json", ".bbmodel", ".ogg"].find((one) => lower.endsWith(one)) ?? "";
@@ -36,10 +35,6 @@ async function base64Of(file: File): Promise<string> {
   return btoa(text);
 }
 
-/**
- * Studio maker M0: the studio's own pictures, models and sounds, and the resource pack built from them that the
- * add-on hands to players.
- */
 export function StudioAssetLibrary({ serverId, pumpkin, onError, onNotice, confirm }: { serverId: string; pumpkin: boolean; onError: (message: string) => void; onNotice: (message: string) => void; confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean> }) {
   const [list, setList] = useState<StudioAssetList | null>(null);
   const [folder, setFolder] = useState<(typeof FOLDERS)[number]["id"]>("textures");
@@ -80,7 +75,6 @@ export function StudioAssetLibrary({ serverId, pumpkin, onError, onNotice, confi
       const lower = name.toLowerCase();
       const into = lower.endsWith(".ogg") ? "sounds" : lower.endsWith(".json") || lower.endsWith(".bbmodel") ? "models" : "textures";
       try {
-        // A teammate's or web window sends the file to the host in pieces first.
         packed(onWeb ? await commands.studioAssetAddUpload(serverId, into, name, await uploadRaw(file, webSession())) : await commands.studioAssetAdd(serverId, into, name, await base64Of(file)));
         setPictures((now) => {
           const next = { ...now };
@@ -110,7 +104,6 @@ export function StudioAssetLibrary({ serverId, pumpkin, onError, onNotice, confi
   };
   const saveSending = async (next: Sending) => {
     setDraft(next);
-    // Picking "From an address" shows the box first; it is saved once there is an address in it.
     if (next.mode === "url" && !next.address.trim()) return;
     setBusy(true);
     try {
@@ -196,7 +189,6 @@ export function StudioAssetLibrary({ serverId, pumpkin, onError, onNotice, confi
             {tr("Build again")}
           </button>
         </div>
-        {/* Sending the pack to players is the host's setting. */}
         {!onWeb && (
           <>
           <div className="studio-pack-send">

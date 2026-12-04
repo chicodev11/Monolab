@@ -1,15 +1,9 @@
-//! Paintings (`painting` files): painting variants of our own, `monolab:<id>`, drawn from a studio texture the pack
-//! copies to `textures/painting/<id>.png`. Like songs, both add-ons register them while the server starts, so a
-//! painting made or changed later works after the next restart. `studio:painting/<id>` gives a painting item that
-//! hangs this one.
-
 use crate::{fields, mini};
 use serde_json::{json, Map, Value};
 
 type Data = Map<String, Value>;
 
 pub const REGISTRY: &str = "painting_variant";
-/// The game's limit for a painting's width and height, in blocks.
 pub const MOST_BLOCKS: i64 = 16;
 
 pub fn texture(data: &Data) -> String {
@@ -24,7 +18,6 @@ pub fn height(data: &Data) -> u8 {
     fields::number(data, "height", 1, 1, MOST_BLOCKS) as u8
 }
 
-/// The title shown on the item (MiniMessage); the id when empty.
 pub fn title(data: &Data, id: &str) -> String {
     let name = fields::text(data, "title", "").trim().to_string();
     if name.is_empty() {
@@ -42,7 +35,6 @@ pub fn fingerprint(data: &Data, id: &str) -> String {
     format!("{}|{}|{}|{}", width(data), height(data), title(data, id), author(data))
 }
 
-/// The vanilla datapack JSON (the fork's `register-registry-entry`).
 pub fn registry_json(data: &Data, id: &str) -> String {
     let mut out = json!({
         "asset_id": format!("monolab:{id}"),
@@ -57,7 +49,6 @@ pub fn registry_json(data: &Data, id: &str) -> String {
     out.to_string()
 }
 
-/// Where the pack puts the painting's picture.
 pub fn pack_path(id: &str) -> String {
     format!("assets/monolab/textures/painting/{id}.png")
 }

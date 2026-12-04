@@ -40,16 +40,13 @@ function saveOrder(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    /* kept for this session only */
   }
 }
-/** `ids` in the saved order; ones the order doesn't know keep their place after it. */
 function ordered(ids: string[], order: string[]): string[] {
   const known = order.filter((id) => ids.includes(id));
   return [...known, ...ids.filter((id) => !known.includes(id))];
 }
 
-/** Where the agent beside a server starts: its open conversation, else its last one. */
 function startFor(server: string): Open {
   return {
     server,
@@ -63,10 +60,6 @@ function readLast(): Open | null {
   return last ? { ...last, serial: 0 } : null;
 }
 
-/**
- * The agent on the main menu, laid out like a desktop chat app: conversations grouped by server on
- * the left, the open conversation on the right. Each server keeps its own workspace and history.
- */
 export function AgentHome({
   servers: own,
   onError,
@@ -84,15 +77,12 @@ export function AgentHome({
     label: string,
     danger?: boolean,
   ) => Promise<boolean>;
-  /** Beside a server: only this server's conversations, with the list folded away behind a button. */
   focus?: string;
   onClose?: () => void;
 }) {
   const compact = focus !== undefined;
   const [listOpen, setListOpen] = useState(false);
   const sidePane = usePaneWidth("agent-side", 280, 220, 520);
-  // Servers teammates share through Monolink: the agent runs here, with this user's own sign-in,
-  // and its tools reach the host with this user's team role (the host approves changes).
   const [shared, setShared] = useState<SharedServer[]>([]);
   useEffect(() => {
     void sharedServers().then(setShared, () => setShared([]));
@@ -109,7 +99,6 @@ export function AgentHome({
     return focus === undefined ? all : all.filter((one) => one.id === focus);
   }, [own, shared, focus]);
   const [chats, setChats] = useState<Record<string, ChatSession[]>>({});
-  // Saved conversations with other (ACP) agents, kept by the app.
   const [acpChats, setAcpChats] = useState<Record<string, AcpChatMeta[]>>({});
   const [agentNames, setAgentNames] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -125,7 +114,6 @@ export function AgentHome({
   const [open, setOpen] = useState<Open | null>(() =>
     focus === undefined ? readLast() : startFor(focus),
   );
-  // Beside a server: another server tab brings that server's conversation.
   useEffect(() => {
     if (focus === undefined) return;
     setOpen((was) => (was?.server === focus ? was : startFor(focus)));
@@ -139,10 +127,8 @@ export function AgentHome({
     try {
       localStorage.setItem("monolab-agent-panel", panel ? "0" : "1");
     } catch {
-      /* this session only */
     }
   };
-  // Servers and conversations can be dragged into the order the user wants; it stays on this PC.
   const [serverOrder, setServerOrder] = useState<string[]>(
     () => readOrder(SERVER_ORDER_KEY) as string[],
   );
@@ -181,7 +167,6 @@ export function AgentHome({
     setDragging(null);
     setDropAt(null);
   };
-  // Moved with the pointer: the window's own file drop takes over HTML drag and drop in the app.
   const startDrag = (
     event: React.PointerEvent,
     server: string,
@@ -224,7 +209,6 @@ export function AgentHome({
       window.removeEventListener("pointerup", up);
       document.body.classList.remove("agent-dragging");
       if (moved) {
-        // The click that ends a drag doesn't open what is under it.
         const swallow = (click: MouseEvent) => {
           click.stopPropagation();
           click.preventDefault();
@@ -275,7 +259,6 @@ export function AgentHome({
     return () => window.clearInterval(timer);
   }, [busy, load]);
 
-  // A remembered conversation of a server that's gone falls back to the first server.
   const shown =
     open && servers.some((one) => one.id === open.server)
       ? open
@@ -287,7 +270,6 @@ export function AgentHome({
     rememberLastChat(server, session);
     setListOpen(false);
   };
-  // New chat asks where and with which agent, then opens it.
   const [asking, setAsking] = useState<string | null>(null);
   const create = (server: string, agent: NewChatAgent) => {
     const engine = agent.startsWith("acp:")
@@ -299,7 +281,6 @@ export function AgentHome({
       localStorage.setItem(`monolab-agent-engine:${server}`, engine);
       if (engine === "acp") localStorage.setItem(AGENT_KEY, agent.slice(4));
     } catch {
-      /* the agent page keeps its last pick */
     }
     setNextChatTerminal(agent === "claude-terminal");
     setAsking(null);
@@ -308,7 +289,6 @@ export function AgentHome({
   const needle = query.trim().toLowerCase();
   const current = servers.find((one) => one.id === shown?.server);
 
-  // Renaming and deleting a conversation: Claude chats through their own commands, ACP ones in the app's file.
   const [renaming, setRenaming] = useState<{
     server: string;
     id: string;
@@ -404,7 +384,6 @@ export function AgentHome({
         )
           .map((sid) => servers.find((one) => one.id === sid)!)
           .map((server) => {
-            // Claude chats and saved ACP ones together, newest first. ACP ids carry "acp:".
             const list = [
               ...(chats[server.id] ?? []).map((one) => ({
                 id: one.id,
@@ -426,7 +405,6 @@ export function AgentHome({
                 (one) =>
                   !needle || (one.title || "").toLowerCase().includes(needle),
               );
-            // A dragged order first; conversations not in it yet (new ones) go on top, newest first.
             const saved = chatOrder[server.id] ?? [];
             if (saved.length)
               list.sort(

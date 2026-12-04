@@ -1,9 +1,3 @@
-//! Where Monolab keeps its own files: `<home>/.monolab` (`.monolab-<profile>` for a dev profile).
-//! Older versions used Tauri's app data folder (`%APPDATA%\com.monolab.desktop`). The first start of
-//! this version moves that folder over once, or copies it when it can't be moved (another drive, a
-//! locked file), and then points the absolute paths kept in its JSON files at the new place.
-//! Tauri's own webview data stays where Tauri puts it.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -13,7 +7,6 @@ const IDENTIFIER: &str = "com.monolab.desktop";
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
 
-/// `app.path().monolab_data_dir()` stands where `app.path().app_data_dir()` used to.
 pub trait MonolabDirs {
     fn monolab_data_dir(&self) -> tauri::Result<PathBuf>;
 }
@@ -29,15 +22,12 @@ impl<R: tauri::Runtime> MonolabDirs for tauri::path::PathResolver<R> {
     }
 }
 
-/// Settles the folder (moving the old one if needed) before anything reads it.
 pub fn init(app: &tauri::AppHandle) {
     if let Err(error) = app.path().monolab_data_dir() {
         eprintln!("Monolab: could not find the data folder: {error}");
     }
 }
 
-/// The data folder without an app handle (a panic hook, live tests): settled from the environment
-/// when the app hasn't settled it yet.
 pub fn current() -> Option<PathBuf> {
     if let Some(root) = ROOT.get() {
         return Some(root.clone());
@@ -47,7 +37,6 @@ pub fn current() -> Option<PathBuf> {
     Some(ROOT.get_or_init(|| settle(&old, &home)).clone())
 }
 
-/// `com.monolab.desktop` → `.monolab`; a dev profile `com.monolab.desktop.b` → `.monolab-b`.
 fn folder_name(old: &Path) -> String {
     let name = old.file_name().and_then(|name| name.to_str()).unwrap_or(IDENTIFIER);
     match name.strip_prefix(IDENTIFIER) {
@@ -57,7 +46,6 @@ fn folder_name(old: &Path) -> String {
     }
 }
 
-/// Files that only Monolab's own data folder has; a folder with one of them is already settled.
 const MARKERS: [&str; 3] = [".monolab-data", "settings.json", "instances.json"];
 
 fn holds_data(dir: &Path) -> bool {
@@ -68,9 +56,6 @@ fn mark(dir: &Path) {
     let _ = fs::write(dir.join(MARKERS[0]), "Monolab's data folder.\n");
 }
 
-/// Picks the folder, moving or copying the old one over the first time. The new folder may already
-/// exist with other files in it (an updater key, say); then the old folder's entries are moved in
-/// one by one and nothing already there is replaced.
 fn settle(old: &Path, home: &Path) -> PathBuf {
     let new = home.join(folder_name(old));
     if holds_data(&new) || !old.is_dir() {
@@ -106,7 +91,6 @@ fn settle(old: &Path, home: &Path) -> PathBuf {
                 text.push_str(&format!("\nNot copied: {one}"));
             }
             if report.copied.is_empty() {
-                // Empty now unless something was left alone or skipped; then it stays.
                 let _ = fs::remove_dir(old);
             }
             note(&new, &text);
@@ -126,7 +110,6 @@ struct Merged {
     skipped: Vec<String>,
 }
 
-/// Moves each entry of `old` into `new` (copying when a move fails), never over an entry `new` has.
 fn merge(old: &Path, new: &Path) -> std::io::Result<Merged> {
     let mut report = Merged::default();
     for entry in fs::read_dir(old)? {
@@ -142,7 +125,6 @@ fn merge(old: &Path, new: &Path) -> std::io::Result<Merged> {
         }
         report.copied.push(from.display().to_string());
         if entry.file_type()?.is_dir() {
-            // Copied beside first, so a copy cut short never looks finished.
             let partial = new.join(format!("{}.partial", entry.file_name().to_string_lossy()));
             let _ = fs::remove_dir_all(&partial);
             copy_tree(&from, &partial, &mut report.skipped).and_then(|()| fs::rename(&partial, &target))?;
@@ -153,7 +135,6 @@ fn merge(old: &Path, new: &Path) -> std::io::Result<Merged> {
     Ok(report)
 }
 
-/// Leaves a line about the move in `logs/data-folder.txt`.
 fn note(root: &Path, text: &str) {
     eprintln!("Monolab: {text}");
     let logs = root.join("logs");
@@ -162,7 +143,6 @@ fn note(root: &Path, text: &str) {
     }
 }
 
-/// Copies a folder; a file that can't be read (held open by something) is skipped and listed.
 fn copy_tree(from: &Path, to: &Path, skipped: &mut Vec<String>) -> std::io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
@@ -182,7 +162,6 @@ fn copy_tree(from: &Path, to: &Path, skipped: &mut Vec<String>) -> std::io::Resu
     Ok(())
 }
 
-/// Points the paths in the folder's own JSON (and text) files at the new place, e.g. a Java runtime.
 fn rewrite_json_files(root: &Path, old: &Path, new: &Path) {
     let Ok(entries) = fs::read_dir(root) else { return };
     for entry in entries.flatten() {
@@ -204,9 +183,6 @@ fn rewrite_json_files(root: &Path, old: &Path, new: &Path) {
     }
 }
 
-/// Replaces the old folder's path with the new one in all three spellings a file can hold it:
-/// as is (`C:\a\b`), JSON-escaped (`C:\\a\\b`) and with forward slashes (`C:/a/b`). A longer
-/// name that only starts with the old one (`com.monolab.desktop.b`) is left alone.
 pub fn rewrite_paths(text: &str, old: &Path, new: &Path) -> String {
     let old = old.to_string_lossy().trim_end_matches(['\\', '/']).to_string();
     let new = new.to_string_lossy().trim_end_matches(['\\', '/']).to_string();
@@ -250,7 +226,6 @@ fn env_home() -> Option<PathBuf> {
     std::env::var_os(first).or_else(|| std::env::var_os("HOME")).map(PathBuf::from).filter(|path| !path.as_os_str().is_empty())
 }
 
-/// Tauri's app data folder, worked out the way Tauri does, for when there's no app handle.
 fn env_old_dir() -> Option<PathBuf> {
     let base = if cfg!(windows) {
         PathBuf::from(std::env::var_os("APPDATA")?)
@@ -265,7 +240,6 @@ fn env_old_dir() -> Option<PathBuf> {
     Some(base.join(identifier()))
 }
 
-/// The identifier `app_context` in lib.rs gives the app (a dev profile adds `.<name>`).
 fn identifier() -> String {
     let profile = cfg!(debug_assertions)
         .then(|| std::env::var("MONOLAB_PROFILE").ok())
@@ -314,10 +288,8 @@ mod tests {
         assert!(new.join("settings.json").is_file());
         assert_eq!(fs::read_to_string(new.join("servers").join("a.txt")).unwrap(), "a");
         assert_eq!(fs::read_to_string(new.join("updater.key")).unwrap(), "keep");
-        // The old folder kept only what the new one already had.
         assert!(old.join("updater.key").is_file());
         assert!(!old.join("settings.json").exists());
-        // A second start leaves everything as it is.
         assert_eq!(settle(&old, &home), new);
         let _ = fs::remove_dir_all(&base);
     }

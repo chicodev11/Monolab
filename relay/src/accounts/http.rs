@@ -1,7 +1,3 @@
-//! The account server's HTTP side: sign-in, handles, teams, members, invites, activity, the
-//! WebSocket upgrade and the few web pages. JSON in and out; errors are `{"error": "<code>"}` and the
-//! app turns codes into words. Section 4 of `docs/monolink.md`.
-
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -69,8 +65,6 @@ pub fn router(shared: Arc<Shared>) -> Router {
         .with_state(shared)
 }
 
-/// Headers for every answer; web pages also get a policy that allows only their own inline styles
-/// (no scripts, no outside requests, no framing).
 async fn security_headers(mut response: Response) -> Response {
     let html = response
         .headers()
@@ -79,7 +73,6 @@ async fn security_headers(mut response: Response) -> Response {
         .is_some_and(|value| value.starts_with("text/html"));
     let headers = response.headers_mut();
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    // Invite codes and sign-in ids are in some addresses: never pass them on.
     headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     if html {
         headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
@@ -90,8 +83,6 @@ async fn security_headers(mut response: Response) -> Response {
     }
     response
 }
-
-// ── errors and helpers ─────────────────────────────────────────────────────
 
 pub struct ApiError {
     status: StatusCode,
@@ -143,8 +134,6 @@ impl From<rusqlite::Error> for ApiError {
 
 type Answer = Result<Json<Value>, ApiError>;
 
-/// The caller's address. Behind Caddy (we listen on loopback) the first X-Forwarded-For entry is the
-/// real one; Caddy replaces whatever the client sent there.
 pub(crate) fn client_ip(headers: &HeaderMap, peer: SocketAddr) -> String {
     if peer.ip().is_loopback()
         && let Some(first) =
@@ -191,7 +180,6 @@ fn invite_json(shared: &Shared, invite: &Invite) -> Value {
     })
 }
 
-/// A team name: trimmed, 1–40 characters, no control characters.
 fn team_name(text: &str) -> Result<String, ApiError> {
     let name = text.trim();
     let count = name.chars().count();
@@ -201,7 +189,6 @@ fn team_name(text: &str) -> Result<String, ApiError> {
     Ok(name.to_string())
 }
 
-/// Closes a device's live connections and tells teammates of anyone now offline.
 fn kick(shared: &Shared, device: &str) {
     for person in shared.hub.kick_device(device) {
         let teammates = shared.store.teammates(&person).unwrap_or_default();
@@ -214,8 +201,6 @@ fn teams_changed_for(shared: &Shared, user: &str) {
         shared.team_changed(&team.id, &[]);
     }
 }
-
-// ── who is calling ─────────────────────────────────────────────────────────
 
 pub struct Me {
     user: User,
@@ -239,7 +224,6 @@ impl FromRequestParts<Arc<Shared>> for Me {
     }
 }
 
-/// The caller's role in a team, or 404 when they aren't in it (so team ids don't leak).
 fn role_in(shared: &Shared, team: &str, me: &Me) -> Result<Role, ApiError> {
     shared.store.role(team, &me.user.id)?.ok_or_else(ApiError::not_found)
 }
@@ -252,8 +236,6 @@ fn manager_in(shared: &Shared, team: &str, me: &Me) -> Result<Role, ApiError> {
     Ok(role)
 }
 
-// ── sign-in ────────────────────────────────────────────────────────────────
-
 #[derive(Deserialize)]
 struct Begin {
     provider: String,
@@ -261,12 +243,9 @@ struct Begin {
     device_name: String,
     at: u64,
     signature: String,
-    /// Where the app listens on 127.0.0.1 for the end of the sign-in (see `Login::port`).
     port: u16,
 }
 
-/// What a device signs to start a sign-in: proves the device key is really there, so a sign-in can't be
-/// started for someone else's device.
 pub fn login_message(provider: &str, at: u64) -> String {
     format!("monolab-login-v1\n{provider}\n{at}")
 }
@@ -327,7 +306,6 @@ async fn auth_begin(
 #[derive(Deserialize)]
 struct StartQuery {
     login: String,
-    /// Pretend sign-in only.
     subject: Option<String>,
     name: Option<String>,
 }
@@ -358,8 +336,6 @@ async fn auth_start(State(shared): State<Arc<Shared>>, Path(provider): Path<Stri
     }
 }
 
-/// Discord said who this is: keep it, and send the browser to the app that started the sign-in with
-/// the proof it needs to collect the session. The app then sends the browser on to `/auth/done`.
 fn back_to_app(shared: &Shared, login_id: &str, identity: super::oauth::Identity) -> Response {
     let mut logins = shared.logins.lock().expect("logins poisoned");
     let Some(login) = logins.get_mut(login_id).filter(|login| login.result.is_none() && login.identity.is_none()) else {
@@ -385,7 +361,6 @@ async fn auth_callback(State(shared): State<Arc<Shared>>, Path(provider): Path<S
         return Html(pages::failed("server")).into_response();
     };
     let state = query.state.unwrap_or_default();
-    // A browser sign-in to /admin (same Discord callback, its own state).
     if !state.is_empty()
         && let Some(response) = super::admin::web_callback(&shared, &state, query.code.clone(), query.error.clone()).await
     {
@@ -423,7 +398,6 @@ async fn auth_callback(State(shared): State<Arc<Shared>>, Path(provider): Path<S
 struct Poll {
     login_id: String,
     poll_secret: String,
-    /// What the browser brought to the app's 127.0.0.1 port (see `Login::port`).
     #[serde(default)]
     proof: String,
 }
@@ -441,8 +415,6 @@ async fn auth_poll(State(shared): State<Arc<Shared>>, Json(body): Json<Poll>) ->
             logins.remove(&body.login_id);
             return Ok(Json(json!({ "state": "failed", "reason": reason })));
         }
-        // Signed in at Discord, but the proof hasn't reached this app (yet, or ever: the link was
-        // opened on another PC).
         let proven = !body.proof.is_empty() && sha256(&body.proof) == sha256(&login.proof);
         match &login.identity {
             Some(identity) if proven => identity.clone(),
@@ -454,7 +426,6 @@ async fn auth_poll(State(shared): State<Arc<Shared>>, Json(body): Json<Poll>) ->
         LoginResult::NeedsHandle { ticket, suggested } => json!({ "state": "needs_handle", "ticket": ticket, "suggested": suggested }),
         LoginResult::Failed(reason) => json!({ "state": "failed", "reason": reason }),
     };
-    // Each result is handed out once.
     shared.logins.lock().expect("logins poisoned").remove(&body.login_id);
     Ok(Json(answer))
 }
@@ -496,7 +467,6 @@ async fn auth_finish(
     let ticket_hash = sha256(&body.ticket);
     let signup = shared.signups.lock().expect("signups poisoned").remove(&ticket_hash).ok_or(ApiError::bad("expired"))?;
     let Some(user) = shared.store.create_user(&handle, signup.avatar.as_deref(), signup.provider, &signup.subject, now)? else {
-        // Taken meanwhile: keep the ticket so they can try another.
         shared.signups.lock().expect("signups poisoned").insert(ticket_hash, signup);
         return Err(ApiError::conflict("taken"));
     };
@@ -509,8 +479,6 @@ async fn logout(State(shared): State<Arc<Shared>>, me: Me) -> Result<StatusCode,
     kick(&shared, &me.device);
     Ok(StatusCode::NO_CONTENT)
 }
-
-// ── me ─────────────────────────────────────────────────────────────────────
 
 async fn me_get(State(shared): State<Arc<Shared>>, me: Me) -> Answer {
     let teams: Vec<Value> = shared
@@ -594,27 +562,20 @@ async fn device_delete(State(shared): State<Arc<Shared>>, me: Me, Path(id): Path
         return Err(ApiError::not_found());
     }
     kick(&shared, &id);
-    // Hosts must stop trusting grants made for that device.
     teams_changed_for(&shared, &me.user.id);
     Ok(StatusCode::NO_CONTENT)
 }
 
-// ── monolab-node pairing ───────────────────────────────────────────────────
-
-/// How long a node pairing code works.
 const NODE_CODE_SECS: u64 = 10 * 60;
 
-/// What a node signs to pair: proves its key is really on the machine that types the code.
 pub fn node_pair_message(code: &str) -> String {
     format!("monolab-node-pair-v1\n{code}")
 }
 
-/// A one-time code the owner types on their Linux machine (`monolab-node pair <code>`) to add it as a node.
 async fn node_code(State(shared): State<Arc<Shared>>, me: Me) -> Answer {
     if !shared.limits.allow(&format!("node-code:{}", me.user.id), 10, 60) {
         return Err(ApiError::slow());
     }
-    // 10 letters and digits people can read out (no 0/O, 1/I/L).
     const LETTERS: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     let secret = util::new_secret();
     let code: String = secret.bytes().take(10).map(|byte| LETTERS[byte as usize % LETTERS.len()] as char).collect();
@@ -633,8 +594,6 @@ struct NodePair {
     name: String,
 }
 
-/// A node turns in its code: its key becomes a device of the code's owner, of kind `node`, with a session
-/// of its own (stretched each time it's used, like an app's).
 async fn node_pair(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -667,8 +626,6 @@ async fn node_pair(
     shared.notice(std::slice::from_ref(&user), "node_paired", json!({ "device": device, "name": name }));
     Ok(Json(json!({ "token": token, "device": device })))
 }
-
-// ── teams ──────────────────────────────────────────────────────────────────
 
 #[derive(Deserialize)]
 struct NameBody {
@@ -704,7 +661,6 @@ fn team_answer(shared: &Shared, team_id: &str, me: &Me) -> Answer {
         .into_iter()
         .map(|server| {
             let host = server.host_user.as_deref().and_then(|id| shared.store.user(id).ok().flatten());
-            // A node has no live connection here: it counts as online while its address is fresh.
             let node = shared.store.is_node(&server.host_device).unwrap_or(false);
             let online = if node {
                 let now = now();
@@ -840,11 +796,8 @@ async fn member_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-// ── invites by handle or number ─────────────────────────────────────────────
-
 #[derive(Deserialize)]
 struct PersonInvite {
-    /// "@handle", "handle" or the 8-digit number.
     who: String,
     role: String,
 }
@@ -905,9 +858,6 @@ async fn my_invite_answer(State(shared): State<Arc<Shared>>, me: Me, Path(team):
     Ok(Json(json!({ "state": if body.accept { "joined" } else { "declined" }, "team": team, "name": name })))
 }
 
-// ── invites ────────────────────────────────────────────────────────────────
-
-/// Longest an invite may stay open, and how long one lasts when nobody says.
 const INVITE_MAX: u64 = 30 * DAY;
 const INVITE_DEFAULT: u64 = 7 * DAY;
 
@@ -975,7 +925,6 @@ async fn invite_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Looks up an invite from a code as typed or pasted (a whole link works too).
 fn find_invite(shared: &Shared, text: &str) -> Result<Option<(String, Invite)>, ApiError> {
     let last = text.trim().trim_end_matches('/').rsplit('/').next().unwrap_or_default();
     let Some(code) = util::normalize_code(last) else { return Ok(None) };
@@ -1090,7 +1039,6 @@ async fn activity_list(State(shared): State<Arc<Shared>>, me: Me, Path(team): Pa
     Ok(Json(json!({ "items": items })))
 }
 
-/// What a host may say happened on one of its servers (section 6.5). Paths and names only, never contents.
 const HOST_ACTIVITY: &[&str] = &[
     "server_started",
     "server_stopped",
@@ -1137,9 +1085,6 @@ async fn activity_post(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The iroh relay on this machine (`deploy/iroh-relay.toml`, `access.http`) asks here whether an endpoint may
-/// use it: only devices of a Monolab account. Answers `true` (200) or nothing. Only for the relay itself —
-/// a call that came through Caddy (from outside) carries `X-Forwarded-For` and is refused like a stranger.
 async fn relay_access(State(shared): State<Arc<Shared>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap) -> Response {
     if !peer.ip().is_loopback() || headers.contains_key("x-forwarded-for") {
         return StatusCode::NOT_FOUND.into_response();
@@ -1152,7 +1097,6 @@ async fn relay_access(State(shared): State<Arc<Shared>>, ConnectInfo(peer): Conn
     }
 }
 
-/// An endpoint id (64 hex digits) as key bytes.
 fn public_key_of(text: &str) -> Option<[u8; 32]> {
     let text = text.trim();
     if text.len() != 64 || !text.is_ascii() {
@@ -1165,19 +1109,14 @@ fn public_key_of(text: &str) -> Option<[u8; 32]> {
     Some(key)
 }
 
-// ── servers and grants ─────────────────────────────────────────────────────
-
 #[derive(Deserialize)]
 struct AttachBody {
     instance_id: String,
     name: String,
-    /// A node of the caller's to attach the server from, instead of the calling device.
     #[serde(default)]
     host: Option<String>,
 }
 
-/// Attaches one of this device's servers to the team. Only owners and admins, and only from the device
-/// that runs it, so nobody can put someone else's server in a team.
 async fn server_attach(State(shared): State<Arc<Shared>>, me: Me, Path(team): Path<String>, Json(body): Json<AttachBody>) -> Answer {
     manager_in(&shared, &team, &me)?;
     let instance = body.instance_id.trim();
@@ -1187,7 +1126,6 @@ async fn server_attach(State(shared): State<Arc<Shared>>, me: Me, Path(team): Pa
     let name = team_name(&body.name)?;
     let now = now();
     let host = match body.host.as_deref().map(str::trim).filter(|one| !one.is_empty() && *one != me.device) {
-        // Only a node this person paired (their own machine), never another device.
         Some(node) if shared.store.is_node_of(node, &me.user.id)? => node.to_string(),
         Some(_) => return Err(ApiError::forbidden("not_your_node")),
         None => me.device.clone(),
@@ -1219,10 +1157,8 @@ struct AddrBody {
     addr: Value,
 }
 
-/// How long a host's iroh address is handed out after it last said it.
 const ADDR_FRESH: u64 = 15 * 60;
 
-/// A host says where it can be reached over iroh. Kept in memory; given only with grants for this host.
 async fn addr_put(State(shared): State<Arc<Shared>>, me: Me, Json(body): Json<AddrBody>) -> Result<StatusCode, ApiError> {
     if !shared.limits.allow(&format!("addr:{}", me.device), 30, 60) {
         return Err(ApiError::slow());
@@ -1243,7 +1179,6 @@ struct GrantsBody {
     team: String,
 }
 
-/// Role grants for this device in one team: one per host that has servers there (section 5).
 async fn grants(State(shared): State<Arc<Shared>>, me: Me, Json(body): Json<GrantsBody>) -> Answer {
     let role = role_in(&shared, &body.team, &me)?;
     if !shared.limits.allow(&format!("grants:{}", me.device), 30, 60) {
@@ -1294,19 +1229,14 @@ async fn grants(State(shared): State<Arc<Shared>>, me: Me, Json(body): Json<Gran
     Ok(Json(json!({ "team": team.id, "version": team.version, "role": role.as_str(), "grants": out })))
 }
 
-/// The public keys grants are signed with. Apps trust only the keys built into them; this is so a
-/// new key can be checked against an update before it's used.
 async fn keys(State(shared): State<Arc<Shared>>) -> Json<Value> {
     Json(json!({ "keys": [{ "kid": super::GRANT_KID, "public_key": hex(&shared.grant_key.verifying_key().to_bytes()) }] }))
 }
-
-// ── live and pages ─────────────────────────────────────────────────────────
 
 async fn ws(State(shared): State<Arc<Shared>>, upgrade: WebSocketUpgrade) -> Response {
     upgrade.max_message_size(4096).on_upgrade(move |socket| super::live::run(shared, socket))
 }
 
-/// `/v2/app`: update notices and anonymous usage counts for every running app, no sign-in (app.rs).
 async fn app_ws(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -1357,8 +1287,6 @@ async fn invite_page(
     .into_response()
 }
 
-// ── crash reports ──────────────────────────────────────────────────────────
-
 #[derive(Deserialize)]
 struct CrashBody {
     version: String,
@@ -1369,11 +1297,9 @@ struct CrashBody {
     detail: String,
 }
 
-/// Field limits for a crash report (the whole body is capped at 16 KB by the router).
 pub const CRASH_MESSAGE_MAX: usize = 1_000;
 pub const CRASH_DETAIL_MAX: usize = 12_000;
 
-/// Checks a report someone chose to send from the app's crash dialog. Nothing about who sent it is kept.
 fn crash_from(body: CrashBody) -> Result<CrashReport, ApiError> {
     let short = |text: &str, most: usize| {
         !text.trim().is_empty() && text.chars().count() <= most && !text.chars().any(|letter| letter.is_control())

@@ -1,10 +1,3 @@
-//! `/v2/ws`: one WebSocket per signed-in app for who is online, team changes, notices and new
-//! activity. JSON text messages. The app signs in with its session token as the first message.
-//!
-//! app → server: `{"type":"auth","token":"…"}` first, then `{"type":"ping"}` every 30 seconds.
-//! server → app: `ready`, `presence {user, online}`, `team_changed {team, version}`,
-//! `notice {kind, data}`, `activity {team, item}`, `pong`, `error {code}`.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -17,12 +10,10 @@ use tokio::sync::mpsc;
 use super::Shared;
 use super::util::{now, sha256};
 
-/// Connections one person may hold at once (a few devices, plus reconnects).
 const PER_USER: usize = 12;
 const IDLE: Duration = Duration::from_secs(90);
 const AUTH_WITHIN: Duration = Duration::from_secs(10);
 const QUEUE: usize = 256;
-/// Messages per minute an app may send (pings mostly).
 const PER_MINUTE: u32 = 30;
 
 struct Connection {
@@ -47,7 +38,6 @@ impl Hub {
                 continue;
             }
             for connection in online.get(person).into_iter().flatten() {
-                // A full queue means a stuck app; it misses this one and catches up by reading again.
                 let _ = connection.outbox.try_send(text.clone());
             }
         }
@@ -57,7 +47,6 @@ impl Hub {
         self.online.lock().expect("hub poisoned").contains_key(person)
     }
 
-    /// Closes every connection of a device (signed out or taken away). Gives the people who are now offline.
     pub fn kick_device(&self, device: &str) -> Vec<String> {
         let mut online = self.online.lock().expect("hub poisoned");
         let mut gone = Vec::new();
@@ -72,7 +61,6 @@ impl Hub {
         gone
     }
 
-    /// Adds a connection. Gives its id and whether it's the person's first, or None when they have too many.
     fn join(&self, person: &str, device: &str, outbox: mpsc::Sender<String>) -> Option<(u64, bool)> {
         let mut online = self.online.lock().expect("hub poisoned");
         let connections = online.entry(person.to_string()).or_default();
@@ -84,7 +72,6 @@ impl Hub {
         Some((id, connections.len() == 1))
     }
 
-    /// Removes a connection. Gives true when that was the person's last.
     fn leave(&self, person: &str, id: u64) -> bool {
         let mut online = self.online.lock().expect("hub poisoned");
         let Some(connections) = online.get_mut(person) else { return false };
@@ -177,7 +164,6 @@ pub async fn run(shared: Arc<Shared>, mut socket: WebSocket) {
                 }
             }
             outgoing = inbox.recv() => {
-                // None: the hub dropped this connection (signed out, device taken away).
                 let Some(text) = outgoing else { break };
                 if socket.send(Message::Text(text.into())).await.is_err() {
                     break;

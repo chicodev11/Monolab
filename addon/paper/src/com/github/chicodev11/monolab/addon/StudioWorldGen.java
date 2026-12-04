@@ -21,26 +21,17 @@ import org.bukkit.generator.BiomeProvider;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
 
-/**
- * A studio world's own generator ({@code "type": "custom"}). The same steps as
- * {@code crates/studio-format/src/worldgen.rs}, number for number (same hash, same noise, same order), so the app's
- * preview shows what this makes. Keep the two in step.
- */
 final class StudioWorldGen extends ChunkGenerator {
     static final List<String> NOISES = List.of("perlin", "ridged", "billow", "cellular");
     static final List<String> WARPS = List.of("none", "spiral", "domain");
     static final List<String> CAVES = List.of("spaghetti", "cheese");
     static final List<String> FEATURES = List.of("ore", "tree", "boulder", "patch", "structure");
-    /** {@code worldgen::SHAPES}, in the same order (a node's type is its place here). */
     static final List<String> SHAPES = List.of("noise", "constant", "add", "multiply", "min", "max", "clamp", "abs", "power", "terrace", "remap", "climate", "distance");
     static final List<String> MODES = List.of("custom", "vanilla");
     static final List<String> TERRAINS = List.of("normal", "amplified", "large_biomes");
     static final int MOST_SHAPE_DEPTH = 12;
     static final int MOST_SHAPE_NODES = 64;
-    /** A world feature's structure may be at most this many blocks across ({@code structure::MOST_FEATURE_SIZE}). */
     static final int MOST_FEATURE_SIZE = 32;
-
-    // ---------- hash, random, noise ----------
 
     static long mix(long h) {
         h ^= h >>> 33;
@@ -191,12 +182,9 @@ final class StudioWorldGen extends ChunkGenerator {
         return sum / total;
     }
 
-    /** Rust's {@code f64::round}: halves away from zero. */
     private static long round(double value) {
         return value < 0 ? -(long) Math.floor(-value + 0.5) : (long) Math.floor(value + 0.5);
     }
-
-    // ---------- reading the file ----------
 
     private static double num(Map<String, Object> data, String key, double fallback) {
         return data.get(key) instanceof Number one && Double.isFinite(one.doubleValue()) ? one.doubleValue() : fallback;
@@ -206,7 +194,6 @@ final class StudioWorldGen extends ChunkGenerator {
         return data.get(key) instanceof String one && !one.isBlank() ? one.trim() : fallback;
     }
 
-    /** Two numbers as given (not sorted), for {@code remap}. */
     private static double[] pair(Map<String, Object> data, String key, double from, double to) {
         if (data.get(key) instanceof List<?> list && list.size() == 2 && list.get(0) instanceof Number a && list.get(1) instanceof Number b) {
             return new double[] {a.doubleValue(), b.doubleValue()};
@@ -244,7 +231,6 @@ final class StudioWorldGen extends ChunkGenerator {
         return lower.startsWith("minecraft:") ? lower.substring("minecraft:".length()) : lower;
     }
 
-    /** The seed a custom world generates from: a number, other text hashed, or the world's name. */
     static long seedOf(String seed, String world) {
         String given = seed.trim();
         if (given.isEmpty()) {
@@ -257,7 +243,6 @@ final class StudioWorldGen extends ChunkGenerator {
         }
     }
 
-    /** What is wrong in a {@code "generator"} block. */
     static List<String> problems(Map<String, Object> data) {
         List<String> out = new ArrayList<>();
         known(out, object(data, "warp").get("type"), WARPS, "warp");
@@ -324,17 +309,10 @@ final class StudioWorldGen extends ChunkGenerator {
         }
     }
 
-    // ---------- the generator ----------
-
     private record Layer(int noise, double scale, int octaves, double amount) {}
 
     private record BiomeRule(String biome, double[] temperature, double[] humidity, double[] height, double offset, double stretch) {}
 
-    /**
-     * One node of a {@code shape} tree ({@code Shape} in worldgen.rs): {@code type} is its place in {@link #SHAPES};
-     * {@code a}..{@code d} are its numbers (noise: scale, amount; clamp: min, max; power: exponent; terrace: steps;
-     * remap: from a..b to c..d; climate: 1 for wetness; distance: x, z, radius).
-     */
     private record Shape(int type, List<Shape> inputs, int noise, int octaves, long seed, double a, double b, double c, double d) {
         static Shape constant(double value) {
             return new Shape(1, List.of(), 0, 0, 0, value, 0, 0, 0);
@@ -439,7 +417,6 @@ final class StudioWorldGen extends ChunkGenerator {
         }
     }
 
-    /** {@code worldgen::inside}: how much a climate value is in a range, with soft edges {@code blend} wide. */
     private static double inside(double value, double[] range, double blend) {
         if (blend <= 0) {
             return value >= range[0] && value <= range[1] ? 1 : 0;
@@ -451,10 +428,8 @@ final class StudioWorldGen extends ChunkGenerator {
 
     record Surface(String biome, String top, String under, int depth, String underwater) {}
 
-    /** 0 spaghetti, 1 cheese; {@code a} is the scale, {@code b} the width or threshold. */
     private record Cave(int type, double a, double b) {}
 
-    /** 0 ore, 1 tree, 2 boulder, 3 patch, 4 structure (block = its id, leaves = rotation, size = lift). */
     private record Feature(int type, String block, String leaves, int from, int to, int size, double perChunk, List<String> biomes) {}
 
     record Column(int height, double temperature, double humidity, int biome) {}
@@ -466,7 +441,6 @@ final class StudioWorldGen extends ChunkGenerator {
     static final int STONE = 2;
 
     private final long seed;
-    /** 0 none, 1 spiral, 2 domain. */
     private final int warp;
     private final double warpA;
     private final double warpB;
@@ -492,18 +466,12 @@ final class StudioWorldGen extends ChunkGenerator {
     private final Function<String, BlockData> studioBlocks;
     private final Map<String, BlockData> states = new ConcurrentHashMap<>();
     private final Map<String, Biome> biomeTypes = new ConcurrentHashMap<>();
-    /** Structures the features use, by id, each turned 0–3 quarters. */
     private final Map<String, Turned[]> structures = new HashMap<>();
-    /** What went wrong reading them, for the world's status. */
     final List<String> structureProblems = new ArrayList<>();
-    /** The node tree that makes the ground instead of the layers, or null. */
     private final Shape shape;
     private final double blend;
-    /** Whether any biome rule lifts or stretches the ground. */
     private final boolean shaped;
-    /** {@code "mode": "vanilla"}: the server's own ground of this preset (normal, amplified, large_biomes), or null. */
     final String vanilla;
-    /** Whether the twist is a spiral (on vanilla ground only Pumpkin can do it). */
     final boolean spiral;
 
     private record Turned(int width, int depth, int[] blocks, String[] states) {}
@@ -661,10 +629,6 @@ final class StudioWorldGen extends ChunkGenerator {
         };
     }
 
-    /**
-     * On vanilla ground: the biome the rules give a spot by warmth and wetness only, or null where none holds and
-     * the server's own biome stays ({@code Generator::vanilla_biome}; not warped).
-     */
     String vanillaBiome(int x, int z) {
         double temperature = (fbm(0, seed + 11, x / climate, z / climate, 3) + 1.0) / 2.0;
         double humidity = (fbm(0, seed + 12, x / climate, z / climate, 3) + 1.0) / 2.0;
@@ -762,7 +726,6 @@ final class StudioWorldGen extends ChunkGenerator {
         return column.height() + (int) Math.ceil(16.0 * overhangs) + 1;
     }
 
-    /** Fills one column of the chunk, top down, the way {@code Generator::runs} does. */
     private void fillColumn(ChunkData chunk, int lx, int lz, int x, int z, int minY, int maxY) {
         Column column = column(x, z);
         Surface here = surface(column);
@@ -815,7 +778,6 @@ final class StudioWorldGen extends ChunkGenerator {
         List<Place> out = new ArrayList<>();
         for (int index = 0; index < features.size(); index++) {
             Feature feature = features.get(index);
-            // A structure reaches up to 16 blocks from its middle, so it may start two chunks away.
             int reach = feature.type() == 4 ? 2 : 1;
             for (int nx = cx - reach; nx <= cx + reach; nx++) {
                 for (int nz = cz - reach; nz <= cz + reach; nz++) {
@@ -924,12 +886,8 @@ final class StudioWorldGen extends ChunkGenerator {
         }
     }
 
-    // ---------- Bukkit ----------
-
-    /** A block by its short name, or one of ours as {@code studio:<id>}; unknown names give stone. */
     private BlockData state(String name) {
         if (name.startsWith("studio:")) {
-            // Not kept while unknown: the main world starts before the add-on knows its blocks.
             BlockData known = states.get(name);
             if (known != null) {
                 return known;
@@ -986,7 +944,6 @@ final class StudioWorldGen extends ChunkGenerator {
     @Override
     public BiomeProvider getDefaultBiomeProvider(WorldInfo info) {
         if (vanilla != null) {
-            // The server's own ground and biomes, with ours where a rule holds.
             return new BiomeProvider() {
                 @Override
                 public Biome getBiome(WorldInfo world, int x, int y, int z) {
@@ -1037,7 +994,6 @@ final class StudioWorldGen extends ChunkGenerator {
         };
     }
 
-    /** A biome by short name, or one of ours ({@code studio:<id>} → {@code monolab:<id>}, from the studio data pack). */
     private Biome biomeType(String name) {
         return biomeTypes.computeIfAbsent(name, key -> {
             NamespacedKey id = key.startsWith("studio:") ? new NamespacedKey("monolab", key.substring("studio:".length())) : key.contains(":") ? NamespacedKey.fromString(key) : NamespacedKey.minecraft(key);

@@ -7,7 +7,6 @@ import java.lang.management.MemoryType;
 import java.lang.management.MemoryUsage;
 import java.lang.management.ThreadMXBean;
 
-/** JVM details for the app's advanced monitor: collectors, memory pools, threads, CPU, tick spread. */
 final class JvmStats {
     private static final int TICKS = 1200;
     private static final long[] ticks = new long[TICKS];
@@ -79,7 +78,6 @@ final class JvmStats {
                 }
             }
         } catch (LinkageError | RuntimeException ignored) {
-            // Not a HotSpot-style JVM; CPU comes from the app instead.
         }
         String spread = tickSpread();
         if (spread != null) {

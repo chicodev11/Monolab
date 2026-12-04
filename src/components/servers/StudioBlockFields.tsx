@@ -9,13 +9,7 @@ import { objectOf, type StudioNames } from "./studioKinds";
 import "./StudioBlocks.css";
 import { LongText } from "../primitives";
 
-/**
- * Studio maker M3: a custom block. It borrows a vanilla block state the app's pack draws as the picked texture or
- * model. The same field names as `crates/studio-format/src/block.rs` and the add-ons.
- */
-
 export const BLOCK_SHAPES = ["cube", "plant"];
-/** Vanilla blocks whose sounds a studio block can make. */
 const SOUNDS = ["stone", "deepslate", "oak_planks", "glass", "white_wool", "sand", "gravel", "grass_block", "iron_block", "amethyst_block", "short_grass", "moss_block"];
 
 const toolLabel = (one: string) => (({ "": tr("Any (or by hand)"), pickaxe: tr("Pickaxe"), axe: tr("Axe"), shovel: tr("Shovel"), hoe: tr("Hoe") }) as Record<string, string>)[one] ?? one;
@@ -23,7 +17,6 @@ const soundLabel = (one: string) => one.replace(/_/g, " ");
 
 type Props = { data: StudioData; onChange: (next: StudioData) => void; names: StudioNames; serverId?: string };
 
-/** What a crop is planted on: a few common choices (`growth.soil`); anything else shows as its own names. */
 const SOILS: { value: string; blocks: string[] }[] = [
   { value: "farmland", blocks: ["farmland"] },
   { value: "dirt", blocks: ["grass_block", "dirt", "coarse_dirt", "podzol", "rooted_dirt", "farmland"] },
@@ -34,7 +27,6 @@ const SOILS: { value: string; blocks: string[] }[] = [
 const soilLabel = (one: string) => (({ farmland: tr("Farmland"), dirt: tr("Grass and dirt"), sand: tr("Sand"), soul_sand: tr("Soul sand"), any: tr("Any solid block") }) as Record<string, string>)[one] ?? one;
 const MOST_STAGES = 15;
 
-/** A plant that grows in stages (`growth`, `crates/studio-format/src/block.rs`). */
 function GrowthFields({ data, onChange, names, serverId }: Props) {
   const assets = useAssets(serverId);
   const growth = objectOf(data.growth);
@@ -95,7 +87,6 @@ function GrowthFields({ data, onChange, names, serverId }: Props) {
   );
 }
 
-/** A linked studio item, or the block's own item (name and lore). */
 export function PlacedWith({ data, onChange, names, kind }: Omit<Props, "serverId"> & { kind: "block" | "furniture" }) {
   const link = textOf(data, "item").trim();
   const options = [{ value: "", label: tr("Its own item") }, ...names.item.map((one) => ({ value: one, label: tr("Studio item: {0}", [one]) }))];
@@ -123,7 +114,6 @@ export function PlacedWith({ data, onChange, names, kind }: Omit<Props, "serverI
   );
 }
 
-/** The block's look: one picture on every side, a side picture with its own top and bottom, or a model. */
 function BlockLook({ data, onChange, serverId }: Omit<Props, "names">) {
   const assets = useAssets(serverId);
   const look = objectOf(data.look);

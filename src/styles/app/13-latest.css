@@ -1,23 +1,14 @@
-/* ── 2026-11-29 ── */
-/* App settings: the scroll bar keeps clear of the switches and buttons at the right edge. */
 .settings-dialog-body.app-settings { padding-right: 16px; scrollbar-gutter: stable; }
 .settings-dialog-body.app-settings > .settings-list { padding-right: 24px; }
-/* Import server: the Folder or zip choice fills its line, no empty strip on the right. */
 .import-where .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: 1 1 auto; }
 .import-where .segmented button { justify-content: center; min-width: 0; text-align: center; }
-/* New server: room for the scroll bar is kept from the start (no sideways jump when the list fills in), and
-   the Core - Version - Confirm steps stay at the same height while the page under them changes or scrolls. */
 .app-frame .modal-backdrop.as-panel .add-modal.modal-create { scrollbar-gutter: stable both-edges; }
 .app-frame .modal-backdrop.as-panel > .add-modal.modal-create > * { animation: none; }
-/* `.modal-create .create-wizard` made it a grid, which shared the spare height with the steps row, so the
-   steps sat lower on short pages (Core) than on long ones (Version). A column keeps them at the top. */
 .app-frame .modal-create .wb-create.create-wizard { display: flex; flex-direction: column; gap: 0; }
 .app-frame .wb-create .wb-create-top { position: sticky; top: 0; z-index: 3; min-height: 56px; box-sizing: border-box; padding-bottom: 0; background: var(--bg); }
-/* App log: each tag is as wide as its word; the text column starts after the longest tag on every row. */
 .audit-list:has(> article) { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; }
 .audit-list > article { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 16px; }
 .audit-list article > b { justify-self: start; padding: 2px 12px; }
-/* Roles: a row opens to show what the role may do and who has it. */
 .role-count { display: inline-flex; align-items: center; gap: 8px; }
 .role-chevron { display: inline-grid; place-items: center; color: var(--text-3); transition: transform var(--fast); }
 .role-chevron svg { width: 15px; height: 15px; }
@@ -42,7 +33,6 @@
 .role-detail-avatar svg { width: 14px; height: 14px; }
 @media (max-width: 900px) { .role-detail { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .role-chevron { transition: none; } }
-/* Bring from another server (was Compare): a tick in front of each row, a foot with the Bring button. */
 .bring-dialog .cmp-row { grid-template-columns: 30px minmax(150px, 0.9fr) minmax(0, 1.1fr) minmax(0, 1.1fr) auto; }
 .bring-dialog label.cmp-row { cursor: pointer; }
 .bring-dialog label.cmp-row.fixed { cursor: default; }
@@ -59,8 +49,6 @@
 .bring-failed { color: var(--danger); }
 .modal-backdrop.roomy .add-modal.compare-dialog.bring-dialog.empty { height: auto; }
 
-/* ── 147 (2026-11-29) ── */
-/* Plugin/mod detail: a short head, the description box takes the height, facts and links in a column on the right. */
 .pj-head { display: grid; flex: none; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 16px; }
 .pj-icon { width: 56px; height: 56px; border-radius: var(--r-md); object-fit: cover; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent); }
 .pj-icon.empty { display: grid; place-items: center; background: var(--panel-2); color: var(--text-4); }
@@ -99,7 +87,6 @@
 }
 @media (prefers-reduced-motion: reduce) { .pj-link svg:last-child { transition: none; } }
 
-/* Player pop-up: one size for every tab; only the part under the tabs scrolls. */
 .modal-backdrop.roomy .add-modal.player-detail,
 .modal-backdrop.roomy .add-modal.player-detail:has(.inv-pair) { display: flex; flex-direction: column; width: min(960px, calc(100vw - 48px)); height: min(720px, calc(100vh - 48px)); max-height: none; overflow: hidden; }
 .add-modal.player-detail > .player-detail-head,
@@ -107,7 +94,6 @@
 .player-detail-body { display: grid; flex: 1; align-content: start; gap: 16px; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .player-detail-body > .inv-pair { margin-top: 0; }
 
-/* Players: rows side by side in columns, so a row is no wider than what it holds. */
 .app-shell.wb.in-server .wb-body .list.players-list,
 .list.players-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0; border-radius: 0; background: transparent; overflow: visible; }
 .players-list > .list-row::before { display: none; }
@@ -118,7 +104,6 @@
 .players-list > .list-row .list-sub { font-size: var(--fs-body); }
 @media (max-width: 900px) { .list.players-list { grid-template-columns: minmax(0, 1fr); } }
 
-/* Monitor: Basic/Advanced slides like the other two-way switches. */
 .app-shell.wb .wb-head .wb-seg.slide.mon-view { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; }
 .app-shell.wb .wb-head .wb-seg.slide.mon-view::before { content: ""; display: block; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 4px); border-radius: var(--r-full); background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / 22%); transform: translateX(calc(var(--at, 0) * (100% + 2px))); transition: transform 220ms var(--ease); }
 :root[data-theme="light"] .app-shell.wb .wb-head .wb-seg.slide.mon-view::before { background: #ffffff; box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
@@ -126,7 +111,6 @@
 .app-shell.wb .wb-head .wb-seg.slide.mon-view > button.on { background: transparent; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .app-shell.wb .wb-head .wb-seg.slide.mon-view::before, .app-shell.wb .wb-head .wb-seg.slide.mon-view > button { transition: none; } }
 
-/* Files: always the explorer tree on the left and the open file on the right. */
 .file-page:has(> .files-ide) { display: flex; flex-direction: column; min-height: 0; }
 .files-ide { flex: 1; min-height: 0; }
 .ide-explorer.ft .ft-search { flex: none; width: auto; margin: 2px 8px 8px; }
@@ -165,14 +149,12 @@
 .ide-main.ide-empty > .empty-block { border: 0; background: none; }
 @media (prefers-reduced-motion: reduce) { .ft-chev svg { transition: none; } }
 
-/* Web panel: an account opens in a pop-up over the page. */
 :is(.app-frame, body) .modal-backdrop.as-panel .modal-backdrop.roomy > .add-modal.web-account-dialog,
 .modal-backdrop.roomy > .add-modal.web-account-dialog { display: flex; flex-direction: column; gap: 16px; width: min(560px, calc(100vw - 48px)); height: auto; max-height: min(760px, calc(100vh - 48px)); padding: 24px 28px; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--panel); box-shadow: var(--shadow-lg); overflow-y: auto; scrollbar-gutter: auto; }
 .add-modal.web-account-dialog > h2 { margin: 0; padding-right: 40px; font-size: var(--fs-title); }
 .add-modal.web-account-dialog > .modal-copy { margin: -8px 0 0; }
 .add-modal.web-account-dialog > .modal-actions { max-width: none; }
 
-/* Monolink: on the activity pages only the box with the entries scrolls; the head, tabs and filters stay. */
 .add-modal.modal-monolink:has(.team-log, .mlt-view-main > .mlt-activity) { display: flex; flex-direction: column; overflow: hidden; }
 .add-modal.modal-monolink:has(.team-log, .mlt-view-main > .mlt-activity) > .monolink-page { flex: 1 1 auto; min-height: 0; }
 .monolink-page :is(div, section):not([hidden]):not(.mlt-view-grid):not(.team-log):not(.team-log-box):has(.team-log, .mlt-view-main > .mlt-activity) { display: flex; flex: 1 1 auto; flex-direction: column; align-self: stretch; min-width: 0; min-height: 0; }
@@ -183,31 +165,25 @@
 .mlt-extra > .team-log { flex: 1 1 auto; min-height: 0; }
 .mlt-extra .team-log-box { flex: 1 1 0; min-height: 160px; }
 .add-modal.player-detail .player-detail-head > div:has(> strong) { flex: 1; min-width: 0; }
-/* Player list: the whitelist / OP / kick / ban buttons, bigger icons (2026-12-01). */
 .player-quick { gap: 8px; }
 .player-quick-button { width: 42px; height: 42px; }
 .player-quick-button svg { width: 22px; height: 22px; }
 
-/* Narrow windows (about 1000px): the chat bar shrank past its box and pushed Send out; the usage meters go first. */
 .chat-compose { grid-template-columns: minmax(0, 1fr); container-type: inline-size; }
 .chat-input, .chat-bar { min-width: 0; }
 .chat-usages { white-space: nowrap; }
 @container (max-width: 640px) { .chat-usages { display: none; } .chat-bar .chat-send { margin-left: auto; } }
-/* Two player cards side by side only when each still fits its buttons on one line. */
 @media (max-width: 1100px) {
   .app-shell.wb.in-server .wb-body .list.players-list,
   .list.players-list { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Server Settings is a tab like the others now, not a popup: the shell fills the page as it filled the popup. */
 .config-page.config-shell > .shell-tab { display: flex; flex-direction: column; gap: 8px; padding: 0; }
 .config-page.config-shell .shell-tab-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
 .config-page.config-shell .shell-tab-head .muted { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .config-page.config-shell .shell-tab-head .button, .config-page.config-shell .shell-tab-head strong { flex: none; white-space: nowrap; }
-/* The chat's terminal fills what's left of the chat box: the shell tab's fixed height pushed its last lines out. */
 .chat-terminal .shell-tab-term { flex: 1 1 0; height: auto; min-height: 0; }
 
-/* The agent beside a server (wb-body, right of the status panel). */
 .wb-agent { display: flex; flex: 0 0 var(--agent-w, 460px); min-width: 0; min-height: 0; flex-direction: column; border-left: 1px solid var(--line-soft); }
 .wb-agent > .agent-home { flex: 1; min-height: 0; }
 .agent-home.compact { grid-template-columns: minmax(0, 1fr); }
@@ -217,7 +193,6 @@
 .agent-main-tools { display: inline-flex; gap: 2px; margin-left: auto; }
 .agent-side-back { justify-self: start; }
 
-/* Window panes: screens side by side, snapped by dragging a tab, a tool or the agent to a side. */
 .split-row { position: relative; display: flex; flex: 1; min-height: 0; }
 .split-cell { display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; }
 .split-cell.main > .app-shell { flex: 1; min-height: 0; }
@@ -240,7 +215,6 @@ body.split-resizing { cursor: col-resize; }
 .split-cell.pane > .split-native > .instance-body { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .split-cell.pane > .split-native > .instance-body > .tool-content { flex: 1; min-height: 0; }
 .split-native-empty { margin: auto; }
-/* A server in a pane: a narrow icon rail of its tools beside the tool. */
 .split-cell.pane > .split-native:has(> .instance-body > .pane-server) { padding: 0; overflow: hidden; }
 .pane-server { display: flex; flex: 1; min-height: 0; }
 .pane-rail { display: flex; flex: none; flex-direction: column; align-items: center; gap: 4px; width: 60px; padding: 12px 0; border-right: 1px solid var(--line-soft); overflow: hidden auto; scrollbar-width: none; }
@@ -254,7 +228,6 @@ body.split-resizing { cursor: col-resize; }
 .pane-body { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; padding: 16px 20px 20px; overflow: hidden auto; }
 .pane-body > .tool-content { flex: 1; min-height: 0; }
 .pane-body > .empty-state { margin: auto; }
-/* Agent page: one top bar with the server's name first, the agent and its tools after. */
 .claude-bar-gap { flex: 1; }
 .agent-main-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-card); }
 .agent-main-name svg { width: 15px; height: 15px; flex: none; color: var(--text-3); }
@@ -270,7 +243,6 @@ body.split-resizing { cursor: col-resize; }
 .view-switch button.on { background: var(--raise); color: var(--text); }
 .view-switch button:disabled { opacity: .5; cursor: default; }
 
-/* Files page: bigger tree, text and icons overall (2026-12-02). */
 .app-shell.wb .files-ide:not(.with-split) { grid-template-columns: 300px minmax(0, 1fr); }
 .app-shell.wb .files-ide .ide-explorer-head span { font-size: var(--fs-card); }
 .app-shell.wb .files-ide .ide-explorer-head .icon-button { width: 32px; height: 32px; }
@@ -292,18 +264,15 @@ body.split-resizing { cursor: col-resize; }
 .files-ide .ide-main.ide-empty .empty-block { font-size: var(--fs-card); }
 .files-ide .ide-main.ide-empty .empty-block svg { width: 26px; height: 26px; }
 
-/* Server header (2026-12-04): Restart and Stop as worded buttons, Force stop inside Stop's menu, folder and rename under ⋯. */
 .wb-split { display: inline-flex; }
 .wb-split > .button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .wb-split > .wb-split-more { min-width: 0; padding-inline: 8px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid var(--line-soft); }
 
-/* Readable descriptions (D3) and a clear title / card / label ladder (D6). */
 .setting-row > div > small, .settings-group-rows small, .empty-state p, .wb-card small { font-size: var(--fs-body); color: var(--text-3); line-height: 1.5; }
 .settings-group-title, .wb-card h3, .card-title { font-size: var(--fs-card); font-weight: 600; }
 .app-shell.wb .wb-head h1, .tool-title h1 { font-size: var(--fs-title); font-weight: 700; }
 .bk-auto { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--text-2); font-size: var(--fs-body); }
 .bk-auto > svg { width: 16px; height: 16px; color: var(--text-3); }
-/* Console status in one word (T1); green fine, orange slow, red very slow. */
 .speed-word { display: grid; gap: 2px; padding: 4px 0 8px; }
 .speed-word strong { font-size: var(--fs-title); font-weight: 700; color: var(--ok); }
 .speed-word.slow strong { color: var(--warn); }
@@ -312,7 +281,6 @@ body.split-resizing { cursor: col-resize; }
 .speed-word small.speed-numbers { color: var(--text-4); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 .term { display: inline-flex; align-items: center; gap: 4px; cursor: help; }
 .term > svg { width: 13px; height: 13px; color: var(--text-4); }
-/* Library: the Minecraft account is one button (P14). */
 button.ch-account { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-full); background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-body); cursor: pointer; }
 button.ch-account:hover { border-color: var(--line-strong); color: var(--text); }
 button.ch-account > b { color: var(--text); }
@@ -320,16 +288,13 @@ button.ch-account > b { color: var(--text); }
 .settings-advanced { border-top: 1px solid var(--line-soft); }
 .settings-advanced > summary { padding: 12px 16px; color: var(--text-3); font-size: var(--fs-body); cursor: pointer; }
 .settings-subhead { margin: 12px 16px 4px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
-/* Web panel: numbered steps (P4). */
 .web-steps { display: grid; gap: 8px; margin: 0 0 8px; padding-left: 24px; color: var(--text-2); font-size: var(--fs-body); }
 .web-steps li { padding-left: 4px; }
 .web-steps li > b { margin-right: 8px; color: var(--text); }
 .web-steps li.done > b { color: var(--ok); }
 .web-steps li > small { color: var(--text-3); }
-/* Row tools only on the row under the pointer (C12, A11): titles get the room the rest of the time. */
 .agent-chat-row:not(:hover):not(:focus-within) .list-actions { display: none; }
 .wb-card:not(:hover):not(:focus-within) .sc-more { opacity: 0; }
-/* New server: pick by purpose first (L7). */
 .create-purposes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
 .create-purpose { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); color: var(--text); text-align: left; cursor: pointer; }
 .create-purpose:hover { border-color: var(--line-strong); background: var(--panel-2); }
@@ -339,9 +304,7 @@ button.ch-account > b { color: var(--text); }
 .create-more-cores[aria-expanded="true"] svg { transform: rotate(180deg); }
 .wb-create-top { display: flex; align-items: center; gap: 12px; }
 .list-summary-line { margin: 0 0 12px; color: var(--text-3); font-size: var(--fs-body); }
-/* Server cards use the width (L3): two or more columns when there's room. */
 .server-layout.cards.wb-off-cards, .server-layout.cards.wb-live { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
-/* Network: the address to send friends, big, with a connection test (T26, F1). */
 .reach-hero { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
 .reach-hero-label { color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
 .reach-hero-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -354,15 +317,12 @@ button.ch-account > b { color: var(--text); }
 .reach-checks li.note { color: var(--text-3); }
 .reach-checks small { display: block; color: var(--text-3); }
 .reach-more > summary { margin: 16px 0 8px; color: var(--text-2); font-size: var(--fs-body); font-weight: 600; cursor: pointer; }
-/* Server tool rail (S1–S3, C6): names shown and the rail kept open on wide windows; folded, it opens on a
-   slow hover and pushes the page instead of covering it. */
 @media (min-width: 1280px) {
   .app-shell.wb .wb-rail.pinned, .app-shell.wb .wb-rail.pinned:hover { flex-basis: 212px; margin-right: 0; box-shadow: none; background: transparent; }
 }
 .app-shell.wb .wb-rail.unpinned:hover, .app-shell.wb .wb-homerail:hover { margin-right: 0 !important; box-shadow: none !important; transition-delay: 300ms !important; }
 .app-shell.wb .wb-rail .rail-fold { margin-top: auto; color: var(--text-4); }
 .app-shell.wb .wb-rail:has(.rail-bottom) .rail-fold { margin-top: 4px; }
-/* Server header (C3): name, state and address instead of the app name. */
 .wb-brand.in-server > span { display: none; }
 .wb-server-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .wb-server-name { overflow: hidden; color: var(--text); font-size: var(--fs-card); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -370,7 +330,6 @@ button.ch-account > b { color: var(--text); }
 .wb-server-address { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: transparent; color: var(--text-2); cursor: pointer; }
 .wb-server-address:hover { border-color: var(--line-strong); color: var(--text); }
 .wb-server-address svg { width: 14px; height: 14px; }
-/* Ctrl+K command palette (R3, F4). */
 .palette-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; justify-items: center; align-items: start; padding-top: 12vh; background: rgb(0 0 0 / 45%); }
 .palette { display: flex; flex-direction: column; width: min(640px, calc(100vw - 32px)); max-height: 64vh; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--panel); box-shadow: 0 24px 64px rgb(0 0 0 / 45%); }
 .palette-search { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
@@ -383,25 +342,20 @@ button.ch-account > b { color: var(--text); }
 .palette-list button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-list button small { color: var(--text-4); font-size: var(--fs-label); }
 .palette-empty { padding: 16px; color: var(--text-3); font-size: var(--fs-body); }
-/* To do bell (F3). */
 .todo-bell { position: relative; }
 .todo-count { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-lg); background: var(--warn); color: var(--bg); font-size: var(--fs-label); line-height: 16px; text-align: center; }
-/* Memo (T4): List/Board right beside the To-do title. */
 .memo-todo-pane .memo-pane-head { justify-content: flex-start; gap: 16px; }
 .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-/* Worlds (T8): named tabs along the top of the map, opened by a click, instead of an unlabeled icon column. */
 .world-menus { flex-direction: row; align-items: flex-start; gap: 4px; padding: 4px; border-radius: var(--r-md); background: color-mix(in srgb, var(--bg) 94%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32); }
 .world-menus .world-menu-button { width: auto; height: 36px; padding: 0 12px; justify-content: flex-start; background: transparent; box-shadow: none; font-size: var(--fs-body); }
 .world-menus .world-menu-button.open { background: var(--raise); color: var(--text); box-shadow: none; }
 .world-menus .world-menu-panel { top: calc(100% + 8px); left: 0; }
 .world-menus .world-menu::after { display: none; }
-/* One empty block everywhere (C10): icon, title, one line, one button, in the same place near the top. */
 .tool-empty.empty-block { display: grid; justify-items: center; gap: 8px; margin: 48px auto 0; padding: 32px 16px; text-align: center; }
 .tool-empty.empty-block > svg { width: 32px; height: 32px; color: var(--text-4); }
 .tool-empty.empty-block > strong { color: var(--text); font-size: var(--fs-card); }
 .tool-empty.empty-block > p { margin: 0; max-width: 520px; color: var(--text-3); font-size: var(--fs-body); }
 .log-lines-empty { display: grid; }
-/* First run (F5). */
 .first-run { position: relative; display: grid; gap: 12px; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
 .first-run > strong { font-size: var(--fs-card); }
 .first-run ol { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; }
@@ -411,10 +365,8 @@ button.ch-account > b { color: var(--text); }
 .first-run li.now { color: var(--text); }
 .first-run li.done b { background: var(--ok-soft); color: var(--ok); }
 .first-run-close { position: absolute; top: 8px; right: 8px; }
-/* Long help text (W7): first sentence, then "More". */
 .long-text-more { display: inline; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .long-text-more:hover { color: var(--text); }
-/* Undo timeline (F7). */
 .timeline { display: grid; gap: 2px; margin: 16px 0 0; padding: 0; list-style: none; }
 .timeline-day { margin: 16px 0 8px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
 .timeline-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--r-sm); }
@@ -425,15 +377,12 @@ button.ch-account > b { color: var(--text); }
 .timeline-text { display: grid; flex: 1; min-width: 0; gap: 2px; }
 .timeline-text strong { overflow: hidden; color: var(--text); font-size: var(--fs-body); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .timeline-text small { color: var(--text-3); font-size: var(--fs-label); }
-/* Agent rules in the agent screen (T3). */
 .agent-rules-panel { display: grid; align-content: start; gap: 12px; padding: 16px; overflow-y: auto; }
 .agent-rules-panel > header { display: flex; align-items: center; justify-content: space-between; }
 .agent-rules-panel > header strong { font-size: var(--fs-card); }
-/* To-do and Ctrl+K live in the window bar, on every screen. */
 .titlebar-extra { display: flex; align-items: center; gap: 4px; margin-left: auto; -webkit-app-region: no-drag; }
 .titlebar-extra .icon-button { width: 28px; height: 28px; }
 .titlebar-extra + .window-controls { margin-left: 8px; }
-/* In a server the app menu stays as icons (S4): keep the header row, and line the server's name up right of both rails. */
 .app-frame:has(.app-shell.wb.in-server) { --wb-top-h: 60px; }
 .app-shell.wb.in-server { --rail-w: 68px; --home-w: 0px; }
 .app-shell.wb.in-server:has(.wb-homerail) { --home-w: 68px; }
@@ -444,10 +393,7 @@ button.ch-account > b { color: var(--text); }
   .app-shell.wb.in-server .wb-homerail { margin-top: calc(-1 * var(--wb-top-h)); margin-bottom: -12px; }
   .app-shell.wb.in-server .wb-top { padding-left: calc(var(--home-w) + var(--rail-w) + 16px); }
 }
-/* The page title sits above the page, not in a column beside it. */
 .instance-body:has(.file-page), .instance-body:has(.overview) { flex-direction: column; }
-/* D4: header buttons people press often carry a word. */
 .mon-addon-button { position: relative; }
 .mon-addon-button.on { background: var(--selected); }
-/* Sub-tabs in a page body are as wide as their tabs, not the whole page. */
 .page-body > .ui-tabs { align-self: flex-start; }

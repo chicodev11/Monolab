@@ -7,10 +7,6 @@ import { List, ListRow, Switch, LongText } from "../primitives";
 import { Icon } from "../ui/Icon";
 import "./StudioBundles.css";
 
-/**
- * Copies this server's whole studio (files, assets, pack numbers) to other servers, such as the others behind the
- * same Velocity proxy, so a network has the same items, blocks and pack everywhere.
- */
 export function StudioSync({ serverId, onClose, onNotice }: { serverId: string; onClose: () => void; onNotice: (message: string) => void }) {
   const [targets, setTargets] = useState<StudioSyncTarget[] | null>(null);
   const [failed, setFailed] = useState("");

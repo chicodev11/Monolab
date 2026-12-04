@@ -6,7 +6,6 @@ const appVersion: string = JSON.parse(
   readFileSync(new URL("./src-tauri/tauri.conf.json", import.meta.url), "utf8"),
 ).version;
 
-/** WebView2 always takes woff2, so the woff fallbacks the font packages list would only grow the installer. */
 function woff2Only(): Plugin {
   return {
     name: "woff2-only",
@@ -41,7 +40,6 @@ export default defineConfig(async () => ({
         }
       : undefined,
     watch: {
-      // Cargo build folders (add-ons, scratch crates) lock files mid-build and crash the watcher.
       ignored: ["**/src-tauri/**", "**/target/**", "**/scratchpad/**"],
     },
   },

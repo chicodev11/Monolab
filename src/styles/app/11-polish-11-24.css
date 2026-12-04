@@ -1,5 +1,3 @@
-/* 2026-11-24 polish — icon buttons, studio file list, rail height, side panel charts.
-   Icon-only buttons had the browser's 1px 6px padding, so an 18px icon in a 26–30px box spilled right and sat off-centre. */
 :is(.icon-button, .wb-icon, .wb-tab-add, .wb-tab-close, .search-saved) { padding: 0; line-height: 0; }
 :is(.icon-button, .wb-icon, .wb-tab-add, .search-saved) > svg { display: block; flex: none; }
 .icon-button > svg { width: clamp(14px, 60%, 18px); height: auto; aspect-ratio: 1; }
@@ -8,7 +6,6 @@
 .command-preview.one-line .icon-button { top: 50%; right: 6px; translate: 0 -50%; }
 .search .search-saved { margin-right: -2px; }
 
-/* Studio file list: the kind is a heading (icon tile, count pill, line between kinds), the files under it are lighter rows. */
 .studio-group + .studio-group,
 .studio-group + .studio-live { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .studio-group-head { min-height: 30px; padding: 2px 4px 2px 8px; color: var(--text); font-size: var(--fs-body); font-weight: 600; }
@@ -21,13 +18,11 @@
 .studio-rows .list-row.selected .list-title { color: var(--text); }
 .studio-rows .list-sub { font-size: var(--fs-label); }
 
-/* The server tool rail lost its last icon below ~950px tall. */
 @media (max-height: 960px) {
   .wb-rail { gap: 4px; padding-top: 12px; }
   .wb-rail button { width: 40px; height: 40px; }
 }
 
-/* Side panel: tick history bars and small traces in the resource tiles. */
 .side-tile { overflow: hidden; }
 .side-tile .stat-trace { width: calc(100% + 24px); height: 26px; margin: 2px -12px -12px; }
 .tick-history { display: flex; flex-direction: column; gap: 8px; }
@@ -43,11 +38,8 @@
 .tick-history .base { stroke: var(--line); stroke-width: 1; }
 .tick-history rect { fill: var(--text-3); }
 
-/* 2026-11-24 polish, round 2 — whole-app pass. */
-/* Home rail: no bar on the left of the chosen icon (no left bands anywhere); the raised tile is enough, like the server rail. */
 .wb-homerail button.on::before { content: none; }
 
-/* Agent chats: the server is a heading (icon tile, line between servers), the chats under it are lighter rows. */
 .agent-side-scroll { gap: 0; overflow-x: hidden; }
 .agent-group + .agent-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .agent-group-name { gap: 8px; padding: 4px 8px; color: var(--text); font-size: var(--fs-body); }
@@ -61,28 +53,22 @@
 .agent-chat-rows .wb-icon.danger { background: transparent; color: var(--text-3); }
 .agent-chat-rows .wb-icon.danger:hover { background: var(--danger-soft); color: var(--danger); }
 
-/* Memo: the three columns start on one line — card heads the same height, the notes column padded like a card. */
 .card-head { min-height: 32px; }
 .memo-grid > .card { background: var(--panel-2); }
 .memo-notes-col { padding-top: 20px; }
 .memo-notes-head { min-height: 32px; margin-bottom: 12px; }
 .server-rules > p.muted:not(.server-rules-hint) { font-size: var(--fs-body); line-height: 1.5; }
 
-/* Shell: the terminal fills the page down to the bottom. */
 .workspace-body:has(> .shell-tab) { display: flex; flex-direction: column; }
 .shell-tab { flex: 1 1 auto; min-height: 0; }
 
-/* History rows: who made the change sits with the change kind, so every row is the same height. */
 .rewind-meta { display: inline-flex; align-items: center; gap: 8px; }
 .rewind-meta .rewind-by { margin-left: 0; }
 
-/* playit's error on its own line, quiet. */
 .playit-error { display: block; overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
 
-/* Player info: a long value like minecraft:overworld stays on one line (full text on hover) instead of breaking mid-word. */
 .monitor-grid strong.text-value { display: block; min-width: 0; overflow: hidden; font-size: var(--fs-card); text-overflow: ellipsis; white-space: nowrap; }
 
-/* Server list summary: a cell per server (filled when running) and thin bars for CPU and memory. */
 .list-summary .summary-seats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .list-summary .summary-seats i { width: 8px; height: 8px; border-radius: var(--r-xs); background: var(--raise-hover); }
 .list-summary .summary-seats i.on { background: var(--ok); }
@@ -90,7 +76,6 @@
 .list-summary .summary-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text); transition: width 500ms var(--ease); }
 @media (prefers-reduced-motion: reduce) { .list-summary .summary-bar i { transition: none; } }
 
-/* Java processes: a square icon button like its neighbours (it took the small button's 32px height). */
 .place-actions .place-java { width: 32px; height: 32px; }
 .place-actions .place-java svg { width: 17px; height: 17px; }
 .list-summary .summary-bar { align-self: stretch; width: 100%; }
@@ -104,11 +89,9 @@
 .agent-side-scroll, .agent-group { grid-template-columns: minmax(0, 1fr); }
 .agent-group-head { min-width: 0; }
 
-/* Ask dialog: technical text as one wrapped monospace block (the crash report's trace was bullets cut off on the right). */
 .ask-lines { overflow-x: hidden; overflow-wrap: anywhere; }
 .ask-code { max-height: 200px; margin: 0 0 16px; padding: 12px 12px; overflow: auto; border-radius: var(--r-sm); background: var(--inset); color: var(--text-3); font: var(--fs-label)/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Pane splitters (2026-11-24): drag the line between two panes; double-click puts the default width back. */
 .pane-splitter { position: relative; z-index: 2; flex: none; align-self: stretch; width: 10px; min-height: 0; cursor: col-resize; touch-action: none; }
 .pane-splitter::after { content: ""; position: absolute; top: 10px; bottom: 10px; left: 50%; width: 2px; margin-left: -1px; border-radius: var(--r-xs); background: transparent; transition: background var(--fast); }
 .pane-splitter:hover::after,
@@ -118,7 +101,6 @@
 body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 @media (prefers-reduced-motion: reduce) { .pane-splitter::after { transition: none; } }
 
-/* Wide windows only: below these the pages stack (the web panel on a phone). Panes never take more than their share. */
 @media (max-width: 900px) { .pane-splitter { display: none; } }
 @media (min-width: 901px) {
   .git-layout.with-split { grid-template-columns: min(var(--side-w, 320px), 45%) 10px minmax(0, 1fr); gap: 2px; }
@@ -140,12 +122,9 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
   .studio-preview-splitter { display: none; }
 }
 
-/* Agent: the chat sat flush against the window's right and bottom edges; it gets the same room as the list. */
 .agent-main { padding: 0 16px 16px 8px; }
 .agent-main-head { padding-left: 16px; }
 
-/* Network page: every card the same — 18px around, icon tile + title on one line, then text, then controls.
-   The playit card used a settings row inside a card and got that row's extra top space. */
 .app-shell.wb .reach-page .setting-card { display: grid; gap: 8px; padding: 20px 20px; }
 .app-shell.wb .reach-page .setting-card > .setting-row { min-height: 0; margin: 0; padding: 0; border: 0; }
 .reach-card-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-card); font-weight: 700; }
@@ -160,7 +139,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .app-shell.wb .reach-page .playit-row > div:first-child > :not(.reach-card-title),
 .app-shell.wb .reach-page .reach-public { margin-left: 40px; }
 
-/* Player pop-up: roomier (it was ~400px with values cut short). */
 .add-modal.player-detail { width: min(780px, calc(100vw - 48px)); max-width: none; gap: 16px; padding: 24px 24px; }
 .add-modal.player-detail:has(.inv-pair) { width: min(940px, calc(100vw - 48px)); }
 .add-modal.player-detail .monitor-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -169,7 +147,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .add-modal.player-detail .monitor-grid strong.text-value { font-size: var(--fs-card); }
 .add-modal.player-detail .player-detail-head strong { font-size: var(--fs-title); }
 
-/* Studio list tools: four compact chips in a 2×2 grid instead of four full-width bars (they took ~200px). */
 .studio-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
 .studio-tools .studio-assets-entry { min-width: 0; margin: 0; padding: 8px 12px; border-color: var(--line-soft); border-radius: var(--r-sm); font-size: var(--fs-body); }
 .studio-tools .studio-assets-entry span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -178,21 +155,16 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .studio-tools .studio-assets-entry.chosen svg { color: var(--text); }
 .add-modal.player-detail .monitor-grid > .player-world { grid-column: span 2; }
 
-/* Server cards: one line of details (no wrapping under a long name), every card the same height. */
 .server-layout.cards .server-card { align-items: center; min-height: 76px; }
 .server-layout.cards .sc-meta { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
 .server-layout.cards .sc-meta-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .server-layout.cards .server-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .server-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* Number steppers grow with the number (29999984 was cut to 2999998). */
 .app-shell.wb .wb-stepper input { width: auto; field-sizing: content; min-width: 64px; max-width: 140px; padding: 0 8px; }
-/* Full-page forms (web account, tasks): fields and their buttons in one column, not stretched to the window. */
 .task-form { max-width: 640px; }
 .app-frame .modal-backdrop.as-panel .add-modal:has(.task-form) .modal-actions { max-width: 640px; }
 
-
-/* 113. Server Settings category at the bottom of the rail; logs views in one box style; server tabs apart */
 .wb-rail button.rail-bottom { margin-top: auto; }
 .config-page .page-body { display: grid; align-content: start; gap: 12px; }
 .config-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -201,7 +173,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .app-frame .config-page .settings-group { padding: 4px 16px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
 .app-frame .config-page .settings-group-title { display: none; }
 
-/* Every Logs view: title and filters on the page, the entries in one lighter box (like Crashes and Summary). */
 .log-page > .log-head { min-height: 36px; align-items: center; }
 .log-page .run-list,
 .app-shell.wb .log-page .audit-center { border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
@@ -211,7 +182,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .log-page .log-view.events > .daily-stats { flex: none; }
 .log-page .log-view.events > .timeline-panel { flex: 1 1 0; }
 
-/* Server tabs: each open server is its own outlined pill with its icon. */
 .wb-top > .wb-tabs { gap: 8px; }
 .wb-top > .wb-tabs .wb-tab { border: 1px solid var(--line); background: transparent; }
 .wb-top > .wb-tabs .wb-tab:hover { background: var(--panel-2); }
@@ -220,15 +190,12 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .wb-tab-core { position: relative; display: grid; width: 22px; height: 22px; flex: none; place-items: center; border-radius: var(--r-xs); background: var(--panel-2); }
 .wb-tab-core > .core-logo, .wb-tab-core > svg { width: 15px; height: 15px; object-fit: contain; border-radius: var(--r-xs); }
 .wb-tab-core > .status-dot { position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--bg); }
-/* A stopped server shows no dot on its icon; only a live state does. */
 .wb-tab-core > .status-dot.status-stopped,
 .wb-homerail-servers .wb-rail-status.status-stopped { display: none; }
 .wb-tab-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 
-/* Monolink page: the teams screen uses the full width. */
 .monolink-page { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 
-/* Summary timeline: rows keep their height (the list fills the box) and line up in columns. */
 .log-page .timeline-list { align-content: start; }
 .log-page .timeline-list > div { display: grid; grid-template-columns: 72px 92px minmax(0, 140px) minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 12px; font-size: var(--fs-body); }
 .log-page .timeline-list > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -239,9 +206,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .log-page .daily-stats strong { font-size: var(--fs-body); }
 .log-page .daily-stats p, .log-page .daily-stats small { font-size: var(--fs-label); }
 
-
-/* ── One toolbar look (2026-11-25): every page's search box and category buttons are the same
-   size, colour and place. SearchField = .ui-search, FilterTabs = .ui-tabs (same as .wb-seg). ── */
 .ui-search,
 .app-shell.wb .ui-search,
 .app-shell.wb .wb-head .search,
@@ -296,7 +260,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .app-shell.wb .wb-head .wb-seg.slide::before { display: none; }
 .app-shell.wb .wb-head .wb-seg.slide { display: inline-flex; }
 
-/* The page head row: title, categories, then search and buttons on the right. */
 .app-shell.wb .wb-head { gap: 8px; min-height: 40px; margin-bottom: 16px; }
 .app-shell.wb .wb-head h1 { margin-right: 8px; }
 .app-shell.wb .wb-head .button.wb-pill,
@@ -306,12 +269,10 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
   .ui-search, .app-shell.wb .wb-head .search, .app-shell.wb .wb-search-field { flex-basis: 180px; width: 180px; }
 }
 
-/* Server tabs move by press-and-drag; the cursor changes only while a tab is being moved. */
 .wb-top > .wb-tabs .wb-tab { user-select: none; -webkit-user-select: none; }
 .wb-top > .wb-tabs .wb-tab.dragging { opacity: 0.65; }
 body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 
-/* Settings page: the shell fills the page like a terminal. */
 .config-page.config-shell { display: flex; flex-direction: column; min-height: 0; }
 .config-page.config-shell > .wb-head { flex: none; }
 .config-page.config-shell > :not(.wb-head) { flex: 1 1 auto; min-height: 0; }
@@ -319,7 +280,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .msmp-note { margin: 0; font-size: var(--fs-body); }
 .rewind-page > .rewind-paused { margin: 0 0 8px; }
 
-/* Players (2026-11-25): head row like every page, a folding add form, icon toggles on each row. */
 .player-page .page-body > .wb-head { margin-bottom: 0; }
 .player-add-card { display: grid; gap: 8px; padding: 16px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
 .player-add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -333,8 +293,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .player-quick-button.danger.on { background: var(--danger-soft); color: var(--danger); box-shadow: none; }
 .player-quick-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
-/* Studio (2026-11-25 overhaul): one toolbar on top (Files · Assets · Held item, Share, Copy, New), a searchable
-   file list that folds by kind, the start page in groups. */
 .studio-page > .studio-bar { flex: none; margin-bottom: 0; }
 .studio-page .studio-list { display: flex; flex-direction: column; gap: 8px; }
 .studio-page .studio-find { flex: none; width: auto; margin-bottom: 4px; }
@@ -368,7 +326,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   .studio-group-toggle > svg:first-child { transition: none; }
 }
 
-/* Live settings and the paused-history note: one quiet bar (icon, name, words, button). */
 .msmp-bar { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px 8px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); font-size: var(--fs-body); }
 .msmp-bar > svg { flex: none; width: 16px; height: 16px; color: var(--text-3); }
 .msmp-bar > strong { flex: none; font-weight: 600; }
@@ -376,24 +333,16 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .msmp-card .msmp-body { display: grid; gap: 12px; padding: 16px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
 .config-page .page-body { gap: 12px; }
 
-/* Heads that sit one level deeper (Players in its page body, Studio in its own page) follow the same
-   no-title rule as every other server page, and take the full width. */
-
 .player-page .page-body > .player-head { align-self: stretch; width: 100%; }
 .app-shell.wb .wb-head .button, .app-shell.wb .wb-head .dropdown-trigger, .app-shell.wb .wb-crumbs .button { height: 36px; }
 .app-shell.wb .wb-head .dropdown-trigger { border-radius: var(--r-full); }
-/* A search box in a column (Studio file list) keeps its pill shape instead of growing tall. */
 .app-shell.wb .ui-search { height: 36px; max-height: 36px; }
 .studio-list > .ui-search { flex: none; width: auto; margin: 0 0 8px; }
 
-/* ── 117. Monolink head, mods & plugins list, Compare servers ── */
-
-/* Monolink: the title and its tabs on one row, with room before the page below. */
 .monolink-page > .monolink-head { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 16px; min-height: 44px; margin: 0 0 24px; }
 .monolink-page > .monolink-head h1 { margin: 0; }
 .monolink-page > .team-log > .team-log-head { margin-top: 0; }
 
-/* Mods & plugins: one-tab filters say nothing, row tools show on hover or focus, a smaller icon. */
 .addon-bar .ui-tabs:has(> .ui-tab:only-child) { display: none; }
 .app-shell.wb .addon-page .addon-bar .addon-search { order: -1; }
 .monolink-page > .team-log > .team-log-head strong { display: none; }
@@ -409,7 +358,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 @media (hover: none) { .addon-list .addon-row .list-actions .icon-button { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .addon-list .addon-row .list-actions .icon-button { transition: none; } }
 
-/* Compare servers: both sides on top, one tab per part, a table with column heads. */
 .modal-backdrop.roomy .add-modal.compare-dialog { width: min(1120px, 100%); height: min(860px, 100%); max-height: none; margin: auto; gap: 16px; padding: 20px 24px 24px; overflow: hidden; }
 .cmp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cmp-top h2 { margin: 0; padding: 0; font-size: var(--fs-title); font-weight: 650; letter-spacing: -0.01em; }
@@ -479,18 +427,12 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   .cmp-row { grid-template-columns: minmax(100px, 0.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 0 12px; }
 }
 
-
-/* ── 118. Side lists (Studio files, History changes), Studio right column, roomier mod/file rows,
-   server settings without the right panel, Settings tabs full width. ── */
-
-/* A search box at the top of a side list fills the list's width (.app-shell.wb .ui-search set 260px before). */
 .app-shell.wb .git-list > .ui-search { flex: none; align-self: stretch; width: auto; min-width: 0; height: 40px; max-height: 40px; margin: 0 0 8px; padding: 0 16px; }
 .app-shell.wb .git-list > .ui-search > input { font-size: var(--fs-body); }
 .app-shell.wb .git-list > .ui-search > svg { width: 16px; height: 16px; }
 .app-shell.wb .studio-page .studio-list,
 .app-shell.wb .rewind-page .git-list { padding: 12px; }
 
-/* Rows in both lists: separate rounded tiles with a little air, no hairlines between them. */
 .app-shell.wb .studio-page .studio-rows,
 .app-shell.wb .rewind-rows { display: flex; flex-direction: column; gap: 2px; }
 .app-shell.wb .studio-page .studio-rows .list-row::before,
@@ -500,7 +442,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .app-shell.wb .studio-page .studio-rows .list-row.selected .list-title,
 .app-shell.wb .rewind-rows .list-row.selected .list-title { font-weight: 600; }
 
-/* Studio: kind headings read as headings, files sit under them in one indent. */
 .app-shell.wb .studio-page .studio-groups { gap: 8px; }
 .app-shell.wb .studio-page .studio-group + .studio-group { margin-top: 0; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .app-shell.wb .studio-page .studio-group-head { min-height: 38px; padding: 0; }
@@ -517,7 +458,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .app-shell.wb .studio-page .studio-rows .studio-row.off .list-title { color: var(--text-3); }
 .app-shell.wb .studio-page .studio-list-empty { margin: 0; padding: 16px 8px; color: var(--text-3); font-size: var(--fs-body); }
 
-/* History: a file mark in front, name on top, folder and time under it, day labels as plain headings. */
 .app-shell.wb .rewind-rows .list-row { min-height: 58px; padding: 8px 12px; gap: 0 12px; border-radius: var(--r-sm); }
 .app-shell.wb .rewind-rows .list-lead { width: auto; }
 .rewind-mark { display: inline-grid; flex: none; width: 34px; height: 34px; place-items: center; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }
@@ -531,7 +471,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .app-shell.wb .rewind-rows .rewind-meta .chip,
 .app-shell.wb .rewind-rows .git-state { font-size: var(--fs-label); }
 
-/* Studio right column: the 3D view (moved out of the form) above the game preview, one scroll. */
 .studio-side { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 12px; padding: 12px 12px 12px 0; overflow-y: auto; }
 .studio-side-3d { display: flex; flex-direction: column; gap: 12px; }
 .studio-side-3d:empty { display: none; }
@@ -549,7 +488,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   .studio-side { padding: 0 12px 12px; overflow: visible; }
 }
 
-/* Mods and plugins: taller rows with a little space between them. */
 .app-shell.wb .addon-list .addon-row { min-height: 68px; padding-block: 12px; }
 .app-shell.wb .addon-list .addon-row + .addon-row { margin-top: 4px; }
 .app-shell.wb .addon-list .addon-icon { width: 42px; height: 42px; border-radius: var(--r-sm); }
@@ -558,7 +496,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .app-shell.wb .addon-list .addon-row .list-title { font-size: var(--fs-body); }
 .app-shell.wb .addon-list .addon-row .list-sub { margin-top: 2px; font-size: var(--fs-label); }
 
-/* Files: taller rows, bigger marks (the virtual list measures each row, ROW_ESTIMATE follows). */
 .app-shell.wb .file-virtual > .file-row { min-height: 56px; padding-block: 8px; }
 .app-shell.wb .file-row .file-mark { width: 34px; height: 34px; border-radius: var(--r-sm); }
 .app-shell.wb .file-row .file-mark svg { width: 17px; height: 17px; }
@@ -566,8 +503,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .app-shell.wb .file-row .list-title { font-size: var(--fs-body); }
 .app-shell.wb .file-head-list .file-head { min-height: 44px; }
 
-/* Server settings: no side panel. A changed row stands out in place with its saved value and an undo,
-   and the save bar at the bottom shows at every width. */
 .app-shell.wb.in-server .props-page .save-bar,
 .app-shell.wb .props-page .save-bar { display: flex; }
 .app-shell.wb .wb-props .property-row.changed { margin: 0 -16px; padding: 12px 16px; border-bottom-color: transparent; border-radius: var(--r-md); background: var(--raise); }
@@ -578,11 +513,9 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .property-undo:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .property-undo svg { width: 13px; height: 13px; }
 
-/* Server Settings tabs use the whole width; rows wrap their text, not the page. */
 .config-page .page-body { max-width: none; }
 .app-frame .config-page .settings-group { width: 100%; box-sizing: border-box; }
 
-/* 119. Studio home: the files already made, by kind, as cards that open them. */
 .studio-page .studio-home { gap: 16px; }
 .studio-home .studio-start-head { margin-bottom: 4px; }
 .studio-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
@@ -598,7 +531,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   .studio-home-card { transition: none; }
 }
 
-/* 120. Studio editor: name row and view row apart (the view switch keeps its pill look), table of contents for long forms. */
 .app-shell.wb .studio-page .studio-head { border-bottom: 0; padding-bottom: 8px; }
 .studio-head-title small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-views { display: flex; flex: none; align-items: center; gap: 8px; padding: 0 16px 12px; border-bottom: 1px solid var(--line-soft); }
@@ -613,7 +545,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 @media (max-width: 1100px) { .studio-toc { display: none; } }
 @media (prefers-reduced-motion: reduce) { .studio-toc button { transition: none; } }
 
-/* ── 122. Monolink Roles tab: the roles editor across the page, a line on what roles are for. ── */
 .monolink-page > .monolink-roles { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .monolink-page > .monolink-roles .monolink-roles-lead { margin: 0; }
 .monolink-page > .monolink-roles > .roles-card { display: grid; gap: 16px; margin: 0; padding: 20px; }
@@ -622,6 +553,5 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .monolink-roles .web-card-head strong { font-size: var(--fs-card); }
 .monolink-roles .web-card-head small { color: var(--text-3); font-size: var(--fs-body); }
 
-/* The usage-counts notice says what is sent, so it wraps instead of cutting off. */
 .stats-toast .task-head { align-items: flex-start; }
 .stats-toast .task-head small { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.45; }

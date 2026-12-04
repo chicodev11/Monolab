@@ -1,5 +1,3 @@
-//! Velocity networks: the proxy's server list in velocity.toml and modern forwarding on the servers behind it.
-
 use toml_edit::{value, Array, DocumentMut, Item, Table};
 
 pub struct VelocityConfig {
@@ -29,7 +27,6 @@ pub fn read_velocity(text: &str) -> Result<VelocityConfig, String> {
     Ok(VelocityConfig { modern, servers, first, secret_file })
 }
 
-/// Turns on modern forwarding and replaces the server list; forced hosts naming the old servers are cleared.
 pub fn write_velocity(text: &str, servers: &[(String, String)], first: &str) -> Result<String, String> {
     let mut doc: DocumentMut = text.parse().map_err(|error| format!("velocity.toml could not be read: {error}"))?;
     doc["player-info-forwarding-mode"] = value("modern");
@@ -52,7 +49,6 @@ pub fn write_velocity(text: &str, servers: &[(String, String)], first: &str) -> 
     Ok(doc.to_string())
 }
 
-/// A name Velocity accepts as a server key, unique among `taken`.
 pub fn server_key(name: &str, taken: &[String]) -> String {
     let mut base: String =
         name.to_lowercase().chars().map(|one| if one.is_ascii_alphanumeric() || one == '-' || one == '_' { one } else { '-' }).collect();
@@ -78,7 +74,6 @@ fn meaningful(line: &str) -> bool {
     !trimmed.is_empty() && !trimmed.starts_with('#')
 }
 
-/// The lines after `start` that belong to the block opened there (deeper indent, or blank/comment lines).
 fn block_end(lines: &[String], start: usize) -> usize {
     let base = indent(&lines[start]);
     let mut end = start + 1;
@@ -95,7 +90,6 @@ fn find_key(lines: &[String], from: usize, to: usize, depth: usize, key: &str) -
     (from..to).find(|&at| indent(&lines[at]) == depth && lines[at].trim_start().strip_prefix(key).is_some_and(|rest| rest.starts_with(':')))
 }
 
-/// paper-global.yml with `proxies.velocity` set to on or off, keeping everything else as written.
 pub fn paper_velocity(yaml: &str, on: bool, secret: &str) -> String {
     let eol = if yaml.contains("\r\n") { "\r\n" } else { "\n" };
     let mut lines: Vec<String> = yaml.lines().map(str::to_string).collect();
@@ -129,7 +123,6 @@ pub fn paper_velocity(yaml: &str, on: bool, secret: &str) -> String {
     out
 }
 
-/// Whether paper-global.yml already forwards from a Velocity proxy with this secret.
 pub fn paper_velocity_on(yaml: &str, secret: &str) -> bool {
     let lines: Vec<String> = yaml.lines().map(str::to_string).collect();
     let Some(proxies) = find_key(&lines, 0, lines.len(), 0, "proxies") else { return false };
@@ -144,7 +137,6 @@ pub fn paper_velocity_on(yaml: &str, secret: &str) -> bool {
     read("enabled").as_deref() == Some("true") && read("secret").as_deref() == Some(secret)
 }
 
-/// server.properties with one key set, added when missing.
 pub fn set_property(text: &str, key: &str, wanted: &str) -> String {
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut found = false;
@@ -173,7 +165,6 @@ pub fn property(text: &str, key: &str) -> Option<String> {
     })
 }
 
-/// FabricProxy-Lite's config with forwarding from Velocity on and this secret.
 pub fn fabric_proxy(text: &str, secret: &str) -> Result<String, String> {
     let mut doc: DocumentMut = text.parse().map_err(|error| format!("FabricProxy-Lite.toml could not be read: {error}"))?;
     doc["hackOnlineMode"] = value(true);
@@ -185,7 +176,6 @@ pub fn fabric_proxy_on(text: &str, secret: &str) -> bool {
     text.parse::<DocumentMut>().ok().and_then(|doc| doc.get("secret").and_then(Item::as_str).map(|one| one == secret)).unwrap_or(false)
 }
 
-/// A new forwarding secret: 24 hex characters.
 pub fn new_secret() -> Result<String, String> {
     let mut bytes = [0_u8; 12];
     getrandom::fill(&mut bytes).map_err(|error| format!("Could not make a secret: {error}"))?;
@@ -253,7 +243,6 @@ compression-threshold = 256
         assert!(crlf.contains("enabled: true\r\n") && !crlf.contains("\r\r"));
     }
 
-    /// SE_PAPER_GLOBAL=<a real paper-global.yml>: only the velocity lines change.
     #[test]
     #[ignore]
     fn edits_a_real_paper_global() {

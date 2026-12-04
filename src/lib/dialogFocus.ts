@@ -1,9 +1,3 @@
-/**
- * Keyboard reach for every modal dialog (`role="dialog"` with `aria-modal`, or `role="alertdialog"`):
- * focus moves into a dialog when it opens, Tab and Shift+Tab stay inside the topmost one, and focus
- * goes back where it was when it closes. Escape is handled by the app (it closes the topmost popup).
- */
-
 const DIALOGS = '[role="dialog"][aria-modal="true"], [role="alertdialog"]';
 const FOCUSABLE = [
   "a[href]",
@@ -16,7 +10,6 @@ const FOCUSABLE = [
 ].join(",");
 
 export function topDialog(root: ParentNode = document): HTMLElement | null {
-  // A docked panel (Settings, Tasks…) shares the page with the navigation, so it isn't trapped.
   const all = [...root.querySelectorAll<HTMLElement>(DIALOGS)].filter((one) => !one.closest(".as-panel"));
   return all.at(-1) ?? null;
 }
@@ -27,7 +20,6 @@ export function focusables(dialog: HTMLElement): HTMLElement[] {
   );
 }
 
-/** Where Tab goes from `current` inside `dialog`: wraps at either end, or null to let the browser move. */
 export function nextInside(dialog: HTMLElement, current: Element | null, back: boolean): HTMLElement | null {
   const list = focusables(dialog);
   if (!list.length) return dialog;
@@ -48,12 +40,10 @@ function enter(dialog: HTMLElement) {
   }
 }
 
-/** Starts watching; returns a function that stops. */
 export function watchDialogFocus(): () => void {
   const returns: { dialog: HTMLElement; back: Element | null }[] = [];
   let shown: HTMLElement | null = null;
   const check = () => {
-    // Forget dialogs that are gone, sending focus back where it was before each opened.
     for (let index = returns.length - 1; index >= 0; index -= 1) {
       const one = returns[index];
       if (one.dialog.isConnected) continue;
@@ -64,7 +54,6 @@ export function watchDialogFocus(): () => void {
     const top = topDialog();
     if (top && top !== shown && !returns.some((one) => one.dialog === top)) {
       returns.push({ dialog: top, back: document.activeElement });
-      // After React has put the content in.
       requestAnimationFrame(() => top.isConnected && enter(top));
     }
     shown = top;

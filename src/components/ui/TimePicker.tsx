@@ -2,7 +2,6 @@ import { Dropdown } from "./Dropdown";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-/** "HH:MM" picked with the app's own dropdowns instead of the browser's time input. */
 export function TimePicker({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
   const [hourText, minuteText] = value.split(":");
   const hour = Math.min(23, Math.max(0, Number(hourText) || 0));

@@ -9,11 +9,6 @@ import { List, ListRow } from "../primitives";
 
 type Draft = { id: string; name: string; perms: string[] };
 
-/**
- * The host's own roles next to the built-in ones: make one, rename it, tick what it may do, delete it.
- * A role people still have is deleted only after picking where they move. Saved in the app settings and
- * checked by the host for web panel accounts and Monolink teammates alike.
- */
 export function RolesEditor({
   onError,
   onNotice,
@@ -27,7 +22,6 @@ export function RolesEditor({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [leaving, setLeaving] = useState<{ role: RoleView; to: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  // The role whose people and permissions are shown under its row.
   const [open, setOpen] = useState<string | null>(null);
 
   async function save() {
@@ -77,7 +71,6 @@ export function RolesEditor({
       <div className="role-perms" role="group" aria-label={tr("Permissions")}>
         {PERMS.map((perm) => (
           <label key={perm} className={`role-perm${draft.perms.includes(perm) ? " on" : ""}`}>
-            {/* A large checkbox in front, like picking what an invite link allows (the user's call, 2026-11-21). */}
             <input type="checkbox" className="role-check" checked={draft.perms.includes(perm)} onChange={(event) => toggle(perm, event.target.checked)} />
             <span>
               <strong>{permLabel(perm)}</strong>
@@ -197,7 +190,6 @@ export function RolesEditor({
   );
 }
 
-/** What a role may do, permission by permission, and who has it on this PC. */
 function RoleDetail({ role }: { role: RoleView }) {
   const holders = role.holders ?? [];
   const web = holders.filter((one) => one.via === "web");
@@ -243,7 +235,6 @@ function RoleDetail({ role }: { role: RoleView }) {
   );
 }
 
-/** A role picker for one person or invite: Manager, Viewer and the host's own roles (Admin too when `admin`). */
 export function RolePicker({
   value,
   onChange,
@@ -253,9 +244,7 @@ export function RolePicker({
 }: {
   value: string;
   onChange: (role: string) => void;
-  /** Offer Admin too (web panel accounts only). */
   admin?: boolean;
-  /** Offer "" first with this label (a teammate's team role). */
   inherit?: string;
   disabled?: boolean;
 }) {

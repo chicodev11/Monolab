@@ -1,19 +1,11 @@
-//! In-game item quick edit: the app asks the add-on for a player's main-hand item and puts an edited one back,
-//! through files in `<studio>/live/` (both add-ons, local or over SFTP): `item-ask.json` / `item-set.json` go in,
-//! `item.json` comes back with the same `nonce`. Paper answers in the game's item JSON (`json`); Pumpkin in item
-//! NBT as hex (`nbtHex`), which is turned into the same JSON shape here and back.
-
 use serde_json::{Map, Number, Value};
 
 pub const ASK_FILE: &str = "live/item-ask.json";
 pub const SET_FILE: &str = "live/item-set.json";
 pub const ANSWER_FILE: &str = "live/item.json";
-/// The test tool's request and answer (both add-ons' `StudioTests`).
 pub const FIRE_FILE: &str = "live/fire.json";
 pub const FIRED_FILE: &str = "live/fired.json";
 
-/// What one rule did in a test event: `matched` is false when its "when" settings (blocks, message…) didn't take
-/// the event; then `passed` and `ran` are empty.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, specta::Type)]
 pub struct TestRun {
     pub rule: String,
@@ -22,7 +14,6 @@ pub struct TestRun {
     pub ran: Vec<String>,
 }
 
-/// The test answer's runs, or why there are none.
 pub fn read_runs(answer: &Value) -> Result<Vec<TestRun>, String> {
     if let Some(problem) = answer.get("error").and_then(Value::as_str) {
         return Err(problem.to_string());
@@ -43,8 +34,6 @@ pub fn read_runs(answer: &Value) -> Result<Vec<TestRun>, String> {
         .collect())
 }
 
-/// Item NBT (as the fork's `to-nbt` gives it) as JSON: numbers lose their NBT width, which the game's item reader
-/// doesn't mind (it reads any number type), arrays become lists.
 pub fn json_of_nbt(value: &fastnbt::Value) -> Value {
     use fastnbt::Value as Nbt;
     match value {
@@ -63,8 +52,6 @@ pub fn json_of_nbt(value: &fastnbt::Value) -> Value {
     }
 }
 
-/// JSON back to NBT for the fork's `from-nbt`: whole numbers are ints (longs when too big), others doubles, true and
-/// false bytes. A list with any fraction is all doubles, since NBT lists hold one type.
 pub fn nbt_of_json(value: &Value) -> Result<fastnbt::Value, String> {
     use fastnbt::Value as Nbt;
     Ok(match value {
@@ -116,7 +103,6 @@ pub fn unhex(text: &str) -> Result<Vec<u8>, String> {
         .collect()
 }
 
-/// The answer file's item as pretty JSON, or why there is none.
 pub fn read_answer(answer: &Value) -> Result<String, String> {
     if let Some(problem) = answer.get("error").and_then(Value::as_str) {
         return Err(problem.to_string());
@@ -134,7 +120,6 @@ pub fn read_answer(answer: &Value) -> Result<String, String> {
     serde_json::to_string_pretty(&item).map_err(|error| error.to_string())
 }
 
-/// The request to put `text` (item JSON) in the player's hand: JSON for Paper, NBT hex for Pumpkin.
 pub fn set_request(player: &str, nonce: u64, text: &str, pumpkin: bool) -> Result<Value, String> {
     let item: Value = serde_json::from_str(text).map_err(|error| format!("That isn't JSON: {error}"))?;
     if !item.get("id").is_some_and(Value::is_string) {

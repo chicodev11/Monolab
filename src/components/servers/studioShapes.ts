@@ -1,8 +1,3 @@
-/**
- * Pack 3D preview: studio blocks, furniture and armor as a Blockbench model, so the files viewer's ModelView can
- * draw and turn them. Pictures are data URLs; a face with no picture is drawn plain grey.
- */
-
 type Face = { uv: number[]; texture?: number; rotation?: number };
 type Element = { uuid: string; type: "cube"; from: number[]; to: number[]; origin?: number[]; rotation?: number[]; inflate?: number; faces: Record<string, Face> };
 type Texture = { source: string; uv_width: number; uv_height: number };
@@ -12,7 +7,6 @@ function model(elements: Element[], textures: Texture[], width = 16, height = 16
   return JSON.stringify({ meta: { box_uv: false }, resolution: { width, height }, textures, elements, outliner: elements.map((one) => one.uuid) });
 }
 
-/** The UV a face gets when the model file doesn't say (Minecraft's own rule). */
 export function autoUv(side: (typeof SIDES)[number], from: number[], to: number[]): number[] {
   const [x1, y1, z1] = from;
   const [x2, y2, z2] = to;
@@ -28,7 +22,6 @@ export function autoUv(side: (typeof SIDES)[number], from: number[], to: number[
   }
 }
 
-/** A full block: one picture on the sides, maybe its own top and bottom. */
 export function cubeModel(side: string | null, top: string | null = side, bottom: string | null = top): string {
   const textures: Texture[] = [];
   const index = (url: string | null) => {
@@ -43,11 +36,6 @@ export function cubeModel(side: string | null, top: string | null = side, bottom
   return model([{ uuid: "block", type: "cube", from: [0, 0, 0], to: [16, 16, 16], faces }], textures);
 }
 
-/**
- * A flat item as the game draws it in hand: the picture extruded one pixel deep. Each row's runs of solid pixels
- * become one thin box (front and back show the picture, the edges the edge pixel's color). `solid` says which
- * pixels are not see-through; a picture too big to extrude (over 128×128) is shown as a flat card.
- */
 export function spriteModel(picture: string | null, width = 16, height = 16, solid?: (x: number, y: number) => boolean): string {
   if (!picture) return model([{ uuid: "card", type: "cube", from: [0, 0, 7.5], to: [16, 16, 8.5], faces: Object.fromEntries(SIDES.map((one) => [one, { uv: [0, 0, 16, 16] }])) }], []);
   const textures: Texture[] = [{ source: picture, uv_width: width, uv_height: height }];
@@ -89,7 +77,6 @@ export function spriteModel(picture: string | null, width = 16, height = 16, sol
   return model(elements, textures, width, height);
 }
 
-/** A plant: the picture on two crossed planes, like a flower. */
 export function plantModel(picture: string | null): string {
   const textures: Texture[] = picture ? [{ source: picture, uv_width: 16, uv_height: 16 }] : [];
   const texture = picture ? 0 : undefined;
@@ -108,7 +95,6 @@ export function plantModel(picture: string | null): string {
 type JsonFace = { uv?: number[]; texture?: string; rotation?: number };
 type JsonElement = { from?: number[]; to?: number[]; rotation?: { angle?: number; axis?: string; origin?: number[] }; faces?: Record<string, JsonFace> };
 
-/** The studio texture name a model's texture path means (`monolab:studio/ruby` → `ruby`), or null for a game one. */
 export function textureName(path: string): string | null {
   const bare = path.replace(/^monolab:/, "");
   if (path.startsWith("minecraft:") || (!path.includes(":") && /^(block|item)\//.test(bare))) return null;
@@ -116,10 +102,6 @@ export function textureName(path: string): string | null {
   return name || null;
 }
 
-/**
- * A block model (Blockbench's Java JSON export): its elements, with `pictures` for the studio textures it names.
- * Texture references (`#0`) are followed to the `textures` map.
- */
 export function jsonModel(source: string, pictures: Record<string, string>): string {
   const read = JSON.parse(source) as { textures?: Record<string, string>; elements?: JsonElement[] };
   const map = read.textures ?? {};
@@ -153,7 +135,6 @@ export function jsonModel(source: string, pictures: Record<string, string>): str
   return model(elements, textures);
 }
 
-/** One box of the game's humanoid armor model: box UV from `at` on the 64×32 armor picture. */
 function box(uuid: string, from: number[], to: number[], at: number[], inflate: number, texture: number | undefined): Element {
   const [u, v] = at;
   const [w, h, d] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
@@ -170,7 +151,6 @@ function box(uuid: string, from: number[], to: number[], at: number[], inflate: 
   return { uuid, type: "cube", from: from.map((one) => one - inflate), to: to.map((one) => one + inflate), faces };
 }
 
-/** A grey stand-in player wearing one armor piece (`head`, `chest`, `legs` or `feet`) drawn from its picture. */
 export function armorModel(slot: string, picture: string | null): string {
   const textures: Texture[] = picture ? [{ source: picture, uv_width: 64, uv_height: 32 }] : [];
   const t = picture ? 0 : undefined;

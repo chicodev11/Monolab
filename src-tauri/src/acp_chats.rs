@@ -1,7 +1,3 @@
-//! Saved conversations with ACP agents, one JSON file each under `<data>/acp-chats/<server>/`.
-//! The app keeps what was shown (the lines) so a conversation can be read again later; the agent's
-//! own `sessionId` is kept too, to pick the conversation up with `session/load` when the agent can.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +9,6 @@ pub struct AcpChatMeta {
     pub id: String,
     pub agent: String,
     pub title: String,
-    /// Seconds since 1970.
     pub updated: f64,
 }
 
@@ -24,15 +19,12 @@ pub struct AcpChat {
     pub agent: String,
     pub title: String,
     pub updated: f64,
-    /// The agent's session, for `session/load`.
     #[serde(default)]
     pub session_id: String,
-    /// What the screen showed, as JSON text (the app's own line format).
     #[serde(default)]
     pub lines: String,
 }
 
-/// Chat ids the app makes: letters, digits and dashes.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '-')
 }

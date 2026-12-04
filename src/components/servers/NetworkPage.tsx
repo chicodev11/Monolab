@@ -13,7 +13,6 @@ type Check = { label: string; ok: boolean | null; fix?: string };
 
 const LOADER = /^(fabric|quilt|neoforge|forge)/i;
 
-/** The friend invite page link (F6, site/join.html): everything rides after #, so mnlab.cc never sees it. */
 async function inviteLink(server: NetworkServer, address: string): Promise<string> {
   const loader = server.core.match(LOADER)?.[1]?.toLowerCase();
   const mods = loader
@@ -26,7 +25,6 @@ async function inviteLink(server: NetworkServer, address: string): Promise<strin
   return `https://mnlab.cc/join#${btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
 }
 
-/** A server's Network tool: the addresses friends join with, playit, a VPS tunnel and port forwarding. */
 export function NetworkPage({
   server,
   playit,
@@ -35,7 +33,6 @@ export function NetworkPage({
 }: {
   server: NetworkServer;
   playit: { tunnels: { localPort: number; address: string }[] } | null;
-  /** The playit card, drawn by the app that owns playit's state. */
   playitCard: ReactNode;
   sshHosts: Parameters<typeof VpsTunnelCard>[0]["hosts"];
 }) {
@@ -48,7 +45,6 @@ export function NetworkPage({
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [checking, setChecking] = useState(false);
 
-  /** "Can friends get in?" (F1): the server, this PC, the home network and the public address, each with what to do. */
   async function testReach() {
     setChecking(true);
     const out: Check[] = [];
@@ -118,7 +114,6 @@ export function NetworkPage({
         return (
         <div className="tool-content reach-page">
           <div className="page-body">
-          {/* The one address to send friends (T26): playit.gg when there is a tunnel, else the home network one. */}
           {(() => {
             const best = tunnel?.address || (lanIp ? `${lanIp}:${server.port}` : `localhost:${server.port}`);
             const outside = !!tunnel?.address;
@@ -139,7 +134,6 @@ export function NetworkPage({
                     <Icon name={copied === "hero" ? "check" : "copy"} />
                     {tr("Copy")}
                   </button>
-                  {/* An invite to paste in a chat (F6): the address and the game version friends need. */}
                   <button
                     type="button"
                     className="button secondary"

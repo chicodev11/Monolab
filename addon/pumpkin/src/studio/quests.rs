@@ -1,7 +1,3 @@
-//! Quests on Pumpkin (same files and rules as Paper's `StudioQuests`, shared in `studio_format::quest`). Progress is
-//! kept on the player (`monolab:quests`); what happens to them (kills, pickups, blocks, crafts, catches, NPC talks,
-//! where they stand) moves their active quests on, with an action bar line, a chat line per step and a title at the end.
-
 use super::Studio;
 use super::play::{Run, TAG};
 use pumpkin_plugin_api::persistent_data::PersistentDataHolder;
@@ -23,7 +19,6 @@ impl Studio {
         move |id: &str| self.data_of("quest", id)
     }
 
-    /// Something happened to a player that quest steps may count.
     pub async fn quest_event(&mut self, server: &Server, player: &Player, kind: &str, target: &str, amount: u32) {
         if self.active_rows("quest").is_empty() {
             return;
@@ -40,7 +35,6 @@ impl Studio {
         self.quest_changes(server, player, changes).await;
     }
 
-    /// Once a second: `visit` steps for players who wait on one.
     pub async fn tick_quests(&mut self, server: &Server, players: &[&Player]) {
         if self.active_rows("quest").is_empty() {
             return;
@@ -96,7 +90,6 @@ impl Studio {
         }
     }
 
-    /// The `quest` action: `start` (runs `startActions` and shows the first step), `abandon` or `complete`.
     pub(super) async fn quest_action(&mut self, server: &Server, player: &Player, id: &str, mode: &str, run: &Run) {
         let Some(data) = self.data_of("quest", id) else { return };
         let mut progress = self.quest_progress(player).await;
@@ -131,7 +124,6 @@ impl Studio {
         }
     }
 
-    /// The `quest` condition: where the player is with a quest (`active`, `done` or `new`).
     pub(super) async fn quest_state(&self, player: &Player, id: &str, state: &str) -> bool {
         quest::state(&self.quest_progress(player).await, id) == state
     }

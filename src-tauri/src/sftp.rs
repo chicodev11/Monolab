@@ -85,7 +85,6 @@ fn join(dir: &str, name: &str, windows: bool) -> String {
     }
 }
 
-/// Must be a single name (new folder, rename).
 fn plain_name(name: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\']) || name.contains('\0') {
@@ -205,7 +204,6 @@ pub async fn rename(app: &AppHandle, side: &Side, dir: &str, from: &str, to: &st
 
 const TEXT_LIMIT: u64 = 4 * 1024 * 1024;
 
-/// A text file on either side, for the SFTP editor; binary and very large files are refused.
 pub async fn read_text(app: &AppHandle, side: &Side, dir: &str, name: &str) -> Result<String, String> {
     let name = plain_name(name)?;
     let text = match side {

@@ -42,7 +42,6 @@ describe("pack 3D preview shapes", () => {
 
 describe("spriteModel", () => {
   it("extrudes each row's solid runs into one box", () => {
-    // A 4×2 picture: row 0 is solid at x 0-1 and 3, row 1 is empty.
     const solid = (x: number, y: number) => y === 0 && x !== 2;
     const read = JSON.parse(spriteModel("data:image/png;base64,", 4, 2, solid)) as { elements: { from: number[]; to: number[]; faces: Record<string, { uv: number[] }> }[] };
     expect(read.elements).toHaveLength(2);

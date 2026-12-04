@@ -1,7 +1,3 @@
-//! Plugins and mods in a server's `plugins/` and `mods/`, in the app's shapes (`scan_addons`,
-//! `toggle_addon`, `delete_addon`, `add_addon_upload`). Turning one off renames `x.jar` to
-//! `x.jar.disabled`; deleting moves it to the server's `.monolab-trash/addons/`.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -56,7 +52,6 @@ pub fn scan(root: &Path) -> Vec<AddonEntry> {
     out
 }
 
-/// An add-on file of this server, by its name in `plugins/` or `mods/` (links that lead out are refused).
 fn addon_path(root: &Path, kind: &str, file_name: &str) -> Result<PathBuf, String> {
     let name = crate::transfer::plain_name(file_name)?;
     if name != file_name || !is_addon(&name) {
@@ -72,7 +67,6 @@ fn addon_path(root: &Path, kind: &str, file_name: &str) -> Result<PathBuf, Strin
     Ok(path)
 }
 
-/// Turns an add-on on or off; gives its new file name.
 pub fn toggle(root: &Path, kind: &str, file_name: &str) -> Result<String, String> {
     let path = addon_path(root, kind, file_name)?;
     let to = if let Some(plain) = file_name.strip_suffix(".disabled") { plain.to_string() } else { format!("{file_name}.disabled") };
@@ -84,7 +78,6 @@ pub fn toggle(root: &Path, kind: &str, file_name: &str) -> Result<String, String
     Ok(to)
 }
 
-/// Moves an add-on to `.monolab-trash/addons/<time>-<name>` (the file browser hides that folder).
 pub fn delete(root: &Path, kind: &str, file_name: &str) -> Result<(), String> {
     let path = addon_path(root, kind, file_name)?;
     let bin = root.join(".monolab-trash").join("addons");
@@ -93,10 +86,6 @@ pub fn delete(root: &Path, kind: &str, file_name: &str) -> Result<(), String> {
         .map_err(|error| format!("Could not move the file: {error}"))
 }
 
-/// `add_addon_upload` `{id, files:[{name,data}]}`: base64 files into `plugins/` (or `mods/` on a
-/// server that has only that). A file with the same name is replaced; the old one goes to the trash.
-/// `{added, replaced, queued}`, as the app answers (nothing is queued: a node writes straight away,
-/// and the server loads it when it starts next).
 pub fn add(root: &Path, files: &[Value], running: bool) -> Result<Value, String> {
     let kind = if !root.join("plugins").is_dir() && root.join("mods").is_dir() { "mod" } else { "plugin" };
     let folder = root.join(folder_of(kind));
@@ -110,7 +99,6 @@ pub fn add(root: &Path, files: &[Value], running: bool) -> Result<Value, String>
         if !name.to_ascii_lowercase().ends_with(".jar") {
             return Err(format!("{name} isn't a .jar file."));
         }
-        // A running server has the old jar open; swapping it under the server breaks it.
         if running && folder.join(&name).is_file() {
             return Err(format!("Stop the server before replacing {name}."));
         }

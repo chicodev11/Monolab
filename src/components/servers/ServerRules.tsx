@@ -16,16 +16,10 @@ Every agent that works on this server reads this file first.
 ## How we build and test
 `;
 
-/**
- * The server's shared AGENTS.md: the rules every agent on this server follows — the host's own and
- * teammates' agents. Everyone who can open the server reads it; the host, web panel admins and team
- * Admins or the Owner change it (the host's app checks, and records each change).
- */
 export function ServerRules({ serverId, webAdmin, onError, onNotice }: { serverId: string; webAdmin: boolean; onError: (message: string) => void; onNotice: (message: string) => void }) {
   const [text, setText] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // This PC's own servers, a web panel admin, or a team Admin or Owner through Monolink.
   const [canEdit, setCanEdit] = useState(!onWeb || (webAdmin && !onMonolink));
 
   useEffect(() => {

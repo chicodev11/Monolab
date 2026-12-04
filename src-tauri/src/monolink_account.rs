@@ -1,9 +1,3 @@
-//! Monolink account: Discord sign-in through the browser, the session token (sealed with DPAPI like
-//! the device key), calls to the account server (`mnlab.cc`) and its live connection for who is
-//! online and team changes. See `docs/monolink.md` sections 4 and 9.
-//!
-//! The token never reaches the web view: the screens call `account_api` with a path and Rust adds it.
-
 use crate::data_root::MonolabDirs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -19,12 +13,10 @@ use tokio_tungstenite::tungstenite::Message;
 
 const DEFAULT_SERVER: &str = "https://mnlab.cc";
 const SESSION_FILE: &str = "monolink-session.bin";
-/// Events the screens listen to: the account changed (signed in/out), and each live message.
 pub const CHANGED: &str = "account-changed";
 pub const LIVE: &str = "account-live";
 const SIGN_IN_WAIT: Duration = Duration::from_secs(10 * 60);
 
-/// The account server. `MONOLAB_ACCOUNTS_URL` points a test build at a local one.
 pub fn server() -> String {
     std::env::var("MONOLAB_ACCOUNTS_URL")
         .ok()
@@ -34,7 +26,6 @@ pub fn server() -> String {
         .to_string()
 }
 
-/// `fake` only for a local test server started with `--fake-sign-in`.
 fn provider() -> &'static str {
     if std::env::var("MONOLAB_FAKE_SIGN_IN").is_ok_and(|one| one == "1") {
         "fake"
@@ -47,7 +38,6 @@ fn provider() -> &'static str {
 struct State {
     token: Option<String>,
     user: Option<Value>,
-    /// Handed out by a sign-in that needs a handle; used once by `account_finish`.
     ticket: Option<String>,
     sign_in: Option<Arc<AtomicBool>>,
     live: Option<tauri::async_runtime::JoinHandle<()>>,
@@ -64,14 +54,10 @@ fn http() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent("Monolab").build().expect("http client"))
 }
 
-// ── the stored session ─────────────────────────────────────────────────────
-
 fn session_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().monolab_data_dir().map_err(|error| error.to_string())?.join(SESSION_FILE))
 }
 
-/// Whether this PC is signed in to a Monolab account. Monolink (teams, both sides) only
-/// works signed in.
 pub fn is_signed_in(app: &AppHandle) -> bool {
     load_token(app).is_some()
 }
@@ -99,7 +85,6 @@ fn save_token(app: &AppHandle, token: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Forgets the session here (the server side is ended by `account_sign_out`).
 fn forget(app: &AppHandle) {
     if let Ok(path) = session_path(app) {
         let _ = std::fs::remove_file(path);
@@ -114,7 +99,6 @@ fn forget(app: &AppHandle) {
     if let Some(live) = live {
         live.abort();
     }
-    // Monolink needs an account: signing out ends every connection.
     crate::direct::close_all();
     let _ = app.emit(CHANGED, ());
 }
@@ -127,17 +111,12 @@ fn signed_in(app: &AppHandle, token: &str, user: Value) -> Result<(), String> {
     Ok(())
 }
 
-// ── views ──────────────────────────────────────────────────────────────────
-
 #[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountView {
-    /// `signed_out`, `signed_in`, or `offline` (signed in but the server can't be reached).
     pub status: String,
-    /// The account as the server sends it (`id`, `handle`, `avatar`, `handle_change_after`), JSON.
     pub user: Option<String>,
     pub server: String,
-    /// The live connection: `off`, `connecting`, `online`, `waiting`.
     pub live: String,
     pub error: Option<String>,
 }
@@ -147,7 +126,6 @@ fn view(status: &str, error: Option<String>) -> AccountView {
     AccountView {
         status: status.into(),
         user: state.user.as_ref().map(Value::to_string),
-        // Where the account server is stays in the app.
         server: String::new(),
         live: state.live_status.into(),
         error,
@@ -157,7 +135,6 @@ fn view(status: &str, error: Option<String>) -> AccountView {
 #[derive(Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SignInResult {
-    /// `signed_in`, `needs_handle`, `failed` or `cancelled`.
     pub state: String,
     pub suggested: Option<String>,
     pub reason: Option<String>,
@@ -171,7 +148,6 @@ pub struct HandleCheck {
     pub reason: Option<String>,
 }
 
-/// The `error` code from a server answer, or the whole text when it isn't one.
 fn error_code(text: &str) -> String {
     serde_json::from_str::<Value>(text)
         .ok()
@@ -183,9 +159,6 @@ fn unreachable(error: reqwest::Error) -> String {
     format!("unreachable: {error}")
 }
 
-// ── commands ───────────────────────────────────────────────────────────────
-
-/// Where the account stands. Checks the session with the server when there is one.
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn account_state(app: AppHandle) -> AccountView {
@@ -209,7 +182,6 @@ pub async fn account_state(app: AppHandle) -> AccountView {
     }
 }
 
-/// Signs in with Discord: opens the browser and waits (up to 10 minutes) for the answer.
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn account_sign_in(app: AppHandle) -> Result<SignInResult, String> {
@@ -218,8 +190,6 @@ pub async fn account_sign_in(app: AppHandle) -> Result<SignInResult, String> {
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_secs()).unwrap_or(0);
     let signature = key.sign(format!("monolab-login-v1\n{provider}\n{at}").as_bytes());
     let name = crate::relay_name_or_default(&crate::read_app_settings(&app).relay_name);
-    // After Discord the browser comes back here with a proof; only with it does polling give the
-    // session. So a sign-in link someone sends you can't sign *their* app in as you.
     let back = tokio::net::TcpListener::bind("127.0.0.1:0").await.map_err(|error| format!("Couldn't get ready to sign in: {error}"))?;
     let port = back.local_addr().map_err(|error| error.to_string())?.port();
     let response = http()
@@ -252,7 +222,6 @@ pub async fn account_sign_in(app: AppHandle) -> Result<SignInResult, String> {
     let proof = Arc::new(Mutex::new(String::new()));
     let catcher = tokio::spawn(catch_proof(back, login_id.to_string(), proof.clone()));
     if provider == "fake" {
-        // Test server only: finish the pretend Discord step here instead of opening a browser.
         let subject = std::env::var("MONOLAB_FAKE_SUBJECT").unwrap_or_else(|_| "1".into());
         let _ = http().get(format!("{url}&subject={subject}&name=tester{subject}")).send().await;
     } else {
@@ -303,8 +272,6 @@ pub async fn account_sign_in(app: AppHandle) -> Result<SignInResult, String> {
     Ok(result)
 }
 
-/// Waits on 127.0.0.1 for the browser to come back from the account server with this sign-in's
-/// proof, then sends the browser on to the server's "go back to the app" page.
 async fn catch_proof(listener: tokio::net::TcpListener, login_id: String, proof: Arc<Mutex<String>>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     loop {
@@ -342,7 +309,6 @@ pub fn account_cancel_sign_in() {
     }
 }
 
-/// Whether a handle can be used (format and not taken).
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn account_check_handle(handle: String) -> Result<HandleCheck, String> {
@@ -355,7 +321,6 @@ pub async fn account_check_handle(handle: String) -> Result<HandleCheck, String>
     if answer.get("error").is_some() {
         return Err(error_code(&answer.to_string()));
     }
-    // What the person typed may have had letters the server doesn't allow; report that, not the cleaned one.
     let typed = handle.trim().trim_start_matches('@').to_ascii_lowercase();
     if typed != clean.to_ascii_lowercase() {
         return Ok(HandleCheck { ok: false, handle: None, reason: Some("bad_letters".into()) });
@@ -367,7 +332,6 @@ pub async fn account_check_handle(handle: String) -> Result<HandleCheck, String>
     })
 }
 
-/// Picks the handle for a new account and finishes signing in.
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn account_finish(app: AppHandle, handle: String) -> Result<AccountView, String> {
@@ -398,19 +362,15 @@ pub async fn account_sign_out(app: AppHandle) {
     forget(&app);
 }
 
-/// Calls the account server as this person. Only `/v2/` paths outside sign-in. Gives the answer's
-/// JSON text (`null` when there is none); a refusal comes back as the server's error JSON.
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn account_api(app: AppHandle, method: String, path: String, body: Option<String>) -> Result<String, String> {
-    // Grants and the host address are this app's business, not the screens'.
     if path.starts_with("/v2/grants") || path.starts_with("/v2/me/addr") {
         return Err(json!({ "error": "bad_path" }).to_string());
     }
     request(&app, &method, &path, body).await
 }
 
-/// Calls the account server from Rust. Gives the answer as JSON (`null` when there is none).
 pub async fn api(app: &AppHandle, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
     let text = request(app, method, path, body.map(|one| one.to_string())).await?;
     serde_json::from_str(&text).map_err(|error| error.to_string())
@@ -455,13 +415,9 @@ async fn request(app: &AppHandle, method: &str, path: &str, body: Option<String>
     Ok(if text.trim().is_empty() { "null".into() } else { text })
 }
 
-// ── role grants and the host address (Monolink connections) ────────────
-
-/// What a teammate needs to connect to one host for one team.
 #[derive(Clone, Debug)]
 pub struct Pass {
     pub grant: String,
-    /// The host's iroh address, when it said where it is lately.
     pub addr: Option<Value>,
     pub exp: u64,
 }
@@ -475,8 +431,6 @@ fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_secs()).unwrap_or(0)
 }
 
-/// A grant for `host` in `team`: kept while it has a few minutes left, else fetched (with every other
-/// host's in that team). `fresh` always fetches.
 pub async fn grant_for(app: &AppHandle, team: &str, host: &relay_proto::DeviceId, fresh: bool) -> Result<Pass, String> {
     let key = (team.to_string(), host.text());
     if !fresh {
@@ -507,8 +461,6 @@ fn grant_error(error: &str) -> String {
     }
 }
 
-/// Tells the account server where this PC's iroh endpoint is, when it hosts servers for a team.
-/// Teammates get it only with a grant for this PC.
 pub fn publish_addr(app: &AppHandle) {
     if crate::read_app_settings(app).monolink_teams.is_empty() || load_token(app).is_none() {
         return;
@@ -516,7 +468,6 @@ pub fn publish_addr(app: &AppHandle) {
     crate::direct::start(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        // Right after start the endpoint may still be opening.
         for _ in 0..50 {
             if let Ok(addr) = crate::direct::address() {
                 let _ = api(&app, "PUT", "/v2/me/addr", Some(json!({ "addr": addr }))).await;
@@ -527,7 +478,6 @@ pub fn publish_addr(app: &AppHandle) {
     });
 }
 
-/// A live message about teams: keep grants, hosted servers and open connections in step.
 fn on_team_message(app: &AppHandle, value: &Value) {
     let team = value["team"].as_str().or_else(|| value["data"]["team"].as_str()).unwrap_or_default().to_string();
     if team.is_empty() {
@@ -544,7 +494,6 @@ fn on_team_message(app: &AppHandle, value: &Value) {
         return;
     }
     crate::direct::team_changed(&team, value["version"].as_u64().unwrap_or(0));
-    // A host checks its servers are still attached there (someone may have taken one out).
     if crate::read_app_settings(app).monolink_teams.iter().any(|one| one.team == team) {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -565,14 +514,11 @@ fn on_team_message(app: &AppHandle, value: &Value) {
     }
 }
 
-// ── invite links (monolab://invite/<code>) ─────────────────────────────────
-
 fn pending_invite() -> &'static Mutex<Option<String>> {
     static PENDING: OnceLock<Mutex<Option<String>>> = OnceLock::new();
     PENDING.get_or_init(|| Mutex::new(None))
 }
 
-/// The invite code in a `monolab://invite/<code>` or `https://mnlab.cc/invite/<code>` link.
 pub fn invite_code_of(link: &str) -> Option<String> {
     let link = link.trim().trim_end_matches('/');
     let rest = link.strip_prefix("monolab://invite/").or_else(|| link.split_once("/invite/").map(|(_, code)| code))?;
@@ -580,7 +526,6 @@ pub fn invite_code_of(link: &str) -> Option<String> {
     (code.len() >= 20 && code.len() <= 40).then_some(code)
 }
 
-/// A link arrived (first launch or a second launch passed it on): keep it and tell the screens.
 pub fn open_link(app: &AppHandle, link: &str) {
     if let Some(code) = invite_code_of(link) {
         *pending_invite().lock().expect("invite poisoned") = Some(code.clone());
@@ -593,14 +538,11 @@ pub fn open_link(app: &AppHandle, link: &str) {
     }
 }
 
-/// The invite link the app was opened with, once.
 #[tauri::command]
 #[specta::specta]
 pub fn take_pending_invite() -> Option<String> {
     pending_invite().lock().expect("invite poisoned").take()
 }
-
-// ── live connection ────────────────────────────────────────────────────────
 
 static LIVE_GENERATION: AtomicU64 = AtomicU64::new(0);
 
@@ -609,7 +551,6 @@ fn set_live(app: &AppHandle, status: &'static str) {
     let _ = app.emit(LIVE, json!({ "type": "status", "status": status }));
 }
 
-/// Keeps the live connection up while signed in. Does nothing when it already runs.
 pub fn start_live(app: &AppHandle) {
     let mut state = state().lock().expect("account poisoned");
     if state.live.as_ref().is_some_and(|one| !one.inner().is_finished()) || state.token.is_none() {
@@ -701,7 +642,6 @@ async fn live_session(app: &AppHandle) -> Result<(), String> {
                 if sink.send(Message::Text(json!({ "type": "ping" }).to_string().into())).await.is_err() {
                     return Err("closed".into());
                 }
-                // The address can change (new network); say it again every five minutes.
                 pings += 1;
                 if pings.is_multiple_of(10) {
                     publish_addr(app);
@@ -711,7 +651,6 @@ async fn live_session(app: &AppHandle) -> Result<(), String> {
     }
 }
 
-/// Stops the live connection (app closing).
 pub fn stop(_app: &AppHandle) {
     LIVE_GENERATION.fetch_add(1, Ordering::Relaxed);
     if let Some(live) = state().lock().expect("account poisoned").live.take() {

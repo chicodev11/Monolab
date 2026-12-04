@@ -1,23 +1,12 @@
 import type { StudioData } from "./StudioPreview";
 
-/*
- * The node editor's model (StudioGraph.tsx). A file's action lists are trees: each step runs after the one before
- * it, and flow steps own lists of their own ("if" runs then/else, a loop its body). The graph shows each step as a
- * node; wires are "next" (the step after) and a flow step's own lists. It saves back to the same JSON, so the add-ons
- * run it as before; only node spots and loose nodes go in "graph", which the add-ons ignore.
- */
-
 export type RootValue = { steps: StudioData[]; conditions?: StudioData[]; otherwise?: StudioData[] };
 
-/** One list that starts something: a rule's actions, an item's "when used", one mob skill... */
 export type RootDef = {
   key: string;
   label: string;
-  /** Has conditions in front (a rule's "if", an NPC's "only if") that fold into one "if" node. */
   conditions: boolean;
-  /** Has a list for when those fail (a rule's "else"). */
   otherwise: boolean;
-  /** A rule's trigger: shows the event's values. */
   event: boolean;
   read: (data: StudioData) => RootValue;
   write: (data: StudioData, value: RootValue) => StudioData;
@@ -27,7 +16,6 @@ export type GNode = { id: string; step: StudioData; kids: Record<string, GNode[]
 export type GRoot = { key: string; chain: GNode[]; x: number; y: number };
 export type Graph = { roots: GRoot[]; spares: GNode[][] };
 export type Edge = { from: string; pin: string; to: string };
-/** Where a wire starts: a root (`@key`) or a node, and which of its outputs. */
 export type From = { id: string; pin: string };
 
 export const NODE_W = 216;
@@ -37,7 +25,6 @@ const COL = 252;
 
 export const FLOW_TYPES = ["if", "repeat", "each_player", "wait", "cancel", "stop"] as const;
 
-/** The lists a step owns, by output pin. */
 export function pinsOf(step: StudioData): string[] {
   switch (step.type) {
     case "if":
@@ -50,7 +37,6 @@ export function pinsOf(step: StudioData): string[] {
   }
 }
 
-/** A step nothing runs after. */
 export function ends(step: StudioData): boolean {
   return step.type === "stop";
 }
@@ -66,7 +52,6 @@ function objectOf(value: unknown): StudioData {
 const rootId = (key: string) => `@${key}`;
 
 let made = 0;
-/** A fresh id for a node added in the editor (saved spots use paths, so this only lives until the next save). */
 export function freshId(): string {
   made += 1;
   return `new${made}`;
@@ -83,7 +68,6 @@ function nodeOf(step: StudioData, id: string, at: Record<string, [number, number
   return { id, step: own, kids, x: spot ? spot[0] : Number.NaN, y: spot ? spot[1] : Number.NaN };
 }
 
-/** Lays out nodes that have no saved spot: down the chain, a flow step's lists to its right. */
 function place(chain: GNode[], x: number, y: number): { right: number; bottom: number } {
   let right = x + NODE_W;
   let at = y;
@@ -106,7 +90,6 @@ function place(chain: GNode[], x: number, y: number): { right: number; bottom: n
   return { right, bottom: at - ROW };
 }
 
-/** The graph for a file, from its JSON and its saved spots. */
 export function readGraph(data: StudioData, defs: RootDef[]): Graph {
   const saved = objectOf(data.graph);
   const at: Record<string, [number, number]> = {};
@@ -119,7 +102,6 @@ export function readGraph(data: StudioData, defs: RootDef[]): Graph {
     const value = def.read(data);
     const conditions = value.conditions ?? [];
     const otherwise = value.otherwise ?? [];
-    // Conditions in front fold into one "if" node; its "next" is free to use.
     const steps = def.conditions && (conditions.length > 0 || otherwise.length > 0) ? [{ type: "if", if: conditions, then: value.steps, else: otherwise }] : value.steps;
     const chain = steps.map((one, index) => nodeOf(one, `${def.key}:${index}`, at));
     const spot = at[rootId(def.key)];
@@ -152,7 +134,6 @@ function spots(chain: GNode[], path: string, at: Record<string, [number, number]
   });
 }
 
-/** The file's JSON for a graph: the lists back in place, spots and loose nodes in "graph". */
 export function writeGraph(data: StudioData, graph: Graph, defs: RootDef[]): StudioData {
   let next: StudioData = { ...data };
   const at: Record<string, [number, number]> = {};
@@ -172,15 +153,12 @@ export function writeGraph(data: StudioData, graph: Graph, defs: RootDef[]): Stu
   return next;
 }
 
-/** Puts a list under a key, leaving the key out when it was never there and stays empty. */
 export function putList(data: StudioData, key: string, list: StudioData[]): StudioData {
   const next = { ...data };
   if (list.length === 0 && !(key in data)) return next;
   next[key] = list;
   return next;
 }
-
-// ---------- finding and changing ----------
 
 type Spot = { chain: GNode[]; index: number; node: GNode };
 
@@ -224,7 +202,6 @@ function tidy(graph: Graph) {
   graph.spares = graph.spares.filter((chain) => chain.length > 0);
 }
 
-/** The list a wire's start feeds, and how to replace it. */
 function slot(graph: Graph, from: From): { get: () => GNode[]; set: (chain: GNode[]) => void } | null {
   if (from.id.startsWith("@")) {
     const root = graph.roots.find((one) => rootId(one.key) === from.id);
@@ -241,10 +218,6 @@ function slot(graph: Graph, from: From): { get: () => GNode[]; set: (chain: GNod
   return { get: () => spot.node.kids[from.pin] ?? [], set: (chain) => (spot.node.kids[from.pin] = chain) };
 }
 
-/**
- * Wires `from` to the node `to`: that node and the ones after it move there; what was there before is left loose.
- * Refused (the graph unchanged) when it would wire a node into itself.
- */
 export function connect(graph: Graph, from: From, to: string): Graph {
   const next = clone(graph);
   const target = find(next, to);
@@ -262,7 +235,6 @@ export function connect(graph: Graph, from: From, to: string): Graph {
   return next;
 }
 
-/** A new node right after `from` (what came after now follows it), or loose when `from` is null. */
 export function insert(graph: Graph, from: From | null, node: GNode): Graph {
   const next = clone(graph);
   if (!from) {
@@ -280,7 +252,6 @@ export function insert(graph: Graph, from: From | null, node: GNode): Graph {
   return next;
 }
 
-/** Cuts the wire out of `from`; what it fed is left loose. */
 export function disconnect(graph: Graph, from: From): Graph {
   const next = clone(graph);
   const place = slot(next, from);
@@ -292,7 +263,6 @@ export function disconnect(graph: Graph, from: From): Graph {
   return next;
 }
 
-/** Removes a node and its own lists; the nodes after it close up. */
 export function remove(graph: Graph, id: string): Graph {
   const next = clone(graph);
   const spot = find(next, id);
@@ -315,7 +285,6 @@ export function setStep(graph: Graph, id: string, step: StudioData): Graph {
   return next;
 }
 
-/** Moves a node or a root (`@key`) to a spot. */
 export function moveTo(graph: Graph, id: string, x: number, y: number): Graph {
   const next = clone(graph);
   const root = next.roots.find((one) => rootId(one.key) === id);
@@ -331,7 +300,6 @@ export function moveTo(graph: Graph, id: string, x: number, y: number): Graph {
   return next;
 }
 
-/** A node for a new step at a spot; a flow step starts with empty lists. */
 export function newNode(step: StudioData, x: number, y: number): GNode {
   const kids: Record<string, GNode[]> = {};
   const own = { ...step };
@@ -342,7 +310,6 @@ export function newNode(step: StudioData, x: number, y: number): GNode {
   return { id: freshId(), step: own, kids, x, y };
 }
 
-/** Every node, roots first then loose ones. */
 export function allNodes(graph: Graph): GNode[] {
   const out: GNode[] = [];
   const walk = (chain: GNode[]) => {
@@ -370,13 +337,11 @@ export function edgesOf(graph: Graph): Edge[] {
   return out;
 }
 
-/** Which root a node runs under (null when loose). */
 export function rootOf(graph: Graph, id: string): string | null {
   for (const root of graph.roots) if (search(root.chain, id)) return root.key;
   return null;
 }
 
-/** The values (placeholders) a rule's event gives its actions, without the angle brackets. */
 export function eventValues(event: string): string[] {
   switch (event) {
     case "chat":
@@ -421,7 +386,6 @@ export function eventValues(event: string): string[] {
   }
 }
 
-/** The text fields of a step a value can go into. */
 export function textKeys(step: StudioData): string[] {
   return Object.keys(step).filter((key) => key !== "type" && typeof step[key] === "string");
 }

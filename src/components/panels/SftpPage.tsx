@@ -137,7 +137,6 @@ export function SftpPage({
       return fallback;
     }
   };
-  // Half each until the user drags the line.
   const [half] = useState(() => Math.round((window.innerWidth - 150) / 2));
   const leftPane = usePaneWidth("sftp-left", half, 320, 1600);
   const [leftKey, setLeftKey] = useState(() => remember("monolab-sftp-left", "local"));

@@ -103,9 +103,6 @@ pub fn set_favicon(folder: &Path, file_name: Option<&str>) -> Result<(), String>
     write(folder, &document)
 }
 
-/// `pumpkin.toml` text with `[world.generators]` `"minecraft:overworld"` set to `monolab:<id>` (the name the add-on
-/// offers with the fork's `register-world-generator`), or (`None`) with Monolab's taken out. Needs the `[world]`
-/// settings Pumpkin writes: a `[world]` with only generators in it wouldn't load.
 pub fn set_world_generator(text: &str, id: Option<&str>) -> Result<String, String> {
     const KEY: &str = "minecraft:overworld";
     let mut document = text.parse::<DocumentMut>().map_err(|error| format!("{CONFIG} is not valid: {error}"))?;
@@ -140,13 +137,9 @@ pub fn set_world_generator(text: &str, id: Option<&str>) -> Result<String, Strin
     Ok(document.to_string())
 }
 
-/// Pre-approves (or takes back) one permission for one plugin in `pumpkin.toml` text, under
-/// `[plugins.overrides.<plugin>] allowed_permissions`. Pumpkin asks at the console otherwise, and nobody is
-/// there when Monolab starts the server, so it refuses. Only that plugin's own list changes.
 pub fn set_plugin_permission(text: &str, plugin: &str, permission: &str, allow: bool) -> Result<String, String> {
     let mut document = text.parse::<DocumentMut>().map_err(|error| format!("{CONFIG} is not valid: {error}"))?;
     if !allow {
-        // Walking with `get_mut` would add empty tables, so look first and leave the text alone when there's nothing to take back.
         let key = format!("plugins.overrides.{plugin}.allowed_permissions");
         let listed =
             lookup(&document, &key).and_then(Item::as_array).is_some_and(|list| list.iter().any(|one| one.as_str() == Some(permission)));
@@ -184,14 +177,10 @@ pub fn set_plugin_permission(text: &str, plugin: &str, permission: &str, allow: 
     Ok(document.to_string())
 }
 
-/// What a Pumpkin console line says about plugin permissions (lines as Monolab shows them, colors taken out).
 #[derive(Debug, PartialEq)]
 pub enum PermissionLine {
-    /// `Plugin "Name" (1.0) requests the following permissions:`
     Asks(String),
-    /// `  - fs.read.data: Read files…` under that line.
     Wants(String),
-    /// `Permission denied for plugin "Name", skipping loading.`
     Denied(String),
 }
 
@@ -211,8 +200,6 @@ pub fn permission_line(line: &str) -> Option<PermissionLine> {
     fine.then(|| PermissionLine::Wants(name.to_string()))
 }
 
-/// Permissions in `plugins/permission_cache.json` that Pumpkin turned down (entries are by file hash, not
-/// name, so this is every refused plugin's together).
 pub fn refused_permissions(cache: &str) -> Vec<String> {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(cache) else { return Vec::new() };
     let mut out: Vec<String> = value
@@ -233,7 +220,6 @@ pub fn refused_permissions(cache: &str) -> Vec<String> {
     out
 }
 
-/// Whether `pumpkin.toml` text pre-approves this permission for this plugin (or trusts the plugin fully).
 pub fn plugin_permission_allowed(text: &str, plugin: &str, permission: &str) -> bool {
     let Ok(document) = text.parse::<DocumentMut>() else { return false };
     let listed = lookup(&document, &format!("plugins.overrides.{plugin}.allowed_permissions"))
@@ -643,7 +629,6 @@ type = \"anvil\"
         let text = set_plugin_permission(&once, "monolab", "fs.write.data", true).unwrap();
         assert!(plugin_permission_allowed(&text, "monolab", "fs.write.data"));
         assert!(!plugin_permission_allowed(&text, "other", "fs.write.data"));
-        // Taking it back leaves the rest of the file as it was.
         let back = set_plugin_permission(&text, "monolab", "fs.write.data", false).unwrap();
         assert!(!plugin_permission_allowed(&back, "monolab", "fs.write.data"));
         assert!(back.starts_with("seed = "));
@@ -657,7 +642,6 @@ trusted = true
         ));
         assert!(text.contains("[plugins.overrides.monolab]"));
         assert_eq!(text.matches("fs.write.data").count(), 1);
-        // The global list stays empty.
         let document: DocumentMut = text.parse().unwrap();
         assert!(lookup(&document, "plugins.allowed_permissions").and_then(|item| item.as_array()).is_some_and(|list| list.is_empty()));
         assert!(text.starts_with("seed = "));
@@ -710,7 +694,6 @@ trusted = true
         assert_eq!(level_of("[13:45:22] [Server thread/INFO]: hi"), None);
         assert_eq!(body_of("[13:45:22 INFO]: hi"), None);
         assert_eq!(body_of("Preparing spawn area"), None);
-        // The fork's Paper-style latest.log is left to the Minecraft readers.
         assert_eq!(level_of("[00:42:56] [main/INFO]: Starting Pumpkin"), None);
         assert_eq!(body_of("[00:42:56] [main/INFO]: Starting Pumpkin"), None);
         assert_eq!(body_of("[main/INFO]: Starting Pumpkin"), None);

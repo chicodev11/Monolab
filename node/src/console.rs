@@ -1,6 +1,3 @@
-//! A server's console on this machine: the server runs in a tmux session (one per server), commands
-//! are typed into it with `tmux send-keys`, and what it printed is read from its log file.
-
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -10,10 +7,8 @@ use serde::Serialize;
 
 use crate::config::ServerConfig;
 
-/// How much of the end of the log is read for the console tail.
 const TAIL_BYTES: u64 = 256 * 1024;
 
-/// How tmux is run: the program (`tmux`, or another for tests) and the socket, if any.
 #[derive(Clone, Debug)]
 pub struct Tmux {
     pub program: String,
@@ -30,13 +25,10 @@ impl Tmux {
         command
     }
 
-    /// Whether the server's session is there (the server is taken to be running while it is).
     pub fn running(&self, session: &str) -> bool {
         self.command().args(["has-session", "-t", &format!("={session}")]).status().is_ok_and(|status| status.success())
     }
 
-    /// Types one line into the session and presses Enter. The text is sent as-is (`-l`), never read
-    /// by a shell.
     pub fn send(&self, session: &str, line: &str) -> Result<(), String> {
         let line = console_line(line)?;
         if line.is_empty() {
@@ -55,8 +47,6 @@ impl Tmux {
         if out.status.success() { Ok(()) } else { Err(format!("{failed}: {}", String::from_utf8_lossy(&out.stderr).trim())) }
     }
 
-    /// Opens the server's session in its folder with the config's start command (tmux runs it with
-    /// `sh -c`; it comes from the config, which only root writes, never from a teammate).
     pub fn start(&self, session: &str, folder: &Path, command: &str) -> Result<(), String> {
         if command.trim().is_empty() {
             return Err("This server has no start command. Add `start = \"…\"` to it in the node's config.toml.".into());
@@ -64,8 +54,6 @@ impl Tmux {
         if self.running(session) {
             return Err("The server is already running.".into());
         }
-        // The first session would make a tmux server inside the node's own locked-down service, where
-        // Java can't run and the servers would end with the node. That tmux is a service of its own.
         if !self.command().arg("list-sessions").status().is_ok_and(|status| status.success()) {
             return Err("The node's tmux isn't running. On the machine: sudo systemctl start monolab-node-tmux".into());
         }
@@ -73,7 +61,6 @@ impl Tmux {
         self.run(&["new-session", "-d", "-s", session, "-c", &folder, command], "Could not start the server")
     }
 
-    /// Ends the session and whatever runs in it (End task).
     pub fn kill(&self, session: &str) -> Result<(), String> {
         if !self.running(session) {
             return Err("The server is not running.".into());
@@ -82,7 +69,6 @@ impl Tmux {
     }
 }
 
-/// The app's rule (`launch::console_line`): one line, trimmed.
 pub fn console_line(text: &str) -> Result<String, String> {
     let line = text.trim();
     if line.contains(['\n', '\r', '\0']) {
@@ -91,7 +77,6 @@ pub fn console_line(text: &str) -> Result<String, String> {
     Ok(line.to_string())
 }
 
-/// One console line in the app's shape (`ServerLogEvent`).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerLogEvent {
@@ -107,7 +92,6 @@ fn ansi_codes() -> &'static regex::Regex {
     CODES.get_or_init(|| regex::Regex::new(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07").expect("ansi regex"))
 }
 
-/// The last `limit` lines of the server's log. A missing log is an empty console, not an error.
 pub fn tail(server: &ServerConfig, limit: usize) -> Result<Vec<ServerLogEvent>, String> {
     let path = match crate::files::resolve_in_server(&server.path, &server.log) {
         Ok(path) => path,
@@ -120,7 +104,6 @@ pub fn tail(server: &ServerConfig, limit: usize) -> Result<Vec<ServerLogEvent>, 
     Ok(lines[start..].iter().map(|line| log_event(&server.id, line)).collect())
 }
 
-/// One log line as the window shows it, colour codes removed.
 pub fn log_event(server: &str, line: &str) -> ServerLogEvent {
     ServerLogEvent {
         server_id: server.to_string(),
@@ -131,7 +114,6 @@ pub fn log_event(server: &str, line: &str) -> ServerLogEvent {
     }
 }
 
-/// The end of a file, from the first whole line.
 fn read_end(path: &Path, bytes: u64) -> std::io::Result<String> {
     let mut file = std::fs::File::open(path)?;
     let size = file.metadata()?.len();

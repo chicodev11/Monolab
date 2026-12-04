@@ -6,7 +6,6 @@ import { CommandPalette } from "../components/CommandPalette";
 import { shownStatus, statusInfo } from "../lib/format";
 import type { AppController } from "./useAppController";
 
-/** The row above the page: the server's name and run buttons inside a server, the app menu outside. */
 export function AppHeader({ app }: { app: AppController }) {
   const { advanced, closeServerTab, draggingTab, goHome, grabTab, instances, openManage, page, paletteItems, paletteOpen, runControls, selected, serverIcons, serverTabs, setNotice, setPaletteOpen, tabDragged } = app;
   return (
@@ -16,7 +15,6 @@ export function AppHeader({ app }: { app: AppController }) {
           <span>Monolab</span>
         </button>
         {selected && page === "instance" && !advanced ? (
-          // Basic mode: the server itself, not a tab strip (C3, C5); other servers are in the left menu.
           <div className="wb-server-id">
             <span className="wb-tab-core" aria-hidden>
               {serverIcons[selected.id] ? <img className="core-logo" src={serverIcons[selected.id]} alt="" /> : <CoreIcon core={selected.core} />}

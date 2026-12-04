@@ -1,22 +1,14 @@
-//! Copied areas for the `region` rule step (`studio/data/regions/<name>.json`), the same on Paper and Pumpkin:
-//! `{"size": [w, h, d], "palette": ["minecraft:stone", ...], "blocks": [0, 1, ...]}`. Blocks go x first, then z, then
-//! y; each is a place in the palette. Pasting puts the lowest corner at the spot, turned a quarter clockwise
-//! (seen from above) as many times as asked.
-
 use serde_json::{json, Value};
 
-/// A fill may change this many blocks at most; a copied area may hold this many.
 pub const MOST_FILL: u64 = 32_768;
 pub const MOST_REGION: u64 = 262_144;
 
-/// A region's name: lower-case letters, digits, `_` and `-`, at most 64.
 pub fn name_ok(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
         && name.bytes().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || one == b'_' || one == b'-')
 }
 
-/// Where the file of a region lives, under the studio folder.
 pub fn data_path(name: &str) -> String {
     format!("data/regions/{name}.json")
 }
@@ -29,7 +21,6 @@ pub struct Region {
 }
 
 impl Region {
-    /// Builds one from block states in file order, sharing the palette.
     pub fn from_states(size: (u32, u32, u32), states: &[String]) -> Self {
         let mut palette: Vec<String> = Vec::new();
         let mut blocks = Vec::with_capacity(states.len());
@@ -63,14 +54,12 @@ impl Region {
         Some(Self { size, palette, blocks })
     }
 
-    /// The palette place of the block at (x, y, z) inside the area.
     pub fn at(&self, x: u32, y: u32, z: u32) -> u32 {
         let (width, _, depth) = self.size;
         self.blocks[((y * depth + z) * width + x) as usize]
     }
 }
 
-/// Where (x, z) inside a width × depth area lands after turning it a quarter clockwise `quarter` times.
 pub fn turn(x: u32, z: u32, width: u32, depth: u32, quarter: u32) -> (u32, u32) {
     match quarter % 4 {
         1 => (depth - 1 - z, x),
@@ -87,8 +76,6 @@ fn turn_side(side: &str, quarter: u32) -> Option<&'static str> {
     Some(SIDES[(at + quarter as usize) % 4])
 }
 
-/// A block state (`minecraft:oak_stairs[facing=north,half=bottom]`) turned a quarter clockwise `quarter` times:
-/// `facing`, `axis`, `rotation` (signs, heads) and side keys (fences, walls, panes) turn; other properties stay.
 pub fn turn_state(state: &str, quarter: u32) -> String {
     let quarter = quarter % 4;
     if quarter == 0 {
@@ -122,7 +109,6 @@ pub fn turn_state(state: &str, quarter: u32) -> String {
     format!("{name}[{}]", out.iter().map(|(key, value)| format!("{key}={value}")).collect::<Vec<_>>().join(","))
 }
 
-/// One axis of a spot as a rule writes it: a number, `~` (the base) or `~3` (three past it). `None` when unreadable.
 pub fn axis(text: &str, base: i32) -> Option<i32> {
     let text = text.trim();
     if let Some(rest) = text.strip_prefix('~') {

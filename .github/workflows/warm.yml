@@ -1,5 +1,3 @@
-# Builds the release profile on main so tag builds (release.yml) can restore a warm cache.
-# Caches made on a tag are only visible to that tag; caches made on main are visible everywhere.
 name: Release cache
 
 on:

@@ -1,8 +1,3 @@
-//! Music discs (`song` files): jukebox songs of our own, `monolab:<id>`. Both add-ons register them while the
-//! server starts (Paper's `jukebox_song` registry event in its bootstrap, the fork's `register-registry-entry`), so a
-//! song made or changed later works after the next restart. An item plays one with `disc` (its
-//! `jukebox_playable` component); the sound itself is a studio sound in the pack.
-
 use crate::{fields, item, mini};
 use serde_json::{json, Map, Value};
 
@@ -11,8 +6,6 @@ type Data = Map<String, Value>;
 pub const REGISTRY: &str = "jukebox_song";
 pub const MOST_SECONDS: f64 = 3600.0;
 
-/// The sound event it plays: a studio sound's file name (`assets/sounds/<name>.ogg`) is `monolab:studio.<name>`;
-/// a name with `:` is used as it is (`minecraft:music_disc.cat`).
 pub fn sound(data: &Data) -> String {
     let raw = fields::text(data, "sound", "").trim().to_ascii_lowercase();
     if raw.is_empty() || raw.contains(':') {
@@ -26,12 +19,10 @@ pub fn seconds(data: &Data) -> f64 {
     item::float(data, "seconds", 60.0, 1.0, MOST_SECONDS)
 }
 
-/// What a comparator next to the jukebox reads while it plays, 0-15.
 pub fn comparator(data: &Data) -> u8 {
     fields::number(data, "comparator", 1, 0, 15) as u8
 }
 
-/// The line under the disc's name and in the "Now playing" bar (MiniMessage).
 pub fn description(data: &Data, id: &str) -> String {
     let name = fields::text(data, "name", "").trim().to_string();
     if name.is_empty() {
@@ -41,12 +32,10 @@ pub fn description(data: &Data, id: &str) -> String {
     }
 }
 
-/// What both add-ons compare to tell that a song changed since the server started.
 pub fn fingerprint(data: &Data, id: &str) -> String {
     format!("{}|{}|{}|{}", sound(data), seconds(data), comparator(data), description(data, id))
 }
 
-/// The vanilla datapack JSON of the song (the fork's `register-registry-entry`).
 pub fn registry_json(data: &Data, id: &str) -> String {
     json!({
         "sound_event": { "sound_id": sound(data) },

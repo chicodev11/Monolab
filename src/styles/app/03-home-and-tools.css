@@ -1,4 +1,3 @@
-/* The divider and label between global items and the server list (OVERHAUL F2). */
 .rail-section {
   display: flex;
   align-items: center;
@@ -1110,7 +1109,6 @@
   color: var(--text-2);
   background: var(--raise);
 }
-
 
 .addon-bar {
   display: flex;

@@ -1,5 +1,3 @@
-//! Writes a small fake server with a world, for trying the NBT editor:
-//! `cargo run -p monolab-nbt --example sample_world -- <folder>`
 use monolab_nbt::*;
 use std::path::PathBuf;
 

@@ -1,5 +1,3 @@
-//! Small pieces the account server shares: roles, ids, handles, tokens and rate limits.
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,7 +10,6 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|one| one.as_secs()).unwrap_or(0)
 }
 
-/// A role in a team. Higher rank may do more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Role {
     Viewer,
@@ -41,7 +38,6 @@ impl Role {
         })
     }
 
-    /// Owners and admins run the team: invites, roles, removing people.
     pub fn manages(self) -> bool {
         self >= Role::Admin
     }
@@ -73,7 +69,6 @@ pub fn random<const N: usize>() -> [u8; N] {
     bytes
 }
 
-/// A sortable id like a ULID: 48 bits of milliseconds then 80 random bits, 26 letters.
 pub fn new_id(now_secs: u64) -> String {
     let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|one| one.as_millis() as u64).unwrap_or(now_secs * 1000);
     let mut bytes = [0u8; 16];
@@ -82,12 +77,10 @@ pub fn new_id(now_secs: u64) -> String {
     crockford(&bytes)
 }
 
-/// An invite code: 128 random bits, 26 letters (lowercase so links look calm).
 pub fn new_invite_code() -> String {
     crockford(&random::<16>()).to_ascii_lowercase()
 }
 
-/// Accepts an invite code typed or pasted in any case, with the confusable letters Crockford allows.
 pub fn normalize_code(code: &str) -> Option<String> {
     let mut out = String::with_capacity(26);
     for letter in code.trim().chars() {
@@ -105,7 +98,6 @@ pub fn normalize_code(code: &str) -> Option<String> {
     (out.len() == 26).then_some(out)
 }
 
-/// A secret handed to a client once: 32 random bytes, hex.
 pub fn new_secret() -> String {
     hex(&random::<32>())
 }
@@ -125,7 +117,6 @@ pub fn unhex(text: &str) -> Option<Vec<u8>> {
     (0..text.len()).step_by(2).map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok()).collect()
 }
 
-/// Names nobody may take: they'd look official.
 const RESERVED: &[&str] = &[
     "admin",
     "administrator",
@@ -153,7 +144,6 @@ const RESERVED: &[&str] = &[
     "invite",
 ];
 
-/// Checks a handle and gives it back lowercase, or why it can't be used.
 pub fn check_handle(text: &str) -> Result<String, &'static str> {
     let handle = text.trim().trim_start_matches('@').to_ascii_lowercase();
     if handle.len() < 3 {
@@ -171,7 +161,6 @@ pub fn check_handle(text: &str) -> Result<String, &'static str> {
     Ok(handle)
 }
 
-/// Turns a Discord name into a handle to suggest: allowed letters only, padded or cut to fit.
 pub fn suggest_handle(name: &str) -> String {
     let mut handle: String = name
         .chars()
@@ -187,12 +176,10 @@ pub fn suggest_handle(name: &str) -> String {
     handle
 }
 
-/// Counts events per key in fixed windows.
 #[derive(Default)]
 pub struct Limiter(Mutex<HashMap<String, (u64, u32)>>);
 
 impl Limiter {
-    /// Records one event for `key`; false when it went over `most` in this `window` (seconds).
     pub fn allow(&self, key: &str, most: u32, window: u64) -> bool {
         let now = now();
         let mut map = self.0.lock().expect("limiter poisoned");

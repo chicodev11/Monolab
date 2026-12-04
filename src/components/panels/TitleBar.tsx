@@ -8,7 +8,6 @@ export function TitleBar({
   extra,
 }: {
   title: string;
-  /** Always-there buttons (to-do, Ctrl+K search), right before the window buttons. */
   extra?: ReactNode;
   nav?: {
     back: boolean;

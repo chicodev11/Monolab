@@ -50,16 +50,13 @@ pub(crate) fn make_key() -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// One address the web panel can listen on: a network card's IPv4 address.
 #[derive(Clone, Debug, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BindChoice {
     pub address: String,
-    /// The network card's name, like "Wi-Fi" or "Ethernet".
     pub label: String,
 }
 
-/// The IPv4 addresses of this PC's connected network cards (no loopback).
 pub fn bind_choices() -> Vec<BindChoice> {
     let mut out: Vec<BindChoice> = Vec::new();
     for card in netdev::get_interfaces() {
@@ -78,8 +75,6 @@ pub fn bind_choices() -> Vec<BindChoice> {
     out
 }
 
-/// The saved bind setting as an address. "" is every network; anything else must still be on this PC,
-/// so a network that went away never turns into a wider one.
 pub fn bind_address(saved: &str) -> Result<IpAddr, String> {
     let saved = saved.trim();
     if saved.is_empty() || saved == "0.0.0.0" {
@@ -102,8 +97,6 @@ pub fn start(app: &AppHandle, port: u16) -> Result<(String, u16), String> {
             return Ok((String::new(), panel.port));
         }
     }
-    // The network on purpose: the host picks "Same Wi-Fi" or "Port forwarding" (and confirms the
-    // warning) when turning it on, and may narrow it to one network or this PC.
     let settings = crate::read_app_settings(app);
     let bound = bind_address(&settings.web_bind)?;
     let tls = if settings.web_https {
@@ -113,7 +106,6 @@ pub fn start(app: &AppHandle, port: u16) -> Result<(String, u16), String> {
         None
     };
     let https = tls.is_some();
-    // A restart (HTTPS or the network changed) can reach here before the old listener let go of the port.
     let mut tries = 0;
     let listener = loop {
         match TcpListener::bind((bound, port)) {
@@ -177,8 +169,6 @@ pub fn stop(app: &AppHandle) {
     );
 }
 
-/// One connection. The first byte tells TLS (0x16, a handshake) from plain HTTP, so one port serves both:
-/// with HTTPS on, plain requests are sent to the https address; with it off, TLS is dropped.
 fn connection(
     app: &AppHandle,
     guard: &auth::Guard,
@@ -276,8 +266,6 @@ fn serve<S: Read + Write>(app: &AppHandle, guard: &auth::Guard, stream: &mut S, 
             if who.is_admin() {
                 return json(reader.get_mut(), 200, &body);
             }
-            // Only the servers this account was given (every event names its server), and console lines only if
-            // their role may watch the console — as Monolink guests get them.
             let value = api::events_for(&body, &who.servers);
             return json(reader.get_mut(), 200, &api::without_console(value, &api::perms_for(app, &who)).to_string());
         }
@@ -314,7 +302,6 @@ fn serve<S: Read + Write>(app: &AppHandle, guard: &auth::Guard, stream: &mut S, 
         return json(reader.get_mut(), 200, &serde_json::json!({ "value": token }).to_string());
     }
 
-    // Nothing big is read for someone who isn't signed in: sign-in pages send a few hundred bytes.
     let signed_in = guard.whose(&session).is_some();
     if !signed_in && length > 16 * 1024 {
         return json(reader.get_mut(), 413, "{\"error\":\"Please sign in again.\"}");
@@ -370,7 +357,6 @@ fn serve<S: Read + Write>(app: &AppHandle, guard: &auth::Guard, stream: &mut S, 
             guard.touch(&session, servers.first().map(String::as_str).filter(|one| !one.is_empty()));
         }
         let result = api::run(app, command, &body, who.as_ref());
-        // Everyone signed in to the web panel is written down, admins too.
         if let Some(who) = who.as_ref() {
             crate::teamlog::record(app, &who.name, &format!("web · {}", who.role), "", command, &body, &result);
         }
@@ -461,7 +447,6 @@ mod tests {
         assert_eq!(unescape("%ED%95%9C%EA%B8%80"), "\u{D55C}\u{AE00}");
         assert_eq!(unescape("say+hi%21"), "say hi!");
         assert_eq!(unescape("plain-id"), "plain-id");
-        // Must not trip over broken values.
         assert_eq!(unescape("%zz"), "%zz");
         assert_eq!(unescape("%"), "%");
     }
@@ -523,7 +508,6 @@ mod tests {
         assert!(ask("POST /?key=secret HTTP/1.1\r\nHost: x\r\n\r\n").starts_with("HTTP/1.1 404"));
     }
 
-    /// A non-admin may only reach a command that names its server, or one listed as safe without one.
     #[test]
     fn every_server_command_names_its_server() {
         let api = include_str!("web/api.rs");
@@ -552,7 +536,6 @@ mod tests {
         let source = include_str!("web/api.rs");
 
         let gate = source.find("if !READS.contains(&command) && !WRITES.contains(&command)").expect("the allow-list check is gone");
-        // The role check: what this account's role (built-in or the host's own) may do.
         let login = source.find("if !permits(&perms, command)").expect("the role check is gone");
         let per_server = source.find("if !who.may(id)").expect("the per-server permission check is gone");
         let run = source.find("crate::web_invoke(app, command, body)").expect("nothing wires it up");

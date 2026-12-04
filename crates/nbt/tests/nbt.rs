@@ -22,7 +22,6 @@ fn binary_round_trip_keeps_order_and_bytes() {
         let data = back.root.get("Data").unwrap().as_compound().unwrap();
         let keys: Vec<_> = data.keys().cloned().collect();
         assert_eq!(&keys[..4], ["LevelName", "hardcore", "Time", "SpawnX"]);
-        // Raw bytes are stable across a second round trip.
         let raw = binary::write_root("", &back.root);
         assert_eq!(binary::write_root("", &NbtFile::read(&bytes).unwrap().root), raw);
     }
@@ -35,7 +34,6 @@ fn modified_utf8_matches_java() {
     for text in ["plain", "Wörld", "😀 emoji", "a\0b", "\u{D55C}\u{AD6D}\u{C5B4}"] {
         assert_eq!(binary::decode_mutf8(&binary::encode_mutf8(text)).unwrap(), text);
     }
-    // Plain UTF-8 four-byte sequences written by other tools are accepted.
     assert_eq!(binary::decode_mutf8("😀".as_bytes()).unwrap(), "😀");
 }
 
@@ -47,7 +45,6 @@ fn damaged_files_are_errors_not_panics() {
         assert!(binary::read_root(&raw[..cut]).is_err(), "cut at {cut}");
     }
     assert!(NbtFile::read(&[8, 0, 0]).is_err());
-    // A list claiming billions of items must not allocate them up front.
     let mut evil = vec![10, 0, 0, 9, 0, 1, b'x', 1, 0x7f, 0xff, 0xff, 0xff];
     evil.push(0);
     assert!(binary::read_root(&evil).is_err());
@@ -108,7 +105,6 @@ fn editor_edits_undo_and_redo() {
     ed.rename(&time, "Ticks").unwrap();
     assert!(ed.get(&time).is_none());
     let ticks = vec![key("Data"), key("Ticks")];
-    // Renaming keeps the key's place.
     let keys: Vec<_> = ed.get(&[key("Data")]).unwrap().as_compound().unwrap().keys().cloned().collect();
     assert_eq!(keys[2], "Ticks");
     assert!(ed.rename(&ticks, "SpawnX").is_err());
@@ -134,7 +130,6 @@ fn editor_edits_undo_and_redo() {
     assert!(!ed.dirty());
     ed.undo().unwrap();
     assert!(ed.dirty());
-    // A new edit after undoing past the save point makes it unreachable.
     ed.set_text(&time, "1").unwrap();
     ed.undo().unwrap();
     assert!(ed.dirty());

@@ -91,7 +91,6 @@ export function BackupBrowser({
   stopped: boolean;
   onBack: () => void;
   onRestore: (paths: string[]) => Promise<boolean>;
-  /** Why this person can't restore here (a team role below Admin), or nothing. */
   refused?: string;
 }) {
   const [data, setData] = useState<BackupContents | null>(null);
@@ -109,13 +108,11 @@ export function BackupBrowser({
     setFailed(null);
     void commands.backupContents(serverId, backup.fileName).then(
       (next) => !gone && setData(next),
-      // Cancelled from its job card: go back to the backup list.
       (cause) => !gone && (isCancelled(String(cause)) ? onBack() : setFailed(String(cause))),
     );
     return () => {
       gone = true;
     };
-    // onBack is only called once the result is in; a new one from the parent shouldn't load again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverId, backup.fileName, round]);
 

@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-// Components that App no longer names still load here, in their old order, so their CSS stays before App.css.
 import "./components/servers/studioGlyphs";
 import { monolinkHost, onMonolink, onWeb } from "./lib/bridge";
 import "./components/ui/ContextMenu";
@@ -170,7 +169,6 @@ function App() {
       <div className={`app-shell wb ${selected && page === "instance" ? "in-server" : ""}`}>
       <AppHeader app={app} />
       <div className="wb-body">
-        {/* The app menu stays as icons inside a server too, so other servers are one click away (S4, C5). */}
         <HomeRail app={app} />
         <ServerRail app={app} />
       <section className="workspace" key={selected && page === "instance" ? `in-${selected.id}` : "home"}>

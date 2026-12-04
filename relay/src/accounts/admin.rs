@@ -1,7 +1,3 @@
-//! `/admin`: a small page with usage numbers for the people in `MONOLAB_ADMIN_USERS`. Browser sign-in
-//! with Discord through the same `/auth/callback/discord` the apps use (told apart by the OAuth state),
-//! then a 12-hour cookie whose token is stored only as a hash. Section 4 of `docs/updates-and-stats.md`.
-
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -17,7 +13,6 @@ use super::store::ADMIN_SESSION_SECS;
 use super::util::{self, now, sha256};
 
 const COOKIE: &str = "mnlab_admin";
-/// Browser sign-ins that may wait for Discord at once (each also limited per address).
 const WAITING_MOST: usize = 1_000;
 
 fn page(status: StatusCode, body: String) -> Response {
@@ -75,7 +70,6 @@ pub async fn admin_page(State(shared): State<Arc<Shared>>, headers: HeaderMap) -
 
 #[derive(Deserialize)]
 pub struct LoginQuery {
-    /// Pretend sign-in only.
     subject: Option<String>,
 }
 
@@ -109,7 +103,6 @@ pub async fn admin_login(
     Redirect::to(&discord.authorize_url(&state, &verifier, &shared.redirect_url("discord"))).into_response()
 }
 
-/// A Discord callback for a browser sign-in to `/admin`, when `state` is one of ours. None: it's an app's.
 pub async fn web_callback(shared: &Arc<Shared>, state: &str, code: Option<String>, error: Option<String>) -> Option<Response> {
     let (verifier, _) = shared.web_logins.lock().expect("web logins poisoned").remove(state)?;
     let discord = shared.discord.as_ref()?;
@@ -125,8 +118,6 @@ pub async fn web_callback(shared: &Arc<Shared>, state: &str, code: Option<String
     })
 }
 
-/// Discord said who this is: an admin gets a session cookie, anyone else the 403 page. Nothing is
-/// stored for people who aren't admins.
 fn signed_in(shared: &Shared, provider: &str, identity: Identity) -> Response {
     let user = match shared.store.user_by_identity(provider, &identity.subject) {
         Ok(Some((user, false))) => Some(user),
@@ -159,8 +150,6 @@ pub async fn admin_logout(State(shared): State<Arc<Shared>>, headers: HeaderMap)
     response
 }
 
-/// `monolab-relay --notify-updates` asks here to read the release list now. Only from this machine:
-/// a call through Caddy carries `X-Forwarded-For` (and Caddy answers 404 for this path anyway).
 pub async fn notify_updates(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,

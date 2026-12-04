@@ -1,5 +1,3 @@
-/** Returns the old value when the new one has the same JSON, so React skips the re-render. */
-/** Like keepSame, but ignores the timestamp, which changes on every read even when nothing else did. */
 export function keepSameLive<T extends { at: number } | null>(old: T, next: T): T {
   if (!old || !next) return next;
   try {

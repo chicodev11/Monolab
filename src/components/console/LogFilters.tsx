@@ -4,7 +4,6 @@ import { EMPTY_FILTER, LOG_LEVELS, isEmptyFilter, toggleLevel, type LogFilter } 
 import { Icon } from "../ui/Icon";
 import { TimePicker } from "../ui/TimePicker";
 
-/** Narrowing a log file by level and time. */
 export function LogFilters({
   filter,
   onChange,
@@ -14,7 +13,6 @@ export function LogFilters({
 }) {
   const timed = filter.from !== "" || filter.to !== "";
   const [timeOpen, setTimeOpen] = useState(false);
-  // The range shown in the time box. It starts as the whole day and only narrows the log once it is changed.
   const [range, setRange] = useState({ from: "00:00", to: "23:59" });
   function openTime() {
     if (!timeOpen) setRange({ from: filter.from || "00:00", to: filter.to || "23:59" });
@@ -29,7 +27,6 @@ export function LogFilters({
     if (!timeOpen) return;
     const away = (event: MouseEvent) => {
       const target = event.target as Element | null;
-      // The hour and minute lists open in the page body, outside this box.
       if (timeBox.current?.contains(target) || target?.closest?.('[role="listbox"]')) return;
       setTimeOpen(false);
     };

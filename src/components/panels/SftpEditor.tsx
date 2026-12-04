@@ -8,7 +8,6 @@ const CodeEditor = lazy(() => import("../files/CodeEditor").then((module) => ({ 
 
 export type SftpFile = { side: Side; dir: string; name: string; place: string };
 
-/** A text file from either SFTP pane, edited in place and saved back to the same side. */
 export function SftpEditor({
   file,
   onClose,

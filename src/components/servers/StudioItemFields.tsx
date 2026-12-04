@@ -10,20 +10,13 @@ import { objectOf } from "./studioKinds";
 import { StudioPack3d } from "./StudioPack3d";
 import "./StudioItems.css";
 
-/**
- * Studio maker M1: an item's look (a studio texture or model asset) and its components (food, tool, attack, armor…).
- * The same field names as `crates/studio-format/src/item.rs` and the add-ons.
- */
-
 export const RARITIES = ["common", "uncommon", "rare", "epic"];
 export const EQUIP_SLOTS = ["head", "chest", "legs", "feet"];
 export const TOOL_KINDS = ["pickaxe", "axe", "shovel", "hoe"];
-/** Vanilla armor trims, as `crates/studio-format/src/item.rs` lists them. */
 const TRIM_PATTERNS = ["sentry", "dune", "coast", "wild", "ward", "eye", "vex", "tide", "snout", "rib", "spire", "wayfinder", "shaper", "silence", "raiser", "host", "flow", "bolt"];
 const TRIM_MATERIALS = ["quartz", "iron", "netherite", "redstone", "copper", "gold", "emerald", "diamond", "lapis", "amethyst", "resin"];
 const words = (one: string) => one.replace(/_/g, " ");
 
-/** A tool's own block rules: vanilla blocks by name, ours as `studio:<id>`; the first that matches counts. */
 function ToolRules({ tool, set }: { tool: StudioData; set: (key: string, value: unknown) => void }) {
   const rules = Array.isArray(tool.rules) ? (tool.rules as StudioData[]) : [];
   const setRules = (next: StudioData[]) => set("rules", next.length ? next : undefined);
@@ -63,7 +56,6 @@ function ToolRules({ tool, set }: { tool: StudioData; set: (key: string, value: 
   );
 }
 
-/** Armor extras: the set it belongs to and what a full set gives, and a trim. */
 function ArmorExtras({ equip, set }: { equip: StudioData; set: (key: string, value: unknown) => void }) {
   const effects = Array.isArray(equip.setEffects) ? (equip.setEffects as StudioData[]) : [];
   const trim = objectOf(equip.trim);
@@ -119,17 +111,13 @@ function ArmorExtras({ equip, set }: { equip: StudioData; set: (key: string, val
 }
 const MOST_FRAMES = 3;
 
-/** Tools and weapons are held like one when the item doesn't say (same guess as the pack builder). */
 function heldMaterial(material: string): boolean {
   const bare = material.trim().replace(/^minecraft:/, "");
   return /_(sword|axe|pickaxe|shovel|hoe|spear)$/.test(bare) || ["stick", "blaze_rod", "breeze_rod", "bone", "fishing_rod", "carrot_on_a_stick", "warped_fungus_on_a_stick", "mace", "trident"].includes(bare);
 }
 
-/** The server the studio is open on, so the item preview can draw the picked texture. */
 export const StudioServer = createContext<string | undefined>(undefined);
 
-// One asset list per server, shared by the form and the preview, read again when a few seconds old (the library
-// may have added pictures since).
 const lists = new Map<string, { at: number; list: Promise<StudioAsset[]> }>();
 const pictures = new Map<string, Promise<string>>();
 
@@ -170,7 +158,6 @@ export function useAssets(serverId: string | undefined): StudioAsset[] | null {
   return assets;
 }
 
-/** A studio texture's picture as a data URL, once loaded. */
 function usePicture(serverId: string | undefined, assets: StudioAsset[] | null, name: string): string | null {
   const [url, setUrl] = useState<string | null>(null);
   const asset = assets?.find((one) => one.folder === "textures" && one.name === name && one.file.endsWith(".png"));
@@ -191,13 +178,11 @@ function usePicture(serverId: string | undefined, assets: StudioAsset[] | null, 
   return url;
 }
 
-/** The item's `look` fields. */
 export function lookOf(data: StudioData): { texture: string; model: string; handheld?: boolean; pulling: string[] } {
   const look = objectOf(data.look);
   return { texture: textOf(look, "texture").trim(), model: textOf(look, "model").trim(), handheld: typeof look.handheld === "boolean" ? look.handheld : undefined, pulling: linesOf(look, "pulling") };
 }
 
-/** The item's studio texture for the preview, or null (no server, no texture, still loading). */
 export function useItemPicture(data: StudioData): string | null {
   const serverId = useContext(StudioServer);
   const texture = lookOf(data).texture;
@@ -209,7 +194,6 @@ function Picture({ url }: { url: string | null }) {
   return <span className="studio-item-pic">{url ? <img src={url} alt="" /> : <Icon name="image" />}</span>;
 }
 
-/** Picks one asset of a folder; empty = none. */
 export function AssetPick({ serverId, assets, folder, value, label, hint, onChange }: { serverId?: string; assets: StudioAsset[] | null; folder: "textures" | "models"; value: string; label: string; hint?: string; onChange: (name: string) => void }) {
   const url = usePicture(serverId, assets, folder === "textures" ? value : "");
   const names = [...new Set((assets ?? []).filter((one) => one.folder === folder && (folder === "textures" ? one.file.endsWith(".png") : one.file.endsWith(".json"))).map((one) => one.name))];
@@ -227,7 +211,6 @@ export function AssetPick({ serverId, assets, folder, value, label, hint, onChan
   );
 }
 
-/** A whole or decimal number field; empty clears the key. */
 export function NumberField({ value, label, hint, step = 1, least = 0, most, placeholder, onChange }: { value: unknown; label: string; hint?: string; step?: number; least?: number; most?: number; placeholder?: string; onChange: (next: number | undefined) => void }) {
   return (
     <label className="field studio-field studio-number">
@@ -261,7 +244,6 @@ export function SwitchRow({ label, checked, onChange }: { label: string; checked
   );
 }
 
-/** Without `key` when `value` is undefined. */
 export function put(data: StudioData, key: string, value: unknown): StudioData {
   const next = { ...data };
   if (value === undefined) delete next[key];
@@ -269,7 +251,6 @@ export function put(data: StudioData, key: string, value: unknown): StudioData {
   return next;
 }
 
-/** A part (food, tool…) that is on when its object is there. */
 function Part({ data, name, label, fresh, onChange, children }: { data: StudioData; name: string; label: string; fresh: StudioData; onChange: (next: StudioData) => void; children: (part: StudioData, set: (key: string, value: unknown) => void) => ReactNode }) {
   const on = typeof data[name] === "object" && data[name] !== null && !Array.isArray(data[name]);
   const part = objectOf(data[name]);
@@ -285,7 +266,6 @@ const rarityLabel = (one: string) => (({ common: tr("Common (white)"), uncommon:
 const slotLabel = (one: string) => (({ head: tr("Head"), chest: tr("Chest"), legs: tr("Legs"), feet: tr("Feet") }) as Record<string, string>)[one] ?? one;
 const toolLabel = (one: string) => (({ pickaxe: tr("Stone and ores (pickaxe)"), axe: tr("Wood (axe)"), shovel: tr("Dirt and sand (shovel)"), hoe: tr("Leaves and crops (hoe)") }) as Record<string, string>)[one] ?? one;
 
-/** How the item looks: a studio texture (flat or held) or model, and pictures while it is drawn back. */
 export function ItemLookFields({ data, onChange, serverId }: { data: StudioData; onChange: (next: StudioData) => void; serverId?: string }) {
   const assets = useAssets(serverId);
   const look = lookOf(data);
@@ -347,7 +327,6 @@ export function ItemLookFields({ data, onChange, serverId }: { data: StudioData;
   );
 }
 
-/** The item's components: stack size, rarity, durability, food, tool, attack, armor, cooldown, tooltip. */
 export function ItemPartFields({ data, onChange, serverId, songs = [] }: { data: StudioData; onChange: (next: StudioData) => void; serverId?: string; songs?: string[] }) {
   const assets = useAssets(serverId);
   const durable = typeof data.durability === "number" && data.durability > 0;

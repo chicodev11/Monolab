@@ -1,16 +1,9 @@
-//! Who changed a file (F2): the host remembers, for a few minutes, who last wrote each path of a server, so the
-//! Rewind history can say `@amy`, `@amy's AI`, `host` or `AI` next to a change it finds. Memory only; the names
-//! go into the Rewind log with the change. Writes reach the server through `monolink_team::serve` (teammates and
-//! their agents), the host's own window and the host's own agent (`mcp.rs`), and each notes its writer here.
-
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// How long a write counts for the change Rewind finds next (its watcher looks every few seconds).
 const RECENT_SECS: u64 = 10 * 60;
-/// The most writes remembered.
 const MOST: usize = 2000;
 
 struct Note {
@@ -30,8 +23,6 @@ fn clean(path: &str) -> String {
     path.replace('\\', "/").trim_start_matches("./").trim_start_matches('/').to_string()
 }
 
-/// Remembers that `who` just wrote `path` (relative to the server folder) on `server`. The latest note wins: the
-/// host's command notes `host`, then the web panel, a teammate or an agent names itself.
 pub fn note(server: &str, path: &str, who: &str) {
     note_at(server, path, who, now());
 }
@@ -48,7 +39,6 @@ fn note_at(server: &str, path: &str, who: &str, at: u64) {
     }
 }
 
-/// Who last wrote `path` on `server` up to `at_secs`, if it was within the last ten minutes.
 pub fn who_changed(server: &str, path: &str, at_secs: u64) -> Option<String> {
     let path = clean(path);
     let notes = NOTES.lock().unwrap_or_else(|poison| poison.into_inner());
@@ -59,7 +49,6 @@ pub fn who_changed(server: &str, path: &str, at_secs: u64) -> Option<String> {
         .map(|one| one.who.clone())
 }
 
-/// The server-folder paths a request writes, without the studio root (`studio/...`; see [`with_studio_root`]).
 pub fn paths_of(command: &str, body: &Value) -> Vec<String> {
     let text = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
     let joined =
@@ -81,7 +70,6 @@ pub fn paths_of(command: &str, body: &Value) -> Vec<String> {
     }
 }
 
-/// `studio/...` from [`paths_of`] under the server's real studio folder (`plugins/Monolab/studio` or Pumpkin's).
 pub fn with_studio_root(path: &str, studio_root: Option<&str>) -> String {
     match (path.strip_prefix("studio/"), studio_root) {
         (Some(rest), Some(root)) => format!("{root}/{rest}"),
@@ -89,7 +77,6 @@ pub fn with_studio_root(path: &str, studio_root: Option<&str>) -> String {
     }
 }
 
-/// The name shown for a writer: `@amy`, `@amy's AI` for a teammate's agent.
 pub fn teammate(handle: &str, agent: bool) -> String {
     if agent {
         format!("@{handle}'s AI")

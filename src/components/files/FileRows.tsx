@@ -7,9 +7,7 @@ import type { Sent } from "../../lib/sent";
 import { Icon } from "../ui/Icon";
 import { List, ListRow } from "../primitives";
 
-/** Size and Modified columns, shared with the header in App.tsx. */
 export const FILE_COLUMNS = "132px 180px";
-/** The Actions column: the header's word and the rows' menu button share it. */
 export const FILE_ACTIONS_W = "76px";
 
 export type Entry = Sent<BrowseEntry>;
@@ -174,7 +172,6 @@ export function FileRows({ entries, activeFile, scroll, picked, onPick, onPickSe
                 className="icon-button file-more-menu"
                 aria-label={tr("{0} menu", [entry.name])}
                 onClick={(event) => {
-                  // Same menu as a right click on the row.
                   const box = event.currentTarget.getBoundingClientRect();
                   event.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: box.right - 4, clientY: box.bottom + 4 }));
                 }}

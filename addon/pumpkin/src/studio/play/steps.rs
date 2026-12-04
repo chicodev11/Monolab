@@ -1,9 +1,3 @@
-//! The rule steps added with the node editor, as on Paper (`StudioSteps.java`): take items, experience, game mode,
-//! kick, blocks and areas (set, fill, copy and paste), boss bars, hunger and health, permissions, and world management;
-//! and the conditions has items, game mode, health, level, sneaking, time, weather and group. LuckPerms groups don't
-//! exist on Pumpkin: `set_group` does nothing and the `group` condition never passes (said in the file's status).
-//! Permissions given here last until the server stops.
-
 use super::{Run, TAG, id_text, item_key, number_of, world_named};
 use crate::game_mode_name;
 use crate::studio::Studio;
@@ -20,23 +14,15 @@ use std::fs;
 use studio_format::fields::{self, Data};
 use studio_format::region::{self, MOST_FILL, MOST_REGION, Region};
 
-/// A box's low and high corners and how many blocks it holds.
 type Area = ((i32, i32, i32), (i32, i32, i32), u64);
 
-/// What the steps keep between ticks.
 #[derive(Default)]
 pub struct Steps {
-    /// A boss bar shown by the `bossbar` step, by player (uuid text), and the tick it goes away (0 = stays).
     bars: HashMap<String, (BossBar, u64)>,
-    /// Permissions to take back: when (tick), the player and the node.
     permissions: Vec<(u64, Uuid, String)>,
-    /// Worlds to unload once their players have left: when (tick) and the name.
     unloads: Vec<(u64, String)>,
-    /// When each player was last moved by a step, so the `teleport` event doesn't fire for our own moves.
     moved: HashMap<String, u64>,
-    /// Whether `server_start` has fired.
     started: bool,
-    /// Block state names by state id, for copying areas.
     names: HashMap<u16, String>,
 }
 
@@ -77,7 +63,6 @@ fn is_air(state: &str) -> bool {
 }
 
 impl Studio {
-    /// Once a studio tick: boss bars that ran out, permissions that ran out, worlds to unload, `server_start`.
     pub(super) async fn tick_steps(&mut self, server: &Server) {
         let now = self.ticks;
         if !self.play.steps.started && now >= 100 {
@@ -108,7 +93,6 @@ impl Studio {
         self.play.steps.moved.retain(|_, at| *at + 10 > now);
     }
 
-    /// Whether a step moved this player just now (the `teleport` event skips our own moves).
     pub fn moved_by_step(&self, player: &Player) -> bool {
         self.play.steps.moved.contains_key(&id_text(player.get_id()))
     }
@@ -118,8 +102,6 @@ impl Studio {
             bar.remove_all().await;
         }
     }
-
-    // ---------- conditions ----------
 
     pub(super) async fn more_check(&mut self, server: &Server, one: &Data, run: &Run, player: Option<&Player>) -> bool {
         let kind = fields::text(one, "type", "");
@@ -158,15 +140,12 @@ impl Studio {
                 };
                 now == fields::text(one, "is", "clear")
             }),
-            // LuckPerms groups are Paper only.
             _ => {
                 let _ = run;
                 false
             }
         }
     }
-
-    // ---------- actions ----------
 
     pub(super) async fn more_step(&mut self, server: &Server, kind: &str, one: &Data, run: &Run, player: Option<&Player>) {
         match kind {
@@ -234,7 +213,6 @@ impl Studio {
                 }
             }
             "manage_world" => self.manage_world(server, one, run, player).await,
-            // `set_group`: LuckPerms groups are Paper only.
             _ => {}
         }
     }
@@ -266,9 +244,6 @@ impl Studio {
         self.play.steps.bars.insert(key, (bar, until));
     }
 
-    // ---------- blocks and areas ----------
-
-    /// The world a step names, else the player's, else the first one.
     fn world_for(&mut self, server: &Server, one: &Data, run: &Run, player: Option<&Player>) -> Option<World> {
         let name = self.plain_for(server, &fields::text(one, "world", ""), run).trim().to_string();
         if !name.is_empty() {
@@ -280,7 +255,6 @@ impl Studio {
         }
     }
 
-    /// A spot: each axis a number, `~` (the player's) or `~3`; placeholders work.
     fn spot(&mut self, server: &Server, one: &Data, suffix: &str, run: &Run, player: Option<&Player>) -> (i32, i32, i32) {
         let base = player.map_or((0, 64, 0), |player| {
             let (x, y, z) = player.as_entity().get_position();
@@ -293,7 +267,6 @@ impl Studio {
         (axis("x", base.0), axis("y", base.1), axis("z", base.2))
     }
 
-    /// A game block (`oak_stairs[facing=east]`) or one of ours (`studio:block/<id>`).
     fn block_state(&mut self, text: &str) -> Option<u16> {
         let name = text.trim();
         if let Some(id) = name.strip_prefix("studio:") {
@@ -416,8 +389,6 @@ impl Studio {
         }
     }
 
-    // ---------- worlds ----------
-
     async fn manage_world(&mut self, server: &Server, one: &Data, run: &Run, player: Option<&Player>) {
         let op = fields::text(one, "op", "time");
         let name = self.plain_for(server, &fields::text(one, "world", ""), run).trim().to_string();
@@ -483,7 +454,6 @@ impl Studio {
                     world.set_clear_weather_duration(20 * 60 * 10);
                 }
             }
-            // Pumpkin has one difficulty for the whole server.
             "difficulty" => {
                 let difficulty = match value.as_str() {
                     "peaceful" => Difficulty::Peaceful,
@@ -517,7 +487,6 @@ impl Studio {
     }
 }
 
-/// `minecraft:oak_stairs[facing=east,half=bottom]` for a state id (properties sorted).
 fn state_name(id: u16) -> String {
     let Some(info) = pumpkin_plugin_api::world::block_state_to_info(id) else { return "minecraft:air".into() };
     let name = if info.name.contains(':') { info.name } else { format!("minecraft:{}", info.name) };
@@ -529,8 +498,6 @@ fn state_name(id: u16) -> String {
     format!("{name}[{}]", props.iter().map(|(key, value)| format!("{key}={value}")).collect::<Vec<_>>().join(","))
 }
 
-/// Whether a stack is the item a step names: `studio:<id>` (or `studio:item/<id>`) for ours, a game item otherwise
-/// (not one of ours made from it).
 async fn matches(stack: &ItemStack, wanted: &str) -> bool {
     let key = stack.get_registry_key().await;
     if key == "minecraft:air" {

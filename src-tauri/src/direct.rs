@@ -1,12 +1,3 @@
-//! Monolink connections between devices, with iroh: QUIC that punches through home routers and
-//! falls back to an iroh relay when it can't. The iroh key is the device key, so an iroh endpoint id
-//! hashes to the same device id the account server knows.
-//!
-//! ALPN `/2`: the first stream is the control stream, where the teammate shows a role grant from the
-//! account server (`Hello`), the host checks it and answers `Welcome`, and later grants replace it
-//! (`Renew`, or `RenewNow` from the host when the team changed). Every other stream is one request,
-//! answered with what the connection's grant allows. Section 6 of `docs/monolink.md`.
-
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -20,28 +11,19 @@ use relay_proto::DeviceId;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
-/// The protocol name both sides agree on (teams and role grants).
 pub const ALPN_TEAM: &[u8] = b"monolab/monolink/2";
-/// A control frame (a grant is well under this).
 const MAX_FRAME: usize = 64 * 1024;
-/// How long a teammate has to send a newer grant after `RenewNow`.
 const RENEW_WITHIN: Duration = Duration::from_secs(10);
-/// A teammate fetches a new grant this long before the old one runs out.
 const RENEW_BEFORE: u64 = 3 * 60;
-/// A request (an upload piece is the largest).
 const MAX_REQUEST: usize = 16 * 1024 * 1024;
-/// An answer (a file handed out for download can be 64 MiB as base64).
 const MAX_ANSWER: usize = 100 * 1024 * 1024;
 const CONNECT_WAIT: Duration = Duration::from_secs(8);
 
 #[derive(Default)]
 struct State {
     endpoint: Option<Endpoint>,
-    /// Host side: teammates connected with a grant.
     team_conns: Vec<TeamConn>,
-    /// Host side: the newest version seen of each team; older grants are refused.
     seen: HashMap<String, u64>,
-    /// Guest side: connections to hosts, by team and host.
     team_links: HashMap<(String, DeviceId), Connection>,
     next: u64,
 }
@@ -63,14 +45,10 @@ fn endpoint() -> Option<Endpoint> {
     state().lock().unwrap_or_else(|poison| poison.into_inner()).endpoint.clone()
 }
 
-/// The device id an iroh endpoint id stands for.
 pub fn device_of(id: &iroh::EndpointId) -> DeviceId {
     DeviceId::of(id.as_bytes())
 }
 
-/// The iroh relay that carries a connection when no direct path works: Monolink's own, at the account
-/// server's address (`relay/deploy/iroh-relay.toml`, only devices of an account may use it).
-/// `MONOLAB_IROH_RELAY` names another, `n0` for n0's public relays.
 fn relay_choice() -> String {
     std::env::var("MONOLAB_IROH_RELAY")
         .ok()
@@ -79,7 +57,6 @@ fn relay_choice() -> String {
         .unwrap_or_else(crate::monolink_account::server)
 }
 
-/// A local test account server (plain http) has no relay next to it, so it keeps n0's.
 fn relay_mode_for(choice: &str) -> RelayMode {
     if choice == "n0" || !choice.starts_with("https://") {
         return RelayMode::Default;
@@ -90,7 +67,6 @@ fn relay_mode_for(choice: &str) -> RelayMode {
     }
 }
 
-/// Opens this device's iroh endpoint and starts serving teammates. Runs while Monolink is on.
 pub fn start(app: &AppHandle) {
     if endpoint().is_some() {
         return;
@@ -102,7 +78,6 @@ pub fn start(app: &AppHandle) {
             .relay_mode(relay_mode_for(&relay_choice()))
             .secret_key(SecretKey::from_bytes(&key.to_bytes()))
             .alpns(vec![ALPN_TEAM.to_vec()])
-            // Addresses go to teammates through the account server, not to a public directory.
             .clear_address_lookup()
             .bind()
             .await;
@@ -132,7 +107,6 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// This device's address, published to the account server for teammates.
 pub fn address() -> Result<Value, String> {
     let endpoint = endpoint().ok_or("Direct connections aren't running on the host.")?;
     serde_json::to_value(endpoint.addr()).map_err(|error| error.to_string())
@@ -146,7 +120,6 @@ fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_secs()).unwrap_or(0)
 }
 
-/// Writes one control frame: length (u32, big end) then JSON.
 async fn write_frame(send: &mut SendStream, value: &Value) -> Result<(), String> {
     let body = value.to_string().into_bytes();
     let mut frame = (body.len() as u32).to_be_bytes().to_vec();
@@ -166,7 +139,6 @@ async fn read_frame(recv: &mut RecvStream) -> Option<Value> {
     serde_json::from_slice(&body).ok()
 }
 
-/// Host side: whether a grant (text) lets `peer` in here now. Gives the grant or a reason code.
 fn admit(app: &AppHandle, text: &str, peer: &DeviceId) -> Result<Grant, String> {
     let me = endpoint().map(|one| device_of(&one.id())).ok_or("stopped")?;
     let grant = relay_proto::grant::open(text, &crate::monolink_team::trusted_keys()).map_err(|refused| refused.code().to_string())?;
@@ -178,7 +150,6 @@ fn admit(app: &AppHandle, text: &str, peer: &DeviceId) -> Result<Grant, String> 
     Ok(grant)
 }
 
-/// Host side: one teammate's connection.
 async fn serve_team(app: AppHandle, connection: Connection) {
     let peer = device_of(&connection.remote_id());
     if !crate::monolink_account::is_signed_in(&app) {
@@ -196,7 +167,6 @@ async fn serve_team(app: AppHandle, connection: Connection) {
         Err(code) => {
             let _ = write_frame(&mut send, &json!({ "type": "denied", "reason": code })).await;
             let _ = send.finish();
-            // Let the denial arrive before closing.
             tokio::time::sleep(Duration::from_millis(300)).await;
             connection.close(2u32.into(), b"denied");
             return;
@@ -224,7 +194,6 @@ async fn serve_team(app: AppHandle, connection: Connection) {
         id
     };
 
-    // Control stream: newer grants for the same person and team.
     {
         let (app, connection, grant, control) = (app.clone(), connection.clone(), grant.clone(), control.clone());
         tauri::async_runtime::spawn(async move {
@@ -250,7 +219,6 @@ async fn serve_team(app: AppHandle, connection: Connection) {
             }
         });
     }
-    // Grants run out: close when the current one has, unless a newer one came.
     {
         let (connection, grant) = (connection.clone(), grant.clone());
         tauri::async_runtime::spawn(async move {
@@ -269,7 +237,6 @@ async fn serve_team(app: AppHandle, connection: Connection) {
     }
 
     while let Ok((mut send, mut recv)) = connection.accept_bi().await {
-        // Monolink only works while this host is signed in.
         if !crate::monolink_account::is_signed_in(&app) {
             connection.close(1u32.into(), b"host signed out");
             break;
@@ -281,7 +248,6 @@ async fn serve_team(app: AppHandle, connection: Connection) {
                     Ok(request) => {
                         let command = request.get("cmd").and_then(Value::as_str).unwrap_or_default().to_string();
                         let body = request.get("body").cloned().unwrap_or(Value::Null);
-                        // The grant as it is now: a renewal that lowered the role applies to the next request.
                         let grant = grant.lock().unwrap_or_else(|poison| poison.into_inner()).clone();
                         let ran =
                             tauri::async_runtime::spawn_blocking(move || crate::monolink_team::serve(&app, &peer, &grant, &command, &body))
@@ -304,8 +270,6 @@ async fn serve_team(app: AppHandle, connection: Connection) {
     held().team_conns.retain(|one| one.id != id);
 }
 
-/// Host side: the account server says a team changed (members, roles, servers, devices). Grants made
-/// before this version are asked to renew, and dropped if no newer one comes within ten seconds.
 pub fn team_changed(team: &str, version: u64) {
     type Stale = (Connection, Arc<Mutex<Grant>>, Arc<tokio::sync::Mutex<SendStream>>);
     let stale: Vec<Stale> = {
@@ -329,7 +293,6 @@ pub fn team_changed(team: &str, version: u64) {
     }
 }
 
-/// Closes every Monolink connection, host and guest side (signed out).
 pub fn close_all() {
     let mut held = held();
     for conn in held.team_conns.drain(..) {
@@ -340,7 +303,6 @@ pub fn close_all() {
     }
 }
 
-/// Closes everything for a team, host and guest side (server taken out, team left or deleted).
 pub fn close_team(team: &str) {
     let mut held = held();
     for conn in held.team_conns.iter().filter(|one| one.team == team) {
@@ -355,8 +317,6 @@ pub fn close_team(team: &str) {
     held.team_links.retain(|(one, _), _| one != team);
 }
 
-/// Guest side: a request to a teammate's host. iroh's own relay carries it when a direct path can't
-/// be found.
 pub async fn call_team(app: &AppHandle, team: &str, host: DeviceId, command: &str, body: &Value, wait: Duration) -> Result<Value, String> {
     let connection = team_link(app, team, host).await?;
     let request = json!({ "cmd": command, "body": body }).to_string();
@@ -384,7 +344,6 @@ pub async fn call_team(app: &AppHandle, team: &str, host: DeviceId, command: &st
     }
 }
 
-/// Words for why the host closed a team connection.
 fn close_text(connection: &Connection) -> String {
     let reason = connection.close_reason().map(|one| one.to_string()).unwrap_or_default();
     if reason.contains("team changed") || reason.contains("denied") {
@@ -406,7 +365,6 @@ fn denied_text(reason: &str) -> String {
     }
 }
 
-/// Guest side: the open connection to a host for a team, or a new one (grant shown and accepted).
 async fn team_link(app: &AppHandle, team: &str, host: DeviceId) -> Result<Connection, String> {
     let key = (team.to_string(), host);
     if let Some(open) = held().team_links.get(&key).filter(|one| one.close_reason().is_none()) {
@@ -414,7 +372,6 @@ async fn team_link(app: &AppHandle, team: &str, host: DeviceId) -> Result<Connec
     }
     start(app);
     let mut last = String::new();
-    // A second try with a fresh grant, for a team that changed since the last one was fetched.
     for fresh in [false, true] {
         match open_team_link(app, team, host, fresh).await {
             Ok(connection) => {
@@ -432,9 +389,7 @@ async fn team_link(app: &AppHandle, team: &str, host: DeviceId) -> Result<Connec
     Err(last)
 }
 
-/// One connection attempt. The error says whether a fresh grant might help.
 async fn open_team_link(app: &AppHandle, team: &str, host: DeviceId, fresh: bool) -> Result<Connection, (String, bool)> {
-    // The endpoint may still be opening right after start.
     let mut opened = endpoint();
     for _ in 0..30 {
         if opened.is_some() {
@@ -469,7 +424,6 @@ async fn open_team_link(app: &AppHandle, team: &str, host: DeviceId, fresh: bool
         let retry = !fresh && matches!(reason.as_str(), "outdated" | "expired" | "not_shared");
         return Err((denied_text(&reason), retry));
     }
-    // Keeps the grant fresh on this connection: before it runs out, and when the host asks.
     let (app, team, mine) = (app.clone(), team.to_string(), connection.clone());
     let mut exp = pass.exp;
     tauri::async_runtime::spawn(async move {
@@ -494,7 +448,6 @@ async fn open_team_link(app: &AppHandle, team: &str, host: DeviceId, fresh: bool
                         break;
                     }
                 }
-                // Taken out of the team, or the server detached: the host closes it.
                 Err(_) => tokio::time::sleep(Duration::from_secs(5)).await,
             }
         }
@@ -503,7 +456,6 @@ async fn open_team_link(app: &AppHandle, team: &str, host: DeviceId, fresh: bool
     Ok(connection)
 }
 
-/// How this device reaches a team host right now: "direct", "relayed" (iroh relay) or "none".
 pub fn team_route(team: &str, host: &DeviceId) -> &'static str {
     let held = held();
     let Some(connection) = held.team_links.get(&(team.to_string(), *host)).filter(|one| one.close_reason().is_none()) else {

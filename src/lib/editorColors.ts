@@ -9,10 +9,8 @@ const NAMED: Record<string, string> = {
   black: "0", dark_blue: "1", dark_green: "2", dark_aqua: "3", dark_red: "4", dark_purple: "5", gold: "6", gray: "7", grey: "7",
   dark_gray: "8", dark_grey: "8", blue: "9", green: "a", aqua: "b", red: "c", light_purple: "d", yellow: "e", white: "f",
 };
-// #RRGGBB(AA), 0xRRGGBB, &c / §c codes, and MiniMessage tags like <red> or <color:gold>.
 export const FIND = /(?<![\w#])(?:#|0x)([0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)(?![\w])|[&§]([0-9a-fA-F])|<(?:colou?r:)?([a-z_]+)>/g;
 
-/** The colour a match stands for, as CSS, or null. */
 export function colourOf(match: RegExpExecArray): string | null {
   if (match[1]) return `#${match[1]}`;
   if (match[2]) return LEGACY[match[2].toLowerCase()];

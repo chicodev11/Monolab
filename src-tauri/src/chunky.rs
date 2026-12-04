@@ -28,7 +28,6 @@ fn world_of(line: &str, verb: &str) -> Option<String> {
     Some(word.trim_end_matches(['.', ',']).to_string())
 }
 
-/// Reads one Chunky console line, if it is a progress or state line.
 pub fn read_line(line: &str, now: u64) -> Option<ChunkyProgress> {
     if (!line.contains("Chunky") && !line.contains("Task ")) || line.contains(" regions (") {
         return None;
@@ -62,7 +61,6 @@ pub fn read_line(line: &str, now: u64) -> Option<ChunkyProgress> {
     Some(out)
 }
 
-/// The world name Chunky expects for a dimension.
 pub fn world_name(core: &str, level: &str, realm: &str) -> String {
     let bukkit = matches!(core, "Paper" | "Purpur" | "Folia" | "Leaf" | "Spigot" | "Bukkit");
     match (bukkit, realm) {
@@ -85,7 +83,6 @@ pub fn is_chunksmith_jar(name: &str) -> bool {
     lower.starts_with("chunksmith") && lower.ends_with(".jar")
 }
 
-/// The console command root for a pre-generation tool.
 pub fn command_root(tool: &str) -> &'static str {
     if tool == "chunksmith" {
         "cs"

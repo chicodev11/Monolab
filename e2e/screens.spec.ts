@@ -1,10 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ACCOUNT } from "./app";
 
-// Screenshot comparison of the main screens (K3): a layout or style change that breaks a screen fails here.
-// Make the reference pictures once with: npx playwright test screens --update-snapshots
-// Live numbers (CPU, memory, times, the console) are masked so only the layout is compared.
-
 test.describe.configure({ mode: "serial" });
 
 let page: Page;
@@ -47,7 +43,6 @@ for (const [tool, name] of [
 ] as const) {
   test(`server ${name}`, async () => {
     await page.locator(`.wb-rail button[data-tool="${tool}"]`).click();
-    // The server header hides the page h1, so wait for the tab to be picked and its body to show.
     await expect(page.locator(`.wb-rail button[data-tool="${tool}"]`)).toHaveAttribute("aria-current", /.+/).catch(() => {});
     await expect(page.locator(".workspace .page-body").first()).toBeVisible();
     await page.waitForTimeout(800);

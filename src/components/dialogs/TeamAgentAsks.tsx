@@ -6,7 +6,6 @@ import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { shownServerName } from "../../lib/serverName";
 
-/** What a teammate's agent wants to do, in words. */
 export function askWords(ask: Pick<AgentAsk, "command" | "path" | "text">): string {
   const path = ask.path || tr("a file");
   switch (ask.command) {
@@ -52,10 +51,6 @@ export function askWords(ask: Pick<AgentAsk, "command" | "path" | "text">): stri
   }
 }
 
-/**
- * Asks the host, one at a time, whether a teammate's agent may make a change on one of this PC's
- * servers. Reads never come here; they pass straight away. Closing the question says no.
- */
 export function TeamAgentAsks({ onError, onShow, onAway }: { onError: (message: string) => void; onShow?: () => void; onAway?: (ask: AgentAsk) => void }) {
   const [asks, setAsks] = useState<AgentAsk[]>([]);
   const [busy, setBusy] = useState(false);
@@ -64,9 +59,7 @@ export function TeamAgentAsks({ onError, onShow, onAway }: { onError: (message: 
   const shownId = asks[0]?.id;
   const newest = asks.at(-1);
   useEffect(() => {
-    // A new question while the host is in another window (or it is minimized): tell them outside the app too.
     if (newest && (document.hidden || !document.hasFocus())) onAway?.(newest);
-    // Only when a new request arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newest?.id]);
   useEffect(() => {
@@ -75,7 +68,6 @@ export function TeamAgentAsks({ onError, onShow, onAway }: { onError: (message: 
   useEffect(() => {
     setMore(false);
     if (shownId) onShow?.();
-    // Only when a new request comes to the front.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownId]);
 
@@ -99,7 +91,6 @@ export function TeamAgentAsks({ onError, onShow, onAway }: { onError: (message: 
     setBusy(false);
   }
 
-  /** The same answer to every question waiting now (the list as shown; new ones still come one by one). */
   async function answerAll(choice: "allow" | "deny") {
     setBusy(true);
     const ids = asks.map((one) => one.id);

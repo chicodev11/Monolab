@@ -1,8 +1,3 @@
-//! Files coming in and going out, in the app's shapes: a teammate sends a file in pieces
-//! (`__upload_begin` → `__upload_part` → `__upload_end`, the app's `monolink_upload`), gets a token, and a
-//! later request (`add_server_uploads`) puts it in the server folder. `read_server_file_download` hands
-//! one file back whole (base64), as the app does for the web panel.
-
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
@@ -14,13 +9,9 @@ use std::time::{Duration, Instant};
 use relay_proto::DeviceId;
 use serde_json::{Value, json};
 
-/// Largest file a teammate may send (the app's limit).
 pub const UPLOAD_MAX: u64 = 4 * 1024 * 1024 * 1024;
-/// A piece is at most this much (before base64).
 const PART_MAX: usize = 4 * 1024 * 1024;
-/// Largest file handed back whole (the app's `HANDOUT_LIMIT`).
 pub const HANDOUT_MAX: u64 = 64 * 1024 * 1024;
-/// Uploads nobody finished, or finished and never used, are dropped after this.
 const FORGET_AFTER: Duration = Duration::from_secs(3600);
 
 struct Upload {
@@ -32,7 +23,6 @@ struct Upload {
     done: bool,
 }
 
-/// The uploads in `<data>/uploads/<token folder>/<name>` (0700), each tied to the teammate's device.
 pub struct Uploads {
     dir: PathBuf,
     open: Mutex<HashMap<String, Upload>>,
@@ -50,8 +40,6 @@ fn random_hex() -> Result<String, String> {
     Ok(relay_proto::hex(&bytes))
 }
 
-/// A file name a teammate gave, made safe to write: its last part, without separators or control
-/// characters, never empty, `.` or `..`.
 pub fn plain_name(name: &str) -> Result<String, String> {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let clean: String = last.chars().filter(|one| !one.is_control() && !matches!(one, ':' | '*' | '?' | '"' | '<' | '>' | '|')).collect();
@@ -77,8 +65,6 @@ impl Uploads {
         });
     }
 
-    /// `__upload_begin` `{name,size}` → `{upload}`, `__upload_part` `{upload,at,data}` → bytes so far,
-    /// `__upload_end` `{upload}` → the token.
     pub fn request(&self, peer: &DeviceId, command: &str, body: &Value) -> Result<Value, String> {
         let text = |name: &str| body.get(name).and_then(Value::as_str).unwrap_or_default().to_string();
         let mut open = locked(&self.open);
@@ -142,7 +128,6 @@ impl Uploads {
         }
     }
 
-    /// The file behind a finished upload's token, taken out of the list (only by the teammate who sent it).
     pub fn take(&self, peer: &DeviceId, token: &str) -> Result<PathBuf, String> {
         let mut open = locked(&self.open);
         match open.get(token) {
@@ -152,12 +137,10 @@ impl Uploads {
     }
 }
 
-/// Removes what `take` gave once it was used (or not).
 pub fn forget(slot: &Path) {
     let _ = fs::remove_dir_all(slot.parent().unwrap_or(slot));
 }
 
-/// Moves a file to `target`, copying when the two are on different disks.
 pub fn move_file(from: &Path, target: &Path) -> std::io::Result<()> {
     if fs::rename(from, target).is_ok() {
         return Ok(());
@@ -166,7 +149,6 @@ pub fn move_file(from: &Path, target: &Path) -> std::io::Result<()> {
     fs::remove_file(from)
 }
 
-/// `name`, or `name (2).ext`, `name (3).ext`… whichever isn't in `folder` yet.
 pub fn free_name(folder: &Path, name: &str) -> PathBuf {
     let first = folder.join(name);
     if !first.exists() {
@@ -179,8 +161,6 @@ pub fn free_name(folder: &Path, name: &str) -> PathBuf {
     (2..).map(|number| folder.join(format!("{stem} ({number}){extension}"))).find(|one| !one.exists()).unwrap_or(first)
 }
 
-/// `add_server_uploads` `{id,path,uploads}`: puts uploaded files in a folder of the server (`""` is the
-/// server folder). A name that is already there gets a number. Gives how many were added.
 pub fn add_to_server(uploads: &Uploads, peer: &DeviceId, root: &Path, folder: &str, tokens: &[String]) -> Result<u32, String> {
     let root = root.canonicalize().map_err(|error| format!("Server folder not found: {error}"))?;
     let target = if folder.trim().is_empty() || folder.trim() == "/" {
@@ -203,7 +183,6 @@ pub fn add_to_server(uploads: &Uploads, peer: &DeviceId, root: &Path, folder: &s
     Ok(added)
 }
 
-/// `read_server_file_download` `{id,path}` → `{name, data}` (base64). Files only, up to 64 MB.
 pub fn download(root: &Path, relative: &str) -> Result<Value, String> {
     let path = crate::files::resolve_in_server(root, relative).map_err(|error| error.to_string())?;
     if path.is_dir() {
@@ -219,7 +198,6 @@ pub fn download(root: &Path, relative: &str) -> Result<Value, String> {
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/// Standard base64 with padding.
 pub fn encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -235,7 +213,6 @@ pub fn encode(bytes: &[u8]) -> String {
     out
 }
 
-/// Standard base64 (padding optional, white space ignored); `None` when it isn't.
 pub fn decode(text: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let (mut buffer, mut bits) = (0u32, 0u32);
@@ -317,14 +294,12 @@ mod tests {
         assert_eq!(uploads.request(&ME, "__upload_end", &json!({ "upload": token })).unwrap(), json!(token));
         assert!(add_to_server(&uploads, &OTHER, &root, "plugins", std::slice::from_ref(&token)).is_err(), "only the sender uses the token");
         assert!(add_to_server(&uploads, &ME, &root, "../", std::slice::from_ref(&token)).unwrap_err().contains("outside"));
-        // The failed tries above didn't use it up.
         assert_eq!(add_to_server(&uploads, &ME, &root, "plugins", std::slice::from_ref(&token)).unwrap(), 1);
         assert_eq!(fs::read_to_string(root.join("plugins/a (2).jar")).unwrap(), "hello");
         assert_eq!(fs::read_to_string(root.join("plugins/a.jar")).unwrap(), "old");
         assert!(add_to_server(&uploads, &ME, &root, "plugins", &[token]).is_err(), "a token works once");
         assert_eq!(fs::read_dir(base.join("state/uploads")).unwrap().count(), 0, "nothing is left behind");
 
-        // Short of what it said.
         let short =
             uploads.request(&ME, "__upload_begin", &json!({ "name": "b.txt", "size": 3 })).unwrap()["upload"].as_str().unwrap().to_string();
         assert!(uploads.request(&ME, "__upload_end", &json!({ "upload": short })).unwrap_err().contains("whole"));

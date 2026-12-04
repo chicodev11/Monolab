@@ -10,10 +10,6 @@ import { Icon } from "../ui/Icon";
 
 const blank = (): SyncLink => ({ id: "", source: "", target: "plugins", auto: true, mirrorDeletes: false, afterCommand: "", lastAt: 0, lastNote: "" });
 
-/**
- * Folders on this PC kept copied into this server: a plugin's build output, a datapack, a pack's mods and config.
- * Only changed files go over; with "remove" on, only files the sync put there are taken away again.
- */
 export function ContentSyncPanel({ serverId, onError, onNotice }: { serverId: string; onError: (message: string) => void; onNotice: (message: string) => void }) {
   const [links, setLinks] = useState<SyncLink[] | null>(null);
   const [draft, setDraft] = useState<SyncLink | null>(null);

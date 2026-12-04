@@ -1,7 +1,3 @@
-//! The Monolab studio's file format, shared by the app (`src-tauri/src/studio.rs`) and the Pumpkin add-on
-//! (`addon/pumpkin`). One resource = one JSON file, `studio/<kind>/<id>.json`. The Paper add-on is Java and
-//! keeps its own copy of these rules (`Studio.java`, `StudioText.java`); keep the three in step.
-
 pub mod advancement;
 pub mod announcement;
 pub mod bbmodel;
@@ -29,7 +25,6 @@ pub mod worldgen;
 
 use serde_json::{Map, Value};
 
-/// File format version. Older files are read as they are; newer ones are left alone until the add-on updates.
 pub const SCHEMA: u64 = 1;
 pub const KINDS: [&str; 34] = [
     "scoreboard",
@@ -68,24 +63,14 @@ pub const KINDS: [&str; 34] = [
     "nametag",
 ];
 pub const MOST_BYTES: usize = 256 * 1024;
-/// What the Pumpkin add-on runs: every kind; some with parts Pumpkin's plugin API can't do yet, which the add-on
-/// reports in that file's status.
 pub const PUMPKIN_KINDS: [&str; 34] = KINDS;
-/// Boss bar colors and styles, as Minecraft names them (the add-ons map them to their own types).
 pub const BOSSBAR_COLORS: [&str; 7] = ["pink", "blue", "red", "green", "yellow", "purple", "white"];
 pub const BOSSBAR_STYLES: [&str; 5] = ["progress", "notched_6", "notched_10", "notched_12", "notched_20"];
-/// How a hologram turns: `center` faces the player, `fixed` doesn't turn.
 pub const HOLOGRAM_BILLBOARDS: [&str; 4] = ["center", "fixed", "vertical", "horizontal"];
-/// Where a loot table drops from (`none`: only the `loot` action gives it; `chest`: containers filling from a
-/// vanilla loot table such as `chests/simple_dungeon`; `fishing`: each catch).
 pub const LOOT_SOURCES: [&str; 5] = ["none", "block", "mob", "chest", "fishing"];
-/// Advancement frames, as Minecraft names them.
 pub const ADVANCEMENT_FRAMES: [&str; 3] = ["task", "goal", "challenge"];
-/// Dialog input kinds.
 pub const DIALOG_INPUTS: [&str; 4] = ["text", "bool", "number", "choice"];
-/// How a dialog lays out its body: `list` (lines of text and items) or `canvas` (pictures at pixel spots, M2).
 pub const DIALOG_LAYOUTS: [&str; 2] = ["list", "canvas"];
-/// How a studio world generates the first time, and which dimension it is.
 pub const WORLD_TYPES: [&str; 6] = ["normal", "flat", "amplified", "large_biomes", "void", "custom"];
 pub const WORLD_ENVIRONMENTS: [&str; 3] = ["normal", "nether", "end"];
 
@@ -93,12 +78,10 @@ pub fn valid_kind(kind: &str) -> bool {
     KINDS.contains(&kind)
 }
 
-/// File names: a-z, 0-9, `-` and `_`, up to 48.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 48 && id.bytes().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || one == b'-' || one == b'_')
 }
 
-/// Parses and checks one file's text the way the add-ons do. Kind-specific fields are checked by each feature.
 pub fn check(id: &str, text: &str) -> Result<Map<String, Value>, String> {
     if !valid_id(id) {
         return Err("File names may only use a-z, 0-9, - and _ (up to 48).".into());
@@ -126,7 +109,6 @@ pub fn check(id: &str, text: &str) -> Result<Map<String, Value>, String> {
     Ok(map)
 }
 
-/// A checked file is on unless it says `"enabled": false`.
 pub fn enabled(data: &Map<String, Value>) -> bool {
     data.get("enabled").and_then(Value::as_bool) != Some(false)
 }

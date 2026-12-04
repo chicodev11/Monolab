@@ -9,7 +9,6 @@ import "./AgentSidePanel.css";
 
 type Tab = "changes" | "files";
 
-/** Beside a conversation, like Orca's right panel: the edits the agent made in it, and the server's files. */
 export function AgentSidePanel({
   server,
   onClose,

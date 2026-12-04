@@ -54,7 +54,6 @@ function statLabel(key: string): string {
 
 function statValue(key: string, value: number): string {
   if (key.endsWith("_one_cm")) return value >= 100_000 ? `${(value / 100_000).toFixed(1)} km` : `${Math.round(value / 100)} m`;
-  // Damage is counted in tenths of a heart point.
   if (key.startsWith("damage_")) return (value / 10).toLocaleString(undefined, { maximumFractionDigits: 1 });
   return Math.round(value).toLocaleString();
 }
@@ -68,7 +67,6 @@ function playerFileKind(kind: string): string {
 
 const HISTORY_ICONS: Record<string, string> = { first_join: "sparkles", death: "skull", advancement: "shield-check", kick: "ban", world: "mountain", gamemode: "wand" };
 
-/** The add-on's lasting record of one player: totals, then sessions and events together, newest first. */
 function PlayerHistoryView({ history, online }: { history: PlayerHistory; online: boolean }) {
   const when = (seconds: number) => new Date(seconds * 1000).toLocaleString();
   const rows = [
@@ -150,7 +148,6 @@ type PlayerAction = "whitelist" | "operator" | "ban" | "kick";
 export type PlayerTab = "online" | "all" | "whitelist" | "operator" | "ban" | "permissions";
 export type PlayersServer = { id: string; name: string; core: string; version: string; status: string; panelHost?: string; remoteHost?: string };
 
-/** A server's Players tool: who is on, the lists (whitelist, operators, bans), each player's data and permissions. */
 export function PlayersPage({
   server,
   tab: playerTab,
@@ -160,7 +157,6 @@ export function PlayersPage({
   server: PlayersServer;
   tab: PlayerTab;
   onTab: (tab: PlayerTab) => void;
-  /** Opens a file in the Files tool; no button without it. */
   onOpenFile?: (path: string) => void;
 }) {
   const { onError, onNotice, confirm, askText, askChoice, call } = useServices();
@@ -177,7 +173,6 @@ export function PlayersPage({
   const [playerQuery, setPlayerQuery] = useState("");
   const [playerAdding, setPlayerAdding] = useState(false);
   const [live, setLive] = useState<LiveState_Serialize | null>(null);
-  // Commands go through the console; RCON is kept for when the app offers it again.
   const useRcon = false;
 
   async function reload() {
@@ -303,7 +298,6 @@ export function PlayersPage({
     await applyPlayerAccess(player.name, player.uuid, action, current);
   }
   const [playerAddKind, setPlayerAddKind] = useState<"whitelist" | "operator" | "ban">("whitelist");
-  // LuckPerms on this server: the Players page gets a Permissions tab.
   const [hasLuckPerms, setHasLuckPerms] = useState(false);
   const luckPermsServer = server?.id;
   useEffect(() => {
@@ -362,7 +356,6 @@ export function PlayersPage({
     );
     if (ok) setPlayerName("");
   }
-  // The player info window: the world's data file (snapshot) plus stats, sessions and plugin files.
   const [playerInfo, setPlayerInfo] = useState<{ player: Player; info: PlayerInfo | null; failed: string } | null>(null);
   const [infoTab, setInfoTab] = useState<"status" | "data" | "activity" | "sessions" | "modules">("status");
   async function openPlayerInfo(player: Player, keepTab = false) {
@@ -426,7 +419,6 @@ export function PlayersPage({
       void loadEnchantNames(server, items.flatMap((one) => one.enchantments.map((e) => e.id)));
     } catch (cause) {
       setPlayerSnapshot(null);
-      // The info window says there's no saved data itself.
       if (!quiet) onError(String(cause));
     }
   }
@@ -1086,7 +1078,6 @@ export function PlayersPage({
   );
 }
 
-/** The Players tool in a pane: its tab stays with the pane. */
 export function PlayersPane({ server }: { server: PlayersServer }) {
   const [tab, setTab] = useState<PlayerTab>("all");
   return <PlayersPage server={server} tab={tab} onTab={setTab} />;

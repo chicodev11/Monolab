@@ -6,10 +6,6 @@ import { Icon } from "../ui/Icon";
 
 type Host = { id: string; name: string; address: string };
 
-/**
- * Network tab: open the server to players through a port on one of your own SSH servers (a VPS), like `ssh -R`.
- * Players join `<VPS address>:<port>` and never see your home IP. Runs while the app is open.
- */
 export function VpsTunnelCard({
   serverId,
   serverPort,

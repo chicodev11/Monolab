@@ -1,7 +1,3 @@
-//! Studio shops (`shop` files, rules in `studio_format::shop`, same as the Paper add-on's `StudioShops`): the `shop`
-//! action opens a chest screen; left click buys, right click sells, shift + right click sells all. Money is a player
-//! variable. Vault doesn't exist on Pumpkin, so a `vault` shop says so in its status and doesn't open.
-
 use super::{Run, TAG, give, id_text, item_key};
 use crate::studio::Studio;
 use pumpkin_plugin_api::common::ClickType;
@@ -13,7 +9,6 @@ use serde_json::{Value, json};
 use studio_format::shop::{self, Good};
 
 impl Studio {
-    /// The `shop` action.
     pub(super) async fn open_shop(&mut self, server: &Server, player: &Player, id: &str) {
         let Some(data) = self.data_of("shop", id) else {
             player.send_system_message(TextComponent::text("That shop doesn't exist (any more)."), false);
@@ -41,7 +36,6 @@ impl Studio {
         let gui = Gui::new(screen, title);
         gui.set_allow_grab_items(false).await;
         gui.set_allow_put_items(false).await;
-        // The screen goes to the player; its inventory stays here to draw on after each click.
         let inventory = gui.get_inventory().await;
         self.draw_shop(server, player, &data, &inventory).await;
         player.open_gui(gui).await;
@@ -67,7 +61,6 @@ impl Studio {
         }
     }
 
-    /// A click in an open shop. Returns false when the player has none open.
     pub(super) async fn shop_click(&mut self, server: &Server, player: &Player, slot: i32, click: ClickType) -> bool {
         let key = id_text(player.get_id());
         let Some((id, _)) = self.play.shops.get(&key) else { return false };
@@ -170,7 +163,6 @@ impl Studio {
     }
 }
 
-/// Whether a stack is the good: our items by id, vanilla ones by registry key (and not one of ours).
 async fn same(stack: &ItemStack, item: &str) -> bool {
     let ours = stack.get_string(TAG, "item").await;
     if let Some(reference) = item.strip_prefix("studio:") {

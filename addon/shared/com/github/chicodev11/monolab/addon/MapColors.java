@@ -33,7 +33,6 @@ final class MapColors {
                 if (one.getFileName().toString().endsWith(".jar")) mods.add(one);
             }
         } catch (IOException ignored) {
-            // A server without mods (Paper).
         }
         mods.sort(null);
         StringBuilder keyText = new StringBuilder("v3|").append(game);
@@ -58,7 +57,6 @@ final class MapColors {
                 return;
             }
         } catch (IOException ignored) {
-            // Rebuild.
         }
         List<ZipFile> zips = new ArrayList<>();
         Path client = null;
@@ -70,7 +68,6 @@ final class MapColors {
                 try {
                     zips.add(new ZipFile(one.toFile()));
                 } catch (IOException broken) {
-                    // Skip broken jars.
                 }
             }
             new Builder(zips).write(out, key, fallback, client != null);
@@ -81,14 +78,12 @@ final class MapColors {
                 try {
                     zip.close();
                 } catch (IOException ignored) {
-                    // Ignore close failures.
                 }
             }
             if (client != null) {
                 try {
                     Files.deleteIfExists(client);
                 } catch (IOException ignored) {
-                    // Delete next time.
                 }
             }
         }

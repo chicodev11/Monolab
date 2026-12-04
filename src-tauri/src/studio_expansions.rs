@@ -1,35 +1,15 @@
-//! Studio M6 (`docs/studio-maker.md`): what other plugins add to the studio. A plugin registers action and
-//! condition types, placeholders and rule events with `MonolabApi` in the add-on, and describes them for the app in
-//! `plugins/<folder>/monolab-studio.json` (Pumpkin: also `plugins/data/<folder>/`), so the step editor can draw a
-//! form for each:
-//!
-//! ```json
-//! { "owner": "Shop",
-//!   "actions":     [ { "type": "shop:give_money", "label": "Give money",
-//!                      "fields": [ { "key": "amount", "label": "Amount", "type": "number", "default": 10 } ] } ],
-//!   "conditions":  [ { "type": "shop:has_money", "label": "Has money", "fields": [] } ],
-//!   "triggers":    [ { "event": "shop:buy", "label": "Player buys", "vars": ["item", "price"] } ],
-//!   "placeholders":[ { "key": "shop:balance", "label": "Balance" } ] }
-//! ```
-//!
-//! Files are read leniently: what can't be used is left out and named in `problems`. The add-on's
-//! `integrations.json` says which names are registered on the running server right now.
-
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tauri::AppHandle;
 
 pub const FILE: &str = "monolab-studio.json";
 pub const FIELD_TYPES: [&str; 5] = ["text", "number", "bool", "choice", "player"];
-/// Keys a step already uses for itself.
 const RESERVED: [&str; 2] = ["type", "negate"];
 const MOST_ENTRIES: usize = 50;
 const MOST_FIELDS: usize = 20;
 const MOST_CHOICES: usize = 50;
 const MOST_TEXT: usize = 200;
-/// Plugin folders looked at, like the Integrations tab's monolab.json search.
 const MOST_FOLDERS: usize = 80;
-/// The add-on rewrites integrations.json every 30 seconds while the server runs; older means it's stopped.
 const FRESH_MS: u64 = 120_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, specta::Type)]
@@ -37,16 +17,12 @@ const FRESH_MS: u64 = 120_000;
 pub struct StudioExpansionField {
     pub key: String,
     pub label: String,
-    /// text | number | bool | choice | player
     #[serde(rename = "type")]
     pub kind: String,
-    /// The default as text ("10", "true"); empty = none.
     pub default: String,
-    /// For `choice`.
     pub choices: Vec<String>,
 }
 
-/// An action or condition type a plugin adds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StudioExpansionStep {
@@ -54,7 +30,6 @@ pub struct StudioExpansionStep {
     pub kind: String,
     pub label: String,
     pub fields: Vec<StudioExpansionField>,
-    /// The running add-on says the plugin registered it (only meaningful when the expansion is `live`).
     pub registered: bool,
 }
 
@@ -63,16 +38,13 @@ pub struct StudioExpansionStep {
 pub struct StudioExpansionTrigger {
     pub event: String,
     pub label: String,
-    /// Placeholders the event fills in its rules (`<item>`).
     pub vars: Vec<String>,
-    /// The plugin has fired it since the server started.
     pub registered: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StudioExpansionPlaceholder {
-    /// `shop:balance`, written `<ext:shop:balance>` in studio text.
     pub key: String,
     pub label: String,
     pub registered: bool,
@@ -81,7 +53,6 @@ pub struct StudioExpansionPlaceholder {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StudioExpansion {
-    /// Where the file is, from the server folder (`plugins/Shop`).
     pub folder: String,
     pub owner: String,
     pub actions: Vec<StudioExpansionStep>,
@@ -89,11 +60,9 @@ pub struct StudioExpansion {
     pub triggers: Vec<StudioExpansionTrigger>,
     pub placeholders: Vec<StudioExpansionPlaceholder>,
     pub problems: Vec<String>,
-    /// The running add-on reported what is registered (Paper, server on); `registered` flags only mean something then.
     pub live: bool,
 }
 
-/// "plugin:name": lower-case a-z, 0-9, `_` and `-`, one colon (the add-on's MonolabApi rule).
 pub fn studio_name(name: &str) -> bool {
     let good = |part: &str, most: usize| {
         !part.is_empty()
@@ -128,7 +97,6 @@ fn scalar(value: Option<&Value>) -> String {
     }
 }
 
-/// The objects in a list (anything else is a problem).
 fn objects<'a>(root: &'a Map<String, Value>, key: &str, problems: &mut Vec<String>) -> Vec<&'a Map<String, Value>> {
     match root.get(key) {
         None | Some(Value::Null) => Vec::new(),
@@ -220,7 +188,6 @@ fn steps(root: &Map<String, Value>, key: &str, problems: &mut Vec<String>) -> Ve
     out
 }
 
-/// One plugin's `monolab-studio.json`. `folder` is where it was found (`plugins/Shop`).
 pub fn parse(folder: &str, json: &str) -> StudioExpansion {
     let fallback = folder.rsplit('/').next().unwrap_or(folder).to_string();
     let mut out = StudioExpansion { folder: folder.to_string(), owner: fallback, ..Default::default() };
@@ -296,7 +263,6 @@ pub fn parse(folder: &str, json: &str) -> StudioExpansion {
     out
 }
 
-/// What the running add-on lists under `studio` in integrations.json, or `None` when the file is old.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Registered {
     pub actions: Vec<String>,
@@ -327,7 +293,6 @@ pub fn registered(integrations_json: &str, now_ms: u64) -> Option<Registered> {
     })
 }
 
-/// Marks what is registered, and names that two plugins both describe.
 pub fn finish(mut all: Vec<StudioExpansion>, live: Option<&Registered>) -> Vec<StudioExpansion> {
     all.sort_by(|a, b| a.owner.to_lowercase().cmp(&b.owner.to_lowercase()).then_with(|| a.folder.cmp(&b.folder)));
     let mut seen: Vec<(String, String)> = Vec::new();
@@ -366,7 +331,6 @@ pub fn finish(mut all: Vec<StudioExpansion>, live: Option<&Registered>) -> Vec<S
     all
 }
 
-/// Plugin folders that may hold a `monolab-studio.json`.
 async fn folders(app: &AppHandle, instance: &crate::ServerInstance) -> Vec<String> {
     let mut bases = vec!["plugins"];
     if crate::pumpkin::is_pumpkin(&instance.core) {
@@ -390,7 +354,6 @@ async fn folders(app: &AppHandle, instance: &crate::ServerInstance) -> Vec<Strin
     out
 }
 
-/// The studio additions other plugins on this server describe (local, SSH and panel servers alike).
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn studio_expansions(app: AppHandle, id: String) -> Result<Vec<StudioExpansion>, String> {
@@ -466,7 +429,6 @@ mod tests {
         assert_eq!(one.triggers.len(), 1);
         assert_eq!(one.triggers[0].vars, ["item", "price"]);
         assert_eq!(one.placeholders.len(), 1);
-        // reserved key, unknown type, choice without choices, bad action type, twice, not an object, bad event, bad key
         assert_eq!(one.problems.len(), 8, "{:?}", one.problems);
     }
 

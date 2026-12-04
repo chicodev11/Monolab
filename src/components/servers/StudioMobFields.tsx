@@ -13,13 +13,6 @@ import "./StudioMobs.css";
 import { InSide, Studio3dStage } from "./StudioPack3d";
 import { LongText } from "../primitives";
 
-/**
- * Studio maker M5: a mob (`studio/mob/<id>.json`). A vanilla mob with its own name, stats, gear, model, drops,
- * simple AI switches, natural spawning and skills (trigger → targets → conditions → actions). The same field names
- * as `crates/studio-format/src/mob.rs` and the add-ons.
- */
-
-/** Living mobs to start from; any other game mob name works too. */
 export const MOB_BASES = [
   "zombie", "husk", "drowned", "zombie_villager", "skeleton", "stray", "bogged", "wither_skeleton", "creeper", "spider", "cave_spider",
   "enderman", "witch", "slime", "magma_cube", "blaze", "ghast", "phantom", "piglin", "piglin_brute", "zombified_piglin", "hoglin", "zoglin",
@@ -27,12 +20,10 @@ export const MOB_BASES = [
   "snow_golem", "wolf", "polar_bear", "bee", "llama", "panda", "fox", "goat", "cow", "pig", "sheep", "chicken", "rabbit", "horse", "donkey",
   "cat", "ocelot", "parrot", "frog", "axolotl", "turtle", "villager", "wandering_trader", "allay", "armadillo", "camel", "sniffer",
 ];
-/** `studio_format::mob::TRIGGERS` / `TARGETS` / `SLOTS` / `AI`. */
 export const MOB_TRIGGERS = ["spawn", "attack", "damaged", "death", "timer", "interact", "target"] as const;
 export const MOB_TARGETS = ["self", "target", "trigger", "nearby"] as const;
 export const MOB_SLOTS = ["head", "chest", "legs", "feet", "hand", "offhand"] as const;
 export const MOB_AI = ["attack", "wander", "look", "burn", "pickup"] as const;
-/** What the AI switches are when the file doesn't say. */
 const AI_START: Record<string, boolean> = { attack: true, wander: true, look: true, burn: false, pickup: false };
 
 function triggerLabel(one: string): string {
@@ -107,7 +98,6 @@ function aiLabel(one: string): string {
   }
 }
 
-/** Who "Who set it off" is for each trigger, as a hint under the targets. */
 function triggerWho(trigger: string): string {
   switch (trigger) {
     case "attack":
@@ -140,7 +130,6 @@ function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 }
 
-/** The picked model's .bbmodel and its idle animation, read the way the model form does. */
 function useModelSource(serverId: string | undefined, model: string) {
   const [root, setRoot] = useState<string | null>(null);
   const [shown, setShown] = useState<{ source: string; idle: string | null } | null>(null);
@@ -195,7 +184,6 @@ function ModelPreview({ serverId, model }: { serverId?: string; model: string })
   );
 }
 
-/** A titled group of fields. */
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section className="studio-mob-section">

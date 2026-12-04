@@ -1,48 +1,3 @@
-// Rewrites one section of updates.json (the signed list the app reads to update add-ons and the PumpkinMC fork
-// without a new app release; design: docs/updates-and-stats.md §1) and publishes it, with the files it names.
-//
-// --to ovh (the default): our server, https://mnlab.cc/updates/ (Caddy serves /var/lib/monolab-updates). The files go
-//   to updates/<kind>-<n>/ over scp, then the list. Needs ssh/scp with MONOLAB_OVH_KEY (default ~/.ssh/monolab-relay)
-//   for MONOLAB_OVH_HOST (default root@15.235.253.119). The app reads this list first.
-// --to github: the `updates` release on GitHub (files from releases addon-<n>/fork-<n>, or --base <url/>), which the
-//   app reads when ours can't be reached.
-// The signing key is TAURI_SIGNING_PRIVATE_KEY, or else ~/.monolab/updater.key (password: _PASSWORD, default empty).
-//
-// Usage:
-//   node scripts/updates-manifest.mjs addon <version> <dir> [--to ovh|github] [--min-app X] [--notes "..."] [--min-fork N] [--dry-run]
-//   node scripts/updates-manifest.mjs fork <build> <dir> [--to ovh|github] [--min-app X] [--notes "..."] [--dry-run]
-//
-// addon: <dir> holds the add-on files of release addon-<version> (Monolab-<n>.jar, Monolab-fabric-<id>-<n>.jar,
-//   Monolab-mod-<id>-<n>.jar, Monolab-pumpkin-<id>-<n>.wasm). Every file must end in -<version>.jar/.wasm.
-//   --min-fork N sets "minFork": N on the Pumpkin .wasm files (the app skips them on an older fork build).
-// fork: <dir> holds pumpkin-<os>-<arch>[.exe] from release fork-<build>; each becomes files["<os>-<arch>"].
-//   Other files in <dir> (the licence) are ignored.
-// --min-app defaults to "version" in package.json. --notes defaults to "".
-// --dry-run: no gh, no signing; starts from {"schema":1} and prints the new updates.json.
-//
-// Without --dry-run it needs:
-//   gh (authenticated: GH_TOKEN), GH_REPO (defaults to chicodev11/Monolab)
-//   TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the app updater's key)
-// and it: downloads updates.json from the `updates` release (or starts from {"schema":1} when there is none),
-// replaces the one section, writes updates.json, signs it, creates the `updates` release when it is missing
-// (--latest=false, so releases/latest keeps pointing at the app) and uploads both files with --clobber.
-//
-// What is uploaded, and what the app must expect:
-//   updates.json      the JSON below, UTF-8, exactly the bytes that were signed.
-//   updates.json.sig  exactly what `tauri signer sign updates.json` writes: ONE LINE of base64 whose decoded text
-//                     is a minisign signature file ("untrusted comment: ...\n<sig>\ntrusted comment: ...\n<global
-//                     sig>\n"). This is the same format as the "signature" field of the app updater's latest.json.
-//   The app verifies it the way the Tauri updater does: base64-decode the .sig content to text and parse it with
-//   minisign_verify::Signature::decode; base64-decode tauri.conf.json plugins.updater.pubkey to text and parse it
-//   with minisign_verify::PublicKey::decode; then public_key.verify(updates_json_bytes, &signature, true).
-//
-// Shape (schema 1):
-//   { "schema": 1,
-//     "addon": { "version": 42, "minApp": "1.0.2", "notes": "", "base": ".../releases/download/addon-42/",
-//                "files": { "Monolab-42.jar": { "sha256": "<hex>", "size": 1 },
-//                           "Monolab-pumpkin-26.63-42.wasm": { "sha256": "<hex>", "size": 1, "minFork": 3 } } },
-//     "fork":  { "build": 3, "minApp": "1.0.2", "notes": "", "base": ".../releases/download/fork-3/",
-//                "files": { "windows-x86_64": { "name": "pumpkin-windows-x86_64.exe", "sha256": "<hex>", "size": 1 } } } }
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -94,7 +49,6 @@ const OVH_URL = "https://mnlab.cc/updates/";
 const OVH_DIR = "/var/lib/monolab-updates";
 const ovhHost = process.env.MONOLAB_OVH_HOST || "root@15.235.253.119";
 const ovhKey = process.env.MONOLAB_OVH_KEY || join(homedir(), ".ssh", "monolab-relay");
-// --base (github only): where the files already are, like the PumpkinMC fork's own release; default addon-<n>/fork-<n> here.
 if (flags.base !== undefined && !/^https:\/\/.+\/$/.test(flags.base)) fail(`--base must be an https:// address ending in /, got "${flags.base}".`);
 const baseFor = (name) =>
   to === "ovh" ? `${OVH_URL}${name}/` : (flags.base ?? `https://github.com/${repo}/releases/download/${name}/`);
@@ -192,7 +146,6 @@ const listPath = join(work, "updates.json");
 const sigPath = `${listPath}.sig`;
 rmSync(sigPath, { force: true });
 writeFileSync(listPath, text);
-// tauri signer reads the key and password from TAURI_SIGNING_PRIVATE_KEY / _PASSWORD and writes updates.json.sig.
 execFileSync("npx", ["--no-install", "tauri", "signer", "sign", listPath], {
   cwd: root,
   stdio: "inherit",
@@ -201,7 +154,6 @@ execFileSync("npx", ["--no-install", "tauri", "signer", "sign", listPath], {
 if (!existsSync(sigPath)) fail(`tauri signer did not write ${sigPath}.`);
 
 if (to === "ovh") {
-  // The files first, then the list (each under a temporary name, then moved), so the list never names a missing file.
   const folder = `${OVH_DIR}/${kind}-${number}`;
   const ssh = ["-i", ovhKey, "-o", "BatchMode=yes"];
   run("ssh", [...ssh, ovhHost, `install -d -m 755 ${folder}`], { stdio: "inherit" });

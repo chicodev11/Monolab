@@ -9,7 +9,6 @@ type Todo = { key: string; label: string; action: string; run: () => void };
 
 const DAY = 24 * 60 * 60;
 
-/** "What to do next" (F3): old or missing backups and automatic backup being off, per server, each with the fix one click away. */
 export function TodoBell({ servers, onBackup, onSchedule }: { servers: Server[]; onBackup: (id: string) => void; onSchedule: () => void }) {
   const [todos, setTodos] = useState<Todo[]>([]);
   const ids = servers.filter((one) => one.local).map((one) => one.id).join(",");
@@ -37,7 +36,6 @@ export function TodoBell({ servers, onBackup, onSchedule }: { servers: Server[];
       gone = true;
       window.clearInterval(timer);
     };
-    // Reloads when the set of servers changes, not on every status tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids]);
   return (

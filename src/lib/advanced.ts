@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-/** Basic or advanced mode (R2): basic keeps the everyday server tabs and plain words; advanced shows every tab and number.
- * Kept on this PC only. */
 const KEY = "monolab-advanced-mode";
 const listeners = new Set<() => void>();
 

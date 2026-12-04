@@ -11,15 +11,12 @@ use std::{
 
 pub const ADMIN: &str = "Admin";
 pub const MANAGER: &str = "Manager";
-/// Can open the servers it was given and look at everything there, but change nothing.
 pub const VIEWER: &str = "Viewer";
 
 pub fn is_role(role: &str) -> bool {
     role == ADMIN || role == MANAGER || role == VIEWER
 }
 
-/// What a role may do on the servers it was given, as the host ticks them. Opening a server and
-/// looking at its overview (status, players online, settings) needs none of these.
 pub const PERMS: &[&str] = &[
     "console.view",
     "console.send",
@@ -35,13 +32,10 @@ pub const PERMS: &[&str] = &[
     "settings",
 ];
 
-/// What a Viewer has: watching, never changing, and secrets stay hidden.
 const VIEWER_PERMS: &[&str] = &["console.view", "files.read", "studio.read"];
 
-/// Custom role ids start with this, so they never clash with the built-in names.
 pub const CUSTOM_PREFIX: &str = "role:";
 
-/// A role the host made, with the permissions they ticked. Accounts and people store its `id`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomRole {
@@ -51,8 +45,6 @@ pub struct CustomRole {
     pub perms: Vec<String>,
 }
 
-/// The permissions a role has. Admin and Manager have them all (Admin also has every server and the
-/// app-wide commands, checked apart). A role nobody knows has none.
 pub fn perms_of(role: &str, custom: &[CustomRole]) -> Vec<String> {
     match role {
         ADMIN | MANAGER => PERMS.iter().map(|one| one.to_string()).collect(),
@@ -65,12 +57,10 @@ pub fn perms_of(role: &str, custom: &[CustomRole]) -> Vec<String> {
     }
 }
 
-/// A role that can be given to someone on chosen servers: Manager, Viewer, or a custom role that exists.
 pub fn is_server_role(role: &str, custom: &[CustomRole]) -> bool {
     role == MANAGER || role == VIEWER || custom.iter().any(|one| one.id == role)
 }
 
-/// Checks a custom role before saving: a name of its own (not a built-in one) and known permissions.
 pub fn clean_role(id: &str, name: &str, perms: &[String], others: &[CustomRole]) -> Result<CustomRole, String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 32 || name.chars().any(|one| one.is_control()) {
@@ -88,14 +78,12 @@ pub fn clean_role(id: &str, name: &str, perms: &[String], others: &[CustomRole])
     Ok(CustomRole { id: id.to_string(), name: name.to_string(), perms })
 }
 
-/// Whether `to` has every permission `from` has, and at least one more.
 pub fn raises(from: &str, to: &str, custom: &[CustomRole]) -> bool {
     let before = perms_of(from, custom);
     let after = perms_of(to, custom);
     before.iter().all(|one| after.contains(one)) && after.len() > before.len()
 }
 
-/// How long someone counts as online after their last request.
 pub const ONLINE_FOR: Duration = Duration::from_secs(45);
 
 const SESSION_LIFE: Duration = Duration::from_secs(12 * 60 * 60);
@@ -104,10 +92,8 @@ const MAX_TRIES: u32 = 8;
 
 const LOCKOUT: Duration = Duration::from_secs(10 * 60);
 
-/// Failed sign-ins from one address before it is locked out for [`LOCKOUT`].
 const IP_TRIES: u32 = 30;
 
-/// After [`MAX_TRIES`] wrong passwords, one try per account name this often.
 const NAME_WAIT: Duration = Duration::from_secs(5);
 
 const DECOY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$jAY3KZxbc2chhi0relMV9A$SfZqMCtHgTHjHN2XCCo/PZklRp/kuDTfRWaq054M9es";
@@ -143,7 +129,6 @@ impl Account {
         self.role == ADMIN
     }
 
-    /// May open and look at this server.
     pub fn may(&self, server_id: &str) -> bool {
         self.is_admin() || self.servers.iter().any(|one| one == server_id)
     }
@@ -154,17 +139,14 @@ struct Session {
     account: Account,
     until: Instant,
     seen: Instant,
-    /// The server this session last asked about.
     server: String,
 }
 
-/// Someone signed in to the web panel right now.
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Online {
     pub name: String,
     pub role: String,
-    /// The server they're on, or empty on the server list.
     pub server: String,
     pub seconds_ago: u32,
 }
@@ -188,10 +170,6 @@ impl Guard {
         self.login_from(accounts, name, password, None)
     }
 
-    /// Signs in. Wrong passwords are limited two ways: an address (other than this PC, which is also
-    /// where a playit tunnel comes from) is locked out after [`IP_TRIES`]; an account name after
-    /// [`MAX_TRIES`] only gets one try every [`NAME_WAIT`] — slow enough to stop guessing, but nobody
-    /// can lock the owner out of their own account by failing on purpose.
     pub fn login_from(&self, accounts: &[Account], name: &str, password: &str, from: Option<std::net::IpAddr>) -> Result<String, String> {
         let name = name.trim();
         let address = from.filter(|ip| !ip.is_loopback()).map(|ip| format!("ip:{ip}"));
@@ -250,7 +228,6 @@ impl Guard {
         Ok(token)
     }
 
-    /// Notes that a session is active, and on which server when the request names one.
     pub fn touch(&self, token: &str, server: Option<&str>) {
         if token.is_empty() {
             return;
@@ -264,7 +241,6 @@ impl Guard {
         }
     }
 
-    /// Who used the panel in the last [`ONLINE_FOR`], one row per account (their most recent session).
     pub fn online(&self) -> Vec<Online> {
         let sessions = self.sessions.lock().expect("auth poisoned");
         let now = Instant::now();
@@ -315,25 +291,19 @@ impl Guard {
     }
 }
 
-/// How long an invite link works.
 pub const INVITE_LIFE_SECS: u64 = 7 * 24 * 60 * 60;
 
-/// A one-time link that lets someone make their own account for one server.
-/// Only a digest of the token is kept, like a password.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Invite {
-    /// Short public id for listing and revoking: the first 12 characters of the digest.
     pub id: String,
     #[serde(default)]
     pub digest: String,
     pub server: String,
     pub role: String,
-    /// Unix seconds.
     pub expires: u64,
 }
 
-/// Makes an invite. Returns the token to put in the link (shown once) and what to store.
 pub fn new_invite(server: &str, role: &str, now: u64, custom: &[CustomRole]) -> Result<(String, Invite), String> {
     if !is_server_role(role, custom) {
         return Err("Invite someone as Manager, Viewer or one of your own roles.".into());
@@ -346,7 +316,6 @@ pub fn new_invite(server: &str, role: &str, now: u64, custom: &[CustomRole]) -> 
     ))
 }
 
-/// The live invite a token belongs to, if any.
 pub fn find_invite<'a>(invites: &'a [Invite], token: &str, now: u64) -> Option<&'a Invite> {
     if token.len() != 64 {
         return None;
@@ -355,9 +324,6 @@ pub fn find_invite<'a>(invites: &'a [Invite], token: &str, now: u64) -> Option<&
     invites.iter().find(|one| one.digest == hashed && one.expires > now)
 }
 
-/// Uses an invite: makes a new account, or gives an existing account (right password) the server too.
-/// An invite only ever raises an existing account: its role changes only when the invite's role has
-/// everything the old one had and more. Admins stay Admins.
 pub fn accept_invite(
     accounts: &mut Vec<Account>,
     invite: &Invite,
@@ -568,7 +534,6 @@ mod tests {
             }
             start.elapsed()
         };
-        // Warm up first so the first hash (cold caches) doesn't count against either side.
         let _ = time("na");
         let known = time("na");
         let unknown = time("nobody");
@@ -606,7 +571,6 @@ mod tests {
         let list = accounts();
         let stranger: std::net::IpAddr = "203.0.113.7".parse().unwrap();
         let mut refused = false;
-        // Guessing across names, as an attacker would.
         for one in 0..IP_TRIES + 2 {
             let error = guard.login_from(&list, &format!("guess{one}"), "nope", Some(stranger)).unwrap_err();
             refused |= error.contains("from this address");
@@ -614,7 +578,6 @@ mod tests {
         assert!(refused, "the address should be locked out");
         let locked = guard.login_from(&list, "friend", "friendpassword", Some(stranger)).unwrap_err();
         assert!(locked.contains("from this address"), "{locked}");
-        // The owner, from this PC, still gets in.
         assert!(guard.login_from(&list, "friend", "friendpassword", Some("127.0.0.1".parse().unwrap())).is_ok());
     }
 

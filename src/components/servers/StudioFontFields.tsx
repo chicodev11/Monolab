@@ -11,10 +11,6 @@ function pictureOf(data: StudioData): string {
   return (typeof data.image === "string" ? data.image : "").trim().replace(/\.png$/, "");
 }
 
-/**
- * Studio maker M2: a glyph image (`font` file). A picture from the studio's textures becomes one character of the
- * pack's font, used as `:name:` in any studio text and as a picture in canvas dialogs.
- */
 export function FontFields({ id: given, data, onChange, serverId }: { id?: string; data: StudioData; onChange: (next: StudioData) => void; serverId?: string }) {
   const id = given ?? (typeof data.id === "string" ? data.id : "");
   const [assets, setAssets] = useState<StudioAsset[]>([]);
@@ -33,7 +29,6 @@ export function FontFields({ id: given, data, onChange, serverId }: { id?: strin
       live = false;
     };
   }, [serverId]);
-  // Canvases and previews read the glyphs again once this form closes (the file is saved by then).
   useEffect(() => () => reloadGlyphs(serverId), [serverId]);
 
   const name = nameOf(id, data);

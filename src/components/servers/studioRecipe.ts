@@ -1,6 +1,5 @@
 import type { StudioData } from "./StudioPreview";
 
-/** The 9 crafting slots of a shaped or shapeless recipe, row by row ("" = empty). */
 export function recipeGrid(data: StudioData): string[] {
   const cells = Array.from({ length: 9 }, () => "");
   if ((typeof data.type === "string" ? data.type : "shaped") === "shapeless") {
@@ -24,11 +23,6 @@ export function recipeGrid(data: StudioData): string[] {
   return cells;
 }
 
-/**
- * The recipe with these 9 slots. Shaped: a 3×3 `shape` (the game trims empty rows and columns, so it is still made
- * anywhere on the table) and one letter per item, keeping the letters the file already had. Shapeless: the
- * ingredients in slot order, without the empty ones at the end.
- */
 export function withRecipeGrid(data: StudioData, cells: string[]): StudioData {
   const type = typeof data.type === "string" ? data.type : "shaped";
   if (type === "shapeless") {

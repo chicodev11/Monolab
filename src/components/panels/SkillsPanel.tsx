@@ -10,7 +10,6 @@ import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
 type Draft = { old: string; name: string; description: string; body: string };
 const blank: Draft = { old: "", name: "", description: "", body: "" };
 
-/** Lowercase letters, numbers and hyphens, as Claude Code wants skill names. */
 export function skillName(text: string) {
   return text
     .toLowerCase()

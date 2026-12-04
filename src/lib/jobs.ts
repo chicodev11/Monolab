@@ -10,12 +10,9 @@ export type Job = {
   icon: string;
   sent?: number;
   total?: number;
-  /** "bytes" (default) or "items": how `sent` and `total` are shown. */
   unit?: "bytes" | "items";
-  /** What the command is on right now, as the app reports it. */
   note?: string;
   watchServer?: string;
-  /** Command name and server, for progress events and cancelling. */
   kind?: string;
   server?: string;
   cancellable?: boolean;
@@ -50,7 +47,6 @@ export function setServerNames(lookup: (id: string) => string) {
   nameOf = lookup;
 }
 
-/** The error a cancelled command ends with; screens show nothing for it. */
 export function isCancelled(message: string | null | undefined): boolean {
   return !!message && /(^|: )Cancelled\.$/.test(message.trim());
 }
@@ -75,7 +71,6 @@ const LABELS: Record<string, (args: unknown[]) => Label> = {
   restoreBackupPaths: (args) => ({ title: tr("Restoring {0, plural, one {# item} other {# items}}", [count(args[2])]), icon: "backup" }),
 };
 
-/** Progress notes the app sends, shown in the job's language. */
 function noteText(note: string): string {
   switch (note) {
     case "Reading the backup":
@@ -90,7 +85,6 @@ function noteText(note: string): string {
 }
 
 let serial = 0;
-/** Tracked calls already running, by command and arguments. */
 const running = new Map<string, Promise<unknown>>();
 
 function keyOf(name: string, args: unknown[]): string | null {
@@ -108,11 +102,6 @@ function serverOf(args: unknown[]): string {
   return "";
 }
 
-/**
- * Runs a long command and lists it as a job. The same command with the same arguments while one is
- * still running shares that run, so a screen asking twice (React runs effects twice in development,
- * a double click) shows one job and does the work once.
- */
 export function tracked<T>(name: string, args: unknown[], run: () => Promise<T>): Promise<T> {
   const label = LABELS[name];
   if (!label) return run();
@@ -143,7 +132,6 @@ export function tracked<T>(name: string, args: unknown[], run: () => Promise<T>)
   return work;
 }
 
-/** Asks the app to stop a job; it ends with a "Cancelled." error that screens ignore. */
 export function cancelJob(id: string) {
   const one = jobs.find((job) => job.id === id);
   if (!one?.kind || !one.cancellable || one.cancelling) return;

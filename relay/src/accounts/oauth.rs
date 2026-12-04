@@ -1,6 +1,3 @@
-//! Discord sign-in (OAuth 2 with PKCE). We ask only for `identify`: the account number, name and avatar.
-//! The Discord name is only used to suggest a handle; it isn't stored.
-
 use std::time::Duration;
 
 use base64::Engine;
@@ -13,7 +10,6 @@ pub struct Discord {
     pub client_secret: String,
 }
 
-/// Who signed in, as the provider sees it.
 #[derive(Clone, Debug)]
 pub struct Identity {
     pub subject: String,
@@ -43,8 +39,6 @@ impl Discord {
         url.into()
     }
 
-    /// Trades the code from the callback for the person's Discord account. The access token is used
-    /// once and dropped.
     pub async fn identify(&self, http: &reqwest::Client, code: &str, verifier: &str, redirect: &str) -> Result<Identity, String> {
         #[derive(Deserialize)]
         struct Token {
@@ -90,7 +84,6 @@ impl Discord {
             .await
             .map_err(|error| format!("user body: {error}"))?;
         let avatar = me.avatar.map(|hash| format!("https://cdn.discordapp.com/avatars/{}/{hash}.png?size=128", me.id));
-        // The username is already lowercase letters, digits, `_` and `.`, so it makes the better suggestion.
         let name = if me.username.is_empty() { me.global_name.unwrap_or_default() } else { me.username };
         Ok(Identity { name, subject: me.id, avatar })
     }

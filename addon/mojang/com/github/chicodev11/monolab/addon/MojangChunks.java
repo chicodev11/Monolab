@@ -17,7 +17,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 
-/** Live map samples for loaders that use Mojang's names (NeoForge, Fabric 26.x). Server thread only. */
 final class MojangChunks implements MapLive.Source {
     private final MinecraftServer server;
     private final Function<ServerLevel, String> dimensionOf;

@@ -6,15 +6,12 @@ import { Icon } from "../ui/Icon";
 type OpenFile = { path: string; people: string[] };
 type Changed = { serverId: string; path: string; people: string[] };
 
-/** How often an open file is said to be still open (the host forgets it after a minute). */
 const EVERY_MS = 30_000;
 
-/** How a name reads in the chip: the host's own window is "the host". */
 export function personLabel(name: string): string {
   return name === "host" ? tr("the host") : name;
 }
 
-/** Everyone but me, in a short line: "@amy is editing", "@amy and 1 more are editing". */
 export function editingLine(people: string[], me: string): string | null {
   const others = people.filter((one) => one !== me);
   if (!others.length) return null;
@@ -22,16 +19,10 @@ export function editingLine(people: string[], me: string): string | null {
   return tr("{0} and {1, plural, one {# more} other {# more}} are editing", [personLabel(others[0]), others.length - 1]);
 }
 
-/** A path as the host keeps it: forward slashes, no leading slash. */
 export function cleanPath(path: string): string {
   return path.replace(/\\/g, "/").replace(/^\/+/, "");
 }
 
-/**
- * Everyone else's open files on a server, by clean path, for the file tree. Asks the host now and every
- * 30 seconds (the host forgets an editor a minute after its last word) and follows `file-editing` in between.
- * Only reads: it never says this window has a file open. `serverId` null turns it off.
- */
 export function useOpenFiles(serverId: string | null): ReadonlyMap<string, string[]> {
   const [open, setOpen] = useState<ReadonlyMap<string, string[]>>(new Map());
   const [me, setMe] = useState(onMonolink ? "" : "host");
@@ -74,7 +65,6 @@ export function useOpenFiles(serverId: string | null): ReadonlyMap<string, strin
     };
   }, [serverId]);
 
-  // Drop me, and any file only I have open.
   const others = new Map<string, string[]>();
   for (const [path, people] of open) {
     const rest = people.filter((one) => one !== me);
@@ -83,7 +73,6 @@ export function useOpenFiles(serverId: string | null): ReadonlyMap<string, strin
   return others;
 }
 
-/** Who else has `path` open (a file), or a file inside it (a folder), from {@link useOpenFiles}. */
 export function editorsOf(open: ReadonlyMap<string, string[]>, path: string, isDir: boolean): string[] {
   const here = cleanPath(path);
   if (!isDir) return open.get(here) ?? [];
@@ -92,10 +81,6 @@ export function editorsOf(open: ReadonlyMap<string, string[]>, path: string, isD
   return [...inside].sort();
 }
 
-/**
- * F2: says this window has `path` open on the host (every 30 seconds, and "closed" when it goes), and shows who
- * else has it open. In the host's window and teammates' windows; the web panel doesn't take part.
- */
 export function EditingChip({ serverId, path }: { serverId: string; path: string }) {
   const [people, setPeople] = useState<string[]>([]);
   const [me, setMe] = useState(onMonolink ? "" : "host");

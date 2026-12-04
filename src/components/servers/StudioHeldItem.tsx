@@ -5,10 +5,6 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { LongText } from "../primitives";
 
-/**
- * Item quick edit: reads the item in an online player's main hand (every component, as the game's item JSON) and
- * puts an edited one back. Nothing goes to the server until a button here is pressed.
- */
 export function StudioHeldItem({ serverId, onNotice }: { serverId: string; onNotice: (message: string) => void }) {
   const [players, setPlayers] = useState<string[]>([]);
   const [player, setPlayer] = useState("");

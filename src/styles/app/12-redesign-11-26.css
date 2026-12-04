@@ -1,5 +1,3 @@
-/* Server cards (2026-11-26): rename, duplicate and trash always in view, a round start/stop button at the end,
-   the state chip beside the name. */
 .server-layout.cards .server-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .server-layout.cards .server-name .wb-state { flex: none; font-size: var(--fs-label); }
 .wb-card .sc-side { display: flex; align-items: center; gap: 2px; }
@@ -27,21 +25,16 @@
 .sc-play.stop { background: var(--raise); color: var(--text); }
 .sc-play.stop:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .sc-play { transition: none; } .sc-play:hover:not(:disabled) { transform: none; } }
-/* Java processes and Manage sessions sit in the top row, left of search, so the home page has no half-empty second row. */
 .topbar-actions > .place-actions.in-top { display: flex; align-items: center; gap: 4px; margin: 0; }
 .place-row:not(:has(> *)) { display: none; }
-/* Settings in tabs (2026-11-26): one group at a time; Trash is the last but one tab. */
 .settings-tabs { align-self: flex-start; flex-wrap: wrap; margin: 4px 0 16px; }
 .settings-trash .panel-head h2 { display: none; }
 .settings-trash .panel-head { margin-top: 0; }
-/* A button next to an input or a dropdown takes that control's height instead of the shorter small-button height. */
 .discord-url { align-items: stretch; }
 .discord-url > .button { height: auto; min-height: 0; }
 .setting-buttons:has(> .dropdown) { align-items: stretch; }
 .setting-buttons:has(> .dropdown) > .button { height: auto; min-height: 0; }
 
-/* Server list head (2026-11-26): the title, the place tabs (Local / SSH / panel) and the Java and session icons share
-   one row; search, import and new server stay on the right. */
 .app-shell.wb:not(.in-server) .topbar-title.home-title { display: flex; flex-direction: row; align-items: center; gap: 16px; min-width: 0; flex-wrap: nowrap; }
 .topbar-title.home-title > h1 { margin: 0; }
 .topbar-title.home-title > .place-tabs { margin: 0; }
@@ -49,8 +42,6 @@
 .place-actions.in-title .button { width: 34px; height: 34px; padding: 0; justify-content: center; }
 .place-actions.in-title .button svg { width: 17px; height: 17px; }
 
-
-/* An on/off with its name beside the switch, where a button used to say Enable / Disable. */
 .switch-line { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); cursor: pointer; }
 .dropdown-pills { flex: none; flex-wrap: nowrap; }
 .dropdown-pills .ui-tab { white-space: nowrap; }
@@ -59,7 +50,6 @@
 .about-row small, .about-row .about-notice { display: block; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .setting-buttons > .setting-reset { width: 34px; height: 34px; align-self: center; }
 
-/* Account dialog in the middle of the screen, above every page (web panel, Monolink, SFTP, tasks too). */
 .account-backdrop { z-index: 400; }
 .add-modal.account-dialog { position: relative; width: min(520px, calc(100vw - 48px)); max-height: calc(100vh - 80px); overflow: auto; padding: 24px 24px 16px; }
 .account-dialog > h2 { margin: 0 0 8px; font-size: var(--fs-title); }
@@ -71,7 +61,6 @@
 .account-dialog .setting-row { padding: 12px 0; }
 .account-dialog .mlt-actions > * { flex: none; }
 
-/* Trial (2026-11-26): text boxes in Settings drawn as an underline instead of a filled box. */
 .settings-list .setting-input,
 .settings-list .discord-url input,
 .settings-list .setting-input input {
@@ -84,11 +73,9 @@
 .settings-list .discord-url input { border-bottom: 1px solid var(--line); }
 .settings-list .setting-input:focus-within,
 .settings-list .discord-url input:focus { border-bottom-color: var(--text); outline: none; }
-/* A switch beside buttons sits on their middle line. */
 .setting-buttons { align-items: center; }
 .switch { align-self: center; }
 
-/* Inside a server every box is the dark one Studio and History use. */
 .app-shell.wb.in-server .wb-body :is(
   .setting-card, .memo-pane, .memo-grid > .card, .tool-empty, .empty-block, .file-list, .file-head-list,
   .pt-head, .card, .addon-strip, .list-card, .addon-list > .addon-head, .settings-group, .audit-center,
@@ -97,7 +84,6 @@
   .disk-stats > div, .adv-stats > div, .task-warn, .plugin-config-note, .bk-foot, .status-strip > div
 ) { background: var(--bg); }
 
-/* More server boxes on the dark fill, and none of them with an outline (some had a faint one, some none). */
 .app-shell.wb.in-server .wb-body :is(.memo-rail, .git-list, .git-detail, .git-note, .timeline-panel, .daily-stats, .studio-runs, .studio-test) { background: var(--bg); }
 .app-shell.wb.in-server .wb-body :is(
   .setting-card, .memo-pane, .memo-rail, .memo-grid > .card, .tool-empty, .empty-block, .file-list,
@@ -106,7 +92,6 @@
   .git-list, .git-detail, .git-note, .timeline-panel, .daily-stats, .studio-runs, .studio-preview, .studio-nodes-panel
 ) { border-color: transparent; }
 
-/* Studio start: kind cards as soft tiles on the dark box, no outlines. */
 .app-shell.wb .studio-page .studio-start-card { border: 0; background: var(--panel); }
 .app-shell.wb .studio-page .studio-start-card:hover { background: var(--raise); }
 .app-shell.wb .studio-page .studio-start-card .studio-mark { border: 0; background: var(--raise); }
@@ -114,7 +99,6 @@
 .app-shell.wb.in-server .wb-body .studio-page .studio-home-card:hover { background: var(--raise); }
 .app-shell.wb .studio-page .studio-home-card .studio-mark { border: 0; background: var(--raise); }
 
-/* Logs: level pills first, the time range behind a Filter button. */
 .log-filter-time { position: relative; }
 .log-filter-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; display: grid; gap: 12px; min-width: 260px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); box-shadow: var(--shadow-pop, 0 12px 32px rgb(0 0 0 / 45%)); }
 .log-filter-pop .log-filters-time { justify-content: space-between; color: var(--text-2); }
@@ -122,17 +106,12 @@
 .log-filters > .console-levels { min-width: 0; }
 .toast.error { cursor: pointer; }
 
-/* Server list head: a bigger title with the place tabs under it; the Java and session buttons sit with the actions. */
 .app-shell.wb:not(.in-server) .topbar:has(> .home-title) { align-items: flex-start; }
 .app-shell.wb:not(.in-server) .topbar-title.home-title { flex-direction: column; align-items: flex-start; gap: 12px; }
 .app-shell.wb:not(.in-server) .topbar-title.home-title h1 { font-size: var(--fs-big); line-height: 1.15; }
 .topbar-actions > .place-actions.in-top .button { width: 36px; height: 36px; padding: 0; justify-content: center; }
 .topbar-actions > .place-actions.in-top .button svg { width: 17px; height: 17px; }
 
-
-
-
-/* Pill tabs: the chosen fill slides between pills (lib/pillMarks.ts sets the variables). */
 .pill-anim { position: relative; isolation: isolate; }
 .pill-anim::before {
   content: "";
@@ -155,15 +134,11 @@
   .pill-anim > button { transition: none; }
 }
 
-/* Agent side list at its narrowest: New chat and the search box shrink with it instead of sticking out. */
 .agent-side { min-width: 0; }
 .agent-side-top { grid-template-columns: minmax(0, 1fr); }
 .agent-side-top > * { min-width: 0; }
 .agent-new { min-width: 0; overflow: hidden; white-space: nowrap; }
 
-/* Server tool rail: icons only, and the names slide out over the page while the pointer rests on it.
-   Both states share one layout (buttons pinned 12 px from the left), so only the rail's edge and the
-   names move; the icons stay put. */
 .app-shell.wb .wb-rail {
   position: relative;
   z-index: 40;
@@ -206,7 +181,6 @@
   .app-shell.wb .wb-rail { transition: none; }
 }
 
-/* Monolink: Activity log and Roles sit in the same column as the other team tabs, next to the member list. */
 .mlt-extra .monolink-roles { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .mlt-extra .monolink-roles-lead { margin: 0; font-size: var(--fs-body); line-height: 1.5; }
 .mlt-extra .monolink-roles > .roles-card { display: grid; gap: 16px; margin: 0; padding: 20px 20px; border: 0; border-radius: var(--r-lg); background: var(--panel); }
@@ -214,7 +188,6 @@
 .mlt-extra .team-log-head { margin-top: 0; }
 .mlt-extra .team-log-box { flex: none; min-height: 280px; }
 
-/* Invite form: labels on one line, every control 36 px and on one baseline. */
 .mlt-invite-form { align-items: flex-end; border: 0; background: var(--panel); border-radius: var(--r-lg); padding: 16px 16px; gap: 16px 16px; }
 .mlt-invite-form label { gap: 8px; }
 .mlt-invite-form label > span:first-child { line-height: 16px; }
@@ -224,24 +197,19 @@
 .mlt-invite-form .mlt-switch > span:first-child { line-height: 1; }
 .mlt-invite-form > .button { height: 36px; }
 
-/* Member rows: role pills keep their full width instead of being cut off. */
 .mlt-members .list-actions { flex: none; flex-wrap: nowrap; }
 .mlt-members .list-actions .ui-tabs { flex: none; max-width: none; overflow: visible; }
 
-/* Team servers: a server mark in front, dimmed while its host is away. */
 .mlt-server-mark { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }
 .mlt-server-mark svg { width: 16px; height: 16px; }
 .mlt-server-mark.off { opacity: 0.45; }
 .mlt-extra .team-log-box { border-color: transparent; background: var(--panel); }
 
-/* Web panel: the Accounts card runs as tall as the panel card beside it. */
 .web-layout > .web-accounts { align-self: stretch; align-content: start; }
 
-/* Monolink member rows: two compact dropdowns and the remove button on one line. */
 .mlt-members .list-actions { gap: 8px; align-items: center; }
 .mlt-members .list-actions .dropdown-trigger { height: 32px; border-radius: var(--r-full); }
 
-/* Log levels: a filter mark and toggle chips; several can be on at once. */
 .log-levels { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); }
 .log-levels > svg { width: 18px; height: 18px; margin-right: 4px; }
 .log-level {
@@ -260,21 +228,14 @@
 .log-level.on { border-color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .log-level { transition: none; } }
 
-
-/* 2026-11-26: the rail sits at the window edge in and out of a server, so its line never moves.
-   In a server only the page (and the status panel) is the rounded card, right of the rail. */
 @media (min-width: 761px) {
   .app-shell.wb.in-server .wb-body { margin: 0 12px 12px 0; border-radius: 0; background: transparent; overflow: visible; }
-  /* The rail runs up past the server tab row to the title bar, as on the main menu, so its line and
-     its first icon sit at the same spot in and out of a server. The tab row starts right of it. */
   .app-shell.wb.in-server .wb-rail { margin-top: calc(-1 * var(--wb-top-h)); margin-bottom: -12px; }
   .app-shell.wb.in-server .wb-top { padding-left: 84px; }
   .app-shell.wb.in-server .wb-body > :not(.wb-rail) { background: var(--panel); }
   .app-shell.wb.in-server .wb-body > .wb-rail + * { margin-left: 12px; border-radius: var(--r-lg) 0 0 var(--r-lg); }
   .app-shell.wb.in-server .wb-body > :last-child { border-top-right-radius: 20px; border-bottom-right-radius: 20px; overflow: hidden; }
 
-  /* Main menu rail: the same fold-out as the server rail. Icons only, and the names slide out over the
-     page while the pointer rests on it. Both rails share one layout, so the icons line up between them. */
   .app-shell.wb .wb-homerail {
     position: relative;
     z-index: 40;
@@ -321,18 +282,13 @@
     box-shadow: 12px 0 32px rgb(0 0 0 / 35%);
     transition-delay: 220ms;
   }
-  /* Web panel, Monolink, SFTP and Tasks open as a panel (z-index 70) right of the main menu rail; the rail
-     goes over it so its names aren't cut off. Not when a real dialog is up on top. */
   .app-frame:has(.modal-backdrop.as-panel):not(:has(.modal-backdrop:not(.as-panel))) .app-shell.wb .wb-homerail { z-index: 75; }
-  /* Both rails keep the window's own colour when they fold out; only the shadow lifts them off the page. */
   .app-shell.wb .wb-rail:hover { background: var(--bg); }
 }
 @media (prefers-reduced-motion: reduce) {
   .app-shell.wb .wb-homerail { transition: none; }
 }
 
-/* Files: one table in a bordered card, like a file manager. Plain line icons, a line between rows,
-   full dates, and an Actions column. */
 .app-shell.wb .file-page .file-list { border: 1px solid var(--line-soft); background: var(--panel-2); }
 .app-shell.wb .file-head-list { border-bottom: 1px solid var(--line-soft); background: var(--panel-2); }
 .app-shell.wb .file-head-list .file-head { min-height: 48px; }
@@ -351,9 +307,6 @@
 .app-shell.wb .file-row .list-meta { color: var(--text-3); font-size: var(--fs-body); }
 .app-shell.wb .file-row .file-more-menu { margin-right: 12px; }
 
-
-/* 2026-11-26, Modrinth as a reference (mono kept): Settings is a dialog in the middle of the window with
-   its sections listed on the left, for the app and for each server. */
 .modal-backdrop.settings-dialog { display: grid; place-items: center; padding: 32px; background: rgb(0 0 0 / 55%); backdrop-filter: blur(6px); }
 .modal-backdrop.settings-dialog > .add-modal.modal-settings {
   position: relative;
@@ -432,14 +385,11 @@
   .settings-nav-head, .settings-nav-gap { display: none; }
 }
 
-/* Main menu rail, Modrinth-style: round tiles, every server as its own icon, then + for a new one. */
 .app-shell.wb .wb-homerail button,
 .app-shell.wb .wb-rail button { border-radius: var(--r-full); }
 .app-shell.wb .wb-homerail .rail-server-img { flex: none; width: 24px; height: 24px; border-radius: var(--r-xs); object-fit: cover; }
 .app-shell.wb .wb-homerail-add { flex: none; margin-top: 4px; }
 
-/* Lists (Plugins/Mods first): a wide search box with the add buttons on its right, then a row with sort,
-   filter chips and Refresh; the list itself is a bordered table. */
 .list-toolbar { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; }
 .app-shell.wb .list-toolbar .list-search { flex: 1 1 auto; width: auto; min-width: 0; height: 40px; }
 .list-toolbar .list-search input { width: 100%; }
@@ -451,15 +401,10 @@
 .app-shell.wb .addon-page .addon-list { border: 1px solid var(--line-soft); }
 .app-shell.wb .addon-list .addon-row + .addon-row { margin-top: 0; border-top: 1px solid var(--line-soft); border-radius: 0; }
 
-/* Dropdowns stay dropdowns (2026-11-26, the short-choices-become-pills rule is dropped). Like Modrinth, the button can
-   say what it picks before the value ("Sort by  Name"), with an icon in front. */
 .dropdown-trigger > svg:first-child:not(:last-child) { flex: none; width: 15px; height: 15px; color: var(--text-3); }
 .dropdown-trigger .dropdown-label { flex: none; color: var(--text-3); font-weight: 500; }
 .dropdown-trigger .dropdown-value { min-width: 0; overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Pill rule (2026-11-26, Modrinth as reference): white fill is only for main buttons (Start, Add, New server).
-   Tabs and view switches mark the chosen one with a raised dark pill, like the memo List/Board switch;
-   choosing a value or a sort is a dropdown; filters are outlined chips. */
 .ui-tab.on,
 .wb-seg button.on,
 .app-shell.wb .wb-head .wb-seg > button.on,
@@ -468,14 +413,11 @@
 :root[data-theme="light"] :is(.ui-tab.on, .wb-seg button.on, .segmented button.on) { background: #ffffff; box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
 .wb-seg.slide::before { background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / 22%); }
 .ui-tab.on b { color: var(--text-3); opacity: 1; }
-/* Filter rows: chips, not a tab track. */
 .list-filters .ui-tabs { gap: 8px; height: auto; padding: 0; background: transparent; }
 .list-filters .ui-tab { height: 32px; padding: 0 12px; border: 1px solid var(--line); background: transparent; color: var(--text-2); }
 .list-filters .ui-tab:hover { border-color: var(--text-4); color: var(--text); }
 .list-filters .ui-tab.on { border-color: var(--text); background: transparent; color: var(--text); box-shadow: none; }
 
-/* Logs › Summary: the days are a list on the left (one compact row each), the day's events on the right
-   with kind chips and the file picker above them. */
 .log-view.events.with-days { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; min-height: 0; }
 .summary-days { display: flex; min-height: 0; flex-direction: column; gap: 2px; padding: 8px; overflow-y: auto; border-radius: var(--r-lg); background: var(--bg); }
 .summary-days-head { margin: 4px 8px 8px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
@@ -492,27 +434,20 @@
 @media (prefers-reduced-motion: reduce) { .summary-days button { transition: none; } }
 @media (max-width: 900px) { .log-view.events.with-days { grid-template-columns: minmax(0, 1fr); } }
 
-/* Summary fills the page: both columns start on the same line and run to the bottom. */
 .log-page .log-view.events.with-days { flex: 1 1 0; grid-template-rows: minmax(0, 1fr); align-content: stretch; align-items: stretch; overflow: hidden; }
 .log-view.events.with-days > * { min-height: 0; margin: 0; }
 .log-view.events.with-days > .timeline-panel { height: auto; }
-/* Players: same toolbar as Plugins. */
 .player-page .list-toolbar, .player-page .list-filters { margin: 0; }
 .app-shell.wb.in-server :is(.player-head, .addon-bar):has(> h1:only-child) { display: none; }
 
-/* ── Audit fixes (2026-11-26) ── */
-/* Server tool pages: the scroll gutter sits in the card's padding, so cards end where the top button row ends. */
 .tool-content > .page-body { margin-right: -24px; }
-/* Home pages keep room for the scrollbar all the time, so nothing moves sideways when one appears. */
 .app-frame .modal-backdrop.as-panel .add-modal:not(.modal-create):not(.modal-session) { scrollbar-gutter: stable; padding-right: 24px; }
-/* Short windows: the server rail keeps its last icon (settings) on screen. */
 @media (max-height: 820px) {
   .app-shell.wb .wb-rail { gap: 1px; padding-top: 8px; padding-bottom: 8px; }
   .app-shell.wb .wb-rail button { height: 36px; }
   .app-shell.wb .wb-rail .wb-rail-gap, .app-shell.wb .wb-rail hr { margin-block: 4px; }
 }
 .audit-heading p { margin: 2px 0 0; color: var(--text-3); font-size: var(--fs-body); }
-/* Two server cards side by side only when each still has room for its subtitle. */
 .server-layout.cards.wb-live { grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); }
 @media (max-width: 1200px) {
   .log-view.events.with-days { grid-template-columns: 230px minmax(0, 1fr); }
@@ -520,49 +455,37 @@
   .summary-kinds::-webkit-scrollbar { display: none; }
 }
 
-/* ── Motion (2026-11-26): short fades and slides when things appear. All off with reduced motion. ── */
 @keyframes mx-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes mx-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes mx-slide-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
 @keyframes mx-pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  /* Going into a server: the tabs and the page rise. The tool rail stays still (2026-11-29). */
   .app-shell.wb.in-server .wb-top { animation: mx-fade 260ms var(--ease) backwards; }
   .app-shell.wb.in-server .wb-body > :not(.wb-rail) { animation: mx-rise 320ms var(--ease) backwards; }
-  /* Each tool page and each home page fades up when it opens. */
   .tool-content { animation: mx-rise 240ms var(--ease) backwards; }
   .app-frame .modal-backdrop.as-panel > .add-modal > * { animation: mx-rise 260ms var(--ease) backwards; }
-  /* Tabs inside a page: the new view fades in. */
   .log-view, .settings-dialog-body > *, .monolink-page > :not(.monolink-head) { animation: mx-fade 200ms var(--ease) backwards; }
-  /* Centered dialogs pop in over a fading backdrop. */
   .modal-backdrop:not(.as-panel) { animation: mx-fade 180ms var(--ease) backwards; }
   .modal-backdrop:not(.as-panel) > section { animation: mx-pop 220ms var(--ease) backwards; }
-  /* Lists: the first rows come in one after another. */
   :is(.list-row, .summary-days button, .server-layout > *) { animation: mx-rise 260ms var(--ease) backwards; }
   :is(.list-row, .summary-days button, .server-layout > *):nth-child(2) { animation-delay: 30ms; }
   :is(.list-row, .summary-days button, .server-layout > *):nth-child(3) { animation-delay: 60ms; }
   :is(.list-row, .summary-days button, .server-layout > *):nth-child(4) { animation-delay: 90ms; }
   :is(.list-row, .summary-days button, .server-layout > *):nth-child(5) { animation-delay: 120ms; }
   :is(.list-row, .summary-days button, .server-layout > *):nth-child(n+6) { animation-delay: 150ms; }
-  /* Buttons and rail tiles give a little when pressed. */
   :is(.button, .wb-rail button, .wb-homerail button, .wb-icon):active:not(:disabled) { transform: scale(0.96); }
   :is(.button, .wb-rail button, .wb-homerail button, .wb-icon) { transition-property: background-color, color, border-color, box-shadow, transform; }
 }
 
-/* One title size and one left edge on every home page (Library, Server list, Web panel, Monolink, SFTP). */
 .app-frame .modal-backdrop.as-panel .add-modal:not(.modal-create):not(.modal-session) { padding-left: 24px; }
 .app-shell.wb .ch-heading,
 .app-frame .modal-backdrop.as-panel .panel-head h2,
 .monolink-page > .monolink-head h1 { font-size: var(--fs-big); line-height: 1.15; }
-/* Server settings › History: the row sits on the dialog like the other tabs, no dark slab. */
 .app-frame .settings-dialog-body section.settings-group { padding: 0; border: 0; border-radius: 0; background: transparent; }
-/* Server settings › Shell: the same edges as the other tabs, with room under the terminal. */
 .app-frame .settings-dialog-body.config-shell { padding: 12px 12px 16px; }
-/* Studio › Assets: the Pictures/Models/Sounds tabs are as wide as their labels. */
 .studio-assets > .segmented { justify-self: start; width: auto; max-width: 100%; }
 
 .app-shell.wb.in-server .wb-body .settings-dialog-body section.settings-group.settings-group { background: transparent; }
-/* Shell tab in server settings: one header line, the terminal fills the rest and stops above the dialog edge. */
 .app-frame .settings-dialog-body.config-shell { display: flex; flex-direction: column; padding: 16px 24px 24px; }
 .settings-dialog-body.config-shell > .shell-tab { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 8px; padding: 0; }
 .settings-dialog-body.config-shell .shell-tab-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
@@ -572,7 +495,6 @@
 .settings-dialog-body.config-shell .shell-tab-head strong { flex: none; white-space: nowrap; }
 .server-layout.cards.wb-off-cards { grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); }
 
-/* Places kept while lists load (Monolink › Settings › Nodes, Activity log): quiet bars, no spinner text. */
 .mlt-nodes-wait { height: 58px; border-radius: var(--r-md); background: var(--panel-2); }
 .team-log-wait > li { padding: 12px 12px; }
 .team-log-wait > li > span { display: block; height: 14px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--text) 6%, transparent); }
@@ -581,7 +503,6 @@
   @keyframes mx-breathe { 50% { opacity: 0.55; } }
   .mlt-nodes-wait, .team-log-wait > li > span { animation: mx-breathe 1.4s ease-in-out infinite; }
   .mlt-nodes > :not(.mlt-nodes-head), .team-log-list:not(.team-log-wait) { animation: mx-fade 220ms var(--ease) backwards; }
-  /* Home (Library): title, tools and cards rise in; cards one after another. */
   .ch-section > * { animation: mx-rise 260ms var(--ease) backwards; }
   .ch-section > :nth-child(2) { animation-delay: 30ms; }
   .ch-section > :nth-child(3) { animation-delay: 60ms; }
@@ -595,7 +516,6 @@
   .ch-card:hover { transform: translateY(-2px); }
   .ch-backdrop { animation: mx-fade 180ms var(--ease) backwards; }
   .ch-dialog { animation: mx-pop 220ms var(--ease) backwards; }
-  /* Agent: the chat list slides in from the side, the chat rises; groups come in one after another. */
   .agent-home .agent-side { animation: mx-slide-in 260ms var(--ease) backwards; }
   .agent-home .agent-main, .agent-home.empty > * { animation: mx-rise 300ms var(--ease) 60ms backwards; }
   .agent-side-scroll > .agent-group { animation: mx-rise 240ms var(--ease) backwards; }
@@ -604,17 +524,13 @@
   .agent-side-scroll > .agent-group:nth-child(n+4) { animation-delay: 120ms; }
 }
 
-/* Backups › Choose files: a dialog like Disk usage. */
 .modal-backdrop.roomy .add-modal.backup-pick-dialog { display: grid; gap: 16px; width: min(720px, 100%); max-height: min(80vh, 720px); grid-template-rows: auto minmax(0, 1fr) auto; }
 .add-modal.backup-pick-dialog .backup-pick-grid { overflow-y: auto; align-content: start; }
 .add-modal.backup-pick-dialog .backup-pick-foot { display: flex; align-items: center; gap: 8px; }
 
-/* Server top bar: Share is a labelled button; the count of people on the server sits inside it. */
 .wb-run .share-text .share-here { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--ok); color: var(--bg); font-size: var(--fs-label); font-weight: 700; }
-/* Virtual lists place each row with an inline transform; an entering animation would replace it and stack the rows. */
 .file-virtual > *, [style*="transform"]:is(.list-row, li, div) { animation: none !important; }
 
-/* ── Title bar (2026-11-26): one surface with the rail, a mark beside the name, rounded window buttons. ── */
 .titlebar { gap: 8px; padding-left: 16px; border-bottom: 0; background: var(--bg-rail); }
 .titlebar-name { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); font-weight: 650; letter-spacing: 0; }
 .titlebar-mark { width: 20px; height: 20px; flex: none; }
@@ -627,7 +543,6 @@
 .window-controls svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .window-controls button:hover { color: var(--text); }
 
-/* Team invites: cards in the top right, under the title bar, answered in place. */
 .invite-pops { position: fixed; top: calc(var(--titlebar-h) + 12px); right: 16px; z-index: 950; display: grid; gap: 8px; width: min(360px, calc(100vw - 32px)); }
 .invite-pop { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 16px 40px 16px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel-2); box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); }
 .invite-pop-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }

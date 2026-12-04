@@ -29,11 +29,6 @@ import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/**
- * Studio cosmetics ({@code cosmetic}): hats and back pieces (an item display riding the player, turned with the body)
- * and trails (a particle where they walk). What a player wears is {@code slot=id;...} in their {@code
- * monolab:cosmetics}. Same rules as {@code crates/studio-format/src/cosmetic.rs}.
- */
 final class StudioCosmetics implements Listener {
     static final String[] SLOTS = {"hat", "back", "trail"};
     private static final long EVERY_TICKS = 2;
@@ -45,7 +40,6 @@ final class StudioCosmetics implements Listener {
     private final NamespacedKey worn;
     private final NamespacedKey mark;
     private volatile Map<String, Map<String, Object>> cosmetics = Map.of();
-    /** Displays shown per player and slot, with the cosmetic id each shows. */
     private final Map<UUID, Map<String, ItemDisplay>> shown = new ConcurrentHashMap<>();
     private final Map<UUID, Location> last = new ConcurrentHashMap<>();
     private ScheduledTask task;
@@ -82,7 +76,6 @@ final class StudioCosmetics implements Listener {
                     next.put(one.id(), one.data());
                 }
                 cosmetics = Map.copyOf(next);
-                // Made again on the next update with the new look.
                 for (Player player : Bukkit.getOnlinePlayers()) {
                     actions.onPlayer(player, () -> clear(player.getUniqueId()));
                 }
@@ -104,8 +97,6 @@ final class StudioCosmetics implements Listener {
         }
         current = null;
     }
-
-    // ---------- the shared rules ----------
 
     static String slot(Map<String, Object> data) {
         String raw = StudioText.text(data, "slot", "hat").trim();
@@ -157,9 +148,6 @@ final class StudioCosmetics implements Listener {
         return String.join(";", parts);
     }
 
-    // ---------- wearing ----------
-
-    /** The {@code cosmetic} action: {@code mode} is toggle (default), wear or remove. On the player's thread. */
     void act(Player player, String id, String mode) {
         Map<String, Object> data = cosmetics.get(id);
         if (data == null) {

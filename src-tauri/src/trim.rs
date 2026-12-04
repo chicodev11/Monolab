@@ -8,7 +8,6 @@ pub struct Rule {
     pub max_minutes: u32,
     pub spawn: (i32, i32),
     pub keep_radius: i32,
-    /// When set, every chunk inside these chunk bounds (min x, min z, max x, max z) is removed and nothing else.
     pub area: Option<(i32, i32, i32, i32)>,
 }
 

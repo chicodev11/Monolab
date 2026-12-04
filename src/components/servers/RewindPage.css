@@ -1,6 +1,3 @@
-/* History (auto saves): a slim bar on top instead of the old banner, and the compare picker sized for a head row.
-   App.css loads after this file, so rules are scoped under .rewind-page. */
-
 .git-page.rewind-page > .rewind-bar {
   display: grid;
   flex: none;

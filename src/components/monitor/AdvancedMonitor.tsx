@@ -16,9 +16,7 @@ function since(seconds: number) {
   return hours ? tr("{0} h {1} min", [hours, minutes]) : tr("{0} min", [minutes]);
 }
 
-/** Extra monitor detail: tick spread, JVM, garbage collection, memory pools and this PC. */
 export function AdvancedMonitor({ serverId, local, jvm, jvmCards, onUpdateAddon }: { serverId: string; local: boolean; jvm: JvmLive | null | undefined; jvmCards: boolean; onUpdateAddon?: () => void }) {
-  // Cards the installed add-on is too old for: say so in words, with the update right there (T23).
   const needsUpdate = (
     <p className="adv-note">
       {tr("Update the add-on to see this.")}{" "}
@@ -64,7 +62,6 @@ export function AdvancedMonitor({ serverId, local, jvm, jvmCards, onUpdateAddon 
   const newest = samples.at(-1);
   const span = oldest && newest ? (newest.at - oldest.at) / 1000 : 0;
   const ticks = jvm?.ticks;
-  // A tick has 50 ms. Typical ticks near that mean lag; a single slow tick (a save, a GC pause) is normal.
   const typical = (value: number) => (value >= 50 ? "danger" : value >= 40 ? "warn" : "");
   const worst = (value: number) => (value >= 500 ? "danger" : value >= 100 ? "warn" : "");
   const heap = (jvm?.pools ?? []).filter((one) => one.heap).sort((a, b) => b.usedMib - a.usedMib);

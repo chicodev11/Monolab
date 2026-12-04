@@ -17,11 +17,8 @@ const LEFT: f32 = 0.80;
 const RIGHT: f32 = 0.62;
 
 static DRAWN: Mutex<Option<(String, HashMap<String, String>)>> = Mutex::new(None);
-/// The item ids of one client version, for the studio's item picker.
 static ITEM_IDS: Mutex<Option<(String, Vec<String>)>> = Mutex::new(None);
-/// Raw game pictures handed to the studio previews, by version, then by path under `assets/minecraft/textures/`.
 static FILES: Mutex<Option<(String, HashMap<String, String>)>> = Mutex::new(None);
-/// Mojang's release ids, looked up at most every few hours (also kept on disk for when the PC is offline).
 static RELEASES: Mutex<Option<(u64, Vec<String>, String)>> = Mutex::new(None);
 const RELEASES_FRESH_SECONDS: u64 = 6 * 60 * 60;
 
@@ -67,8 +64,6 @@ pub(crate) fn client_jar(app: &AppHandle, version: &str) -> Result<PathBuf, Stri
     Ok(path)
 }
 
-/// Every version id Mojang lists and the newest release, refreshed every few hours. Offline, the last list saved
-/// on disk is used (`client-jars/versions.json`).
 fn releases(app: &AppHandle) -> Result<(Vec<String>, String), String> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|at| at.as_secs()).unwrap_or(0);
     let mut held = RELEASES.lock().unwrap_or_else(|one| one.into_inner());
@@ -109,20 +104,16 @@ fn releases(app: &AppHandle) -> Result<(Vec<String>, String), String> {
     Ok((ids, latest))
 }
 
-/// The client version a server's studio needs pictures from: the server's own Minecraft version when Mojang lists
-/// it, else (Pumpkin and the like) the newest release — so a new release asks for a new download.
 pub(crate) fn art_version(app: &AppHandle, version: &str) -> Result<String, String> {
     let version = version.trim();
     let (ids, latest) = releases(app)?;
     Ok(if ids.iter().any(|one| one == version) { version.to_string() } else { latest })
 }
 
-/// Whether that version's client file is already on this PC (nothing is downloaded).
 pub(crate) fn has_client(app: &AppHandle, version: &str) -> bool {
     cache_dir(app).is_some_and(|dir| dir.join(format!("client-{version}.jar")).is_file())
 }
 
-/// A texture path the previews may ask for: under `assets/minecraft/textures/`, a PNG, no way out of it.
 pub(crate) fn safe_texture_path(path: &str) -> bool {
     path.ends_with(".png")
         && !path.contains("..")
@@ -131,7 +122,6 @@ pub(crate) fn safe_texture_path(path: &str) -> bool {
         && path.bytes().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || matches!(one, b'_' | b'-' | b'/' | b'.'))
 }
 
-/// The game's own pictures as data URLs (empty for ones this version doesn't have). `version` is already resolved.
 pub fn files(app: &AppHandle, version: &str, paths: &[String]) -> Result<HashMap<String, String>, String> {
     let mut held = FILES.lock().unwrap_or_else(|one| one.into_inner());
     if held.as_ref().map(|(at, _)| at.as_str()) != Some(version) {
@@ -259,7 +249,6 @@ fn to_data_url(image: &RgbaImage) -> Option<String> {
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner())))
 }
 
-/// The model an item shows in the inventory (`items/<id>.json` since 1.21.4), and the special renderer if it has one.
 fn item_model<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, id: &str) -> (String, Option<String>) {
     fn find(value: &serde_json::Value) -> Option<(Option<String>, Option<String>)> {
         match value {
@@ -295,7 +284,6 @@ fn item_model<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, id: &st
     (model, special)
 }
 
-/// The shield's front face from its entity texture, centred on a square.
 fn shield<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>) -> Option<RgbaImage> {
     let raw = ["entity/shield/shield_base_nopattern", "entity/shield_base_nopattern"]
         .iter()
@@ -311,7 +299,6 @@ fn shield<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>) -> Option<R
     Some(flat(&square))
 }
 
-/// The client jar as the model drawer reads it.
 struct Jar<'a, R>(&'a mut ZipArchive<R>);
 
 impl<R: std::io::Read + std::io::Seek> crate::model_icon::Source for Jar<'_, R> {
@@ -320,7 +307,6 @@ impl<R: std::io::Read + std::io::Seek> crate::model_icon::Source for Jar<'_, R> 
     }
 }
 
-/// An item's icon: drawn from its model the way the inventory shows it, else a plain flat or cube look.
 fn draw<R: std::io::Read + std::io::Seek>(
     zip: &mut ZipArchive<R>,
     cache: &mut HashMap<String, Option<RgbaImage>>,
@@ -394,8 +380,6 @@ pub fn icons(app: &AppHandle, version: &str, ids: &[String]) -> Result<HashMap<S
         .collect())
 }
 
-/// Every item id a client version has (`diamond`, `oak_planks`...), sorted. From `assets/minecraft/items/` (1.21.4+),
-/// or the item models before that, minus the shared parents (`generated`, `handheld`, `template_*`...).
 pub fn item_ids(app: &AppHandle, version: &str) -> Result<Vec<String>, String> {
     let mut held = ITEM_IDS.lock().unwrap_or_else(|one| one.into_inner());
     if let Some((at, ids)) = held.as_ref() {
@@ -600,7 +584,6 @@ fn biome_entry<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, path: 
     ]))
 }
 
-/// Builds the map's `palette.json` from a client jar, for servers whose addon can't (Pumpkin).
 pub(crate) fn map_palette(jar: &std::path::Path) -> Result<MapPalette, String> {
     let file = fs::File::open(jar).map_err(|error| error.to_string())?;
     let mut zip = ZipArchive::new(file).map_err(|error| error.to_string())?;

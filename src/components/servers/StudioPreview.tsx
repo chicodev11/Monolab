@@ -43,7 +43,6 @@ function PlainRuns({ line, base }: { line: Run[]; base: string }) {
   );
 }
 
-/** One MiniMessage text drawn as game text. `base` is the color text has when no tag sets one. */
 export function MiniText({ text, base = "#ffffff", values = SAMPLE_VALUES, shadow = true }: { text: string; base?: string; values?: Record<string, string>; shadow?: boolean }) {
   const lines = miniMessageLines(text, values);
   const { font } = useArt();
@@ -91,13 +90,10 @@ export function MiniText({ text, base = "#ffffff", values = SAMPLE_VALUES, shado
 
 const OTHERS = ["Alex", "Notch"];
 
-/** A plain string drawn in the game's font, like MiniText but without tags. */
 function Mc({ text, color = "#ffffff", shadow = true }: { text: string; color?: string; shadow?: boolean }) {
   return <MiniText text={text.replace(/</g, "\\<")} base={color} shadow={shadow} />;
 }
 
-/** `art` is the server's Minecraft version when the user said yes to the game's pictures, else null. `serverId` lets
- * an item show its studio texture. */
 export function StudioPreview({ kind, data, art = null, serverId }: { kind: string; data: StudioData | null; art?: string | null; serverId?: string }) {
   if (!data) return <p className="muted studio-preview-none">{tr("Fix the JSON to see a preview.")}</p>;
   return (
@@ -134,7 +130,6 @@ function PreviewBody({ kind, data, art }: { kind: string; data: StudioData; art:
       </div>
       {full &&
         createPortal(
-          // The same scene, grown to fill the window in whole game pixels. Esc or a click outside closes it.
           <div className={`studio-preview-screen ${off ? "off" : ""}`} role="dialog" aria-modal="true" aria-label={tr("Preview")} onClick={() => setFull(false)}>
             <button type="button" className="icon-button studio-preview-close" aria-label={tr("Close")} data-tip={tr("Close")} onClick={() => setFull(false)}>
               <Icon name="close" />
@@ -149,12 +144,10 @@ function PreviewBody({ kind, data, art }: { kind: string; data: StudioData; art:
   );
 }
 
-/** Kinds with nothing of their own to draw get the whole width for their fields instead of an empty preview. */
 export function hasPreview(kind: string): boolean {
   return !["quest", "structure", "biome", "dialog"].includes(kind);
 }
 
-/** The items a preview shows, so their icons load with it. */
 export function itemsIn(kind: string, data: StudioData): string[] {
   const text = (one: StudioData, key: string) => (typeof one[key] === "string" ? (one[key] as string) : "");
   switch (kind) {
@@ -185,7 +178,6 @@ export function itemsIn(kind: string, data: StudioData): string[] {
     case "trade":
       return stepsIn(data.offers).flatMap((one) => [text(one, "buy"), text(one, "buy2"), text(one, "sell")]);
     case "dialog": {
-      // Canvas item icons (`"item": "diamond"`) load too, so the canvas editor can make their glyphs.
       const icons = stepsIn(objectIn(data.canvas).elements).map((one) => text(one, "item"));
       return [...(Array.isArray(data.body) ? stepsIn(data.body.filter((one) => typeof one === "object")).map((one) => text(one, "item")) : []), ...icons];
     }
@@ -318,8 +310,6 @@ function scene(kind: string, data: StudioData) {
   }
 }
 
-/** A studio block as a cube of its pictures (crossed like a flower for a plant); furniture's picture as it hangs
- * in the world. A look made from a model asset shows in Assets instead. */
 function LookScene({ data, block }: { data: StudioData; block: boolean }) {
   const look = objectIn(data.look);
   const server = useContext(StudioServer);
@@ -357,7 +347,6 @@ function LookScene({ data, block }: { data: StudioData; block: boolean }) {
   );
 }
 
-/** A name tag over a stand-in for the mob. */
 function NpcScene({ data }: { data: StudioData }) {
   const mob = (textOf(data, "entity") || "villager").replace(/^minecraft:/, "");
   const name = textOf(data, "name");
@@ -373,7 +362,6 @@ function NpcScene({ data }: { data: StudioData }) {
   );
 }
 
-/** A studio mob (M5): its name tag over its base mob, glowing when it glows. A model shows in the form instead. */
 function MobScene({ data }: { data: StudioData }) {
   const base = (textOf(data, "base") || "zombie").replace(/^minecraft:/, "");
   const name = textOf(data, "name");
@@ -389,7 +377,6 @@ function MobScene({ data }: { data: StudioData }) {
   );
 }
 
-/** The mob's spawn egg from the game when there is one, else a box with its name. */
 function NpcBody({ mob, baby, glow }: { mob: string; baby: boolean; glow: boolean }) {
   const { icons } = useArt();
   const egg = icons[`${mob}_spawn_egg`];
@@ -404,7 +391,6 @@ function NpcBody({ mob, baby, glow }: { mob: string; baby: boolean; glow: boolea
   return <div className={`mc-npc-body ${baby ? "baby" : ""} ${glow ? "glow" : ""}`}>{itemName(mob)}</div>;
 }
 
-/** A glyph image (`font` file) in a chat line, at its height and ascent, as the game draws it. */
 export function FontScene({ data }: { data: StudioData }) {
   const image = textOf(data, "image").trim().replace(/\.png$/, "");
   const picture = usePicture(image, useContext(StudioServer));
@@ -527,7 +513,6 @@ function DialogScene({ data }: { data: StudioData }) {
           </div>
         );
       })}
-      {/* A canvas without buttons has none in the game (only an exit button under it); other dialogs get OK. */}
       <div className="mc-dialog-buttons" style={{ gridTemplateColumns: `repeat(${buttons.length > 1 || exit ? columns : 1}, minmax(0, 1fr))` }}>
         {(buttons.length || exit || canvas ? buttons : [{ label: "OK" }]).map((button, at) => (
           <div key={at} className="mc-dialog-button" style={look}>
@@ -544,7 +529,6 @@ function DialogScene({ data }: { data: StudioData }) {
   );
 }
 
-/** Each entry's share of one roll. */
 function LootScene({ data }: { data: StudioData }) {
   const entries = stepsIn(data.entries);
   const weightOf = (one: StudioData) => (typeof one.weight === "number" && one.weight > 0 ? one.weight : one.weight === undefined ? 1 : 0);
@@ -577,7 +561,6 @@ function LootScene({ data }: { data: StudioData }) {
   );
 }
 
-/** The pop-up a player sees when they earn it. */
 function AdvancementScene({ data }: { data: StudioData }) {
   const frame = textOf(data, "frame");
   const challenge = frame === "challenge";
@@ -609,7 +592,6 @@ function AdvancementScene({ data }: { data: StudioData }) {
   );
 }
 
-/** What the world will be, with flat layers drawn top first. */
 function WorldScene({ data }: { data: StudioData }) {
   const type = textOf(data, "type") || "normal";
   const layers = stepsIn(data.layers);
@@ -638,7 +620,6 @@ function WorldScene({ data }: { data: StudioData }) {
   );
 }
 
-/** The game's boss bar colors. */
 const BAR_COLORS: Record<string, string> = {
   pink: "#ec00b8",
   blue: "#00b7ec",
@@ -701,7 +682,6 @@ function stepsIn(value: unknown): StudioData[] {
   return Array.isArray(value) ? value.map(objectIn) : [];
 }
 
-/** "diamond_sword" -> "Diamond Sword"; a studio item keeps its "studio:" name. */
 export function itemName(name: string): string {
   if (!name) return "";
   if (name.startsWith("studio:")) return name;
@@ -712,15 +692,12 @@ export function itemName(name: string): string {
     .join(" ");
 }
 
-/** Two letters standing in for an item's picture. */
 function itemMark(name: string): string {
   const bare = name.replace(/^(minecraft|studio):/, "");
   const words = bare.split("_").filter(Boolean);
   return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? words[0]?.[1] ?? "")).toUpperCase();
 }
 
-/** One inventory slot. With the game's pictures the item's own icon shows; `bare` drops the slot frame (the GUI
- * texture under it has one). */
 export function ItemCell({ name, label, amount, bare = false }: { name: string; label?: string; amount?: number; bare?: boolean }) {
   const { icons, files } = useArt();
   const slot = bare ? undefined : files["gui/sprites/container/slot.png"];
@@ -737,13 +714,11 @@ export function ItemCell({ name, label, amount, bare = false }: { name: string; 
   );
 }
 
-/** What chat shows for the actions that write to it. */
 function chatLines(steps: StudioData[]): string[] {
   return steps
     .filter((one) => one.type === "message" || one.type === "broadcast")
     .map((one) => (typeof one.text === "string" ? one.text : ""))
     .filter((one) => one.trim())
-    // Variables show a sample number in the preview.
     .map((one) => one.replace(/<p?var:[a-zA-Z0-9_.-]+>/g, "3"));
 }
 
@@ -773,7 +748,6 @@ function MenuScene({ data }: { data: StudioData }) {
   }
   const { files } = useArt();
   const chest = files["gui/container/generic_54.png"];
-  // The background glyph starts at the screen's left edge, on the title's line (top 6, ascent 7 in the game).
   const { glyphs } = useStudioGlyphs(useContext(StudioServer));
   const background = byName(glyphs)[textOf(data, "background").trim()];
   const cell = (at: number) => {
@@ -784,7 +758,6 @@ function MenuScene({ data }: { data: StudioData }) {
     return { name: slot ? name : fill, label: slot ? label || itemName(name) : undefined };
   };
   if (chest) {
-    // The chest screen: its top with the title and rows, then its bottom edge.
     const scale = MENU_SCALE;
     return (
       <div className="mc-menu-art" style={{ width: 176 * scale }}>
@@ -831,7 +804,6 @@ function MenuScene({ data }: { data: StudioData }) {
   );
 }
 
-/** The game's tooltip box: its background and frame pictures (plain colors until they load). */
 function Tip({ children }: { children: ReactNode }) {
   const { files } = useArt();
   const back = files["gui/sprites/tooltip/background.png"];
@@ -843,7 +815,6 @@ function Tip({ children }: { children: ReactNode }) {
   );
 }
 
-/** The name colors the game gives each rarity. */
 const RARITY_COLORS: Record<string, string> = { uncommon: "#ffff55", rare: "#55ffff", epic: "#ff55ff" };
 
 function ItemTooltip({ data }: { data: StudioData }) {
@@ -909,8 +880,6 @@ function ItemTooltip({ data }: { data: StudioData }) {
   );
 }
 
-/** GUI textures draw at the same scale as the text, so they stay 1:1 like in the game; `Fit` shrinks the whole
- * scene together when it is wider than the preview. */
 const MENU_SCALE = SCALE;
 
 function RecipeScene({ data }: { data: StudioData }) {
@@ -1003,8 +972,6 @@ function RuleScene({ data }: { data: StudioData }) {
   );
 }
 
-/** Shrinks what's inside (text and pictures together, so their sizes stay 1:1) when it is wider than its room. */
-/** The server list entry: the game's unknown-server icon and its full ping bars. */
 function MotdScene({ data }: { data: StudioData }) {
   const { files } = useArt();
   const icon = files["misc/unknown_server.png"];
@@ -1028,7 +995,6 @@ function MotdScene({ data }: { data: StudioData }) {
   );
 }
 
-/** The player list: Steve's face from the game's own skin and the ping bars on each row. */
 function TabScene({ data }: { data: StudioData }) {
   const { files } = useArt();
   const skin = files["entity/player/wide/steve.png"];
@@ -1055,7 +1021,6 @@ function TabScene({ data }: { data: StudioData }) {
   );
 }
 
-/** What a function says in chat when it runs. */
 function FunctionScene({ data }: { data: StudioData }) {
   const lines = chatLines(stepsIn(data.actions));
   if (!lines.length) return <span className="mc-hidden">{tr("This function doesn't write to chat.")}</span>;
@@ -1076,7 +1041,6 @@ function enchantRoman(level: number) {
   return ROMAN[at] ?? String(at);
 }
 
-/** A game item's tooltip (enchanted book, music disc): the game's icon, its name, one gray line under it. */
 function BookTooltip({ icon, title, color, lines }: { icon: string; title: string; color: string; lines: string[] }) {
   return (
     <div className="mc-item-preview">
@@ -1099,7 +1063,6 @@ function BookTooltip({ icon, title, color, lines }: { icon: string; title: strin
   );
 }
 
-/** Each offer as the villager screen lists it: what they take, the game's trade arrow, what they give. */
 function TradeScene({ data }: { data: StudioData }) {
   const { files } = useArt();
   const arrow = files["gui/sprites/container/villager/trade_arrow.png"];
@@ -1120,7 +1083,6 @@ function TradeScene({ data }: { data: StudioData }) {
   );
 }
 
-/** The painting's picture at its size in blocks, with its title and author under it. */
 function PaintingScene({ data }: { data: StudioData }) {
   const picture = usePicture(textOf(data, "texture").trim(), useContext(StudioServer));
   const wide = typeof data.width === "number" ? Math.min(16, Math.max(1, data.width)) : 1;
@@ -1151,8 +1113,6 @@ function Fit({ children, grow = false }: { children: ReactNode; grow?: boolean }
     if (!room || !body) return;
     const measure = () => {
       if (grow) {
-        // Full screen: the scene's own size (without the zoom already on it), grown to fill the window both ways,
-        // up to 4 times.
         const shown = (body.firstElementChild ?? body).getBoundingClientRect();
         const now = zoomNow.current || 1;
         const wideNow = shown.width / now;
@@ -1164,19 +1124,13 @@ function Fit({ children, grow = false }: { children: ReactNode; grow?: boolean }
         zoomNow.current = next;
         return setZoom(next);
       }
-      // Measure without the zoom already on: a scene that fills its width (chat, holograms) is room / zoom wide
-      // while shrunk, so measuring it zoomed kept it at half size for good.
       const kept = body.style.zoom;
       body.style.zoom = "";
       const wide = body.scrollWidth;
       body.style.zoom = kept;
       const fits = wide > 0 ? Math.min(1, room.clientWidth / wide) : 1;
       if (fits >= 1) return setZoom(1);
-      // Whole steps only matter where items sit on a GUI picture (menus, recipes). A tooltip, toast or boss bar a
-      // little wider than the room shrinks just enough, instead of dropping to half size with tiny text.
       if (!body.querySelector(".mc-menu-art, .mc-recipe-art")) return setZoom(Math.max(0.5, Math.floor(fits * 100) / 100));
-      // Shrink only in whole steps: one game pixel stays a whole number of screen pixels, so the GUI picture and the
-      // item pictures on it keep the same pixel grid (at 1.78x they rounded apart and the icons sat off the slots).
       const perPixel = SCALE * (window.devicePixelRatio || 1);
       const steps = Math.floor(fits * perPixel + 1e-6);
       setZoom(Math.max(1, steps) / perPixel);
@@ -1196,7 +1150,6 @@ function Fit({ children, grow = false }: { children: ReactNode; grow?: boolean }
   );
 }
 
-/** A hologram's pages: `pages` when it has any, else `lines` as the only one (same rule as the add-on). */
 export function hologramPages(data: StudioData): string[][] {
   const pages = Array.isArray(data.pages)
     ? (data.pages as unknown[]).map((one) => (Array.isArray(one) ? one.map((line) => (typeof line === "string" ? line : "")) : typeof one === "string" ? [one] : [])).filter((one) => one.length > 0)

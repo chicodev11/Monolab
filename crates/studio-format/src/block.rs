@@ -1,57 +1,19 @@
-//! Studio maker M3: custom blocks (`block` kind). A studio block borrows a vanilla block state the game has but never
-//! shows on its own (a note block's instrument and note, a mushroom block's faces, a tripwire's wires) and the app's
-//! pack draws our model for it. Which state a block has is a number in `studio/pack/ids.json` (kind `block` for
-//! cubes, `plant` for plants), given once and never moved or handed on, so a placed block never turns into another.
-//! Shared by the app's pack builder (`src-tauri/src/studio_pack_blocks.rs`) and the Pumpkin add-on; the Paper add-on
-//! keeps the same rules in `StudioBlocks.java`.
-//!
-//! ```json
-//! "shape": "cube",                                    // or "plant" (no collision, drawn as a cross)
-//! "look": { "texture": "ruby_ore" },                  // or { "model": "ruby_ore" }, or side + "top" + "bottom"
-//! "hardness": 3, "tool": "pickaxe", "needsTool": true,
-//! "light": 0,                                         // 0-15; Pumpkin only (a real block there, a borrowed state on Paper)
-//! "sounds": "stone",                                  // a vanilla block whose sounds it uses
-//! "drops": { "self": true, "loot": "", "exp": 0 },
-//! "item": "",                                         // a studio item that places it; empty = its own item
-//! "name": "Ruby ore", "lore": [],
-//! "placeActions": [], "breakActions": [], "useActions": [],
-//! "growth": {                                         // plants only: a crop that grows in stages
-//!   "stages": ["wheat_1", "wheat_2", "wheat_3"],      // the look of each later stage (the block's own look is stage 0)
-//!   "minutes": 5, "light": 9,                         // average minutes per stage; least light to grow (Paper only)
-//!   "soil": ["farmland"], "water": false,             // what it is planted on ([] = any solid block); moist farmland only
-//!   "bonemeal": true,                                 // bone meal grows it one or two stages
-//!   "harvest": { "loot": "wheat", "exp": 1 }          // rolled on top of "drops" when it breaks fully grown
-//! }
-//! ```
-//!
-//! Each later stage borrows a plant state of its own, numbered in `ids.json` kind `plant` as `<id>/<stage>`.
-
 use crate::fields::{self, Data};
 use crate::item::{self, TOOL_KINDS};
 use serde_json::Value;
 
 pub const SHAPES: [&str; 2] = ["cube", "plant"];
-/// What starts each action list: placing it, breaking it, right-clicking it.
 pub const ACTION_LISTS: [&str; 3] = ["placeActions", "breakActions", "useActions"];
-/// `ids.json` kinds: cube blocks and plant blocks are numbered apart (they borrow different blocks).
 pub const IDS_CUBE: &str = "block";
 pub const IDS_PLANT: &str = "plant";
-/// Numbers start at 1; 0 is each family's vanilla look, never given.
 pub const FIRST: u32 = 1;
-/// The items a block is placed with when it has no studio item of its own: also the base items whose custom model
-/// data the pack overrides before 1.21.4. Not block items (like CraftEngine): with `note_block` or `string` the client
-/// put the vanilla block down itself before the server placed ours, and played its own place sound too.
 pub const CUBE_ITEM: &str = "paper";
 pub const PLANT_ITEM: &str = "paper";
 pub const MOST_HARDNESS: f64 = 50.0;
-/// Stages a crop may have past its first.
 pub const MOST_STAGES: usize = 15;
-/// Seconds between two random ticks of one block at the default `randomTickSpeed` (3 per 16×16×16 section a tick).
 pub const RANDOM_TICK_SECONDS: f64 = 4096.0 / 3.0 / 20.0;
-/// What a crop is planted on when its file doesn't say.
 pub const DEFAULT_SOIL: [&str; 1] = ["farmland"];
 
-/// Note block instruments every version since 1.14 has (later ones add mob heads; those states stay vanilla).
 pub const INSTRUMENTS: [&str; 16] = [
     "harp",
     "basedrum",
@@ -71,20 +33,14 @@ pub const INSTRUMENTS: [&str; 16] = [
     "pling",
 ];
 pub const NOTES: u32 = 25;
-/// Note block states we may give: 16 instruments × 25 notes × powered, less `harp, note 0, unpowered` (vanilla).
 pub const NOTE_STATES: u32 = INSTRUMENTS.len() as u32 * NOTES * 2 - 1;
 pub const MUSHROOMS: [&str; 3] = ["brown_mushroom_block", "red_mushroom_block", "mushroom_stem"];
-/// Mushroom block faces, as the game sorts them.
 pub const FACES: [&str; 6] = ["down", "east", "north", "south", "up", "west"];
-/// 64 face mixes per mushroom block, less "every face" (what a placed one has).
 pub const MUSHROOM_STATES: u32 = 63 * MUSHROOMS.len() as u32;
 pub const CUBE_STATES: u32 = NOTE_STATES + MUSHROOM_STATES;
-/// Tripwire properties, as the game sorts them.
 pub const WIRE: [&str; 7] = ["attached", "disarmed", "east", "north", "powered", "south", "west"];
-/// 128 tripwire states less "all off" (what a placed string has).
 pub const PLANT_STATES: u32 = 127;
 
-/// One borrowed block state: the block (no `minecraft:`) and its properties, sorted like the game sorts them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct State {
     pub block: &'static str,
@@ -92,18 +48,15 @@ pub struct State {
 }
 
 impl State {
-    /// `instrument=bass,note=3,powered=false`: a blockstate file's variant key, and Paper's `[...]` part.
     pub fn key(&self) -> String {
         self.properties.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join(",")
     }
 
-    /// `minecraft:note_block[instrument=bass,note=3,powered=false]`.
     pub fn text(&self) -> String {
         format!("minecraft:{}[{}]", self.block, self.key())
     }
 }
 
-/// The state behind a block's number, or `None` past the last (or at 0).
 pub fn state(shape: &str, number: u32) -> Option<State> {
     if number == 0 {
         return None;
@@ -131,7 +84,6 @@ pub fn state(shape: &str, number: u32) -> Option<State> {
     Some(State { block: MUSHROOMS[(rest / 63) as usize], properties })
 }
 
-/// How many states a shape has to give.
 pub fn most(shape: &str) -> u32 {
     if shape == "plant" {
         PLANT_STATES
@@ -157,7 +109,6 @@ pub fn shape(data: &Data) -> String {
     }
 }
 
-/// How a block looks: one texture on every side, a side texture with its own top and bottom, or a model.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Look {
     pub texture: String,
@@ -173,12 +124,9 @@ pub fn look(data: &Data) -> Option<Look> {
     (!one.texture.is_empty() || !one.model.is_empty()).then_some(one)
 }
 
-/// Where the block's drops come from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drops {
-    /// Drops its own item (or the studio item that places it).
     pub own: bool,
-    /// A studio loot table rolled on top.
     pub loot: String,
     pub exp: u32,
 }
@@ -198,13 +146,10 @@ pub fn hardness(data: &Data) -> f64 {
     item::float(data, "hardness", 1.0, 0.0, MOST_HARDNESS)
 }
 
-/// The light a block gives, 0-15. Only Pumpkin can: there it is a block of its own (`custom-block.wit`), while Paper's
-/// borrowed note block and tripwire states give none.
 pub fn light(data: &Data) -> u8 {
     fields::number(data, "light", 0, 0, 15) as u8
 }
 
-/// The vanilla block whose sounds a studio block makes (`stone`, `oak_planks`...), without `minecraft:`.
 pub fn sounds(data: &Data) -> String {
     let fallback = if shape(data) == "plant" { "short_grass" } else { "stone" };
     let raw = fields::text(data, "sounds", fallback).trim().to_ascii_lowercase();
@@ -216,8 +161,6 @@ pub fn sounds(data: &Data) -> String {
     }
 }
 
-/// How fast a held item mines a block that wants `tool`: the vanilla speed of its tier, or `None` when it isn't that
-/// tool. `material` is the item's (`minecraft:iron_pickaxe`).
 pub fn tool_speed(material: &str, tool: &str) -> Option<f64> {
     if tool.is_empty() {
         return None;
@@ -236,8 +179,6 @@ pub fn tool_speed(material: &str, tool: &str) -> Option<f64> {
     })
 }
 
-/// Ticks to break a block, like the game counts it: `hardness × 30` ticks per speed when the item may harvest it,
-/// `× 100` when it may not. 0 = breaks at once.
 pub fn break_ticks(hardness: f64, speed: f64, harvest: bool) -> u32 {
     if hardness <= 0.0 {
         return 0;
@@ -250,7 +191,6 @@ pub fn break_ticks(hardness: f64, speed: f64, harvest: bool) -> u32 {
     }
 }
 
-/// Break ticks for a player holding `material`, from the block's fields.
 pub fn ticks_for(data: &Data, material: &str) -> u32 {
     let tool = fields::text(data, "tool", "");
     let speed = tool_speed(material, &tool);
@@ -258,8 +198,6 @@ pub fn ticks_for(data: &Data, material: &str) -> u32 {
     break_ticks(hardness(data), speed.unwrap_or(1.0), !needs || speed.is_some())
 }
 
-/// Break ticks and whether it drops, for a player holding `material`, which may be studio item `item` (its tool
-/// rules and `tool.mines` count for our block `id`).
 pub fn dig_with(data: &Data, id: &str, material: &str, item: Option<&Data>) -> (u32, bool) {
     let tool = fields::text(data, "tool", "");
     let needs = data.get("needsTool").and_then(Value::as_bool) == Some(true);
@@ -270,43 +208,32 @@ pub fn dig_with(data: &Data, id: &str, material: &str, item: Option<&Data>) -> (
     (ticks_for(data, material), harvests(data, material))
 }
 
-/// Whether breaking it with `material` drops anything.
 pub fn harvests(data: &Data, material: &str) -> bool {
     data.get("needsTool").and_then(Value::as_bool) != Some(true) || tool_speed(material, &fields::text(data, "tool", "")).is_some()
 }
 
-/// A crop's growing rules (`growth`), for plants with at least one later stage.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Growth {
-    /// The look of stages 1.. (a texture, or a model when the block's look is a model).
     pub stages: Vec<String>,
-    /// Average minutes per stage.
     pub minutes: f64,
-    /// Least light to grow, 0-15.
     pub light: u8,
-    /// Blocks it may stand on, without `minecraft:`; empty = any solid block.
     pub soil: Vec<String>,
-    /// Grows only on moist farmland.
     pub water: bool,
     pub bonemeal: bool,
-    /// A studio loot table rolled when it breaks fully grown.
     pub harvest_loot: String,
     pub harvest_exp: u32,
 }
 
 impl Growth {
-    /// The last stage's number (fully grown).
     pub fn last(&self) -> u32 {
         self.stages.len() as u32
     }
 
-    /// Whether a crop may stand on (and grow on) `below` (`minecraft:farmland`).
     pub fn soil_ok(&self, below: &str) -> bool {
         let bare = below.trim().trim_start_matches("minecraft:");
         self.soil.is_empty() || self.soil.iter().any(|one| one == bare)
     }
 
-    /// The chance that one check grows it a stage, when checks come every `seconds`.
     pub fn chance(&self, seconds: f64) -> f64 {
         (seconds / (self.minutes * 60.0)).clamp(0.0, 1.0)
     }
@@ -344,12 +271,10 @@ pub fn growth(data: &Data) -> Option<Growth> {
     })
 }
 
-/// A later stage's name in `ids.json` kind `plant`.
 pub fn stage_key(id: &str, stage: u32) -> String {
     format!("{id}/{stage}")
 }
 
-/// How many stages bone meal grows a crop: one or two, from a roll in 0..1.
 pub fn bonemeal_stages(roll: f64) -> u32 {
     if roll < 0.5 {
         1
@@ -358,7 +283,6 @@ pub fn bonemeal_stages(roll: f64) -> u32 {
     }
 }
 
-/// What is wrong with a block file, for its status. Empty = fine.
 pub fn problems(data: &Data) -> Vec<String> {
     let mut out = Vec::new();
     let raw_shape = fields::text(data, "shape", "cube");
@@ -420,8 +344,6 @@ pub fn problems(data: &Data) -> Vec<String> {
     out
 }
 
-/// The instrument a plain note block plays over `below` (`minecraft:oak_planks`), as the game picks it. Plain note
-/// blocks stay at `harp, note 0` in the world (every other state may be one of ours), so the add-ons play them.
 pub fn instrument_under(below: &str) -> &'static str {
     let name = below.trim_start_matches("minecraft:");
     match name {
@@ -505,7 +427,6 @@ pub fn instrument_under(below: &str) -> &'static str {
     "harp"
 }
 
-/// A note's pitch (0 to 24 → 0.5 to 2.0).
 pub fn note_pitch(note: u32) -> f32 {
     ((note.min(NOTES - 1) as f32 - 12.0) / 12.0).exp2()
 }
@@ -546,7 +467,6 @@ mod tests {
         assert_eq!(state("cube", 0), None);
         assert_eq!(state("cube", CUBE_STATES + 1), None);
         assert_eq!(state("plant", PLANT_STATES + 1), None);
-        // Vanilla looks are never given.
         assert!(!seen.contains("minecraft:note_block[instrument=harp,note=0,powered=false]"));
         for block in MUSHROOMS {
             assert!(!seen.contains(&format!("minecraft:{block}[down=true,east=true,north=true,south=true,up=true,west=true]")));
@@ -579,7 +499,6 @@ mod tests {
     #[test]
     fn break_times() {
         assert_eq!(break_ticks(0.0, 1.0, true), 0);
-        // Stone by hand: 1.5 hardness, may not harvest → 150 ticks; with a wooden pickaxe 23.
         assert_eq!(break_ticks(1.5, 1.0, false), 150);
         assert_eq!(break_ticks(1.5, 2.0, true), 23);
         assert_eq!(tool_speed("minecraft:iron_pickaxe", "pickaxe"), Some(6.0));

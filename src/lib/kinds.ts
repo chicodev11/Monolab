@@ -9,7 +9,6 @@ export type Kind = {
   create: boolean;
   addons: AddonKind | null;
   proxy: boolean;
-  /** Rough size of a fresh server before any world, in bytes. */
   sizeBytes: number;
   features: Set<Feature>;
 };
@@ -45,19 +44,15 @@ export const minecraftCores = table.minecraft.filter((entry) => entry.create).ma
 
 export const isProxy = (core: string) => kindOf(core).proxy;
 
-/** Mod or plugin folder for the add-ons tab; null for cores without one (Vanilla, Pumpkin's own plugins). */
 export const addonKind = (core: string): "mod" | "plugin" | null => {
   const kind = kindOf(core).addons;
   return kind === "mod" || kind === "plugin" ? kind : null;
 };
 
-/** The Pumpkin version that runs the PumpkinMC fork bundled with Monolab. */
 export const PUMPKIN_FORK = "monolab-fork";
 
-/** A version as people read it: the bundled fork gets a name instead of its tag. */
 export const versionLabel = (version: string) => (version === PUMPKIN_FORK ? tr("PumpkinMC fork") : version);
 
-// The fork's name already says Pumpkin.
 export const coreLabel = (core: string, version: string) => (version === PUMPKIN_FORK ? versionLabel(version) : `${core} ${versionLabel(version)}`);
 
 export const launchFile = "monolab-launch.txt";

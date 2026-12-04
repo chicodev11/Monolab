@@ -2,7 +2,6 @@ import { tr } from "./i18n";
 
 export type LanguageKind = "json" | "yaml" | "toml" | "properties" | "shell" | null;
 
-/** Which editor language a file uses, without loading the editor. */
 export function languageKind(path: string): LanguageKind {
   switch (path.toLowerCase().split(".").pop() ?? "") {
     case "json":

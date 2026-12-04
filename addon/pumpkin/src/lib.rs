@@ -1,6 +1,3 @@
-// The studio lock is held across host calls. That is safe here: the server runs one plugin call at a time
-// (`LegacySyncReentry` root admission) and only lets the same call chain back in, and every handler that can be
-// reached that way takes the studio with `try_lock`, so a callback skips instead of waiting (as on v0.1).
 #![allow(clippy::await_holding_lock)]
 
 mod alock;
@@ -35,24 +32,19 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const VERSION: &str = "42";
 const NAME: &str = "monolab";
 const LIVE_TICKS: u64 = 20;
-/// Loaded chunks and inventories go out every this many snapshots (5 seconds, like the Java add-ons).
 const FILES_EVERY: u64 = 5;
 const MAP_TICKS: u64 = 1;
 const PERF_TICKS: u64 = 1200;
 const KEEP_DAYS: i64 = 90;
 const HOTSPOTS: usize = 6;
 const HOTSPOT_FLOOR: u32 = 10;
-/// The data pack older Monolab apps wrote studio advancements into (`<world>/datapacks/monolab-studio`); it is
-/// turned off now that the add-on registers them itself.
 pub(crate) const ADVANCEMENT_PACK: &str = "file/monolab-studio";
-/// The server's UTC offset in minutes (from `timezone.json`), for rule schedules.
 static OFFSET_MINUTES: AtomicI64 = AtomicI64::new(0);
 
 struct Monolab {
     state: Arc<State>,
 }
 
-/// The permission node Pumpkin checks before a studio command reaches us (allowed for everyone).
 const STUDIO_COMMAND_PERMISSION: &str = "monolab:studio.command";
 
 struct State {
@@ -62,20 +54,13 @@ struct State {
     warned: AtomicBool,
     map: Mutex<Option<map::Map>>,
     map_warned: AtomicBool,
-    /// config.yml switches and when they were last read.
     config: Mutex<(u64, HashMap<String, bool>)>,
     studio: alock::AsyncLock<Option<studio::Studio>>,
-    /// A model frame is waiting for the studio: later ones skip instead of piling up behind it.
     frame_waiting: AtomicBool,
-    /// Kept from `on_load` so studio commands made later can still be registered.
     context: Mutex<Option<Context>>,
-    /// The command list changed (or was never written): `commands.json` is written on the next snapshot.
     commands_dirty: AtomicBool,
-    /// Snapshots so far, for the files written every few seconds (loaded chunks, inventories).
     snapshots: AtomicU64,
-    /// WorldEdit: selections, copies, history and the edits going down.
     edit: Mutex<edit::Edit>,
-    /// An edit slice is being put down: the next tick skips instead of starting another.
     edit_working: AtomicBool,
 }
 
@@ -173,7 +158,6 @@ impl Plugin for Monolab {
         *state.studio.lock().await = Some(studio::Studio::new(&lock(&state.folder), VERSION));
         if let Some(studio) = state.studio.lock().await.as_mut() {
             studio.main_world_generators(&context);
-            // Blocks can only be registered now, while plugins load.
             studio.poll(state.on("studio"), std::collections::BTreeSet::new());
             studio.register_blocks(&BlockCalls(Arc::clone(&state)));
             studio.register_entries(&context.get_server());
@@ -183,7 +167,6 @@ impl Plugin for Monolab {
             let looks = Arc::clone(&looks);
             async move { looks.studio_tick(&server).await }
         });
-        // M4: model frames every tick, apart from the slower studio tick.
         let models = Arc::clone(&state);
         context.schedule_repeating_task(1, 1, move |server| {
             let models = Arc::clone(&models);
@@ -200,13 +183,11 @@ impl Plugin for Monolab {
                 }
             }
         });
-        // Blocking, so the handlers can change the message, MOTD or chat line.
         context.register_event_handler::<PlayerJoinEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<PlayerLeaveEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<PlayerKickEvent, _>(Looks(Arc::clone(&state)), EventPriority::Lowest, false)?;
         context.register_event_handler::<PlayerChatEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<ServerListPingEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
-        // The interactive kinds: item use, NPC clicks, menus, rules, loot, dialogs, advancements.
         context.register_event_handler::<PlayerInteractEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<PlayerInteractEntityEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<PlayerPickBlockEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
@@ -224,34 +205,27 @@ impl Plugin for Monolab {
         context.register_event_handler::<DialogClickActionEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<PlayerAdvancementDoneEvent, _>(Looks(Arc::clone(&state)), EventPriority::Lowest, false)?;
         context.register_event_handler::<PlayerItemConsumeEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
-        // Rule events added with the node editor (blocking where a rule's `cancel` step can call them off).
         context.register_event_handler::<PlayerToggleSneakEvent, _>(Looks(Arc::clone(&state)), EventPriority::Lowest, false)?;
         context.register_event_handler::<PlayerDropItemEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<PlayerLevelChangeEvent, _>(Looks(Arc::clone(&state)), EventPriority::Lowest, false)?;
         context.register_event_handler::<PlayerTeleportEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<PlayerGamemodeChangeEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
-        // M3: our borrowed block states never change, and digging ours takes our time.
         context.register_event_handler::<BlockPhysicsEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<NotePlayEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<BlockPistonExtendEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<BlockPistonRetractEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<BlockDamageEvent, _>(Looks(Arc::clone(&state)), EventPriority::Lowest, false)?;
         context.register_event_handler::<BlockDamageAbortEvent, _>(Looks(Arc::clone(&state)), EventPriority::Lowest, false)?;
-        // M5: studio mobs.
-        // Last and only when it goes ahead (Paper's MONITOR + ignoreCancelled).
         context
             .register_event_handler_ignoring_cancelled::<EntityDamageByEntityEvent, _>(Looks(Arc::clone(&state)), EventPriority::Highest)?;
         context.register_event_handler::<EntityDeathEvent, _>(Looks(Arc::clone(&state)), EventPriority::Lowest, false)?;
         context.register_event_handler::<EntityDismountEvent, _>(Looks(Arc::clone(&state)), EventPriority::Lowest, false)?;
-        // Studio loot from chests and fishing.
         context.register_event_handler::<LootGenerateEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<PlayerFishEvent, _>(Looks(Arc::clone(&state)), EventPriority::Highest, true)?;
         context.register_event_handler::<EntityTargetEvent, _>(Looks(Arc::clone(&state)), EventPriority::Lowest, false)?;
         context.register_event_handler::<EntityCombustEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
         context.register_event_handler::<EntityPickupItemEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
-        // Quests: crafting counts.
         context.register_event_handler::<CraftItemEvent, _>(Looks(Arc::clone(&state)), EventPriority::High, true)?;
-        // Studio commands that exist now; ones made later are registered as they appear (`studio_tick`).
         let on = state.on("studio");
         let first = match state.studio.lock().await.as_mut() {
             Some(studio) => {
@@ -260,8 +234,6 @@ impl Plugin for Monolab {
             }
             None => Vec::new(),
         };
-        // Pumpkin puts a permission on every plugin command (an empty one is "monolab:", which nobody but the
-        // console has). Ours is granted to everyone; a studio command's own "permission" is checked when it runs.
         if let Err(problem) = context.register_permission(&pumpkin_plugin_api::permission::Permission {
             node: STUDIO_COMMAND_PERMISSION.into(),
             description: "Use the studio's commands (each can ask for its own permission too).".into(),
@@ -273,7 +245,6 @@ impl Plugin for Monolab {
         for one in first {
             context.register_command(state.command(one), STUDIO_COMMAND_PERMISSION);
         }
-        // WorldEdit: operators (level 2) by default, others when given the node.
         if let Err(problem) = context.register_permission(&pumpkin_plugin_api::permission::Permission {
             node: edit::PERMISSION.into(),
             description: "Use WorldEdit's commands and wand.".into(),
@@ -312,11 +283,9 @@ impl Plugin for Monolab {
 
 register_plugin!(Monolab);
 
-/// The studio's event handlers.
 struct Looks(Arc<State>);
 
 impl Looks {
-    /// Runs with the studio unless it is busy (a handler called back during its own tick) or not set up.
     async fn with<T>(&self, work: impl AsyncFnOnce(&mut studio::Studio) -> Option<T>) -> Option<T> {
         let mut held = self.0.studio.lock().await;
         work(held.as_mut()?).await
@@ -356,7 +325,6 @@ impl EventHandler<PlayerLeaveEvent> for Looks {
 }
 
 impl EventHandler<PlayerChatEvent> for Looks {
-    /// Our format: the server's line is cancelled and ours goes to the same people as a system message.
     async fn handle(&self, server: Server, mut event: EventData<PlayerChatEvent>) -> EventData<PlayerChatEvent> {
         if event.cancelled {
             return event;
@@ -388,13 +356,10 @@ impl EventHandler<PlayerChatEvent> for Looks {
 }
 
 impl EventHandler<PlayerInteractEvent> for Looks {
-    /// A right click with a studio item runs its use actions.
     async fn handle(&self, server: Server, mut event: EventData<PlayerInteractEvent>) -> EventData<PlayerInteractEvent> {
-        // A right click comes once per hand (main first): ours read the main hand, like Paper's `getHand() == HAND`.
         if !matches!(event.hand, pumpkin_plugin_api::common::Hand::Right) {
             return event;
         }
-        // The WorldEdit wand comes before everything else.
         if let Some(at) = event.clicked_pos
             && matches!(event.action, InteractAction::LeftClickBlock | InteractAction::RightClickBlock)
             && self.0.uses_wand(&event.player).await
@@ -403,7 +368,6 @@ impl EventHandler<PlayerInteractEvent> for Looks {
             event.cancelled = true;
             return event;
         }
-        // M3 first: placing a studio block or piece, or using one of ours.
         let block = matches!(event.action, InteractAction::RightClickBlock);
         if (block && self.with(async |studio| Some(studio.block_clicked(&server, &event.player).await)).await == Some(true))
             || ((block || matches!(event.action, InteractAction::RightClickAir))
@@ -411,7 +375,6 @@ impl EventHandler<PlayerInteractEvent> for Looks {
         {
             event.cancelled = true;
         }
-        // The `click` rule event.
         let button = if matches!(event.action, InteractAction::RightClickAir | InteractAction::RightClickBlock) { "right" } else { "left" };
         let extra = match event.clicked_pos {
             Some(at) => vec![
@@ -437,7 +400,6 @@ impl EventHandler<PlayerInteractEvent> for Looks {
 }
 
 impl EventHandler<PlayerInteractEntityEvent> for Looks {
-    /// Right-clicking one of our NPCs runs its actions instead of trading or riding; hitting one does nothing.
     async fn handle(&self, server: Server, mut event: EventData<PlayerInteractEntityEvent>) -> EventData<PlayerInteractEntityEvent> {
         let attack = matches!(event.action, pumpkin_plugin_api::events_wit::EntityInteractionAction::Attack);
         if self.with(async |studio| Some(studio.hologram_clicked(&server, &event.player, event.entity_id, attack).await)).await
@@ -476,7 +438,6 @@ impl EventHandler<PlayerInteractEntityEvent> for Looks {
 }
 
 impl EventHandler<PlayerPickBlockEvent> for Looks {
-    /// A middle click on one of our blocks picks its own item, not the paper base or the borrowed block.
     async fn handle(&self, server: Server, mut event: EventData<PlayerPickBlockEvent>) -> EventData<PlayerPickBlockEvent> {
         if let Some(item) = self.with(async |studio| studio.picked(&server, &event.player, Some(event.state), None).await).await {
             event.item = item;
@@ -486,7 +447,6 @@ impl EventHandler<PlayerPickBlockEvent> for Looks {
 }
 
 impl EventHandler<PlayerPickEntityEvent> for Looks {
-    /// A middle click on a furniture piece picks its item (the hitbox has no spawn egg).
     async fn handle(&self, server: Server, mut event: EventData<PlayerPickEntityEvent>) -> EventData<PlayerPickEntityEvent> {
         if let Some(item) = self.with(async |studio| studio.picked(&server, &event.player, None, Some(event.entity_id)).await).await {
             event.item = item;
@@ -525,8 +485,6 @@ impl EventHandler<EntityDamageEvent> for Looks {
 
 impl EventHandler<EntityDamageByEntityEvent> for Looks {
     async fn handle(&self, server: Server, mut event: EventData<EntityDamageByEntityEvent>) -> EventData<EntityDamageByEntityEvent> {
-        // Skipped while cancelled (registered with `ignore-cancelled`, Paper's `ignoreCancelled`).
-        // The `hit` rule event: a player hitting something themselves.
         if let Some(player) =
             server.get_all_players().into_iter().find(|one| one.as_entity().get_id() as i64 == i64::from(event.damager_id))
         {
@@ -536,7 +494,6 @@ impl EventHandler<EntityDamageByEntityEvent> for Looks {
                 return event;
             }
         }
-        // The one responsible: an arrow's shooter, else whoever hit.
         let by = event.causing_entity_id.unwrap_or(event.damager_id);
         self.with(async |studio| {
             studio.mob_hit(&server, event.entity_id, by).await;
@@ -549,7 +506,6 @@ impl EventHandler<EntityDamageByEntityEvent> for Looks {
 }
 
 impl EventHandler<EntityDeathEvent> for Looks {
-    /// A studio mob's death skills, and its drops and experience (the event's own list, like Paper).
     async fn handle(&self, server: Server, mut event: EventData<EntityDeathEvent>) -> EventData<EntityDeathEvent> {
         let mut drops = std::mem::take(&mut event.drops);
         let mut exp = event.dropped_exp;
@@ -573,7 +529,6 @@ impl EventHandler<EntityDeathEvent> for Looks {
 }
 
 impl EventHandler<LootGenerateEvent> for Looks {
-    /// Studio loot tables that drop from chests add to (or replace) what a vanilla chest table rolled.
     async fn handle(&self, server: Server, mut event: EventData<LootGenerateEvent>) -> EventData<LootGenerateEvent> {
         if event.cancelled {
             return event;
@@ -591,7 +546,6 @@ impl EventHandler<LootGenerateEvent> for Looks {
 }
 
 impl EventHandler<PlayerFishEvent> for Looks {
-    /// A catch: studio fishing tables give theirs; one that replaces the catch takes the caught item away.
     async fn handle(&self, server: Server, event: EventData<PlayerFishEvent>) -> EventData<PlayerFishEvent> {
         if event.cancelled || !matches!(event.state, pumpkin_plugin_api::wit::pumpkin::plugin::event::PlayerFishState::CaughtFish) {
             return event;
@@ -627,7 +581,6 @@ impl EventHandler<PlayerFishEvent> for Looks {
 }
 
 impl EventHandler<EntityDismountEvent> for Looks {
-    /// Standing up from a furniture seat takes the seat away (Paper's `onStand`).
     async fn handle(&self, _server: Server, event: EventData<EntityDismountEvent>) -> EventData<EntityDismountEvent> {
         if !event.cancelled {
             self.with(async |studio| {
@@ -790,7 +743,6 @@ impl EventHandler<BlockBreakEvent> for Looks {
         if event.cancelled {
             return event;
         }
-        // A left click with the WorldEdit wand picks a corner; it doesn't break the block.
         if let Some(player) = &event.player
             && self.0.uses_wand(player).await
         {
@@ -857,7 +809,6 @@ impl EventHandler<BlockDropItemEvent> for Looks {
     }
 }
 
-/// Cancels a block event at one of our studio blocks (they never change).
 macro_rules! hold_studio_blocks {
     ($event:ty) => {
         impl EventHandler<$event> for Looks {
@@ -889,7 +840,6 @@ impl EventHandler<BlockPhysicsEvent> for Looks {
 }
 
 impl EventHandler<NotePlayEvent> for Looks {
-    /// Ours stay quiet; a plain note block plays the note we keep for it (its world state is always note 0).
     async fn handle(&self, _server: Server, mut event: EventData<NotePlayEvent>) -> EventData<NotePlayEvent> {
         let at = (event.block_pos.x, event.block_pos.y, event.block_pos.z);
         if !event.cancelled && self.with(async |studio| Some(studio.note_played(&event.target_world, at).await)).await == Some(true) {
@@ -960,7 +910,6 @@ impl EventHandler<PlayerCommandPreprocessEvent> for Looks {
 }
 
 impl Looks {
-    /// Fires a rule event a `cancel` step may call off (skipped quickly when no rule listens): true when one did.
     async fn cancellable(&self, server: &Server, event: &str, player: &Player, extra: Vec<(String, String)>) -> bool {
         self.with(async |studio| {
             if !studio.has_rule(event) {
@@ -973,7 +922,6 @@ impl Looks {
     }
 }
 
-/// A block event's placeholders: the block and where it is.
 fn spot_extra(block: &str, at: (i32, i32, i32)) -> Vec<(String, String)> {
     vec![
         ("block".into(), block_name(block)),
@@ -983,7 +931,6 @@ fn spot_extra(block: &str, at: (i32, i32, i32)) -> Vec<(String, String)> {
     ]
 }
 
-/// A game mode as rules write it.
 pub(crate) fn game_mode_name(mode: pumpkin_plugin_api::common::GameMode) -> &'static str {
     use pumpkin_plugin_api::common::GameMode;
     match mode {
@@ -994,7 +941,6 @@ pub(crate) fn game_mode_name(mode: pumpkin_plugin_api::common::GameMode) -> &'st
     }
 }
 
-/// Damage as a rule shows it: `4` or `2.5`.
 fn amount(value: f32) -> String {
     if value.fract() == 0.0 { format!("{}", value as i64) } else { format!("{value:.1}") }
 }
@@ -1028,7 +974,6 @@ impl EventHandler<PlayerLevelChangeEvent> for Looks {
 }
 
 impl EventHandler<PlayerTeleportEvent> for Looks {
-    /// Moves by our own steps don't count, so a rule that teleports can't set itself off.
     async fn handle(&self, server: Server, mut event: EventData<PlayerTeleportEvent>) -> EventData<PlayerTeleportEvent> {
         if event.cancelled || self.with(async |studio| Some(studio.moved_by_step(&event.player))).await != Some(false) {
             return event;
@@ -1074,7 +1019,6 @@ impl EventHandler<DialogClickActionEvent> for Looks {
 
 impl EventHandler<PlayerAdvancementDoneEvent> for Looks {
     async fn handle(&self, server: Server, event: EventData<PlayerAdvancementDoneEvent>) -> EventData<PlayerAdvancementDoneEvent> {
-        // Recipe unlocks are advancements too; they never show in chat.
         if !event.advancement_id.contains("recipes/") {
             let name = event.advancement_id.trim_start_matches("minecraft:");
             history::note(&event.player.get_id().to_string(), "advancement", name);
@@ -1106,8 +1050,6 @@ impl EventHandler<ServerListPingEvent> for Looks {
     }
 }
 
-/// Answers our fork blocks' callbacks: their drops are the studio's (own item, linked item, loot roll), like the
-/// borrowed blocks' in `BlockDropItemEvent`; crops grow on random ticks and bone meal.
 #[derive(Clone)]
 struct BlockCalls(Arc<State>);
 
@@ -1176,7 +1118,6 @@ impl State {
         self.live(server);
     }
 
-    /// A whole file in the data folder, replaced at once (written beside it, then renamed).
     fn write_file(&self, name: &str, value: &Value) {
         let folder = lock(&self.folder).clone();
         let temporary = folder.join(format!("{name}.tmp"));
@@ -1250,7 +1191,6 @@ impl State {
         let (fresh, traces) = {
             let mut held = self.studio.lock().await;
             let Some(studio) = held.as_mut() else { return };
-            // The app asks for a reread now by leaving `studio/live/reload` (Pumpkin plugins can't open sockets).
             let ask = lock(&self.folder).join("studio").join("live").join("reload");
             if fs::remove_file(&ask).is_ok() {
                 studio.poll(on, off);
@@ -1264,7 +1204,6 @@ impl State {
         if !traces.is_empty() {
             self.add_traces(&traces);
         }
-        // Outside the studio lock: registering may call back into the plugin.
         let (gone, fresh) = fresh;
         if !gone.is_empty() || !fresh.is_empty() {
             let held = lock(&self.context);
@@ -1277,7 +1216,6 @@ impl State {
                 }
             }
             drop(held);
-            // Players see the new list at once (Paper's `updateCommands`), and the app's command list follows.
             for player in server.get_all_players() {
                 player.update_commands();
             }
@@ -1285,7 +1223,6 @@ impl State {
         }
     }
 
-    /// A Pumpkin command for studio command names; it runs whatever the studio file says at the time.
     fn command(self: &Arc<Self>, one: studio::play::NewCommand) -> pumpkin_plugin_api::command::Command {
         let state = Arc::clone(self);
         studio::play::command(
@@ -1304,7 +1241,6 @@ impl State {
         )
     }
 
-    /// A WorldEdit command (registered as `/set`, typed `//set`).
     fn edit_command(self: &Arc<Self>, name: &str, about: &str) -> pumpkin_plugin_api::command::Command {
         let state = Arc::clone(self);
         studio::play::command(
@@ -1319,7 +1255,6 @@ impl State {
                         ));
                         return;
                     }
-                    // The lock is let go before anything that waits on the server.
                     let done = lock(&state.edit).run(&name, &sender, args.as_deref().unwrap_or(""));
                     match done {
                         Ok(Some(give)) => give.give().await,
@@ -1331,12 +1266,10 @@ impl State {
         )
     }
 
-    /// Whether a player may use the wand and is holding it.
     async fn uses_wand(&self, player: &Player) -> bool {
         self.on("worldedit") && edit::holds_wand(player).await && player.has_permission(edit::PERMISSION.into()).await
     }
 
-    /// Puts down the next slice of the front WorldEdit job.
     async fn edit_tick(&self, server: &Server) {
         if self.edit_working.swap(true, Ordering::AcqRel) {
             return;
@@ -1349,7 +1282,6 @@ impl State {
         self.edit_working.store(false, Ordering::Release);
     }
 
-    /// Rule traces for the app, as lines in `studio/live/out.jsonl` (kept short: the newest 200).
     fn add_traces(&self, lines: &[String]) {
         let folder = lock(&self.folder).join("studio").join("live");
         let _ = fs::create_dir_all(&folder);
@@ -1364,7 +1296,6 @@ impl State {
         }
     }
 
-    /// A config.yml switch (missing = on), reread at most every 5 seconds.
     fn on(&self, key: &str) -> bool {
         let now = now_ms();
         let mut held = lock(&self.config);
@@ -1476,13 +1407,11 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|since| since.as_millis() as u64).unwrap_or(0)
 }
 
-/// The server's local time as `HH:MM`, for rule schedules.
 pub(crate) fn local_minute() -> String {
     let seconds = (now_ms() as i64 / 1000 + OFFSET_MINUTES.load(Ordering::Relaxed) * 60).rem_euclid(86_400);
     format!("{:02}:{:02}", seconds / 3600, seconds % 3600 / 60)
 }
 
-/// The server's local weekday (`mon`..`sun`), for daily announcements.
 pub(crate) fn local_weekday() -> &'static str {
     let seconds = now_ms() as i64 / 1000 + OFFSET_MINUTES.load(Ordering::Relaxed) * 60;
     studio_format::announcement::weekday(seconds.div_euclid(86_400))
@@ -1511,13 +1440,10 @@ fn put_where(line: &mut Value, player: &Player) {
     put(line, "z", json!(z));
 }
 
-/// Loaded chunks over every world.
 fn loaded_chunks(server: &Server) -> u64 {
     server.get_all_worlds().iter().map(|world| u64::from(world.get_loaded_chunk_count())).sum()
 }
 
-/// `loaded.json` as the Java add-ons write it: per world, the loaded chunks and the force-loaded ones apart, as
-/// flat `x, z` lists.
 fn loaded_json(server: &Server) -> Value {
     let worlds: Vec<Value> = server
         .get_all_worlds()
@@ -1535,7 +1461,6 @@ fn loaded_json(server: &Server) -> Value {
     json!({ "at": now_ms(), "worlds": worlds })
 }
 
-/// One item of `inventories.json`: `[slot, id, count, damage]`.
 async fn inventory_item(slot: i32, stack: &pumpkin_plugin_api::ItemStack) -> Option<Value> {
     let id = stack.get_registry_key().await;
     let count = stack.get_count().await;
@@ -1545,8 +1470,6 @@ async fn inventory_item(slot: i32, stack: &pumpkin_plugin_api::ItemStack) -> Opt
     Some(json!([slot, id, count, stack.get_damage().await.max(0)]))
 }
 
-/// `inventories.json` as the Java add-ons write it, with Paper's slots (0-35 the bag, 100-103 boots to helmet,
-/// -106 the off hand).
 async fn inventories_json(server: &Server) -> Value {
     use pumpkin_plugin_api::world::EquipmentSlot;
     let mut players = Vec::new();
@@ -1588,9 +1511,6 @@ async fn inventories_json(server: &Server) -> Value {
     json!({ "at": now_ms(), "players": players })
 }
 
-/// `commands.json` as the Java add-ons write it (format 2): every command and alias without a namespace, its
-/// usage without the slash and the plugin that made it. Pumpkin has no way to ask a command for its
-/// suggestions, so `args` stays empty.
 fn commands_json(server: &Server) -> Value {
     let mut out = Vec::new();
     for one in server.get_known_commands() {
@@ -1605,13 +1525,11 @@ fn commands_json(server: &Server) -> Value {
     json!({ "at": now_ms(), "format": 2, "commands": out })
 }
 
-/// A UUID's usual text form from its two halves.
 fn uuid_text(high: u64, low: u64) -> String {
     let all = format!("{high:016x}{low:016x}");
     format!("{}-{}-{}-{}-{}", &all[0..8], &all[8..12], &all[12..16], &all[16..20], &all[20..32])
 }
 
-/// Entity counts in the shape the Java addons write: total, kinds, crowded chunks and per-world totals.
 fn entity_tally(server: &Server) -> Value {
     let mut kinds: HashMap<String, u64> = HashMap::new();
     let mut chunks: HashMap<(String, i32, i32), HashMap<String, u32>> = HashMap::new();

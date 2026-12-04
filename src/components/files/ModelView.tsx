@@ -4,7 +4,6 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { tr } from "../../lib/i18n";
 
 type Face = { uv?: number[]; texture?: number | null; rotation?: number };
-/** Mesh faces list their corner vertices and give each one its own UV. */
 type MeshFace = { uv?: Record<string, number[]>; vertices?: string[]; texture?: number | null };
 type Element = {
   type?: string;
@@ -29,17 +28,14 @@ type Model = {
   textures?: { source?: string; uv_width?: number; uv_height?: number; width?: number; height?: number }[];
   elements?: Element[];
   outliner?: (string | Group)[];
-  /** Newer files keep groups here and only name them (uuid + children) in the outliner. */
   groups?: Group[];
   animations?: Animation[];
 };
 
-/** A bone as built: its node and rest pose, so animations can move it and put it back. */
 type Bone = { name: string; node: THREE.Group; position: THREE.Vector3; rotation: number[] };
 
 const SIDES = ["north", "south", "east", "west", "up", "down"] as const;
 
-/** Corners of a face as seen from outside: top-left, top-right, bottom-right, bottom-left (Minecraft UV order). */
 function corners(side: (typeof SIDES)[number], [x1, y1, z1]: number[], [x2, y2, z2]: number[]): number[][] {
   switch (side) {
     case "north": return [[x2, y2, z1], [x1, y2, z1], [x1, y1, z1], [x2, y1, z1]];
@@ -51,7 +47,6 @@ function corners(side: (typeof SIDES)[number], [x1, y1, z1]: number[], [x2, y2, 
   }
 }
 
-/** Box UV layout (Blockbench "box_uv"): faces unfold around uv_offset. */
 function boxUv(side: (typeof SIDES)[number], [u, v]: number[], from: number[], to: number[]): number[] {
   const w = Math.abs(to[0] - from[0]), h = Math.abs(to[1] - from[1]), d = Math.abs(to[2] - from[2]);
   switch (side) {
@@ -64,7 +59,6 @@ function boxUv(side: (typeof SIDES)[number], [u, v]: number[], from: number[], t
   }
 }
 
-/** Puts a quad's four corners in order around their middle, since mesh faces store them in any order. */
 function aroundQuad(points: number[][]): number[] {
   const mid = [0, 1, 2].map((axis) => points.reduce((sum, one) => sum + one[axis], 0) / points.length);
   const sub = (a: number[], b: number[]) => a.map((value, axis) => value - b[axis]);
@@ -114,7 +108,6 @@ function build(model: Model, textures: THREE.Texture[]): { root: THREE.Group; sk
     }
   };
 
-  // Mesh vertices are relative to the element's origin, which is also its pivot.
   const addMesh = (parent: THREE.Object3D, parentOrigin: number[], element: Element, vertices: Record<string, number[]>) => {
     const { node } = pivot(parentOrigin, element.origin, element.rotation);
     const groups = new Map<number, { positions: number[]; uvs: number[] }>();
@@ -210,10 +203,6 @@ const num = (value: number | string | undefined, fallback: number) => {
   return Number.isFinite(read) ? read : fallback;
 };
 
-/**
- * A channel's value at `time`: held outside the keys, step / linear / Catmull-Rom between. Same rules as
- * `studio_format::bbmodel::sample`, which bakes what the game plays.
- */
 function sample(keys: Keyframe[], time: number, fallback: number): number[] | null {
   if (keys.length === 0) return null;
   const value = (key: Keyframe) => ["x", "y", "z"].map((axis) => num(key.data_points?.[0]?.[axis], fallback));
@@ -237,7 +226,6 @@ function sample(keys: Keyframe[], time: number, fallback: number): number[] | nu
   return va.map((one, i) => one + (vb[i] - one) * t);
 }
 
-/** Puts every bone at rest, then moves the animated ones (rotation X/Y and position X mirrored, like Blockbench). */
 function poseAt(bones: Map<string, Bone>, animation: Animation | null, time: number) {
   for (const bone of bones.values()) {
     bone.node.position.copy(bone.position);
@@ -258,7 +246,6 @@ function poseAt(bones: Map<string, Bone>, animation: Animation | null, time: num
   }
 }
 
-/** How long an animation runs: its own length, or up to its last key. */
 function lengthOf(animation: Animation): number {
   if ((animation.length ?? 0) > 0) return animation.length as number;
   let most = 0;
@@ -268,10 +255,6 @@ function lengthOf(animation: Animation): number {
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
-/**
- * Read-only 3D preview of a Blockbench .bbmodel (cubes; mesh elements are skipped). With `animation` it plays that
- * animation; with `time` too it holds that moment instead (also what reduced motion gets: no playback by itself).
- */
 export function ModelView({ source, animation = null, time = null }: { source: string; animation?: string | null; time?: number | null }) {
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<{ bones: Map<string, Bone>; model: Model; draw: () => void } | null>(null);

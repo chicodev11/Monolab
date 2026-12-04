@@ -66,20 +66,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.BoundingBox;
 
-/**
- * Studio maker M3: custom blocks ({@code block}). A studio block is a vanilla block state the game never shows on its
- * own (a note block's instrument and note, a mushroom block's faces, a tripwire's wires) that the app's pack draws
- * as ours; which state is the number in {@code studio/pack/ids.json} (kinds {@code block} and {@code plant}). The
- * borrowed blocks' own behaviour is held still (note blocks don't change or play, mushroom faces and wires don't
- * update), and breaking runs on our clock: the player's break speed is 0 while we count the block's own time.
- * Same rules as {@code crates/studio-format/src/block.rs}.
- *
- * <p>Crops ({@code growth}) borrow one plant state per stage ({@code <id>/<stage>} in {@code ids.json}). Tripwire gets
- * no random ticks, so each chunk keeps where its growing crops are ({@code crops}, packed spots) and once a second
- * every one rolls its chance on its own region's thread. A grown crop leaves the list.
- */
 final class StudioBlocks implements Listener {
-    /** When each player last placed one of ours (see {@code onInteract}). */
     private final Map<UUID, Long> lastPlaced = new ConcurrentHashMap<>();
     static final String[] SHAPES = {"cube", "plant"};
     static final String[] ACTION_LISTS = {"placeActions", "breakActions", "useActions"};
@@ -95,13 +82,10 @@ final class StudioBlocks implements Listener {
     static final int CUBE_STATES = NOTE_STATES + 63 * MUSHROOMS.length;
     static final int PLANT_STATES = 127;
     static final double MOST_HARDNESS = 50;
-    /** Blocks further than this from a breaking block don't see its cracks. */
     private static final double CRACK_DISTANCE = 32;
 
-    /** A loaded block: its file, its borrowed state and the item that places it ({@code null} when it has none yet). */
     record Placed(String id, Map<String, Object> data, String shape, BlockData state, List<BlockData> stages) {}
 
-    /** A crop's rules, the same as {@code block::Growth}. {@code last} is the fully grown stage's number. */
     record Growth(int last, double minutes, int light, List<String> soil, boolean water, boolean bonemeal, String harvestLoot, int harvestExp) {
         boolean soilOk(Material below) {
             return soil.isEmpty() || soil.contains(below.getKey().getKey());
@@ -124,37 +108,29 @@ final class StudioBlocks implements Listener {
     private final boolean definitions;
     private volatile Map<String, Placed> blocks = Map.of();
     private volatile Map<BlockData, Placed> byState = Map.of();
-    /** Studio item id → the block it places. */
     private volatile Map<String, Placed> byItem = Map.of();
     private volatile boolean mushroomsUsed;
     private volatile boolean plantsUsed;
     private final Map<UUID, Breaking> breaking = new ConcurrentHashMap<>();
-    /** Plain note blocks that were powered at their last physics update (to play on the rising edge). */
     private final Set<String> poweredNotes = new HashSet<>();
-    /** Borrowed stage states of crops → their stage (1..); a crop's own state is stage 0. */
     private volatile Map<BlockData, Integer> stageByState = Map.of();
-    /** Loaded chunks with growing crops, by {@code world:x:z}. */
     private final Map<String, CropChunk> crops = new ConcurrentHashMap<>();
     private final NamespacedKey cropsKey;
     private io.papermc.paper.threadedregions.scheduler.ScheduledTask growing;
 
-    /** One loaded chunk's growing crops, as packed spots ({@link #cropSpot(Block)}). */
     private record CropChunk(World world, int x, int z, Set<Integer> spots) {}
 
-    /** The borrowed state one of our blocks is placed as, for world generators; null if there's none (yet). */
     BlockData stateOf(String id) {
         Placed one = blocks.get(id);
         return one == null ? null : one.state();
     }
 
-    /** The studio item file a stack was made from, or null (set by the plugin: items are another feature). */
     private volatile java.util.function.Function<ItemStack, Map<String, Object>> itemData = stack -> null;
 
     void itemData(java.util.function.Function<ItemStack, Map<String, Object>> lookup) {
         itemData = lookup;
     }
 
-    /** {@code block::dig_with}: break ticks for a held stack, a studio tool's own rules counting. */
     private int ticksWith(Placed one, ItemStack held) {
         double[] studio = studioDig(one, held);
         if (studio != null) {
@@ -172,7 +148,6 @@ final class StudioBlocks implements Listener {
         return harvests(one.data(), held == null ? Material.AIR : held.getType());
     }
 
-    /** {@code item::digs_studio_block}: (speed, 1 when it counts as the right tool), or null. */
     private double[] studioDig(Placed one, ItemStack held) {
         Map<String, Object> item = held == null ? null : itemData.apply(held);
         if (item == null || !(item.get("tool") instanceof Map<?, ?> rawTool)) {
@@ -202,7 +177,6 @@ final class StudioBlocks implements Listener {
         return null;
     }
 
-    /** One player breaking one of our blocks: ticks counted against ticks needed. */
     private static final class Breaking {
         final Block block;
         final int needed;
@@ -217,7 +191,6 @@ final class StudioBlocks implements Listener {
 
     private static volatile StudioBlocks current;
 
-    /** The borrowed state one of our blocks is placed as (for the rule step "Set a block"); null when unknown. */
     static BlockData stateFor(String id) {
         StudioBlocks running = current;
         return running == null ? null : running.stateOf(id);
@@ -258,7 +231,6 @@ final class StudioBlocks implements Listener {
         });
         growing = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> growTick(), 20L, 20L);
         if (!folia()) {
-            // Chunks loaded before us; on Folia no thread may read them all, and they come with their load events.
             for (World world : Bukkit.getWorlds()) {
                 for (Chunk chunk : world.getLoadedChunks()) {
                     readCrops(chunk);
@@ -319,7 +291,6 @@ final class StudioBlocks implements Listener {
                 try {
                     stageState = stageText == null ? null : Bukkit.createBlockData(stageText);
                 } catch (IllegalArgumentException refused) {
-                    // Reported below.
                 }
                 if (stageState == null) {
                     stageProblem = stageNumber <= 0 ? "Stage " + stage + " has no state yet: save it in the app so the resource pack is built." : "No free plant state is left for stage " + stage + " (" + PLANT_STATES + " plants at most).";
@@ -362,10 +333,6 @@ final class StudioBlocks implements Listener {
         plantsUsed = plants;
     }
 
-    /**
-     * Paper's own switches that stop the borrowed blocks from updating their shape, which this listener can't fully
-     * stop on its own: {@code "<block>:<hint>"} for each switch that is off.
-     */
     private List<String> updateHints() {
         List<String> out = new ArrayList<>();
         Path file = plugin.getServer().getWorldContainer().toPath().resolve("config").resolve("paper-global.yml");
@@ -390,14 +357,11 @@ final class StudioBlocks implements Listener {
         return out;
     }
 
-    // ---------- the shared rules ----------
-
     static String shape(Map<String, Object> data) {
         String one = StudioText.text(data, "shape", "cube");
         return List.of(SHAPES).contains(one) ? one : "cube";
     }
 
-    /** {@code minecraft:note_block[instrument=bass,note=3,powered=false]} for a number, or null past the last. */
     static String state(String shape, int number) {
         if (number <= 0) {
             return null;
@@ -434,7 +398,6 @@ final class StudioBlocks implements Listener {
         return StudioItemParts.number(data, "hardness", 1, 0, MOST_HARDNESS);
     }
 
-    /** The vanilla tier speed of {@code material} when it is a {@code tool}, or -1. */
     static double toolSpeed(Material material, String tool) {
         if (tool.isEmpty() || material == null) {
             return -1;
@@ -472,7 +435,6 @@ final class StudioBlocks implements Listener {
         return breakTicks(hardness(data), speed > 0 ? speed : 1, harvests(data, held));
     }
 
-    /** A plant's growing rules, or null when it doesn't grow. Same rules as {@code block::growth}. */
     static Growth growth(Map<String, Object> data) {
         if (!"plant".equals(shape(data)) || !(data.get("growth") instanceof Map<?, ?> raw)) {
             return null;
@@ -503,7 +465,6 @@ final class StudioBlocks implements Listener {
                 Boolean.TRUE.equals(part.get("water")), !Boolean.FALSE.equals(part.get("bonemeal")), StudioText.text(harvest, "loot", "").trim(), StudioText.number(harvest, "exp", 0, 0, 1000));
     }
 
-    /** What is wrong with a block file, or null. Same rules as {@code block::problems}. */
     static String problem(Map<String, Object> data) {
         if (!List.of(SHAPES).contains(StudioText.text(data, "shape", "cube"))) {
             return "\"shape\" must be one of: " + String.join(", ", SHAPES) + ".";
@@ -552,9 +513,6 @@ final class StudioBlocks implements Listener {
         return null;
     }
 
-    // ---------- items ----------
-
-    /** A block's own item ({@code block/<id>}), for the {@code give} action and loot. Null when there is none. */
     ItemStack stack(String ref) {
         if (!ref.startsWith("block/")) {
             return null;
@@ -568,8 +526,6 @@ final class StudioBlocks implements Listener {
         if (!link.isEmpty()) {
             return actions.stack("studio:" + link, 1);
         }
-        // Not a block item (like CraftEngine): with one the client would put down a note block or tripwire itself before
-        // the server places ours, and play its own sound too.
         ItemStack stack = new ItemStack(Material.PAPER);
         ItemMeta meta = stack.getItemMeta();
         if (StudioText.has(one.data(), "name")) {
@@ -595,7 +551,6 @@ final class StudioBlocks implements Listener {
             try {
                 Model.set(stack, "block/" + one.id());
             } catch (RuntimeException | LinkageError old) {
-                // No item model component here; the item shows as a plain note block.
             }
         }
         return stack;
@@ -610,14 +565,12 @@ final class StudioBlocks implements Listener {
         return text.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
 
-    /** Kept apart so a server without data components fails here, not when the class loads. */
     static final class Model {
         static void set(ItemStack stack, String path) {
             stack.setData(io.papermc.paper.datacomponent.DataComponentTypes.ITEM_MODEL, net.kyori.adventure.key.Key.key("monolab", path));
         }
     }
 
-    /** A middle click on one of ours: what breaking it gives back, known in the inventory by the block it places. */
     StudioPicks.Pick pick(Block block) {
         Placed one = at(block);
         ItemStack item = one == null ? null : ownItem(one);
@@ -630,7 +583,6 @@ final class StudioBlocks implements Listener {
         });
     }
 
-    /** The block a stack places: its own item, or a studio item a block links to. */
     private Placed placedBy(ItemStack stack) {
         if (stack == null || !stack.hasItemMeta()) {
             return null;
@@ -643,7 +595,6 @@ final class StudioBlocks implements Listener {
         return item == null ? null : byItem.get(item);
     }
 
-    /** The studio block at a spot, or null. */
     Placed at(Block block) {
         Map<BlockData, Placed> states = byState;
         return states.isEmpty() ? null : states.get(block.getBlockData());
@@ -655,8 +606,6 @@ final class StudioBlocks implements Listener {
                 || (plantsUsed && type == Material.TRIPWIRE);
     }
 
-    // ---------- placing and using ----------
-
     @EventHandler(priority = EventPriority.LOW)
     public void onInteract(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getClickedBlock() == null || blocks.isEmpty()) {
@@ -666,7 +615,6 @@ final class StudioBlocks implements Listener {
         Block clicked = event.getClickedBlock();
         Placed there = at(clicked);
         if (there != null && !player.isSneaking()) {
-            // Ours: no tuning; its use actions instead.
             event.setUseInteractedBlock(Event.Result.DENY);
             Growth growth = growth(there.data());
             ItemStack held = event.getItem();
@@ -680,7 +628,6 @@ final class StudioBlocks implements Listener {
                 return;
             }
         } else if (clicked.getType() == Material.NOTE_BLOCK && !player.isSneaking()) {
-            // Retuning a plain note block would turn it into one of ours, so we keep its note and tune it ourselves.
             event.setUseInteractedBlock(Event.Result.DENY);
             if (event.getHand() == EquipmentSlot.HAND && placedBy(event.getItem()) == null) {
                 event.setUseItemInHand(Event.Result.DENY);
@@ -694,7 +641,6 @@ final class StudioBlocks implements Listener {
             return;
         }
         event.setCancelled(true);
-        // One click can arrive as two interact events; the second would place another block against the first.
         long now = System.currentTimeMillis();
         Long before = lastPlaced.put(player.getUniqueId(), now);
         if (before != null && now - before < 150) {
@@ -736,7 +682,6 @@ final class StudioBlocks implements Listener {
         run(one, "placeActions", player);
     }
 
-    /** A vanilla note or mushroom block placed: its plain look, so it never matches one of ours. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onVanillaPlace(BlockPlaceEvent event) {
         Block block = event.getBlockPlaced();
@@ -760,7 +705,6 @@ final class StudioBlocks implements Listener {
         }
         event.setCancelled(true);
         if (block.getType() == Material.NOTE_BLOCK && at(block) == null) {
-            // A plain note block never turns powered (that state may be ours), so we play its rising edge.
             String spot = spot(block);
             boolean powered = block.isBlockIndirectlyPowered() || block.isBlockPowered();
             if (powered && poweredNotes.add(spot)) {
@@ -777,16 +721,10 @@ final class StudioBlocks implements Listener {
         if (at(block) != null) {
             event.setCancelled(true);
         } else if (!blocks.isEmpty() && block.getType() == Material.NOTE_BLOCK) {
-            // A punch on a plain note block: its world state is always note 0, so we play the note we keep.
             event.setCancelled(true);
             playNote(block);
         }
     }
-
-    // ---------- plain note blocks ----------
-    // Plain note blocks stay `harp, note 0` while studio blocks borrow the other note block states. CraftEngine
-    // registers real server blocks so vanilla ones keep working; Paper's API can't, so we keep each plain note
-    // block's note in its chunk and tune and play it ourselves.
 
     private static String spot(Block block) {
         return block.getWorld().getUID() + ":" + block.getX() + "," + block.getY() + "," + block.getZ();
@@ -810,7 +748,6 @@ final class StudioBlocks implements Listener {
         poweredNotes.remove(spot(block));
     }
 
-    /** Plays a plain note block's kept note with the instrument under it (only with air above, like the game). */
     private void playNote(Block block) {
         if (!block.getRelative(BlockFace.UP).getType().isAir()) {
             return;
@@ -826,7 +763,6 @@ final class StudioBlocks implements Listener {
     private static final String[] WOOD = {"_planks", "_log", "_wood", "_stem", "_hyphae", "bookshelf", "chest", "crafting_table", "note_block", "jukebox", "barrel", "lectern", "composter", "bamboo_block", "mushroom_block", "loom", "_table", "beehive"};
     private static final String[] STONE = {"stone", "cobble", "_ore", "netherrack", "obsidian", "quartz", "brick", "terracotta", "concrete", "deepslate", "basalt", "andesite", "diorite", "granite", "tuff", "calcite", "prismarine", "purpur", "nylium", "coral_block", "bedrock", "furnace", "dispenser", "dropper", "observer", "ender_chest"};
 
-    /** The same table as `studio_format::block::instrument_under` (the Pumpkin add-on's). */
     static String instrumentUnder(String name) {
         switch (name) {
             case "clay", "honeycomb_block": return "flute";
@@ -897,7 +833,6 @@ final class StudioBlocks implements Listener {
         exploded(event.blockList());
     }
 
-    /** Ours go out of the explosion's list (it would drop note blocks) and drop their own item instead. */
     private void exploded(List<Block> list) {
         if (blocks.isEmpty()) {
             return;
@@ -919,8 +854,6 @@ final class StudioBlocks implements Listener {
     private static boolean ownDrops(Placed one) {
         return !Boolean.FALSE.equals(StudioText.object(one.data(), "drops").get("self"));
     }
-
-    // ---------- breaking ----------
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamage(BlockDamageEvent event) {
@@ -979,7 +912,6 @@ final class StudioBlocks implements Listener {
         }
     }
 
-    /** Cracks drawn for players nearby; 0 clears them. */
     private void cracks(Block block, float progress) {
         Location at = block.getLocation();
         int source = at.hashCode();
@@ -990,12 +922,10 @@ final class StudioBlocks implements Listener {
         }
     }
 
-    /** While breaking ours the player's own break speed is 0, so the client waits for our cracks. */
     private void holdBreakSpeed(Player player, boolean hold) {
         Attribute speed = breakSpeed();
         AttributeInstance instance = speed == null ? null : player.getAttribute(speed);
         if (instance == null) {
-            // Before break speed was an attribute: mining fatigue holds it nearly still.
             if (hold) {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, PotionEffect.INFINITE_DURATION, 255, false, false, false));
             } else {
@@ -1017,7 +947,6 @@ final class StudioBlocks implements Listener {
                     return found;
                 }
             } catch (RuntimeException | LinkageError missing) {
-                // Try the older name.
             }
         }
         return null;
@@ -1047,7 +976,6 @@ final class StudioBlocks implements Listener {
             String loot = StudioText.text(drops, "loot", "").trim();
             StudioLoot tables = StudioLoot.get();
             if (!loot.isEmpty() && tables != null) {
-                // Like the game's own blocks: the roll drops where the block was, not into the player's hands.
                 for (ItemStack stack : tables.roll(StudioLoot.clean(loot))) {
                     event.getBlock().getWorld().dropItemNaturally(event.getBlock().getLocation().add(0.5, 0.5, 0.5), stack);
                 }
@@ -1064,9 +992,6 @@ final class StudioBlocks implements Listener {
         }
     }
 
-    // ---------- shared ----------
-
-    /** The block's place or break sound, from the vanilla block it sounds like. */
     private static void sound(Placed one, Block block, boolean place) {
         Material like = Material.matchMaterial(StudioText.text(one.data(), "sounds", "plant".equals(one.shape()) ? "short_grass" : "stone"));
         if (like == null || !like.isBlock()) {
@@ -1076,11 +1001,9 @@ final class StudioBlocks implements Listener {
             SoundGroup group = like.createBlockData().getSoundGroup();
             block.getWorld().playSound(block.getLocation().add(0.5, 0.5, 0.5), place ? group.getPlaceSound() : group.getBreakSound(), group.getVolume(), group.getPitch() * 0.8f);
         } catch (RuntimeException | LinkageError quiet) {
-            // No sound rather than a failed place.
         }
     }
 
-    /** Runs an action list; false when the block has none. */
     private boolean run(Placed one, String key, Player player) {
         if (!(one.data().get(key) instanceof List<?> list) || list.isEmpty()) {
             return false;
@@ -1094,7 +1017,6 @@ final class StudioBlocks implements Listener {
             try {
                 stopBreaking(player, true);
             } catch (RuntimeException ignored) {
-                // Shutting down.
             }
         }
         blocks = Map.of();
@@ -1108,9 +1030,6 @@ final class StudioBlocks implements Listener {
         crops.clear();
     }
 
-    // ---------- crops ----------
-
-    /** A crop's stage at a spot: 0 for its own state, 1.. for the later ones. */
     private int stageOf(Block block) {
         Integer stage = stageByState.get(block.getBlockData());
         return stage == null ? 0 : stage;
@@ -1120,7 +1039,6 @@ final class StudioBlocks implements Listener {
         block.setBlockData(stage <= 0 ? one.state() : one.stages().get(Math.min(stage, one.stages().size()) - 1), false);
     }
 
-    /** A fully grown crop's harvest roll (and experience) where it stood. */
     private void harvest(Placed one, Block block, boolean exp) {
         Growth growth = growth(one.data());
         if (growth == null || stageOf(block) < growth.last()) {
@@ -1138,7 +1056,6 @@ final class StudioBlocks implements Listener {
         }
     }
 
-    /** Bone meal on one of our crops: one or two stages, the meal used up (not when it is already grown). */
     private void bonemeal(Player player, Block block, Placed one, Growth growth, ItemStack held) {
         int stage = stageOf(block);
         if (stage >= growth.last()) {
@@ -1154,7 +1071,6 @@ final class StudioBlocks implements Listener {
         block.getWorld().playSound(center, "minecraft:item.bone_meal.use", SoundCategory.BLOCKS, 1f, 1f);
     }
 
-    /** A crop's spot in its chunk: x and z (4 bits each), then height above the world's floor. */
     private static int cropSpot(Block block) {
         return (block.getX() & 15) | (block.getZ() & 15) << 4 | (block.getY() - block.getWorld().getMinHeight()) << 8;
     }
@@ -1203,7 +1119,6 @@ final class StudioBlocks implements Listener {
         crops.remove(chunkKey(event.getWorld(), event.getChunk().getX(), event.getChunk().getZ()));
     }
 
-    /** Once a second: every chunk with growing crops rolls them on its own region's thread. */
     private void growTick() {
         if (crops.isEmpty() || stageByState.isEmpty()) {
             return;
@@ -1212,7 +1127,6 @@ final class StudioBlocks implements Listener {
             try {
                 Bukkit.getRegionScheduler().execute(plugin, entry.world(), entry.x(), entry.z(), () -> growChunk(entry));
             } catch (RuntimeException unloaded) {
-                // The world went away; its chunks' unload events clear them.
             }
         }
     }
@@ -1258,7 +1172,6 @@ final class StudioBlocks implements Listener {
         return !growth.water() || below.getBlockData() instanceof Farmland farmland && farmland.getMoisture() > 0;
     }
 
-    /** {@code studio/pack/ids.json}, the numbers the app's pack gave out, reread when it changes. */
     static final class PackIds {
         private final Path file;
         private volatile long modified = -1;
@@ -1268,7 +1181,6 @@ final class StudioBlocks implements Listener {
             this.file = file;
         }
 
-        /** The number {@code name} has in {@code kind}, or -1. */
         int number(String kind, String name) {
             refresh();
             return given.get(kind) instanceof Map<?, ?> numbers && numbers.get(name) instanceof Double number ? number.intValue() : -1;

@@ -3,7 +3,6 @@ import { tr } from "./i18n";
 
 type Running = { core: string; version: string };
 
-/** What Discord shows: how many servers run and their core and version. Never names, addresses or ports. */
 export function discordPresence(running: readonly Running[], startedAt: number): DiscordPresence {
   if (!running.length) return { details: tr("No servers running"), state: tr("Monolab"), startedAt: null };
   const kinds = [...new Set(running.map((one) => [one.core, one.version].filter(Boolean).join(" ")))];

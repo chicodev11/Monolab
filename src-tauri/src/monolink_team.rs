@@ -1,8 +1,3 @@
-//! Monolink on the host: which of this PC's servers are attached to which team, and answering a
-//! teammate's request with what their role grant allows. The grant comes from the account server;
-//! the host still decides, and opens only servers it attached itself (section 5.2-4 and 7 of
-//! `docs/monolink.md`). The connection itself is in `direct.rs`.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -15,18 +10,15 @@ use tauri::AppHandle;
 
 use crate::web;
 
-/// One team this PC hosts servers for.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamLink {
     pub team: String,
     pub servers: Vec<TeamServerLink>,
-    /// Teammates the host gave a role of its own on this PC's servers, instead of the one their team role brings.
     #[serde(default)]
     pub people: Vec<TeamPersonRole>,
 }
 
-/// A teammate (by handle) and the role they act with on this PC's servers: Manager, Viewer or a custom role.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamPersonRole {
@@ -37,39 +29,27 @@ pub struct TeamPersonRole {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamServerLink {
-    /// The server's id in this app.
     pub instance: String,
-    /// Its id on the account server.
     pub id: String,
-    /// Console commands only from Admins and the Owner.
     #[serde(default)]
     pub admin_only: bool,
-    /// Every teammate's agent may work on this server (their own agent account, the host approving changes).
     #[serde(default)]
     pub agents: bool,
-    /// Teammates (handles) whose agents may work on it even with `agents` off.
     #[serde(default)]
     pub agent_people: Vec<String>,
-    /// F8: a Developer's file changes wait for review (change proposals). Stored on this PC only.
     #[serde(default)]
     pub proposals: bool,
 }
 
-/// Grant keys this app trusts, by number: `monolab-relay --data … --grant-pin` on mnlab.cc prints them.
-/// A new key is added here (an app update) before the server starts using it.
 const GRANT_KEYS: &[(u8, &str)] = &[(1, "b0f2c72bf12713ed2812b8f8bb86b470f36cd162cf5442783678f954aad326ae")];
 
-/// The keys above, plus `MONOLAB_GRANT_KEYS=1:<hex>,2:<hex>` for a local test server. Whoever can set
-/// this PC's environment already controls the host app, so the variable gives nothing away.
 pub fn trusted_keys() -> Vec<(u8, [u8; 32])> {
-    // A test server's keys come first: its key number 1 would otherwise be checked against mnlab.cc's key 1.
     let built_in = GRANT_KEYS.iter().map(|(kid, key)| format!("{kid}:{key}")).collect::<Vec<_>>().join(",");
     let mut keys = parse_keys(&std::env::var("MONOLAB_GRANT_KEYS").unwrap_or_default());
     keys.extend(parse_keys(&built_in));
     keys
 }
 
-/// `1:<hex>,2:<hex>`; anything malformed is skipped.
 fn parse_keys(text: &str) -> Vec<(u8, [u8; 32])> {
     text.split(',')
         .filter_map(|one| {
@@ -80,11 +60,9 @@ fn parse_keys(text: &str) -> Vec<(u8, [u8; 32])> {
 }
 
 thread_local! {
-    /// The teammate whose console command is running on this thread, for the "who sent it" line.
     static CONSOLE_BY: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-/// Who sent the console command being run right now ("" for this PC's own user).
 pub fn console_by() -> String {
     CONSOLE_BY.with(|by| by.borrow().clone())
 }
@@ -100,7 +78,6 @@ fn links(app: &AppHandle) -> Vec<TeamLink> {
     crate::read_app_settings(app).monolink_teams
 }
 
-/// The servers a grant may reach here: in the grant, attached to that team by this host, and still on this PC.
 pub fn reach(app: &AppHandle, grant: &Grant) -> Vec<String> {
     let attached: Vec<String> =
         links(app).into_iter().filter(|one| one.team == grant.team).flat_map(|one| one.servers).map(|one| one.instance).collect();
@@ -108,17 +85,14 @@ pub fn reach(app: &AppHandle, grant: &Grant) -> Vec<String> {
     grant.servers.iter().filter(|id| attached.contains(id) && present.contains(id)).cloned().collect()
 }
 
-/// This host's attached servers for a team, with their switches.
 pub fn server_links(app: &AppHandle, team: &str) -> Vec<TeamServerLink> {
     links(app).into_iter().filter(|one| one.team == team).flat_map(|one| one.servers).collect()
 }
 
-/// F8: whether this server holds a Developer's changes for review.
 pub fn proposals_on(app: &AppHandle, instance: &str) -> bool {
     links(app).iter().flat_map(|one| &one.servers).any(|one| one.instance == instance && one.proposals)
 }
 
-/// The "Review changes" switch of one attached server (F8). Stored on this PC only.
 #[tauri::command]
 #[specta::specta]
 pub fn monolink_team_proposals(app: AppHandle, team: String, instance: String, on: bool) -> Result<Vec<TeamLink>, String> {
@@ -139,9 +113,6 @@ fn admin_only(app: &AppHandle, team: &str, instance: &str) -> bool {
     links(app).iter().filter(|one| one.team == team).flat_map(|one| &one.servers).any(|one| one.instance == instance && one.admin_only)
 }
 
-/// The web panel account a teammate acts as: Viewer stays Viewer, every other role is Manager on the
-/// reachable servers, unless the host gave this teammate a role of its own here (`chosen`, a Manager,
-/// Viewer or custom role that still exists). Never Admin, so the app-wide admin commands stay shut (section 7).
 pub fn account_of(grant: &Grant, servers: Vec<String>, chosen: Option<&str>, custom: &[web::auth::CustomRole]) -> web::auth::Account {
     let role = match chosen.filter(|one| web::auth::is_server_role(one, custom)) {
         Some(one) => one.to_string(),
@@ -151,13 +122,10 @@ pub fn account_of(grant: &Grant, servers: Vec<String>, chosen: Option<&str>, cus
     web::auth::Account { name: format!("@{}", grant.handle), hash: String::new(), role, servers }
 }
 
-/// The role the host gave this teammate on its servers, if any.
 fn chosen_role(app: &AppHandle, team: &str, handle: &str) -> Option<String> {
     links(app).into_iter().filter(|one| one.team == team).flat_map(|one| one.people).find(|one| one.handle == handle).map(|one| one.role)
 }
 
-/// Gives a teammate a role of their own on this PC's servers in a team, or (`role` empty) back the
-/// one their team role brings. Stored on this PC only; the team roles on the account server don't change.
 #[tauri::command]
 #[specta::specta]
 pub fn monolink_team_person_role(app: AppHandle, team: String, handle: String, role: String) -> Result<Vec<TeamLink>, String> {
@@ -184,7 +152,6 @@ pub fn monolink_team_person_role(app: AppHandle, team: String, handle: String, r
     Ok(settings.monolink_teams)
 }
 
-/// What a teammate's app learns about the servers when it connects.
 pub fn welcome(app: &AppHandle, grant: &Grant) -> Value {
     let servers = reach(app, grant);
     let instances = crate::load_instances(app).unwrap_or_default();
@@ -198,8 +165,6 @@ pub fn welcome(app: &AppHandle, grant: &Grant) -> Value {
     json!({ "role": grant.role.as_str(), "servers": list })
 }
 
-/// Why a team role may not run a command here, before anything runs. The same for a teammate and
-/// their agent. `admin_only` is the server's "commands only from admins" switch.
 pub fn role_refusal(role: Role, command: &str, body: &Value, admin_only: bool) -> Option<&'static str> {
     if command == "send_console_command" && role < Role::Admin && admin_only {
         return Some("Only admins can run commands on this server.");
@@ -216,12 +181,9 @@ pub fn role_refusal(role: Role, command: &str, body: &Value, admin_only: bool) -
     None
 }
 
-/// Answers one request from a teammate whose grant was checked when the connection opened (or renewed).
-/// A request marked as coming from the teammate's agent first passes the host's agent gate.
 pub fn serve(app: &AppHandle, peer: &relay_proto::DeviceId, grant: &Grant, command: &str, body: &Value) -> Result<Value, String> {
     let agent = crate::team_agent::is_agent(body);
     let (body, chat) = crate::team_agent::unmark(body);
-    // Someone working on a server through their window (not the long event wait, not their agent) is "here".
     if !agent && command != "__events" && command != "__presence" {
         mark_seen(body.get("id").and_then(Value::as_str).unwrap_or_default(), &grant.handle);
     }
@@ -230,7 +192,6 @@ pub fn serve(app: &AppHandle, peer: &relay_proto::DeviceId, grant: &Grant, comma
     } else {
         serve_one(app, peer, grant, command, &body, false)
     };
-    // The account already noted `@handle` for the files this wrote; an agent's writes say so (F2, Rewind "who").
     if agent && result.is_ok() {
         crate::note_writes(
             app,
@@ -263,7 +224,6 @@ fn serve_one(
     if let Some(why) = role_refusal(grant.role, command, body, admin_only(app, &grant.team, id)) {
         return Err(why.into());
     }
-    // F8: a Developer's change waits for review when the server says so (checked like any write first).
     if crate::proposals::held(proposals_on(app, id), grant.role.as_str(), command) {
         if !servers.iter().any(|one| one == id) {
             return Err("You don't have permission for this server.".into());
@@ -285,7 +245,6 @@ fn serve_one(
             Ok(web::api::without_console(web::api::events_for(&text, &servers), &web::api::perms_for(app, &account)))
         }
         "__upload_begin" | "__upload_part" | "__upload_end" => crate::monolink_upload(app, peer, command, body),
-        // Who else is on this server: other teammates, and `@host` while the host's own window shows it.
         "__presence" => {
             if !servers.iter().any(|one| one == id) {
                 return Err("You don't have permission for this server.".into());
@@ -296,11 +255,9 @@ fn serve_one(
             }
             Ok(json!(here))
         }
-        // F6: the team's Storage on this host, and downloads (Storage files, a studio bundle made for them).
         _ if command.starts_with("__storage_") => storage_request(app, grant, &servers, command, body),
         "__download_begin" => download_begin(app, grant, &servers, body),
         "__download_part" => download_part(grant, body),
-        // F8: my proposals on this server; Admins and the Owner see and answer all of them.
         "__proposals" => {
             if !servers.iter().any(|one| one == id) {
                 return Err("You don't have permission for this server.".into());
@@ -338,14 +295,12 @@ fn serve_one(
             serde_json::to_value(tauri::async_runtime::block_on(crate::proposal_texts_of(app, id, proposal))?)
                 .map_err(|error| error.to_string())
         }
-        // F3: who a to-do on this server can be given to.
         "__team_people" => {
             if !servers.iter().any(|one| one == id) {
                 return Err("You don't have permission for this server.".into());
             }
             Ok(json!(tauri::async_runtime::block_on(team_people(app, id))))
         }
-        // F2: this teammate has a file open (or closed it); answers with everyone's open files on that server.
         "__editing" => {
             if !servers.iter().any(|one| one == id) {
                 return Err("You don't have permission for this server.".into());
@@ -357,8 +312,6 @@ fn serve_one(
             }
             serde_json::to_value(crate::editing::open_files(id)).map_err(|error| error.to_string())
         }
-        // F2 live: editing a file together. Anyone on the server may follow along; changes need the right to save
-        // the file straight away (not a Viewer, not a Developer whose saves wait for review). Not for agents.
         "__live" => {
             if !servers.iter().any(|one| one == id) {
                 return Err("You don't have permission for this server.".into());
@@ -373,7 +326,6 @@ fn serve_one(
             crate::live_file::run(app, id, path, &format!("@{}", grant.handle), can_edit, op, body)
         }
         "send_console_command" => with_console_by(&grant.handle, || web::api::run(app, command, body, Some(&account))),
-        // Admin-only for web panel accounts; a team Admin or Owner (checked above) on a team server.
         "save_server_agents_md" => web::api::run_server_admin(app, command, body, &account),
         _ if web::api::SERVER_OWNER.contains(&command) || web::api::SERVER_ADMINS.contains(&command) => {
             web::api::run_server_admin(app, command, body, &account)
@@ -382,16 +334,12 @@ fn serve_one(
     }
 }
 
-// ── attaching servers (host side) ──────────────────────────────────────────
-
-/// This PC's team links, for the screens.
 #[tauri::command]
 #[specta::specta]
 pub fn monolink_team_links(app: AppHandle) -> Vec<TeamLink> {
     links(&app)
 }
 
-/// Attaches one of this PC's servers to a team: on the account server first, then here.
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn monolink_team_attach(app: AppHandle, team: String, instance: String) -> Result<Vec<TeamLink>, String> {
@@ -428,7 +376,6 @@ pub async fn monolink_team_attach(app: AppHandle, team: String, instance: String
     Ok(settings.monolink_teams)
 }
 
-/// Takes a server out of a team, here first (so it closes at once) and then on the account server.
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn monolink_team_detach(app: AppHandle, team: String, instance: String) -> Result<Vec<TeamLink>, String> {
@@ -444,7 +391,6 @@ pub async fn monolink_team_detach(app: AppHandle, team: String, instance: String
     crate::direct::close_team(&team);
     if let Some(gone) = gone {
         crate::record_audit(&app, &instance, "Server", "Monolink: taken out of a team", &team);
-        // Already gone there (someone else detached it) is fine.
         match crate::monolink_account::api(&app, "DELETE", &format!("/v2/teams/{team}/servers/{}", gone.id), None).await {
             Ok(_) => {}
             Err(error) if error.contains("not_found") => {}
@@ -454,7 +400,6 @@ pub async fn monolink_team_detach(app: AppHandle, team: String, instance: String
     Ok(settings.monolink_teams)
 }
 
-/// The "commands only from Admins" switch of one attached server. Stored on this PC only.
 #[tauri::command]
 #[specta::specta]
 pub fn monolink_team_admin_only(app: AppHandle, team: String, instance: String, on: bool) -> Result<Vec<TeamLink>, String> {
@@ -471,8 +416,6 @@ pub fn monolink_team_admin_only(app: AppHandle, team: String, instance: String, 
     Ok(settings.monolink_teams)
 }
 
-/// The "Teammates' agents" switch of one attached server: `on` lets every teammate's agent in,
-/// `people` (handles) lets just those in while it is off. Stored on this PC only.
 #[tauri::command]
 #[specta::specta]
 pub fn monolink_team_agents(
@@ -506,8 +449,6 @@ pub fn monolink_team_agents(
     Ok(settings.monolink_teams)
 }
 
-/// The account server forgot a team or one of our servers in it (deleted, or we were removed):
-/// forget it here too, so nothing stays open for it.
 pub fn prune(app: &AppHandle, team: &str, still_there: Option<&[String]>) {
     let mut settings = crate::read_app_settings(app);
     let before = settings.monolink_teams.clone();
@@ -525,31 +466,21 @@ pub fn prune(app: &AppHandle, team: &str, still_there: Option<&[String]>) {
     }
 }
 
-// ── activity (host side) ───────────────────────────────────────────────────
-
-/// Tells every team a server is attached to that something happened on it (started, stopped,
-/// crashed). Names and paths only, never contents. Does nothing for servers in no team.
-/// Plugins named by an app log entry about adding or installing them ("Added a.jar, b.jar.", "Installed x.jar.",
-/// "Some Title 1.2"), for the team's `plugin_added` activity.
 pub fn added_plugins(category: &str, action: &str, detail: &str) -> Vec<String> {
     if !matches!(category, "Mod" | "Mods & plugins") {
         return Vec::new();
     }
     let action = action.to_ascii_lowercase();
-    // "Added manually…", "Add manually (SSH)", "…install…" — not "Add‑on deleted/toggled".
     let adds = action.starts_with("added") || action.starts_with("add manually") || action.contains("install");
     if !adds || action.contains("modpack") {
         return Vec::new();
     }
     let text = detail.trim().trim_end_matches('.');
     let text = text.strip_prefix("Added ").or_else(|| text.strip_prefix("Installed ")).unwrap_or(text);
-    // "X and 3 more" (installs with dependencies) names the one asked for.
     let text = text.split(" and ").next().unwrap_or(text);
     text.split(", ").map(str::trim).filter(|one| !one.is_empty()).take(5).map(str::to_string).collect()
 }
 
-/// A file on a team server was saved: `file_changed { path }` (the path only, never the text), at most once a
-/// minute for the same file so typing-and-saving doesn't flood the team's activity.
 pub fn file_changed(app: &AppHandle, instance: &str, path: &str) {
     static LAST: OnceLock<Mutex<HashMap<(String, String), Instant>>> = OnceLock::new();
     {
@@ -564,14 +495,10 @@ pub fn file_changed(app: &AppHandle, instance: &str, path: &str) {
     report(app, instance, "file_changed", json!({ "path": path }));
 }
 
-/// The team this PC shares a server with, if any (the first one when several).
 pub fn team_of(app: &AppHandle, instance: &str) -> Option<String> {
     links(app).into_iter().find(|one| one.servers.iter().any(|server| server.instance == instance)).map(|one| one.team)
 }
 
-// ── F6: Storage and downloads for teammates ────────────────────────────────
-
-/// A teammate's Storage request. Roles as in `team_storage::may`.
 fn storage_request(app: &AppHandle, grant: &Grant, servers: &[String], command: &str, body: &Value) -> Result<Value, String> {
     let role = grant.role.as_str();
     let text = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -652,8 +579,6 @@ fn storage_request(app: &AppHandle, grant: &Grant, servers: &[String], command: 
     }
 }
 
-/// Files a teammate is downloading: id → (team, file, size, when it opened, delete it when done). Only the same
-/// team's grant may read it.
 type Downloads = Mutex<HashMap<String, (String, std::path::PathBuf, u64, Instant, bool)>>;
 
 fn downloads() -> &'static Downloads {
@@ -661,12 +586,9 @@ fn downloads() -> &'static Downloads {
     DOWNLOADS.get_or_init(Default::default)
 }
 
-/// How long a download stays open, and the piece size (base64 grows it by a third; the link takes 4 MB).
 const DOWNLOAD_FOR: Duration = Duration::from_secs(10 * 60);
 const DOWNLOAD_PART: u64 = 1024 * 1024;
 
-/// Opens a download: a Storage file (`kind: "storage"`, `item`, `version`) or a studio bundle the host makes now
-/// (`kind: "bundle"`, `id`, `name`, `resources`, `includeAssets`). Gives `{ download, size, name }`.
 fn download_begin(app: &AppHandle, grant: &Grant, servers: &[String], body: &Value) -> Result<Value, String> {
     let text = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
     let (path, name, temp) = match text("kind").as_str() {
@@ -720,7 +642,6 @@ fn download_begin(app: &AppHandle, grant: &Grant, servers: &[String], body: &Val
     Ok(json!({ "download": id, "size": size, "name": name }))
 }
 
-/// One piece of an open download: `{ data }` (base64), empty at the end, which closes it.
 fn download_part(grant: &Grant, body: &Value) -> Result<Value, String> {
     use base64::Engine;
     use std::io::{Read, Seek, SeekFrom};
@@ -749,10 +670,7 @@ fn download_part(grant: &Grant, body: &Value) -> Result<Value, String> {
     Ok(json!({ "data": base64::engine::general_purpose::STANDARD.encode(piece) }))
 }
 
-/// Everyone in the teams this PC shares a server with, as `@handle` (F3: who a to-do can be given to). Asks the
-/// account server, at most once a minute per team.
 pub async fn team_people(app: &AppHandle, instance: &str) -> Vec<String> {
-    /// Team id → when it was read, and its members.
     type People = Mutex<HashMap<String, (Instant, Vec<String>)>>;
     static CACHE: OnceLock<People> = OnceLock::new();
     let teams: Vec<String> =
@@ -795,18 +713,15 @@ pub async fn team_people(app: &AppHandle, instance: &str) -> Vec<String> {
     out
 }
 
-/// A picture, model or sound went into a team server's studio (its name only).
 pub fn studio_asset_added(app: &AppHandle, instance: &str, name: &str) {
     report(app, instance, "studio_asset_added", json!({ "name": name }));
 }
 
-/// Teammates who asked the host about a server lately: (instance, handle) → when. Kept in memory only.
 fn seen() -> &'static Mutex<HashMap<(String, String), Instant>> {
     static SEEN: OnceLock<Mutex<HashMap<(String, String), Instant>>> = OnceLock::new();
     SEEN.get_or_init(Default::default)
 }
 
-/// How long a teammate counts as "here" after their last request about a server.
 const PRESENT_FOR: Duration = Duration::from_secs(60);
 
 fn mark_seen(instance: &str, handle: &str) {
@@ -818,7 +733,6 @@ fn mark_seen(instance: &str, handle: &str) {
     all.insert((instance.to_string(), handle.to_ascii_lowercase()), Instant::now());
 }
 
-/// Teammates (`@handle`) looking at a server on this PC right now, leaving out `except`.
 pub fn present(instance: &str, except: &str) -> Vec<String> {
     let all = seen().lock().unwrap_or_else(|poison| poison.into_inner());
     let mut out: Vec<String> = all
@@ -830,13 +744,11 @@ pub fn present(instance: &str, except: &str) -> Vec<String> {
     out
 }
 
-/// The server the host's own window shows, and when it last said so (it asks every few seconds while open).
 fn host_page() -> &'static Mutex<Option<(String, Instant)>> {
     static PAGE: OnceLock<Mutex<Option<(String, Instant)>>> = OnceLock::new();
     PAGE.get_or_init(Default::default)
 }
 
-/// The server the host is looking at in this app right now, if any.
 fn host_viewing() -> Option<String> {
     host_page()
         .lock()
@@ -846,8 +758,6 @@ fn host_viewing() -> Option<String> {
         .map(|(id, _)| id.clone())
 }
 
-/// Teammates looking at one of this PC's servers right now, for the host's own server page (which also tells
-/// teammates the host is there).
 #[tauri::command]
 #[specta::specta]
 pub fn team_presence(id: String) -> Vec<String> {
@@ -952,7 +862,6 @@ mod tests {
             web::auth::VIEWER,
             "a deleted role falls back"
         );
-        // Team-level refusals still apply whatever the role here.
         assert!(role_refusal(Role::Developer, "restore_backup", &json!({}), false).is_some());
     }
 

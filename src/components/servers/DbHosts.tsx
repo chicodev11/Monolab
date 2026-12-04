@@ -67,7 +67,6 @@ export function ConnectionFields({
   );
 }
 
-/** The MySQL and MariaDB accounts every server in the app shares, kept in Settings. */
 export function DbHosts({ onError, onNotice, confirm }: { onError: (message: string) => void; onNotice: (message: string) => void; confirm: Confirm }) {
   const [hosts, setHosts] = useState<DbHostView[]>([]);
   const [orphans, setOrphans] = useState<ServerDb[]>([]);

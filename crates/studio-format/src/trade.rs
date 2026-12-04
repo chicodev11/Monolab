@@ -1,8 +1,3 @@
-//! Trade lists (`trade` files): a villager-style trade screen of our own offers, opened by the `trade` action
-//! (from an NPC, a command, a menu button...). Each offer takes one or two items (vanilla or `studio:<id>`) for one.
-//! `uses` limits how often each player may take it until `restockMinutes` pass (0 = never). Pumpkin has no trade
-//! screen for plugins yet (`docs/pumpkin-fork-requests.md`).
-
 use crate::fields;
 use serde_json::{Map, Value};
 
@@ -18,7 +13,6 @@ pub struct Offer {
     pub buy2_amount: u32,
     pub sell: String,
     pub sell_amount: u32,
-    /// Times each player may take it, 0 = no limit.
     pub uses: u32,
 }
 

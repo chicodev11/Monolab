@@ -1,7 +1,3 @@
-//! Starting and stopping servers (`start_instance`, `stop_instance`, `restart_instance`,
-//! `force_stop_instance`). A server runs in its tmux session; stopping types the config's `stop` into
-//! it and waits for the session to end, then ends it if the server didn't within a minute.
-
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -10,12 +6,10 @@ use crate::config::ServerConfig;
 use crate::console::Tmux;
 use crate::events::Events;
 
-/// How long a server gets to stop on its own before its session is ended.
 pub const STOP_WAIT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Default)]
 pub struct Power {
-    /// Servers being stopped (or restarted) right now.
     stopping: Arc<Mutex<HashSet<String>>>,
 }
 
@@ -40,8 +34,6 @@ impl Power {
         Ok(())
     }
 
-    /// Asks the server to stop and answers at once; the rest happens in the background. With
-    /// `again`, it starts the server once it has stopped (restart).
     pub fn stop(&self, tmux: &Tmux, events: &Arc<Events>, server: &ServerConfig, again: bool, wait: Duration) -> Result<(), String> {
         if again && server.start.trim().is_empty() {
             return Err("This server has no start command. Add `start = \"…\"` to it in the node's config.toml.".into());
@@ -66,7 +58,6 @@ impl Power {
             locked(&power.stopping).remove(&server.id);
             events.status(&server.id, "stopped");
             if again {
-                // Give the old process a moment to let go of the port.
                 std::thread::sleep(Duration::from_secs(1));
                 if power.start(&tmux, &events, &server).is_err() {
                     events.status(&server.id, "stopped");
@@ -76,10 +67,8 @@ impl Power {
         Ok(())
     }
 
-    /// End task: ends the session now.
     pub fn force(&self, tmux: &Tmux, events: &Events, server: &ServerConfig) -> Result<(), String> {
         tmux.kill(server.session())?;
-        // Asked for, so the team hears "stopped", not "crashed".
         events.status(&server.id, "stopping");
         events.status(&server.id, "stopped");
         Ok(())
@@ -90,7 +79,6 @@ impl Power {
 mod tests {
     use super::*;
 
-    /// A stand-in for tmux: a shell script that keeps "sessions" as files in a folder.
     fn fake_tmux(base: &std::path::Path) -> Tmux {
         use std::os::unix::fs::PermissionsExt;
         let script = base.join("tmux");
@@ -142,7 +130,6 @@ esac
         assert_eq!(std::fs::read_to_string(base.join("sessions/s")).unwrap(), "java -jar server.jar nogui");
         assert!(power.start(&tmux, &events, &server(&root, "x")).unwrap_err().contains("already running"));
 
-        // Stop: the fake server leaves when it reads `stop`.
         power.stop(&tmux, &events, &server(&root, "x"), false, Duration::from_secs(5)).unwrap();
         let began = Instant::now();
         while power.is_stopping("s") && began.elapsed() < Duration::from_secs(5) {
@@ -159,7 +146,6 @@ esac
         assert!(power.stop(&tmux, &events, &server(&root, "x"), false, STOP_WAIT).unwrap_err().contains("not running"));
         assert!(!power.is_stopping("s"), "a refused stop leaves nothing behind");
 
-        // Restart comes back up; End task ends it.
         power.start(&tmux, &events, &server(&root, "first")).unwrap();
         power.stop(&tmux, &events, &server(&root, "second"), true, Duration::from_secs(5)).unwrap();
         let began = Instant::now();

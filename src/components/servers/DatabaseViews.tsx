@@ -7,7 +7,6 @@ import { Dropdown } from "../ui/Dropdown";
 
 const PAGE = 100;
 
-/** Read-only pages of one database's tables, used for both MySQL and SQLite. */
 export function TableBrowser({
   title,
   loadTables,
@@ -127,7 +126,6 @@ export function TableBrowser({
   );
 }
 
-/** SQLite files in plugin and mod folders. Far servers are read from a copy. */
 export function SqliteFiles({ serverId, far, onOpen }: { serverId: string; far: boolean; onOpen: (path: string) => void }) {
   const [scan, setScan] = useState<Awaited<ReturnType<typeof commands.serverSqliteFiles>> | null>(null);
   const [problem, setProblem] = useState("");

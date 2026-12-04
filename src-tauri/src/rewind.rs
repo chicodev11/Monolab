@@ -1,10 +1,3 @@
-//! Rewind: a light history of a server's text files (configs, scripts, datapack functions).
-//!
-//! A watcher stats the files every few seconds and, when one was added, changed or deleted, keeps the
-//! new content (gzipped, stored once per content hash) and appends a timeline entry. Worlds, logs,
-//! jars and other large or binary files are left out, so this stays small and fast; it is a safety net
-//! for edits, not a backup.
-
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -16,12 +9,9 @@ use flate2::write::GzEncoder;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// Files bigger than this are not tracked.
 pub const MAX_FILE: u64 = 512 * 1024;
-/// Stop walking after this many files so a huge folder can't stall the watcher.
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 10;
-/// Entries kept per server; older ones are dropped with the content only they used.
 pub const KEEP: usize = 3_000;
 
 const TEXT_EXTENSIONS: &[&str] = &[
@@ -63,7 +53,6 @@ const TEXT_EXTENSIONS: &[&str] = &[
     "gradle",
 ];
 
-/// Folder names never walked into, at any depth.
 const SKIP_DIRS: &[&str] = &[
     ".git",
     ".rewind",
@@ -105,18 +94,13 @@ struct Seen {
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RewindEntry {
-    /// Unique and increasing: milliseconds plus a counter.
     pub id: String,
-    /// Unix seconds.
     pub at: u64,
-    /// Relative to the server folder, with forward slashes.
     pub path: String,
-    /// "added", "changed", "deleted" or "restored".
     pub kind: String,
     pub before: Option<String>,
     pub after: Option<String>,
     pub size: u64,
-    /// Who made the change, when the host knew (`@amy`, `@amy's AI`, `host`, `AI`; see `authorship`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
 }
@@ -126,7 +110,6 @@ pub struct RewindEntry {
 pub struct RewindVersions {
     pub before: Option<String>,
     pub after: Option<String>,
-    /// What the file holds now; None when it is gone.
     pub current: Option<String>,
 }
 
@@ -156,7 +139,6 @@ fn tracked_name(name: &str) -> bool {
         lower.as_str(),
         "ops.json" | "whitelist.json" | "banned-players.json" | "banned-ips.json" | "usercache.json" | "usernamecache.json"
     ) {
-        // The server rewrites these by itself all the time; still worth having, they're small.
         return true;
     }
     lower.rsplit_once('.').is_some_and(|(_, ext)| TEXT_EXTENSIONS.contains(&ext))
@@ -172,7 +154,6 @@ fn looks_binary(bytes: &[u8]) -> bool {
     bytes.iter().take(8_000).any(|byte| *byte == 0)
 }
 
-/// Relative paths (forward slashes) of the files Rewind keeps, with their modified time and size.
 pub fn walk(root: &Path) -> Vec<(String, u64, u64)> {
     let mut out = Vec::new();
     let mut stack = vec![(root.to_path_buf(), 0usize)];
@@ -278,20 +259,17 @@ impl Store {
         file.write_all(text.as_bytes()).map_err(|error| error.to_string())
     }
 
-    /// All entries, oldest first.
     pub fn entries(&self) -> Vec<RewindEntry> {
         let Ok(file) = fs::File::open(self.log_path()) else { return Vec::new() };
         BufReader::new(file).lines().map_while(Result::ok).filter_map(|line| serde_json::from_str(&line).ok()).collect()
     }
 
-    /// Newest first, optionally only one file, at most `limit`.
     pub fn list(&self, path: Option<&str>, limit: usize) -> Vec<RewindEntry> {
         let mut all = self.entries();
         all.reverse();
         all.into_iter().filter(|one| path.is_none_or(|wanted| one.path == wanted)).take(limit).collect()
     }
 
-    /// Compares the folder with the last look. The first look only remembers what is there.
     pub fn scan(&self, root: &Path, by: &dyn Fn(&str, u64) -> Option<String>) -> Result<Vec<RewindEntry>, String> {
         let first = self.read_index().is_none();
         let mut index = self.read_index().unwrap_or_default();
@@ -361,7 +339,6 @@ impl Store {
         Ok(out)
     }
 
-    /// Keeps the newest `keep` entries and deletes content nothing points to any more.
     pub fn trim(&self, keep: usize) -> Result<(), String> {
         let all = self.entries();
         if all.len() <= keep + keep / 10 {
@@ -402,8 +379,6 @@ impl Store {
         Ok(RewindVersions { before: text(&entry.before), after: text(&entry.after), current })
     }
 
-    /// Puts the file back as it was before (`side` "before") or right after (`side` "after") a change.
-    /// Restoring to "no file" deletes it. The restore is itself recorded, so it can be undone.
     pub fn restore(&self, root: &Path, id: &str, side: &str) -> Result<RewindEntry, String> {
         let entry = self.find(id).ok_or("That change is no longer in the history.")?;
         let hash = match side {
@@ -471,7 +446,6 @@ mod tests {
     }
 
     fn touch(path: &Path, text: &str) {
-        // Keep the size different or wait for the clock, so the change is seen even on coarse file systems.
         std::thread::sleep(std::time::Duration::from_millis(20));
         fs::write(path, text).unwrap();
     }
@@ -524,7 +498,6 @@ mod tests {
         assert_eq!(fs::read_to_string(root.join("server.properties")).unwrap(), "motd=hi\n");
         store.restore(&root, &deleted.id, "before").unwrap();
         assert_eq!(fs::read_to_string(root.join("plugins/Essentials/config.yml")).unwrap(), "a: 1\n");
-        // The restore was written to the index, so the next look sees nothing new.
         assert!(store.scan(&root, &|_, _| None).unwrap().is_empty());
         assert_eq!(store.list(None, 1)[0].kind, "restored");
 

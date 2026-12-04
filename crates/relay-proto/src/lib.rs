@@ -1,6 +1,3 @@
-//! Monolink types shared by the Monolab app and the Monolink account server: device ids, device
-//! names, hex for carrying bytes in JSON, and signed role grants.
-
 pub mod grant;
 
 use std::fmt;
@@ -8,10 +5,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// Longest device name the account server keeps.
 pub const MAX_NAME: usize = 40;
 
-/// A device: the first 16 bytes of the SHA-256 of its Ed25519 public key.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct DeviceId(pub [u8; 16]);
 
@@ -23,12 +18,10 @@ impl DeviceId {
         Self(id)
     }
 
-    /// Full id, 26 base32 letters, for storage and logs.
     pub fn text(&self) -> String {
         base32(&self.0)
     }
 
-    /// The short form people compare by eye, like `K7QX-M2PA`.
     pub fn short(&self) -> String {
         let text = self.text();
         format!("{}-{}", &text[..4], &text[4..8])
@@ -53,7 +46,6 @@ impl fmt::Display for DeviceId {
     }
 }
 
-/// Keeps a device name short and printable.
 pub fn clean_name(name: &str) -> String {
     let cleaned: String = name.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(MAX_NAME).collect();
     if cleaned.is_empty() { "Monolab".into() } else { cleaned }
@@ -95,7 +87,6 @@ fn unbase32(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Lowercase hex, for carrying bytes in JSON.
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

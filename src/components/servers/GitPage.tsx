@@ -8,7 +8,6 @@ import "./GitPage.css";
 
 type Confirm = (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
 
-/** What a status code is called on screen. */
 function stateWord(state: string) {
   if (state === "new") return tr("New");
   if (state === "deleted") return tr("Deleted");
@@ -21,7 +20,6 @@ function when(at: number) {
   return new Date(at * 1000).toLocaleString();
 }
 
-/** A unified diff, one line per row, added/removed lines marked. */
 function DiffView({ text }: { text: string }) {
   if (!text.trim()) return <p className="muted">{tr("No differences.")}</p>;
   return (
@@ -47,10 +45,6 @@ function DiffView({ text }: { text: string }) {
   );
 }
 
-/**
- * Git for one server: the folder's history (changes, commits, diffs, putting files back, push/pull) and
- * plugin repositories that build straight into the server.
- */
 export function GitPage({
   serverId,
   onSsh = false,
@@ -59,7 +53,6 @@ export function GitPage({
   confirm,
 }: {
   serverId: string;
-  /** A server on an SSH machine: git runs there. */
   onSsh?: boolean;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
@@ -70,7 +63,6 @@ export function GitPage({
   const [log, setLog] = useState<GitCommit[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
-  // The diff that is open, shown right under the row it belongs to (`anchor`: a changed file's path or a commit hash).
   const [diff, setDiff] = useState<{ anchor: string; text: string; commit: string | null; path: string | null } | null>(null);
   const [remote, setRemote] = useState<string | null>(null);
   const [repos, setRepos] = useState<DevRepo[]>([]);
@@ -97,7 +89,6 @@ export function GitPage({
     load();
   }
 
-  /** Opens (or, clicked again, closes) a diff under its row. */
   function showDiff(anchor: string, commit: string | null, path: string | null) {
     if (diff && diff.anchor === anchor && diff.path === path) {
       setDiff(null);
@@ -108,7 +99,6 @@ export function GitPage({
 
   const openAt = (anchor: string) => diff?.anchor === anchor;
 
-  /** The open diff, under its row: for a commit, its files to narrow it down and put one back. */
   const diffPanel = (anchor: string) => {
     if (!diff || diff.anchor !== anchor) return null;
     const files = diff.commit ? [...new Set(diff.text.split("\n").filter((line) => line.startsWith("+++ b/")).map((line) => line.slice(6)))] : [];
@@ -330,7 +320,6 @@ export function GitPage({
             </Card>
           </>
         )}
-
 
         <Card title={tr("Plugin repositories")}>
           <p className="muted"><LongText>{tr("Link the source of a plugin or mod you make. Build pulls it, builds it and puts the new jar into this server (on the next start if it's running).")}</LongText></p>

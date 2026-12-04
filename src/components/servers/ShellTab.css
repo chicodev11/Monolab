@@ -3,9 +3,6 @@
 .shell-tab-head strong { color: var(--text); }
 .shell-tab-head .button { margin-left: auto; }
 .shell-tab-ended { margin: 0; color: var(--text-2); font-size: var(--fs-body); }
-/* The terminal's size never follows its own content (fit would grow it forever): the box is sized by the window. */
 .shell-tab-term { position: relative; flex: 1 0 auto; height: calc(100dvh - 300px); min-height: 240px; overflow: hidden; border-radius: var(--r-md); background: var(--raise); }
-/* The gap is the terminal's own padding, not an inset: the fit addon takes that padding off when it counts rows, so the
-   last line stays inside. */
 .shell-tab-term > .pty-host { height: 100%; }
 .shell-tab-term .xterm { box-sizing: border-box; height: 100%; padding: 8px; }

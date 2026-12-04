@@ -1,17 +1,9 @@
-//! Functions (`function` files): a named action list any other list runs with `{"type": "function", "function": "<id>"}`,
-//! so the same steps don't have to be copied into every rule, command and button. Both add-ons put the function's
-//! steps in place of that step when a run starts (same placeholders and player as the list that called it), up to
-//! `MOST_DEPTH` functions inside functions and the run's usual step limit.
-
 use serde_json::{Map, Value};
 
 type Data = Map<String, Value>;
 
-/// Functions inside functions, at most; deeper calls are left out (that also stops a function calling itself forever).
 pub const MOST_DEPTH: usize = 8;
 
-/// The run's steps with every `function` step replaced by that function's `actions`. `actions_of` gives a function's
-/// list by id (`None` for a missing or turned-off one, which is then skipped). At most `most` steps come out.
 pub fn expand(steps: &[Value], actions_of: &dyn Fn(&str) -> Option<Vec<Value>>, most: usize) -> Vec<Value> {
     let mut out = Vec::new();
     expand_into(steps, actions_of, most, 0, &mut out);
@@ -38,7 +30,6 @@ fn expand_into(steps: &[Value], actions_of: &dyn Fn(&str) -> Option<Vec<Value>>,
     }
 }
 
-/// A function file's steps.
 pub fn actions(data: &Data) -> Vec<Value> {
     data.get("actions")
         .and_then(Value::as_array)
@@ -83,7 +74,6 @@ mod tests {
         ];
         let out = expand(&steps, &lookup, 200);
         let types: Vec<&str> = out.iter().map(|one| one["type"].as_str().unwrap()).collect();
-        // title, message, then "loop" 7 deep (sound each), then heal.
         assert_eq!(types.first(), Some(&"title"));
         assert_eq!(types[1], "message");
         assert_eq!(types.iter().filter(|one| **one == "sound").count(), MOST_DEPTH - 1);

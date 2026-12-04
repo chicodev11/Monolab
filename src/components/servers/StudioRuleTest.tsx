@@ -6,7 +6,6 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { linesOf, textOf, type StudioData } from "./StudioPreview";
 
-/** The placeholder a test event can fill for each rule event, with the rule field it starts from. */
 const FAKE_VALUE: Record<string, { name: string; from: string }> = {
   chat: { name: "message", from: "contains" },
   break: { name: "block", from: "blocks" },
@@ -16,12 +15,10 @@ const FAKE_VALUE: Record<string, { name: string; from: string }> = {
   death: { name: "killer", from: "" },
 };
 
-/** Events with no player: timers, schedules and other plugins' events. */
 export function playerless(event: string): boolean {
   return event === "timer" || event === "schedule" || event.includes(":");
 }
 
-/** "name=value" lines as placeholders; lines without "=" are skipped. */
 export function varsOf(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of text.split("\n")) {
@@ -47,10 +44,6 @@ function fakeLabel(name: string): string {
   }
 }
 
-/**
- * In-game test tool: makes this rule's event happen on the server without anyone doing it, and shows what the rule
- * did. The server runs the saved file. Nothing is sent until the button is pressed.
- */
 export function StudioRuleTest({ serverId, rule, data, dirty }: { serverId: string; rule: string; data: StudioData; dirty: boolean }) {
   const when = data.when && typeof data.when === "object" && !Array.isArray(data.when) ? (data.when as StudioData) : {};
   const event = textOf(when, "event") || "join";
@@ -81,7 +74,6 @@ export function StudioRuleTest({ serverId, rule, data, dirty }: { serverId: stri
     };
   }, [serverId, open, event]);
 
-  // A fresh start value from the rule's own settings when the event changes.
   useEffect(() => {
     const from = FAKE_VALUE[event]?.from;
     setValue(from === "blocks" ? (linesOf(when, "blocks")[0] ?? "stone") : from ? textOf(when, from) : "");

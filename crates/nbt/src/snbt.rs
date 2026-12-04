@@ -1,5 +1,3 @@
-//! Stringified NBT, the text form used by commands and for editing values.
-
 use crate::tag::{Compound, Kind, List, Tag};
 
 fn plain_char(c: char) -> bool {
@@ -27,7 +25,6 @@ pub fn quote(text: &str) -> String {
     out
 }
 
-/// A compound key as SNBT writes it: bare when it can be, quoted otherwise.
 pub fn key(text: &str) -> String {
     if !text.is_empty() && text.chars().all(plain_char) {
         text.to_string()
@@ -52,7 +49,6 @@ fn float32(v: f32) -> String {
     }
 }
 
-/// The value alone, as it would be typed: `5b`, `"text"`, `1.5d`.
 pub fn scalar(tag: &Tag) -> Option<String> {
     Some(match tag {
         Tag::Byte(v) => format!("{v}b"),
@@ -66,7 +62,6 @@ pub fn scalar(tag: &Tag) -> Option<String> {
     })
 }
 
-/// The value as a user edits it in a field: no suffix, no quotes.
 pub fn edit_text(tag: &Tag) -> String {
     match tag {
         Tag::Byte(v) => v.to_string(),
@@ -80,7 +75,6 @@ pub fn edit_text(tag: &Tag) -> String {
     }
 }
 
-/// Reads what a user typed into a field for a value of `kind`.
 pub fn parse_as(kind: Kind, text: &str) -> Result<Tag, String> {
     let t = text.trim();
     let int = |what: &str| format!("\"{t}\" is not a whole number that fits a {what}.");
@@ -99,7 +93,6 @@ pub fn parse_as(kind: Kind, text: &str) -> Result<Tag, String> {
         Kind::Long => Tag::Long(strip(t, 'l').parse().map_err(|_| int("Long"))?),
         Kind::Float => Tag::Float(strip(t, 'f').parse().map_err(|_| format!("\"{t}\" is not a number."))?),
         Kind::Double => Tag::Double(strip(t, 'd').parse().map_err(|_| format!("\"{t}\" is not a number."))?),
-        // Strings are taken exactly as typed, spaces included.
         Kind::String => Tag::String(text.to_string()),
         _ => {
             let tag = parse(t)?;
@@ -175,7 +168,6 @@ fn write(out: &mut String, tag: &Tag, pretty: bool, depth: usize) {
                 out.push_str("[]");
                 return;
             }
-            // Short lists of numbers stay on one line even when pretty.
             let flat = !pretty || (list.items.len() <= 8 && !list.kind.is_container() && list.kind != Kind::String);
             out.push('[');
             for (i, item) in list.items.iter().enumerate() {
@@ -202,7 +194,6 @@ fn write(out: &mut String, tag: &Tag, pretty: bool, depth: usize) {
     }
 }
 
-/// Parses SNBT as written by commands, e.g. `{Count:1b,id:"minecraft:stone"}`.
 pub fn parse(text: &str) -> Result<Tag, String> {
     let mut parser = Parser { chars: text.chars().collect(), at: 0 };
     let tag = parser.value(0)?;
@@ -408,7 +399,6 @@ impl Parser {
     }
 }
 
-/// A bare word as a number, if it is one; otherwise SNBT treats it as text.
 fn number(word: &str) -> Option<Tag> {
     let last = word.chars().last()?;
     let body = &word[..word.len() - last.len_utf8()];

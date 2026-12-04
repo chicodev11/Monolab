@@ -182,7 +182,6 @@ export function WebPanelModal({ app }: { app: AppController }) {
                       </>
                     ) : (
                       <>
-                        {/* Three steps in order (P4): a login first, then who can open it, then start. */}
                         <ol className="web-steps">
                           <li className={webAccounts.length ? "done" : ""}>
                             <b>{tr("Make an admin login")}</b>

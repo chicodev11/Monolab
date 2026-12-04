@@ -1,6 +1,3 @@
-//! Anvil region files (`r.X.Z.mca`): 32×32 chunks, each its own NBT document.
-//! Chunks stay compressed until opened, so a region opens instantly.
-
 use crate::binary::{self, Compression, NbtFile};
 
 const SECTOR: usize = 4096;
@@ -8,10 +5,8 @@ const SECTOR: usize = 4096;
 #[derive(Clone, Debug)]
 struct Slot {
     timestamp: u32,
-    /// The scheme byte from the chunk header: 1 gzip, 2 zlib, 3 none, 4 LZ4.
     scheme: u8,
     payload: Vec<u8>,
-    /// Too big for the region; the data lives in a `c.X.Z.mcc` file beside it.
     external: bool,
 }
 
@@ -23,7 +18,6 @@ pub struct Region {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChunkInfo {
     pub index: usize,
-    /// Position inside the region, 0..32.
     pub x: usize,
     pub z: usize,
     pub timestamp: u32,
@@ -31,7 +25,6 @@ pub struct ChunkInfo {
     pub external: bool,
 }
 
-/// Reads `r.X.Z.mca` into its region coordinates.
 pub fn region_coords(file_name: &str) -> Option<(i32, i32)> {
     let mut parts = file_name.strip_prefix("r.")?.strip_suffix(".mca")?.split('.');
     let x = parts.next()?.parse().ok()?;
@@ -61,7 +54,6 @@ impl Region {
             }
             let at = SECTOR + index * 4;
             let timestamp = u32::from_be_bytes(bytes[at..at + 4].try_into().expect("4"));
-            // A damaged entry only loses that chunk, never the region.
             let Some(head) = bytes.get(offset..offset + 5) else {
                 continue;
             };
@@ -104,8 +96,6 @@ impl Region {
         self.len() == 0
     }
 
-    /// Decodes one chunk. `external` supplies the `.mcc` bytes for chunks too
-    /// large for the region, and is only called for those.
     pub fn load(&self, index: usize, external: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<NbtFile, String> {
         let slot = self.slots.get(index).and_then(Option::as_ref).ok_or("That chunk is empty.")?;
         let owned;
@@ -127,7 +117,6 @@ impl Region {
         Ok(NbtFile { name, root, compression })
     }
 
-    /// Replaces a chunk with `file`, compressed the way `file` says.
     pub fn store(&mut self, index: usize, file: &NbtFile, timestamp: u32) -> Result<(), String> {
         let scheme = match file.compression {
             Compression::Gzip => 1,
@@ -149,7 +138,6 @@ impl Region {
         }
     }
 
-    /// Lays the region out again with no gaps between chunks.
     pub fn write(&self) -> Vec<u8> {
         let mut out = vec![0u8; SECTOR * 2];
         for (index, slot) in self.slots.iter().enumerate() {

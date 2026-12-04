@@ -1,8 +1,3 @@
-// Gets a translation file ready to work on: `npm run i18n:todo -- ko`.
-// - Sentences the app uses that the file doesn't have yet go to its "todo" section with an empty translation.
-//   Fill them in (by hand or with an AI); empty ones show in English meanwhile.
-// - Sentences the app no longer uses move to an "unused" section (delete it whenever you like).
-// - A new language file starts with "ready": false, which keeps it out of the Language setting until it's done.
 import { codeStrings, flat, save, uiFile, langDir } from "./lang.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -28,7 +23,6 @@ for (const key of [...keys].sort()) {
 }
 
 const unused = typeof doc.unused === "object" && doc.unused ? doc.unused : {};
-// Sentences the app uses again go back to "ui", so clearing "unused" never deletes something on screen.
 let restored = 0;
 for (const key of Object.keys(unused)) {
   if (!keys.has(key) && !literals.has(key)) continue;

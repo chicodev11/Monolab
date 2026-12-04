@@ -27,7 +27,6 @@ function viewNote(view: FileView) {
   return view.note === "truncated" ? `${base} · ${tr("Only the beginning is shown.")}` : base;
 }
 
-/** Read-only look into a trashed server's folder; nothing here writes to it. */
 export function TrashBrowser({ entry, onBack }: { entry: TrashEntry; onBack: () => void }) {
   const explorerPane = usePaneWidth("trash-explorer", 248, 180, 480);
   const [folder, setFolder] = useState("");

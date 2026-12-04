@@ -1,16 +1,10 @@
-//! Monolink role grants: the account server signs "this person, on this device, is a Developer in
-//! this team, for these servers on that host" and the host checks it on every iroh connection.
-//! Section 5 of `docs/monolink.md`.
-
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
 use crate::DeviceId;
 
 const CONTEXT: &[u8] = b"monolab-grant-v1";
-/// How long a grant lasts. Apps fetch a new one a few minutes before.
 pub const LIFE_SECS: u64 = 15 * 60;
-/// How far ahead of the host's clock a grant may claim to be made.
 pub const CLOCK_SLACK: u64 = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -46,24 +40,19 @@ impl Role {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Grant {
     pub v: u8,
-    /// Which of the account server's keys signed it.
     pub kid: u8,
     pub user: String,
-    /// The name shown in console lines and logs.
     pub handle: String,
-    /// The only device that may use this grant: the iroh peer of the connection.
     pub device: DeviceId,
     pub team: String,
     pub team_version: u64,
     pub role: Role,
-    /// The host this grant is for, and its servers in the team (ids inside the host app).
     pub host: DeviceId,
     pub servers: Vec<String>,
     pub iat: u64,
     pub exp: u64,
 }
 
-/// Why a host turned a grant down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
     Malformed,
@@ -98,15 +87,12 @@ fn message(body: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Signs a grant. The text form is `hex(body).hex(signature)`, easy to carry in JSON.
 pub fn sign(grant: &Grant, key: &SigningKey) -> String {
     let body = rmp_serde::to_vec_named(grant).expect("grants always encode");
     let signature = key.sign(&message(&body));
     format!("{}.{}", crate::hex(&body), crate::hex(&signature.to_bytes()))
 }
 
-/// Reads a signed grant and checks its signature against the keys this app trusts. Says nothing yet
-/// about whether it fits the connection; see [`Grant::check`].
 pub fn open(text: &str, keys: &[(u8, [u8; 32])]) -> Result<Grant, Refused> {
     let (body, signature) = text.split_once('.').ok_or(Refused::Malformed)?;
     let body = crate::unhex(body).ok_or(Refused::Malformed)?;
@@ -125,7 +111,6 @@ pub fn open(text: &str, keys: &[(u8, [u8; 32])]) -> Result<Grant, Refused> {
 }
 
 impl Grant {
-    /// The host's checks (section 5.2, except "this host attached the server too", which only the host knows).
     pub fn check(&self, peer: &DeviceId, me: &DeviceId, now: u64, seen_version: u64) -> Result<(), Refused> {
         if self.device != *peer {
             return Err(Refused::WrongDevice);

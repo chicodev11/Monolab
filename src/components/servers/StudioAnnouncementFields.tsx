@@ -4,7 +4,6 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { linesOf, textOf, type StudioData } from "./StudioPreview";
 
-/** The same lists as `crates/studio-format/src/announcement.rs`. */
 export const ANNOUNCEMENT_SCHEDULES = ["every", "daily", "after-start", "after-join"] as const;
 export const ANNOUNCEMENT_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
@@ -45,16 +44,11 @@ function Seconds({ data, name, label, fallback, least, hint, onChange }: { data:
   );
 }
 
-/** "8:05" reads as "08:05", for the time inputs; anything else is left as typed. */
 function clockValue(text: string): string {
   const match = /^(\d{1,2}):(\d{2})$/.exec(text.trim());
   return match ? `${match[1].padStart(2, "0")}:${match[2]}` : text;
 }
 
-/**
- * Schedule fields for an announcement: `every` (everySeconds), `daily` (times + days), `after-start`
- * (delaySeconds + repeatSeconds) and `after-join` (delaySeconds). Fields of other schedules are kept in the file.
- */
 export function AnnouncementSchedule({ data, onChange }: { data: StudioData; onChange: (next: StudioData) => void }) {
   const schedule = scheduleOf(data);
   const times = linesOf(data, "times");

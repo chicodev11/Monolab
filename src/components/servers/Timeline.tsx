@@ -10,10 +10,6 @@ type BackupFile = Awaited<ReturnType<typeof commands.listBackups>>[number];
 
 type Item = { key: string; at: number; icon: string; title: string; detail: string; kind: "backup" | "change" | "commit"; open: () => void; action: string };
 
-/**
- * One undo timeline (F7): backups, file changes the app recorded and Git commits, newest first, each with where to go
- * back from. Restoring itself stays in the Backups and Change history screens, which show what would change first.
- */
 export function Timeline({ serverId, backups, onOpenBackup, onOpenHistory }: { serverId: string; backups: BackupFile[]; onOpenBackup: (fileName: string) => void; onOpenHistory?: () => void }) {
   const [changes, setChanges] = useState<Awaited<ReturnType<typeof commands.rewindList>>>([]);
   const [commits, setCommits] = useState<Awaited<ReturnType<typeof commands.gitLog>>>([]);

@@ -1,7 +1,6 @@
 use serde_json::{json, Value};
 use std::path::Path;
 
-/// The Memo tab as plain text for an agent, with the paths of attached pictures so it can open them.
 pub fn as_text(doc: &Value, pictures_dir: &Path) -> String {
     let pictures = |value: &Value| -> String {
         let list: Vec<String> = value
@@ -41,7 +40,6 @@ pub fn as_text(doc: &Value, pictures_dir: &Path) -> String {
         }
     }
     let mut memos = doc["memos"].as_array().cloned().unwrap_or_default();
-    // The first version kept one note in `notes` and `images`.
     if doc.get("memos").is_none()
         && (doc["notes"].as_str().is_some_and(|one| !one.trim().is_empty()) || doc["images"].as_array().is_some_and(|one| !one.is_empty()))
     {
@@ -58,7 +56,6 @@ pub fn as_text(doc: &Value, pictures_dir: &Path) -> String {
     }
 }
 
-/// A to-do's board column (F3): `todo`, `doing` or `done`. Files from before the board only have `done`.
 pub fn status_of(todo: &Value) -> &'static str {
     match todo["status"].as_str() {
         Some("doing") => "doing",
@@ -69,7 +66,6 @@ pub fn status_of(todo: &Value) -> &'static str {
     }
 }
 
-/// What an agent asks of the to-do list. `by` is who asks (`AI`, `@amy's AI`).
 pub struct TodoChange<'a> {
     pub action: &'a str,
     pub todo: Option<&'a str>,
@@ -79,8 +75,6 @@ pub struct TodoChange<'a> {
     pub by: &'a str,
 }
 
-/// Adds a to-do, marks one done or open, moves it on the board (`status`) or gives it to someone (`assign`);
-/// returns what happened in a sentence. `done` always follows `status`, so an older app still reads it.
 pub fn apply_todo(doc: &mut Value, change: &TodoChange, stamp: u128) -> Result<String, String> {
     if !doc.is_object() {
         *doc = json!({});

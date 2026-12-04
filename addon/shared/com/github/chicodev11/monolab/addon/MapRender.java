@@ -31,7 +31,6 @@ final class MapRender {
     private static final List<String> STATUSES = List.of(
             "empty", "structure_starts", "structure_references", "biomes", "noise", "surface", "carvers",
             "liquid_carvers", "features", "initialize_light", "light", "spawn", "heightmaps", "full");
-    /** Height layers (`overworld-y32`) of addons up to 40; their folders are removed. */
     private static final java.util.regex.Pattern DEPTH = java.util.regex.Pattern.compile("([a-z0-9_.-]+)-y(-?\\d{1,4})");
     private static final int OPEN = Integer.MAX_VALUE;
     private static final int VOID = -2;
@@ -115,7 +114,6 @@ final class MapRender {
         onTrouble.accept(message, error);
     }
 
-    /** A chunk sampled live on the server thread; the map thread patches it into its tile. */
     void live(String layer, int cx, int cz, MapLive.Columns columns) {
         if (waiting.incrementAndGet() > 8192) {
             waiting.decrementAndGet();
@@ -305,17 +303,14 @@ final class MapRender {
         }
     }
 
-    /** `overworld-y32` and the like: a height layer of an older addon. */
     static boolean depthLayer(String name) {
         return DEPTH.matcher(name).matches();
     }
 
-    /** Removes the height layers older addons drew (the map is drawn from the sky only now). */
     private void cleanLayers() {
         try {
             Files.deleteIfExists(out.resolve("requests.json"));
         } catch (IOException ignored) {
-            // Try again on the next pass.
         }
         if (!Files.isDirectory(out)) {
             return;
@@ -332,7 +327,6 @@ final class MapRender {
                 }
             }
         } catch (IOException ignored) {
-            // Try again on the next pass.
         }
     }
 
@@ -351,7 +345,6 @@ final class MapRender {
         return out;
     }
 
-    /** Per-chunk numbers the app shows as map views, so it doesn't have to download whole region files. */
     private static void writeStats(Path target, byte[] raw, Map<String, Object>[] chunks, Path entities) throws IOException {
         int[] entityCount = new int[1024];
         java.util.Arrays.fill(entityCount, -1);
@@ -365,7 +358,6 @@ final class MapRender {
                             entityCount[index] = chunk.get("Entities") instanceof List<?> list ? list.size() : 0;
                         }
                     } catch (IOException | RuntimeException broken) {
-                        // Leave it unknown.
                     }
                 }
             }
@@ -433,7 +425,6 @@ final class MapRender {
                     .end()
                     .getBytes(StandardCharsets.UTF_8));
         } catch (IOException ignored) {
-            // Only a progress indicator.
         }
     }
 
@@ -444,7 +435,6 @@ final class MapRender {
             props.load(in);
             level = props.getProperty("level-name", "world").trim();
         } catch (IOException ignored) {
-            // Default name if missing.
         }
         Path world = server.resolve(level);
         Map<String, Path> found = new LinkedHashMap<>();
@@ -472,7 +462,6 @@ final class MapRender {
                             }
                         });
             } catch (IOException ignored) {
-                // If scanning fails, just the three dimensions.
             }
         }
         return found;

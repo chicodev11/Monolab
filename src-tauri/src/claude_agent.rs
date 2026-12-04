@@ -109,7 +109,6 @@ pub(crate) fn workspace(app: &AppHandle, server: &str) -> Result<PathBuf, String
         }
         _ => {
             let spot = fresh_spot(&map);
-            // Chats of a server shared through a team never had the older folder.
             let old = if shared { PathBuf::new() } else { crate::instance_data_dir(app, server)?.join("claude") };
             if !shared && old.is_dir() {
                 move_agent_folder(app, &old, &spot)?;
@@ -143,7 +142,6 @@ pub fn open_folder(app: &AppHandle, server: &str) -> Result<(), String> {
 const CLAUDE_POINTER: &str = "@AGENTS.md
 ";
 
-/// AGENTS.md is the one memory both agents read (Codex natively, Claude through the import in CLAUDE.md).
 fn write_memos(dir: &Path) {
     let agents = dir.join("AGENTS.md");
     let claude = dir.join("CLAUDE.md");
@@ -195,7 +193,6 @@ pub(crate) fn mcp_config(app: &AppHandle, server: &str) -> Result<PathBuf, Strin
     Ok(file)
 }
 
-/// Shell deletes go through delete_file instead; the rest are host tools an app chat never uses, and every listed tool is re-sent on each call.
 pub(crate) const DENIED_TOOLS: [&str; 21] = [
     "--disallowedTools",
     "Bash(rm:*)",
@@ -220,7 +217,6 @@ pub(crate) const DENIED_TOOLS: [&str; 21] = [
     "ReportFindings",
 ];
 
-/// The briefing plus the server's shared rules (its AGENTS.md), read at the start of a chat.
 pub(crate) fn briefing_for(app: &AppHandle, instance: &crate::ServerInstance, dir: &Path) -> String {
     briefing(instance, dir) + &crate::team_agent::rules_note(app, &instance.id)
 }

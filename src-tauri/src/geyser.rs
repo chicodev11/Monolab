@@ -1,17 +1,10 @@
-//! "Let Bedrock players join": Geyser (translates Bedrock to Java) and Floodgate (Bedrock players need no Java
-//! account), from GeyserMC's own download API with its SHA-256. Mods come from Modrinth instead (Floodgate's mod
-//! builds are only there), through the normal Modrinth install.
-
 use serde_json::Value;
 
 pub const API: &str = "https://download.geysermc.org/v2/projects";
 pub const GEYSER_MODRINTH: &str = "wKkoqHrH";
 pub const FLOODGATE_MODRINTH: &str = "bWrNNfkb";
-/// The port Bedrock players connect to (UDP), unless Geyser's config says otherwise.
 pub const BEDROCK_PORT: u16 = 19132;
-/// Geyser speaks only the newest Java version; ViaVersion lets it into a server on an older one.
 pub const VIAVERSION_MODRINTH: &str = "viaversion";
-/// Geyser's plugin doesn't run on servers older than this.
 pub const OLDEST: &str = "1.12.2";
 
 fn numbers(version: &str) -> Vec<u32> {
@@ -22,19 +15,15 @@ fn numbers(version: &str) -> Vec<u32> {
         .collect()
 }
 
-/// Whether `version` is older than `than` ("1.20.4" < "1.21" < "26.3").
 pub fn older(version: &str, than: &str) -> bool {
     let (a, b) = (numbers(version), numbers(than));
     !a.is_empty() && !b.is_empty() && a < b
 }
 
-/// Proxies have their own version numbers; the servers behind them need ViaVersion instead.
 pub fn proxy(core: &str) -> bool {
     matches!(core, "Velocity" | "BungeeCord" | "Waterfall")
 }
 
-/// Where the jars go for this core: GeyserMC's platform names for Geyser and Floodgate (they differ for
-/// BungeeCord), or `None` for a mod core (use Modrinth) or a core Geyser doesn't run on.
 pub fn platforms(core: &str) -> Option<(&'static str, &'static str)> {
     match core {
         "Paper" | "Purpur" | "Folia" | "Leaf" | "Spigot" => Some(("spigot", "spigot")),
@@ -48,7 +37,6 @@ pub fn modded(core: &str) -> bool {
     matches!(core, "Fabric" | "NeoForge")
 }
 
-/// The latest build's file for one platform: (download url, file name, sha256).
 pub fn pick(project: &str, build: &Value, platform: &str) -> Result<(String, String, String), String> {
     let version = build.get("version").and_then(Value::as_str).ok_or("GeyserMC's answer has no version.")?;
     let number = build.get("build").and_then(Value::as_u64).ok_or("GeyserMC's answer has no build number.")?;

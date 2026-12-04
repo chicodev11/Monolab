@@ -1,7 +1,3 @@
-/* The canvas dialog editor (StudioCanvasEditor.tsx): a drafting table. Greys only for surfaces and text; color only
-   on small marks (problem dots and icons, the orange-ish click-row band uses --warn's soft tones). No side stripes:
-   picked rows are a raised grey. Every transition is off under prefers-reduced-motion. */
-
 .scv {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -11,7 +7,6 @@
   background: var(--panel);
 }
 
-/* ---------- bar ---------- */
 .scv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; padding: 8px 8px; border-bottom: 1px solid var(--line-soft); background: var(--panel-2); }
 .scv-bar-title { display: inline-flex; align-items: baseline; gap: 8px; padding: 0 8px; }
 .scv-bar-title strong { font-size: var(--fs-body); font-weight: 600; }
@@ -67,7 +62,6 @@
 .scv-keys dt { color: var(--text); font-family: var(--mono); font-size: var(--fs-label); white-space: nowrap; }
 .scv-keys dd { margin: 0; color: var(--text-3); }
 
-/* ---------- three panes ---------- */
 .scv-body { display: grid; grid-template-columns: 252px minmax(0, 1fr) 320px; min-height: 0; }
 .scv-side, .scv-inspector { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; background: var(--panel); }
 .scv-side { border-right: 1px solid var(--line-soft); }
@@ -83,7 +77,6 @@
 .scv-side-empty { padding: 16px; }
 .scv-side-head { margin: 12px 10px 6px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
 
-/* Layers */
 .scv-layers { display: flex; flex-direction: column; gap: 1px; padding: 8px; }
 .scv-layer { position: relative; display: flex; align-items: center; border-radius: var(--r-xs); }
 .scv-layer:hover { background: var(--raise); }
@@ -121,7 +114,6 @@
 .scv-mini:disabled { opacity: 0.35; cursor: default; }
 .scv-mini.danger:hover:not(:disabled) svg { color: var(--danger); }
 
-/* Pictures */
 .scv-pictures { display: grid; align-content: start; gap: 8px; padding: 8px; }
 .scv-pictures-head { display: flex; gap: 4px; }
 .scv-search { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-xs); background: var(--bg); }
@@ -147,7 +139,6 @@
 .scv-tile-name { max-width: 100%; overflow: hidden; font-family: var(--mono); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
 .scv-tile small { color: var(--text-4); font-family: var(--mono); font-size: var(--fs-label); }
 
-/* ---------- stage ---------- */
 .scv-stage { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; background: #0b0b0b; }
 .scv-scroller { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .scv-board { display: grid; grid-template-columns: 30px max-content; grid-template-rows: 18px max-content; padding: 0 48px 48px 0; box-sizing: border-box; }
@@ -210,7 +201,6 @@
 .scv-empty { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; gap: 6px; padding: 16px; color: #8a8a8a; font-size: var(--fs-label); text-align: center; pointer-events: none; }
 .scv-empty strong { color: #cfcfcf; font-size: var(--fs-body); font-weight: 600; }
 
-/* Status and problems along the bottom of the stage */
 .scv-status { display: flex; align-items: center; gap: 12px; min-width: 0; height: 32px; padding: 0 8px; border-top: 1px solid var(--line-soft); background: var(--panel-2); color: var(--text-3); font-size: var(--fs-label); }
 .scv-status-problems { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-full); background: none; color: var(--text-2); font: inherit; font-size: var(--fs-label); cursor: pointer; }
 .scv-status-problems svg { width: 13px; height: 13px; color: var(--text-3); }
@@ -231,7 +221,6 @@
 .scv-problem.warn svg { color: var(--warn); }
 .scv-problem-where { color: var(--text-4); font-family: var(--mono); font-size: var(--fs-label); }
 
-/* ---------- inspector ---------- */
 .scv-inspector-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line-soft); background: var(--panel); }
 .scv-inspector-icon { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: var(--r-xs); background: var(--panel-2); }
 .scv-inspector-icon svg { width: 15px; height: 15px; color: var(--text-2); }
@@ -284,7 +273,6 @@
 .scv-error span { flex: 1; }
 .scv-error .icon-button { width: 22px; height: 22px; }
 
-/* ---------- narrow ---------- */
 @container (max-width: 1080px) {
   .scv-body { grid-template-columns: 220px minmax(0, 1fr) 290px; }
   .scv-tool.labeled span { display: none; }

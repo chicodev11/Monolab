@@ -1,4 +1,3 @@
-/* Create server — one compact screen */
 .modal-create .create-flow { display: grid; gap: 16px; }
 .modal-create .create-flow-head { justify-content: flex-start; gap: 8px; }
 .create-field { display: grid; gap: 8px; min-width: 0; }
@@ -26,8 +25,6 @@
 .import-flow h2, .import-flow .modal-copy { margin: 0; }
 .import-flow .import-where { margin-top: 2px; }
 
-
-/* Tasks */
 .tasks-page { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .task-last svg { width: 13px; height: 13px; flex: none; }
 .task-last.ok { color: var(--text-3); }
@@ -57,7 +54,6 @@
 .tasks-page .field-inline input { width: 160px; flex: none; margin-left: 0; text-align: left; }
 .tasks-page > .empty-block { margin-top: 16px; }
 
-/* Web panel page */
 .web-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
 @media (max-width: 1100px) { .web-layout { grid-template-columns: minmax(0, 1fr); } }
 .web-layout .web-card { display: grid; gap: 16px; padding: 20px; border-radius: var(--r-lg); background: var(--panel); }
@@ -90,7 +86,6 @@
 .web-layout .web-note { margin: 2px 0 0; font-size: var(--fs-body); }
 .web-account-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--raise); color: var(--text-2); font-weight: 700; }
 
-/* Collapsed sidebar: bigger targets */
 .app-frame:has(.sidebar.compact) { --sidebar-w: 80px; }
 .sidebar.compact .rail-back { height: 48px; }
 .sidebar.compact .rail-back svg { width: 24px; height: 24px; }
@@ -98,7 +93,6 @@
 .sidebar.compact .rail-tile > svg, .sidebar.compact .rail-tile > .core-logo { width: 24px; height: 24px; }
 .sidebar.compact .rail-tile > .status-dot { width: 11px; height: 11px; }
 
-/* World page: dimensions and tools on the left, the map fills the rest */
 .instance-body:has(.world-page) { display: flex; flex-direction: column; }
 .world-page { display: grid; flex: 1; min-height: 0; grid-template-columns: 272px minmax(0, 1fr); gap: 16px; }
 .world-side { display: flex; min-height: 0; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 2px; }
@@ -150,14 +144,12 @@
   .world-page { grid-template-columns: 240px minmax(0, 1fr); }
 }
 
-/* Task form: the in-game warning card sits in a second column on wide windows */
 @media (min-width: 1200px) {
   .tasks-page .task-form:has(.task-warn) { display: grid; max-width: 1240px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; column-gap: 20px; row-gap: 0; }
   .tasks-page .task-form:has(.task-warn) > * { grid-column: 1; margin-bottom: 12px; }
   .tasks-page .task-form:has(.task-warn) > .task-warn { grid-column: 2; grid-row: 1 / span 12; align-self: start; }
 }
 
-/* Map area selection (right-drag) and its tool card */
 .map-area { position: absolute; z-index: 3; border: 2px solid var(--text); border-radius: var(--r-xs); background: color-mix(in srgb, var(--text) 12%, transparent); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
 .map-area-tools { position: absolute; z-index: 5; display: grid; width: 280px; gap: 8px; padding: 12px; }
 .map-area-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
@@ -175,7 +167,6 @@
 .map-area-stay small { color: var(--text-3); font-size: var(--fs-label); }
 .map-area-stay strong { overflow: hidden; font-size: var(--fs-body); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 
-/* World page v2: the map fills the tab; dimensions, players/bookmarks and tools are dark icon boxes that open on hover and stay open on click */
 .world-page { display: flex; flex-direction: column; }
 .world-stage { flex: 1; }
 .world-menus { position: absolute; top: 12px; left: 12px; z-index: 6; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -193,7 +184,6 @@
 .world-menu-panel .world-side-tools { display: grid; gap: 8px; }
 .world-menu-button { width: 42px; justify-content: center; padding: 0; }
 
-/* Map sharing dialog */
 .share-dialog { width: min(640px, 100%); }
 .share-step { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: var(--r-md); background: var(--panel-2); }
 .share-step > svg { flex: none; width: 22px; height: 22px; color: var(--text-2); }
@@ -213,15 +203,12 @@
 .chip-button.on { background: var(--primary); color: var(--primary-ink); }
 .map-float-top { left: auto; right: 64px; justify-items: end; transform: none; }
 
-/* Time picker made of two app dropdowns */
 .time-pick { display: inline-flex; align-items: center; gap: 8px; }
 .time-pick > b { color: var(--text-3); font-weight: 600; }
 .time-pick .time-pick-part { width: 76px; min-width: 76px; font-variant-numeric: tabular-nums; }
 .remote-send-row .remote-local-pick { flex: 1; min-width: 0; }
 .sc-logo svg.lucide { width: 32px; height: 32px; }
 
-
-/* Monolab 2 — readability, a calmer selection, one focus ring, size steps */
 body { word-break: keep-all; overflow-wrap: break-word; }
 p, li, small, td, .muted { line-height: 1.55; }
 :root { --row-h-compact: 40px; }
@@ -236,7 +223,6 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; b
 .button.small { height: var(--control-sm); }
 .icon-button { width: var(--icon-button); height: var(--icon-button); border-radius: var(--r-sm); }
 
-/* selected tabs: a raised surface instead of a white pill */
 .segmented button.on,
 .event-tabs button.chosen,
 .event-tabs button.chosen:hover {
@@ -253,7 +239,6 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; b
 :root[data-theme="light"] .event-tabs button.chosen,
 :root[data-theme="light"] .place-mark { background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
 
-/* toggled chips and selected rows: the selected surface */
 .pick-chip.on, .sftp-chip.on, .chip-button.on, .task-day.on, .pt-days button.on, .map-tool.on {
   color: var(--text);
   background: var(--selected);
@@ -263,10 +248,8 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; b
 :root[data-theme="light"] .nav-mark,
 :root[data-theme="light"] .nav-mark.ready { background: var(--selected); box-shadow: none; }
 
-/* list rows: visible dividers, the row height follows density */
 .table td { height: var(--row-h); }
 
-/* the error toast stays until it is closed */
 .toast.error { align-items: flex-start; padding-right: 8px; }
 .toast-close {
   display: grid;
@@ -283,7 +266,6 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; b
 .toast-close:hover { background: var(--raise); color: var(--text); }
 .toast.error .toast-close svg { width: 15px; height: 15px; color: currentColor; }
 
-/* create dialog: one step per screen, small tiles, a stepper on top */
 .modal-backdrop.mid .add-modal.modal-create { width: min(780px, 100%); max-height: min(760px, 100%); }
 .modal-create .create-wizard { display: grid; gap: 16px; }
 .wizard-steps { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -339,7 +321,6 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; b
 :root[data-theme="light"] .core-logo.on-dark { display: none; }
 .create-actions:not(:has(.consent-note)) { justify-content: flex-end; }
 
-/* Workbench: top menu, server tabs, icon rail, side panel */
 :root:not([data-theme="light"]):not([data-theme="oled"]) {
   --bg: #0e0e0e;
   --bg-rail: #0e0e0e;
@@ -379,7 +360,6 @@ textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; b
 }
 .wb-brand .brand-img { width: 28px; height: 28px; }
 .wb-brand:hover { background: var(--raise); }
-/* In a server the app icon folds the tool list; the icon turns into the fold icon under the pointer (user 2026-10-28). */
 div.wb-brand { gap: 2px; padding: 0; }
 div.wb-brand:hover { background: transparent; }
 .wb-brand-fold { position: relative; display: grid; width: 40px; height: 40px; place-items: center; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); cursor: pointer; }
@@ -426,7 +406,6 @@ div.wb-brand:hover { background: transparent; }
 .wb-dot.ok { background: var(--ok); }
 .wb-dot.warn { background: var(--warn); }
 .wb-top-end { display: flex; flex: none; align-items: center; gap: 8px; }
-/* Outside a server the menu sits in the middle of the window, not of the space after the logo. */
 .app-shell.wb:not(.in-server) .wb-top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 .app-shell.wb:not(.in-server) .wb-top > .wb-brand { justify-self: start; }
 .app-shell.wb:not(.in-server) .wb-top > .wb-menu { margin: 0; }
@@ -603,7 +582,6 @@ div.wb-brand:hover { background: transparent; }
   font-size: var(--fs-label);
   text-align: center;
 }
-/* Server tools as a wide grouped list; folded it keeps only the icons. */
 .wb-rail { flex: 0 0 204px; align-items: stretch; padding: 12px 12px 16px; transition: flex-basis var(--fast); }
 .wb-rail button { width: auto; height: 42px; flex-direction: row; align-items: center; gap: 12px; padding: 0 12px; border-radius: var(--r-md); font: 500 var(--fs-card)/1 var(--sans); text-align: left; }
 .wb-rail button svg { width: 20px; height: 20px; flex: none; }
@@ -661,7 +639,6 @@ div.wb-brand:hover { background: transparent; }
   .wb-brand span { display: none; }
 }
 
-/* Workbench home: running cards, stopped rows */
 .server-layout.cards.wb-live { grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); }
 .server-layout .server-card.wb-card {
   grid-template-columns: 44px minmax(0, 1fr) auto;
@@ -704,7 +681,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .wb-sec { margin: 0; color: var(--text-3); font-size: var(--fs-body); font-weight: 600; }
 .wb-sec b { color: var(--text-2); }
 
-/* Workbench tools: shared head, chips, inset lists */
 .app-shell.wb .wb-head {
   display: flex;
   flex-wrap: wrap;
@@ -813,7 +789,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-shell.wb .wb-sec { margin: 8px 0 2px; color: var(--text-3); font-size: var(--fs-body); font-weight: 600; }
 .app-shell.wb .wb-sec b { color: var(--text-4); }
 
-/* Console */
 .app-shell.wb .overview-console .console-main { gap: 16px; }
 .app-shell.wb .overview-console .live-head { padding: 0; border: 0; background: transparent; }
 .wb-console-box {
@@ -872,7 +847,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .wb-send:disabled { background: var(--raise); color: var(--text-4); cursor: default; }
 .app-shell.wb .overview-console .console-error { border: 0; border-radius: var(--r-md); background: var(--danger-soft); }
 
-/* Console stats inside the side panel */
 .wb-side .server-stats.bare {
   display: flex;
   width: auto;
@@ -892,7 +866,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .wb-side .server-stats.bare .stat-players { padding: 0; border: 0; background: transparent; }
 .stat-copy.wide { display: flex; width: 100%; align-items: center; justify-content: space-between; height: 40px; padding: 0 16px; border: 0; border-radius: var(--r-md); background: var(--raise); color: var(--text-2); cursor: pointer; }
 
-/* Files */
 .app-shell.wb .file-page { gap: 16px; }
 .wb-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wb-crumbs button:not(.wb-icon):not(.button) {
@@ -919,12 +892,10 @@ body.dragging-card { cursor: grabbing; user-select: none; }
   background: var(--panel-2);
 }
 
-/* Players */
 .app-shell.wb .player-page { gap: 16px; }
 .app-shell.wb .player-add { gap: 8px; padding: 0; border: 0; background: transparent; }
 .app-shell.wb .player-add input { height: 40px; padding: 0 16px; border-radius: var(--r-full); }
 
-/* Server settings */
 .app-shell.wb .props-page { gap: 16px; }
 .app-shell.wb .props-page .props-search { max-width: none; margin: 0; }
 .app-shell.wb .props-page .props-lock { display: flex; flex-direction: column; gap: 12px; }
@@ -969,7 +940,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
   .app-shell.wb.in-server .props-page .save-bar { display: none; }
 }
 
-/* Monitor */
 .app-shell.wb .monitor-page { gap: 16px; }
 .app-shell.wb .monitor-page .monitor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .app-shell.wb .monitor-page .monitor-grid > div { gap: 4px; padding: 16px 20px; border: 0; border-radius: var(--r-lg); background: var(--bg); }
@@ -996,7 +966,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-shell.wb .props-page .props-search { position: static; width: 260px; box-shadow: none; background: var(--raise); }
 .app-shell.wb .props-page .props-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent-line); }
 
-/* Workbench: remaining tools */
 .app-shell.wb .world-page > .world-head { grid-column: 1 / -1; }
 .app-shell.wb .world-page { grid-template-rows: auto minmax(0, 1fr); }
 .app-shell.wb .overview-head { margin-bottom: 2px; }
@@ -1028,7 +997,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-shell.wb .log-page .audit-center,
 .app-shell.wb .log-page .audit-list { border: 0; border-radius: var(--r-lg); background: var(--bg); }
 
-/* App screens (settings, web panel, tasks, Java, trash, SFTP) */
 .app-frame .modal-backdrop.as-panel .add-modal { padding: 24px 32px; }
 .app-frame .modal-backdrop.as-panel .add-modal > h2,
 .app-frame .modal-backdrop.as-panel .panel-head h2,
@@ -1049,7 +1017,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-frame .settings-group .setting-row:hover { background: transparent; }
 .app-frame .web-card { border: 0; border-radius: var(--r-lg); background: var(--bg); }
 
-/* Server creation, step by step */
 .app-frame .modal-backdrop.as-panel .add-modal.modal-create { position: relative; padding: 0; overflow-y: auto; }
 .app-frame .modal-create > .close { top: 18px; right: auto; left: 20px; }
 .wb-create { display: flex; min-height: 100%; flex-direction: column; gap: 0; }
@@ -1125,7 +1092,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .wb-summary dd { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-card); font-weight: 600; }
 .app-frame .wb-create .wizard-pick { padding: 16px 20px; border: 0; border-radius: var(--r-lg); background: var(--bg); }
 
-/* Give the console more room: compact header and stats strip on narrower windows */
 .app-shell.wb.in-server .instance-body:has(.overview-console):not(:has(.log-page)) { padding: 16px 16px; }
 .app-shell.wb .overview-console .console-main { gap: 8px; }
 .app-shell.wb .overview-console .wb-head { min-height: 40px; }
@@ -1157,7 +1123,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
   .app-shell.wb .overview-console .stat-status { padding: 8px; }
 }
 
-/* Side panel only on console and settings changes; run controls sit in the server tab row */
 .wb-run { display: flex; flex: none; align-items: center; gap: 8px; align-self: center; padding-bottom: 2px; }
 .app-shell.wb .wb-run .button.wb-pill { height: 34px; padding: 0 16px; }
 .app-shell.wb .wb-run .wb-icon { width: 34px; height: 34px; }
@@ -1168,7 +1133,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .wb-toggle.small { margin-left: auto; font-size: var(--fs-label); }
 .version-field .field-label:has(.wb-toggle) { display: flex; align-items: center; gap: 8px; }
 
-/* App screens sit on the black page like My servers; their cards are the raised surface */
 .app-frame .modal-backdrop.as-panel { left: 0; right: 0; bottom: 0; border-radius: 0; background: var(--bg); }
 .app-frame .modal-backdrop.as-panel .settings-group,
 .app-frame .modal-backdrop.as-panel .web-card,
@@ -1180,9 +1144,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-frame .wb-create .wizard-foot { border-top: 0; background: linear-gradient(transparent, var(--bg) 30%); }
 .wb-summary-pick .dropdown { width: 240px; }
 
-/* Game picker */
-
-/* Right-click menu */
 .context-menu {
   position: fixed;
   z-index: 1000;
@@ -1225,9 +1186,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .context-menu hr { width: calc(100% - 12px); height: 1px; margin: 4px 8px; border: 0; background: var(--line-soft); }
 @keyframes context-in { from { opacity: 0; transform: scale(0.97); } }
 
-/* Stopped servers: separate cards, not one joined panel */
-
-/* Top menu: the chosen pill slides to the new tab */
 .wb-menu { position: relative; }
 .wb-menu-mark {
   position: absolute;
@@ -1243,22 +1201,12 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .wb-menu button.on,
 .wb-menu button.on:hover { background: transparent; color: var(--primary-ink); }
 @media (prefers-reduced-motion: reduce) { .wb-menu-mark { transition: none; } }
-/* Stopped servers sit in columns like the running cards instead of full-width bars */
 
-
-/* Stopped server cards: name on top, state and core under it */
-
-/* Top-menu screens switch without motion */
 .app-frame .modal-backdrop.as-panel,
 .app-frame .modal-backdrop.as-panel > .add-modal { animation: none; }
 
-
-/* Stopped server cards, larger */
-
-/* Scrolling forms keep a little room so focus rings are not cut off */
 .task-form { padding: 4px; margin-left: -4px; margin-right: -4px; }
 
-/* Editor, Workbench look: explorer and editor as two rounded panes */
 .app-shell.wb .ide { gap: 12px; border: 0; border-radius: 0; overflow: visible; background: transparent; grid-template-columns: 248px minmax(0, 1fr); }
 .app-shell.wb .ide-explorer { border: 0; border-radius: var(--r-lg); background: var(--bg); overflow: hidden; }
 .app-shell.wb .ide-explorer-head { padding: 16px 12px 8px 16px; }
@@ -1297,7 +1245,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-shell.wb .ide-status-dirty { color: var(--warn); }
 .app-shell.wb .ide-status-dirty .ide-dot { background: var(--warn); }
 
-/* New session: a full screen like server creation, not a popup */
 .app-frame .modal-backdrop.session-page { z-index: 75; }
 .app-frame .modal-backdrop.as-panel .add-modal.modal-session { position: relative; padding: 0; overflow-y: auto; }
 .modal-session .session-close { position: absolute; top: 18px; left: 20px; right: auto; }
@@ -1329,7 +1276,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .session-body .ssh-card,
 .session-body .panel-card { border-radius: var(--r-lg); }
 
-/* Fewer scrollbars: boxes that only overflowed by a few rows now fit */
 .wb-side { gap: 12px; padding: 16px 20px; }
 .wb-side .server-stats.bare .stat-card { padding: 12px 12px; }
 .monitor-page .monitor-insight { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1361,14 +1307,12 @@ body.dragging-card { cursor: grabbing; user-select: none; }
   .app-shell.wb .workspace-body > .monitor-grid { display: none; }
 }
 
-/* Home summary: a thin row of pills, not four big tiles */
 .app-shell.wb .list-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
 .app-shell.wb .list-summary > div { display: inline-flex; flex-direction: row; align-items: baseline; gap: 8px; min-height: 0; padding: 8px 16px; border: 0; border-radius: var(--r-full); background: var(--panel); }
 .app-shell.wb .list-summary > div span { color: var(--text-3); font-size: var(--fs-body); }
 .app-shell.wb .list-summary > div strong { font-size: var(--fs-body); line-height: 1.2; }
 .app-shell.wb .list-summary strong small { font-size: var(--fs-label); }
 
-/* Hover a player count to see who is online */
 .player-peek-host { position: relative; }
 .player-peek { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; display: none; min-width: 170px; max-width: 240px; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--raise); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); pointer-events: none; }
 .player-peek-host:hover > .player-peek { display: flex; }
@@ -1377,15 +1321,11 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .peek-face { display: grid; place-items: center; background: var(--panel); color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
 .player-peek small { padding: 2px 4px; color: var(--text-3); font-size: var(--fs-label); }
 
-/* Home row: session tabs, summary pills and actions on one line; game filter is a button by the search */
 .app-shell.wb .place-row { flex-wrap: wrap; }
 .app-shell.wb .place-row .list-summary { margin: 0; }
 .app-shell.wb .place-row .place-actions { margin-left: auto; }
 .app-shell.wb .topbar-title p:empty { display: none; }
 
-/* Dev-only text editor */
-
-/* Players: full-width rows with the access buttons in view */
 .player-quick { display: flex; flex: none; align-items: center; gap: 8px; }
 .player-quick-button { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); font: 500 var(--fs-body) var(--sans); cursor: pointer; transition: background var(--fast), color var(--fast); }
 .player-quick-button svg { width: 14px; height: 14px; }
@@ -1394,8 +1334,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .player-quick-button.danger:hover { background: var(--danger-soft); color: var(--danger); }
 .player-quick-button.danger.on { background: var(--danger-soft); color: var(--danger); }
 
-
-/* Run buttons in the status panel header, next to the server name */
 .wb-side-head { align-items: center; }
 .wb-side-head > .wb-run { flex: none; align-self: center; padding-bottom: 0; }
 .wb-side-head > .wb-run .wb-pill { height: 36px; padding: 0 16px; }
@@ -1406,18 +1344,15 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .wb-side-head:has(> .wb-run .wb-pill) .wb-side-title > .wb-state,
 .wb-side-head:has(> .wb-run .wb-pill) .wb-side-title > strong { padding-right: 152px; }
 
-/* Start + menu at the right end of the overview heading when the server is off */
 .app-shell.wb .overview-head { display: flex; align-items: center; }
 .app-shell.wb .overview-head > .wb-run { margin-left: auto; padding-bottom: 0; }
 
-/* One focus ring: the field border lights up, no outline around it */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible,
 textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--accent-line); }
 :is(.search, .palette-input, .path-picker):focus-within { outline: none; border-color: var(--accent-line); }
 :is(.search, .palette-input, .path-picker) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible { border-color: transparent; }
 .wb-menu .wb-count { color: var(--text-3); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 
-/* Backup browser: files in a backup next to the server now */
 .bk-browser { display: grid; gap: 16px; }
 .bk-browser .wb-head .wb-icon { flex: none; }
 .bk-search { width: min(320px, 100%); }
@@ -1443,7 +1378,6 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .bk-diff-legend .bk-line { padding: 1px 8px; border-radius: var(--r-xs); font-family: var(--mono); }
 .bk-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 12px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
 
-/* Velocity network card on the Network page */
 .proxy-net { display: grid; gap: 8px; }
 .proxy-net-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .proxy-net-tags { display: flex; align-items: center; gap: 8px; }
@@ -1453,7 +1387,6 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .proxy-net-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .proxy-net-notes { display: grid; gap: 4px; margin: 0; padding-left: 20px; color: var(--text-2); font-size: var(--fs-body); }
 
-/* Map area tools: send an online player to the picked spot */
 .map-area-send { display: grid; gap: 8px; }
 .map-area-people { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -1499,12 +1432,10 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .plugin-config-group .setting-row small { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .integ-value.wide { width: 260px; text-align: left; }
 .app-shell.wb .integ-main > .card, .app-shell.wb .plugin-config > .card { padding: 16px 20px; border: 0; border-radius: var(--r-lg); background: var(--bg); }
-/* Plugin and mod settings inside the addons tab */
 .addon-page.settings > :not(.addon-bar):not(.plugin-settings) { display: none; }
 .addon-page.settings .addon-bar > :not(h1):not(.addon-view) { display: none; }
 .addon-bar .addon-view { margin-left: 8px; }
 .addon-page .plugin-settings { margin-top: 4px; }
-/* Side lists stay put; only the right side scrolls */
 @media (min-width: 1001px) {
   .instance-body:has(.integ-layout) { display: flex; overflow: hidden; }
   .instance-body:has(.integ-layout) > .tool-content { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 16px; }
@@ -1512,29 +1443,24 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
   .instance-body:has(.integ-layout) .integ-nav { position: static; max-height: 100%; align-self: stretch; }
   .instance-body:has(.integ-layout) .integ-main { align-self: stretch; align-content: start; height: 100%; padding-bottom: 4px; overflow-y: auto; }
 }
-/* Integration cards fill both columns instead of leaving gaps under short cards */
 .integrations-page .integ-grid { display: block; columns: 2 380px; column-gap: 8px; }
 .integrations-page .integ-grid > * { margin: 0 0 8px; break-inside: avoid; }
 .integrations-page .integ-grid > .integ-wide { column-span: all; }
-/* Inventory and ender chest side by side */
 .inv-pair { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: start; margin-top: 12px; }
 .add-modal.player-detail:has(.inv-pair) { width: min(900px, calc(100vw - 48px)); max-width: none; }
 .inv-pair > .inv-screen { margin-top: 0; }
 .inv-title { color: var(--text-2); font-size: var(--fs-body); font-weight: 600; }
 .inv-pair + .inv-unknown-list { max-width: none; margin-top: 12px; }
-/* Durability bar under damaged items */
 .inv-dura { position: absolute; left: 4px; right: 4px; bottom: 3px; height: 3px; border-radius: var(--r-xs); background: var(--raise-hover); }
 .inv-dura::after { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--left) * 100%); border-radius: inherit; background: var(--ok); }
 .inv-dura.warn::after { background: var(--warn); }
 .inv-dura.danger::after { background: var(--danger); }
-/* Page title, notes and tabs stay put; only the page body scrolls */
 .instance-body:has(> .tool-content > .page-body) { display: flex; flex-direction: column; overflow: hidden; }
 .instance-body:has(> .tool-content > .page-body) > .tool-content { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .instance-body:has(> .tool-content > .page-body) > .tool-content > :not(.page-body) { flex: none; }
 .tool-content > .page-body { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 16px; margin-right: -12px; padding: 2px 12px 16px 0; overflow-y: auto; scrollbar-gutter: stable; }
 .tool-content > .page-body > * { flex: none; }
 .app-shell.wb .props-page .props-lock.page-body { gap: 12px; }
-/* Plugin detail page: dark boxes give the header, description and links their own areas */
 .app-shell.wb .project-head { border: 0; background: var(--bg); }
 .app-shell.wb .project-overview { grid-template-columns: minmax(0, 1fr) 240px; gap: 12px; }
 .app-shell.wb .project-overview > .md-body { max-width: none; min-width: 0; padding: 24px 28px; border-radius: var(--r-lg); background: var(--bg); }
@@ -1543,21 +1469,17 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .app-shell.wb .project-links h4 { margin-top: 4px; }
 @media (max-width: 900px) { .app-shell.wb .project-overview { grid-template-columns: minmax(0, 1fr); } }
 .inv-pair .inv-gear { grid-template-columns: auto auto; gap: 4px 12px; }
-/* Plugin list: the dark table box scrolls, the title and filters stay */
 .instance-body:has(> .addon-page:not(.settings) .addon-list) { display: flex; flex-direction: column; overflow: hidden; }
 .instance-body > .addon-page:not(.settings):has(.addon-list) { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 16px; }
 .instance-body > .addon-page:not(.settings):has(.addon-list) > :not(.addon-drop) { flex: none; }
 .addon-page:not(.settings) > .addon-drop:has(> .addon-list) { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .addon-page:not(.settings) > .addon-drop > .addon-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-/* Plugin detail overview: the description box scrolls inside itself */
 .project-body:has(> .project-overview) { display: flex; overflow: hidden; padding-bottom: 0; }
 .project-body > .project-overview { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .app-shell.wb .project-overview > .md-body { max-height: 100%; overflow-y: auto; }
 .project-overview > .project-links { position: static; align-self: start; }
 @media (max-width: 900px) { .project-body:has(> .project-overview) { display: block; overflow: auto; } .app-shell.wb .project-overview > .md-body { max-height: none; } }
-/* Plugin list header row stays while rows scroll; wider search */
 .app-shell.wb .addon-page .addon-bar .addon-search { width: 320px; }
-/* Logs: each view's main box fills the page and scrolls inside itself */
 .log-page > .page-body { overflow: hidden; padding-bottom: 0; }
 .log-page > .page-body > *,
 .log-page .timeline-panel,
@@ -1572,15 +1494,12 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .log-page .audit-center,
 .log-page .crash-page { overflow: hidden; }
 .log-page .crash-page { padding: 0; }
-/* Server settings: one category scrolls inside its own box */
 .props-lock.page-body:has(> .props-section:only-child) { overflow: hidden; padding-bottom: 0; }
 .props-lock.page-body > .props-section:only-child { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-/* Disk dialog: the size list scrolls inside its own box */
 .disk-body { display: flex; flex-direction: column; overflow: hidden; padding-right: 0; }
 .disk-body > * { flex: none; }
 .disk-body > .disk-list { flex: 1 1 auto; min-height: 160px; align-content: start; padding: 0 12px 12px; overflow-y: auto; border-radius: var(--r-md); background: var(--bg); }
 .disk-body > .disk-list > h4 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 0 8px; background: var(--bg); }
-/* Backup: pick folders and files */
 .backup-pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
 .backup-pick-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--panel-2); color: var(--text-2); font-size: var(--fs-body); cursor: pointer; }
 .backup-pick-item.on { background: var(--raise-hover); color: var(--text); }
@@ -1588,16 +1507,13 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .backup-pick-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .backup-pick-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .app-shell.wb .backup-pick { padding: 16px 20px; border: 0; border-radius: var(--r-lg); background: var(--bg); }
-/* Install window: each project sits in its own dark box */
 .app-shell.wb .catalog-card:not(.skeleton) { border: 0; border-radius: var(--r-lg); background: var(--bg); }
 .app-shell.wb .catalog-card.opens:hover { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-/* Home: summary tiles above the server list */
 .app-shell.wb .home-summary .list-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 16px; }
 .app-shell.wb .home-summary .list-summary > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 20px; border-radius: var(--r-lg); background: var(--panel); }
 .app-shell.wb .home-summary .list-summary > div span { font-size: var(--fs-label); }
 .app-shell.wb .home-summary .list-summary > div strong { font-size: var(--fs-title); font-weight: 700; line-height: 1.15; }
 .app-shell.wb .home-summary .list-summary strong small { font-size: var(--fs-body); }
-/* Claude accounts dialog: one dark box of account rows, the add form as its last row */
 .ask-dialog.claude-accounts { gap: 12px; }
 .claude-accounts .modal-copy { margin: 0; }
 .claude-account-list { display: grid; gap: 2px; padding: 8px; border-radius: var(--r-lg); background: var(--bg); }
@@ -1609,11 +1525,9 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .claude-account-current svg { width: 14px; height: 14px; color: var(--ok); }
 .claude-accounts .claude-account-add { display: flex; align-items: center; gap: 12px; margin: 4px 0 0; padding: 8px 12px; border-top: 1px solid var(--line-soft); }
 .claude-accounts .claude-account-add input { flex: 1; min-width: 0; height: 36px; }
-/* Number settings: the unit sits inside the same box as the number */
 .setting-row .setting-input:has(> input[type=number]) { gap: 8px; height: 40px; padding: 0 16px 0 4px; border-radius: var(--r-md); background: var(--raise); color: var(--text-3); font-size: var(--fs-body); }
 .setting-row .setting-input:has(> input[type=number]):focus-within { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .setting-row .setting-input > input[type=number] { width: 76px; height: 100%; padding: 0 2px; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; }
-/* SFTP: a text file opened in place of the two panes */
 .sftp-editor { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; border-radius: var(--r-lg); background: var(--bg); }
 .sftp-editor-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
 .sftp-editor-title { display: grid; gap: 2px; min-width: 0; }
@@ -1622,7 +1536,6 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .sftp-editor-body { display: flex; flex: 1; min-height: 0; }
 .sftp-editor-body > * { flex: 1; min-width: 0; }
 .sftp-panes[hidden] { display: none; }
-/* Git tab */
 .instance-body:has(> .git-tool) { display: flex; overflow: hidden; }
 .instance-body > .git-tool { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 16px; }
 .git-page { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 12px; }
@@ -1674,14 +1587,11 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .web-login-switch { justify-self: center; margin-top: 4px; font-size: var(--fs-body); }
 @media (max-width: 900px) { .git-layout { grid-template-columns: minmax(0, 1fr); } }
 .git-main .bk-diff { margin: 0; padding: 12px 16px; border: 0; border-radius: 0; background: transparent; }
-/* Every server page shows its title (2026-12-04): the highlighted rail icon alone doesn't say where you are. */
 .instance-body .monitor-page > .wb-note { display: none; }
 .app-shell.wb .topbar-title:has(> h1:only-child) { display: none; }
 .file-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 .app-shell.wb .topbar:has(> .topbar-title:has(> h1:only-child)) .topbar-actions { margin-left: auto; }
 
-
-/* Agent: conversation list, todo list, compact summary */
 .claude-main { display: flex; flex: 1; min-height: 0; gap: 8px; }
 .claude-main > .chat { min-width: 0; }
 .claude-main.with-list { display: grid; grid-template-columns: 240px minmax(0, 1fr); }
@@ -1734,7 +1644,6 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .chat-todo-mark i { width: 11px; height: 11px; border: 1.5px solid var(--text-4); border-radius: 50%; }
 @media (max-width: 860px) { .claude-main.with-list { grid-template-columns: minmax(0, 1fr); } .chat-sessions { max-height: 160px; } }
 
-/* Page rows that replaced the title rows */
 .props-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .props-bar .wb-chips { min-width: 0; }
 .backup-top { display: flex; align-items: stretch; gap: 8px; }
@@ -1747,18 +1656,15 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .claude-main > .chat-sessions { margin: 0; }
 .instance-body .wb-crumbs { margin: 0; }
 
-/* Server settings: the restart note sits in the chip row */
 .props-note { display: inline-flex; align-items: center; gap: 8px; height: 36px; color: var(--text-3); font-size: var(--fs-body); white-space: nowrap; }
 .props-note svg { width: 14px; height: 14px; flex: none; }
 
-/* Agent: folding the conversation list */
 .chat-session-top { display: flex; align-items: center; gap: 4px; }
 .chat-session-top .chat-session-new { flex: 1; min-width: 0; }
 .claude-main.with-list.list-folded { grid-template-columns: 44px minmax(0, 1fr); }
 .chat-sessions.folded { align-items: center; gap: 4px; padding: 4px; }
 @media (max-width: 860px) { .claude-main.with-list.list-folded { grid-template-columns: minmax(0, 1fr); } .chat-sessions.folded { flex-direction: row; } }
 
-/* Memo tab: to-dos and notes for one server */
 .memo-state { color: var(--text-3); font-size: var(--fs-label); }
 .memo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 8px; align-items: start; }
 .memo-count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 8px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); font-size: var(--fs-label); font-weight: 600; }
@@ -1781,7 +1687,6 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .memo-done > .button { margin: 8px 0 0 4px; }
 .memo-notes { width: 100%; min-height: 140px; resize: vertical; font-size: var(--fs-body); line-height: 1.6; }
 
-/* Agent: skills panel */
 .claude-main[hidden] { display: none; }
 .skills-page { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 12px; flex: 1 1 0; min-height: 0; }
 .skills-list { display: flex; flex-direction: column; gap: 8px; min-height: 0; margin: 0; padding: 8px; border: 1px solid var(--line-soft); border-radius: var(--r-lg); background: var(--panel); }
@@ -1799,7 +1704,6 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .skills-said { font-size: var(--fs-label); }
 @media (max-width: 860px) { .skills-page { grid-template-columns: minmax(0, 1fr); } .skills-list { max-height: 220px; } }
 
-/* Memo pictures */
 .memo-drop { min-width: 0; }
 .memo-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 8px; }
 .memo-image { position: relative; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: var(--inset); }
@@ -1813,7 +1717,6 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .memo-image-add:hover { background: var(--raise); color: var(--text); }
 .memo-image-add svg { width: 18px; height: 18px; }
 
-/* Memo: several memos, pictures on to-dos */
 .memo-notes-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .memo-notes-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .memo-note { display: flex; flex-direction: column; gap: 8px; }
@@ -1825,7 +1728,6 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .memo-images.small .memo-image-close { top: 2px; right: 2px; width: 20px; height: 20px; }
 .memo-todos li .memo-image.big { margin: 0 0 8px 28px; }
 
-/* Pumpkin-style inline completion: the rest of the best match, faded, after the cursor. */
 .console-command-field { position: relative; }
 .console-command-field input { position: relative; z-index: 1; }
 .console-ghost {

@@ -1,16 +1,3 @@
-//! Studio maker M5 on Pumpkin: studio mobs (the `mob` kind) and their skills. A studio mob is a vanilla mob with
-//! our name, attributes, equipment, goals and model, tagged `monolab:mob` = its id so it's known again after a
-//! restart or when its chunk loads again. Same files as the Paper add-on (`StudioMobs.java`); the skill actions
-//! (`damage`, `heal`, `potion`, `launch`, `particle`, `projectile`, `summon`) also run in rules, commands and
-//! items, on the run's player.
-//!
-//! Drops work like Paper: the death event's drop list is changed (`vanillaDrops`, `dropEquipment`, `loot`) and its
-//! experience set (`exp`).
-//!
-//! What Pumpkin can't do yet (for the fork, see `docs/studio-maker.md` §4); the file's status says so when it's used:
-//! - No target goals to add back, so wander and look can only be turned off together with attack.
-//! - The player's `launch-projectile` does nothing on this API; projectiles are spawned and pushed instead.
-
 use super::Studio;
 use super::play::{Run, TAG, object};
 use crate::names;
@@ -25,14 +12,10 @@ use std::collections::{HashMap, HashSet};
 use studio_format::fields::{self, Data};
 use studio_format::mob as rules;
 
-/// Tag key on every studio mob (namespace [`TAG`]); the value is the mob's id.
 const KEY: &str = "mob";
-/// The most mobs one `summon` makes.
 const MOST_SUMMON: f64 = 20.0;
-/// The most experience a mob file gives (the same as Paper).
 const MOST_EXP: f64 = 100_000.0;
 
-/// The stats a mob file sets (besides `health`), and the attribute each one is.
 const ATTRIBUTES: [(&str, Attribute); 7] = [
     ("damage", Attribute::AttackDamage),
     ("speed", Attribute::MovementSpeed),
@@ -43,7 +26,6 @@ const ATTRIBUTES: [(&str, Attribute); 7] = [
     ("size", Attribute::Scale),
 ];
 
-/// `equipment` keys and their slots.
 const SLOTS: [(EquipmentSlot, &str); 6] = [
     (EquipmentSlot::Head, "head"),
     (EquipmentSlot::Chest, "chest"),
@@ -53,7 +35,6 @@ const SLOTS: [(EquipmentSlot, &str); 6] = [
     (EquipmentSlot::OffHand, "offhand"),
 ];
 
-/// One skill, copied out of the file so it can run while the studio changes.
 #[derive(Clone)]
 struct Skill {
     trigger: String,
@@ -66,12 +47,9 @@ struct Skill {
     actions: Value,
 }
 
-/// A mob file as the add-on uses it.
 struct Def {
     data: Data,
-    /// The file (and its model's file) as text, to tell what changed on a reload.
     text: String,
-    /// The name without tags, for `<mob>`.
     plain: String,
     skills: Vec<Skill>,
     loot: String,
@@ -114,7 +92,6 @@ impl Def {
         }
     }
 
-    /// What this file asks that Pumpkin can't do yet, for its status.
     fn problems(&self) -> Vec<String> {
         let mut out = Vec::new();
         let ai = object(&self.data, "ai");
@@ -125,15 +102,11 @@ impl Def {
     }
 }
 
-/// A studio mob in the world.
 struct Alive {
     id: String,
     entity: Entity,
-    /// Who hurt it last (entity id): the killer for `death` skills, loot and exp.
     hit_by: Option<u32>,
-    /// A damage event came and no attacker followed yet: `damaged` runs with nobody on the next tick.
     hurt: bool,
-    /// Per skill (its place in the file): the next `timer` tick, and the tick its cooldown ends.
     due: HashMap<usize, u64>,
     ready: HashMap<usize, u64>,
 }
@@ -144,10 +117,8 @@ impl Alive {
     }
 }
 
-/// Who a skill's actions run on.
 enum Target {
     Player(Player),
-    /// Not a player: entity id and name.
     Entity(u32, String),
 }
 
@@ -155,17 +126,12 @@ enum Target {
 pub struct Mobs {
     defs: HashMap<String, Def>,
     alive: HashMap<u32, Alive>,
-    /// Per mob id: seconds counted toward its next natural spawn try.
     clocks: HashMap<String, u64>,
-    /// Who hit any entity last (entity id → attacker id), for the killer of loot tables that drop from mobs.
     last_hit: HashMap<u32, u32>,
 }
 
 impl Studio {
-    // ---------- files ----------
 
-    /// The files changed: read the mob files again, report what Pumpkin can't do, and dress the living mobs
-    /// whose file (or model) changed. Mobs whose file is gone or off are removed, like NPCs.
     pub(super) async fn rebuild_mobs(&mut self, server: &Server) {
         let rows: Vec<(String, Data)> = self.active_rows("mob").into_iter().map(|(id, data)| (id.to_string(), data.clone())).collect();
         let mut defs = HashMap::new();
@@ -219,16 +185,10 @@ impl Studio {
         }
     }
 
-    /// When the add-on stops: the mobs stay in the world (they're saved with it and taken over again); their models
-    /// go with `Models::stop`.
     pub(super) fn stop_mobs(&mut self) {
         self.play.mobs.alive.clear();
     }
 
-    // ---------- spawning ----------
-
-    /// Spawns studio mob `id` at a spot (only where the chunk is loaded) and runs its `spawn` skills.
-    /// Returns its entity id.
     pub(super) async fn spawn_mob(&mut self, server: &Server, id: &str, world: &World, (x, y, z): (f64, f64, f64)) -> Option<u32> {
         let data = self.play.mobs.defs.get(id)?.data.clone();
         let base = clean(&rules::base(&data));
@@ -252,7 +212,6 @@ impl Studio {
         Some(eid)
     }
 
-    /// Puts a file on a mob: name, stats, equipment, goals and model. `fresh` = just spawned (full health).
     async fn dress(&mut self, server: &Server, entity: &Entity, id: &str, data: &Data, fresh: bool) {
         let name = fields::text(data, "name", "");
         if !name.trim().is_empty() {
@@ -290,8 +249,6 @@ impl Studio {
             mob.set_persistence_required(flag(data, "persistent", false));
             mob.set_can_pick_up_loot(flag(object(data, "ai"), "pickup", false));
         }
-        // Goals off are taken out one by one, the rest stay (Paper's `MobGoals`): attack off takes the target goals,
-        // wander and look their own.
         let ai = object(data, "ai");
         let (attack, wander, look) = (flag(ai, "attack", true), flag(ai, "wander", true), flag(ai, "look", true));
         if !(attack && wander && look)
@@ -330,10 +287,6 @@ impl Studio {
         }
     }
 
-    // ---------- every tick ----------
-
-    /// Every studio tick (10 server ticks): `damaged` without an attacker, `timer` skills; once a second the
-    /// world's tagged mobs, sunburn and natural spawns.
     pub(super) async fn tick_mobs(&mut self, server: &Server) {
         if self.play.mobs.defs.is_empty() && self.play.mobs.alive.is_empty() {
             return;
@@ -370,8 +323,6 @@ impl Studio {
     }
 
     async fn second_mobs(&mut self, server: &Server) {
-        // Match the world's tagged mobs: new ones (after a restart, or a chunk loaded again) are taken over, gone
-        // ones (unloaded, despawned) forgotten.
         let mut seen = HashSet::new();
         let mut found = Vec::new();
         for world in server.get_all_worlds() {
@@ -397,7 +348,6 @@ impl Studio {
                 entity.remove();
                 continue;
             };
-            // Name, stats and equipment were saved with it; goals and the model come back.
             self.dress(server, &entity, &id, &data, false).await;
             self.play.mobs.alive.insert(entity.get_id(), Alive::new(&id, entity));
         }
@@ -405,7 +355,6 @@ impl Studio {
         self.spawn_naturally(server).await;
     }
 
-    /// `"burn": true`: the mob catches fire in daylight under the open sky, like the undead.
     fn sunburn(&self) {
         let mobs = &self.play.mobs;
         for alive in mobs.alive.values() {
@@ -428,8 +377,6 @@ impl Studio {
         }
     }
 
-    /// Natural spawns: every `every` seconds, for each online player in a listed world, `chance`% to try one spot
-    /// 16..`radius` blocks away on the surface.
     async fn spawn_naturally(&mut self, server: &Server) {
         let rows: Vec<(String, rules::Spawn)> =
             self.play.mobs.defs.iter().map(|(id, def)| (id.clone(), rules::spawn(&def.data))).filter(|(_, spawn)| spawn.enabled).collect();
@@ -480,15 +427,10 @@ impl Studio {
         }
     }
 
-    /// A random number in 0..1.
     fn fraction(&mut self) -> f64 {
         (self.next_random() % 1_000_000) as f64 / 1_000_000.0
     }
 
-    // ---------- events (called from lib.rs) ----------
-
-    /// A living entity is about to be hurt (`EntityDamageEvent`). A studio mob plays `hurt`; its `damaged` skills
-    /// run on the next tick unless an attacker follows (`mob_hit`).
     pub fn mob_hurt(&mut self, entity_id: i32) {
         let eid = entity_id as u32;
         let ours = match self.play.mobs.alive.get_mut(&eid) {
@@ -503,8 +445,6 @@ impl Studio {
         }
     }
 
-    /// An entity hurts another (`EntityDamageByEntityEvent`): `damaged` skills of a studio mob that was hit and
-    /// `attack` skills of one that hit.
     pub async fn mob_hit(&mut self, server: &Server, entity_id: i32, damager_id: i32) {
         let (victim, damager) = (entity_id as u32, damager_id as u32);
         if self.play.mobs.last_hit.len() > 512 {
@@ -528,11 +468,6 @@ impl Studio {
         }
     }
 
-    /// A living entity died (`EntityDeathEvent`, before its drops): a studio mob runs its `death` skills, its
-    /// model plays `death`, and its drops and experience are changed like on Paper: without `vanillaDrops` the
-    /// vanilla ones go, `dropEquipment` adds the file's equipment, `loot` adds a roll, `exp` sets the experience.
-    /// Before the drops: the player who killed it (last hit) counts it for quests, as `studio:<id>` for our mobs
-    /// and the vanilla name otherwise (a studio mob counts for both).
     pub async fn quest_kill(&mut self, server: &Server, entity_id: i32) {
         let eid = entity_id as u32;
         let Some(killer) = self.play.mobs.alive.get(&eid).and_then(|one| one.hit_by).or_else(|| self.play.mobs.last_hit.get(&eid).copied())
@@ -549,7 +484,6 @@ impl Studio {
         }
     }
 
-    /// What a rule calls an entity: `studio:<id>` for our mobs, else its type (`zombie`).
     pub fn entity_name(&self, server: &Server, entity_id: i32) -> String {
         let eid = entity_id as u32;
         if let Some(one) = self.play.mobs.alive.get(&eid) {
@@ -561,7 +495,6 @@ impl Studio {
         self.entity_by_id(server, eid).map(|entity| clean(&crate::map::biome_name(&format!("{:?}", entity.get_type())))).unwrap_or_default()
     }
 
-    /// The player who last hit this entity, for the `kill` rule event.
     pub fn killer_of(&self, server: &Server, entity_id: i32) -> Option<Player> {
         let eid = entity_id as u32;
         let killer = self.play.mobs.alive.get(&eid).and_then(|one| one.hit_by).or_else(|| self.play.mobs.last_hit.get(&eid).copied())?;
@@ -613,8 +546,6 @@ impl Studio {
         self.play.mobs.alive.remove(&eid);
     }
 
-    /// Any mob died (before [`Self::mob_died`]): the loot tables that drop from it add to (or replace) its drops,
-    /// like Paper. A studio mob without `vanillaDrops` drops only what its file says.
     pub async fn mob_loot(&mut self, server: &Server, entity_id: i32, drops: &mut Vec<ItemStack>) {
         let eid = entity_id as u32;
         let killer = self.play.mobs.last_hit.remove(&eid);
@@ -651,7 +582,6 @@ impl Studio {
             }
             let shown = match &player {
                 Some(player) => super::shows(&data, player, &world),
-                // With no player to ask, only the world part of `show` counts; a permission means "players only".
                 None => {
                     let show = fields::show(&data);
                     show.permission.is_empty() && (show.worlds.is_empty() || show.worlds.contains(&world))
@@ -668,7 +598,6 @@ impl Studio {
         }
     }
 
-    /// A mob picked a new target (`EntityTargetEvent`): a studio mob's `target` skills.
     pub async fn mob_targeted(&mut self, server: &Server, entity_id: i32, target_id: Option<i32>) {
         let eid = entity_id as u32;
         if let Some(target) = target_id
@@ -678,8 +607,6 @@ impl Studio {
         }
     }
 
-    /// A player right-clicked an entity (after NPCs and models): a studio mob's `interact` skills. True (cancel
-    /// the vanilla click) when it has any.
     pub async fn mob_clicked(&mut self, server: &Server, player: &Player, entity_id: i32) -> bool {
         let eid = entity_id as u32;
         let Some(id) = self.play.mobs.alive.get(&eid).map(|one| one.id.clone()) else { return false };
@@ -689,21 +616,15 @@ impl Studio {
         has
     }
 
-    /// An entity is about to catch fire (`EntityCombustEvent`): true (cancel it) when a studio mob with
-    /// `"burn": false` would burn in daylight (`cause` is `sunlight`). Fire, lava and burning arrows still burn it.
     pub fn mob_fireproof(&self, entity_id: i32, cause: &str) -> bool {
         let mobs = &self.play.mobs;
         cause == "sunlight" && mobs.alive.get(&(entity_id as u32)).and_then(|alive| mobs.defs.get(&alive.id)).is_some_and(|def| !def.burn)
     }
 
-    /// An entity is about to pick up an item (`EntityPickupItemEvent`): true (cancel it) for a studio mob with
-    /// `"pickup": false`.
     pub fn mob_no_pickup(&self, entity_id: i32) -> bool {
         let mobs = &self.play.mobs;
         mobs.alive.get(&(entity_id as u32)).and_then(|alive| mobs.defs.get(&alive.id)).is_some_and(|def| !def.pickup)
     }
-
-    // ---------- skills ----------
 
     async fn fire_skills(&mut self, server: &Server, eid: u32, trigger: &str, other: Option<u32>) {
         let Some(id) = self.play.mobs.alive.get(&eid).map(|one| one.id.clone()) else { return };
@@ -719,7 +640,6 @@ impl Studio {
         }
     }
 
-    /// One skill: cooldown and chance, then its conditions and actions once per target.
     async fn run_skill(&mut self, server: &Server, eid: u32, index: usize, skill: &Skill, other: Option<u32>) {
         let now = self.ticks;
         let Some((id, ready)) = self.play.mobs.alive.get(&eid).map(|one| (one.id.clone(), one.ready.get(&index).copied().unwrap_or(0)))
@@ -786,7 +706,6 @@ impl Studio {
         }
     }
 
-    /// A player, one of our mobs, or any entity, by entity id.
     fn target_of(&self, server: &Server, id: u32) -> Option<Target> {
         if let Some(player) = server.get_all_players().into_iter().find(|one| one.as_entity().get_id() == id) {
             return Some(Target::Player(player));
@@ -799,7 +718,6 @@ impl Studio {
         Some(Target::Entity(id, entity_name(&entity)))
     }
 
-    /// An entity by id: ours first, then players, then every world.
     pub(super) fn entity_by_id(&self, server: &Server, id: u32) -> Option<Entity> {
         if let Some(living) = self.play.mobs.alive.get(&id).and_then(|alive| alive.entity.as_living()) {
             return Some(living.as_entity());
@@ -810,7 +728,6 @@ impl Studio {
         server.get_all_worlds().into_iter().find_map(|world| world.get_entities().into_iter().find(|one| one.get_id() == id))
     }
 
-    /// The entity an action works on: the skill's target, else the run's player.
     fn acted_on(&self, server: &Server, run: &Run) -> Option<Entity> {
         match run.target {
             Some(id) => self.entity_by_id(server, id),
@@ -818,7 +735,6 @@ impl Studio {
         }
     }
 
-    /// Who casts: the skill's mob, else the run's player.
     fn caster_of(&self, server: &Server, run: &Run) -> Option<Entity> {
         match run.caster {
             Some(id) => self.entity_by_id(server, id),
@@ -826,18 +742,12 @@ impl Studio {
         }
     }
 
-    // ---------- actions ----------
-
-    /// The M5 actions: `damage`, `heal`, `potion`, `launch`, `particle`, `projectile`, `summon`. In a skill they
-    /// work on each target; elsewhere on the run's player.
     pub(super) async fn mob_action(&mut self, server: &Server, kind: &str, one: &Data, run: &Run) {
-        // A player target goes through the player API (it syncs to their client).
         let player = if run.target.is_none() { run.player.and_then(|id| server.get_player_by_uuid(id)) } else { None };
         let Some(target) = self.acted_on(server, run) else { return };
         match kind {
             "damage" => {
                 let amount = number(one, "amount", 4.0, 0.0, 1000.0) as f32;
-                // In a skill the mob deals it (kill credit, the target hits back); elsewhere no one does.
                 let caster = run.caster.filter(|id| *id != target.get_id()).and_then(|id| self.entity_by_id(server, id));
                 match (&player, target.as_living(), caster) {
                     (_, Some(living), Some(caster)) => living.damage_by_entity(amount, DamageType::Generic, &caster).await,
@@ -881,7 +791,6 @@ impl Studio {
                 let up = number(one, "up", 0.8, -10.0, 10.0);
                 let forward = number(one, "forward", 0.0, -10.0, 10.0);
                 let (tx, _, tz) = target.get_position();
-                // Away from the mob in a skill; the target's own facing elsewhere.
                 let away = run
                     .caster
                     .filter(|id| *id != target.get_id())
@@ -923,7 +832,6 @@ impl Studio {
         }
     }
 
-    /// Fires a projectile from the caster toward the target (in a skill) or where the caster looks.
     async fn shoot(&self, server: &Server, one: &Data, run: &Run, target: &Entity) {
         let wanted = clean(&fields::text(one, "projectile", "arrow"));
         let kind = if rules::PROJECTILES.contains(&wanted.as_str()) { wanted } else { "arrow".to_string() };
@@ -943,7 +851,6 @@ impl Studio {
         projectile.set_velocity((dx * speed, dy * speed, dz * speed));
     }
 
-    /// Spawns a studio mob (its id, or `studio:mob/<id>`) or a vanilla entity at the target, `count` times.
     async fn summon(&mut self, server: &Server, one: &Data, target: &Entity) {
         let name = fields::text(one, "mob", "").trim().to_string();
         if name.is_empty() {
@@ -971,13 +878,10 @@ impl Studio {
     }
 }
 
-// ---------- helpers ----------
-
 fn flag(data: &Data, key: &str, fallback: bool) -> bool {
     data.get(key).and_then(Value::as_bool).unwrap_or(fallback)
 }
 
-/// A number field (a number or numeric text), clamped.
 fn number(data: &Data, key: &str, fallback: f64, least: f64, most: f64) -> f64 {
     let value = match data.get(key) {
         Some(Value::Number(one)) => one.as_f64(),
@@ -987,18 +891,15 @@ fn number(data: &Data, key: &str, fallback: f64, least: f64, most: f64) -> f64 {
     value.filter(|one| one.is_finite()).unwrap_or(fallback).clamp(least, most)
 }
 
-/// A Minecraft name without `minecraft:`, lower case.
 fn clean(name: &str) -> String {
     let lower = name.trim().to_ascii_lowercase();
     lower.strip_prefix("minecraft:").unwrap_or(&lower).to_string()
 }
 
-/// The entity type of a mob base: any living kind Pumpkin knows, not a player.
 fn mob_type(base: &str) -> Option<EntityType> {
     names::entity_type(base).filter(|kind| !matches!(kind, EntityType::Player))
 }
 
-/// An entity's name: its custom name, else its type (`zombie`).
 fn entity_name(entity: &Entity) -> String {
     if let Some(name) = entity.get_custom_name() {
         let text = name.get_text();
@@ -1009,12 +910,10 @@ fn entity_name(entity: &Entity) -> String {
     crate::map::biome_name(&format!("{:?}", entity.get_type())).trim_start_matches("minecraft:").to_string()
 }
 
-/// A goal that moves the mob about on its own (Paper's check: stroll, wander, random swim or fly).
 fn wanders(goal: &str) -> bool {
     goal.contains("stroll") || goal.contains("wander") || goal.contains("random_swim") || goal.contains("random_fly")
 }
 
-/// Light a mob would spawn in: block light, or sky light dimmed at night and in rain (like Paper's light level).
 fn light_at(world: &World, at: BlockPos) -> i64 {
     let time = world.get_time_of_day() % 24_000;
     let mut dark = if (13_000..23_000).contains(&time) { 11 } else { 0 };
@@ -1025,7 +924,6 @@ fn light_at(world: &World, at: BlockPos) -> i64 {
     sky.max(i64::from(world.get_block_light(at)))
 }
 
-/// Whether a biome (`minecraft:plains`) is in a list that may leave out `minecraft:`.
 fn biome_listed(list: &[String], biome: &str) -> bool {
     list.iter()
         .map(|one| one.trim().to_ascii_lowercase())
@@ -1033,13 +931,11 @@ fn biome_listed(list: &[String], biome: &str) -> bool {
         .any(|one| if one.contains(':') { one == biome } else { format!("minecraft:{one}") == biome })
 }
 
-/// The horizontal way a yaw (degrees) faces.
 fn facing(yaw: f32) -> (f64, f64) {
     let turn = f64::from(yaw).to_radians();
     (-turn.sin(), turn.cos())
 }
 
-/// The way a yaw and pitch (degrees) look.
 fn look(yaw: f32, pitch: f32) -> (f64, f64, f64) {
     let (turn, tilt) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
     (-turn.sin() * tilt.cos(), -tilt.sin(), turn.cos() * tilt.cos())
@@ -1050,7 +946,6 @@ fn unit((x, y, z): (f64, f64, f64)) -> Option<(f64, f64, f64)> {
     (length > 1e-6).then(|| (x / length, y / length, z / length))
 }
 
-/// A vanilla effect by its key (`speed`, `jump_boost`).
 pub(super) fn status_effect(name: &str) -> Option<StatusEffectType> {
     Some(match name {
         "speed" => StatusEffectType::Speed,
@@ -1096,7 +991,6 @@ pub(super) fn status_effect(name: &str) -> Option<StatusEffectType> {
     })
 }
 
-/// A particle by its Minecraft name (`flame`, `happy_villager`). Made from the API's `particles.wit`.
 pub(super) fn particle(name: &str) -> Option<Particle> {
     Some(match name {
         "angry_villager" => Particle::AngryVillager,

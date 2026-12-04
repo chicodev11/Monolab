@@ -8,14 +8,12 @@ import { tr, t } from "../lib/i18n";
 import { statusInfo, shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
 
-/** The app menu at the left edge: home, servers, agent, web panel, Monolink and each server. */
 export function HomeRail({ app }: { app: AppController }) {
   const { accountOpen, advanced, goAgent, goClient, goHome, homeView, modal, openCreate, openManage, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setAccountOpen, setModal, split, sshHostViews, webAdmin, webPanel } = app;
   return (
 <>
 {(!(selected && page === "instance") || !advanced) && (
           <nav className="wb-homerail" aria-label={tr("Menu")}>
-            {/* The game launcher is an advanced extra (R4): basic mode is "the easiest way to open a server with friends". */}
             {webAdmin && advanced && (
             <button
               data-tip={tr("Home")}
@@ -178,7 +176,6 @@ export function HomeRail({ app }: { app: AppController }) {
   );
 }
 
-/** A server's own tabs, right of the app menu. */
 export function ServerRail({ app }: { app: AppController }) {
   const { loadTool, navMark, navRef, page, railOn, railPinned, railSlots, selected, split, toggleRail } = app;
   return (

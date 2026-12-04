@@ -1,14 +1,8 @@
-//! Keeps the app's data folder readable: save backups (`*.bak`) live in `backups/`, the agent's
-//! per-server MCP files in `mcp/`, the crash log in `logs/`. Run once at start; files left over from
-//! older versions (and MCP files of servers that are gone) move to `old/`, which is safe to delete.
-
 use std::fs;
 use std::path::Path;
 
-/// Bump to move things again after the layout changes.
 const DONE: &str = ".tidy-1";
 
-/// The name `claude_agent::mcp_config` gives a server's file.
 pub fn mcp_name(server: &str) -> String {
     let safe: String = server.chars().map(|letter| if letter.is_ascii_alphanumeric() { letter } else { '_' }).collect();
     format!("claude-mcp-{safe}.json")
@@ -36,7 +30,6 @@ fn move_into(file: &Path, folder: &Path) {
     let _ = fs::rename(file, target);
 }
 
-/// Sorts the loose files in `root`. `servers` are the ids of the servers in the list.
 pub fn tidy(root: &Path, servers: &[String]) {
     if root.join(DONE).exists() {
         return;
@@ -96,7 +89,6 @@ mod tests {
         assert!(root.join("logs/crash-log.txt").exists());
         assert!(root.join("old/settings.json.before-roles").exists());
         assert!(root.join("old/stdout-sync.rb").exists());
-        // Second run does nothing, even with a new loose file.
         fs::write(root.join("claude-mcp-later.json"), "x").unwrap();
         tidy(&root, &[]);
         assert!(root.join("claude-mcp-later.json").exists());

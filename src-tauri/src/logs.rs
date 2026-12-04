@@ -124,8 +124,6 @@ fn body_of(line: &str) -> &str {
     line.rsplit_once("]: ").map(|(_, rest)| rest).unwrap_or(line)
 }
 
-/// A player name as it shows in a log: Java names, Bedrock names through Geyser (a leading dot, spaces), nothing
-/// like markup or a path, so an HTML or JSON line that starts with `<` isn't read as chat.
 fn is_player_name(name: &str) -> bool {
     !name.is_empty() && name.chars().count() <= 32 && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '*' | '-' | ' '))
 }

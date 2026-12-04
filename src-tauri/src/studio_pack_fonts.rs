@@ -1,48 +1,23 @@
-//! Studio maker M2 (`docs/studio-maker.md`): glyph images. A `font` file (`studio/font/<id>.json`) turns a texture
-//! asset into one character of the pack's own font, so `:ruby:` can be used in any studio text:
-//!
-//! ```json
-//! { "schema": 1, "image": "ruby", "height": 8, "ascent": 7, "name": "ruby" }
-//! ```
-//!
-//! What goes into the pack (all in our own `monolab:` fonts, so they stack with other packs' fonts and never take
-//! their characters):
-//!
-//! - `monolab:glyph`: every glyph at its `height` and `ascent`, for text.
-//! - `monolab:canvas_0` … `canvas_8`: every glyph again at the same size, 0–8 pixels down a 9-pixel line, for
-//!   canvas dialogs. Pictures under 8 high are padded at the bottom (the game refuses an ascent above the height).
-//! - `monolab:space`: ±1, 2, 4 … 256-pixel spaces that move the pen.
-//! - `monolab:text_1` … `text_8`: the game's letters 1–8 pixels down (same game textures, so the pack doesn't grow).
-//!
-//! Beside the zip, `studio/pack/glyphs.json` tells the add-ons each name's character and width.
-//! Ported from the user's DialogUI (`PackBuilder.java`, `Spaces.java`); `studio_format::glyphs` reads the table.
-
 use crate::studio_pack::{asset_name, Ids, Source, NAMESPACE};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use studio_format::glyphs::{self as table, SPACE_DOWN, SPACE_POWERS, SPACE_UP};
 
-/// The first glyph character, and the see-through one that makes canvas click areas work (never a glyph's).
 pub const FIRST_GLYPH: u32 = 0xE000;
 pub const HIT: u32 = 0xF8FF;
 pub const LINE: i64 = 9;
 pub const BASE_ASCENT: i64 = 7;
-/// A glyph's picture fits the game's 256-pixel font sheet (with its 1-pixel gap).
 pub const MOST_PICTURE: u32 = 255;
-/// Where `glyphs.json` goes in the list `font_files` returns (next to the zip, not in it).
 pub const TABLE_FILE: &str = "glyphs.json";
-/// The game's bitmap providers for `minecraft:default` (26.3), copied from DialogUI.
 const VANILLA: &str = include_str!("studio_vanilla_fonts.json");
 
 fn png(picture: &image::RgbaImage) -> Vec<u8> {
     let mut out = Cursor::new(Vec::new());
-    // An in-memory PNG of a picture we made can't fail to encode.
     let _ = picture.write_to(&mut out, image::ImageFormat::Png);
     out.into_inner()
 }
 
-/// The rightmost column with any color, plus one (how the game measures a glyph).
 fn drawn_width(picture: &image::RgbaImage) -> u32 {
     (0..picture.width()).rev().find(|x| (0..picture.height()).any(|y| picture.get_pixel(*x, y)[3] != 0)).map_or(0, |x| x + 1)
 }
@@ -59,9 +34,6 @@ fn bitmap(file: &str, height: i64, ascent: i64, text: &str) -> Value {
     json!({ "type": "bitmap", "file": file, "height": height, "ascent": ascent, "chars": [text] })
 }
 
-/// The pack files for the studio's glyph images, and `glyphs.json` (path [`TABLE_FILE`]). Other paths start with
-/// `assets/` and go into the zip. `fonts` are the `font` files (id, checked data); `sources` are the pack's
-/// sources, of which only textures are read. Characters come from `ids` (kind `glyph`), so they never move.
 pub fn font_files(fonts: &[(String, Map<String, Value>)], sources: &[Source], ids: &mut Ids) -> Vec<(String, Vec<u8>)> {
     let textures: BTreeMap<&str, &[u8]> = sources
         .iter()
@@ -124,8 +96,6 @@ pub fn font_files(fonts: &[(String, Map<String, Value>)], sources: &[Source], id
         let file = format!("{NAMESPACE}:studio/{image}.png");
         glyph_font.push(bitmap(&file, height, ascent, &text));
 
-        // The canvas fonts need a height of 8 or more. A smaller one is padded below with see-through rows, a whole
-        // number of picture heights so the scale stays the same.
         let mut rows: i64 = 1;
         while height * rows < BASE_ASCENT + 1 {
             rows += 1;
@@ -159,7 +129,6 @@ pub fn font_files(fonts: &[(String, Map<String, Value>)], sources: &[Source], id
         );
     }
 
-    // The see-through 1×9 glyph (alpha 1 of 255: the game draws nothing under 0.1) at the ends of click lines.
     let mut hit = image::RgbaImage::new(1, LINE as u32);
     for y in 0..LINE as u32 {
         hit.put_pixel(0, y, image::Rgba([255, 255, 255, 1]));
@@ -190,7 +159,6 @@ pub fn font_files(fonts: &[(String, Map<String, Value>)], sources: &[Source], id
     files.into_iter().collect()
 }
 
-/// `monolab:space`: +2^k at `SPACE_UP + k`, -2^k at `SPACE_DOWN + k`.
 fn space_font() -> Value {
     let mut advances = Map::new();
     for power in 0..=SPACE_POWERS {
@@ -203,7 +171,6 @@ fn space_font() -> Value {
     json!({ "providers": [{ "type": "space", "advances": advances }] })
 }
 
-/// `monolab:text_1` … `text_8`: the game's default font with each bitmap's ascent lowered.
 fn text_fonts() -> Vec<(i64, Value)> {
     let vanilla: Value = serde_json::from_str(VANILLA).unwrap_or(Value::Null);
     let providers = vanilla.get("providers").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -226,7 +193,6 @@ fn text_fonts() -> Vec<(i64, Value)> {
 mod tests {
     use super::*;
 
-    /// A `w`×`h` picture whose first `lit` columns have color.
     fn picture(w: u32, h: u32, lit: u32) -> Vec<u8> {
         let mut one = image::RgbaImage::new(w, h);
         for x in 0..lit {
@@ -265,7 +231,6 @@ mod tests {
         let files = font_files(&fonts, &sources(), &mut ids);
         let table = get(&files, TABLE_FILE);
         assert_eq!(table["glyphs"]["ruby"]["char"], "\u{e000}");
-        // 12 lit columns at half size → 6, plus the 1-pixel gap.
         assert_eq!(table["glyphs"]["ruby"]["advance"], 7);
         assert_eq!(table["glyphs"]["ruby"]["width"], 8);
         assert_eq!(table["glyphs"]["shop_bg"]["char"], "\u{e001}");
@@ -291,10 +256,8 @@ mod tests {
         let fonts = vec![("dot".to_string(), font(r#"{"schema":1,"image":"dot","height":3}"#))];
         let files = font_files(&fonts, &sources(), &mut Ids::default());
         let table = get(&files, TABLE_FILE);
-        // Asked ascent: none, so 7 capped at the height.
         assert_eq!(get(&files, "assets/monolab/font/glyph.json")["providers"][0]["ascent"], 3);
         assert_eq!(table["glyphs"]["dot"]["canvas"], true);
-        // Height 3 → 3 picture heights (9 ≥ 8), the picture is 4 high so the padded one is 12.
         let canvas = get(&files, "assets/monolab/font/canvas_2.json");
         assert_eq!(canvas["providers"][0]["file"], "monolab:font/pad/dot_3.png");
         assert_eq!(canvas["providers"][0]["height"], 9);

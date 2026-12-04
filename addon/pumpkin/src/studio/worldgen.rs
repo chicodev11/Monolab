@@ -1,10 +1,3 @@
-//! Studio custom worlds (`"type": "custom"`): the shared generator in `studio_format::worldgen` (the one the app's
-//! preview draws) wrapped as a Pumpkin chunk generator. Block names are looked up once, when the world is made.
-//!
-//! The world is made with this generator from its first chunk (fork `world-generator.plugin`), and `keep` asks
-//! the fork for vanilla carvers, structures and decorations on top (`plugin-with-vanilla`). Terrain goes in a
-//! section (16×16×16) at a time. Features already carry the parts that start in the next chunk, so they aren't cut.
-
 use pumpkin_plugin_api::wit::pumpkin::plugin::biomes::Biome;
 use pumpkin_plugin_api::{ChunkBuffer, ChunkGenerator};
 use std::collections::HashMap;
@@ -19,14 +12,10 @@ pub struct StudioGenerator {
 }
 
 impl StudioGenerator {
-    /// `ours` gives the state of one of our blocks (`studio:<id>`); `likes` the vanilla biome shown for each of our
-    /// biomes (`studio:<id>` → its `like`), since the fork's chunk buffer wrapper can't place one by name yet.
-    /// Returns the generator and the block names Pumpkin didn't know (they become stone).
     pub fn new(generator: Generator, likes: HashMap<String, String>, ours: impl Fn(&str) -> Option<u16>) -> (Self, Vec<String>) {
         let lookup = |name: &str| match name.strip_prefix("studio:") {
             Some(id) => ours(id),
             None if name.contains('[') => {
-                // A structure's block with its properties; without them when Pumpkin doesn't know those.
                 let (block, props) = studio_format::structure::split_state(name);
                 pumpkin_plugin_api::world::resolve_block_state(&block, &props)
                     .or_else(|| pumpkin_plugin_api::world::resolve_block_state(&block, &[]))
@@ -65,11 +54,9 @@ impl StudioGenerator {
 impl ChunkGenerator for StudioGenerator {
     fn generate_biomes(&self, chunk: &mut ChunkBuffer) {
         let (cx, cz, min_y, height) = (chunk.x(), chunk.z(), chunk.min_y(), chunk.height() as i32);
-        // Biomes are kept per 4×4 column (Minecraft's own grain); one fill when the chunk has just one.
         let mut picked = Vec::with_capacity(16);
         for qx in 0..4 {
             for qz in 0..4 {
-                // The cell's corner, like Paper asks for it, so both servers draw the same edges.
                 let column = self.generator.column(cx * 16 + qx * 4, cz * 16 + qz * 4);
                 picked.push((qx as u8, qz as u8, self.biome(self.generator.biome(&column))));
             }
@@ -89,7 +76,6 @@ impl ChunkGenerator for StudioGenerator {
         let (cx, cz, min_y) = (chunk.x(), chunk.z(), chunk.min_y());
         let height = chunk.height() as i32;
         let max_y = min_y + height - 1;
-        // The whole chunk in the section order (y, z, x), then one call per section that isn't all air.
         let mut states = vec![self.air; (height as usize) * 256];
         for lx in 0..16i32 {
             for lz in 0..16i32 {
@@ -129,7 +115,6 @@ impl ChunkGenerator for StudioGenerator {
     }
 }
 
-/// Minecraft's biome names (short, as the studio files write them) and Pumpkin's biomes.
 fn biome_table() -> Vec<(&'static str, Biome)> {
     vec![
         ("badlands", Biome::Badlands),

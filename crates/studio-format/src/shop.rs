@@ -1,16 +1,9 @@
-//! Shops (`shop` files): a chest screen of goods, opened by the `shop` action (from an NPC, a command, a menu
-//! button...). Left click buys `amount` of a good for `buy`, right click sells that many for `sell`, shift + right
-//! click sells every one the player has. 0 means it can't be bought (or sold). Money is a player variable
-//! (`currency: "variable"`, the `variable` named) on both add-ons, or the Vault economy (`currency: "vault"`, Paper
-//! only). The same rules are in the Paper add-on's `StudioShops`.
-
 use crate::fields;
 use serde_json::{Map, Value};
 
 type Data = Map<String, Value>;
 
 pub const CURRENCIES: [&str; 2] = ["variable", "vault"];
-/// A double chest.
 pub const MOST_GOODS: usize = 54;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -53,7 +46,6 @@ pub fn currency(data: &Data) -> String {
     }
 }
 
-/// The player variable that holds the money (`coins` when not set).
 pub fn variable(data: &Data) -> String {
     let one = fields::text(data, "variable", "coins").trim().to_string();
     if one.is_empty() {
@@ -63,7 +55,6 @@ pub fn variable(data: &Data) -> String {
     }
 }
 
-/// What the money is called in the screen's lines.
 pub fn money_name(data: &Data) -> String {
     let one = fields::text(data, "moneyName", "").trim().to_string();
     if one.is_empty() {
@@ -73,7 +64,6 @@ pub fn money_name(data: &Data) -> String {
     }
 }
 
-/// Rows of the chest: as set (1-6), or just enough for the goods.
 pub fn rows(data: &Data) -> u32 {
     let set = fields::number(data, "rows", 0, 0, 6) as u32;
     if set > 0 {
@@ -82,7 +72,6 @@ pub fn rows(data: &Data) -> u32 {
     (goods(data).len().div_ceil(9) as u32).clamp(1, 6)
 }
 
-/// `12` for whole amounts, `12.50` otherwise.
 pub fn money_text(amount: f64) -> String {
     if (amount - amount.round()).abs() < 1e-9 {
         format!("{}", amount.round() as i64)
@@ -91,7 +80,6 @@ pub fn money_text(amount: f64) -> String {
     }
 }
 
-/// The lines under a good in the screen (MiniMessage), the same on both add-ons.
 pub fn lore(good: &Good, name: &str, balance: f64) -> Vec<String> {
     let mut out = Vec::new();
     if good.buy > 0.0 {

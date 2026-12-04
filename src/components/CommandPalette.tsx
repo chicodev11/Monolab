@@ -4,13 +4,11 @@ import { Icon } from "./ui/Icon";
 
 export type PaletteItem = { id: string; label: string; group: string; icon: string; hint?: string; run: () => void };
 
-/** Ctrl+K (R3, F4): find a tab, a setting or an action by name and run it, also ones basic mode hides. */
 export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  // Focus the field even when Ctrl+K came while a menu still held focus; Esc closes from anywhere.
   useEffect(() => {
     const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
     const onKey = (event: KeyboardEvent) => {

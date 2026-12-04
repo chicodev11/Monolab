@@ -12,8 +12,6 @@ import { RolePicker } from "./RolesEditor";
 import { Icon } from "../ui/Icon";
 import "./MonolinkTeams.css";
 
-/** Monolink: account (Discord sign-in, user ID), teams, roles, invite links. docs/monolink.md section 9.3. */
-
 type Role = "owner" | "admin" | "developer" | "viewer";
 type User = { id: string; handle: string; number?: number; avatar: string | null; handle_change_after: number };
 type PersonInvite = { team: string; name: string; role: Role; by: string | null };
@@ -22,11 +20,6 @@ type Member = User & { role: Role; online: boolean };
 type TeamServer = { id: string; name: string; instance_id: string; host_device: string; host: string | null; host_online: boolean; mine: boolean; node?: boolean };
 type Device = { id: string; name: string; kind?: string; last_seen: number };
 
-/**
- * The person's monolab-node machines: pair one with a one-time code (typed on the machine), take one away,
- * and put one of its servers in this team (the server id from the node's config).
- */
-/** The last node list this session saw, so opening Settings again shows it at once and only refreshes it. */
 let knownNodes: Device[] | null = null;
 
 function Nodes({ team, onChanged, onError, confirm }: { team: string; onChanged: () => void; onError: (message: string) => void; confirm: Confirm }) {
@@ -35,7 +28,6 @@ function Nodes({ team, onChanged, onError, confirm }: { team: string; onChanged:
   const [node, setNode] = useState("");
   const [serverId, setServerId] = useState("");
   const [serverName, setServerName] = useState("");
-  // F7: the Owner reads a node's teammate log (who did what on its servers).
   const [log, setLog] = useState<{ node: string; rows: { at: number; who: string; command: string; ok: boolean; error: string }[] } | null>(null);
   const readLog = async (device: string) => {
     if (log?.node === device) {
@@ -60,7 +52,6 @@ function Nodes({ team, onChanged, onError, confirm }: { team: string; onChanged:
   }, []);
   useEffect(load, [load]);
   if (nodes === null) {
-    // The section keeps its place while the list comes in, so the page doesn't jump under the reader.
     return (
       <div className="mlt-nodes" aria-busy="true">
         <div className="mlt-nodes-head">
@@ -223,7 +214,6 @@ async function api<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string,
   }
 }
 
-/** Words for the codes the account server sends back. */
 function problem(cause: unknown): string {
   const code = cause instanceof ApiError ? cause.code : String(cause);
   if (code.startsWith("unreachable")) return tr("Couldn't reach Monolink. Check your internet connection.");
@@ -338,13 +328,11 @@ function Avatar({ user, online }: { user: { handle: string; avatar: string | nul
 
 type Confirm = (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
 
-/** Pages beside the team tabs (Activity log, Roles) that App.tsx renders; they share the team's tab row. */
 export type MonolinkExtra = { tabs: { value: string; label: string }[]; on: string | null; pick: (value: string | null) => void; content: React.ReactNode };
 const ExtraContext = createContext<(MonolinkExtra & { setPanelUp: (up: boolean) => void }) | null>(null);
 
 export function MonolinkTeams({ extra, ...props }: Parameters<typeof MonolinkHome>[0] & { extra?: MonolinkExtra }) {
   const [panelUp, setPanelUp] = useState(false);
-  // Activity log and Roles only mean something with a team (P7): the tab row waits until there is one.
   const [inTeam, setInTeam] = useState(false);
   useEffect(() => {
     let gone = false;
@@ -391,9 +379,7 @@ function MonolinkHome({
   confirm,
   onAccount,
 }: {
-  /** Opens the app's account dialog; when set, signing in happens there instead of here. */
   onAccount?: () => void;
-  /** An invite link the app was opened with (monolab://invite/…). */
   invite: string | null;
   onInviteSeen: () => void;
   onError: (message: string) => void;
@@ -427,7 +413,6 @@ function MonolinkHome({
     load();
   }
 
-  // Signed out: open the account dialog once on the way in, so signing in is the first thing offered.
   const askedAccount = useRef(false);
   const signedOut = account?.status === "signed_out";
   useEffect(() => {
@@ -484,7 +469,6 @@ function MonolinkHome({
   return <Teams user={user} invite={invite} onInviteSeen={onInviteSeen} onError={onError} onNotice={onNotice} confirm={confirm} />;
 }
 
-/** Settings → Account: sign-in, user ID (handle) and the permanent number, team invites sent to you. */
 export function AccountSettings({ onError, onNotice, confirm }: { onError: (message: string) => void; onNotice: (message: string) => void; confirm: Confirm }) {
   const [account, setAccount] = useState<AccountView | null>(null);
   const [signing, setSigning] = useState(false);
@@ -816,7 +800,6 @@ function Teams({
       if (next) localStorage.setItem("monolab.team", next);
       else localStorage.removeItem("monolab.team");
     } catch {
-      // Only remembers the choice.
     }
   }, []);
 
@@ -828,7 +811,6 @@ function Teams({
   }, []);
   useEffect(loadTeams, [loadTeams]);
 
-  // Live messages from mnlab.cc: who came online, team changes, notices.
   useEffect(() => {
     const off = listen<Record<string, unknown>>("account-live", (event) => {
       const message = event.payload;
@@ -844,7 +826,6 @@ function Teams({
         if (message.kind === "rejected") onNotice(tr("Your request to join {0} was turned down.", [data.name]));
         if (message.kind === "removed") onNotice(tr("You were removed from {0}.", [data.name]));
         if (message.kind === "team_deleted") onNotice(tr("{0} was deleted.", [data.name]));
-        // "invited" is told app-wide (App.tsx), wherever the user is.
         if (message.kind === "role_changed") onNotice(tr("Your role is now {0}.", [roleName(data.role as Role)]));
         loadTeams();
         setBump((value) => value + 1);
@@ -867,7 +848,6 @@ function Teams({
     [onError],
   );
 
-  // An invite link the app was opened with.
   useEffect(() => {
     if (!invite) return;
     void look(invite);
@@ -1098,7 +1078,6 @@ function TeamPanel({
     if ((tab !== "servers" && tab !== "storage") || !team) return;
     void commands.listInstances().then(setMineList, () => {});
   }, [tab, team]);
-  // F6: this PC keeps the team's Storage when it hosts one of the team's servers.
   const hosted = links.find((one) => one.team === id)?.servers.map((one) => one.instance) ?? [];
 
   if (!team) return <div className="mlt-panel muted">{tr("Loading…")}</div>;
@@ -1122,11 +1101,9 @@ function TeamPanel({
   const setAgents = (instance: string, on: boolean, people: string[]) => void local(() => commands.monolinkTeamAgents(id, instance, on, people));
   const adminOnly = (instance: string) => links.some((link) => link.team === id && link.servers.some((one) => one.instance === instance && one.adminOnly));
   const reviewing = (instance: string) => links.some((link) => link.team === id && link.servers.some((one) => one.instance === instance && one.proposals));
-  /** This PC hosts servers in the team, so the host may give teammates a role of its own on them. */
   const hostsHere = links.some((link) => link.team === id && link.servers.length > 0);
   const hereRole = (handle: string) => links.find((link) => link.team === id)?.people?.find((one) => one.handle === handle)?.role ?? "";
 
-  /** Opens a teammate's server as a team view over this window, through Monolink with this team's grant. */
   function openServer(server: TeamServer) {
     const name = server.host ? `@${server.host}` : team?.name ?? "";
     void commands.monolinkOpen(server.host_device, name, id, server.instance_id).catch((cause) => onError(String(cause)));
@@ -1911,7 +1888,6 @@ function TeamPanel({
 
 export type TeamChoice = { id: string; name: string; role: Role };
 
-/** The signed-in person and their teams, kept fresh from mnlab.cc's live messages. Empty when signed out. */
 export function useMyTeams() {
   const [me, setMe] = useState<User | null>(null);
   const [teams, setTeams] = useState<TeamChoice[] | null>(null);
@@ -1933,7 +1909,6 @@ export function useMyTeams() {
     );
   }, []);
   useEffect(() => {
-    // The account and its teams are the host's own: web panel and Monolink guests have none (and no Tauri events).
     if (onWeb) {
       setTeams([]);
       return;
@@ -1952,10 +1927,6 @@ export function useMyTeams() {
   return { me, teams, reload: load };
 }
 
-/**
- * One team as a place on the home screen (the team switcher): its servers, people, invites and
- * activity, in the space the server list uses.
- */
 export function TeamWorkspace({
   team,
   me,

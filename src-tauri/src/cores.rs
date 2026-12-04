@@ -22,8 +22,6 @@ pub fn list_core_versions(core: &str, snapshots: bool) -> Result<Vec<String>, St
         "Forge" => forge_versions(&client),
         "NeoForge" => neoforge_versions(&client),
         "Pumpkin" => {
-            // The fork comes first, always: a copy without it downloads it when the server is made.
-            // Official releases follow when they can be listed.
             let mut list = vec![crate::forks::PUMPKIN_FORK.to_string()];
             if let Ok(more) = pumpkin_versions(&client) {
                 list.extend(more);
@@ -51,7 +49,6 @@ fn plain_build(id: String, label: String) -> CoreBuild {
         label,
         channel: String::new(),
         when: String::new(),
-        // Never said to be a pre-release, so treated as stable.
         stable: true,
     }
 }
@@ -259,7 +256,6 @@ fn pumpkin_download_source(client: &reqwest::blocking::Client, version: &str) ->
     pumpkin_asset_source(client, version, PUMPKIN_WINDOWS_ASSET)
 }
 
-/// Downloads the Linux build of a Pumpkin release for an SSH server (x86-64 or ARM64).
 pub fn pumpkin_linux_download(version: &str, arm: bool, destination: &Path) -> Result<(), String> {
     if version == crate::forks::PUMPKIN_FORK {
         return Err("The bundled PumpkinMC fork runs on servers on this computer only.".into());
@@ -425,7 +421,6 @@ fn leaf_download_source(client: &reqwest::blocking::Client, version: &str, build
         Some(wanted) => {
             items.iter().find(|item| id_of(item).as_deref() == Some(wanted)).ok_or_else(|| format!("Leaf build {wanted} was not found."))?
         }
-        // A version with only experimental builds still gets its newest one.
         None => items
             .iter()
             .find(|item| leaf_stable(item))

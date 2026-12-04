@@ -1,14 +1,3 @@
-//! Studio M6 (`docs/studio-maker.md`): sharing what was made. A bundle (`.monolab`, a zip) carries studio files, the assets
-//! they use and their pack numbers, so a set of items, models or mobs moves to another server in one file:
-//!
-//! - `bundle.json`: `{ "format": 1, "name", "made": <unix secs>, "resources": [{kind,id}], "assets": [{folder,name}], "ids": {...} }`
-//! - `studio/<kind>/<id>.json`: the files, as they are on the server
-//! - `studio/assets/<folder>/<file>`: textures, models and sounds they use
-//!
-//! `ids` is the part of `studio/pack/ids.json` for these files. On import a number is kept only when the target hasn't
-//! given it out; otherwise the pack builder hands out a new one, as for a new file. Exporting pulls in what the
-//! chosen files point at (a mob's model, loot and equipment, a menu's items, the glyphs a dialog draws...).
-
 use crate::studio_pack::{self, Ids};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -17,15 +6,12 @@ use std::io::{Cursor, Read, Write};
 use tauri::AppHandle;
 
 pub const FORMAT: u32 = 1;
-/// The bundle file, and everything in it unpacked.
 pub const MOST_BUNDLE: u64 = 100 * 1024 * 1024;
 const MOST_ENTRIES: usize = 10_000;
-/// Files one export may pull in, references and all.
 const MOST_RESOURCES: usize = 2_000;
 pub const EXTENSION: &str = "monolab";
 const MANIFEST: &str = "bundle.json";
 
-/// One studio file: `studio/<kind>/<id>.json`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StudioRef {
@@ -43,7 +29,6 @@ impl StudioRef {
     }
 }
 
-/// One asset file: `studio/assets/<folder>/<name>` (`name` is the file name, `ruby.png`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StudioBundleAsset {
@@ -67,28 +52,20 @@ pub struct Manifest {
     pub ids: Ids,
 }
 
-/// What an export or import did.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StudioBundleInfo {
     pub name: String,
-    /// The bundle file on this PC.
     pub path: String,
     pub bytes: u64,
-    /// Every file that went in (export) or was written (import).
     pub resources: Vec<StudioRef>,
     pub assets: Vec<StudioBundleAsset>,
-    /// Export: files that came along because a chosen one points at them ("also included").
     pub also: Vec<StudioRef>,
-    /// Chosen files that couldn't be read, with why.
     pub missing: Vec<String>,
-    /// Import: "kind/id" and "assets/folder/name" left alone (they were there already, or the server can't use them).
     pub skipped: Vec<String>,
-    /// Import: the running server took the new files at once.
     pub applied: bool,
 }
 
-/// What a bundle holds, before importing it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StudioBundlePeek {
@@ -96,18 +73,14 @@ pub struct StudioBundlePeek {
     pub made: u64,
     pub resources: Vec<StudioRef>,
     pub assets: Vec<StudioBundleAsset>,
-    /// "kind/id" or "assets/folder/name" that already exist on the server.
     pub clashes: Vec<String>,
-    /// Files in the bundle that can't be used, with why.
     pub problems: Vec<String>,
 }
 
-/// A bundle read back: its files, checked.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Bundle {
     pub manifest: Manifest,
     pub resources: Vec<(StudioRef, String)>,
-    /// (folder, file name, bytes)
     pub assets: Vec<(String, String, Vec<u8>)>,
     pub problems: Vec<String>,
 }
@@ -122,9 +95,6 @@ impl Bundle {
     }
 }
 
-// ---------- pack numbers ----------
-
-/// The `ids.json` entries (ids kind, name) a studio file owns, as the pack builders name them.
 pub fn ids_keys(kind: &str, id: &str) -> Vec<(&'static str, String)> {
     match kind {
         "item" => vec![("cmd", id.to_string())],
@@ -139,7 +109,6 @@ pub fn ids_keys(kind: &str, id: &str) -> Vec<(&'static str, String)> {
     }
 }
 
-/// The numbers these files have, for `bundle.json`.
 pub fn ids_subset(ids: &Ids, refs: &[StudioRef]) -> Ids {
     let mut out = Ids { schema: 1, ..Default::default() };
     for one in refs {
@@ -152,9 +121,6 @@ pub fn ids_subset(ids: &Ids, refs: &[StudioRef]) -> Ids {
     out
 }
 
-/// Takes the bundle's numbers for the written files where the target is free: the name has none there yet, no other
-/// name has the number, and it isn't below what the target gives out next (a number once given is never reused).
-/// The rest are left to the pack builder. True when `target` changed.
 pub fn merge_ids(target: &mut Ids, from: &Ids, written: &[StudioRef]) -> bool {
     let mut changed = false;
     for one in written {
@@ -173,9 +139,6 @@ pub fn merge_ids(target: &mut Ids, from: &Ids, written: &[StudioRef]) -> bool {
     changed
 }
 
-// ---------- what a file points at ----------
-
-/// What one studio file uses: other studio files, asset names by folder, and glyph names (`:ruby:`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Refs {
     pub resources: BTreeSet<StudioRef>,
@@ -202,7 +165,6 @@ impl Refs {
         }
     }
 
-    /// `studio:<id>` (an item) or `studio:<kind>/<id>`, the way the give action and equipment name them.
     fn studio_item(&mut self, rest: &str) {
         match rest.split_once('/') {
             Some((kind, id)) => self.resource(kind, id),
@@ -215,7 +177,6 @@ fn str_of<'a>(data: &'a Map<String, Value>, key: &str) -> &'a str {
     data.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// `:name:` glyph tokens in a text.
 fn glyph_tokens(text: &str, out: &mut BTreeSet<String>) {
     let parts: Vec<&str> = text.split(':').collect();
     if parts.len() < 3 {
@@ -240,7 +201,6 @@ fn walk(value: &Value, refs: &mut Refs) {
         }
         Value::Array(list) => list.iter().for_each(|one| walk(one, refs)),
         Value::Object(map) => {
-            // An action or condition step names other files by its type.
             let step = str_of(map, "type");
             let named = match step {
                 "menu" | "dialog" | "loot" | "advancement" => Some((step, step)),
@@ -262,7 +222,6 @@ fn walk(value: &Value, refs: &mut Refs) {
     }
 }
 
-/// What a studio file points at. Names only: the caller keeps those that exist.
 pub fn references(kind: &str, data: &Map<String, Value>) -> Refs {
     let mut refs = Refs::default();
     walk(&Value::Object(data.clone()), &mut refs);
@@ -300,7 +259,6 @@ pub fn references(kind: &str, data: &Map<String, Value>) -> Refs {
     refs
 }
 
-/// Textures (and parent models) a JSON model asset uses: `monolab:studio/<name>`.
 pub fn model_assets(bytes: &[u8]) -> BTreeSet<String> {
     fn find(value: &Value, out: &mut BTreeSet<String>) {
         match value {
@@ -321,9 +279,6 @@ pub fn model_assets(bytes: &[u8]) -> BTreeSet<String> {
     out
 }
 
-// ---------- the zip ----------
-
-/// A path inside the bundle that stays inside it: relative, no `..`, no drive or backslash.
 pub fn safe_entry(name: &str) -> bool {
     let trimmed = name.strip_suffix('/').unwrap_or(name);
     !trimmed.is_empty()
@@ -334,7 +289,6 @@ pub fn safe_entry(name: &str) -> bool {
         && trimmed.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
-/// The bundle's bytes. Same files, same bytes (sorted, fixed times).
 pub fn write(manifest: &Manifest, resources: &[(StudioRef, String)], assets: &[(String, String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     let mut files: BTreeMap<String, &[u8]> = BTreeMap::new();
     for (one, text) in resources {
@@ -377,8 +331,6 @@ pub fn write(manifest: &Manifest, resources: &[(StudioRef, String)], assets: &[(
     Ok(bytes)
 }
 
-/// Reads a bundle and checks every file in it the way saving one would. A path that leaves the bundle refuses the
-/// whole file; a file that can't be used is left out and named in `problems`.
 pub fn read(bytes: &[u8]) -> Result<Bundle, String> {
     if bytes.len() as u64 > MOST_BUNDLE {
         return Err("The bundle is over 100 MB.".into());
@@ -444,7 +396,6 @@ pub fn read(bytes: &[u8]) -> Result<Bundle, String> {
     })
 }
 
-/// "kind/id" and "assets/folder/name" in the bundle that the server already has.
 pub fn clashes(bundle: &Bundle, has_resource: impl Fn(&StudioRef) -> bool, has_asset: impl Fn(&str, &str) -> bool) -> Vec<String> {
     let mut out: Vec<String> = bundle.resources.iter().filter(|(one, _)| has_resource(one)).map(|(one, _)| one.label()).collect();
     out.extend(
@@ -457,7 +408,6 @@ pub fn clashes(bundle: &Bundle, has_resource: impl Fn(&StudioRef) -> bool, has_a
     out
 }
 
-/// What an import writes: everything but clashes (unless `replace`) and kinds the server's add-on doesn't run.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plan {
     pub resources: Vec<(StudioRef, String)>,
@@ -488,8 +438,6 @@ pub fn plan(bundle: Bundle, clashes: &[String], replace: bool, kinds: &[&str]) -
     out
 }
 
-// ---------- commands ----------
-
 const NO_STUDIO: &str = "The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.";
 
 fn read_file(path: &str) -> Result<Vec<u8>, String> {
@@ -506,7 +454,6 @@ async fn read_bundle(path: String) -> Result<Bundle, String> {
         .map_err(|error| error.to_string())?
 }
 
-/// What the server has: studio files of the bundle's kinds, and its assets.
 async fn existing(
     app: &AppHandle,
     instance: &crate::ServerInstance,
@@ -535,8 +482,6 @@ async fn read_ids(app: &AppHandle, instance: &crate::ServerInstance, root: &str)
         .unwrap_or_default()
 }
 
-/// Saves the chosen studio files, what they point at and (with `include_assets`) the assets they use as a
-/// `.monolab` bundle at `path` on this PC.
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn studio_bundle_export(
@@ -558,7 +503,6 @@ pub async fn studio_bundle_export(
     }
     let path = if path.to_lowercase().ends_with(&format!(".{EXTENSION}")) { path } else { format!("{path}.{EXTENSION}") };
 
-    // Glyph names (:ruby:) point at font files by their name, not their id.
     let glyph_fonts: BTreeMap<String, String> = crate::studio_kind_files(&app, &instance, root, "font")
         .await
         .into_iter()
@@ -580,7 +524,6 @@ pub async fn studio_bundle_export(
         };
         let text = match crate::server_text(&app, &instance, &file).await {
             Ok(Some(text)) => text,
-            // A name that isn't a studio file (summon "zombie", a vanilla loot table...) is simply not one of ours.
             Ok(None) if !wanted => continue,
             Ok(None) => {
                 missing.push(format!("{} (it is gone)", one.label()));
@@ -618,7 +561,6 @@ pub async fn studio_bundle_export(
     let mut assets: Vec<(String, String, Vec<u8>)> = Vec::new();
     if include_assets {
         let rows = crate::studio_asset_rows(&app, &instance, root).await;
-        // Models first: a JSON model names the textures it uses.
         for folder in ["models", "textures", "sounds"] {
             let names = match folder {
                 "models" => &models,
@@ -643,7 +585,6 @@ pub async fn studio_bundle_export(
             }
             assets.extend(found);
         }
-        // Parent models a JSON model named after the first pass.
         let have: BTreeSet<String> = assets.iter().filter(|(folder, _, _)| folder == "models").map(|(_, file, _)| file.clone()).collect();
         for row in rows.iter().filter(|row| row.folder == "models" && models.contains(&row.name) && !have.contains(&row.file)) {
             let bytes =
@@ -676,7 +617,6 @@ pub async fn studio_bundle_export(
     Ok(StudioBundleInfo { name, path, bytes, resources: refs, assets: asset_list, also, missing, ..Default::default() })
 }
 
-/// What a bundle on this PC holds and which of its files this server already has.
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn studio_bundle_peek(app: AppHandle, id: String, path: String) -> Result<StudioBundlePeek, String> {
@@ -704,9 +644,6 @@ pub async fn studio_bundle_peek(app: AppHandle, id: String, path: String) -> Res
     })
 }
 
-/// Puts a bundle's files on this server. Files it already has are left alone unless `replace`. Pack numbers
-/// are kept where they are free, then the pack is built again and the running server rereads.
-/// `studio_bundle_peek` for the web panel and teammates: the bundle came in pieces and is named by its upload.
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn studio_bundle_peek_upload(app: AppHandle, id: String, upload: String) -> Result<StudioBundlePeek, String> {
@@ -714,7 +651,6 @@ pub async fn studio_bundle_peek_upload(app: AppHandle, id: String, upload: Strin
     studio_bundle_peek(app, id, path).await
 }
 
-/// `studio_bundle_import` for the web panel and teammates; the upload is removed afterwards.
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn studio_bundle_import_upload(app: AppHandle, id: String, upload: String, replace: bool) -> Result<StudioBundleInfo, String> {
@@ -755,7 +691,6 @@ pub async fn studio_bundle_import(app: AppHandle, id: String, path: String, repl
     }
 
     crate::studio_guide(&app, &instance, root).await;
-    // Assets and numbers first, so the add-on finds them when it sees the new files.
     for (folder, file, data) in &planned.assets {
         crate::server_write_bytes(&app, &instance, &format!("{root}/assets/{folder}/{file}"), data).await?;
     }
@@ -772,7 +707,6 @@ pub async fn studio_bundle_import(app: AppHandle, id: String, path: String, repl
     }
 
     let pumpkin = crate::pumpkin::is_pumpkin(&instance.core);
-    // Same as saving an item: looks, fonts and models live in the resource pack.
     crate::studio_pack_write(&app, &instance, root).await?;
     let applied = if pumpkin {
         crate::pumpkin_reload(&app, &instance).await
@@ -806,7 +740,6 @@ mod tests {
         out.into_inner()
     }
 
-    /// A manifest, its resource files and its asset files (folder, name, bytes).
     type Sample = (Manifest, Vec<(StudioRef, String)>, Vec<(String, String, Vec<u8>)>);
 
     fn sample() -> Sample {
@@ -926,8 +859,8 @@ mod tests {
         from.given.entry("cmd".into()).or_default().insert("there".into(), 1002);
         from.given.entry("glyph".into()).or_default().insert("ruby".into(), 0xE003);
         let mut target = Ids { schema: 1, ..Default::default() };
-        target.number("cmd", "other", 1001); // 1001 is someone else's
-        target.number("cmd", "there", 1001); // already has a number of its own (1002)
+        target.number("cmd", "other", 1001);
+        target.number("cmd", "there", 1001);
         target.next.insert("cmd".into(), 1003);
         target.number("glyph", "old", 0xE000);
         let written = ["ruby_sword", "taken", "low", "there"]
@@ -943,15 +876,12 @@ mod tests {
         assert_eq!(cmd.get("there"), Some(&1002));
         assert_eq!(target.given["glyph"]["ruby"], 0xE003);
         assert_eq!(target.next["glyph"], 0xE004);
-        // The builder hands the rest new numbers that don't collide.
         assert_eq!(target.number("glyph", "next_one", 0xE000), 0xE004);
         assert_eq!(target.number("cmd", "ruby_sword", 1001), 1003);
-        // A fresh target takes the bundle's numbers as they are; nothing changes the second time.
         let mut fresh = Ids::default();
         assert!(merge_ids(&mut fresh, &from, &[StudioRef::new("item", "ruby_sword")]));
         assert_eq!(fresh.given["cmd"]["ruby_sword"], 1000);
         assert!(!merge_ids(&mut fresh, &from, &[StudioRef::new("item", "ruby_sword")]));
-        // Only the files' own entries go into a bundle.
         let subset = ids_subset(&from, &[StudioRef::new("item", "low"), StudioRef::new("font", "ruby"), StudioRef::new("mob", "x")]);
         assert_eq!(subset.given["cmd"].len(), 1);
         assert_eq!(subset.given["glyph"]["ruby"], 0xE003);

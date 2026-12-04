@@ -1,9 +1,3 @@
-/**
- * A small MiniMessage reader for studio previews: colors, hex, gradients, rainbow, decorations, reset and
- * newlines. Placeholders are filled in first, escaped, like the add-on does. Unknown tags stay as text,
- * as in MiniMessage.
- */
-
 export type Run = {
   text: string;
   color?: string;
@@ -14,7 +8,6 @@ export type Run = {
   obfuscated?: boolean;
 };
 
-/** Minecraft's 16 named text colors. */
 export const NAMED_COLORS: Record<string, string> = {
   black: "#000000",
   dark_blue: "#0000aa",
@@ -50,7 +43,6 @@ const DECORATIONS: Record<string, keyof Run> = {
   obfuscated: "obfuscated",
 };
 
-/** Sample values for the add-on's placeholders. */
 export const SAMPLE_VALUES: Record<string, string> = {
   player: "Steve",
   online: "12",
@@ -98,11 +90,9 @@ function rainbow(at: number): string {
 type Frame = {
   tag: string;
   style: Omit<Run, "text">;
-  /** A gradient or rainbow colors each character of what it wraps; the runs are recolored when it closes. */
   paint?: { stops?: string[]; first: number };
 };
 
-/** Reads MiniMessage into lines of styled runs. */
 export function parseMiniMessage(input: string): Run[][] {
   const lines: Run[][] = [[]];
   const all: { line: number; run: Run }[] = [];
@@ -131,7 +121,6 @@ export function parseMiniMessage(input: string): Run[][] {
         row.splice(row.indexOf(one.run), 1, ...letters);
         replaced.push(...letters.map((run) => ({ line: one.line, run })));
       }
-      // An outer gradient repaints these letters again, so it must see the new runs.
       all.splice(frame.paint.first, painted.length, ...replaced);
     }
   };
@@ -210,12 +199,10 @@ export function parseMiniMessage(input: string): Run[][] {
   return lines.map((line) => line.filter((run) => run.text.length));
 }
 
-/** Lines of styled runs, with the add-on's placeholders filled in. */
 export function miniMessageLines(text: string, values: Record<string, string> = SAMPLE_VALUES): Run[][] {
   return parseMiniMessage(fillPlaceholders(text, values));
 }
 
-/** The plain text a player would read. */
 export function miniMessagePlain(text: string, values: Record<string, string> = SAMPLE_VALUES): string {
   return miniMessageLines(text, values)
     .map((line) => line.map((run) => run.text).join(""))

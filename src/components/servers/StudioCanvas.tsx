@@ -4,18 +4,11 @@ import { type AppGlyph, byName } from "./studioGlyphs";
 import type { StudioData } from "./StudioPreview";
 import "./StudioCanvas.css";
 
-/*
- * Studio maker M2: canvas dialogs (`"layout": "canvas"`) as the game draws them, for the previews. The rules live in
- * `canvasModel.ts`; the editor is `StudioCanvasEditor.tsx`.
- */
-
 export { LINE, CANVAS_TYPES, canvasProblems, canvasSize, elementsOf, hitBox, isBitmap, layoutCanvas, letterWidth, textWidth } from "./canvasModel";
 export type { Laid, Problem } from "./canvasModel";
 
-/** Preview pixels per GUI pixel. */
 const SCALE = 2;
 
-/** One element drawn at `scale` screen pixels per GUI pixel. `renderText` draws MiniMessage at 2×. */
 export function CanvasPiece({ one, scale, renderText, order, className = "", style, children }: { one: Laid; scale: number; renderText: (text: string, shadow: boolean) => ReactNode; order: number; className?: string; style?: CSSProperties; children?: ReactNode }) {
   const box = one.type === "area" ? hitBox(one) : one;
   const place: CSSProperties = { left: box.x * scale, top: box.y * scale, width: Math.max(1, box.w) * scale, height: Math.max(1, box.h) * scale, zIndex: order + 1, ...style };
@@ -47,7 +40,6 @@ export function CanvasPiece({ one, scale, renderText, order, className = "", sty
   );
 }
 
-/** The canvas as the game draws it (every element shown, none pressed). */
 export function CanvasView({ canvas, glyphs, renderText }: { canvas: StudioData; glyphs: AppGlyph[]; renderText: (text: string, shadow: boolean) => ReactNode }) {
   useVanillaWidths();
   const { width, height } = canvasSize(canvas);

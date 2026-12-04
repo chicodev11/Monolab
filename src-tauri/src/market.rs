@@ -1,5 +1,3 @@
-//! Pumpkin Market (market.pumpkinmc.org): where Pumpkin's wasm plugins are published.
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -35,7 +33,6 @@ pub fn page_url(plugin: u64) -> String {
     format!("{SITE}/plugin/{plugin}")
 }
 
-/// Market names hold spaces and symbols ("PumpkinTAB | Tab & Scoreboard").
 pub fn file_name(title: &str) -> String {
     let mut out = String::new();
     for letter in title.chars() {
@@ -59,9 +56,6 @@ pub fn same_version(one: &str, other: &str) -> bool {
     one.trim().trim_start_matches(['v', 'V']) == other.trim().trim_start_matches(['v', 'V'])
 }
 
-/// Whether the market's `latest` should replace what is `installed`. Plain dotted numbers
-/// (`0.6.1`) are compared as numbers, so an older listing never offers a "downgrade"; anything else
-/// that differs counts as an update.
 pub fn needs_update(installed: &str, latest: &str) -> bool {
     if latest.trim().is_empty() || same_version(installed, latest) {
         return false;
@@ -109,7 +103,6 @@ pub fn is_free(value: &Value) -> bool {
     text(value, "type") == "free" && value.get("price_cents").and_then(Value::as_u64).unwrap_or(0) == 0
 }
 
-/// The description on one line, without Markdown marks, for cards and the page head.
 pub fn short_of(value: &Value) -> String {
     let plain = description_of(value).replace(['#', '*', '`'], "");
     plain.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(220).collect()
@@ -119,7 +112,6 @@ pub fn title_of(value: &Value) -> String {
     text(value, "name").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The plugin's source link, only when it is a web address.
 pub fn source_of(value: &Value) -> Option<String> {
     Some(text(value, "source_link")).filter(|one| one.starts_with("https://"))
 }
@@ -144,7 +136,6 @@ pub fn hit_of(value: &Value) -> Option<crate::catalog::CatalogHit> {
     })
 }
 
-/// The listing the site itself uses: unlike the REST one, it carries descriptions.
 pub fn search(
     client: &reqwest::blocking::Client,
     query: &str,
@@ -195,7 +186,6 @@ pub fn latest_version(client: &reqwest::blocking::Client, plugin: u64) -> Result
     Ok(text(&found, "version"))
 }
 
-/// The page text: the description, then the plugin's commands.
 pub fn body_of(value: &Value) -> String {
     let mut body = description_of(value);
     let rows: Vec<String> = value

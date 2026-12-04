@@ -1,18 +1,3 @@
-//! Studio maker M3 (`docs/studio-maker.md`): the resource pack files for studio blocks (`studio/block/*.json`) and
-//! furniture (`studio/furniture/*.json`).
-//!
-//! - Blocks borrow vanilla states (`studio_format::block::state`), numbered in `ids.json` (kinds `block`, `plant`).
-//!   The pack replaces the borrowed block's blockstate file (`assets/minecraft/blockstates/<block>.json`) with one
-//!   entry per state: ours point at `monolab:block/<id>`, every other state keeps its vanilla look. The files list
-//!   every state by name, so no entry overlaps another.
-//! - A block's own item (no `item` link) and furniture items: `assets/monolab/items/{block,furniture}/<id>.json`
-//!   on 1.21.4+ (the add-on sets `item_model` to `monolab:block/<id>` / `monolab:furniture/<id>`), custom model data
-//!   on the base item before (`paper` for blocks — not a block item, so the client never puts one down itself —
-//!   and `flint` for furniture; numbers in `ids.json` kind `cmd`, named
-//!   `block:<id>` / `furniture:<id>`).
-//!
-//! Before 1.21.4 an M1 item on the same base item writes the same file; [`merge`] joins their overrides.
-
 use crate::studio_pack::{pack_format, Ids, NAMESPACE};
 use crate::studio_pack_items::FIRST_CMD;
 use serde_json::{json, Map, Value};
@@ -20,10 +5,7 @@ use std::collections::BTreeMap;
 use studio_format::block::{self, Look, State};
 use studio_format::{furniture, item};
 
-/// Pack format 46 = 1.21.4, where `items/` model definitions came in.
 const DEFINITIONS_FROM: u32 = 46;
-/// Note block instruments past [`block::INSTRUMENTS`] (mob heads, 1.19.3 and 1.20): never ours, listed so they keep
-/// their look. Every version the pack supports (1.20.5+) has them.
 const MORE_INSTRUMENTS: [&str; 7] = ["zombie", "skeleton", "creeper", "dragon", "wither_skeleton", "piglin", "custom_head"];
 
 type Data = Map<String, Value>;
@@ -41,7 +23,6 @@ fn usable(list: &[(String, Data)]) -> impl Iterator<Item = &(String, Data)> {
     list.iter().filter(|(id, data)| studio_format::valid_id(id) && studio_format::enabled(data))
 }
 
-/// The block's model: a cube from its textures, a cross for plants, or the studio model asset.
 fn block_model(shape: &str, look: &Look) -> Value {
     if !look.model.is_empty() {
         return json!({ "parent": asset(&look.model) });
@@ -57,7 +38,6 @@ fn block_model(shape: &str, look: &Look) -> Value {
     json!({ "parent": "minecraft:block/cube_bottom_top", "textures": { "side": asset(&look.texture), "top": asset(top), "bottom": asset(bottom), "particle": asset(&look.texture) } })
 }
 
-/// Every state of a borrowed block as (variant key, vanilla model and y turn), in a fixed order.
 fn vanilla_states(block: &str) -> Vec<(String, String, u32)> {
     match block {
         "note_block" => {
@@ -98,7 +78,6 @@ fn vanilla_states(block: &str) -> Vec<(String, String, u32)> {
     }
 }
 
-/// The vanilla tripwire model for which sides have string: (`n`, `ne`, `ns`, `nse`, `nsew`) and its y turn.
 fn wire_model(north: bool, east: bool, south: bool, west: bool) -> (&'static str, u32) {
     match (north, east, south, west) {
         (false, false, false, false) | (true, false, true, false) => ("ns", 0),
@@ -119,7 +98,6 @@ fn wire_model(north: bool, east: bool, south: bool, west: bool) -> (&'static str
     }
 }
 
-/// A mushroom block's vanilla look for one face mix: skin where the face is on, the inside where it is off.
 fn mushroom_model(mushroom: &str, bits: u32) -> Value {
     let mut textures = Map::new();
     for (at, face) in block::FACES.iter().enumerate() {
@@ -131,8 +109,6 @@ fn mushroom_model(mushroom: &str, bits: u32) -> Value {
     json!({ "parent": "minecraft:block/cube", "textures": textures })
 }
 
-/// A blockstate file listing every state: ours by `ours` (variant key → our model), the rest vanilla. Written by hand
-/// so the entries keep this order.
 fn blockstate(block: &str, ours: &BTreeMap<String, String>) -> Vec<u8> {
     let mut out = String::from("{\n  \"variants\": {");
     for (at, (key, vanilla, turn)) in vanilla_states(block).into_iter().enumerate() {
@@ -154,7 +130,6 @@ fn model_ref(model: &str) -> Value {
     json!({ "model": { "type": "minecraft:model", "model": model } })
 }
 
-/// Old-version overrides on one base item, gathered before writing: base → (number, model).
 type Overrides = BTreeMap<&'static str, Vec<(u32, String)>>;
 
 fn write_overrides(files: &mut Files, overrides: Overrides) {
@@ -167,13 +142,10 @@ fn write_overrides(files: &mut Files, overrides: Overrides) {
     }
 }
 
-/// The pack files for studio blocks and furniture, sorted by path. Paths are inside the zip. Numbers given out go
-/// into `ids`; a block past the last free state gets a number but no state (the add-on reports it).
 pub fn block_files(version: &str, blocks: &[(String, Data)], furniture_list: &[(String, Data)], ids: &mut Ids) -> Vec<(String, Vec<u8>)> {
     let format = pack_format(version);
     let mut files = Files::new();
     let mut overrides = Overrides::new();
-    // Borrowed block → variant key → our model.
     let mut borrowed: BTreeMap<&'static str, BTreeMap<String, String>> = BTreeMap::new();
     for (id, data) in usable(blocks) {
         if !block::problems(data).is_empty() {
@@ -188,7 +160,6 @@ pub fn block_files(version: &str, blocks: &[(String, Data)], furniture_list: &[(
             let key = properties.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join(",");
             borrowed.entry(block).or_default().insert(key, model.clone());
         }
-        // A crop's later stages: a model and a borrowed plant state each.
         if let Some(growth) = block::growth(data) {
             for (at, name) in growth.stages.iter().enumerate() {
                 let stage = at as u32 + 1;
@@ -208,7 +179,6 @@ pub fn block_files(version: &str, blocks: &[(String, Data)], furniture_list: &[(
         if !item_link(data).is_empty() {
             continue;
         }
-        // Its own item: the block itself in the hand, or for a plant its picture.
         let item_model = if shape == "plant" && look.model.is_empty() {
             let flat = format!("{NAMESPACE}:item/block/{id}");
             files.insert(
@@ -249,7 +219,6 @@ pub fn block_files(version: &str, blocks: &[(String, Data)], furniture_list: &[(
         if format >= DEFINITIONS_FROM {
             files.insert(format!("assets/{NAMESPACE}/items/furniture/{id}.json"), bytes(&model_ref(&name)));
         } else {
-            // The display shows this number even when the piece is placed with a linked studio item.
             overrides
                 .entry(furniture::ITEM)
                 .or_default()
@@ -260,13 +229,10 @@ pub fn block_files(version: &str, blocks: &[(String, Data)], furniture_list: &[(
     files.into_iter().collect()
 }
 
-/// The studio item that places a block or piece of furniture, or empty for its own item.
 pub fn item_link(data: &Data) -> String {
     data.get("item").and_then(Value::as_str).unwrap_or_default().trim().to_string()
 }
 
-/// Adds `more` to `files`: a path both have whose files carry `overrides` (two features on one base item before
-/// 1.21.4) gets one file with both lists, sorted by number; any other repeat keeps the first.
 pub fn merge(files: &mut Vec<(String, Vec<u8>)>, more: Vec<(String, Vec<u8>)>) {
     for (path, extra) in more {
         let Some(at) = files.iter().position(|(one, _)| *one == path) else {
@@ -315,7 +281,6 @@ mod tests {
         }));
         let mut ids = Ids::default();
         let files = block_files("1.21.4", &blocks, &[], &mut ids);
-        // Numbers in file order (sorted ids): fern is the first plant, log then ruby_ore the first cubes.
         assert_eq!(ids.given["block"]["log"], 1);
         assert_eq!(ids.given["block"]["ruby_ore"], 2);
         assert_eq!(ids.given["plant"]["fern"], 1);
@@ -340,13 +305,11 @@ mod tests {
         assert_eq!(read(&files, "assets/monolab/models/block/log.json")["parent"], "minecraft:block/cube_bottom_top");
         assert_eq!(read(&files, "assets/monolab/models/block/log.json")["textures"]["bottom"], "monolab:studio/rings");
         assert_eq!(read(&files, "assets/monolab/models/block/fern.json")["parent"], "minecraft:block/cross");
-        // Own items only for blocks without a linked studio item.
         assert_eq!(read(&files, "assets/monolab/items/block/ruby_ore.json")["model"]["model"], "monolab:block/ruby_ore");
         assert_eq!(read(&files, "assets/monolab/items/block/fern.json")["model"]["model"], "monolab:item/block/fern");
         assert!(!files.iter().any(|(path, _)| path.contains("items/block/log")));
         assert!(!files.iter().any(|(path, _)| path.contains("broken")));
         assert!(!files.iter().any(|(path, _)| path.contains("mushroom")), "no mushroom states until the note block runs out");
-        // The variant keys keep the written order (the first is the first vanilla state).
         let text = String::from_utf8(files.iter().find(|(path, _)| path.ends_with("note_block.json")).unwrap().1.clone()).unwrap();
         assert!(text.find("note=0,powered=false").unwrap() < text.find("note=0,powered=true").unwrap());
         assert_eq!(files, block_files("1.21.4", &blocks, &[], &mut ids));

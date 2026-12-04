@@ -100,7 +100,6 @@ pub fn client() -> Result<reqwest::blocking::Client, String> {
     crate::net::builder()
         .user_agent("Monolab/0.1.0 (local Windows desktop app)")
         .timeout(Duration::from_secs(30))
-        // Fail fast offline: names already come from the jars, Modrinth only adds labels and updates.
         .connect_timeout(Duration::from_secs(5))
         .build()
         .map_err(|error| error.to_string())

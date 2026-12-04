@@ -1,5 +1,3 @@
-/* Studio custom world generator (StudioWorldgenFields). Grey only, no side stripes; the map shows block colors. */
-
 .studio-worldgen { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .studio-worldgen-form { display: grid; gap: 12px; min-width: 0; }
 .studio-worldgen-head { margin: 8px 0 0; color: var(--text-2); font-size: var(--fs-body); font-weight: 600; }

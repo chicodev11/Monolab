@@ -1,10 +1,3 @@
-//! Telling the team what happened on this node's servers (`POST /v2/teams/{team}/activity`), as the app does
-//! for its own: started, stopped, crashed, plugins added. Names only, never contents.
-//!
-//! The account server knows a team server by its own id, not by the node's server id, so the node reads its
-//! teams (`GET /v2/teams/{team}`) and keeps which of their servers it hosts. It reads them again when a team's
-//! version changes (the F7 loop) and every ten minutes.
-
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -14,14 +7,12 @@ use serde_json::{Value, json};
 
 use crate::events::{Events, STATUS};
 
-/// `(node server id, kind, data)`.
 pub type Item = (String, &'static str, Value);
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poison| poison.into_inner())
 }
 
-/// Node server id → `(team, account server's server id)` for every team server this node hosts.
 #[derive(Default)]
 pub struct Targets(Mutex<HashMap<String, Vec<(String, String)>>>);
 
@@ -35,7 +26,6 @@ impl Targets {
     }
 }
 
-/// From `(team id, GET /v2/teams/{team} answer)` pairs: the servers whose host is `me`.
 pub fn targets_of(me: &str, teams: &[(String, Value)]) -> HashMap<String, Vec<(String, String)>> {
     let mut map: HashMap<String, Vec<(String, String)>> = HashMap::new();
     for (team, answer) in teams {
@@ -49,8 +39,6 @@ pub fn targets_of(me: &str, teams: &[(String, Value)]) -> HashMap<String, Vec<(S
     map
 }
 
-/// Turns the `server-status` steps of one server into what the team hears. A stop that nobody asked for
-/// (running → stopped without stopping first) is a crash.
 #[derive(Default)]
 pub struct Steps(HashMap<String, String>);
 
@@ -67,7 +55,6 @@ impl Steps {
     }
 }
 
-/// Watches the node's events for status changes of `servers` and hands each one to `send`.
 pub fn watch_status(events: Arc<Events>, servers: Vec<String>, send: Sender<Item>) {
     std::thread::spawn(move || {
         let mut steps = Steps::default();
@@ -91,8 +78,6 @@ pub fn watch_status(events: Arc<Events>, servers: Vec<String>, send: Sender<Item
     });
 }
 
-/// Reads the owner's teams and keeps the servers this node hosts. Leaves the old list when the account
-/// server can't be reached.
 pub fn refresh(targets: &Targets, accounts: &str, token: &str, me: &str) -> Result<(), String> {
     let teams = crate::account::team_versions(accounts, token)?;
     let mut answers = Vec::new();
@@ -103,7 +88,6 @@ pub fn refresh(targets: &Targets, accounts: &str, token: &str, me: &str) -> Resu
     Ok(())
 }
 
-/// Sends what comes in to every team that has the server. Gives up when the node was removed.
 pub fn report(receive: Receiver<Item>, targets: Arc<Targets>, accounts: String, token: String) {
     std::thread::spawn(move || {
         for (server, kind, data) in receive {

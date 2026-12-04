@@ -16,11 +16,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Merchant;
 import org.bukkit.inventory.MerchantRecipe;
 
-/**
- * Studio trade lists ({@code trade}): the {@code trade} action opens a villager trade screen of the file's offers.
- * {@code uses} counts per player (kept while the server runs) until {@code restockMinutes} pass. Same rules as
- * {@code crates/studio-format/src/trade.rs}.
- */
 final class StudioTrades implements Listener {
     private static final int MOST_OFFERS = 64;
     private static volatile StudioTrades current;
@@ -28,9 +23,7 @@ final class StudioTrades implements Listener {
     private final StudioActions actions;
     private final Studio studio;
     private volatile Map<String, Map<String, Object>> trades = Map.of();
-    /** Open screens: which file and which offers (index in the file) they show. */
     private final Map<Merchant, Open> open = java.util.Collections.synchronizedMap(new IdentityHashMap<>());
-    /** player|trade|offer → times taken and when the first of them was. */
     private final Map<String, long[]> taken = new ConcurrentHashMap<>();
 
     private record Open(String trade, List<Integer> offers) {}
@@ -99,7 +92,6 @@ final class StudioTrades implements Listener {
         return null;
     }
 
-    /** The {@code trade} action. On the player's thread. The older merchant calls still work on every 1.21 server. */
     @SuppressWarnings("deprecation")
     void open(Player player, String id) {
         Map<String, Object> data = trades.get(id);

@@ -18,7 +18,6 @@ import { statusInfo, shownStatus, date, fileSize, relativeTime, isProxy } from "
 import { AccountPopup, CHANGELOG_URL } from "./shared";
 import type { AppController } from "./useAppController";
 
-/** Everything drawn over the page: menus, popups, dialogs and the toasts in the corner. */
 export function Overlays({ app }: { app: AppController }) {
   const { accountOpen, answerInvite, archive, ask, browsePath, browseTo, call, cancelCreate, closeBlockedBy, closeContextMenu, confirmAction, contextMenu, creating, dbHostsOpen, desktopAlertsEnabled, dismissError, dismissNotice, download, error, errorLeaving, form, importing, installUpdate, invitePops, jobs, notice, noticeKey, noticeLeaving, noticeMorph, noticePending, openExternal, packCreating, percent, refresh, reloadPanelHosts, reloadSshHosts, reloadTrash, selected, sessionOpen, setAccountOpen, setAsk, setCloseBlockedBy, setDbHostsOpen, setDbHostsSeen, setError, setInvitePops, setNotice, setSessionOpen, setShotView, setTrashList, setUpdateSnoozed, shotView, sshUpload, suggestedName, trashBusy, trashList, updateSnoozed, updateState } = app;
   return (

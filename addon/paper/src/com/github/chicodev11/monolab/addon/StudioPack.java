@@ -24,12 +24,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Studio maker M0: the resource pack the app builds into {@code studio/pack/monolab.zip}, handed to every player.
- * {@code pack.json} says how: {@code self} serves it from a small web server here (the address the player joined
- * with, or a fixed one), {@code url} gives an address the user uploaded it to, {@code off} sends nothing. It goes
- * next to the server's own pack, never instead of it.
- */
 final class StudioPack implements Listener {
     private final Plugin plugin;
     private final Path folder;
@@ -50,7 +44,6 @@ final class StudioPack implements Listener {
         this.warn = warn;
     }
 
-    /** Off the server thread every few seconds: rereads pack.json and the zip when they changed. */
     void check() {
         Path info = folder.resolve("pack.json");
         try {
@@ -94,7 +87,6 @@ final class StudioPack implements Listener {
         byte[] bytes = Files.exists(folder.resolve("monolab.zip")) ? Files.readAllBytes(folder.resolve("monolab.zip")) : new byte[0];
         String actual = sha1Of(bytes);
         if (wanted.isEmpty() || !wanted.equalsIgnoreCase(actual)) {
-            // The zip is still being written (or was changed by hand): wait for the next look.
             seenModified = -1;
             return;
         }
@@ -106,7 +98,6 @@ final class StudioPack implements Listener {
         required = Boolean.TRUE.equals(sending.get("required"));
     }
 
-    /** The web server runs only in {@code self} mode, on the chosen port. */
     private synchronized void serve() {
         if (!"self".equals(mode)) {
             stopWeb();
@@ -163,7 +154,6 @@ final class StudioPack implements Listener {
         player.getScheduler().runDelayed(plugin, task -> send(player, ""), null, 20L);
     }
 
-    /** On the player's thread. Takes off the old studio pack (if it changed) and sends the current one. */
     private void send(Player player, String oldSha) {
         if (!oldSha.isEmpty() && !oldSha.equals(sha1)) {
             player.removeResourcePacks(idOf(oldSha));
@@ -192,7 +182,6 @@ final class StudioPack implements Listener {
                     if (host.isEmpty()) {
                         yield null;
                     }
-                    // The host the player typed may carry a port of its own; only the name is ours.
                     if (host.contains(":") && !host.startsWith("[")) {
                         host = "[" + host + "]";
                     }
