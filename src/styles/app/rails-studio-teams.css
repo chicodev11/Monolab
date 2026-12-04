@@ -661,4 +661,44 @@
 .side-copy.done { color: var(--ok); }
 @media (prefers-reduced-motion: reduce) {
   .tick-gauge .fill, .side-tile-bar i { transition: none; }
-}
+}:is(.icon-button, .wb-icon, .wb-tab-add, .wb-tab-close, .search-saved) { padding: 0; line-height: 0; }
+.search .search-saved { margin-right: -2px; }
+
+.studio-group + .studio-group,
+.studio-group + .studio-live { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.studio-group-head { min-height: 30px; padding: 2px 4px 2px 8px; color: var(--text); font-size: var(--fs-body); font-weight: 600; }
+
+.side-tile { overflow: hidden; }
+.tick-gauge.idle { opacity: .55; }
+.search .search-saved:hover, .search .search-saved.chosen { background: var(--raise-hover); }
+
+.agent-side-scroll { gap: 0; overflow-x: hidden; }
+.agent-group + .agent-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.agent-group-name { gap: 8px; padding: 4px 8px; color: var(--text); font-size: var(--fs-body); }
+.agent-none { padding: 2px 8px 4px 36px; font-size: var(--fs-label); }
+.rewind-meta .rewind-by { margin-left: 0; }
+.agent-none { padding-left: 36px; }
+.agent-side-scroll, .agent-group { grid-template-columns: minmax(0, 1fr); }
+.agent-group-head { min-width: 0; }
+
+.ask-lines { overflow-x: hidden; overflow-wrap: anywhere; }
+.studio-body.with-split { grid-template-columns: minmax(0, 1fr) 10px min(var(--preview-w, 440px), 65%); }
+.studio-body.with-split > .studio-preview { margin-left: 0; }
+
+.agent-main { padding: 0 16px 16px 8px; }
+.agent-main-head { padding-left: 16px; }
+.studio-page .studio-group + .studio-group { margin-top: 2px; padding-top: 4px; }
+.studio-page .studio-group-head { padding: 0 4px 0 0; }
+.studio-page .studio-live .studio-group-head { padding: 0; }
+.studio-page .studio-start { gap: 4px; padding: 24px 28px 32px; }
+.app-shell.wb .studio-page .studio-list,
+.app-shell.wb .rewind-page .git-list { padding: 12px; }
+.app-shell.wb .studio-page .studio-group + .studio-group { margin-top: 0; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.discord-url { align-items: stretch; }
+
+.agent-side { min-width: 0; }
+.agent-side-top { grid-template-columns: minmax(0, 1fr); }
+.agent-home.compact .agent-side { padding: 16px 16px 16px 16px; border-right: 0; }
+.agent-home.compact .agent-main { padding: 0 12px 12px; }
+.agent-home.compact .agent-main-head { padding: 12px 8px 8px 8px; }
+.app-shell.wb.in-server:has(.wb-homerail) { --home-w: 68px; }

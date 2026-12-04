@@ -87,7 +87,6 @@ import { ImportModal } from "./app/modals/Import";
 import { CreateModpackStep, CreateWizard } from "./app/modals/CreateWizard";
 import { Overlays } from "./app/Overlays";
 import "./App.css";
-import "./polish.css";
 
 function App() {
   const app = useAppController();

@@ -248,3 +248,29 @@
 .ide-rows .list-title { font-size: var(--fs-body); font-weight: var(--weight-normal); }
 .ide-rows .list-row.selected .list-title { font-weight: var(--weight-semibold); }
 .ide-rows .ide-row-size { color: var(--text-3); font-size: var(--fs-label); }
+.studio-rows .list-row { padding-left: 40px; }
+.studio-rows .list-title { color: var(--text-2); font-size: var(--fs-body); font-weight: 500; }
+.studio-rows .list-row:hover .list-title,
+.studio-rows .list-row.selected .list-title { color: var(--text); }
+.studio-rows .list-sub { font-size: var(--fs-label); }
+.agent-chat-rows .list-row { padding-left: 36px; }
+.agent-chat-rows .list-title { color: var(--text-2); font-size: var(--fs-body); }
+.agent-chat-rows .list-row:hover .list-title,
+.agent-chat-rows .list-row.selected .list-title { color: var(--text); }
+.agent-group, .agent-group-list, .agent-chat-rows, .agent-chat-rows .list-row { min-width: 0; }
+.agent-chat-rows .list-row { padding-left: 32px; }
+.addon-icon-space { width: 34px; }
+.app-shell.wb .studio-page .studio-rows .list-row::before,
+.app-shell.wb .rewind-rows .list-row::before { display: none; }
+.app-shell.wb .studio-page .studio-rows .list-row.selected .list-title,
+.app-shell.wb .rewind-rows .list-row.selected .list-title { font-weight: 600; }
+.app-shell.wb .rewind-rows .list-lead { width: auto; }
+.app-shell.wb .addon-list .addon-icon-space { width: 42px; }
+.app-shell.wb .file-row .file-mark { width: 34px; height: 34px; border-radius: var(--r-sm); }
+.app-shell.wb .file-cols .list-lead { width: 62px; }
+
+.mlt-members .list-actions { gap: 8px; align-items: center; }
+.app-shell.wb .file-cols .list-actions { justify-content: flex-end; }
+.app-shell.wb .file-row .file-more-menu { margin-right: 12px; }
+.role-chevron.open { transform: rotate(180deg); }
+.players-list > .list-row::before { display: none; }

@@ -850,7 +850,6 @@ button.sftp-crumb:hover { background: var(--raise-hover); }
 .app-frame:has(.sidebar.compact) { --sidebar-w: 72px; }
 .sidebar.compact .rail-section { display: block; height: 0; margin: 8px 8px 8px; padding: 0; overflow: hidden; }
 
-
 .ask-dialog.claude-accounts { width: min(520px, 100%); display: grid; gap: 8px; }
 .claude-accounts-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .claude-accounts-head h2 { margin: 0; }
@@ -873,3 +872,9 @@ button.sftp-crumb:hover { background: var(--raise-hover); }
 .chat-file button svg { width: 12px; height: 12px; }
 .chat-drop { display: grid; place-items: center; height: 56px; border: 1.5px dashed var(--line-strong); border-radius: var(--r-md); color: var(--text-2); font-size: var(--fs-body); }
 .chat-clip { flex: none; }
+.command-preview.one-line .icon-button { top: 50%; right: 6px; translate: 0 -50%; }
+
+.card-head { min-height: 32px; }
+.pane-splitter:hover::after,
+.pane-splitter.dragging::after,
+.pane-splitter:focus-visible::after { background: var(--line-strong); }

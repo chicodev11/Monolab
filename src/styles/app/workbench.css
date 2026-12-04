@@ -1723,3 +1723,41 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 }
 .console-ghost-typed { color: transparent; }
 .console-ghost-rest { color: var(--text-4); }
+.wb-tab-add:hover { background: var(--raise-hover); }
+.memo-grid > .card { background: var(--panel-2); }
+.memo-notes-col { padding-top: 20px; }
+.memo-notes-head { min-height: 32px; margin-bottom: 12px; }
+
+.log-page > .log-head { min-height: 36px; align-items: center; }
+.log-page .run-list,
+.app-shell.wb .log-page .audit-center { border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
+
+.wb-top > .wb-tabs { gap: 8px; }
+.wb-top > .wb-tabs .wb-tab { border: 1px solid var(--line); background: transparent; }
+.wb-top > .wb-tabs .wb-tab:hover { background: var(--panel-2); }
+.wb-top > .wb-tabs .wb-tab.on { border-color: var(--line-strong, var(--line)); background: var(--raise); }
+.app-shell.wb .wb-head .wb-seg.slide::before { display: none; }
+
+.app-shell.wb .wb-head { gap: 8px; min-height: 40px; margin-bottom: 16px; }
+
+.wb-top > .wb-tabs .wb-tab { user-select: none; -webkit-user-select: none; }
+.wb-top > .wb-tabs .wb-tab.dragging { opacity: 0.65; }
+
+.player-page .page-body > .wb-head { margin-bottom: 0; }
+.player-quick { gap: 4px; }
+.app-shell.wb .rewind-rows .rewind-day:first-child { padding-top: 4px; }
+
+.config-page .page-body { max-width: none; }
+.wb-seg.slide::before { background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / 22%); }
+
+.tool-content > .page-body { margin-right: -24px; }
+.app-frame .modal-backdrop.as-panel .add-modal.modal-create { scrollbar-gutter: stable both-edges; }
+.pj-body > .md-body { max-width: none; }
+.player-detail-body > .inv-pair { margin-top: 0; }
+.app-shell.wb .wb-head .wb-seg.slide.mon-view::before { content: ""; display: block; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 4px); border-radius: var(--r-full); background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / 22%); transform: translateX(calc(var(--at, 0) * (100% + 2px))); transition: transform 220ms var(--ease); }
+.player-quick { gap: 8px; }
+.world-menus .world-menu-panel { top: calc(100% + 8px); left: 0; }
+.world-menus .world-menu::after { display: none; }
+.app-frame:has(.app-shell.wb.in-server) { --wb-top-h: 60px; }
+.app-shell.wb.in-server { --rail-w: 68px; --home-w: 0px; }
+.stat-copy:active { transform: scale(.95); }
