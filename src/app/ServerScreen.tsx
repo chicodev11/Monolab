@@ -1,4 +1,6 @@
 import { Icon } from "../components/ui/Icon";
+import { AddonsPage } from "./AddonsPage";
+import { BrowsePage } from "./BrowsePage";
 import { CoreIcon } from "../components/ui/CoreIcon";
 import { coreLabel } from "../lib/kinds";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
@@ -8,7 +10,7 @@ import { statusInfo, shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
 
 export function ServerScreen({ app }: { app: AppController }) {
-  const { browseOpen, browsePage, depAsk, dialogBusy, forceStop, hostChip, manage, openRunMenu, openServerFolder, renameInstance, restartInstance, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, toggle, tool } = app;
+  const { browseOpen, depAsk, dialogBusy, forceStop, hostChip, openRunMenu, openServerFolder, renameInstance, restartInstance, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, toggle, tool } = app;
   if (!selected) return null;
   return (
 <>
@@ -93,7 +95,7 @@ export function ServerScreen({ app }: { app: AppController }) {
                   
                 }}
               >
-                {browseOpen ? browsePage : manage}
+                {browseOpen ? <BrowsePage app={app} /> : <AddonsPage app={app} />}
                 {depAsk && (
                   <DependencyDialog
                     title={depAsk.item.title}
