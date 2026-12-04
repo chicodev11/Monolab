@@ -13261,3 +13261,14 @@ button.ch-account > b { color: var(--text); }
 /* Long help text (W7): first sentence, then "More". */
 .long-text-more { display: inline; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .long-text-more:hover { color: var(--text); }
+/* Undo timeline (F7). */
+.timeline { display: grid; gap: 2px; margin: 16px 0 0; padding: 0; list-style: none; }
+.timeline-day { margin: 16px 0 8px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
+.timeline-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--r-sm); }
+.timeline-row:hover { background: var(--panel); }
+.timeline-mark { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); }
+.timeline-mark svg { width: 14px; height: 14px; }
+.timeline-item.backup .timeline-mark { background: var(--ok-soft); color: var(--ok); }
+.timeline-text { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.timeline-text strong { overflow: hidden; color: var(--text); font-size: var(--fs-body); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.timeline-text small { color: var(--text-3); font-size: var(--fs-label); }

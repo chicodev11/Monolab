@@ -7898,7 +7898,7 @@ ${payload.plugin}`;
         </div>
       )}
       {!toolLoading && tool === "backups" && (
-        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} />
+        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} onHistory={() => void loadTool("rewind")} />
       )}
       {!toolLoading && PANEL_VIEWS.includes(tool) && selected?.panelHost && (
         <Suspense fallback={null}>

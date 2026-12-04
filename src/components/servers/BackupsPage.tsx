@@ -5,7 +5,8 @@ import { tr, trBack } from "../../lib/i18n";
 import { date, relativeTime } from "../../lib/format";
 import { has } from "../../lib/kinds";
 import { useServices } from "../../lib/services";
-import { DropdownMenu, EmptyState, List, ListGroup, ListRow } from "../primitives";
+import { DropdownMenu, EmptyState, FilterTabs, List, ListGroup, ListRow } from "../primitives";
+import { Timeline } from "./Timeline";
 import { Icon } from "../ui/Icon";
 
 const BackupBrowser = lazy(() => import("../files/BackupBrowser").then((module) => ({ default: module.BackupBrowser })));
@@ -29,6 +30,7 @@ export function BackupsPage({
   onOpen,
   adminOnly,
   onSchedule,
+  onHistory,
 }: {
   server: BackupServer;
   /** The backup whose files are open, by file name. */
@@ -38,7 +40,10 @@ export function BackupsPage({
   adminOnly?: string;
   /** Opens scheduled tasks, where automatic backups are set. */
   onSchedule?: () => void;
+  /** Opens Change history, where a recorded file change is compared and put back. */
+  onHistory?: () => void;
 }) {
+  const [view, setView] = useState<"backups" | "timeline">("backups");
   const { onError, onNotice, confirm, call } = useServices();
   const [backupList, setBackupList] = useState<BackupFile[]>([]);
   const [backupBusy, setBackupBusy] = useState(false);
@@ -200,7 +205,18 @@ export function BackupsPage({
     <>
     <div className="tool-content backup-page">
       <div className="page-body">
-      {(() => {
+      <FilterTabs
+        label={tr("View")}
+        value={view}
+        onChange={setView}
+        options={[
+          { value: "backups", label: tr("Backups") },
+          { value: "timeline", label: tr("Timeline") },
+        ]}
+      />
+      {view === "timeline" ? (
+        <Timeline serverId={server.id} backups={backupList} onOpenBackup={(name) => onOpen(name)} onOpenHistory={onHistory} />
+      ) : (() => {
         const total = backupList.reduce((sum, one) => sum + (one.sizeMib ?? 0), 0);
         const kindOf = (one: (typeof backupList)[number]) => (one.worldsOnly ? "worlds" : /picked$/.test(one.note) ? "picked" : "full");
         const kindLabel = { full: tr("Whole server"), worlds: tr("Worlds only"), picked: tr("Picked files") };

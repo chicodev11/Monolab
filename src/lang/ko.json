@@ -3167,7 +3167,15 @@
     "Join my Minecraft server! Address: {0}": "내 마인크래프트 서버에 들어와! 주소: {0}",
     "Invite copied. Paste it in a chat.": "초대 문구를 복사했어요. 채팅에 붙여 넣으세요.",
     "Copy an invite": "초대 문구 복사",
-    "Show less": "접기"
+    "Show less": "접기",
+    "Timeline": "타임라인",
+    "Backup: worlds only": "백업: 월드만",
+    "Backup: whole server": "백업: 서버 전체",
+    "See files": "파일 보기",
+    "Git · {0}": "Git · {0}",
+    "Nothing to go back to yet": "아직 되돌릴 시점이 없어요",
+    "Backups and file changes show up here as they happen.": "백업과 파일 변경이 생기면 여기에 시간순으로 나와요.",
+    "Changed by {0}": "{0}님이 바꿈"
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",
