@@ -15,7 +15,7 @@ export type RootDef = {
 export type GNode = { id: string; step: StudioData; kids: Record<string, GNode[]>; x: number; y: number };
 export type GRoot = { key: string; chain: GNode[]; x: number; y: number };
 export type Graph = { roots: GRoot[]; spares: GNode[][] };
-export type Edge = { from: string; pin: string; to: string };
+type Edge = { from: string; pin: string; to: string };
 export type From = { id: string; pin: string };
 
 export const NODE_W = 216;
@@ -52,7 +52,7 @@ function objectOf(value: unknown): StudioData {
 const rootId = (key: string) => `@${key}`;
 
 let made = 0;
-export function freshId(): string {
+function freshId(): string {
   made += 1;
   return `new${made}`;
 }

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 const KEY = "monolab-advanced-mode";
 const listeners = new Set<() => void>();
 
-export function advancedMode(): boolean {
+function advancedMode(): boolean {
   try {
     return localStorage.getItem(KEY) === "1";
   } catch {

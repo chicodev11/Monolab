@@ -8,8 +8,6 @@ import { linesOf, textOf, type StudioData } from "./StudioPreview";
 import { objectOf, type StudioNames } from "./studioKinds";
 import "./StudioBlocks.css";
 import { LongText } from "../primitives";
-
-export const BLOCK_SHAPES = ["cube", "plant"];
 const SOUNDS = ["stone", "deepslate", "oak_planks", "glass", "white_wool", "sand", "gravel", "grass_block", "iron_block", "amethyst_block", "short_grass", "moss_block"];
 
 const toolLabel = (one: string) => (({ "": tr("Any (or by hand)"), pickaxe: tr("Pickaxe"), axe: tr("Axe"), shovel: tr("Shovel"), hoe: tr("Hoe") }) as Record<string, string>)[one] ?? one;

@@ -20,7 +20,7 @@ type AddonStatus = Sent<GenAddonStatus>;
 type Resource = Sent<ResourceSnapshot>;
 type Tps = Sent<TpsSnapshot>;
 type ResourceSample = Sent<GenResourceSample>;
-export type MonitorServer = { id: string; name: string; core: string; status: string; maxMemoryMib: number; remoteHost?: string | null; panelHost?: string | null };
+type MonitorServer = { id: string; name: string; core: string; status: string; maxMemoryMib: number; remoteHost?: string | null; panelHost?: string | null };
 
 function orDash(value: number | null | undefined, format: (value: number) => string) {
   return value == null ? "—" : format(value);

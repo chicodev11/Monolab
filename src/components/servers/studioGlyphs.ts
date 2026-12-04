@@ -36,7 +36,7 @@ export function validGlyphName(name: string): boolean {
   return /^[a-z0-9_]{1,32}$/.test(name);
 }
 
-export async function measurePicture(url: string): Promise<{ width: number; height: number; drawn: number }> {
+async function measurePicture(url: string): Promise<{ width: number; height: number; drawn: number }> {
   const picture = new Image();
   picture.src = url;
   await picture.decode();
@@ -171,7 +171,7 @@ export function byName(glyphs: AppGlyph[]): Record<string, AppGlyph> {
   return out;
 }
 
-export type TextPiece = { runs: Run[] } | { glyph: AppGlyph };
+type TextPiece = { runs: Run[] } | { glyph: AppGlyph };
 
 export function glyphPieces(line: Run[], known: Record<string, AppGlyph>): TextPiece[] {
   const out: TextPiece[] = [];

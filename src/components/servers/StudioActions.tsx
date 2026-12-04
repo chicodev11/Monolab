@@ -8,11 +8,11 @@ import type { StudioData } from "./StudioPreview";
 import { NO_NAMES, type StudioNames } from "./studioKinds";
 
 export const ACTION_TYPES = ["message", "broadcast", "title", "actionbar", "sound", "command", "teleport", "give", "menu", "close", "set", "wait", "dialog", "advancement", "loot", "animation", "damage", "heal", "potion", "launch", "particle", "projectile", "summon", "enchant", "cosmetic", "emote", "trade", "function", "quest", "structure", "shop", "money", "if", "repeat", "each_player", "cancel", "stop", "take", "xp", "gamemode", "kick", "block", "fill", "bossbar", "food", "health", "set_permission", "set_group", "manage_world", "region", "history"] as const;
-export const GAMEMODES = ["survival", "creative", "adventure", "spectator"] as const;
-export const PROJECTILES = ["arrow", "snowball", "fireball", "small_fireball", "wither_skull", "trident"] as const;
+const GAMEMODES = ["survival", "creative", "adventure", "spectator"] as const;
+const PROJECTILES = ["arrow", "snowball", "fireball", "small_fireball", "wither_skull", "trident"] as const;
 export const EFFECTS = ["speed", "slowness", "haste", "mining_fatigue", "strength", "instant_health", "instant_damage", "jump_boost", "nausea", "regeneration", "resistance", "fire_resistance", "water_breathing", "invisibility", "blindness", "night_vision", "hunger", "weakness", "poison", "wither", "health_boost", "absorption", "glowing", "levitation", "slow_falling", "darkness"];
 const PARTICLES = ["flame", "soul_fire_flame", "smoke", "large_smoke", "explosion", "heart", "angry_villager", "happy_villager", "crit", "enchanted_hit", "witch", "portal", "end_rod", "dragon_breath", "cloud", "snowflake", "totem_of_undying", "lava", "dripping_water", "note", "sweep_attack", "damage_indicator", "electric_spark", "sculk_soul"];
-export const CONDITION_TYPES = ["permission", "world", "variable", "chance", "online", "holding", "advancement", "quest", "money", "has_item", "gamemode", "health", "level", "sneaking", "time", "weather", "group"] as const;
+const CONDITION_TYPES = ["permission", "world", "variable", "chance", "online", "holding", "advancement", "quest", "money", "has_item", "gamemode", "health", "level", "sneaking", "time", "weather", "group"] as const;
 
 export function actionLabel(type: string, expansions?: Expansion[]): string {
   switch (type) {
@@ -123,7 +123,7 @@ export function actionLabel(type: string, expansions?: Expansion[]): string {
   }
 }
 
-export function conditionLabel(type: string, expansions?: Expansion[]): string {
+function conditionLabel(type: string, expansions?: Expansion[]): string {
   switch (type) {
     case "permission":
       return tr("Has a permission");
@@ -418,7 +418,7 @@ function spotText(one: StudioData, suffix: string): string {
   return `${part("x")} ${part("y")} ${part("z")}`;
 }
 
-export function newCondition(type: string): StudioData {
+function newCondition(type: string): StudioData {
   switch (type) {
     case "permission":
       return { type, permission: "" };
@@ -461,8 +461,8 @@ export function listOf(value: unknown): StudioData[] {
   return Array.isArray(value) ? value.filter((one): one is StudioData => !!one && typeof one === "object" && !Array.isArray(one)) : [];
 }
 
-export type ExpansionFieldType = "text" | "number" | "bool" | "choice" | "player";
-export type ExpansionField = { key: string; label: string; type: ExpansionFieldType; default?: unknown; choices: string[] };
+type ExpansionFieldType = "text" | "number" | "bool" | "choice" | "player";
+type ExpansionField = { key: string; label: string; type: ExpansionFieldType; default?: unknown; choices: string[] };
 export type ExpansionStep = { type: string; label: string; fields: ExpansionField[] };
 export type ExpansionTrigger = { event: string; label: string; vars: string[] };
 export type ExpansionPlaceholder = { key: string; label: string };
@@ -490,7 +490,7 @@ function stepOf(value: unknown): ExpansionStep | null {
   return { type, label: stringOf(one.label) || type, fields: arrayOf(one.fields).map(fieldOf).filter((field): field is ExpansionField => field !== null) };
 }
 
-export function expansionsOf(value: unknown): Expansion[] {
+function expansionsOf(value: unknown): Expansion[] {
   return arrayOf(value).map((raw) => {
     const one = recordOf(raw);
     const folder = stringOf(one.folder);
@@ -546,7 +546,7 @@ export function useStudioExpansions(serverId: string | undefined): Expansion[] {
 
 export const StudioExpansions = createContext<Expansion[]>([]);
 
-export function expansionStep(expansions: Expansion[] | undefined, side: "actions" | "conditions", type: string): ExpansionStep | undefined {
+function expansionStep(expansions: Expansion[] | undefined, side: "actions" | "conditions", type: string): ExpansionStep | undefined {
   if (!expansions || !type.includes(":")) return undefined;
   for (const one of expansions) {
     const found = one[side].find((step) => step.type === type);
@@ -577,10 +577,6 @@ export function ExpansionEventNote({ event }: { event: string }) {
       {trigger.vars.length > 0 ? tr("Added by {0}. Use {1} in text.", [trigger.owner, trigger.vars.map((one) => `<${one}>`).join(" ")]) : tr("Added by {0}.", [trigger.owner])}
     </p>
   );
-}
-
-export function expansionPlaceholders(expansions: Expansion[]): string[] {
-  return expansions.flatMap((one) => one.placeholders.map((placeholder) => `<ext:${placeholder.key}>`));
 }
 
 function fieldStart(field: ExpansionField): unknown {

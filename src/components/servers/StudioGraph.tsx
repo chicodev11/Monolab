@@ -32,7 +32,7 @@ import {
   type RootDef,
 } from "./studioGraphModel";
 
-export function rootsOf(kind: string, data: StudioData): RootDef[] {
+function rootsOf(kind: string, data: StudioData): RootDef[] {
   const list = (key: string, label: string): RootDef => ({
     key,
     label,

@@ -36,7 +36,7 @@ import { tags } from "@lezer/highlight";
 import { colourSwatches } from "../../lib/editorColors";
 import { languageKind, languageName } from "../../lib/fileLang";
 
-export function languageOf(path: string): { name: string; extension: Extension | null } {
+function languageOf(path: string): { name: string; extension: Extension | null } {
   const name = languageName(path);
   switch (languageKind(path)) {
     case "json":
@@ -64,7 +64,7 @@ const colours = HighlightStyle.define([
   { tag: [tags.variableName, tags.meta], color: "var(--syn-var)" },
 ]);
 
-export function tabWidthOf(path: string): number {
+function tabWidthOf(path: string): number {
   const kind = languageKind(path);
   return kind === "yaml" || kind === "json" ? 2 : 4;
 }

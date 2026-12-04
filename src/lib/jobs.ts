@@ -3,7 +3,7 @@ import { commands as raw } from "./bindings";
 import { listenTo } from "./bridge";
 import { tr } from "./i18n";
 
-export type Job = {
+type Job = {
   id: string;
   title: string;
   detail: string;

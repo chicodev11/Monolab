@@ -8,7 +8,7 @@ export type Run = {
   obfuscated?: boolean;
 };
 
-export const NAMED_COLORS: Record<string, string> = {
+const NAMED_COLORS: Record<string, string> = {
   black: "#000000",
   dark_blue: "#0000aa",
   dark_green: "#00aa00",
@@ -53,7 +53,7 @@ export const SAMPLE_VALUES: Record<string, string> = {
   message: "Hello there!",
 };
 
-export function escapeTags(text: string): string {
+function escapeTags(text: string): string {
   return text.replace(/\\/g, "\\\\").replace(/</g, "\\<");
 }
 

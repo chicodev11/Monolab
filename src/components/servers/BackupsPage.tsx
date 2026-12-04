@@ -20,7 +20,7 @@ function scheduleText(task: Task): string {
 }
 
 type BackupFile = Awaited<ReturnType<typeof commands.listBackups>>[number];
-export type BackupServer = { id: string; name: string; core: string; status: string; panelHost?: string | null };
+type BackupServer = { id: string; name: string; core: string; status: string; panelHost?: string | null };
 
 export function BackupsPage({
   server,

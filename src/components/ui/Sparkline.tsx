@@ -1,6 +1,6 @@
 import { tr } from "../../lib/i18n";
 import { useId } from "react";
-export type Sample = { at: number; value: number | null };
+type Sample = { at: number; value: number | null };
 
 export function Sparkline({
   samples,

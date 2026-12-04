@@ -1,6 +1,6 @@
 import { call, onMonolink } from "./bridge";
 import { tr } from "./i18n";
-export type PickedFile = { name: string; data: string };
+type PickedFile = { name: string; data: string };
 
 export function pickFiles(accept: string, multiple = false): Promise<PickedFile[]> {
   return new Promise((done) => {

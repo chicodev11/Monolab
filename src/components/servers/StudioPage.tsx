@@ -25,7 +25,7 @@ import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
 
 const CodeEditor = lazy(() => import("../files/CodeEditor").then((module) => ({ default: module.CodeEditor })));
 
-export const STUDIO_KINDS = [
+const STUDIO_KINDS = [
   "scoreboard",
   "tab",
   "motd",
@@ -61,10 +61,10 @@ export const STUDIO_KINDS = [
   "shop",
   "nametag",
 ] as const;
-export type StudioKind = (typeof STUDIO_KINDS)[number];
+type StudioKind = (typeof STUDIO_KINDS)[number];
 const NODE_KINDS: string[] = ["command", "function", "quest", "item", "block", "furniture", "enchant", "npc", "mob"];
 
-export function kindLabel(kind: string): string {
+function kindLabel(kind: string): string {
   switch (kind) {
     case "scoreboard":
       return tr("Scoreboard");
@@ -275,7 +275,7 @@ function kindHint(kind: string): string {
   }
 }
 
-export function studioName(input: string): string | null {
+function studioName(input: string): string | null {
   const name = input.trim().toLowerCase().replace(/\s+/g, "-");
   return /^[a-z0-9_-]{1,48}$/.test(name) ? name : null;
 }

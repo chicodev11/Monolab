@@ -6,8 +6,6 @@ export const RECIPE_TYPES = ["shaped", "shapeless", "furnace", "blasting", "smok
 
 export type StudioNames = { menu: string[]; item: string[]; dialog: string[]; loot: string[]; advancement: string[]; model: string[]; mob: string[]; enchant: string[]; song: string[]; cosmetic: string[]; trade: string[]; function: string[]; quest: string[]; structure: string[]; biome: string[]; shop: string[] };
 export const NO_NAMES: StudioNames = { menu: [], item: [], dialog: [], loot: [], advancement: [], model: [], mob: [], enchant: [], song: [], cosmetic: [], trade: [], function: [], quest: [], structure: [], biome: [], shop: [] };
-
-export const FONT_KIND = "font";
 export const FONT_ICON = "image";
 
 export function fontKindLabel(): string {

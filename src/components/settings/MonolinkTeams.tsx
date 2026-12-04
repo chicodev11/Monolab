@@ -1,6 +1,5 @@
 import { TeamStorage } from "../panels/TeamStorage";
 import { listen } from "@tauri-apps/api/event";
-import { onWeb } from "../../lib/bridge";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type React from "react";
 import type { AccountView, InstanceView, TeamLink } from "../../lib/bindings";
@@ -328,7 +327,7 @@ function Avatar({ user, online }: { user: { handle: string; avatar: string | nul
 
 type Confirm = (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
 
-export type MonolinkExtra = { tabs: { value: string; label: string }[]; on: string | null; pick: (value: string | null) => void; content: React.ReactNode };
+type MonolinkExtra = { tabs: { value: string; label: string }[]; on: string | null; pick: (value: string | null) => void; content: React.ReactNode };
 const ExtraContext = createContext<(MonolinkExtra & { setPanelUp: (up: boolean) => void }) | null>(null);
 
 export function MonolinkTeams({ extra, ...props }: Parameters<typeof MonolinkHome>[0] & { extra?: MonolinkExtra }) {
@@ -1882,81 +1881,6 @@ function TeamPanel({
         )}
       </aside>
       </div>
-    </div>
-  );
-}
-
-export type TeamChoice = { id: string; name: string; role: Role };
-
-export function useMyTeams() {
-  const [me, setMe] = useState<User | null>(null);
-  const [teams, setTeams] = useState<TeamChoice[] | null>(null);
-  const load = useCallback(() => {
-    void commands.accountState().then(
-      (state) => {
-        if (state.status === "signed_out") {
-          setMe(null);
-          setTeams([]);
-          return;
-        }
-        if (state.user) setMe(JSON.parse(state.user) as User);
-        void api<{ teams: TeamSummary[] }>("GET", "/v2/me").then(
-          (answer) => setTeams(answer.teams.map((team) => ({ id: team.id, name: team.name, role: team.role }))),
-          () => setTeams((old) => old ?? []),
-        );
-      },
-      () => setTeams((old) => old ?? []),
-    );
-  }, []);
-  useEffect(() => {
-    if (onWeb) {
-      setTeams([]);
-      return;
-    }
-    load();
-    const changed = listen("account-changed", load);
-    const live = listen<Record<string, unknown>>("account-live", (event) => {
-      const kind = event.payload.type;
-      if (kind === "team_changed" || kind === "notice") load();
-    });
-    return () => {
-      void changed.then((stop) => stop());
-      void live.then((stop) => stop());
-    };
-  }, [load]);
-  return { me, teams, reload: load };
-}
-
-export function TeamWorkspace({
-  team,
-  me,
-  onGone,
-  onChanged,
-  onError,
-  onNotice,
-  confirm,
-}: {
-  team: TeamChoice;
-  me: User;
-  onGone: () => void;
-  onChanged: () => void;
-  onError: (message: string) => void;
-  onNotice: (message: string) => void;
-  confirm: Confirm;
-}) {
-  const [online, setOnline] = useState<Record<string, boolean>>({});
-  const [bump, setBump] = useState(0);
-  useEffect(() => {
-    const off = listen<Record<string, unknown>>("account-live", (event) => {
-      const message = event.payload;
-      if (message.type === "presence") setOnline((old) => ({ ...old, [String(message.user)]: Boolean(message.online) }));
-      if (message.type === "team_changed" || message.type === "activity" || message.type === "notice") setBump((value) => value + 1);
-    });
-    return () => void off.then((stop) => stop());
-  }, []);
-  return (
-    <div className="team-space">
-      <TeamPanel key={team.id} id={team.id} me={me} online={online} bump={bump} onError={onError} onNotice={onNotice} confirm={confirm} onGone={onGone} onChanged={onChanged} />
     </div>
   );
 }

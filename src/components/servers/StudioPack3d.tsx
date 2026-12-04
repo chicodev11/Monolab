@@ -23,7 +23,7 @@ export function InSide({ title, children }: { title?: string; children: ReactNod
   );
 }
 
-export type PackShape =
+type PackShape =
   | { kind: "cube"; side: string; top?: string; bottom?: string }
   | { kind: "plant"; texture: string }
   | { kind: "model"; model: string }

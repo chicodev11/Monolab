@@ -1,5 +1,5 @@
-export type Status = "running" | "stopped" | "stopping" | "crashed";
-export type ShownStatus = Status | "starting" | "checking" | "unreachable" | "missing";
+type Status = "running" | "stopped" | "stopping" | "crashed";
+type ShownStatus = Status | "starting" | "checking" | "unreachable" | "missing";
 
 export function shownStatus(instance: { status: string; ready?: boolean; checking?: boolean; unreachable?: boolean; missing?: boolean }): ShownStatus {
   if (instance.checking) return "checking";
@@ -11,11 +11,7 @@ export function shownStatus(instance: { status: string; ready?: boolean; checkin
 
 import { language, t, tr } from "./i18n";
 
-export const labels = new Proxy({} as Record<Status, string>, {
-  get: (_target, key: string) => t(`status.${key}`),
-});
-
-export type StatusInfo = {
+type StatusInfo = {
   label: string;
   tone: "ok" | "warn" | "danger" | "muted";
   shape: "circle" | "square" | "diamond" | "ring";

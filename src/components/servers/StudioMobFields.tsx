@@ -13,17 +13,17 @@ import "./StudioMobs.css";
 import { InSide, Studio3dStage } from "./StudioPack3d";
 import { LongText } from "../primitives";
 
-export const MOB_BASES = [
+const MOB_BASES = [
   "zombie", "husk", "drowned", "zombie_villager", "skeleton", "stray", "bogged", "wither_skeleton", "creeper", "spider", "cave_spider",
   "enderman", "witch", "slime", "magma_cube", "blaze", "ghast", "phantom", "piglin", "piglin_brute", "zombified_piglin", "hoglin", "zoglin",
   "vindicator", "pillager", "evoker", "ravager", "vex", "guardian", "silverfish", "endermite", "shulker", "breeze", "warden", "iron_golem",
   "snow_golem", "wolf", "polar_bear", "bee", "llama", "panda", "fox", "goat", "cow", "pig", "sheep", "chicken", "rabbit", "horse", "donkey",
   "cat", "ocelot", "parrot", "frog", "axolotl", "turtle", "villager", "wandering_trader", "allay", "armadillo", "camel", "sniffer",
 ];
-export const MOB_TRIGGERS = ["spawn", "attack", "damaged", "death", "timer", "interact", "target"] as const;
-export const MOB_TARGETS = ["self", "target", "trigger", "nearby"] as const;
-export const MOB_SLOTS = ["head", "chest", "legs", "feet", "hand", "offhand"] as const;
-export const MOB_AI = ["attack", "wander", "look", "burn", "pickup"] as const;
+const MOB_TRIGGERS = ["spawn", "attack", "damaged", "death", "timer", "interact", "target"] as const;
+const MOB_TARGETS = ["self", "target", "trigger", "nearby"] as const;
+const MOB_SLOTS = ["head", "chest", "legs", "feet", "hand", "offhand"] as const;
+const MOB_AI = ["attack", "wander", "look", "burn", "pickup"] as const;
 const AI_START: Record<string, boolean> = { attack: true, wander: true, look: true, burn: false, pickup: false };
 
 function triggerLabel(one: string): string {

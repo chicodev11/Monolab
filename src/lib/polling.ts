@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type Attention = "active" | "blurred" | "hidden";
+type Attention = "active" | "blurred" | "hidden";
 
 function readAttention(): Attention {
   if (typeof document === "undefined") return "active";

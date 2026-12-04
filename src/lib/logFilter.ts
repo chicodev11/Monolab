@@ -12,8 +12,6 @@ export type LogFilter = {
 export type LogLevel = Exclude<ConsoleLevel, "all">;
 
 export const EMPTY_FILTER: LogFilter = { name: "", query: "", levels: [], source: "", from: "", to: "" };
-
-const KEY = "monolab.savedLogFilters";
 const MOST = 30;
 export const LOG_LEVELS: LogLevel[] = ["error", "warn", "info"];
 
@@ -73,38 +71,12 @@ export function sourcesIn(lines: readonly string[]): string[] {
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
 }
 
-export function sameFilter(a: LogFilter, b: LogFilter): boolean {
+function sameFilter(a: LogFilter, b: LogFilter): boolean {
   return a.query.trim() === b.query.trim() && a.levels.join() === b.levels.join() && a.source === b.source && a.from === b.from && a.to === b.to;
 }
 
 export function isEmptyFilter(filter: LogFilter): boolean {
   return sameFilter(filter, EMPTY_FILTER);
-}
-
-function clean(raw: unknown): LogFilter | null {
-  if (!raw || typeof raw !== "object") return null;
-  const one = raw as Record<string, unknown>;
-  const text = (key: string) => (typeof one[key] === "string" ? (one[key] as string) : "");
-  const picked = Array.isArray(one.levels) ? one.levels : typeof one.level === "string" ? [one.level] : [];
-  const levels = LOG_LEVELS.filter((level) => picked.includes(level));
-  const filter = { name: text("name").trim(), query: text("query"), levels: levels.length === LOG_LEVELS.length ? [] : levels, source: text("source"), from: text("from"), to: text("to") };
-  return filter.name ? filter : null;
-}
-
-export function readSavedFilters(): LogFilter[] {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    return Array.isArray(raw) ? raw.map(clean).filter((one): one is LogFilter => one !== null).slice(0, MOST) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function writeSavedFilters(list: LogFilter[]) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(list.slice(0, MOST)));
-  } catch {
-  }
 }
 
 export function withSaved(list: LogFilter[], filter: LogFilter, name: string): LogFilter[] {

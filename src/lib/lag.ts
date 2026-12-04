@@ -1,7 +1,7 @@
 import type { LagFinding } from "./bindings";
 import { tr } from "./i18n";
 
-export type LagLine = {
+type LagLine = {
   title: string;
   detail: string;
   action?: LagAction;

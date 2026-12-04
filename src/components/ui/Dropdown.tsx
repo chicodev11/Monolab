@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 
-export type DropdownOption = { value: string; label: string; hint?: string };
+type DropdownOption = { value: string; label: string; hint?: string };
 
 type Spot = {
   left?: number;

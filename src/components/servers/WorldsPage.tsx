@@ -32,7 +32,7 @@ type Bookmark = Sent<GenBookmark>;
 type PlayerSpot = Sent<GenPlayerSpot>;
 type World = Sent<GenWorld>;
 type WorldSettings = Sent<GenWorldSettings>;
-export type WorldsServer = { id: string; name: string; core: string; status: string; panelHost?: string; remoteHost?: string };
+type WorldsServer = { id: string; name: string; core: string; status: string; panelHost?: string; remoteHost?: string };
 
 const isNative = (core: string) => !has(core, "java");
 let mapTileSerial = 0;

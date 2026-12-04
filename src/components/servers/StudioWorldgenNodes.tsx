@@ -7,11 +7,11 @@ import { NumberField, put } from "./StudioItemFields";
 import { textOf, type StudioData } from "./StudioPreview";
 import { objectOf } from "./studioKinds";
 
-export const WORLDGEN_SHAPES = ["noise", "constant", "add", "multiply", "min", "max", "clamp", "abs", "power", "terrace", "remap", "climate", "distance"];
+const WORLDGEN_SHAPES = ["noise", "constant", "add", "multiply", "min", "max", "clamp", "abs", "power", "terrace", "remap", "climate", "distance"];
 const MANY = ["add", "multiply", "min", "max"];
 const ONE = ["clamp", "abs", "power", "terrace", "remap"];
 
-export function shapeLabel(type: string): string {
+function shapeLabel(type: string): string {
   return (
     (
       {
@@ -93,7 +93,7 @@ function replaced(root: StudioData, path: number[], next: StudioData | undefined
   return withInputs(root, changed);
 }
 
-export function freshNode(type: string): StudioData {
+function freshNode(type: string): StudioData {
   switch (type) {
     case "noise":
       return { type, noise: "perlin", scale: 256, octaves: 4, amount: 1 };

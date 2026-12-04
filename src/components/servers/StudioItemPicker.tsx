@@ -50,7 +50,7 @@ function useItemIds(version: string | null): string[] | null {
 
 const SHOWN = 96;
 
-export function matchItems(ids: string[], query: string): string[] {
+function matchItems(ids: string[], query: string): string[] {
   const words = query.trim().toLowerCase().replace(/^minecraft:/, "").split(/[\s_]+/).filter(Boolean);
   if (!words.length) return ids;
   const hits = ids.filter((id) => words.every((word) => id.includes(word)));

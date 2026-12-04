@@ -16,7 +16,7 @@ import { Dropdown } from "../ui/Dropdown";
 
 type Property = Sent<PropertyInfo>;
 type AutomationHistory = Sent<AutomationHistoryEntry>;
-export type PropertiesServer = { id: string; core: string; status: string; unreachable?: boolean | null; remoteHost?: string | null };
+type PropertiesServer = { id: string; core: string; status: string; unreachable?: boolean | null; remoteHost?: string | null };
 
 const isNative = (core: string) => !has(core, "java");
 

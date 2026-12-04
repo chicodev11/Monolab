@@ -4,10 +4,10 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { linesOf, textOf, type StudioData } from "./StudioPreview";
 
-export const ANNOUNCEMENT_SCHEDULES = ["every", "daily", "after-start", "after-join"] as const;
-export const ANNOUNCEMENT_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+const ANNOUNCEMENT_SCHEDULES = ["every", "daily", "after-start", "after-join"] as const;
+const ANNOUNCEMENT_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
-export function scheduleOf(data: StudioData): string {
+function scheduleOf(data: StudioData): string {
   const given = textOf(data, "schedule").trim().toLowerCase();
   return (ANNOUNCEMENT_SCHEDULES as readonly string[]).includes(given) ? given : "every";
 }

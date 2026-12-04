@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { applyLine, emptyChat, settle, type ChatModel, type ChatUsage } from "./claudeChat";
 
 type Line = { id: string; line?: string; exited?: boolean };
-export type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; terminal: boolean; screen: boolean };
+type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; terminal: boolean; screen: boolean };
 
 const EMPTY: ChatEntry = { chatId: null, model: emptyChat, ended: false, terminal: false, screen: false };
 
@@ -37,7 +37,7 @@ export function lastChatOf(server: string): string | null {
   const value = serverChats()[server];
   return typeof value === "string" ? value : null;
 }
-export function rememberServerChat(server: string, session: string) {
+function rememberServerChat(server: string, session: string) {
   try {
     localStorage.setItem(SERVER_LAST_KEY, JSON.stringify({ ...serverChats(), [server]: session }));
   } catch {

@@ -3,7 +3,7 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { List, ListRow } from "../primitives";
 
-export type Bookmark = {
+type Bookmark = {
   id: string;
   serverId: string;
   name: string;
@@ -15,7 +15,7 @@ export type Bookmark = {
   createdAt: number;
 };
 
-export type MarkForm = {
+type MarkForm = {
   name: string;
   dimension: string;
   x: string;

@@ -22,7 +22,7 @@ function step<T>(target: LiveTarget, op: string, body: Record<string, unknown>):
 
 const COLORS = ["#e85d75", "#4d96ff", "#6bcb77", "#ffb84c", "#9d4edd", "#00b4d8", "#f28482", "#43aa8b"];
 
-export function colorOf(who: string): string {
+function colorOf(who: string): string {
   let hash = 0;
   for (const char of who) hash = (hash * 31 + char.charCodeAt(0)) | 0;
   return COLORS[Math.abs(hash) % COLORS.length];

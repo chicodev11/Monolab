@@ -1,13 +1,13 @@
 import { fixJosa } from "./josa";
 
-export type Language = string;
+type Language = string;
 
 type Sectioned = Record<string, string | Record<string, string>>;
 const files = import.meta.glob<Sectioned>("../lang/*.json", { import: "default" });
 const readiness = import.meta.glob<boolean | undefined>(["../lang/*.json", "!../lang/*.*.json"], { import: "ready", eager: true });
 const showUnready = import.meta.env.DEV;
 
-export function flatten(table: Sectioned, keepEmpty = false): Record<string, string> {
+function flatten(table: Sectioned, keepEmpty = false): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(table)) {
     if (typeof value === "string") {
@@ -351,12 +351,4 @@ export async function wordsFor(lang: Language): Promise<Record<string, string>> 
   } catch {
     return {};
   }
-}
-
-export function wordEntries(): [string, string][] {
-  return Object.entries(words ?? {});
-}
-
-export function setWord(key: string, value: string) {
-  if (words) words[key] = value;
 }

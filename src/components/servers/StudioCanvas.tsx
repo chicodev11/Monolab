@@ -4,8 +4,6 @@ import { type AppGlyph, byName } from "./studioGlyphs";
 import type { StudioData } from "./StudioPreview";
 import "./StudioCanvas.css";
 
-export { LINE, CANVAS_TYPES, canvasProblems, canvasSize, elementsOf, hitBox, isBitmap, layoutCanvas, letterWidth, textWidth } from "./canvasModel";
-export type { Laid, Problem } from "./canvasModel";
 
 const SCALE = 2;
 

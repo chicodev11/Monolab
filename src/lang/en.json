@@ -26,7 +26,6 @@
     "status.missing": "Folder missing",
     "suffix.at": "",
     "suffix.count": "",
-    "suffix.items": "",
     "suffix.of": " of",
     "suffix.page": "",
     "suffix.people": "",
@@ -35,7 +34,6 @@
     "suffix.times": "",
     "top.create": "Create a new server",
     "top.import": "Add an existing server folder",
-    "top.search": "Find a server",
-    "top.title": "My servers"
+    "top.search": "Find a server"
   }
 }

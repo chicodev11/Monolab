@@ -76,7 +76,7 @@ export function crumbs(dir: string, kind: Side["kind"]): { label: string; path: 
   return out;
 }
 
-export type SortKey = "name" | "size" | "time";
+type SortKey = "name" | "size" | "time";
 
 export function visibleRows(rows: FileRow[], { hidden, query, sort, desc }: { hidden: boolean; query: string; sort: SortKey; desc: boolean }) {
   const words = query.trim().toLowerCase();

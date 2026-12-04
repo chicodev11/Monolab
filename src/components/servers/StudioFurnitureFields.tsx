@@ -9,8 +9,8 @@ import { textOf, type StudioData } from "./StudioPreview";
 import { objectOf, type StudioNames } from "./studioKinds";
 import "./StudioBlocks.css";
 
-export const FURNITURE_DISPLAYS = ["fixed", "none", "head", "ground"];
-export const FURNITURE_TURNS = [1, 4, 8];
+const FURNITURE_DISPLAYS = ["fixed", "none", "head", "ground"];
+const FURNITURE_TURNS = [1, 4, 8];
 const MOST_CELLS = 27;
 const MOST_REACH = 4;
 

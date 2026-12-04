@@ -3,7 +3,7 @@ import appIcon from "../../assets/app-icon.png";
 import { useEffect, useRef, useState } from "react";
 import { onWeb, setWebSession } from "../../lib/bridge";
 
-export function inviteToken(hash = typeof window === "undefined" ? "" : window.location.hash): string {
+function inviteToken(hash = typeof window === "undefined" ? "" : window.location.hash): string {
   const found = hash.match(/[#&]invite=([0-9a-f]{64})\b/i);
   return found ? found[1].toLowerCase() : "";
 }

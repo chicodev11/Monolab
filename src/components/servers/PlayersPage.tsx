@@ -145,8 +145,8 @@ type Player = Sent<GenPlayer>;
 type PlayerActivity = Sent<GenPlayerActivity>;
 type PlayerSnapshot = Sent<GenPlayerSnapshot>;
 type PlayerAction = "whitelist" | "operator" | "ban" | "kick";
-export type PlayerTab = "online" | "all" | "whitelist" | "operator" | "ban" | "permissions";
-export type PlayersServer = { id: string; name: string; core: string; version: string; status: string; panelHost?: string; remoteHost?: string };
+type PlayerTab = "online" | "all" | "whitelist" | "operator" | "ban" | "permissions";
+type PlayersServer = { id: string; name: string; core: string; version: string; status: string; panelHost?: string; remoteHost?: string };
 
 export function PlayersPage({
   server,

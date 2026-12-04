@@ -10,7 +10,7 @@ import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
 type Draft = { old: string; name: string; description: string; body: string };
 const blank: Draft = { old: "", name: "", description: "", body: "" };
 
-export function skillName(text: string) {
+function skillName(text: string) {
   return text
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")

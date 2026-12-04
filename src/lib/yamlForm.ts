@@ -1,6 +1,6 @@
-export type YamlKind = "bool" | "number" | "text" | "list" | "block";
+type YamlKind = "bool" | "number" | "text" | "list" | "block";
 
-export type YamlField = {
+type YamlField = {
   path: string;
   key: string;
   section: string;

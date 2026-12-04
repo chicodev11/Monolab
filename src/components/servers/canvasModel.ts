@@ -6,19 +6,19 @@ import type { StudioData } from "./StudioPreview";
 import type { StudioNames } from "./studioKinds";
 
 export const LINE = 9;
-export const BODY_PADDING = 4;
-export const WRAP_SLACK = 32;
-export const MOST_BODY = 1024;
+const BODY_PADDING = 4;
+const WRAP_SLACK = 32;
+const MOST_BODY = 1024;
 export const MOST_ELEMENTS = 400;
 export const MOST_WIDTH = MOST_BODY - BODY_PADDING * 2 - WRAP_SLACK;
 const HIT_ADVANCE = 2;
-export const CANVAS_TYPES = ["image", "text", "button", "area"] as const;
+const CANVAS_TYPES = ["image", "text", "button", "area"] as const;
 export type CanvasType = (typeof CANVAS_TYPES)[number];
 export const AFTERS = ["close", "stay", "refresh"] as const;
 export type After = (typeof AFTERS)[number];
 export const ALIGNS = ["left", "center", "right"] as const;
-export const LEAVING = ["dialog", "menu", "close", "shop", "trade"];
-export const MOST_VARIABLES = 64;
+const LEAVING = ["dialog", "menu", "close", "shop", "trade"];
+const MOST_VARIABLES = 64;
 
 const ASCII: [number, number, number][] = [
   [0x20, 0x20, 4], [0x21, 0x21, 2], [0x22, 0x22, 4], [0x23, 0x26, 6], [0x27, 0x27, 2], [0x28, 0x2a, 4], [0x2b, 0x2b, 6], [0x2c, 0x2c, 2],
@@ -57,7 +57,7 @@ export function setWidths(next: Table | null) {
   for (const one of listeners) one();
 }
 
-export function loadWidths(): void {
+function loadWidths(): void {
   if (asked) return;
   asked = true;
   void import("../../../crates/studio-format/src/vanilla_widths.txt?raw")
@@ -119,7 +119,7 @@ export function textWidth(text: string): number {
   return width;
 }
 
-export function plainOf(text: string): string {
+function plainOf(text: string): string {
   return miniMessageLines(text)
     .map((line) => line.map((run) => run.text).join(""))
     .join(" ");
@@ -168,7 +168,7 @@ export function conditionsOf(el: StudioData): StudioData[] {
   return Array.isArray(el.if) ? el.if.filter((one): one is StudioData => !!one && typeof one === "object" && !Array.isArray(one)) : [];
 }
 
-export function validGlyph(name: string): boolean {
+function validGlyph(name: string): boolean {
   return /^[a-z0-9_]{1,32}$/.test(name);
 }
 
@@ -241,7 +241,7 @@ export function clickBox(one: Laid): { x: number; y: number; w: number; h: numbe
 
 type Box = { x: number; y: number; w: number; h: number };
 
-export function boxesMeet(a: Box, b: Box): boolean {
+function boxesMeet(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 

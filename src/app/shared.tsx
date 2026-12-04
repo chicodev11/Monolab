@@ -36,7 +36,7 @@ export type JavaRuntime = Sent<GenJavaRuntime>;
 export type Task = Sent<GenTask>;
 export type PlayitStatus = Sent<GenPlayitStatus>;
 export type WaitingAddon = Sent<GenWaitingAddon>;
-export type AddonAddResult = Sent<GenAddonAddResult>;
+type AddonAddResult = Sent<GenAddonAddResult>;
 export type JavaProcess = Sent<GenJavaProcess>;
 export type CfPack = Sent<GenCfPack>;
 export type CatalogHit = Sent<GenCatalogHit>;
@@ -154,7 +154,7 @@ export const CATALOG_CATEGORIES: { id: string; label: string; icon: string }[] =
   { id: "optimization", label: "Optimization", icon: "gauge" },
   { id: "cursed", label: "Cursed", icon: "ghost" },
 ];
-export const LOADER_CORE: Record<string, string> = {
+const LOADER_CORE: Record<string, string> = {
   paper: "Paper", folia: "Folia", purpur: "Purpur", leaf: "Leaf", fabric: "Fabric", forge: "Forge", neoforge: "NeoForge",
   velocity: "Velocity", bungeecord: "BungeeCord", vanilla: "Vanilla",
 };
@@ -182,7 +182,7 @@ export function compactCount(value: number) {
   if (value >= 1_000) return `${(value / 1_000).toFixed(value >= 10_000 ? 0 : 1)}k`;
   return String(value);
 }
-export function versionRank(version: string) {
+function versionRank(version: string) {
   return version.split(/[.\-+ ]/).map((part) => Number.parseInt(part, 10) || 0);
 }
 export function compareVersions(a: string, b: string) {

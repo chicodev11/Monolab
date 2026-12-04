@@ -3,7 +3,7 @@ import { commands } from "../../lib/bindings";
 import type { Run } from "../../lib/miniMessage";
 import { FONT_SHEETS } from "./gameFont";
 
-export type GameArt = {
+type GameArt = {
   files: Record<string, string>;
   icons: Record<string, string>;
   font: Font | null;
@@ -19,12 +19,12 @@ export function useArt(): GameArt {
   return useContext(ArtContext);
 }
 
-export const BOSSBAR_SPRITES = ["pink", "blue", "red", "green", "yellow", "purple", "white"].flatMap((color) => [
+const BOSSBAR_SPRITES = ["pink", "blue", "red", "green", "yellow", "purple", "white"].flatMap((color) => [
   `gui/sprites/boss_bar/${color}_background.png`,
   `gui/sprites/boss_bar/${color}_progress.png`,
 ]);
-export const NOTCH_SPRITES = [6, 10, 12, 20].flatMap((count) => [`gui/sprites/boss_bar/notched_${count}_background.png`, `gui/sprites/boss_bar/notched_${count}_progress.png`]);
-export const ART_FILES = [
+const NOTCH_SPRITES = [6, 10, 12, 20].flatMap((count) => [`gui/sprites/boss_bar/notched_${count}_background.png`, `gui/sprites/boss_bar/notched_${count}_progress.png`]);
+const ART_FILES = [
   ...FONT_SHEETS.map((one) => one.file),
   "gui/sprites/container/slot.png",
   "gui/sprites/tooltip/background.png",

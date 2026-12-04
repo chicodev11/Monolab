@@ -7,7 +7,7 @@ export type StatFetch = (metric: string, rx: number, rz: number) => Promise<Stat
 export const METRICS = ["inhabited", "updated", "entities", "blockEntities", "size", "status", "version"] as const;
 export type Metric = (typeof METRICS)[number];
 
-export const STATUSES = [
+const STATUSES = [
   "empty",
   "structure_starts",
   "structure_references",

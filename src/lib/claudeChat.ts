@@ -77,7 +77,7 @@ function resultText(content: unknown): string {
     .join("\n");
 }
 
-export function looksLikeLogin(message: string) {
+function looksLikeLogin(message: string) {
   return /\/login|log ?in|not logged|api key|authenticat|OAuth/i.test(message);
 }
 

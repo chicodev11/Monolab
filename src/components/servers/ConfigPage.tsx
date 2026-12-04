@@ -12,7 +12,7 @@ import { RewindSettings } from "./RewindPage";
 import { CloudBackup } from "../settings/CloudBackup";
 
 export type ConfigTab = "live" | "history" | "sync" | "backups" | "shell";
-export type ConfigServer = { id: string; status: string; remoteHost?: string | null; panelHost?: string | null };
+type ConfigServer = { id: string; status: string; remoteHost?: string | null; panelHost?: string | null };
 
 export function useConfigTabs(server: ConfigServer, onWeb: boolean): { value: ConfigTab; label: string }[] {
   const [live, setLive] = useState(false);

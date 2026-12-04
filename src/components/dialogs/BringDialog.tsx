@@ -90,7 +90,7 @@ function readText(side: Side, path: string): Promise<string | null> {
   });
 }
 
-export type BringResult = { message: string; launch?: InstanceView; props?: boolean; addons?: boolean };
+type BringResult = { message: string; launch?: InstanceView; props?: boolean; addons?: boolean };
 
 export function BringDialog({
   current,

@@ -13,7 +13,7 @@ function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
 }
 
-export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "danger" | "ghost";
   size?: "sm" | "md" | "lg";
   icon?: string;
@@ -111,7 +111,7 @@ export function SearchField({ value, onChange, placeholder, label, className, ch
   );
 }
 
-export type FilterTab<T extends string> = { value: T; label: ReactNode; count?: number | null; dot?: boolean; tone?: "danger" };
+type FilterTab<T extends string> = { value: T; label: ReactNode; count?: number | null; dot?: boolean; tone?: "danger" };
 
 export function FilterTabs<T extends string>({ value, options, onChange, label, className }: {
   value: T;
@@ -347,7 +347,7 @@ export function Tooltip({ text, children }: { text: string; children: ReactNode 
   );
 }
 
-export type ListProps = Omit<HTMLAttributes<HTMLUListElement>, "children"> & {
+type ListProps = Omit<HTMLAttributes<HTMLUListElement>, "children"> & {
   children?: ReactNode;
   variant?: "card" | "box" | "plain";
   density?: "auto" | "compact";
@@ -416,7 +416,7 @@ function ListMeta({ meta }: { meta: ReactNode | ReactNode[] }) {
   );
 }
 
-export type ListRowProps = Omit<LiHTMLAttributes<HTMLLIElement>, "title" | "onClick"> & {
+type ListRowProps = Omit<LiHTMLAttributes<HTMLLIElement>, "title" | "onClick"> & {
   leading?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;

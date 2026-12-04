@@ -9,7 +9,7 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { TimePicker } from "../ui/TimePicker";
 
-export type Task = Sent<GenTask>;
+type Task = Sent<GenTask>;
 type Kind = "command" | "backup" | "update" | "restart" | "start" | "stop" | "notify";
 type Server = { id: string; name: string; core: string; version: string };
 
@@ -26,7 +26,7 @@ function legacyMarks(minutes: number) {
   return out;
 }
 
-export function warnMarks(task: Task) {
+function warnMarks(task: Task) {
   return task.warnAt.length ? task.warnAt : legacyMarks(task.warnMinutes);
 }
 
@@ -44,7 +44,7 @@ function warnPreview(task: Task, seconds: number) {
 }
 const POWER = new Set<string>(["restart", "start", "stop"]);
 
-export function blankTask(change: Partial<Task> = {}): Task {
+function blankTask(change: Partial<Task> = {}): Task {
   return {
     id: `task-${Date.now()}`,
     name: "",
@@ -82,7 +82,7 @@ function minutesOf(time: string) {
   return Number.isFinite(hour) && Number.isFinite(minute) ? hour * 60 + minute : null;
 }
 
-export function nextRun(task: Task, now = new Date()): Date | null {
+function nextRun(task: Task, now = new Date()): Date | null {
   if (!task.enabled) return null;
   if (task.schedule === "interval") {
     const last = task.lastRunAt ? task.lastRunAt * 1000 : now.getTime();

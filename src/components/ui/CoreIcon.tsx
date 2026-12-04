@@ -9,7 +9,7 @@ import neoforgeLogo from "../../assets/cores/neoforge_logo.png";
 import purpurLogo from "../../assets/cores/purpur_logo.svg";
 import pumpkinLogo from "../../assets/cores/pumpkin_logo.png";
 
-export type CoreInfo = { icon: string; kind: string };
+type CoreInfo = { icon: string; kind: string };
 export const coreInfo: Record<string, CoreInfo> = {
   Vanilla: {
     icon: "vanilla",

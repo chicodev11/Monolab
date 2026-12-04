@@ -10,8 +10,8 @@ import { objectOf } from "./studioKinds";
 import { StudioPack3d } from "./StudioPack3d";
 import "./StudioItems.css";
 
-export const RARITIES = ["common", "uncommon", "rare", "epic"];
-export const EQUIP_SLOTS = ["head", "chest", "legs", "feet"];
+const RARITIES = ["common", "uncommon", "rare", "epic"];
+const EQUIP_SLOTS = ["head", "chest", "legs", "feet"];
 export const TOOL_KINDS = ["pickaxe", "axe", "shovel", "hoe"];
 const TRIM_PATTERNS = ["sentry", "dune", "coast", "wild", "ward", "eye", "vex", "tide", "snout", "rib", "spire", "wayfinder", "shaper", "silence", "raiser", "host", "flow", "bolt"];
 const TRIM_MATERIALS = ["quartz", "iron", "netherite", "redstone", "copper", "gold", "emerald", "diamond", "lapis", "amethyst", "resin"];

@@ -9,7 +9,7 @@ const MIN_MAIN = 480;
 
 type Target = { key: string; where: "before" | "after" | "into" };
 type Drag = { view: PaneView; label: string; from?: string; x: number; y: number; target: Target | null };
-export type DropResult = "pane" | "main" | null;
+type DropResult = "pane" | "main" | null;
 
 let seq = 0;
 const newKey = () => `p${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -129,7 +129,7 @@ export function useSplit(openInMain: (view: PaneView) => void) {
   return { cols, setCols, drag, rowRef, startDrag, close, follow };
 }
 
-export type Split = ReturnType<typeof useSplit>;
+type Split = ReturnType<typeof useSplit>;
 
 export function dragOut(event: React.PointerEvent, split: Split, view: PaneView, label: string, done?: (result: DropResult) => void, reach = 24, from?: string) {
   if (event.button !== 0) return;

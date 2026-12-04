@@ -1,10 +1,10 @@
 import table from "../../src-tauri/src/kinds.json";
 import { tr } from "./i18n";
 
-export type AddonKind = "mod" | "plugin" | "wasm";
-export type Feature = "java" | "versions" | "settings" | "worlds" | "players" | "ping" | "remote" | "modpacks" | "pregen";
+type AddonKind = "mod" | "plugin" | "wasm";
+type Feature = "java" | "versions" | "settings" | "worlds" | "players" | "ping" | "remote" | "modpacks" | "pregen";
 
-export type Kind = {
+type Kind = {
   id: string;
   create: boolean;
   addons: AddonKind | null;
@@ -54,5 +54,3 @@ export const PUMPKIN_FORK = "monolab-fork";
 export const versionLabel = (version: string) => (version === PUMPKIN_FORK ? tr("PumpkinMC fork") : version);
 
 export const coreLabel = (core: string, version: string) => (version === PUMPKIN_FORK ? versionLabel(version) : `${core} ${versionLabel(version)}`);
-
-export const launchFile = "monolab-launch.txt";

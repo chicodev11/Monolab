@@ -335,10 +335,10 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
   );
 }
 
-export const BOSSBAR_COLORS = ["pink", "blue", "red", "green", "yellow", "purple", "white"];
-export const BOSSBAR_STYLES = ["progress", "notched_6", "notched_10", "notched_12", "notched_20"];
-export const HOLOGRAM_BILLBOARDS = ["center", "fixed", "vertical", "horizontal"];
-export const HOLOGRAM_ANIMATIONS = ["none", "float", "bounce", "pulse", "sway", "spin"];
+const BOSSBAR_COLORS = ["pink", "blue", "red", "green", "yellow", "purple", "white"];
+const BOSSBAR_STYLES = ["progress", "notched_6", "notched_10", "notched_12", "notched_20"];
+const HOLOGRAM_BILLBOARDS = ["center", "fixed", "vertical", "horizontal"];
+const HOLOGRAM_ANIMATIONS = ["none", "float", "bounce", "pulse", "sway", "spin"];
 
 function HologramPages({ data, onChange }: { data: StudioData; onChange: (next: StudioData) => void }) {
   const pages = hologramPages(data);
@@ -385,11 +385,10 @@ function choiceOf(data: StudioData, key: string, allowed: string[], fallback: st
   return allowed.includes(value) ? value : fallback;
 }
 
-export const LOOT_SOURCES = ["none", "block", "mob", "chest", "fishing"];
-export const ADVANCEMENT_FRAMES = ["task", "goal", "challenge"];
-export const DIALOG_INPUTS = ["text", "bool", "number", "choice"];
-export const WORLD_TYPES = ["normal", "flat", "amplified", "large_biomes", "void", "custom"];
-export const WORLD_ENVIRONMENTS = ["normal", "nether", "end"];
+const LOOT_SOURCES = ["none", "block", "mob", "chest", "fishing"];
+const ADVANCEMENT_FRAMES = ["task", "goal", "challenge"];
+const WORLD_TYPES = ["normal", "flat", "amplified", "large_biomes", "void", "custom"];
+const WORLD_ENVIRONMENTS = ["normal", "nether", "end"];
 
 type KindProps = { data: StudioData; onChange: (next: StudioData) => void; names: StudioNames };
 type FieldProps = { data: StudioData; name: string; label: string; hint?: string; placeholder?: string; onChange: (next: StudioData) => void };
@@ -1451,7 +1450,7 @@ function ShowFields({ data, onChange }: { data: StudioData; onChange: (next: Stu
   );
 }
 
-export const STRUCTURE_ROTATIONS = ["0", "90", "180", "270", "random"];
+const STRUCTURE_ROTATIONS = ["0", "90", "180", "270", "random"];
 
 async function fileBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());

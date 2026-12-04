@@ -391,7 +391,7 @@ function NpcBody({ mob, baby, glow }: { mob: string; baby: boolean; glow: boolea
   return <div className={`mc-npc-body ${baby ? "baby" : ""} ${glow ? "glow" : ""}`}>{itemName(mob)}</div>;
 }
 
-export function FontScene({ data }: { data: StudioData }) {
+function FontScene({ data }: { data: StudioData }) {
   const image = textOf(data, "image").trim().replace(/\.png$/, "");
   const picture = usePicture(image, useContext(StudioServer));
   if (!image) return <p className="muted studio-preview-none">{tr("Pick a picture to see the glyph.")}</p>;

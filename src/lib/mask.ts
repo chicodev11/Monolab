@@ -1,4 +1,4 @@
-export type Part = { text: string; hidden?: boolean };
+type Part = { text: string; hidden?: boolean };
 
 const SECRET = /\b(?:token|secret|password|passwd|api[_-]?key|access[_-]?key|auth|rcon\.password|management-server-secret)\b\s*[=:]\s*("[^"]*"|'[^']*'|\S+)/gi;
 const URL = /\bhttps?:\/\/[^\s<>"'`]+/gi;

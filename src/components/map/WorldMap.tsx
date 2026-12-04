@@ -50,12 +50,12 @@ function snapArea(a: { x: number; z: number }, b: { x: number; z: number }): Map
 
 type AreaStay = { chunks: number; visited: number; total: number; max: number; tooBig: boolean };
 
-export type TileFetch = (z: number, tx: number, ty: number, night: boolean) => Promise<string>;
-export type MapChanges = () => Promise<[number, number][]>;
+type TileFetch = (z: number, tx: number, ty: number, night: boolean) => Promise<string>;
+type MapChanges = () => Promise<[number, number][]>;
 
 const CHANGES_MS = 3000;
 
-export function tileTouchesRegion(level: number, tx: number, ty: number, rx: number, rz: number) {
+function tileTouchesRegion(level: number, tx: number, ty: number, rx: number, rz: number) {
   const span = TILE * 2 ** level;
   const left = tx * span;
   const top = ty * span;

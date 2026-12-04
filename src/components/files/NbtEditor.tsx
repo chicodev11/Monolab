@@ -10,7 +10,7 @@ import { tr, trBack } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import "./NbtEditor.css";
 
-export const NBT_KINDS: Record<number, { badge: string; name: string }> = {
+const NBT_KINDS: Record<number, { badge: string; name: string }> = {
   1: { badge: "B", name: "Byte" },
   2: { badge: "S", name: "Short" },
   3: { badge: "I", name: "Int" },

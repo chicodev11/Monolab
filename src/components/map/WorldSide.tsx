@@ -4,7 +4,7 @@ import { date, relativeTime } from "../../lib/format";
 import { Icon } from "../ui/Icon";
 import { List, ListRow } from "../primitives";
 
-export type SideWorld = {
+type SideWorld = {
   key: string;
   realm: string;
   folder: string;
@@ -13,9 +13,9 @@ export type SideWorld = {
   hasLevelData: boolean;
 };
 
-export type SideSpot = { key: string; label: string; x: number; z: number; kind: "spawn" | "player" | "mark"; online?: boolean; icon?: string | null; id?: string };
+type SideSpot = { key: string; label: string; x: number; z: number; kind: "spawn" | "player" | "mark"; online?: boolean; icon?: string | null; id?: string };
 
-export function realmLabel(realm: string) {
+function realmLabel(realm: string) {
   if (realm === "nether") return tr("Nether");
   if (realm === "end") return tr("End");
   if (realm === "overworld") return tr("Overworld");

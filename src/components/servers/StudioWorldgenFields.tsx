@@ -11,12 +11,11 @@ import { shapeFromLayers, WorldgenNodes } from "./StudioWorldgenNodes";
 import "./StudioWorldgen.css";
 import { LongText } from "../primitives";
 
-export const WORLDGEN_NOISES = ["perlin", "ridged", "billow", "cellular"];
-export const WORLDGEN_WARPS = ["none", "spiral", "domain"];
-export const WORLDGEN_CAVES = ["spaghetti", "cheese"];
-export const WORLDGEN_FEATURES = ["ore", "tree", "boulder", "patch", "structure"];
-export const WORLDGEN_MODES = ["custom", "vanilla"];
-export const WORLDGEN_TERRAINS = ["normal", "amplified", "large_biomes"];
+const WORLDGEN_NOISES = ["perlin", "ridged", "billow", "cellular"];
+const WORLDGEN_WARPS = ["none", "spiral", "domain"];
+const WORLDGEN_CAVES = ["spaghetti", "cheese"];
+const WORLDGEN_FEATURES = ["ore", "tree", "boulder", "patch", "structure"];
+const WORLDGEN_TERRAINS = ["normal", "amplified", "large_biomes"];
 
 const noiseLabel = (one: string) => (({ perlin: tr("Rolling hills"), ridged: tr("Sharp ridges"), billow: tr("Round bumps"), cellular: tr("Cells and craters") }) as Record<string, string>)[one] ?? one;
 const warpLabel = (one: string) => (({ none: tr("No twist"), spiral: tr("Spiral around a point"), domain: tr("Wavy, like stirred paint") }) as Record<string, string>)[one] ?? one;
@@ -131,7 +130,7 @@ function colorOf(block: string): [number, number, number] {
   return BLOCK_COLORS[short] ?? [128, 128, 128];
 }
 
-export function biomeColor(name: string): [number, number, number] {
+function biomeColor(name: string): [number, number, number] {
   if (!name) return [58, 58, 58];
   let hash = 0;
   for (const letter of name) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;

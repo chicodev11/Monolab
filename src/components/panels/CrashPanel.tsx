@@ -3,7 +3,7 @@ import { Icon } from "../ui/Icon";
 import { Banner, EmptyState, List, ListRow } from "../primitives";
 import { date } from "../../lib/format";
 
-export type CrashReport = {
+type CrashReport = {
   fileName: string;
   createdAt: number;
   description: string;

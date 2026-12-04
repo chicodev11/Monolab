@@ -8,7 +8,7 @@ import { DropdownMenu, SegmentedControl } from "../primitives";
 import { Icon } from "../ui/Icon";
 import "./MemoPage.css";
 
-export type Status = "todo" | "doing" | "done";
+type Status = "todo" | "doing" | "done";
 type Todo = { id: string; text: string; done: boolean; status: Status; images: string[]; assignee?: string; by?: string; updated?: number };
 type Note = { id: string; title: string; text: string; images: string[] };
 type Memo = { todos: Todo[]; memos: Note[] };

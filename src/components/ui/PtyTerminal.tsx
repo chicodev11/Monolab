@@ -40,15 +40,11 @@ type Live = {
 
 const kept = new Map<string, Live>();
 
-export function dropTerminal(keep: string) {
+function dropTerminal(keep: string) {
   const live = kept.get(keep);
   if (!live) return;
   kept.delete(keep);
   live.dispose();
-}
-
-export function hasTerminal(keep: string) {
-  return kept.has(keep);
 }
 
 function openLive(

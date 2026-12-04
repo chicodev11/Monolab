@@ -1,6 +1,6 @@
 import { tr } from "./i18n";
 
-export type LanguageKind = "json" | "yaml" | "toml" | "properties" | "shell" | null;
+type LanguageKind = "json" | "yaml" | "toml" | "properties" | "shell" | null;
 
 export function languageKind(path: string): LanguageKind {
   switch (path.toLowerCase().split(".").pop() ?? "") {

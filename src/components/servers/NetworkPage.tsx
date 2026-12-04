@@ -7,7 +7,7 @@ import { Icon } from "../ui/Icon";
 import { ProxyNetwork } from "../panels/ProxyNetwork";
 import { VpsTunnelCard } from "./VpsTunnelCard";
 
-export type NetworkServer = { id: string; name?: string; core: string; port: number; status?: string; version?: string; remoteHost?: string | null; panelHost?: string | null };
+type NetworkServer = { id: string; name?: string; core: string; port: number; status?: string; version?: string; remoteHost?: string | null; panelHost?: string | null };
 
 type Check = { label: string; ok: boolean | null; fix?: string };
 

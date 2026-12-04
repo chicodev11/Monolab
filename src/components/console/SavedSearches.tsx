@@ -6,7 +6,7 @@ import { Icon } from "../ui/Icon";
 const KEY = "monolab.savedLogSearches";
 const MOST = 20;
 
-export function readSaved(): string[] {
+function readSaved(): string[] {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
     return Array.isArray(raw) ? raw.filter((one): one is string => typeof one === "string" && one.trim() !== "").slice(0, MOST) : [];
@@ -22,7 +22,7 @@ function writeSaved(list: string[]) {
   }
 }
 
-export function toggleSaved(list: string[], query: string): string[] {
+function toggleSaved(list: string[], query: string): string[] {
   const text = query.trim();
   if (!text) return list;
   return list.includes(text) ? list.filter((one) => one !== text) : [text, ...list].slice(0, MOST);

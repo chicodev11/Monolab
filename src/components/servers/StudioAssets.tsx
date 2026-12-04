@@ -13,7 +13,7 @@ const FOLDERS = [
   { id: "sounds", label: () => tr("Sounds"), accept: ".ogg", hint: () => tr("Ogg, up to 8 MB. Plays as monolab:studio.<name>.") },
 ] as const;
 
-export function assetFileName(name: string): string {
+function assetFileName(name: string): string {
   const lower = name.toLowerCase();
   const ending = [".png.mcmeta", ".png", ".json", ".bbmodel", ".ogg"].find((one) => lower.endsWith(one)) ?? "";
   const stem = lower

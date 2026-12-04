@@ -1,6 +1,6 @@
 import { tr } from "./i18n";
 
-export type ConsoleRow = { line: string; noise?: boolean };
+type ConsoleRow = { line: string; noise?: boolean };
 
 function withoutPrompt(line: string): string {
   return line.replace(/^\s*>\s?/, "");
@@ -102,7 +102,7 @@ export function isErrorTail(line: string): boolean {
   );
 }
 
-export type ConsoleChunk<T extends ConsoleRow = ConsoleRow> =
+type ConsoleChunk<T extends ConsoleRow = ConsoleRow> =
   | { kind: "error"; rows: T[]; key: string }
   | { kind: "line"; row: T; key: string };
 
