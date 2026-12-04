@@ -6,7 +6,7 @@ import { gameRuleName } from "../../lib/gameRules";
 import { useServices } from "../../lib/services";
 import { FilterTabs } from "../primitives";
 import { Icon } from "../ui/Icon";
-import { ContentSyncPanel } from "./ContentSyncPanel";
+import { ContentSyncPanel } from "../team/ContentSyncPanel";
 import { LiveSettings } from "./LiveSettings";
 import { RewindSettings } from "./RewindPage";
 import { CloudBackup } from "../settings/CloudBackup";

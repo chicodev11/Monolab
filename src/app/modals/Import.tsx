@@ -1,6 +1,6 @@
 import { onWeb } from "../../lib/bridge";
 import { Icon } from "../../components/ui/Icon";
-import { RemoteImport } from "../../components/panels/RemoteImport";
+import { RemoteImport } from "../../components/remote/RemoteImport";
 import { tr } from "../../lib/i18n";
 import { SegmentedControl } from "../../components/primitives";
 import type { AppController } from "../useAppController";

@@ -8,7 +8,7 @@ import { coreLabel } from "../../lib/kinds";
 import { tr, languageCodes, language, t } from "../../lib/i18n";
 import { LongText, List, ListRow, EmptyState, IconButton } from "../../components/primitives";
 import { DiscordAlerts } from "../../components/settings/DiscordAlerts";
-import { TeamNoticeSettings } from "../../components/settings/TeamNoticeSettings";
+import { TeamNoticeSettings } from "../../components/team/TeamNoticeSettings";
 import { TrashBrowser } from "../../components/files/TrashBrowser";
 import { BackupSettings } from "../../components/servers/ConfigPage";
 import { setAdvancedMode } from "../../lib/advanced";

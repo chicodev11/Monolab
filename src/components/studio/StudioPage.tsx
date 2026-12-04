@@ -17,7 +17,7 @@ import { StudioRuleTest } from "./StudioRuleTest";
 import { StudioSideSlot } from "./StudioPack3d";
 import { StudioFormToc } from "./StudioFormToc";
 import { StudioSync } from "./StudioSync";
-import { EditingChip } from "./EditingChip";
+import { EditingChip } from "../servers/EditingChip";
 import { FONT_ICON, fontKindHint, fontKindLabel } from "./studioKinds";
 import { reloadGlyphs } from "./studioGlyphs";
 import "./Studio.css";

@@ -1,4 +1,4 @@
-import { TeamStorage } from "../panels/TeamStorage";
+import { TeamStorage } from "./TeamStorage";
 import { listen } from "@tauri-apps/api/event";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type React from "react";
@@ -7,7 +7,7 @@ import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { DropdownMenu, List, ListRow, SearchField, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
-import { RolePicker } from "./RolesEditor";
+import { RolePicker } from "../settings/RolesEditor";
 import { Icon } from "../ui/Icon";
 import "./MonolinkTeams.css";
 

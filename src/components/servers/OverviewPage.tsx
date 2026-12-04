@@ -7,7 +7,7 @@ import { tr, trBack } from "../../lib/i18n";
 import { useServices } from "../../lib/services";
 import { Banner, SegmentedControl, LongText } from "../primitives";
 import { Icon } from "../ui/Icon";
-import { PanelStartupCard } from "../panels/PanelStartupCard";
+import { PanelStartupCard } from "../remote/PanelStartupCard";
 import { Dropdown } from "../ui/Dropdown";
 import { onWeb } from "../../lib/bridge";
 import { coreLabel, has } from "../../lib/kinds";

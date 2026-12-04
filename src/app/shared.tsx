@@ -3,7 +3,7 @@ import type { InstanceView as GenInstance, WebPanelView as GenWebPanelView, WebA
 import type { Sent } from "../lib/sent";
 import { Icon } from "../components/ui/Icon";
 import { CoreIcon } from "../components/ui/CoreIcon";
-import type { PanelView } from "../components/panels/PanelServerTools";
+import type { PanelView } from "../components/remote/PanelServerTools";
 import { minecraftCores, has, PUMPKIN_FORK, kindOf } from "../lib/kinds";
 import { tr } from "../lib/i18n";
 
@@ -13,10 +13,10 @@ export const GEYSER_CORES = ["Paper", "Purpur", "Folia", "Leaf", "Velocity", "Bu
 export const CHANGELOG_URL = "https://github.com/chicodev11/Monolab/releases";
 export const CodeEditor = lazy(() => import("../components/files/CodeEditor").then((module) => ({ default: module.CodeEditor })));
 export const ModelView = lazy(() => import("../components/files/ModelView").then((module) => ({ default: module.ModelView })));
-export const PanelAdmin = lazy(() => import("../components/panels/PanelAdmin").then((module) => ({ default: module.PanelAdmin })));
-export const PanelServerTools = lazy(() => import("../components/panels/PanelServerTools").then((module) => ({ default: module.PanelServerTools })));
-export const SftpPage = lazy(() => import("../components/panels/SftpPage").then((module) => ({ default: module.SftpPage })));
-export const AgentHome = lazy(() => import("../components/panels/AgentHome").then((module) => ({ default: module.AgentHome })));
+export const PanelAdmin = lazy(() => import("../components/remote/PanelAdmin").then((module) => ({ default: module.PanelAdmin })));
+export const PanelServerTools = lazy(() => import("../components/remote/PanelServerTools").then((module) => ({ default: module.PanelServerTools })));
+export const SftpPage = lazy(() => import("../components/remote/SftpPage").then((module) => ({ default: module.SftpPage })));
+export const AgentHome = lazy(() => import("../components/agent/AgentHome").then((module) => ({ default: module.AgentHome })));
 
 export type Instance = Sent<GenInstance>;
 export type WebPanelView = Sent<GenWebPanelView>;
