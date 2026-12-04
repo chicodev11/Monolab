@@ -10890,6 +10890,13 @@ async fn public_address() -> Result<String, String> {
 
 /// Whether something answers on this address and port from here. A router that can't loop back to itself can say no
 /// even when friends get through, so the dialog words a "no" carefully.
+/// The app opened one of its tabs; counted for the anonymous usage counts when they're on (R5).
+#[tauri::command]
+#[specta::specta]
+fn count_tab(tab: String) {
+    updates::count_tab(&tab);
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 async fn map_web_probe(host: String, port: u16) -> Result<bool, String> {
@@ -20111,6 +20118,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             map_web_set,
             public_address,
             map_web_probe,
+            count_tab,
             chunk_stats,
             list_runs,
             server_memo,

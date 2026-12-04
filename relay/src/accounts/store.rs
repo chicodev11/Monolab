@@ -53,6 +53,8 @@ pub struct Stats {
     pub by_addon: Vec<(String, u64)>,
     pub by_fork: Vec<(String, u64)>,
     pub by_os: Vec<(String, u64)>,
+    /// App tabs opened in the last 30 days: (tab, opens), most first.
+    pub by_tab: Vec<(String, u64)>,
 }
 
 /// An app crash report someone chose to send. No account, device or address is stored with it.
@@ -298,6 +300,12 @@ impl Store {
                 day INTEGER NOT NULL,
                 id TEXT NOT NULL,
                 PRIMARY KEY (day, id)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS tab_days (
+                day INTEGER NOT NULL,
+                tab TEXT NOT NULL,
+                opens INTEGER NOT NULL,
+                PRIMARY KEY (day, tab)
             ) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS admin_sessions (
                 token_hash BLOB PRIMARY KEY,
@@ -1073,12 +1081,28 @@ impl Store {
         Ok(())
     }
 
+    /// Which app tabs an install opened since its last report, added to today's totals (UTC). Only the
+    /// tab names and counts are kept, not which install sent them.
+    pub fn tabs_seen(&self, counts: &[(String, u64)], now: u64) -> rusqlite::Result<()> {
+        let db = self.db();
+        let day = (now / DAY) as i64;
+        for (tab, opens) in counts {
+            db.execute(
+                "INSERT INTO tab_days (day, tab, opens) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (day, tab) DO UPDATE SET opens = opens + excluded.opens",
+                params![day, tab, *opens as i64],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Drops daily rows older than `INSTALL_KEEP_DAYS`, installs not seen for that long, and ended admin
     /// sign-ins. Gives how many daily rows went.
     pub fn prune_usage(&self, now: u64) -> rusqlite::Result<usize> {
         let db = self.db();
         let first_day = (now / DAY).saturating_sub(INSTALL_KEEP_DAYS) as i64;
         let gone = db.execute("DELETE FROM install_days WHERE day < ?1", params![first_day])?;
+        db.execute("DELETE FROM tab_days WHERE day < ?1", params![first_day])?;
         db.execute("DELETE FROM installs WHERE last_seen < ?1", params![now.saturating_sub(INSTALL_KEEP_DAYS * DAY) as i64])?;
         db.execute("DELETE FROM admin_sessions WHERE expires <= ?1", params![now as i64])?;
         Ok(gone)
@@ -1111,6 +1135,13 @@ impl Store {
             by_addon: group("addon")?,
             by_fork: group("fork")?,
             by_os: group("os")?,
+            by_tab: {
+                let mut query = db.prepare(
+                    "SELECT tab, SUM(opens) FROM tab_days WHERE day >= ?1 GROUP BY tab ORDER BY SUM(opens) DESC, tab LIMIT 100",
+                )?;
+                let rows = query.query_map(params![today - 29], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64)))?;
+                rows.collect::<rusqlite::Result<Vec<_>>>()?
+            },
         })
     }
 
@@ -1197,6 +1228,9 @@ mod tests {
         assert_eq!(days, 3);
         let stats = store.stats(today).unwrap();
         assert_eq!((stats.today, stats.week, stats.month, stats.installs), (1, 1, 1, 1));
+        store.tabs_seen(&[("console".into(), 3), ("files".into(), 1)], today).unwrap();
+        store.tabs_seen(&[("console".into(), 2)], today + 60).unwrap();
+        assert_eq!(store.stats(today).unwrap().by_tab, vec![("console".into(), 5), ("files".into(), 1)]);
         assert_eq!(stats.by_addon, vec![("41".to_string(), 1)]);
 
         assert_eq!(store.prune_usage(today).unwrap(), 2);

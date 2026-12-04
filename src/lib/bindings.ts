@@ -500,11 +500,13 @@ export const commands = {
 	mapWebSet: (id: string, enabled: boolean, port: number, secret: boolean, players: boolean, renew: boolean, labels: { [key in string]: string }) => __TAURI_INVOKE<MapWebView>("map_web_set", { id, enabled, port, secret, players, renew, labels }),
 	/**  The address friends outside the house reach this computer by. Asked only when the user presses the button. */
 	publicAddress: () => __TAURI_INVOKE<string>("public_address"),
+	mapWebProbe: (host: string, port: number) => __TAURI_INVOKE<boolean>("map_web_probe", { host, port }),
 	/**
 	 *  Whether something answers on this address and port from here. A router that can't loop back to itself can say no
 	 *  even when friends get through, so the dialog words a "no" carefully.
+	 *  The app opened one of its tabs; counted for the anonymous usage counts when they're on (R5).
 	 */
-	mapWebProbe: (host: string, port: number) => __TAURI_INVOKE<boolean>("map_web_probe", { host, port }),
+	countTab: (tab: string) => __TAURI_INVOKE<void>("count_tab", { tab }),
 	chunkStats: (id: string, realm: string, metric: string, rx: number, rz: number) => __TAURI_INVOKE<(number | null)[] | null>("chunk_stats", { id, realm, metric, rx, rz }),
 	listRuns: (id: string) => __TAURI_INVOKE<RunEntry[]>("list_runs", { id }),
 	/**  The user's notes and todos for one server, as JSON text (empty when there are none yet). */

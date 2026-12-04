@@ -3,6 +3,8 @@
 //!
 //! app → server: `{"type":"hello","app":"1.0.2","addon":41,"fork":0,"os":"windows-x86_64","install":"<32 hex>"|null}`
 //! first, then `{"type":"ping"}` every 60 seconds.
+//! app → server (usage counts on only): `{"type":"tabs","counts":{"console":3,"files":1}}` now and then, the
+//! tabs opened since the last one. Only the daily totals per tab are kept, not which install sent them.
 //! server → app: `{"type":"updates","addon":N,"fork":M}` right after the hello and whenever the release
 //! list changes, `pong`, `error {code}`.
 //!
@@ -91,6 +93,28 @@ pub fn parse_hello(text: &str) -> Result<Hello, &'static str> {
         _ => return Err("bad_hello"),
     };
     Ok(Hello { app, addon, fork, os, install })
+}
+
+/// Tab names in a `tabs` message: at most this many, each this long at most.
+pub const TABS_MOST: usize = 40;
+const TAB_NAME_MAX: usize = 24;
+/// Most opens of one tab one report may add.
+const TAB_OPENS_MAX: u64 = 10_000;
+
+/// Reads a `tabs` message: tab names are short lowercase words, counts whole numbers from 1 to 10 000.
+pub fn parse_tabs(value: &Value) -> Option<Vec<(String, u64)>> {
+    let counts = value["counts"].as_object()?;
+    if counts.is_empty() || counts.len() > TABS_MOST {
+        return None;
+    }
+    counts
+        .iter()
+        .map(|(tab, opens)| {
+            let name_ok = !tab.is_empty() && tab.len() <= TAB_NAME_MAX && tab.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+            let opens = opens.as_u64().filter(|number| (1..=TAB_OPENS_MAX).contains(number))?;
+            name_ok.then(|| (tab.clone(), opens))
+        })
+        .collect()
 }
 
 /// The add-on version and fork build in the release list (`updates.json`). A number that's missing or
@@ -246,9 +270,18 @@ pub(crate) async fn run(shared: Arc<Shared>, mut socket: WebSocket, slot: Slot) 
                     let _ = send(&mut socket, json!({ "type": "error", "code": "slow_down" }).to_string()).await;
                     break;
                 }
-                let kind = serde_json::from_str::<Value>(&text).ok().and_then(|value| value["type"].as_str().map(str::to_string));
-                if kind.as_deref() == Some("ping") {
-                    alive = send(&mut socket, json!({ "type": "pong" }).to_string()).await;
+                let value = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+                match value["type"].as_str() {
+                    Some("ping") => alive = send(&mut socket, json!({ "type": "pong" }).to_string()).await,
+                    // Counted only for apps that said hello with usage counts on.
+                    Some("tabs") if hello.install.is_some() => {
+                        if let Some(counts) = parse_tabs(&value)
+                            && let Err(error) = shared.store.tabs_seen(&counts, now())
+                        {
+                            eprintln!("[accounts] tab counts: {error}");
+                        }
+                    }
+                    _ => {}
                 }
             }
             outgoing = inbox.recv() => {
@@ -341,6 +374,20 @@ mod tests {
         assert_eq!(parse_hello(r#"{"type":"hello","app":"1.0.2","fork":1.5,"os":"x"}"#), Err("bad_hello"));
         assert_eq!(parse_hello(r#"{"type":"ping"}"#), Err("hello_first"));
         assert_eq!(parse_hello("not json"), Err("bad_hello"));
+    }
+
+    #[test]
+    fn tabs_are_checked() {
+        let read = |text: &str| parse_tabs(&serde_json::from_str::<Value>(text).unwrap());
+        assert_eq!(read(r#"{"type":"tabs","counts":{"console":3,"files":1}}"#), Some(vec![("console".into(), 3), ("files".into(), 1)]));
+        assert_eq!(read(r#"{"type":"tabs","counts":{}}"#), None);
+        assert_eq!(read(r#"{"type":"tabs","counts":{"Console":1}}"#), None);
+        assert_eq!(read(r#"{"type":"tabs","counts":{"console":0}}"#), None);
+        assert_eq!(read(r#"{"type":"tabs","counts":{"console":10001}}"#), None);
+        assert_eq!(read(r#"{"type":"tabs","counts":{"a b":1}}"#), None);
+        assert_eq!(read(r#"{"type":"tabs","counts":{"console":"3"}}"#), None);
+        let many = (0..=TABS_MOST).map(|index| format!(r#""t{index}":1"#)).collect::<Vec<_>>().join(",");
+        assert_eq!(read(&format!(r#"{{"type":"tabs","counts":{{{many}}}}}"#)), None);
     }
 
     #[test]

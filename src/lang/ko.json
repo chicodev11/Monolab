@@ -2460,7 +2460,6 @@
     "Money is called": "화폐 이름",
     "Monolab": "Monolab",
     "Monolab closed unexpectedly last time": "지난번에 Monolab이 예기치 않게 종료됐어요",
-    "Monolab sends anonymous usage counts (version and OS) to mnlab.cc. You can turn this off in Settings.": "Monolab은 익명 사용 통계(버전과 OS)를 mnlab.cc에 보내요. 앱 설정에서 끌 수 있어요.",
     "Move 1 pixel; with Shift a whole row (9)": "1픽셀 이동, Shift를 누르면 한 줄(9)",
     "Move east": "동쪽으로 이동",
     "Move north": "북쪽으로 이동",
@@ -3178,7 +3177,9 @@
     "Changed by {0}": "{0}님이 바꿈",
     "Agent rules": "에이전트 규칙",
     "What every agent on this server follows": "이 서버의 모든 에이전트가 따르는 규칙",
-    "Fill this in first.": "먼저 입력해주세요."
+    "Fill this in first.": "먼저 입력해주세요.",
+    "Monolab sends anonymous usage counts (version, OS and which tabs are opened) to mnlab.cc. You can turn this off in Settings.": "Monolab은 익명 사용 통계(버전, OS, 탭을 연 횟수)를 mnlab.cc에 보내요. 앱 설정에서 끌 수 있어요.",
+    "Anonymous usage counts (a random install ID, versions, your OS and how often each tab is opened) are sent unless you turn them off in Settings > General. Otherwise the internet is used only to download server files, plugins and mods from their distributors and to check for updates. The web panel and the relay connection open only when you turn them on.": "설정 > 일반에서 끄지 않으면 익명 사용 통계(무작위 설치 ID, 버전, OS, 탭별로 연 횟수)를 보내요. 그 밖에는 서버 파일·플러그인·모드를 배포처에서 다운로드하고 업데이트를 확인할 때만 인터넷을 사용해요. 웹 패널과 중계 연결은 직접 켤 때만 열려요."
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",
@@ -4742,7 +4743,6 @@
     "{0}×{1} pixels": "{0}×{1}픽셀",
     "{0}–{1} rolls": "{0}~{1}회 굴림",
     "0 = can't be bought (or sold). Left click buys, right click sells, shift + right click sells all.": "0이면 사거나 팔 수 없어요. 좌클릭은 구매, 우클릭은 판매, Shift + 우클릭은 전부 판매예요.",
-    "Anonymous usage counts (a random install ID, versions and your OS) are sent unless you turn them off in Settings > General. Otherwise the internet is used only to download server files, plugins and mods from their distributors and to check for updates. The web panel and the relay connection open only when you turn them on.": "설정 > 일반에서 끄지 않으면 익명 사용 통계(무작위 설치 ID, 버전, OS)를 보내요. 그 밖에는 서버 파일·플러그인·모드를 배포처에서 다운로드하고 업데이트를 확인할 때만 인터넷을 사용해요. 웹 패널과 중계 연결은 직접 켤 때만 열려요.",
     "Only <online>, <max> and <tps> work here.": "여기서는 <online>, <max>, <tps>만 쓸 수 있어요.",
     "Paper only for now.": "지금은 Paper에서만 돼요.",
     "Servers & data": "서버·데이터",
@@ -5039,6 +5039,8 @@
     "Claude Code in print mode": "터미널 없이 Claude Code와 바로 대화해요",
     "Claude Code's own screen runs behind the chat (code mode works)": "뒤에서 Claude Code 화면이 돌아가고, 보이는 건 채팅이에요(코드 모드 사용 가능)",
     "Show Claude Code's own screen": "Claude Code 화면 그대로 보기",
-    "How the agent runs": "에이전트 실행 방식"
+    "How the agent runs": "에이전트 실행 방식",
+    "Monolab sends anonymous usage counts (version and OS) to mnlab.cc. You can turn this off in Settings.": "Monolab은 익명 사용 통계(버전과 OS)를 mnlab.cc에 보내요. 앱 설정에서 끌 수 있어요.",
+    "Anonymous usage counts (a random install ID, versions and your OS) are sent unless you turn them off in Settings > General. Otherwise the internet is used only to download server files, plugins and mods from their distributors and to check for updates. The web panel and the relay connection open only when you turn them on.": "설정 > 일반에서 끄지 않으면 익명 사용 통계(무작위 설치 ID, 버전, OS)를 보내요. 그 밖에는 서버 파일·플러그인·모드를 배포처에서 다운로드하고 업데이트를 확인할 때만 인터넷을 사용해요. 웹 패널과 중계 연결은 직접 켤 때만 열려요."
   }
 }

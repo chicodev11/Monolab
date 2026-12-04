@@ -600,6 +600,37 @@ async fn check_once(app: &AppHandle) -> Result<(), String> {
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 static CONNECTED: AtomicBool = AtomicBool::new(false);
+/// Tabs opened since the last `tabs` report (R5), sent with usage counts on only. Names only, nothing inside.
+static TAB_OPENS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+/// How often the tab counts go out.
+const TABS_EVERY: Duration = Duration::from_secs(15 * 60);
+
+/// Counts one opening of an app tab (`console`, `files`…). Kept in memory until the next report.
+pub fn count_tab(tab: &str) {
+    let ok = !tab.is_empty() && tab.len() <= 24 && tab.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    if !ok {
+        return;
+    }
+    let mut opens = TAB_OPENS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if opens.len() < 40 || opens.contains_key(tab) {
+        let count = opens.entry(tab.to_string()).or_insert(0);
+        *count = (*count + 1).min(10_000);
+    }
+}
+
+/// The `tabs` message to send now, taking the counts out; None when there's nothing or counts are off.
+fn tabs_message(counting: bool) -> Option<String> {
+    let mut opens = TAB_OPENS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if !counting {
+        opens.clear();
+        return None;
+    }
+    if opens.is_empty() {
+        return None;
+    }
+    let counts = std::mem::take(&mut *opens);
+    Some(json!({ "type": "tabs", "counts": counts }).to_string())
+}
 
 fn live() -> &'static Mutex<Option<tauri::async_runtime::JoinHandle<()>>> {
     static LIVE: OnceLock<Mutex<Option<tauri::async_runtime::JoinHandle<()>>>> = OnceLock::new();
@@ -727,8 +758,11 @@ async fn session(app: &AppHandle) -> Result<(), String> {
     };
     sink.send(Message::Text(hello.to_string().into())).await.map_err(|error| error.to_string())?;
     CONNECTED.store(true, Ordering::SeqCst);
+    let counting = hello["install"].is_string();
     let mut ping = tokio::time::interval(Duration::from_secs(60));
     ping.tick().await;
+    let mut tabs = tokio::time::interval(TABS_EVERY);
+    tabs.tick().await;
     loop {
         tokio::select! {
             incoming = tokio::time::timeout(Duration::from_secs(180), source.next()) => {
@@ -745,6 +779,13 @@ async fn session(app: &AppHandle) -> Result<(), String> {
             _ = ping.tick() => {
                 if sink.send(Message::Text(json!({ "type": "ping" }).to_string().into())).await.is_err() {
                     return Err("closed".into());
+                }
+            }
+            _ = tabs.tick() => {
+                if let Some(text) = tabs_message(counting) {
+                    if sink.send(Message::Text(text.into())).await.is_err() {
+                        return Err("closed".into());
+                    }
                 }
             }
         }

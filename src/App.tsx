@@ -944,6 +944,10 @@ function App() {
   // The app opens on My servers (L1); the game launcher is one click away.
   const [homeView, setHomeView] = useState<"client" | "servers" | "agent">("servers");
   const [allCores, setAllCores] = useState(false);
+  // R5: the main screens count as tabs too (servers, agent, game launcher).
+  useEffect(() => {
+    if (!onWeb && page === "home") void commands.countTab(`home-${homeView}`).catch(() => {});
+  }, [page, homeView]);
   // Server tool names stay shown unless the user folds the rail (S1, S3); the choice is kept.
   const [railPinned, setRailPinned] = useState(() => {
     try {
@@ -3087,6 +3091,8 @@ ${payload.plugin}`;
     if (!instance) return;
     // The agent moved to the main menu; old links to the server's agent tab open the overview.
     if (!toolAllowed(instance.core, next) || next === "claude") next = "overview";
+    // Which tabs get used (R5): only the tab's name, and only while anonymous usage counts are on.
+    if (!onWeb) void commands.countTab(next).catch(() => {});
     // Server settings: the old Settings tab is part of it now; its shell opens from the console, backups from App settings.
     if (next === "config" && (configTab === "shell" || configTab === "backups")) next = configTab === "shell" ? "shell" : "properties";
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
@@ -8782,7 +8788,7 @@ ${payload.plugin}`;
       {!onWeb && !onMonolink && !settings.statsNoticeSeen && (
         <div className="monolink-bar stats-banner" role="status">
           <Icon name="info" />
-          <span>{tr("Monolab sends anonymous usage counts (version and OS) to mnlab.cc. You can turn this off in Settings.")}</span>
+          <span>{tr("Monolab sends anonymous usage counts (version, OS and which tabs are opened) to mnlab.cc. You can turn this off in Settings.")}</span>
           <button
             type="button"
             className="button secondary small"
@@ -10681,7 +10687,7 @@ ${payload.plugin}`;
                         {tr("Provided as is. This is a personal project, and the developer isn't liable for issues. Keep your own backups of the server folder, especially worlds.")}
                       </small>
                       <small className="about-notice">
-                        {tr("Anonymous usage counts (a random install ID, versions and your OS) are sent unless you turn them off in Settings > General. Otherwise the internet is used only to download server files, plugins and mods from their distributors and to check for updates. The web panel and the relay connection open only when you turn them on.")}
+                        {tr("Anonymous usage counts (a random install ID, versions, your OS and how often each tab is opened) are sent unless you turn them off in Settings > General. Otherwise the internet is used only to download server files, plugins and mods from their distributors and to check for updates. The web panel and the relay connection open only when you turn them on.")}
                       </small>
                       {/* The trademark line Mojang asks for, in English as written: last and small (P13). */}
                       <small className="about-notice about-legal">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</small>

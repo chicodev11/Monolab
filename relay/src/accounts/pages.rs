@@ -198,6 +198,7 @@ pub fn admin(view: &AdminView<'_>) -> String {
         table("Add-on", "Version", &stats.by_addon),
         table("Fork", "Build", &stats.by_fork),
         table("OS", "OS", &stats.by_os),
+        table("Tabs opened (30 days)", "Tab", &stats.by_tab),
     ]
     .concat();
     layout(
