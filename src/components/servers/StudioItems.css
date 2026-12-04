@@ -24,7 +24,7 @@
   flex: none;
   place-items: center;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: var(--panel-2);
   color: var(--text-3);
 }
@@ -44,9 +44,9 @@
 .studio-item-part {
   display: grid;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--line-soft);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
 }
 
 .studio-item-part.on {
@@ -68,9 +68,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 4px;
+  padding: 8px 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -94,7 +94,7 @@
   flex: none;
   place-items: center;
   border: 1.5px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   color: var(--panel);
 }
 
@@ -164,7 +164,7 @@
 
 .studio-steps-hint {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-label);
 }
 
 .studio-enchant-groups.list {

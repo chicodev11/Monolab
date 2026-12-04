@@ -501,6 +501,8 @@ const instanceNav: {
   { id: "reach", label: tr("Network"), icon: "network" },
   { id: "config", label: tr("Settings"), icon: "settings" },
 ];
+/** Server pages that draw a head with their own title; the rest get one from the app. */
+const OWN_TITLE = new Set<Tool>(["console", "rewind", "databases", "addons", "logs", "monitor", "players", "properties", "worlds", "studio", "config"]);
 const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "app">> = {
   overview: "server",
   console: "server",
@@ -7173,6 +7175,12 @@ ${payload.plugin}`;
           onSwap={(version) => void swapVersion(version)}
         />
       )}
+      {/* Every server page starts with its name (pages that draw their own head carry it there). */}
+      {!toolLoading && !OWN_TITLE.has(tool) && (
+        <div className="wb-head tool-title">
+          <h1>{(selected.panelHost ? panelNav : instanceNav).find((one) => one.id === tool)?.label ?? ""}</h1>
+        </div>
+      )}
       {!toolLoading && tool === "console" && (
         <div className="tool-content overview-console">
           <div className="console-split">
@@ -7772,7 +7780,7 @@ ${payload.plugin}`;
       )}
       {!toolLoading && tool === "config" && <ConfigPage key={selected.id} server={selected} tab={configTab} onTab={setConfigTab} />}
       {!toolLoading && tool === "backups" && (
-        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} />
+        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} />
       )}
       {!toolLoading && PANEL_VIEWS.includes(tool) && selected?.panelHost && (
         <Suspense fallback={null}>
@@ -8120,62 +8128,52 @@ ${payload.plugin}`;
               </p>
             )}
             {tabAddons.length === 0 && <span className="live-spacer" />}
-            {instances.some((one) => one.id !== selected.id && isNative(one.core) === isNative(selected.core)) && (
-              <button
-                className="button ghost small"
-                data-tip={tr("Take plugins and mods from another server")}
-                onClick={() => setCompareOpen("addons")}
-              >
-                <Icon name="import" />
-                {tr("Import")}
-              </button>
-            )}
-            <button
-              className="button ghost small"
-              disabled={selected.status !== "stopped"}
-              data-tip={
-                selected.status !== "stopped"
-                  ? tr("Stop the server first.")
-                  : onWeb ? undefined : tr("You can also drag and drop it onto this window.")
-              }
-              onClick={() => void pickAddonFiles()}
-            >
-              <Icon name="import" />
-              {tr("Add file")}</button>
-            {usesMarket(selected) && !onWeb && (
-              <button className="button primary wb-pill" onClick={() => void openBrowse()}>
-                <Icon name="search" />
-                {tr("Pumpkin Market")}
-              </button>
-            )}
-            {!isNative(selected.core) && (
-            <>
-            {addonKind(selected.core) !== "plugin" && (
-            <button
-              className="button ghost small"
-              disabled={!addonKind(selected.core)}
-              data-tip={tr("Unpack a Modrinth modpack (.mrpack) or bundle the installed mods.")}
-              onClick={() => {
-                setMrpackEntries([]);
-                setModal("mrpack");
-              }}
-            >
-              <Icon name="archive" />
-              {tr("Modpack")}</button>
-            )}
-            <button
-              className="button primary wb-pill"
-              disabled={!addonKind(selected.core) || addonTab !== addonKind(selected.core)}
-              data-tip={addonKind(selected.core) && addonTab !== addonKind(selected.core) ? tr("Install from a tab supported by this server.") : undefined}
-              onClick={() => void openBrowse()}
-            >
-              <Icon name="plus" />
-              {addonTab === "plugin"
-                ? tr("Add plugin")
-                : tr("Add mod")}
-            </button>
-            </>
-            )}
+            {(() => {
+              // One "Add" button (T10): search and install, a file from this PC, or copy from another server.
+              const canCopy = instances.some((one) => one.id !== selected.id && isNative(one.core) === isNative(selected.core));
+              const running = selected.status !== "stopped";
+              const kind = addonKind(selected.core);
+              const canBrowse = isNative(selected.core) ? usesMarket(selected) && !onWeb : !!kind && addonTab === kind;
+              const fromFile = () => (running ? setError(tr("Stop the server first, then add the file.")) : void pickAddonFiles());
+              const label = isNative(selected.core) ? tr("Add plugin") : addonTab === "plugin" ? tr("Add plugin") : tr("Add mod");
+              const items: ContextItem[] = [
+                ...(canBrowse ? [{ label: isNative(selected.core) ? tr("Pumpkin Market") : tr("Search and install"), icon: "search", onSelect: () => void openBrowse() }] : []),
+                { label: tr("From a file on this PC"), icon: "import", hint: running ? tr("Stop the server first") : undefined, onSelect: fromFile },
+                ...(canCopy ? [{ label: tr("Copy from another server"), icon: "copy", onSelect: () => setCompareOpen("addons") }] : []),
+              ];
+              return (
+                <>
+                  {!isNative(selected.core) && kind !== "plugin" && (
+                    <button
+                      className="button ghost small"
+                      disabled={!kind}
+                      data-tip={kind ? tr("Unpack a Modrinth modpack (.mrpack) or bundle the installed mods.") : tr("This core doesn't use mods.")}
+                      onClick={() => {
+                        setMrpackEntries([]);
+                        setModal("mrpack");
+                      }}
+                    >
+                      <Icon name="archive" />
+                      {tr("Modpack")}
+                    </button>
+                  )}
+                  <span className="wb-split">
+                    <button className="button primary wb-pill" onClick={() => (canBrowse ? void openBrowse() : fromFile())}>
+                      <Icon name="plus" />
+                      {label}
+                    </button>
+                    <button
+                      className="button primary wb-pill wb-split-more"
+                      aria-label={tr("More ways to add")}
+                      data-tip={tr("More ways to add")}
+                      onClick={(event) => openRunMenu(event, items)}
+                    >
+                      <Icon name="chevron" />
+                    </button>
+                  </span>
+                </>
+              );
+            })()}
           </div>
           {tabAddons.length > 0 && (
           <div className="list-filters">
@@ -8638,17 +8636,6 @@ ${payload.plugin}`;
                 onWeb
                   ? tr("Install from Browse, or upload a file using Add file.")
                   : tr("Install from Browse, or drag and drop a file onto this window.")
-              }
-              action={
-                addonKind(selected.core) === addonTab ? (
-                  <button
-                    className="button secondary"
-                    onClick={() => void openBrowse()}
-                  >
-                    <Icon name="search" />
-                    {addonKind(selected.core) === "plugin" ? tr("Browse plugins") : tr("Browse mods")}
-                  </button>
-                ) : undefined
               }
             />
           )}
@@ -9881,7 +9868,7 @@ ${payload.plugin}`;
                             />
                           </label>
                           <span className="live-spacer" />
-                          <button className="button primary" disabled={webBusy || webAccounts.length === 0} onClick={() => void toggleWebPanel(true)}>
+                          <button className="button primary" disabled={webBusy || webAccounts.length === 0} data-tip={webAccounts.length === 0 ? tr("Make an admin login first (step 1).") : undefined} onClick={() => void toggleWebPanel(true)}>
                             <Icon name="play" />
                             {webBusy ? tr("Connecting…") : tr("Start web panel")}
                           </button>

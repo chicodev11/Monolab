@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { commands } from "../../lib/ipc";
+import type { Task } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { date, relativeTime } from "../../lib/format";
 import { has } from "../../lib/kinds";
@@ -8,6 +9,15 @@ import { DropdownMenu, EmptyState, List, ListGroup, ListRow } from "../primitive
 import { Icon } from "../ui/Icon";
 
 const BackupBrowser = lazy(() => import("../files/BackupBrowser").then((module) => ({ default: module.BackupBrowser })));
+
+/** "Daily 04:00", "Every 30 min": how often a scheduled task runs. */
+function scheduleText(task: Task): string {
+  const days = [tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"), tr("Fri"), tr("Sat"), tr("Sun")];
+  if (task.schedule === "daily") return tr("Daily {0}", [task.dailyTime ?? ""]);
+  if (task.schedule === "weekly") return tr("Every {0} {1}", [(task.weekdays ?? []).map((day) => days[day]).join(", "), task.dailyTime ?? ""]);
+  if (task.intervalMinutes) return tr("Every {0} min", [task.intervalMinutes]);
+  return tr("On");
+}
 
 type BackupFile = Awaited<ReturnType<typeof commands.listBackups>>[number];
 export type BackupServer = { id: string; name: string; core: string; status: string; panelHost?: string | null };
@@ -18,6 +28,7 @@ export function BackupsPage({
   open,
   onOpen,
   adminOnly,
+  onSchedule,
 }: {
   server: BackupServer;
   /** The backup whose files are open, by file name. */
@@ -25,6 +36,8 @@ export function BackupsPage({
   onOpen: (fileName: string | null) => void;
   /** Why restoring is refused (not a team admin); undefined when allowed. */
   adminOnly?: string;
+  /** Opens scheduled tasks, where automatic backups are set. */
+  onSchedule?: () => void;
 }) {
   const { onError, onNotice, confirm, call } = useServices();
   const [backupList, setBackupList] = useState<BackupFile[]>([]);
@@ -33,6 +46,17 @@ export function BackupsPage({
   useEffect(() => {
     let gone = false;
     commands.listBackups(server.id).then((list) => !gone && setBackupList(list), () => !gone && setBackupList([]));
+    return () => {
+      gone = true;
+    };
+  }, [server.id]);
+  const [autoBackup, setAutoBackup] = useState<Task | null>(null);
+  useEffect(() => {
+    let gone = false;
+    commands
+      .listTasks()
+      .then((list) => !gone && setAutoBackup(list.find((one) => one.kind === "backup" && one.enabled !== false && (!one.serverId || one.serverId === server.id)) ?? null))
+      .catch(() => {});
     return () => {
       gone = true;
     };
@@ -189,30 +213,31 @@ export function BackupsPage({
         const worldsOk = !server.panelHost && has(server.core, "worlds");
         const actions = (
           <div className="bk-actions">
-            {!server.panelHost && (
-              <DropdownMenu
-                trigger={
-                  <button type="button" className="button secondary" disabled={backupBusy}>
-                    <Icon name="check" />
-                    {tr("Back up part")}
-                    <Icon name="chevron" />
-                  </button>
-                }
-                items={[
-                  ...(worldsOk ? [{ label: tr("Worlds only"), icon: "map", hint: tr("Smaller and faster"), onSelect: () => void makeBackup(true) }] : []),
-                  { label: tr("Choose files…"), icon: "check", hint: tr("Pick folders and files"), onSelect: () => void openBackupPick() },
-                ]}
-              />
-            )}
-            <button
-              className="button primary"
-              data-tip={tr("Compresses and stores the entire server folder.")}
-              disabled={backupBusy}
-              onClick={() => void makeBackup()}
-            >
-              <Icon name="archive" />
-              {backupBusy ? tr("Backing up…") : tr("Back up now")}
-            </button>
+            <span className="wb-split">
+              <button
+                className="button primary"
+                data-tip={tr("Compresses and stores the entire server folder.")}
+                disabled={backupBusy}
+                onClick={() => void makeBackup()}
+              >
+                <Icon name="archive" />
+                {backupBusy ? tr("Backing up…") : tr("Back up now")}
+              </button>
+              {!server.panelHost && (
+                <DropdownMenu
+                  trigger={
+                    <button type="button" className="button primary wb-split-more" disabled={backupBusy} aria-label={tr("What to back up")} data-tip={backupBusy ? tr("Wait until it finishes.") : tr("What to back up")}>
+                      <Icon name="chevron" />
+                    </button>
+                  }
+                  items={[
+                    { label: tr("Whole server"), icon: "archive", onSelect: () => void makeBackup() },
+                    ...(worldsOk ? [{ label: tr("Worlds only"), icon: "map", hint: tr("Smaller and faster"), onSelect: () => void makeBackup(true) }] : []),
+                    { label: tr("Choose files…"), icon: "folder", hint: tr("Pick folders and files"), onSelect: () => void openBackupPick() },
+                  ]}
+                />
+              )}
+            </span>
           </div>
         );
         return (
@@ -235,8 +260,21 @@ export function BackupsPage({
                   {tr("Monolab also backs up before upgrades.")}
                 </small>
               </div>
-              {actions}
+              {backupList.length > 0 && actions}
             </header>
+            {!server.panelHost && (
+              <div className="bk-auto">
+                <Icon name="schedule" />
+                <span>
+                  {tr("Automatic backup")}: <b>{autoBackup ? scheduleText(autoBackup) : tr("Off")}</b>
+                </span>
+                {onSchedule && (
+                  <button type="button" className="button ghost small" onClick={onSchedule}>
+                    {autoBackup ? tr("Change") : tr("Set it up")}
+                  </button>
+                )}
+              </div>
+            )}
             {backupList.length ? (
               <List className="bk-days" label={tr("Backups")}>
                 {[...byDay.entries()].map(([day, list]) => (

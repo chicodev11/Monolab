@@ -9,7 +9,7 @@
 .studio-model-stage {
   height: 260px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: var(--panel-2);
   overflow: hidden;
 }
@@ -57,10 +57,10 @@
 }
 
 .studio-model-chips code {
-  padding: 1px 6px;
+  padding: 1px 8px;
   border: 1px solid var(--line);
-  border-radius: 4px;
-  font-size: 12px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-label);
 }
 
 .studio-model-roles {
@@ -69,7 +69,7 @@
 }
 
 .studio-model-label {
-  font-size: 13px;
+  font-size: var(--fs-body);
   color: var(--text-2);
 }
 
@@ -77,11 +77,11 @@
 .studio-model-problems {
   margin: 0;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--fs-label);
 }
 
 .studio-model-problems {
-  padding-left: 18px;
+  padding-left: 20px;
 }
 
 /* 3D stage (Studio3dStage): the reset button sits in the corner over the view. */

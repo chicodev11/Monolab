@@ -966,7 +966,7 @@ function Teams({
                   <span>{tr("Team name")}</span>
                   <input value={newName} maxLength={40} placeholder={tr("Team name")} onChange={(event) => setNewName(event.target.value)} onKeyDown={(event) => event.key === "Enter" && newName.trim() && void create()} />
                 </label>
-                <button type="button" className="button primary" disabled={!newName.trim()} onClick={() => void create()}>
+                <button type="button" className="button primary" onClick={() => (newName.trim() ? void create() : onError(tr("Type a team name first.")))}>
                   {tr("Make team")}
                 </button>
               </section>
@@ -978,7 +978,7 @@ function Teams({
                   <span>{tr("Invite link")}</span>
                   <input value={link} placeholder="https://mnlab.cc/invite/…" spellCheck={false} onChange={(event) => setLink(event.target.value)} onKeyDown={(event) => event.key === "Enter" && link.trim() && void look(link)} />
                 </label>
-                <button type="button" className="button secondary" disabled={!link.trim()} onClick={() => void look(link)}>
+                <button type="button" className="button secondary" onClick={() => (link.trim() ? void look(link) : onError(tr("Paste the invite link first.")))}>
                   {tr("Look up invite")}
                 </button>
               </section>

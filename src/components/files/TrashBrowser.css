@@ -4,10 +4,10 @@
 .trash-browser .ide { min-height: 420px; }
 .trash-browser-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .trash-browser-title { display: grid; gap: 2px; flex: 1; min-width: 0; }
-.trash-browser-title h2 { margin: 0; font-size: 17px; }
+.trash-browser-title h2 { margin: 0; font-size: var(--fs-card); }
 .trash-browser-title code {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: var(--code); font-size: 12px; color: var(--text-4);
+  font-family: var(--code); font-size: var(--fs-label); color: var(--text-4);
 }
 
 @media (max-width: 640px) {

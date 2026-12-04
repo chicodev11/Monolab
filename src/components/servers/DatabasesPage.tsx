@@ -138,6 +138,7 @@ export function DatabasesPage({
                 variant="primary"
                 icon="plus"
                 disabled={!hosts.length}
+                data-tip={!hosts.length ? tr("Connect a database server first.") : undefined}
                 onClick={() => {
                   setForm(form === "create" ? null : "create");
                   setNewName("");

@@ -34,9 +34,9 @@
   gap: 8px;
   min-height: 30px;
   margin-top: 8px;
-  padding: 0 2px 0 10px;
+  padding: 0 2px 0 12px;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-label);
   font-weight: 600;
 }
 .tool-content.memo-page .memo-rail-head .wb-icon { width: 26px; height: 26px; }
@@ -46,13 +46,13 @@
   gap: 10px;
   width: 100%;
   min-height: 34px;
-  padding: 6px 10px;
+  padding: 8px 12px;
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-body);
   text-align: left;
   cursor: pointer;
 }
@@ -69,9 +69,9 @@
 .tool-content.memo-page .memo-rail-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool-content.memo-page .memo-rail-item > .memo-rail-name { flex: 1; }
 .tool-content.memo-page .memo-rail-name.untitled { color: var(--text-3); }
-.tool-content.memo-page .memo-rail-line { overflow: hidden; color: var(--text-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.tool-content.memo-page .memo-rail-empty { margin: 4px 10px 8px; color: var(--text-3); font-size: 12.5px; line-height: 1.5; }
-.tool-content.memo-page .memo-state { color: var(--text-3); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.tool-content.memo-page .memo-rail-line { overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
+.tool-content.memo-page .memo-rail-empty { margin: 4px 10px 8px; color: var(--text-3); font-size: var(--fs-label); line-height: 1.5; }
+.tool-content.memo-page .memo-state { color: var(--text-3); font-size: var(--fs-label); font-weight: 400; white-space: nowrap; }
 .tool-content.memo-page .memo-rail-head .memo-state { margin-left: auto; }
 
 /* Right page */
@@ -95,12 +95,12 @@
 }
 .tool-content.memo-page .memo-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .tool-content.memo-page .memo-pane-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.tool-content.memo-page .memo-pane-title h2 { margin: 0; color: var(--text); font-size: 20px; font-weight: 650; }
+.tool-content.memo-page .memo-pane-title h2 { margin: 0; color: var(--text); font-size: var(--fs-title); font-weight: 650; }
 .tool-content.memo-page .memo-add { margin: 0; }
 .tool-content.memo-page .memo-add input { height: 36px; }
 
 .tool-content.memo-page .memo-todos { gap: 2px; }
-.tool-content.memo-page .memo-todos li { padding: 0 6px 0 10px; }
+.tool-content.memo-page .memo-todos li { padding: 0 8px 0 12px; }
 .tool-content.memo-page .memo-todo-line > .wb-icon { opacity: 0; }
 .tool-content.memo-page .memo-todos li:hover .memo-todo-line > .wb-icon,
 .tool-content.memo-page .memo-todo-line > .wb-icon:focus-visible,
@@ -117,9 +117,9 @@
   color: var(--text-3);
 }
 .tool-content.memo-page .memo-blank svg { width: 20px; height: 20px; }
-.tool-content.memo-page .memo-blank p { margin: 0; font-size: 13px; }
-.tool-content.memo-page .memo-done { margin-top: 4px; padding-top: 10px; }
-.tool-content.memo-page .memo-done summary { list-style: none; padding: 0 6px; }
+.tool-content.memo-page .memo-blank p { margin: 0; font-size: var(--fs-body); }
+.tool-content.memo-page .memo-done { margin-top: 4px; padding-top: 12px; }
+.tool-content.memo-page .memo-done summary { list-style: none; padding: 0 8px; }
 .tool-content.memo-page .memo-done summary::-webkit-details-marker { display: none; }
 .tool-content.memo-page .memo-done summary svg { width: 14px; height: 14px; color: var(--text-3); transform: rotate(-90deg); transition: transform 0.15s ease; }
 .tool-content.memo-page .memo-done[open] summary svg { transform: none; }
@@ -143,7 +143,7 @@
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--text);
-  font-size: 22px;
+  font-size: var(--fs-title);
   font-weight: 650;
 }
 .tool-content.memo-page .memo-note-title:hover { background: var(--raise); }
@@ -158,7 +158,7 @@
   background: transparent;
   box-shadow: none;
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--fs-body);
   line-height: 1.7;
   resize: vertical;
 }

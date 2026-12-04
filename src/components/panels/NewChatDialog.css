@@ -2,11 +2,11 @@
 .new-chat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .new-chat-head h2 { margin: 0; }
 .new-chat-field { display: grid; gap: 6px; }
-.new-chat-field > span { color: var(--text-2); font-size: 13px; font-weight: 500; }
+.new-chat-field > span { color: var(--text-2); font-size: var(--fs-body); font-weight: 500; }
 .new-chat-field .dropdown, .new-chat-field > div { width: 100%; }
 .new-chat-foot { display: flex; justify-content: flex-end; }
 .new-chat-foot .button { display: inline-flex; align-items: center; gap: 10px; }
-.new-chat-foot kbd { font: 500 11px var(--mono); opacity: .6; }
+.new-chat-foot kbd { font: 500 var(--fs-label) var(--mono); opacity: .6; }
 /* The pickers' lists open above the dialog. */
 .dropdown-menu.new-chat-pick { z-index: 320; }
 .new-chat-field .dropdown-value { flex: 1; text-align: left; }

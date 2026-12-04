@@ -69,13 +69,14 @@ export function CloudBackup({ onNotice, onError }: { onNotice: (text: string) =>
         </label>
       </div>
       <div className="cloud-actions">
-        <button type="button" className="button small primary" disabled={busy || !changed} onClick={() => void save(draft)}>
+        <button type="button" className="button small primary" disabled={busy || !changed} data-tip={busy ? tr("Wait until it finishes.") : !changed ? tr("Nothing has changed yet.") : undefined} onClick={() => void save(draft)}>
           {tr("Save")}
         </button>
         <button
           type="button"
           className="button small secondary"
           disabled={busy || changed || !info.hasSecret}
+          data-tip={busy ? tr("Wait until it finishes.") : changed ? tr("Save the changes first.") : !info.hasSecret ? tr("Enter the secret key and save first.") : undefined}
           onClick={() => {
             setBusy(true);
             void commands

@@ -1,3 +1,5 @@
+import { fixJosa } from "./josa";
+
 export type Language = string;
 
 type Sectioned = Record<string, string | Record<string, string>>;
@@ -197,7 +199,8 @@ export function tr(source: string, args?: unknown[]): string {
     console.warn(`[i18n] no ${current} text for: ${source}`);
   }
   const text = found ?? source;
-  return args ? format(text, Object.fromEntries(args.map((value, index) => [String(index), value])), current) : text;
+  const out = args ? format(text, Object.fromEntries(args.map((value, index) => [String(index), value])), current) : text;
+  return current === "ko" ? fixJosa(out) : out;
 }
 
 export function format(text: string, args: Record<string, unknown>, locale: string = current): string {
@@ -340,14 +343,18 @@ export function trBack(message: string): string {
   if (exact) return exact;
   for (const [pattern, text] of rust?.rustPatterns ?? []) {
     const found = message.match(pattern);
-    if (found) return (text.replace(/\$(\d+)/g, (_, n) => found[Number(n)] ?? ""));
+    if (found) {
+      const out = text.replace(/\$(\d+)/g, (_, n) => found[Number(n)] ?? "");
+      return current === "ko" ? fixJosa(out) : out;
+    }
   }
   return message;
 }
 
 export function t(key: string, values?: Record<string, string | number>): string {
   const text = words?.[key] ?? key;
-  return values ? format(text, values, current) : text;
+  const out = values ? format(text, values, current) : text;
+  return current === "ko" ? fixJosa(out) : out;
 }
 
 export async function wordsFor(lang: Language): Promise<Record<string, string>> {
