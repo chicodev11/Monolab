@@ -291,16 +291,14 @@ export function ClientHome({
         <section className="ch-section">
           <div className="ch-headline">
             <h2 className="ch-heading">{tr("Library")}</h2>
-            <div className="ch-account" aria-label={tr("Playing as")}>
+            <button type="button" className="ch-account" aria-label={tr("Minecraft account")} onClick={() => setNaming({ then: null })}>
               <span className="ch-account-face" aria-hidden>
                 <Icon name="user" />
               </span>
-              <b>{offlineName || tr("No player name")}</b>
-              <span>{tr("Offline account")}</span>
-              <button type="button" className="ch-link" onClick={() => setNaming({ then: null })}>
-                {offlineName ? tr("Change") : tr("Set")}
-              </button>
-            </div>
+              <span>{tr("Minecraft account")}:</span>
+              <b>{offlineName ? tr("{0} (offline)", [offlineName]) : tr("Not set")}</b>
+              <span className="button secondary small">{offlineName ? tr("Change") : tr("Set it up")}</span>
+            </button>
           </div>
           <div className="ch-tools">
             <label className="ch-search">

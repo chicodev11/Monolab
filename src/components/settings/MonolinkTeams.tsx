@@ -344,7 +344,23 @@ const ExtraContext = createContext<(MonolinkExtra & { setPanelUp: (up: boolean) 
 
 export function MonolinkTeams({ extra, ...props }: Parameters<typeof MonolinkHome>[0] & { extra?: MonolinkExtra }) {
   const [panelUp, setPanelUp] = useState(false);
-  const own = extra && !panelUp;
+  // Activity log and Roles only mean something with a team (P7): the tab row waits until there is one.
+  const [inTeam, setInTeam] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    const check = () =>
+      api<{ teams?: unknown[] }>("GET", "/v2/me").then(
+        (me) => !gone && setInTeam(Array.isArray(me.teams) && me.teams.length > 0),
+        () => {},
+      );
+    void check();
+    const again = window.setInterval(() => void check(), 15_000);
+    return () => {
+      gone = true;
+      window.clearInterval(again);
+    };
+  }, []);
+  const own = extra && !panelUp && inTeam;
   return (
     <ExtraContext.Provider value={extra ? { ...extra, setPanelUp } : null}>
       {own && (

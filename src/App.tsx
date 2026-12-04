@@ -2366,6 +2366,7 @@ ${payload.plugin}`;
     const known = webBinds.some((one) => one.address === webPanel.bind);
     return (
       <div className="web-options">
+        {advanced && (
         <div className="setting-row">
           <div>
             <strong>{tr("Listen on")}</strong>
@@ -2387,6 +2388,7 @@ ${payload.plugin}`;
             />
           </div>
         </div>
+        )}
         <div className="setting-row">
           <div>
             <strong>{tr("HTTPS")}</strong>
@@ -9746,7 +9748,7 @@ ${payload.plugin}`;
                     />
                   </label>
                   <div className="field-block">
-                    <span className="field-label">{tr("Role")}</span>
+                    <span className="field-label">{tr("Web panel permissions")}</span>
                     <RolePicker admin value={accountDraft.role} onChange={(role) => setAccountDraft({ ...accountDraft, role })} />
                   </div>
                   {accountDraft.role !== "Admin" && (
@@ -9865,20 +9867,42 @@ ${payload.plugin}`;
                       </>
                     ) : (
                       <>
-                        <div className="web-ways" role="radiogroup" aria-label={tr("Where to open it")}>
+                        {/* Three steps in order (P4): a login first, then who can open it, then start. */}
+                        <ol className="web-steps">
+                          <li className={webAccounts.length ? "done" : ""}>
+                            <b>{tr("Make an admin login")}</b>
+                            {webAccounts.length ? (
+                              <small>{tr("{0, plural, one {# login} other {# logins}} ready", [webAccounts.length])}</small>
+                            ) : (
+                              <button type="button" className="button primary small" onClick={() => setAccountDraft({ name: "", role: "Admin", servers: [], password: "", isNew: true })}>
+                                <Icon name="plus" />
+                                {tr("Make one")}
+                              </button>
+                            )}
+                          </li>
+                          <li>
+                            <b>{tr("Who can open it?")}</b>
+                          </li>
+                        </ol>
+                        <div className="web-ways" role="radiogroup" aria-label={tr("Who can open it?")}>
                           {[
-                            { id: "none", icon: "home", label: tr("Same Wi-Fi"), hint: tr("Only devices at home can open it.") },
-                            { id: "direct", icon: "plug", label: tr("Port forwarding"), hint: tr("If your router forwards the port, it isn't encrypted and the address stays the same.") },
+                            { id: "local", icon: "monitor", label: tr("This PC only"), hint: tr("Only a browser on this computer.") },
+                            { id: "wifi", icon: "home", label: tr("Same Wi-Fi"), hint: tr("Only devices at home can open it.") },
+                            { id: "internet", icon: "globe", label: tr("Anywhere on the internet"), hint: tr("Needs port forwarding on your router. Use HTTPS and strong passwords.") },
                           ].map((way) => {
-                            const on = way.id === "direct" ? openDirect : !openDirect;
+                            const current = openDirect ? "internet" : webPanel.bind === "127.0.0.1" ? "local" : "wifi";
+                            const on = way.id === current;
                             return (
                               <label className={`web-way ${on ? "on" : ""}`} key={way.id}>
                                 <input
                                   type="radio"
                                   name="web-way"
                                   checked={on}
+                                  disabled={webBusy}
                                   onChange={() => {
-                                    setOpenDirect(way.id === "direct");
+                                    setOpenDirect(way.id === "internet");
+                                    if (way.id === "local") void changeWebBind("127.0.0.1");
+                                    else if (webPanel.bind === "127.0.0.1") void changeWebBind("");
                                   }}
                                 />
                                 <i className="web-way-icon">
@@ -9893,9 +9917,11 @@ ${payload.plugin}`;
                             );
                           })}
                         </div>
-                        {webAccounts.length === 0 && (
-                          <Banner tone="info">{tr("Signing in is required, so create an admin account first (on the right).")}</Banner>
-                        )}
+                        <ol className="web-steps" start={3}>
+                          <li>
+                            <b>{tr("Start")}</b>
+                          </li>
+                        </ol>
                         {webOptions()}
                         <div className="web-actions">
                           <label className="web-port">
@@ -10167,26 +10193,6 @@ ${payload.plugin}`;
                       <span />
                     </label>
                   </div>
-                  <div className="setting-row">
-                    <div>
-                      <strong>{tr("Console history size")}</strong>
-                    </div>
-                    <div className="setting-input">
-                      <input
-                        type="number"
-                        min={200}
-                        max={20000}
-                        step={100}
-                        value={settings.consoleLineLimit}
-                        onChange={(event) =>
-                          void updateSettings({
-                            consoleLineLimit: Number(event.target.value) || 2000,
-                          })
-                        }
-                      />
-                      <span>{tr(" lines")}</span>
-                    </div>
-                  </div>
                     </div>
                   </section>
                   )}
@@ -10198,9 +10204,7 @@ ${payload.plugin}`;
                     <div>
                       <strong>{tr("When you close the window")}</strong>
                       <small>
-                        {settings.closeToTray
-                          ? tr("Monolab hides in the tray. Servers, backups, schedules, the web panel and Monolink keep running. Quit from the tray icon.")
-                          : tr("Monolab quits, after the same checks as Quit (running servers, the web panel).")}
+                        {tr("What the window's close button does.")}
                       </small>
                     </div>
                     <div className="setting-input theme-pick">
@@ -10208,8 +10212,8 @@ ${payload.plugin}`;
                         value={settings.closeToTray ? "tray" : "quit"}
                         onChange={(next) => void updateSettings({ closeToTray: next === "tray" })}
                         options={[
-                          { value: "tray", label: tr("Hide to the tray") },
-                          { value: "quit", label: tr("Quit") },
+                          { value: "tray", label: tr("Hide to the tray"), hint: tr("Monolab hides in the tray. Servers, backups, schedules, the web panel and Monolink keep running. Quit from the tray icon.") },
+                          { value: "quit", label: tr("Quit"), hint: tr("Monolab quits, after the same checks as Quit (running servers, the web panel).") },
                         ]}
                       />
                     </div>
@@ -10283,6 +10287,27 @@ ${payload.plugin}`;
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="server" />{tr("Server")}</h3>
                     <div className="settings-group-rows">
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Console history size")}</strong>
+                      <small>{tr("How many console lines each server keeps on screen.")}</small>
+                    </div>
+                    <div className="setting-input">
+                      <input
+                        type="number"
+                        min={200}
+                        max={20000}
+                        step={100}
+                        value={settings.consoleLineLimit}
+                        onChange={(event) =>
+                          void updateSettings({
+                            consoleLineLimit: Number(event.target.value) || 2000,
+                          })
+                        }
+                      />
+                      <span>{tr(" lines")}</span>
+                    </div>
+                  </div>
                   <div className="setting-row">
                     <div>
                       <strong>{tr("Server location")}</strong>
@@ -10469,6 +10494,8 @@ ${payload.plugin}`;
                   </div>
                   )}
                   {!onWeb && (
+                  <details className="settings-advanced">
+                    <summary>{tr("Advanced")}</summary>
                   <div className="setting-row">
                     <div>
                       <strong>{tr("Install another version")}</strong>
@@ -10493,6 +10520,7 @@ ${payload.plugin}`;
                         {tr("Install")}</button>
                     </div>
                   </div>
+                  </details>
                   )}
                     </div>
                   </section>
@@ -10534,8 +10562,6 @@ ${payload.plugin}`;
                       {appVersion && <small>v{appVersion}</small>}
                       <small className="about-notice">
                         {tr("This app is a personal project and is not affiliated with Mojang or Microsoft.")}
-                        {" "}
-                        NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
                       </small>
                       <small className="about-notice">
                         {tr("Server files (Vanilla, Paper, Purpur, Leaf, Folia, Fabric, Forge, NeoForge, Pumpkin) are not bundled; they are downloaded from each project's official source and are subject to that project's terms.")}
@@ -10552,6 +10578,8 @@ ${payload.plugin}`;
                       <small className="about-notice">
                         {tr("Anonymous usage counts (a random install ID, versions and your OS) are sent unless you turn them off in Settings > General. Otherwise the internet is used only to download server files, plugins and mods from their distributors and to check for updates. The web panel and the relay connection open only when you turn them on.")}
                       </small>
+                      {/* The trademark line Mojang asks for, in English as written: last and small (P13). */}
+                      <small className="about-notice about-legal">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</small>
                     </div>
                     {!onWeb && (
                       <div className="setting-buttons">

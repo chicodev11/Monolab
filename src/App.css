@@ -13159,3 +13159,17 @@ body.split-resizing { cursor: col-resize; }
 .speed-word small { color: var(--text-3); font-size: var(--fs-body); }
 .term { display: inline-flex; align-items: center; gap: 4px; cursor: help; }
 .term > svg { width: 13px; height: 13px; color: var(--text-4); }
+/* Library: the Minecraft account is one button (P14). */
+button.ch-account { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-full); background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-body); cursor: pointer; }
+button.ch-account:hover { border-color: var(--line-strong); color: var(--text); }
+button.ch-account > b { color: var(--text); }
+.about-legal { color: var(--text-4); font-size: var(--fs-label); }
+.settings-advanced { border-top: 1px solid var(--line-soft); }
+.settings-advanced > summary { padding: 12px 16px; color: var(--text-3); font-size: var(--fs-body); cursor: pointer; }
+.settings-subhead { margin: 12px 16px 4px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
+/* Web panel: numbered steps (P4). */
+.web-steps { display: grid; gap: 8px; margin: 0 0 8px; padding-left: 22px; color: var(--text-2); font-size: var(--fs-body); }
+.web-steps li { padding-left: 4px; }
+.web-steps li > b { margin-right: 10px; color: var(--text); }
+.web-steps li.done > b { color: var(--ok); }
+.web-steps li > small { color: var(--text-3); }
