@@ -449,3 +449,5 @@ button.ch-account > b { color: var(--text); }
 /* D4: header buttons people press often carry a word. */
 .mon-addon-button { position: relative; }
 .mon-addon-button.on { background: var(--selected); }
+/* Sub-tabs in a page body are as wide as their tabs, not the whole page. */
+.page-body > .ui-tabs { align-self: flex-start; }
