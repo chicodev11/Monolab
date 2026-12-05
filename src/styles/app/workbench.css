@@ -1325,7 +1325,6 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 @media (max-width: 860px) { .claude-main.with-list.list-folded { grid-template-columns: minmax(0, 1fr); } .chat-sessions.folded { flex-direction: row; } }
 
 .memo-state { color: var(--text-3); font-size: var(--fs-label); }
-.memo-count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 8px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); font-size: var(--fs-label); font-weight: 600; }
 .memo-add { display: flex; gap: 8px; margin-bottom: 8px; }
 .memo-add input { flex: 1; min-width: 0; }
 .memo-add .button { flex: none; }

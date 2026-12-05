@@ -427,7 +427,6 @@ export function MemoPage({
           >
             <header>
               <strong>{columnLabel(column)}</strong>
-              <span className="memo-count">{cards.length}</span>
             </header>
             {cards.map((one) => (
               <article
@@ -457,7 +456,6 @@ export function MemoPage({
       <header className="memo-pane-head">
         <div className="memo-pane-title">
           <h2>{tr("To-do")}</h2>
-          <span className="memo-count">{open.length}</span>
         </div>
         <SegmentedControl
           value={view}
@@ -497,7 +495,7 @@ export function MemoPage({
             <details className="memo-done">
               <summary>
                 <Icon name="chevron" />
-                {tr("Completed")} <span className="memo-count">{done.length}</span>
+                {tr("Completed")}
               </summary>
               <ul className="memo-todos">{done.map(row)}</ul>
               <button type="button" className="button ghost small" onClick={() => removeTodos(done)}>
@@ -571,7 +569,6 @@ export function MemoPage({
               <button type="button" className={"memo-rail-item" + (shownPane === "todo" ? " on" : "")} aria-current={shownPane === "todo" ? "page" : undefined} onClick={() => setPicked("todo")}>
                 <Icon name="check" />
                 <span className="memo-rail-name">{tr("To-do")}</span>
-                {open.length > 0 && <span className="memo-count">{open.length}</span>}
               </button>
               {extra && (
                 <button type="button" className={"memo-rail-item" + (shownPane === "rules" ? " on" : "")} aria-current={shownPane === "rules" ? "page" : undefined} onClick={() => setPicked("rules")}>

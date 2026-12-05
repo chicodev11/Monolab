@@ -326,7 +326,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           if (kids.length < total) {
             out.push(
               <button key={`${path}:more`} type="button" className="ft-more" style={{ "--depth": depth } as CSSProperties} onClick={() => void moreTreeRows(path)}>
-                {tr("Show more · {0} left", [total - kids.length])}
+                {tr("More")}
               </button>,
             );
           }

@@ -56,7 +56,6 @@
 .tool-content.memo-page .memo-rail-item:focus-visible { outline: 2px solid var(--line-strong); outline-offset: -2px; }
 .tool-content.memo-page .memo-rail-item > svg { flex: none; width: 15px; height: 15px; color: var(--text-3); }
 .tool-content.memo-page .memo-rail-item.on > svg { color: var(--text-2); }
-.tool-content.memo-page .memo-rail-item > .memo-count { margin-left: auto; }
 .tool-content.memo-page .memo-rail-note { align-items: flex-start; }
 .tool-content.memo-page .memo-rail-note > svg { margin-top: 2px; }
 .tool-content.memo-page .memo-rail-note > svg:last-child { width: 13px; height: 13px; margin-left: auto; }

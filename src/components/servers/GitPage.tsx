@@ -298,7 +298,7 @@ export function GitPage({
               <small className="muted"><LongText>{tr("Sign-in uses Git's own (Git Credential Manager or SSH keys). Check the repository is private: server settings can hold passwords.")}</LongText></small>
             </Card>
 
-            <Card title={tr("Commits")} aside={<span className="memo-count">{log.length}</span>}>
+            <Card title={tr("Commits")}>
               {log.length === 0 ? (
                 <p className="muted">{tr("No commits yet.")}</p>
               ) : (

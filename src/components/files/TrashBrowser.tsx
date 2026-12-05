@@ -140,7 +140,7 @@ export function TrashBrowser({ entry, onBack }: { entry: TrashEntry; onBack: () 
                 />
               ))}
               {rows && rows.length < total && (
-                <ListRow disabled={more} onClick={() => void showMore()} leading={<Icon name="arrow-down" />} title={tr("Show more · {0} left", [total - rows.length])} />
+                <ListRow disabled={more} onClick={() => void showMore()} leading={<Icon name="arrow-down" />} title={tr("More")} />
               )}
             </List>
             {rows && !rows.length && <p className="muted ide-explorer-empty">{tr("This folder is empty.")}</p>}

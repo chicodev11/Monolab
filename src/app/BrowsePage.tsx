@@ -166,7 +166,7 @@ export function BrowsePage({ app }: { app: AppController }) {
                           </List>
                             {versions.length > projectShown && (
                               <button className="button ghost small project-more" onClick={() => setProjectShown((n) => n + 40)}>
-                                {tr("More ({0})", [versions.length - projectShown])}
+                                {tr("More")}
                               </button>
                             )}
                           </>
@@ -187,7 +187,7 @@ export function BrowsePage({ app }: { app: AppController }) {
                           ))}
                           {versions.filter((one) => one.changelogHtml).length > projectShown && (
                             <button className="button ghost small project-more" onClick={() => setProjectShown((n) => n + 40)}>
-                              {tr("More ({0})", [versions.filter((one) => one.changelogHtml).length - projectShown])}
+                              {tr("More")}
                             </button>
                           )}
                         </div>
@@ -493,7 +493,7 @@ export function BrowsePage({ app }: { app: AppController }) {
                   </div>
                   {browseVersionList.length > 8 && (
                     <button className="button ghost small rail-more" onClick={() => setBrowseVersionsOpen((open) => !open)}>
-                      {browseVersionsOpen ? tr("Collapse") : tr("More ({0})", [browseVersionList.length - 8])}
+                      {browseVersionsOpen ? tr("Collapse") : tr("More")}
                     </button>
                   )}
                 </div>

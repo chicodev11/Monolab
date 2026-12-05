@@ -122,7 +122,6 @@ export function ProposalsPanel({ serverId, canAnswer, onNotice, onError }: { ser
       <header>
         <Icon name="git" />
         <strong>{tr("Waiting for review")}</strong>
-        <span className="memo-count">{waiting.length}</span>
       </header>
       <ul>
         {[...waiting, ...answered].map((one) => (

@@ -27,7 +27,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       { id: "general" as const, icon: "sliders", label: tr("General") },
                       { id: "server" as const, icon: "server", label: tr("Servers & data") },
                       { id: "notify" as const, icon: "bell", label: tr("Notifications & updates") },
-                      { id: "trash" as const, icon: "trash", label: tr("Trash"), count: trashEntries.length || null },
+                      { id: "trash" as const, icon: "trash", label: tr("Trash") },
                     ] },
                     { head: "", items: [{ id: "about" as const, icon: "info", label: tr("About") }] },
                   ].map((group, at) => (
@@ -43,7 +43,6 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                         >
                           <Icon name={item.icon} />
                           <span>{item.label}</span>
-                          {"count" in item && item.count ? <b className="settings-nav-count">{item.count}</b> : null}
                         </button>
                       ))}
                     </Fragment>
