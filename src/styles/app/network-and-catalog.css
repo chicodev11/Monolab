@@ -681,7 +681,13 @@
 .memory-note { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-body); }
 .memory-note svg { width: 14px; height: 14px; color: var(--text-3); }
 .memory-note em { color: var(--warn); font-style: normal; }
-.overview-scroll { gap: 12px; }
+.overview-scroll {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding-bottom: 2px; gap: 12px; }
 .overview .status-strip > div > span {
   display: inline-flex;
   align-items: center;

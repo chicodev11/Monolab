@@ -153,7 +153,7 @@
 }
 .button.danger {
   flex: none;
-  color: var(--danger); background: var(--danger-soft);
+  color: var(--danger); background: var(--danger-soft); border-color: transparent;
 }
 .button.danger:hover {
   border-color: var(--danger);

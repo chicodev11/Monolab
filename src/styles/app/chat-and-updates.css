@@ -463,7 +463,6 @@
 
 .button.ghost,
 .button.ghost:hover:not(:disabled) { border-color: transparent; }
-.button.danger { border-color: transparent; }
 .button.danger:hover:not(:disabled) { border-color: transparent; background: color-mix(in srgb, var(--danger) 24%, transparent); }
 .pick-chip:hover { border-color: transparent; background: var(--raise-hover); }
 .chip.ok, .chip.warn, .chip.danger { border-color: transparent; }

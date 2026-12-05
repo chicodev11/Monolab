@@ -113,7 +113,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
   letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 .server-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-.app-shell.wb .wb-stepper input { width: auto; min-width: 64px; padding: 0 8px; }
+.app-shell.wb .wb-stepper input { width: auto; padding: 0 8px; }
 .task-form { margin-left: -4px; margin-right: -4px; max-width: 640px; }
 .app-frame .modal-backdrop.as-panel .add-modal:has(.task-form) .modal-actions { max-width: 640px; }
 
@@ -558,7 +558,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   .pill-anim > button { transition: none; }
 }
 .agent-side-top > * { min-width: 0; }
-.agent-new { min-width: 0; }
+.agent-new { display: flex; align-items: center; gap: 8px; width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: 500 var(--fs-body) var(--sans); cursor: pointer; overflow: hidden; white-space: nowrap; min-width: 0; }
 
 .app-shell.wb .wb-rail {
   position: relative;
@@ -876,8 +876,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 
 .wb-run .share-text .share-here { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--ok); color: var(--bg); font-size: var(--fs-label); font-weight: 700; }
 [style*="transform"]:is(.list-row, li, div) { animation: none !important; }
-
-.titlebar { padding-left: 16px; }
 .titlebar-name { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); font-weight: 650; letter-spacing: 0; }
 .titlebar-mark { width: 20px; height: 20px; flex: none; }
 .titlebar-mark rect { fill: var(--text); }
@@ -886,7 +884,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   display: flex;
   align-items: center; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 4%, transparent); gap: 2px; margin-left: 12px; padding: 2px; }
 .titlebar-nav button { width: 28px; height: 26px; border-radius: var(--r-sm); }
-.window-controls { padding-right: 8px; }
 .window-controls button { width: 40px; height: 32px; border-radius: var(--r-sm); color: var(--text-3); }
 .window-controls svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .window-controls button:hover { color: var(--text); }
@@ -915,7 +912,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .audit-list:has(> article) { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; }
 .audit-list > article { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 16px; }
 .audit-list article > b { padding: 2px 12px; }
-.role-count { display: inline-flex; }
+.role-count { color: var(--text-3); font-size: var(--fs-label); white-space: nowrap; align-items: center; gap: 8px; display: inline-flex; }
 .role-chevron { display: inline-grid; place-items: center; color: var(--text-3); transition: transform var(--fast); }
 .role-chevron svg { width: 15px; height: 15px; }
 .role-detail { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; padding: 8px 0 4px; }
@@ -1215,7 +1212,8 @@ button.ch-account > b { color: var(--text); }
 .palette-list button small { color: var(--text-4); font-size: var(--fs-label); }
 .palette-empty { padding: 16px; color: var(--text-3); font-size: var(--fs-body); }
 .memo-todo-pane .memo-pane-head { justify-content: flex-start; gap: 16px; }
-.empty-actions { flex-wrap: wrap; }
+.empty-actions {
+  margin-top: 24px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .world-menus { position: absolute; top: 12px; left: 12px; z-index: 6; display: flex; align-items: flex-start; border-radius: var(--r-md); background: color-mix(in srgb, var(--bg) 94%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32); flex-direction: row; gap: 4px; padding: 4px; }
 .world-menus .world-menu-button { width: auto; height: 36px; padding: 0 12px; justify-content: flex-start; background: transparent; box-shadow: none; font-size: var(--fs-body); }
 .world-menus .world-menu-button.open { background: var(--raise); color: var(--text); box-shadow: none; }

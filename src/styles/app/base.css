@@ -949,9 +949,6 @@ input[type="checkbox"]:disabled {
   max-width: 420px;
   margin-top: 8px;
 }
-.empty-actions {
-  margin-top: 24px; display: flex; justify-content: center; gap: 8px;
-}
 
 .toast-stack {
   position: fixed;
