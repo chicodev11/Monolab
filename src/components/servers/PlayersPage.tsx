@@ -867,19 +867,14 @@ export function PlayersPage({
               <>
               <div className="wb-head player-head">
                 <h1>{tr("Players")}</h1>
-              </div>
-              <div className="list-toolbar">
-                {playerTab !== "permissions" ? (
-                  <SearchField className="list-search" value={playerQuery} onChange={setPlayerQuery} placeholder={tr("Find a player")} />
-                ) : (
-                  <span className="live-spacer" />
-                )}
+                <span className="live-spacer" />
                 <button type="button" className={`button wb-pill ${playerAdding ? "secondary" : "primary"}`} aria-expanded={playerAdding} onClick={() => setPlayerAdding((now) => !now)}>
                   <Icon name={playerAdding ? "close" : "plus"} />
                   {playerAdding ? tr("Cancel") : tr("Add player")}
                 </button>
               </div>
-              <div className="list-filters">
+              <div className="list-filters list-toolbar">
+                {playerTab !== "permissions" && <SearchField className="list-search" value={playerQuery} onChange={setPlayerQuery} placeholder={tr("Find a player")} />}
                 <FilterTabs
                   value={playerTab}
                   onChange={setPlayerTab}

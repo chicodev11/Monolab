@@ -29,4 +29,3 @@
 }
 .page-body.git-page .git-repos li { padding: 12px 12px; border: 1px solid var(--line-soft); border-top: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
 .page-body.git-page .git-repos { gap: 8px; }
-.page-body.git-page .tool-empty { border: 1px solid var(--line-soft); background: var(--panel-2); }

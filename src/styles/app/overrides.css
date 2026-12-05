@@ -523,7 +523,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .switch { align-self: center; }
 
 .app-shell.wb.in-server .wb-body :is(
-  .setting-card, .memo-pane, .memo-grid > .card, .tool-empty, .empty-block, .file-list, .file-head-list,
+  .setting-card, .memo-pane, .memo-grid > .card, .file-list, .file-head-list,
   .pt-head, .card, .list-card, .addon-list > .addon-head, .settings-group, .audit-center,
   .player-add-card, .msmp-bar, .msmp-card .msmp-body, .cmp-table, .cmp-row.cmp-head, .cmp-file-view,
   .studio-side-card, .studio-home-card, .pregen-install, .pregen-progress, .addon-version,
@@ -532,7 +532,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 
 .app-shell.wb.in-server .wb-body :is(.memo-rail, .git-list, .git-detail, .git-note, .timeline-panel, .daily-stats, .studio-runs, .studio-test) { background: var(--bg); }
 .app-shell.wb.in-server .wb-body :is(
-  .setting-card, .memo-pane, .memo-rail, .memo-grid > .card, .tool-empty, .empty-block, .file-list,
+  .setting-card, .memo-pane, .memo-rail, .memo-grid > .card, .file-list,
   .pt-head, .card, .list-card, .settings-group, .audit-center, .player-add-card, .msmp-bar,
   .msmp-card .msmp-body, .cmp-table, .cmp-file-view, .studio-side-card, .studio-home-card, .bk-foot,
   .git-list, .git-detail, .git-note, .timeline-panel, .daily-stats, .studio-runs, .studio-preview, .studio-nodes-panel
@@ -809,7 +809,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .app-shell.wb .wb-homerail-add { flex: none; margin-top: 4px; }
 
 .list-toolbar { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; }
-.app-shell.wb .list-toolbar .list-search { flex: 1 1 auto; width: auto; min-width: 0; height: 40px; }
+.app-shell.wb .list-toolbar .list-search { flex: 0 1 360px; width: 360px; min-width: 0; height: 40px; }
 .list-toolbar .list-search input { width: 100%; }
 .app-shell.wb .list-toolbar .button.ghost { height: 40px; border-radius: var(--r-full); }
 .list-toolbar .addon-note { flex: 1; min-width: 0; margin: 0; }
@@ -1089,7 +1089,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .ft-picked { display: flex; flex: none; align-items: center; gap: 2px; margin: 0 8px 8px; padding: 4px 4px 4px 12px; border-radius: var(--r-md); background: var(--raise); }
 .ft-picked strong { flex: 1; font-size: var(--fs-label); font-weight: 600; }
 .ide-main.ide-empty { display: grid; place-items: center; }
-.ide-main.ide-empty > .empty-block { border: 0; background: none; }
 @media (prefers-reduced-motion: reduce) { .ft-chev svg { transition: none; } }
 
 :is(.app-frame, body) .modal-backdrop.as-panel .modal-backdrop.roomy > .add-modal.web-account-dialog,
@@ -1195,8 +1194,6 @@ body.split-resizing { cursor: col-resize; }
 .files-ide .ft-note, .files-ide .ft-more { font-size: var(--fs-body); padding-left: calc(32px + var(--depth, 0) * 16px); }
 .files-ide .ft-more { height: 36px; }
 .files-ide .ft-empty, .files-ide .ft-picked strong { font-size: var(--fs-body); }
-.files-ide .ide-main.ide-empty .empty-block { font-size: var(--fs-card); }
-.files-ide .ide-main.ide-empty .empty-block svg { width: 26px; height: 26px; }
 
 .wb-split { display: inline-flex; }
 .wb-split > .button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
@@ -1279,10 +1276,6 @@ button.ch-account > b { color: var(--text); }
 .world-menus { flex-direction: row; align-items: flex-start; gap: 4px; padding: 4px; border-radius: var(--r-md); background: color-mix(in srgb, var(--bg) 94%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32); }
 .world-menus .world-menu-button { width: auto; height: 36px; padding: 0 12px; justify-content: flex-start; background: transparent; box-shadow: none; font-size: var(--fs-body); }
 .world-menus .world-menu-button.open { background: var(--raise); color: var(--text); box-shadow: none; }
-.tool-empty.empty-block { display: grid; justify-items: center; gap: 8px; margin: 48px auto 0; padding: 32px 16px; text-align: center; }
-.tool-empty.empty-block > svg { width: 32px; height: 32px; color: var(--text-4); }
-.tool-empty.empty-block > strong { color: var(--text); font-size: var(--fs-card); }
-.tool-empty.empty-block > p { margin: 0; max-width: 520px; color: var(--text-3); font-size: var(--fs-body); }
 .log-lines-empty { display: grid; }
 .first-run { position: relative; display: grid; gap: 12px; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
 .first-run > strong { font-size: var(--fs-card); }
@@ -1556,10 +1549,7 @@ button.ch-account > b { color: var(--text); }
   .pane-body { padding: 12px 14px 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .split-cell.flash { animation: none; } }
-
-.app-shell.wb .tool-content .tool-empty.empty-block,
-.app-shell.wb .tool-content .empty-block { flex: none; align-self: stretch; width: auto; max-width: none; height: auto; margin: 32px 0 0; padding: 64px 16px; }
-.app-shell.wb.in-server .wb-body .ide-main.ide-empty > .empty-block { align-self: center; margin: 0; padding: 32px 16px; background: none; }
+.app-shell.wb.in-server .wb-body .ide-main.ide-empty > .empty-block { align-self: center; margin: 0; }
 .app-shell.wb .world-stage.no-map .world-menus { position: static; align-self: flex-start; box-shadow: none; background: var(--panel-2); }
 .app-shell.wb .backup-page .backup-head { flex-wrap: wrap; row-gap: 8px; }
 .app-shell.wb .backup-page .bk-head { align-items: center; }
@@ -1569,4 +1559,3 @@ button.ch-account > b { color: var(--text); }
 .app-shell.wb .ch-main { padding-top: 16px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-web { padding-top: 28px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-monolink { padding-top: 22px; }
-.modal-backdrop .modal-tasks .tasks-page > .tool-empty.empty-block { width: auto; max-width: none; align-self: stretch; margin: 16px 0 0; padding: 64px 16px; }

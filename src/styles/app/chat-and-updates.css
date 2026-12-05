@@ -157,14 +157,6 @@
   font-size: var(--fs-body);
   line-height: 1.55;
 }
-.tool-empty {
-  padding: 36px 24px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-lg);
-  background: var(--panel-2);
-  font-size: var(--fs-card);
-  text-align: center;
-}
 .segmented.page-tabs {
   justify-self: start;
   align-self: start;
@@ -204,7 +196,6 @@
 .monitor-page .monitor-insight > .card > .card-head { position: sticky; top: -18px; z-index: 1; margin: -16px -20px 12px; padding: 20px 20px 12px; background: var(--panel); box-shadow: 0 6px 6px -6px rgba(0, 0, 0, 0.4); }
 .monitor-page .chart-stack { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .monitor-page .chart-body { height: 64px; }
-.monitor-page .empty-block { padding: 20px; }
 
 .log-view.read.log-console { display: flex; flex-direction: column; overflow: hidden; gap: 8px; }
 .log-console .console-output { flex: 1; min-height: 0; overflow: auto; }
@@ -274,7 +265,6 @@
 .sw-card,
 .chat,
 .chat-tool,
-.tool-empty,
 .upd-dialog,
 .upd-log,
 .settings-group,

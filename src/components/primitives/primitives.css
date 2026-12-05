@@ -133,17 +133,26 @@
   height: auto;
   border-radius: var(--r-sm);
 }
-
+.tool-empty,
 .empty-block {
   display: grid;
   justify-items: center;
-  gap: 6px;
+  align-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 48px 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
   color: var(--text-3);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  text-align: center;
 }
-.empty-block svg { width: 22px; height: 22px; color: var(--text-4); }
-.empty-block strong { color: var(--text); font-weight: var(--weight-semibold); }
-.empty-block p { margin: 0; font-size: var(--text-md); }
-.empty-block .button { margin-top: 6px; }
+.empty-block > svg { width: 28px; height: 28px; color: var(--text-4); }
+.empty-block > strong { color: var(--text); font-size: var(--fs-card); font-weight: var(--weight-semibold); }
+.empty-block > p { max-width: 520px; margin: 0; color: var(--text-3); font-size: var(--fs-body); }
+.empty-block > .button { margin-top: 8px; }
 .error-block { border-color: var(--danger-line); }
 .error-block svg { color: var(--danger); }
 

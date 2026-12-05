@@ -1012,21 +1012,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           )}
           <div className="wb-head addon-bar">
             <h1>{addonKind(selected.core) === "mod" ? tr("Mods") : tr("Plugins")}</h1>
-          </div>
-          <div className="list-toolbar">
-            {tabAddons.length > 0 && (
-              <SearchField className="addon-search list-search" value={addonQuery} onChange={setAddonQuery} placeholder={tr("Search {0, plural, one {# item} other {# items}}…", [tabAddons.length])} />
-            )}
-            {!addonKind(selected.core) && tabAddons.length === 0 && (
-              <p className="muted addon-note">
-                {isNative(selected.core)
-                  ? usesMarket(selected) && !onWeb
-                    ? tr("Add .wasm files, or install from Pumpkin Market.")
-                    : tr("Uses its own plugin system. Add files manually.")
-                  : tr("This core doesn't support automatic installation. Add the file manually.")}
-              </p>
-            )}
-            {tabAddons.length === 0 && <span className="live-spacer" />}
+            <span className="live-spacer" />
             {(() => {
               const canCopy = instances.some((one) => one.id !== selected.id && isNative(one.core) === isNative(selected.core));
               const running = selected.status !== "stopped";
@@ -1073,8 +1059,22 @@ export function AddonsPage({ app }: { app: AppController }) {
               );
             })()}
           </div>
+          {tabAddons.length === 0 && !addonKind(selected.core) && (
+          <div className="list-toolbar">
+            {!addonKind(selected.core) && tabAddons.length === 0 && (
+              <p className="muted addon-note">
+                {isNative(selected.core)
+                  ? usesMarket(selected) && !onWeb
+                    ? tr("Add .wasm files, or install from Pumpkin Market.")
+                    : tr("Uses its own plugin system. Add files manually.")
+                  : tr("This core doesn't support automatic installation. Add the file manually.")}
+              </p>
+            )}
+          </div>
+          )}
           {tabAddons.length > 0 && (
-          <div className="list-filters">
+          <div className="list-filters list-toolbar">
+              <SearchField className="addon-search list-search" value={addonQuery} onChange={setAddonQuery} placeholder={tr("Search {0, plural, one {# item} other {# items}}…", [tabAddons.length])} />
             {tabAddons.length > 0 && (
               <Dropdown
                 className="addon-sort"

@@ -19,7 +19,6 @@
 .pt-page > .pt-body > .card > p.muted + p.muted { margin-top: 8px; }
 .pt-page > .pt-body > .card > .pt-list + p.muted { margin-top: 10px; }
 .pt-page > .pt-body > .pt-form { border-color: var(--line-soft); border-radius: var(--r-lg); }
-.pt-page > .pt-body > .tool-empty { border: 1px solid var(--line-soft); border-radius: var(--r-lg); background: var(--panel-2); }
 .pt-page .db-browser-head {
   padding: 12px 12px;
   border: 1px solid var(--line-soft);

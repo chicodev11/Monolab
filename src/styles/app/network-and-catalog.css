@@ -577,7 +577,6 @@
 .log-page .crash-page { gap: 12px; }
 .log-page .crash-page > .banner { flex: none; }
 .log-page .crash-page > .empty-block { flex: 1; }
-.empty-block { align-content: center; }
 .search input, .palette-input input, .path-picker input, .console-input input { padding-left: 4px; }
 .web-link.web-link-note { cursor: default; color: var(--text-3); }
 .web-link.web-link-note:hover { border-color: var(--line); background: var(--bg); }
