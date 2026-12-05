@@ -438,11 +438,6 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                   }}
                 />
               </div>
-              <div className="memory-ticks" aria-hidden>
-                {Array.from({ length: 15 }, (_, at) => at + 1).map((gb) => (
-                  <i key={gb} style={{ left: `calc(${(gb * 1024 - 512) / (16384 - 512)} * (100% - var(--knob)) + var(--knob) / 2)` }} />
-                ))}
-              </div>
               <div className="slider-scale">
                 <span>0.5 GB</span>
                 <span>16 GB</span>

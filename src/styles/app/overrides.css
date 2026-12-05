@@ -1647,5 +1647,3 @@ button.ch-account > b { color: var(--text); }
 .app-shell.wb .modal-backdrop.as-panel .modal-web { padding-top: 28px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-monolink { padding-top: 22px; }
 .modal-backdrop .modal-tasks .tasks-page > .tool-empty.empty-block { width: auto; max-width: none; align-self: stretch; margin: 16px 0 0; padding: 64px 16px; }
-.app-shell.wb .overview .memory-ticks { --knob: 20px; position: relative; height: 6px; margin-top: 2px; }
-.app-shell.wb .overview .memory-ticks i { position: absolute; top: 0; width: 1px; height: 6px; background: var(--text-3); opacity: .45; }
