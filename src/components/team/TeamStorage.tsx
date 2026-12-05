@@ -298,11 +298,9 @@ export function TeamStorage({
         <div className="ui-tabs" role="tablist" aria-label={tr("Storage")}>
           <button type="button" role="tab" aria-selected={!showTrash} className={`ui-tab ${!showTrash ? "on" : ""}`} onClick={() => { setShowTrash(false); setOpenId(null); }}>
             {tr("Files")}
-            <b>{live.length}</b>
           </button>
           <button type="button" role="tab" aria-selected={showTrash} className={`ui-tab ${showTrash ? "on" : ""}`} onClick={() => { setShowTrash(true); setOpenId(null); }}>
             {tr("Trash")}
-            {trashed.length > 0 && <b>{trashed.length}</b>}
           </button>
         </div>
         <SearchField className="ts2-search" value={query} onChange={setQuery} placeholder={tr("Find a file, note or tag")} />

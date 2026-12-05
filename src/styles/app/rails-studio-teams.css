@@ -268,7 +268,6 @@
 .mlt-tabs button { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-3); font: inherit; font-size: var(--fs-body); cursor: pointer; }
 .mlt-tabs button:hover { color: var(--text-2); }
 .mlt-tabs button.on { background: var(--raise); color: var(--text); }
-.mlt-count { min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--primary); color: var(--primary-ink); font-size: var(--fs-label); font-weight: 600; display: inline-grid; place-items: center; }
 .mlt-activity { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .mlt-role { width: 150px; }
 .mlt-team-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

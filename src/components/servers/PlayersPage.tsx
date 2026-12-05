@@ -884,7 +884,7 @@ export function PlayersPage({
                   value={playerTab}
                   onChange={setPlayerTab}
                   label={tr("Player lists")}
-                  options={tabs.map((one) => ({ value: one.id, label: one.label, count: one.count, tone: one.id === "ban" && one.count ? ("danger" as const) : undefined }))}
+                  options={tabs.map((one) => ({ value: one.id, label: one.label }))}
                 />
                 <span className="live-spacer" />
                 <button type="button" className="button ghost small" onClick={() => void reload()}>

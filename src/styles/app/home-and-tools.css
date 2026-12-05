@@ -1037,20 +1037,6 @@
   font-size: var(--fs-body);
 }
 
-.addon-on {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--text-3);
-  font-size: var(--fs-card);
-  font-variant-numeric: tabular-nums;
-}
-.addon-on svg {
-  width: 15px;
-  height: 15px;
-  color: var(--text-2);
-}
-
 .console-output p.console-notice {
   display: flex;
   align-items: center;

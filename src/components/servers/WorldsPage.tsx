@@ -13,7 +13,7 @@ import { offerDownload } from "../../lib/pickFile";
 import { inRealm, realmFolder } from "../../lib/realms";
 import { gameRuleLabels, gameRuleName, ruleKey, ruleMatches } from "../../lib/gameRules";
 import { useServices } from "../../lib/services";
-import { EmptyState, SearchField } from "../primitives";
+import { Banner, EmptyState, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { type MapPin } from "../map/pins";
@@ -520,14 +520,12 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                 <div className="skeleton-row" />
               </div>
             ) : !addon.installed ? (
-              <EmptyState
-                icon="map"
-                title={tr("The map needs the Monolab add-on")}
-                hint={tr("The add-on draws the map inside the server. Install it here, then restart the server.")}
+              <Banner
+                icon="package"
                 action={
                   onInstallAddon && (
                     <button
-                      className="button primary"
+                      className="button primary small"
                       disabled={installing || addon.running}
                       data-tip={addon.running ? tr("Stop the server first.") : undefined}
                       onClick={() => {
@@ -540,11 +538,13 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                       }}
                     >
                       <Icon name="plus" />
-                      {installing ? tr("Installing…") : tr("Install the add-on")}
+                      {installing ? tr("Installing…") : tr("Install")}
                     </button>
                   )
                 }
-              />
+              >
+                <strong>{tr("This needs the Monolab add-on.")}</strong> {addon.running ? tr("Stop the server first.") : tr("Install it to see the map. Restart the server afterwards.")}
+              </Banner>
             ) : !worlds.length ? (
               <EmptyState
                 icon="map"

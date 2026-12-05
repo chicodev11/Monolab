@@ -34,7 +34,7 @@ import { tr, languageNames, t, trBack, language, wordsFor, format, setLanguage }
 import { logStore } from "../lib/logStore";
 import { useAttention, period } from "../lib/polling";
 import type { Category } from "../lib/properties";
-import { EmptyState, Button, IconButton, List, ListRow, Card, Badge } from "../components/primitives";
+import { EmptyState, Banner, Button, IconButton, List, ListRow, Card, Badge } from "../components/primitives";
 import { type ConsoleLevel } from "../components/console/ConsoleOutput";
 import { type TeamNotice, wantsNotice, readSwitches } from "../lib/teamNotice";
 import { type PaletteItem } from "../components/CommandPalette";
@@ -5839,53 +5839,39 @@ ${payload.plugin}`;
   );
 
   const sidePanel = page === "instance" && tool === "console" && !sideClosed;
-  const addonStrip = (missing: string) =>
+  const addonStrip = (benefit: string) =>
     addon?.supported && (!addon.installed || addon.needsUpdate) && (
-            <div className="addon-strip">
-              <span className="addon-strip-name">
-                Monolab {addon.kind}
-              </span>
-              {addon.installed ? (
-                <>
-                  <span className="addon-on">
-                    <Icon name="check" />v{addon.installedVersion}
-                  </span>
-                  {addon.needsUpdate && addon.running && <span className="muted">{tr("Stop the server to update the add-on.")}</span>}
-                  {addon.needsUpdate && (
-                    <button
-                      className="button primary small"
-                      disabled={addon.running} data-tip={(addon.running) ? tr("Stop the server first.") : undefined}
-                      onClick={() => void installAddon()}
-                    >
-                      v{addon.latestVersion}{tr(": Update")}</button>
-                  )}
-                  <button aria-label={tr("Remove")}
-                    className="icon-button"
-                    disabled={addon.running}
-                    data-tip={tr("Remove")}
-                    onClick={() => void removeAddon()}
-                  >
-                    <Icon name="trash" />
-                  </button>
-                </>
-              ) : (
-                <>
-                  <span className="muted">
-                    {addon.running
-                      ? tr("Stop the server first.")
-                      : missing}
-                  </span>
-                  <button
-                    className="button primary small"
-                    disabled={addon.running} data-tip={(addon.running) ? tr("Stop the server first.") : undefined}
-                    onClick={() => void installAddon()}
-                  >
-                    <Icon name="plus" />
-                    {tr("Install")}</button>
-                </>
-              )}
-            </div>
-          );
+      <Banner
+        icon="package"
+        action={
+          <>
+            <button
+              className="button primary small"
+              disabled={addon.running}
+              data-tip={addon.running ? tr("Stop the server first.") : undefined}
+              onClick={() => void installAddon()}
+            >
+              <Icon name={addon.installed ? "refresh" : "plus"} />
+              {addon.installed ? tr("Update to v{0}", [addon.latestVersion ?? ""]) : tr("Install")}
+            </button>
+            {addon.installed && (
+              <button aria-label={tr("Remove")} className="icon-button" disabled={addon.running} data-tip={tr("Remove")} onClick={() => void removeAddon()}>
+                <Icon name="trash" />
+              </button>
+            )}
+          </>
+        }
+      >
+        <strong>{addon.installed ? tr("A new Monolab add-on is out.") : tr("This needs the Monolab add-on.")}</strong>{" "}
+        {addon.installed
+          ? addon.running
+            ? tr("Stop the server to update the add-on.")
+            : tr("Installed: v{0}", [addon.installedVersion ?? ""])
+          : addon.running
+            ? tr("Stop the server first.")
+            : benefit}
+      </Banner>
+    );
   const openRunMenu = (event: React.MouseEvent<HTMLElement>, items: ContextItem[]) => {
     const box = event.currentTarget.getBoundingClientRect();
     setContextMenu({ x: box.left, y: box.bottom + 4, items });

@@ -56,7 +56,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
                 >
                   {tab.id.startsWith("panel:") ? <Icon name="cloud" /> : tab.id !== "local" && <Icon name="plug" />}
                   {tab.label}
-                  {tab.count !== null && <b>{tab.count}</b>}
                 </button>
               ))}
             </div>

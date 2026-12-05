@@ -27,30 +27,16 @@ export function ConsoleOutput({
 }
 
 export function ConsoleLevels({
-  serverId,
   value,
   onChange,
 }: {
-  serverId: string;
   value: ConsoleLevel;
   onChange: (level: ConsoleLevel) => void;
 }) {
-  const logs = useServerLogs(serverId);
-  const counts = useMemo(() => {
-    let error = 0;
-    let warn = 0;
-    for (const log of logs) {
-      if (log.noise) continue;
-      const found = readLevel(log.line);
-      if (found === "error" || (log.stream === "stderr" && !isErrorTail(log.line))) error += 1;
-      else if (found === "warn") warn += 1;
-    }
-    return { error, warn };
-  }, [logs]);
-  const options: { value: ConsoleLevel; label: string; count?: number }[] = [
+  const options: { value: ConsoleLevel; label: string }[] = [
     { value: "all", label: tr("All") },
-    { value: "error", label: tr("Errors"), count: counts.error },
-    { value: "warn", label: tr("Warnings"), count: counts.warn },
+    { value: "error", label: tr("Errors") },
+    { value: "warn", label: tr("Warnings") },
     { value: "info", label: tr("Info") },
   ];
   return (
@@ -61,11 +47,10 @@ export function ConsoleLevels({
           type="button"
           role="tab"
           aria-selected={value === one.value}
-          className={`wb-chip ${value === one.value ? "on" : ""} ${one.value === "error" && one.count ? "danger" : ""}`}
+          className={`wb-chip ${value === one.value ? "on" : ""}`}
           onClick={() => onChange(one.value)}
         >
           {one.label}
-          {one.count ? <b>{one.count}</b> : null}
         </button>
       ))}
     </div>

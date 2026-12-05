@@ -811,7 +811,6 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, text
 :is(.search, .palette-input, .path-picker) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus { box-shadow: none; }
 .chip { transition: border-color 140ms var(--ease), background 140ms var(--ease), color 140ms var(--ease); }
 .chip:hover { border-color: var(--line); color: var(--text); }
-.segmented button { transition: background 160ms var(--ease), color 160ms var(--ease); }
 .backup-row { transition: border-color 160ms var(--ease), background 160ms var(--ease); }
 .upgrade-rollback { display: flex; justify-content: flex-end; margin: 4px 0 0; }
 

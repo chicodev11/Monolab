@@ -181,22 +181,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .ui-search-clear svg { width: 12px; height: 12px; }
 .ui-search.wide { flex-basis: 360px; width: 360px; }
 .ui-search.fill { flex: 1 1 auto; width: auto; }
-
-.ui-tabs,
-.app-shell.wb .wb-head .wb-seg,
-.app-shell.wb .wb-head .segmented { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 36px; padding: 4px; border: 0; border-radius: var(--r-full); background: var(--raise); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.ui-tabs::-webkit-scrollbar { display: none; }
-.ui-tab,
-.app-shell.wb .wb-head .wb-seg > button,
-.app-shell.wb .wb-head .segmented > button { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 0; border-radius: var(--r-full); background: transparent; color: var(--text-2); font: 500 var(--fs-body) var(--sans); white-space: nowrap; cursor: pointer; }
-.ui-tab:hover,
-.app-shell.wb .wb-head .wb-seg > button:hover,
-.app-shell.wb .wb-head .segmented > button:hover:not(.on) { background: transparent; color: var(--text); }
-.ui-tab b { color: var(--text-3); font-weight: 600; font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
-.ui-tab.danger b { color: var(--danger); }
-.ui-tab-dot { width: 6px; height: 6px; border-radius: var(--r-full); background: var(--warn); }
-.ui-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.app-shell.wb .wb-head .wb-seg.slide { display: inline-flex; }
 .app-shell.wb .wb-head h1 { margin-right: 8px; }
 .app-shell.wb .wb-head .button.wb-pill,
 .app-shell.wb .wb-head .button.small { height: 36px; }
@@ -540,7 +524,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 
 .app-shell.wb.in-server .wb-body :is(
   .setting-card, .memo-pane, .memo-grid > .card, .tool-empty, .empty-block, .file-list, .file-head-list,
-  .pt-head, .card, .addon-strip, .list-card, .addon-list > .addon-head, .settings-group, .audit-center,
+  .pt-head, .card, .list-card, .addon-list > .addon-head, .settings-group, .audit-center,
   .player-add-card, .msmp-bar, .msmp-card .msmp-body, .cmp-table, .cmp-row.cmp-head, .cmp-file-view,
   .studio-side-card, .studio-home-card, .pregen-install, .pregen-progress, .addon-version,
   .disk-stats > div, .adv-stats > div, .task-warn, .plugin-config-note, .bk-foot, .status-strip > div
@@ -549,7 +533,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .app-shell.wb.in-server .wb-body :is(.memo-rail, .git-list, .git-detail, .git-note, .timeline-panel, .daily-stats, .studio-runs, .studio-test) { background: var(--bg); }
 .app-shell.wb.in-server .wb-body :is(
   .setting-card, .memo-pane, .memo-rail, .memo-grid > .card, .tool-empty, .empty-block, .file-list,
-  .pt-head, .card, .addon-strip, .list-card, .settings-group, .audit-center, .player-add-card, .msmp-bar,
+  .pt-head, .card, .list-card, .settings-group, .audit-center, .player-add-card, .msmp-bar,
   .msmp-card .msmp-body, .cmp-table, .cmp-file-view, .studio-side-card, .studio-home-card, .bk-foot,
   .git-list, .git-detail, .git-note, .timeline-panel, .daily-stats, .studio-runs, .studio-preview, .studio-nodes-panel
 ) { border-color: transparent; }
@@ -664,24 +648,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 
 .web-layout > .web-accounts { align-self: stretch; align-content: start; }
 .mlt-members .list-actions .dropdown-trigger { height: 32px; border-radius: var(--r-full); }
-
-.log-levels { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); }
-.log-levels > svg { width: 18px; height: 18px; margin-right: 4px; }
-.log-level {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text-2);
-  font-size: var(--fs-body);
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
-}
-.log-level:hover { border-color: var(--text-4); color: var(--text); }
-.log-level.on { border-color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
-@media (prefers-reduced-motion: reduce) { .log-level { transition: none; } }
 
 @media (min-width: 761px) {
   .app-shell.wb.in-server .wb-body { margin: 0 12px 12px 0; border-radius: 0; background: transparent; overflow: visible; }
@@ -856,17 +822,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .dropdown-trigger > svg:first-child:not(:last-child) { flex: none; width: 15px; height: 15px; color: var(--text-3); }
 .dropdown-trigger .dropdown-label { flex: none; color: var(--text-3); font-weight: 500; }
 .dropdown-trigger .dropdown-value { min-width: 0; overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-
-.ui-tab.on,
-.wb-seg button.on,
-.app-shell.wb .wb-head .wb-seg > button.on,
-.app-shell.wb .wb-head .segmented > button.on,
-.segmented button.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 22%); }
-.ui-tab.on b { color: var(--text-3); opacity: 1; }
-.list-filters .ui-tabs { gap: 8px; height: auto; padding: 0; background: transparent; }
-.list-filters .ui-tab { height: 32px; padding: 0 12px; border: 1px solid var(--line); background: transparent; color: var(--text-2); }
-.list-filters .ui-tab:hover { border-color: var(--text-4); color: var(--text); }
-.list-filters .ui-tab.on { border-color: var(--text); background: transparent; color: var(--text); box-shadow: none; }
 
 .log-view.events.with-days { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; min-height: 0; }
 .summary-days { display: flex; min-height: 0; flex-direction: column; gap: 2px; padding: 8px; overflow-y: auto; border-radius: var(--r-lg); background: var(--bg); }
@@ -1098,11 +1053,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .players-list > .list-row .list-title { font-size: var(--fs-card); }
 .players-list > .list-row .list-sub { font-size: var(--fs-body); }
 @media (max-width: 900px) { .list.players-list { grid-template-columns: minmax(0, 1fr); } }
-
-.app-shell.wb .wb-head .wb-seg.slide.mon-view { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; }
-.app-shell.wb .wb-head .wb-seg.slide.mon-view > button { position: relative; z-index: 1; justify-content: center; transition: color 220ms var(--ease); }
-.app-shell.wb .wb-head .wb-seg.slide.mon-view > button.on { background: transparent; box-shadow: none; }
-@media (prefers-reduced-motion: reduce) { .app-shell.wb .wb-head .wb-seg.slide.mon-view::before, .app-shell.wb .wb-head .wb-seg.slide.mon-view > button { transition: none; } }
 
 .file-page:has(> .files-ide) { display: flex; flex-direction: column; min-height: 0; }
 .files-ide { flex: 1; min-height: 0; }

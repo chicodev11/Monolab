@@ -191,7 +191,6 @@ export function BringDialog({
   }, [mine, theirs]);
 
   const rowsOf: Record<Tab, Row[] | null> = { start: startRows, props: propRows, addons: addonRows, files };
-  const countOf = (which: Tab) => rowsOf[which]?.filter(bringable).length ?? null;
   const chosen = (Object.keys(picked) as Tab[]).reduce((sum, which) => sum + picked[which].size, 0);
 
   const toggle = (which: Tab, key: string, on: boolean) =>
@@ -370,7 +369,7 @@ export function BringDialog({
                 value={tab}
                 onChange={setTab}
                 label={tr("Bring from another server")}
-                options={tabs.map((one) => ({ value: one.value, label: one.label, count: countOf(one.value) ?? undefined }))}
+                options={tabs.map((one) => ({ value: one.value, label: one.label }))}
               />
               <span className="live-spacer" />
               <SearchField className="cmp-search" value={query} onChange={setQuery} placeholder={tr("Filter")} />

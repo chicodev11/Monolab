@@ -25,31 +25,60 @@
   accent-color: var(--primary);
 }
 
-.segmented {
+.ui-tabs,
+.segmented,
+.wb-seg,
+.place-tabs,
+.wb-chips,
+.log-levels {
   display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
   padding: 4px;
-  gap: 4px;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: var(--raise);
-}
-.segmented button {
-  height: 32px;
-  padding: 0 16px;
   border: 0;
-  border-radius: var(--r-sm);
-  color: var(--text-2);
+  border-radius: var(--r-full);
+  background: var(--raise);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ui-tabs::-webkit-scrollbar,
+.segmented::-webkit-scrollbar,
+.wb-seg::-webkit-scrollbar,
+.wb-chips::-webkit-scrollbar,
+.log-levels::-webkit-scrollbar { display: none; }
+.ui-tab,
+.segmented > button,
+.wb-seg > button,
+.place-tabs > button,
+.wb-chip,
+.log-level {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-full);
   background: transparent;
-  font-size: var(--fs-body);
-  font-weight: var(--weight-semibold);
+  color: var(--text-2);
+  font: 500 var(--fs-body) var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
   transition: background var(--fast), color var(--fast);
 }
-.segmented button:hover:not(.on) { color: var(--text); background: var(--raise-hover); }
-.segmented button.on {
-  color: var(--text);
-  background: var(--panel);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
-}
+:is(.ui-tab, .segmented > button, .wb-seg > button, .place-tabs > button, .wb-chip, .log-level) svg { flex: none; width: 14px; height: 14px; }
+:is(.ui-tab, .segmented > button, .wb-seg > button, .place-tabs > button, .wb-chip, .log-level):hover:not(.on) { color: var(--text); }
+:is(.ui-tab, .segmented > button, .wb-seg > button, .place-tabs > button, .wb-chip, .log-level).on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 22%); }
+:is(.ui-tab, .segmented > button, .wb-seg > button, .place-tabs > button, .wb-chip, .log-level):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+:is(.ui-tab, .segmented > button, .wb-seg > button, .place-tabs > button, .wb-chip, .log-level):disabled { opacity: 0.5; cursor: default; }
+.ui-tab-dot { width: 6px; height: 6px; border-radius: var(--r-full); background: var(--warn); }
+.log-levels > svg { flex: none; width: 16px; height: 16px; margin: 0 4px 0 8px; color: var(--text-3); }
+@media (prefers-reduced-motion: reduce) { :is(.ui-tab, .segmented > button, .wb-seg > button, .place-tabs > button, .wb-chip, .log-level) { transition: none; } }
 
 .card {
   padding: 20px 20px;

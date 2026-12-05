@@ -1293,7 +1293,7 @@ function TeamPanel({
           {(["servers", "members", ...(manages(mine) ? ["invites"] : []), "activity", ...(hosted.length ? ["storage"] : []), "settings"] as const).map((one) => (
             <button key={one} type="button" role="tab" aria-selected={!extraOn && tab === one} className={`ui-tab ${!extraOn && tab === one ? "on" : ""}`} onClick={() => { extra?.pick(null); setTab(one as typeof tab); }}>
               {one === "servers" ? tr("Servers") : one === "members" ? tr("Members") : one === "invites" ? tr("Invites") : one === "storage" ? tr("Storage") : one === "settings" ? tr("Settings") : tr("Activity")}
-              {one === "invites" && requests.length > 0 && <b className="mlt-count">{requests.length}</b>}
+              {one === "invites" && requests.length > 0 && <i className="ui-tab-dot" aria-hidden />}
             </button>
           ))}
           {extra?.tabs.map((one) => (

@@ -701,7 +701,7 @@ export function StudioPage({
           onChange={goSection}
           label={tr("Studio")}
           options={[
-            { value: "files", label: tr("Files"), count: overview.resources.length },
+            { value: "files", label: tr("Files") },
             { value: "settings", label: tr("Settings") },
           ]}
         />

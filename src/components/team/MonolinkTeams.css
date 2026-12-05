@@ -327,10 +327,6 @@ label.mlt-access-row { cursor: pointer; }
 .mlt-roster li.away .mlt-avatar img { opacity: 0.55; }
 @media (max-width: 1100px) { .mlt-view-grid { grid-template-columns: minmax(0, 1fr); } }
 
-.ui-tabs.mlt-tab-row { height: 44px; padding: 4px; }
-.ui-tabs.mlt-tab-row .ui-tab { height: 36px; padding: 0 20px; font-size: var(--fs-body); }
-.ui-tabs.mlt-tab-row .ui-tab b { font-size: var(--fs-label); }
-
 .mlt-mem-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .mlt-mem-search { flex: 1 1 240px; max-width: 360px; }
 .mlt-mem-count { font-size: var(--fs-body); white-space: nowrap; }

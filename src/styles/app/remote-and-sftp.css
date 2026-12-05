@@ -47,53 +47,22 @@
 
 .place-tabs {
   position: relative;
-  display: inline-flex;
-  gap: 2px;
   margin: 0 0 12px;
-  padding: 4px;
-  border-radius: var(--r-full);
-  background: var(--raise);
 }
 .place-mark {
   position: absolute;
-  top: 3px;
-  bottom: 3px;
+  top: 4px;
+  bottom: 4px;
   border-radius: var(--r-full);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.22);
   pointer-events: none;
 }
 .place-mark.ready { transition: left 260ms var(--spring), width 260ms var(--spring); }
-.place-tabs button {
+.place-tabs > button {
   position: relative;
   z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-full);
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  font-size: var(--fs-body);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color 160ms var(--ease);
 }
-.place-tabs button:hover:not(.on) { color: var(--text); }
-.place-tabs button.on { font-weight: 600; }
-.place-tabs button svg { width: 13px; height: 13px; }
-.place-tabs button b {
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: var(--r-full);
-  background: var(--raise-hover);
-  color: var(--text-3);
-  font-size: var(--fs-label);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
+.place-tabs > button.on { background: transparent; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .place-mark { transition: none; } }
 .place-row { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
 .place-row .place-tabs { margin: 0; }

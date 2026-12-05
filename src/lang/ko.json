@@ -3339,7 +3339,14 @@
     "{0} more used by your other servers.": "다른 서버에서 {0}개를 더 쓰고 있어요.",
     "Direct: needs port forwarding. The name points to your home IP, so friends can see it.": "직접: 포트포워딩이 필요해요. 이름이 집 IP를 가리켜서 친구가 IP를 볼 수 있어요.",
     "Relay: works without port forwarding through the Monolab relay in Singapore. Limits: {0} players per name, 2 MB/s, 10 GB a day.": "중계: 포트포워딩 없이 싱가포르의 Monolab 중계 서버를 거쳐요. 제한: 이름 하나에 {0}명, 2 MB/s, 하루 10 GB.",
-    "Sign in to use relay names.": "중계 이름을 쓰려면 로그인해 주세요."
+    "Sign in to use relay names.": "중계 이름을 쓰려면 로그인해 주세요.",
+    "A new Monolab add-on is out.": "새 Monolab 애드온이 나왔어요.",
+    "Install it to see TPS, players and map positions.": "설치하면 TPS·접속자·지도 위치를 볼 수 있어요.",
+    "Install it to see the map. Restart the server afterwards.": "설치하면 지도를 볼 수 있어요. 설치한 뒤 서버를 다시 시작해 주세요.",
+    "Install it to use what you make here in the game.": "설치하면 여기서 만든 것을 게임에서 쓸 수 있어요.",
+    "Installed: v{0}": "설치된 버전: v{0}",
+    "This needs the Monolab add-on.": "Monolab 애드온이 필요해요.",
+    "Update to v{0}": "v{0}로 업데이트"
   },
   "todo": {
     "0 to 15, like a torch's 14.": "0~15 사이의 값이에요. 횃불은 14예요.",

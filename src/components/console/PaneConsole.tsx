@@ -32,7 +32,7 @@ export function PaneConsole({ serverId, running, onError }: { serverId: string; 
       <div className="console-main">
         <div className="wb-head live-head">
           <h1>{tr("Console")}</h1>
-          <ConsoleLevels serverId={serverId} value={level} onChange={setLevel} />
+          <ConsoleLevels value={level} onChange={setLevel} />
           <span className="live-spacer" />
           <label className="search console-search wb-search-field">
             <Icon name="search" />

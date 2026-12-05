@@ -89,7 +89,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           <div className="console-main">
           <div className="wb-head live-head">
             <h1>{tr("Console")}</h1>
-            <ConsoleLevels serverId={selected.id} value={consoleLevel} onChange={setConsoleLevel} />
+            <ConsoleLevels value={consoleLevel} onChange={setConsoleLevel} />
             <span className="live-spacer" />
             {!onWeb && !selected.panelHost && (
               <button type="button" className="button ghost small" data-tip={tr("A command line in the server folder")} onClick={() => void loadTool("shell")}>
@@ -719,7 +719,7 @@ export function AddonsPage({ app }: { app: AppController }) {
       {!toolLoading && tool === "studio" && (
         <div className="tool-content git-tool">
           <StudioPage
-            top={addonStrip(tr("Not installed."))}
+            top={addonStrip(tr("Install it to use what you make here in the game."))}
             key={selected.id}
             serverId={selected.id}
             running={selected.status === "running"}
@@ -797,7 +797,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           key={selected.id}
           server={selected}
           addon={addon}
-          top={addonStrip(tr("Not installed. Install it to see TPS, players and map positions."))}
+          top={addonStrip(tr("Install it to see TPS, players and map positions."))}
           lagCard={lagCardView()}
           onDisk={() => setDiskOpen(true)}
           settingsOpen={addonSettingsOpen}
@@ -1119,7 +1119,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                         chip.id in addonCounts.kinds
                       )),
                 )
-                .map((chip) => ({ value: chip.id, label: chip.label, count: chip.count }))}
+                .map((chip) => ({ value: chip.id, label: chip.label }))}
             />
             <span className="live-spacer" />
             {addonCounts.update > 0 && (

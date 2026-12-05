@@ -162,7 +162,7 @@ export function LogsPage({
           options={[
             { value: "read", label: tr("Logs") },
             { value: "events", label: tr("Summary") },
-            { value: "crash", label: tr("Crashes"), count: crashReports.length || null },
+            { value: "crash", label: tr("Crashes"), dot: crashReports.length > 0 },
             { value: "runs", label: tr("Activity") },
           ]}
         />

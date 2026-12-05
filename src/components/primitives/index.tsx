@@ -111,7 +111,7 @@ export function SearchField({ value, onChange, placeholder, label, className, ch
   );
 }
 
-type FilterTab<T extends string> = { value: T; label: ReactNode; count?: number | null; dot?: boolean; tone?: "danger" };
+type FilterTab<T extends string> = { value: T; label: ReactNode; dot?: boolean };
 
 export function FilterTabs<T extends string>({ value, options, onChange, label, className }: {
   value: T;
@@ -128,11 +128,10 @@ export function FilterTabs<T extends string>({ value, options, onChange, label, 
           type="button"
           role="tab"
           aria-selected={one.value === value}
-          className={cx("ui-tab", one.value === value && "on", one.tone)}
+          className={cx("ui-tab", one.value === value && "on")}
           onClick={() => onChange(one.value)}
         >
           {one.label}
-          {one.count !== undefined && one.count !== null && <b>{one.count}</b>}
           {one.dot && <i className="ui-tab-dot" aria-hidden />}
         </button>
       ))}
@@ -185,10 +184,10 @@ export function LongText({ children, limit = 100 }: { children: string; limit?: 
   );
 }
 
-export function Banner({ tone = "info", children, action }: { tone?: "info" | "warn" | "danger"; children: ReactNode; action?: ReactNode }) {
+export function Banner({ tone = "info", icon, children, action }: { tone?: "info" | "warn" | "danger"; icon?: string; children: ReactNode; action?: ReactNode }) {
   return (
     <div className={cx("banner", tone)} role={tone === "danger" ? "alert" : "status"}>
-      <Icon name={tone === "info" ? "info" : "alert"} />
+      <Icon name={icon ?? (tone === "info" ? "info" : "alert")} />
       <div className="banner-body">{typeof children === "string" ? <LongText>{children}</LongText> : children}</div>
       {action}
     </div>
