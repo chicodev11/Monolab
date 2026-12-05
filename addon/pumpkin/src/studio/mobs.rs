@@ -131,7 +131,6 @@ pub struct Mobs {
 }
 
 impl Studio {
-
     pub(super) async fn rebuild_mobs(&mut self, server: &Server) {
         let rows: Vec<(String, Data)> = self.active_rows("mob").into_iter().map(|(id, data)| (id.to_string(), data.clone())).collect();
         let mut defs = HashMap::new();

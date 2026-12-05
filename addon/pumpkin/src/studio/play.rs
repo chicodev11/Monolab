@@ -154,7 +154,6 @@ pub struct Play {
 }
 
 impl Studio {
-
     pub(super) async fn rebuild_play(&mut self, server: &Server) {
         if self.play.built == self.generation {
             return;
@@ -1034,8 +1033,7 @@ impl Studio {
             | "manage_world" | "region" => {
                 self.more_step(server, &kind, one, run, player.as_ref()).await;
             }
-            _ => {
-            }
+            _ => {}
         }
     }
 

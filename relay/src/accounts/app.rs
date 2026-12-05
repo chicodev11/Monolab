@@ -81,7 +81,9 @@ pub fn parse_tabs(value: &Value) -> Option<Vec<(String, u64)>> {
     counts
         .iter()
         .map(|(tab, opens)| {
-            let name_ok = !tab.is_empty() && tab.len() <= TAB_NAME_MAX && tab.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+            let name_ok = !tab.is_empty()
+                && tab.len() <= TAB_NAME_MAX
+                && tab.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
             let opens = opens.as_u64().filter(|number| (1..=TAB_OPENS_MAX).contains(number))?;
             name_ok.then(|| (tab.clone(), opens))
         })

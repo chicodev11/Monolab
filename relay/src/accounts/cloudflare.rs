@@ -116,7 +116,12 @@ impl Dns for Cloudflare {
 pub fn public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(one) => {
-            !(one.is_private() || one.is_loopback() || one.is_link_local() || one.is_unspecified() || one.is_broadcast() || one.is_documentation())
+            !(one.is_private()
+                || one.is_loopback()
+                || one.is_link_local()
+                || one.is_unspecified()
+                || one.is_broadcast()
+                || one.is_documentation())
                 && !(one.octets()[0] == 100 && (64..128).contains(&one.octets()[1]))
         }
         IpAddr::V6(one) => {

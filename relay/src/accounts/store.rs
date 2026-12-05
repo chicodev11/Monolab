@@ -1069,9 +1069,8 @@ impl Store {
             by_fork: group("fork")?,
             by_os: group("os")?,
             by_tab: {
-                let mut query = db.prepare(
-                    "SELECT tab, SUM(opens) FROM tab_days WHERE day >= ?1 GROUP BY tab ORDER BY SUM(opens) DESC, tab LIMIT 100",
-                )?;
+                let mut query = db
+                    .prepare("SELECT tab, SUM(opens) FROM tab_days WHERE day >= ?1 GROUP BY tab ORDER BY SUM(opens) DESC, tab LIMIT 100")?;
                 let rows = query.query_map(params![today - 29], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as u64)))?;
                 rows.collect::<rusqlite::Result<Vec<_>>>()?
             },

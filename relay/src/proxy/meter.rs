@@ -17,7 +17,14 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { per_name: 10, rate: 2 * 1024 * 1024, daily: 10 * 1024 * 1024 * 1024, total: 300, per_ip_minute: 20, handshake: Duration::from_secs(5) }
+        Self {
+            per_name: 10,
+            rate: 2 * 1024 * 1024,
+            daily: 10 * 1024 * 1024 * 1024,
+            total: 300,
+            per_ip_minute: 20,
+            handshake: Duration::from_secs(5),
+        }
     }
 }
 
