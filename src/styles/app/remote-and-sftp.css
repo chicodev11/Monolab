@@ -673,7 +673,6 @@
 .sftp-crumb-step > svg { width: 12px; height: 12px; color: var(--text-4); transform: rotate(-90deg); }
 .sftp-crumb { flex: none; padding: 4px 8px; border: 0; border-radius: var(--r-xs); background: transparent; font: inherit; white-space: nowrap; cursor: pointer; font-family: var(--sans); font-size: var(--fs-body); color: var(--text-3); }
 button.sftp-crumb:hover { color: var(--text); }
-.sftp-crumb.now { color: var(--text); cursor: default; }
 .sftp-list { overflow: auto; min-height: 0; padding: 0 8px 8px; }
 .sftp-row {
   display: grid; grid-template-columns: 18px 18px minmax(0, 1fr) 76px 76px; align-items: center; cursor: default; user-select: none; touch-action: none; min-height: 40px; gap: 12px; padding: 0 12px; border-radius: var(--r-sm); font-size: var(--fs-card);

@@ -350,17 +350,6 @@ nav {
 .ask-dialog .modal-actions {
   margin-top: 20px;
 }
-
-.icon-button {
-  display: grid;
-  place-items: center;
-  border: 1px solid transparent;
-  color: var(--text-3);
-  background: transparent;
-  transition:
-    background var(--fast),
-    color var(--fast); height: var(--icon-button); border-radius: var(--r-sm);
-}
 .icon-button:hover:not(:disabled) {
   color: var(--text);
   background: var(--raise-hover);

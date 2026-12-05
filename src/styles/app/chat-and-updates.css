@@ -352,11 +352,6 @@
 .server-layout.cards .server-name {
   margin: 0; display: flex; align-items: center;
 }
-.server-layout.cards .server-name-text {
-  font-size: var(--fs-card);
-  font-weight: 700;
-  letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap;
-}
 .sc-side {
   display: flex;
   align-items: center;
@@ -498,7 +493,7 @@
 .import-where label.on { border-color: transparent; background: var(--raise); box-shadow: inset 0 0 0 2px var(--accent-line); }
 
 .settings-group { border-color: transparent; }
-.settings-group-title { margin: 8px 0 8px; }
+.settings-group-title { display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: -0.01em; color: var(--text); margin: 8px 0 8px; }
 .settings-group-title svg { width: 17px; height: 17px; color: var(--text-2); }
 .setting-card:hover { border-color: transparent; box-shadow: none; }
 
@@ -632,7 +627,7 @@
 .sftp-crumbs .icon-button { width: 30px; height: 30px; }
 .sftp-crumbs .icon-button:hover { color: var(--text); }
 button.sftp-crumb:hover { background: var(--raise-hover); }
-.sftp-crumb.now { font-weight: 600; }
+.sftp-crumb.now { color: var(--text); cursor: default; font-weight: 600; }
 .sftp-path .sftp-search {
   flex: 0 1 170px;
   height: 36px;

@@ -107,7 +107,7 @@
 .project-versions .list-title .chip { margin-left: 8px; vertical-align: middle; }
 .project-versions .list-sub { display: flex; align-items: center; gap: 8px; }
 .project-versions .list-meta .pv-meta { justify-content: flex-end; }
-.project-more { margin: 8px auto 0; }
+.project-more { justify-self: center; display: flex; margin: 8px auto 0; }
 
 .pack-skeletons { display: grid; gap: 4px; }
 .pack-list .pack-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: var(--r-sm); background: var(--raise); object-fit: cover; }
@@ -216,7 +216,7 @@
 .agent-chat-rows .list-actions svg { width: 13px; height: 13px; }
 .agent-chat-rows .list-title { font-weight: var(--weight-normal); }
 .agent-chat-rows .list-row.selected .list-title { font-weight: var(--weight-semibold); }
-.agent-chat-tag { padding: 1px 8px; font-size: var(--fs-label); }
+.agent-chat-tag { flex: none; border-radius: var(--r-xs); background: var(--raise); color: var(--text-3); padding: 1px 8px; font-size: var(--fs-label); }
 .agent-chat-renaming { padding-block: 4px; }
 .agent-chat-renaming .agent-chat-rename { flex: 1; min-width: 0; }
 
@@ -261,8 +261,6 @@
 .app-shell.wb .rewind-rows .list-row.selected .list-title { font-weight: 600; }
 .app-shell.wb .rewind-rows .list-lead { width: auto; }
 .app-shell.wb .addon-list .addon-icon-space { width: 42px; }
-
-.mlt-members .list-actions { gap: 8px; align-items: center; }
 .app-shell.wb .file-cols .list-actions { justify-content: flex-end; }
 .app-shell.wb .file-row .file-more-menu { margin-right: 12px; }
 .role-chevron.open { transform: rotate(180deg); }

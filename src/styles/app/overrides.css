@@ -75,7 +75,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
   .studio-preview-splitter { display: none; }
 }
 
-.app-shell.wb .reach-page .setting-card { display: grid; }
+.app-shell.wb .reach-page .setting-card { border: 0; border-radius: var(--r-lg); background: var(--bg); gap: 8px; padding: 20px 20px; display: grid; }
 .app-shell.wb .reach-page .setting-card > .setting-row { min-height: 0; margin: 0; padding: 0; border: 0; }
 .reach-card-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-card); font-weight: 700; }
 .reach-card-title .reach-icon { width: 32px; height: 32px; border-radius: var(--r-sm); }
@@ -107,11 +107,14 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .server-layout.cards .server-card { min-height: 76px; }
 .server-layout.cards .sc-meta { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
 .server-layout.cards .sc-meta-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.server-layout.cards .server-name-text { overflow: hidden; }
+.server-layout.cards .server-name-text {
+  font-size: var(--fs-card);
+  font-weight: 700;
+  letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 .server-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .app-shell.wb .wb-stepper input { width: auto; min-width: 64px; padding: 0 8px; }
-.task-form { max-width: 640px; }
+.task-form { margin-left: -4px; margin-right: -4px; max-width: 640px; }
 .app-frame .modal-backdrop.as-panel .add-modal:has(.task-form) .modal-actions { max-width: 640px; }
 
 .wb-rail button.rail-bottom { margin-top: auto; }
@@ -190,7 +193,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .config-page.config-shell > .wb-head { flex: none; }
 .config-page.config-shell > :not(.wb-head) { flex: 1 1 auto; min-height: 0; }
 .config-page .msmp-card, .config-page .msmp-bar { margin: 0; }
-.msmp-note { font-size: var(--fs-body); }
+.msmp-note { margin-bottom: 12px; margin: 0; font-size: var(--fs-body); }
 .rewind-page > .rewind-paused { margin: 0 0 8px; }
 .player-add-card { display: grid; gap: 8px; padding: 16px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
 .player-add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -618,7 +621,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .mlt-extra .monolink-roles .list-card { border-color: transparent; background: var(--panel-2); }
 .mlt-extra .team-log-head { margin-top: 0; }
 
-.mlt-invite-form { padding: 16px 16px; }
+.mlt-invite-form { display: flex; flex-wrap: wrap; align-items: flex-end; border: 0; background: var(--panel); border-radius: var(--r-lg); gap: 16px 16px; padding: 16px 16px; }
 .mlt-invite-form label { gap: 8px; }
 .mlt-invite-form label > span:first-child { line-height: 16px; }
 .mlt-invite-form .dropdown-trigger { height: 36px; }
@@ -627,7 +630,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .mlt-invite-form .mlt-switch > span:first-child { line-height: 1; }
 .mlt-invite-form > .button { height: 36px; }
 
-.mlt-members .list-actions { flex: none; flex-wrap: nowrap; }
+.mlt-members .list-actions { gap: 8px; align-items: center; flex: none; flex-wrap: nowrap; }
 .mlt-members .list-actions .ui-tabs { flex: none; max-width: none; overflow: visible; }
 
 .mlt-server-mark { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }
@@ -920,7 +923,9 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .titlebar-mark { width: 20px; height: 20px; flex: none; }
 .titlebar-mark rect { fill: var(--text); }
 .titlebar-mark path { fill: none; stroke: var(--bg-rail); stroke-width: 2.8; stroke-linecap: round; }
-.titlebar-nav { gap: 2px; margin-left: 12px; padding: 2px; }
+.titlebar-nav {
+  display: flex;
+  align-items: center; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 4%, transparent); gap: 2px; margin-left: 12px; padding: 2px; }
 .titlebar-nav button { width: 28px; height: 26px; border-radius: var(--r-sm); }
 .window-controls { gap: 2px; padding-right: 8px; }
 .window-controls button { width: 40px; height: 32px; border-radius: var(--r-sm); color: var(--text-3); }
@@ -1254,7 +1259,7 @@ button.ch-account > b { color: var(--text); }
 .palette-empty { padding: 16px; color: var(--text-3); font-size: var(--fs-body); }
 .memo-todo-pane .memo-pane-head { justify-content: flex-start; gap: 16px; }
 .empty-actions { flex-wrap: wrap; gap: 8px; }
-.world-menus { flex-direction: row; gap: 4px; padding: 4px; }
+.world-menus { position: absolute; top: 12px; left: 12px; z-index: 6; display: flex; align-items: flex-start; border-radius: var(--r-md); background: color-mix(in srgb, var(--bg) 94%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32); flex-direction: row; gap: 4px; padding: 4px; }
 .world-menus .world-menu-button { width: auto; height: 36px; padding: 0 12px; justify-content: flex-start; background: transparent; box-shadow: none; font-size: var(--fs-body); }
 .world-menus .world-menu-button.open { background: var(--raise); color: var(--text); box-shadow: none; }
 .first-run { position: relative; display: grid; gap: 12px; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }

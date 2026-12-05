@@ -271,11 +271,6 @@ body.drag-scrolling * {
     transform: translate(-50%, calc(-100% - 9px)) scale(0.82);
   }
 }
-
-.toast.error {
-  border-color: var(--danger);
-  color: var(--text); padding-right: 8px; cursor: pointer;
-}
 .toast.error svg {
   color: var(--danger);
 }

@@ -1258,11 +1258,6 @@ kbd {
   align-items: center;
   justify-content: center;
 }
-.overview .status-strip > div > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
 .overview .status-strip > div > strong {
   font-weight: 600;
 }
@@ -1732,11 +1727,6 @@ kbd {
   border-top: 1px solid var(--line-soft);
   color: var(--text-3);
   font-size: var(--fs-body);
-}
-
-.titlebar-nav {
-  display: flex;
-  align-items: center; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 .titlebar-nav button {
   display: flex;
