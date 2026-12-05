@@ -32,8 +32,6 @@
 .stat-player-head { width: 26px; height: 26px; flex: none; border-radius: var(--r-xs); image-rendering: pixelated; }
 .stat-player-list { min-height: 0; overflow-y: auto; }
 
-.file-list { gap: 0; }
-
 .bk-days .list-row:hover .bk-mark { background: var(--raise-hover); }
 .bk-days .list-actions .button svg { width: 14px; height: 14px; }
 .bk-entry .list-lead,
@@ -204,7 +202,7 @@
 .agent-chat-renaming { padding-block: 4px; }
 .agent-chat-renaming .agent-chat-rename { flex: 1; min-width: 0; }
 
-.lp-groups { max-height: 520px; }
+.lp-groups { align-content: start; gap: 2px; display: block; overflow-y: auto; max-height: 520px; }
 
 .check-list { max-height: 320px; overflow-y: auto; }
 .check-list .list-lead input { width: 16px; height: 16px; accent-color: var(--text); }

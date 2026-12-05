@@ -16,12 +16,6 @@
   gap: 8px;
   margin-top: 20px;
 }
-.import-where {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 4px 8px;
-}
 .import-where > span { color: var(--text-3); font-size: var(--fs-body); font-weight: 600; flex: none; }
 .import-choice {
   display: flex;
@@ -164,7 +158,7 @@
   border: 1px solid var(--line-soft);
   border-radius: var(--r-md);
   background: var(--panel-2);
-  overflow-y: auto;
+  overflow-y: auto; gap: 0;
 }
 
 .monitor-grid {
@@ -861,11 +855,11 @@ kbd {
   height: var(--titlebar-h);
   flex: none;
   align-items: center;
-  user-select: none; border-bottom: 0; background: var(--bg-rail);
+  user-select: none; border-bottom: 0; background: var(--bg-rail); gap: 8px;
 }
 .window-controls {
   margin-left: auto;
-  display: flex; height: auto;
+  display: flex; height: auto; gap: 2px;
 }
 .window-controls button {
   display: grid;

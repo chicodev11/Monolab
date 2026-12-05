@@ -881,7 +881,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .wb-run .share-text .share-here { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--ok); color: var(--bg); font-size: var(--fs-label); font-weight: 700; }
 [style*="transform"]:is(.list-row, li, div) { animation: none !important; }
 
-.titlebar { gap: 8px; padding-left: 16px; }
+.titlebar { padding-left: 16px; }
 .titlebar-name { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); font-weight: 650; letter-spacing: 0; }
 .titlebar-mark { width: 20px; height: 20px; flex: none; }
 .titlebar-mark rect { fill: var(--text); }
@@ -890,7 +890,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   display: flex;
   align-items: center; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 4%, transparent); gap: 2px; margin-left: 12px; padding: 2px; }
 .titlebar-nav button { width: 28px; height: 26px; border-radius: var(--r-sm); }
-.window-controls { gap: 2px; padding-right: 8px; }
+.window-controls { padding-right: 8px; }
 .window-controls button { width: 40px; height: 32px; border-radius: var(--r-sm); color: var(--text-3); }
 .window-controls svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .window-controls button:hover { color: var(--text); }
@@ -1062,8 +1062,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .mlt-extra > .team-log { flex: 1 1 auto; min-height: 0; }
 .add-modal.player-detail .player-detail-head > div:has(> strong) { flex: 1; min-width: 0; }
 .player-quick-button svg { width: 22px; height: 22px; }
-
-.chat-compose { grid-template-columns: minmax(0, 1fr); }
 .chat-input, .chat-bar { min-width: 0; }
 @container (max-width: 640px) { .chat-usages { display: none; } .chat-bar .chat-send { margin-left: auto; } }
 @media (max-width: 1100px) {
@@ -1221,7 +1219,7 @@ button.ch-account > b { color: var(--text); }
 .palette-list button small { color: var(--text-4); font-size: var(--fs-label); }
 .palette-empty { padding: 16px; color: var(--text-3); font-size: var(--fs-body); }
 .memo-todo-pane .memo-pane-head { justify-content: flex-start; gap: 16px; }
-.empty-actions { flex-wrap: wrap; gap: 8px; }
+.empty-actions { flex-wrap: wrap; }
 .world-menus { position: absolute; top: 12px; left: 12px; z-index: 6; display: flex; align-items: flex-start; border-radius: var(--r-md); background: color-mix(in srgb, var(--bg) 94%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32); flex-direction: row; gap: 4px; padding: 4px; }
 .world-menus .world-menu-button { width: auto; height: 36px; padding: 0 12px; justify-content: flex-start; background: transparent; box-shadow: none; font-size: var(--fs-body); }
 .world-menus .world-menu-button.open { background: var(--raise); color: var(--text); box-shadow: none; }

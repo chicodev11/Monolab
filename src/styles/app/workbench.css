@@ -21,7 +21,6 @@
 .pack-count { display: inline-flex; align-items: center; gap: 4px; color: var(--text-4); font-size: var(--fs-label); }
 .pack-count svg { width: 13px; height: 13px; }
 @media (max-width: 640px) { .create-two { grid-template-columns: minmax(0, 1fr); } }
-.import-flow { display: grid; gap: 16px; overflow-x: hidden; }
 .import-flow h2, .import-flow .modal-copy { margin: 0; }
 .import-flow .import-where { margin-top: 2px; }
 
@@ -441,7 +440,6 @@ div.wb-brand:hover { background: transparent; }
 .wb-rail .nav-section {
   padding-top: 8px; width: auto; margin: 16px 0 4px; padding: 0 12px; border-top: 0; color: var(--text-4); font-size: var(--fs-label); font-weight: 600; text-align: left;
 }
-.wb-rail button > span { min-width: 0; text-overflow: ellipsis; position: absolute; clip-path: inset(50%); }
 .wb-rail > .nav-mark + .nav-section { margin-top: 4px; }
 .wb-rail.folded { flex-basis: 66px; align-items: center; padding: 12px 0 16px; }
 .wb-rail.folded button { width: 44px; height: 44px; justify-content: center; padding: 0; border-radius: var(--r-md); }

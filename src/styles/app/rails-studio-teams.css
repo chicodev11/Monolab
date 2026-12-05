@@ -16,7 +16,7 @@
 .wb-rail { flex: 0 0 68px; }
 .wb-rail button { position: relative; display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: var(--r-md); color: var(--text-3); font: inherit; }
 .wb-rail button svg { width: 21px; height: 21px; }
-.wb-rail button > span { width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+.wb-rail button > span { min-width: 0; text-overflow: ellipsis; position: absolute; clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px; }
 .wb-rail button:hover { background: var(--raise); color: var(--text); }
 .wb-rail button.selected { background: var(--raise); color: var(--text); font-weight: inherit; }
 
@@ -117,15 +117,12 @@
 .browse-back:hover { background: var(--raise-hover); color: var(--text); }
 .browse-back svg { width: 18px; height: 18px; }
 .browse-head h2 { font-size: var(--fs-title); font-weight: 650; line-height: 44px; }
-.catalog-grid { gap: 8px; }
-.catalog-card { grid-template-columns: 52px minmax(0, 1fr) minmax(140px, auto); gap: 16px; border-radius: var(--r-md); }
+.catalog-card { border-radius: var(--r-md); }
 .catalog-card .catalog-icon { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent); height: 52px; width: 52px; border-radius: var(--r-md); align-self: start; }
-.catalog-main { gap: 4px; }
-.catalog-title { gap: 8px; }
 .catalog-title strong { color: var(--text); font-size: var(--fs-card); }
 .catalog-title > span:not(.chip) { color: var(--text-3); font-size: var(--fs-body); }
 .catalog-main p { color: var(--text-2); font-size: var(--fs-body); line-height: 1.5; }
-.catalog-facts { gap: 4px 16px; margin-top: 4px; }
+.catalog-facts { margin-top: 4px; }
 .catalog-facts svg { color: var(--text-4); }
 .catalog-main > .catalog-loaders { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .catalog-side { display: grid; align-content: center; justify-items: end; gap: 8px; }
@@ -247,9 +244,13 @@
 .agent-picker span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .agent-picker { transition: none; } }
 
-.import-flow { min-width: 0; }
+.import-flow { display: grid; gap: 16px; overflow-x: hidden; min-width: 0; }
 .import-flow > * { min-width: 0; max-width: 100%; }
-.import-where { flex-wrap: wrap; }
+.import-where {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 8px; flex-wrap: wrap; }
 .import-where .segmented { min-width: 0; flex-wrap: wrap; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .import-where .segmented button { white-space: normal; }
 
