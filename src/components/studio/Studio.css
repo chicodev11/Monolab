@@ -60,7 +60,7 @@
 .mc-slot.full { background: #6f6f6f; }
 .mc-slot-mark { font-weight: 700; letter-spacing: -0.02em; }
 .mc-slot small { position: absolute; right: 1px; bottom: 0; font-size: var(--fs-label); }
-.mc-tooltip { display: grid; gap: 2px; min-width: 180px; max-width: 100%; color: #fff; }
+.mc-tooltip { display: grid; gap: 2px; min-width: 180px; max-width: 100%; color: #fff; position: relative; padding: 4px 8px; border: 2px solid rgba(16, 0, 16, 0.94); background: rgba(16, 0, 16, 0.94); }
 .mc-tooltip-enchant { color: #aaa; }
 .mc-tooltip-blue { color: #5555ff; }
 .mc-tooltip-id { margin-top: 4px; color: #555; font-size: var(--fs-label); }
@@ -190,7 +190,7 @@
 .mc-world-name { font-weight: 700; }
 .mc-world-kind { color: #aaa; }
 .mc-world-layers { display: grid; gap: 1px; margin-top: 4px; }
-.mc-world-layer { display: flex; justify-content: space-between; padding: 2px 8px; background: #3a3a3a; }
+.mc-world-layer { display: flex; justify-content: space-between; padding: 2px 8px; background: #3a3a3a; align-items: center; }
 .mc-inline .mc-line { display: inline; }
 .mc-piece { position: relative; flex: none; background-repeat: no-repeat; image-rendering: pixelated; }
 .mc-art-line { display: block; line-height: 0; }
@@ -310,8 +310,6 @@
   .studio-head { flex-wrap: wrap; }
   .studio-head .title-actions { flex: 1 0 100%; justify-content: flex-end; }
 }
-
-.mc-tooltip { position: relative; padding: 4px 8px; border: 2px solid rgba(16, 0, 16, 0.94); background: rgba(16, 0, 16, 0.94); }
 .mc-tooltip::before { content: ""; position: absolute; inset: 0; border: 2px solid transparent; border-image: linear-gradient(rgba(80, 0, 255, 0.55), rgba(40, 0, 127, 0.55)) 1; pointer-events: none; }
 .mc-scene .mc-slot:not(.bare):not(.art) { box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #ffffff; }
 .mc-server-icon.art { width: 64px; height: 64px; image-rendering: pixelated; }
@@ -327,7 +325,6 @@
 .mc-painting img { image-rendering: pixelated; }
 .mc-server-name small { display: inline-flex; align-items: center; gap: 2px; }
 .mc-world-block .mc-slot { width: 24px; height: 24px; }
-.mc-world-layer { align-items: center; }
 
 .mc-scene .mc-slot.art { width: 36px; height: 36px; padding: 2px; background: var(--slot) 0 0 / 36px 36px no-repeat; image-rendering: pixelated; }
 .mc-scene .mc-slot small { right: 0; bottom: 0; line-height: 0; }

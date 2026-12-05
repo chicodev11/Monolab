@@ -186,6 +186,9 @@ code,
 .app-shell {
   display: flex;
   overflow: hidden;
+  height: auto;
+  flex: 1;
+  min-height: 0;
 }
 
 .sidebar {
@@ -193,18 +196,21 @@ code,
   flex-direction: column;
   border-right: 1px solid var(--line-soft);
   background: var(--bg-rail);
+  padding: 16px 12px 12px; transition: flex-basis 260ms var(--ease); border-right-color: transparent; overflow-x: hidden;
 }
 .brand {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 0;
+  padding: 4px 8px 0; position: relative;
 }
 .brand-mark {
   display: grid;
   flex: none;
   place-items: center;
   border-radius: var(--r-md);
+  width: 28px;
+  height: 32px; position: relative; cursor: default; user-select: none; background: none; color: inherit;
 }
 .brand-mark svg {
   width: 20px;
@@ -248,6 +254,7 @@ nav {
   justify-content: space-between;
   gap: 20px;
   background: var(--bg);
+  padding: 16px var(--content-px) 12px; border-bottom-color: transparent;
 }
 .topbar-title h1 {
   font-weight: 700;
@@ -282,6 +289,9 @@ nav {
   font-size: var(--fs-card);
   font-weight: 600;
   white-space: nowrap;
+  position: relative;
+  overflow: hidden;
+  transition: background var(--fast), border-color var(--fast), color var(--fast);
 }
 .button svg {
   width: 17px;
@@ -303,9 +313,11 @@ nav {
 }
 .button.ghost {
   color: var(--text-2);
+  background: var(--info-soft);
 }
 .button.ghost:hover:not(:disabled) {
   color: var(--text);
+  background: var(--raise);
 }
 .button.small {
   padding: 0 12px;
@@ -347,7 +359,7 @@ nav {
   background: transparent;
   transition:
     background var(--fast),
-    color var(--fast);
+    color var(--fast); height: var(--icon-button); border-radius: var(--r-sm);
 }
 .icon-button:hover:not(:disabled) {
   color: var(--text);
@@ -497,13 +509,14 @@ input[type="checkbox"]:disabled {
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   background: var(--raise);
-  font-size: var(--fs-card);
+  font-size: var(--fs-card); transition: border-color var(--fast), box-shadow var(--fast);
 }
 .dropdown-trigger:hover:not(:disabled) {
   background: var(--raise-hover);
 }
 .dropdown.open .dropdown-trigger {
   border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 8%, transparent);
 }
 .dropdown-trigger span {
   overflow: hidden;
@@ -732,6 +745,7 @@ input[type="checkbox"]:disabled {
 
 .server-layout {
   display: grid;
+  gap: 8px;
 }
 
 .server-card {
@@ -864,6 +878,9 @@ input[type="checkbox"]:disabled {
   background: var(--primary);
   font-size: var(--fs-card);
   font-weight: 600;
+  position: relative;
+  overflow: hidden;
+  transition: background var(--fast), border-color var(--fast), color var(--fast);
 }
 .card-actions:not(:empty) + .run-button {
   margin-left: 0;
@@ -883,6 +900,7 @@ input[type="checkbox"]:disabled {
 .run-button.stop:hover:not(:disabled) {
   background: var(--raise-hover);
   color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
 }
 
 .skeleton {
@@ -943,7 +961,7 @@ input[type="checkbox"]:disabled {
   margin-top: 8px;
 }
 .empty-actions {
-  margin-top: 24px;
+  margin-top: 24px; display: flex; justify-content: center;
 }
 
 .toast-stack {
@@ -953,7 +971,7 @@ input[type="checkbox"]:disabled {
   bottom: 76px;
   display: grid;
   gap: 8px;
-  align-content: end;
+  align-content: end; overflow-y: auto; overflow-x: hidden;
 }
 .task-toast,
 .toast {
@@ -1016,10 +1034,10 @@ input[type="checkbox"]:disabled {
   border-radius: var(--r-xs);
   color: var(--text-2);
   font-size: var(--fs-body);
-  font-weight: 550;
+  font-weight: 550; border-color: transparent; background: var(--raise);
 }
 .task-cancel:hover {
-  color: var(--danger);
+  color: var(--danger); border-color: transparent; background: var(--raise-hover);
 }
 .task-bar {
   position: relative;
@@ -1062,6 +1080,8 @@ input[type="checkbox"]:disabled {
   color: var(--text);
   font-size: var(--fs-card);
   text-align: left;
+  position: relative;
+  overflow: hidden;
 }
 .toast svg {
   width: 16px;

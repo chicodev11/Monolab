@@ -208,7 +208,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--panel-2);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-lg); max-height: min(480px, var(--radix-dropdown-menu-content-available-height, 480px)); overflow-y: auto;
 }
 .menu-item {
   display: flex;
@@ -269,7 +269,6 @@
 .menu-item-hint { color: var(--text-3); font-size: var(--text-sm); }
 .menu-sep { height: 1px; margin: 4px 2px; background: var(--line); }
 .menu-label { padding: 8px 12px 4px; color: var(--text-3); font-size: var(--text-sm); }
-.menu { max-height: min(480px, var(--radix-dropdown-menu-content-available-height, 480px)); overflow-y: auto; }
 
 .list,
 .list-group-rows {
@@ -400,7 +399,7 @@ button.list-main:disabled { cursor: default; opacity: 1; color: inherit; }
 }
 .list-cols .list-meta {
   display: grid;
-  grid-template-columns: var(--list-cols);
+  grid-template-columns: var(--list-cols); grid-column: meta;
 }
 .list-cols .list-row,
 .list-cols .list-header {
@@ -409,7 +408,6 @@ button.list-main:disabled { cursor: default; opacity: 1; color: inherit; }
 }
 .list-cols .list-lead { grid-column: lead; }
 .list-cols .list-main { grid-column: main; }
-.list-cols .list-meta { grid-column: meta; }
 .list-cols .list-actions { grid-column: act; justify-content: flex-end; }
 .list-cols .list-detail { grid-column: 1 / -1; }
 .list-actions {

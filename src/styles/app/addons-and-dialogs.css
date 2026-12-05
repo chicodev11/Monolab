@@ -43,7 +43,7 @@
   transition:
     background var(--fast),
     border-color var(--fast),
-    color var(--fast);
+    color var(--fast); border-color: transparent; background: var(--raise);
 }
 .pick-chip em {
   color: var(--text-4);
@@ -149,7 +149,7 @@
   width: 38px;
   height: 22px;
   flex: none;
-  cursor: pointer;
+  cursor: pointer; align-self: center;
 }
 .switch input {
   position: absolute;
@@ -199,7 +199,14 @@
   font-size: var(--fs-card);
 }
 @property --ring-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-.catalog-done { display: inline-flex; align-items: center; gap: 8px; }
+.catalog-done { display: inline-flex; align-items: center; gap: 8px;
+  flex: none;
+  padding: 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  color: var(--text-4);
+  font-size: var(--fs-body);
+  line-height: 34px; }
 .catalog-done svg { width: 14px; height: 14px; }
 @keyframes fill {
   from {
@@ -267,7 +274,7 @@ body.drag-scrolling * {
 
 .toast.error {
   border-color: var(--danger);
-  color: var(--text);
+  color: var(--text); padding-right: 8px; cursor: pointer;
 }
 .toast.error svg {
   color: var(--danger);
@@ -410,7 +417,7 @@ body.drag-scrolling * {
   border-radius: var(--r-lg);
   background: var(--panel);
   box-shadow: var(--shadow-lg);
-  animation: rise 160ms var(--ease);
+  animation: rise 160ms var(--ease); width: min(640px, 100%);
 }
 .dep-head {
   display: flex;
@@ -710,7 +717,7 @@ body.drag-scrolling * {
   width: 128px;
   height: 128px;
   user-select: none;
-  outline: 0.5px solid transparent;
+  outline: 0.5px solid transparent; image-rendering: pixelated;
 }
 .map-sheet {
   position: absolute;
@@ -776,16 +783,6 @@ body.drag-scrolling * {
 }
 .map-note {
   color: var(--text-3);
-}
-
-.catalog-done {
-  flex: none;
-  padding: 0 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-sm);
-  color: var(--text-4);
-  font-size: var(--fs-body);
-  line-height: 34px;
 }
 
 .icon-button.on {
@@ -964,10 +961,6 @@ input[type="number"]::-webkit-inner-spin-button {
   -webkit-appearance: none;
   appearance: none;
 }
-
-.modal-backdrop.roomy {
-  padding: 52px;
-}
 .modal-backdrop.roomy .add-modal {
   width: min(820px, 100%);
   height: auto;
@@ -1103,7 +1096,7 @@ input[type="number"]::-webkit-inner-spin-button {
   display: grid;
   min-height: 100dvh;
   padding: 24px;
-  place-items: center;
+  place-items: center; background: radial-gradient(900px 460px at 50% -8%, color-mix(in srgb, var(--text) 6%, transparent), transparent 70%), var(--bg);
 }
 .web-login-card {
   display: grid;
@@ -1114,10 +1107,10 @@ input[type="number"]::-webkit-inner-spin-button {
   border-radius: var(--r-lg);
   background: var(--panel);
   justify-items: stretch;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.32);
 }
 .web-login-card .brand-mark {
-  justify-self: center;
+  justify-self: center; transform: scale(1.3);
 }
 .web-login-card h1 {
   margin: 0;
@@ -1286,7 +1279,7 @@ input[type="number"]::-webkit-inner-spin-button {
   padding: 8px 12px;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-sm);
-  background: var(--panel);
+  background: var(--panel); transition: border-color 160ms var(--ease), background 160ms var(--ease);
 }
 .backup-row:hover {
   background: var(--panel-2);

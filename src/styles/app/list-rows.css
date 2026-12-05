@@ -64,7 +64,7 @@
 
 .addon-list > .addon-head { position: sticky; top: -4px; z-index: 2; min-height: 40px; margin: -4px -4px 0; padding: 2px calc(var(--list-pad) + 4px); border-bottom: 1px solid var(--line-soft); border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--panel-2); }
 .addon-list .list-lead { gap: 12px; }
-.addon-icon-space { display: inline-block; }
+.addon-icon-space { display: inline-block; width: 34px; }
 .addon-head-tasks { width: 100%; text-align: right; }
 .addon-row.off .list-title,
 .addon-row.off .addon-icon { opacity: 0.55; }
@@ -107,7 +107,7 @@
 .project-versions .list-title .chip { margin-left: 8px; vertical-align: middle; }
 .project-versions .list-sub { display: flex; align-items: center; gap: 8px; }
 .project-versions .list-meta .pv-meta { justify-content: flex-end; }
-.project-more { display: flex; margin: 8px auto 0; }
+.project-more { margin: 8px auto 0; }
 
 .pack-skeletons { display: grid; gap: 4px; }
 .pack-list .pack-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: var(--r-sm); background: var(--raise); object-fit: cover; }
@@ -216,11 +216,11 @@
 .agent-chat-rows .list-actions svg { width: 13px; height: 13px; }
 .agent-chat-rows .list-title { font-weight: var(--weight-normal); }
 .agent-chat-rows .list-row.selected .list-title { font-weight: var(--weight-semibold); }
-.agent-chat-tag { padding: 1px 8px; border-radius: var(--r-xs); background: var(--raise); color: var(--text-3); font-size: var(--fs-label); }
+.agent-chat-tag { padding: 1px 8px; font-size: var(--fs-label); }
 .agent-chat-renaming { padding-block: 4px; }
 .agent-chat-renaming .agent-chat-rename { flex: 1; min-width: 0; }
 
-.lp-groups { display: block; max-height: 520px; overflow-y: auto; }
+.lp-groups { max-height: 520px; }
 
 .check-list { max-height: 320px; overflow-y: auto; }
 .check-list .list-lead input { width: 16px; height: 16px; accent-color: var(--text); }
@@ -250,12 +250,11 @@
 .studio-rows .list-row:hover .list-title,
 .studio-rows .list-row.selected .list-title { color: var(--text); }
 .studio-rows .list-sub { font-size: var(--fs-label); }
-.agent-chat-rows .list-row { padding-left: 32px; }
+.agent-chat-rows .list-row { padding-left: 32px; flex-wrap: nowrap; }
 .agent-chat-rows .list-title { color: var(--text-2); font-size: var(--fs-body); }
 .agent-chat-rows .list-row:hover .list-title,
 .agent-chat-rows .list-row.selected .list-title { color: var(--text); }
 .agent-group, .agent-group-list, .agent-chat-rows, .agent-chat-rows .list-row { min-width: 0; }
-.addon-icon-space { width: 34px; }
 .app-shell.wb .studio-page .studio-rows .list-row::before,
 .app-shell.wb .rewind-rows .list-row::before { display: none; }
 .app-shell.wb .studio-page .studio-rows .list-row.selected .list-title,
