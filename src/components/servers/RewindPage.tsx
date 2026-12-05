@@ -5,7 +5,7 @@ import { date, relativeTime } from "../../lib/format";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { foldDiff, lineDiff, type DiffRow } from "../../lib/lineDiff";
-import { EmptyState, List, ListHeader, ListRow, SearchField, Switch, LongText } from "../primitives";
+import { EmptyState, List, ListHeader, ListRow, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
@@ -284,41 +284,5 @@ export function RewindPage({
         </div>
       )}
     </div>
-  );
-}
-
-export function RewindSettings({ serverId, onError }: { serverId: string; onError: (message: string) => void }) {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  useEffect(() => {
-    let gone = false;
-    commands.rewindEnabled(serverId).then(
-      (on) => !gone && setEnabled(on),
-      (cause) => onError(String(cause)),
-    );
-    return () => {
-      gone = true;
-    };
-  }, [serverId, onError]);
-  async function flip(next: boolean) {
-    try {
-      await commands.setRewindEnabled(serverId, next);
-      setEnabled(next);
-      if (next) await commands.rewindScan(serverId);
-    } catch (cause) {
-      onError(String(cause));
-    }
-  }
-  return (
-    <section className="settings-group">
-      <div className="settings-group-rows">
-        <div className="setting-row">
-          <div>
-            <strong>{tr("Keep changes")}</strong>
-            <small><LongText>{tr("Every change to configs, scripts and datapack files is kept here, even ones made outside the app. Worlds, logs and jars aren't included, so keep backups for those.")}</LongText></small>
-          </div>
-          <Switch checked={!!enabled} disabled={enabled === null} why={tr("Loading…")} onChange={(event) => void flip(event.target.checked)} aria-label={tr("Keep changes")} />
-        </div>
-      </div>
-    </section>
   );
 }

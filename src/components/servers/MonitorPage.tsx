@@ -156,7 +156,7 @@ export function MonitorPage({
         return (
         <div className="tool-content monitor-page" ref={pageRef}>
           <div className="wb-head">
-            <h1>{tr("Monitor")}</h1>
+            <h1>{tr("Resources")}</h1>
             <div className="wb-seg slide mon-view" role="tablist" aria-label={tr("View")} style={{ "--at": advancedMonitor ? 1 : 0 } as CSSProperties}>
               {([[false, tr("Basic")], [true, tr("Advanced")]] as const).map(([value, label]) => (
                 <button

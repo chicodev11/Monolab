@@ -122,30 +122,33 @@ export function DatabasesPage({
           <p className="muted">{tr("MySQL and MariaDB databases for plugins.")}</p>
           {!onWeb && hosts.length > 0 && (
             <>
-              <Button icon="settings" onClick={onOpenHosts}>
-                {tr("Manage hosts")}
-              </Button>
-              <Button
-                onClick={() => {
-                  setForm(form === "link" ? null : "link");
-                  setLink({ ...BLANK, database: "" });
-                }}
-              >
-                {tr("Add existing database")}
-              </Button>
-              <Button
-                variant="primary"
-                icon="plus"
-                disabled={!hosts.length}
-                data-tip={!hosts.length ? tr("Connect a database server first.") : undefined}
-                onClick={() => {
-                  setForm(form === "create" ? null : "create");
-                  setNewName("");
-                  setNewHost(hosts.length === 1 ? hosts[0].id : "");
-                }}
-              >
-                {tr("Add database")}
-              </Button>
+              <IconButton icon="settings" label={tr("Manage hosts")} onClick={onOpenHosts} />
+              <DropdownMenu
+                trigger={
+                  <button type="button" className="icon-button" aria-label={tr("Add database")} data-tip={tr("Add database")}>
+                    <Icon name="plus" />
+                  </button>
+                }
+                items={[
+                  {
+                    label: tr("New database"),
+                    icon: "database",
+                    onSelect: () => {
+                      setForm("create");
+                      setNewName("");
+                      setNewHost(hosts.length === 1 ? hosts[0].id : "");
+                    },
+                  },
+                  {
+                    label: tr("Add existing database"),
+                    icon: "plug",
+                    onSelect: () => {
+                      setForm("link");
+                      setLink({ ...BLANK, database: "" });
+                    },
+                  },
+                ]}
+              />
             </>
           )}
         </div>

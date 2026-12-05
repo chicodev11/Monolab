@@ -3,6 +3,7 @@ import { commands } from "../../lib/ipc";
 import type { BrowseEntry, FileView, TrashEntry } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { fileSize, isImage } from "../../lib/format";
+import { ArchiveView } from "./ArchiveView";
 import { Icon } from "../ui/Icon";
 import { EmptyState, List, ListRow } from "../primitives";
 import { CodeEditor } from "./CodeEditor";
@@ -172,19 +173,7 @@ export function TrashBrowser({ entry, onBack }: { entry: TrashEntry; onBack: () 
                     <img src={view.text} alt={fileName} />
                   </div>
                 ) : view.kind === "archive" ? (
-                  <div className="file-view-archive">
-                    <List variant="plain" density="compact">
-                      {view.entries.map((one) => (
-                        <ListRow
-                          key={one.path}
-                          onClick={() => setActive(`${active}!/${one.path}`)}
-                          leading={<Icon name={isImage(one.path) ? "image" : /\.(jar|zip)$/i.test(one.path) ? "archive" : "file"} />}
-                          title={one.path}
-                          meta={fileSize(one.size)}
-                        />
-                      ))}
-                    </List>
-                  </div>
+                  <ArchiveView key={active} entries={view.entries} onOpen={(entry) => setActive(`${active}!/${entry}`)} />
                 ) : (
                   <CodeEditor
                     key={active}

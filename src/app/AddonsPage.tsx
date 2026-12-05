@@ -36,18 +36,18 @@ import { WorldsPage } from "../components/servers/WorldsPage";
 import { NetworkPage } from "../components/servers/NetworkPage";
 import { MonitorPage } from "../components/servers/MonitorPage";
 import { PropertiesPage } from "../components/servers/PropertiesPage";
-import { ConfigPage } from "../components/servers/ConfigPage";
 import { ShellTab } from "../components/servers/ShellTab";
 import { fileIcon } from "../components/files/FileRows";
 import { TextureView } from "../components/files/TextureView";
 import { NbtEditor } from "../components/files/NbtEditor";
 import { languageName } from "../lib/fileLang";
-import { isProxy, isImage, isViewable, date, fileSize } from "../lib/format";
+import { isProxy, isImage, isViewable, date } from "../lib/format";
+import { ArchiveView } from "../components/files/ArchiveView";
 import { BrowseEntry, CodeEditor, ModelView, OWN_TITLE, PANEL_VIEWS, PanelServerTools, SWITCH_CORES, instanceNav, isClientOnly, isNative, panelNav, usesMarket } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function AddonsPage({ app }: { app: AppController }) {
-  const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSettingsOpen, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, call, cancelWaiting, checkingUpdates, closeFile, closeSide, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, configTab, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, installAddon, installing, instances, lagCardView, launchGen, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, modelShown, moreTreeRows, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionDialog, openVersionPick, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, playit, playitCard, propsReload, propsTab, putCommand, refresh, refreshAddons, rememberOpened, retrySsh, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, serverIcons, setAddonCards, setAddonFilter, setAddonQuery, setAddonSettingsOpen, setAddonSort, setAddons, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setPropsTab, setServerIcons, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, settingsAreas, shownAddons, shownHints, sideClosed, sshHostViews, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, wide, zipEntries } = app;
+  const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSettingsOpen, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, call, cancelWaiting, checkingUpdates, closeFile, closeSide, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, installAddon, installing, instances, lagCardView, launchGen, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, modelShown, moreTreeRows, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionDialog, openVersionPick, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, playit, playitCard, propsReload, propsTab, putCommand, refresh, refreshAddons, rememberOpened, retrySsh, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, serverIcons, setAddonCards, setAddonFilter, setAddonQuery, setAddonSettingsOpen, setAddonSort, setAddons, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setPropsTab, setServerIcons, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, shownAddons, shownHints, sideClosed, sshHostViews, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, wide, zipEntries } = app;
   return selected && (
     <>
       {toolLoading && (
@@ -247,7 +247,6 @@ export function AddonsPage({ app }: { app: AppController }) {
           icon={serverIcons[selected.id]}
           onIcon={(icon) => setServerIcons((current) => ({ ...current, [selected.id]: icon }))}
           onImport={() => setCompareOpen("props")}
-          areas={settingsAreas}
           onRetry={(host) => void retrySsh(host)}
           reload={propsReload}
         />
@@ -377,10 +376,8 @@ export function AddonsPage({ app }: { app: AppController }) {
                 <span>{tr("Explorer")}</span>
                 <DropdownMenu
                   trigger={
-                    <button className="button secondary small ft-new" disabled={locked} data-tip={locked ? tr("Files can't be changed while the server is busy.") : undefined}>
+                    <button className="icon-button ft-new" disabled={locked} aria-label={tr("Create new")} data-tip={locked ? tr("Files can't be changed while the server is busy.") : tr("Create new")}>
                       <Icon name="plus" />
-                      {tr("Create new")}
-                      <Icon name="chevron" />
                     </button>
                   }
                   items={[
@@ -568,19 +565,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                   ) : fileView?.kind === "image" ? (
                     <div className="file-view-image"><img src={fileView.text} alt={activeFile.split("/").pop()} /></div>
                   ) : fileView?.kind === "archive" ? (
-                    <div className="file-view-archive">
-                      <List variant="plain" density="compact">
-                        {fileView.entries.map((entry) => (
-                          <ListRow
-                            key={entry.path}
-                            onClick={() => void openFile(`${activeFile}!/${entry.path}`)}
-                            leading={<Icon name={isImage(entry.path) ? "image" : /\.(jar|zip)$/i.test(entry.path) ? "archive" : "file"} />}
-                            title={entry.path}
-                            meta={fileSize(entry.size)}
-                          />
-                        ))}
-                      </List>
-                    </div>
+                    <ArchiveView key={activeFile} entries={fileView.entries} onOpen={(entry) => void openFile(`${activeFile}!/${entry}`)} />
                   ) : (
                     <Suspense fallback={null}>
                     <CodeEditor
@@ -688,7 +673,6 @@ export function AddonsPage({ app }: { app: AppController }) {
           confirm={confirmAction}
         />
       )}
-      {!toolLoading && tool === "config" && <ConfigPage key={selected.id} server={selected} tab={configTab} areas={settingsAreas} />}
       {!toolLoading && tool === "shell" && (
         <div className="tool-content config-page config-shell">
           <div className="wb-head">

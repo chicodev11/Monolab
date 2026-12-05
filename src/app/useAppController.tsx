@@ -34,7 +34,7 @@ import { tr, languageNames, t, trBack, language, wordsFor, format, setLanguage }
 import { logStore } from "../lib/logStore";
 import { useAttention, period } from "../lib/polling";
 import type { Category } from "../lib/properties";
-import { EmptyState, Button, IconButton, List, ListRow, Card, Badge, FilterTabs } from "../components/primitives";
+import { EmptyState, Button, IconButton, List, ListRow, Card, Badge } from "../components/primitives";
 import { type ConsoleLevel } from "../components/console/ConsoleOutput";
 import { type TeamNotice, wantsNotice, readSwitches } from "../lib/teamNotice";
 import { type PaletteItem } from "../components/CommandPalette";
@@ -52,14 +52,13 @@ import { WorldsPage } from "../components/servers/WorldsPage";
 import { NetworkPage } from "../components/servers/NetworkPage";
 import { MonitorPage } from "../components/servers/MonitorPage";
 import { PropertiesPane } from "../components/servers/PropertiesPage";
-import { type ConfigTab, useConfigTabs, ConfigPane } from "../components/servers/ConfigPage";
 import { type Services } from "../lib/services";
 import { useRoles, rolesChanged } from "../lib/roles";
 import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime } from "../lib/format";
-import { Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CfPack, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, MrpackEntry, NEW_GROUP, NO_CONFIG_SERVER, NO_GROUP, NavPoint, Ping, PlayitStatus, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, WebAccount, WebPanelView, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, lanHost, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
+import { Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CfPack, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, MrpackEntry, NEW_GROUP, NO_GROUP, NavPoint, Ping, PlayitStatus, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, WebAccount, WebPanelView, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, lanHost, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 
 export function useAppController() {
   const statusPane = usePaneWidth("status-panel", 300, 260, 560);
@@ -428,7 +427,6 @@ export function useAppController() {
       return !was;
     });
   const [monolinkView, setMonolinkView] = useState<"teams" | "log" | "roles">("teams");
-  const [configTab, setConfigTab] = useState<ConfigTab>("history");
   const [historyView, setHistoryViewState] = useState<"auto" | "git">(() => {
     try {
       return localStorage.getItem("monolab.historyView") === "git" ? "git" : "auto";
@@ -1009,7 +1007,6 @@ export function useAppController() {
     [instances, selectedId],
   );
   const selectedStatus = selected?.status;
-  const configTabs = useConfigTabs(selected ?? NO_CONFIG_SERVER, onWeb);
   const openFiles = useOpenFiles(tool === "files" ? selectedId || null : null);
   const fileGlyphs = useServerGlyphs(tool === "files" && selectedId ? selectedId : null);
   const glyphLooks = useMemo(() => Object.fromEntries(fileGlyphs.map((one) => [one.name, { url: one.url }])), [fileGlyphs]);
@@ -2479,7 +2476,7 @@ ${payload.plugin}`;
     if (!instance) return;
     if (!toolAllowed(instance.core, next) || next === "claude") next = "overview";
     if (!onWeb) void commands.countTab(next).catch(() => {});
-    if (next === "config" && (configTab === "shell" || configTab === "backups")) next = configTab === "shell" ? "shell" : "properties";
+    if (next === "config") next = "properties";
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
     if (!keepBrowse) {
       setBrowseOpen(false);
@@ -2811,8 +2808,6 @@ ${payload.plugin}`;
             <RewindPage serverId={one.id} onError={setError} onNotice={setNotice} confirm={confirmAction} />
           </div>
         );
-      case "config":
-        return <ConfigPane server={one} />;
       case "worlds":
         return <WorldsPage key={one.id} server={one} onInstallAddon={() => installAddon(one)} />;
       case "players":
@@ -5896,19 +5891,6 @@ ${payload.plugin}`;
     setContextMenu({ x: box.left, y: box.bottom + 4, items });
   };
   const railOn = (id: Tool) => tool === id || (id === "properties" && tool === "config") || ((id === "console" || id === "overview") && tool === "shell");
-  const settingsAreas =
-    configTabs.length > 0 ? (
-      <FilterTabs
-        value={tool === "config" ? configTab : "game"}
-        onChange={(next) => {
-          if (next === "game") return void loadTool("properties");
-          setConfigTab(next as ConfigTab);
-          void loadTool("config");
-        }}
-        label={tr("Server settings")}
-        options={[{ value: "game", label: tr("Game settings") }, ...configTabs]}
-      />
-    ) : null;
   const runControls = selected ? (
   <div className="wb-run">
     {onMonolink && teamHere.length > 0 && (
@@ -6115,8 +6097,6 @@ ${payload.plugin}`;
     commandTyped,
     compact,
     compareOpen,
-    configTab,
-    configTabs,
     confirmAction,
     confirmInternet,
     consoleFilter,
@@ -6486,7 +6466,6 @@ ${payload.plugin}`;
     setCompact,
     setCompactState,
     setCompareOpen,
-    setConfigTab,
     setConsoleFilter,
     setConsoleHistory,
     setConsoleLevel,
@@ -6661,7 +6640,6 @@ ${payload.plugin}`;
     setWebReady,
     setWide,
     settings,
-    settingsAreas,
     settingsRef,
     settingsTab,
     shotView,

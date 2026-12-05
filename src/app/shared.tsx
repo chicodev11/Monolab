@@ -321,7 +321,7 @@ export const instanceNav: {
   { id: "backups", label: tr("Backups"), icon: "backup" },
   { id: "properties", label: tr("Server settings"), icon: "file-cog" },
   { id: "logs", label: tr("Logs"), icon: "logs" },
-  { id: "monitor", label: tr("Monitor"), icon: "gauge" },
+  { id: "monitor", label: tr("Resources"), icon: "gauge" },
   { id: "reach", label: tr("Network"), icon: "network" },
   { id: "rewind", label: tr("Change history"), icon: "history" },
   { id: "databases", label: tr("Databases"), icon: "database" },
@@ -330,7 +330,6 @@ export const instanceNav: {
   { id: "memo", label: tr("Memo"), icon: "memo" },
 ];
 export const OWN_TITLE = new Set<Tool>(["console", "rewind", "databases", "addons", "logs", "monitor", "players", "properties", "worlds", "studio", "config", "shell", "backups"]);
-export const NO_CONFIG_SERVER = { id: "", status: "stopped" };
 export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "more" | "app">> = {
   overview: "server",
   console: "server",
@@ -369,7 +368,7 @@ export const panelNav: { id: Tool; label: string; icon: string; section?: string
   { id: "worlds", label: tr("Worlds"), icon: "map" },
   { id: "players", label: tr("Players"), icon: "users" },
   { id: "logs", label: tr("Logs"), icon: "logs" },
-  { id: "monitor", label: tr("Monitor"), icon: "gauge" },
+  { id: "monitor", label: tr("Resources"), icon: "gauge" },
 ];
 export const fallbackVersions = [
   "1.21.4",

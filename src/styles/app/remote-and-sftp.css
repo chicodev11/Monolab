@@ -570,6 +570,18 @@
 .ide-body > * { flex: 1; min-width: 0; }
 .ide-body > :not(.code-editor) { overflow: auto; }
 .file-view-archive { display: grid; align-content: start; gap: 1px; padding: 8px; }
+.file-view-archive.archive-view { grid-template-rows: auto minmax(0, 1fr); gap: 8px; height: 100%; min-height: 0; padding: 8px 8px 0; }
+.archive-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.archive-head > :last-child { width: 260px; flex: none; }
+.archive-crumbs { flex: 1; display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.archive-crumbs > span { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.archive-crumbs svg { width: 12px; height: 12px; color: var(--text-3); flex: none; }
+.archive-crumbs button { background: transparent; border: 0; box-shadow: none; min-height: 0; display: inline-flex; align-items: center; height: 26px; padding: 0 6px; border-radius: var(--r-sm); color: var(--text-2); font: var(--fs-small) var(--mono, ui-monospace, monospace); overflow: hidden; text-overflow: ellipsis; }
+.archive-crumbs button:hover, .archive-crumbs button.on:hover { background: var(--panel-2); color: var(--text-1); }
+.archive-crumbs button.on { color: var(--text-1); }
+.archive-crumbs button svg { width: 14px; height: 14px; }
+.archive-scroll { min-height: 0; overflow: auto; padding-bottom: 8px; }
+.archive-none { padding: 16px; }
 .model-view { position: relative; display: flex; flex-direction: column; overflow: hidden; }
 .model-view-stage { flex: 1; min-height: 0; cursor: grab; }
 .model-view-stage:active { cursor: grabbing; }
