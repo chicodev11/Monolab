@@ -865,14 +865,6 @@ export function PlayersPage({
                     : tr("No player data yet");
             return (
               <>
-              <div className="wb-head player-head">
-                <h1>{tr("Players")}</h1>
-                <span className="live-spacer" />
-                <button type="button" className={`button wb-pill ${playerAdding ? "secondary" : "primary"}`} aria-expanded={playerAdding} onClick={() => setPlayerAdding((now) => !now)}>
-                  <Icon name={playerAdding ? "close" : "plus"} />
-                  {playerAdding ? tr("Cancel") : tr("Add player")}
-                </button>
-              </div>
               <div className="list-filters list-toolbar">
                 {playerTab !== "permissions" && <SearchField className="list-search" value={playerQuery} onChange={setPlayerQuery} placeholder={tr("Find a player")} />}
                 <FilterTabs
@@ -885,6 +877,10 @@ export function PlayersPage({
                 <button type="button" className="button ghost small" onClick={() => void reload()}>
                   <Icon name="refresh" />
                   {tr("Refresh")}
+                </button>
+                <button type="button" className={`button wb-pill ${playerAdding ? "secondary" : "primary"}`} aria-expanded={playerAdding} onClick={() => setPlayerAdding((now) => !now)}>
+                  <Icon name={playerAdding ? "close" : "plus"} />
+                  {playerAdding ? tr("Cancel") : tr("Add player")}
                 </button>
               </div>
               {playerAdding && (

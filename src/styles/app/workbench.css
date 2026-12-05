@@ -1616,6 +1616,7 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .app-shell.wb :is(.tool-content, .page-body) > .wb-head { margin-bottom: 0; }
 .app-shell.wb .studio-page > .wb-head { margin-bottom: 4px; }
 .app-shell.wb .player-page > .page-body { padding-top: 0; }
+.app-shell.wb .wb-head > :is(.list-filters, .list-toolbar) { flex: 1 1 auto; min-width: 0; margin: 0; }
 .app-shell.wb :is(.backup-page, .tool-content:not([class*="-page"]):not(.git-tool)) > .wb-head { margin-bottom: 8px; }
 .wb-top > .wb-tabs .wb-tab.dragging { opacity: 0.65; }
 

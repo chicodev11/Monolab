@@ -620,12 +620,10 @@ export function StudioPage({
 
   const section = showAssets ? "settings" : "files";
   const goSection = (next: "files" | "settings") => setShowAssets(next === "settings");
-  const title = <h1>{tr("Studio")}</h1>;
-  if (!overview) return <div className="studio-page"><div className="wb-head">{title}</div>{top}<p className="muted">{tr("Loading…")}</p></div>;
+  if (!overview) return <div className="studio-page">{top}<p className="muted">{tr("Loading…")}</p></div>;
   if (!overview.supported) {
     return (
       <div className="studio-page">
-        <div className="wb-head">{title}</div>
         {top}
         <EmptyState icon="sparkles" title={tr("The studio works only on Paper, Purpur, Folia and Leaf servers")} hint={tr("Make a server with one of these cores to use it.")} />
       </div>
@@ -634,7 +632,6 @@ export function StudioPage({
   if (!assets?.ready) {
     return (
       <div className="studio-page">
-      <div className="wb-head">{title}</div>
       {top}
       <EmptyState
         icon="import"
@@ -695,7 +692,6 @@ export function StudioPage({
   return (
     <div className="git-page studio-page">
       <div className="wb-head studio-bar">
-        {title}
         <FilterTabs
           value={section}
           onChange={goSection}

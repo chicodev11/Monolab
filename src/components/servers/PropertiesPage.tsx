@@ -191,7 +191,6 @@ export function PropertiesPage({
             return (
               <>
               <div className="wb-head props-bar">
-              <h1>{tr("Server settings")}</h1>
               {areas}
               {properties.length > 0 && !searching && (
                 <FilterTabs

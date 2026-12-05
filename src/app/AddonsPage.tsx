@@ -43,7 +43,7 @@ import { NbtEditor } from "../components/files/NbtEditor";
 import { languageName } from "../lib/fileLang";
 import { isProxy, isImage, isViewable, date } from "../lib/format";
 import { ArchiveView } from "../components/files/ArchiveView";
-import { BrowseEntry, CodeEditor, ModelView, OWN_TITLE, PANEL_VIEWS, PanelServerTools, SWITCH_CORES, instanceNav, isClientOnly, isNative, panelNav, usesMarket } from "./shared";
+import { BrowseEntry, CodeEditor, ModelView, PANEL_VIEWS, PanelServerTools, SWITCH_CORES, isClientOnly, isNative, usesMarket } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function AddonsPage({ app }: { app: AppController }) {
@@ -78,17 +78,11 @@ export function AddonsPage({ app }: { app: AppController }) {
           onSwap={(version) => void swapVersion(version)}
         />
       )}
-      {!toolLoading && !OWN_TITLE.has(tool) && (
-        <div className="wb-head tool-title">
-          <h1>{(selected.panelHost ? panelNav : instanceNav).find((one) => one.id === tool)?.label ?? ""}</h1>
-        </div>
-      )}
       {!toolLoading && tool === "console" && (
         <div className="tool-content overview-console">
           <div className="console-split">
           <div className="console-main">
           <div className="wb-head live-head">
-            <h1>{tr("Console")}</h1>
             <ConsoleLevels value={consoleLevel} onChange={setConsoleLevel} />
             <span className="live-spacer" />
             {!onWeb && !selected.panelHost && (
@@ -687,7 +681,7 @@ export function AddonsPage({ app }: { app: AppController }) {
         </div>
       )}
       {!toolLoading && tool === "backups" && (
-        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} onHistory={() => void loadTool("rewind")} heading />
+        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} onHistory={() => void loadTool("rewind")} />
       )}
       {!toolLoading && PANEL_VIEWS.includes(tool) && selected?.panelHost && (
         <Suspense fallback={null}>
@@ -749,7 +743,6 @@ export function AddonsPage({ app }: { app: AppController }) {
         return (
           <div className="tool-content git-tool history-tool">
             <div className="wb-head">
-              <h1>{tr("Change history")}</h1>
               {canAuto && canGit && (
                 <FilterTabs
                   value={view}
@@ -777,9 +770,6 @@ export function AddonsPage({ app }: { app: AppController }) {
       })()}
       {!toolLoading && tool === "databases" && !selected.panelHost && (
         <div className="tool-content">
-          <div className="wb-head">
-            <h1>{tr("Databases")}</h1>
-          </div>
           <DatabasesPage
             key={selected.id}
             hostsSeen={dbHostsSeen}
@@ -1011,54 +1001,6 @@ export function AddonsPage({ app }: { app: AppController }) {
             </div>
           )}
           <div className="wb-head addon-bar">
-            <h1>{addonKind(selected.core) === "mod" ? tr("Mods") : tr("Plugins")}</h1>
-            <span className="live-spacer" />
-            {(() => {
-              const canCopy = instances.some((one) => one.id !== selected.id && isNative(one.core) === isNative(selected.core));
-              const running = selected.status !== "stopped";
-              const kind = addonKind(selected.core);
-              const canBrowse = isNative(selected.core) ? usesMarket(selected) && !onWeb : !!kind && addonTab === kind;
-              const fromFile = () => (running ? setError(tr("Stop the server first, then add the file.")) : void pickAddonFiles());
-              const label = isNative(selected.core) ? tr("Add plugin") : addonTab === "plugin" ? tr("Add plugin") : tr("Add mod");
-              const items: ContextItem[] = [
-                ...(canBrowse ? [{ label: isNative(selected.core) ? tr("Pumpkin Market") : tr("Search and install"), icon: "search", onSelect: () => void openBrowse() }] : []),
-                { label: tr("From a file on this PC"), icon: "import", hint: running ? tr("Stop the server first") : undefined, onSelect: fromFile },
-                ...(canCopy ? [{ label: tr("Copy from another server"), icon: "copy", onSelect: () => setCompareOpen("addons") }] : []),
-              ];
-              return (
-                <>
-                  {!isNative(selected.core) && kind !== "plugin" && (
-                    <button
-                      className="button ghost small"
-                      disabled={!kind}
-                      data-tip={kind ? tr("Unpack a Modrinth modpack (.mrpack) or bundle the installed mods.") : tr("This core doesn't use mods.")}
-                      onClick={() => {
-                        setMrpackEntries([]);
-                        setModal("mrpack");
-                      }}
-                    >
-                      <Icon name="archive" />
-                      {tr("Modpack")}
-                    </button>
-                  )}
-                  <span className="wb-split">
-                    <button className="button primary wb-pill" onClick={() => (canBrowse ? void openBrowse() : fromFile())}>
-                      <Icon name="plus" />
-                      {label}
-                    </button>
-                    <button
-                      className="button primary wb-pill wb-split-more"
-                      aria-label={tr("More ways to add")}
-                      data-tip={tr("More ways to add")}
-                      onClick={(event) => openRunMenu(event, items)}
-                    >
-                      <Icon name="chevron" />
-                    </button>
-                  </span>
-                </>
-              );
-            })()}
-          </div>
           {tabAddons.length === 0 && !addonKind(selected.core) && (
           <div className="list-toolbar">
             {!addonKind(selected.core) && tabAddons.length === 0 && (
@@ -1147,6 +1089,52 @@ export function AddonsPage({ app }: { app: AppController }) {
             )}
           </div>
           )}
+            {(() => {
+              const canCopy = instances.some((one) => one.id !== selected.id && isNative(one.core) === isNative(selected.core));
+              const running = selected.status !== "stopped";
+              const kind = addonKind(selected.core);
+              const canBrowse = isNative(selected.core) ? usesMarket(selected) && !onWeb : !!kind && addonTab === kind;
+              const fromFile = () => (running ? setError(tr("Stop the server first, then add the file.")) : void pickAddonFiles());
+              const label = isNative(selected.core) ? tr("Add plugin") : addonTab === "plugin" ? tr("Add plugin") : tr("Add mod");
+              const items: ContextItem[] = [
+                ...(canBrowse ? [{ label: isNative(selected.core) ? tr("Pumpkin Market") : tr("Search and install"), icon: "search", onSelect: () => void openBrowse() }] : []),
+                { label: tr("From a file on this PC"), icon: "import", hint: running ? tr("Stop the server first") : undefined, onSelect: fromFile },
+                ...(canCopy ? [{ label: tr("Copy from another server"), icon: "copy", onSelect: () => setCompareOpen("addons") }] : []),
+              ];
+              return (
+                <>
+                  {!isNative(selected.core) && kind !== "plugin" && (
+                    <button
+                      className="button ghost small"
+                      disabled={!kind}
+                      data-tip={kind ? tr("Unpack a Modrinth modpack (.mrpack) or bundle the installed mods.") : tr("This core doesn't use mods.")}
+                      onClick={() => {
+                        setMrpackEntries([]);
+                        setModal("mrpack");
+                      }}
+                    >
+                      <Icon name="archive" />
+                      {tr("Modpack")}
+                    </button>
+                  )}
+                  <span className="wb-split">
+                    <button className="button primary wb-pill" onClick={() => (canBrowse ? void openBrowse() : fromFile())}>
+                      <Icon name="plus" />
+                      {label}
+                    </button>
+                    <button
+                      className="button primary wb-pill wb-split-more"
+                      aria-label={tr("More ways to add")}
+                      data-tip={tr("More ways to add")}
+                      onClick={(event) => openRunMenu(event, items)}
+                    >
+                      <Icon name="chevron" />
+                    </button>
+                  </span>
+                </>
+              );
+            })()}
+          </div>
 
           {marketUpdates.length > 0 && usesMarket(selected) && !onWeb && (
             <div className="addon-waiting">

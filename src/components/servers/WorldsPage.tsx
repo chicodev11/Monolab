@@ -471,9 +471,6 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   return (
     <>
         <div className="tool-content world-page">
-          <div className="wb-head world-head">
-            <h1>{tr("Worlds")}</h1>
-          </div>
           <div className={`world-stage map-page ${addon && !addon.installed ? "no-map" : ""}`}>
             <WorldSide
               worlds={worldTree.map(({ world, sizeMib }) => ({

@@ -329,7 +329,6 @@ export const instanceNav: {
   { id: "storage", label: tr("Storage"), icon: "archive" },
   { id: "memo", label: tr("Memo"), icon: "memo" },
 ];
-export const OWN_TITLE = new Set<Tool>(["console", "rewind", "databases", "addons", "logs", "monitor", "players", "properties", "worlds", "studio", "config", "shell", "backups"]);
 export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "more" | "app">> = {
   overview: "server",
   console: "server",

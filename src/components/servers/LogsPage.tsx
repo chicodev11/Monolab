@@ -154,7 +154,6 @@ export function LogsPage({
   return (
     <div className="tool-content log-page">
       <div className="wb-head log-head">
-        <h1>{tr("Logs")}</h1>
         <FilterTabs
           value={view === "audit" ? "runs" : view}
           onChange={onView}

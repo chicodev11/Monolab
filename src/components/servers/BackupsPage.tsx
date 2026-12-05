@@ -62,7 +62,6 @@ export function BackupsPage({
   adminOnly,
   onSchedule,
   onHistory,
-  heading,
 }: {
   server: BackupServer;
   open: string | null;
@@ -70,7 +69,6 @@ export function BackupsPage({
   adminOnly?: string;
   onSchedule?: () => void;
   onHistory?: () => void;
-  heading?: boolean;
 }) {
   const [view, setView] = useState<"backups" | "timeline">("backups");
   const { onError, onNotice, confirm, call } = useServices();
@@ -287,7 +285,6 @@ export function BackupsPage({
     <>
     <div className="tool-content backup-page">
       <div className="wb-head backup-head">
-        {heading && <h1>{tr("Backups")}</h1>}
         <FilterTabs
           label={tr("View")}
           value={view}
