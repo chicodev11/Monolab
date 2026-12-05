@@ -662,14 +662,11 @@
 .overview .java-card .java-note.warn { color: var(--warn); }
 .overview .java-card .java-note.warn svg { color: var(--warn); }
 .overview .java-card .java-note svg { color: var(--text); }
-.overview .status-strip strong { font-size: var(--fs-title); }
 .overview .setting-card { padding: 16px 16px; gap: 8px; }
 .overview .java-card .setting-title { margin: 0; white-space: nowrap; }
 .overview .java-card .java-row { margin: 0; }
 .overview .java-card .java-actions { display: inline-flex; gap: 4px; }
 .overview .java-card .icon-button { width: 34px; height: 34px; }
-.overview .status-strip > div { padding: 16px 16px; gap: 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
-.overview .status-strip > div + div { border-left: 1px solid var(--line-soft); }
 .memory-note { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-body); }
 .memory-note svg { width: 14px; height: 14px; color: var(--text-3); }
 .memory-note em { color: var(--warn); font-style: normal; }
@@ -680,13 +677,6 @@
   flex: 1 1 auto;
   overflow-y: auto;
   padding-bottom: 2px; gap: 12px; }
-.overview .status-strip > div > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px; font-size: var(--fs-body); }
-.overview .status-strip > div > strong { font-size: var(--fs-title); }
-.overview .status-strip strong.status-badge { font-size: var(--fs-title); }
-.overview .status-strip .strip-core .button.small { height: 30px; padding: 0 12px; font-size: var(--fs-body); }
 .overview .setting-title { font-size: var(--fs-card); }
 .overview .setting-title > strong { font-size: var(--fs-big); }
 .overview .setting-row strong { font-size: var(--fs-card); }

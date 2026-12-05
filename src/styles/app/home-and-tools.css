@@ -865,20 +865,6 @@
   font-style: normal;
 }
 
-.event-tabs {
-  display: flex;
-  justify-self: start; gap: 4px; padding: 4px; border: 0; border-radius: var(--r-md); background: var(--raise);
-}
-.event-tabs button {
-  padding: 8px 16px;
-  border: 0;
-  background: transparent;
-  font-size: var(--fs-card);
-  transition:
-    background var(--fast),
-    color var(--fast);
-}
-
 .instance-body:has(.log-page) {
   display: flex;
   overflow: hidden;

@@ -256,14 +256,6 @@ nav {
   background: var(--bg);
   padding: 16px var(--content-px) 12px; border-bottom-color: transparent;
 }
-.topbar-title h1 {
-  font-weight: 700;
-  letter-spacing: -0.025em;
-}
-.topbar-title p {
-  color: var(--text-3);
-  font-size: var(--fs-body);
-}
 .topbar-title strong {
   color: var(--text);
   font-weight: 600;

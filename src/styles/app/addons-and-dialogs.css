@@ -212,10 +212,6 @@ body.drag-scrolling * {
   cursor: grabbing !important;
   user-select: none !important;
 }
-.event-tabs button.chosen,
-:focus-visible {
-  outline-color: var(--accent);
-}
 
 .run-button.plain {
   border-color: var(--line);
@@ -1039,9 +1035,6 @@ input[type="number"]::-webkit-inner-spin-button {
   .topbar-actions .button {
     flex: none;
     white-space: nowrap;
-  }
-  .topbar-title h1 {
-    font-size: var(--fs-title);
   }
 
   .modal-backdrop {

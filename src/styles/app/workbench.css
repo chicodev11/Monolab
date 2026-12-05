@@ -191,8 +191,7 @@
 .sc-logo svg.lucide { width: 32px; height: 32px; }
 p, li, small, td, .muted { line-height: 1.55; }
 :root[data-density="compact"] { --row-h: var(--row-h-compact); }
-:focus-visible,
-.event-tabs button.chosen:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 :is(.search, .palette-input, .path-picker) input:focus-visible { outline: none; }
 
 .button.small { height: var(--control-sm); }
@@ -205,15 +204,6 @@ p, li, small, td, .muted { line-height: 1.55; }
   transition:
     background var(--fast),
     color var(--fast); height: var(--icon-button); border-radius: var(--r-sm); width: var(--icon-button); }
-
-.event-tabs button.chosen,
-.event-tabs button.chosen:hover {
-  color: var(--text);
-  background: var(--panel);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
-}
-.event-tabs button.chosen em,
-.event-tabs button.chosen small { color: var(--text-4); opacity: 1; }
 
 .pick-chip.on, .sftp-chip.on, .chip-button.on, .task-day.on, .pt-days button.on, .map-tool.on {
   color: var(--text);
@@ -1036,7 +1026,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-shell.wb .place-row { flex-wrap: wrap; }
 .app-shell.wb .place-row .list-summary { margin: 0; }
 .app-shell.wb .place-row .place-actions { margin-left: auto; }
-.app-shell.wb .topbar-title p:empty { display: none; }
 
 .player-quick { display: flex; flex: none; align-items: center; gap: 8px; }
 .player-quick-button { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: var(--r-full); font: 500 var(--fs-body) var(--sans); cursor: pointer; transition: background var(--fast), color var(--fast); justify-content: center; background: transparent; color: var(--text-3); width: 42px; height: 42px; }

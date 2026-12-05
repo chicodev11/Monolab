@@ -40,9 +40,6 @@
 .list-summary .summary-bar { display: block; height: 4px; margin-top: 8px; overflow: hidden; border-radius: var(--r-lg); background: var(--raise-hover); align-self: stretch; width: 100%; }
 .list-summary .summary-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text); transition: width 500ms var(--ease); }
 @media (prefers-reduced-motion: reduce) { .list-summary .summary-bar i { transition: none; } }
-
-.place-actions .place-java { width: 32px; }
-.place-actions .place-java svg { width: 17px; height: 17px; }
 .agent-chat-rows .list-main { min-width: 0; }
 .agent-group-name strong { min-width: 0; }
 .agent-group-name > svg { flex: none; }
@@ -501,7 +498,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   .pt-head, .card, .list-card, .addon-list > .addon-head, .settings-group, .audit-center,
   .player-add-card, .msmp-bar, .msmp-card .msmp-body, .cmp-table, .cmp-row.cmp-head, .cmp-file-view,
   .studio-side-card, .studio-home-card, .pregen-install, .pregen-progress, .addon-version,
-  .disk-stats > div, .adv-stats > div, .task-warn, .plugin-config-note, .bk-foot, .status-strip > div
+  .disk-stats > div, .adv-stats > div, .task-warn, .plugin-config-note, .bk-foot
 ) { background: var(--bg); }
 
 .app-shell.wb.in-server .wb-body :is(.memo-rail, .git-list, .git-detail, .git-note, .timeline-panel, .daily-stats, .studio-runs, .studio-test) { background: var(--bg); }

@@ -69,8 +69,6 @@
 .group-bar { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .group-bar strong { margin-right: 4px; color: var(--text-2); font-size: var(--fs-body); }
 .place-actions .button.small { white-space: nowrap; }
-.place-actions .place-java { position: relative; padding: 0; justify-content: center; height: 32px; }
-.place-actions .place-java .wb-dot { position: absolute; top: 5px; right: 5px; }
 .modal-backdrop.roomy .add-modal.ssh-dialog { width: min(720px, 100%); }
 .ssh-dialog-body { display: grid; gap: 8px; min-height: 0; overflow-y: auto; }
 

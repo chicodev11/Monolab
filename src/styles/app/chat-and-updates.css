@@ -225,9 +225,6 @@
 .player-detail,
 .timeline-panel,
 .mark-form,
-.overview .status-strip,
-.status-strip > div,
-.overview .status-strip > div,
 .setting-card,
 .addon-panel,
 .addon-search,
@@ -466,8 +463,6 @@
 .button.danger:hover:not(:disabled) { border-color: transparent; background: color-mix(in srgb, var(--danger) 24%, transparent); }
 .pick-chip:hover { border-color: transparent; background: var(--raise-hover); }
 .chip.ok, .chip.warn, .chip.danger { border-color: transparent; }
-.event-tabs button { border-radius: var(--r-sm); color: var(--text-2); font-weight: 600; }
-.event-tabs button:hover { background: var(--raise-hover); color: var(--text); }
 
 .overview-console .console-input,
 .console-input {
