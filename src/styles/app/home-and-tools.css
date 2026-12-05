@@ -537,15 +537,6 @@
 .crumbs button:not(:first-child) svg {
   transform: rotate(-90deg);
 }
-.file-more > svg {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  color: var(--text-4);
-}
-.file-more svg {
-  transform: rotate(90deg);
-}
 .qr-code {
   display: block;
   margin: 4px auto 8px;
@@ -936,30 +927,6 @@
   grid-template-rows: auto auto minmax(0, 1fr);
   overflow: hidden;
 }
-.log-body {
-  position: relative;
-  display: grid;
-  min-height: 0;
-}
-.log-lines {
-  display: block;
-  padding: 8px 0;
-  background: var(--inset);
-  font-family: var(--code);
-  font-size: var(--fs-label);
-  line-height: 1.55;
-}
-.log-line {
-  display: grid;
-  grid-template-columns: 62px 130px minmax(0, 1fr);
-  gap: 8px;
-  padding: 1px 12px;
-  color: var(--text-2);
-}
-.log-line:hover {
-  background: var(--raise);
-}
-.log-line.cont { grid-template-columns: minmax(0, 1fr); }
 
 .addon-panel {
   display: grid;

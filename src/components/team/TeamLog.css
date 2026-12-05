@@ -6,11 +6,6 @@
 .team-log-head p { margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-label); line-height: 1.45; max-width: 620px; }
 .team-log-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .team-log-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.team-log-filter { display: flex; align-items: center; gap: 6px; padding: 0 12px; height: 32px; border-radius: var(--r-sm); background: var(--panel); }
-.team-log-filter:focus-within { box-shadow: 0 0 0 1px var(--line-strong); }
-.team-log-filter svg { width: 14px; height: 14px; color: var(--text-4); }
-.team-log-filter input { width: 150px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body); outline: none; }
-.team-log-filter.wide input { width: 240px; }
 .team-log-toggle {
   display: inline-flex; align-items: center; gap: 6px; border: 0; color: var(--text-3); font: inherit; font-size: var(--fs-body); cursor: pointer; height: 36px; padding: 0 16px; border-radius: var(--r-full); background: var(--raise);
 }
@@ -24,7 +19,6 @@
   padding: 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2);
 }
 .team-log-box > .empty-block { flex: 1; }
-.team-log-loading { margin: 0; padding: 16px 12px; }
 
 .team-log-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; align-content: start; }
 .team-log-list > li { border-radius: var(--r-sm); min-width: 0; }
@@ -58,7 +52,6 @@
 @media (max-width: 760px) {
   .team-log-row { grid-template-columns: minmax(0, 1fr) auto; }
   .team-log-row time, .team-log-via { display: none; }
-  .team-log-filter, .team-log-filter input, .team-log-filter.wide input { flex: 1; width: auto; min-width: 0; }
 }
 
 .team-log.all .team-log-row { grid-template-columns: 160px minmax(80px, 150px) minmax(80px, 130px) minmax(80px, 140px) minmax(0, 1fr) auto; }

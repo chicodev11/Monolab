@@ -15,16 +15,6 @@
   font-size: var(--fs-card);
   outline: none;
 }
-
-.addon-filters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-.addon-gap {
-  flex: 1;
-}
 .pick-chips {
   display: flex;
   flex-wrap: wrap;

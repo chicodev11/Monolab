@@ -166,53 +166,6 @@
   background: var(--panel-2);
   overflow-y: auto;
 }
-.file-more {
-  display: grid;
-  grid-template-columns: 22px minmax(100px, 1fr) 72px 70px;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 12px;
-  text-align: left;
-  border: 0;
-  border-radius: var(--r-xs);
-  background: transparent;
-  font-size: var(--fs-card);
-  overflow: hidden;
-  color: var(--text-3);
-}
-.file-sort {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.file-sort:not(:disabled):hover,
-.file-sort.on {
-  color: var(--text);
-}
-.file-sort:disabled {
-  cursor: default;
-}
-.file-sort svg {
-  width: 12px;
-  height: 12px;
-  flex: none;
-}
-.file-sort.desc svg {
-  transform: rotate(180deg);
-}
-.file-more:hover {
-  color: var(--text);
-  background: var(--raise);
-}
 
 .monitor-grid {
   display: grid;
@@ -958,56 +911,6 @@ kbd {
 .property-switch {
   justify-self: end;
 }
-
-.daily-stats {
-  display: grid;
-  gap: 8px;
-}
-.daily-stats > span {
-  color: var(--text-3);
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
-.daily-stats > div {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-}
-.daily-stats > div > button {
-  padding: 12px 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-md);
-  color: inherit;
-  background: var(--panel-2);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--fast),
-    background var(--fast);
-}
-.daily-stats > div > button:hover {
-  border-color: var(--line-strong);
-  background: var(--raise);
-}
-.daily-stats > div > button.chosen {
-  border-color: var(--text-3);
-  background: var(--raise);
-}
-.daily-stats strong {
-  font-family: var(--mono);
-  font-size: var(--fs-body);
-}
-.daily-stats p {
-  margin-top: 4px;
-  font-size: var(--fs-body);
-}
-.daily-stats small {
-  display: block;
-  margin-top: 4px;
-  color: var(--text-3);
-  font-size: var(--fs-body);
-}
 .timeline-panel {
   border: 1px solid var(--line-soft);
   border-radius: var(--r-md);
@@ -1701,14 +1604,6 @@ kbd {
   width: 15px;
   height: 15px;
   transform: rotate(180deg);
-}
-
-.file-name {
-  overflow: hidden;
-  min-width: 0;
-  flex: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .browse-body {

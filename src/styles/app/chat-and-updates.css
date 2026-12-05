@@ -223,7 +223,6 @@
 .world-fields,
 .rule-grid,
 .player-detail,
-.daily-stats > div > button,
 .timeline-panel,
 .mark-form,
 .overview .status-strip,
@@ -707,17 +706,6 @@ button.sftp-crumb:hover { background: var(--raise-hover); }
 .backup-auto { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-family: var(--sans); font-size: var(--fs-card); font-weight: 600; letter-spacing: 0; }
 .backup-auto svg { width: 15px; height: 15px; color: var(--text-3); }
 .log-console .live-head { flex-wrap: wrap; row-gap: 8px; }
-
-.file-list > .file-empty {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 56px 16px;
-  color: var(--text-3);
-  text-align: center;
-}
-.file-list > .file-empty svg { width: 22px; height: 22px; color: var(--text-4); }
 
 .sftp-pane-head .sftp-title { flex: 0 1 auto; min-width: 150px; max-width: 46%; }
 .sftp-title .dropdown-trigger:hover { background: var(--raise-hover); }

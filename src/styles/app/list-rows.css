@@ -33,22 +33,6 @@
 .stat-player-list { min-height: 0; overflow-y: auto; }
 
 .file-list { gap: 0; }
-.file-head-list { position: sticky; top: 0; z-index: 3; border-bottom: 1px solid var(--line-soft); border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--panel-2); }
-.file-head-list .file-head { min-height: 40px; padding-block: 2px; }
-.file-virtual { position: relative; user-select: none; }
-.file-virtual > .list-row { position: absolute; top: 0; left: 0; width: 100%; }
-.file-cols .list-lead { width: 58px; justify-content: flex-start; gap: 12px; }
-.file-cols .file-pick { width: 15px; height: 15px; margin: 0; border-radius: var(--r-xs); }
-.file-cols .file-pick::before { width: 3px; height: 6px; margin-top: -1px; }
-.file-mark { display: inline-grid; flex: none; width: 30px; height: 30px; place-items: center; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }
-.file-mark svg { width: 16px; height: 16px; }
-.file-head .file-mark { background: none; }
-.file-row:hover .file-mark { background: var(--raise-hover); }
-.file-head .list-meta .file-sort { justify-content: flex-end; }
-.file-more-menu { width: 30px; height: 30px; color: var(--text-4); }
-.file-row:hover .file-more-menu,
-.file-more-menu:hover,
-.file-more-menu[data-state="open"] { color: var(--text); }
 
 .bk-days .list-row:hover .bk-mark { background: var(--raise-hover); }
 .bk-days .list-actions .button svg { width: 14px; height: 14px; }
@@ -261,7 +245,5 @@
 .app-shell.wb .rewind-rows .list-row.selected .list-title { font-weight: 600; }
 .app-shell.wb .rewind-rows .list-lead { width: auto; }
 .app-shell.wb .addon-list .addon-icon-space { width: 42px; }
-.app-shell.wb .file-cols .list-actions { justify-content: flex-end; }
-.app-shell.wb .file-row .file-more-menu { margin-right: 12px; }
 .role-chevron.open { transform: rotate(180deg); }
 .players-list > .list-row::before { display: none; }

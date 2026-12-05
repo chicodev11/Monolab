@@ -7,8 +7,6 @@
 .wb-homerail button.on { background: var(--raise); color: var(--text); }
 .wb-homerail button.on::before { position: absolute; left: -12px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 var(--r-xs) var(--r-xs) 0; background: var(--text); }
 .wb-homerail .wb-dot { position: absolute; top: 8px; right: 8px; }
-.wb-homerail .wb-count { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-sm); background: var(--raise-hover); color: var(--text-2); font-size: var(--fs-label); line-height: 16px; }
-.wb-homerail-line { width: 28px; height: 1px; margin: 4px 0; background: var(--line); }
 .wb-homerail-gap { flex: 1; }
 .app-shell.wb:not(.in-server) .wb-body .workspace { padding-top: 12px; padding-left: 0; }
 .app-frame:has(.wb-homerail) .modal-backdrop.as-panel { left: 69px; }
@@ -21,7 +19,6 @@
 .wb-rail button > span { width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
 .wb-rail button:hover { background: var(--raise); color: var(--text); }
 .wb-rail button.selected { background: var(--raise); color: var(--text); font-weight: inherit; }
-.wb-rail .wb-homerail-line { flex: none; }
 
 .relay-join { display: flex; gap: 8px; }
 .relay-join input { width: 150px; letter-spacing: 0.06em; }
@@ -90,18 +87,6 @@
   .studio-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .studio-preview, .studio-preview-none { margin: 0 8px 8px; }
 }
-.msmp-card { display: grid; gap: 12px; margin-bottom: 16px; }
-.msmp-head, .msmp-rules-head { display: flex; align-items: center; gap: 12px; }
-.msmp-head .muted { flex: 1; font-size: var(--fs-body); }
-.msmp-rules-head { justify-content: space-between; margin-top: 8px; }
-.msmp-rules-head .search { max-width: 320px; flex: 1; }
-.msmp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 16px; }
-.msmp-row { display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; color: var(--text); font-size: var(--fs-body); }
-.msmp-row > span { display: grid; min-width: 0; gap: 1px; }
-.msmp-row code { overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
-.msmp-row select { min-width: 130px; }
-.msmp-number { width: 96px; }
-.msmp-text { width: min(220px, 45%); }
 
 .task-head small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-x { flex: none; width: 28px; height: 28px; }
@@ -196,10 +181,6 @@
 .agent-group-head .wb-icon { width: 28px; height: 28px; }
 .agent-group-list { display: grid; gap: 1px; }
 .agent-main { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
-.agent-main-head { display: flex; align-items: center; gap: 8px; padding: 16px 20px 8px; }
-.agent-main-head svg { width: 15px; height: 15px; color: var(--text-3); }
-.agent-main-head strong { font-size: var(--fs-body); }
-.agent-main-head small { color: var(--text-4); font-size: var(--fs-label); }
 .agent-shared-note { margin: 0; padding: 0 20px 8px; font-size: var(--fs-body); }
 .agent-main > .claude-page { flex: 1; min-height: 0; padding-top: 12px; }
 @media (max-width: 760px) { .agent-home { grid-template-columns: minmax(0, 1fr); } .agent-side { border-right: 0; max-height: 40vh; } }
@@ -248,34 +229,14 @@
 .mlt-handle input { min-width: 0; width: 180px; }
 .mlt-at { color: var(--text-3); font-size: var(--fs-body); }
 .mlt-bad { color: var(--danger); }
-.mlt-team { border-bottom: 1px solid var(--line-soft); }
-.mlt-team:last-of-type { border-bottom: 0; }
-.settings-group .mlt-team .setting-row { border-bottom: 0; }
-.mlt-team-head { width: calc(100% + 16px); text-align: left; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; }
-.mlt-team-head svg { width: 14px; height: 14px; color: var(--text-3); transition: transform 160ms var(--ease); }
-.mlt-team-head[aria-expanded="true"] svg { transform: rotate(180deg); }
 .mlt-panel { padding: 4px 0 16px; display: grid; gap: 12px; }
-.mlt-tabs { display: flex; gap: 4px; }
-.mlt-tabs button { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-3); font: inherit; font-size: var(--fs-body); cursor: pointer; }
-.mlt-tabs button:hover { color: var(--text-2); }
-.mlt-tabs button.on { background: var(--raise); color: var(--text); }
 .mlt-activity { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .mlt-role { width: 150px; }
 .mlt-team-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.mlt-invite-form label { display: grid; font-size: var(--fs-label); color: var(--text-3); min-width: 130px; }
-.mlt-invite-form .mlt-switch { min-width: 0; display: inline-flex; align-items: center; height: 36px; gap: 8px; }
-.mlt-made { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.mlt-made code { padding: 8px 12px; border-radius: var(--r-sm); background: var(--inset); color: var(--text); font-size: var(--fs-body); user-select: all; word-break: break-all; }
-.mlt-made small { flex-basis: 100%; }
 .mlt-number { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: var(--fs-body); letter-spacing: 0.04em; color: var(--text); user-select: all; }
-.mlt-invite-person { flex: 1; min-width: 0; }
-.mlt-invite-person input { flex: 1; min-width: 140px; text-align: left; }
 .mlt-activity li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 8px; font-size: var(--fs-body); }
 .mlt-activity time { flex: none; font-size: var(--fs-label); }
 .mlt-empty { margin: 0; padding: 4px 8px; }
-@media (prefers-reduced-motion: reduce) {
-  .mlt-team-head svg { transition: none; }
-}
 .settings-group .setting-row > .mlt-me { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: 12px; }
 .mlt-me > div { display: grid; gap: 2px; text-align: left; }
 .setting-input.mlt-handle input { text-align: left; }
@@ -338,8 +299,6 @@
 .space-pick > svg:last-child { width: 14px; height: 14px; color: var(--text-3); }
 .space-pick:hover { background: var(--raise); }
 .space-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.team-space { max-width: 980px; }
-.team-space .mlt-panel { border: 0; padding: 0; background: none; }
 
 .git-page .card { display: grid; gap: 8px; }
 .git-start { display: flex; align-items: center; gap: 16px; justify-content: space-between; flex-wrap: wrap; }
@@ -359,7 +318,6 @@
 .git-line.del { color: var(--text-4); text-decoration: line-through; text-decoration-color: var(--line-strong); }
 .git-build { max-height: 260px; }
 .git-file-picks { display: flex; flex-wrap: wrap; gap: 8px; }
-.git-hint { margin: 0; }
 .git-repos li { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line-soft); }
 .git-repo-head { display: flex; align-items: center; gap: 8px; }
 .git-repo-head .git-url { flex: 1; min-width: 0; }
@@ -471,8 +429,6 @@
 
 .editing-chip { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin: 8px 8px 0; font-size: var(--fs-label); }
 .editing-chip svg { width: 13px; height: 13px; }
-
-.memo-view-switch { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 .memo-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .memo-column { display: flex; min-height: 160px; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--raise); }
 .memo-column.dropping { border-style: dashed; }
@@ -529,7 +485,6 @@
     overflow-y: hidden;
   }
   .app-shell.wb .wb-homerail button.on::before,
-  .app-shell.wb .wb-homerail-line,
   .app-shell.wb .wb-homerail-gap,
   .app-shell.wb .wb-homerail-servers,
   .app-shell.wb .wb-rail .nav-mark,
@@ -656,7 +611,6 @@
 .studio-body.with-split > .studio-preview { margin-left: 0; }
 
 .agent-main { padding: 0 16px 16px 8px; }
-.agent-main-head { padding-left: 16px; }
 .studio-page .studio-group + .studio-group { margin-top: 2px; padding-top: 4px; }
 .studio-page .studio-group-head { padding: 0 4px 0 0; }
 .studio-page .studio-live .studio-group-head { padding: 0; }
@@ -668,5 +622,4 @@
 .agent-side { border-right: 0; min-width: 0; }
 .agent-home.compact .agent-side { padding: 16px 16px 16px 16px; border-right: 0; }
 .agent-home.compact .agent-main { padding: 0 12px 12px; }
-.agent-home.compact .agent-main-head { padding: 12px 8px 8px 8px; }
 .app-shell.wb.in-server:has(.wb-homerail) { --home-w: 68px; }
