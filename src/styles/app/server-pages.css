@@ -1052,6 +1052,7 @@ kbd {
   padding-top: 4px;
   flex: 1;
   min-width: 0;
+  padding: 16px var(--content-px) 24px;
 }
 
 .field-inline {
@@ -1491,9 +1492,6 @@ kbd {
 .workspace-body {
   padding: 16px var(--content-px) 24px;
 }
-.instance-body {
-  padding: 16px var(--content-px) 24px;
-}
 
 .tool-content {
   gap: 8px;
@@ -1726,6 +1724,9 @@ kbd {
   left: 0;
   background: var(--line);
   content: "";
+  top: 6px;
+  height: 14px;
+  border-radius: var(--r-xs);
 }
 .range-pair .range-fill {
   position: absolute;
@@ -1769,6 +1770,7 @@ kbd {
   appearance: none;
   cursor: grab;
   pointer-events: auto;
+  border-radius: var(--r-xs);
 }
 .range-pair .memory-slider:active::-webkit-slider-thumb {
   cursor: grabbing;

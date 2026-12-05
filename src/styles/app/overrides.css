@@ -19,8 +19,6 @@
 .tick-history-legend { color: var(--text-4); font-family: var(--mono); font-size: var(--fs-label); }
 .tick-history .base { stroke: var(--line); stroke-width: 1; }
 .tick-history rect { fill: var(--text-3); }
-
-.wb-homerail button.on::before { content: none; }
 .agent-group-tile { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: var(--r-xs); background: var(--raise); }
 .agent-group-tile svg { width: 13px; height: 13px; color: var(--text-2); }
 .agent-chat-rows .wb-icon.danger { background: transparent; color: var(--text-3); }
@@ -103,8 +101,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .studio-tools .studio-assets-entry:hover svg,
 .studio-tools .studio-assets-entry.chosen svg { color: var(--text); }
 .add-modal.player-detail .monitor-grid > .player-world { grid-column: span 2; }
-
-.server-layout.cards .server-card { min-height: 76px; }
 .server-layout.cards .sc-meta { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
 .server-layout.cards .sc-meta-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .server-layout.cards .server-name-text {
@@ -242,7 +238,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .monolink-page > .team-log > .team-log-head { margin-top: 0; }
 
 .addon-bar .ui-tabs:has(> .ui-tab:only-child) { display: none; }
-.app-shell.wb .addon-page .addon-bar .addon-search { order: -1; }
 .monolink-page > .team-log > .team-log-head strong { display: none; }
 .addon-list .addon-icon { width: 34px; height: 34px; border-radius: var(--r-sm); }
 .addon-list .addon-icon.empty svg { width: 16px; height: 16px; }
@@ -430,8 +425,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 
 .stats-toast .task-head { align-items: flex-start; }
 .stats-toast .task-head small { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.45; }
-
-.server-layout.cards .server-name { gap: 8px; min-width: 0; }
 .server-layout.cards .server-name .wb-state { flex: none; font-size: var(--fs-label); }
 .wb-card .sc-side { display: flex; align-items: center; gap: 2px; }
 .wb-card .sc-tool { width: 34px; height: 34px; color: var(--text-3); }

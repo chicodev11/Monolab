@@ -448,14 +448,6 @@
   background: color-mix(in srgb, var(--text) 22%, transparent);
   pointer-events: none;
 }
-.range-pair::before {
-  top: 6px;
-  height: 14px;
-  border-radius: var(--r-xs);
-}
-.range-pair .memory-slider::-webkit-slider-thumb {
-  border-radius: var(--r-xs);
-}
 
 .setting-row.about-row {
   align-items: flex-start;
@@ -550,7 +542,7 @@
 .rail-versions label small { margin-left: auto; color: var(--text-4); font-size: var(--fs-label); }
 .rail-more { justify-self: start; margin: 4px 0 0 4px; }
 .catalog-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.catalog-card { position: relative; display: grid; border: 1px solid var(--line-soft); background: var(--panel); overflow: hidden; transition: border-color 160ms var(--ease); align-items: center; padding: 16px 20px; grid-template-columns: 52px minmax(0, 1fr) minmax(140px, auto); gap: 16px; }
+.catalog-card { position: relative; display: grid; border: 1px solid var(--line-soft); background: var(--panel); overflow: hidden; transition: border-color 160ms var(--ease); align-items: center; padding: 16px 20px; grid-template-columns: 52px minmax(0, 1fr) minmax(140px, auto); gap: 16px; border-radius: var(--r-md); }
 .catalog-card.skeleton { min-height: 118px; border-style: dashed; background: var(--panel-2); animation: shimmer 1.4s ease-in-out infinite alternate; }
 .catalog-card .catalog-icon.empty { display: grid; place-items: center; background: var(--panel-2); color: var(--text-4); }
 .catalog-main { display: grid; min-width: 0; align-content: start; gap: 4px; }
@@ -735,7 +727,6 @@
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea { transition: border-color 160ms var(--ease), box-shadow 200ms var(--ease); }
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, textarea:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 8%, transparent); }
 :is(.search, .palette-input, .path-picker) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus { box-shadow: none; }
-.chip { transition: border-color 140ms var(--ease), background 140ms var(--ease), color 140ms var(--ease); }
 .chip:hover { border-color: var(--line); color: var(--text); }
 .upgrade-rollback { display: flex; justify-content: flex-end; margin: 4px 0 0; }
 

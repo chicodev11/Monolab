@@ -196,7 +196,7 @@
 
 .agent-chat-rows .list-actions .wb-icon { width: 26px; height: 26px; }
 .agent-chat-rows .list-actions svg { width: 13px; height: 13px; }
-.agent-chat-rows .list-title { font-weight: var(--weight-normal); }
+.agent-chat-rows .list-title { font-weight: var(--weight-normal); color: var(--text-2); font-size: var(--fs-body); }
 .agent-chat-rows .list-row.selected .list-title { font-weight: var(--weight-semibold); }
 .agent-chat-tag { flex: none; border-radius: var(--r-xs); background: var(--raise); color: var(--text-3); padding: 1px 8px; font-size: var(--fs-label); }
 .agent-chat-renaming { padding-block: 4px; }
@@ -233,7 +233,6 @@
 .studio-rows .list-row.selected .list-title { color: var(--text); }
 .studio-rows .list-sub { font-size: var(--fs-label); }
 .agent-chat-rows .list-row { padding-left: 32px; flex-wrap: nowrap; }
-.agent-chat-rows .list-title { color: var(--text-2); font-size: var(--fs-body); }
 .agent-chat-rows .list-row:hover .list-title,
 .agent-chat-rows .list-row.selected .list-title { color: var(--text); }
 .agent-group, .agent-group-list, .agent-chat-rows, .agent-chat-rows .list-row { min-width: 0; }

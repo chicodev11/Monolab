@@ -424,7 +424,7 @@ div.wb-brand:hover { background: transparent; }
   flex-direction: column;
   margin: 0;
   overflow-y: auto;
-  scrollbar-width: none; align-items: center; gap: 8px; padding: 16px 0 16px; border-right: 1px solid color-mix(in srgb, var(--text) 24%, transparent); transition: none;
+  scrollbar-width: none; align-items: center; gap: 8px; padding: 16px 0 16px; border-right: 1px solid color-mix(in srgb, var(--text) 24%, transparent); transition: none; flex: 0 0 68px;
 }
 .wb-rail::-webkit-scrollbar { display: none; }
 .wb-rail .nav-mark { display: none; }
@@ -1149,7 +1149,7 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .project-body > .project-overview { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
 .project-overview > .project-links { position: static; align-self: start; }
 @media (max-width: 900px) { .project-body:has(> .project-overview) { display: block; overflow: auto; } .app-shell.wb .project-overview > .md-body { max-height: none; } }
-.app-shell.wb .addon-page .addon-bar .addon-search { width: 320px; }
+.app-shell.wb .addon-page .addon-bar .addon-search { width: 320px; order: -1; }
 .log-page > .page-body { overflow: hidden; padding-bottom: 0; }
 .log-page > .page-body > *,
 .log-page .timeline-panel,
@@ -1165,7 +1165,6 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .log-page .crash-page { overflow: hidden; }
 .props-lock.page-body:has(> .props-section:only-child) { overflow: hidden; padding-bottom: 0; }
 .props-lock.page-body > .props-section:only-child { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-.disk-body { flex-direction: column; }
 .disk-body > * { flex: none; }
 .disk-body > .disk-list { flex: 1 1 auto; min-height: 160px; align-content: start; padding: 0 12px 12px; overflow-y: auto; border-radius: var(--r-md); background: var(--bg); }
 .disk-body > .disk-list > h4 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 0 8px; background: var(--bg); }
