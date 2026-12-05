@@ -7700,8 +7700,47 @@ fn export_bindings_here(path: &std::path::Path) -> Result<(), String> {
     if !text.contains(from) {
         return Err("The bindings have no invoke import line — did tauri-specta change?".into());
     }
-    let text = text.replace(from, "import { call as __TAURI_INVOKE } from \"./bridge\";");
+    let text = strip_comments(&text.replace(from, "import { call as __TAURI_INVOKE } from \"./bridge\";"));
     fs::write(path, text).map_err(|error| error.to_string())
+}
+
+fn strip_comments(text: &str) -> String {
+    let mut kept: Vec<&str> = Vec::new();
+    let mut in_block = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if in_block {
+            in_block = !trimmed.ends_with("*/");
+            continue;
+        }
+        if trimmed.starts_with("/*") {
+            in_block = !trimmed.ends_with("*/");
+            continue;
+        }
+        if trimmed.starts_with("//") {
+            continue;
+        }
+        kept.push(match line.find(" // ").or_else(|| line.find("\t// ")) {
+            Some(at) => line[..at].trim_end(),
+            None => line,
+        });
+    }
+    let mut out = String::new();
+    let mut blank = false;
+    for line in kept {
+        if line.trim().is_empty() {
+            if blank {
+                continue;
+            }
+            blank = true;
+            out.push('\n');
+        } else {
+            blank = false;
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out.trim_start().to_string()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

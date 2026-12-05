@@ -1325,10 +1325,9 @@ button.ch-account > b { color: var(--text); }
   .app-shell.wb .wb-rail.pinned, .app-shell.wb .wb-rail.pinned:hover { flex-basis: 212px; margin-right: 0; box-shadow: none; background: transparent; }
 }
 .app-shell.wb .wb-rail.unpinned:hover, .app-shell.wb .wb-homerail:hover { margin-right: 0 !important; box-shadow: none !important; transition-delay: 300ms !important; }
-.app-shell.wb .wb-rail .rail-fold { align-self: flex-start; width: 34px; height: 34px; margin: auto 0 0 4px; padding: 0; justify-content: center; gap: 0; border-radius: var(--r-sm); color: var(--text-4); }
+.app-shell.wb .wb-rail .rail-fold { align-self: flex-start; width: 34px; height: 34px; margin: auto 0 0 5px; padding: 0; justify-content: center; gap: 0; border-radius: var(--r-sm); color: var(--text-4); }
 .app-shell.wb .wb-rail .rail-fold svg { width: 18px; height: 18px; }
 .app-shell.wb .wb-rail .rail-fold:hover { color: var(--text); }
-.app-shell.wb .wb-rail.unpinned .rail-fold { align-self: center; margin-left: 0; }
 .app-shell.wb .wb-rail:has(.rail-bottom) .rail-fold { margin-top: 4px; }
 .palette-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; justify-items: center; align-items: start; padding-top: 12vh; background: rgb(0 0 0 / 45%); }
 .palette { display: flex; flex-direction: column; width: min(640px, calc(100vw - 32px)); max-height: 64vh; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--panel); box-shadow: 0 24px 64px rgb(0 0 0 / 45%); }
