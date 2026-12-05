@@ -21,7 +21,7 @@
   background: var(--panel-2);
 }
 .tool-content.memo-page .memo-rail-group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.tool-content.memo-page .memo-rail-notes { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.tool-content.memo-page .memo-rail-notes { min-height: 0; overflow-y: auto; }
 .tool-content.memo-page .memo-rail-head {
   display: flex;
   align-items: center;

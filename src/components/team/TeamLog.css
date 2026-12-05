@@ -12,8 +12,7 @@
 .team-log-filter input { width: 150px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body); outline: none; }
 .team-log-filter.wide input { width: 240px; }
 .team-log-toggle {
-  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-sm);
-  background: var(--panel); color: var(--text-3); font: inherit; font-size: var(--fs-body); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; border: 0; color: var(--text-3); font: inherit; font-size: var(--fs-body); cursor: pointer; height: 36px;
 }
 .team-log-toggle:hover { color: var(--text); }
 .team-log-toggle[aria-pressed="true"] { background: var(--raise); color: var(--text); box-shadow: 0 0 0 1px var(--line-strong); }
@@ -66,7 +65,7 @@
 .team-log-server-name { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-log-server { min-width: 180px; }
 .team-log-server .dropdown-trigger { height: 36px; border-radius: var(--r-full); }
-.team-log-toggle { height: 36px; padding: 0 16px; border-radius: var(--r-full); background: var(--raise); }
+.team-log-toggle { padding: 0 16px; border-radius: var(--r-full); background: var(--raise); }
 .monolink-page > .team-log { flex: 1 1 auto; min-height: 0; }
 .monolink-page > .wb-head { flex: none; }
 @media (max-width: 760px) {

@@ -64,15 +64,14 @@
 
 .addon-list > .addon-head { position: sticky; top: -4px; z-index: 2; min-height: 40px; margin: -4px -4px 0; padding: 2px calc(var(--list-pad) + 4px); border-bottom: 1px solid var(--line-soft); border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--panel-2); }
 .addon-list .list-lead { gap: 12px; }
-.addon-icon-space { display: inline-block; width: 40px; }
+.addon-icon-space { display: inline-block; }
 .addon-head-tasks { width: 100%; text-align: right; }
-.addon-list .addon-icon { width: 40px; height: 40px; border-radius: var(--r-sm); }
 .addon-row.off .list-title,
 .addon-row.off .addon-icon { opacity: 0.55; }
 .addon-row .list-sub .warn { color: var(--warn); }
 .addon-list .list-meta { justify-content: flex-start; text-align: left; white-space: normal; }
 .addon-list .addon-ver { display: grid; min-width: 0; gap: 2px; }
-.addon-list .addon-ver strong { overflow: hidden; color: var(--text-2); font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.addon-list .addon-ver strong { overflow: hidden; font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
 .addon-list .addon-ver small { overflow: hidden; color: var(--text-4); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
 .addon-list .list-actions .icon-button { width: 30px; height: 30px; }
 .addon-list .list-actions .icon-button.danger:hover { color: var(--danger); }
@@ -209,8 +208,6 @@
 .rewind-rows .list-header + .list-row { border-top: 0; }
 .rewind-search,
 .git-list > .rewind-rows { flex: none; }
-
-.studio-rows .list-row { padding-left: 32px; }
 .studio-rows .studio-row.off .list-title { color: var(--text-3); }
 
 .skills-rows .list-title { font: var(--fs-body) var(--code); }
@@ -253,12 +250,11 @@
 .studio-rows .list-row:hover .list-title,
 .studio-rows .list-row.selected .list-title { color: var(--text); }
 .studio-rows .list-sub { font-size: var(--fs-label); }
-.agent-chat-rows .list-row { padding-left: 36px; }
+.agent-chat-rows .list-row { padding-left: 32px; }
 .agent-chat-rows .list-title { color: var(--text-2); font-size: var(--fs-body); }
 .agent-chat-rows .list-row:hover .list-title,
 .agent-chat-rows .list-row.selected .list-title { color: var(--text); }
 .agent-group, .agent-group-list, .agent-chat-rows, .agent-chat-rows .list-row { min-width: 0; }
-.agent-chat-rows .list-row { padding-left: 32px; }
 .addon-icon-space { width: 34px; }
 .app-shell.wb .studio-page .studio-rows .list-row::before,
 .app-shell.wb .rewind-rows .list-row::before { display: none; }
@@ -266,8 +262,6 @@
 .app-shell.wb .rewind-rows .list-row.selected .list-title { font-weight: 600; }
 .app-shell.wb .rewind-rows .list-lead { width: auto; }
 .app-shell.wb .addon-list .addon-icon-space { width: 42px; }
-.app-shell.wb .file-row .file-mark { width: 34px; height: 34px; border-radius: var(--r-sm); }
-.app-shell.wb .file-cols .list-lead { width: 62px; }
 
 .mlt-members .list-actions { gap: 8px; align-items: center; }
 .app-shell.wb .file-cols .list-actions { justify-content: flex-end; }

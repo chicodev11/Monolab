@@ -137,9 +137,7 @@
 .mlt-panel.mlt-view { display: flex; flex-direction: column; gap: 14px; padding: 0; min-width: 0; }
 .mlt-view-head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 12px 14px;
 }
 .mlt-view-title { display: grid; gap: 2px; min-width: 0; }
 .mlt-view-title h2 { margin: 0; font-size: var(--fs-title); line-height: 28px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -160,7 +158,6 @@
 
 .mlt-view-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
   align-items: start;
   gap: 14px;
   min-width: 0;
@@ -258,7 +255,6 @@
 }
 
 .mlp.mlp-single { grid-template-columns: minmax(0, 1fr); }
-.mlt-view-grid { grid-template-columns: minmax(0, 1fr); }
 .mlt-view-head { grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; }
 .mlt-view-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .mlt-switcher {

@@ -42,7 +42,7 @@
 .ch-card { position: relative; display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line-soft); border-radius: var(--r-lg); background: var(--panel); transition: border-color var(--fast), background var(--fast); }
 .ch-card:hover { border-color: var(--line-strong); background: var(--panel-2); }
 .ch-card-art { position: relative; }
-.ch-card-play { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--primary); color: var(--primary-ink); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); opacity: 0; transform: translateY(4px); transition: opacity var(--fast), transform var(--fast); cursor: pointer; }
+.ch-card-play { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; border: 0; border-radius: 50%; color: var(--primary-ink); opacity: 0; transform: translateY(4px); transition: opacity var(--fast), transform var(--fast); cursor: pointer; }
 .ch-card:hover .ch-card-play, .ch-card-play:focus-visible { opacity: 1; transform: none; }
 .ch-card-play svg { width: 18px; height: 18px; }
 .ch-card-text { display: grid; gap: 3px; min-width: 0; padding-right: 28px; }

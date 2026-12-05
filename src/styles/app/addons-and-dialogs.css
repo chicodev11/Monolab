@@ -38,22 +38,12 @@
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: var(--r-full);
-  background: var(--panel);
   color: var(--text-2);
   font-size: var(--fs-body);
   transition:
     background var(--fast),
     border-color var(--fast),
     color var(--fast);
-}
-.pick-chip:hover {
-  border-color: var(--line-strong);
-  background: var(--raise);
-}
-.pick-chip.on {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-ink);
 }
 .pick-chip em {
   color: var(--text-4);
@@ -86,8 +76,6 @@
   transition:
     background var(--fast),
     border-color var(--fast);
-}
-.addon-pick span {
   display: grid;
   place-items: center;
   color: var(--primary-ink);
@@ -127,8 +115,6 @@
   font-size: var(--fs-label);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.addon-ver small {
   font-family: var(--mono);
 }
 .addon-new {
@@ -418,7 +404,6 @@ body.drag-scrolling * {
 
 .dep-dialog {
   display: grid;
-  width: min(560px, 100%);
   gap: 16px;
   padding: 24px;
   border: 1px solid var(--line);
@@ -987,8 +972,6 @@ input[type="number"]::-webkit-inner-spin-button {
   width: min(820px, 100%);
   height: auto;
   max-height: 100%;
-  margin: 0 auto;
-  overflow-y: auto;
 }
 
 .web-link span {
@@ -1121,12 +1104,10 @@ input[type="number"]::-webkit-inner-spin-button {
   min-height: 100dvh;
   padding: 24px;
   place-items: center;
-  background: var(--bg);
 }
 .web-login-card {
   display: grid;
   width: 100%;
-  max-width: 340px;
   gap: 12px;
   padding: 28px 28px 28px;
   border: 1px solid var(--line);
@@ -1183,7 +1164,6 @@ input[type="number"]::-webkit-inner-spin-button {
   line-height: 1.6;
 }
 .cf-warn {
-  border-color: var(--warn);
   color: var(--text);
 }
 .cf-mods {
@@ -1230,20 +1210,17 @@ input[type="number"]::-webkit-inner-spin-button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
-  padding: 0 16px;
   border: 1px solid var(--line-2);
   border-radius: var(--r-full);
   color: var(--text);
   background: var(--raise-hover);
   box-shadow: var(--shadow-md);
   font-size: var(--fs-body);
-  cursor: pointer;
+  cursor: pointer; width: 36px; height: 36px; padding: 0; justify-content: center;
 }
 .console-tail:hover {
   background: var(--panel-2);
 }
-.console-tail { width: 36px; height: 36px; padding: 0; justify-content: center; }
 .console-tail svg { width: 16px; height: 16px; }
 
 .addon-waiting {
@@ -1331,7 +1308,6 @@ input[type="number"]::-webkit-inner-spin-button {
   background: var(--panel);
 }
 .backup-row:hover {
-  border-color: var(--line);
   background: var(--panel-2);
 }
 .backup-mark {

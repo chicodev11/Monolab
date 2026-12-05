@@ -10,6 +10,7 @@
   border-radius: var(--r-sm);
   background: var(--panel-2);
   overflow: hidden;
+  position: relative;
 }
 
 .studio-model-stage .model-view {
@@ -80,10 +81,6 @@
 
 .studio-model-problems {
   padding-left: 20px;
-}
-
-.studio-model-stage {
-  position: relative;
 }
 
 .studio-stage-reset {

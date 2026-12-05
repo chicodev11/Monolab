@@ -60,7 +60,7 @@
 .mc-slot.full { background: #6f6f6f; }
 .mc-slot-mark { font-weight: 700; letter-spacing: -0.02em; }
 .mc-slot small { position: absolute; right: 1px; bottom: 0; font-size: var(--fs-label); }
-.mc-tooltip { display: grid; gap: 2px; min-width: 180px; max-width: 100%; padding: 8px 8px; border: 2px solid #2a2a2a; background: #101010; color: #fff; }
+.mc-tooltip { display: grid; gap: 2px; min-width: 180px; max-width: 100%; color: #fff; }
 .mc-tooltip-enchant { color: #aaa; }
 .mc-tooltip-blue { color: #5555ff; }
 .mc-tooltip-id { margin-top: 4px; color: #555; font-size: var(--fs-label); }
@@ -320,10 +320,8 @@
 .mc-tab-name { flex: 1; min-width: 0; }
 .mc-dialog-box-art { width: 40px; height: 40px; flex: none; image-rendering: pixelated; }
 .mc-world-block { display: inline-flex; align-items: center; gap: 6px; }
-.mc-world-block .mc-slot { width: 16px; height: 16px; }
 .mc-trades { display: grid; gap: 4px; }
 .mc-trade { display: flex; align-items: center; gap: 6px; }
-.mc-trade-gap { width: 26px; }
 .mc-trade-arrow { width: 20px; height: 18px; margin: 0 4px; image-rendering: pixelated; }
 .mc-painting { display: grid; justify-items: center; gap: 8px; }
 .mc-painting img { image-rendering: pixelated; }

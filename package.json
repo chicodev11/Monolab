@@ -14,6 +14,7 @@
     "i18n:unused": "node scripts/i18n-unused.mjs",
     "i18n:todo": "node scripts/i18n-todo.mjs",
     "css:prune": "node scripts/css-prune.mjs",
+    "css:check": "node scripts/css-check.mjs",
     "build:app": "node scripts/build.mjs",
     "build:plugin": "node scripts/build-plugin.mjs",
     "build:mod": "node scripts/build-mod.mjs",
@@ -27,7 +28,7 @@
     "e2e": "playwright test",
     "e2e:screens": "playwright test screens",
     "lint": "eslint .",
-    "check": "npm run typecheck && npm run lint && npm test",
+    "check": "npm run typecheck && npm run lint && npm run css:check && npm test",
     "bindings": "node scripts/bindings.mjs",
     "forks": "node scripts/forks.mjs",
     "bindings:check": "node scripts/bindings.mjs --check"
