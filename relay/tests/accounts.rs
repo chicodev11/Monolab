@@ -42,6 +42,7 @@ async fn server_full(dir: &Temp, admins: Vec<String>, dns: Option<std::sync::Arc
         updates_url: None,
         admins,
         dns,
+        proxy: None,
     };
     let accounts = relay::accounts::start(config).await.unwrap();
     Server { base: format!("http://{}", accounts.addr), http: reqwest::Client::new(), _accounts: accounts }
@@ -730,6 +731,7 @@ async fn admin_page_needs_an_admin() {
     assert_eq!(page.headers()["cache-control"], "no-store");
     let text = page.text().await.unwrap();
     assert!(text.contains("Usage") && text.contains("@boss") && text.contains("Signed-in devices"), "{text}");
+    assert!(text.contains("Names and relay") && text.contains("Relay traffic today") && text.contains("Off"), "{text}");
 
     let out = browser.post(format!("{}/admin/logout", server.base)).header("cookie", &pair).send().await.unwrap();
     assert_eq!(out.status().as_u16(), 303);
@@ -765,15 +767,17 @@ async fn names_claim_point_and_limit() {
     let (status, _) = server.call("PUT", "/v2/me/names/demo", None, Some(json!({ "serverId": "s1", "mode": "relay" }))).await;
     assert_eq!(status, 401);
 
-    let (status, body) =
-        server.call("PUT", "/v2/me/names/Demo", Some(&token), Some(json!({ "serverId": "s1", "mode": "direct", "port": 25570, "ip": "8.8.8.8" }))).await;
+    let (status, body) = server
+        .call("PUT", "/v2/me/names/Demo", Some(&token), Some(json!({ "serverId": "s1", "mode": "direct", "port": 25570, "ip": "8.8.8.8" })))
+        .await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["address"], "demo.mnlab.cc");
     assert_eq!(body["target"], "8.8.8.8:25570");
     assert_eq!(calls(), vec!["point demo 8.8.8.8 25570"]);
 
-    let (status, _) =
-        server.call("PUT", "/v2/me/names/demo", Some(&token), Some(json!({ "serverId": "s1", "mode": "direct", "port": 25570, "ip": "8.8.8.8" }))).await;
+    let (status, _) = server
+        .call("PUT", "/v2/me/names/demo", Some(&token), Some(json!({ "serverId": "s1", "mode": "direct", "port": 25570, "ip": "8.8.8.8" })))
+        .await;
     assert_eq!(status, 200);
     assert_eq!(calls().len(), 1, "same address, no dns call");
 
@@ -785,7 +789,8 @@ async fn names_claim_point_and_limit() {
     assert_eq!((status, body["error"].as_str()), (409, Some("taken")));
 
     for name in ["two", "three"] {
-        let (status, _) = server.call("PUT", &format!("/v2/me/names/{name}"), Some(&token), Some(json!({ "serverId": "s1", "mode": "relay" }))).await;
+        let (status, _) =
+            server.call("PUT", &format!("/v2/me/names/{name}"), Some(&token), Some(json!({ "serverId": "s1", "mode": "relay" }))).await;
         assert_eq!(status, 200);
     }
     let (status, body) = server.call("PUT", "/v2/me/names/four", Some(&token), Some(json!({ "serverId": "s1", "mode": "relay" }))).await;
@@ -849,12 +854,14 @@ async fn proxy_routes_names_to_the_app() {
     let (status, _) = server.call("PUT", "/v2/me/names/demo", Some(&token), Some(json!({ "serverId": "srv1", "mode": "relay" }))).await;
     assert_eq!(status, 200);
     let limits = relay::proxy::Limits { per_name: 1, ..Default::default() };
+    let live = std::sync::Arc::new(relay::proxy::Live::default());
     let proxy = relay::proxy::start(relay::proxy::Config {
         tcp: "127.0.0.1:0".parse().unwrap(),
         udp: "127.0.0.1:0".parse().unwrap(),
         data: dir.0.clone(),
         store: server._accounts.store.clone(),
         limits,
+        live: live.clone(),
     })
     .await
     .unwrap();
@@ -907,6 +914,8 @@ async fn proxy_routes_names_to_the_app() {
     let mut second = tokio::net::TcpStream::connect(proxy.tcp).await.unwrap();
     second.write_all(&handshake("demo.mnlab.cc", 2)).await.unwrap();
     assert!(read_text(&mut second).await.contains("full"));
+    assert_eq!(live.apps.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(live.players.load(std::sync::atomic::Ordering::SeqCst), 1);
 
     let mut stranger = tokio::net::TcpStream::connect(proxy.tcp).await.unwrap();
     stranger.write_all(&handshake("nobody.mnlab.cc", 2)).await.unwrap();

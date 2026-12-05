@@ -36,6 +36,15 @@ impl Mode {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct NameStats {
+    pub relay: u64,
+    pub direct: u64,
+    pub held: u64,
+    pub users: u64,
+    pub days: Vec<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Name {
     pub name: String,
     pub user: String,
@@ -102,11 +111,8 @@ impl Store {
             Some((owner, Some(released), _)) if owner != user && now < *released as u64 + NAME_HOLD => return Ok(Err("held")),
             Some((owner, None, created)) if owner == user => *created as u64,
             _ => {
-                let count: i64 = tx.query_row(
-                    "SELECT COUNT(*) FROM names WHERE user = ?1 AND released_at IS NULL",
-                    params![user],
-                    |row| row.get(0),
-                )?;
+                let count: i64 =
+                    tx.query_row("SELECT COUNT(*) FROM names WHERE user = ?1 AND released_at IS NULL", params![user], |row| row.get(0))?;
                 if count >= NAMES_PER_USER {
                     return Ok(Err("limit"));
                 }
@@ -189,6 +195,28 @@ impl Store {
         Ok(bytes.unwrap_or(0) as u64)
     }
 
+    pub fn name_stats(&self, now: u64) -> rusqlite::Result<NameStats> {
+        let db = self.db();
+        let today = (now / DAY) as i64;
+        let (relay, direct, users, held) = db.query_row(
+            "SELECT COUNT(*) FILTER (WHERE released_at IS NULL AND mode = 'relay'),
+                    COUNT(*) FILTER (WHERE released_at IS NULL AND mode = 'direct'),
+                    COUNT(DISTINCT user) FILTER (WHERE released_at IS NULL),
+                    COUNT(*) FILTER (WHERE released_at IS NOT NULL AND released_at + ?1 > ?2)
+             FROM names",
+            params![NAME_HOLD as i64, now as i64],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?, row.get::<_, i64>(3)?)),
+        )?;
+        let mut days = vec![0u64; 7];
+        let mut query = db.prepare("SELECT day, SUM(bytes) FROM proxy_days WHERE day > ?1 AND day <= ?2 GROUP BY day")?;
+        let rows = query.query_map(params![today - 7, today], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))?;
+        for row in rows {
+            let (day, bytes) = row?;
+            days[(today - day) as usize] = bytes as u64;
+        }
+        Ok(NameStats { relay: relay as u64, direct: direct as u64, held: held as u64, users: users as u64, days })
+    }
+
     pub fn proxy_totals(&self, day: u64) -> rusqlite::Result<(u64, u64)> {
         self.db().query_row(
             "SELECT (SELECT COUNT(*) FROM names WHERE released_at IS NULL), COALESCE((SELECT SUM(bytes) FROM proxy_days WHERE day = ?1), 0)",
@@ -263,6 +291,16 @@ mod tests {
         store.add_proxy_bytes("u1", 5, 50).unwrap();
         assert_eq!(store.proxy_bytes("u1", 5).unwrap(), 150);
         assert_eq!(store.proxy_bytes("u1", 6).unwrap(), 0);
+        store.add_proxy_bytes("u2", 3, 7).unwrap();
+        store.add_proxy_bytes("u2", 12, 9).unwrap();
+        store.claim_name("u1", "one", "s", Mode::Relay, "", 10).unwrap().unwrap();
+        store.claim_name("u1", "two", "s", Mode::Direct, "1.2.3.4:25565", 10).unwrap().unwrap();
+        store.claim_name("u2", "three", "s", Mode::Relay, "", 10).unwrap().unwrap();
+        store.release_name("u2", "three", 5 * DAY).unwrap();
+        let stats = store.name_stats(5 * DAY + 1).unwrap();
+        assert_eq!((stats.relay, stats.direct, stats.held, stats.users), (1, 1, 1, 1));
+        assert_eq!(stats.days, vec![150, 0, 7, 0, 0, 0, 0]);
+        assert_eq!(store.name_stats(5 * DAY + NAME_HOLD).unwrap().held, 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

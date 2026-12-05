@@ -43,9 +43,14 @@ async fn main() {
             "--fake-sign-in" => fake_sign_in = true,
             "--grant-pin" => grant_pin = true,
             "--notify-updates" => notify_updates = true,
-            "--proxy" => proxy = Some(args.next().and_then(|one| one.parse().ok()).unwrap_or_else(|| fail("--proxy needs an address like 0.0.0.0:25565"))),
+            "--proxy" => {
+                proxy = Some(
+                    args.next().and_then(|one| one.parse().ok()).unwrap_or_else(|| fail("--proxy needs an address like 0.0.0.0:25565")),
+                )
+            }
             "--proxy-udp" => {
-                proxy_udp = args.next().and_then(|one| one.parse().ok()).unwrap_or_else(|| fail("--proxy-udp needs an address like 0.0.0.0:7843"))
+                proxy_udp =
+                    args.next().and_then(|one| one.parse().ok()).unwrap_or_else(|| fail("--proxy-udp needs an address like 0.0.0.0:7843"))
             }
             "--proxy-pin" => proxy_pin = true,
             "-h" | "--help" => {
@@ -90,6 +95,7 @@ async fn main() {
         .filter(|one| !one.is_empty())
         .collect();
     let data_dir = data.clone();
+    let live = proxy.map(|_| std::sync::Arc::new(relay::proxy::Live::default()));
     let config = relay::accounts::Config {
         listen: api,
         data,
@@ -99,18 +105,20 @@ async fn main() {
         updates_url: Some(relay::accounts::app::UPDATES_URL.into()),
         admins,
         dns: cloudflare(),
+        proxy: live.clone(),
     };
     let accounts =
         relay::accounts::start(config).await.unwrap_or_else(|error| fail(&format!("Couldn't start the account server: {error}")));
     println!("account server listening on {}", accounts.addr);
-    let proxy = match proxy {
-        Some(tcp) => {
+    let proxy = match proxy.zip(live) {
+        Some((tcp, live)) => {
             let config = relay::proxy::Config {
                 tcp,
                 udp: proxy_udp,
                 data: data_dir.clone(),
                 store: accounts.store.clone(),
                 limits: relay::proxy::Limits::from_env(),
+                live,
             };
             let started = relay::proxy::start(config).await.unwrap_or_else(|error| fail(&format!("Couldn't start the proxy: {error}")));
             println!("proxy listening on {} (apps on {}), id {}", started.tcp, proxy_udp, started.endpoint.id());

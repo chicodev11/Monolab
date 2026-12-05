@@ -1,3 +1,4 @@
+use super::names::NameStats;
 use super::store::Stats;
 
 pub const DOWNLOAD: &str = "https://github.com/chicodev11/Monolab/releases/latest";
@@ -57,6 +58,7 @@ border:1px solid var(--line);background:transparent;color:var(--text);cursor:poi
 .tile{{border:1px solid var(--line);border-radius:14px;padding:16px 18px}}
 .tile b{{display:block;font-size:26px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums}}
 .tile span{{color:var(--muted);font-size:13px}}
+h1.next{{margin:40px 0 16px}}
 .tables{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:28px}}
 table{{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}}
 th,td{{text-align:left;padding:7px 0;border-bottom:1px solid var(--line)}}
@@ -154,9 +156,30 @@ pub struct AdminView<'a> {
     pub addon: u64,
     pub fork: u64,
     pub stats: &'a Stats,
+    pub names: &'a NameStats,
+    pub proxy: Option<(u64, u64)>,
 }
 
-fn tile(value: u64, label: &str) -> String {
+pub fn bytes(count: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = count as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 { format!("{count} B") } else { format!("{value:.1} {}", UNITS[unit]) }
+}
+
+fn days_ago(ago: usize) -> String {
+    match ago {
+        0 => "Today".into(),
+        1 => "Yesterday".into(),
+        _ => format!("{ago} days ago"),
+    }
+}
+
+fn tile(value: impl std::fmt::Display, label: &str) -> String {
     format!("<div class=\"tile\"><b>{value}</b><span>{label}</span></div>")
 }
 
@@ -192,13 +215,38 @@ pub fn admin(view: &AdminView<'_>) -> String {
         table("Tabs opened (30 days)", "Tab", &stats.by_tab),
     ]
     .concat();
+    let names = view.names;
+    let proxy = match view.proxy {
+        Some((apps, players)) => [tile(apps, "Apps on the proxy now"), tile(players, "Players on relay names now")].concat(),
+        None => tile("Off", "Proxy"),
+    };
+    let relay_tiles = [
+        tile(names.relay, "Relay names"),
+        tile(names.direct, "Direct names"),
+        tile(names.users, "Users with names"),
+        tile(names.held, "Names on 7-day hold"),
+        proxy,
+        tile(bytes(names.days.first().copied().unwrap_or(0)), "Relay traffic today"),
+        tile(bytes(names.days.iter().sum()), "Relay traffic in 7 days"),
+    ]
+    .concat();
+    let day_rows: String = names
+        .days
+        .iter()
+        .enumerate()
+        .map(|(ago, count)| format!("<tr><td>{}</td><td class=\"n\">{}</td></tr>", days_ago(ago), bytes(*count)))
+        .collect();
+    let traffic = format!(
+        "<section><h2>Relay traffic</h2><table><thead><tr><th>Day</th><th class=\"n\">Traffic</th></tr></thead><tbody>{day_rows}</tbody></table></section>"
+    );
     layout(
         "Admin",
         "wide",
         &format!(
             "<div class=\"top\"><h1>Usage</h1><form method=\"post\" action=\"/admin/logout\"><span class=\"muted\">@{handle} · </span><button class=\"link\" type=\"submit\">Sign out</button></form></div>
 <div class=\"tiles\">{tiles}</div><div class=\"tables\">{tables}</div>
-<p class=\"muted\" style=\"margin:28px 0 0\">Versions and OS count installs seen in the last 30 days ({installs}). Days are UTC.</p>",
+<h1 class=\"next\">Names and relay</h1><div class=\"tiles\">{relay_tiles}</div><div class=\"tables\">{traffic}</div>
+<p class=\"muted\" style=\"margin:28px 0 0\">Versions and OS count installs seen in the last 30 days ({installs}). Relay traffic is saved once a minute. Days are UTC.</p>",
             handle = esc(view.handle),
             installs = stats.installs,
         ),

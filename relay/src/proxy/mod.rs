@@ -27,12 +27,19 @@ const KEY_FILE: &str = "proxy-key.bin";
 const MOST_LINE: usize = 4096;
 const CHUNK: usize = 16 * 1024;
 
+#[derive(Default)]
+pub struct Live {
+    pub apps: AtomicUsize,
+    pub players: AtomicUsize,
+}
+
 pub struct Config {
     pub tcp: SocketAddr,
     pub udp: SocketAddr,
     pub data: std::path::PathBuf,
     pub store: Arc<Store>,
     pub limits: Limits,
+    pub live: Arc<Live>,
 }
 
 pub struct Proxy {
@@ -63,6 +70,7 @@ struct Shared {
     players: Mutex<HashMap<String, usize>>,
     open: AtomicUsize,
     round: AtomicU64,
+    live: Arc<Live>,
 }
 
 pub fn load_or_create_key(data: &Path) -> io::Result<SecretKey> {
@@ -106,6 +114,7 @@ pub async fn start(config: Config) -> io::Result<Proxy> {
         players: Mutex::new(HashMap::new()),
         open: AtomicUsize::new(0),
         round: AtomicU64::new(1),
+        live: config.live,
     });
     let mut tasks = Vec::new();
     let apps = shared.clone();
@@ -162,7 +171,8 @@ fn stats(shared: &Shared, user: &str) -> Value {
     let names: Vec<String> =
         shared.store.names_of(user).unwrap_or_default().into_iter().filter(|one| one.mode == Mode::Relay).map(|one| one.name).collect();
     let players = shared.players.lock().expect("players poisoned");
-    let counts: serde_json::Map<String, Value> = names.iter().map(|name| (name.clone(), json!(players.get(name).copied().unwrap_or(0)))).collect();
+    let counts: serde_json::Map<String, Value> =
+        names.iter().map(|name| (name.clone(), json!(players.get(name).copied().unwrap_or(0)))).collect();
     json!({
         "type": "stats",
         "players": counts,
@@ -173,9 +183,10 @@ fn stats(shared: &Shared, user: &str) -> Value {
 }
 
 async fn serve_app(shared: Arc<Shared>, connection: Connection) {
-    let Ok((mut send, mut recv)) = tokio::time::timeout(Duration::from_secs(10), connection.accept_bi()).await.unwrap_or_else(|_| {
-        Err(iroh::endpoint::ConnectionError::TimedOut)
-    }) else {
+    let Ok((mut send, mut recv)) = tokio::time::timeout(Duration::from_secs(10), connection.accept_bi())
+        .await
+        .unwrap_or_else(|_| Err(iroh::endpoint::ConnectionError::TimedOut))
+    else {
         return;
     };
     let Some(hello) = tokio::time::timeout(Duration::from_secs(10), read_line(&mut recv)).await.ok().flatten() else {
@@ -194,7 +205,12 @@ async fn serve_app(shared: Arc<Shared>, connection: Connection) {
         }
     };
     let round = shared.round.fetch_add(1, Ordering::SeqCst);
-    let old = shared.apps.lock().expect("apps poisoned").insert(user.id.clone(), AppLink { connection: connection.clone(), round });
+    let old = {
+        let mut apps = shared.apps.lock().expect("apps poisoned");
+        let old = apps.insert(user.id.clone(), AppLink { connection: connection.clone(), round });
+        shared.live.apps.store(apps.len(), Ordering::SeqCst);
+        old
+    };
     if let Some(old) = old {
         old.connection.close(3u32.into(), b"replaced");
     }
@@ -214,6 +230,7 @@ async fn serve_app(shared: Arc<Shared>, connection: Connection) {
     let mut apps = shared.apps.lock().expect("apps poisoned");
     if apps.get(&user.id).is_some_and(|one| one.round == round) {
         apps.remove(&user.id);
+        shared.live.apps.store(apps.len(), Ordering::SeqCst);
     }
 }
 
@@ -226,6 +243,7 @@ impl Drop for Slot<'_> {
     fn drop(&mut self) {
         self.shared.open.fetch_sub(1, Ordering::SeqCst);
         if let Some(name) = &self.name {
+            self.shared.live.players.fetch_sub(1, Ordering::SeqCst);
             let mut players = self.shared.players.lock().expect("players poisoned");
             if let Some(count) = players.get_mut(name) {
                 *count = count.saturating_sub(1);
@@ -271,6 +289,7 @@ async fn serve_player(shared: Arc<Shared>, mut stream: TcpStream, peer: SocketAd
                 true
             } else {
                 *count += 1;
+                shared.live.players.fetch_add(1, Ordering::SeqCst);
                 false
             }
         };

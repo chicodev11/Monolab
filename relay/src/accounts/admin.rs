@@ -63,9 +63,22 @@ pub async fn admin_page(State(shared): State<Arc<Shared>>, headers: HeaderMap) -
             return page(StatusCode::INTERNAL_SERVER_ERROR, pages::failed("server"));
         }
     };
+    let names = match shared.store.name_stats(now) {
+        Ok(names) => names,
+        Err(error) => {
+            eprintln!("[accounts] name stats: {error}");
+            return page(StatusCode::INTERNAL_SERVER_ERROR, pages::failed("server"));
+        }
+    };
+    let proxy = shared.proxy.as_ref().map(|live| {
+        (live.apps.load(std::sync::atomic::Ordering::SeqCst) as u64, live.players.load(std::sync::atomic::Ordering::SeqCst) as u64)
+    });
     let (connected, anonymous) = shared.apps.connected();
     let (addon, fork) = shared.apps.updates();
-    page(StatusCode::OK, pages::admin(&pages::AdminView { handle: &user.handle, connected, anonymous, addon, fork, stats: &stats }))
+    page(
+        StatusCode::OK,
+        pages::admin(&pages::AdminView { handle: &user.handle, connected, anonymous, addon, fork, stats: &stats, names: &names, proxy }),
+    )
 }
 
 #[derive(Deserialize)]

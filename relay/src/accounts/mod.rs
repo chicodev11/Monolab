@@ -2,9 +2,9 @@ mod admin;
 pub mod app;
 mod http;
 pub use http::node_pair_message;
+pub mod cloudflare;
 mod live;
 pub mod names;
-pub mod cloudflare;
 pub mod oauth;
 mod pages;
 pub mod store;
@@ -33,6 +33,7 @@ pub struct Config {
     pub updates_url: Option<String>,
     pub admins: Vec<String>,
     pub dns: Option<Arc<dyn cloudflare::Dns>>,
+    pub proxy: Option<Arc<crate::proxy::Live>>,
 }
 
 pub struct Accounts {
@@ -126,6 +127,7 @@ pub(crate) struct Shared {
     admins: Vec<String>,
     web_logins: Mutex<HashMap<String, (String, u64)>>,
     dns: Option<Arc<dyn cloudflare::Dns>>,
+    proxy: Option<Arc<crate::proxy::Live>>,
 }
 
 pub async fn start(config: Config) -> io::Result<Accounts> {
@@ -152,6 +154,7 @@ pub async fn start(config: Config) -> io::Result<Accounts> {
         admins: config.admins.iter().map(|one| one.trim().to_string()).filter(|one| !one.is_empty()).collect(),
         web_logins: Mutex::new(HashMap::new()),
         dns: config.dns,
+        proxy: config.proxy,
     });
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     let addr = listener.local_addr()?;
