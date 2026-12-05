@@ -2,12 +2,11 @@ import appIcon from "../assets/app-icon.png";
 import { Icon } from "../components/ui/Icon";
 import { CoreIcon } from "../components/ui/CoreIcon";
 import { t, tr } from "../lib/i18n";
-import { CommandPalette } from "../components/CommandPalette";
 import { shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
 
 export function AppHeader({ app }: { app: AppController }) {
-  const { closeServerTab, draggingTab, goHome, grabTab, instances, openManage, page, paletteItems, paletteOpen, runControls, selected, serverIcons, serverTabs, setPaletteOpen, tabDragged } = app;
+  const { closeServerTab, draggingTab, goHome, grabTab, instances, openManage, page, runControls, selected, serverIcons, serverTabs, tabDragged } = app;
   return (
 <header className="wb-top">
         <button type="button" className="wb-brand" aria-label={t("nav.servers")} onClick={goHome}>
@@ -59,7 +58,6 @@ export function AppHeader({ app }: { app: AppController }) {
         <div className="wb-top-end">
           {selected && page === "instance" && runControls}
         </div>
-        {paletteOpen && <CommandPalette items={paletteItems()} onClose={() => setPaletteOpen(false)} />}
       </header>
   );
 }

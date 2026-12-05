@@ -1643,3 +1643,7 @@ button.ch-account > b { color: var(--text); }
 .app-shell.wb .backup-page .bk-auto { margin: 0; }
 .app-shell.wb .world-stage:has(> .empty-block) .world-menus { position: static; align-self: flex-start; box-shadow: none; background: var(--panel-2); }
 .app-shell.wb :is(.memo-blank, .studio-steps-empty, .ch-welcome, .cd-empty) { border-style: solid; border-color: var(--line-soft); }
+.app-shell.wb .ch-main { padding-top: 16px; }
+.app-shell.wb .modal-backdrop.as-panel .modal-web { padding-top: 28px; }
+.app-shell.wb .modal-backdrop.as-panel .modal-monolink { padding-top: 22px; }
+.modal-backdrop .modal-tasks .tasks-page > .tool-empty.empty-block { width: auto; max-width: none; align-self: stretch; margin: 16px 0 0; padding: 64px 16px; }

@@ -312,7 +312,7 @@ export function LogsPage({
               onClick={() => void loadTimeline(day.fileName, timelineKind)}
             >
               <span className="summary-day-top">
-                <strong>{day.date === "Today" ? tr("Today") : day.date}</strong>
+                <strong>{day.date === "Today" ? tr("Today") : day.date}{dailyStats.filter((other) => other.date === day.date).length > 1 && /-(\d+)\.log/.test(day.fileName) ? ` #${day.fileName.match(/-(\d+)\.log/)?.[1]}` : ""}</strong>
                 <small>{tr("{0, plural, one {# player} other {# players}}", [day.uniquePlayers])}</small>
               </span>
               <span className="summary-day-counts">

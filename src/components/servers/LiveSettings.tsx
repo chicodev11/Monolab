@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MsmpRule, MsmpSetting, MsmpState } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { SearchField, Switch } from "../primitives";
+import { EmptyState, SearchField, Switch } from "../primitives";
 import { Icon } from "../ui/Icon";
 
 function settingLabel(key: string): string {
@@ -193,15 +193,19 @@ export function LiveSettings({
   }
   if (state.ready && !state.running) {
     return embedded ? (
-      <div className="msmp-bar">
-        <Icon name="sliders" />
-        <strong>{tr("Live settings")}</strong>
-        <span className="muted">{tr("Set up. Start the server to change settings and game rules while it runs.")}</span>
-      </div>
+      <>
+        <div className="msmp-bar">
+          <Icon name="sliders" />
+          <strong>{tr("Live settings")}</strong>
+          <span className="muted">{tr("Set up. Start the server to change settings and game rules while it runs.")}</span>
+        </div>
+        <EmptyState icon="sliders" title={tr("Start the server to see live settings.")} />
+      </>
     ) : null;
   }
   if (!state.ready) {
     return (
+      <>
       <div className="msmp-bar">
         <Icon name="sliders" />
         <strong>{tr("Live settings")}</strong>
@@ -212,6 +216,8 @@ export function LiveSettings({
           {tr("Set up")}
         </button>
       </div>
+      {embedded && <EmptyState icon="sliders" title={tr("Live settings aren't set up yet.")} hint={tr("Change settings and game rules while the server runs, without a restart. This turns on the server's management connection, only on this computer.")} />}
+      </>
     );
   }
   if (!state.connected) {

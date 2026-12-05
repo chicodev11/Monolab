@@ -62,7 +62,13 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
       first.current = false;
       return;
     }
-    if (server.status !== "stopped") return;
+    if (server.status !== "stopped" || isNative(server.core)) return;
+    const same =
+      Number(memoryMib) === server.maxMemoryMib &&
+      Number(minMemoryMib) === (server.minMemoryMib || server.maxMemoryMib) &&
+      jvmArgs.trim() === (server.jvmArgs ?? "").trim() &&
+      (javaPath.trim() || "java") === (server.javaPath || "java");
+    if (same) return;
     const timer = window.setTimeout(() => void saveLaunchSettings(true), 600);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps

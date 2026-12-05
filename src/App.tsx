@@ -37,7 +37,6 @@ import "./components/console/SavedSearches";
 import "./components/settings/DiscordAlerts";
 import "./components/team/TeamNoticeSettings";
 import { ServerStats } from "./components/console/ServerStats";
-import "./components/CommandPalette";
 import "./components/FirstRunGuide";
 import { Splitter, widthVar } from "./components/ui/Splitter";
 import "./components/servers/MemoPage";
@@ -70,6 +69,7 @@ import { WebLogin } from "./components/dialogs/WebLogin";
 import { useAppController } from "./app/useAppController";
 import { AgentHome, modalShell } from "./app/shared";
 import { AppHeader } from "./app/AppHeader";
+import { CommandPalette } from "./components/CommandPalette";
 import { HomeRail, ServerRail } from "./app/Rails";
 import { ServerScreen } from "./app/ServerScreen";
 import { ServerListScreen } from "./app/ServerListScreen";
@@ -159,6 +159,7 @@ function App() {
       <SplitRow split={split} titleOf={paneTitle} renderPane={nativePane} headOf={paneHead} main={
       <div className={`app-shell wb ${selected && page === "instance" ? "in-server" : ""}`}>
       <AppHeader app={app} />
+      {app.paletteOpen && <CommandPalette items={app.paletteItems()} onClose={() => app.setPaletteOpen(false)} />}
       <div className="wb-body">
         <HomeRail app={app} />
         <ServerRail app={app} />
