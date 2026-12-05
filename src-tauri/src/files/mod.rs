@@ -1,5 +1,5 @@
-pub mod commands;
 pub mod authorship;
+pub mod commands;
 pub mod disk;
 pub mod editing;
 pub mod gitlink;

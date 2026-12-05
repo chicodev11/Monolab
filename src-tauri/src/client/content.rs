@@ -1,5 +1,5 @@
 use crate::app::data_root::MonolabDirs;
-use crate::{addons, client::launch, client::clients};
+use crate::{addons, client::clients, client::launch};
 use serde::Serialize;
 use std::{
     collections::{HashMap, HashSet},

@@ -92,7 +92,8 @@ pub fn read_secret<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String
     };
     if let Some(rest) = text.trim().strip_prefix(SEALED) {
         let sealed = base64::engine::general_purpose::STANDARD.decode(rest).map_err(|_| format!("{name} is damaged."))?;
-        let plain = crate::app::device::unseal(&sealed).ok_or(format!("{name} was saved by another Windows user and can't be opened here."))?;
+        let plain =
+            crate::app::device::unseal(&sealed).ok_or(format!("{name} was saved by another Windows user and can't be opened here."))?;
         return serde_json::from_slice(&plain).map(Some).map_err(|error| format!("{name} is damaged ({error})."));
     }
     let value = serde_json::from_str(&text).map_err(|error| format!("{name} is damaged ({error}). It was left as it is."))?;

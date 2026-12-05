@@ -26,28 +26,10 @@ impl Row {
 
 #[derive(Clone, Debug)]
 enum Op {
-    Set {
-        path: Path,
-        before: Tag,
-        after: Tag,
-    },
-    Add {
-        parent: Path,
-        step: Step,
-        at: usize,
-        tag: Tag,
-    },
-    Remove {
-        parent: Path,
-        step: Step,
-        at: usize,
-        tag: Tag,
-    },
-    Rename {
-        parent: Path,
-        from: String,
-        to: String,
-    },
+    Set { path: Path, before: Tag, after: Tag },
+    Add { parent: Path, step: Step, at: usize, tag: Tag },
+    Remove { parent: Path, step: Step, at: usize, tag: Tag },
+    Rename { parent: Path, from: String, to: String },
 }
 
 impl Op {

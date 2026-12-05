@@ -2343,7 +2343,8 @@ mod tests {
     fn runs_on_the_real_host() {
         let data = std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("com.monolab.desktop");
         let hosts: Vec<SshHost> = serde_json::from_str(&std::fs::read_to_string(data.join("ssh-hosts.json")).unwrap()).unwrap();
-        let secrets: HashMap<String, String> = crate::app::store::read_secret(&data.join("ssh-secrets.json")).ok().flatten().unwrap_or_default();
+        let secrets: HashMap<String, String> =
+            crate::app::store::read_secret(&data.join("ssh-secrets.json")).ok().flatten().unwrap_or_default();
         let one = hosts.first().expect("no SSH server registered");
         let command = std::env::var("SE_SSH_RUN").unwrap_or_else(|_| "uname -a".into());
         let out = tauri::async_runtime::block_on(async {
@@ -2359,7 +2360,8 @@ mod tests {
     fn opens_many_sftp_at_once() {
         let data = std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("com.monolab.desktop");
         let hosts: Vec<SshHost> = serde_json::from_str(&std::fs::read_to_string(data.join("ssh-hosts.json")).unwrap()).unwrap();
-        let secrets: HashMap<String, String> = crate::app::store::read_secret(&data.join("ssh-secrets.json")).ok().flatten().unwrap_or_default();
+        let secrets: HashMap<String, String> =
+            crate::app::store::read_secret(&data.join("ssh-secrets.json")).ok().flatten().unwrap_or_default();
         let one = hosts.first().expect("no SSH server registered");
         tauri::async_runtime::block_on(async {
             let conn = dial_with(one, secrets.get(&one.id).cloned()).await.unwrap();
@@ -2393,7 +2395,8 @@ mod tests {
     fn pulls_real_map_tiles() {
         let data = std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("com.monolab.desktop");
         let hosts: Vec<SshHost> = serde_json::from_str(&std::fs::read_to_string(data.join("ssh-hosts.json")).unwrap()).unwrap();
-        let secrets: HashMap<String, String> = crate::app::store::read_secret(&data.join("ssh-secrets.json")).ok().flatten().unwrap_or_default();
+        let secrets: HashMap<String, String> =
+            crate::app::store::read_secret(&data.join("ssh-secrets.json")).ok().flatten().unwrap_or_default();
         let one = hosts.first().expect("no SSH server registered");
         let src = std::env::var("SE_MAP_SRC").unwrap();
         let out = std::path::PathBuf::from(std::env::var("SE_MAP_DIR").unwrap());

@@ -371,7 +371,9 @@ pub(crate) async fn save_editable_file(
     note_writes(&app, &id, "save_editable_file", &serde_json::json!({ "path": path }), "host");
     save_editable_file_inner(app.clone(), state, id.clone(), path.clone(), content).await?;
     if !files::live_file::active(&id, &path)
-        && files::editing::people(&id).iter().any(|(open, people)| *open == path.replace('\\', "/").trim_start_matches('/') && !people.is_empty())
+        && files::editing::people(&id)
+            .iter()
+            .any(|(open, people)| *open == path.replace('\\', "/").trim_start_matches('/') && !people.is_empty())
     {
         monolink::team_notice::send(&app, &id, monolink::team_notice::NoticeKind::SavedOver, None, &path);
     }
@@ -799,7 +801,13 @@ async fn put_folders(
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn create_server_file(app: AppHandle, _state: State<'_, AppState>, id: String, path: String, name: String) -> Result<String, String> {
+pub(crate) async fn create_server_file(
+    app: AppHandle,
+    _state: State<'_, AppState>,
+    id: String,
+    path: String,
+    name: String,
+) -> Result<String, String> {
     note_writes(&app, &id, "create_server_file", &serde_json::json!({ "path": path, "name": name }), "host");
     let instance = instance_by_id(&app, &id)?;
     if !instance.panel_host.is_empty() {

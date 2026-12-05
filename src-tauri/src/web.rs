@@ -1,6 +1,6 @@
-pub mod commands;
 pub mod api;
 pub mod auth;
+pub mod commands;
 pub mod tls;
 
 use std::{

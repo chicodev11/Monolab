@@ -1,5 +1,5 @@
 use crate::app::data_root::MonolabDirs;
-use crate::{download_file_watched, app::hashes::verify_sha256, hidden_command, off_runtime};
+use crate::{app::hashes::verify_sha256, download_file_watched, hidden_command, off_runtime};
 use std::{
     fs,
     path::{Path, PathBuf},

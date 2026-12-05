@@ -83,7 +83,11 @@ pub(crate) fn content_sync_links(app: AppHandle, id: String) -> Result<Vec<addon
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn content_sync_save(app: AppHandle, id: String, links: Vec<addons::content_sync::SyncLink>) -> Result<Vec<addons::content_sync::SyncLink>, String> {
+pub(crate) fn content_sync_save(
+    app: AppHandle,
+    id: String,
+    links: Vec<addons::content_sync::SyncLink>,
+) -> Result<Vec<addons::content_sync::SyncLink>, String> {
     instance_by_id(&app, &id)?;
     let path = sync_file(&app, &id)?;
     let mut saved = addons::content_sync::read(&path);
@@ -158,13 +162,25 @@ pub(crate) fn storage_set_limit(app: AppHandle, team: String, gb: u32) -> Result
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn storage_to_server(app: AppHandle, team: String, item: String, version: u32, id: String, folder: String) -> Result<String, String> {
+pub(crate) async fn storage_to_server(
+    app: AppHandle,
+    team: String,
+    item: String,
+    version: u32,
+    id: String,
+    folder: String,
+) -> Result<String, String> {
     storage_into_server(&app, &team, &item, version, &id, &folder).await
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn storage_put_from_server(app: AppHandle, team: String, id: String, path: String) -> Result<monolink::team_storage::StorageItem, String> {
+pub(crate) async fn storage_put_from_server(
+    app: AppHandle,
+    team: String,
+    id: String,
+    path: String,
+) -> Result<monolink::team_storage::StorageItem, String> {
     storage_from_server(&app, &team, &id, &path, "host").await
 }
 

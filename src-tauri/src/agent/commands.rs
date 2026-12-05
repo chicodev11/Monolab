@@ -135,7 +135,14 @@ pub(crate) fn agent_skills(app: AppHandle, server: String) -> Result<Vec<agent::
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn save_agent_skill(app: AppHandle, server: String, old: String, name: String, description: String, body: String) -> Result<(), String> {
+pub(crate) fn save_agent_skill(
+    app: AppHandle,
+    server: String,
+    old: String,
+    name: String,
+    description: String,
+    body: String,
+) -> Result<(), String> {
     agent::skills::save(&app, &server, &old, &name, &description, &body)
 }
 
@@ -333,7 +340,9 @@ pub(crate) async fn acp_uninstall(app: AppHandle, agent: String) -> Result<(), S
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn acp_open(app: AppHandle, server: String, agent: String, session: String) -> Result<agent::acp::AcpOpened, String> {
-    tauri::async_runtime::spawn_blocking(move || agent::acp::open(&app, &server, &agent, &session)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || agent::acp::open(&app, &server, &agent, &session))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

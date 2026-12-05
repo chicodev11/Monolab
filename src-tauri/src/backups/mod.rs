@@ -1,5 +1,5 @@
-pub mod commands;
 pub mod cloud;
+pub mod commands;
 pub mod rewind;
 
 use serde::Serialize;
@@ -559,7 +559,8 @@ pub fn restore_paths(server: &Path, file_name: &str, vault: &Path, picks: &[Stri
         if let Some(parent) = server.join(&relative).parent() {
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
-        let target = crate::app::paths::resolve_new_in_server(server, &name).map_err(|_| format!("Not a path inside the server: {name}"))?;
+        let target =
+            crate::app::paths::resolve_new_in_server(server, &name).map_err(|_| format!("Not a path inside the server: {name}"))?;
         let mut out = fs::File::create(&target).map_err(|error| format!("Could not roll back {name}: {error}"))?;
         std::io::copy(&mut item, &mut out).map_err(|error| format!("Could not roll back {name}: {error}"))?;
     }

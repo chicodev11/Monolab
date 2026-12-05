@@ -249,9 +249,10 @@ async fn serve_team(app: AppHandle, connection: Connection) {
                         let command = request.get("cmd").and_then(Value::as_str).unwrap_or_default().to_string();
                         let body = request.get("body").cloned().unwrap_or(Value::Null);
                         let grant = grant.lock().unwrap_or_else(|poison| poison.into_inner()).clone();
-                        let ran =
-                            tauri::async_runtime::spawn_blocking(move || crate::monolink::team::serve(&app, &peer, &grant, &command, &body))
-                                .await;
+                        let ran = tauri::async_runtime::spawn_blocking(move || {
+                            crate::monolink::team::serve(&app, &peer, &grant, &command, &body)
+                        })
+                        .await;
                         match ran {
                             Ok(Ok(value)) => json!({ "value": value }),
                             Ok(Err(error)) => json!({ "error": error }),

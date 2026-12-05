@@ -57,7 +57,13 @@ pub(crate) async fn studio_asset_list(app: AppHandle, id: String) -> Result<Stud
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn studio_asset_add(app: AppHandle, id: String, folder: String, file: String, data: String) -> Result<studio::pack::PackInfo, String> {
+pub(crate) async fn studio_asset_add(
+    app: AppHandle,
+    id: String,
+    folder: String,
+    file: String,
+    data: String,
+) -> Result<studio::pack::PackInfo, String> {
     note_writes(&app, &id, "studio_asset_add_upload", &serde_json::json!({ "folder": folder, "file": file }), "host");
     use base64::Engine;
     let instance = instance_by_id(&app, &id)?;
@@ -96,7 +102,12 @@ pub(crate) async fn studio_asset_add_upload(
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn studio_asset_remove(app: AppHandle, id: String, folder: String, file: String) -> Result<studio::pack::PackInfo, String> {
+pub(crate) async fn studio_asset_remove(
+    app: AppHandle,
+    id: String,
+    folder: String,
+    file: String,
+) -> Result<studio::pack::PackInfo, String> {
     note_writes(&app, &id, "studio_asset_remove", &serde_json::json!({ "folder": folder, "file": file }), "host");
     let instance = instance_by_id(&app, &id)?;
     let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
@@ -130,7 +141,11 @@ pub(crate) async fn studio_pack_build(app: AppHandle, id: String) -> Result<stud
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn studio_pack_sending(app: AppHandle, id: String, sending: studio::pack::Sending) -> Result<studio::pack::PackInfo, String> {
+pub(crate) async fn studio_pack_sending(
+    app: AppHandle,
+    id: String,
+    sending: studio::pack::Sending,
+) -> Result<studio::pack::PackInfo, String> {
     if !matches!(sending.mode.as_str(), "self" | "url" | "off") {
         return Err("Send the pack with the add-on, from an address, or not at all.".into());
     }

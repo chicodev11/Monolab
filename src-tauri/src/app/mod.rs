@@ -1,6 +1,6 @@
-pub mod commands;
 pub mod app_crash;
 pub mod child_job;
+pub mod commands;
 pub mod data_root;
 pub mod device;
 pub mod discord;

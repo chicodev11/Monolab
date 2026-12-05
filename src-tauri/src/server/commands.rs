@@ -243,7 +243,11 @@ pub(crate) async fn list_remote_javas(app: AppHandle, id: String) -> Result<Vec<
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn precheck_instance(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Vec<server::doctor::Finding>, String> {
+pub(crate) async fn precheck_instance(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<server::doctor::Finding>, String> {
     if panel_instance(&app, &id)?.is_some() {
         return Ok(Vec::new());
     }
@@ -282,8 +286,8 @@ pub(crate) async fn precheck_instance(app: AppHandle, state: State<'_, AppState>
     };
     let _ = &state;
     let max_memory = if native { 0 } else { instance.max_memory_mib };
-    let exe_missing =
-        native && !instance.server_jar.as_ref().map(|name| root.join(name)).unwrap_or_else(|| root.join(server::cores::PUMPKIN_EXE)).is_file();
+    let exe_missing = native
+        && !instance.server_jar.as_ref().map(|name| root.join(name)).unwrap_or_else(|| root.join(server::cores::PUMPKIN_EXE)).is_file();
     Ok(off_runtime(move || {
         let mut findings = Vec::new();
         if exe_missing {
@@ -701,7 +705,12 @@ pub(crate) fn reorder_instances(app: AppHandle, ids: Vec<String>) -> Result<(), 
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn import_instance(app: AppHandle, state: State<'_, AppState>, folder: String, copy: Option<bool>) -> Result<InstanceView, String> {
+pub(crate) fn import_instance(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    folder: String,
+    copy: Option<bool>,
+) -> Result<InstanceView, String> {
     let folder = normalized_existing_path(&folder)?;
     let folder = if copy.unwrap_or(false) { copy_into_managed_root(&app, &folder)? } else { folder };
     let pumpkin = folder.join(server::cores::PUMPKIN_EXE);
@@ -1676,7 +1685,8 @@ pub(crate) fn perf_history(app: AppHandle, id: String, day: String) -> Result<Ve
     } else {
         day
     };
-    let mut found = server::events::read_day(server, &day, &server::events::Filter { kinds: vec!["perf".into()], player: String::new(), limit: 2000 });
+    let mut found =
+        server::events::read_day(server, &day, &server::events::Filter { kinds: vec!["perf".into()], player: String::new(), limit: 2000 });
     found.reverse();
     Ok(found)
 }
@@ -1948,7 +1958,12 @@ pub(crate) fn delete_db_host(app: AppHandle, id: String) -> Result<(), String> {
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn create_server_database(app: AppHandle, id: String, host: String, name: String) -> Result<server::databases::ServerDb, String> {
+pub(crate) async fn create_server_database(
+    app: AppHandle,
+    id: String,
+    host: String,
+    name: String,
+) -> Result<server::databases::ServerDb, String> {
     instance_by_id(&app, &id)?;
     let made = server::databases::create(&app, &id, &host, &name).await?;
     record_audit(&app, &id, "Databases", "Create database", &made.database);
@@ -1957,7 +1972,11 @@ pub(crate) async fn create_server_database(app: AppHandle, id: String, host: Str
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn link_server_database(app: AppHandle, id: String, input: server::databases::DbLinkInput) -> Result<server::databases::ServerDb, String> {
+pub(crate) async fn link_server_database(
+    app: AppHandle,
+    id: String,
+    input: server::databases::DbLinkInput,
+) -> Result<server::databases::ServerDb, String> {
     instance_by_id(&app, &id)?;
     let made = server::databases::link_existing(&app, &id, input).await?;
     record_audit(&app, &id, "Databases", "Add existing database", &made.database);
@@ -2058,7 +2077,13 @@ pub(crate) async fn database_tables(app: AppHandle, id: String, db: String) -> R
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn database_rows(app: AppHandle, id: String, db: String, table: String, offset: u32) -> Result<server::databases::TablePage, String> {
+pub(crate) async fn database_rows(
+    app: AppHandle,
+    id: String,
+    db: String,
+    table: String,
+    offset: u32,
+) -> Result<server::databases::TablePage, String> {
     let reach = server::databases::reach_of(&app, &id, &db)?;
     server::databases::rows(&app, &reach, &table, offset).await
 }
@@ -2189,9 +2214,17 @@ pub(crate) async fn sqlite_tables(app: AppHandle, id: String, path: String) -> R
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn sqlite_rows(app: AppHandle, id: String, path: String, table: String, offset: u32) -> Result<server::databases::TablePage, String> {
+pub(crate) async fn sqlite_rows(
+    app: AppHandle,
+    id: String,
+    path: String,
+    table: String,
+    offset: u32,
+) -> Result<server::databases::TablePage, String> {
     let at = sqlite_at(&app, &id, &path, false).await?;
-    tauri::async_runtime::spawn_blocking(move || server::databases::sqlite_rows(&at, &table, offset)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || server::databases::sqlite_rows(&at, &table, offset))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 static DISK_TOTALS: Mutex<Option<(String, Instant, u64, u64)>> = Mutex::new(None);
@@ -2595,7 +2628,11 @@ fn player_in_list(folder: &Path, file_name: &str, uuid: &str) -> bool {
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn toggle_player_access(app: AppHandle, state: State<'_, AppState>, input: PlayerAccessInput) -> Result<PlayerAccessResult, String> {
+pub(crate) async fn toggle_player_access(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: PlayerAccessInput,
+) -> Result<PlayerAccessResult, String> {
     let instance = instance_by_id(&app, &input.id)?;
     if is_far(&instance) {
         return toggle_player_access_remote(&app, &state, &instance, &input).await;
@@ -2654,7 +2691,11 @@ pub(crate) async fn toggle_player_access(app: AppHandle, state: State<'_, AppSta
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn upgrade_instance(app: AppHandle, state: State<'_, AppState>, input: UpgradeInput) -> Result<UpgradeHistoryEntry, String> {
+pub(crate) async fn upgrade_instance(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: UpgradeInput,
+) -> Result<UpgradeHistoryEntry, String> {
     if let Some(instance) = remote_instance(&app, &input.id)? {
         ensure_remote_stopped(&app, &state, &instance).await?;
         return upgrade_remote(&app, instance, &input).await;
@@ -3273,7 +3314,12 @@ async fn log_lines_of(app: &AppHandle, id: &str, file_name: &str, limit: u32) ->
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn read_log_timeline(app: AppHandle, id: String, file_name: String, kind: String) -> Result<Vec<server::logs::TimelineEvent>, String> {
+pub(crate) async fn read_log_timeline(
+    app: AppHandle,
+    id: String,
+    file_name: String,
+    kind: String,
+) -> Result<Vec<server::logs::TimelineEvent>, String> {
     let lines = log_lines_of(&app, &id, &file_name, 20_000).await?;
     let wanted = kind.trim();
     Ok(server::logs::timeline(&lines)

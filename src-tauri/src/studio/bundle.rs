@@ -570,8 +570,7 @@ pub async fn studio_bundle_export(
             let mut found = Vec::new();
             for row in rows.iter().filter(|row| row.folder == folder && names.contains(&row.name)) {
                 let bytes =
-                    crate::server_bytes(&app, &instance, &format!("{root}/assets/{folder}/{}", row.file), pack::MOST_SOUND as u64)
-                        .await?;
+                    crate::server_bytes(&app, &instance, &format!("{root}/assets/{folder}/{}", row.file), pack::MOST_SOUND as u64).await?;
                 found.push((folder.to_string(), row.file.clone(), bytes));
             }
             if folder == "models" {

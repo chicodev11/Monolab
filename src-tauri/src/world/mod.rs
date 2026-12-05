@@ -1,6 +1,6 @@
-pub mod commands;
 pub mod chunkstats;
 pub mod chunky;
+pub mod commands;
 pub mod mapshare;
 pub mod nbt;
 pub mod nbt_edit;

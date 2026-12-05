@@ -320,28 +320,11 @@ enum Cave {
 
 #[derive(Clone, Debug)]
 enum FeatureKind {
-    Ore {
-        block: String,
-        y: (i32, i32),
-        size: i32,
-    },
-    Tree {
-        trunk: String,
-        leaves: String,
-        height: (i32, i32),
-    },
-    Boulder {
-        block: String,
-        size: i32,
-    },
-    Patch {
-        block: String,
-    },
-    Structure {
-        id: String,
-        rotation: String,
-        lift: i32,
-    },
+    Ore { block: String, y: (i32, i32), size: i32 },
+    Tree { trunk: String, leaves: String, height: (i32, i32) },
+    Boulder { block: String, size: i32 },
+    Patch { block: String },
+    Structure { id: String, rotation: String, lift: i32 },
 }
 
 #[derive(Clone, Debug)]

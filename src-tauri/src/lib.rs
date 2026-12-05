@@ -9,8 +9,8 @@ mod network;
 mod remote;
 mod server;
 mod studio;
-mod world;
 mod web;
+mod world;
 use addons::commands::*;
 use agent::commands::*;
 use app::commands::*;
@@ -25,11 +25,11 @@ use web::commands::*;
 use world::commands::*;
 
 use crate::app::data_root::MonolabDirs;
-use server::cores::download_server_jar;
 use app::hashes::{verify_java_archive, verify_md5, verify_sha1, verify_sha256, verify_sha512};
+use serde::{Deserialize, Serialize};
+use server::cores::download_server_jar;
 use server::java::resolve_java_runtime;
 use server::ping::query_server_ping;
-use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     fs,
@@ -1721,8 +1721,8 @@ pub(crate) async fn storage_from_server(
         let _ = fs::remove_file(&temp);
         done?
     } else {
-        let source =
-            app::paths::resolve_in_server(Path::new(&instance.path), path).map_err(|_| "There is no such file in the server.".to_string())?;
+        let source = app::paths::resolve_in_server(Path::new(&instance.path), path)
+            .map_err(|_| "There is no such file in the server.".to_string())?;
         storage.put(&source, &name, "", &[], by)?
     };
     monolink::team::report(app, server, "storage_added", serde_json::json!({ "name": item.name }));
@@ -1743,7 +1743,12 @@ async fn file_hash_now(app: &AppHandle, instance: &ServerInstance, path: &str) -
     Some(Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-async fn hashes_now(app: &AppHandle, instance: &ServerInstance, command: &str, body: &serde_json::Value) -> Vec<files::proposals::FileBefore> {
+async fn hashes_now(
+    app: &AppHandle,
+    instance: &ServerInstance,
+    command: &str,
+    body: &serde_json::Value,
+) -> Vec<files::proposals::FileBefore> {
     let root = studio_root(instance);
     let mut out = Vec::new();
     for path in files::authorship::paths_of(command, body) {
@@ -1843,7 +1848,13 @@ pub(crate) fn reject_proposal(app: &AppHandle, server: &str, id: &str, reason: &
     } else {
         format!("Your change to {paths} was not taken: {}", reason.trim())
     };
-    monolink::team_notice::send(app, server, monolink::team_notice::NoticeKind::ProposalDone, Some(done.by.trim_end_matches("'s AI")), &said);
+    monolink::team_notice::send(
+        app,
+        server,
+        monolink::team_notice::NoticeKind::ProposalDone,
+        Some(done.by.trim_end_matches("'s AI")),
+        &said,
+    );
     Ok(())
 }
 
@@ -2161,7 +2172,9 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "limit")?,
         ))?),
         "list_clients" => ok(client::clients::list_clients(app.clone())?),
-        "create_client" => ok(client::clients::create_client(app.clone(), arg(body, "name")?, arg(body, "version")?, arg(body, "loader")?)?),
+        "create_client" => {
+            ok(client::clients::create_client(app.clone(), arg(body, "name")?, arg(body, "version")?, arg(body, "loader")?)?)
+        }
         "rename_client" => ok(client::clients::rename_client(app.clone(), arg(body, "id")?, arg(body, "name")?)?),
         "delete_client" => ok(client::clients::delete_client(app.clone(), arg(body, "id")?)?),
         "client_content" => ok(client::content::client_content(app.clone(), arg(body, "id")?)?),
@@ -3049,7 +3062,8 @@ async fn sync_panel_all(app: &AppHandle, state: &AppState) -> PanelSync {
                 continue;
             }
         };
-        let wanted: Vec<&remote::panel::PanelServer> = listed.iter().filter(|one| host.role != remote::panel::PanelRole::Admin || one.owner).collect();
+        let wanted: Vec<&remote::panel::PanelServer> =
+            listed.iter().filter(|one| host.role != remote::panel::PanelRole::Admin || one.owner).collect();
         let have: Vec<ServerInstance> =
             load_instances(app).unwrap_or_default().into_iter().filter(|one| one.panel_host == host.id).collect();
         let mut made = Vec::new();
@@ -3216,7 +3230,11 @@ async fn panel_detect(api: &remote::panel::Api, target: &remote::panel::Target) 
             }
         }
     }
-    (if core.is_empty() { server::sniff::UNKNOWN.to_string() } else { core }, if version.is_empty() { "Needs review".into() } else { version }, jar)
+    (
+        if core.is_empty() { server::sniff::UNKNOWN.to_string() } else { core },
+        if version.is_empty() { "Needs review".into() } else { version },
+        jar,
+    )
 }
 
 fn tell_job(app: &AppHandle, kind: &str, name: &str, stage: &str, sent: u64, total: u64) {
@@ -4382,7 +4400,9 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
     if addons::pumpkin::is_pumpkin(&instance.core) && instance.version == addons::forks::PUMPKIN_FORK {
         app::updates::before_pumpkin_start(&app, Path::new(&instance.path), instance.server_jar.as_deref());
     }
-    if addons::pumpkin::is_pumpkin(&instance.core) && server::events::installed_addon(Path::new(&instance.path), server::events::AddonKind::Pumpkin).is_some() {
+    if addons::pumpkin::is_pumpkin(&instance.core)
+        && server::events::installed_addon(Path::new(&instance.path), server::events::AddonKind::Pumpkin).is_some()
+    {
         if let Err(error) = server::events::write_timezone(Path::new(&instance.path)) {
             eprintln!("[pumpkin] timezone.json: {error}");
         }
@@ -4789,7 +4809,8 @@ async fn far_upload(app: &AppHandle, instance: &ServerInstance, relative: &str, 
 }
 
 async fn ensure_panel_stopped(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
-    let now = remote::panel_live::state_now(app, instance).await.map_err(|error| format!("Could not confirm the server is stopped: {error}"))?;
+    let now =
+        remote::panel_live::state_now(app, instance).await.map_err(|error| format!("Could not confirm the server is stopped: {error}"))?;
     if now != "offline" {
         return Err("The server is running. Please stop it first.".into());
     }
@@ -5052,13 +5073,15 @@ pub(crate) fn pumpkin_exe_in_use(app: &AppHandle, exe: &Path) -> bool {
         return false;
     }
     let wanted = fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
-    load_instances(app).unwrap_or_default().into_iter().filter(|one| running.contains(&one.id) && addons::pumpkin::is_pumpkin(&one.core)).any(
-        |one| {
+    load_instances(app)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|one| running.contains(&one.id) && addons::pumpkin::is_pumpkin(&one.core))
+        .any(|one| {
             let root = Path::new(&one.path);
             let path = one.server_jar.as_ref().map(|jar| root.join(jar)).unwrap_or_else(|| root.join(server::cores::PUMPKIN_EXE));
             fs::canonicalize(&path).unwrap_or(path) == wanted
-        },
-    )
+        })
 }
 
 fn is_running(state: &AppState, id: &str) -> bool {
@@ -5193,7 +5216,8 @@ async fn map_tile_png(
                     missed.set(true);
                     return world::worldmap::Tile::blank();
                 };
-                let one = found.and_then(|bytes| world::worldmap::parse_tile(&bytes)).map(Arc::new).unwrap_or_else(world::worldmap::Tile::blank);
+                let one =
+                    found.and_then(|bytes| world::worldmap::parse_tile(&bytes)).map(Arc::new).unwrap_or_else(world::worldmap::Tile::blank);
                 if scale == 1 && one.present {
                     cells.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(key, one.clone());
                 }
@@ -5265,8 +5289,11 @@ fn map_tile_folder(instance: &ServerInstance, realm: &str) -> String {
 
 fn supply_client_jar(app: &AppHandle, instance: &ServerInstance) {
     static TRIED: std::sync::OnceLock<Mutex<HashSet<String>>> = std::sync::OnceLock::new();
-    let version =
-        if addons::pumpkin::is_pumpkin(&instance.core) { pumpkin_game_version(&instance.version) } else { instance.version.trim().to_string() };
+    let version = if addons::pumpkin::is_pumpkin(&instance.core) {
+        pumpkin_game_version(&instance.version)
+    } else {
+        instance.version.trim().to_string()
+    };
     if !looks_like_version(&version) {
         return;
     }
@@ -7689,12 +7716,7 @@ fn export_bindings(path: &std::path::Path) -> Result<(), String> {
 }
 
 fn export_bindings_here(path: &std::path::Path) -> Result<(), String> {
-    specta_builder()
-        .export(
-            specta_typescript::Typescript::default().header(""),
-            path,
-        )
-        .map_err(|error| error.to_string())?;
+    specta_builder().export(specta_typescript::Typescript::default().header(""), path).map_err(|error| error.to_string())?;
     let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
     let from = "import { invoke as __TAURI_INVOKE } from \"@tauri-apps/api/core\";";
     if !text.contains(from) {
@@ -7947,7 +7969,7 @@ pub fn run() {
         });
 }
 
-fn dev_profile() -> Option<String> {
+pub(crate) fn dev_profile() -> Option<String> {
     if !cfg!(debug_assertions) {
         return None;
     }
@@ -8394,7 +8416,8 @@ mod tests {
             panel_daemon: String::new(),
             named: false,
         };
-        let mut instances = vec![make(&paper, super::server::sniff::UNKNOWN), make(&bare, super::server::sniff::UNKNOWN), make(&paper, "Fabric")];
+        let mut instances =
+            vec![make(&paper, super::server::sniff::UNKNOWN), make(&bare, super::server::sniff::UNKNOWN), make(&paper, "Fabric")];
         assert!(resniff_unknown_cores(&mut instances));
         assert_eq!(instances[0].core, "Paper");
         assert_eq!(instances[1].core, super::server::sniff::UNKNOWN);

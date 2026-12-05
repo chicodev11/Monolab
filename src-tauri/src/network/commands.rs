@@ -22,7 +22,9 @@ fn proxy_neighbors(app: &AppHandle, proxy: &ServerInstance) -> Result<Vec<Server
                 && one.panel_host.is_empty()
                 && (one.remote_host == proxy.remote_host || (proxy.remote_host.is_empty() && !one.remote_host.is_empty()))
         })
-        .filter(|one| server::kinds::minecraft(&one.core).is_some() && !server::kinds::is_proxy(&one.core) && !addons::pumpkin::is_pumpkin(&one.core))
+        .filter(|one| {
+            server::kinds::minecraft(&one.core).is_some() && !server::kinds::is_proxy(&one.core) && !addons::pumpkin::is_pumpkin(&one.core)
+        })
         .collect())
 }
 
@@ -44,9 +46,11 @@ async fn backend_state(app: &AppHandle, backend: &ServerInstance, secret: Option
             let started = server_text(app, backend, "server.properties").await?.is_some();
             return Ok(if started { "Unsupported" } else { "StartFirst" }.into());
         };
-        let offline =
-            server_text(app, backend, "server.properties").await?.and_then(|text| network::proxy::property(&text, "online-mode")).as_deref()
-                == Some("false");
+        let offline = server_text(app, backend, "server.properties")
+            .await?
+            .and_then(|text| network::proxy::property(&text, "online-mode"))
+            .as_deref()
+            == Some("false");
         let ready = secret.is_some_and(|secret| network::proxy::paper_velocity_on(&yaml, secret)) && offline;
         return Ok(if ready { "Ready" } else { "Setup" }.into());
     }
@@ -55,9 +59,11 @@ async fn backend_state(app: &AppHandle, backend: &ServerInstance, secret: Option
             return Ok("NeedsMod".into());
         }
         let config = server_text(app, backend, "config/FabricProxy-Lite.toml").await?.unwrap_or_default();
-        let offline =
-            server_text(app, backend, "server.properties").await?.and_then(|text| network::proxy::property(&text, "online-mode")).as_deref()
-                == Some("false");
+        let offline = server_text(app, backend, "server.properties")
+            .await?
+            .and_then(|text| network::proxy::property(&text, "online-mode"))
+            .as_deref()
+            == Some("false");
         let ready = secret.is_some_and(|secret| network::proxy::fabric_proxy_on(&config, secret)) && offline;
         return Ok(if ready { "Ready" } else { "Setup" }.into());
     }
@@ -142,7 +148,8 @@ pub(crate) async fn link_proxy(app: AppHandle, id: String, servers: Vec<String>,
                 next = next_free_port(&everyone, next);
             }
             let props = server_text(&app, one, "server.properties").await?.unwrap_or_default();
-            server_write_text(&app, one, "server.properties", &network::proxy::set_property(&props, "server-port", &next.to_string())).await?;
+            server_write_text(&app, one, "server.properties", &network::proxy::set_property(&props, "server-port", &next.to_string()))
+                .await?;
             set_instance_port(&app, &one.id, next)?;
             notes.push(format!("{} used port {port}, which was taken, so it moved to {next}.", one.name));
             port = next;

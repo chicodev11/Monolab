@@ -1,4 +1,4 @@
-use crate::{download_server_file, hidden_command, server::java::resolve_java_runtime, off_runtime, DownloadSource};
+use crate::{download_server_file, hidden_command, off_runtime, server::java::resolve_java_runtime, DownloadSource};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -44,13 +44,7 @@ pub struct CoreBuild {
 }
 
 fn plain_build(id: String, label: String) -> CoreBuild {
-    CoreBuild {
-        id,
-        label,
-        channel: String::new(),
-        when: String::new(),
-        stable: true,
-    }
+    CoreBuild { id, label, channel: String::new(), when: String::new(), stable: true }
 }
 
 pub fn list_core_builds(core: &str, version: &str) -> Result<Vec<CoreBuild>, String> {

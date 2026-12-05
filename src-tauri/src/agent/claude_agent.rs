@@ -77,7 +77,11 @@ fn folder_map_file(app: &AppHandle) -> Result<PathBuf, String> {
 pub(crate) fn workspace(app: &AppHandle, server: &str) -> Result<PathBuf, String> {
     let instance = crate::agent::team_agent::instance_for(app, server)?;
     let shared = crate::agent::team_agent::parse(server).is_some();
-    let root = app.path().document_dir().map_err(|error| format!("Could not find the Documents folder: {error}"))?.join("Monolab");
+    let documents = app.path().document_dir().map_err(|error| format!("Could not find the Documents folder: {error}"))?;
+    let root = match crate::dev_profile() {
+        Some(profile) => documents.join(format!("Monolab-{profile}")),
+        None => documents.join("Monolab"),
+    };
     let map_file = folder_map_file(app)?;
     let mut map: HashMap<String, String> =
         std::fs::read_to_string(&map_file).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
@@ -108,9 +112,23 @@ pub(crate) fn workspace(app: &AppHandle, server: &str) -> Result<PathBuf, String
             }
         }
         _ => {
-            let spot = fresh_spot(&map);
+            let link_target = format!("URL=file:///{}", instance.path.replace('\\', "/"));
+            let owned = |candidate: &Path| {
+                std::fs::read_to_string(candidate.join("Server folder.url"))
+                    .is_ok_and(|text| text.lines().any(|line| line.trim().eq_ignore_ascii_case(&link_target)))
+            };
+            let claimed = |candidate: &Path| map.iter().any(|(id, path)| id != server && Path::new(path) == candidate);
+            let reuse = (!shared && instance.remote_host.is_empty() && instance.panel_host.is_empty())
+                .then(|| {
+                    std::iter::once(root.join(&base))
+                        .chain((2..100).map(|n| root.join(format!("{base} ({n})"))))
+                        .filter(|candidate| candidate.is_dir())
+                        .find(|candidate| !claimed(candidate) && owned(candidate))
+                })
+                .flatten();
+            let spot = reuse.unwrap_or_else(|| fresh_spot(&map));
             let old = if shared { PathBuf::new() } else { crate::instance_data_dir(app, server)?.join("claude") };
-            if !shared && old.is_dir() {
+            if !shared && old.is_dir() && !spot.exists() {
                 move_agent_folder(app, &old, &spot)?;
             }
             spot

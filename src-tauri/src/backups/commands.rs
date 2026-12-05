@@ -13,7 +13,12 @@ pub(crate) fn rewind_scan(app: AppHandle, id: String) -> Result<u32, String> {
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn rewind_list(app: AppHandle, id: String, path: Option<String>, limit: u32) -> Result<Vec<backups::rewind::RewindEntry>, String> {
+pub(crate) fn rewind_list(
+    app: AppHandle,
+    id: String,
+    path: Option<String>,
+    limit: u32,
+) -> Result<Vec<backups::rewind::RewindEntry>, String> {
     let (store, _) = rewind_store(&app, &id)?;
     Ok(store.list(path.as_deref(), limit.clamp(1, backups::rewind::KEEP as u32) as usize))
 }
@@ -163,7 +168,12 @@ pub(crate) async fn list_backups(app: AppHandle, id: String) -> Result<Vec<backu
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn restore_backup(app: AppHandle, state: State<'_, AppState>, id: String, file_name: String) -> Result<backups::BackupFile, String> {
+pub(crate) async fn restore_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    file_name: String,
+) -> Result<backups::BackupFile, String> {
     {
         let instance = instance_by_id(&app, &id)?;
         if !instance.panel_host.is_empty() {
@@ -326,7 +336,11 @@ pub(crate) fn cloud_info(app: AppHandle) -> backups::cloud::CloudInfo {
 
 #[tauri::command]
 #[specta::specta]
-pub(crate) fn set_cloud(app: AppHandle, info: backups::cloud::CloudInfo, secret: Option<String>) -> Result<backups::cloud::CloudInfo, String> {
+pub(crate) fn set_cloud(
+    app: AppHandle,
+    info: backups::cloud::CloudInfo,
+    secret: Option<String>,
+) -> Result<backups::cloud::CloudInfo, String> {
     backups::cloud::save(&app, info, secret)
 }
 

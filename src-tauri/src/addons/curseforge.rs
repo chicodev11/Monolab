@@ -46,7 +46,11 @@ pub fn set_key(app: &AppHandle, key: &str) -> Result<(), String> {
 }
 
 fn client() -> Result<reqwest::blocking::Client, String> {
-    crate::app::net::builder().user_agent(crate::app::net::USER_AGENT).timeout(Duration::from_secs(120)).build().map_err(|error| error.to_string())
+    crate::app::net::builder()
+        .user_agent(crate::app::net::USER_AGENT)
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(|error| error.to_string())
 }
 
 fn get(app: &AppHandle, url: &str) -> Result<Value, String> {

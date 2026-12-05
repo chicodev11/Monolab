@@ -547,7 +547,8 @@ static TAB_OPENS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
 const TABS_EVERY: Duration = Duration::from_secs(15 * 60);
 
 pub fn count_tab(tab: &str) {
-    let ok = !tab.is_empty() && tab.len() <= 24 && tab.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    let ok =
+        !tab.is_empty() && tab.len() <= 24 && tab.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
     if !ok {
         return;
     }

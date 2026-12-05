@@ -249,38 +249,15 @@ pub fn nbt_open_chunk(session: String, index: u32) -> Result<NbtView, String> {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum NbtAction {
     Refresh,
-    Toggle {
-        path: Vec<NbtStep>,
-    },
-    ExpandAll {
-        path: Vec<NbtStep>,
-    },
+    Toggle { path: Vec<NbtStep> },
+    ExpandAll { path: Vec<NbtStep> },
     CollapseAll,
-    Set {
-        path: Vec<NbtStep>,
-        text: String,
-    },
-    SetSnbt {
-        path: Vec<NbtStep>,
-        snbt: String,
-    },
-    Rename {
-        path: Vec<NbtStep>,
-        name: String,
-    },
-    Remove {
-        path: Vec<NbtStep>,
-    },
-    Add {
-        path: Vec<NbtStep>,
-        kind: u8,
-        name: String,
-    },
-    Paste {
-        path: Vec<NbtStep>,
-        snbt: String,
-        name: String,
-    },
+    Set { path: Vec<NbtStep>, text: String },
+    SetSnbt { path: Vec<NbtStep>, snbt: String },
+    Rename { path: Vec<NbtStep>, name: String },
+    Remove { path: Vec<NbtStep> },
+    Add { path: Vec<NbtStep>, kind: u8, name: String },
+    Paste { path: Vec<NbtStep>, snbt: String, name: String },
     Undo,
     Redo,
 }

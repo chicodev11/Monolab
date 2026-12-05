@@ -1,5 +1,5 @@
-pub mod commands;
 pub mod account;
+pub mod commands;
 pub mod direct;
 pub mod team;
 pub mod team_notice;

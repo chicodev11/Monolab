@@ -206,7 +206,8 @@ mod guard {
             }
         }
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut files: Vec<std::path::PathBuf> = ["lib.rs", "server/logs.rs", "backups/mod.rs", "web/api.rs"].iter().map(|file| src.join(file)).collect();
+        let mut files: Vec<std::path::PathBuf> =
+            ["lib.rs", "server/logs.rs", "backups/mod.rs", "web/api.rs"].iter().map(|file| src.join(file)).collect();
         walk(&src, &mut files);
         for file in files {
             let text = std::fs::read_to_string(&file).unwrap();

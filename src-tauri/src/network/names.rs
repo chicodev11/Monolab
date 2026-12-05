@@ -213,7 +213,11 @@ async fn connect(app: &AppHandle) -> Result<(), String> {
         .map_err(|_| "Couldn't reach the Monolab relay.".to_string())?;
     let (mut send, mut recv) = link.open_bi().await.map_err(|error| error.to_string())?;
     send.write_all(format!("{}\n", json!({ "token": token })).as_bytes()).await.map_err(|error| error.to_string())?;
-    let answer = tokio::time::timeout(Duration::from_secs(10), read_line(&mut recv)).await.ok().flatten().ok_or("The Monolab relay didn't answer.")?;
+    let answer = tokio::time::timeout(Duration::from_secs(10), read_line(&mut recv))
+        .await
+        .ok()
+        .flatten()
+        .ok_or("The Monolab relay didn't answer.")?;
     let answer: Value = serde_json::from_slice(&answer).map_err(|_| "The Monolab relay didn't answer.".to_string())?;
     if answer["ok"] != true {
         link.close(0u32.into(), b"denied");

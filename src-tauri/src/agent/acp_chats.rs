@@ -66,7 +66,8 @@ pub fn save(root: &Path, server: &str, chat: &AcpChat) -> Result<(), String> {
     let dir = folder(root, server);
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
     let text = serde_json::to_string(chat).map_err(|error| error.to_string())?;
-    crate::app::store::write(&dir.join(format!("{}.json", chat.id)), &text).map_err(|error| format!("Could not save the conversation: {error}"))
+    crate::app::store::write(&dir.join(format!("{}.json", chat.id)), &text)
+        .map_err(|error| format!("Could not save the conversation: {error}"))
 }
 
 pub fn delete(root: &Path, server: &str, id: &str) -> Result<(), String> {

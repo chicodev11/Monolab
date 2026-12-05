@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ACCOUNT } from "./app";
 
 test.describe.configure({ mode: "serial" });
+test.skip(!!process.env.CI, "screen baselines are kept on the developer PC only");
 
 let page: Page;
 const shot = { maxDiffPixelRatio: 0.02, animations: "disabled" as const };

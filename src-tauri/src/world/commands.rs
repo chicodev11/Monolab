@@ -167,12 +167,19 @@ async fn map_stamps(app: &AppHandle, instance: &ServerInstance, realm: &str) -> 
                 .collect()
         })
     };
-    rows.map(|rows| rows.iter().filter_map(|(name, at, size)| world::worldmap::tile_coords(name).map(|spot| (spot, (*at, *size)))).collect())
+    rows.map(|rows| {
+        rows.iter().filter_map(|(name, at, size)| world::worldmap::tile_coords(name).map(|spot| (spot, (*at, *size)))).collect()
+    })
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn map_changes(app: AppHandle, state: State<'_, AppState>, id: String, realm: Option<String>) -> Result<Vec<(i32, i32)>, String> {
+pub(crate) async fn map_changes(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    realm: Option<String>,
+) -> Result<Vec<(i32, i32)>, String> {
     let instance = instance_by_id(&app, &id)?;
     let realm = world::worldmap::realm_key(realm.as_deref().unwrap_or("overworld"));
     let Some(fresh) = map_stamps(&app, &instance, &realm).await else {
@@ -319,7 +326,9 @@ pub(crate) async fn chunky_status(app: AppHandle, state: State<'_, AppState>, id
     let spawn = if is_far(&instance) {
         None
     } else {
-        world::nbt::read_level_data(&Path::new(&instance.path).join(&level).join("level.dat")).ok().map(|data| [data.spawn[0], data.spawn[2]])
+        world::nbt::read_level_data(&Path::new(&instance.path).join(&level).join("level.dat"))
+            .ok()
+            .map(|data| [data.spawn[0], data.spawn[2]])
     };
     let progress = state.chunky.lock().expect("chunky state poisoned").get(&id).cloned();
     Ok(ChunkyStatus { installed, tool, folder, worlds, spawn, progress })
@@ -409,12 +418,14 @@ async fn map_web_write(app: &AppHandle, instance: &ServerInstance, name: &str, t
 
 async fn map_web_view(app: &AppHandle, state: &AppState, instance: &ServerInstance) -> MapWebView {
     let kind = server::events::addon_kind(&instance.core);
-    let supported = matches!(kind, Some(server::events::AddonKind::Paper | server::events::AddonKind::NeoForge | server::events::AddonKind::Fabric));
+    let supported =
+        matches!(kind, Some(server::events::AddonKind::Paper | server::events::AddonKind::NeoForge | server::events::AddonKind::Fabric));
     let settings = map_web_read(app, instance, "web.json")
         .await
         .map(|text| world::mapshare::read_settings(&text))
         .unwrap_or_else(|| world::mapshare::read_settings(""));
-    let status = map_web_read(app, instance, "web-status.json").await.and_then(|text| world::mapshare::read_status(&text)).unwrap_or_default();
+    let status =
+        map_web_read(app, instance, "web-status.json").await.and_then(|text| world::mapshare::read_status(&text)).unwrap_or_default();
     let (addon_ready, reason) = if !supported {
         (
             false,
@@ -1048,8 +1059,9 @@ pub(crate) async fn trim_chunks(
         trim_write(&app, &instance, &relative, smaller).await.map_err(stopped)?;
         for (other, extra) in extras {
             let removed = plan.removed.clone();
-            let cut =
-                tauri::async_runtime::spawn_blocking(move || world::trim::strip(&extra, &removed)).await.map_err(|error| error.to_string())?;
+            let cut = tauri::async_runtime::spawn_blocking(move || world::trim::strip(&extra, &removed))
+                .await
+                .map_err(|error| error.to_string())?;
             trim_write(&app, &instance, &other, cut).await.map_err(stopped)?;
         }
     }

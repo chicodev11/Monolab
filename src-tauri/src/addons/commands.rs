@@ -233,11 +233,13 @@ pub(crate) async fn addon_status(app: AppHandle, state: State<'_, AppState>, id:
         };
         let (api, target) = panel_of(&app, &instance)?;
         let found =
-            api.list(&target, folder).await.unwrap_or_default().into_iter().find(|one| server::events::is_our_addon(&one.name)).and_then(|one| {
-                server::events::addon_kind(&instance.core)
-                    .and_then(|kind| server::events::addon_version_in_name(kind, &one.name))
-                    .map(|version| (one.name, version))
-            });
+            api.list(&target, folder).await.unwrap_or_default().into_iter().find(|one| server::events::is_our_addon(&one.name)).and_then(
+                |one| {
+                    server::events::addon_kind(&instance.core)
+                        .and_then(|kind| server::events::addon_version_in_name(kind, &one.name))
+                        .map(|version| (one.name, version))
+                },
+            );
         let running = state.panel_live.lock().expect("panel state poisoned").get(&id).is_some_and(|one| one.stats.state != "offline");
         return Ok(remote_addon_status(&instance, found, running));
     }
@@ -264,7 +266,12 @@ pub(crate) async fn addon_status(app: AppHandle, state: State<'_, AppState>, id:
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn add_addon_files(app: AppHandle, state: State<'_, AppState>, id: String, paths: Vec<String>) -> Result<AddonAddResult, String> {
+pub(crate) async fn add_addon_files(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    paths: Vec<String>,
+) -> Result<AddonAddResult, String> {
     let instance = instance_by_id(&app, &id)?;
     let running = is_running(&state, &id);
     let native = addons::pumpkin::is_pumpkin(&instance.core);
@@ -689,8 +696,10 @@ pub(crate) async fn set_addon_config(app: AppHandle, id: String, key: String, on
 #[specta::specta]
 pub(crate) async fn plugin_integrations(app: AppHandle, id: String) -> Result<addons::integrations::Integrations, String> {
     let instance = instance_by_id(&app, &id)?;
-    let mut found =
-        addons::integrations::Integrations { essentials: server_has_dir(&app, &instance, "plugins/Essentials").await, ..Default::default() };
+    let mut found = addons::integrations::Integrations {
+        essentials: server_has_dir(&app, &instance, "plugins/Essentials").await,
+        ..Default::default()
+    };
     for folder in ["plugins/LuckPerms", "plugins/luckperms", "config/luckperms"] {
         if server_has_dir(&app, &instance, folder).await {
             found.luckperms = folder.to_string();
@@ -735,12 +744,19 @@ async fn read_extension(app: &AppHandle, instance: &ServerInstance, folder: &str
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn run_extension_action(app: AppHandle, id: String, folder: String, label: String, args_json: String) -> Result<String, String> {
+pub(crate) async fn run_extension_action(
+    app: AppHandle,
+    id: String,
+    folder: String,
+    label: String,
+    args_json: String,
+) -> Result<String, String> {
     let owner = folder.strip_prefix("api:").ok_or("This button isn't from a plugin.")?.to_string();
     let args: HashMap<String, String> = serde_json::from_str(&args_json).map_err(|_| "The button values are malformed.".to_string())?;
     let instance = instance_by_id(&app, &id)?;
-    let config =
-        addon_config_path(&instance).filter(|_| !addons::pumpkin::is_pumpkin(&instance.core)).ok_or("This server has no Monolab add-on.")?;
+    let config = addon_config_path(&instance)
+        .filter(|_| !addons::pumpkin::is_pumpkin(&instance.core))
+        .ok_or("This server has no Monolab add-on.")?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_millis()).unwrap_or(0);
     let request = config.replace("config.yml", &format!("actions/req-{stamp}.json"));
     let result = config.replace("config.yml", &format!("actions/req-{stamp}.result.json"));
@@ -851,7 +867,11 @@ pub(crate) async fn essentials_set_setting(app: AppHandle, id: String, key: Stri
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn luckperms_data(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<addons::integrations::LuckPermsData, String> {
+pub(crate) async fn luckperms_data(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<addons::integrations::LuckPermsData, String> {
     let instance = instance_by_id(&app, &id)?;
     let found = plugin_integrations(app.clone(), id.clone()).await?;
     if found.luckperms.is_empty() {
@@ -908,7 +928,12 @@ pub(crate) fn market_installed(app: AppHandle, id: String) -> Result<Vec<MarketI
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn install_market_plugin(app: AppHandle, state: State<'_, AppState>, id: String, project: String) -> Result<String, String> {
+pub(crate) async fn install_market_plugin(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    project: String,
+) -> Result<String, String> {
     let instance = instance_by_id(&app, &id)?;
     if !addons::pumpkin::is_pumpkin(&instance.core) {
         return Err("Pumpkin Market plugins only run on Pumpkin servers.".into());
@@ -959,7 +984,10 @@ pub(crate) async fn install_market_plugin(app: AppHandle, state: State<'_, AppSt
     let record = market_record_path(&app, &id)?;
     let mut all = addons::market::read_installed(&record);
     all.retain(|_, one| one.plugin != plugin);
-    all.insert(name.clone(), addons::market::Installed { plugin, version: version.clone(), title: title.clone(), icon: addons::market::icon_of(&about) });
+    all.insert(
+        name.clone(),
+        addons::market::Installed { plugin, version: version.clone(), title: title.clone(), icon: addons::market::icon_of(&about) },
+    );
     addons::market::write_installed(&record, &all)?;
     record_audit(&app, &id, "Mods & plugins", "Install from Pumpkin Market", &format!("{title} {version}"));
     Ok(name)
@@ -1147,7 +1175,12 @@ pub(crate) fn modrinth_project_detail(project_id: String) -> Result<ProjectDetai
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn list_addon_versions(app: AppHandle, id: String, project_id: String, project_type: String) -> Result<Vec<AddonVersion>, String> {
+pub(crate) fn list_addon_versions(
+    app: AppHandle,
+    id: String,
+    project_id: String,
+    project_type: String,
+) -> Result<Vec<AddonVersion>, String> {
     off_runtime(move || {
         let instance = instance_by_id(&app, &id)?;
         let (_, loader) = modrinth_loader(&instance, &project_type)?;
@@ -1208,7 +1241,10 @@ pub(crate) fn list_addon_versions(app: AppHandle, id: String, project_id: String
 pub(crate) fn install_geyser(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<String, String> {
     let instance = instance_by_id(&app, &id)?;
     let done = || {
-        format!("Geyser and Floodgate are installed. Restart the server, then Bedrock players join on port {} (UDP).", addons::geyser::BEDROCK_PORT)
+        format!(
+            "Geyser and Floodgate are installed. Restart the server, then Bedrock players join on port {} (UDP).",
+            addons::geyser::BEDROCK_PORT
+        )
     };
     if addons::geyser::modded(&instance.core) {
         install_modrinth(app.clone(), state.clone(), id.clone(), addons::geyser::GEYSER_MODRINTH.into(), "mod".into(), None)?;
@@ -1267,8 +1303,11 @@ pub(crate) fn install_geyser(app: AppHandle, state: State<'_, AppState>, id: Str
 }
 
 fn latest_release() -> Result<String, String> {
-    let client =
-        crate::app::net::builder().user_agent(app::net::USER_AGENT).timeout(Duration::from_secs(20)).build().map_err(|error| error.to_string())?;
+    let client = crate::app::net::builder()
+        .user_agent(app::net::USER_AGENT)
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|error| error.to_string())?;
     let manifest: serde_json::Value = client
         .get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
         .send()
@@ -1560,7 +1599,12 @@ pub(crate) fn download_curseforge_pack(app: AppHandle, project: String) -> Resul
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn fetch_curseforge_mods(app: AppHandle, state: State<'_, AppState>, id: String, path: String) -> Result<addons::curseforge::FetchedMods, String> {
+pub(crate) fn fetch_curseforge_mods(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    path: String,
+) -> Result<addons::curseforge::FetchedMods, String> {
     let instance = instance_by_id(&app, &id)?;
     if !instance.remote_host.is_empty() || !instance.panel_host.is_empty() {
         return Err("Mods are downloaded for servers on this PC only. Use the download list for this one.".into());
@@ -2228,7 +2272,13 @@ fn addon_file_in(instance: &ServerInstance, folder: &str, file_name: &str) -> Re
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn delete_addon(app: AppHandle, state: State<'_, AppState>, id: String, file_name: String, kind: String) -> Result<(), String> {
+pub(crate) async fn delete_addon(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    file_name: String,
+    kind: String,
+) -> Result<(), String> {
     {
         let instance = instance_by_id(&app, &id)?;
         if !instance.panel_host.is_empty() {
@@ -2264,7 +2314,13 @@ pub(crate) async fn delete_addon(app: AppHandle, state: State<'_, AppState>, id:
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn toggle_addon(app: AppHandle, state: State<'_, AppState>, id: String, file_name: String, kind: String) -> Result<String, String> {
+pub(crate) async fn toggle_addon(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    file_name: String,
+    kind: String,
+) -> Result<String, String> {
     {
         let instance = instance_by_id(&app, &id)?;
         if !instance.panel_host.is_empty() {

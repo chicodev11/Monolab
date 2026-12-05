@@ -18,7 +18,9 @@ pub(crate) async fn save_panel_host(
     if detect {
         let (saved_key, saved_app) = remote::panel::saved_keys(&app, &host.id);
         let filled = |given: &Option<String>, saved: Option<String>| given.clone().filter(|one| !one.trim().is_empty()).or(saved);
-        if let Ok(api) = remote::panel::Api::new(&host.url, filled(&key, saved_key).as_deref(), filled(&app_key, saved_app).as_deref(), host.role) {
+        if let Ok(api) =
+            remote::panel::Api::new(&host.url, filled(&key, saved_key).as_deref(), filled(&app_key, saved_app).as_deref(), host.role)
+        {
             let servers = if api.has_account_key() { api.servers().await.unwrap_or_default() } else { Vec::new() };
             host.kind = api.detect_kind(&servers).await;
         }
@@ -88,7 +90,11 @@ pub(crate) async fn panel_create_options(app: AppHandle, host_id: String) -> Res
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn panel_free_allocations(app: AppHandle, host_id: String, node: u32) -> Result<Vec<remote::panel::PanelAllocation>, String> {
+pub(crate) async fn panel_free_allocations(
+    app: AppHandle,
+    host_id: String,
+    node: u32,
+) -> Result<Vec<remote::panel::PanelAllocation>, String> {
     remote::panel::api(&app, &host_id)?.free_allocations(node).await
 }
 
@@ -228,7 +234,12 @@ pub(crate) async fn sync_panel_servers(app: AppHandle, state: State<'_, AppState
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn panel_unhide(app: AppHandle, state: State<'_, AppState>, host_id: String, identifier: String) -> Result<PanelSync, String> {
+pub(crate) async fn panel_unhide(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    host_id: String,
+    identifier: String,
+) -> Result<PanelSync, String> {
     remote::panel::unhide_server(&app, &host_id, &identifier)?;
     Ok(sync_panel_all(&app, &state).await)
 }
@@ -259,7 +270,13 @@ pub(crate) async fn sftp_read_text(app: AppHandle, side: remote::sftp::Side, dir
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn sftp_write_text(app: AppHandle, side: remote::sftp::Side, dir: String, name: String, text: String) -> Result<(), String> {
+pub(crate) async fn sftp_write_text(
+    app: AppHandle,
+    side: remote::sftp::Side,
+    dir: String,
+    name: String,
+    text: String,
+) -> Result<(), String> {
     remote::sftp::write_text(&app, &side, &dir, &name, &text).await
 }
 
@@ -292,7 +309,13 @@ pub(crate) fn sftp_cancel(job: String) {
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn panel_call(app: AppHandle, host_id: String, method: String, path: String, body: Option<String>) -> Result<String, String> {
+pub(crate) async fn panel_call(
+    app: AppHandle,
+    host_id: String,
+    method: String,
+    path: String,
+    body: Option<String>,
+) -> Result<String, String> {
     let body = match body {
         Some(text) if !text.trim().is_empty() => {
             Some(serde_json::from_str(&text).map_err(|_| "The value to send is not JSON.".to_string())?)
@@ -363,7 +386,12 @@ async fn send_zip_to_host(app: &AppHandle, state: &AppState, host_id: &str, name
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn upload_instance_to_host(app: AppHandle, state: State<'_, AppState>, id: String, host_id: String) -> Result<InstanceView, String> {
+pub(crate) async fn upload_instance_to_host(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    host_id: String,
+) -> Result<InstanceView, String> {
     ensure_stopped(&state, &id)?;
     let instance = instance_by_id(&app, &id)?;
     if !instance.remote_host.is_empty() {
@@ -391,7 +419,12 @@ pub(crate) async fn upload_instance_to_host(app: AppHandle, state: State<'_, App
 
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn move_instance_to_host(app: AppHandle, state: State<'_, AppState>, id: String, host_id: String) -> Result<InstanceView, String> {
+pub(crate) async fn move_instance_to_host(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    host_id: String,
+) -> Result<InstanceView, String> {
     let instance = instance_by_id(&app, &id)?;
     if addons::pumpkin::is_pumpkin(&instance.core) {
         let conn = remote::connect(&app, &host_id).await?;

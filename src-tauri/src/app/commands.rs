@@ -150,7 +150,11 @@ pub(crate) fn open_notices(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn update_launch_settings(app: AppHandle, state: State<'_, AppState>, input: LaunchSettingsInput) -> Result<InstanceView, String> {
+pub(crate) fn update_launch_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: LaunchSettingsInput,
+) -> Result<InstanceView, String> {
     if instance_by_id(&app, &input.id).is_ok_and(|one| !one.panel_host.is_empty()) {
         return Err("Memory and Java for panel servers are set by the panel. Change them in Overview's startup variables.".into());
     }
@@ -214,7 +218,12 @@ pub(crate) fn webhook_info(app: AppHandle) -> app::webhook::WebhookInfo {
 
 #[tauri::command]
 #[specta::specta]
-pub(crate) fn set_webhook(app: AppHandle, url: Option<String>, events: Vec<String>, servers: Vec<String>) -> Result<app::webhook::WebhookInfo, String> {
+pub(crate) fn set_webhook(
+    app: AppHandle,
+    url: Option<String>,
+    events: Vec<String>,
+    servers: Vec<String>,
+) -> Result<app::webhook::WebhookInfo, String> {
     app::webhook::save(&app, url, events, servers)
 }
 

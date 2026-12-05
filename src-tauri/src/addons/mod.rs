@@ -1,6 +1,6 @@
-pub mod commands;
 pub mod catalog;
 pub mod cfpack;
+pub mod commands;
 pub mod content_sync;
 pub mod curseforge;
 pub mod extensions;

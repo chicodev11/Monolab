@@ -567,7 +567,8 @@ pub fn open(app: &AppHandle, server: &str, agent: &str, session: &str) -> Result
     let (url, token) = crate::agent::mcp::ensure_running(app)?;
     let url = format!("{url}?server={server}");
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-    let local = crate::agent::team_agent::place_of(&instance.id).is_none() && instance.remote_host.is_empty() && instance.panel_host.is_empty();
+    let local =
+        crate::agent::team_agent::place_of(&instance.id).is_none() && instance.remote_host.is_empty() && instance.panel_host.is_empty();
     let mut roots = vec![dir.clone()];
     if local && !instance.path.is_empty() && Path::new(&instance.path).is_dir() {
         roots.push(PathBuf::from(&instance.path));

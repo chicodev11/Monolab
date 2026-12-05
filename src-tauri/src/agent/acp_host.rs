@@ -22,8 +22,11 @@ pub fn resolve(roots: &[PathBuf], path: &str, new: bool) -> Result<PathBuf, Stri
         for base in [root, &real] {
             let Ok(relative) = wanted.strip_prefix(base) else { continue };
             let relative = relative.to_string_lossy().to_string();
-            let found =
-                if new { crate::app::paths::resolve_new_in_server(root, &relative) } else { crate::app::paths::resolve_in_server(root, &relative) };
+            let found = if new {
+                crate::app::paths::resolve_new_in_server(root, &relative)
+            } else {
+                crate::app::paths::resolve_in_server(root, &relative)
+            };
             return found.map_err(String::from);
         }
     }
