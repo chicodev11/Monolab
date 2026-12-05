@@ -917,6 +917,10 @@ export function useAppController() {
     if (modal !== "tasks") setTaskDraft(null);
     if (modal !== "web") setAccountDraft(null);
     setSessionOpen(null);
+    if (modalShell[modal] === "as-panel" && modal !== "create" && page === "instance") {
+      setPage("home");
+      setSelectedId(null);
+    }
   }, [modal]);
   const [webBusy, setWebBusy] = useState(false);
   const [monolinkInvite, setMonolinkInvite] = useState<string | null>(null);

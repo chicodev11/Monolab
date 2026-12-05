@@ -8,6 +8,7 @@ import { useServices } from "../../lib/services";
 import { DropdownMenu, EmptyState, FilterTabs, List, ListGroup, ListRow } from "../primitives";
 import { Timeline } from "./Timeline";
 import { Icon } from "../ui/Icon";
+import { Dropdown } from "../ui/Dropdown";
 
 const BackupBrowser = lazy(() => import("../files/BackupBrowser").then((module) => ({ default: module.BackupBrowser })));
 
@@ -17,6 +18,38 @@ function scheduleText(task: Task): string {
   if (task.schedule === "weekly") return tr("Every {0} {1}", [(task.weekdays ?? []).map((day) => days[day]).join(", "), task.dailyTime ?? ""]);
   if (task.intervalMinutes) return tr("Every {0} min", [task.intervalMinutes]);
   return tr("On");
+}
+
+type AutoChoice = "off" | "daily" | "720" | "360";
+
+function autoChoice(task: Task | null): AutoChoice {
+  if (!task || task.enabled === false) return "off";
+  if (task.schedule === "interval" && (task.intervalMinutes === 720 || task.intervalMinutes === 360)) return String(task.intervalMinutes) as AutoChoice;
+  return "daily";
+}
+
+function backupTask(serverId: string, name: string, base: Task | null): Task {
+  return {
+    id: base?.id ?? `task-${Date.now()}`,
+    name: base?.name || name,
+    enabled: true,
+    serverId,
+    kind: "backup",
+    command: "",
+    message: "",
+    schedule: "daily",
+    intervalMinutes: 60,
+    dailyTime: base?.dailyTime || "04:00",
+    lastRunAt: base?.lastRunAt ?? 0,
+    weekdays: [],
+    warnMinutes: 0,
+    warnAt: [],
+    warnStyle: "say",
+    finalMessage: "",
+    timeWords: [],
+    lastResult: base?.lastResult ?? "",
+    lastOk: base?.lastOk ?? false,
+  };
 }
 
 type BackupFile = Awaited<ReturnType<typeof commands.listBackups>>[number];
@@ -60,6 +93,29 @@ export function BackupsPage({
       gone = true;
     };
   }, [server.id]);
+  const [autoBusy, setAutoBusy] = useState(false);
+  const ownAuto = autoBackup && autoBackup.serverId === server.id ? autoBackup : null;
+  async function saveAuto(change: Partial<Task> | null) {
+    setAutoBusy(true);
+    try {
+      const list =
+        change === null
+          ? await commands.deleteTask((ownAuto as Task).id)
+          : await commands.saveTask({ ...backupTask(server.id, tr("{0} automatic backup", [server.name]), ownAuto), ...change });
+      setAutoBackup(list.find((one) => one.kind === "backup" && one.enabled !== false && (!one.serverId || one.serverId === server.id)) ?? null);
+    } catch (cause) {
+      onError(String(cause));
+    } finally {
+      setAutoBusy(false);
+    }
+  }
+  function pickAuto(choice: AutoChoice) {
+    if (choice === "off") {
+      if (ownAuto) void saveAuto(null);
+      return;
+    }
+    void saveAuto(choice === "daily" ? { schedule: "daily" } : { schedule: "interval", intervalMinutes: Number(choice) });
+  }
   const backupOpen = open ? backupList.find((one) => one.fileName === open) ?? null : null;
 
   async function openBackupPick() {
@@ -275,13 +331,41 @@ export function BackupsPage({
             {!server.panelHost && (
               <div className="bk-auto">
                 <Icon name="schedule" />
-                <span>
-                  {tr("Automatic backup")}: <b>{autoBackup ? scheduleText(autoBackup) : tr("Off")}</b>
-                </span>
-                {onSchedule && (
-                  <button type="button" className="button ghost small" onClick={onSchedule}>
-                    {autoBackup ? tr("Change") : tr("Set it up")}
-                  </button>
+                <span>{tr("Automatic backup")}</span>
+                {autoBackup && !autoBackup.serverId ? (
+                  <>
+                    <b>{scheduleText(autoBackup)}</b>
+                    <small>{tr("Automatic backup is on for all servers.")}</small>
+                    {onSchedule && (
+                      <button type="button" className="button ghost small" onClick={onSchedule}>
+                        {tr("Change")}
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <Dropdown
+                      value={autoChoice(ownAuto)}
+                      disabled={autoBusy}
+                      onChange={(next) => pickAuto(next as AutoChoice)}
+                      options={[
+                        { value: "off", label: tr("Off") },
+                        { value: "daily", label: tr("Daily") },
+                        { value: "720", label: tr("Every 12 hours") },
+                        { value: "360", label: tr("Every 6 hours") },
+                      ]}
+                    />
+                    {ownAuto && ownAuto.enabled !== false && ownAuto.schedule === "daily" && (
+                      <input
+                        type="time"
+                        className="bk-auto-time"
+                        aria-label={tr("Time")}
+                        value={ownAuto.dailyTime || "04:00"}
+                        disabled={autoBusy}
+                        onChange={(event) => event.target.value && void saveAuto({ schedule: "daily", dailyTime: event.target.value })}
+                      />
+                    )}
+                  </>
                 )}
               </div>
             )}
