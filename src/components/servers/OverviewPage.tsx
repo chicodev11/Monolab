@@ -11,7 +11,6 @@ import { PanelStartupCard } from "../remote/PanelStartupCard";
 import { Dropdown } from "../ui/Dropdown";
 import { onWeb } from "../../lib/bridge";
 import { coreLabel, has } from "../../lib/kinds";
-import { bytes } from "../../lib/format";
 
 const isNative = (core: string) => !has(core, "java");
 
@@ -268,9 +267,10 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                   : server.remoteHost && auto && javaNeed != null
                     ? auto.major >= javaNeed
                     : true;
+                if (fits) return null;
                 return (
-                  <p className={`memory-note java-note ${fits ? "" : "warn"}`}>
-                    <Icon name={fits ? "check" : "alert"} />
+                  <p className="memory-note java-note warn">
+                    <Icon name="alert" />
                     {javaNeed != null ? tr("This server needs Java {0}+", [javaNeed]) : tr("Checking Java requirements…")}
                     {server.remoteHost && remoteJavas === null
                       ? ` · ${tr("Looking for Java on the SSH server…")}`
@@ -285,7 +285,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                         : javaNeed != null && javaList.length
                           ? ` · ${tr("No compatible Java — downloads on start")}`
                           : ""}
-                    {!fits && <em>{picked ? tr("The selected Java version is too old.") : tr("This Java version is too old. Choose a newer one from the list.")}</em>}
+                    {<em>{picked ? tr("The selected Java version is too old.") : tr("This Java version is too old. Choose a newer one from the list.")}</em>}
                   </p>
                 );
               })()}
@@ -438,15 +438,17 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                   }}
                 />
               </div>
-              <div className="slider-scale">
-                <span>0.5 GB</span>
-                <span>16 GB</span>
+              <div className="memory-ticks" aria-hidden>
+                {[0.5, ...Array.from({ length: 16 }, (_, at) => at + 1)].map((gb) => (
+                  <span key={gb} className={Math.round(gb * 1024) === memoryMib || Math.round(gb * 1024) === minMemoryMib ? "on" : ""} style={{ left: `calc(${(gb * 1024 - 512) / (16384 - 512)} * (100% - var(--knob)) + var(--knob) / 2)` }}>
+                    {gb === 16 ? "16 GB" : gb}
+                  </span>
+                ))}
               </div>
-              {systemMemoryMib != null && (
-                <p className="memory-note">
-                  <Icon name="memory" />
-                  {tr("{1} of this computer's {0} ({2}%)", [bytes(systemMemoryMib), bytes(memoryMib), Math.round((memoryMib / systemMemoryMib) * 100)])}
-                  {memoryMib / systemMemoryMib > 0.6 && <em>{tr("Allocating too much memory slows down your computer.")}</em>}
+              {systemMemoryMib != null && memoryMib / systemMemoryMib > 0.6 && (
+                <p className="memory-note warn">
+                  <Icon name="alert" />
+                  <em>{tr("Allocating too much memory slows down your computer.")}</em>
                 </p>
               )}
             </div>

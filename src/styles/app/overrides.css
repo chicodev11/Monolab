@@ -1647,3 +1647,11 @@ button.ch-account > b { color: var(--text); }
 .app-shell.wb .modal-backdrop.as-panel .modal-web { padding-top: 28px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-monolink { padding-top: 22px; }
 .modal-backdrop .modal-tasks .tasks-page > .tool-empty.empty-block { width: auto; max-width: none; align-self: stretch; margin: 16px 0 0; padding: 64px 16px; }
+.app-shell.wb .overview .memory-ticks { --knob: 20px; position: relative; height: 30px; margin-top: 2px; }
+.app-shell.wb .overview .memory-ticks span { position: absolute; top: 0; transform: translateX(-50%); padding-top: 9px; color: var(--text-3); font-size: var(--fs-small); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app-shell.wb .overview .memory-ticks span::before { content: ""; position: absolute; top: 0; left: 50%; width: 1px; height: 6px; background: var(--line); }
+.app-shell.wb .overview .memory-ticks span.on { color: var(--text-1); }
+.app-shell.wb .overview .memory-ticks span:last-child { transform: translateX(-100%); }
+.app-shell.wb .overview .memory-ticks span:last-child::before { left: auto; right: 0; }
+.app-shell.wb .overview .memory-ticks span:first-child { transform: none; }
+.app-shell.wb .overview .memory-ticks span:first-child::before { left: 0; }
