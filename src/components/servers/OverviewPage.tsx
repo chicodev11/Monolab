@@ -439,11 +439,13 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                 />
               </div>
               <div className="memory-ticks" aria-hidden>
-                {[0.5, ...Array.from({ length: 16 }, (_, at) => at + 1)].map((gb) => (
-                  <span key={gb} className={Math.round(gb * 1024) === memoryMib || Math.round(gb * 1024) === minMemoryMib ? "on" : ""} style={{ left: `calc(${(gb * 1024 - 512) / (16384 - 512)} * (100% - var(--knob)) + var(--knob) / 2)` }}>
-                    {gb === 16 ? "16 GB" : gb}
-                  </span>
+                {Array.from({ length: 15 }, (_, at) => at + 1).map((gb) => (
+                  <i key={gb} style={{ left: `calc(${(gb * 1024 - 512) / (16384 - 512)} * (100% - var(--knob)) + var(--knob) / 2)` }} />
                 ))}
+              </div>
+              <div className="slider-scale">
+                <span>0.5 GB</span>
+                <span>16 GB</span>
               </div>
               {systemMemoryMib != null && memoryMib / systemMemoryMib > 0.6 && (
                 <p className="memory-note warn">
