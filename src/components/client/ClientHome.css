@@ -29,7 +29,8 @@
 .ch-more svg { width: 16px; height: 16px; }
 
 .ch-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.ch-search { flex: 1; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: var(--r-sm); background: var(--raise); color: var(--text-3); }
+.ch-gap { flex: 1; }
+.ch-search { flex: 0 1 360px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: var(--r-full); background: var(--raise); color: var(--text-3); }
 .ch-search svg { width: 16px; height: 16px; }
 .ch .ch-search input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; font-size: var(--fs-body); }
 .ch-new { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border: 0; border-radius: var(--r-sm); background: var(--primary); color: var(--primary-ink); font: 600 var(--fs-body) var(--sans); cursor: pointer; white-space: nowrap; }
@@ -97,12 +98,10 @@
 .ch-field small { color: var(--text-4); font-size: var(--fs-label); }
 .ch-field small.bad { color: var(--danger); }
 
-.ch-welcome { display: grid; justify-items: center; gap: 10px; margin-top: 12px; padding: 64px 24px; border: 1px dashed var(--line); border-radius: var(--r-lg); text-align: center; }
-.ch-welcome h2 { margin: 6px 0 0; font-size: var(--fs-title); font-weight: 650; }
+.ch-welcome { display: grid; justify-items: center; gap: 8px; margin-top: 12px; padding: 48px 16px; text-align: center; }
+.ch-welcome h2 { margin: 6px 0 0; font-size: var(--fs-card); font-weight: var(--weight-semibold); }
 .ch-welcome p { max-width: 380px; margin: 0 0 8px; color: var(--text-3); font-size: var(--fs-body); }
-.ch-headline { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
-.ch-headline .ch-heading { margin: 0; }
-.ch-headline .ch-account { padding: 0; border: 0; background: none; gap: 10px; }
-.ch-headline .ch-account-face { width: 28px; height: 28px; }
-.ch-headline .ch-account-face svg { width: 15px; height: 15px; }
-.ch-headline .ch-account .ch-link { margin-left: 4px; }
+.ch-tools .ch-account { padding: 0; border: 0; background: none; gap: 10px; }
+.ch-tools .ch-account-face { width: 28px; height: 28px; }
+.ch-tools .ch-account-face svg { width: 15px; height: 15px; }
+.ch-tools .ch-account .ch-link { margin-left: 4px; }

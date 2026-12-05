@@ -11,11 +11,6 @@ export function MonolinkModal({ app }: { app: AppController }) {
 <>
 {modal === "monolink" && (
               <div className="monolink-page">
-                {!onWeb && (
-                  <div className="wb-head monolink-head">
-                    <h1>Monolink</h1>
-                  </div>
-                )}
                 <MonolinkTeams
                   onAccount={openAccount}
                   invite={monolinkInvite}

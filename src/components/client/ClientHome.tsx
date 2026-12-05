@@ -279,28 +279,11 @@ export function ClientHome({
     <div className="ch">
       <div className="ch-main">
         <section className="ch-section">
-          <div className="ch-headline">
-            <h2 className="ch-heading">{tr("Library")}</h2>
-            <button type="button" className="ch-account" aria-label={tr("Minecraft account")} onClick={() => setNaming({ then: null })}>
-              <span className="ch-account-face" aria-hidden>
-                <Icon name="user" />
-              </span>
-              <span>{tr("Minecraft account")}:</span>
-              <b>{offlineName ? tr("{0} (offline)", [offlineName]) : tr("Not set")}</b>
-              <span className="button secondary small">{offlineName ? tr("Change") : tr("Set it up")}</span>
-            </button>
-          </div>
           <div className="ch-tools">
             <label className="ch-search">
               <Icon name="search" />
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tr("Search")} />
             </label>
-            <button type="button" className="ch-new" onClick={() => setCreating(true)}>
-              <Icon name="plus" />
-              {tr("New instance")}
-            </button>
-          </div>
-          <div className="ch-tools">
             <Dropdown
               className="ch-sort"
               label={tr("Sort by")}
@@ -315,6 +298,19 @@ export function ClientHome({
                 localStorage.setItem("monolab-client-sort", next);
               }}
             />
+            <span className="ch-gap" />
+            <button type="button" className="ch-account" aria-label={tr("Minecraft account")} onClick={() => setNaming({ then: null })}>
+              <span className="ch-account-face" aria-hidden>
+                <Icon name="user" />
+              </span>
+              <span>{tr("Minecraft account")}:</span>
+              <b>{offlineName ? tr("{0} (offline)", [offlineName]) : tr("Not set")}</b>
+              <span className="button secondary small">{offlineName ? tr("Change") : tr("Set it up")}</span>
+            </button>
+            <button type="button" className="ch-new" onClick={() => setCreating(true)}>
+              <Icon name="plus" />
+              {tr("New instance")}
+            </button>
           </div>
           {clients === null ? null : clients.length === 0 ? (
             <div className="ch-welcome">

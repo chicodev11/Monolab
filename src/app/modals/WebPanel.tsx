@@ -110,12 +110,6 @@ export function WebPanelModal({ app }: { app: AppController }) {
 <>
 {modal === "web" && (
               <>
-                <div className="panel-head">
-                  <div>
-                    <h2>{tr("Web panel")}</h2>
-                    <p className="modal-copy">{tr("View and manage this app's servers from your phone or laptop browser.")}</p>
-                  </div>
-                </div>
                 <div className="web-layout">
                   <section className={`web-card ${webPanel.on ? "live" : ""}`}>
                     <header className="web-card-head">

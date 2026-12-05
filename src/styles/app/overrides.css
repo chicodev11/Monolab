@@ -239,9 +239,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .app-shell.wb .wb-head .dropdown-trigger { border-radius: var(--r-full); }
 .app-shell.wb .ui-search { height: 36px; max-height: 36px; }
 .studio-list > .ui-search { flex: none; width: auto; margin: 0 0 8px; }
-
-.monolink-page > .monolink-head { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 16px; min-height: 44px; margin: 0 0 24px; }
-.monolink-page > .monolink-head h1 { margin: 0; }
 .monolink-page > .team-log > .team-log-head { margin-top: 0; }
 
 .addon-bar .ui-tabs:has(> .ui-tab:only-child) { display: none; }
@@ -831,8 +828,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   :is(.button, .wb-rail button, .wb-homerail button, .wb-icon) { transition-property: background-color, color, border-color, box-shadow, transform; }
 }
 .app-shell.wb .ch-heading,
-.app-frame .modal-backdrop.as-panel .panel-head h2,
-.monolink-page > .monolink-head h1 { font-size: var(--fs-big); line-height: 1.15; }
+.app-frame .modal-backdrop.as-panel .panel-head h2 { font-size: var(--fs-big); line-height: 1.15; }
 .app-frame .settings-dialog-body section.settings-group { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .app-frame .settings-dialog-body.config-shell { display: flex; flex-direction: column; padding: 16px 24px 24px; }
 .studio-assets > .segmented { justify-self: start; width: auto; max-width: 100%; }
@@ -1491,7 +1487,7 @@ button.ch-account > b { color: var(--text); }
 .app-shell.wb .backup-page .bk-head { align-items: center; }
 .app-shell.wb .backup-page .bk-auto { margin: 0; }
 .app-shell.wb .world-stage:has(> .empty-block) .world-menus { position: static; align-self: flex-start; box-shadow: none; background: var(--panel-2); }
-.app-shell.wb :is(.memo-blank, .studio-steps-empty, .ch-welcome, .cd-empty) { border-style: solid; border-color: var(--line-soft); }
+.app-shell.wb :is(.memo-blank, .studio-steps-empty, .ch-welcome, .cd-empty) { border: 0; background: none; }
 .app-shell.wb .ch-main { padding-top: 16px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-web { padding-top: 28px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-monolink { padding-top: 22px; }

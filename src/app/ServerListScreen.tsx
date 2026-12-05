@@ -21,7 +21,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
 <>
         <header className="topbar">
           <div className="topbar-title home-title">
-            <h1>{tr("Server list")}</h1>
+            <SearchField value={filter} onChange={setFilter} placeholder={t("top.search")} />
           {(remotePlaces.length > 0 || Object.keys(panelHosts).length > 0) && (
             <div className="place-tabs" role="tablist" ref={setPlaceBar}>
               <span
@@ -63,7 +63,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
           </div>
           {(
           <div className="topbar-actions">
-            <SearchField value={filter} onChange={setFilter} placeholder={t("top.search")} />
             {serverGroups.length > 0 && (
               <Dropdown
                 className="group-filter"
