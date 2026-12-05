@@ -425,6 +425,7 @@
   gap: 16px;
   margin: 0 auto;
   overflow-y: auto;
+  height: auto;
 }
 .close.in-flow {
   position: static;

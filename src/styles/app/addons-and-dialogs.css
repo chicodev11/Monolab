@@ -948,7 +948,6 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 .modal-backdrop.roomy .add-modal {
   width: min(820px, 100%);
-  height: auto;
   max-height: 100%;
 }
 

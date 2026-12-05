@@ -460,7 +460,7 @@
 .palette-list {
   display: grid;
   max-height: 46vh;
-  gap: 1px; overflow-y: auto; list-style: none;
+  gap: 1px; overflow-y: auto; list-style: none; margin: 0; padding: 8px;
 }
 .palette-list small {
   margin-left: auto;

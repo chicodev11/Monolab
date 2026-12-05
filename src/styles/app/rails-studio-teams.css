@@ -122,7 +122,6 @@
 .catalog-title strong { color: var(--text); font-size: var(--fs-card); }
 .catalog-title > span:not(.chip) { color: var(--text-3); font-size: var(--fs-body); }
 .catalog-main p { color: var(--text-2); font-size: var(--fs-body); line-height: 1.5; }
-.catalog-facts { margin-top: 4px; }
 .catalog-facts svg { color: var(--text-4); }
 .catalog-main > .catalog-loaders { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .catalog-side { display: grid; align-content: center; justify-items: end; gap: 8px; }

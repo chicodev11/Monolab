@@ -559,7 +559,7 @@
 .catalog-title > span:not(.chip) { white-space: nowrap; }
 .catalog-title .chip { flex: none; }
 .catalog-main p { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.catalog-facts { display: flex; flex-wrap: wrap; align-items: center; color: var(--text-3); font-size: var(--fs-label); gap: 4px 16px; }
+.catalog-facts { display: flex; flex-wrap: wrap; align-items: center; color: var(--text-3); font-size: var(--fs-label); gap: 4px 16px; margin-top: 4px; }
 .catalog-facts > span { display: inline-flex; align-items: center; gap: 4px; }
 .catalog-facts svg { width: 13px; height: 13px; }
 .catalog-facts > span.catalog-loaders { flex-wrap: wrap; gap: 4px; }
