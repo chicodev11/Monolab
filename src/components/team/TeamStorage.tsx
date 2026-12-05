@@ -8,7 +8,7 @@ import { commands } from "../../lib/ipc";
 import { pickRawFiles, uploadRaw } from "../../lib/pickFile";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
-import { SearchField } from "../primitives";
+import { EmptyState, SearchField } from "../primitives";
 import "./TeamStorage.css";
 
 type Server = { id: string; name: string };
@@ -353,17 +353,11 @@ export function TeamStorage({
           }}
         >
           {shown.length === 0 ? (
-            <div className="ts2-empty">
-              <span className="ts2-empty-icon" aria-hidden>
-                <Icon name={showTrash ? "trash" : query || tag ? "search" : "archive"} />
-              </span>
-              <strong>
-                {showTrash ? tr("The trash is empty.") : query || tag ? tr("Nothing matches your search.") : tr("Nothing here yet.")}
-              </strong>
-              {!showTrash && !query && !tag && (
-                <small className="muted">{canDrop ? tr("Keep models, packs and plugin files for later. Drop files here or use Add files.") : tr("Keep models, packs and plugin files for later.")}</small>
-              )}
-            </div>
+            <EmptyState
+              icon={showTrash ? "trash" : query || tag ? "search" : "archive"}
+              title={showTrash ? tr("The trash is empty.") : query || tag ? tr("Nothing matches your search.") : tr("Nothing here yet.")}
+              hint={!showTrash && !query && !tag ? (canDrop ? tr("Keep models, packs and plugin files for later. Drop files here or use Add files.") : tr("Keep models, packs and plugin files for later.")) : undefined}
+            />
           ) : (
             <ul className="ts2-rows" aria-label={showTrash ? tr("Trash") : tr("Files")}>
               {shown.map((item) => {
@@ -446,7 +440,7 @@ export function TeamStorage({
                   {kindOf(picked.name).label} · {size(itemSize(picked))}
                 </small>
               </div>
-              <button type="button" className="icon-button" aria-label={tr("Close")} data-tip={tr("Close")} onClick={() => setOpenId(null)}>
+              <button type="button" className="close in-flow" aria-label={tr("Close")} data-tip={tr("Close")} onClick={() => setOpenId(null)}>
                 <Icon name="close" />
               </button>
             </header>

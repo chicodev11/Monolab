@@ -1,6 +1,5 @@
 .new-chat-dialog { width: min(460px, 100%); display: grid; gap: 16px; }
 .new-chat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.new-chat-head h2 { margin: 0; }
 .new-chat-field { display: grid; gap: 6px; }
 .new-chat-field > span { color: var(--text-2); font-size: var(--fs-body); font-weight: 500; }
 .new-chat-field .dropdown, .new-chat-field > div { width: 100%; }

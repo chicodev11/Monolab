@@ -730,7 +730,7 @@ export function AgentPage({
           <div className="agent-rules-panel">
             <header>
               <strong>{tr("Agent rules")}</strong>
-              <button type="button" className="icon-button" aria-label={tr("Close")} data-tip={tr("Close")} onClick={() => setRulesOpen(false)}>
+              <button type="button" className="close in-flow" aria-label={tr("Close")} data-tip={tr("Close")} onClick={() => setRulesOpen(false)}>
                 <Icon name="close" />
               </button>
             </header>

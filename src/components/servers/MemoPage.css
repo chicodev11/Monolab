@@ -103,8 +103,6 @@
   justify-content: center;
   gap: 8px;
   padding: 40px 16px;
-  border: 1px dashed var(--line-soft);
-  border-radius: var(--r-md);
   color: var(--text-3);
 }
 .tool-content.memo-page .memo-blank svg { width: 20px; height: 20px; }

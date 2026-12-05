@@ -96,7 +96,7 @@ export function UpdateDialog({
       <div className="upd-dialog" role="dialog" aria-modal="true">
         <header className="upd-head">
           <h3>{tr("Update")}</h3>
-          <button className="icon-button" aria-label={tr("Close")} disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onCancel}>
+          <button className="close in-flow" aria-label={tr("Close")} disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={onCancel}>
             <Icon name="close" />
           </button>
         </header>

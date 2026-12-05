@@ -79,7 +79,7 @@ export function NewChatDialog({
             <RadixDialog.Title asChild>
               <h2>{tr("New chat")}</h2>
             </RadixDialog.Title>
-            <RadixDialog.Close className="wb-icon ghost" aria-label={tr("Close")}>
+            <RadixDialog.Close className="close in-flow" aria-label={tr("Close")}>
               <Icon name="close" />
             </RadixDialog.Close>
           </div>

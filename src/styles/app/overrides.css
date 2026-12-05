@@ -1483,7 +1483,6 @@ button.ch-account > b { color: var(--text); }
 .app-shell.wb .backup-page .bk-head { align-items: center; }
 .app-shell.wb .backup-page .bk-auto { margin: 0; }
 .app-shell.wb .world-stage:has(> .empty-block) .world-menus { position: static; align-self: flex-start; box-shadow: none; background: var(--panel-2); }
-.app-shell.wb :is(.memo-blank, .studio-steps-empty, .ch-welcome, .cd-empty) { border: 0; background: none; }
 .app-shell.wb .ch-main { padding-top: 16px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-web { padding-top: 28px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-monolink { padding-top: 22px; }

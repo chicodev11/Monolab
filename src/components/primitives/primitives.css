@@ -495,7 +495,7 @@ button.list-main:disabled { cursor: default; opacity: 1; color: inherit; }
 .list-row:hover + .list-row::before,
 .list-row.selected + .list-row::before { opacity: 0; }
 
-:is(.add-modal > .tool-top p strong, .cmp-top h2, .upd-head h3, .dep-head h2, .ver-head strong, .settings-dialog-title, .account-dialog h2, .ask-dialog > h2) {
+:is(.add-modal > .tool-top p strong, .cmp-top h2, .upd-head h3, .dep-head h2, .ver-head strong, .settings-dialog-title, .account-dialog h2, .ask-dialog > h2, .new-chat-head h2, .db-hosts-dialog > header h3) {
   margin: 0;
   color: var(--text);
   font-size: var(--fs-title);
