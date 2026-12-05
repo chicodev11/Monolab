@@ -1613,9 +1613,12 @@ textarea:focus-visible { outline: none; box-shadow: none; border-color: var(--ac
 .wb-top > .wb-tabs .wb-tab.on { border-color: var(--line-strong, var(--line)); background: var(--raise); }
 
 .app-shell.wb .wb-head { gap: 8px; min-height: 40px; margin-bottom: 16px; }
+.app-shell.wb :is(.tool-content, .page-body) > .wb-head { margin-bottom: 0; }
+.app-shell.wb .studio-page > .wb-head { margin-bottom: 4px; }
+.app-shell.wb .player-page > .page-body { padding-top: 0; }
+.app-shell.wb :is(.backup-page, .tool-content:not([class*="-page"]):not(.git-tool)) > .wb-head { margin-bottom: 8px; }
 .wb-top > .wb-tabs .wb-tab.dragging { opacity: 0.65; }
 
-.player-page .page-body > .wb-head { margin-bottom: 0; }
 .app-shell.wb .rewind-rows .rewind-day:first-child { padding-top: 4px; }
 
 .config-page .page-body { max-width: none; }

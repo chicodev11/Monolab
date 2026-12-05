@@ -1560,7 +1560,6 @@ button.ch-account > b { color: var(--text); }
 .app-shell.wb .tool-content .tool-empty.empty-block,
 .app-shell.wb .tool-content .empty-block { flex: none; align-self: stretch; width: auto; max-width: none; height: auto; margin: 32px 0 0; padding: 64px 16px; }
 .app-shell.wb.in-server .wb-body .ide-main.ide-empty > .empty-block { align-self: center; margin: 0; padding: 32px 16px; background: none; }
-.app-shell.wb .instance-body > .wb-head.tool-title { margin-top: 12px; }
 .app-shell.wb .world-stage.no-map .world-menus { position: static; align-self: flex-start; box-shadow: none; background: var(--panel-2); }
 .app-shell.wb .backup-page .backup-head { flex-wrap: wrap; row-gap: 8px; }
 .app-shell.wb .backup-page .bk-head { align-items: center; }
