@@ -1325,15 +1325,11 @@ button.ch-account > b { color: var(--text); }
   .app-shell.wb .wb-rail.pinned, .app-shell.wb .wb-rail.pinned:hover { flex-basis: 212px; margin-right: 0; box-shadow: none; background: transparent; }
 }
 .app-shell.wb .wb-rail.unpinned:hover, .app-shell.wb .wb-homerail:hover { margin-right: 0 !important; box-shadow: none !important; transition-delay: 300ms !important; }
-.app-shell.wb .wb-rail .rail-fold { margin-top: auto; color: var(--text-4); }
+.app-shell.wb .wb-rail .rail-fold { align-self: flex-start; width: 34px; height: 34px; margin: auto 0 0 4px; padding: 0; justify-content: center; gap: 0; border-radius: var(--r-sm); color: var(--text-4); }
+.app-shell.wb .wb-rail .rail-fold svg { width: 18px; height: 18px; }
+.app-shell.wb .wb-rail .rail-fold:hover { color: var(--text); }
+.app-shell.wb .wb-rail.unpinned .rail-fold { align-self: center; margin-left: 0; }
 .app-shell.wb .wb-rail:has(.rail-bottom) .rail-fold { margin-top: 4px; }
-.wb-brand.in-server > span { display: none; }
-.wb-server-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.wb-server-name { overflow: hidden; color: var(--text); font-size: var(--fs-card); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.wb-server-state { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-label); white-space: nowrap; }
-.wb-server-address { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: transparent; color: var(--text-2); cursor: pointer; }
-.wb-server-address:hover { border-color: var(--line-strong); color: var(--text); }
-.wb-server-address svg { width: 14px; height: 14px; }
 .palette-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; justify-items: center; align-items: start; padding-top: 12vh; background: rgb(0 0 0 / 45%); }
 .palette { display: flex; flex-direction: column; width: min(640px, calc(100vw - 32px)); max-height: 64vh; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--panel); box-shadow: 0 24px 64px rgb(0 0 0 / 45%); }
 .palette-search { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
@@ -1346,8 +1342,6 @@ button.ch-account > b { color: var(--text); }
 .palette-list button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-list button small { color: var(--text-4); font-size: var(--fs-label); }
 .palette-empty { padding: 16px; color: var(--text-3); font-size: var(--fs-body); }
-.todo-bell { position: relative; }
-.todo-count { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-lg); background: var(--warn); color: var(--bg); font-size: var(--fs-label); line-height: 16px; text-align: center; }
 .memo-todo-pane .memo-pane-head { justify-content: flex-start; gap: 16px; }
 .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .world-menus { flex-direction: row; align-items: flex-start; gap: 4px; padding: 4px; border-radius: var(--r-md); background: color-mix(in srgb, var(--bg) 94%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32); }

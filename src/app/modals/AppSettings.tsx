@@ -6,17 +6,16 @@ import { CoreIcon } from "../../components/ui/CoreIcon";
 import { Dropdown } from "../../components/ui/Dropdown";
 import { coreLabel } from "../../lib/kinds";
 import { tr, languageCodes, language, t } from "../../lib/i18n";
-import { LongText, List, ListRow, EmptyState, IconButton } from "../../components/primitives";
+import { List, ListRow, EmptyState, IconButton } from "../../components/primitives";
 import { DiscordAlerts } from "../../components/settings/DiscordAlerts";
 import { TeamNoticeSettings } from "../../components/team/TeamNoticeSettings";
 import { TrashBrowser } from "../../components/files/TrashBrowser";
 import { BackupSettings } from "../../components/servers/ConfigPage";
-import { setAdvancedMode } from "../../lib/advanced";
 import { relativeTime } from "../../lib/format";
 import type { AppController } from "../useAppController";
 
 export function AppSettingsModal({ app }: { app: AppController }) {
-  const { advanced, appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, trashEntries, trashLook, updateSettings, updateState } = app;
+  const { appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, trashEntries, trashLook, updateSettings, updateState } = app;
   return (
 <>
 {modal === "settings" && (
@@ -57,16 +56,6 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="sparkles" />{tr("Display")}</h3>
                     <div className="settings-group-rows">
-                  <div className="setting-row">
-                    <div>
-                      <strong>{tr("Advanced mode")}</strong>
-                      <small><LongText>{tr("Shows every server tab and the raw numbers (databases, Git, network details, studio and more). Off keeps the everyday tabs and plain words.")}</LongText></small>
-                    </div>
-                    <label className="switch">
-                      <input type="checkbox" aria-label={tr("Advanced mode")} checked={advanced} onChange={(event) => setAdvancedMode(event.target.checked)} />
-                      <span />
-                    </label>
-                  </div>
                   {languageCodes().length > 1 && (
                   <div className="setting-row">
                     <div>

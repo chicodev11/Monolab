@@ -4,7 +4,6 @@ import type { LivePlayer, PanelStats } from "../../lib/bindings";
 import { useHead } from "../../lib/heads";
 import { fileSize } from "../../lib/format";
 import { tr } from "../../lib/i18n";
-import { useAdvancedMode } from "../../lib/advanced";
 import { period, useAttention } from "../../lib/polling";
 import { Icon } from "../ui/Icon";
 import { List, ListRow } from "../primitives";
@@ -332,7 +331,6 @@ export function ServerStats({
 }) {
   const toMonitor = onOpenTool ? () => onOpenTool("monitor") : undefined;
   const [stats, setStats] = useState<Stats | null>(null);
-  const advanced = useAdvancedMode();
   const [cpuTrace, setCpuTrace] = useState<number[]>([]);
   const [memTrace, setMemTrace] = useState<number[]>([]);
   const [copied, setCopied] = useState(false);
@@ -512,8 +510,8 @@ export function ServerStats({
         ) : (
           <>
             {mspt != null && <SpeedWord mspt={mspt} tps={stats.tps} players={stats.players ?? null} maxPlayers={maxPlayers} uptime={uptime} />}
-            {mspt != null && advanced && <TickGauge mspt={mspt} high={high} tps={stats.tps} />}
-            {mspt != null && advanced && <TickHistory log={msptLog} />}
+            {mspt != null && <TickGauge mspt={mspt} high={high} tps={stats.tps} />}
+            {mspt != null && <TickHistory log={msptLog} />}
             {mspt == null && (
               <>
                 <IdleGauge />

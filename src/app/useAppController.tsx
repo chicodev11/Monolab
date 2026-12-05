@@ -53,14 +53,13 @@ import { NetworkPage } from "../components/servers/NetworkPage";
 import { MonitorPage } from "../components/servers/MonitorPage";
 import { PropertiesPane } from "../components/servers/PropertiesPage";
 import { type ConfigTab, useConfigTabs, ConfigPane } from "../components/servers/ConfigPage";
-import { useAdvancedMode, setAdvancedMode } from "../lib/advanced";
 import { type Services } from "../lib/services";
 import { useRoles, rolesChanged } from "../lib/roles";
 import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime } from "../lib/format";
-import { Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BASIC_TOOLS, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CfPack, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, MrpackEntry, NEW_GROUP, NO_CONFIG_SERVER, NO_GROUP, NavPoint, Ping, PlayitStatus, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, WebAccount, WebPanelView, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, lanHost, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
+import { Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CfPack, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, MrpackEntry, NEW_GROUP, NO_CONFIG_SERVER, NO_GROUP, NavPoint, Ping, PlayitStatus, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, WebAccount, WebPanelView, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, lanHost, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 
 export function useAppController() {
   const statusPane = usePaneWidth("status-panel", 300, 260, 560);
@@ -430,7 +429,6 @@ export function useAppController() {
     });
   const [monolinkView, setMonolinkView] = useState<"teams" | "log" | "roles">("teams");
   const [configTab, setConfigTab] = useState<ConfigTab>("history");
-  const advanced = useAdvancedMode();
   const [historyView, setHistoryViewState] = useState<"auto" | "git">(() => {
     try {
       return localStorage.getItem("monolab.historyView") === "git" ? "git" : "auto";
@@ -1244,7 +1242,7 @@ export function useAppController() {
     const out: PaletteItem[] = [];
     if (selected && page === "instance") {
       const here = selected;
-      for (const { slot, label, locked } of railSlots(here, true)) {
+      for (const { slot, label, locked } of railSlots(here)) {
         if (!locked) out.push({ id: `tool-${slot.id}`, label, group: here.name, icon: slot.icon, run: () => void loadTool(slot.id) });
       }
       const off = here.status === "stopped";
@@ -1259,7 +1257,6 @@ export function useAppController() {
       out.push({ id: "app-settings", label: tr("App settings"), group: tr("App"), icon: "settings", run: () => setModal("settings") });
       out.push({ id: "app-tasks", label: tr("Scheduled tasks"), group: tr("App"), icon: "clock", run: () => setModal("tasks") });
     }
-    out.push({ id: "app-advanced", label: advanced ? tr("Turn off advanced mode") : tr("Turn on advanced mode"), group: tr("App"), icon: "sliders", run: () => setAdvancedMode(!advanced) });
     return out;
   }
 
@@ -1830,7 +1827,6 @@ ${payload.plugin}`;
     const known = webBinds.some((one) => one.address === webPanel.bind);
     return (
       <div className="web-options">
-        {advanced && (
         <div className="setting-row">
           <div>
             <strong>{tr("Listen on")}</strong>
@@ -1852,7 +1848,6 @@ ${payload.plugin}`;
             />
           </div>
         </div>
-        )}
         <div className="setting-row">
           <div>
             <strong>{tr("HTTPS")}</strong>
@@ -2657,12 +2652,11 @@ ${payload.plugin}`;
     const toolLabel = view.tool === "console" ? tr("Console") : view.tool ? [...instanceNav, ...panelNav].find((item) => item.id === view.tool)?.label : undefined;
     return [one?.name ?? tr("Server"), toolLabel].filter(Boolean).join(" · ");
   }
-  function railSlots(server: Instance, all = false) {
+  function railSlots(server: Instance) {
     let lastGroup = "";
     const out: { slot: (typeof instanceNav)[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
     for (const item of server.panelHost ? panelNav : instanceNav) {
       if (!toolAllowed(server.core, item.id)) continue;
-      if (!all && !advanced && !server.panelHost && !BASIC_TOOLS.has(item.id) && item.id !== tool) continue;
       if (onNode && !["overview", "files", "addons", "backups"].includes(item.id)) continue;
       if (item.id === "rewind" && server.remoteHost && onWeb) continue;
       if (item.id === "databases" && onWeb && !server.panelHost) continue;
@@ -6044,7 +6038,6 @@ ${payload.plugin}`;
     addons,
     adminOnly,
     adoptRemoteServers,
-    advanced,
     agentBeside,
     agentPane,
     allCores,

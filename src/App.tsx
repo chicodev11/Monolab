@@ -38,7 +38,6 @@ import "./components/settings/DiscordAlerts";
 import "./components/team/TeamNoticeSettings";
 import { ServerStats } from "./components/console/ServerStats";
 import "./components/CommandPalette";
-import { TodoBell } from "./components/TodoBell";
 import "./components/FirstRunGuide";
 import { Splitter, widthVar } from "./components/ui/Splitter";
 import "./components/servers/MemoPage";
@@ -92,7 +91,7 @@ function App() {
   const app = useAppController();
   if (app.webReady === false) return <WebLogin onDone={() => void app.askWhoAmI()} />;
   if (app.webReady === null) return null;
-  const { agentBeside, agentPane, backUpFromTodo, closeSide, confirmAction, creating, homeView, hostChip, instances, leaveMonolink, loadTool, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setDiskOpen, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, sidePanel, split, statusPane, toggleAgentBeside, tool, travelTo, updateSettings, webAdmin, wide } = app;
+  const { agentBeside, agentPane, closeSide, confirmAction, creating, homeView, hostChip, instances, leaveMonolink, loadTool, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setDiskOpen, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, sidePanel, split, statusPane, toggleAgentBeside, tool, travelTo, updateSettings, webAdmin, wide } = app;
   return (
     <ServicesContext.Provider value={services}>
     <main className="app-frame">
@@ -108,13 +107,6 @@ function App() {
         }}
         extra={
           <>
-              {!onWeb && (
-                <TodoBell
-                  servers={instances.map((one) => ({ id: one.id, name: one.name, local: !one.remoteHost && !one.panelHost }))}
-                  onBackup={(id) => backUpFromTodo(id)}
-                  onSchedule={() => setModal("tasks")}
-                />
-              )}
               <button type="button" className="icon-button" aria-label={tr("Find a command")} data-tip={tr("Find a command (Ctrl+K)")} onClick={() => setPaletteOpen(true)}>
                 <Icon name="search" />
               </button>

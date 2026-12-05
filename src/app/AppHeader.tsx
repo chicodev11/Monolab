@@ -3,43 +3,18 @@ import { Icon } from "../components/ui/Icon";
 import { CoreIcon } from "../components/ui/CoreIcon";
 import { t, tr } from "../lib/i18n";
 import { CommandPalette } from "../components/CommandPalette";
-import { shownStatus, statusInfo } from "../lib/format";
+import { shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
 
 export function AppHeader({ app }: { app: AppController }) {
-  const { advanced, closeServerTab, draggingTab, goHome, grabTab, instances, openManage, page, paletteItems, paletteOpen, runControls, selected, serverIcons, serverTabs, setNotice, setPaletteOpen, tabDragged } = app;
+  const { closeServerTab, draggingTab, goHome, grabTab, instances, openManage, page, paletteItems, paletteOpen, runControls, selected, serverIcons, serverTabs, setPaletteOpen, tabDragged } = app;
   return (
 <header className="wb-top">
-        <button type="button" className={`wb-brand ${selected && page === "instance" && !advanced ? "in-server" : ""}`} aria-label={t("nav.servers")} onClick={goHome}>
+        <button type="button" className="wb-brand" aria-label={t("nav.servers")} onClick={goHome}>
           <img className="brand-img" src={appIcon} alt="" draggable={false} />
           <span>Monolab</span>
         </button>
-        {selected && page === "instance" && !advanced ? (
-          <div className="wb-server-id">
-            <span className="wb-tab-core" aria-hidden>
-              {serverIcons[selected.id] ? <img className="core-logo" src={serverIcons[selected.id]} alt="" /> : <CoreIcon core={selected.core} />}
-            </span>
-            <strong className="wb-server-name">{selected.name}</strong>
-            <span className={`wb-server-state status-${shownStatus(selected)}`}>
-              <span className={`status-dot status-${shownStatus(selected)}`} aria-hidden />
-              {statusInfo(shownStatus(selected)).label}
-            </span>
-            {!selected.remoteHost && !selected.panelHost && (
-              <button
-                type="button"
-                className="wb-server-address"
-                data-tip={tr("Copy the address")}
-                onClick={() => {
-                  void navigator.clipboard.writeText(`localhost:${selected.port}`);
-                  setNotice(tr("Address copied!"));
-                }}
-              >
-                <code>localhost:{selected.port}</code>
-                <Icon name="copy" />
-              </button>
-            )}
-          </div>
-        ) : selected && page === "instance" ? (
+        {selected && page === "instance" ? (
           <div className="wb-tabs" role="tablist" aria-label={tr("Open servers")}>
             {serverTabs.map((id) => {
               const one = instances.find((item) => item.id === id);

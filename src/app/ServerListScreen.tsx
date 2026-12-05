@@ -11,14 +11,12 @@ import { coreLabel, has } from "../lib/kinds";
 import { tr, t, trBack } from "../lib/i18n";
 import { SearchField, Button, EmptyState } from "../components/primitives";
 import { FirstRunGuide } from "../components/FirstRunGuide";
-import { useAdvancedMode } from "../lib/advanced";
 import { statusInfo, shownStatus, relativeTime, used, bytes } from "../lib/format";
 import { Instance, NO_GROUP, orDash } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function ServerListScreen({ app }: { app: AppController }) {
   const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openRunMenu, panelHostViews, panelHosts, pickGroup, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setModal, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
-  const advanced = useAdvancedMode();
   return (
 <>
         <header className="topbar">
@@ -271,7 +269,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
                     </div>
                     {live && (
                       <div className="sc-tiles">
-                        {advanced && (<>
                         <div className="sc-link" onClick={(event) => { event.stopPropagation(); openManage(item, "monitor"); }}>
                           <span>CPU</span>
                           <strong>{res ? orDash(res.cpuPercent ?? 0, (v) => `${Math.round(v)}%`) : "—"}</strong>
@@ -283,7 +280,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
                             {has(item.core, "java") && <small> / {bytes(item.maxMemoryMib)}</small>}
                           </strong>
                         </div>
-                        </>)}
                         {has(item.core, "ping") && (
                           <div className="player-peek-host sc-link" onClick={(event) => { event.stopPropagation(); openManage(item, "players"); }}>
                             <span>{tr("Players")}</span>
