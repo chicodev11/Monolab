@@ -820,30 +820,6 @@
   gap: 12px;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
 }
-.extras-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 4px;
-  border-radius: var(--r-sm);
-  background: var(--bg);
-  justify-self: start;
-}
-.extras-tabs button {
-  padding: 8px 16px;
-  border: 0;
-  border-radius: var(--r-xs);
-  color: var(--text-3);
-  background: transparent;
-  font-size: var(--fs-card);
-  font-weight: 500;
-}
-.extras-tabs button:hover:not(:disabled) {
-  color: var(--text);
-}
-.extras-tabs button.chosen {
-  color: var(--text);
-  background: var(--raise);
-}
 
 .event-page {
   min-height: 0;

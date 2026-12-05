@@ -1391,12 +1391,12 @@ button.ch-account > b { color: var(--text); }
   .web-login-card { animation: modal-pop 480ms var(--pop) backwards; }
   .web-login-card .brand-mark { animation: float-mark 5s ease-in-out infinite; }
 
-  .button, .icon-button, .chip-button, .rail-pill, .extras-tabs button, .seg button, .world-menu-button {
+  .button, .icon-button, .chip-button, .rail-pill, .seg button, .world-menu-button {
     transition-property: background, color, border-color, box-shadow, transform, filter, opacity;
     transition-duration: 140ms;
     transition-timing-function: var(--ease);
   }
-  .button:active:not(:disabled), .icon-button:active:not(:disabled), .chip-button:active, .rail-pill:active, .extras-tabs button:active, .world-menu-button:active { transform: scale(0.96); }
+  .button:active:not(:disabled), .icon-button:active:not(:disabled), .chip-button:active, .rail-pill:active, .world-menu-button:active { transform: scale(0.96); }
   .button.primary:hover:not(:disabled) { filter: brightness(1.06); }
   .icon-button:hover:not(:disabled) { transform: scale(1.06); }
   .icon-button:hover:not(:disabled):active { transform: scale(0.94); }

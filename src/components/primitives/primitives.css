@@ -494,3 +494,27 @@ button.list-main:disabled { cursor: default; opacity: 1; color: inherit; }
 .list-row.selected::before,
 .list-row:hover + .list-row::before,
 .list-row.selected + .list-row::before { opacity: 0; }
+
+:is(.add-modal > .tool-top p strong, .cmp-top h2, .upd-head h3, .dep-head h2, .ver-head strong, .settings-dialog-title, .account-dialog h2, .ask-dialog > h2) {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-title);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.add-modal > .tool-top p { color: var(--text-3); font-size: var(--fs-card); }
+.close {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--text-3);
+  box-shadow: none;
+}
+.close:hover:not(:disabled) { background: var(--raise); color: var(--text); }
+.close:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+.close svg { width: 18px; height: 18px; }
+.modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }

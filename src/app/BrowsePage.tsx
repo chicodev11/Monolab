@@ -90,12 +90,12 @@ export function BrowsePage({ app }: { app: AppController }) {
                         isMarket
                           ? [
                               { value: "overview", label: tr("Overview") },
-                              { value: "gallery", label: `${tr("Gallery")}${detail ? ` ${detail.gallery.length}` : ""}` },
+                              { value: "gallery", label: tr("Gallery") },
                             ]
                           : [
                               { value: "overview", label: tr("Overview") },
-                              { value: "gallery", label: `${tr("Gallery")}${detail ? ` ${detail.gallery.length}` : ""}` },
-                              { value: "versions", label: `${tr("Version")}${versions ? ` ${versions.length}` : ""}` },
+                              { value: "gallery", label: tr("Gallery") },
+                              { value: "versions", label: tr("Version") },
                               { value: "changelog", label: tr("Changelog") },
                             ]
                       }
@@ -300,7 +300,7 @@ export function BrowsePage({ app }: { app: AppController }) {
               </form>
             </div>
             {hasWorlds(selected.core) && selected.core !== "Pumpkin" && (
-            <div className="extras-tabs browse-kinds">
+            <div className="ui-tabs browse-kinds" role="tablist">
               {[
                 { id: "addon" as const, label: addonKind(selected.core) === "plugin" ? tr("Plugins") : tr("Mods") },
                 ...(addonKind(selected.core) === "plugin" ? [] : [{ id: "modpack" as const, label: tr("Modpack") }]),
@@ -308,7 +308,10 @@ export function BrowsePage({ app }: { app: AppController }) {
               ].map((one) => (
                 <button
                   key={one.id}
-                  className={browseKind === one.id ? "chosen" : ""}
+                  type="button"
+                  role="tab"
+                  aria-selected={browseKind === one.id}
+                  className={browseKind === one.id ? "ui-tab on" : "ui-tab"}
                   onClick={() => {
                     setBrowseKind(one.id);
                     if (one.id === "modpack" && !packHits.length) {
