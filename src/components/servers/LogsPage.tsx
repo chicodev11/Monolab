@@ -212,7 +212,7 @@ export function LogsPage({
           <div className="audit-list">
             {auditEntries.map((entry) => (
               <article key={entry.id}>
-                <b>{entry.category}</b>
+                <b>{trBack(entry.category)}</b>
                 <div>
                   <strong>{trBack(entry.action)}</strong>
                   <p>{trBack(entry.detail)}</p>
@@ -312,7 +312,7 @@ export function LogsPage({
               onClick={() => void loadTimeline(day.fileName, timelineKind)}
             >
               <span className="summary-day-top">
-                <strong>{day.date}</strong>
+                <strong>{day.date === "Today" ? tr("Today") : day.date}</strong>
                 <small>{tr("{0, plural, one {# player} other {# players}}", [day.uniquePlayers])}</small>
               </span>
               <span className="summary-day-counts">
