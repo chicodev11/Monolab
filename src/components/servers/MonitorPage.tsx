@@ -155,7 +155,6 @@ export function MonitorPage({
         const chartView = server.status === "running" || perfHistory.length === 0 ? "now" : "past";
         return (
         <div className="tool-content monitor-page" ref={pageRef}>
-          {top}
           <div className="wb-head">
             <h1>{tr("Monitor")}</h1>
             <div className="wb-seg slide mon-view" role="tablist" aria-label={tr("View")} style={{ "--at": advancedMonitor ? 1 : 0 } as CSSProperties}>
@@ -198,6 +197,7 @@ export function MonitorPage({
               </button>
             )}
           </div>
+          {top}
           <div className="tool-top wb-note">
             <p>
               {live && server.status === "running"

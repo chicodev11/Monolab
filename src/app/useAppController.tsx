@@ -2657,7 +2657,6 @@ ${payload.plugin}`;
     return [one?.name ?? tr("Server"), toolLabel].filter(Boolean).join(" · ");
   }
   function railSlots(server: Instance) {
-    let lastGroup = "";
     const out: { slot: (typeof instanceNav)[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
     for (const item of server.panelHost ? panelNav : instanceNav) {
       if (!toolAllowed(server.core, item.id)) continue;
@@ -2674,12 +2673,9 @@ ${payload.plugin}`;
           ? { id: "console" as Tool, label: tr("Console"), icon: server.panelHost ? "terminal" : "console" }
           : item;
       const group = server.panelHost ? ("section" in item ? (item.section as string | undefined) : undefined) : RAIL_GROUP[slot.id];
-      const section = group && group !== lastGroup ? (group === "server" ? tr("Server") : group === "manage" ? tr("Manage") : group === "status" ? tr("Status") : group === "more" ? tr("More tools") : group) : undefined;
-      const first = !lastGroup;
-      if (group) lastGroup = group;
       const locked = (!!server.remoteHost || !!server.panelHost) && !REMOTE_TOOLS.includes(slot.id);
       const label = slot.id === "addons" ? (addonKind(server.core) === "mod" ? tr("Mods") : tr("Plugins")) : slot.label;
-      out.push({ slot, label, group, line: section && !first && group !== "app" ? section : undefined, locked });
+      out.push({ slot, label, group, locked });
     }
     return out;
   }

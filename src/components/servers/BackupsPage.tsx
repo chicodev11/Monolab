@@ -62,6 +62,7 @@ export function BackupsPage({
   adminOnly,
   onSchedule,
   onHistory,
+  heading,
 }: {
   server: BackupServer;
   open: string | null;
@@ -69,6 +70,7 @@ export function BackupsPage({
   adminOnly?: string;
   onSchedule?: () => void;
   onHistory?: () => void;
+  heading?: boolean;
 }) {
   const [view, setView] = useState<"backups" | "timeline">("backups");
   const { onError, onNotice, confirm, call } = useServices();
@@ -251,19 +253,54 @@ export function BackupsPage({
         />
       </Suspense>
     );
+    const worldsOk = !server.panelHost && has(server.core, "worlds");
+    const actions = (
+      <div className="bk-actions">
+        <span className="wb-split">
+          <button
+            className="button primary"
+            data-tip={tr("Compresses and stores the entire server folder.")}
+            disabled={backupBusy}
+            onClick={() => void makeBackup()}
+          >
+            <Icon name="archive" />
+            {backupBusy ? tr("Backing up…") : tr("Back up now")}
+          </button>
+          {!server.panelHost && (
+            <DropdownMenu
+              trigger={
+                <button type="button" className="button primary wb-split-more" disabled={backupBusy} aria-label={tr("What to back up")} data-tip={backupBusy ? tr("Wait until it finishes.") : tr("What to back up")}>
+                  <Icon name="chevron" />
+                </button>
+              }
+              items={[
+                { label: tr("Whole server"), icon: "archive", onSelect: () => void makeBackup() },
+                ...(worldsOk ? [{ label: tr("Worlds only"), icon: "map", hint: tr("Smaller and faster"), onSelect: () => void makeBackup(true) }] : []),
+                { label: tr("Choose files…"), icon: "folder", hint: tr("Pick folders and files"), onSelect: () => void openBackupPick() },
+              ]}
+            />
+          )}
+        </span>
+      </div>
+    );
   return (
     <>
     <div className="tool-content backup-page">
+      <div className="wb-head backup-head">
+        {heading && <h1>{tr("Backups")}</h1>}
+        <FilterTabs
+          label={tr("View")}
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "backups", label: tr("Backups") },
+            { value: "timeline", label: tr("Timeline") },
+          ]}
+        />
+        <span className="live-spacer" />
+        {view === "backups" && actions}
+      </div>
       <div className="page-body">
-      <FilterTabs
-        label={tr("View")}
-        value={view}
-        onChange={setView}
-        options={[
-          { value: "backups", label: tr("Backups") },
-          { value: "timeline", label: tr("Timeline") },
-        ]}
-      />
       {view === "timeline" ? (
         <Timeline serverId={server.id} backups={backupList} onOpenBackup={(name) => onOpen(name)} onOpenHistory={onHistory} />
       ) : (() => {
@@ -276,36 +313,6 @@ export function BackupsPage({
           const day = new Date(one.createdAt * 1000).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric", weekday: "short" });
           byDay.set(day, [...(byDay.get(day) ?? []), one]);
         }
-        const worldsOk = !server.panelHost && has(server.core, "worlds");
-        const actions = (
-          <div className="bk-actions">
-            <span className="wb-split">
-              <button
-                className="button primary"
-                data-tip={tr("Compresses and stores the entire server folder.")}
-                disabled={backupBusy}
-                onClick={() => void makeBackup()}
-              >
-                <Icon name="archive" />
-                {backupBusy ? tr("Backing up…") : tr("Back up now")}
-              </button>
-              {!server.panelHost && (
-                <DropdownMenu
-                  trigger={
-                    <button type="button" className="button primary wb-split-more" disabled={backupBusy} aria-label={tr("What to back up")} data-tip={backupBusy ? tr("Wait until it finishes.") : tr("What to back up")}>
-                      <Icon name="chevron" />
-                    </button>
-                  }
-                  items={[
-                    { label: tr("Whole server"), icon: "archive", onSelect: () => void makeBackup() },
-                    ...(worldsOk ? [{ label: tr("Worlds only"), icon: "map", hint: tr("Smaller and faster"), onSelect: () => void makeBackup(true) }] : []),
-                    { label: tr("Choose files…"), icon: "folder", hint: tr("Pick folders and files"), onSelect: () => void openBackupPick() },
-                  ]}
-                />
-              )}
-            </span>
-          </div>
-        );
         return (
           <>
             <header className="bk-head">
@@ -326,9 +333,7 @@ export function BackupsPage({
                   {tr("Monolab also backs up before upgrades.")}
                 </small>
               </div>
-              {backupList.length > 0 && actions}
-            </header>
-            {!server.panelHost && (
+              {!server.panelHost && (
               <div className="bk-auto">
                 <Icon name="schedule" />
                 <span>{tr("Automatic backup")}</span>
@@ -368,7 +373,8 @@ export function BackupsPage({
                   </>
                 )}
               </div>
-            )}
+              )}
+            </header>
             {backupList.length ? (
               <List className="bk-days" label={tr("Backups")}>
                 {[...byDay.entries()].map(([day, list]) => (
@@ -450,12 +456,6 @@ export function BackupsPage({
                 icon="backup"
                 title={tr("No backups yet")}
                 hint={tr("A backup is a copy of the server folder you can go back to. Make one before big changes.")}
-                action={
-                  <button className="button primary" disabled={backupBusy} data-tip={(backupBusy) ? tr("Wait until it finishes.") : undefined} onClick={() => void makeBackup()}>
-                    <Icon name="archive" />
-                    {backupBusy ? tr("Backing up…") : tr("Back up now")}
-                  </button>
-                }
               />
             )}
           </>

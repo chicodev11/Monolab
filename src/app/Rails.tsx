@@ -50,7 +50,6 @@ export function HomeRail({ app }: { app: AppController }) {
                 <span>{tr("Agent")}</span>
               </button>
             )}
-            <i className="wb-homerail-line" aria-hidden />
             {!onWeb && (
               <button
                 data-tip={tr("Web panel")}
@@ -111,7 +110,6 @@ export function HomeRail({ app }: { app: AppController }) {
                 <span>{panelsName(panelHostViews)}</span>
               </button>
             )}
-            {recentServers.length > 0 && <i className="wb-homerail-line" aria-hidden />}
             {recentServers.length > 0 && (
               <div className="wb-homerail-servers" aria-label={tr("Recent servers")}>
                 {recentServers.map((one) => (
@@ -188,9 +186,8 @@ export function ServerRail({ app }: { app: AppController }) {
               style={{ top: `${navMark.top}px`, height: `${navMark.height}px` }}
               aria-hidden
             />
-            {railSlots(selected).map(({ slot, label, group, line, locked }) => (
+            {railSlots(selected).map(({ slot, label, group, locked }) => (
                 <Fragment key={slot.id}>
-                  {line && <span className="wb-homerail-line" role="separator" aria-label={line} />}
                   <button
                     type="button"
                     className={`${railOn(slot.id) ? "selected" : ""} ${locked ? "locked" : ""} ${group === "app" ? "rail-bottom" : ""}`}

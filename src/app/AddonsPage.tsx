@@ -703,7 +703,7 @@ export function AddonsPage({ app }: { app: AppController }) {
         </div>
       )}
       {!toolLoading && tool === "backups" && (
-        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} onHistory={() => void loadTool("rewind")} />
+        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} onHistory={() => void loadTool("rewind")} heading />
       )}
       {!toolLoading && PANEL_VIEWS.includes(tool) && selected?.panelHost && (
         <Suspense fallback={null}>
@@ -734,8 +734,8 @@ export function AddonsPage({ app }: { app: AppController }) {
       )}
       {!toolLoading && tool === "studio" && (
         <div className="tool-content git-tool">
-          {addonStrip(tr("Not installed."))}
           <StudioPage
+            top={addonStrip(tr("Not installed."))}
             key={selected.id}
             serverId={selected.id}
             running={selected.status === "running"}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties , type ReactNode } from "react";
 import type { StudioAssets, StudioOverview, StudioResource } from "../../lib/bindings";
 import { listenTo, onWeb } from "../../lib/bridge";
 import { relativeTime } from "../../lib/format";
@@ -295,6 +295,7 @@ export function StudioPage({
   askText,
   openAddons,
   openHistory,
+  top,
 }: {
   serverId: string;
   running: boolean;
@@ -304,6 +305,7 @@ export function StudioPage({
   askText: (title: string, label: string, value: string, confirmLabel: string) => Promise<string | null>;
   openAddons: () => void;
   openHistory?: (path: string) => void;
+  top?: ReactNode;
 }) {
   const listPane = usePaneWidth("studio-list", 320, 220, 560);
   const previewPane = usePaneWidth("studio-preview", 460, 260, 900);
@@ -619,11 +621,12 @@ export function StudioPage({
   const section = showAssets ? "settings" : "files";
   const goSection = (next: "files" | "settings") => setShowAssets(next === "settings");
   const title = <h1>{tr("Studio")}</h1>;
-  if (!overview) return <div className="studio-page"><div className="wb-head">{title}</div><p className="muted">{tr("Loading…")}</p></div>;
+  if (!overview) return <div className="studio-page"><div className="wb-head">{title}</div>{top}<p className="muted">{tr("Loading…")}</p></div>;
   if (!overview.supported) {
     return (
       <div className="studio-page">
         <div className="wb-head">{title}</div>
+        {top}
         <EmptyState icon="sparkles" title={tr("The studio works only on Paper, Purpur, Folia and Leaf servers")} hint={tr("Make a server with one of these cores to use it.")} />
       </div>
     );
@@ -632,6 +635,7 @@ export function StudioPage({
     return (
       <div className="studio-page">
       <div className="wb-head">{title}</div>
+      {top}
       <EmptyState
         icon="import"
         title={assets ? tr("Download the Minecraft {0} pictures", [assets.version]) : assetsProblem ? tr("Can't tell which pictures the studio needs") : tr("Checking the game pictures…")}
@@ -722,6 +726,7 @@ export function StudioPage({
           items={newItems}
         />
       </div>
+      {top}
       {syncing && <StudioSync serverId={serverId} onClose={() => setSyncing(false)} onNotice={onNotice} />}
       {bundles && (
         <StudioBundles
