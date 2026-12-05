@@ -785,6 +785,12 @@ body.dragging-card { cursor: grabbing; user-select: none; }
   background: transparent;
 }
 .app-shell.wb .wb-props .property-row:last-child { border-bottom: 0; }
+@media (min-width: 1500px) {
+  .app-shell.wb .wb-props .property-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
+  .app-shell.wb .wb-props .property-list > .props-icon { grid-column: 1 / -1; }
+  .app-shell.wb .wb-props .property-list:has(> .props-icon) > .property-row:nth-last-child(2):nth-child(even),
+  .app-shell.wb .wb-props .property-list:not(:has(> .props-icon)) > .property-row:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+}
 .app-shell.wb .wb-props .property-label { min-width: 200px; flex: 1; gap: 2px; }
 .app-shell.wb .wb-props .property-label strong { font-size: var(--fs-card); font-weight: 500; }
 .app-shell.wb .wb-props .property-label code { color: var(--text-4); font-size: var(--fs-label); }
