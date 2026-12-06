@@ -3,9 +3,9 @@ import { useSyncExternalStore } from "react";
 import { applyLine, emptyChat, settle, type ChatModel, type ChatUsage } from "./claudeChat";
 
 type Line = { id: string; line?: string; exited?: boolean };
-type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; terminal: boolean; screen: boolean };
+type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; terminal: boolean };
 
-const EMPTY: ChatEntry = { chatId: null, model: emptyChat, ended: false, terminal: false, screen: false };
+const EMPTY: ChatEntry = { chatId: null, model: emptyChat, ended: false, terminal: false };
 
 const LAST_KEY = "monolab-agent-last";
 export function readLastChat(): { server: string; session: string } | null {

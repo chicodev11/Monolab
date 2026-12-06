@@ -44,7 +44,7 @@ export function NewChatDialog({
 
   const agents = [
     { value: "claude-chat", label: tr("Claude (chat)"), hint: tr("Talks to Claude Code directly") },
-    { value: "claude-terminal", label: tr("Claude (terminal)"), hint: tr("Claude Code's own screen runs behind the chat") },
+    { value: "claude-terminal", label: tr("Claude (terminal)"), hint: tr("Claude Code's own screen") },
     { value: "codex", label: "Codex" },
     ...(acp ?? [])
       .filter((one) => one.ready || one.download)

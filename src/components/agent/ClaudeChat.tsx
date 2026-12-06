@@ -432,7 +432,7 @@ export function ClaudeChat({
   onError: (message: string) => void;
   onLogin: () => void;
 }) {
-  const { model, chatId: chat, ended, terminal, screen: showScreen } = useChatEntry(server.id);
+  const { model, chatId: chat, ended, terminal } = useChatEntry(server.id);
   const setModel = useCallback(
     (change: ChatModel | ((was: ChatModel) => ChatModel)) =>
       setChatEntry(server.id, (now) => ({ model: typeof change === "function" ? change(now.model) : change })),
@@ -538,7 +538,7 @@ export function ClaudeChat({
         const terminal = engine === "claude" && (target === "" ? nextChatTerminal() : isTerminalChat(target));
         const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, codeModeRef.current, terminal);
         chatRef.current = id;
-        setChatEntry(server.id, { chatId: id, ended: false, terminal, screen: false });
+        setChatEntry(server.id, { chatId: id, ended: false, terminal });
         stick.current = true;
         input.current?.focus();
       } catch (cause) {
@@ -623,40 +623,9 @@ export function ClaudeChat({
   useEffect(() => {
     if (chat && engine === "claude" && !ended) void commands.claudeChatView(chat, terminal).catch((cause) => onError(String(cause)));
   }, [chat, engine, ended, onError, terminal]);
-  const asked = useRef(model.screenAsks ?? 0);
   useEffect(() => {
-    const now = model.screenAsks ?? 0;
-    if (now === asked.current) return;
-    asked.current = now;
-    if (engine === "claude") setChatEntry(server.id, { terminal: true, screen: true });
-  }, [engine, model.screenAsks, server.id]);
-
-  const typedOnScreen = useRef(false);
-  const sentFromChat = useRef(false);
-  const onTypedOnScreen = useCallback(() => {
-    typedOnScreen.current = true;
-  }, []);
-  const asks = model.items.filter((one) => one.kind === "user").length;
-  const askedBefore = useRef(asks);
-  const fromScreen = useRef(false);
-  useEffect(() => {
-    if (asks > askedBefore.current) {
-      if (typedOnScreen.current && !sentFromChat.current) fromScreen.current = true;
-      typedOnScreen.current = false;
-      sentFromChat.current = false;
-    }
-    askedBefore.current = asks;
-  }, [asks]);
-  useEffect(() => {
-    typedOnScreen.current = false;
-    sentFromChat.current = false;
-    fromScreen.current = false;
-    askedBefore.current = asks;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat]);
-  useEffect(() => {
-    if (engine === "claude" && model.session && (fromScreen.current || terminal)) markTerminalChat(model.session, true);
-  }, [engine, model.session, asks, terminal]);
+    if (engine === "claude" && model.session && terminal) markTerminalChat(model.session, true);
+  }, [engine, model.session, terminal]);
   useEffect(() => {
     if (engine === "claude" && isTerminalChat(model.session)) setChatEntry(server.id, { terminal: true });
   }, [engine, model.session, server.id]);
@@ -687,7 +656,6 @@ export function ClaudeChat({
             ...(words ? [{ type: "text", text: words }] : []),
           ];
     try {
-      sentFromChat.current = true;
       await commands.claudeChatSend(chatRef.current, JSON.stringify(content));
       setDraft("");
       setPictures([]);
@@ -788,7 +756,7 @@ export function ClaudeChat({
   const waiting = model.items.some((one) => one.kind === "permission" && !one.answer);
   const empty = model.items.length === 0;
 
-  if (terminal && showScreen && engine === "claude" && chat && !ended)
+  if (terminal && engine === "claude" && chat && !ended)
     return (
       <div className="chat chat-terminal">
         <div className="shell-tab-head">
@@ -806,7 +774,7 @@ export function ClaudeChat({
             {screenEnded}
           </p>
         )}
-        <PtyTerminal className="shell-tab-term" attach hideCursor start={attachScreen} onTyped={onTypedOnScreen} round={model.screenRound ?? 0} onEnded={setScreenEnded} onError={onError} />
+        <PtyTerminal className="shell-tab-term" attach hideCursor start={attachScreen} round={model.screenRound ?? 0} onEnded={setScreenEnded} onError={onError} />
       </div>
     );
 

@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { createPortal } from "react-dom";
 import { commands } from "../../lib/ipc";
 import type { AcpAgent, ChatSession, ClaudeAccounts, ClaudeInfo } from "../../lib/bindings";
-import { markTerminalChat, setChatEntry, setNextChatTerminal, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
+import { setNextChatTerminal, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
 import { AskDialog, type AskRequest } from "../dialogs/AskDialog";
 import { tr } from "../../lib/i18n";
 import { DropdownMenu, EmptyState, List, ListRow, LongText } from "../primitives";
@@ -66,7 +66,7 @@ function ChatList({
   const [renaming, setRenaming] = useState<string | null>(null);
   const newItems = [
     { label: tr("Claude (chat)"), icon: "message", hint: tr("Talks to Claude Code directly"), onSelect: () => onNew(false) },
-    { label: tr("Claude (terminal)"), icon: "terminal", hint: tr("Claude Code's own screen runs behind the chat"), onSelect: () => onNew(true) },
+    { label: tr("Claude (terminal)"), icon: "terminal", hint: tr("Claude Code's own screen"), onSelect: () => onNew(true) },
   ];
   const [name, setName] = useState("");
   const [ask, setAsk] = useState<AskRequest | null>(null);
@@ -347,33 +347,6 @@ function AccountManager({
   );
 }
 
-function ViewSwitch({ server, available, confirm }: { server: string; available: boolean; confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean> }) {
-  const { terminal, screen, chatId, model } = useChatEntry(server);
-  const showing = terminal && screen;
-  const why = !available ? tr("This agent only has a chat view.") : !chatId ? tr("You can switch after sending the first message.") : undefined;
-  const showChat = () => setChatEntry(server, { screen: false });
-  const showTerminal = async () => {
-    if (!terminal) {
-      const sure = await confirm(tr("Restart on Claude Code's own screen?"), tr("The conversation carries on there. Slash commands and shortcuts work on that screen."), tr("Restart"));
-      if (!sure) return;
-      if (model.session) markTerminalChat(model.session, true);
-    }
-    setChatEntry(server, { terminal: true, screen: true });
-  };
-  return (
-    <span className="view-switch" role="group" aria-label={tr("What to show")}>
-      <button type="button" aria-pressed={!showing} className={!showing ? "on" : ""} disabled={!available} onClick={showChat} data-tip={why ?? tr("Shows the conversation as a chat.")}>
-        <Icon name="message" />
-        {tr("Chat")}
-      </button>
-      <button type="button" aria-pressed={showing} className={showing ? "on" : ""} disabled={!!why} onClick={() => void showTerminal()} data-tip={why ?? tr("Claude Code's own screen. Slash commands and shortcuts work there.")}>
-        <Icon name="terminal" />
-        {tr("Terminal")}
-      </button>
-    </span>
-  );
-}
-
 export function AgentPage({
   server,
   onError,
@@ -607,7 +580,6 @@ export function AgentPage({
               : []),
           ]}
         />
-        <ViewSwitch server={server.id} available={!more && engine === "claude" && !!installed} confirm={confirm} />
         <span className="claude-bar-gap" />
         <DropdownMenu
           trigger={

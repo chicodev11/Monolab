@@ -1099,12 +1099,6 @@ body.split-resizing { cursor: col-resize; }
 .agent-main-name strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .chat-terminal .shell-tab-head { justify-content: flex-end; }
 
-.view-switch { display: inline-flex; flex: none; padding: 2px; gap: 2px; border: 1px solid var(--line); border-radius: var(--r-sm); }
-.view-switch button { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 12px; border: 0; border-radius: calc(var(--r-sm) - var(--r-xs)); background: transparent; color: var(--text-3); font: 500 var(--fs-label) var(--sans); cursor: pointer; }
-.view-switch button svg { width: 14px; height: 14px; }
-.view-switch button:hover:not(:disabled) { color: var(--text); }
-.view-switch button.on { background: var(--raise); color: var(--text); }
-.view-switch button:disabled { opacity: .5; cursor: default; }
 
 .app-shell.wb .files-ide:not(.with-split) { grid-template-columns: 300px minmax(0, 1fr); }
 .app-shell.wb .files-ide .ide-explorer-head span { font-size: var(--fs-card); }

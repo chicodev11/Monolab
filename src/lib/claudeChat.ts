@@ -32,7 +32,6 @@ export type ChatModel = {
   session?: string;
   todos?: ChatTodo[];
   screenRound?: number;
-  screenAsks?: number;
 };
 
 export const NEW_CHAT = "[new-chat]";
@@ -93,7 +92,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
   const items = [...model.items];
   let serial = model.serial;
   const key = () => `c${++serial}`;
-  let { busy, model: name, session, todos, screenRound, screenAsks } = model;
+  let { busy, model: name, session, todos, screenRound } = model;
   let usage = model.usage;
 
   switch (message.type) {
@@ -240,14 +239,10 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       busy = false;
       break;
     }
-    case "monolab_screen": {
-      screenAsks = (screenAsks ?? 0) + 1;
-      break;
-    }
     default:
       return model;
   }
-  return { items, busy, model: name, serial, usage, session, todos, screenRound, screenAsks };
+  return { items, busy, model: name, serial, usage, session, todos, screenRound };
 }
 
 export function markAnswered(model: ChatModel, requestId: string, answer: "allow" | "always" | "deny"): ChatModel {
