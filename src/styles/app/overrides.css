@@ -1119,9 +1119,8 @@ body.split-resizing { cursor: col-resize; }
 .files-ide .ft-more { height: 36px; }
 .files-ide .ft-empty, .files-ide .ft-picked strong { font-size: var(--fs-body); }
 
-.wb-split { display: inline-flex; }
-.wb-split > .button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.wb-split > .wb-split-more { min-width: 0; padding-inline: 8px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid var(--line-soft); }
+.wb-split { display: inline-flex; gap: 4px; }
+.wb-split > .wb-split-more { min-width: 0; padding-inline: 10px; }
 
 .setting-row > div > small, .settings-group-rows small, .empty-state p, .wb-card small { font-size: var(--fs-body); color: var(--text-3); line-height: 1.5; }
 .settings-group-title, .wb-card h3, .card-title { font-size: var(--fs-card); font-weight: 600; }

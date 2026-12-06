@@ -295,7 +295,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
                           </div>
                         )}
                         {item.uptimeSeconds != null && (
-                          <div>
+                          <div className="sc-uptime">
                             <span>{tr("Uptime")}</span>
                             <strong>
                               {item.uptimeSeconds >= 3600

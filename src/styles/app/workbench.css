@@ -507,6 +507,7 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 }
 .sc-tiles span { color: var(--text-3); font-size: var(--fs-label); }
 .sc-tiles strong { font-size: var(--fs-title); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sc-tiles .sc-uptime strong { font-size: var(--fs-card); white-space: nowrap; }
 .sc-tiles small { color: var(--text-3); font-size: var(--fs-body); font-weight: 500; letter-spacing: 0; }
 
 .wb-off { display: flex; flex-direction: column; gap: 8px; margin-top: 20px; }
