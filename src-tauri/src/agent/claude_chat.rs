@@ -99,6 +99,7 @@ pub struct ChatSession {
     pub id: String,
     pub title: String,
     pub updated: f64,
+    pub created: f64,
     pub chat: String,
     pub busy: bool,
 }
@@ -112,7 +113,11 @@ pub fn state(server: &str, session: &str) -> ChatState {
     all.iter()
         .filter(|(_, one)| one.server == server && one.alive && (session.is_empty() || one.session == session))
         .max_by(|a, b| a.0.cmp(b.0))
-        .map(|(id, one)| ChatState { id: id.clone(), pending: one.pending.iter().map(|(_, line)| line.clone()).collect(), screen: one.launch.screen })
+        .map(|(id, one)| ChatState {
+            id: id.clone(),
+            pending: one.pending.iter().map(|(_, line)| line.clone()).collect(),
+            screen: one.launch.screen,
+        })
         .unwrap_or(ChatState { id: String::new(), pending: Vec::new(), screen: false })
 }
 
@@ -1174,22 +1179,21 @@ pub fn sessions(app: &AppHandle, server: &str) -> Result<Vec<ChatSession>, Strin
             if !is_session(&id) {
                 return None;
             }
-            let updated = entry
-                .metadata()
-                .and_then(|meta| meta.modified())
-                .ok()
-                .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|at| at.as_millis() as f64)
-                .unwrap_or(0.0);
+            let meta = entry.metadata().ok();
+            let millis = |at: std::io::Result<std::time::SystemTime>| {
+                at.ok().and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok()).map(|at| at.as_millis() as f64)
+            };
+            let updated = meta.as_ref().and_then(|meta| millis(meta.modified())).unwrap_or(0.0);
+            let created = meta.as_ref().and_then(|meta| millis(meta.created())).unwrap_or(updated);
             let title = names.get(&id).cloned().unwrap_or_else(|| first_words(&path));
             let (chat, busy) = live.get(&id).cloned().unwrap_or_default();
             if title.is_empty() && chat.is_empty() {
                 return None;
             }
-            Some(ChatSession { id, title, updated, chat, busy })
+            Some(ChatSession { id, title, updated, created, chat, busy })
         })
         .collect();
-    list.sort_by(|a, b| b.updated.total_cmp(&a.updated));
+    list.sort_by(|a, b| b.created.total_cmp(&a.created));
     Ok(list)
 }
 

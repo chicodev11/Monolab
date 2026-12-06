@@ -915,6 +915,7 @@ export type ChatSession = {
 	id: string,
 	title: string,
 	updated: number | null,
+	created: number | null,
 	chat: string,
 	busy: boolean,
 };

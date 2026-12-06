@@ -72,7 +72,7 @@ function ChatList({
   const [ask, setAsk] = useState<AskRequest | null>(null);
   const groups: { label: string; rows: ChatSession[] }[] = [];
   for (const one of list) {
-    const label = dayGroup(one.updated ?? 0);
+    const label = dayGroup(one.created ?? 0);
     const last = groups[groups.length - 1];
     if (last?.label === label) last.rows.push(one);
     else groups.push({ label, rows: [one] });
