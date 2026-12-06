@@ -397,7 +397,6 @@ export function useAppController() {
   const fileDropRef = useRef({ browsePath: "", activeFile: null as string | null, locked: false });
   const [page, setPage] = useState<"home" | "instance">("home");
   const [homeView, setHomeView] = useState<"client" | "servers" | "agent">("servers");
-  const [allCores, setAllCores] = useState(false);
   useEffect(() => {
     if (!onWeb && page === "home") void commands.countTab(`home-${homeView}`).catch(() => {});
   }, [page, homeView]);
@@ -6008,7 +6007,6 @@ ${payload.plugin}`;
     adoptRemoteServers,
     agentBeside,
     agentPane,
-    allCores,
     answerInvite,
     appReleases,
     appStartedAt,
@@ -6420,7 +6418,6 @@ ${payload.plugin}`;
     setAddonView,
     setAddons,
     setAgentBeside,
-    setAllCores,
     setAppReleases,
     setAppVersion,
     setArchive,

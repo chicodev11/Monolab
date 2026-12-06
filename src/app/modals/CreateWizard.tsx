@@ -67,7 +67,7 @@ export function CreateModpackStep({ app }: { app: AppController }) {
 }
 
 export function CreateWizard({ app }: { app: AppController }) {
-  const { allCores, buildsBusy, chooseCore, coreBuilds, create, createFree, createFromJar, createPage, createSnapshots, createStep, createVersionMore, createVersionQuery, createWhere, creating, form, loadCoreBuilds, modal, packHits, searchPacks, setAllCores, setCreatePage, setCreateSnapshots, setCreateStep, setCreateVersionMore, setCreateVersionQuery, setCreateWhere, setForm, setModal, setVersions, setVersionsBusy, sshHostViews, suggestedName, versions, versionsBusy } = app;
+  const { buildsBusy, chooseCore, coreBuilds, create, createFree, createFromJar, createPage, createSnapshots, createStep, createVersionMore, createVersionQuery, createWhere, creating, form, loadCoreBuilds, modal, packHits, searchPacks, setCreatePage, setCreateSnapshots, setCreateStep, setCreateVersionMore, setCreateVersionQuery, setCreateWhere, setForm, setVersions, setVersionsBusy, sshHostViews, suggestedName, versions, versionsBusy } = app;
   return (
 <>
 {modal === "create" && createStep !== "modpack" && (() => {
@@ -122,29 +122,6 @@ export function CreateWizard({ app }: { app: AppController }) {
                           />
                         </div>
                       )}
-                      <div className="create-purposes">
-                        {[
-                          ...(cores.includes("Paper") ? [{ key: "paper", icon: "users", title: tr("Survival with friends"), hint: tr("Paper: fast, and takes plugins."), go: () => { void chooseCore("Paper"); setCreatePage("finish"); } }] : []),
-                          ...(cores.includes("Fabric") ? [{ key: "fabric", icon: "puzzle", title: tr("A server with mods"), hint: tr("Fabric, or NeoForge under other types."), go: () => { void chooseCore("Fabric"); setCreatePage("finish"); } }] : []),
-                          { key: "modpack", icon: "package", title: tr("Make it from a modpack"), hint: tr("Pick a Modrinth pack; the server is set up from it."), go: () => { setCreateStep("modpack"); if (!packHits.length) void searchPacks(""); } },
-                          ...(cores.includes("Velocity") ? [{ key: "proxy", icon: "network", title: tr("Link several servers"), hint: tr("Velocity: one address, players move between servers."), go: () => { void chooseCore("Velocity"); setCreatePage("finish"); } }] : []),
-                          ...(createWhere === "local" && !onWeb ? [{ key: "folder", icon: "folder", title: tr("Use a server folder I already have"), hint: tr("Adds it to the list as it is."), go: () => setModal("import") }] : []),
-                        ].map((one) => (
-                          <button type="button" key={one.key} className="create-purpose" onClick={one.go}>
-                            <span className="core-row-mark"><Icon name={one.icon} /></span>
-                            <span>
-                              <strong>{one.title}</strong>
-                              <small>{one.hint}</small>
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                      <button type="button" className="button ghost small create-more-cores" aria-expanded={allCores} onClick={() => setAllCores((was) => !was)}>
-                        <Icon name="chevron" />
-                        {allCores ? tr("Hide other types") : tr("See other types")}
-                      </button>
-                      {allCores && (
-                      <>
                       <div className="core-rows">
                         {cores
                           .flatMap((core) => {
@@ -178,9 +155,18 @@ export function CreateWizard({ app }: { app: AppController }) {
                             {tr("Make it from a server jar")}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          className="button ghost small"
+                          onClick={() => {
+                            setCreateStep("modpack");
+                            if (!packHits.length) void searchPacks("");
+                          }}
+                        >
+                          <Icon name="package" />
+                          {tr("From a modpack")}
+                        </button>
                       </div>
-                      </>
-                      )}
                     </>
                   )}
                   {page === "finish" && (() => {
