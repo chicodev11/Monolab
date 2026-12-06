@@ -90,6 +90,7 @@ pub struct ChatLine {
 pub struct ChatState {
     pub id: String,
     pub pending: Vec<String>,
+    pub screen: bool,
 }
 
 #[derive(Serialize, specta::Type)]
@@ -111,8 +112,8 @@ pub fn state(server: &str, session: &str) -> ChatState {
     all.iter()
         .filter(|(_, one)| one.server == server && one.alive && (session.is_empty() || one.session == session))
         .max_by(|a, b| a.0.cmp(b.0))
-        .map(|(id, one)| ChatState { id: id.clone(), pending: one.pending.iter().map(|(_, line)| line.clone()).collect() })
-        .unwrap_or(ChatState { id: String::new(), pending: Vec::new() })
+        .map(|(id, one)| ChatState { id: id.clone(), pending: one.pending.iter().map(|(_, line)| line.clone()).collect(), screen: one.launch.screen })
+        .unwrap_or(ChatState { id: String::new(), pending: Vec::new(), screen: false })
 }
 
 fn is_session(id: &str) -> bool {

@@ -238,7 +238,7 @@ fn model_name(model: &str) -> Result<String, String> {
 pub fn state(server: &str) -> ChatState {
     let all = sessions().lock().expect("codex poisoned");
     let id = all.iter().find(|(_, one)| one.server == server).map(|(id, _)| id.clone()).unwrap_or_default();
-    ChatState { id, pending: Vec::new() }
+    ChatState { id, pending: Vec::new(), screen: false }
 }
 
 pub fn open(app: &AppHandle, server: &str, fresh: bool, mode: &str, model: &str) -> Result<String, String> {

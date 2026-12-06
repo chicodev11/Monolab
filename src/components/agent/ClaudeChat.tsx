@@ -572,7 +572,7 @@ export function ClaudeChat({
           start = settle(start);
           for (const line of state.pending) start = applyLine(start, line);
           chatRef.current = state.id;
-          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, ...(engine === "claude" && isTerminalChat(start.session) ? { terminal: true } : {}) });
+          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, terminal: engine === "claude" && (state.screen || isTerminalChat(start.session)) });
           setOpening(false);
         } else {
           await open(session);
@@ -621,7 +621,7 @@ export function ClaudeChat({
     [chat],
   );
   useEffect(() => {
-    if (chat && engine === "claude" && !ended) void commands.claudeChatView(chat, terminal).catch((cause) => onError(String(cause)));
+    if (chat && engine === "claude" && !ended && terminal) void commands.claudeChatView(chat, true).catch((cause) => onError(String(cause)));
   }, [chat, engine, ended, onError, terminal]);
   useEffect(() => {
     if (engine === "claude" && model.session && terminal) markTerminalChat(model.session, true);

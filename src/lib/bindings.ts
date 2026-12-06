@@ -922,6 +922,7 @@ export type ChatSession = {
 export type ChatState = {
 	id: string,
 	pending: string[],
+	screen: boolean,
 };
 
 export type ChunkyProgress = {
