@@ -1129,7 +1129,6 @@ fn fit_main_to_screen(app: &AppHandle) {
         let _ = window.set_size(tauri::LogicalSize::new(width, height));
         let _ = window.center();
     }
-    let _ = window.maximize();
 }
 
 fn run_due_tasks(app: &AppHandle) {
