@@ -112,13 +112,14 @@ function openLive(
     term.clearSelection();
     return true;
   };
-  const pasteClipboard = () => {
-    void navigator.clipboard
-      .readText()
-      .then((text) => {
-        if (text) term.paste(text);
-      })
-      .catch(() => {});
+  const pasteClipboard = async () => {
+    const text = await navigator.clipboard.readText().catch(() => "");
+    if (text) {
+      term.paste(text);
+      return;
+    }
+    const items = await navigator.clipboard.read().catch(() => []);
+    if (items.some((item) => item.types.some((type) => type.startsWith("image/")))) term.input("\x1bv", true);
   };
   term.attachCustomKeyEventHandler((event) => {
     if (event.type !== "keydown" || !(event.ctrlKey || event.metaKey) || event.altKey) return true;
@@ -130,7 +131,7 @@ function openLive(
     }
     if (key === "v") {
       event.preventDefault();
-      pasteClipboard();
+      void pasteClipboard();
       return false;
     }
     return true;
@@ -144,7 +145,7 @@ function openLive(
   });
   const rightClick = (event: MouseEvent) => {
     event.preventDefault();
-    if (!copySelection()) pasteClipboard();
+    if (!copySelection()) void pasteClipboard();
   };
   host.addEventListener("contextmenu", rightClick);
   const sized = term.onResize(({ cols, rows }) => {
