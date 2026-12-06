@@ -797,8 +797,7 @@ fn copy_into_managed_root(app: &AppHandle, source: &Path) -> Result<PathBuf, Str
     if root_real.starts_with(source) || root.starts_with(source) || source.parent().is_none() {
         return Err("This folder holds the app's own server folder (or is a whole drive), so it can't be copied into it. Choose the server's own folder.".into());
     }
-    let name = source.file_name().and_then(|name| name.to_str()).unwrap_or("Imported server");
-    let destination = free_folder(&root, name);
+    let destination = free_folder(&root);
     let total = count_files(source);
     let mut done = 0usize;
     let _ = app.emit("archive-import", serde_json::json!({ "stage": "copying", "done": 0, "total": total }));
@@ -835,17 +834,11 @@ pub(crate) fn import_instance_archive(
         return Err("The archive is empty.".into());
     }
     let prefix = archive_root_prefix(&names);
-    let suggested = archive_path
-        .file_stem()
-        .and_then(|value| value.to_str())
-        .filter(|value| !value.trim().is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| "Imported server".into());
     let root = match chosen_root(into.as_deref())? {
         Some(picked) => picked,
         None => managed_servers_root(&app)?,
     };
-    let folder = free_folder(&root, &suggested);
+    let folder = free_folder(&root);
     fs::create_dir_all(&folder).map_err(|error| format!("Could not create the server folder: {error}"))?;
     let folder = folder.canonicalize().map(plain_path).map_err(|error| format!("Could not verify the server folder: {error}"))?;
     let extract = (|| -> Result<(), String> {
@@ -1218,7 +1211,7 @@ pub(crate) fn create_instance(app: AppHandle, state: State<'_, AppState>, input:
     if !input.eula_accepted {
         return Err("Creating a server requires accepting the Minecraft EULA.".into());
     }
-    let folder = free_folder(&managed_servers_root(&app)?, &name);
+    let folder = free_folder(&managed_servers_root(&app)?);
     fs::create_dir_all(&folder).map_err(|error| format!("Could not create the server folder: {error}"))?;
     let folder = folder.canonicalize().map(plain_path).map_err(|error| format!("Could not verify the server folder: {error}"))?;
     if load_instances(&app)?.iter().any(|instance| Path::new(&instance.path) == folder) {
@@ -1286,7 +1279,7 @@ pub(crate) fn create_instance_from_jar(app: AppHandle, state: State<'_, AppState
     verify_java_archive(&source)?;
 
     let name = peek_next_server_name(&app);
-    let folder = free_folder(&managed_servers_root(&app)?, &name);
+    let folder = free_folder(&managed_servers_root(&app)?);
     fs::create_dir_all(&folder).map_err(|error| format!("Could not create the server folder: {error}"))?;
     let folder = folder.canonicalize().map(plain_path).map_err(|error| format!("Could not verify the server folder: {error}"))?;
 

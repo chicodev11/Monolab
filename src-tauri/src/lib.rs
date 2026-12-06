@@ -3366,15 +3366,16 @@ fn ascii_folder_name(name: &str) -> String {
     }
 }
 
-fn free_folder(root: &Path, name: &str) -> PathBuf {
-    let base = ascii_folder_name(name);
-    let mut folder = root.join(&base);
-    let mut suffix = 2;
-    while folder.exists() {
-        folder = root.join(format!("{base}_{suffix}"));
-        suffix += 1;
+fn free_folder(root: &Path) -> PathBuf {
+    loop {
+        let mut bytes = [0_u8; 4];
+        let _ = getrandom::fill(&mut bytes);
+        let number = 100_000 + u32::from_le_bytes(bytes) % 900_000;
+        let folder = root.join(format!("server_{number}"));
+        if !folder.exists() {
+            return folder;
+        }
     }
-    folder
 }
 
 fn find_jar(folder: &Path) -> Option<PathBuf> {
@@ -8123,8 +8124,11 @@ mod tests {
         std::fs::write(source.join(".monolab-backups/old.zip"), b"zip").unwrap();
 
         assert_eq!(super::count_files(&source), 3);
-        let destination = super::free_folder(&dir, "My server");
-        assert!(destination.file_name().unwrap().to_str().unwrap().is_ascii());
+        let destination = super::free_folder(&dir);
+        let folder_name = destination.file_name().unwrap().to_str().unwrap().to_string();
+        assert!(folder_name
+            .strip_prefix("server_")
+            .is_some_and(|digits| digits.len() == 6 && digits.chars().all(|one| one.is_ascii_digit())));
         let mut ticks = 0;
         super::copy_instance_folder(&source, &destination, &mut || ticks += 1).unwrap();
         assert_eq!(ticks, 3);
@@ -8132,7 +8136,7 @@ mod tests {
         assert!(!destination.join(".monolab-backups").exists());
         assert!(source.join("server.jar").is_file());
         std::fs::create_dir_all(&destination).unwrap();
-        let again = super::free_folder(&dir, "My server");
+        let again = super::free_folder(&dir);
         assert_ne!(again, destination);
         let _ = std::fs::remove_dir_all(&dir);
     }
