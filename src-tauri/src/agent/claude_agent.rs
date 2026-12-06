@@ -104,8 +104,11 @@ pub(crate) fn workspace(app: &AppHandle, server: &str) -> Result<PathBuf, String
             let wanted = root.join(&base);
             let named = known.file_name().map(|one| one.to_string_lossy().into_owned()).unwrap_or_default();
             let already = named == base || named.starts_with(&format!("{base} ("));
-            if !already && known.parent() == Some(root.as_path()) && !taken(&wanted, &map) {
-                move_agent_folder(app, &known, &wanted)?;
+            if !already
+                && known.parent() == Some(root.as_path())
+                && !taken(&wanted, &map)
+                && move_agent_folder(app, &known, &wanted).is_ok()
+            {
                 wanted
             } else {
                 known
@@ -128,10 +131,11 @@ pub(crate) fn workspace(app: &AppHandle, server: &str) -> Result<PathBuf, String
                 .flatten();
             let spot = reuse.unwrap_or_else(|| fresh_spot(&map));
             let old = if shared { PathBuf::new() } else { crate::instance_data_dir(app, server)?.join("claude") };
-            if !shared && old.is_dir() && !spot.exists() {
-                move_agent_folder(app, &old, &spot)?;
+            if !shared && old.is_dir() && !spot.exists() && move_agent_folder(app, &old, &spot).is_err() {
+                old
+            } else {
+                spot
             }
-            spot
         }
     };
     std::fs::create_dir_all(&dir).map_err(|error| format!("Could not create the agent folder: {error}"))?;
