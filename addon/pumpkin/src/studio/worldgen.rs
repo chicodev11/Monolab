@@ -61,11 +61,9 @@ impl ChunkGenerator for StudioGenerator {
                 picked.push((qx as u8, qz as u8, self.biome(self.generator.biome(&column))));
             }
         }
-        if picked.iter().all(|one| one.2 == picked[0].2) {
-            chunk.fill_biome(picked[0].2);
-            return;
-        }
-        for (qx, qz, biome) in picked {
+        let most = picked.iter().map(|one| one.2).max_by_key(|biome| picked.iter().filter(|one| one.2 == *biome).count()).unwrap_or(Biome::Plains);
+        chunk.fill_biome(most);
+        for (qx, qz, biome) in picked.into_iter().filter(|one| one.2 != most) {
             for y in (min_y..min_y + height).step_by(4) {
                 chunk.set_biome(qx * 4, y, qz * 4, biome);
             }
@@ -77,16 +75,12 @@ impl ChunkGenerator for StudioGenerator {
         let height = chunk.height() as i32;
         let max_y = min_y + height - 1;
         let mut states = vec![self.air; (height as usize) * 256];
-        for lx in 0..16i32 {
-            for lz in 0..16i32 {
-                for run in self.generator.runs(cx * 16 + lx, cz * 16 + lz, min_y, max_y) {
-                    let state = self.state(&run.block);
-                    for y in run.from.max(min_y)..=run.to.min(max_y) {
-                        states[(((y - min_y) * 16 + lz) * 16 + lx) as usize] = state;
-                    }
-                }
+        self.generator.fill_chunk(cx, cz, min_y, max_y, |lx, lz, from, to, block| {
+            let state = self.state(block);
+            for y in from.max(min_y)..=to.min(max_y) {
+                states[(((y - min_y) * 16 + lz) * 16 + lx) as usize] = state;
             }
-        }
+        });
         for (index, section) in states.chunks(4096).enumerate() {
             if section.iter().any(|state| *state != self.air) {
                 chunk.set_section((min_y >> 4) + index as i32, section);

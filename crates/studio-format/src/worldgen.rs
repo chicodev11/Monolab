@@ -739,12 +739,56 @@ impl Generator {
 
     pub fn runs(&self, x: i32, z: i32, min_y: i32, max_y: i32) -> Vec<Run> {
         let column = self.column(x, z);
-        let surface = self.surface(&column).clone();
-        let top = self.reach(&column).max(self.sea).min(max_y);
         let mut out: Vec<Run> = Vec::new();
-        let mut put = |y: i32, block: &str| match out.last_mut() {
-            Some(last) if last.block == block && last.from == y + 1 => last.from = y,
-            _ => out.push(Run { from: y, to: y, block: block.to_string() }),
+        self.walk(
+            &column,
+            min_y,
+            max_y,
+            |y| self.ground(x, y, z, &column),
+            |y| self.cave(x, y, z),
+            &mut |from, to, block| out.push(Run { from, to, block: block.to_string() }),
+        );
+        out.reverse();
+        out
+    }
+
+    pub fn fill_chunk(&self, cx: i32, cz: i32, min_y: i32, max_y: i32, mut put: impl FnMut(i32, i32, i32, i32, &str)) {
+        let columns: Vec<Column> = (0..256).map(|at| self.column(cx * 16 + at % 16, cz * 16 + at / 16)).collect();
+        let top = columns.iter().map(|one| self.reach(one).max(self.sea).min(max_y)).max().unwrap_or(min_y);
+        let field = Field::new(self, cx, cz, min_y, top);
+        for (at, column) in columns.iter().enumerate() {
+            let (lx, lz) = (at as i32 % 16, at as i32 / 16);
+            let line = field.line(lx, lz);
+            self.walk(
+                column,
+                min_y,
+                max_y,
+                |y| if self.overhangs <= 0.0 { y <= column.height } else { f64::from(column.height - y) / 16.0 + self.overhangs * line.lift(y) > 0.0 },
+                |y| line.cave(self, y),
+                &mut |from, to, block| put(lx, lz, from, to, block),
+            );
+        }
+    }
+
+    fn walk<'a>(
+        &'a self,
+        column: &Column,
+        min_y: i32,
+        max_y: i32,
+        ground: impl Fn(i32) -> bool,
+        cave: impl Fn(i32) -> bool,
+        emit: &mut impl FnMut(i32, i32, &str),
+    ) {
+        let surface = self.surface(column);
+        let top = self.reach(column).max(self.sea).min(max_y);
+        let mut held: Option<(i32, i32, &'a str)> = None;
+        let mut put = |y: i32, block: &'a str| match &mut held {
+            Some((from, _, last)) if *last == block && *from == y + 1 => *from = y,
+            _ => {
+                if let Some((from, to, last)) = held.replace((y, y, block)) {
+                    emit(from, to, last);
+                }
+            }
         };
         let mut depth = -1;
         let mut wet = false;
@@ -753,7 +797,7 @@ impl Generator {
                 put(y, "bedrock");
                 continue;
             }
-            if !self.ground(x, y, z, &column) {
+            if !ground(y) {
                 depth = -1;
                 if y < self.sea {
                     put(y, &self.fluid);
@@ -764,7 +808,7 @@ impl Generator {
                 continue;
             }
             depth += 1;
-            if !self.caves.is_empty() && y > min_y + 4 && y < column.height - 4 && self.cave(x, y, z) {
+            if !self.caves.is_empty() && y > min_y + 4 && y < column.height - 4 && cave(y) {
                 continue;
             }
             let block = if depth == 0 {
@@ -784,8 +828,9 @@ impl Generator {
             };
             put(y, block);
         }
-        out.reverse();
-        out
+        if let Some((from, to, last)) = held {
+            emit(from, to, last);
+        }
     }
 
     fn top_y(&self, x: i32, z: i32, column: &Column) -> i32 {
@@ -1028,6 +1073,122 @@ fn fields_choice(data: &Data, key: &str, list: &[&str], fallback: &str) -> Strin
     }
 }
 
+const FIELD_STEP: i32 = 4;
+const FIELD_RISE: i32 = 8;
+
+struct Field {
+    min_y: i32,
+    rows: usize,
+    lift: Vec<f64>,
+    caves: Vec<Vec<f64>>,
+}
+
+impl Field {
+    fn new(made: &Generator, cx: i32, cz: i32, min_y: i32, top: i32) -> Self {
+        let rows = ((top - min_y).max(0) / FIELD_RISE) as usize + 2;
+        let size = 25 * rows;
+        let mut lift = Vec::new();
+        let mut caves: Vec<Vec<f64>> = Vec::new();
+        for cave in &made.caves {
+            caves.push(vec![0.0; size]);
+            if matches!(cave, Cave::Spaghetti { .. }) {
+                caves.push(vec![0.0; size]);
+            }
+        }
+        if made.overhangs > 0.0 {
+            lift = vec![0.0; size];
+        }
+        for ix in 0..5 {
+            for iz in 0..5 {
+                let (x, z) = (cx * 16 + ix * FIELD_STEP, cz * 16 + iz * FIELD_STEP);
+                let (wx, wz) = made.warped(f64::from(x), f64::from(z));
+                let (fx, fz) = (f64::from(x), f64::from(z));
+                for iy in 0..rows {
+                    let y = min_y + iy as i32 * FIELD_RISE;
+                    let fy = f64::from(y);
+                    let at = ((ix * 5 + iz) as usize) * rows + iy;
+                    if !lift.is_empty() {
+                        lift[at] = perlin3(made.seed.wrapping_add(21), wx / 48.0, fy / 32.0, wz / 48.0);
+                    }
+                    let mut slot = 0;
+                    for (index, cave) in made.caves.iter().enumerate() {
+                        let seed = made.seed.wrapping_add(300 + 10 * index as i64);
+                        match *cave {
+                            Cave::Spaghetti { scale, .. } => {
+                                caves[slot][at] = perlin3(seed, fx / scale, fy / (scale * 0.5), fz / scale);
+                                caves[slot + 1][at] = perlin3(seed.wrapping_add(1), fx / scale, fy / (scale * 0.5), fz / scale);
+                                slot += 2;
+                            }
+                            Cave::Cheese { scale, .. } => {
+                                caves[slot][at] = perlin3(seed, fx / scale, fy / (scale * 0.6), fz / scale);
+                                slot += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Self { min_y, rows, lift, caves }
+    }
+
+    fn line(&self, lx: i32, lz: i32) -> Line {
+        let (ix, iz) = ((lx / FIELD_STEP) as usize, (lz / FIELD_STEP) as usize);
+        let tx = f64::from(lx % FIELD_STEP) / f64::from(FIELD_STEP);
+        let tz = f64::from(lz % FIELD_STEP) / f64::from(FIELD_STEP);
+        let flat = |values: &[f64]| -> Vec<f64> {
+            if values.is_empty() {
+                return Vec::new();
+            }
+            let at = |x: usize, z: usize, y: usize| values[(x * 5 + z) * self.rows + y];
+            let lerp = |a: f64, b: f64, t: f64| a + (b - a) * t;
+            (0..self.rows)
+                .map(|y| lerp(lerp(at(ix, iz, y), at(ix + 1, iz, y), tx), lerp(at(ix, iz + 1, y), at(ix + 1, iz + 1, y), tx), tz))
+                .collect()
+        };
+        Line { min_y: self.min_y, lift: flat(&self.lift), caves: self.caves.iter().map(|one| flat(one)).collect() }
+    }
+}
+
+struct Line {
+    min_y: i32,
+    lift: Vec<f64>,
+    caves: Vec<Vec<f64>>,
+}
+
+impl Line {
+    fn at(&self, values: &[f64], y: i32) -> f64 {
+        let rise = (y - self.min_y).max(0);
+        let iy = ((rise / FIELD_RISE) as usize).min(values.len() - 2);
+        let t = (f64::from(rise - iy as i32 * FIELD_RISE) / f64::from(FIELD_RISE)).min(1.0);
+        values[iy] + (values[iy + 1] - values[iy]) * t
+    }
+
+    fn lift(&self, y: i32) -> f64 {
+        self.at(&self.lift, y)
+    }
+
+    fn cave(&self, made: &Generator, y: i32) -> bool {
+        let mut slot = 0;
+        for cave in &made.caves {
+            match *cave {
+                Cave::Spaghetti { width, .. } => {
+                    if self.at(&self.caves[slot], y).abs() < width && self.at(&self.caves[slot + 1], y).abs() < width {
+                        return true;
+                    }
+                    slot += 2;
+                }
+                Cave::Cheese { threshold, .. } => {
+                    if self.at(&self.caves[slot], y) > threshold {
+                        return true;
+                    }
+                    slot += 1;
+                }
+            }
+        }
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1063,6 +1224,23 @@ mod tests {
             }
             assert!((-1.0..=1.0).contains(&perlin3(3, x, z * 0.5, x - z)));
         }
+    }
+
+    #[test]
+    fn chunk_fill_matches_columns_without_caves() {
+        let spec = json!({ "warp": { "type": "spiral", "strength": 2.5 }, "layers": [{ "noise": "ridged", "scale": 220, "octaves": 4, "amount": 0.8 }] });
+        let made = Generator::new(spec.as_object().unwrap(), 3);
+        let mut filled: Vec<(i32, i32, i32, i32, String)> = Vec::new();
+        made.fill_chunk(2, -1, -64, 320, |lx, lz, from, to, block| filled.push((lx, lz, from, to, block.to_string())));
+        let mut expected = Vec::new();
+        for at in 0..256 {
+            let (lx, lz) = (at % 16, at / 16);
+            let mut runs = made.runs(32 + lx, -16 + lz, -64, 320);
+            runs.reverse();
+            expected.extend(runs.into_iter().map(|run| (lx, lz, run.from, run.to, run.block)));
+        }
+        let first = filled.iter().zip(expected.iter()).position(|(a, b)| a != b);
+        assert!(first.is_none() && filled.len() == expected.len(), "{} vs {} first {:?} {:?} {:?}", filled.len(), expected.len(), first, first.map(|i| &filled[i]), first.map(|i| &expected[i]));
     }
 
     #[test]
