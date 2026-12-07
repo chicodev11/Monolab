@@ -12,8 +12,13 @@
 .app-frame:has(.wb-homerail) .modal-backdrop.as-panel { left: 69px; }
 .app-shell.wb:not(.in-server) .wb-top { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); display: none; }
 .app-frame:has(.wb-homerail) { --wb-top-h: 0px; }
-.wb-rail button { position: relative; display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: var(--r-md); color: var(--text-3); font: inherit; }
-.wb-rail button svg { width: 21px; height: 21px; }
+.wb-rail button {
+  border: 0;
+  background: transparent;
+  word-break: keep-all;
+  cursor: pointer;
+  transition: background var(--fast), color var(--fast); flex-direction: row; align-items: center; gap: 12px; text-align: left; position: relative; display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: var(--r-md); color: var(--text-3); font: inherit; }
+.wb-rail button svg { flex: none; width: 21px; height: 21px; }
 .wb-rail button > span { min-width: 0; text-overflow: ellipsis; position: absolute; clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px; }
 .wb-rail button:hover { background: var(--raise); color: var(--text); }
 .wb-rail button.selected { background: var(--raise); color: var(--text); font-weight: inherit; }
@@ -85,8 +90,6 @@
   .studio-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .studio-preview, .studio-preview-none { margin: 0 8px 8px; }
 }
-
-.task-head small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-x { flex: none; width: 28px; height: 28px; }
 .task-x svg { width: 14px; height: 14px; }
 .share-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -114,12 +117,9 @@
 .browse-back { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--r-md); background: var(--raise); color: var(--text-2); cursor: pointer; }
 .browse-back:hover { background: var(--raise-hover); color: var(--text); }
 .browse-back svg { width: 18px; height: 18px; }
-.browse-head h2 { font-size: var(--fs-title); font-weight: 650; line-height: 44px; }
 .catalog-card .catalog-icon { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent); height: 52px; width: 52px; border-radius: var(--r-md); align-self: start; }
-.catalog-title strong { color: var(--text); font-size: var(--fs-card); }
-.catalog-title > span:not(.chip) { color: var(--text-3); font-size: var(--fs-body); }
-.catalog-main p { color: var(--text-2); font-size: var(--fs-body); line-height: 1.5; }
-.catalog-facts svg { color: var(--text-4); }
+.catalog-title strong { font-weight: 600; letter-spacing: -.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-size: var(--fs-card); }
+.catalog-title > span:not(.chip) { white-space: nowrap; color: var(--text-3); font-size: var(--fs-body); }
 .catalog-main > .catalog-loaders { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .catalog-side { display: grid; align-content: center; justify-items: end; gap: 8px; }
 .catalog-side .button { min-width: 96px; height: 34px; justify-content: center; }
@@ -168,7 +168,6 @@
 .agent-side-scroll { display: grid; align-content: start; min-height: 0; overflow-y: auto; padding-right: 4px; gap: 0; overflow-x: hidden; }
 .agent-group { display: grid; gap: 2px; }
 .agent-group-name { display: flex; flex: 1; align-items: center; min-width: 0; border: 0; background: transparent; font: 600 var(--fs-body) var(--sans); text-align: left; cursor: pointer; gap: 8px; color: var(--text); padding: 4px 8px; font-size: var(--fs-body); }
-.agent-group-name strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .agent-group-name svg { width: 13px; height: 13px; color: var(--text-4); }
 .agent-group-head .wb-icon { width: 28px; height: 28px; }
 .agent-group-list { display: grid; gap: 1px; }
@@ -244,20 +243,17 @@
   align-items: center;
   gap: 12px;
   padding: 4px 4px 8px; flex-wrap: wrap; }
-.import-where .segmented { min-width: 0; flex-wrap: wrap; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.import-where .segmented button { white-space: normal; }
 
 .studio-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 8px 12px; }
 .studio-list-head strong { font-size: var(--fs-body); }
 .studio-group-head svg { width: 14px; height: 14px; flex: none; color: var(--text-3); }
 .studio-group-head > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.studio-group-head small { font-variant-numeric: tabular-nums; }
 .studio-group:hover .studio-group-head .icon-button, .studio-group-head .icon-button:focus-visible { opacity: 1; }
 .studio-mark { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }
 .studio-mark svg { width: 16px; height: 16px; }
 .studio-head-title { display: grid; flex: 1; min-width: 0; gap: 1px; }
 .studio-head-title strong { font-size: var(--fs-body); }
-.studio-head-title small { color: var(--text-3); font-size: var(--fs-label); }
+.studio-head-title small { color: var(--text-3); font-size: var(--fs-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-state { flex: none; padding: 2px 8px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); font-size: var(--fs-label); font-weight: 600; }
 .studio-state.ok { background: var(--ok-soft); color: var(--ok); }
 .studio-state.wait { background: var(--warn-soft); color: var(--warn); }
@@ -297,7 +293,7 @@
 .git-page .card { display: grid; gap: 8px; }
 .git-start { display: flex; align-items: center; gap: 16px; justify-content: space-between; flex-wrap: wrap; }
 .git-start p { margin: 0; max-width: 60ch; }
-.git-branch svg { width: 14px; height: 14px; }
+.git-branch svg { color: var(--text-3); width: 14px; height: 14px; }
 .git-repos { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .git-inline { display: grid; gap: 8px; padding: 8px 8px 12px; }
 .git-commit { display: flex; gap: 8px; align-items: center; }
@@ -481,7 +477,8 @@
   .app-shell.wb .wb-homerail-gap,
   .app-shell.wb .wb-homerail-servers,
   .app-shell.wb .wb-rail .nav-mark,
-  .app-shell.wb .wb-rail .nav-section { display: none; }
+  .app-shell.wb .wb-rail .nav-section,
+  .app-shell.wb .rail-fold { display: none; }
   .app-shell.wb .wb-rail button { position: relative; flex: none; width: 44px; height: 44px; justify-content: center; gap: 0; padding: 0; }
   .app-shell.wb .wb-rail button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .wb-top { gap: 8px; padding: 0 8px; }

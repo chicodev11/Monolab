@@ -10,11 +10,11 @@ import { statusInfo, shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
 
 export function HomeRail({ app }: { app: AppController }) {
-  const { accountOpen, goAgent, goClient, goHome, homeView, modal, openCreate, openManage, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setAccountOpen, setModal, split, sshHostViews, webAdmin, webPanel } = app;
+  const { accountOpen, goAgent, goClient, goHome, homeView, modal, openCreate, openManage, page, panelHostViews, railPinned, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setAccountOpen, setModal, split, sshHostViews, toggleRail, webAdmin, webPanel } = app;
   return (
 <>
 {!(selected && page === "instance") && (
-          <nav className="wb-homerail" aria-label={tr("Menu")}>
+          <nav className={`wb-homerail ${railPinned ? "pinned" : "unpinned"}`} aria-label={tr("Menu")}>
             {webAdmin && (
             <button
               data-tip={tr("Home")}
@@ -169,6 +169,9 @@ export function HomeRail({ app }: { app: AppController }) {
                 <span>{tr("App settings")}</span>
               </button>
             )}
+            <button type="button" className="rail-fold" aria-pressed={!railPinned} aria-label={railPinned ? tr("Fold the menu") : tr("Unfold the menu")} data-tip={railPinned ? tr("Fold the menu") : tr("Unfold the menu")} data-tip-side="right" onClick={toggleRail}>
+              <Icon name={railPinned ? "panel-close" : "panel-open"} />
+            </button>
           </nav>
         )}
 </>
@@ -211,7 +214,7 @@ export function ServerRail({ app }: { app: AppController }) {
                   </button>
                 </Fragment>
               ))}
-            <button type="button" className="rail-fold" aria-pressed={!railPinned} aria-label={railPinned ? tr("Fold the menu") : tr("Keep the menu open")} data-tip={railPinned ? tr("Fold the menu") : tr("Keep the menu open")} data-tip-side="right" onClick={toggleRail}>
+            <button type="button" className="rail-fold" aria-pressed={!railPinned} aria-label={railPinned ? tr("Fold the menu") : tr("Unfold the menu")} data-tip={railPinned ? tr("Fold the menu") : tr("Unfold the menu")} data-tip-side="right" onClick={toggleRail}>
               <Icon name={railPinned ? "panel-close" : "panel-open"} />
             </button>
           </nav>

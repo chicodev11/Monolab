@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onWantedPlace, placeDone, reportPlace } from "../../lib/navPlace";
 import type { AcpChatMeta, ChatSession } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
@@ -270,6 +271,26 @@ export function AgentHome({
     rememberLastChat(server, session);
     setListOpen(false);
   };
+  const goRef = useRef(go);
+  goRef.current = go;
+  const placeKey = shown ? `agent:${shown.server}:${shown.session}` : "";
+  useEffect(() => {
+    if (!compact) reportPlace(placeKey);
+  }, [compact, placeKey]);
+  useEffect(() => {
+    if (compact) return;
+    const stop = onWantedPlace((value) => {
+      if (!value.startsWith("agent:")) return;
+      placeDone(value);
+      const rest = value.slice("agent:".length);
+      const at = rest.indexOf(":");
+      if (at > 0) goRef.current(rest.slice(0, at), rest.slice(at + 1));
+    });
+    return () => {
+      stop();
+      reportPlace("");
+    };
+  }, [compact]);
   const [asking, setAsking] = useState<string | null>(null);
   const create = (server: string, agent: NewChatAgent) => {
     const engine = agent.startsWith("acp:")

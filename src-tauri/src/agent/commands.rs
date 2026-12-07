@@ -172,6 +172,18 @@ pub(crate) fn claude_chat_sessions(app: AppHandle, server: String) -> Result<Vec
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn claude_chat_terminal(app: AppHandle, session: String) -> bool {
+    agent::claude_chat::is_screen_session(&app, &session)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_mark_terminal(app: AppHandle, sessions: Vec<String>) -> Result<(), String> {
+    agent::claude_chat::mark_screens(&app, &sessions)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) fn claude_chat_rename(app: AppHandle, session: String, title: String) -> Result<(), String> {
     agent::claude_chat::rename(&app, &session, &title)
 }

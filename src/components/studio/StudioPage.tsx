@@ -22,6 +22,7 @@ import { FONT_ICON, fontKindHint, fontKindLabel } from "./studioKinds";
 import { reloadGlyphs } from "./studioGlyphs";
 import "./Studio.css";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
+import { onWantedPlace, placeDone, reportPlace } from "../../lib/navPlace";
 
 const CodeEditor = lazy(() => import("../files/CodeEditor").then((module) => ({ default: module.CodeEditor })));
 
@@ -296,6 +297,7 @@ export function StudioPage({
   openAddons,
   openHistory,
   top,
+  trackPlace,
 }: {
   serverId: string;
   running: boolean;
@@ -306,6 +308,7 @@ export function StudioPage({
   openAddons: () => void;
   openHistory?: (path: string) => void;
   top?: ReactNode;
+  trackPlace?: boolean;
 }) {
   const listPane = usePaneWidth("studio-list", 320, 220, 560);
   const previewPane = usePaneWidth("studio-preview", 460, 260, 900);
@@ -527,6 +530,37 @@ export function StudioPage({
       onError(String(cause));
     }
   }
+
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  const closeRef = useRef<() => Promise<void>>(async () => {});
+  closeRef.current = async () => {
+    if (dirty && !(await confirm(tr("Discard changes?"), tr("Your edits to this file haven't been saved."), tr("Discard"), true))) return;
+    setOpen(null);
+  };
+  const openKey = open ? `${open.kind}/${open.id}` : "";
+  useEffect(() => {
+    if (trackPlace) reportPlace(openKey ? `studio:${serverId}:${openKey}` : "");
+  }, [openKey, serverId, trackPlace]);
+  useEffect(() => {
+    if (!trackPlace) return;
+    const prefix = `studio:${serverId}:`;
+    const stop = onWantedPlace((value) => {
+      if (!value.startsWith(prefix)) return;
+      placeDone(value);
+      const rest = value.slice(prefix.length);
+      if (!rest) {
+        void closeRef.current();
+        return;
+      }
+      const at = rest.indexOf("/");
+      void pickRef.current({ kind: rest.slice(0, at), id: rest.slice(at + 1) } as StudioResource);
+    });
+    return () => {
+      stop();
+      reportPlace("");
+    };
+  }, [serverId, trackPlace]);
 
   async function create(kind: StudioKind) {
     const typed = await askText(tr("New {0}", [kindLabel(kind)]), tr("Name (a-z, 0-9, - and _)"), "default", tr("Create"));

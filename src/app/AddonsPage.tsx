@@ -714,6 +714,7 @@ export function AddonsPage({ app }: { app: AppController }) {
         <div className="tool-content git-tool">
           <StudioPage
             top={addonStrip(tr("Install it to use what you make here in the game."))}
+            trackPlace
             key={selected.id}
             serverId={selected.id}
             running={selected.status === "running"}
@@ -1091,14 +1092,13 @@ export function AddonsPage({ app }: { app: AppController }) {
           )}
             {(() => {
               const canCopy = instances.some((one) => one.id !== selected.id && isNative(one.core) === isNative(selected.core));
-              const running = selected.status !== "stopped";
               const kind = addonKind(selected.core);
               const canBrowse = isNative(selected.core) ? usesMarket(selected) && !onWeb : !!kind && addonTab === kind;
-              const fromFile = () => (running ? setError(tr("Stop the server first, then add the file.")) : void pickAddonFiles());
+              const fromFile = () => void pickAddonFiles();
               const label = isNative(selected.core) ? tr("Add plugin") : addonTab === "plugin" ? tr("Add plugin") : tr("Add mod");
               const items: ContextItem[] = [
                 ...(canBrowse ? [{ label: isNative(selected.core) ? tr("Pumpkin Market") : tr("Search and install"), icon: "search", onSelect: () => void openBrowse() }] : []),
-                { label: tr("From a file on this PC"), icon: "import", hint: running ? tr("Stop the server first") : undefined, onSelect: fromFile },
+                { label: tr("From a file on this PC"), icon: "import", onSelect: fromFile },
                 ...(canCopy ? [{ label: tr("Copy from another server"), icon: "copy", onSelect: () => setCompareOpen("addons") }] : []),
               ];
               return (

@@ -1,4 +1,5 @@
 import { keepSame, keepSameLive } from "../lib/same";
+import { useInnerPlace, wantPlace } from "../lib/navPlace";
 import { withShownNames } from "../lib/serverName";
 import { useState, useEffect, useRef, useCallback, useLayoutEffect, useMemo, Suspense } from "react";
 import { wantsPlayerName, usageSlot, ghostSuffix } from "../lib/console";
@@ -291,6 +292,22 @@ export function useAppController() {
   const travelEnd = useRef(0);
   const lastPlace = useRef(new Map<string, NavPoint>());
   const [navState, setNavState] = useState({ back: false, forward: false });
+  const wantedSub = useRef<string | null>(null);
+  const innerSub = useInnerPlace();
+  useEffect(() => {
+    function stop(event: Event) {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(".titlebar-nav, .context-menu")) return;
+      if (event instanceof MouseEvent && (event.button === 3 || event.button === 4)) return;
+      travelling.current = false;
+      window.clearTimeout(travelEnd.current);
+      if (target?.closest(".ask-backdrop, [role='dialog'], [role='alertdialog']")) return;
+      wantedSub.current = null;
+      wantPlace(null);
+    }
+    window.addEventListener("pointerdown", stop, true);
+    return () => window.removeEventListener("pointerdown", stop, true);
+  }, []);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; items: ContextItem[] } | null>(null);
   const contextBuilder = useRef<(target: HTMLElement) => ContextItem[]>(() => []);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
@@ -3532,6 +3549,8 @@ ${payload.plugin}`;
     if (!instance) return false;
     const here = instance.id === selected?.id;
     const asks = instance.core === "Pumpkin" && !(here && addon?.installed);
+    const live = instance.status !== "stopped" && instance.status !== "crashed";
+    const update = here && !!addon?.installed;
     const allow = asks ? await askPumpkinPermission() : null;
     if (asks && allow === null) return false;
     let done = false;
@@ -3544,7 +3563,11 @@ ${payload.plugin}`;
       },
       allow === false
         ? tr("Installed, but Pumpkin won't load it until you allow it in the add-on settings.")
-        : tr("Installed Monolab {0}. Start the server to see data in the Monitor tab.", [addon?.kind ?? tr("add-on")]),
+        : live && update
+          ? tr("The new add-on goes in when the server starts next.")
+          : live
+            ? tr("Installed Monolab {0}. Restart the server to load it.", [addon?.kind ?? tr("add-on")])
+            : tr("Installed Monolab {0}. Start the server to see data in the Monitor tab.", [addon?.kind ?? tr("add-on")]),
     );
     return done;
   }
@@ -5315,8 +5338,10 @@ ${payload.plugin}`;
       ...(page === "instance" && tool === "addons"
         ? { browse: browseOpen, project: projectView?.hit ?? null }
         : {}),
-      ...(modalShell[modal] === "as-panel" && modal !== "create" ? { panel: modal } : {}),
+      ...((modalShell[modal] === "as-panel" && modal !== "create") || modal === "settings" ? { panel: modal } : {}),
       ...(page === "instance" ? innerPlace() : { home: homeView }),
+      ...(subPlace() ? { sub: subPlace() } : {}),
+      ...(modal === "monolink" ? { pv: monolinkView } : modal === "settings" ? { pv: settingsTab } : {}),
     };
     if (point.page === "instance" && point.instanceId) lastPlace.current.set(point.instanceId, { ...point, panel: undefined });
     const current = historyRef.current[historyAt.current];
@@ -5338,6 +5363,18 @@ ${payload.plugin}`;
     if (travelling.current) {
       historyRef.current[historyAt.current] = point;
       if (same) travelling.current = false;
+      if ((point.sub ?? "") === wantedSub.current) wantedSub.current = null;
+      syncNavState();
+      return;
+    }
+    if (current && point.page === "home" && point.home === "agent" && !current.sub && point.sub && samePlace({ ...current, sub: point.sub }, point)) {
+      historyRef.current[historyAt.current] = point;
+      syncNavState();
+      return;
+    }
+    if (wantedSub.current !== null && (point.sub ?? "") === wantedSub.current && current && samePlace({ ...current, sub: point.sub }, point)) {
+      historyRef.current[historyAt.current] = point;
+      wantedSub.current = null;
       syncNavState();
       return;
     }
@@ -5369,7 +5406,12 @@ ${payload.plugin}`;
     }
     syncNavState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, propsTab, addonView, playerTab, backupOpen, homeView]);
+  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, propsTab, addonView, playerTab, backupOpen, homeView, innerSub, monolinkView, settingsTab]);
+  function subPlace() {
+    if (page === "instance" && tool === "studio" && innerSub.startsWith("studio:")) return innerSub;
+    if (page === "home" && homeView === "agent" && innerSub.startsWith("agent:")) return innerSub;
+    return "";
+  }
   function innerPlace(): Pick<NavPoint, "view" | "item"> {
     if (tool === "logs") return { view: logView, item: openCrash ?? "" };
     if (tool === "properties") return { view: propsTab };
@@ -5553,8 +5595,8 @@ ${payload.plugin}`;
     }
     if (!editable) {
       items.push(
-        { label: tr("Back"), icon: "arrow-left", disabled: !navState.back, onSelect: () => travelTo(-1) },
-        { label: tr("Forward"), icon: "arrow", disabled: !navState.forward, onSelect: () => travelTo(1) },
+        { label: tr("Go back"), icon: "arrow-left", disabled: !navState.back, onSelect: () => travelTo(-1) },
+        { label: tr("Go forward"), icon: "arrow", disabled: !navState.forward, onSelect: () => travelTo(1) },
         { label: tr("Refresh"), icon: "refresh", onSelect: () => { void refresh(); if (page === "instance" && selected && modal === "none") void loadTool(tool, selected, true); } },
         "-",
       );
@@ -5585,7 +5627,19 @@ ${payload.plugin}`;
       travelling.current = false;
     }, 900);
     setModal(point.panel ?? "none");
+    if (point.panel === "monolink" && point.pv) setMonolinkView(point.pv as typeof monolinkView);
+    if (point.panel === "settings" && point.pv) setSettingsTab(point.pv as typeof settingsTab);
     if (point.page === "home" && point.home) setHomeView(point.home as typeof homeView);
+    const targetSub = point.sub ?? "";
+    const studioHere = point.page === "instance" && point.tool === "studio";
+    const agentHere = point.page === "home" && point.home === "agent";
+    if ((studioHere || agentHere) && targetSub !== subPlace()) {
+      wantedSub.current = targetSub;
+      wantPlace(targetSub || (studioHere ? `studio:${point.instanceId}:` : null));
+    } else {
+      wantedSub.current = null;
+      wantPlace(null);
+    }
     if (from && samePlace(from, point)) {
       syncNavState();
       return;
@@ -5662,7 +5716,8 @@ ${payload.plugin}`;
       else if (!creating) setModal("none");
       return;
     }
-    const popups = [...document.querySelectorAll<HTMLElement>(".modal-backdrop:not(.as-panel)")];
+    const kept = modal === "settings" && historyRef.current[historyAt.current]?.panel === "settings";
+    const popups = [...document.querySelectorAll<HTMLElement>(".modal-backdrop:not(.as-panel)")].filter((one) => !(kept && one.classList.contains("settings-dialog")));
     if (popups.length) {
       popups.at(-1)?.click();
       return;
@@ -5846,8 +5901,7 @@ ${payload.plugin}`;
           <>
             <button
               className="button primary small"
-              disabled={addon.running}
-              data-tip={addon.running ? tr("Stop the server first.") : undefined}
+              data-tip={addon.running ? tr("Goes in when the server starts next.") : undefined}
               onClick={() => void installAddon()}
             >
               <Icon name={addon.installed ? "refresh" : "plus"} />
@@ -5862,13 +5916,7 @@ ${payload.plugin}`;
         }
       >
         <strong>{addon.installed ? tr("A new Monolab add-on is out.") : tr("This needs the Monolab add-on.")}</strong>{" "}
-        {addon.installed
-          ? addon.running
-            ? tr("Stop the server to update the add-on.")
-            : tr("Installed: v{0}", [addon.installedVersion ?? ""])
-          : addon.running
-            ? tr("Stop the server first.")
-            : benefit}
+        {addon.installed ? tr("Installed: v{0}", [addon.installedVersion ?? ""]) : benefit}
       </Banner>
     );
   const openRunMenu = (event: React.MouseEvent<HTMLElement>, items: ContextItem[]) => {

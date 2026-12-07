@@ -184,6 +184,10 @@ pub fn open(
             return Ok(id.clone());
         }
     }
+    let screen = screen || (named && is_screen_session(app, &session));
+    if screen {
+        let _ = mark_screens(app, std::slice::from_ref(&session));
+    }
     let transcript = claude_agent::history_dir(app, &dir).ok_or("Could not find the chat history.")?.join(format!("{session}.jsonl"));
 
     make_room(server);
@@ -716,7 +720,7 @@ fn started(app: &AppHandle, id: &str, input: &Value) {
     let source = input.get("source").and_then(|one| one.as_str()).unwrap_or("");
     let session = input.get("session_id").and_then(|one| one.as_str()).filter(|one| is_session(one)).map(str::to_string);
     let path = input.get("transcript_path").and_then(|one| one.as_str()).filter(|one| !one.is_empty()).map(PathBuf::from);
-    let (queued, screen, session, model, news) = {
+    let (queued, screen, session, model, news, on_screen) = {
         let mut all = chats().lock().expect("chat poisoned");
         let Some(one) = all.get_mut(id) else { return };
         let mut news = !one.ready;
@@ -729,8 +733,11 @@ fn started(app: &AppHandle, id: &str, input: &Value) {
             one.transcript = path;
         }
         one.ready = true;
-        (std::mem::take(&mut one.queued), one.screen.clone(), one.session.clone(), one.launch.model.clone(), news)
+        (std::mem::take(&mut one.queued), one.screen.clone(), one.session.clone(), one.launch.model.clone(), news, one.launch.screen)
     };
+    if news && on_screen && is_session(&session) {
+        let _ = mark_screens(app, std::slice::from_ref(&session));
+    }
     if news {
         emit(app, id, json!({ "type": "system", "subtype": "init", "session_id": session, "model": model }).to_string(), false);
     }
@@ -1103,6 +1110,38 @@ fn make_room(server: &str) {
 fn titles_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     use tauri::Manager;
     Ok(app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("claude-chat-titles.json"))
+}
+
+fn screens_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    use tauri::Manager;
+    Ok(app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("claude-terminal-chats.json"))
+}
+
+fn screen_sessions(app: &AppHandle) -> Vec<String> {
+    screens_file(app).ok().and_then(|file| crate::app::store::read(&file).ok().flatten()).unwrap_or_default()
+}
+
+pub fn is_screen_session(app: &AppHandle, session: &str) -> bool {
+    is_session(session) && screen_sessions(app).iter().any(|one| one == session)
+}
+
+pub fn mark_screens(app: &AppHandle, sessions: &[String]) -> Result<(), String> {
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _one = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut list = screen_sessions(app);
+    let before = list.len();
+    for session in sessions.iter().filter(|one| is_session(one)) {
+        if !list.contains(session) {
+            list.push(session.clone());
+        }
+    }
+    if list.len() == before {
+        return Ok(());
+    }
+    let extra = list.len().saturating_sub(2000);
+    list.drain(..extra);
+    let text = serde_json::to_string(&list).map_err(|error| error.to_string())?;
+    crate::app::store::write(&screens_file(app)?, &text).map_err(|error| error.to_string())
 }
 
 fn titles(app: &AppHandle) -> HashMap<String, String> {

@@ -255,6 +255,8 @@ export type NavPoint = {
   view?: string;
   item?: string;
   home?: string;
+  sub?: string;
+  pv?: string;
 };
 export function samePlace(a: NavPoint, b: NavPoint) {
   return (
@@ -267,7 +269,9 @@ export function samePlace(a: NavPoint, b: NavPoint) {
     (a.project?.projectId ?? null) === (b.project?.projectId ?? null) &&
     (a.view ?? "") === (b.view ?? "") &&
     (a.item ?? "") === (b.item ?? "") &&
-    (a.home ?? "") === (b.home ?? "")
+    (a.home ?? "") === (b.home ?? "") &&
+    (a.sub ?? "") === (b.sub ?? "") &&
+    (a.pv ?? "") === (b.pv ?? "")
   );
 }
 export type DownloadProgress = {

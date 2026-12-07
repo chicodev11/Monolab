@@ -410,9 +410,7 @@ pub(crate) async fn install_addon(app: AppHandle, state: State<'_, AppState>, id
             format!("No mod is available for Minecraft {} yet.", instance.version)
         });
     };
-    if state.processes.lock().expect("process state poisoned").contains_key(&id) {
-        return Err("Stop the server first. Nothing can be installed while it is running.".into());
-    }
+    let running = state.processes.lock().expect("process state poisoned").contains_key(&id);
     let Some(source) = addons.resolve(&jar) else {
         return Err("The bundled add‑on file is missing. Try reinstalling the app.".into());
     };
@@ -420,6 +418,29 @@ pub(crate) async fn install_addon(app: AppHandle, state: State<'_, AppState>, id
     let folder = server::events::addon_folder(server, kind);
     let folder_name = folder.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
     fs::create_dir_all(&folder).map_err(|error| format!("Could not create the folder {folder_name}: {error}"))?;
+    let older = if running { old_addon_jars(&folder) } else { Vec::new() };
+    if let Some(replaces) = older.first() {
+        let resting = pending_dir(&app, &id)?;
+        let copy = stash_slot(&app, &jar)?;
+        fs::copy(&source, &copy).map_err(|error| format!("Could not queue the add‑on: {error}"))?;
+        files::pending::queue(
+            &resting,
+            files::pending::Waiting {
+                id: format!("{}-addon", unix_now()),
+                replaces: replaces.clone(),
+                file_name: jar.clone(),
+                display_name: "Monolab add-on".into(),
+                from_version: String::new(),
+                to_version: version.to_string(),
+                staged: String::new(),
+                queued_at: unix_now(),
+                source: "Monolab add-on".into(),
+            },
+            &copy,
+        )?;
+        record_audit(&app, &id, "Events", "Add‑on install", &format!("Version {version} is queued and goes in when the server starts next."));
+        return Ok(addon_status_of(&state, &instance));
+    }
     let brought = if kind == server::events::AddonKind::Fabric { ensure_fabric_api(&instance, &folder)? } else { None };
     remove_old_addon_jars(&folder);
     fs::copy(&source, folder.join(&jar)).map_err(|error| format!("Could not install the add‑on: {error}"))?;
@@ -538,17 +559,23 @@ fn ensure_fabric_api(instance: &ServerInstance, folder: &Path) -> Result<Option<
     Ok(Some(plan.file_name))
 }
 
-fn remove_old_addon_jars(folder: &Path) {
+fn old_addon_jars(folder: &Path) -> Vec<String> {
     let Ok(entries) = fs::read_dir(folder) else {
-        return;
+        return Vec::new();
     };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().to_string();
-        let ours = server::events::is_our_addon(&name)
-            && (name.ends_with(".jar") || name.ends_with(".wasm") || name.ends_with(&format!(".wasm{}", addons::pumpkin::DISABLED)));
-        if ours {
-            let _ = fs::remove_file(entry.path());
-        }
+    entries
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| {
+            server::events::is_our_addon(name)
+                && (name.ends_with(".jar") || name.ends_with(".wasm") || name.ends_with(&format!(".wasm{}", addons::pumpkin::DISABLED)))
+        })
+        .collect()
+}
+
+fn remove_old_addon_jars(folder: &Path) {
+    for name in old_addon_jars(folder) {
+        let _ = fs::remove_file(folder.join(name));
     }
 }
 

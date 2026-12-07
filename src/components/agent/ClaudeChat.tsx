@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import { tk, tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
-import { chatEntry, isTerminalChat, lastUsage, markTerminalChat, nextChatTerminal, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
+import { chatEntry, isTerminalChat, lastUsage, markTerminalChat, nextChatTerminal, setChatEntry, shareTerminalChats, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
 import { ChangePreview, changeOf } from "./ChangePreview";
@@ -535,7 +535,9 @@ export function ClaudeChat({
         let start = emptyChat;
         if (target) for (const line of await commands.claudeChatHistory(server.id, engine, target === "last" ? "" : target)) start = applyLine(start, line);
         setModel(settle(start));
-        const terminal = engine === "claude" && (target === "" ? nextChatTerminal() : isTerminalChat(target));
+        const named = target !== "" && target !== "last";
+        const terminal = engine === "claude" && (target === "" ? nextChatTerminal() : isTerminalChat(target) || (named && (await commands.claudeChatTerminal(target).catch(() => false))));
+        if (terminal && named) markTerminalChat(target, true);
         const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, codeModeRef.current, terminal);
         chatRef.current = id;
         setChatEntry(server.id, { chatId: id, ended: false, terminal });
@@ -553,6 +555,7 @@ export function ClaudeChat({
   useEffect(() => {
     let gone = false;
     startChatListener();
+    shareTerminalChats();
     void (async () => {
       try {
         if (!session) {
@@ -670,7 +673,7 @@ export function ClaudeChat({
   useEffect(() => {
     const finished = wasBusy.current && !model.busy;
     wasBusy.current = model.busy;
-    const move = finished && !isTerminalChat(model.session) ? topicToMove(model) : null;
+    const move = finished && !terminal && !isTerminalChat(model.session) ? topicToMove(model) : null;
     if (!move) return;
     void (async () => {
       await open("");
@@ -678,7 +681,7 @@ export function ClaudeChat({
       setModel((was) => ({ ...was, items: [...was.items, { kind: "note", key: `moved-${move.key}`, text: tr("This looked like a new topic, so it continues in a new chat."), tone: "muted" }] }));
       await commands.claudeChatSend(chatRef.current, JSON.stringify(move.text)).catch((cause) => onError(String(cause)));
     })();
-  }, [model, onError, open, setModel]);
+  }, [model, onError, open, setModel, terminal]);
 
   const seeded = useRef(seed?.serial ?? 0);
   useEffect(() => {

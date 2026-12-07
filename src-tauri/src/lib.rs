@@ -6917,8 +6917,10 @@ fn apply_pending_addons(app: &AppHandle, instance: &ServerInstance) {
     if files::pending::list(&resting).is_empty() {
         return;
     }
-    let Ok((folder_name, _)) = instance_loader(instance) else {
-        return;
+    let folder_name = match instance_loader(instance) {
+        Ok((folder_name, _)) => folder_name,
+        Err(_) if addons::pumpkin::is_pumpkin(&instance.core) => "plugins",
+        Err(_) => return,
     };
     let Ok(keep) = addon_restore_dir(app, &instance.id) else {
         return;
@@ -7582,6 +7584,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             delete_agent_skill,
             copy_agent_skill,
             claude_chat_rename,
+            claude_chat_terminal,
+            claude_chat_mark_terminal,
             claude_chat_delete,
             claude_chat_close,
             claude_chat_screen,

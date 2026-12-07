@@ -53,7 +53,6 @@
 .addon-row .list-sub .warn { color: var(--warn); }
 .addon-list .list-meta { justify-content: flex-start; text-align: left; white-space: normal; }
 .addon-list .addon-ver { display: grid; min-width: 0; gap: 2px; }
-.addon-list .addon-ver strong { overflow: hidden; font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
 .addon-list .addon-ver small { overflow: hidden; color: var(--text-4); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
 .addon-list .list-actions .icon-button { width: 30px; height: 30px; }
 .addon-list .list-actions .icon-button.danger:hover { color: var(--danger); }

@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 import { applyLine, emptyChat, settle, type ChatModel, type ChatUsage } from "./claudeChat";
+import { commands } from "./ipc";
 
 type Line = { id: string; line?: string; exited?: boolean };
 type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; terminal: boolean };
@@ -63,6 +64,15 @@ function terminalChats(): string[] {
 }
 export function isTerminalChat(session: string | undefined) {
   return !!session && terminalChats().includes(session);
+}
+let shared = false;
+export function shareTerminalChats() {
+  if (shared) return;
+  shared = true;
+  const list = terminalChats();
+  if (list.length) void commands.claudeChatMarkTerminal(list).catch(() => {
+    shared = false;
+  });
 }
 export function markTerminalChat(session: string, on: boolean) {
   const rest = terminalChats().filter((one) => one !== session);

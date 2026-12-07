@@ -5028,6 +5028,10 @@
     "{0} of {1}": "{0}/{1}",
     "{0} servers in #{1}": "#{1}에 서버 {0}개",
     "{0} versions": "버전 {0}개",
-    "Accounts": "계정"
+    "Accounts": "계정",
+    "Unfold the menu": "메뉴 펼치기",
+    "Goes in when the server starts next.": "다음에 서버를 시작할 때 들어가요.",
+    "The new add-on goes in when the server starts next.": "새 애드온은 다음에 서버를 시작할 때 들어가요.",
+    "Installed Monolab {0}. Restart the server to load it.": "Monolab {0}을(를) 설치했어요. 서버를 다시 시작하면 불러와요."
   }
 }

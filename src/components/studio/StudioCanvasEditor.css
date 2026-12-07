@@ -242,10 +242,9 @@
 .scv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .scv-num { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0; height: 30px; padding-left: 8px; border: 1px solid var(--line); border-radius: var(--r-xs); background: var(--bg); }
 .scv-num:focus-within { border-color: var(--line-strong); }
-.scv-num span { color: var(--text-4); font-family: var(--mono); font-size: var(--fs-label); white-space: nowrap; overflow: hidden; }
 .scv-num input { width: 100%; min-width: 0; height: 28px; padding: 0 8px 0 4px; border: 0; outline: 0; background: none; color: var(--text); font-family: var(--mono); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 .scv-num small { grid-column: 1 / -1; color: var(--text-4); font-size: var(--fs-label); }
-.scv-num span { padding-right: 4px; }
+.scv-num span { color: var(--text-4); font-family: var(--mono); font-size: var(--fs-label); white-space: nowrap; overflow: hidden; padding-right: 4px; }
 .scv-size { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 0 2px; color: var(--text-2); font-family: var(--mono); font-size: var(--fs-label); line-height: 30px; }
 .scv-size small { color: var(--text-4); font-size: var(--fs-label); }
 .scv-text.mono input { font-family: var(--mono); }
