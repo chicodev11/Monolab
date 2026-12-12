@@ -61,7 +61,8 @@ impl ChunkGenerator for StudioGenerator {
                 picked.push((qx as u8, qz as u8, self.biome(self.generator.biome(&column))));
             }
         }
-        let most = picked.iter().map(|one| one.2).max_by_key(|biome| picked.iter().filter(|one| one.2 == *biome).count()).unwrap_or(Biome::Plains);
+        let most =
+            picked.iter().map(|one| one.2).max_by_key(|biome| picked.iter().filter(|one| one.2 == *biome).count()).unwrap_or(Biome::Plains);
         chunk.fill_biome(most);
         for (qx, qz, biome) in picked.into_iter().filter(|one| one.2 != most) {
             for y in (min_y..min_y + height).step_by(4) {

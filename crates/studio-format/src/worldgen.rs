@@ -740,14 +740,9 @@ impl Generator {
     pub fn runs(&self, x: i32, z: i32, min_y: i32, max_y: i32) -> Vec<Run> {
         let column = self.column(x, z);
         let mut out: Vec<Run> = Vec::new();
-        self.walk(
-            &column,
-            min_y,
-            max_y,
-            |y| self.ground(x, y, z, &column),
-            |y| self.cave(x, y, z),
-            &mut |from, to, block| out.push(Run { from, to, block: block.to_string() }),
-        );
+        self.walk(&column, min_y, max_y, |y| self.ground(x, y, z, &column), |y| self.cave(x, y, z), &mut |from, to, block| {
+            out.push(Run { from, to, block: block.to_string() })
+        });
         out.reverse();
         out
     }
@@ -763,7 +758,13 @@ impl Generator {
                 column,
                 min_y,
                 max_y,
-                |y| if self.overhangs <= 0.0 { y <= column.height } else { f64::from(column.height - y) / 16.0 + self.overhangs * line.lift(y) > 0.0 },
+                |y| {
+                    if self.overhangs <= 0.0 {
+                        y <= column.height
+                    } else {
+                        f64::from(column.height - y) / 16.0 + self.overhangs * line.lift(y) > 0.0
+                    }
+                },
                 |y| line.cave(self, y),
                 &mut |from, to, block| put(lx, lz, from, to, block),
             );
@@ -1240,7 +1241,15 @@ mod tests {
             expected.extend(runs.into_iter().map(|run| (lx, lz, run.from, run.to, run.block)));
         }
         let first = filled.iter().zip(expected.iter()).position(|(a, b)| a != b);
-        assert!(first.is_none() && filled.len() == expected.len(), "{} vs {} first {:?} {:?} {:?}", filled.len(), expected.len(), first, first.map(|i| &filled[i]), first.map(|i| &expected[i]));
+        assert!(
+            first.is_none() && filled.len() == expected.len(),
+            "{} vs {} first {:?} {:?} {:?}",
+            filled.len(),
+            expected.len(),
+            first,
+            first.map(|i| &filled[i]),
+            first.map(|i| &expected[i])
+        );
     }
 
     #[test]
