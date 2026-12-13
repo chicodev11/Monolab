@@ -9,7 +9,7 @@
 .wb-homerail .wb-dot { position: absolute; top: 8px; right: 8px; }
 .wb-homerail-gap { flex: 1; }
 .app-shell.wb:not(.in-server) .wb-body .workspace { padding-top: 12px; padding-left: 0; }
-.app-frame:has(.wb-homerail) .modal-backdrop.as-panel { left: 73px; }
+.app-frame:has(.wb-homerail) .modal-backdrop.as-panel { left: 72px; }
 .app-frame:has(.wb-homerail) { --wb-top-h: 0px; }
 
 .relay-join { display: flex; gap: 8px; }

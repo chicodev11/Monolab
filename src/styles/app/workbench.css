@@ -217,24 +217,6 @@ p, li, small, td, .muted { line-height: 1.55; }
 
 .modal-backdrop.mid .add-modal.modal-create { width: min(780px, 100%); max-height: min(760px, 100%); }
 .modal-create .create-wizard { display: grid; gap: 16px; }
-.wizard-steps { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wizard-steps li { flex: 1; min-width: 0; }
-.wizard-steps button {
-  display: flex; width: 100%; align-items: center; gap: 8px; height: 36px; padding: 0 12px;
-  border: 0; border-radius: var(--r-sm); background: var(--panel-2); color: var(--text-3);
-  font: inherit; font-size: var(--fs-body); font-weight: 600; text-align: left;
-}
-.wizard-steps button:disabled { opacity: 1; cursor: default; }
-.wizard-steps b {
-  display: grid; width: 20px; height: 20px; flex: none; place-items: center; border-radius: 50%;
-  background: var(--raise); color: var(--text-2); font-size: var(--fs-label); font-weight: 700; font-variant-numeric: tabular-nums;
-}
-.wizard-steps b svg { width: 12px; height: 12px; }
-.wizard-steps li.now button { background: var(--selected); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.wizard-steps li.now b { background: var(--primary); color: var(--primary-ink); }
-.wizard-steps li.done button { color: var(--text-2); cursor: pointer; }
-.wizard-steps li.done button:hover { background: var(--raise); }
-.wizard-steps li.done b { background: var(--raise); color: var(--text); }
 .wizard-body { display: grid; gap: 16px; min-height: 300px; align-content: start; animation: enter 200ms var(--ease) backwards; }
 
 .wizard-where { display: flex; align-items: center; gap: 12px; }
@@ -253,18 +235,8 @@ p, li, small, td, .muted { line-height: 1.55; }
 .core-row em { flex: none; padding: 0 8px; border-radius: var(--r-full); background: var(--panel); color: var(--text-3); font-size: var(--fs-label); line-height: 20px; font-style: normal; font-weight: 600; }
 .core-more { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.wizard-finish { display: grid; gap: 16px; }
-.wizard-pick { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--r-md); background: var(--panel-2); }
-.wizard-pick > span:nth-child(2) { display: grid; flex: 1; min-width: 0; }
-.wizard-pick strong { font-size: var(--fs-card); line-height: 24px; font-weight: 600; }
-.wizard-pick small { color: var(--text-3); font-size: var(--fs-body); }
-.wizard-pick-mark { display: grid; width: 44px; height: 44px; flex: none; place-items: center; border-radius: var(--r-md); background: var(--raise); }
-.wizard-pick-mark svg, .wizard-pick-mark img { width: 26px; height: 26px; }
-
 .wizard-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
-.wizard-back svg { transform: rotate(180deg); }
-.wizard-go { display: flex; align-items: center; gap: 16px; min-width: 0; }
-.wizard-go .consent-note { margin: 0; color: var(--text-3); font-size: var(--fs-body); line-height: 18px; text-align: right; }
+.wizard-foot .consent-note { margin: 0 0 0 auto; color: var(--text-3); font-size: var(--fs-body); line-height: 18px; text-align: right; }
 @media (max-width: 760px) { .core-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .create-actions:not(:has(.consent-note)) { justify-content: flex-end; }
 .app-shell.wb { flex-direction: column; }
@@ -541,39 +513,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-frame .modal-backdrop.as-panel .add-modal.modal-create { position: relative; padding: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; }
 .app-frame .modal-create > .close { top: 18px; right: auto; left: 20px; }
 .wb-create { display: flex; min-height: 100%; flex-direction: column; gap: 0; }
-.wb-create-top { justify-content: center; padding: 20px 72px 0; display: flex; align-items: center; gap: 12px; }
-.app-frame .wb-create .wizard-steps { display: flex; align-items: center; gap: 0; margin: 0; padding: 0; list-style: none; }
-.app-frame .wb-create .wizard-steps li { display: flex; flex: none; align-items: center; }
-.app-frame .wb-create .wizard-steps li + li::before { width: 36px; height: 1.5px; margin: 0 8px; background: var(--line); content: ""; }
-.app-frame .wb-create .wizard-steps li.done + li::before { background: var(--text-3); }
-.app-frame .wb-create .wizard-steps button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 12px 0 4px;
-  border: 0;
-  border-radius: var(--r-full);
-  background: transparent;
-  color: var(--text-3);
-  font: 500 var(--fs-body) var(--sans);
-  cursor: pointer;
-}
-.app-frame .wb-create .wizard-steps button:disabled { cursor: default; }
-.app-frame .wb-create .wizard-steps b {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  border-radius: var(--r-full);
-  background: var(--raise);
-  color: var(--text-2);
-  font-size: var(--fs-body);
-}
-.app-frame .wb-create .wizard-steps b svg { width: 14px; height: 14px; }
-.app-frame .wb-create .wizard-steps li.now button { color: var(--text); font-weight: 600; }
-.app-frame .wb-create .wizard-steps li.now b { background: var(--primary); color: var(--primary-ink); }
-.app-frame .wb-create .wizard-steps li.done button { color: var(--text-2); }
 .app-frame .wb-create .wizard-body {
   display: flex;
   width: 100%;
@@ -601,15 +540,11 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 }
 .app-frame .wb-create .core-row { border: 0; border-radius: var(--r-lg); }
 .app-frame .wb-create .core-row.on { box-shadow: inset 0 0 0 1.5px var(--text); }
-.wb-version-step { display: flex; flex-direction: column; gap: 12px; }
-.app-frame .wb-version-search { width: 100%; height: 44px; box-sizing: border-box; }
-.wb-radio { width: 18px; height: 18px; flex: none; border-radius: var(--r-full); box-shadow: inset 0 0 0 1.5px var(--text-4); }
 .wb-summary { display: flex; flex-direction: column; margin: 0; padding: 4px 20px; border-radius: var(--r-lg); }
 .wb-summary > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--line-soft); }
 .wb-summary > div:last-child { border-bottom: 0; }
 .wb-summary dt { color: var(--text-3); font-size: var(--fs-body); }
 .wb-summary dd { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-card); font-weight: 600; }
-.app-frame .wb-create .wizard-pick { padding: 16px 20px; border: 0; border-radius: var(--r-lg); }
 
 .app-shell.wb.in-server .instance-body:has(.overview-console):not(:has(.log-page)) { padding: 16px 16px; }
 .app-shell.wb .overview-console .console-main { gap: 8px; }
@@ -633,21 +568,20 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 }
 .app-shell.wb .wb-run .button.wb-pill { height: 34px; padding: 0 16px; }
 .app-shell.wb .wb-run .wb-icon { width: 34px; height: 34px; }
-.wb-version-tools { display: flex; align-items: center; gap: 12px; }
-.wb-version-tools .wb-version-search { flex: 1; }
 .wb-toggle { display: inline-flex; flex: none; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); cursor: pointer; }
 .wb-toggle.small { margin-left: auto; font-size: var(--fs-label); }
 .version-field .field-label:has(.wb-toggle) { display: flex; align-items: center; gap: 8px; }
 
-.app-frame .modal-backdrop.as-panel { left: 0; right: 0; bottom: 0; border-radius: 0; background: var(--bg); }
+.app-frame .modal-backdrop.as-panel { left: 0; right: 12px; bottom: 12px; border-radius: 20px; background: var(--panel); overflow: hidden; }
 .app-frame .modal-backdrop.as-panel .settings-group,
 .app-frame .modal-backdrop.as-panel .web-card,
 .app-frame .wb-create .core-row,
-.app-frame .wb-create .wizard-pick,
-.wb-summary { background: var(--panel); }
+.wb-summary { background: var(--bg); }
 .app-frame .wb-create .core-row:hover,
 .app-frame .wb-create .core-row.on { background: var(--raise); }
 .wb-summary-pick .dropdown { width: 240px; }
+.wb-create-part { display: grid; gap: 12px; }
+.wb-create-part > h3 { margin: 0; color: var(--text-3); font-size: var(--fs-body); font-weight: 600; }
 
 .context-menu {
   position: fixed;

@@ -392,9 +392,6 @@ export function useAppController() {
   const openAccount = useCallback(() => setAccountOpen(true), []);
   const [settingsTab, setSettingsTab] = useState<"general" | "server" | "notify" | "trash" | "about">("general");
   const [createStep, setCreateStep] = useState<"core" | "version" | "modpack">("core");
-  const [createPage, setCreatePage] = useState<"core" | "finish" | "confirm">("core");
-  const [createVersionQuery, setCreateVersionQuery] = useState("");
-  const [createVersionMore, setCreateVersionMore] = useState(false);
   const [createSnapshots, setCreateSnapshots] = useState(false);
   const [upgradeSnapshots, setUpgradeSnapshots] = useState(false);
   const [createWhere, setCreateWhere] = useState("local");
@@ -1621,9 +1618,6 @@ ${payload.plugin}`;
   async function openCreate() {
     resetForm();
     setCreateStep("core");
-    setCreatePage("core");
-    setCreateVersionQuery("");
-    setCreateVersionMore(false);
     setCreateSnapshots(false);
     setCreateWhere("local");
     setCreateFree(null);
@@ -1647,7 +1641,10 @@ ${payload.plugin}`;
     setVersionsBusy(true);
     try {
       const list = (await commands.listCoreVersions(core, createSnapshots)).filter((one) => one !== PUMPKIN_FORK);
-      setVersions(list.length ? list : fallbackVersions);
+      const shown = list.length ? list : fallbackVersions;
+      setVersions(shown);
+      setForm((now) => (now.core === core && !now.version ? { ...now, version: shown[0] } : now));
+      void loadCoreBuilds(core, shown[0]);
     } catch (cause) {
       setError(String(cause));
       setVersions(fallbackVersions);
@@ -5762,11 +5759,8 @@ ${payload.plugin}`;
     createFromModpack,
     createFromModpackFile,
     createOperationId,
-    createPage,
     createSnapshots,
     createStep,
-    createVersionMore,
-    createVersionQuery,
     createWhere,
     creating,
     dbHostsOpen,
@@ -6115,11 +6109,8 @@ ${payload.plugin}`;
     setCoreBuilds,
     setCreateFree,
     setCreateOperationId,
-    setCreatePage,
     setCreateSnapshots,
     setCreateStep,
-    setCreateVersionMore,
-    setCreateVersionQuery,
     setCreateWhere,
     setCreating,
     setDbHostsOpen,
