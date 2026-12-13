@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -58,9 +59,9 @@ pub fn start_watcher(app: AppHandle) {
             let state = app.state::<AppState>();
             let mut wanted_sockets = Vec::new();
             {
-                let mut live = state.panel_live.lock().expect("panel state poisoned");
-                let mut checked = state.panel_checked.lock().expect("panel state poisoned");
-                let mut lost = state.panel_unreachable.lock().expect("panel state poisoned");
+                let mut live = state.panel_live.locked();
+                let mut checked = state.panel_checked.locked();
+                let mut lost = state.panel_unreachable.locked();
                 for (id, got) in results {
                     checked.insert(id.clone());
                     match got {
@@ -110,14 +111,14 @@ pub fn start_watcher(app: AppHandle) {
 
 pub fn ensure_console(app: &AppHandle, instance: &ServerInstance) {
     let state = app.state::<AppState>();
-    if !state.panel_sockets.lock().expect("panel state poisoned").insert(instance.id.clone()) {
+    if !state.panel_sockets.locked().insert(instance.id.clone()) {
         return;
     }
     let app = app.clone();
     let instance = instance.clone();
     tauri::async_runtime::spawn(async move {
         let result = run_console(&app, &instance).await;
-        app.state::<AppState>().panel_sockets.lock().expect("panel state poisoned").remove(&instance.id);
+        app.state::<AppState>().panel_sockets.locked().remove(&instance.id);
         if let Err(error) = result {
             eprintln!("[panel] {} console disconnected: {error}", instance.name);
         }
@@ -186,7 +187,7 @@ async fn run_console(app: &AppHandle, instance: &ServerInstance) -> Result<(), S
         let first_arg = value.pointer("/args/0").and_then(|one| one.as_str()).unwrap_or("").to_string();
         match event {
             "auth success" => {
-                let first = state.panel_backlog.lock().expect("panel state poisoned").insert(instance.id.clone());
+                let first = state.panel_backlog.locked().insert(instance.id.clone());
                 if first {
                     let _ = stream.send(say("send logs", serde_json::json!([null]))).await;
                 }
@@ -212,14 +213,14 @@ async fn run_console(app: &AppHandle, instance: &ServerInstance) -> Result<(), S
                 }
             }
             "status" => {
-                let mut live = state.panel_live.lock().expect("panel state poisoned");
+                let mut live = state.panel_live.locked();
                 let one = live.entry(instance.id.clone()).or_insert(PanelLive { stats: PanelStats::default(), at: Instant::now() });
                 one.stats.state = first_arg.clone();
                 one.at = Instant::now();
             }
             "stats" => {
                 if let Ok(stats) = serde_json::from_str::<serde_json::Value>(&first_arg) {
-                    let mut live = state.panel_live.lock().expect("panel state poisoned");
+                    let mut live = state.panel_live.locked();
                     if let Some(one) = live.get_mut(&instance.id) {
                         let number = |key: &str| stats.get(key).and_then(|one| one.as_f64()).unwrap_or(0.0);
                         one.stats.cpu = number("cpu_absolute");
@@ -248,11 +249,7 @@ pub async fn state_now(app: &AppHandle, instance: &ServerInstance) -> Result<Str
     let api = panel::api(app, &instance.panel_host)?;
     let stats = api.stats(&target_of(instance)).await?;
     let state = stats.state.clone();
-    app.state::<AppState>()
-        .panel_live
-        .lock()
-        .expect("panel state poisoned")
-        .insert(instance.id.clone(), PanelLive { stats, at: Instant::now() });
+    app.state::<AppState>().panel_live.locked().insert(instance.id.clone(), PanelLive { stats, at: Instant::now() });
     Ok(state)
 }
 

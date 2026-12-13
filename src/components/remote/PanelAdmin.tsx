@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PanelHostView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
@@ -126,7 +125,7 @@ function Overview(part: Part) {
     async () => {
       if (!part.admin) {
         const mine = part.host.hasKey ? await plist(part.hostId, "/api/client?include=allocations") : [];
-        return { servers: mine.length, users: 0, nodes: [] as Json[] };
+        return { servers: mine.length, users: 0, nodes: [] as Json[], suspended: 0 };
       }
       const [servers, users, nodes] = await Promise.all([
         plist(part.hostId, "/api/application/servers"),
@@ -158,7 +157,7 @@ function Overview(part: Part) {
             </div>
             <div>
               <span>{tr("Suspended")}</span>
-              <strong>{(value as any).suspended ?? 0}</strong>
+              <strong>{value.suspended}</strong>
             </div>
           </>
         )}

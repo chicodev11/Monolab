@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -42,7 +43,7 @@ fn state() -> &'static Mutex<State> {
 }
 
 fn endpoint() -> Option<Endpoint> {
-    state().lock().unwrap_or_else(|poison| poison.into_inner()).endpoint.clone()
+    state().locked().endpoint.clone()
 }
 
 pub fn device_of(id: &iroh::EndpointId) -> DeviceId {
@@ -89,7 +90,7 @@ pub fn start(app: &AppHandle) {
             }
         };
         {
-            let mut held = state().lock().unwrap_or_else(|poison| poison.into_inner());
+            let mut held = state().locked();
             if held.endpoint.is_some() {
                 return;
             }
@@ -113,7 +114,7 @@ pub fn address() -> Result<Value, String> {
 }
 
 fn held() -> std::sync::MutexGuard<'static, State> {
-    state().lock().unwrap_or_else(|poison| poison.into_inner())
+    state().locked()
 }
 
 fn unix_now() -> u64 {
@@ -205,7 +206,7 @@ async fn serve_team(app: AppHandle, connection: Connection) {
                 match admit(&app, text, &peer) {
                     Ok(newer) if newer.team == team && newer.user == user => {
                         let info = crate::monolink::team::welcome(&app, &newer);
-                        *grant.lock().unwrap_or_else(|poison| poison.into_inner()) = newer;
+                        *grant.locked() = newer;
                         let _ = write_frame(&mut *control.lock().await, &json!({ "type": "renewed", "info": info })).await;
                     }
                     other => {
@@ -227,7 +228,7 @@ async fn serve_team(app: AppHandle, connection: Connection) {
                 if connection.close_reason().is_some() {
                     return;
                 }
-                let exp = grant.lock().unwrap_or_else(|poison| poison.into_inner()).exp;
+                let exp = grant.locked().exp;
                 if unix_now() >= exp {
                     connection.close(3u32.into(), b"expired");
                     return;
@@ -248,7 +249,7 @@ async fn serve_team(app: AppHandle, connection: Connection) {
                     Ok(request) => {
                         let command = request.get("cmd").and_then(Value::as_str).unwrap_or_default().to_string();
                         let body = request.get("body").cloned().unwrap_or(Value::Null);
-                        let grant = grant.lock().unwrap_or_else(|poison| poison.into_inner()).clone();
+                        let grant = grant.locked().clone();
                         let ran = tauri::async_runtime::spawn_blocking(move || {
                             crate::monolink::team::serve(&app, &peer, &grant, &command, &body)
                         })
@@ -279,7 +280,7 @@ pub fn team_changed(team: &str, version: u64) {
         *seen = (*seen).max(version);
         held.team_conns
             .iter()
-            .filter(|one| one.team == team && one.grant.lock().unwrap_or_else(|poison| poison.into_inner()).team_version < version)
+            .filter(|one| one.team == team && one.grant.locked().team_version < version)
             .map(|one| (one.connection.clone(), one.grant.clone(), one.control.clone()))
             .collect()
     };
@@ -287,7 +288,7 @@ pub fn team_changed(team: &str, version: u64) {
         tauri::async_runtime::spawn(async move {
             let _ = write_frame(&mut *control.lock().await, &json!({ "type": "renew_now" })).await;
             tokio::time::sleep(RENEW_WITHIN).await;
-            if grant.lock().unwrap_or_else(|poison| poison.into_inner()).team_version < version {
+            if grant.locked().team_version < version {
                 connection.close(4u32.into(), b"team changed");
             }
         });

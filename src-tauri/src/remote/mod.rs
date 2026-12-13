@@ -4,6 +4,7 @@ pub mod panel_live;
 pub mod sftp;
 
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -1393,8 +1394,7 @@ async fn read_turn(host_id: &str) -> tokio::sync::OwnedSemaphorePermit {
     static TURNS: OnceLock<std::sync::Mutex<HashMap<String, Arc<tokio::sync::Semaphore>>>> = OnceLock::new();
     let gate = TURNS
         .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .locked()
         .entry(host_id.to_string())
         .or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(8)))
         .clone();

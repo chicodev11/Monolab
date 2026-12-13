@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use crate::*;
 
 #[tauri::command(async)]
@@ -7,7 +8,7 @@ pub(crate) fn rewind_scan(app: AppHandle, id: String) -> Result<u32, String> {
     if rewind_off_marker(&app, &id)?.exists() {
         return Ok(0);
     }
-    let _held = REWIND_LOCK.lock().expect("rewind lock poisoned");
+    let _held = REWIND_LOCK.locked();
     Ok(store.scan(&root, &|path, at| files::authorship::who_changed(&id, path, at))?.len() as u32)
 }
 
@@ -34,7 +35,7 @@ pub(crate) fn rewind_versions(app: AppHandle, id: String, entry: String) -> Resu
 #[specta::specta]
 pub(crate) fn rewind_restore(app: AppHandle, id: String, entry: String, side: String) -> Result<backups::rewind::RewindEntry, String> {
     let (store, root) = rewind_store(&app, &id)?;
-    let _held = REWIND_LOCK.lock().expect("rewind lock poisoned");
+    let _held = REWIND_LOCK.locked();
     store.scan(&root, &|path, at| files::authorship::who_changed(&id, path, at))?;
     let done = store.restore(&root, &entry, &side)?;
     record_audit(&app, &id, "Files", "Rewind", &format!("Restored {} ({side} a change).", done.path));

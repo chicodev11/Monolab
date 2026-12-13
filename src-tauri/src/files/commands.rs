@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use crate::*;
 
 #[tauri::command(async)]
@@ -89,7 +90,7 @@ fn safe_editable_path(instance: &ServerInstance, relative: &str) -> Result<PathB
 pub(crate) async fn read_live(app: AppHandle, id: String) -> Result<Option<server::events::LiveState>, String> {
     let live = read_live_inner(&app, &id).await?;
     {
-        let mut guard = NO_ADDON.lock().expect("addon state poisoned");
+        let mut guard = NO_ADDON.locked();
         let set = guard.get_or_insert_with(HashSet::new);
         if live.is_some() {
             set.remove(&id);
@@ -98,7 +99,7 @@ pub(crate) async fn read_live(app: AppHandle, id: String) -> Result<Option<serve
         }
     }
     if let Some(now) = live.as_ref().filter(|one| one.tps.is_some()) {
-        app.state::<AppState>().tps.lock().expect("tps state poisoned").insert(
+        app.state::<AppState>().tps.locked().insert(
             id.clone(),
             TpsSnapshot {
                 tps: now.tps.map(|v| v as f32),

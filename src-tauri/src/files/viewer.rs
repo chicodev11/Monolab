@@ -1,4 +1,5 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use flate2::read::GzDecoder;
 use std::{
     fs,
@@ -243,7 +244,7 @@ fn snbt(value: &fastnbt::Value, depth: usize, out: &mut String) {
 static TOOL_JAVA: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 fn tool_java(app: &AppHandle) -> Result<PathBuf, String> {
-    let mut kept = TOOL_JAVA.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut kept = TOOL_JAVA.locked();
     if let Some(path) = kept.as_ref() {
         return Ok(path.clone());
     }

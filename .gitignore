@@ -49,3 +49,5 @@ scratchpad/
 tokens.css
 src-tauri/tauri.release.conf.json
 e2e/screens.spec.ts-snapshots/
+
+.mcp.json

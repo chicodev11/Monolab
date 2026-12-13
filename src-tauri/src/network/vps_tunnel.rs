@@ -1,4 +1,5 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -50,8 +51,8 @@ fn store(app: &AppHandle, all: &HashMap<String, Saved>) -> Result<(), String> {
 }
 
 pub fn state(app: &AppHandle, server: &str) -> VpsTunnel {
-    if let Some(one) = live().lock().expect("tunnel poisoned").get(server) {
-        return one.status.lock().expect("tunnel poisoned").clone();
+    if let Some(one) = live().locked().get(server) {
+        return one.status.locked().clone();
     }
     let saved = load(app).remove(server).unwrap_or_default();
     VpsTunnel { host: saved.host, port: saved.port, ..Default::default() }
@@ -75,8 +76,8 @@ pub fn start(app: &AppHandle, server: &str, host: &str, port: u16, local_port: u
         error: String::new(),
     }));
     let task = tauri::async_runtime::spawn(keep(app.clone(), host.to_string(), port, local_port, status.clone()));
-    let now = status.lock().expect("tunnel poisoned").clone();
-    live().lock().expect("tunnel poisoned").insert(server.to_string(), Live { task, status });
+    let now = status.locked().clone();
+    live().locked().insert(server.to_string(), Live { task, status });
     Ok(now)
 }
 
@@ -85,7 +86,7 @@ async fn keep(app: AppHandle, host: String, port: u16, local_port: u16, status: 
         match crate::remote::reverse_tunnel(&app, &host, port, local_port).await {
             Ok(conn) => {
                 {
-                    let mut now = status.lock().expect("tunnel poisoned");
+                    let mut now = status.locked();
                     now.connected = true;
                     now.error.clear();
                 }
@@ -94,12 +95,12 @@ async fn keep(app: AppHandle, host: String, port: u16, local_port: u16, status: 
                     tokio::time::sleep(Duration::from_secs(3)).await;
                 }
                 drop(guard);
-                let mut now = status.lock().expect("tunnel poisoned");
+                let mut now = status.locked();
                 now.connected = false;
                 now.error = "The connection to the VPS dropped. Trying again…".into();
             }
             Err(error) => {
-                let mut now = status.lock().expect("tunnel poisoned");
+                let mut now = status.locked();
                 now.connected = false;
                 now.error = error;
             }
@@ -119,7 +120,7 @@ impl Drop for Closer {
 }
 
 pub fn stop(server: &str) {
-    if let Some(one) = live().lock().expect("tunnel poisoned").remove(server) {
+    if let Some(one) = live().locked().remove(server) {
         one.task.abort();
     }
 }

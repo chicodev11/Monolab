@@ -1,4 +1,5 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use crate::{hidden_command, kill_process_tree, load_instances, off_runtime, web};
 use serde::Serialize;
 use std::{
@@ -75,7 +76,7 @@ fn live() -> &'static Mutex<Live> {
 }
 
 fn lock() -> MutexGuard<'static, Live> {
-    live().lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    live().locked()
 }
 
 fn folder(app: &AppHandle) -> Result<PathBuf, String> {

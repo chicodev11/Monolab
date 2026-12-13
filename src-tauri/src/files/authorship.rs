@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -32,7 +33,7 @@ fn note_at(server: &str, path: &str, who: &str, at: u64) {
     if server.is_empty() || path.is_empty() || who.is_empty() {
         return;
     }
-    let mut notes = NOTES.lock().unwrap_or_else(|poison| poison.into_inner());
+    let mut notes = NOTES.locked();
     notes.push_back(Note { server: server.to_string(), path, who: who.to_string(), at });
     while notes.len() > MOST {
         notes.pop_front();
@@ -41,7 +42,7 @@ fn note_at(server: &str, path: &str, who: &str, at: u64) {
 
 pub fn who_changed(server: &str, path: &str, at_secs: u64) -> Option<String> {
     let path = clean(path);
-    let notes = NOTES.lock().unwrap_or_else(|poison| poison.into_inner());
+    let notes = NOTES.locked();
     notes
         .iter()
         .rev()

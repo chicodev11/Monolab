@@ -1,4 +1,5 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -142,7 +143,7 @@ pub fn send(app: &AppHandle, server_id: &str, server: &str, event: &str, message
     static SENT: Mutex<Vec<u64>> = Mutex::new(Vec::new());
     let now = crate::unix_now();
     {
-        let mut sent = SENT.lock().expect("webhook state poisoned");
+        let mut sent = SENT.locked();
         sent.retain(|at| now.saturating_sub(*at) < 60);
         if sent.len() >= 20 {
             return;

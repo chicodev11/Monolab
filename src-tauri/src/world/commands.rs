@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use crate::*;
 
 fn directory_size(path: &Path) -> u64 {
@@ -186,11 +187,11 @@ pub(crate) async fn map_changes(
         return Ok(Vec::new());
     };
     let index_key = (id.clone(), realm.clone());
-    let old = state.map_index.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&index_key).cloned();
+    let old = state.map_index.locked().get(&index_key).cloned();
     let old = match old {
         Some(old) => old,
         None => {
-            state.map_index.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(index_key, Arc::new(fresh));
+            state.map_index.locked().insert(index_key, Arc::new(fresh));
             return Ok(Vec::new());
         }
     };
@@ -199,17 +200,13 @@ pub(crate) async fn map_changes(
         return Ok(changed);
     }
     let night = format!("{realm}#night");
-    state
-        .map_cells
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .retain(|key, _| key.0 != id || key.1 != realm || !changed.contains(&(key.2, key.3)));
-    state.map_tiles.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|key, _| {
+    state.map_cells.locked().retain(|key, _| key.0 != id || key.1 != realm || !changed.contains(&(key.2, key.3)));
+    state.map_tiles.locked().retain(|key, _| {
         key.0 != id
             || (key.1 != realm && key.1 != night)
             || !changed.iter().any(|(rx, rz)| tile_touches_region(key.2, key.3, key.4, *rx, *rz))
     });
-    state.map_index.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(index_key, Arc::new(fresh));
+    state.map_index.locked().insert(index_key, Arc::new(fresh));
     Ok(changed)
 }
 
@@ -227,9 +224,9 @@ pub(crate) async fn world_map_bounds(
     forget_chunk_stats(state.inner(), &id);
     let fresh = map_stamps(&app, &instance, realm).await;
     let index_key = (id.clone(), realm.to_string());
-    let old = state.map_index.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&index_key).cloned();
+    let old = state.map_index.locked().get(&index_key).cloned();
     {
-        let mut cells = state.map_cells.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cells = state.map_cells.locked();
         cells.retain(|key, _| {
             if key.0 != id || key.1 != realm {
                 return true;
@@ -245,15 +242,15 @@ pub(crate) async fn world_map_bounds(
         _ => None,
     };
     let night = format!("{realm}#night");
-    state.map_tiles.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|key, _| {
+    state.map_tiles.locked().retain(|key, _| {
         if key.0 != id || (key.1 != realm && key.1 != night) {
             return true;
         }
         changed.as_ref().is_some_and(|changed| !changed.iter().any(|(rx, rz)| tile_touches_region(key.2, key.3, key.4, *rx, *rz)))
     });
-    state.map_palettes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&id);
+    state.map_palettes.locked().remove(&id);
     {
-        let mut index = state.map_index.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut index = state.map_index.locked();
         match &fresh {
             Some(fresh) => {
                 index.insert(index_key, Arc::new(fresh.clone()));
@@ -330,7 +327,7 @@ pub(crate) async fn chunky_status(app: AppHandle, state: State<'_, AppState>, id
             .ok()
             .map(|data| [data.spawn[0], data.spawn[2]])
     };
-    let progress = state.chunky.lock().expect("chunky state poisoned").get(&id).cloned();
+    let progress = state.chunky.locked().get(&id).cloned();
     Ok(ChunkyStatus { installed, tool, folder, worlds, spawn, progress })
 }
 
@@ -389,7 +386,7 @@ pub(crate) async fn chunky_run(
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
     if action == "start" {
-        state.chunky.lock().expect("chunky state poisoned").insert(
+        state.chunky.locked().insert(
             id.clone(),
             world::chunky::ChunkyProgress { world: world.clone(), state: "running".into(), at: unix_now(), ..Default::default() },
         );
@@ -439,7 +436,7 @@ async fn map_web_view(app: &AppHandle, state: &AppState, instance: &ServerInstan
         let ready = addon.installed && addon.installed_version.unwrap_or(0) >= world::mapshare::FIRST_ADDON;
         (ready, if ready { String::new() } else { "Install or update the Monolab add-on first. The web map comes with it.".to_string() })
     };
-    let alive = is_far(instance) || state.processes.lock().expect("process state poisoned").contains_key(&instance.id);
+    let alive = is_far(instance) || state.processes.locked().contains_key(&instance.id);
     MapWebView {
         supported,
         reason,
@@ -517,14 +514,14 @@ pub(crate) async fn map_web_probe(host: String, port: u16) -> Result<bool, Strin
 }
 
 fn forget_chunk_stats(state: &AppState, id: &str) {
-    state.chunk_stats.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|key, _| key.0 != id);
-    state.chunk_entities.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|key, _| key.0 != id);
-    state.chunk_folders.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|key, _| key.0 != id);
+    state.chunk_stats.locked().retain(|key, _| key.0 != id);
+    state.chunk_entities.locked().retain(|key, _| key.0 != id);
+    state.chunk_folders.locked().retain(|key, _| key.0 != id);
 }
 
 async fn chunk_folder(app: &AppHandle, state: &AppState, instance: &ServerInstance, realm: &str) -> ChunkFolder {
     let key = (instance.id.clone(), realm.to_string());
-    if let Some(found) = state.chunk_folders.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&key) {
+    if let Some(found) = state.chunk_folders.locked().get(&key) {
         return found.clone();
     }
     let level = level_name_any(app, instance).await;
@@ -545,7 +542,7 @@ async fn chunk_folder(app: &AppHandle, state: &AppState, instance: &ServerInstan
             break;
         }
     }
-    state.chunk_folders.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(key, found.clone());
+    state.chunk_folders.locked().insert(key, found.clone());
     found
 }
 
@@ -568,9 +565,9 @@ pub(crate) async fn chunk_stats(
     let key = (id.clone(), realm.clone(), rx, rz);
     let cached_grid = |state: &AppState| -> Option<Vec<Option<f64>>> {
         if metric == "entities" {
-            state.chunk_entities.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&key).map(|grid| grid.as_ref().clone())
+            state.chunk_entities.locked().get(&key).map(|grid| grid.as_ref().clone())
         } else {
-            state.chunk_stats.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&key).and_then(|one| one.get(&metric).cloned())
+            state.chunk_stats.locked().get(&key).and_then(|one| one.get(&metric).cloned())
         }
     };
     if let Some(grid) = cached_grid(state.inner()) {
@@ -586,8 +583,8 @@ pub(crate) async fn chunk_stats(
             .map_err(|error| error.to_string())?;
         if let Ok(Some(bytes)) = read {
             if let Some((stats, entities)) = world::chunkstats::read_mst(&bytes) {
-                state.chunk_stats.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(tried.clone(), Arc::new(stats));
-                state.chunk_entities.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(tried, Arc::new(entities));
+                state.chunk_stats.locked().insert(tried.clone(), Arc::new(stats));
+                state.chunk_entities.locked().insert(tried, Arc::new(entities));
                 return Ok(cached_grid(state.inner()));
             }
         }
@@ -595,7 +592,7 @@ pub(crate) async fn chunk_stats(
     let found = chunk_folder(&app, state.inner(), &instance, &realm).await;
     let name = format!("r.{rx}.{rz}.mca");
     if metric == "entities" {
-        if let Some(grid) = state.chunk_entities.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&key) {
+        if let Some(grid) = state.chunk_entities.locked().get(&key) {
             return Ok(Some(grid.as_ref().clone()));
         }
         let Some(stamp) = found.entities.get(&name).copied() else {
@@ -613,10 +610,10 @@ pub(crate) async fn chunk_stats(
                 Arc::new(grid)
             }
         };
-        state.chunk_entities.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(key, grid.clone());
+        state.chunk_entities.locked().insert(key, grid.clone());
         return Ok(Some(grid.as_ref().clone()));
     }
-    let held = state.chunk_stats.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&key).cloned();
+    let held = state.chunk_stats.locked().get(&key).cloned();
     let stats = match held {
         Some(one) => one,
         None => {
@@ -635,7 +632,7 @@ pub(crate) async fn chunk_stats(
                     Arc::new(stats)
                 }
             };
-            state.chunk_stats.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(key, one.clone());
+            state.chunk_stats.locked().insert(key, one.clone());
             one
         }
     };
@@ -646,12 +643,7 @@ pub(crate) async fn chunk_stats(
 #[specta::specta]
 pub(crate) fn map_surface_height(state: State<'_, AppState>, id: String, realm: Option<String>, x: i32, z: i32) -> Option<i32> {
     let realm = world::worldmap::realm_key(realm.as_deref().unwrap_or("overworld"));
-    let tile = state
-        .map_cells
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .get(&(id, realm, x.div_euclid(512), z.div_euclid(512)))
-        .cloned()?;
+    let tile = state.map_cells.locked().get(&(id, realm, x.div_euclid(512), z.div_euclid(512))).cloned()?;
     let at = z.rem_euclid(512) as usize * world::worldmap::SPAN + x.rem_euclid(512) as usize;
     let block = *tile.block.get(at)?;
     if !tile.present || block == u16::MAX {
@@ -1069,9 +1061,9 @@ pub(crate) async fn trim_chunks(
     if apply {
         let cache = app.state::<AppState>();
         forget_chunk_stats(cache.inner(), &id);
-        cache.map_cells.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clear();
-        cache.map_coarse.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clear();
-        cache.map_tiles.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clear();
+        cache.map_cells.locked().clear();
+        cache.map_coarse.locked().clear();
+        cache.map_tiles.locked().clear();
     }
     Ok(report)
 }

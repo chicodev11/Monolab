@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use crate::*;
 
 #[tauri::command(async)]
@@ -205,7 +206,7 @@ pub(crate) fn count_tab(tab: String) {
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn system_memory_mib(state: State<'_, AppState>) -> u64 {
-    let mut system = state.system.lock().expect("system state poisoned");
+    let mut system = state.system.locked();
     system.refresh_memory();
     system.total_memory() / 1024 / 1024
 }
@@ -354,7 +355,7 @@ pub(crate) fn import_settings(app: AppHandle, source: String) -> Result<ImportSu
 pub(crate) fn stop_servers_for_update(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
     network::playit::stop();
     let running = {
-        let processes = state.processes.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let processes = state.processes.locked();
         processes.len()
     };
     if running == 0 {

@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -43,11 +44,11 @@ fn cancelled() -> &'static Mutex<HashSet<String>> {
 }
 
 pub fn cancel(job: &str) {
-    cancelled().lock().expect("sftp poisoned").insert(job.to_string());
+    cancelled().locked().insert(job.to_string());
 }
 
 fn is_cancelled(job: &str) -> bool {
-    cancelled().lock().expect("sftp poisoned").contains(job)
+    cancelled().locked().contains(job)
 }
 
 fn secs(time: std::io::Result<std::time::SystemTime>) -> u64 {
@@ -383,7 +384,7 @@ pub async fn transfer(
     to: &Side,
     to_dir: &str,
 ) -> Result<TransferResult, String> {
-    cancelled().lock().expect("sftp poisoned").remove(job);
+    cancelled().locked().remove(job);
     let result = match (from, to) {
         (Side::Local, Side::Local) => Err("Both sides are local. Pick an SSH or panel server on one side.".into()),
         (Side::Local, remote) => upload(app, job, from_dir, names, remote, to_dir).await,
@@ -393,7 +394,7 @@ pub async fn transfer(
     let summary = result.as_ref().cloned().unwrap_or_default();
     let stage = if summary.cancelled { "cancelled" } else { "done" };
     tell(app, job, "", 0, 0, 0, 0, stage, result.as_ref().err().map(String::as_str).unwrap_or(""));
-    cancelled().lock().expect("sftp poisoned").remove(job);
+    cancelled().locked().remove(job);
     result
 }
 

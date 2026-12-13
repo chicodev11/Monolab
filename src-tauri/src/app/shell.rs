@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use base64::Engine;
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use serde::Serialize;
@@ -54,11 +55,11 @@ pub struct Backlog {
 }
 
 pub fn printed_so_far(session: &str) -> Option<u64> {
-    printed().lock().expect("shell poisoned").get(session).map(|one| one.end)
+    printed().locked().get(session).map(|one| one.end)
 }
 
 pub fn backlog_text(session: &str) -> Option<String> {
-    let bytes: Vec<u8> = printed().lock().expect("shell poisoned").get(session)?.bytes.iter().copied().collect();
+    let bytes: Vec<u8> = printed().locked().get(session)?.bytes.iter().copied().collect();
     let raw = String::from_utf8_lossy(&bytes);
     let mut text = String::with_capacity(raw.len());
     let mut chars = raw.chars().peekable();
@@ -90,7 +91,7 @@ pub fn backlog_text(session: &str) -> Option<String> {
 }
 
 pub fn backlog(session: &str) -> Result<Backlog, String> {
-    let all = printed().lock().expect("shell poisoned");
+    let all = printed().locked();
     let Some(one) = all.get(session) else { return Err("This shell has ended.".into()) };
     let (front, back) = one.bytes.as_slices();
     let mut bytes = Vec::with_capacity(one.bytes.len());
@@ -108,7 +109,7 @@ struct Exit<'a> {
 
 fn send_output(app: &AppHandle, session: &str, bytes: &[u8]) {
     let at = {
-        let mut all = printed().lock().expect("shell poisoned");
+        let mut all = printed().locked();
         let one = all.entry(session.to_string()).or_insert_with(|| Printed { end: 0, keep: false, bytes: VecDeque::new() });
         let at = one.end;
         one.end += bytes.len() as u64;
@@ -124,9 +125,9 @@ fn send_output(app: &AppHandle, session: &str, bytes: &[u8]) {
 }
 
 fn finish(app: &AppHandle, session: &str, message: String) {
-    sessions().lock().expect("shell poisoned").remove(session);
-    printed().lock().expect("shell poisoned").remove(session);
-    programs().lock().expect("shell poisoned").remove(session);
+    sessions().locked().remove(session);
+    printed().locked().remove(session);
+    programs().locked().remove(session);
     let _ = app.emit("shell-exit", Exit { session, message });
 }
 
@@ -136,8 +137,8 @@ fn size(cols: u16, rows: u16) -> (u16, u16) {
 
 pub async fn open(app: AppHandle, remote: String, folder: String, cols: u16, rows: u16) -> Result<String, String> {
     let shells = {
-        let open = sessions().lock().expect("shell poisoned").len();
-        open.saturating_sub(programs().lock().expect("shell poisoned").len())
+        let open = sessions().locked().len();
+        open.saturating_sub(programs().locked().len())
     };
     if shells >= MOST {
         return Err(format!("{MOST} shells are open already. Close one first."));
@@ -158,7 +159,7 @@ pub async fn open(app: AppHandle, remote: String, folder: String, cols: u16, row
         channel.data(start.as_bytes()).await.map_err(|error| format!("Could not start the shell: {error}"))?;
         tauri::async_runtime::spawn(run_remote(app, session.clone(), channel, rx));
     }
-    sessions().lock().expect("shell poisoned").insert(session.clone(), tx);
+    sessions().locked().insert(session.clone(), tx);
     Ok(session)
 }
 
@@ -178,20 +179,20 @@ fn asks_cursor(bytes: &[u8]) -> usize {
 pub type OnExit = Box<dyn FnOnce(String) + Send>;
 
 pub fn open_program(app: AppHandle, command: CommandBuilder, cols: u16, rows: u16, on_exit: Option<OnExit>) -> Result<String, String> {
-    if programs().lock().expect("shell poisoned").len() >= MOST_PROGRAMS {
+    if programs().locked().len() >= MOST_PROGRAMS {
         return Err(format!("{MOST_PROGRAMS} agent screens are open already. Close a chat first."));
     }
     let session = new_session();
     let (tx, rx) = unbounded_channel();
     let (cols, rows) = size(cols, rows);
-    printed().lock().expect("shell poisoned").insert(session.clone(), Printed { end: 0, keep: true, bytes: VecDeque::new() });
-    programs().lock().expect("shell poisoned").insert(session.clone());
+    printed().locked().insert(session.clone(), Printed { end: 0, keep: true, bytes: VecDeque::new() });
+    programs().locked().insert(session.clone());
     if let Err(error) = open_local(app, session.clone(), command, cols, rows, rx, on_exit, Some(tx.clone())) {
-        printed().lock().expect("shell poisoned").remove(&session);
-        programs().lock().expect("shell poisoned").remove(&session);
+        printed().locked().remove(&session);
+        programs().locked().remove(&session);
         return Err(error);
     }
-    sessions().lock().expect("shell poisoned").insert(session.clone(), tx);
+    sessions().locked().insert(session.clone(), tx);
     Ok(session)
 }
 
@@ -318,7 +319,7 @@ async fn run_remote(
 }
 
 fn send(session: &str, input: Input) -> Result<(), String> {
-    let held = sessions().lock().expect("shell poisoned");
+    let held = sessions().locked();
     let Some(tx) = held.get(session) else { return Err("This shell has ended.".into()) };
     tx.send(input).map_err(|_| "This shell has ended.".to_string())
 }
@@ -334,8 +335,8 @@ pub fn resize(session: &str, cols: u16, rows: u16) -> Result<(), String> {
 
 pub fn close(session: &str) {
     let _ = send(session, Input::Close);
-    sessions().lock().expect("shell poisoned").remove(session);
-    programs().lock().expect("shell poisoned").remove(session);
+    sessions().locked().remove(session);
+    programs().locked().remove(session);
 }
 
 #[cfg(test)]

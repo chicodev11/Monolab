@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,7 +44,7 @@ pub struct Task {
 
 pub fn begin(app: &AppHandle, kind: &'static str, server: &str) -> Task {
     let stop = Arc::new(AtomicBool::new(false));
-    table().lock().unwrap_or_else(|poison| poison.into_inner()).insert(key(kind, server), stop.clone());
+    table().locked().insert(key(kind, server), stop.clone());
     let app = app.clone();
     let say: Say = Box::new(move |step: &Step| {
         let _ = app.emit("task-progress", step);
@@ -52,7 +53,7 @@ pub fn begin(app: &AppHandle, kind: &'static str, server: &str) -> Task {
 }
 
 pub fn cancel(kind: &str, server: &str) -> bool {
-    let table = table().lock().unwrap_or_else(|poison| poison.into_inner());
+    let table = table().locked();
     match table.get(&key(kind, server)) {
         Some(flag) => {
             flag.store(true, Ordering::Relaxed);
@@ -85,7 +86,7 @@ impl Task {
 
     pub fn step(&self, done: u64, total: u64, unit: &str, note: &str) {
         let Some(say) = &self.say else { return };
-        let mut said = self.said.lock().unwrap_or_else(|poison| poison.into_inner());
+        let mut said = self.said.locked();
         let now = Instant::now();
         if done < total && said.is_some_and(|then| now.duration_since(then) < EVERY) {
             return;
@@ -118,7 +119,7 @@ impl Drop for Task {
         if self.say.is_none() {
             return;
         }
-        let mut table = table().lock().unwrap_or_else(|poison| poison.into_inner());
+        let mut table = table().locked();
         let name = key(self.kind, &self.server);
         if table.get(&name).is_some_and(|flag| Arc::ptr_eq(flag, &self.stop)) {
             table.remove(&name);

@@ -1,4 +1,5 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use crate::server::events::{self, AddonKind};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -430,7 +431,7 @@ async fn download_fork(dir: &Path, entry: &ForkEntry, file: &ForkFile) -> Result
 static SWAP: Mutex<()> = Mutex::new(());
 
 pub fn swap_fork(app: &AppHandle) -> bool {
-    let _guard = SWAP.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = SWAP.locked();
     let Some(dir) = forks_dir() else { return false };
     let new = dir.join(format!("{}.new", exe("pumpkin")));
     let new_record = dir.join("fork.json.new");
@@ -465,7 +466,7 @@ pub fn before_pumpkin_start(app: &AppHandle, server: &Path, server_jar: Option<&
         return;
     }
     let Some(source) = crate::addons::forks::find("pumpkin") else { return };
-    let _guard = SWAP.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = SWAP.locked();
     let (Ok(from), to) = (fs::metadata(&source), fs::metadata(&dest).ok()) else { return };
     let behind = match to {
         None => true,
@@ -552,7 +553,7 @@ pub fn count_tab(tab: &str) {
     if !ok {
         return;
     }
-    let mut opens = TAB_OPENS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut opens = TAB_OPENS.locked();
     if opens.len() < 40 || opens.contains_key(tab) {
         let count = opens.entry(tab.to_string()).or_insert(0);
         *count = (*count + 1).min(10_000);
@@ -560,7 +561,7 @@ pub fn count_tab(tab: &str) {
 }
 
 fn tabs_message(counting: bool) -> Option<String> {
-    let mut opens = TAB_OPENS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut opens = TAB_OPENS.locked();
     if !counting {
         opens.clear();
         return None;
@@ -613,7 +614,7 @@ pub fn start(app: &AppHandle) {
             wait = (wait * 2).min(300);
         }
     });
-    if let Some(old) = live().lock().unwrap_or_else(|poisoned| poisoned.into_inner()).replace(task) {
+    if let Some(old) = live().locked().replace(task) {
         old.abort();
     }
 }
@@ -624,7 +625,7 @@ pub fn reconnect(app: &AppHandle) {
 
 pub fn stop() {
     GENERATION.fetch_add(1, Ordering::SeqCst);
-    if let Some(task) = live().lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take() {
+    if let Some(task) = live().locked().take() {
         task.abort();
     }
 }

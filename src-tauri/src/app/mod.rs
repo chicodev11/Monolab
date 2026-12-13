@@ -6,6 +6,7 @@ pub mod device;
 pub mod discord;
 pub mod hashes;
 pub mod lang;
+pub mod locks;
 pub mod logbatch;
 pub mod markdown;
 pub mod net;

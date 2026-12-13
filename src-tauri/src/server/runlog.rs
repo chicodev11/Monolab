@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -20,40 +21,30 @@ pub struct RunEntry {
 static ASKED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 
 pub fn asked_to_stop(id: &str) {
-    ASKED.lock().expect("run log poisoned").get_or_insert_with(HashMap::new).insert(id.to_string(), Instant::now());
+    ASKED.locked().get_or_insert_with(HashMap::new).insert(id.to_string(), Instant::now());
 }
 
 pub fn take_asked(id: &str) -> bool {
-    ASKED
-        .lock()
-        .expect("run log poisoned")
-        .get_or_insert_with(HashMap::new)
-        .remove(id)
-        .is_some_and(|when| when.elapsed() < Duration::from_secs(600))
+    ASKED.locked().get_or_insert_with(HashMap::new).remove(id).is_some_and(|when| when.elapsed() < Duration::from_secs(600))
 }
 
 static CRASHED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 
 pub fn heard_stop(id: &str) {
-    let crashed = CRASHED
-        .lock()
-        .expect("run log poisoned")
-        .get_or_insert_with(HashMap::new)
-        .get(id)
-        .is_some_and(|when| when.elapsed() < Duration::from_secs(600));
+    let crashed = CRASHED.locked().get_or_insert_with(HashMap::new).get(id).is_some_and(|when| when.elapsed() < Duration::from_secs(600));
     if !crashed {
         asked_to_stop(id);
     }
 }
 
 pub fn heard_crash(id: &str) {
-    CRASHED.lock().expect("run log poisoned").get_or_insert_with(HashMap::new).insert(id.to_string(), Instant::now());
-    ASKED.lock().expect("run log poisoned").get_or_insert_with(HashMap::new).remove(id);
+    CRASHED.locked().get_or_insert_with(HashMap::new).insert(id.to_string(), Instant::now());
+    ASKED.locked().get_or_insert_with(HashMap::new).remove(id);
 }
 
 pub fn started(id: &str) {
-    ASKED.lock().expect("run log poisoned").get_or_insert_with(HashMap::new).remove(id);
-    CRASHED.lock().expect("run log poisoned").get_or_insert_with(HashMap::new).remove(id);
+    ASKED.locked().get_or_insert_with(HashMap::new).remove(id);
+    CRASHED.locked().get_or_insert_with(HashMap::new).remove(id);
 }
 
 pub fn record(folder: &Path, kind: &str, detail: &str) {

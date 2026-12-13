@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { date, relativeTime } from "../../lib/format";
 import { tr } from "../../lib/i18n";
@@ -68,7 +67,7 @@ type Part = {
   onNotice: (message: string) => void;
 } & Ask;
 
-function useRows(hostId: string, path: string, pick: (got: any) => Json[], onError: (message: string) => void) {
+function useRows(hostId: string, path: string, pick: (got: Json) => Json[], onError: (message: string) => void) {
   const [rows, setRows] = useState<Json[] | null>(null);
   const load = useCallback(async () => {
     try {
@@ -86,7 +85,7 @@ function useRows(hostId: string, path: string, pick: (got: any) => Json[], onErr
   return { rows, load };
 }
 
-const attrs = (got: any): Json[] => (got?.data ?? []).map((one: Json) => one.attributes ?? one);
+const attrs = (got: Json): Json[] => (got?.data ?? []).map((one: Json) => one.attributes ?? one);
 
 async function act(part: Part, work: () => Promise<unknown>, done: string, reload?: () => Promise<void>) {
   try {
@@ -539,7 +538,7 @@ function Subusers(part: Part) {
   const [draft, setDraft] = useState<{ uuid?: string; email: string; permissions: string[] } | null>(null);
   useEffect(() => {
     pcall(part.hostId, "GET", "/api/client/permissions")
-      .then((got: any) => setCatalog(got?.attributes?.permissions ?? {}))
+      .then((got) => setCatalog(got?.attributes?.permissions ?? {}))
       .catch(() => setCatalog({}));
   }, [part.hostId]);
   if (!rows) return <Skeleton height={120} />;
@@ -626,7 +625,7 @@ function useServerRecord(part: Part) {
   const [record, setRecord] = useState<Json | null>(null);
   const load = useCallback(async () => {
     try {
-      const got = await pcall<any>(part.hostId, "GET", `/api/client/servers/${part.ident}`);
+      const got = await pcall(part.hostId, "GET", `/api/client/servers/${part.ident}`);
       setRecord(got?.attributes ?? null);
     } catch (cause) {
       part.onError(String(cause));
@@ -644,7 +643,7 @@ function Startup(part: Part & { instanceId: string; panelName: string }) {
   const [images, setImages] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    pcall<any>(part.hostId, "GET", `${part.base}/startup`)
+    pcall(part.hostId, "GET", `${part.base}/startup`)
       .then((got) => setImages(got?.meta?.docker_images ?? {}))
       .catch((cause) => part.onError(String(cause)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -686,7 +685,7 @@ function Settings(part: Part & { name: string; onRenamed: () => void }) {
   const { record, reload } = useServerRecord(part);
   const [user, setUser] = useState("");
   useEffect(() => {
-    pcall<any>(part.hostId, "GET", "/api/client/account")
+    pcall(part.hostId, "GET", "/api/client/account")
       .then((got) => setUser(got?.attributes?.username ?? ""))
       .catch(() => setUser(""));
   }, [part.hostId]);
@@ -791,13 +790,13 @@ function Software(part: Part) {
   const [busy, setBusy] = useState<"" | "preview" | "apply" | "waiting">("");
 
   useEffect(() => {
-    pcall<any>(part.hostId, "GET", "/api/client/nests?include=eggs")
+    pcall(part.hostId, "GET", "/api/client/nests?include=eggs")
       .then((got) => setNests((got?.data ?? []).map((one: Json) => one.attributes ?? one)))
       .catch((cause) => {
         setNests([]);
         part.onError(String(cause));
       });
-    pcall<any>(part.hostId, "GET", `${part.base}/startup`)
+    pcall(part.hostId, "GET", `${part.base}/startup`)
       .then((got) =>
         setCurrentVars(Object.fromEntries((got?.data ?? []).map((one: Json) => [one.attributes?.env_variable, one.attributes?.server_value ?? ""]))),
       )
@@ -819,7 +818,7 @@ function Software(part: Part) {
     setEgg(chosen);
     setBusy("preview");
     try {
-      const got = await pcall<any>(part.hostId, "POST", `${part.base}/settings/egg/preview`, { egg_id: chosen.id, nest_id: nest.id });
+      const got = await pcall(part.hostId, "POST", `${part.base}/settings/egg/preview`, { egg_id: chosen.id, nest_id: nest.id });
       setPreview(got);
       const images: Record<string, string> = got?.docker_images ?? {};
       const values = Object.values(images);
@@ -864,7 +863,7 @@ function Software(part: Part) {
     for (let tries = 0; tries < 100; tries++) {
       await new Promise((done) => window.setTimeout(done, 3000));
       try {
-        const got = await pcall<any>(part.hostId, "GET", `/api/client/servers/${part.ident}`);
+        const got = await pcall(part.hostId, "GET", `/api/client/servers/${part.ident}`);
         if (got?.attributes?.egg === egg.uuid) {
           part.onNotice(tr("Switched to {0}.", [egg.name]));
           await reload();

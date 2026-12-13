@@ -2,6 +2,7 @@ pub mod cloud;
 pub mod commands;
 pub mod rewind;
 
+use crate::app::locks::LockExt;
 use serde::Serialize;
 use std::{
     fs,
@@ -461,7 +462,7 @@ fn same_files(
                     }
                     let (at, _) = wanted[index];
                     if crc_counted(&server.join(&then[at].0), &done, &stop) == Some(sums[at]) {
-                        found.lock().unwrap_or_else(|poison| poison.into_inner()).insert(at);
+                        found.locked().insert(at);
                     }
                 }
                 left.fetch_sub(1, Ordering::SeqCst);

@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -37,7 +38,7 @@ pub fn set(presence: Option<DiscordPresence>) {
     if !available() {
         return;
     }
-    let _ = sender().lock().expect("discord sender poisoned").send(presence);
+    let _ = sender().locked().send(presence);
 }
 
 fn worker(receive: Receiver<Option<DiscordPresence>>) {

@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -25,10 +26,10 @@ fn token() -> &'static str {
 
 pub fn ensure_running(app: &AppHandle) -> Result<(String, String), String> {
     static STARTING: Mutex<()> = Mutex::new(());
-    let _one = STARTING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _one = STARTING.locked();
     start(app, token());
-    if stop_flag().lock().expect("mcp poisoned").is_none() {
-        return Err(last_error().lock().expect("mcp poisoned").clone().unwrap_or_else(|| "Could not start the server tools.".into()));
+    if stop_flag().locked().is_none() {
+        return Err(last_error().locked().clone().unwrap_or_else(|| "Could not start the server tools.".into()));
     }
     Ok((format!("http://127.0.0.1:{PORT}/mcp"), token().to_string()))
 }
@@ -39,20 +40,19 @@ pub fn hook_url(app: &AppHandle) -> Result<(String, String), String> {
 }
 
 fn start(app: &AppHandle, token: &str) {
-    if stop_flag().lock().expect("mcp poisoned").is_some() {
+    if stop_flag().locked().is_some() {
         return;
     }
     let listener = match TcpListener::bind(("127.0.0.1", PORT)) {
         Ok(listener) => listener,
         Err(error) => {
-            *last_error().lock().expect("mcp poisoned") =
-                Some(format!("Could not open port {PORT} — check whether another program is using it. ({error})"));
+            *last_error().locked() = Some(format!("Could not open port {PORT} — check whether another program is using it. ({error})"));
             return;
         }
     };
-    *last_error().lock().expect("mcp poisoned") = None;
+    *last_error().locked() = None;
     let flag = Arc::new(AtomicBool::new(false));
-    *stop_flag().lock().expect("mcp poisoned") = Some(flag.clone());
+    *stop_flag().locked() = Some(flag.clone());
     let app = app.clone();
     let token = token.to_string();
     let busy = Arc::new(AtomicUsize::new(0));

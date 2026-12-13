@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use crate::*;
 
 #[tauri::command(async)]
@@ -355,7 +356,7 @@ pub(crate) async fn studio_watch(app: AppHandle, id: String) -> Result<bool, Str
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn studio_unwatch(id: String) {
-    let mut all = studio_watchers().lock().unwrap_or_else(|poison| poison.into_inner());
+    let mut all = studio_watchers().locked();
     if let Some(open) = all.get_mut(&id) {
         open.here = open.here.saturating_sub(1);
         if open.here == 0 && !open.guests {

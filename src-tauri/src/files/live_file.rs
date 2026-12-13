@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
@@ -203,7 +204,7 @@ fn step(
 
 pub fn run(app: &AppHandle, server: &str, path: &str, who: &str, can_edit: bool, op: &str, body: &Value) -> Result<Value, String> {
     let (answer, events) = {
-        let mut held = SESSIONS.lock().unwrap_or_else(|poison| poison.into_inner());
+        let mut held = SESSIONS.locked();
         step(held.get_or_insert_with(HashMap::new), Instant::now(), server, path, who, can_edit, op, body)?
     };
     for (name, payload) in events {
@@ -214,7 +215,7 @@ pub fn run(app: &AppHandle, server: &str, path: &str, who: &str, can_edit: bool,
 }
 
 pub fn active(server: &str, path: &str) -> bool {
-    let held = SESSIONS.lock().unwrap_or_else(|poison| poison.into_inner());
+    let held = SESSIONS.locked();
     held.as_ref().and_then(|table| table.get(&(server.to_string(), clean(path)))).is_some_and(|session| session.members.len() > 1)
 }
 

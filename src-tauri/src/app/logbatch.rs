@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -25,7 +26,7 @@ impl<T: Send + 'static> Batcher<T> {
     }
 
     pub fn push(&self, item: T) {
-        let _ = self.tx.lock().expect("log batch sender poisoned").send(item);
+        let _ = self.tx.locked().send(item);
     }
 }
 

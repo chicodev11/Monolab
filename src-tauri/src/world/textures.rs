@@ -1,4 +1,5 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
@@ -66,7 +67,7 @@ pub(crate) fn client_jar(app: &AppHandle, version: &str) -> Result<PathBuf, Stri
 
 fn releases(app: &AppHandle) -> Result<(Vec<String>, String), String> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|at| at.as_secs()).unwrap_or(0);
-    let mut held = RELEASES.lock().unwrap_or_else(|one| one.into_inner());
+    let mut held = RELEASES.locked();
     if let Some((at, ids, latest)) = held.as_ref() {
         if now.saturating_sub(*at) < RELEASES_FRESH_SECONDS {
             return Ok((ids.clone(), latest.clone()));
@@ -123,7 +124,7 @@ pub(crate) fn safe_texture_path(path: &str) -> bool {
 }
 
 pub fn files(app: &AppHandle, version: &str, paths: &[String]) -> Result<HashMap<String, String>, String> {
-    let mut held = FILES.lock().unwrap_or_else(|one| one.into_inner());
+    let mut held = FILES.locked();
     if held.as_ref().map(|(at, _)| at.as_str()) != Some(version) {
         *held = Some((version.to_string(), HashMap::new()));
     }
@@ -352,7 +353,7 @@ fn draw<R: std::io::Read + std::io::Seek>(
 }
 
 pub fn icons(app: &AppHandle, version: &str, ids: &[String]) -> Result<HashMap<String, String>, String> {
-    let mut held = DRAWN.lock().unwrap_or_else(|one| one.into_inner());
+    let mut held = DRAWN.locked();
     if held.as_ref().map(|(at, _)| at.as_str()) != Some(version) {
         *held = Some((version.to_string(), HashMap::new()));
     }
@@ -381,7 +382,7 @@ pub fn icons(app: &AppHandle, version: &str, ids: &[String]) -> Result<HashMap<S
 }
 
 pub fn item_ids(app: &AppHandle, version: &str) -> Result<Vec<String>, String> {
-    let mut held = ITEM_IDS.lock().unwrap_or_else(|one| one.into_inner());
+    let mut held = ITEM_IDS.locked();
     if let Some((at, ids)) = held.as_ref() {
         if at == version {
             return Ok(ids.clone());

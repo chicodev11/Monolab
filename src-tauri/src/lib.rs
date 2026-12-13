@@ -11,6 +11,7 @@ mod server;
 mod studio;
 mod web;
 mod world;
+use crate::app::locks::LockExt;
 use addons::commands::*;
 use agent::commands::*;
 use app::commands::*;
@@ -58,7 +59,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 static INSTANCE_STORE: Mutex<()> = Mutex::new(());
 
 fn lock_instance_store() -> std::sync::MutexGuard<'static, ()> {
-    INSTANCE_STORE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    INSTANCE_STORE.locked()
 }
 
 fn in_parallel<T, R, F>(items: Vec<T>, work: F) -> Vec<R>
@@ -584,7 +585,7 @@ fn announce(app: &AppHandle, server_id: &str, kind: &str, message: &str) -> Resu
     static LAST: Mutex<Option<HashMap<(String, String), u64>>> = Mutex::new(None);
     let now = unix_now();
     {
-        let mut last = LAST.lock().expect("announce state poisoned");
+        let mut last = LAST.locked();
         let last = last.get_or_insert_with(HashMap::new);
         let key = (server_id.to_string(), kind.to_string());
         if last.get(&key).is_some_and(|at| now.saturating_sub(*at) < 60) {
@@ -1020,7 +1021,7 @@ fn monolink_upload(
     use base64::Engine;
     use std::io::Write;
     let text = |name: &str| body.get(name).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
-    let mut uploads = monolink_uploads().lock().expect("uploads poisoned");
+    let mut uploads = monolink_uploads().locked();
     uploads.retain(|_, one| {
         let keep = one.touched.elapsed() < Duration::from_secs(3600);
         if !keep {
@@ -1484,11 +1485,11 @@ fn sync_file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
 
 async fn sync_link(app: &AppHandle, id: &str, link_id: &str) -> Result<String, String> {
     let key = format!("{id}/{link_id}");
-    if !SYNC_BUSY.lock().expect("sync lock poisoned").insert(key.clone()) {
+    if !SYNC_BUSY.locked().insert(key.clone()) {
         return Ok("Already copying.".into());
     }
     let done = sync_link_inner(app, id, link_id).await;
-    SYNC_BUSY.lock().expect("sync lock poisoned").remove(&key);
+    SYNC_BUSY.locked().remove(&key);
     let note = match &done {
         Ok(note) => note.clone(),
         Err(error) => error.clone(),
@@ -1594,7 +1595,7 @@ fn start_content_sync(app: AppHandle) {
                 let (changed, removed) = addons::content_sync::plan(&now, &pushed, link.mirror_deletes);
                 let key = format!("{}/{}", instance.id, link.id);
                 let still = {
-                    let mut seen = SYNC_SEEN.lock().expect("sync lock poisoned");
+                    let mut seen = SYNC_SEEN.locked();
                     let still = seen.get(&key) == Some(&now);
                     seen.insert(key, now);
                     still
@@ -1617,7 +1618,7 @@ fn start_rewind_watcher(app: AppHandle) {
             }
             let Ok((store, root)) = rewind_store(&app, &instance.id) else { continue };
             let found = {
-                let _held = REWIND_LOCK.lock().expect("rewind lock poisoned");
+                let _held = REWIND_LOCK.locked();
                 store.scan(&root, &|path, at| files::authorship::who_changed(&instance.id, path, at))
             };
             if let Ok(found) = found {
@@ -2069,7 +2070,7 @@ fn remember_for_web<T: serde::Serialize>(app: &AppHandle, event: &str, payload: 
         return;
     };
     let held = app.state::<WebEvents>();
-    let mut queue = held.lock().expect("web events poisoned");
+    let mut queue = held.locked();
     let at = queue.last().map(|(at, _, _)| *at).unwrap_or(0) + 1;
     queue.push((at, event.to_string(), value));
     if queue.len() > 2000 {
@@ -2885,7 +2886,7 @@ struct ServerPerson {
 
 pub(crate) fn accept_web_invite(app: &AppHandle, token: &str, name: &str, password: &str) -> Result<String, String> {
     static ACCEPTING: Mutex<()> = Mutex::new(());
-    let _held = ACCEPTING.lock().expect("invite lock poisoned");
+    let _held = ACCEPTING.locked();
     let now = unix_now();
     let mut settings = read_app_settings(app);
     let invite = web::auth::find_invite(&settings.web_invites, token, now)
@@ -3426,7 +3427,7 @@ pub(crate) fn download_file_watched(
 }
 
 fn download_cancelled(app: &AppHandle, operation_id: &str) -> bool {
-    !operation_id.is_empty() && app.state::<AppState>().cancelled_downloads.lock().expect("download state poisoned").contains(operation_id)
+    !operation_id.is_empty() && app.state::<AppState>().cancelled_downloads.locked().contains(operation_id)
 }
 
 const CONSOLE_FLAGS: [&str; 3] = ["-Dterminal.ansi=true", "-Duser.language=en", "-Duser.country=US"];
@@ -3710,14 +3711,14 @@ fn detect_launch_mode(_core: &str, folder: &Path) -> String {
 }
 
 fn remote_still_starting(state: &AppState, id: &str) -> bool {
-    state.remote_starting.lock().expect("remote state poisoned").get(id).is_some_and(|since| since.elapsed() < Duration::from_secs(600))
+    state.remote_starting.locked().get(id).is_some_and(|since| since.elapsed() < Duration::from_secs(600))
 }
 
 fn instance_view(instance: ServerInstance, state: &AppState) -> InstanceView {
     if !instance.panel_host.is_empty() {
-        let live = state.panel_live.lock().expect("panel state poisoned").get(&instance.id).cloned();
-        let checking = live.is_none() && !state.panel_checked.lock().expect("panel state poisoned").contains(&instance.id);
-        let unreachable = live.is_none() && state.panel_unreachable.lock().expect("panel state poisoned").contains(&instance.id);
+        let live = state.panel_live.locked().get(&instance.id).cloned();
+        let checking = live.is_none() && !state.panel_checked.locked().contains(&instance.id);
+        let unreachable = live.is_none() && state.panel_unreachable.locked().contains(&instance.id);
         let now = live.as_ref().map(|one| one.stats.state.as_str()).unwrap_or("offline");
         let status = match now {
             "running" | "starting" => "running",
@@ -3736,10 +3737,10 @@ fn instance_view(instance: ServerInstance, state: &AppState) -> InstanceView {
         };
     }
     if !instance.remote_host.is_empty() {
-        let live = state.remote_running.lock().expect("remote state poisoned").get(&instance.id).cloned();
+        let live = state.remote_running.locked().get(&instance.id).cloned();
         let starting = remote_still_starting(state, &instance.id);
-        let unreachable = live.is_none() && state.remote_unreachable.lock().expect("remote state poisoned").contains(&instance.remote_host);
-        let checking = live.is_none() && !state.remote_checked.lock().expect("remote state poisoned").contains(&instance.remote_host);
+        let unreachable = live.is_none() && state.remote_unreachable.locked().contains(&instance.remote_host);
+        let checking = live.is_none() && !state.remote_checked.locked().contains(&instance.remote_host);
         return InstanceView {
             instance,
             status: if live.is_some() { "running".into() } else { "stopped".into() },
@@ -3759,7 +3760,7 @@ fn instance_view(instance: ServerInstance, state: &AppState) -> InstanceView {
             missing: false,
         };
     }
-    let process_map = state.processes.lock().expect("process state poisoned");
+    let process_map = state.processes.locked();
     if let Some(process) = process_map.get(&instance.id) {
         let uptime = process.started_at.elapsed().ok().map(|duration| duration.as_secs());
         let status = if process.stop_requested_at.is_some() { "stopping" } else { "running" };
@@ -3776,7 +3777,7 @@ fn instance_view(instance: ServerInstance, state: &AppState) -> InstanceView {
     }
     drop(process_map);
     let missing = !Path::new(&instance.path).is_dir();
-    let crashed = state.crashed.lock().expect("crash state poisoned").get(&instance.id).cloned();
+    let crashed = state.crashed.locked().get(&instance.id).cloned();
     if let Some(reason) = crashed {
         return InstanceView {
             instance,
@@ -4035,7 +4036,7 @@ fn watch_process(
 ) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_millis(500));
-        let mut processes = state.lock().expect("process state poisoned");
+        let mut processes = state.locked();
         let Some(process) = processes.get_mut(&server_id) else {
             return;
         };
@@ -4046,7 +4047,7 @@ fn watch_process(
                 let ran = ran_minutes(process);
                 processes.remove(&server_id);
                 if crashed_now {
-                    crashed.lock().expect("crash state poisoned").insert(server_id.clone(), format!("exit code {:?}", exit.code()));
+                    crashed.locked().insert(server_id.clone(), format!("exit code {:?}", exit.code()));
                     let _ = announce(&app, &server_id, "Crash", "The server process crashed.");
                     note_run(
                         &app,
@@ -4056,7 +4057,7 @@ fn watch_process(
                     );
                 } else {
                     note_run(&app, &server_id, "stop", &format!("Ran {} min", ran));
-                    crashed.lock().expect("crash state poisoned").remove(&server_id);
+                    crashed.locked().remove(&server_id);
                 }
                 drop(processes);
                 let done = serde_json::json!({ "serverId": server_id, "status": if crashed_now { "crashed" } else { "stopped" } });
@@ -4075,7 +4076,7 @@ fn watch_process(
             }
             Err(error) => {
                 processes.remove(&server_id);
-                crashed.lock().expect("crash state poisoned").insert(server_id.clone(), error.to_string());
+                crashed.locked().insert(server_id.clone(), error.to_string());
                 drop(processes);
                 let _ = announce(&app, &server_id, "Crash", "Could not check the server process.");
                 note_run(&app, &server_id, "crash", &error.to_string());
@@ -4110,19 +4111,15 @@ fn publish_log(app: &AppHandle, logs: &Arc<Mutex<HashMap<String, Vec<ServerLogEv
         }
     }
     if let Some(progress) = world::chunky::read_line(&event.line, unix_now()) {
-        app.state::<AppState>().chunky.lock().expect("chunky state poisoned").insert(event.server_id.clone(), progress);
+        app.state::<AppState>().chunky.locked().insert(event.server_id.clone(), progress);
     }
     if let Some(url) = server::spark::report_url(&event.line) {
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_millis() as u64).unwrap_or(0);
-        app.state::<AppState>()
-            .spark_reports
-            .lock()
-            .expect("spark state poisoned")
-            .insert(event.server_id.clone(), server::spark::SparkReport { url, at });
+        app.state::<AppState>().spark_reports.locked().insert(event.server_id.clone(), server::spark::SparkReport { url, at });
     }
     if let Some(snapshot) = parse_tps_line(&event.line) {
         let state = app.state::<AppState>();
-        let mut snapshots = state.tps.lock().expect("tps state poisoned");
+        let mut snapshots = state.tps.locked();
         let current = snapshots.get(&event.server_id).cloned();
         snapshots.insert(
             event.server_id.clone(),
@@ -4135,7 +4132,7 @@ fn publish_log(app: &AppHandle, logs: &Arc<Mutex<HashMap<String, Vec<ServerLogEv
         );
     }
     {
-        let mut stored = logs.lock().expect("log state poisoned");
+        let mut stored = logs.locked();
         let entries = stored.entry(event.server_id.clone()).or_default();
         entries.push(event.clone());
         let limit = read_app_settings(app).console_line_limit as usize;
@@ -4186,7 +4183,7 @@ fn is_stop_line(line: &str) -> bool {
 
 fn mark_stop_intended(app: &AppHandle, server_id: &str) {
     let state = app.state::<AppState>();
-    let mut processes = state.processes.lock().expect("process state poisoned");
+    let mut processes = state.processes.locked();
     match processes.get_mut(server_id) {
         Some(process) => {
             if process.stop_requested_at.is_none() {
@@ -4216,7 +4213,7 @@ fn is_crash_line(line: &str) -> bool {
 
 fn mark_crash_seen(app: &AppHandle, server_id: &str) {
     let state = app.state::<AppState>();
-    let mut processes = state.processes.lock().expect("process state poisoned");
+    let mut processes = state.processes.locked();
     match processes.get_mut(server_id) {
         Some(process) => process.crash_seen = true,
         None => server::runlog::heard_crash(server_id),
@@ -4225,7 +4222,7 @@ fn mark_crash_seen(app: &AppHandle, server_id: &str) {
 
 fn mark_ready(app: &AppHandle, server_id: &str) {
     let state = app.state::<AppState>();
-    let mut processes = state.processes.lock().expect("process state poisoned");
+    let mut processes = state.processes.locked();
     let Some(process) = processes.get_mut(server_id) else {
         server::runlog::started(server_id);
         return;
@@ -4306,7 +4303,7 @@ fn restart_after_crash(app: &AppHandle, server_id: &str) {
         return;
     }
     let tries = {
-        let mut guard = RECENT.lock().expect("restart state poisoned");
+        let mut guard = RECENT.locked();
         let map = guard.get_or_insert_with(HashMap::new);
         let list = map.entry(server_id.to_string()).or_default();
         let now = SystemTime::now();
@@ -4388,11 +4385,11 @@ fn ensure_folder_present(instance: &ServerInstance) -> Result<(), String> {
 }
 
 fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<(), String> {
-    if state.processes.lock().expect("process state poisoned").contains_key(&id) {
+    if state.processes.locked().contains_key(&id) {
         return Err("This server is already running.".into());
     }
-    state.crashed.lock().expect("crash state poisoned").remove(&id);
-    state.logs.lock().expect("log state poisoned").remove(&id);
+    state.crashed.locked().remove(&id);
+    state.logs.locked().remove(&id);
     let instance = load_instances(&app)?.into_iter().find(|instance| instance.id == id).ok_or("Server not found.")?;
     ensure_folder_present(&instance)?;
     ensure_port_available(port_from_properties(&instance))?;
@@ -4548,7 +4545,7 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
     if !instance.start_script.trim().is_empty() {
         watch_script_shell(pid);
     }
-    state.processes.lock().expect("process state poisoned").insert(
+    state.processes.locked().insert(
         instance.id.clone(),
         ManagedProcess {
             child,
@@ -4586,7 +4583,7 @@ async fn restart_instance_as(app: AppHandle, state: &AppState, id: String, trust
     let waited = std::time::Instant::now();
     loop {
         {
-            let processes = state.processes.lock().expect("process state poisoned");
+            let processes = state.processes.locked();
             if !processes.contains_key(&id) {
                 break;
             }
@@ -4607,7 +4604,7 @@ async fn restart_remote(app: &AppHandle, state: &AppState, instance: &ServerInst
     }
     let id = instance.id.clone();
     let host = instance.remote_host.clone();
-    let live = state.remote_running.lock().expect("remote state poisoned").get(&id).cloned();
+    let live = state.remote_running.locked().get(&id).cloned();
     if let Some(live) = live {
         if live.session.is_empty() {
             return Err(format!(
@@ -4632,8 +4629,8 @@ async fn restart_remote(app: &AppHandle, state: &AppState, instance: &ServerInst
                 return Err("Timed out waiting for the stop. Try End task.".into());
             }
         }
-        state.remote_running.lock().expect("remote state poisoned").remove(&id);
-        state.remote_starting.lock().expect("remote state poisoned").remove(&id);
+        state.remote_running.locked().remove(&id);
+        state.remote_starting.locked().remove(&id);
     }
     start_remote(app, state, instance, trusted).await
 }
@@ -4687,7 +4684,7 @@ async fn start_remote(app: &AppHandle, state: &AppState, instance: &ServerInstan
             format!("This server is already running (session {}).", live.session)
         }
     };
-    let seen = state.remote_running.lock().expect("remote state poisoned").get(&id).cloned();
+    let seen = state.remote_running.locked().get(&id).cloned();
     if let Some(live) = seen {
         return Err(already(&live));
     }
@@ -4698,16 +4695,12 @@ async fn start_remote(app: &AppHandle, state: &AppState, instance: &ServerInstan
     }
     apply_pending_remote(app, instance).await;
     remote::start(app, &instance.remote_host, &instance.path, &id, &line, instance.crash_restart).await?;
-    state.remote_starting.lock().expect("remote state poisoned").insert(id.clone(), std::time::Instant::now());
-    state
-        .remote_running
-        .lock()
-        .expect("remote state poisoned")
-        .insert(id.clone(), remote::Live { pid: 0, session: remote::Holder::session(&id), ours: true });
+    state.remote_starting.locked().insert(id.clone(), std::time::Instant::now());
+    state.remote_running.locked().insert(id.clone(), remote::Live { pid: 0, session: remote::Holder::session(&id), ours: true });
     state.remote_kick.notify_one();
     if let Err(error) = remote::confirm_started(app, &instance.remote_host, &id).await {
-        state.remote_running.lock().expect("remote state poisoned").remove(&id);
-        state.remote_starting.lock().expect("remote state poisoned").remove(&id);
+        state.remote_running.locked().remove(&id);
+        state.remote_starting.locked().remove(&id);
         return Err(error);
     }
     record_audit(app, &id, "Server", "Start via SSH", &instance.path);
@@ -4715,7 +4708,7 @@ async fn start_remote(app: &AppHandle, state: &AppState, instance: &ServerInstan
 }
 
 fn session_of(state: &AppState, id: &str) -> Option<String> {
-    state.remote_running.lock().expect("remote state poisoned").get(id).map(|live| live.session.clone()).filter(|name| !name.is_empty())
+    state.remote_running.locked().get(id).map(|live| live.session.clone()).filter(|name| !name.is_empty())
 }
 
 async fn remote_jar(app: &AppHandle, instance: &ServerInstance) -> Result<remote::Launch, String> {
@@ -4857,7 +4850,7 @@ async fn stop_instance_as(app: AppHandle, state: &AppState, id: String) -> Resul
 }
 
 fn request_stop(app: &AppHandle, state: &AppState, id: &str) -> Result<bool, String> {
-    let mut processes = state.processes.lock().expect("process state poisoned");
+    let mut processes = state.processes.locked();
     let process = processes.get_mut(id).ok_or("The server is not running.")?;
     let deferred = !process.ready;
     if deferred {
@@ -4878,7 +4871,7 @@ fn request_stop(app: &AppHandle, state: &AppState, id: &str) -> Result<bool, Str
 }
 
 fn write_console(state: &AppState, id: &str, line: &str) -> Result<(), String> {
-    let mut processes = state.processes.lock().expect("process state poisoned");
+    let mut processes = state.processes.locked();
     let process = processes.get_mut(id).ok_or("The server is not running.")?;
     if is_stop_command(line) && process.stop_requested_at.is_none() {
         process.stop_requested_at = Some(SystemTime::now());
@@ -4911,7 +4904,7 @@ fn instance_by_id(app: &AppHandle, id: &str) -> Result<ServerInstance, String> {
 }
 
 fn ensure_stopped(state: &AppState, id: &str) -> Result<(), String> {
-    if state.processes.lock().expect("process state poisoned").contains_key(id) {
+    if state.processes.locked().contains_key(id) {
         Err("Stop the server completely before changing data.".into())
     } else {
         Ok(())
@@ -4981,7 +4974,7 @@ pub(crate) fn looks_binary(text: &str) -> bool {
 }
 
 fn send_process_command(state: &AppState, id: &str, command: &str) -> Result<bool, String> {
-    let mut processes = state.processes.lock().expect("process state poisoned");
+    let mut processes = state.processes.locked();
     let Some(process) = processes.get_mut(id) else {
         return Ok(false);
     };
@@ -5053,7 +5046,7 @@ fn addon_status_of(state: &AppState, instance: &ServerInstance) -> AddonStatus {
             (Some((name, version)), Some(jar)) => name != jar || *version < latest,
             _ => false,
         },
-        running: state.processes.lock().expect("process state poisoned").contains_key(&instance.id),
+        running: state.processes.locked().contains_key(&instance.id),
         folder: server::events::event_folder(server).to_string_lossy().to_string(),
     }
 }
@@ -5068,7 +5061,7 @@ struct AddonAddResult {
 
 pub(crate) fn pumpkin_exe_in_use(app: &AppHandle, exe: &Path) -> bool {
     let state = app.state::<AppState>();
-    let running: HashSet<String> = state.processes.lock().expect("process state poisoned").keys().cloned().collect();
+    let running: HashSet<String> = state.processes.locked().keys().cloned().collect();
     if running.is_empty() {
         return false;
     }
@@ -5085,7 +5078,7 @@ pub(crate) fn pumpkin_exe_in_use(app: &AppHandle, exe: &Path) -> bool {
 }
 
 fn is_running(state: &AppState, id: &str) -> bool {
-    state.processes.lock().expect("process state poisoned").contains_key(id)
+    state.processes.locked().contains_key(id)
 }
 
 const TILE: u32 = 128;
@@ -5131,10 +5124,10 @@ async fn map_tile_png(
     let key = (id.clone(), if night { format!("{realm_name}#night") } else { realm_name.clone() }, z, tx, ty);
     let (cells, coarse, tiles, palettes, index) = {
         let state = app.state::<AppState>();
-        if let Some(found) = state.map_tiles.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&key) {
+        if let Some(found) = state.map_tiles.locked().get(&key) {
             return Ok((found.clone(), false));
         }
-        let index = state.map_index.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&(id.clone(), realm_name.clone())).cloned();
+        let index = state.map_index.locked().get(&(id.clone(), realm_name.clone())).cloned();
         (state.map_cells.clone(), state.map_coarse.clone(), state.map_tiles.clone(), state.map_palettes.clone(), index)
     };
     let instance = instance_by_id(&app, &id)?;
@@ -5162,14 +5155,14 @@ async fn map_tile_png(
                 if fs::read_to_string(sig).ok().as_deref() == Some(hash.as_str()) {
                     if let Ok(bytes) = fs::read(png) {
                         let bytes = Arc::new(bytes);
-                        tiles.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(key, bytes.clone());
+                        tiles.locked().insert(key, bytes.clone());
                         return Ok((bytes, false));
                     }
                 }
             }
             static PALETTE_LOAD: Mutex<()> = Mutex::new(());
-            let _loading = PALETTE_LOAD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            let held = palettes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&id).cloned();
+            let _loading = PALETTE_LOAD.locked();
+            let held = palettes.locked().get(&id).cloned();
             let mut palette_failed = false;
             let palette = match held {
                 Some(found) => found,
@@ -5190,7 +5183,7 @@ async fn map_tile_png(
                     }
                     let one = Arc::new(world::worldmap::Palette::parse(&palette_json, grass.as_deref(), foliage.as_deref()));
                     if !failed {
-                        palettes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(id.clone(), one.clone());
+                        palettes.locked().insert(id.clone(), one.clone());
                     }
                     palette_failed = failed;
                     one
@@ -5201,7 +5194,7 @@ async fn map_tile_png(
             let scale = world::worldmap::shrink_for(z);
             let full = |rx: i32, rz: i32| -> Arc<world::worldmap::Tile> {
                 let key = (id.clone(), realm_name.clone(), rx, rz);
-                if let Some(found) = cells.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&key) {
+                if let Some(found) = cells.locked().get(&key) {
                     return found.clone();
                 }
                 let stamp = match index.as_ref() {
@@ -5219,7 +5212,7 @@ async fn map_tile_png(
                 let one =
                     found.and_then(|bytes| world::worldmap::parse_tile(&bytes)).map(Arc::new).unwrap_or_else(world::worldmap::Tile::blank);
                 if scale == 1 && one.present {
-                    cells.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(key, one.clone());
+                    cells.locked().insert(key, one.clone());
                 }
                 one
             };
@@ -5230,7 +5223,7 @@ async fn map_tile_png(
                 let stamp = index.as_ref().and_then(|known| known.get(&(rx, rz)).copied());
                 let key = (id.clone(), realm_name.clone(), rx, rz, scale, stamp);
                 if stamp.is_some() {
-                    if let Some(found) = coarse.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&key) {
+                    if let Some(found) = coarse.locked().get(&key) {
                         return found.clone();
                     }
                 }
@@ -5240,7 +5233,7 @@ async fn map_tile_png(
                 }
                 let small = Arc::new(whole.shrink(scale));
                 if stamp.is_some() {
-                    coarse.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(key, small.clone());
+                    coarse.locked().insert(key, small.clone());
                 }
                 small
             };
@@ -5258,7 +5251,7 @@ async fn map_tile_png(
             if missed.get() || palette_failed {
                 return Ok((map, true));
             }
-            tiles.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(key, map.clone());
+            tiles.locked().insert(key, map.clone());
             if let Some((png, sig, hash)) = saved {
                 if let Some(dir) = png.parent() {
                     let _ = fs::create_dir_all(dir);
@@ -5298,7 +5291,7 @@ fn supply_client_jar(app: &AppHandle, instance: &ServerInstance) {
         return;
     }
     let tried = TRIED.get_or_init(Default::default);
-    if !tried.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(format!("{}|{version}", instance.id)) {
+    if !tried.locked().insert(format!("{}|{version}", instance.id)) {
         return;
     }
     let (app, instance) = (app.clone(), instance.clone());
@@ -5347,9 +5340,9 @@ fn supply_map_palette(app: &AppHandle, instance: &ServerInstance, jar: &Path) ->
         }
     }
     let state = app.state::<AppState>();
-    state.map_palettes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&instance.id);
-    state.map_tiles.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|key, _| key.0 != instance.id);
-    for (key, stamps) in state.map_index.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter_mut() {
+    state.map_palettes.locked().remove(&instance.id);
+    state.map_tiles.locked().retain(|key, _| key.0 != instance.id);
+    for (key, stamps) in state.map_index.locked().iter_mut() {
         if key.0 == instance.id {
             *stamps = Arc::new(RegionStamps::default());
         }
@@ -5537,8 +5530,8 @@ async fn lag_report(app: &AppHandle, state: &AppState, id: &str) -> Result<serve
     let (machine_memory_mib, cpu_percent) = if far {
         (0, None)
     } else {
-        let pid = state.processes.lock().expect("process state poisoned").get(&id).map(|process| process.pid);
-        let mut system = state.system.lock().expect("system state poisoned");
+        let pid = state.processes.locked().get(&id).map(|process| process.pid);
+        let mut system = state.system.locked();
         system.refresh_memory();
         let machine = system.total_memory() / 1024 / 1024;
         let cpu = pid.map(|pid| {
@@ -5588,7 +5581,7 @@ async fn lag_report(app: &AppHandle, state: &AppState, id: &str) -> Result<serve
     } else {
         server::spark::info(&instance.core, &instance.version, server)
     };
-    info.report = state.spark_reports.lock().expect("spark state poisoned").get(&id).cloned();
+    info.report = state.spark_reports.locked().get(&id).cloned();
     found.spark = Some(info);
     Ok(found)
 }
@@ -5645,12 +5638,7 @@ async fn relook_remote(app: &AppHandle, instances: &[ServerInstance], looked: &m
 const SSH_GIVE_UP_AFTER: u32 = 3;
 
 fn ssh_paused(app: &AppHandle, host: &str) -> bool {
-    app.state::<AppState>()
-        .remote_failures
-        .lock()
-        .expect("remote state poisoned")
-        .get(host)
-        .is_some_and(|failed| *failed >= SSH_GIVE_UP_AFTER)
+    app.state::<AppState>().remote_failures.locked().get(host).is_some_and(|failed| *failed >= SSH_GIVE_UP_AFTER)
 }
 
 fn start_remote_watcher(app: AppHandle) {
@@ -5682,28 +5670,27 @@ fn start_remote_watcher(app: AppHandle) {
                 }
                 match remote::live_state_checked(&app, &host, &servers).await {
                     Ok(found) => {
-                        app.state::<AppState>().remote_failures.lock().expect("remote state poisoned").remove(&host);
+                        app.state::<AppState>().remote_failures.locked().remove(&host);
                         alive.extend(found);
                         answered.insert(host.clone(), std::time::Instant::now());
-                        app.state::<AppState>().remote_unreachable.lock().expect("remote state poisoned").remove(&host);
+                        app.state::<AppState>().remote_unreachable.locked().remove(&host);
                     }
                     Err(_) => {
-                        *app.state::<AppState>().remote_failures.lock().expect("remote state poisoned").entry(host.clone()).or_insert(0) +=
-                            1;
-                        app.state::<AppState>().remote_unreachable.lock().expect("remote state poisoned").insert(host.clone());
+                        *app.state::<AppState>().remote_failures.locked().entry(host.clone()).or_insert(0) += 1;
+                        app.state::<AppState>().remote_unreachable.locked().insert(host.clone());
                         let fresh = answered.get(&host).is_some_and(|when| when.elapsed() < KEEP_BLIND);
                         if fresh {
                             blind.push(host.clone());
                         }
                     }
                 }
-                app.state::<AppState>().remote_checked.lock().expect("remote state poisoned").insert(host);
+                app.state::<AppState>().remote_checked.locked().insert(host);
             }
             relook_remote(&app, &instances, &mut looked).await;
             let state = app.state::<AppState>();
             {
-                let mut have = state.remote_running.lock().expect("remote state poisoned");
-                let mut starting = state.remote_starting.lock().expect("remote state poisoned");
+                let mut have = state.remote_running.locked();
+                let mut starting = state.remote_starting.locked();
                 for one in instances.iter().filter(|one| blind.contains(&one.remote_host)) {
                     if let Some(kept) = have.get(&one.id).cloned() {
                         alive.entry(one.id.clone()).or_insert(kept);
@@ -5721,7 +5708,7 @@ fn start_remote_watcher(app: AppHandle) {
                     for one in instances.iter().filter(|one| !one.remote_host.is_empty() && !blind.contains(&one.remote_host)) {
                         let was = have.contains_key(&one.id);
                         let now = alive.contains_key(&one.id);
-                        let reachable = !state.remote_unreachable.lock().expect("remote state poisoned").contains(&one.remote_host);
+                        let reachable = !state.remote_unreachable.locked().contains(&one.remote_host);
                         if was && !now && reachable {
                             if server::runlog::take_asked(&one.id) {
                                 note_run(&app, &one.id, "stop", "");
@@ -5738,7 +5725,7 @@ fn start_remote_watcher(app: AppHandle) {
                 *have = alive.clone();
             }
             for one in instances.iter().filter(|one| alive.contains_key(&one.id)) {
-                if !app.state::<AppState>().remote_tailing.lock().expect("remote state poisoned").insert(one.id.clone()) {
+                if !app.state::<AppState>().remote_tailing.locked().insert(one.id.clone()) {
                     continue;
                 }
                 let app = app.clone();
@@ -5787,7 +5774,7 @@ fn start_remote_watcher(app: AppHandle) {
                     if let Err(error) = result {
                         eprintln!("[remote] tail: {error}");
                     }
-                    app.state::<AppState>().remote_tailing.lock().expect("remote state poisoned").remove(&id);
+                    app.state::<AppState>().remote_tailing.locked().remove(&id);
                 });
             }
         }
@@ -5805,7 +5792,7 @@ fn start_lag_watcher(app: AppHandle) {
         loop {
             thread::sleep(Duration::from_secs(10));
             let state = app.state::<AppState>();
-            let running: Vec<String> = state.processes.lock().expect("process state poisoned").keys().cloned().collect();
+            let running: Vec<String> = state.processes.locked().keys().cloned().collect();
             watches.retain(|id, _| running.contains(id));
             let now = unix_now();
             for id in running {
@@ -6298,7 +6285,7 @@ async fn studio_watch_for(app: AppHandle, id: String, guest: bool) -> Result<boo
         }
         None => false,
     };
-    if join(&mut studio_watchers().lock().unwrap_or_else(|poison| poison.into_inner())) {
+    if join(&mut studio_watchers().locked()) {
         return Ok(true);
     }
     if addons::pumpkin::is_pumpkin(&instance.core) {
@@ -6307,7 +6294,7 @@ async fn studio_watch_for(app: AppHandle, id: String, guest: bool) -> Result<boo
     let Ok((line, token, conn)) = studio_line(&app, &instance).await else { return Ok(false) };
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     {
-        let mut all = studio_watchers().lock().unwrap_or_else(|poison| poison.into_inner());
+        let mut all = studio_watchers().locked();
         if join(&mut all) {
             return Ok(true);
         }
@@ -6321,7 +6308,7 @@ async fn studio_watch_for(app: AppHandle, id: String, guest: bool) -> Result<boo
         };
         let _ = studio::watch_on(line, &token, &stop, |message| tell(message.to_string())).await;
         drop(conn);
-        let mut all = studio_watchers().lock().unwrap_or_else(|poison| poison.into_inner());
+        let mut all = studio_watchers().locked();
         if all.get(&id).is_some_and(|now| Arc::ptr_eq(&now.stop, &stop)) {
             all.remove(&id);
             drop(all);
@@ -6334,7 +6321,7 @@ async fn studio_watch_for(app: AppHandle, id: String, guest: bool) -> Result<boo
 fn studio_watch_pumpkin(app: AppHandle, instance: ServerInstance, id: String, guest: bool) -> bool {
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     {
-        let mut all = studio_watchers().lock().unwrap_or_else(|poison| poison.into_inner());
+        let mut all = studio_watchers().locked();
         if let Some(open) = all.get_mut(&id) {
             if guest {
                 open.guests = true;
@@ -6403,11 +6390,11 @@ fn pumpkin_permission_watch(app: &AppHandle, event: &ServerLogEvent) {
     }
     let Some(seen) = addons::pumpkin::permission_line(&event.line) else {
         if !event.line.trim().is_empty() {
-            pumpkin_asked().lock().unwrap_or_else(|poison| poison.into_inner()).reading.remove(&event.server_id);
+            pumpkin_asked().locked().reading.remove(&event.server_id);
         }
         return;
     };
-    let mut held = pumpkin_asked().lock().unwrap_or_else(|poison| poison.into_inner());
+    let mut held = pumpkin_asked().locked();
     match seen {
         addons::pumpkin::PermissionLine::Asks(plugin) => {
             held.asked.insert((event.server_id.clone(), plugin.clone()), Vec::new());
@@ -6772,7 +6759,7 @@ struct ModpackCreateInput {
 }
 
 async fn ensure_remote_stopped(app: &AppHandle, state: &AppState, instance: &ServerInstance) -> Result<(), String> {
-    let listed = state.remote_running.lock().expect("remote state poisoned").contains_key(&instance.id);
+    let listed = state.remote_running.locked().contains_key(&instance.id);
     if listed {
         return Err("Stop the server first.".into());
     }
@@ -7153,7 +7140,7 @@ fn sweep_stray_helpers(app: &AppHandle) {
 fn shutdown_managed_servers(app: &AppHandle) {
     let state = app.state::<AppState>();
     let pending = {
-        let mut processes = state.processes.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut processes = state.processes.locked();
         for process in processes.values_mut() {
             if let Some(stdin) = process.child.stdin.as_mut() {
                 let _ = stdin.write_all(b"stop\n");
@@ -7171,7 +7158,7 @@ fn shutdown_managed_servers(app: &AppHandle) {
     let deadline = Instant::now() + Duration::from_secs(25);
     loop {
         {
-            let mut processes = state.processes.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut processes = state.processes.locked();
             processes.retain(|_, process| !matches!(process.child.try_wait(), Ok(Some(_))));
             if processes.is_empty() {
                 return;
@@ -7182,7 +7169,7 @@ fn shutdown_managed_servers(app: &AppHandle) {
         }
         thread::sleep(Duration::from_millis(250));
     }
-    let mut processes = state.processes.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut processes = state.processes.locked();
     for process in processes.values_mut() {
         kill_process_tree(process.pid);
         let _ = process.child.kill();

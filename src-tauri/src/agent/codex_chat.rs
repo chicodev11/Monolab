@@ -1,4 +1,5 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -236,7 +237,7 @@ fn model_name(model: &str) -> Result<String, String> {
 }
 
 pub fn state(server: &str) -> ChatState {
-    let all = sessions().lock().expect("codex poisoned");
+    let all = sessions().locked();
     let id = all.iter().find(|(_, one)| one.server == server).map(|(id, _)| id.clone()).unwrap_or_default();
     ChatState { id, pending: Vec::new(), screen: false }
 }
@@ -255,23 +256,20 @@ pub fn open(app: &AppHandle, server: &str, fresh: bool, mode: &str, model: &str)
         }
     }
     let id = format!("codex{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis()).unwrap_or(0));
-    sessions()
-        .lock()
-        .expect("codex poisoned")
-        .insert(id.clone(), Session { server: server.to_string(), mode: mode.to_string(), model, turn: None });
+    sessions().locked().insert(id.clone(), Session { server: server.to_string(), mode: mode.to_string(), model, turn: None });
     Ok(id)
 }
 
 pub fn set_model(id: &str, model: &str) -> Result<(), String> {
     let model = model_name(model)?;
-    let mut all = sessions().lock().expect("codex poisoned");
+    let mut all = sessions().locked();
     all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?.model = model;
     Ok(())
 }
 
 pub fn set_mode(id: &str, mode: &str) -> Result<(), String> {
     sandbox(mode)?;
-    let mut all = sessions().lock().expect("codex poisoned");
+    let mut all = sessions().locked();
     all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?.mode = mode.to_string();
     Ok(())
 }
@@ -311,7 +309,7 @@ fn prompt_parts(app: &AppHandle, server: &str, content: &Value) -> Result<(Strin
 pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
     let content: Value = serde_json::from_str(content).map_err(|error| format!("The content to send is invalid: {error}"))?;
     let (server, mode, model) = {
-        let all = sessions().lock().expect("codex poisoned");
+        let all = sessions().locked();
         let one = all.get(id).ok_or("The conversation has ended. Please open it again.")?;
         if one.turn.is_some() {
             return Err("Codex is still answering. Send it when it finishes.".into());
@@ -363,7 +361,7 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
     let user = json!({ "type": "user", "message": { "role": "user", "content": content } }).to_string();
     remember(app, &server, &user);
     emit(app, id, user, false);
-    if let Some(one) = sessions().lock().expect("codex poisoned").get_mut(id) {
+    if let Some(one) = sessions().locked().get_mut(id) {
         one.turn = Some(child);
     }
 
@@ -374,7 +372,7 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
                 let text = line.trim().to_string();
                 if !text.is_empty() && !text.starts_with("Reading additional input") {
-                    errors.lock().expect("codex poisoned").push(text);
+                    errors.locked().push(text);
                 }
             }
         });
@@ -402,11 +400,11 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
                 emit(&app, &key, text, false);
             }
         }
-        let child = sessions().lock().expect("codex poisoned").get_mut(&key).and_then(|one| one.turn.take());
+        let child = sessions().locked().get_mut(&key).and_then(|one| one.turn.take());
         let failed = child.map(|mut one| one.wait().map(|status| !status.success()).unwrap_or(true)).unwrap_or(false);
         if !finished {
             std::thread::sleep(std::time::Duration::from_millis(100));
-            let said = errors.lock().expect("codex poisoned").join("\n");
+            let said = errors.locked().join("\n");
             let result = if failed && !said.is_empty() {
                 json!({ "type": "result", "subtype": "error", "is_error": true, "result": said })
             } else {
@@ -515,7 +513,7 @@ fn translate(event: &Value) -> Vec<Value> {
 }
 
 pub fn interrupt(app: &AppHandle, id: &str) -> Result<(), String> {
-    let mut all = sessions().lock().expect("codex poisoned");
+    let mut all = sessions().locked();
     let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
     if let Some(child) = one.turn.as_mut() {
         crate::kill_process_tree(child.id());
@@ -538,7 +536,7 @@ pub fn has_history(app: &AppHandle, server: &str) -> bool {
 }
 
 pub fn close(id: &str) {
-    if let Some(mut one) = sessions().lock().expect("codex poisoned").remove(id) {
+    if let Some(mut one) = sessions().locked().remove(id) {
         if let Some(child) = one.turn.as_mut() {
             crate::kill_process_tree(child.id());
             let _ = child.kill();
@@ -547,15 +545,14 @@ pub fn close(id: &str) {
 }
 
 pub fn close_server(server: &str) {
-    let ids: Vec<String> =
-        sessions().lock().expect("codex poisoned").iter().filter(|(_, one)| one.server == server).map(|(id, _)| id.clone()).collect();
+    let ids: Vec<String> = sessions().locked().iter().filter(|(_, one)| one.server == server).map(|(id, _)| id.clone()).collect();
     for id in ids {
         close(&id);
     }
 }
 
 pub fn close_all() {
-    let ids: Vec<String> = sessions().lock().expect("codex poisoned").keys().cloned().collect();
+    let ids: Vec<String> = sessions().locked().keys().cloned().collect();
     for id in ids {
         close(&id);
     }

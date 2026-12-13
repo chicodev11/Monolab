@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
@@ -33,7 +34,7 @@ impl ServerCertVerifier for Recorder {
         _ocsp_response: &[u8],
         _now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
-        *self.seen.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(end_entity.to_vec());
+        *self.seen.locked() = Some(end_entity.to_vec());
         Ok(ServerCertVerified::assertion())
     }
 
@@ -120,7 +121,7 @@ pub fn peek(address: &str, port: u16, wait: Duration) -> Result<Peek, String> {
         .with_no_client_auth();
     let name = ServerName::try_from(address.to_string()).unwrap_or_else(|_| ServerName::try_from("localhost").expect("a fixed name"));
     let mut tls = rustls::ClientConnection::new(Arc::new(config), name).map_err(|error| error.to_string())?;
-    let taken = || recorder.seen.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+    let taken = || recorder.seen.locked().take();
     loop {
         if let Some(der) = taken() {
             return Ok(Peek::Certificate(fingerprint(&der)));

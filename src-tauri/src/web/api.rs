@@ -1,4 +1,5 @@
 use super::auth::{self, Account};
+use crate::app::locks::LockExt;
 use tauri::{AppHandle, Manager};
 
 static DIST: include_dir::Dir<'_> = include_dir::include_dir!("$CARGO_MANIFEST_DIR/../dist");
@@ -647,7 +648,7 @@ pub fn wait_for_events(app: &AppHandle, after: u64, most: std::time::Duration) -
     loop {
         {
             let held = app.state::<crate::WebEvents>();
-            let queue = held.lock().expect("web events poisoned");
+            let queue = held.locked();
             let newest = queue.last().map(|(at, _, _)| *at).unwrap_or(0);
             if newest != after {
                 drop(queue);
@@ -663,7 +664,7 @@ pub fn wait_for_events(app: &AppHandle, after: u64, most: std::time::Duration) -
 
 pub fn events_since(app: &AppHandle, after: u64) -> String {
     let held = app.state::<crate::WebEvents>();
-    let queue = held.lock().expect("web events poisoned");
+    let queue = held.locked();
     let from = queue.iter().position(|(at, _, _)| *at > after).unwrap_or(queue.len());
     let events: Vec<serde_json::Value> =
         queue[from..].iter().map(|(_, event, payload)| serde_json::json!({ "event": event, "payload": payload })).collect();

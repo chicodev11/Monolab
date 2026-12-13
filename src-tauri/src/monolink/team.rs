@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -484,7 +485,7 @@ pub fn added_plugins(category: &str, action: &str, detail: &str) -> Vec<String> 
 pub fn file_changed(app: &AppHandle, instance: &str, path: &str) {
     static LAST: OnceLock<Mutex<HashMap<(String, String), Instant>>> = OnceLock::new();
     {
-        let mut last = LAST.get_or_init(Default::default).lock().unwrap_or_else(|poison| poison.into_inner());
+        let mut last = LAST.get_or_init(Default::default).locked();
         let key = (instance.to_string(), path.to_string());
         if last.get(&key).is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
             return;
@@ -629,8 +630,8 @@ fn download_begin(app: &AppHandle, grant: &Grant, servers: &[String], body: &Val
         _ => return Err("Unknown download.".into()),
     };
     let size = std::fs::metadata(&path).map_err(|error| format!("Could not read the file: {error}"))?.len();
-    let id = format!("dl-{}-{}", crate::unix_now(), downloads().lock().unwrap_or_else(|poison| poison.into_inner()).len());
-    let mut held = downloads().lock().unwrap_or_else(|poison| poison.into_inner());
+    let id = format!("dl-{}-{}", crate::unix_now(), downloads().locked().len());
+    let mut held = downloads().locked();
     held.retain(|_, (_, old, _, at, temp)| {
         let keep = at.elapsed() < DOWNLOAD_FOR;
         if !keep && *temp {
@@ -648,14 +649,14 @@ fn download_part(grant: &Grant, body: &Value) -> Result<Value, String> {
     let id = body.get("download").and_then(Value::as_str).unwrap_or_default();
     let at = body.get("at").and_then(Value::as_u64).unwrap_or(0);
     let (path, size, temp) = {
-        let held = downloads().lock().unwrap_or_else(|poison| poison.into_inner());
+        let held = downloads().locked();
         let (team, path, size, _, temp) =
             held.get(id).filter(|one| one.0 == grant.team).ok_or("This download has ended. Start it again.")?;
         let _ = team;
         (path.clone(), *size, *temp)
     };
     let Some((from, to)) = crate::monolink::team_storage::part_range(size, at, DOWNLOAD_PART) else {
-        if let Some((_, path, _, _, temp)) = downloads().lock().unwrap_or_else(|poison| poison.into_inner()).remove(id) {
+        if let Some((_, path, _, _, temp)) = downloads().locked().remove(id) {
             if temp {
                 let _ = std::fs::remove_file(path);
             }
@@ -679,8 +680,7 @@ pub async fn team_people(app: &AppHandle, instance: &str) -> Vec<String> {
     for team in teams {
         let cached = CACHE
             .get_or_init(Default::default)
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
+            .locked()
             .get(&team)
             .filter(|(at, _)| at.elapsed() < Duration::from_secs(60))
             .map(|(_, list)| list.clone());
@@ -695,11 +695,7 @@ pub async fn team_people(app: &AppHandle, instance: &str) -> Vec<String> {
                     .filter_map(|one| one["handle"].as_str())
                     .map(|handle| format!("@{handle}"))
                     .collect();
-                CACHE
-                    .get_or_init(Default::default)
-                    .lock()
-                    .unwrap_or_else(|poison| poison.into_inner())
-                    .insert(team.clone(), (Instant::now(), list.clone()));
+                CACHE.get_or_init(Default::default).locked().insert(team.clone(), (Instant::now(), list.clone()));
                 list
             }
         };
@@ -728,13 +724,13 @@ fn mark_seen(instance: &str, handle: &str) {
     if instance.is_empty() {
         return;
     }
-    let mut all = seen().lock().unwrap_or_else(|poison| poison.into_inner());
+    let mut all = seen().locked();
     all.retain(|_, at| at.elapsed() < PRESENT_FOR);
     all.insert((instance.to_string(), handle.to_ascii_lowercase()), Instant::now());
 }
 
 pub fn present(instance: &str, except: &str) -> Vec<String> {
-    let all = seen().lock().unwrap_or_else(|poison| poison.into_inner());
+    let all = seen().locked();
     let mut out: Vec<String> = all
         .iter()
         .filter(|((id, handle), at)| id == instance && at.elapsed() < PRESENT_FOR && !handle.eq_ignore_ascii_case(except))
@@ -750,18 +746,13 @@ fn host_page() -> &'static Mutex<Option<(String, Instant)>> {
 }
 
 fn host_viewing() -> Option<String> {
-    host_page()
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
-        .as_ref()
-        .filter(|(_, at)| at.elapsed() < PRESENT_FOR)
-        .map(|(id, _)| id.clone())
+    host_page().locked().as_ref().filter(|(_, at)| at.elapsed() < PRESENT_FOR).map(|(id, _)| id.clone())
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn team_presence(id: String) -> Vec<String> {
-    *host_page().lock().unwrap_or_else(|poison| poison.into_inner()) = Some((id.clone(), Instant::now()));
+    *host_page().locked() = Some((id.clone(), Instant::now()));
     present(&id, "")
 }
 

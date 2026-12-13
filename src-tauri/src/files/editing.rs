@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -33,7 +34,7 @@ fn clean(path: &str) -> String {
 }
 
 fn update(server: &str, path: &str, who: &str, closed: bool, now: Instant) -> Option<Vec<String>> {
-    let mut held = OPEN.lock().unwrap_or_else(|poison| poison.into_inner());
+    let mut held = OPEN.locked();
     let table = held.get_or_insert_with(HashMap::new);
     table.retain(|_, people| {
         people.retain(|_, at| now.duration_since(*at) < OPEN_FOR);
@@ -75,7 +76,7 @@ pub fn mark(app: &AppHandle, server: &str, path: &str, who: &str, closed: bool) 
 
 pub fn people(server: &str) -> Vec<(String, Vec<String>)> {
     let now = Instant::now();
-    let held = OPEN.lock().unwrap_or_else(|poison| poison.into_inner());
+    let held = OPEN.locked();
     let mut out: Vec<(String, Vec<String>)> = held
         .as_ref()
         .map(|table| {

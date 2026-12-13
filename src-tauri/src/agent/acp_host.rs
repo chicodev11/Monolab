@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::Read;
@@ -141,10 +142,10 @@ fn reader(mut stream: impl Read + Send + 'static, output: Arc<Mutex<Output>>, li
             };
             let text = String::from_utf8_lossy(&carry[..good]).to_string();
             carry.drain(..good);
-            push_output(&mut output.lock().expect("terminal poisoned"), &text, limit);
+            push_output(&mut output.locked(), &text, limit);
         }
         if !carry.is_empty() {
-            push_output(&mut output.lock().expect("terminal poisoned"), &String::from_utf8_lossy(&carry), limit);
+            push_output(&mut output.locked(), &String::from_utf8_lossy(&carry), limit);
         }
     });
 }
@@ -154,7 +155,7 @@ pub fn create(owner: &str, roots: &[PathBuf], params: &Value) -> Result<Value, S
     if command.is_empty() {
         return Err("No command to run.".into());
     }
-    if terminals().lock().expect("terminals poisoned").keys().filter(|(who, _)| who == owner).count() >= MAX_TERMINALS {
+    if terminals().locked().keys().filter(|(who, _)| who == owner).count() >= MAX_TERMINALS {
         return Err("Too many terminals are open. Release one first.".into());
     }
     let args: Vec<String> =
@@ -187,22 +188,22 @@ pub fn create(owner: &str, roots: &[PathBuf], params: &Value) -> Result<Value, S
     {
         let (child, output) = (child.clone(), output.clone());
         std::thread::spawn(move || loop {
-            let status = child.lock().expect("terminal poisoned").try_wait();
+            let status = child.locked().try_wait();
             match status {
                 Ok(Some(status)) => {
-                    output.lock().expect("terminal poisoned").exit = Some((status.code(), signal_of(&status)));
+                    output.locked().exit = Some((status.code(), signal_of(&status)));
                     break;
                 }
                 Ok(None) => std::thread::sleep(Duration::from_millis(100)),
                 Err(_) => {
-                    output.lock().expect("terminal poisoned").exit = Some((None, None));
+                    output.locked().exit = Some((None, None));
                     break;
                 }
             }
         });
     }
     let id = format!("term{}", crate::agent::acp::next_number());
-    terminals().lock().expect("terminals poisoned").insert((owner.to_string(), id.clone()), Terminal { child, output });
+    terminals().locked().insert((owner.to_string(), id.clone()), Terminal { child, output });
     Ok(json!({ "terminalId": id }))
 }
 
@@ -220,8 +221,7 @@ fn signal_of(_: &std::process::ExitStatus) -> Option<String> {
 fn output_of(owner: &str, params: &Value) -> Result<Arc<Mutex<Output>>, String> {
     let id = params["terminalId"].as_str().unwrap_or_default();
     terminals()
-        .lock()
-        .expect("terminals poisoned")
+        .locked()
         .get(&(owner.to_string(), id.to_string()))
         .map(|one| one.output.clone())
         .ok_or_else(|| "That terminal is gone.".into())
@@ -233,7 +233,7 @@ fn exit_json(exit: &(Option<i32>, Option<String>)) -> Value {
 
 pub fn output(owner: &str, params: &Value) -> Result<Value, String> {
     let output = output_of(owner, params)?;
-    let now = output.lock().expect("terminal poisoned");
+    let now = output.locked();
     let mut answer = json!({ "output": now.text, "truncated": now.truncated });
     if let Some(exit) = &now.exit {
         answer["exitStatus"] = exit_json(exit);
@@ -245,10 +245,10 @@ pub fn wait_for_exit(owner: &str, params: &Value) -> Result<Value, String> {
     let output = output_of(owner, params)?;
     let key = (owner.to_string(), params["terminalId"].as_str().unwrap_or_default().to_string());
     loop {
-        if let Some(exit) = &output.lock().expect("terminal poisoned").exit {
+        if let Some(exit) = &output.locked().exit {
             return Ok(exit_json(exit));
         }
-        if !terminals().lock().expect("terminals poisoned").contains_key(&key) {
+        if !terminals().locked().contains_key(&key) {
             return Err("That terminal was released.".into());
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -256,7 +256,7 @@ pub fn wait_for_exit(owner: &str, params: &Value) -> Result<Value, String> {
 }
 
 fn stop(terminal: &Terminal) {
-    let mut child = terminal.child.lock().expect("terminal poisoned");
+    let mut child = terminal.child.locked();
     if matches!(child.try_wait(), Ok(None)) {
         crate::kill_process_tree(child.id());
         let _ = child.kill();
@@ -265,7 +265,7 @@ fn stop(terminal: &Terminal) {
 
 pub fn kill(owner: &str, params: &Value) -> Result<Value, String> {
     let id = params["terminalId"].as_str().unwrap_or_default();
-    let all = terminals().lock().expect("terminals poisoned");
+    let all = terminals().locked();
     let one = all.get(&(owner.to_string(), id.to_string())).ok_or("That terminal is gone.")?;
     stop(one);
     Ok(Value::Null)
@@ -273,7 +273,7 @@ pub fn kill(owner: &str, params: &Value) -> Result<Value, String> {
 
 pub fn release(owner: &str, params: &Value) -> Result<Value, String> {
     let id = params["terminalId"].as_str().unwrap_or_default();
-    if let Some(one) = terminals().lock().expect("terminals poisoned").remove(&(owner.to_string(), id.to_string())) {
+    if let Some(one) = terminals().locked().remove(&(owner.to_string(), id.to_string())) {
         stop(&one);
     }
     Ok(Value::Null)
@@ -281,7 +281,7 @@ pub fn release(owner: &str, params: &Value) -> Result<Value, String> {
 
 pub fn release_all(owner: &str) {
     let gone: Vec<Terminal> = {
-        let mut all = terminals().lock().expect("terminals poisoned");
+        let mut all = terminals().locked();
         let keys: Vec<_> = all.keys().filter(|(who, _)| who == owner).cloned().collect();
         keys.into_iter().filter_map(|key| all.remove(&key)).collect()
     };

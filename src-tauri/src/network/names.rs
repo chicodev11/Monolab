@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -53,7 +54,7 @@ fn inner() -> &'static Mutex<Inner> {
 }
 
 fn held() -> std::sync::MutexGuard<'static, Inner> {
-    inner().lock().unwrap_or_else(|poison| poison.into_inner())
+    inner().locked()
 }
 
 pub fn state() -> RelayState {

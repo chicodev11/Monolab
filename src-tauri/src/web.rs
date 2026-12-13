@@ -3,6 +3,7 @@ pub mod auth;
 pub mod commands;
 pub mod tls;
 
+use crate::app::locks::LockExt;
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{IpAddr, TcpListener, TcpStream},
@@ -93,7 +94,7 @@ pub fn bind_address(saved: &str) -> Result<IpAddr, String> {
 pub fn start(app: &AppHandle, port: u16) -> Result<(String, u16), String> {
     let running: Running = app.state::<Running>().inner().clone();
     {
-        let held = running.lock().expect("web panel poisoned");
+        let held = running.locked();
         if let Some(panel) = held.as_ref() {
             return Ok((String::new(), panel.port));
         }
@@ -154,13 +155,13 @@ pub fn start(app: &AppHandle, port: u16) -> Result<(String, u16), String> {
     });
 
     println!("[web] {}://{}:{port}/", if https { "https" } else { "http" }, tls::knock_address(bound));
-    *running.lock().expect("web panel poisoned") = Some(Panel { port, bound, https, stop, guard });
+    *running.locked() = Some(Panel { port, bound, https, stop, guard });
     Ok((String::new(), port))
 }
 
 pub fn stop(app: &AppHandle) {
     let running: Running = app.state::<Running>().inner().clone();
-    let Some(panel) = running.lock().expect("web panel poisoned").take() else {
+    let Some(panel) = running.locked().take() else {
         return;
     };
     panel.stop.store(true, Ordering::Relaxed);

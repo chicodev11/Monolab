@@ -1,4 +1,5 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -327,19 +328,19 @@ fn app_sink(app: &AppHandle) -> Sink {
 }
 
 fn sink_of(id: &str) -> Option<Sink> {
-    live().lock().expect("acp poisoned").get(id).map(|one| one.sink.clone())
+    live().locked().get(id).map(|one| one.sink.clone())
 }
 
 fn write_to(stdin: &Mutex<ChildStdin>, message: &Value) -> Result<(), String> {
     let mut line = message.to_string();
     line.push('\n');
-    let mut stdin = stdin.lock().expect("acp stdin poisoned");
+    let mut stdin = stdin.locked();
     stdin.write_all(line.as_bytes()).map_err(|error| format!("Could not send to the agent: {error}"))?;
     stdin.flush().map_err(|error| error.to_string())
 }
 
 fn stdin_of(id: &str) -> Result<Arc<Mutex<ChildStdin>>, String> {
-    let all = live().lock().expect("acp poisoned");
+    let all = live().locked();
     let one = all.get(id).filter(|one| one.alive).ok_or("The agent has stopped. Please open it again.")?;
     Ok(one.stdin.clone())
 }
@@ -358,7 +359,7 @@ fn request(id: &str, method: &str, params: Value, timeout: Option<Duration>) -> 
     let stdin = stdin_of(id).map_err(failed)?;
     let number = next_id();
     let (tell, hear) = channel();
-    waiters().lock().expect("acp waiters poisoned").insert((id.to_string(), number), tell);
+    waiters().locked().insert((id.to_string(), number), tell);
     let sent = write_to(&stdin, &json!({ "jsonrpc": "2.0", "id": number, "method": method, "params": params }));
     let answer = match sent {
         Err(error) => Err(failed(error)),
@@ -371,7 +372,7 @@ fn request(id: &str, method: &str, params: Value, timeout: Option<Duration>) -> 
         }
         .and_then(|result| result),
     };
-    waiters().lock().expect("acp waiters poisoned").remove(&(id.to_string(), number));
+    waiters().locked().remove(&(id.to_string(), number));
     answer
 }
 
@@ -390,7 +391,7 @@ fn request_key(id: &Value) -> String {
 fn handle_line(sink: &Sink, key: &str, line: &str) {
     match classify(line) {
         Incoming::Response { id, result } => {
-            if let Some(tell) = waiters().lock().expect("acp waiters poisoned").remove(&(key.to_string(), id)) {
+            if let Some(tell) = waiters().locked().remove(&(key.to_string(), id)) {
                 let _ = tell.send(result);
             }
         }
@@ -402,12 +403,12 @@ fn handle_line(sink: &Sink, key: &str, line: &str) {
         Incoming::Request { id, method, params } => {
             if method == "session/request_permission" {
                 let shown = json!({ "requestId": request_key(&id), "request": params });
-                if let Some(one) = live().lock().expect("acp poisoned").get_mut(key) {
+                if let Some(one) = live().locked().get_mut(key) {
                     one.pending.push((request_key(&id), id, shown.to_string()));
                 }
                 sink(key, "permission", shown);
             } else if method.starts_with("fs/") || method.starts_with("terminal/") {
-                let roots = live().lock().expect("acp poisoned").get(key).map(|one| one.setup.roots.clone()).unwrap_or_default();
+                let roots = live().locked().get(key).map(|one| one.setup.roots.clone()).unwrap_or_default();
                 let key = key.to_string();
                 std::thread::spawn(move || {
                     let answer = crate::agent::acp_host::handle(&key, &roots, &method, &params)
@@ -453,7 +454,7 @@ fn spawn(sink: Sink, setup: Setup, server: &str, agent: &str, launch: &Launch, c
     let stderr = child.stderr.take();
 
     let id = format!("acp{}", next_id());
-    live().lock().expect("acp poisoned").insert(
+    live().locked().insert(
         id.clone(),
         Agent {
             server: server.to_string(),
@@ -488,13 +489,13 @@ fn spawn(sink: Sink, setup: Setup, server: &str, agent: &str, launch: &Launch, c
                 handle_line(&sink, &key, &line);
             }
         }
-        if let Some(one) = live().lock().expect("acp poisoned").get_mut(&key) {
+        if let Some(one) = live().locked().get_mut(&key) {
             one.alive = false;
             one.busy = false;
             one.pending.clear();
             let _ = one.child.wait();
         }
-        waiters().lock().expect("acp waiters poisoned").retain(|(owner, _), _| owner != &key);
+        waiters().locked().retain(|(owner, _), _| owner != &key);
         sink(&key, "exited", Value::Null);
     });
     Ok(id)
@@ -542,13 +543,8 @@ fn session_params(setup: &Setup, capabilities: &Value) -> Result<(Value, bool), 
 }
 
 fn make_room(server: &str) {
-    let mut ids: Vec<(String, bool)> = live()
-        .lock()
-        .expect("acp poisoned")
-        .iter()
-        .filter(|(_, one)| one.server == server)
-        .map(|(id, one)| (id.clone(), one.alive && one.busy))
-        .collect();
+    let mut ids: Vec<(String, bool)> =
+        live().locked().iter().filter(|(_, one)| one.server == server).map(|(id, one)| (id.clone(), one.alive && one.busy)).collect();
     ids.sort_by_key(|(id, _)| id.trim_start_matches("acp").parse::<u64>().unwrap_or(0));
     while ids.len() >= LIVE_AGENTS {
         let at = ids.iter().position(|(_, busy)| !busy).unwrap_or(0);
@@ -592,7 +588,7 @@ pub fn open(app: &AppHandle, server: &str, agent: &str, session: &str) -> Result
 }
 
 fn setup_of(id: &str) -> Result<(Arc<Setup>, Value), String> {
-    let all = live().lock().expect("acp poisoned");
+    let all = live().locked();
     let one = all.get(id).filter(|one| one.alive).ok_or("The agent has stopped. Please open it again.")?;
     Ok((one.setup.clone(), one.capabilities.clone()))
 }
@@ -615,7 +611,7 @@ fn start_session(id: &str, session: &str) -> Result<AcpOpened, String> {
     let capabilities = hello.get("agentCapabilities").cloned().unwrap_or_else(|| json!({}));
     let can_load = capabilities.get("loadSession").and_then(Value::as_bool).unwrap_or(false);
     let auth_methods = hello.get("authMethods").cloned().unwrap_or_else(|| json!([]));
-    if let Some(one) = live().lock().expect("acp poisoned").get_mut(id) {
+    if let Some(one) = live().locked().get_mut(id) {
         one.capabilities = capabilities.clone();
     }
     let mut opened = AcpOpened {
@@ -659,7 +655,7 @@ fn new_session(id: &str, session: &str) -> Result<(String, Value, Value), RpcErr
     if session_id.is_empty() {
         return Err(failed("The agent didn't start a conversation.".into()));
     }
-    if let Some(one) = live().lock().expect("acp poisoned").get_mut(id) {
+    if let Some(one) = live().locked().get_mut(id) {
         one.session = session_id.clone();
         one.briefing = (!takes_prompt && session.is_empty()).then(|| setup.briefing.clone());
     }
@@ -684,7 +680,7 @@ pub fn authenticate(id: &str, method: &str) -> Result<AcpOpened, String> {
 }
 
 fn session_of(id: &str) -> Result<String, String> {
-    let all = live().lock().expect("acp poisoned");
+    let all = live().locked();
     let one = all.get(id).filter(|one| one.alive).ok_or("The agent has stopped. Please open it again.")?;
     if one.session.is_empty() {
         return Err("Sign in to the agent first.".into());
@@ -699,7 +695,7 @@ pub fn prompt(id: &str, content: &str) -> Result<(), String> {
     }
     let session = session_of(id)?;
     {
-        let mut all = live().lock().expect("acp poisoned");
+        let mut all = live().locked();
         let one = all.get_mut(id).ok_or("The agent has stopped. Please open it again.")?;
         if one.busy {
             return Err("The agent is still working. Wait for it, or stop it first.".into());
@@ -713,7 +709,7 @@ pub fn prompt(id: &str, content: &str) -> Result<(), String> {
     let key = id.to_string();
     std::thread::spawn(move || {
         let answer = request(&key, "session/prompt", json!({ "sessionId": session, "prompt": blocks }), None);
-        if let Some(one) = live().lock().expect("acp poisoned").get_mut(&key) {
+        if let Some(one) = live().locked().get_mut(&key) {
             one.busy = false;
         }
         let data = match answer {
@@ -727,12 +723,8 @@ pub fn prompt(id: &str, content: &str) -> Result<(), String> {
 
 pub fn cancel(id: &str) -> Result<(), String> {
     let session = session_of(id)?;
-    let waiting: Vec<Value> = live()
-        .lock()
-        .expect("acp poisoned")
-        .get_mut(id)
-        .map(|one| one.pending.drain(..).map(|(_, request, _)| request).collect())
-        .unwrap_or_default();
+    let waiting: Vec<Value> =
+        live().locked().get_mut(id).map(|one| one.pending.drain(..).map(|(_, request, _)| request).collect()).unwrap_or_default();
     for request in waiting {
         let _ = reply(id, &request, Ok(json!({ "outcome": { "outcome": "cancelled" } })));
     }
@@ -741,7 +733,7 @@ pub fn cancel(id: &str) -> Result<(), String> {
 
 pub fn answer(id: &str, request_id: &str, option: Option<String>) -> Result<(), String> {
     let request = {
-        let mut all = live().lock().expect("acp poisoned");
+        let mut all = live().locked();
         let one = all.get_mut(id).ok_or("The agent has stopped. Please open it again.")?;
         let at = one.pending.iter().position(|(key, _, _)| key == request_id).ok_or("That question was already answered.")?;
         one.pending.remove(at).1
@@ -773,7 +765,7 @@ pub fn set_config(id: &str, config: &str, value: &str) -> Result<String, String>
 }
 
 pub fn state(server: &str) -> Vec<AcpLive> {
-    let all = live().lock().expect("acp poisoned");
+    let all = live().locked();
     let mut list: Vec<AcpLive> = all
         .iter()
         .filter(|(_, one)| one.server == server && one.alive)
@@ -791,22 +783,21 @@ pub fn state(server: &str) -> Vec<AcpLive> {
 
 pub fn close(id: &str) {
     crate::agent::acp_host::release_all(id);
-    if let Some(mut one) = live().lock().expect("acp poisoned").remove(id) {
+    if let Some(mut one) = live().locked().remove(id) {
         crate::kill_process_tree(one.child.id());
         let _ = one.child.kill();
     }
 }
 
 pub fn close_server(server: &str) {
-    let ids: Vec<String> =
-        live().lock().expect("acp poisoned").iter().filter(|(_, one)| one.server == server).map(|(id, _)| id.clone()).collect();
+    let ids: Vec<String> = live().locked().iter().filter(|(_, one)| one.server == server).map(|(id, _)| id.clone()).collect();
     for id in ids {
         close(&id);
     }
 }
 
 pub fn close_all() {
-    let ids: Vec<String> = live().lock().expect("acp poisoned").keys().cloned().collect();
+    let ids: Vec<String> = live().locked().keys().cloned().collect();
     for id in ids {
         close(&id);
     }

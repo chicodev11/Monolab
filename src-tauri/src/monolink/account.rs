@@ -1,4 +1,5 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -67,7 +68,7 @@ pub fn session_token(app: &AppHandle) -> Option<String> {
 }
 
 fn load_token(app: &AppHandle) -> Option<String> {
-    let mut state = state().lock().expect("account poisoned");
+    let mut state = state().locked();
     if state.token.is_none() {
         let sealed = std::fs::read(session_path(app).ok()?).ok()?;
         state.token = String::from_utf8(crate::app::device::unseal(&sealed)?).ok();
@@ -85,7 +86,7 @@ fn save_token(app: &AppHandle, token: &str) -> Result<(), String> {
     std::fs::write(&temp, &sealed)
         .and_then(|()| std::fs::rename(&temp, &path))
         .map_err(|error| format!("Could not save the Monolink session: {error}"))?;
-    state().lock().expect("account poisoned").token = Some(token.to_string());
+    state().locked().token = Some(token.to_string());
     Ok(())
 }
 
@@ -94,7 +95,7 @@ fn forget(app: &AppHandle) {
         let _ = std::fs::remove_file(path);
     }
     let live = {
-        let mut state = state().lock().expect("account poisoned");
+        let mut state = state().locked();
         state.token = None;
         state.user = None;
         state.live_status = "off";
@@ -109,7 +110,7 @@ fn forget(app: &AppHandle) {
 
 fn signed_in(app: &AppHandle, token: &str, user: Value) -> Result<(), String> {
     save_token(app, token)?;
-    state().lock().expect("account poisoned").user = Some(user);
+    state().locked().user = Some(user);
     start_live(app);
     let _ = app.emit(CHANGED, ());
     Ok(())
@@ -126,7 +127,7 @@ pub struct AccountView {
 }
 
 fn view(status: &str, error: Option<String>) -> AccountView {
-    let state = state().lock().expect("account poisoned");
+    let state = state().locked();
     AccountView {
         status: status.into(),
         user: state.user.as_ref().map(Value::to_string),
@@ -179,7 +180,7 @@ pub async fn account_state(app: AppHandle) -> AccountView {
         }
         Ok(response) => {
             let body: Value = response.json().await.unwrap_or(Value::Null);
-            state().lock().expect("account poisoned").user = Some(body["user"].clone());
+            state().locked().user = Some(body["user"].clone());
             start_live(&app);
             view("signed_in", None)
         }
@@ -220,7 +221,7 @@ pub async fn account_sign_in(app: AppHandle) -> Result<SignInResult, String> {
         return Err("bad_answer".into());
     };
     let cancelled = Arc::new(AtomicBool::new(false));
-    if let Some(old) = state().lock().expect("account poisoned").sign_in.replace(cancelled.clone()) {
+    if let Some(old) = state().locked().sign_in.replace(cancelled.clone()) {
         old.store(true, Ordering::Relaxed);
     }
     let proof = Arc::new(Mutex::new(String::new()));
@@ -241,7 +242,7 @@ pub async fn account_sign_in(app: AppHandle) -> Result<SignInResult, String> {
         if started.elapsed() > SIGN_IN_WAIT {
             break SignInResult { state: "failed".into(), suggested: None, reason: Some("expired".into()) };
         }
-        let proof = proof.lock().expect("proof poisoned").clone();
+        let proof = proof.locked().clone();
         let Ok(response) = http()
             .post(format!("{}/v2/auth/poll", server()))
             .json(&json!({ "login_id": login_id, "poll_secret": poll_secret, "proof": proof }))
@@ -259,7 +260,7 @@ pub async fn account_sign_in(app: AppHandle) -> Result<SignInResult, String> {
                 break SignInResult { state: "signed_in".into(), suggested: None, reason: None };
             }
             Some("needs_handle") => {
-                state().lock().expect("account poisoned").ticket = answer["ticket"].as_str().map(str::to_string);
+                state().locked().ticket = answer["ticket"].as_str().map(str::to_string);
                 break SignInResult {
                     state: "needs_handle".into(),
                     suggested: answer["suggested"].as_str().map(str::to_string),
@@ -272,7 +273,7 @@ pub async fn account_sign_in(app: AppHandle) -> Result<SignInResult, String> {
         }
     };
     catcher.abort();
-    state().lock().expect("account poisoned").sign_in = None;
+    state().locked().sign_in = None;
     Ok(result)
 }
 
@@ -295,7 +296,7 @@ async fn catch_proof(listener: tokio::net::TcpListener, login_id: String, proof:
         });
         let answer = match found {
             Some(value) if !value.is_empty() => {
-                *proof.lock().expect("proof poisoned") = value;
+                *proof.locked() = value;
                 format!("HTTP/1.1 303 See Other\r\nLocation: {}/auth/done\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", server())
             }
             _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string(),
@@ -308,7 +309,7 @@ async fn catch_proof(listener: tokio::net::TcpListener, login_id: String, proof:
 #[tauri::command]
 #[specta::specta]
 pub fn account_cancel_sign_in() {
-    if let Some(flag) = state().lock().expect("account poisoned").sign_in.take() {
+    if let Some(flag) = state().locked().sign_in.take() {
         flag.store(true, Ordering::Relaxed);
     }
 }
@@ -339,7 +340,7 @@ pub async fn account_check_handle(handle: String) -> Result<HandleCheck, String>
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn account_finish(app: AppHandle, handle: String) -> Result<AccountView, String> {
-    let ticket = state().lock().expect("account poisoned").ticket.clone().ok_or("expired")?;
+    let ticket = state().locked().ticket.clone().ok_or("expired")?;
     let response = http()
         .post(format!("{}/v2/auth/finish", server()))
         .json(&json!({ "ticket": ticket, "handle": handle }))
@@ -352,7 +353,7 @@ pub async fn account_finish(app: AppHandle, handle: String) -> Result<AccountVie
         return Err(error_code(&text));
     }
     let answer: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
-    state().lock().expect("account poisoned").ticket = None;
+    state().locked().ticket = None;
     signed_in(&app, answer["token"].as_str().unwrap_or_default(), answer["user"].clone())?;
     Ok(view("signed_in", None))
 }
@@ -412,7 +413,7 @@ async fn request(app: &AppHandle, method: &str, path: &str, body: Option<String>
     }
     if path == "/v2/me" && method == "PATCH" {
         if let Ok(answer) = serde_json::from_str::<Value>(&text) {
-            state().lock().expect("account poisoned").user = Some(answer["user"].clone());
+            state().locked().user = Some(answer["user"].clone());
             let _ = app.emit(CHANGED, ());
         }
     }
@@ -438,12 +439,12 @@ fn unix_now() -> u64 {
 pub async fn grant_for(app: &AppHandle, team: &str, host: &relay_proto::DeviceId, fresh: bool) -> Result<Pass, String> {
     let key = (team.to_string(), host.text());
     if !fresh {
-        if let Some(pass) = grants().lock().expect("grants poisoned").get(&key).filter(|one| one.exp > unix_now() + 4 * 60) {
+        if let Some(pass) = grants().locked().get(&key).filter(|one| one.exp > unix_now() + 4 * 60) {
             return Ok(pass.clone());
         }
     }
     let answer = api(app, "POST", "/v2/grants", Some(json!({ "team": team }))).await.map_err(|error| grant_error(&error))?;
-    let mut held = grants().lock().expect("grants poisoned");
+    let mut held = grants().locked();
     held.retain(|(one, _), _| one != team);
     for item in answer["grants"].as_array().into_iter().flatten() {
         let (Some(host), Some(grant)) = (item["host_device"].as_str(), item["grant"].as_str()) else { continue };
@@ -487,7 +488,7 @@ fn on_team_message(app: &AppHandle, value: &Value) {
     if team.is_empty() {
         return;
     }
-    grants().lock().expect("grants poisoned").retain(|(one, _), _| *one != team);
+    grants().locked().retain(|(one, _), _| *one != team);
     let gone = value["type"] == "notice" && matches!(value["kind"].as_str(), Some("removed" | "team_deleted"));
     if gone {
         crate::monolink::team::prune(app, &team, None);
@@ -532,7 +533,7 @@ pub fn invite_code_of(link: &str) -> Option<String> {
 
 pub fn open_link(app: &AppHandle, link: &str) {
     if let Some(code) = invite_code_of(link) {
-        *pending_invite().lock().expect("invite poisoned") = Some(code.clone());
+        *pending_invite().locked() = Some(code.clone());
         let _ = app.emit("monolink-invite", code);
         if let Some(window) = app.get_window("main") {
             let _ = window.unminimize();
@@ -545,18 +546,18 @@ pub fn open_link(app: &AppHandle, link: &str) {
 #[tauri::command]
 #[specta::specta]
 pub fn take_pending_invite() -> Option<String> {
-    pending_invite().lock().expect("invite poisoned").take()
+    pending_invite().locked().take()
 }
 
 static LIVE_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 fn set_live(app: &AppHandle, status: &'static str) {
-    state().lock().expect("account poisoned").live_status = status;
+    state().locked().live_status = status;
     let _ = app.emit(LIVE, json!({ "type": "status", "status": status }));
 }
 
 pub fn start_live(app: &AppHandle) {
-    let mut state = state().lock().expect("account poisoned");
+    let mut state = state().locked();
     if state.live.as_ref().is_some_and(|one| !one.inner().is_finished()) || state.token.is_none() {
         return;
     }
@@ -657,7 +658,7 @@ async fn live_session(app: &AppHandle) -> Result<(), String> {
 
 pub fn stop(_app: &AppHandle) {
     LIVE_GENERATION.fetch_add(1, Ordering::Relaxed);
-    if let Some(live) = state().lock().expect("account poisoned").live.take() {
+    if let Some(live) = state().locked().live.take() {
         live.abort();
     }
 }

@@ -1,4 +1,5 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -109,7 +110,7 @@ fn emit(app: &AppHandle, id: &str, line: String, exited: bool) {
 }
 
 pub fn state(server: &str, session: &str) -> ChatState {
-    let all = chats().lock().expect("chat poisoned");
+    let all = chats().locked();
     all.iter()
         .filter(|(_, one)| one.server == server && one.alive && (session.is_empty() || one.session == session))
         .max_by(|a, b| a.0.cmp(b.0))
@@ -167,7 +168,7 @@ pub fn open(
         return Err("Unknown conversation.".into());
     }
     static OPENING: Mutex<()> = Mutex::new(());
-    let _one = OPENING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _one = OPENING.locked();
     claude_agent::find_claude(app).ok_or("Claude Code isn't installed on this computer. Install it as shown, then try again.")?;
     let dir = claude_agent::workspace(app, server)?;
     let session = if named {
@@ -179,7 +180,7 @@ pub fn open(
         new_session()?
     };
     {
-        let all = chats().lock().expect("chat poisoned");
+        let all = chats().locked();
         if let Some((id, _)) = all.iter().find(|(_, one)| one.server == server && one.alive && one.session == session) {
             return Ok(id.clone());
         }
@@ -193,7 +194,7 @@ pub fn open(
     make_room(server);
 
     let id = format!("chat{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis()).unwrap_or(0));
-    chats().lock().expect("chat poisoned").insert(
+    chats().locked().insert(
         id.clone(),
         Chat {
             server: server.to_string(),
@@ -215,7 +216,7 @@ pub fn open(
         },
     );
     if let Err(error) = start(app, &id) {
-        chats().lock().expect("chat poisoned").remove(&id);
+        chats().locked().remove(&id);
         return Err(error);
     }
 
@@ -223,7 +224,7 @@ pub fn open(
     let key = id.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(250));
-        if !chats().lock().expect("chat poisoned").contains_key(&key) {
+        if !chats().locked().contains_key(&key) {
             break;
         }
         read_transcript(&app, &key);
@@ -233,7 +234,7 @@ pub fn open(
 
 fn start(app: &AppHandle, id: &str) -> Result<(), String> {
     let (server, session, launch, transcript, old, old_pipe, round) = {
-        let mut all = chats().lock().expect("chat poisoned");
+        let mut all = chats().locked();
         let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
         one.round += 1;
         one.ready = false;
@@ -270,7 +271,7 @@ fn start(app: &AppHandle, id: &str) -> Result<(), String> {
     let ended_app = app.clone();
     let ended_id = id.to_string();
     let on_exit: crate::app::shell::OnExit = Box::new(move |message| {
-        let mut all = chats().lock().expect("chat poisoned");
+        let mut all = chats().locked();
         let Some(one) = all.get_mut(&ended_id) else { return };
         if one.round != round {
             return;
@@ -286,7 +287,7 @@ fn start(app: &AppHandle, id: &str) -> Result<(), String> {
         emit(&ended_app, &ended_id, String::new(), true);
     });
     let screen = crate::app::shell::open_program(app.clone(), command, SCREEN.0, SCREEN.1, Some(on_exit))?;
-    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+    if let Some(one) = chats().locked().get_mut(id) {
         one.screen = screen;
         one.read = read;
     }
@@ -300,7 +301,7 @@ fn start(app: &AppHandle, id: &str) -> Result<(), String> {
         let (mut last, mut quiet) = (0u64, 0u32);
         loop {
             std::thread::sleep(Duration::from_millis(500));
-            let screen = match chats().lock().expect("chat poisoned").get(&id) {
+            let screen = match chats().locked().get(&id) {
                 Some(one) if one.alive && one.round == round && !one.ready => one.screen.clone(),
                 _ => return,
             };
@@ -411,7 +412,7 @@ fn start_pipe(
     let stderr = child.stderr.take();
     let read = std::fs::metadata(transcript).map(|meta| meta.len()).unwrap_or(0);
     let queued = {
-        let mut all = chats().lock().expect("chat poisoned");
+        let mut all = chats().locked();
         let Some(one) = all.get_mut(id) else {
             Pipe { stdin, child }.end();
             return Err("The conversation has ended. Please open it again.".into());
@@ -421,7 +422,7 @@ fn start_pipe(
         one.ready = true;
         std::mem::take(&mut one.queued)
     };
-    let current = move |key: &str| chats().lock().expect("chat poisoned").get(key).is_some_and(|one| one.round == round);
+    let current = move |key: &str| chats().locked().get(key).is_some_and(|one| one.round == round);
 
     if let Some(stderr) = stderr {
         let app = app.clone();
@@ -452,7 +453,7 @@ fn start_pipe(
             let kind = value.get("type").and_then(|one| one.as_str()).unwrap_or("");
             if kind == "system" && value.get("subtype").and_then(|one| one.as_str()) == Some("init") {
                 if let Some(session) = value.get("session_id").and_then(|one| one.as_str()).filter(|one| is_session(one)) {
-                    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(&key) {
+                    if let Some(one) = chats().locked().get_mut(&key) {
                         if one.session != session {
                             one.session = session.to_string();
                             one.transcript.set_file_name(format!("{session}.jsonl"));
@@ -464,7 +465,7 @@ fn start_pipe(
                 && value.get("request").and_then(|one| one.get("subtype")).and_then(|one| one.as_str()) == Some("can_use_tool")
             {
                 if let Some(request) = value.get("request_id").and_then(|one| one.as_str()) {
-                    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(&key) {
+                    if let Some(one) = chats().locked().get_mut(&key) {
                         one.pending.push((request.to_string(), line.clone()));
                     }
                 }
@@ -477,7 +478,7 @@ fn start_pipe(
         if !current(&key) {
             return;
         }
-        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(&key) {
+        if let Some(one) = chats().locked().get_mut(&key) {
             one.alive = false;
             one.busy = false;
             one.pending.clear();
@@ -496,7 +497,7 @@ fn start_pipe(
 }
 
 fn write_pipe(id: &str, value: &Value) -> Result<(), String> {
-    let mut all = chats().lock().expect("chat poisoned");
+    let mut all = chats().locked();
     let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
     let pipe = one.pipe.as_mut().filter(|_| one.alive).ok_or("The conversation has ended. Please open it again.")?;
     let mut text = value.to_string();
@@ -506,7 +507,7 @@ fn write_pipe(id: &str, value: &Value) -> Result<(), String> {
 }
 
 fn is_pipe(id: &str) -> bool {
-    chats().lock().expect("chat poisoned").get(id).is_some_and(|one| one.pipe.is_some())
+    chats().locked().get(id).is_some_and(|one| one.pipe.is_some())
 }
 
 fn asks_on_screen(text: &str) -> bool {
@@ -620,10 +621,8 @@ fn in_conversation(value: &Value) -> bool {
 
 fn read_transcript(app: &AppHandle, id: &str) {
     static READING: Mutex<()> = Mutex::new(());
-    let _one = READING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let Some((path, from)) =
-        chats().lock().expect("chat poisoned").get(id).filter(|one| one.pipe.is_none()).map(|one| (one.transcript.clone(), one.read))
-    else {
+    let _one = READING.locked();
+    let Some((path, from)) = chats().locked().get(id).filter(|one| one.pipe.is_none()).map(|one| (one.transcript.clone(), one.read)) else {
         return;
     };
     let Ok(mut file) = std::fs::File::open(&path) else { return };
@@ -637,7 +636,7 @@ fn read_transcript(app: &AppHandle, id: &str) {
         return;
     }
     let Some(end) = bytes.iter().rposition(|byte| *byte == b'\n').map(|at| at + 1) else { return };
-    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+    if let Some(one) = chats().locked().get_mut(id) {
         one.read = from + end as u64;
     }
     for line in String::from_utf8_lossy(&bytes[..end]).lines() {
@@ -653,7 +652,7 @@ fn read_transcript(app: &AppHandle, id: &str) {
 }
 
 fn finish_reply(app: &AppHandle, id: &str) {
-    if !chats().lock().expect("chat poisoned").contains_key(id) {
+    if !chats().locked().contains_key(id) {
         return;
     }
     emit(app, id, json!({ "type": "result", "subtype": "success" }).to_string(), false);
@@ -661,7 +660,7 @@ fn finish_reply(app: &AppHandle, id: &str) {
 }
 
 fn reply_done(app: &AppHandle, id: &str) {
-    let restart = match chats().lock().expect("chat poisoned").get_mut(id) {
+    let restart = match chats().locked().get_mut(id) {
         Some(one) => {
             one.busy = false;
             one.restart
@@ -688,13 +687,13 @@ pub fn hook(app: &AppHandle, query: &str, body: &[u8]) -> (&'static str, String)
     let id = query_value(query, "chat");
     let event = query_value(query, "event");
     let input: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-    if !chats().lock().expect("chat poisoned").contains_key(id) {
+    if !chats().locked().contains_key(id) {
         return (NOTHING.0, NOTHING.1.to_string());
     }
     match event {
         "start" => started(app, id, &input),
         "prompt" => {
-            if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+            if let Some(one) = chats().locked().get_mut(id) {
                 one.busy = true;
                 one.prompts += 1;
             }
@@ -721,7 +720,7 @@ fn started(app: &AppHandle, id: &str, input: &Value) {
     let session = input.get("session_id").and_then(|one| one.as_str()).filter(|one| is_session(one)).map(str::to_string);
     let path = input.get("transcript_path").and_then(|one| one.as_str()).filter(|one| !one.is_empty()).map(PathBuf::from);
     let (queued, screen, session, model, news, on_screen) = {
-        let mut all = chats().lock().expect("chat poisoned");
+        let mut all = chats().locked();
         let Some(one) = all.get_mut(id) else { return };
         let mut news = !one.ready;
         if let Some(session) = session.filter(|session| *session != one.session) {
@@ -793,7 +792,7 @@ fn ask(app: &AppHandle, id: &str, input: &Value) -> Value {
     .to_string();
     let (tx, rx) = channel();
     {
-        let mut all = chats().lock().expect("chat poisoned");
+        let mut all = chats().locked();
         let Some(one) = all.get_mut(id) else { return decision(json!({ "behavior": "deny", "message": "The chat was closed." })) };
         one.pending.push((request.clone(), line.clone()));
         one.asking.insert(request.clone(), tx);
@@ -801,7 +800,7 @@ fn ask(app: &AppHandle, id: &str, input: &Value) -> Value {
     emit(app, id, line, false);
     let answer =
         rx.recv_timeout(ASK_WAIT).unwrap_or_else(|_| json!({ "behavior": "deny", "message": "No answer came from the Monolab app." }));
-    if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+    if let Some(one) = chats().locked().get_mut(id) {
         one.pending.retain(|(one, _)| *one != request);
         one.asking.remove(&request);
     }
@@ -813,7 +812,7 @@ fn decision(answer: Value) -> Value {
 }
 
 fn deny_all(id: &str, interrupt: bool) -> bool {
-    let asking: Vec<Sender<Value>> = match chats().lock().expect("chat poisoned").get_mut(id) {
+    let asking: Vec<Sender<Value>> = match chats().locked().get_mut(id) {
         Some(one) => {
             one.pending.clear();
             one.asking.drain().map(|(_, tx)| tx).collect()
@@ -827,7 +826,7 @@ fn deny_all(id: &str, interrupt: bool) -> bool {
 }
 
 fn type_in(id: &str, screen: &str, text: &str) {
-    let prompts = || chats().lock().expect("chat poisoned").get(id).map(|one| one.prompts);
+    let prompts = || chats().locked().get(id).map(|one| one.prompts);
     let before = prompts();
     let clean: String = text
         .replace("\r\n", "\n")
@@ -855,14 +854,14 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
         }
         let message = json!({ "type": "user", "message": { "role": "user", "content": content } });
         write_pipe(id, &message)?;
-        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+        if let Some(one) = chats().locked().get_mut(id) {
             one.busy = true;
         }
         emit(app, id, message.to_string(), false);
         return Ok(());
     }
     let (server, screen, ready, alive) = {
-        let all = chats().lock().expect("chat poisoned");
+        let all = chats().locked();
         let one = all.get(id).ok_or("The conversation has ended. Please open it again.")?;
         (one.server.clone(), one.screen.clone(), one.ready, one.alive)
     };
@@ -907,7 +906,7 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
         return Ok(());
     }
     if !ready {
-        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+        if let Some(one) = chats().locked().get_mut(id) {
             one.queued.push(text);
         }
         return Ok(());
@@ -947,13 +946,13 @@ pub fn answer(
             "response": { "subtype": "success", "request_id": request_id, "response": response },
         });
         write_pipe(id, &line)?;
-        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+        if let Some(one) = chats().locked().get_mut(id) {
             one.pending.retain(|(request, _)| request != request_id);
         }
         return Ok(());
     }
     let tx = {
-        let mut all = chats().lock().expect("chat poisoned");
+        let mut all = chats().locked();
         let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
         one.pending.retain(|(request, _)| request != request_id);
         one.asking.remove(request_id)
@@ -986,7 +985,7 @@ fn model_name(model: &str) -> Result<&str, String> {
 
 fn relaunch(id: &str, change: impl FnOnce(&mut Launch)) -> Result<(), String> {
     let busy = {
-        let mut all = chats().lock().expect("chat poisoned");
+        let mut all = chats().locked();
         let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
         change(&mut one.launch);
         if one.busy {
@@ -1009,7 +1008,7 @@ pub fn set_model(id: &str, model: &str) -> Result<(), String> {
             id,
             &json!({ "type": "control_request", "request_id": request_id("model"), "request": { "subtype": "set_model", "model": value } }),
         )?;
-        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+        if let Some(one) = chats().locked().get_mut(id) {
             one.launch.model = model;
         }
         return Ok(());
@@ -1024,7 +1023,7 @@ pub fn set_mode(id: &str, mode: &str) -> Result<(), String> {
             id,
             &json!({ "type": "control_request", "request_id": request_id("mode"), "request": { "subtype": "set_permission_mode", "mode": mode } }),
         )?;
-        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+        if let Some(one) = chats().locked().get_mut(id) {
             one.launch.mode = mode;
         }
         return Ok(());
@@ -1033,8 +1032,7 @@ pub fn set_mode(id: &str, mode: &str) -> Result<(), String> {
 }
 
 pub fn set_view(id: &str, screen: bool) -> Result<(), String> {
-    let same =
-        chats().lock().expect("chat poisoned").get(id).ok_or("The conversation has ended. Please open it again.")?.launch.screen == screen;
+    let same = chats().locked().get(id).ok_or("The conversation has ended. Please open it again.")?.launch.screen == screen;
     if same {
         return Ok(());
     }
@@ -1044,7 +1042,7 @@ pub fn set_view(id: &str, screen: bool) -> Result<(), String> {
 pub fn set_code_mode(id: &str, on: bool) -> Result<(), String> {
     let app = app_handle().get().ok_or("The conversation has ended. Please open it again.")?;
     let alive = {
-        let mut all = chats().lock().expect("chat poisoned");
+        let mut all = chats().locked();
         let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
         one.launch.code_mode = on;
         one.alive
@@ -1057,8 +1055,7 @@ pub fn set_code_mode(id: &str, on: bool) -> Result<(), String> {
 
 pub fn screen(id: &str) -> Result<String, String> {
     chats()
-        .lock()
-        .expect("chat poisoned")
+        .locked()
         .get(id)
         .filter(|one| one.alive && !one.screen.is_empty())
         .map(|one| one.screen.clone())
@@ -1072,7 +1069,7 @@ fn request_id(prefix: &str) -> String {
 pub fn interrupt(id: &str) -> Result<(), String> {
     if is_pipe(id) {
         write_pipe(id, &json!({ "type": "control_request", "request_id": request_id("stop"), "request": { "subtype": "interrupt" } }))?;
-        if let Some(one) = chats().lock().expect("chat poisoned").get_mut(id) {
+        if let Some(one) = chats().locked().get_mut(id) {
             one.pending.clear();
             one.busy = false;
             one.queued.clear();
@@ -1080,7 +1077,7 @@ pub fn interrupt(id: &str) -> Result<(), String> {
         return Ok(());
     }
     let screen = {
-        let mut all = chats().lock().expect("chat poisoned");
+        let mut all = chats().locked();
         let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
         one.busy = false;
         one.queued.clear();
@@ -1093,13 +1090,8 @@ pub fn interrupt(id: &str) -> Result<(), String> {
 }
 
 fn make_room(server: &str) {
-    let mut live: Vec<(String, bool)> = chats()
-        .lock()
-        .expect("chat poisoned")
-        .iter()
-        .filter(|(_, one)| one.server == server)
-        .map(|(id, one)| (id.clone(), one.busy && one.alive))
-        .collect();
+    let mut live: Vec<(String, bool)> =
+        chats().locked().iter().filter(|(_, one)| one.server == server).map(|(id, one)| (id.clone(), one.busy && one.alive)).collect();
     live.sort();
     while live.len() >= LIVE_CHATS {
         let at = live.iter().position(|(_, busy)| !busy).unwrap_or(0);
@@ -1127,7 +1119,7 @@ pub fn is_screen_session(app: &AppHandle, session: &str) -> bool {
 
 pub fn mark_screens(app: &AppHandle, sessions: &[String]) -> Result<(), String> {
     static WRITING: Mutex<()> = Mutex::new(());
-    let _one = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _one = WRITING.locked();
     let mut list = screen_sessions(app);
     let before = list.len();
     for session in sessions.iter().filter(|one| is_session(one)) {
@@ -1151,7 +1143,7 @@ fn titles(app: &AppHandle) -> HashMap<String, String> {
 fn first_words(path: &std::path::Path) -> String {
     static SEEN: OnceLock<Mutex<HashMap<std::path::PathBuf, String>>> = OnceLock::new();
     let seen = SEEN.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(one) = seen.lock().expect("titles poisoned").get(path) {
+    if let Some(one) = seen.locked().get(path) {
         return one.clone();
     }
     let Ok(file) = std::fs::File::open(path) else { return String::new() };
@@ -1189,7 +1181,7 @@ fn first_words(path: &std::path::Path) -> String {
         break;
     }
     if !found.is_empty() {
-        seen.lock().expect("titles poisoned").insert(path.to_path_buf(), found.clone());
+        seen.locked().insert(path.to_path_buf(), found.clone());
     }
     found
 }
@@ -1199,8 +1191,7 @@ pub fn sessions(app: &AppHandle, server: &str) -> Result<Vec<ChatSession>, Strin
     let Some(place) = claude_agent::history_dir(app, &dir) else { return Ok(Vec::new()) };
     let names = titles(app);
     let live: HashMap<String, (String, bool)> = chats()
-        .lock()
-        .expect("chat poisoned")
+        .locked()
         .iter()
         .filter(|(_, one)| one.server == server && one.alive && !one.session.is_empty())
         .map(|(id, one)| (one.session.clone(), (id.clone(), one.busy)))
@@ -1256,13 +1247,8 @@ pub fn delete(app: &AppHandle, server: &str, session: &str) -> Result<(), String
     if !is_session(session) {
         return Err("Unknown conversation.".into());
     }
-    let ids: Vec<String> = chats()
-        .lock()
-        .expect("chat poisoned")
-        .iter()
-        .filter(|(_, one)| one.server == server && one.session == session)
-        .map(|(id, _)| id.clone())
-        .collect();
+    let ids: Vec<String> =
+        chats().locked().iter().filter(|(_, one)| one.server == server && one.session == session).map(|(id, _)| id.clone()).collect();
     for id in ids {
         close(&id);
     }
@@ -1334,7 +1320,7 @@ fn shut(one: Chat) {
 }
 
 pub fn close(id: &str) {
-    let one = chats().lock().expect("chat poisoned").remove(id);
+    let one = chats().locked().remove(id);
     if let Some(one) = one {
         shut(one);
     }
@@ -1347,15 +1333,14 @@ pub fn close(id: &str) {
 }
 
 pub fn close_server(server: &str) {
-    let ids: Vec<String> =
-        chats().lock().expect("chat poisoned").iter().filter(|(_, one)| one.server == server).map(|(id, _)| id.clone()).collect();
+    let ids: Vec<String> = chats().locked().iter().filter(|(_, one)| one.server == server).map(|(id, _)| id.clone()).collect();
     for id in ids {
         close(&id);
     }
 }
 
 pub fn close_all() {
-    let all: Vec<Chat> = chats().lock().expect("chat poisoned").drain().map(|(_, one)| one).collect();
+    let all: Vec<Chat> = chats().locked().drain().map(|(_, one)| one).collect();
     for one in all {
         shut(one);
     }

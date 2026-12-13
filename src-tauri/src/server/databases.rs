@@ -1,4 +1,5 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use crate::server::db_tls;
 use mysql_async::prelude::Queryable;
 use serde::{Deserialize, Serialize};
@@ -133,7 +134,7 @@ fn pin_key(address: &str, port: u16) -> String {
 }
 
 fn set_pin(app: &AppHandle, key: &str, value: Option<&str>) -> Result<(), String> {
-    let _guard = WRITING.lock().expect("database store poisoned");
+    let _guard = WRITING.locked();
     let mut all = pins(app)?;
     match value {
         Some(value) => all.insert(key.to_string(), value.to_string()),
@@ -157,7 +158,7 @@ fn secret_of(app: &AppHandle, id: &str) -> Result<String, String> {
 }
 
 fn set_secret(app: &AppHandle, id: &str, value: Option<&str>) -> Result<(), String> {
-    let _guard = WRITING.lock().expect("database store poisoned");
+    let _guard = WRITING.locked();
     let mut all = secrets(app)?;
     match value {
         Some(value) => all.insert(id.to_string(), value.to_string()),
@@ -494,7 +495,7 @@ pub async fn save_host(app: &AppHandle, input: DbHostInput) -> Result<String, St
     .await?;
     let host = DbHost { plain, ..host };
     {
-        let _guard = WRITING.lock().expect("database store poisoned");
+        let _guard = WRITING.locked();
         let mut book = load(app)?;
         for one in book.databases.iter_mut().filter(|one| one.host_id == id) {
             one.plain = plain;
@@ -515,7 +516,7 @@ pub async fn save_host(app: &AppHandle, input: DbHostInput) -> Result<String, St
 pub async fn check_host(app: &AppHandle, id: &str) -> Result<String, String> {
     let host = load(app)?.hosts.into_iter().find(|one| one.id == id).ok_or("This database host no longer exists.")?;
     let (version, plain) = version_of(app, &host_reach(app, &host)?).await?;
-    let _guard = WRITING.lock().expect("database store poisoned");
+    let _guard = WRITING.locked();
     let mut book = load(app)?;
     for slot in book.hosts.iter_mut().filter(|one| one.id == id) {
         slot.plain = plain;
@@ -528,7 +529,7 @@ pub async fn check_host(app: &AppHandle, id: &str) -> Result<String, String> {
 }
 
 pub fn delete_host(app: &AppHandle, id: &str) -> Result<(), String> {
-    let _guard = WRITING.lock().expect("database store poisoned");
+    let _guard = WRITING.locked();
     let mut book = load(app)?;
     let mut keys = secrets(app)?;
     keys.remove(id);
@@ -557,7 +558,7 @@ pub fn record(app: &AppHandle, server_id: &str, db: &str) -> Result<ServerDb, St
 
 fn add_record(app: &AppHandle, record: &ServerDb, password: &str) -> Result<(), String> {
     {
-        let _guard = WRITING.lock().expect("database store poisoned");
+        let _guard = WRITING.locked();
         let mut book = load(app)?;
         book.databases.push(record.clone());
         keep(app, &book)?;
@@ -705,7 +706,7 @@ pub async fn delete(app: &AppHandle, server_id: &str, db: &str) -> Result<(), St
         gone?;
     }
     {
-        let _guard = WRITING.lock().expect("database store poisoned");
+        let _guard = WRITING.locked();
         let mut book = load(app)?;
         book.databases.retain(|other| other.id != one.id);
         keep(app, &book)?;
@@ -765,7 +766,7 @@ pub fn export(app: &AppHandle) -> Result<serde_json::Value, String> {
 
 pub fn import(app: &AppHandle, incoming: serde_json::Value) -> Result<usize, String> {
     let incoming: Book = serde_json::from_value(incoming).unwrap_or_default();
-    let _guard = WRITING.lock().expect("database store poisoned");
+    let _guard = WRITING.locked();
     let mut book = load(app)?;
     let mut added = 0;
     for host in incoming.hosts {

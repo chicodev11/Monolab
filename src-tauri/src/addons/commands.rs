@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use crate::*;
 
 #[tauri::command(async)]
@@ -178,7 +179,7 @@ async fn install_addon_remote(app: &AppHandle, state: &AppState, instance: &Serv
     let Some((version, jar)) = addons.pick(kind, &instance.version) else {
         return Err(format!("Not available yet for Minecraft {}.", instance.version));
     };
-    if state.remote_running.lock().expect("remote state poisoned").contains_key(&instance.id) {
+    if state.remote_running.locked().contains_key(&instance.id) {
         return Err("Stop the server first. Nothing can be installed while it is running.".into());
     }
     let source = addons.resolve(&jar).ok_or("Add‑on file not found. Try reinstalling the app.")?;
@@ -240,7 +241,7 @@ pub(crate) async fn addon_status(app: AppHandle, state: State<'_, AppState>, id:
                         .map(|version| (one.name, version))
                 },
             );
-        let running = state.panel_live.lock().expect("panel state poisoned").get(&id).is_some_and(|one| one.stats.state != "offline");
+        let running = state.panel_live.locked().get(&id).is_some_and(|one| one.stats.state != "offline");
         return Ok(remote_addon_status(&instance, found, running));
     }
     if !instance.remote_host.is_empty() {
@@ -258,7 +259,7 @@ pub(crate) async fn addon_status(app: AppHandle, state: State<'_, AppState>, id:
                     .and_then(|kind| server::events::addon_version_in_name(kind, &one.name))
                     .map(|version| (one.name, version))
             });
-        let running = state.remote_running.lock().expect("remote state poisoned").contains_key(&id);
+        let running = state.remote_running.locked().contains_key(&id);
         return Ok(remote_addon_status(&instance, found, running));
     }
     Ok(addon_status_of(&state, &instance))
@@ -410,7 +411,7 @@ pub(crate) async fn install_addon(app: AppHandle, state: State<'_, AppState>, id
             format!("No mod is available for Minecraft {} yet.", instance.version)
         });
     };
-    let running = state.processes.lock().expect("process state poisoned").contains_key(&id);
+    let running = state.processes.locked().contains_key(&id);
     let Some(source) = addons.resolve(&jar) else {
         return Err("The bundled add‑on file is missing. Try reinstalling the app.".into());
     };
@@ -438,7 +439,13 @@ pub(crate) async fn install_addon(app: AppHandle, state: State<'_, AppState>, id
             },
             &copy,
         )?;
-        record_audit(&app, &id, "Events", "Add‑on install", &format!("Version {version} is queued and goes in when the server starts next."));
+        record_audit(
+            &app,
+            &id,
+            "Events",
+            "Add‑on install",
+            &format!("Version {version} is queued and goes in when the server starts next."),
+        );
         return Ok(addon_status_of(&state, &instance));
     }
     let brought = if kind == server::events::AddonKind::Fabric { ensure_fabric_api(&instance, &folder)? } else { None };
@@ -513,7 +520,7 @@ pub(crate) async fn remove_addon(app: AppHandle, state: State<'_, AppState>, id:
         return Ok(remote_addon_status(&instance, None, false));
     }
     if !instance.remote_host.is_empty() {
-        if state.remote_running.lock().expect("remote state poisoned").contains_key(&id) {
+        if state.remote_running.locked().contains_key(&id) {
             return Err("Stop the server first.".into());
         }
         let folder = match server::events::addon_kind(&instance.core) {
@@ -526,7 +533,7 @@ pub(crate) async fn remove_addon(app: AppHandle, state: State<'_, AppState>, id:
         record_audit(&app, &id, "Add-on", "Remove add-on (SSH)", folder);
         return Ok(remote_addon_status(&instance, None, false));
     }
-    if state.processes.lock().expect("process state poisoned").contains_key(&id) {
+    if state.processes.locked().contains_key(&id) {
         return Err("Stop the server first.".into());
     }
     let server = Path::new(&instance.path);
@@ -607,13 +614,7 @@ pub(crate) async fn pumpkin_refused_permissions(app: AppHandle, id: String, plug
     if !addons::pumpkin::is_pumpkin(&instance.core) {
         return Err("This is only for Pumpkin servers.".into());
     }
-    let listed = pumpkin_asked()
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner())
-        .asked
-        .get(&(id.clone(), plugin.clone()))
-        .cloned()
-        .unwrap_or_default();
+    let listed = pumpkin_asked().locked().asked.get(&(id.clone(), plugin.clone())).cloned().unwrap_or_default();
     if !listed.is_empty() {
         return Ok(listed);
     }
@@ -2361,7 +2362,7 @@ pub(crate) async fn toggle_addon(
             return Ok(to);
         }
         if !instance.remote_host.is_empty() {
-            if state.remote_running.lock().expect("remote state poisoned").contains_key(&id) {
+            if state.remote_running.locked().contains_key(&id) {
                 return Err("Stop the server first.".into());
             }
             let folder = if kind == "plugin" { "plugins" } else { "mods" };
@@ -2585,8 +2586,7 @@ async fn remote_addon_list(app: &AppHandle, instance: &ServerInstance) -> Vec<ad
                 let plain = one.name.trim_end_matches(".disabled").to_string();
                 let record = installs.iter().find(|each| each.filename.as_deref() == Some(plain.as_str()) && each.source == "modrinth");
                 let facts = panel_jar_facts()
-                    .lock()
-                    .expect("jar facts poisoned")
+                    .locked()
                     .get(&format!("{}/{folder}/{plain}", target.ident))
                     .filter(|(size, modified, _)| *size == one.size_bytes && *modified == one.modified_at)
                     .map(|(_, _, facts)| facts.clone());
@@ -2651,17 +2651,14 @@ async fn panel_backfill_market(api: &remote::panel::Api, target: &remote::panel:
                 continue;
             }
             let key = format!("{}/{folder}/{}/{}/{}", target.ident, one.name, one.size_bytes, one.modified_at);
-            if unknown.lock().expect("market poisoned").contains(&key) || one.size_bytes > 100 * 1024 * 1024 || pending.len() >= 30 {
+            if unknown.locked().contains(&key) || one.size_bytes > 100 * 1024 * 1024 || pending.len() >= 30 {
                 continue;
             }
             let Ok(bytes) = api.read_bytes(target, &format!("{folder}/{}", one.name), 100 * 1024 * 1024).await else { continue };
             let hash: String = Sha512::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect();
-            unknown.lock().expect("market poisoned").insert(key);
+            unknown.locked().insert(key);
             if let Some(facts) = addons::identity_of_bytes(&bytes, plain.trim_end_matches(".jar")) {
-                panel_jar_facts()
-                    .lock()
-                    .expect("jar facts poisoned")
-                    .insert(format!("{}/{folder}/{plain}", target.ident), (one.size_bytes, one.modified_at, facts));
+                panel_jar_facts().locked().insert(format!("{}/{folder}/{plain}", target.ident), (one.size_bytes, one.modified_at, facts));
             }
             pending.push((kind.to_string(), plain, hash));
         }
@@ -2830,7 +2827,7 @@ async fn apply_addon_updates_remote(
     instance: &ServerInstance,
     file_names: &[String],
 ) -> Result<AddonUpdateResult, String> {
-    let running = state.remote_running.lock().expect("remote state poisoned").contains_key(&instance.id);
+    let running = state.remote_running.locked().contains_key(&instance.id);
     let (folder_name, loader) = instance_loader(instance)?;
     let mut found = remote_addon_list(app, instance).await;
     if found.is_empty() {

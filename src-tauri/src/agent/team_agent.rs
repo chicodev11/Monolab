@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
@@ -56,12 +57,12 @@ fn nonce() -> String {
 }
 
 fn chat_of(server: &str) -> String {
-    chats().lock().unwrap_or_else(|poison| poison.into_inner()).entry(server.to_string()).or_insert_with(nonce).clone()
+    chats().locked().entry(server.to_string()).or_insert_with(nonce).clone()
 }
 
 pub fn new_chat(server: &str) {
     if parse(server).is_some() {
-        chats().lock().unwrap_or_else(|poison| poison.into_inner()).insert(server.to_string(), nonce());
+        chats().locked().insert(server.to_string(), nonce());
     }
 }
 
@@ -97,7 +98,7 @@ fn known() -> &'static Mutex<HashMap<String, Heard>> {
 
 pub(crate) fn instance_for(app: &AppHandle, server: &str) -> Result<crate::ServerInstance, String> {
     let Some(target) = parse(server) else { return crate::instance_by_id(app, server) };
-    let cached = known().lock().unwrap_or_else(|poison| poison.into_inner()).get(server).cloned();
+    let cached = known().locked().get(server).cloned();
     let (name, core, version) = match cached {
         Some((at, name, core, version)) if at.elapsed() < INFO_FRESH => (name, core, version),
         _ => match call(app, server, "list_instances", json!({})) {
@@ -108,10 +109,7 @@ pub(crate) fn instance_for(app: &AppHandle, server: &str) -> Result<crate::Serve
                     .ok_or("This server isn't shared with you any more.")?;
                 let field = |key: &str| one[key].as_str().unwrap_or_default().to_string();
                 let found = (field("name"), field("core"), field("version"));
-                known()
-                    .lock()
-                    .unwrap_or_else(|poison| poison.into_inner())
-                    .insert(server.to_string(), (Instant::now(), found.0.clone(), found.1.clone(), found.2.clone()));
+                known().locked().insert(server.to_string(), (Instant::now(), found.0.clone(), found.1.clone(), found.2.clone()));
                 found
             }
             Err(error) => match cached {
@@ -265,7 +263,7 @@ fn asks() -> &'static Mutex<Asks> {
 }
 
 fn held() -> std::sync::MutexGuard<'static, Asks> {
-    asks().lock().unwrap_or_else(|poison| poison.into_inner())
+    asks().locked()
 }
 
 fn chat_allowed(key: &ChatKey) -> bool {

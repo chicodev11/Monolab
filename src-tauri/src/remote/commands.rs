@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use crate::*;
 
 #[tauri::command(async)]
@@ -33,7 +34,7 @@ pub(crate) async fn save_panel_host(
 pub(crate) fn delete_panel_host(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<u32, String> {
     remote::panel::delete_host(&app, &id)?;
     let gone = drop_servers_of(&app, |one| one.panel_host == id)?;
-    let mut live = state.panel_live.lock().expect("panel state poisoned");
+    let mut live = state.panel_live.locked();
     live.retain(|key, _| !gone.contains(key));
     Ok(gone.len() as u32)
 }
@@ -149,8 +150,8 @@ pub(crate) async fn ensure_ssh_root(app: AppHandle, host_id: String) -> Result<S
 pub(crate) fn delete_ssh_host(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<u32, String> {
     remote::delete_host(&app, &id)?;
     let gone = drop_servers_of(&app, |one| one.remote_host == id)?;
-    state.remote_running.lock().expect("remote state poisoned").retain(|key, _| !gone.contains(key));
-    state.remote_starting.lock().expect("remote state poisoned").retain(|key, _| !gone.contains(key));
+    state.remote_running.locked().retain(|key, _| !gone.contains(key));
+    state.remote_starting.locked().retain(|key, _| !gone.contains(key));
     Ok(gone.len() as u32)
 }
 
@@ -329,7 +330,7 @@ pub(crate) async fn panel_call(
 async fn adopt_remote(app: &AppHandle, state: &AppState, instance: &ServerInstance) {
     let live = remote::live_state(app, &instance.remote_host, &[(instance.id.clone(), instance.path.clone())]).await;
     if !live.is_empty() {
-        state.remote_running.lock().expect("remote state poisoned").extend(live);
+        state.remote_running.locked().extend(live);
     }
     state.remote_kick.notify_one();
 }
@@ -527,12 +528,12 @@ pub(crate) async fn test_ssh_host(app: AppHandle, id: String) -> Result<remote::
 #[specta::specta]
 pub(crate) fn retry_ssh_host(app: AppHandle, id: String) {
     let state = app.state::<AppState>();
-    state.remote_failures.lock().expect("remote state poisoned").remove(&id);
+    state.remote_failures.locked().remove(&id);
     state.remote_kick.notify_one();
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn panel_usage(state: State<'_, AppState>, id: String) -> Option<remote::panel::PanelStats> {
-    state.panel_live.lock().expect("panel state poisoned").get(&id).map(|one| one.stats.clone())
+    state.panel_live.locked().get(&id).map(|one| one.stats.clone())
 }

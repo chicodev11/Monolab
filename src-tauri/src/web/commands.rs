@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use crate::*;
 
 #[tauri::command(async)]
@@ -5,7 +6,7 @@ use crate::*;
 pub(crate) fn web_panel_state(app: AppHandle, running: State<'_, web::Running>) -> WebPanelView {
     let settings = read_app_settings(&app);
     let fingerprint = web::tls::fingerprint(&app);
-    let held = running.lock().expect("web panel poisoned");
+    let held = running.locked();
     let Some(panel) = held.as_ref() else {
         return WebPanelView {
             on: false,
@@ -44,7 +45,7 @@ pub(crate) fn web_bind_choices() -> Vec<web::BindChoice> {
 
 fn restart_web_panel(app: &AppHandle) -> Result<(), String> {
     let running = app.state::<web::Running>().inner().clone();
-    let port = match running.lock().expect("web panel poisoned").as_ref() {
+    let port = match running.locked().as_ref() {
         Some(panel) => panel.port(),
         None => return Ok(()),
     };
@@ -212,12 +213,7 @@ pub(crate) fn delete_custom_role(app: AppHandle, id: String, move_to: Option<Str
 }
 
 fn web_panel_base(running: &State<'_, web::Running>) -> Result<String, String> {
-    let port = running
-        .lock()
-        .expect("web panel poisoned")
-        .as_ref()
-        .map(|one| one.port())
-        .ok_or("Turn on the web panel in Settings first. Invites open it.")?;
+    let port = running.locked().as_ref().map(|one| one.port()).ok_or("Turn on the web panel in Settings first. Invites open it.")?;
     Ok(format!("http://{}:{port}/", lan_address()))
 }
 
@@ -268,7 +264,7 @@ pub(crate) fn revoke_web_invite(app: AppHandle, invite: String) -> Result<(), St
 #[specta::specta]
 pub(crate) fn server_people(app: AppHandle, running: State<'_, web::Running>, id: String) -> Result<Vec<ServerPerson>, String> {
     instance_by_id(&app, &id)?;
-    let online = running.lock().expect("web panel poisoned").as_ref().map(|one| one.online()).unwrap_or_default();
+    let online = running.locked().as_ref().map(|one| one.online()).unwrap_or_default();
     let mut people: Vec<ServerPerson> = web_accounts(&app)
         .into_iter()
         .filter(|one| one.may(&id))
@@ -302,13 +298,13 @@ pub(crate) fn remove_server_access(app: AppHandle, running: State<'_, web::Runni
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn web_online(running: State<'_, web::Running>) -> Vec<web::auth::Online> {
-    running.lock().expect("web panel poisoned").as_ref().map(|one| one.online()).unwrap_or_default()
+    running.locked().as_ref().map(|one| one.online()).unwrap_or_default()
 }
 
 fn save_web_accounts(app: &AppHandle, running: &State<'_, web::Running>, settings: AppSettings) -> Result<(), String> {
     app::store::write(&app_settings_path(app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save settings: {error}"))?;
-    if let Some(panel) = running.lock().expect("web panel poisoned").as_ref() {
+    if let Some(panel) = running.locked().as_ref() {
         panel.forget_everyone();
     }
     Ok(())

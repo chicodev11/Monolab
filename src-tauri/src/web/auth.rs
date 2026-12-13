@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use argon2::{
     password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier},
     Argon2,
@@ -174,7 +175,7 @@ impl Guard {
         let name = name.trim();
         let address = from.filter(|ip| !ip.is_loopback()).map(|ip| format!("ip:{ip}"));
         {
-            let mut tries = self.tries.lock().expect("auth poisoned");
+            let mut tries = self.tries.locked();
             if let Some(address) = &address {
                 let one = tries.entry(address.clone()).or_insert((0, None));
                 if let Some(since) = one.1 {
@@ -199,7 +200,7 @@ impl Guard {
             PasswordHash::new(against).is_ok_and(|parsed| Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok());
         let ok = found.is_some() && verified;
         if !ok {
-            let mut tries = self.tries.lock().expect("auth poisoned");
+            let mut tries = self.tries.locked();
             let one = tries.entry(name.to_string()).or_insert((0, None));
             one.0 += 1;
             if one.0 >= MAX_TRIES {
@@ -214,9 +215,9 @@ impl Guard {
             }
             return Err("Wrong name or password.".into());
         }
-        self.tries.lock().expect("auth poisoned").remove(name);
+        self.tries.locked().remove(name);
         let token = super::make_key();
-        self.sessions.lock().expect("auth poisoned").insert(
+        self.sessions.locked().insert(
             digest(&token),
             Session {
                 account: found.expect("Marked as matching, so it must exist").clone(),
@@ -232,7 +233,7 @@ impl Guard {
         if token.is_empty() {
             return;
         }
-        let mut sessions = self.sessions.lock().expect("auth poisoned");
+        let mut sessions = self.sessions.locked();
         if let Some(one) = sessions.get_mut(&digest(token)) {
             one.seen = Instant::now();
             if let Some(server) = server {
@@ -242,7 +243,7 @@ impl Guard {
     }
 
     pub fn online(&self) -> Vec<Online> {
-        let sessions = self.sessions.lock().expect("auth poisoned");
+        let sessions = self.sessions.locked();
         let now = Instant::now();
         let mut out: Vec<Online> = Vec::new();
         for one in sessions.values().filter(|one| one.until > now && now.duration_since(one.seen) < ONLINE_FOR) {
@@ -269,25 +270,25 @@ impl Guard {
         if token.is_empty() {
             return None;
         }
-        let mut sessions = self.sessions.lock().expect("auth poisoned");
+        let mut sessions = self.sessions.locked();
         let now = Instant::now();
         sessions.retain(|_, one| one.until > now);
         sessions.get(&digest(token)).map(|one| one.account.clone())
     }
 
     pub fn viewers(&self) -> usize {
-        let mut sessions = self.sessions.lock().expect("auth poisoned");
+        let mut sessions = self.sessions.locked();
         let now = Instant::now();
         sessions.retain(|_, one| one.until > now);
         sessions.len()
     }
 
     pub fn forget(&self, token: &str) {
-        self.sessions.lock().expect("auth poisoned").remove(&digest(token));
+        self.sessions.locked().remove(&digest(token));
     }
 
     pub fn forget_all(&self) {
-        self.sessions.lock().expect("auth poisoned").clear();
+        self.sessions.locked().clear();
     }
 }
 

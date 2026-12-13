@@ -1,3 +1,4 @@
+use crate::app::locks::LockExt;
 use crate::*;
 
 fn save_trash_entries(app: &AppHandle, entries: &[TrashEntry]) -> Result<(), String> {
@@ -556,7 +557,7 @@ pub(crate) async fn clear_server_icon(app: AppHandle, id: String) -> Result<(), 
 pub(crate) fn list_java_processes(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<JavaProcess>, String> {
     let instances = load_instances(&app).unwrap_or_default();
     let managed: HashMap<u32, String> = {
-        let processes = state.processes.lock().expect("process state poisoned");
+        let processes = state.processes.locked();
         processes.iter().map(|(id, process)| (process.pid, id.clone())).collect()
     };
     let output = off_runtime(|| {
@@ -1034,7 +1035,7 @@ pub(crate) async fn trash_instance(app: AppHandle, state: State<'_, AppState>, i
     ensure_stopped(&state, &id)?;
     let instance = instance_by_id(&app, &id)?;
     if !instance.remote_host.is_empty() {
-        if state.remote_running.lock().expect("remote state poisoned").contains_key(&id) {
+        if state.remote_running.locked().contains_key(&id) {
             return Err("Stop the server first.".into());
         }
         let _store = lock_instance_store();
@@ -1219,7 +1220,7 @@ pub(crate) fn create_instance(app: AppHandle, state: State<'_, AppState>, input:
     }
     fs::write(folder.join("eula.txt"), "eula=true\n").map_err(|error| format!("Could not create the EULA file: {error}"))?;
     if !input.operation_id.is_empty() {
-        state.cancelled_downloads.lock().expect("download state poisoned").remove(&input.operation_id);
+        state.cancelled_downloads.locked().remove(&input.operation_id);
     }
     let jar = match download_server_jar(&app, &input.core, &input.version, picked_build(&input.core_build), &folder, &input.operation_id) {
         Ok(path) => path,
@@ -1342,7 +1343,7 @@ pub(crate) fn cancel_create_download(state: State<'_, AppState>, operation_id: S
     if operation_id.trim().is_empty() {
         return Err("No download to cancel.".into());
     }
-    state.cancelled_downloads.lock().expect("download state poisoned").insert(operation_id);
+    state.cancelled_downloads.locked().insert(operation_id);
     Ok(())
 }
 
@@ -1505,18 +1506,18 @@ pub(crate) async fn force_stop_instance(app: AppHandle, state: State<'_, AppStat
         return Ok(());
     }
     if let Some(instance) = remote_instance(&app, &id)? {
-        let live = state.remote_running.lock().expect("remote state poisoned").get(&id).cloned();
+        let live = state.remote_running.locked().get(&id).cloned();
         let session = live.as_ref().map(|one| one.session.clone()).filter(|name| !name.is_empty());
         let pid = live.as_ref().map(|one| one.pid).unwrap_or(0);
         remote::force_stop(&app, &instance.remote_host, &id, session, pid).await?;
         server::runlog::asked_to_stop(&id);
-        state.remote_running.lock().expect("remote state poisoned").remove(&id);
-        state.remote_starting.lock().expect("remote state poisoned").remove(&id);
+        state.remote_running.locked().remove(&id);
+        state.remote_starting.locked().remove(&id);
         record_audit(&app, &id, "Server", "End task (SSH)", "Closed the session and killed the process without a stop command.");
         return Ok(());
     }
     {
-        let mut processes = state.processes.lock().expect("process state poisoned");
+        let mut processes = state.processes.locked();
         let process = processes.get_mut(&id).ok_or("The server is not running.")?;
         kill_process_tree(process.pid);
         let _ = process.child.kill();
@@ -1544,7 +1545,7 @@ fn remember_sent_command(app: &AppHandle, state: &AppState, id: &str, command: &
         by: monolink::team::console_by(),
     };
     {
-        let mut stored = state.logs.lock().expect("log state poisoned");
+        let mut stored = state.logs.locked();
         let entries = stored.entry(id.to_string()).or_default();
         entries.push(event.clone());
         let limit = read_app_settings(app).console_line_limit as usize;
@@ -1558,7 +1559,7 @@ fn remember_sent_command(app: &AppHandle, state: &AppState, id: &str, command: &
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn get_console_logs(state: State<'_, AppState>, id: String) -> Vec<ServerLogEvent> {
-    state.logs.lock().expect("log state poisoned").get(&id).cloned().unwrap_or_default()
+    state.logs.locked().get(&id).cloned().unwrap_or_default()
 }
 
 fn parse_log_entry(line: String, source: &str) -> ParsedLogEntry {
@@ -1615,7 +1616,7 @@ pub(crate) async fn list_log_entries(
         }
     }
     if wanted == "latest.log" {
-        for event in state.logs.lock().expect("log state poisoned").get(&id).cloned().unwrap_or_default() {
+        for event in state.logs.locked().get(&id).cloned().unwrap_or_default() {
             lines.push_back((event.line, "Live".to_string()));
             if lines.len() > 2_000 {
                 lines.pop_front();
@@ -1685,7 +1686,7 @@ pub(crate) fn perf_history(app: AppHandle, id: String, day: String) -> Result<Ve
 }
 
 fn no_addon(id: &str) -> bool {
-    NO_ADDON.lock().expect("addon state poisoned").as_ref().is_some_and(|set| set.contains(id))
+    NO_ADDON.locked().as_ref().is_some_and(|set| set.contains(id))
 }
 
 #[tauri::command(async)]
@@ -2229,10 +2230,10 @@ pub(crate) fn process_details(app: AppHandle, state: State<'_, AppState>, id: St
     if !instance.panel_host.is_empty() || !instance.remote_host.is_empty() {
         return Ok(None);
     }
-    let Some(pid) = state.processes.lock().expect("process state poisoned").get(&id).map(|process| process.pid) else {
+    let Some(pid) = state.processes.locked().get(&id).map(|process| process.pid) else {
         return Ok(None);
     };
-    let mut system = state.system.lock().expect("system state poisoned");
+    let mut system = state.system.locked();
     system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing().with_disk_usage());
     system.refresh_cpu_usage();
     system.refresh_memory();
@@ -2248,7 +2249,7 @@ pub(crate) fn process_details(app: AppHandle, state: State<'_, AppState>, id: St
     }
     let now = Instant::now();
     let (disk_read_kib, disk_write_kib) = {
-        let mut kept = DISK_TOTALS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut kept = DISK_TOTALS.locked();
         let rate = match kept.as_ref() {
             Some((was, at, before_read, before_written)) if *was == id => {
                 let seconds = now.duration_since(*at).as_secs_f64().max(0.5);
@@ -2280,7 +2281,7 @@ pub(crate) fn process_details(app: AppHandle, state: State<'_, AppState>, id: St
 pub(crate) async fn get_resource_snapshot(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<ResourceSnapshot, String> {
     let instance = instance_by_id(&app, &id)?;
     if !instance.panel_host.is_empty() {
-        let live = state.panel_live.lock().expect("panel state poisoned").get(&id).cloned();
+        let live = state.panel_live.locked().get(&id).cloned();
         let stats = live.map(|one| one.stats).unwrap_or_default();
         let on = stats.state != "offline" && !stats.state.is_empty();
         if on {
@@ -2294,7 +2295,7 @@ pub(crate) async fn get_resource_snapshot(app: AppHandle, state: State<'_, AppSt
         });
     }
     if !instance.remote_host.is_empty() {
-        let pid = state.remote_running.lock().expect("remote state poisoned").get(&id).map(|live| live.pid).unwrap_or(0);
+        let pid = state.remote_running.locked().get(&id).map(|live| live.pid).unwrap_or(0);
         let (cpu, memory) = if pid == 0 { (0.0, 0) } else { remote::resource(&app, &instance.remote_host, pid).await.unwrap_or((0.0, 0)) };
         if pid != 0 {
             record_far_sample(&state, &id, cpu as f32, memory);
@@ -2302,9 +2303,9 @@ pub(crate) async fn get_resource_snapshot(app: AppHandle, state: State<'_, AppSt
         let (disk_free_mib, disk_total_mib) = remote::disk_free_mib(&app, &instance.remote_host, &instance.path).await;
         return Ok(ResourceSnapshot { cpu_percent: cpu as f32, memory_mib: memory, disk_free_mib, disk_total_mib });
     }
-    let pid = state.processes.lock().expect("process state poisoned").get(&id).map(|process| process.pid);
+    let pid = state.processes.locked().get(&id).map(|process| process.pid);
     let (cpu_percent, memory_mib) = {
-        let mut system = state.system.lock().expect("system state poisoned");
+        let mut system = state.system.locked();
         system.refresh_processes_specifics(
             sysinfo::ProcessesToUpdate::All,
             true,
@@ -2322,7 +2323,7 @@ pub(crate) async fn get_resource_snapshot(app: AppHandle, state: State<'_, AppSt
     let (disk_free_mib, disk_total_mib) =
         disk.map(|disk| (disk.available_space() / 1024 / 1024, disk.total_space() / 1024 / 1024)).unwrap_or((0, 0));
     if pid.is_some() {
-        let tps = state.tps.lock().expect("tps state poisoned").get(&id).and_then(|snapshot| snapshot.tps);
+        let tps = state.tps.locked().get(&id).and_then(|snapshot| snapshot.tps);
         record_resource_sample(&state, &id, cpu_percent, memory_mib, tps);
     }
     Ok(ResourceSnapshot { cpu_percent, memory_mib, disk_free_mib, disk_total_mib })
@@ -2332,13 +2333,7 @@ pub(crate) async fn get_resource_snapshot(app: AppHandle, state: State<'_, AppSt
 #[specta::specta]
 pub(crate) fn get_tps_snapshot(_app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Option<TpsSnapshot>, String> {
     const FRESH_SECS: u64 = 60;
-    Ok(state
-        .tps
-        .lock()
-        .expect("tps state poisoned")
-        .get(&id)
-        .filter(|snapshot| unix_now().saturating_sub(snapshot.updated_at) <= FRESH_SECS)
-        .cloned())
+    Ok(state.tps.locked().get(&id).filter(|snapshot| unix_now().saturating_sub(snapshot.updated_at) <= FRESH_SECS).cloned())
 }
 
 #[tauri::command(async)]
@@ -2346,14 +2341,14 @@ pub(crate) fn get_tps_snapshot(_app: AppHandle, state: State<'_, AppState>, id: 
 pub(crate) fn get_server_ping(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<PingSnapshot, String> {
     let instance = instance_by_id(&app, &id)?;
     if !instance.remote_host.is_empty() {
-        let running = state.remote_running.lock().expect("remote state poisoned").contains_key(&id);
+        let running = state.remote_running.locked().contains_key(&id);
         if !running {
             return Err("Player counts are only available for running servers.".into());
         }
         let host = remote::load_hosts(&app)?.into_iter().find(|one| one.id == instance.remote_host).ok_or("SSH connection not found.")?;
         return server::ping::query_at(&host.address, port_from_properties(&instance));
     }
-    if !state.processes.lock().expect("process state poisoned").contains_key(&id) {
+    if !state.processes.locked().contains_key(&id) {
         return Err("Player counts are only available for servers started by the app.".into());
     }
     query_server_ping(port_from_properties(&instance))
@@ -2508,9 +2503,9 @@ async fn toggle_player_access_remote(
 ) -> Result<PlayerAccessResult, String> {
     let name = input.name.trim();
     let running = if instance.panel_host.is_empty() {
-        state.remote_running.lock().expect("remote state poisoned").contains_key(&input.id)
+        state.remote_running.locked().contains_key(&input.id)
     } else {
-        state.panel_live.lock().expect("panel state poisoned").get(&input.id).is_some_and(|one| one.stats.state == "running")
+        state.panel_live.locked().get(&input.id).is_some_and(|one| one.stats.state == "running")
     };
     let send = async |line: String, what: &str| -> Result<(), String> {
         let line = server::launch::console_line(&line)?;
@@ -2653,7 +2648,7 @@ pub(crate) async fn toggle_player_access(
     };
     let present =
         player_in_list(folder, file_name, &input.uuid) || (input.uuid.trim().is_empty() && player_named_in_list(folder, file_name, name));
-    let running = state.processes.lock().expect("process state poisoned").contains_key(&input.id);
+    let running = state.processes.locked().contains_key(&input.id);
 
     if running {
         if name.is_empty() {
@@ -2937,14 +2932,14 @@ pub(crate) fn list_automation_history(app: AppHandle, id: String) -> Result<Vec<
 }
 
 fn record_far_sample(state: &AppState, id: &str, cpu: f32, memory: u64) {
-    let tps = state.tps.lock().expect("tps state poisoned").get(id).and_then(|snapshot| snapshot.tps);
+    let tps = state.tps.locked().get(id).and_then(|snapshot| snapshot.tps);
     record_resource_sample(state, id, cpu, memory, tps);
 }
 
 fn record_resource_sample(state: &AppState, id: &str, cpu: f32, memory: u64, tps: Option<f32>) {
-    let heap = state.tps.lock().expect("tps state poisoned").get(id).and_then(|snapshot| snapshot.heap_mib);
+    let heap = state.tps.locked().get(id).and_then(|snapshot| snapshot.heap_mib);
     let memory = heap.or_else(|| no_addon(id).then_some(memory));
-    let mut history = state.resource_history.lock().expect("resource history poisoned");
+    let mut history = state.resource_history.locked();
     let samples = history.entry(id.to_string()).or_default();
     samples.push_back(ResourceSample { at: unix_now(), cpu_percent: cpu, memory_mib: memory, tps });
     while samples.len() > 600 {
@@ -2955,13 +2950,7 @@ fn record_resource_sample(state: &AppState, id: &str, cpu: f32, memory: u64, tps
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn get_resource_history(state: State<'_, AppState>, id: String) -> Vec<ResourceSample> {
-    state
-        .resource_history
-        .lock()
-        .expect("resource history poisoned")
-        .get(&id)
-        .map(|samples| samples.iter().copied().collect())
-        .unwrap_or_default()
+    state.resource_history.locked().get(&id).map(|samples| samples.iter().copied().collect()).unwrap_or_default()
 }
 
 fn instance_rcon(instance: &ServerInstance) -> Option<(u16, String)> {
