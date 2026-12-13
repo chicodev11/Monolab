@@ -374,49 +374,6 @@
 .run-round.stop { color: var(--danger); background: var(--danger-soft); }
 .run-round.stop:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 24%, transparent); }
 .run-round:disabled { opacity: 0.5; cursor: default; }
-
-.instance-topbar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 16px var(--content-px) 16px;
-}
-.instance-logo {
-  display: grid;
-  width: 64px;
-  height: 64px;
-  flex: none;
-  place-items: center;
-  border-radius: var(--r-lg);
-  background: var(--raise);
-  overflow: hidden;
-}
-.instance-logo .server-icon.card {
-  width: 48px;
-  height: 48px;
-  image-rendering: pixelated;
-}
-.instance-logo img:not(.server-icon),
-.instance-logo svg {
-  width: 36px;
-  height: 36px;
-  object-fit: contain;
-}
-.instance-title h1 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-big);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.instance-title p {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
 .run-button.run-pill {
   height: 46px;
   padding: 0 24px;
@@ -495,12 +452,6 @@
 .setting-card:hover { border-color: transparent; box-shadow: none; }
 
 @media (max-height: 820px) {
-  .instance-topbar { padding-top: 12px; padding-bottom: 8px; gap: 16px; }
-  .instance-logo { width: 52px; height: 52px; border-radius: var(--r-md); }
-  .instance-logo .server-icon.card { width: 40px; height: 40px; }
-  .instance-logo img:not(.server-icon), .instance-logo svg { width: 30px; height: 30px; }
-  .instance-title h1 { font-size: var(--fs-title); }
-  .instance-title p { margin-top: 4px; }
   .instance-body:has(.overview) { padding-top: 8px; }
   .overview-scroll { gap: 8px; padding-bottom: 0; }
   .overview .setting-card { padding-top: 12px; padding-bottom: 12px; }

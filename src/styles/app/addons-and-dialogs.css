@@ -1050,11 +1050,6 @@ input[type="number"]::-webkit-inner-spin-button {
     max-height: 100%;
   }
 
-  .instance-topbar {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
   .toast-stack {
     right: 10px;
     bottom: calc(30vh + 14px);

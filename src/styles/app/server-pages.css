@@ -1013,15 +1013,6 @@ kbd {
 .skeleton-row:nth-child(4) {
   animation-delay: 360ms;
 }
-.instance-title {
-  min-width: 0;
-  flex: 1;
-}
-.instance-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .instance-body {
   padding-top: 4px;
   flex: 1;

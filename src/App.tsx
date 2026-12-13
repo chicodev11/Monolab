@@ -68,9 +68,8 @@ import { shownStatus, statusInfo } from "./lib/format";
 import { WebLogin } from "./components/dialogs/WebLogin";
 import { useAppController } from "./app/useAppController";
 import { AgentHome, modalShell } from "./app/shared";
-import { AppHeader } from "./app/AppHeader";
 import { CommandPalette } from "./components/CommandPalette";
-import { HomeRail, ServerRail } from "./app/Rails";
+import { HomeRail } from "./app/Rails";
 import { ServerScreen } from "./app/ServerScreen";
 import { ServerListScreen } from "./app/ServerListScreen";
 import { PrecheckModal } from "./app/modals/Precheck";
@@ -158,11 +157,9 @@ function App() {
       )}
       <SplitRow split={split} titleOf={paneTitle} renderPane={nativePane} headOf={paneHead} main={
       <div className={`app-shell wb ${selected && page === "instance" ? "in-server" : ""}`}>
-      <AppHeader app={app} />
       {app.paletteOpen && <CommandPalette items={app.paletteItems()} onClose={() => app.setPaletteOpen(false)} />}
       <div className="wb-body">
         <HomeRail app={app} />
-        <ServerRail app={app} />
       <section className="workspace" key={selected && page === "instance" ? `in-${selected.id}` : "home"}>
         {selected && page === "instance" ? (
           <ServerScreen app={app} />

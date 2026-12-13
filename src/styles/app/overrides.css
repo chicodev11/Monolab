@@ -4,11 +4,6 @@
 .studio-group-head > svg { box-sizing: content-box; width: 14px; height: 14px; padding: 4px; border-radius: var(--r-xs); background: var(--raise); color: var(--text-2); }
 .studio-group-head small { font-variant-numeric: tabular-nums; min-width: 20px; padding: 1px 8px; border-radius: var(--r-lg); background: var(--raise); color: var(--text-3); font-size: var(--fs-label); font-weight: 600; line-height: 16px; text-align: center; }
 .studio-group-head small:empty { display: none; }
-
-@media (max-height: 960px) {
-  .wb-rail { gap: 4px; padding-top: 12px; }
-  .wb-rail button { width: 40px; height: 40px; }
-}
 .side-tile .stat-trace { width: calc(100% + 24px); height: 26px; margin: 2px -12px -12px; }
 .tick-history { display: flex; flex-direction: column; gap: 8px; }
 .tick-history svg { display: block; width: 100%; height: 44px; }
@@ -125,8 +120,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
   margin-top: 12px;
   overflow-y: auto; padding: 4px; margin-left: -4px; margin-right: -4px; max-width: 640px; }
 .app-frame .modal-backdrop.as-panel .add-modal:has(.task-form) .modal-actions { max-width: 640px; }
-
-.wb-rail button.rail-bottom { margin-top: auto; }
 .config-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .config-head h2 { margin: 0; font-size: var(--fs-title); font-weight: 700; }
 .config-note { margin: 0; font-size: var(--fs-body); }
@@ -136,13 +129,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .log-page .crash-page.tool-content { gap: 12px; padding: 0; }
 .log-page .log-view.events { display: flex; flex-direction: column; gap: 12px; }
 .log-page .log-view.events > .timeline-panel { flex: 1 1 0; }
-.wb-top > .wb-tabs .wb-tab > button:first-child { gap: 8px; padding-left: 8px; }
-.wb-tab-core { position: relative; display: grid; width: 22px; height: 22px; flex: none; place-items: center; border-radius: var(--r-xs); background: var(--panel-2); }
-.wb-tab-core > .core-logo, .wb-tab-core > svg { width: 15px; height: 15px; object-fit: contain; border-radius: var(--r-xs); }
-.wb-tab-core > .status-dot { position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--bg); }
-.wb-tab-core > .status-dot.status-stopped,
 .wb-homerail-servers .wb-rail-status.status-stopped { display: none; }
-.wb-tab-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 
 .monolink-page { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 
@@ -568,40 +555,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .agent-side-top > * { min-width: 0; }
 .agent-new { display: flex; align-items: center; gap: 8px; width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: 500 var(--fs-body) var(--sans); cursor: pointer; overflow: hidden; white-space: nowrap; min-width: 0; }
 
-.app-shell.wb .wb-rail {
-  position: relative;
-  z-index: 40;
-  align-items: stretch;
-  padding-left: 12px;
-  padding-right: 12px;
-  overflow-x: hidden;
-  transition: flex-basis 180ms var(--ease), margin-right 180ms var(--ease), box-shadow 180ms var(--ease), background-color 180ms var(--ease);
-}
-.app-shell.wb .wb-rail button {
-  display: flex;
-  width: auto;
-  justify-content: flex-start;
-  gap: 16px;
-  padding: 0 0 0 12px;
-  overflow: hidden;
-}
-.app-shell.wb .wb-rail button > svg { flex: none; }
-.app-shell.wb .wb-rail button > span {
-  position: static;
-  width: auto;
-  height: auto;
-  overflow: hidden;
-  clip-path: none;
-  color: inherit;
-  font-size: var(--fs-body);
-  font-weight: 500;
-  text-overflow: clip;
-  white-space: nowrap;
-}
-@media (prefers-reduced-motion: reduce) {
-  .app-shell.wb .wb-rail { transition: none; }
-}
-
 .mlt-extra .monolink-roles { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .mlt-extra .monolink-roles > .roles-card { display: grid; gap: 16px; margin: 0; padding: 20px 20px; border: 0; border-radius: var(--r-lg); background: var(--panel); }
 .mlt-extra .monolink-roles .list-card { border-color: transparent; background: var(--panel-2); }
@@ -620,9 +573,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 
 @media (min-width: 761px) {
   .app-shell.wb.in-server .wb-body { margin: 0 12px 12px 0; border-radius: 0; background: transparent; overflow: visible; }
-  .app-shell.wb.in-server .wb-rail { margin-top: calc(-1 * var(--wb-top-h)); margin-bottom: -12px; }
-  .app-shell.wb.in-server .wb-body > :not(.wb-rail) { background: var(--panel); }
-  .app-shell.wb.in-server .wb-body > .wb-rail + * { margin-left: 12px; border-radius: var(--r-lg) 0 0 var(--r-lg); }
+  .app-shell.wb.in-server .wb-body > :not(.wb-homerail) { background: var(--panel); }
   .app-shell.wb.in-server .wb-body > :last-child { border-top-right-radius: 20px; border-bottom-right-radius: 20px; overflow: hidden; }
 
   .app-shell.wb .wb-homerail {
@@ -745,8 +696,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   .settings-nav-head, .settings-nav-gap { display: none; }
 }
 
-.app-shell.wb .wb-homerail button,
-.app-shell.wb .wb-rail button { border-radius: var(--r-full); }
+.app-shell.wb .wb-homerail button { border-radius: var(--r-full); }
 .app-shell.wb .wb-homerail .rail-server-img { flex: none; width: 24px; height: 24px; border-radius: var(--r-xs); object-fit: cover; }
 .app-shell.wb .wb-homerail-add { flex: none; margin-top: 4px; }
 
@@ -786,11 +736,6 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 .log-view.events.with-days > .timeline-panel { height: auto; }
 .player-page .list-toolbar, .player-page .list-filters { margin: 0; }
 .app-frame .modal-backdrop.as-panel .add-modal:not(.modal-create):not(.modal-session) { scrollbar-gutter: stable; padding-right: 24px; padding-left: 24px; }
-@media (max-height: 820px) {
-  .app-shell.wb .wb-rail { gap: 1px; padding-top: 8px; padding-bottom: 8px; }
-  .app-shell.wb .wb-rail button { height: 36px; }
-  .app-shell.wb .wb-rail hr { margin-block: 4px; }
-}
 .audit-heading p { margin: 2px 0 0; color: var(--text-3); font-size: var(--fs-body); }
 @media (max-width: 1200px) {
   .log-view.events.with-days { grid-template-columns: 230px minmax(0, 1fr); }
@@ -803,8 +748,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 @keyframes mx-slide-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
 @keyframes mx-pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  .app-shell.wb.in-server .wb-top { animation: mx-fade 260ms var(--ease) backwards; }
-  .app-shell.wb.in-server .wb-body > :not(.wb-rail) { animation: mx-rise 320ms var(--ease) backwards; }
+  .app-shell.wb.in-server .wb-body > :not(.wb-homerail) { animation: mx-rise 320ms var(--ease) backwards; }
   .tool-content { animation: mx-rise 240ms var(--ease) backwards; }
   .app-frame .modal-backdrop.as-panel > .add-modal > * { animation: mx-rise 260ms var(--ease) backwards; }
   .log-view, .settings-dialog-body > *, .monolink-page > :not(.monolink-head) { animation: mx-fade 200ms var(--ease) backwards; }
@@ -816,8 +760,8 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
   :is(.list-row, .summary-days button, .server-layout > *):nth-child(4) { animation-delay: 90ms; }
   :is(.list-row, .summary-days button, .server-layout > *):nth-child(5) { animation-delay: 120ms; }
   :is(.list-row, .summary-days button, .server-layout > *):nth-child(n+6) { animation-delay: 150ms; }
-  :is(.button, .wb-rail button, .wb-homerail button, .wb-icon):active:not(:disabled) { transform: scale(0.96); }
-  :is(.button, .wb-rail button, .wb-homerail button, .wb-icon) { transition-property: background-color, color, border-color, box-shadow, transform; }
+  :is(.button, .wb-homerail button, .wb-icon):active:not(:disabled) { transform: scale(0.96); }
+  :is(.button, .wb-homerail button, .wb-icon) { transition-property: background-color, color, border-color, box-shadow, transform; }
 }
 .app-shell.wb .ch-heading,
 .app-frame .modal-backdrop.as-panel .panel-head h2 { font-size: var(--fs-big); line-height: 1.15; }
@@ -1186,13 +1130,6 @@ button.ch-account > b { color: var(--text); }
 .reach-checks li.note { color: var(--text-3); }
 .reach-checks small { display: block; color: var(--text-3); }
 .reach-more > summary { margin: 16px 0 8px; color: var(--text-2); font-size: var(--fs-body); font-weight: 600; cursor: pointer; }
-@media (min-width: 761px) {
-  .app-shell.wb :is(.wb-rail, .wb-homerail).pinned { flex-basis: 212px; }
-}
-.app-shell.wb :is(.wb-rail, .wb-homerail) .rail-fold { align-self: flex-start; width: 34px; height: 34px; margin: auto 0 0 5px; padding: 0; justify-content: center; gap: 0; border-radius: var(--r-sm); color: var(--text-4); }
-.app-shell.wb :is(.wb-rail, .wb-homerail) .rail-fold svg { width: 18px; height: 18px; }
-.app-shell.wb :is(.wb-rail, .wb-homerail) .rail-fold:hover { color: var(--text); }
-.app-shell.wb :is(.wb-rail:has(.rail-bottom), .wb-homerail) .rail-fold { margin-top: 4px; }
 .palette-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; justify-items: center; align-items: start; padding-top: 12vh; background: rgb(0 0 0 / 45%); }
 .palette {
   animation: rise 160ms var(--ease); display: flex; overflow: hidden; background: var(--panel); box-shadow: 0 24px 64px rgb(0 0 0 / 45%); flex-direction: column; width: min(640px, calc(100vw - 32px)); max-height: 64vh; border: 1px solid var(--line-strong); border-radius: var(--r-lg); }
@@ -1239,11 +1176,7 @@ button.ch-account > b { color: var(--text); }
 .titlebar-extra .icon-button { width: 28px; height: 28px; }
 .titlebar-extra + .window-controls { margin-left: 8px; }
 @media (min-width: 761px) {
-  .app-shell.wb.in-server:has(.wb-rail.pinned) { --rail-w: 212px; }
-}
-@media (min-width: 761px) {
   .app-shell.wb.in-server .wb-homerail { margin-top: calc(-1 * var(--wb-top-h)); margin-bottom: -12px; }
-  .app-shell.wb.in-server .wb-top { padding-left: calc(var(--home-w) + var(--rail-w) + 16px); }
 }
 .instance-body:has(.file-page), .instance-body:has(.overview) { flex-direction: column; }
 .mon-addon-button { position: relative; }

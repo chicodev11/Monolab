@@ -1,26 +1,23 @@
-import { Fragment } from "react";
 import { panelsName } from "../lib/panelKind";
 import { onWeb } from "../lib/bridge";
 import { Icon } from "../components/ui/Icon";
 import { dragOut } from "../components/ui/SplitRow";
-import { MAIN_ONLY_TOOLS } from "../lib/split";
 import { CoreIcon } from "../components/ui/CoreIcon";
 import { tr, t } from "../lib/i18n";
 import { statusInfo, shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
 
 export function HomeRail({ app }: { app: AppController }) {
-  const { accountOpen, goAgent, goClient, goHome, homeView, modal, openCreate, openManage, page, panelHostViews, railPinned, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setAccountOpen, setModal, split, sshHostViews, toggleRail, webAdmin, webPanel } = app;
+  const { accountOpen, goAgent, goClient, goHome, homeView, modal, openCreate, openManage, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setAccountOpen, setModal, split, sshHostViews, webAdmin, webPanel } = app;
+  const inServer = page === "instance" && !!selected;
   return (
-<>
-{!(selected && page === "instance") && (
-          <nav className={`wb-homerail ${railPinned ? "pinned" : "unpinned"}`} aria-label={tr("Menu")}>
+          <nav className="wb-homerail" aria-label={tr("Menu")}>
             {webAdmin && (
             <button
               data-tip={tr("Home")}
               data-tip-side="right"
               type="button"
-              className={modal === "none" && homeView === "client" ? "on" : ""}
+              className={!inServer && modal === "none" && homeView === "client" ? "on" : ""}
               onClick={goClient}
             >
               <Icon name="play" />
@@ -31,7 +28,7 @@ export function HomeRail({ app }: { app: AppController }) {
               data-tip={t("nav.servers")}
               data-tip-side="right"
               type="button"
-              className={(modal === "none" || modal === "create" || modal === "import") && homeView === "servers" ? "on" : ""}
+              className={!inServer && (modal === "none" || modal === "create" || modal === "import") && homeView === "servers" ? "on" : ""}
               onClick={goHome}
             >
               <Icon name="server" />
@@ -42,7 +39,7 @@ export function HomeRail({ app }: { app: AppController }) {
                 data-tip={tr("Agent")}
                 data-tip-side="right"
                 type="button"
-                className={modal === "none" && homeView === "agent" ? "on" : ""}
+                className={!inServer && modal === "none" && homeView === "agent" ? "on" : ""}
                 onPointerDown={(event) => dragOut(event, split, { kind: "agent" }, tr("Agent"))}
                 onClick={goAgent}
               >
@@ -169,56 +166,6 @@ export function HomeRail({ app }: { app: AppController }) {
                 <span>{tr("App settings")}</span>
               </button>
             )}
-            <button type="button" className="rail-fold" aria-pressed={!railPinned} aria-label={railPinned ? tr("Fold the menu") : tr("Unfold the menu")} data-tip={railPinned ? tr("Fold the menu") : tr("Unfold the menu")} data-tip-side="right" onClick={toggleRail}>
-              <Icon name={railPinned ? "panel-close" : "panel-open"} />
-            </button>
           </nav>
-        )}
-</>
-  );
-}
-
-export function ServerRail({ app }: { app: AppController }) {
-  const { loadTool, navMark, navRef, page, railOn, railPinned, railSlots, selected, split, toggleRail } = app;
-  return (
-<>
-{selected && page === "instance" && (
-          <nav className={`wb-rail ${railPinned ? "pinned" : "unpinned"}`} ref={navRef} aria-label={tr("Server tools")}>
-            <span
-              className={`nav-mark ${navMark.ready ? "ready" : ""}`}
-              style={{ top: `${navMark.top}px`, height: `${navMark.height}px` }}
-              aria-hidden
-            />
-            {railSlots(selected).map(({ slot, label, group, locked }) => (
-                <Fragment key={slot.id}>
-                  <button
-                    type="button"
-                    className={`${railOn(slot.id) ? "selected" : ""} ${locked ? "locked" : ""} ${group === "app" ? "rail-bottom" : ""}`}
-                    data-tool={slot.id}
-                    disabled={locked}
-                    aria-current={railOn(slot.id) ? "page" : undefined}
-                    data-tip={
-                      locked
-                        ? selected.panelHost
-                          ? tr("This tab isn't available for panel servers yet.")
-                          : tr("Not available for SSH servers yet.")
-                        : undefined
-                    }
-                    data-tip-side="right"
-                    aria-label={label}
-                    onPointerDown={(event) => !locked && !MAIN_ONLY_TOOLS.has(slot.id) && dragOut(event, split, { kind: "server", id: selected.id, tool: slot.id }, `${selected.name} · ${label}`)}
-                    onClick={() => void loadTool(slot.id)}
-                  >
-                    <Icon name={slot.icon} />
-                    <span>{label}</span>
-                  </button>
-                </Fragment>
-              ))}
-            <button type="button" className="rail-fold" aria-pressed={!railPinned} aria-label={railPinned ? tr("Fold the menu") : tr("Unfold the menu")} data-tip={railPinned ? tr("Fold the menu") : tr("Unfold the menu")} data-tip-side="right" onClick={toggleRail}>
-              <Icon name={railPinned ? "panel-close" : "panel-open"} />
-            </button>
-          </nav>
-        )}
-</>
   );
 }
