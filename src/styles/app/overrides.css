@@ -5,15 +5,6 @@
 .studio-group-head small { font-variant-numeric: tabular-nums; min-width: 20px; padding: 1px 8px; border-radius: var(--r-lg); background: var(--raise); color: var(--text-3); font-size: var(--fs-label); font-weight: 600; line-height: 16px; text-align: center; }
 .studio-group-head small:empty { display: none; }
 .side-tile .stat-trace { width: calc(100% + 24px); height: 26px; margin: 2px -12px -12px; }
-.tick-history { display: flex; flex-direction: column; gap: 8px; }
-.tick-history svg { display: block; width: 100%; height: 44px; }
-.tick-history rect:last-of-type { fill: var(--text); }
-.tick-history rect.warn { fill: var(--warn); }
-.tick-history rect.danger { fill: var(--danger); }
-.tick-history .budget { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 3 3; }
-.tick-history-legend { color: var(--text-4); font-family: var(--mono); font-size: var(--fs-label); }
-.tick-history .base { stroke: var(--line); stroke-width: 1; }
-.tick-history rect { fill: var(--text-3); }
 .agent-group-tile { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: var(--r-xs); background: var(--raise); }
 .agent-group-tile svg { width: 13px; height: 13px; color: var(--text-2); }
 .agent-chat-rows .wb-icon.danger { background: transparent; color: var(--text-3); }

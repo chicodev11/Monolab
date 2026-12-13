@@ -503,9 +503,6 @@
 :is(.ver-search, .agent-search, .team-log-filter, .event-filters .search, .rule-search .search):has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 .setting-row .setting-input:has(> input[type=number]:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 .compare-file-pick:focus-visible, .log-filters .button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-
-.wb-side:has(> .side-stats) { gap: 0; }
-.wb-side .server-stats.bare.side-stats { gap: 16px; }
 .side-stats-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 .side-stats-title { flex: 1; min-width: 0; color: var(--text-2); font-size: var(--fs-body); font-weight: 600; }
 .side-stats-live { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-label); }
@@ -519,25 +516,7 @@
 .side-stats-count { font-family: var(--mono); font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
 .side-stats-count b { color: var(--text); font-weight: 650; }
 .side-stats-count small { color: var(--text-4); font-size: var(--fs-body); }
-
-.tick-gauge { position: relative; width: 100%; max-width: 230px; aspect-ratio: 1; margin: 0 auto -16px; }
-.tick-gauge svg { display: block; width: 100%; height: 100%; }
-.tick-gauge circle { fill: none; stroke-width: 14; stroke-linecap: round; }
-.tick-gauge .track { stroke: var(--raise); }
-.tick-gauge .fill { stroke: var(--text); transition: stroke-dasharray 500ms var(--ease); }
 .side-tile-note { overflow: hidden; color: var(--text-4); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
-
-.tick-gauge-core { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; }
-.tick-gauge-value { display: inline-flex; align-items: baseline; gap: 4px; }
-.tick-gauge-value strong { font-size: 40px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
-.tick-gauge-value small { color: var(--text-3); font-size: var(--fs-card); }
-.tick-gauge-note { max-width: 176px; color: var(--text-3); font-size: var(--fs-label); line-height: 1.35; }
-.tick-gauge-tps { margin-top: 4px; padding: 2px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); color: var(--text-2); font-family: var(--mono); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
-.tick-gauge-tps.warn { border-color: color-mix(in srgb, var(--warn) 45%, transparent); color: var(--warn); }
-.tick-gauge-tps.danger { border-color: color-mix(in srgb, var(--danger) 45%, transparent); color: var(--danger); }
-.tick-gauge-min, .tick-gauge-max { position: absolute; bottom: 12%; color: var(--text-4); font-family: var(--mono); font-size: var(--fs-label); }
-.tick-gauge-min { left: 6%; }
-.tick-gauge-max { right: 5%; }
 
 .side-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .side-tile { display: flex; min-width: 0; flex-direction: column; gap: 8px; padding: 12px 12px 12px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--bg); overflow: hidden; }
@@ -562,13 +541,12 @@
 .side-foot-row:not(:has(.side-copy)) { padding-right: 16px; }
 .side-copy.done { color: var(--ok); }
 @media (prefers-reduced-motion: reduce) {
-  .tick-gauge .fill, .side-tile-bar i { transition: none; }
+  .side-tile-bar i { transition: none; }
 }:is(.icon-button, .wb-icon, .wb-tab-add, .wb-tab-close, .search-saved) { padding: 0; line-height: 0; }
 
 .studio-group + .studio-group,
 .studio-group + .studio-live { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .studio-group-head { display: flex; align-items: center; gap: 8px; justify-content: flex-start; text-transform: none; letter-spacing: 0; color: var(--text); min-height: 30px; padding: 2px 4px 2px 8px; font-size: var(--fs-body); font-weight: 600; }
-.tick-gauge.idle { opacity: .55; }
 .agent-group + .agent-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .rewind-meta .rewind-by { margin-left: 0; }
 .agent-none { margin: 0; color: var(--text-4); padding: 2px 8px 4px 36px; font-size: var(--fs-label); padding-left: 36px; }

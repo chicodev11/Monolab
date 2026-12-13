@@ -180,7 +180,6 @@
 .lag-list .list-actions .button.small { white-space: nowrap; }
 .lag-list .lag-row.medium .lag-mark { border-radius: var(--r-xs); background: var(--warn); box-shadow: none; }
 .lag-list .lag-row.high .lag-mark { border-radius: var(--r-xs); background: var(--danger); box-shadow: none; transform: rotate(45deg) scale(0.9); }
-.wb-side .lag-card .lag-list .list-actions { padding-left: calc(12px + var(--space-3)); }
 
 .side-rows { --list-pad: 10px; }
 .side-rows .list-title { font-size: var(--fs-body); }

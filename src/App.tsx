@@ -36,7 +36,6 @@ import "./components/console/ConsoleOutput";
 import "./components/console/SavedSearches";
 import "./components/settings/DiscordAlerts";
 import "./components/team/TeamNoticeSettings";
-import { ServerStats } from "./components/console/ServerStats";
 import "./components/FirstRunGuide";
 import { Splitter, widthVar } from "./components/ui/Splitter";
 import "./components/servers/MemoPage";
@@ -64,7 +63,6 @@ import "./components/files/FileRows";
 import "./components/files/TextureView";
 import "./components/files/NbtEditor";
 import { ClientHome } from "./components/client/ClientHome";
-import { shownStatus, statusInfo } from "./lib/format";
 import { WebLogin } from "./components/dialogs/WebLogin";
 import { useAppController } from "./app/useAppController";
 import { AgentHome, CLIENT_ON, modalShell } from "./app/shared";
@@ -90,7 +88,7 @@ function App() {
   const app = useAppController();
   if (app.webReady === false) return <WebLogin onDone={() => void app.askWhoAmI()} />;
   if (app.webReady === null) return null;
-  const { agentBeside, agentPane, closeSide, confirmAction, creating, homeView, hostChip, instances, leaveMonolink, loadTool, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setDiskOpen, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, sidePanel, split, statusPane, toggleAgentBeside, tool, travelTo, updateSettings, webAdmin, wide } = app;
+  const { agentBeside, agentPane, confirmAction, creating, homeView, instances, leaveMonolink, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, split, toggleAgentBeside, travelTo, updateSettings, webAdmin } = app;
   return (
     <ServicesContext.Provider value={services}>
     <main className="app-frame">
@@ -182,44 +180,6 @@ function App() {
           <ServerListScreen app={app} />
         )}
       </section>
-        {selected && sidePanel && <Splitter pane={statusPane} side="right" label={tr("Resize the status panel")} className="wb-side-splitter" />}
-        {selected && sidePanel && (
-          <aside className="wb-side" aria-label={tr("Server status")} style={widthVar("--status-w", statusPane.width)}>
-            {tool === "console" && wide && selected.status === "running" ? (
-              <ServerStats
-                bare
-                server={{ id: selected.id, name: selected.name, panelHost: selected.panelHost, maxMemoryMib: selected.maxMemoryMib, port: selected.port, status: selected.status, uptimeSeconds: selected.uptimeSeconds }}
-                onOpenPlayer={() => void loadTool("players")}
-                onOpenTool={(next) => void (next === "disk" ? loadTool("monitor").then(() => setDiskOpen(true)) : loadTool(next))}
-                onHide={() => closeSide(true)}
-                extra={hostChip(selected)}
-              />
-            ) : (
-              <>
-              <div className="wb-side-head">
-                <div className="wb-side-title">
-                  <span className={`wb-state ${statusInfo(shownStatus(selected)).tone}`}>
-                    <span className={`status-dot status-${shownStatus(selected)}`} />
-                    {statusInfo(shownStatus(selected)).label}
-                  </span>
-                  <strong>{selected.name}</strong>
-                  {tool === "console" && (
-                    <small>
-                      {`${coreLabel(selected.core, selected.version)}${selected.coreBuild ? ` · ${selected.coreBuild}` : ""} · :${selected.port}`}
-                    </small>
-                  )}
-                </div>
-                {tool === "console" && (
-                  <button type="button" className="wb-icon ghost" aria-label={tr("Hide status panel")} data-tip={tr("Hide status panel")} onClick={() => closeSide(true)}>
-                    <Icon name="panel-right" />
-                  </button>
-                )}
-              </div>
-              {hostChip(selected)}
-              </>
-            )}
-          </aside>
-        )}
         {selected && page === "instance" && agentBeside && !onWeb && webAdmin && !selected.panelHost && (
           <>
             <Splitter pane={agentPane} side="right" label={tr("Resize the agent")} className="wb-side-splitter" />

@@ -62,7 +62,6 @@ import { statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, rel
 import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CfPack, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, MrpackEntry, NEW_GROUP, NO_GROUP, NavPoint, Ping, PlayitStatus, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 
 export function useAppController() {
-  const statusPane = usePaneWidth("status-panel", 300, 260, 560);
   const agentPane = usePaneWidth("agent-beside", 460, 340, 960);
   const [agentBeside, setAgentBeside] = useState(() => {
     try {
@@ -681,14 +680,6 @@ export function useAppController() {
   const [propsTab, setPropsTab] = useState<Category>("General");
   const [propsReload, setPropsReload] = useState(0);
   const [launchGen, setLaunchGen] = useState(0);
-  const [wide, setWide] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 1280px)").matches);
-  useEffect(() => {
-    const query = window.matchMedia?.("(min-width: 1280px)");
-    if (!query) return;
-    const change = () => setWide(query.matches);
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, []);
   const [resources, setResources] = useState<Record<string, Resource>>({});
   const [pings, setPings] = useState<Record<string, Ping>>({});
   const [addons, setAddons] = useState<Addon[]>([]);
@@ -829,20 +820,7 @@ export function useAppController() {
   const [playitBusy, setPlayitBusy] = useState(false);
   const [live, setLive] = useState<LiveState | null>(null);
   const [addonSettingsOpen, setAddonSettingsOpen] = useState(false);
-  const [sideClosed, setSideClosed] = useState(() => {
-    try {
-      return localStorage.getItem("monolab-console-side") === "closed";
-    } catch {
-      return false;
-    }
-  });
-  function closeSide(closed: boolean) {
-    setSideClosed(closed);
-    try {
-      localStorage.setItem("monolab-console-side", closed ? "closed" : "open");
-    } catch {
-    }
-  }
+
   const [upgradeHistory, setUpgradeHistory] = useState<UpgradeHistory[]>([]);
   const [upgradeVersion, setUpgradeVersion] = useState("");
   const [upgradeCore, setUpgradeCore] = useState("");
@@ -2472,20 +2450,7 @@ ${payload.plugin}`;
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const splitCount = split.cols.length;
   const setSplitCols = split.setCols;
-  const sideAutoClosed = useRef(false);
-  useEffect(() => {
-    if (splitCount > 1) {
-      setSideClosed((was) => {
-        if (!was) sideAutoClosed.current = true;
-        return true;
-      });
-    } else if (splitCount === 1 && sideAutoClosed.current) {
-      sideAutoClosed.current = false;
-      setSideClosed(false);
-    }
-  }, [splitCount]);
   useEffect(() => {
     if (!instances.length) return;
     const gone = (col: { view: PaneView | "main" }) => col.view !== "main" && col.view.kind === "server" && !instances.some((one) => one.id === (col.view as { id: string }).id);
@@ -5544,7 +5509,6 @@ ${payload.plugin}`;
     </Card>
   );
 
-  const sidePanel = page === "instance" && tool === "console" && !sideClosed;
   const addonStrip = (benefit: string) =>
     addon?.supported && (!addon.installed || addon.needsUpdate) && (
       <Banner
@@ -5661,6 +5625,7 @@ ${payload.plugin}`;
         onClick={(event) =>
           openRunMenu(event, [
             ...(!onWeb && !selected.remoteHost && !selected.panelHost ? [{ label: t("card.folder"), icon: "folder", onSelect: () => void openServerFolder(selected) }] : []),
+            ...(!onWeb && !selected.panelHost ? [{ label: tr("Open terminal"), icon: "terminal", onSelect: () => void loadTool("shell") }] : []),
             ...(!onNode ? [{ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(selected) }] : []),
           ])
         }
@@ -5769,7 +5734,6 @@ ${payload.plugin}`;
     closeFile,
     closeOtherTabs,
     closeProject,
-    closeSide,
     closeTab,
     command,
     commandColored,
@@ -6265,7 +6229,6 @@ ${payload.plugin}`;
     setSettingsTab,
     setShotView,
     setShownGroup,
-    setSideClosed,
     setSparkOpen,
     setSparkStartedAt,
     setSshHostViews,
@@ -6310,7 +6273,6 @@ ${payload.plugin}`;
     setWebBusy,
     setWebPanel,
     setWebReady,
-    setWide,
     settings,
     settingsRef,
     settingsTab,
@@ -6321,8 +6283,6 @@ ${payload.plugin}`;
     shownAddons,
     shownGroup,
     shownHints,
-    sideClosed,
-    sidePanel,
     sparkBusy,
     sparkOpen,
     sparkReport,
@@ -6335,7 +6295,6 @@ ${payload.plugin}`;
     startSpark,
     startingServer,
     stashActive,
-    statusPane,
     stopGroup,
     stopSpark,
     stoppingRef,
@@ -6410,7 +6369,6 @@ ${payload.plugin}`;
     webOptions,
     webPanel,
     webReady,
-    wide,
     zipEntries,
   };
 }
