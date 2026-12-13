@@ -429,7 +429,7 @@ export function BrowsePage({ app }: { app: AppController }) {
                         <div className="catalog-side">
                           <span />
                           <button
-                            className="button primary small"
+                            className="button secondary small"
                             disabled={!!packGetting} data-tip={(packGetting) ? tr("Wait until it finishes.") : undefined}
                             onClick={() => {
                               setBrowseOpen(false);
@@ -563,7 +563,7 @@ export function BrowsePage({ app }: { app: AppController }) {
                                   : tr("Installing…")}</button>
                             ) : item.installable ? (
                               <button
-                                className="button primary small"
+                                className="button secondary small"
                                 onClick={() => void installWithDependencies(item)}
                               >
                                 {tr("Install")}</button>

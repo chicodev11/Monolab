@@ -256,7 +256,7 @@ export function BackupsPage({
       <div className="bk-actions">
         <span className="wb-split">
           <button
-            className="button primary"
+            className="button secondary"
             data-tip={tr("Compresses and stores the entire server folder.")}
             disabled={backupBusy}
             onClick={() => void makeBackup()}
@@ -267,7 +267,7 @@ export function BackupsPage({
           {!server.panelHost && (
             <DropdownMenu
               trigger={
-                <button type="button" className="button primary wb-split-more" disabled={backupBusy} aria-label={tr("What to back up")} data-tip={backupBusy ? tr("Wait until it finishes.") : tr("What to back up")}>
+                <button type="button" className="button secondary wb-split-more" disabled={backupBusy} aria-label={tr("What to back up")} data-tip={backupBusy ? tr("Wait until it finishes.") : tr("What to back up")}>
                   <Icon name="chevron" />
                 </button>
               }

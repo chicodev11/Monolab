@@ -1004,7 +1004,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           )}
           {tabAddons.length > 0 && (
           <div className="list-filters list-toolbar">
-              <SearchField className="addon-search list-search" value={addonQuery} onChange={setAddonQuery} placeholder={tr("Search {0, plural, one {# item} other {# items}}…", [tabAddons.length])} />
+              <SearchField className="addon-search list-search" value={addonQuery} onChange={setAddonQuery} placeholder={tr("Search")} />
             {tabAddons.length > 0 && (
               <Dropdown
                 className="addon-sort"
@@ -1105,12 +1105,12 @@ export function AddonsPage({ app }: { app: AppController }) {
                     </button>
                   )}
                   <span className="wb-split">
-                    <button className="button primary wb-pill" onClick={() => (canBrowse ? void openBrowse() : fromFile())}>
+                    <button className="button secondary wb-pill" onClick={() => (canBrowse ? void openBrowse() : fromFile())}>
                       <Icon name="plus" />
                       {label}
                     </button>
                     <button
-                      className="button primary wb-pill wb-split-more"
+                      className="button secondary wb-pill wb-split-more"
                       aria-label={tr("More ways to add")}
                       data-tip={tr("More ways to add")}
                       onClick={(event) => openRunMenu(event, items)}
@@ -1249,7 +1249,7 @@ export function AddonsPage({ app }: { app: AppController }) {
             <List
               className="addon-list"
               columns="minmax(150px, 240px)"
-              actionsWidth="184px"
+              actionsWidth="96px"
               label={addonTab === "plugin" ? tr("Plugins") : tr("Mods")}
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
@@ -1421,39 +1421,20 @@ export function AddonsPage({ app }: { app: AppController }) {
                     }
                     actions={
                     <>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label={tr("Change version")}
-                        data-tip={tr("Change version")}
-                        onClick={() => void openVersionPick(one)}
-                      >
-                        <Icon name="tag" />
-                      </button>
-                      {!onWeb && (
-                        <button
-                          type="button"
-                          className="icon-button"
-                          aria-label={tr("Show in folder")}
-                          data-tip={tr("Show in folder")}
-                          onClick={() =>
-                            void revealItemInDir(
-                              `${selected.path}\\${one.kind === "plugin" ? "plugins" : "mods"}\\${one.fileName}`,
-                            ).catch(() => undefined)
-                          }
-                        >
-                          <Icon name="folder" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="icon-button danger"
-                        aria-label={tr("Move to trash")}
-                        data-tip={tr("Move to trash")}
-                        onClick={() => void deleteAddon(one)}
-                      >
-                        <Icon name="trash" />
-                      </button>
+                      <DropdownMenu
+                        trigger={
+                          <button type="button" className="icon-button" aria-label={tr("More")} data-tip={tr("More")}>
+                            <Icon name="dots" />
+                          </button>
+                        }
+                        items={[
+                          { label: tr("Change version"), icon: "tag", onSelect: () => void openVersionPick(one) },
+                          ...(!onWeb
+                            ? [{ label: tr("Show in folder"), icon: "folder", onSelect: () => void revealItemInDir(`${selected.path}\\${one.kind === "plugin" ? "plugins" : "mods"}\\${one.fileName}`).catch(() => undefined) }]
+                            : []),
+                          { label: tr("Move to trash"), icon: "trash", danger: true, onSelect: () => void deleteAddon(one) },
+                        ]}
+                      />
                       <label
                         className="switch"
                         data-tip={one.enabled ? tr("Disable") : tr("Enable")}
