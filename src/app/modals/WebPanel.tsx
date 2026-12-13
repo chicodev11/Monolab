@@ -235,7 +235,7 @@ export function WebPanelModal({ app }: { app: AppController }) {
                     <header className="web-card-head">
                       <div>
                         <strong>{tr("Web panel logins")}</strong>
-                        <small>{webAccounts.length ? tr("{0, plural, one {# account} other {# accounts}} · sign in with these", [webAccounts.length]) : tr("None yet")}</small>
+                        {!webAccounts.length && <small>{tr("None yet")}</small>}
                       </div>
                       <button
                         className={`button ${webAccounts.length ? "secondary" : "primary"} small`}

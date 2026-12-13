@@ -125,7 +125,6 @@ export function RolesEditor({
             mainProps={{ "aria-expanded": open === role.id }}
             meta={
               <span className="role-count">
-                {tr("{0, plural, =0 {No one} one {# person} other {# people}}", [role.people])}
                 <span className={open === role.id ? "role-chevron open" : "role-chevron"} aria-hidden>
                   <Icon name="chevron" />
                 </span>

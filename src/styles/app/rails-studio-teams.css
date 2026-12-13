@@ -170,7 +170,7 @@
 .task-toast .task-head > div { min-width: 0; }
 .task-toast .task-bar { width: 100%; }
 
-.wb-homerail-servers { display: flex; flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; flex-direction: column; align-items: center; align-self: stretch; gap: 4px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.wb-homerail-servers { display: flex; flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; flex-direction: column; align-items: center; align-self: stretch; gap: 4px; margin-top: 8px; }
 .wb-homerail-servers button { position: relative; }
 .wb-homerail-servers button svg, .wb-homerail-servers button img { width: 24px; height: 24px; }
 .wb-homerail-servers .wb-rail-status { position: absolute; right: 7px; bottom: 7px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--bg); }

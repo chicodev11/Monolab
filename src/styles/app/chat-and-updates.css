@@ -668,10 +668,6 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
 .web-way-icon svg { width: 17px; height: 17px; }
 .web-way.on .web-way-icon { background: var(--primary); color: var(--primary-ink); }
 
-.list-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; }
-.list-summary > div { border-color: transparent; background: var(--panel); }
-.list-summary strong small { color: var(--text-4); font-size: var(--fs-card); }
-.list-summary strong.on { color: var(--ok); }
 .rail-tile {
   position: relative;
   display: grid;

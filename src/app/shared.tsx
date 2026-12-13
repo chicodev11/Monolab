@@ -313,11 +313,11 @@ export function isClientOnly(
 
 export const SLASH_TAIL = /[\\/][^\\/]*$/;
 
-export const instanceNav: {
+export const instanceNav = (): {
   id: Tool;
   label: string;
   icon: string;
-}[] = [
+}[] => [
   { id: "overview", label: tr("Overview"), icon: "dashboard" },
   { id: "players", label: tr("Players"), icon: "users" },
   { id: "worlds", label: tr("Worlds"), icon: "map" },
@@ -354,7 +354,7 @@ export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "
   memo: "more",
   config: "app",
 };
-export const panelNav: { id: Tool; label: string; icon: string; section?: string }[] = [
+export const panelNav = (): { id: Tool; label: string; icon: string; section?: string }[] => [
   { id: "overview", label: tr("Console"), icon: "terminal" },
   { id: "memo", label: tr("Memo"), icon: "memo" },
   { id: "files", label: tr("Files"), icon: "folder" },
@@ -385,7 +385,7 @@ export const fallbackVersions = [
   "1.18.2",
 ];
 
-export const consoleCommands: { name: string; args?: "player"; hint: string }[] = [
+export const consoleCommands = (): { name: string; args?: "player"; hint: string }[] => [
   { name: "help", hint: tr("Command list") },
   { name: "list", hint: tr("Show players") },
   { name: "say", hint: tr("Announce to everyone") },
@@ -411,7 +411,7 @@ export const consoleCommands: { name: string; args?: "player"; hint: string }[] 
   { name: "save-all", hint: tr("Save now") },
   { name: "stop", hint: tr("Stop server") },
 ];
-export const pumpkinCommands: { name: string; args?: "player"; hint: string }[] = [
+export const pumpkinCommands = (): { name: string; args?: "player"; hint: string }[] => [
   { name: "tps", hint: tr("Show TPS") },
   { name: "plugins", hint: tr("List plugins") },
   { name: "plugin reload", hint: tr("Reload plugins") },

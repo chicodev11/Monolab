@@ -1251,7 +1251,6 @@ function TeamPanel({
   const memberNeedle = memberQuery.trim().toLowerCase().replace(/^@/, "");
   const isUp = (member: Member) => member.id === me.id || (online[member.id] ?? member.online);
   const shownMembers = team.members.filter((member) => !memberNeedle || member.handle.toLowerCase().includes(memberNeedle));
-  const onlineCount = team.members.filter(isUp).length;
   const memberGroups = (["owner", "admin", "developer", "viewer"] as Role[])
     .map((role) => ({
       role,
@@ -1279,7 +1278,7 @@ function TeamPanel({
             {switcher}
           </div>
           <small className="muted">
-            {roleName(mine)} · {tr("{0, plural, one {# member} other {# members}}", [team.members.length])} · {tr("{0, plural, one {# server} other {# servers}}", [servers.length])}
+            {roleName(mine)}
           </small>
         </div>
         <div className="mlt-view-side">
@@ -1482,9 +1481,6 @@ function TeamPanel({
         <>
           <div className="mlt-mem-bar">
             <SearchField className="mlt-mem-search" value={memberQuery} onChange={setMemberQuery} placeholder={tr("Find a member")} />
-            <span className="mlt-mem-count muted">
-              {tr("{0} online", [onlineCount])} · {tr("{0, plural, one {# member} other {# members}}", [team.members.length])}
-            </span>
             {manages(mine) && (
               <button type="button" className="button primary small" onClick={() => setTab("invites")}>
                 <Icon name="plus" />
@@ -1865,7 +1861,7 @@ function TeamPanel({
           group.people.length === 0 ? null : (
             <section key={group.title} className="mlt-roster-group">
               <h3>
-                {group.title} <span className="muted">{group.people.length}</span>
+                {group.title}
               </h3>
               <ul className="mlt-people">
                 {group.people.map((member) => (

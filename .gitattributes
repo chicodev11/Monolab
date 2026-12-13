@@ -1,3 +1,4 @@
+* text=auto
 *.sh text eol=lf
 relay/deploy/** text eol=lf
 node/deploy/** text eol=lf

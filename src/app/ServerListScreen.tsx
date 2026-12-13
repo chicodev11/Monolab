@@ -11,12 +11,12 @@ import { coreLabel, has } from "../lib/kinds";
 import { tr, t, trBack } from "../lib/i18n";
 import { SearchField, Button, EmptyState } from "../components/primitives";
 import { FirstRunGuide } from "../components/FirstRunGuide";
-import { statusInfo, shownStatus, relativeTime, used, bytes } from "../lib/format";
+import { statusInfo, shownStatus, used, bytes } from "../lib/format";
 import { Instance, NO_GROUP, orDash } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function ServerListScreen({ app }: { app: AppController }) {
-  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openRunMenu, panelHostViews, panelHosts, pickGroup, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setModal, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
+  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openRunMenu, panelHostViews, panelHosts, pickGroup, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setModal, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, toggle, trashInstance, webAdmin } = app;
   return (
 <>
         <header className="topbar">
@@ -163,7 +163,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
                 />
               );
             })()}
-            {summaryPills && <div className="home-summary">{summaryPills}</div>}
             {(() => {
               const serverActions = (item: Instance) => {
                 const live = item.status === "running" || item.status === "stopping";
@@ -257,7 +256,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
                       <p className="sc-meta">
                         <span className="sc-meta-text">
                           {coreLabel(item.core, item.version)} · :{item.port}
-                          {!live && item.lastRunAt ? ` · ${tr("Last run {0}", [relativeTime(item.lastRunAt)])}` : ""}
                         </span>
                         {place !== item.remoteHost && place !== `panel:${item.panelHost}` && hostChip(item)}
                       </p>
@@ -316,7 +314,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
                   {liveList.length > 0 && (
                     <section className="wb-live-section" aria-label={tr("Running servers")}>
                       <h2 className="wb-sec">
-                        {tr("Running")} <b>{liveList.length}</b>
+                        {tr("Running")}
                       </h2>
                       <div className="server-layout cards wb-live">{liveList.map(card)}</div>
                     </section>
@@ -324,7 +322,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
                   {offList.length > 0 && (
                     <section className="wb-off" aria-label={tr("Stopped servers")}>
                       <h2 className="wb-sec">
-                        {tr("Stopped")} <b>{offList.length}</b>
+                        {tr("Stopped")}
                       </h2>
                       <div className="server-layout cards wb-off-cards">{offList.map(card)}</div>
                     </section>

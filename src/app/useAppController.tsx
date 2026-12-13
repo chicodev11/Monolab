@@ -23,7 +23,6 @@ import { MAIN_ONLY_TOOLS, SPLIT_ON, type PaneView } from "../lib/split";
 import { useSplit } from "../components/ui/SplitRow";
 import { PaneConsole } from "../components/console/PaneConsole";
 import { Dropdown } from "../components/ui/Dropdown";
-import { PlayerPeek } from "../components/servers/PlayerPeek";
 import { type AskRequest } from "../components/dialogs/AskDialog";
 import { has, PUMPKIN_FORK, addonKind, coreLabel } from "../lib/kinds";
 import { useOpenFiles } from "../components/servers/EditingChip";
@@ -59,7 +58,7 @@ import { useWebPanel } from "./useWebPanel";
 import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
-import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime } from "../lib/format";
+import { statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime } from "../lib/format";
 import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CfPack, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, MrpackEntry, NEW_GROUP, NO_GROUP, NavPoint, Ping, PlayitStatus, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 
 export function useAppController() {
@@ -383,8 +382,6 @@ export function useAppController() {
   });
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  const navRef = useRef<HTMLElement>(null);
-  const [navMark, setNavMark] = useState({ top: 0, height: 0, ready: false });
   const [trashEntries, setTrashEntries] = useState<TrashEntry[]>([]);
   const [filter, setFilter] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -418,13 +415,6 @@ export function useAppController() {
   useEffect(() => {
     if (!onWeb && page === "home") void commands.countTab(`home-${homeView}`).catch(() => {});
   }, [page, homeView]);
-  const [railPinned, setRailPinned] = useState(() => {
-    try {
-      const saved = localStorage.getItem("monolab.railPinned");
-      if (saved !== null) return saved === "1";
-    } catch {}
-    return true;
-  });
   const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -436,13 +426,6 @@ export function useAppController() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const toggleRail = () =>
-    setRailPinned((was) => {
-      try {
-        localStorage.setItem("monolab.railPinned", was ? "0" : "1");
-      } catch {}
-      return !was;
-    });
   const [monolinkView, setMonolinkView] = useState<"teams" | "log" | "roles">("teams");
   const [historyView, setHistoryViewState] = useState<"auto" | "git">(() => {
     try {
@@ -1195,59 +1178,6 @@ export function useAppController() {
     if (place !== "local" && !panelAlive && !remotePlaces.includes(place)) setPlace("local");
   }, [place, remotePlaces, panelHosts]);
 
-  const summaryPills = (() => {
-    const liveOnes = list.filter((one) => one.status === "running" || one.status === "stopping");
-    const online = liveOnes.reduce((sum, one) => sum + (pings[one.id]?.online ?? 0), 0);
-    const onlineNames = [...new Set(liveOnes.flatMap((one) => pings[one.id]?.names ?? []))];
-    const ram = liveOnes.reduce((sum, one) => sum + (resources[one.id]?.memoryMib ?? 0), 0);
-    const ramCap = liveOnes.reduce((sum, one) => sum + (has(one.core, "java") ? one.maxMemoryMib : 0), 0);
-    const cpu = liveOnes.reduce((sum, one) => sum + (resources[one.id]?.cpuPercent ?? 0), 0);
-    if (list.length && list.length <= 3)
-      return (
-        <p className="list-summary-line">
-          {[tr("{0} servers", [list.length]), tr("{0} running", [liveOnes.length]), ...(liveOnes.length ? [tr("{0} players", [online])] : [])].join(" · ")}
-        </p>
-      );
-    return list.length ? (
-      <div className="monitor-grid list-summary">
-        <div>
-          <span>{tr("Server")}</span>
-          <strong>{list.length}</strong>
-        </div>
-        <div>
-          <span>{tr("Running")}</span>
-          <strong className={liveOnes.length ? "on" : ""}>{liveOnes.length}</strong>
-          {list.length <= 40 && (
-            <span className="summary-seats" aria-hidden="true">
-              {list.map((one) => (
-                <i key={one.id} className={one.status === "running" || one.status === "stopping" ? "on" : undefined} />
-              ))}
-            </span>
-          )}
-        </div>
-        <div>
-          <span>CPU</span>
-          <strong>{liveOnes.length ? `${Math.round(cpu)}%` : "—"}</strong>
-          <span className="summary-bar" aria-hidden="true">
-            <i style={{ width: `${liveOnes.length ? Math.min(100, Math.max(0, cpu)) : 0}%` }} />
-          </span>
-        </div>
-        <div className="player-peek-host">
-          <span>{tr("Players")}</span>
-          <strong>{liveOnes.length ? online : "—"}</strong>
-          <PlayerPeek names={onlineNames} online={online} />
-        </div>
-        <div>
-          <span>{tr("Memory use")}</span>
-          <strong>{liveOnes.length ? <>{used(ram)} <small>/ {bytes(ramCap)}</small></> : "—"}</strong>
-          <span className="summary-bar" aria-hidden="true">
-            <i style={{ width: `${liveOnes.length && ramCap > 0 ? Math.min(100, (ram / ramCap) * 100) : 0}%` }} />
-          </span>
-        </div>
-      </div>
-    ) : null;
-  })();
-
   function backUpFromTodo(id: string) {
     const server = instances.find((one) => one.id === id);
     setNotice(tr("Backing up {0}…", [server?.name ?? id]));
@@ -1890,6 +1820,10 @@ ${payload.plugin}`;
     if (onWeb || onMonolink) return;
     void commands.pendingCrash().then(async (report) => {
       if (!report) return;
+      if (import.meta.env.DEV) {
+        void commands.answerCrash(false).catch(() => {});
+        return;
+      }
       const detail = report.detail.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 8);
       const answer = await new Promise<string | null>((resolve) =>
         setAsk({
@@ -2392,24 +2326,6 @@ ${payload.plugin}`;
       setToolLoading(false);
     }
   }
-  const [serverTabs, setServerTabs] = useState<string[]>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("monolab-tabs") ?? "[]");
-      return Array.isArray(saved) ? saved.filter((one): one is string => typeof one === "string") : [];
-    } catch {
-      return [];
-    }
-  });
-  useEffect(() => {
-    if (page === "instance" && selectedId)
-      setServerTabs((old) => (old.includes(selectedId) ? old : [...old, selectedId]));
-  }, [page, selectedId]);
-  useEffect(() => {
-    try {
-      localStorage.setItem("monolab-tabs", JSON.stringify(serverTabs));
-    } catch {
-    }
-  }, [serverTabs]);
   const selectedUnreachable = !!selected?.unreachable;
   const wasUnreachable = useRef(selectedUnreachable);
   useEffect(() => {
@@ -2492,12 +2408,12 @@ ${payload.plugin}`;
   function paneTitle(view: PaneView) {
     if (view.kind === "agent") return tr("Agent");
     const one = instances.find((item) => item.id === view.id);
-    const toolLabel = view.tool === "console" ? tr("Console") : view.tool ? [...instanceNav, ...panelNav].find((item) => item.id === view.tool)?.label : undefined;
+    const toolLabel = view.tool === "console" ? tr("Console") : view.tool ? [...instanceNav(), ...panelNav()].find((item) => item.id === view.tool)?.label : undefined;
     return [one?.name ?? tr("Server"), toolLabel].filter(Boolean).join(" · ");
   }
   function railSlots(server: Instance) {
-    const out: { slot: (typeof instanceNav)[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
-    for (const item of server.panelHost ? panelNav : instanceNav) {
+    const out: { slot: ReturnType<typeof instanceNav>[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
+    for (const item of server.panelHost ? panelNav() : instanceNav()) {
       if (!toolAllowed(server.core, item.id)) continue;
       if (onNode && !["overview", "files", "addons", "backups"].includes(item.id)) continue;
       if (item.id === "rewind" && server.remoteHost && onWeb) continue;
@@ -2714,81 +2630,6 @@ ${payload.plugin}`;
   function goAgent() {
     goHome();
     setHomeView("agent");
-  }
-  const tabGrab = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
-  const tabDragged = useRef(false);
-  const [draggingTab, setDraggingTab] = useState<string | null>(null);
-  function grabTab(event: React.PointerEvent<HTMLDivElement>, id: string) {
-    if (event.button !== 0 || (event.target as HTMLElement).closest(".wb-tab-close")) return;
-    tabGrab.current = { id, x: event.clientX, y: event.clientY, moved: false };
-    const move = (moved: PointerEvent) => {
-      const grab = tabGrab.current;
-      if (!grab) return;
-      if (Math.abs(moved.clientY - grab.y) > 40) {
-        const id = grab.id;
-        const one = instances.find((item) => item.id === id);
-        drop();
-        tabDragged.current = true;
-        window.setTimeout(() => {
-          tabDragged.current = false;
-        }, 0);
-        if (!one) return;
-        split.startDrag({ kind: "server", id, ...(id === selectedId && !MAIN_ONLY_TOOLS.has(tool) ? { tool } : {}) }, one.name, moved.clientX, moved.clientY, (result) => {
-          if (result === "pane") closeServerTab(id);
-        });
-        return;
-      }
-      if (!grab.moved) {
-        if (Math.abs(moved.clientX - grab.x) < 6) return;
-        grab.moved = true;
-        setDraggingTab(grab.id);
-        document.body.classList.add("dragging-tab");
-        window.getSelection()?.removeAllRanges();
-      }
-      const over = (document.elementFromPoint(moved.clientX, moved.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId;
-      if (!over || over === grab.id) return;
-      setServerTabs((list) => {
-        const from = list.indexOf(grab.id);
-        const to = list.indexOf(over);
-        if (from < 0 || to < 0 || from === to) return list;
-        const next = [...list];
-        next.splice(from, 1);
-        next.splice(to, 0, grab.id);
-        return next;
-      });
-    };
-    const drop = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", drop);
-      window.removeEventListener("pointercancel", drop);
-      const grab = tabGrab.current;
-      tabGrab.current = null;
-      if (!grab?.moved) return;
-      setDraggingTab(null);
-      document.body.classList.remove("dragging-tab");
-      tabDragged.current = true;
-      window.setTimeout(() => {
-        tabDragged.current = false;
-      }, 0);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", drop);
-    window.addEventListener("pointercancel", drop);
-  }
-  function closeServerTab(id: string) {
-    if (id === selectedId && editorDirtyHere()) {
-      void leaveEditor().then((ok) => ok && closeServerTab(id));
-      return;
-    }
-    const rest = serverTabs.filter((one) => one !== id);
-    setServerTabs(rest);
-    if (selectedId !== id) return;
-    const next = rest
-      .map((one) => instances.find((item) => item.id === one))
-      .filter((one): one is Instance => !!one)
-      .at(-1);
-    if (next) openManage(next);
-    else goHome();
   }
   function openManage(instance: Instance, tool?: Tool) {
     if (instance.id !== selected?.id && editorDirtyHere()) {
@@ -4941,7 +4782,7 @@ ${payload.plugin}`;
     const nodes = serverCommands.nodes;
     const flat = serverCommands.flat;
     const describe = (name: string, extra?: string | null) =>
-      consoleCommands.find((one) => one.name === name)?.hint ?? extra ?? "";
+      consoleCommands().find((one) => one.name === name)?.hint ?? extra ?? "";
     const people = (prefix: string) =>
       (live?.players ?? [])
         .filter((who) => who.name.toLowerCase().startsWith(prefix))
@@ -5020,8 +4861,8 @@ ${payload.plugin}`;
       const pool = flat.length
         ? flat.map((one) => ({ name: one.name, hint: describe(one.name, one.from ?? one.usage) }))
         : (selected?.core === "Pumpkin"
-            ? [...consoleCommands, ...pumpkinCommands]
-            : consoleCommands
+            ? [...consoleCommands(), ...pumpkinCommands()]
+            : consoleCommands()
           ).map((one) => ({ name: one.name, hint: one.hint }));
       return pool
         .filter((one) => one.name.startsWith(low))
@@ -5048,7 +4889,7 @@ ${payload.plugin}`;
     for (const word of slot.words) offer(word, found?.from ?? "");
     const wantsPlayer =
       slot.players ||
-      consoleCommands.some(
+      consoleCommands().some(
         (one) => one.args === "player" && words.join(" ").toLowerCase() === one.name,
       );
     if (wantsPlayer) {
@@ -5134,21 +4975,6 @@ ${payload.plugin}`;
       document.removeEventListener("keydown", fromTerminal, true);
     };
   }, []);
-  useEffect(() => {
-    if (page !== "instance") return;
-    const nav = navRef.current;
-    const active = nav?.querySelector<HTMLElement>("button.selected");
-    if (!nav) return;
-    if (!active) {
-      setNavMark((now) => ({ ...now, ready: false }));
-      return;
-    }
-    setNavMark({
-      top: active.offsetTop,
-      height: active.offsetHeight,
-      ready: true,
-    });
-  }, [tool, page]);
   function syncNavState() {
     setNavState({
       back: historyAt.current > 0,
@@ -5943,7 +5769,6 @@ ${payload.plugin}`;
     closeFile,
     closeOtherTabs,
     closeProject,
-    closeServerTab,
     closeSide,
     closeTab,
     command,
@@ -6000,7 +5825,6 @@ ${payload.plugin}`;
     dragY,
     draggedInstanceId,
     draggedJustNow,
-    draggingTab,
     dropInstance,
     dropNbt,
     dropping,
@@ -6042,7 +5866,6 @@ ${payload.plugin}`;
     goHome,
     grabInstance,
     grabRef,
-    grabTab,
     groupDraft,
     groupKey,
     groupOf,
@@ -6132,8 +5955,6 @@ ${payload.plugin}`;
     nativePane,
     paneHead,
     openBeside,
-    navMark,
-    navRef,
     navState,
     nbtDirty,
     nbtTabs,
@@ -6213,7 +6034,6 @@ ${payload.plugin}`;
     putCommand,
     railCompact,
     railOn,
-    railPinned,
     railSlots,
     recentServers,
     refresh,
@@ -6271,7 +6091,6 @@ ${payload.plugin}`;
     serverGroups,
     serverIcons,
     serverOwner,
-    serverTabs,
     serversRoot,
     services,
     sessionOpen,
@@ -6350,7 +6169,6 @@ ${payload.plugin}`;
     setDragX,
     setDragY,
     setDraggedInstanceId,
-    setDraggingTab,
     setDropping,
     setEditorCursor,
     setError,
@@ -6397,7 +6215,6 @@ ${payload.plugin}`;
     setMonolinkView,
     setMrpackEntries,
     setMrpackPath,
-    setNavMark,
     setNavState,
     setNbtTick,
     setNotice,
@@ -6437,13 +6254,11 @@ ${payload.plugin}`;
     setProjectView,
     setPropsReload,
     setPropsTab,
-    setRailPinned,
     setRemotePick,
     setResources,
     setSelectedId,
     setServerCommands,
     setServerIcons,
-    setServerTabs,
     setServersRoot,
     setSessionOpen,
     setSettings,
@@ -6525,7 +6340,6 @@ ${payload.plugin}`;
     stopSpark,
     stoppingRef,
     suggestedName,
-    summaryPills,
     swapVersion,
     switchLanguage,
     switchTab,
@@ -6534,8 +6348,6 @@ ${payload.plugin}`;
     syncNavState,
     tabAddons,
     tabBuffers,
-    tabDragged,
-    tabGrab,
     takeCommandGhost,
     taskDraft,
     taskList,
@@ -6544,7 +6356,6 @@ ${payload.plugin}`;
     toggle,
     toggleAgentBeside,
     toggleDirect,
-    toggleRail,
     toggleTreeFolder,
     toggleWebPanel,
     tool,
