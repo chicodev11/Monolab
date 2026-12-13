@@ -582,6 +582,10 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .wb-summary-pick .dropdown { width: 240px; }
 .wb-create-part { display: grid; gap: 12px; }
 .wb-create-part > h3 { margin: 0; color: var(--text-3); font-size: var(--fs-body); font-weight: 600; }
+.game-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 0 4px; color: var(--text-3); font-size: var(--fs-body); }
+.game-facts > div { display: inline-flex; align-items: baseline; gap: 8px; }
+.game-facts strong { color: var(--text); font-weight: 600; }
+.game-facts > .warn strong { color: var(--warn); }
 
 .context-menu {
   position: fixed;

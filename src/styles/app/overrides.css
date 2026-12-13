@@ -638,7 +638,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 }
 .modal-settings .settings-dialog-title svg { flex: none; width: 15px; height: 15px; color: var(--text-4); transform: rotate(-90deg); }
 .settings-dialog-crumb { overflow: hidden; color: var(--text-3); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.settings-dialog-nav { display: flex; min-height: 0; flex-direction: column; gap: 2px; padding: 12px; border-right: 1px solid var(--line-soft); overflow-y: auto; }
+.settings-dialog-nav { display: flex; min-height: 0; flex-direction: column; gap: 2px; margin: 0; padding: 12px; border-right: 1px solid var(--line-soft); overflow-y: auto; }
 .settings-nav-head { margin: 16px 12px 4px; color: var(--text-4); font-size: var(--fs-label); font-weight: 600; }
 .settings-nav-head:first-child { margin-top: 4px; }
 .settings-nav-gap { flex: 1; min-height: 12px; }
