@@ -1233,7 +1233,7 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .player-detail-body > .inv-pair { margin-top: 0; }
 .world-menus .world-menu-panel { top: calc(100% + 8px); left: 0; }
 .world-menus .world-menu::after { display: none; }
-.app-shell.wb.in-server { --rail-w: 80px; --home-w: 0px; }
+.app-shell.wb.in-server { --rail-w: 72px; --home-w: 0px; }
 .stat-copy:active { transform: scale(.95); }
 
 .srv-hero { display: flex; flex: none; align-items: center; gap: 16px; padding: 20px 24px 12px; }

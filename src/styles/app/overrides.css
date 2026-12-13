@@ -592,7 +592,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
     align-items: center;
     justify-content: flex-start;
     gap: 16px;
-    padding: 0 8px 0 16px;
+    padding: 0 8px 0 13px;
     overflow: hidden;
   }
   .app-shell.wb .wb-homerail button > svg,
@@ -610,10 +610,10 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .app-shell.wb .wb-homerail .wb-dot { right: auto; left: 36px; }
+  .app-shell.wb .wb-homerail .wb-dot { right: auto; left: 33px; }
   .app-shell.wb .wb-homerail-servers { align-items: stretch; }
-  .app-shell.wb .wb-homerail-servers button { padding-left: 14px; }
-  .app-shell.wb .wb-homerail-servers .wb-rail-status { right: auto; left: 34px; }
+  .app-shell.wb .wb-homerail-servers button { padding-left: 12px; }
+  .app-shell.wb .wb-homerail-servers .wb-rail-status { right: auto; left: 30px; }
   .app-frame:has(.modal-backdrop.as-panel):not(:has(.modal-backdrop:not(.as-panel))) .app-shell.wb .wb-homerail { z-index: 75; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -698,7 +698,7 @@ body.dragging-tab, body.dragging-tab * { cursor: grabbing !important; }
 }
 
 .app-shell.wb .wb-homerail button { border-radius: var(--r-full); }
-.app-shell.wb .wb-homerail .rail-server-img { flex: none; width: 28px; height: 28px; border-radius: var(--r-xs); object-fit: cover; }
+.app-shell.wb .wb-homerail .rail-server-img { flex: none; width: 24px; height: 24px; border-radius: var(--r-xs); object-fit: cover; }
 .app-shell.wb .wb-homerail-add { flex: none; margin-top: 4px; }
 
 .list-toolbar { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; }

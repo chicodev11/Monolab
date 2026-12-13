@@ -1,7 +1,7 @@
-.wb-homerail { display: flex; flex: 0 0 80px; margin: 0; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0 16px; overflow-y: auto; scrollbar-width: none; }
+.wb-homerail { display: flex; flex: 0 0 72px; margin: 0; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0 16px; overflow-y: auto; scrollbar-width: none; }
 .wb-homerail::-webkit-scrollbar { display: none; }
-.wb-homerail button { position: relative; display: grid; flex: none; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-3); cursor: pointer; transition: background var(--fast), color var(--fast); }
-.wb-homerail button svg { width: 24px; height: 24px; }
+.wb-homerail button { position: relative; display: grid; flex: none; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-3); cursor: pointer; transition: background var(--fast), color var(--fast); }
+.wb-homerail button svg { width: 22px; height: 22px; }
 .wb-homerail button > span:not(.wb-count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .wb-homerail button:hover { background: var(--raise); color: var(--text); }
 .wb-homerail button.on { background: var(--raise); color: var(--text); }
@@ -9,7 +9,7 @@
 .wb-homerail .wb-dot { position: absolute; top: 8px; right: 8px; }
 .wb-homerail-gap { flex: 1; }
 .app-shell.wb:not(.in-server) .wb-body .workspace { padding-top: 12px; padding-left: 0; }
-.app-frame:has(.wb-homerail) .modal-backdrop.as-panel { left: 81px; }
+.app-frame:has(.wb-homerail) .modal-backdrop.as-panel { left: 73px; }
 .app-frame:has(.wb-homerail) { --wb-top-h: 0px; }
 
 .relay-join { display: flex; gap: 8px; }
@@ -172,8 +172,8 @@
 
 .wb-homerail-servers { display: flex; flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; flex-direction: column; align-items: center; align-self: stretch; gap: 4px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .wb-homerail-servers button { position: relative; }
-.wb-homerail-servers button svg, .wb-homerail-servers button img { width: 28px; height: 28px; }
-.wb-homerail-servers .wb-rail-status { position: absolute; right: 7px; bottom: 7px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--bg-rail, var(--bg)); }
+.wb-homerail-servers button svg, .wb-homerail-servers button img { width: 24px; height: 24px; }
+.wb-homerail-servers .wb-rail-status { position: absolute; right: 7px; bottom: 7px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--bg); }
 
 .monolink-bar { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 20px; border-bottom: 1px solid var(--line-soft); background: var(--panel); color: var(--text-2); font-size: var(--fs-body); }
 .monolink-bar > svg { width: 15px; height: 15px; color: var(--text-3); }
@@ -586,4 +586,4 @@
 .app-shell.wb .studio-page .studio-group + .studio-group { margin-top: 0; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .agent-home.compact .agent-side { padding: 16px 16px 16px 16px; border-right: 0; }
 .agent-home.compact .agent-main { padding: 0 12px 12px; }
-.app-shell.wb.in-server:has(.wb-homerail) { --home-w: 80px; }
+.app-shell.wb.in-server:has(.wb-homerail) { --home-w: 72px; }

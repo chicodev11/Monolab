@@ -841,7 +841,7 @@ kbd {
   height: var(--titlebar-h);
   flex: none;
   align-items: center;
-  user-select: none; border-bottom: 0; background: var(--bg-rail); gap: 8px; padding-left: 16px;
+  user-select: none; border-bottom: 0; background: var(--bg); gap: 8px; padding-left: 16px;
 }
 .window-controls {
   margin-left: auto;
