@@ -1,6 +1,7 @@
 pub mod api;
 pub mod auth;
 pub mod commands;
+pub mod invoke;
 pub mod tls;
 
 use crate::app::locks::LockExt;
@@ -513,7 +514,7 @@ mod tests {
     #[test]
     fn every_server_command_names_its_server() {
         let api = include_str!("web/api.rs");
-        let lib = include_str!("lib.rs");
+        let lib = include_str!("web/invoke.rs");
         let list = |name: &str| -> Vec<String> {
             let from = api.find(&format!("const {name}")).expect("list missing");
             let body = &api[from..from + api[from..].find("];").expect("list did not close")];

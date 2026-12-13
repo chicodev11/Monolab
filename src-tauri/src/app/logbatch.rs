@@ -100,7 +100,15 @@ mod tests {
     #[test]
     fn nobody_emits_a_log_line_by_itself() {
         let lib = include_str!("../lib.rs");
-        assert!(!lib.contains("emit(\"server-log\""), "something emits server-log line by line");
+        for source in [
+            lib,
+            include_str!("../server/schedule.rs"),
+            include_str!("../files/proposing.rs"),
+            include_str!("../web/invoke.rs"),
+            include_str!("../world/tiles.rs"),
+        ] {
+            assert!(!source.contains("emit(\"server-log\""), "something emits server-log line by line");
+        }
         assert!(lib.contains("logbatch::EVENT"), "the batch event is not emitted");
     }
 }

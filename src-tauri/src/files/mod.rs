@@ -7,4 +7,5 @@ pub mod live_file;
 pub mod pending;
 pub mod pfs;
 pub mod proposals;
+pub mod proposing;
 pub mod viewer;

@@ -19,6 +19,7 @@ pub mod player_info;
 pub mod properties;
 pub mod rcon;
 pub mod runlog;
+pub mod schedule;
 pub mod sniff;
 pub mod spark;
 pub mod tasks;

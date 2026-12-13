@@ -5,5 +5,6 @@ pub mod mapshare;
 pub mod nbt;
 pub mod nbt_edit;
 pub mod textures;
+pub mod tiles;
 pub mod trim;
 pub mod worldmap;
