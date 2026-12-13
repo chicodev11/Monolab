@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { Icon } from "./Icon";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { tr } from "../../lib/i18n";
-import { readSplit, saveSplit, sameView, type PaneView, type SplitCol } from "../../lib/split";
+import { SPLIT_ON, readSplit, saveSplit, sameView, type PaneView, type SplitCol } from "../../lib/split";
 
 const MIN = 280;
 const MIN_MAIN = 480;
@@ -115,6 +115,7 @@ export function useSplit(openInMain: (view: PaneView) => void) {
   }
 
   function startDrag(view: PaneView, label: string, x: number, y: number, done?: (result: DropResult) => void, from?: string) {
+    if (!SPLIT_ON) return;
     const state: Drag = { view, label, from, x, y, target: targetAt(x, y) };
     setDrag(state);
     document.body.classList.add("splitting");
@@ -141,6 +142,7 @@ export function useSplit(openInMain: (view: PaneView) => void) {
   }
 
   function openBeside(view: PaneView, label: string) {
+    if (!SPLIT_ON) return;
     const list = colsRef.current;
     return apply(view, { key: list[list.length - 1].key, where: "after" }, label);
   }
@@ -173,7 +175,7 @@ export function useSplit(openInMain: (view: PaneView) => void) {
 type Split = ReturnType<typeof useSplit>;
 
 export function dragOut(event: React.PointerEvent, split: Split, view: PaneView, label: string, done?: (result: DropResult) => void, reach = 24, from?: string) {
-  if (event.button !== 0) return;
+  if (!SPLIT_ON || event.button !== 0) return;
   const x0 = event.clientX;
   const y0 = event.clientY;
   const move = (moved: PointerEvent) => {

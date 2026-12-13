@@ -19,7 +19,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { Icon } from "../components/ui/Icon";
-import { MAIN_ONLY_TOOLS, type PaneView } from "../lib/split";
+import { MAIN_ONLY_TOOLS, SPLIT_ON, type PaneView } from "../lib/split";
 import { useSplit } from "../components/ui/SplitRow";
 import { PaneConsole } from "../components/console/PaneConsole";
 import { Dropdown } from "../components/ui/Dropdown";
@@ -5281,7 +5281,7 @@ ${payload.plugin}`;
   contextBuilder.current = (target: HTMLElement) => {
     const items: ContextItem[] = [];
     const tabId = (target.closest("[data-tab-id]") as HTMLElement | null)?.dataset.tabId;
-    if (tabId) items.push({ label: tr("Open in side pane"), icon: "panel-right", hint: "Ctrl+\\", onSelect: () => openBeside({ kind: "server", id: tabId }) }, "-");
+    if (tabId && SPLIT_ON) items.push({ label: tr("Open in side pane"), icon: "panel-right", hint: "Ctrl+\\", onSelect: () => openBeside({ kind: "server", id: tabId }) }, "-");
     const field = target.closest("input, textarea, [contenteditable='true'], .cm-content") as HTMLElement | null;
     const editable =
       !!field &&

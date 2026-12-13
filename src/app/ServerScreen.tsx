@@ -1,4 +1,3 @@
-import { Icon } from "../components/ui/Icon";
 import { AddonsPage } from "./AddonsPage";
 import { BrowsePage } from "./BrowsePage";
 import { CoreIcon } from "../components/ui/CoreIcon";
@@ -12,7 +11,7 @@ import { statusInfo, shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
 
 export function ServerScreen({ app }: { app: AppController }) {
-  const { browseOpen, openBeside, depAsk, dialogBusy, hostChip, loadTool, railOn, railSlots, runControls, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, split, tool } = app;
+  const { browseOpen, depAsk, dialogBusy, hostChip, loadTool, railOn, railSlots, runControls, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, split, tool } = app;
   if (!selected) return null;
   return (
 <>
@@ -34,9 +33,6 @@ export function ServerScreen({ app }: { app: AppController }) {
                 </p>
               </div>
               <div className="srv-hero-actions">
-                <button type="button" aria-label={tr("Open in side pane")} className="icon-button" data-tip={tr("Open in side pane (Ctrl+\\)")} onClick={() => openBeside()}>
-                  <Icon name="panel-right" />
-                </button>
                 {runControls}
               </div>
             </header>

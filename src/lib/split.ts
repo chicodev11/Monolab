@@ -3,6 +3,8 @@ export type SplitCol = { key: string; view: PaneView | "main"; weight: number; g
 
 const KEY = "monolab-split";
 
+export const SPLIT_ON = false;
+
 export const MAIN_ONLY_TOOLS = new Set(["files", "addons"]);
 
 export function sameView(a: PaneView | "main", b: PaneView | "main") {
@@ -11,6 +13,7 @@ export function sameView(a: PaneView | "main", b: PaneView | "main") {
 
 export function readSplit(): SplitCol[] {
   const fallback: SplitCol[] = [{ key: "main", view: "main", weight: 1 }];
+  if (!SPLIT_ON) return fallback;
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as SplitCol[] | null;
     if (!Array.isArray(saved) || saved.filter((one) => one.view === "main").length !== 1) return fallback;

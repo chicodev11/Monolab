@@ -85,12 +85,6 @@ export function AddonsPage({ app }: { app: AppController }) {
           <div className="wb-head live-head">
             <ConsoleLevels value={consoleLevel} onChange={setConsoleLevel} />
             <span className="live-spacer" />
-            {!onWeb && !selected.panelHost && (
-              <button type="button" className="button ghost small" data-tip={tr("A command line in the server folder")} onClick={() => void loadTool("shell")}>
-                <Icon name="terminal" />
-                {tr("Open terminal")}
-              </button>
-            )}
             <label className="search console-search wb-search-field">
               <Icon name="search" />
               <input
