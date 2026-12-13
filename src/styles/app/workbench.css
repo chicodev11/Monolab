@@ -310,8 +310,8 @@ p, li, small, td, .muted { line-height: 1.55; }
   flex: 1;
 }
 .app-shell.wb .workspace { background: transparent; }
-.app-shell.wb.in-server .topbar,
-.app-shell.wb.in-server .workspace-body { background: transparent; }
+.app-shell.wb .topbar,
+.app-shell.wb .workspace-body { background: transparent; }
 
 .wb-side {
   display: flex;
@@ -996,7 +996,7 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .app-shell.wb .catalog-card:not(.skeleton) { border: 0; border-radius: var(--r-lg); background: var(--bg); }
 .app-shell.wb .catalog-card.opens:hover { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .app-shell.wb .home-summary .list-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 16px; }
-.app-shell.wb .home-summary .list-summary > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 20px; border-radius: var(--r-lg); background: var(--panel); }
+.app-shell.wb .home-summary .list-summary > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 20px; border-radius: var(--r-lg); background: var(--bg); }
 .app-shell.wb .home-summary .list-summary > div span { font-size: var(--fs-label); }
 .app-shell.wb .home-summary .list-summary > div strong { font-size: var(--fs-title); font-weight: 700; line-height: 1.15; }
 .app-shell.wb .home-summary .list-summary strong small { font-size: var(--fs-body); }
