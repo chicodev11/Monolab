@@ -315,7 +315,6 @@
 .console-token.selector { color: var(--text); text-decoration: underline; text-decoration-color: var(--text-4); text-underline-offset: 3px; }
 .console-token.number { color: var(--text-3); }
 
-.web-layout .roles-card { grid-column: 1 / -1; }
 .role-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--raise); color: var(--text-2); }
 .role-mark svg { width: 16px; height: 16px; }
 .role-editor { display: grid; gap: 12px; margin: 4px 0 8px; padding: 16px; border-radius: var(--r-md); background: var(--panel-2); }

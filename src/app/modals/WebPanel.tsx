@@ -176,22 +176,6 @@ export function WebPanelModal({ app }: { app: AppController }) {
                       </>
                     ) : (
                       <>
-                        <ol className="web-steps">
-                          <li className={webAccounts.length ? "done" : ""}>
-                            <b>{tr("Make an admin login")}</b>
-                            {webAccounts.length ? (
-                              <small>{tr("{0, plural, one {# login} other {# logins}} ready", [webAccounts.length])}</small>
-                            ) : (
-                              <button type="button" className="button primary small" onClick={() => setAccountDraft({ name: "", role: "Admin", servers: [], password: "", isNew: true })}>
-                                <Icon name="plus" />
-                                {tr("Make one")}
-                              </button>
-                            )}
-                          </li>
-                          <li>
-                            <b>{tr("Who can open it?")}</b>
-                          </li>
-                        </ol>
                         <div className="web-ways" role="radiogroup" aria-label={tr("Who can open it?")}>
                           {[
                             { id: "local", icon: "monitor", label: tr("This PC only"), hint: tr("Only a browser on this computer.") },
@@ -225,11 +209,6 @@ export function WebPanelModal({ app }: { app: AppController }) {
                             );
                           })}
                         </div>
-                        <ol className="web-steps" start={3}>
-                          <li>
-                            <b>{tr("Start")}</b>
-                          </li>
-                        </ol>
                         {webOptions()}
                         <div className="web-actions">
                           <label className="web-port">
@@ -251,6 +230,7 @@ export function WebPanelModal({ app }: { app: AppController }) {
                       </>
                     )}
                   </section>
+                  <div className="web-side">
                   <section className="web-card web-accounts">
                     <header className="web-card-head">
                       <div>
@@ -290,6 +270,7 @@ export function WebPanelModal({ app }: { app: AppController }) {
                     </List>
                   </section>
                   <RolesEditor onError={setError} onNotice={setNotice} confirm={confirmAction} />
+                  </div>
                 </div>
               </>
             )}

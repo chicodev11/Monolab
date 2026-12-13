@@ -6,13 +6,14 @@ import { CoreIcon } from "../components/ui/CoreIcon";
 import { tr, t } from "../lib/i18n";
 import { statusInfo, shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
+import { CLIENT_ON } from "./shared";
 
 export function HomeRail({ app }: { app: AppController }) {
   const { accountOpen, goAgent, goClient, goHome, homeView, modal, openCreate, openManage, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setAccountOpen, setModal, split, sshHostViews, webAdmin, webPanel } = app;
   const inServer = page === "instance" && !!selected;
   return (
           <nav className="wb-homerail" aria-label={tr("Menu")}>
-            {webAdmin && (
+            {CLIENT_ON && webAdmin && (
             <button
               data-tip={tr("Home")}
               data-tip-side="right"

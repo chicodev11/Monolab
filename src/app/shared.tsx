@@ -7,6 +7,7 @@ import type { PanelView } from "../components/remote/PanelServerTools";
 import { minecraftCores, has, PUMPKIN_FORK, kindOf } from "../lib/kinds";
 import { tr } from "../lib/i18n";
 
+export const CLIENT_ON = false;
 export const SPARK_MODRINTH_ID = "l6YH9Als";
 export const GEYSER_CORES = ["Paper", "Purpur", "Folia", "Leaf", "Velocity", "BungeeCord", "Fabric", "NeoForge"];
 

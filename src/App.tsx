@@ -67,7 +67,7 @@ import { ClientHome } from "./components/client/ClientHome";
 import { shownStatus, statusInfo } from "./lib/format";
 import { WebLogin } from "./components/dialogs/WebLogin";
 import { useAppController } from "./app/useAppController";
-import { AgentHome, modalShell } from "./app/shared";
+import { AgentHome, CLIENT_ON, modalShell } from "./app/shared";
 import { CommandPalette } from "./components/CommandPalette";
 import { HomeRail } from "./app/Rails";
 import { ServerScreen } from "./app/ServerScreen";
@@ -172,7 +172,7 @@ function App() {
               webAdmin={webAdmin}
             />
           </Suspense>
-        ) : homeView === "client" ? (
+        ) : homeView === "client" && CLIENT_ON ? (
           <ClientHome
             onError={(message) => setError(message)}
             onNotice={(message) => setNotice(message)}
