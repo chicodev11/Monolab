@@ -557,7 +557,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 
 @media (min-width: 761px) {
   .app-shell.wb .wb-body { margin: 0 12px 12px 0; border-radius: 0; background: transparent; overflow: visible; }
-  .app-shell.wb .wb-body > :not(.wb-homerail) { background: var(--panel); }
+  .app-shell.wb .wb-body > :not(.wb-homerail) { --panel: #141414; --bg: #1c1c1c; border: 1px solid #1f1f1f; background: var(--panel); }
   .app-shell.wb .wb-body > .wb-homerail + * { border-top-left-radius: 20px; border-bottom-left-radius: 20px; }
   .app-shell.wb .wb-body > :last-child { border-top-right-radius: 20px; border-bottom-right-radius: 20px; overflow: hidden; }
 

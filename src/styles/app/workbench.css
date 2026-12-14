@@ -572,7 +572,7 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .wb-toggle.small { margin-left: auto; font-size: var(--fs-label); }
 .version-field .field-label:has(.wb-toggle) { display: flex; align-items: center; gap: 8px; }
 
-.app-frame .modal-backdrop.as-panel { left: 0; right: 12px; bottom: 12px; border-radius: 20px; background: var(--panel); overflow: hidden; }
+.app-frame .modal-backdrop.as-panel { --panel: #141414; --bg: #1c1c1c; left: 0; right: 12px; bottom: 12px; border: 1px solid #1f1f1f; border-radius: 20px; background: var(--panel); overflow: hidden; }
 .app-frame .modal-backdrop.as-panel .settings-group,
 .app-frame .modal-backdrop.as-panel .web-card,
 .app-frame .wb-create .core-row,
