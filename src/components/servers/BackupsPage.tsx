@@ -310,7 +310,6 @@ export function BackupsPage({
                   {tr("Monolab also backs up before upgrades.")}
                 </small>
               </div>
-            </header>
             {!server.panelHost && (
               <section className="bk-rules" aria-label={tr("Automatic backup")}>
                 <div className="bk-rules-head">
@@ -369,6 +368,7 @@ export function BackupsPage({
                 ))}
               </section>
             )}
+            </header>
             {backupList.length ? (
               <List className="bk-days" label={tr("Backups")}>
                 {[...byDay.entries()].map(([day, list]) => (

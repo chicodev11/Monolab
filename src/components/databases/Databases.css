@@ -50,7 +50,7 @@
 }
 .db-grid th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--text-3); font-weight: 600; }
 .db-grid td { color: var(--text-2); }
-.db-grid tbody tr:hover td { background: var(--panel-2); }
+.db-grid tbody tr:hover td { background: var(--raise); }
 .db-grid td.db-null { color: var(--text-4); font-style: italic; }
 .db-grid-empty { margin: 0; padding: 20px; text-align: center; }
 
@@ -72,3 +72,4 @@
 .modal-backdrop.roomy .add-modal.db-form-dialog { display: grid; gap: 14px; width: min(560px, 100%); }
 .add-modal.db-form-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .add-modal.db-form-dialog header h3 { margin: 0; }
+.db-empty { border-radius: var(--r-lg); background: var(--bg); }

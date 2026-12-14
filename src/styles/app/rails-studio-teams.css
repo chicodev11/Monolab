@@ -124,7 +124,7 @@
 .session-pop .modal-session .session-close { top: 16px; right: 16px; left: auto; }
 .session-pop .session-wrap { max-width: none; padding: 28px 32px 32px; }
 
-.bk-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.bk-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 24px; margin-bottom: 16px; }
 .bk-summary { display: grid; gap: 4px; min-width: 0; }
 .bk-summary h2 { margin: 0; font-size: var(--fs-title); font-weight: 650; letter-spacing: -.01em; }
 .bk-summary p { margin: 0; color: var(--text-2); font-size: var(--fs-body); }
@@ -398,6 +398,17 @@
 .vps-tunnel-port { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); }
 .vps-tunnel-port input { width: 96px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: inherit; }
 .vps-tunnel small.warn { color: var(--text-2); }
+.vps-add { display: grid; gap: 12px; }
+.vps-add-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.vps-add-grid label { display: grid; gap: 4px; color: var(--text-3); font-size: var(--fs-label); }
+.vps-add input { height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: inherit; font-size: var(--fs-body); }
+.vps-add-auth { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vps-add-auth .vps-add-secret { flex: 1 1 220px; }
+.vps-add-key { display: flex; gap: 8px; margin: 0; color: var(--text-2); font-size: var(--fs-label); }
+.vps-add-key > svg { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--text-3); }
+.vps-add-key code { display: block; margin-top: 4px; color: var(--text); font-family: var(--code); overflow-wrap: anywhere; }
+.vps-add-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 760px) { .vps-add-grid, .bk-head { grid-template-columns: minmax(0, 1fr); } }
 
 .rewind-by { margin-left: 8px; font-size: var(--fs-label); vertical-align: middle; }
 

@@ -106,7 +106,6 @@ export function NamesCard({
   }, []);
 
   const mine = rows.filter((one) => one.serverId === serverId);
-  const elsewhere = rows.length - mine.length;
   const usable = mine.find((one) => one.mode === "direct" || (relay?.connected && running));
 
   useEffect(() => {
@@ -219,7 +218,6 @@ export function NamesCard({
           {mine.some((one) => one.mode === "relay") && relay && relay.daily ? (
             <small className="muted">{tr("Relay traffic today: {0} of {1}. Up to {2} players per name, 2 MB/s.", [size(relay.today ?? 0), size(relay.daily), String(relay.perName || 10)])}</small>
           ) : null}
-          {elsewhere > 0 && <small className="muted">{tr("{0} more used by your other servers.", [String(elsewhere)])}</small>}
           {!full && (
             <div className="names-new">
               <label className="names-input">

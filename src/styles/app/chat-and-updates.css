@@ -316,7 +316,7 @@
   transform: none; align-items: center; min-height: 76px;
 }
 .server-layout.cards .server-card:hover {
-  background: var(--panel-2);
+  background: var(--raise);
   transform: none;
 }
 .server-layout.cards .server-card.dragging { opacity: 0.3; }
@@ -583,7 +583,7 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
   background: var(--raise);
 }
 .sftp-path .sftp-search:focus-within { border-color: transparent; box-shadow: 0 0 0 2px var(--accent-line); }
-.sftp-row:hover { background: var(--panel-2); }
+.sftp-row:hover { background: var(--raise); }
 .sftp-row.picked { background: var(--raise); }
 .sftp-row.sftp-head:hover { background: var(--panel); }
 .sftp-list:focus-visible .sftp-row.picked, .sftp-list:focus .sftp-row.picked { box-shadow: none; }

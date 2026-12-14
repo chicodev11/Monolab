@@ -61,7 +61,7 @@ import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime } from "../lib/format";
-import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NEW_GROUP, NO_GROUP, NavPoint, Ping, PlayitStatus, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
+import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NEW_GROUP, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 
 export function useAppController() {
   const agentPane = usePaneWidth("agent-beside", 460, 340, 960);
@@ -815,7 +815,6 @@ export function useAppController() {
   useEffect(() => {
     void languageNames().then(setLanguageLabels);
   }, []);
-  const [playit, setPlayit] = useState<PlayitStatus | null>(null);
   const [live, setLive] = useState<LiveState | null>(null);
   const [addonSettingsOpen, setAddonSettingsOpen] = useState(false);
 
@@ -1577,15 +1576,6 @@ ${payload.plugin}`;
     setCompactState(next);
     applyCompact(next);
   }
-  const playitPeriod = period(4_000, attention);
-  useEffect(() => {
-    if (webReady !== true || page !== "instance") return;
-    if (tool !== "overview" && tool !== "console" && tool !== "reach") return;
-    void loadPlayit();
-    if (playitPeriod === null) return;
-    const timer = window.setInterval(() => void loadPlayit(), playitPeriod);
-    return () => window.clearInterval(timer);
-  }, [webReady, page, tool, playitPeriod]);
   const busyPeriod = period(1_500, attention);
   useEffect(() => {
     const busy = instances.some(
@@ -2550,7 +2540,7 @@ ${payload.plugin}`;
       case "overview":
         return <OverviewPage key={one.id} server={one} panelName={one.panelHost ? panelHosts[one.panelHost] : undefined} onVersion={() => openManage(one, "overview")} />;
       case "reach":
-        return <NetworkPage key={one.id} server={one} playit={playit} sshHosts={sshHostViews} />;
+        return <NetworkPage key={one.id} server={one} sshHosts={sshHostViews} onHostsChanged={reloadSshHosts} />;
       case "monitor":
         return <MonitorPage key={one.id} server={one} />;
       case "properties":
@@ -3305,11 +3295,6 @@ ${payload.plugin}`;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, tool, modal]);
-  async function loadPlayit() {
-    try {
-      setPlayit(await commands.playitState());
-    } catch {}
-  }
   async function enableDesktopAlerts() {
     try {
       setError(null);
@@ -5627,7 +5612,6 @@ ${payload.plugin}`;
     loadCoreBuilds,
     loadError,
     loadMarketFiles,
-    loadPlayit,
     loadTool,
     loadTreeFolder,
     loadUpgradeBuilds,
@@ -5719,8 +5703,6 @@ ${payload.plugin}`;
     placeMark,
     playerAlertsEnabled,
     playerTab,
-    playit,
-    playitPeriod,
     presenceKey,
     previewPack,
     projectFromRef,
@@ -5939,7 +5921,6 @@ ${payload.plugin}`;
     setPlayerAlerts,
     setPlayerAlertsEnabled,
     setPlayerTab,
-    setPlayit,
     setProjectShown,
     setProjectView,
     setPropsReload,

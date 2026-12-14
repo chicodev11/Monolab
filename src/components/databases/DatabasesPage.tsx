@@ -210,6 +210,7 @@ export function DatabasesPage({
         )}
 
         {!rows.length && !onWeb && !hosts.length ? (
+          <div className="db-empty">
           <EmptyState
             icon="database"
             title={tr("Connect a database server first")}
@@ -231,6 +232,7 @@ export function DatabasesPage({
               </div>
             }
           />
+          </div>
         ) : !rows.length ? (
           <EmptyState
             icon="database"

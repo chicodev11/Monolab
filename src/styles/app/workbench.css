@@ -640,7 +640,7 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-shell.wb .ide-main { border-radius: var(--r-lg); background: var(--inset); overflow: hidden; }
 .app-shell.wb .ide-tabs { min-height: 48px; gap: 4px; padding: 8px 8px 0; border-bottom: 0; background: var(--bg); }
 .app-shell.wb .ide-tab { height: 42px; padding: 0 12px 0 16px; border: 0; border-radius: var(--r-md) var(--r-md) 0 0; background: transparent; color: var(--text-3); }
-.app-shell.wb .ide-tab:hover { background: var(--panel); color: var(--text-2); }
+.app-shell.wb .ide-tab:hover { background: var(--raise); color: var(--text-2); }
 .app-shell.wb .ide-tab.on { background: var(--inset); color: var(--text); font-weight: 600; }
 .app-shell.wb .ide-tab.on::before { display: none; }
 .app-shell.wb .ide-crumbs { min-height: 48px; gap: 4px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body); }
@@ -946,7 +946,7 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .chat-session { display: flex; align-items: center; gap: 2px; min-height: 34px; border-radius: var(--r-sm); }
 .chat-session.on { background: var(--raise); }
 .chat-session-pick { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 34px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); font: inherit; font-size: var(--fs-body); text-align: left; cursor: pointer; }
-.chat-session-pick:hover { background: var(--panel-2); color: var(--text); }
+.chat-session-pick:hover { background: var(--raise); color: var(--text); }
 .chat-session.on .chat-session-pick { color: var(--text); background: none; }
 .chat-session-pick > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-session-pick .chat-spin { flex: none; }

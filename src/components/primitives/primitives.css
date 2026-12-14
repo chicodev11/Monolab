@@ -176,7 +176,7 @@
   padding: 0 12px;
   border-bottom: 1px solid var(--line-soft);
 }
-.table tr:hover td { background: var(--panel-2); }
+.table tr:hover td { background: var(--raise); }
 
 .tabs-list {
   display: flex;

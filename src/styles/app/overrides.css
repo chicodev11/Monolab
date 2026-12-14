@@ -60,7 +60,8 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .app-shell.wb .reach-page .reach-note { margin: 0; }
 .app-shell.wb .reach-page .setting-card > p,
 .app-shell.wb .reach-page .setting-card > small,
-.app-shell.wb .reach-page .vps-tunnel-row { margin-left: 40px; }
+.app-shell.wb .reach-page .vps-tunnel-row,
+.app-shell.wb .reach-page .vps-add { margin-left: 40px; }
 
 .add-modal.player-detail { width: min(780px, calc(100vw - 48px)); max-width: none; gap: 16px; padding: 24px 24px; }
 .add-modal.player-detail .monitor-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -430,7 +431,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .sc-play:hover:not(:disabled) { transform: scale(1.05); }
 .sc-play:disabled { opacity: 0.4; cursor: default; }
 .sc-play.stop { background: var(--raise); color: var(--text); }
-.sc-play.stop:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+.sc-play.stop:hover:not(:disabled) { background: var(--raise); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .sc-play { transition: none; } .sc-play:hover:not(:disabled) { transform: none; } }
 .topbar-actions > .place-actions.in-top { display: flex; align-items: center; gap: 4px; margin: 0; }
 .place-row:not(:has(> *)) { display: none; }
@@ -1090,10 +1091,9 @@ button.ch-account > b { color: var(--text); }
 .wb-card:not(:hover):not(:focus-within) .sc-more,
 .wb-card.off:not(:hover):not(:focus-within) .sc-play { opacity: 0; }
 .server-layout.cards.wb-off-cards, .server-layout.cards.wb-live { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
-.reach-hero { display: grid; gap: 8px; padding: 16px 20px; border: 0; border-radius: var(--r-lg); background: var(--bg); }
-.reach-hero-label { color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
-.reach-hero-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.reach-hero-row code { flex: 1 1 260px; font-size: var(--fs-title); font-weight: 600; color: var(--text); }
+.reach-best { align-content: space-between; }
+.reach-best > code { overflow: hidden; color: var(--text); font-size: var(--fs-title); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.reach-best-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .reach-checks { display: grid; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; }
 .reach-checks li { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-body); }
 .reach-checks li > svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
@@ -1133,7 +1133,7 @@ button.ch-account > b { color: var(--text); }
 .timeline { display: grid; gap: 2px; margin: 16px 0 0; padding: 0; list-style: none; }
 .timeline-day { margin: 16px 0 8px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
 .timeline-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--r-sm); }
-.timeline-row:hover { background: var(--panel); }
+.timeline-row:hover { background: var(--raise); }
 .timeline-mark { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); }
 .timeline-mark svg { width: 14px; height: 14px; }
 .timeline-item.backup .timeline-mark { background: var(--ok-soft); color: var(--ok); }
@@ -1375,7 +1375,6 @@ button.ch-account > b { color: var(--text); }
 .app-shell.wb.in-server .wb-body .ide-main.ide-empty > .empty-block { align-self: center; margin: 0; }
 .app-shell.wb .world-stage.no-map .world-menus { position: static; align-self: flex-start; box-shadow: none; background: var(--panel-2); }
 .app-shell.wb .backup-page .backup-head { flex-wrap: wrap; row-gap: 8px; }
-.app-shell.wb .backup-page .bk-head { align-items: center; }
 .app-shell.wb .world-stage:has(> .empty-block) .world-menus { position: static; align-self: flex-start; box-shadow: none; background: var(--panel-2); }
 .app-shell.wb .ch-main { padding-top: 16px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-web { padding-top: 28px; }

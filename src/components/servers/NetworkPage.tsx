@@ -12,28 +12,14 @@ type NetworkServer = { id: string; name?: string; core: string; port: number; st
 
 type Check = { label: string; ok: boolean | null; fix?: string };
 
-const LOADER = /^(fabric|quilt|neoforge|forge)/i;
-
-async function inviteLink(server: NetworkServer, address: string): Promise<string> {
-  const loader = server.core.match(LOADER)?.[1]?.toLowerCase();
-  const mods = loader
-    ? (await commands.marketInstalled(server.id).catch(() => [])).filter((one) => /\.jar$/i.test(one.fileName)).map((one) => [one.fileName, one.projectId])
-    : [];
-  const data = { n: server.name, a: address, v: server.version, l: loader, m: mods.length ? mods : undefined };
-  const bytes = new TextEncoder().encode(JSON.stringify(data));
-  let raw = "";
-  for (const byte of bytes) raw += String.fromCharCode(byte);
-  return `https://mnlab.cc/join#${btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
-}
-
 export function NetworkPage({
   server,
-  playit,
   sshHosts,
+  onHostsChanged,
 }: {
   server: NetworkServer;
-  playit: { tunnels: { localPort: number; address: string }[] } | null;
   sshHosts: Parameters<typeof VpsTunnelCard>[0]["hosts"];
+  onHostsChanged: () => void;
 }) {
   const { onError, onNotice, onWeb } = useServices();
   const [lanIp, setLanIp] = useState("");
@@ -68,7 +54,7 @@ export function NetworkPage({
         out.push({
           label: tr("It's reachable from the internet"),
           ok: outside,
-          fix: outside ? undefined : tunnel ? tr("Friends can still join with the playit.gg address above.") : tr("Forward TCP {0} on your router, or use a mnlab.cc address above. Some routers block this test from inside the house even when it works for friends.", [server.port]),
+          fix: outside ? undefined : tr("Forward TCP {0} on your router, or use a mnlab.cc address above. Some routers block this test from inside the house even when it works for friends.", [server.port]),
         });
         show();
       }
@@ -91,75 +77,16 @@ export function NetworkPage({
     copiedTimer.current = window.setTimeout(() => setCopied(null), 1400);
   }
 
-  const tunnel = playit?.tunnels.find((one) => one.localPort === server.port);
 
 
         const rows = [
           { key: "local", icon: "monitor", label: tr("This PC"), who: tr("Only you"), value: `localhost:${server.port}` },
           { key: "lan", icon: "home", label: tr("Same Wi-Fi"), who: tr("Friends on your Wi-Fi"), value: lanIp ? `${lanIp}:${server.port}` : "" },
-          { key: "playit", icon: "cloud", label: "playit.gg", who: tr("Friends anywhere"), value: tunnel?.address ?? "" },
         ];
+        const best = named || (lanIp ? `${lanIp}:${server.port}` : `localhost:${server.port}`);
         return (
         <div className="tool-content reach-page">
           <div className="page-body">
-          {(() => {
-            const best = named || tunnel?.address || (lanIp ? `${lanIp}:${server.port}` : `localhost:${server.port}`);
-            const outside = !!named || !!tunnel?.address;
-            return (
-              <section className="reach-hero">
-                <span className="reach-hero-label">{tr("Address to send friends")}</span>
-                <div className="reach-hero-row">
-                  <code>{best}</code>
-                  <button
-                    type="button"
-                    className="button primary"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(best);
-                      flashCopied("hero");
-                      onNotice(tr("Address copied!"));
-                    }}
-                  >
-                    <Icon name={copied === "hero" ? "check" : "copy"} />
-                    {tr("Copy")}
-                  </button>
-                  <button
-                    type="button"
-                    className="button secondary"
-                    onClick={async () => {
-                      const text = server.version ? tr("Join my Minecraft server! Address: {0} · Version: {1}", [best, server.version]) : tr("Join my Minecraft server! Address: {0}", [best]);
-                      const link = await inviteLink(server, best);
-                      void navigator.clipboard.writeText(`${text}\n${tr("Steps and mods: {0}", [link])}`);
-                      flashCopied("invite");
-                      onNotice(tr("Invite copied. Paste it in a chat."));
-                    }}
-                  >
-                    <Icon name={copied === "invite" ? "check" : "message"} />
-                    {tr("Copy an invite")}
-                  </button>
-                  {!onWeb && !server.remoteHost && !server.panelHost && (
-                    <button type="button" className="button secondary" disabled={checking} data-tip={(checking) ? tr("Wait until it finishes.") : undefined} onClick={() => void testReach()}>
-                      <Icon name="network" />
-                      {checking ? tr("Testing…") : tr("Test the connection")}
-                    </button>
-                  )}
-                </div>
-                {!outside && <small className="muted">{tr("Only friends on the same Wi-Fi can join with this. For friends elsewhere, set up one of the other ways below.")}</small>}
-                {checks && (
-                  <ul className="reach-checks">
-                    {checks.map((one) => (
-                      <li key={one.label} className={one.ok === null ? "note" : one.ok ? "ok" : "bad"}>
-                        <Icon name={one.ok === null ? "info" : one.ok ? "check" : "alert"} />
-                        <span>
-                          {one.label}
-                          {one.fix && <small>{one.fix}</small>}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })()}
           {!onWeb && !server.remoteHost && !server.panelHost && (
             <NamesCard key={server.id} serverId={server.id} serverPort={server.port} running={server.status === "running"} onAddress={setNamed} />
           )}
@@ -191,7 +118,43 @@ export function NetworkPage({
                 )}
               </div>
             ))}
+            <div className="reach-tile reach-best">
+              <code>{best}</code>
+              <div className="reach-best-actions">
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(best);
+                    flashCopied("hero");
+                    onNotice(tr("Address copied!"));
+                  }}
+                >
+                  <Icon name={copied === "hero" ? "check" : "copy"} />
+                  {tr("Copy")}
+                </button>
+                {!onWeb && !server.remoteHost && !server.panelHost && (
+                  <button type="button" className="button secondary" disabled={checking} data-tip={checking ? tr("Wait until it finishes.") : undefined} onClick={() => void testReach()}>
+                    <Icon name="network" />
+                    {checking ? tr("Testing…") : tr("Test the connection")}
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
+          {checks && (
+            <ul className="reach-checks">
+              {checks.map((one) => (
+                <li key={one.label} className={one.ok === null ? "note" : one.ok ? "ok" : "bad"}>
+                  <Icon name={one.ok === null ? "info" : one.ok ? "check" : "alert"} />
+                  <span>
+                    {one.label}
+                    {one.fix && <small>{one.fix}</small>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
           {kindOf(server.core).proxy && !server.panelHost && <ProxyNetwork key={server.id} serverId={server.id} onNotice={onNotice} />}
           {!onWeb && !server.remoteHost && !server.panelHost && (
             <VpsTunnelCard
@@ -199,6 +162,7 @@ export function NetworkPage({
               serverId={server.id}
               serverPort={server.port}
               hosts={sshHosts}
+              onHostsChanged={onHostsChanged}
               onNotice={onNotice}
               onError={onError}
             />
