@@ -16,7 +16,7 @@ import { Instance, NO_GROUP, orDash } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function ServerListScreen({ app }: { app: AppController }) {
-  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openRunMenu, panelHostViews, panelHosts, pickGroup, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setModal, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, toggle, trashInstance, webAdmin } = app;
+  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openRunMenu, panelHostViews, panelHosts, pickGroup, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setModal, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
   return (
 <>
         <header className="topbar">
@@ -163,6 +163,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
                 />
               );
             })()}
+            {summaryPills && <div className="home-summary">{summaryPills}</div>}
             {(() => {
               const serverActions = (item: Instance) => {
                 const live = item.status === "running" || item.status === "stopping";

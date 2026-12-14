@@ -23,6 +23,7 @@ import { MAIN_ONLY_TOOLS, SPLIT_ON, type PaneView } from "../lib/split";
 import { useSplit } from "../components/ui/SplitRow";
 import { PaneConsole } from "../components/console/PaneConsole";
 import { Dropdown } from "../components/ui/Dropdown";
+import { PlayerPeek } from "../components/servers/PlayerPeek";
 import { type AskRequest } from "../components/dialogs/AskDialog";
 import { has, PUMPKIN_FORK, addonKind, coreLabel } from "../lib/kinds";
 import { useOpenFiles } from "../components/servers/EditingChip";
@@ -59,7 +60,7 @@ import { useModpack } from "./useModpack";
 import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
-import { statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime } from "../lib/format";
+import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime } from "../lib/format";
 import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NEW_GROUP, NO_GROUP, NavPoint, Ping, PlayitStatus, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 
 export function useAppController() {
@@ -1138,6 +1139,59 @@ export function useAppController() {
     const panelAlive = place.startsWith("panel:") && place.slice(6) in panelHosts;
     if (place !== "local" && !panelAlive && !remotePlaces.includes(place)) setPlace("local");
   }, [place, remotePlaces, panelHosts]);
+
+  const summaryPills = (() => {
+    const liveOnes = list.filter((one) => one.status === "running" || one.status === "stopping");
+    const online = liveOnes.reduce((sum, one) => sum + (pings[one.id]?.online ?? 0), 0);
+    const onlineNames = [...new Set(liveOnes.flatMap((one) => pings[one.id]?.names ?? []))];
+    const ram = liveOnes.reduce((sum, one) => sum + (resources[one.id]?.memoryMib ?? 0), 0);
+    const ramCap = liveOnes.reduce((sum, one) => sum + (has(one.core, "java") ? one.maxMemoryMib : 0), 0);
+    const cpu = liveOnes.reduce((sum, one) => sum + (resources[one.id]?.cpuPercent ?? 0), 0);
+    if (list.length && list.length <= 3)
+      return (
+        <p className="list-summary-line">
+          {[tr("{0} servers", [list.length]), tr("{0} running", [liveOnes.length]), ...(liveOnes.length ? [tr("{0} players", [online])] : [])].join(" · ")}
+        </p>
+      );
+    return list.length ? (
+      <div className="monitor-grid list-summary">
+        <div>
+          <span>{tr("Server")}</span>
+          <strong>{list.length}</strong>
+        </div>
+        <div>
+          <span>{tr("Running")}</span>
+          <strong className={liveOnes.length ? "on" : ""}>{liveOnes.length}</strong>
+          {list.length <= 40 && (
+            <span className="summary-seats" aria-hidden="true">
+              {list.map((one) => (
+                <i key={one.id} className={one.status === "running" || one.status === "stopping" ? "on" : undefined} />
+              ))}
+            </span>
+          )}
+        </div>
+        <div>
+          <span>CPU</span>
+          <strong>{liveOnes.length ? `${Math.round(cpu)}%` : "—"}</strong>
+          <span className="summary-bar" aria-hidden="true">
+            <i style={{ width: `${liveOnes.length ? Math.min(100, Math.max(0, cpu)) : 0}%` }} />
+          </span>
+        </div>
+        <div className="player-peek-host">
+          <span>{tr("Players")}</span>
+          <strong>{liveOnes.length ? online : "—"}</strong>
+          <PlayerPeek names={onlineNames} online={online} />
+        </div>
+        <div>
+          <span>{tr("Memory use")}</span>
+          <strong>{liveOnes.length ? <>{used(ram)} <small>/ {bytes(ramCap)}</small></> : "—"}</strong>
+          <span className="summary-bar" aria-hidden="true">
+            <i style={{ width: `${liveOnes.length && ramCap > 0 ? Math.min(100, (ram / ramCap) * 100) : 0}%` }} />
+          </span>
+        </div>
+      </div>
+    ) : null;
+  })();
 
   function backUpFromTodo(id: string) {
     const server = instances.find((one) => one.id === id);
@@ -5861,6 +5915,7 @@ ${payload.plugin}`;
     resourcePeriod,
     resources,
     restartInstance,
+    summaryPills,
     restoreInside,
     restoreTrashInstance,
     retrySsh,

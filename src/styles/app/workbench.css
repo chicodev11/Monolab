@@ -1118,8 +1118,6 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .srv-tabs button.end { margin-left: auto; }
 .srv-tabs button:disabled { opacity: 0.45; cursor: default; }
 .srv-tabs button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.srv-tabs-more { display: inline-flex; align-items: center; gap: 4px; }
-.srv-tabs-more svg { width: 14px; height: 14px; }
 .srv-hero-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-label); }
 .srv-hero-stats > * { display: inline-flex; align-items: baseline; gap: 4px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
 .srv-hero-stats button { cursor: pointer; }

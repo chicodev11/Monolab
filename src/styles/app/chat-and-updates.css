@@ -668,6 +668,18 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
 .web-way-icon svg { width: 17px; height: 17px; }
 .web-way.on .web-way-icon { background: var(--primary); color: var(--primary-ink); }
 
+.list-summary { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 12px; }
+.list-summary > div { border-color: transparent; background: var(--bg); }
+.list-summary strong small { color: var(--text-4); font-size: var(--fs-card); }
+.list-summary strong.on { color: var(--ok); }
+.list-summary .summary-seats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.list-summary .summary-seats i { width: 8px; height: 8px; border-radius: var(--r-xs); background: var(--raise-hover); }
+.list-summary .summary-seats i.on { background: var(--ok); }
+.list-summary .summary-bar { display: block; height: 4px; margin-top: 8px; overflow: hidden; border-radius: var(--r-lg); background: var(--raise-hover); align-self: stretch; width: 100%; }
+.list-summary .summary-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text); transition: width 500ms var(--ease); }
+@media (prefers-reduced-motion: reduce) { .list-summary .summary-bar i { transition: none; } }
+.list-summary-line { margin: 0 0 12px; color: var(--text-3); font-size: var(--fs-body); }
+
 .rail-tile {
   position: relative;
   display: grid;

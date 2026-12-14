@@ -8,11 +8,7 @@ import { tr } from "../lib/i18n";
 import { dragOut } from "../components/ui/SplitRow";
 import { MAIN_ONLY_TOOLS } from "../lib/split";
 import { statusInfo, shownStatus, used, bytes } from "../lib/format";
-import { DropdownMenu } from "../components/primitives";
-import { Icon } from "../components/ui/Icon";
 import type { AppController } from "./useAppController";
-
-const MAIN_TABS = new Set<string>(["overview", "console", "players", "worlds", "files", "addons", "backups", "properties"]);
 
 export function ServerScreen({ app }: { app: AppController }) {
   const { browseOpen, depAsk, dialogBusy, hostChip, loadTool, pings, railOn, railSlots, resources, runControls, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, split, tool } = app;
@@ -22,9 +18,6 @@ export function ServerScreen({ app }: { app: AppController }) {
   const ping = pings[selected.id];
   const up = selected.uptimeSeconds;
   const slots = railSlots(selected);
-  const main = slots.filter(({ slot, group }) => MAIN_TABS.has(slot.id) || group === "app");
-  const extra = slots.filter((one) => !main.includes(one));
-  const extraOn = extra.find(({ slot }) => railOn(slot.id));
   const lockedTip = selected.panelHost ? tr("This tab isn't available for panel servers yet.") : tr("Not available for SSH servers yet.");
   const tab = ({ slot, label, group, locked }: (typeof slots)[number]) => (
     <button
@@ -86,27 +79,8 @@ export function ServerScreen({ app }: { app: AppController }) {
               </div>
             </header>
             <nav className="srv-tabs" aria-label={tr("Server tools")}>
-              {main.filter(({ group }) => group !== "app").map(tab)}
-              {extra.length > 0 && (
-                <DropdownMenu
-                  align="start"
-                  trigger={
-                    <button type="button" className={`srv-tabs-more ${extraOn ? "on" : ""}`} aria-current={extraOn ? "page" : undefined}>
-                      {extraOn ? extraOn.label : tr("More")}
-                      <Icon name="chevron" />
-                    </button>
-                  }
-                  items={extra.map(({ slot, label, locked }) => ({
-                    label,
-                    icon: slot.icon,
-                    disabled: locked,
-                    checked: railOn(slot.id),
-                    hint: locked ? lockedTip : undefined,
-                    onSelect: () => void loadTool(slot.id),
-                  }))}
-                />
-              )}
-              {main.filter(({ group }) => group === "app").map(tab)}
+              {slots.filter(({ group }) => group !== "app").map(tab)}
+              {slots.filter(({ group }) => group === "app").map(tab)}
             </nav>
             <div className="workspace-body instance-body" key={tool}>
               <ErrorBoundary
