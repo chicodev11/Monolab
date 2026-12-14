@@ -1,4 +1,4 @@
-:is(.icon-button, .wb-icon, .wb-tab-add, .search-saved) > svg { display: block; flex: none; }
+:is(.icon-button, .wb-icon, .search-saved) > svg { display: block; flex: none; }
 .icon-button > svg { width: clamp(14px, 60%, 18px); height: auto; aspect-ratio: 1; }
 .wb-icon > svg { width: clamp(14px, 54%, 19px); height: auto; aspect-ratio: 1; }
 .studio-group-head > svg { box-sizing: content-box; width: 14px; height: 14px; padding: 4px; border-radius: var(--r-xs); background: var(--raise); color: var(--text-2); }

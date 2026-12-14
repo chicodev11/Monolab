@@ -542,7 +542,7 @@
 .side-copy.done { color: var(--ok); }
 @media (prefers-reduced-motion: reduce) {
   .side-tile-bar i { transition: none; }
-}:is(.icon-button, .wb-icon, .wb-tab-add, .wb-tab-close, .search-saved) { padding: 0; line-height: 0; }
+}:is(.icon-button, .wb-icon, .search-saved) { padding: 0; line-height: 0; }
 
 .studio-group + .studio-group,
 .studio-group + .studio-live { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
