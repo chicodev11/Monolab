@@ -177,8 +177,6 @@ export function NetworkPage({
           {!onWeb && !server.remoteHost && !server.panelHost && (
             <NamesCard key={server.id} serverId={server.id} serverPort={server.port} running={server.status === "running"} onAddress={setNamed} />
           )}
-          <details className="reach-more" open={!tunnel && !lanIp}>
-            <summary>{tr("Other ways")}</summary>
           <div className="reach-tiles">
             {rows.map((row) => (
               <div className={`reach-tile${row.value ? "" : " off"}`} key={row.key}>
@@ -267,7 +265,6 @@ export function NetworkPage({
               </div>
             )}
           </div>
-          </details>
           </div>
         </div>
         );

@@ -1257,7 +1257,9 @@
     "Set how many minutes between runs.": "몇 분마다 실행할지 정해주세요.",
     "Enter the time in 24‑hour format (e.g. 04:30).": "시각을 24시간 형식(예: 04:30)으로 입력해주세요.",
     "Pick at least one day.": "요일을 하나 이상 골라주세요.",
-    "Unknown repeat mode.": "알 수 없는 반복 방식이에요."
+    "Unknown repeat mode.": "알 수 없는 반복 방식이에요.",
+    "Pick at least one file or folder to back up.": "백업할 파일이나 폴더를 하나 이상 골라 주세요.",
+    "Unknown backup target.": "알 수 없는 백업 대상이에요."
   },
   "textures.rs": {
     "App folder not found.": "앱 폴더를 찾을 수 없어요.",

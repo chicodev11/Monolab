@@ -153,6 +153,9 @@ pub(crate) fn do_task(app: &AppHandle, state: &AppState, task: &server::tasks::T
         let (app, id) = (app.clone(), task.server_id.clone());
         return off_runtime(move || tauri::async_runtime::block_on(update_task(&app, &id)));
     }
+    if task.kind == "backup" && task.only_when_running && !server_on(app, state, &task.server_id)? {
+        return Ok("Skipped because the server is off.".into());
+    }
     if task.kind != "notify" {
         if let Ok(instance) = instance_by_id(app, &task.server_id) {
             if is_far(&instance) {
@@ -174,12 +177,13 @@ pub(crate) fn do_task(app: &AppHandle, state: &AppState, task: &server::tasks::T
             announce(app, &task.server_id, "Task", &task.message)?;
             Ok(format!("Notified: {}", task.message))
         }
-        "backup" => backup_for_task(app, state, &task.server_id),
+        "backup" => backup_for_task(app, state, task),
         _ => Err("Unknown task type.".into()),
     }
 }
 
-pub(crate) fn backup_for_task(app: &AppHandle, state: &AppState, id: &str) -> Result<String, String> {
+pub(crate) fn backup_for_task(app: &AppHandle, state: &AppState, task: &server::tasks::Task) -> Result<String, String> {
+    let id = task.server_id.as_str();
     let instance = instance_by_id(app, id)?;
     let running = send_process_command(state, id, "save-off").unwrap_or(false);
     if running {
@@ -190,10 +194,17 @@ pub(crate) fn backup_for_task(app: &AppHandle, state: &AppState, id: &str) -> Re
     let folder = instance.path.clone();
     let set = read_app_settings(app);
     let vault = backup_folder(app, &instance)?;
-    let worlds = set.backup_worlds_only;
+    let (worlds, picks) = task_target(task, set.backup_worlds_only);
+    let note = backups::task_note(&task.name);
     let made = {
-        let vault = vault.clone();
-        off_runtime(move || backups::create(Path::new(&folder), "Auto", &vault, worlds))
+        let (vault, note) = (vault.clone(), note.clone());
+        off_runtime(move || {
+            if picks.is_empty() {
+                backups::create(Path::new(&folder), &note, &vault, worlds)
+            } else {
+                backups::create_picked(Path::new(&folder), &note, &vault, &picks, &crate::app::progress::Task::quiet())
+            }
+        })
     };
 
     if running {
@@ -203,9 +214,21 @@ pub(crate) fn backup_for_task(app: &AppHandle, state: &AppState, id: &str) -> Re
     let made = made?;
     record_audit(app, id, "Server", "Scheduled backup", &made.file_name);
     backups::cloud::copy_after_backup(app, vault.join(&made.file_name), &instance.name);
-    let (keep, count) = (set.keep_backup_days, set.keep_auto_backups);
-    off_runtime(move || backups::sweep(&vault, keep, count));
+    let (keep, count, mine) = (set.keep_backup_days, set.keep_auto_backups, task.keep_count);
+    off_runtime(move || {
+        backups::sweep_task(&vault, &note, mine);
+        backups::sweep(&vault, keep, count)
+    });
     Ok(if running { format!("Paused saving and backed up: {}", made.file_name) } else { format!("Backed up: {}", made.file_name) })
+}
+
+pub(crate) fn task_target(task: &server::tasks::Task, worlds_default: bool) -> (bool, Vec<String>) {
+    match task.backup_scope.as_str() {
+        "all" => (false, Vec::new()),
+        "worlds" => (true, Vec::new()),
+        "picked" => (false, task.backup_paths.clone()),
+        _ => (worlds_default, Vec::new()),
+    }
 }
 
 pub(crate) async fn update_task(app: &AppHandle, id: &str) -> Result<String, String> {
@@ -255,7 +278,8 @@ pub(crate) async fn far_task(app: &AppHandle, instance: &ServerInstance, task: &
                 record_audit(app, &instance.id, "Server", "Automatic backup (panel)", &name);
                 return Ok(format!("Asked the panel to back up: {name}"));
             }
-            let name = remote_backup(app, instance, "auto", read_app_settings(app).backup_worlds_only, &[]).await?;
+            let (worlds, picks) = task_target(task, read_app_settings(app).backup_worlds_only);
+            let name = remote_backup(app, instance, "auto", worlds, &picks).await?;
             record_audit(app, &instance.id, "Server", "Automatic backup (SSH)", &name);
             let keep = read_app_settings(app).keep_backup_days;
             let _ = remote::sweep_backups(app, &instance.remote_host, &instance.path, keep).await;

@@ -280,6 +280,33 @@ pub fn remove(vault: &Path, file_name: &str) -> Result<(), String> {
     fs::remove_file(path).map_err(|error| format!("Could not delete the backup: {error}"))
 }
 
+pub fn task_note(name: &str) -> String {
+    let short: String = name.trim().chars().take(24).collect();
+    if short.is_empty() {
+        "Auto".into()
+    } else {
+        format!("Auto {short}")
+    }
+}
+
+pub fn sweep_task(vault: &Path, note: &str, keep: u32) {
+    if keep == 0 {
+        return;
+    }
+    let mark = safe(note);
+    let ours = |file_name: &str| {
+        let Some(rest) = file_name.strip_suffix(".zip").and_then(|rest| rest.split_once('-')).map(|(_, rest)| rest) else {
+            return false;
+        };
+        [mark.clone(), safe(&format!("{note} worlds only")), safe(&format!("{note} picked"))].iter().any(|one| one == rest)
+    };
+    let mut mine: Vec<BackupFile> = list(vault).into_iter().filter(|one| ours(&one.file_name)).collect();
+    mine.sort_by_key(|one| std::cmp::Reverse(one.created_at));
+    for one in mine.into_iter().skip(keep as usize) {
+        let _ = remove(vault, &one.file_name);
+    }
+}
+
 pub fn sweep(vault: &Path, days: u32, keep_auto: u32) {
     let cutoff = unix_now().saturating_sub(u64::from(days) * 24 * 60 * 60);
     let mut autos = 0;
@@ -585,6 +612,22 @@ fn pick(vault: &Path, file_name: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_only_the_newest_backups_of_one_task() {
+        let vault = std::env::temp_dir().join(format!("monolab-sweep-task-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&vault);
+        fs::create_dir_all(&vault).unwrap();
+        let note = task_note("Hourly worlds");
+        for (stamp, tail) in [(1, "Auto_Hourly_worlds_worlds_only"), (2, "Auto_Hourly_worlds_worlds_only"), (3, "Auto_Hourly_worlds_worlds_only"), (4, "Auto_Hourly_worlds2"), (5, "Manual")] {
+            fs::write(vault.join(format!("{stamp}-{tail}.zip")), b"x").unwrap();
+        }
+        sweep_task(&vault, &note, 2);
+        let mut left: Vec<String> = list(&vault).into_iter().map(|one| one.file_name).collect();
+        left.sort();
+        assert_eq!(left, vec!["2-Auto_Hourly_worlds_worlds_only.zip", "3-Auto_Hourly_worlds_worlds_only.zip", "4-Auto_Hourly_worlds2.zip", "5-Manual.zip"]);
+        let _ = fs::remove_dir_all(&vault);
+    }
 
     #[test]
     fn keeps_only_the_newest_auto_backups() {

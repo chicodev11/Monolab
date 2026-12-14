@@ -37,6 +37,14 @@ pub struct Task {
     pub last_result: String,
     #[serde(default)]
     pub last_ok: bool,
+    #[serde(default)]
+    pub backup_scope: String,
+    #[serde(default)]
+    pub backup_paths: Vec<String>,
+    #[serde(default)]
+    pub only_when_running: bool,
+    #[serde(default)]
+    pub keep_count: u32,
 }
 
 fn yes() -> bool {
@@ -68,6 +76,15 @@ pub fn tidy(mut task: Task) -> Result<Task, String> {
             if task.server_id.trim().is_empty() {
                 return Err("Choose a server to back up.".into());
             }
+            match task.backup_scope.as_str() {
+                "" | "all" | "worlds" => task.backup_paths.clear(),
+                "picked" => {
+                    task.backup_paths = crate::backups::clean_picks(&task.backup_paths)
+                        .map_err(|_| "Pick at least one file or folder to back up.".to_string())?;
+                }
+                _ => return Err("Unknown backup target.".into()),
+            }
+            task.keep_count = task.keep_count.min(1000);
         }
         "update" => {
             if task.server_id.trim().is_empty() {
@@ -253,7 +270,28 @@ mod tests {
             time_words: Vec::new(),
             last_result: String::new(),
             last_ok: false,
+            backup_scope: String::new(),
+            backup_paths: Vec::new(),
+            only_when_running: false,
+            keep_count: 0,
         }
+    }
+
+    #[test]
+    fn a_picked_backup_needs_paths_inside_the_server() {
+        let mut task = sample("backup", "interval");
+        task.backup_scope = "picked".into();
+        assert!(tidy(task.clone()).is_err());
+        task.backup_paths = vec!["world".into(), "world/region".into(), "plugins/Essentials".into()];
+        let done = tidy(task.clone()).unwrap();
+        assert_eq!(done.backup_paths, vec!["plugins/Essentials".to_string(), "world".to_string()]);
+        task.backup_paths = vec!["../etc".into()];
+        assert!(tidy(task.clone()).is_err());
+        task.backup_scope = "worlds".into();
+        task.keep_count = 5000;
+        let done = tidy(task).unwrap();
+        assert!(done.backup_paths.is_empty());
+        assert_eq!(done.keep_count, 1000);
     }
 
     #[test]

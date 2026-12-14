@@ -1,59 +1,22 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { commands } from "../../lib/ipc";
-import type { Task } from "../../lib/bindings";
+import type { Task as GenTask } from "../../lib/bindings";
+import type { Sent } from "../../lib/sent";
 import { tr, trBack } from "../../lib/i18n";
 import { date, relativeTime } from "../../lib/format";
 import { has } from "../../lib/kinds";
 import { useServices } from "../../lib/services";
-import { DropdownMenu, EmptyState, FilterTabs, List, ListGroup, ListRow } from "../primitives";
+import { DropdownMenu, EmptyState, FilterTabs, List, ListGroup, ListRow, Switch } from "../primitives";
 import { Timeline } from "./Timeline";
 import { Icon } from "../ui/Icon";
-import { Dropdown } from "../ui/Dropdown";
+import { BackupRuleDialog, blankBackupRule, ruleWhat, ruleWhen } from "./BackupRuleDialog";
 
 const BackupBrowser = lazy(() => import("../files/BackupBrowser").then((module) => ({ default: module.BackupBrowser })));
 
-function scheduleText(task: Task): string {
-  const days = [tr("Mon"), tr("Tue"), tr("Wed"), tr("Thu"), tr("Fri"), tr("Sat"), tr("Sun")];
-  if (task.schedule === "daily") return tr("Daily {0}", [task.dailyTime ?? ""]);
-  if (task.schedule === "weekly") return tr("Every {0} {1}", [(task.weekdays ?? []).map((day) => days[day]).join(", "), task.dailyTime ?? ""]);
-  if (task.intervalMinutes) return tr("Every {0} min", [task.intervalMinutes]);
-  return tr("On");
-}
-
-type AutoChoice = "off" | "daily" | "720" | "360";
-
-function autoChoice(task: Task | null): AutoChoice {
-  if (!task || task.enabled === false) return "off";
-  if (task.schedule === "interval" && (task.intervalMinutes === 720 || task.intervalMinutes === 360)) return String(task.intervalMinutes) as AutoChoice;
-  return "daily";
-}
-
-function backupTask(serverId: string, name: string, base: Task | null): Task {
-  return {
-    id: base?.id ?? `task-${Date.now()}`,
-    name: base?.name || name,
-    enabled: true,
-    serverId,
-    kind: "backup",
-    command: "",
-    message: "",
-    schedule: "daily",
-    intervalMinutes: 60,
-    dailyTime: base?.dailyTime || "04:00",
-    lastRunAt: base?.lastRunAt ?? 0,
-    weekdays: [],
-    warnMinutes: 0,
-    warnAt: [],
-    warnStyle: "say",
-    finalMessage: "",
-    timeWords: [],
-    lastResult: base?.lastResult ?? "",
-    lastOk: base?.lastOk ?? false,
-  };
-}
+type Task = Sent<GenTask>;
 
 type BackupFile = Awaited<ReturnType<typeof commands.listBackups>>[number];
-type BackupServer = { id: string; name: string; core: string; status: string; panelHost?: string | null };
+type BackupServer = { id: string; name: string; core: string; status: string; panelHost?: string | null; remoteHost?: string | null };
 
 export function BackupsPage({
   server,
@@ -62,6 +25,7 @@ export function BackupsPage({
   adminOnly,
   onSchedule,
   onHistory,
+  worldsDefault = false,
 }: {
   server: BackupServer;
   open: string | null;
@@ -69,6 +33,7 @@ export function BackupsPage({
   adminOnly?: string;
   onSchedule?: () => void;
   onHistory?: () => void;
+  worldsDefault?: boolean;
 }) {
   const [view, setView] = useState<"backups" | "timeline">("backups");
   const { onError, onNotice, confirm, call } = useServices();
@@ -82,39 +47,54 @@ export function BackupsPage({
       gone = true;
     };
   }, [server.id]);
-  const [autoBackup, setAutoBackup] = useState<Task | null>(null);
+  const [rules, setRules] = useState<Task[]>([]);
+  const [ruleDraft, setRuleDraft] = useState<Task | null>(null);
+  const [ruleBusy, setRuleBusy] = useState(false);
   useEffect(() => {
     let gone = false;
     commands
       .listTasks()
-      .then((list) => !gone && setAutoBackup(list.find((one) => one.kind === "backup" && one.enabled !== false && (!one.serverId || one.serverId === server.id)) ?? null))
+      .then((list) => !gone && setRules(list.filter((one) => one.kind === "backup") as Task[]))
       .catch(() => {});
     return () => {
       gone = true;
     };
   }, [server.id]);
-  const [autoBusy, setAutoBusy] = useState(false);
-  const ownAuto = autoBackup && autoBackup.serverId === server.id ? autoBackup : null;
-  async function saveAuto(change: Partial<Task> | null) {
-    setAutoBusy(true);
+  const ownRules = rules.filter((one) => one.serverId === server.id);
+  const sharedRule = rules.find((one) => !one.serverId && one.enabled !== false) ?? null;
+  async function saveRule(task: Task) {
+    setRuleBusy(true);
     try {
-      const list =
-        change === null
-          ? await commands.deleteTask((ownAuto as Task).id)
-          : await commands.saveTask({ ...backupTask(server.id, tr("{0} automatic backup", [server.name]), ownAuto), ...change });
-      setAutoBackup(list.find((one) => one.kind === "backup" && one.enabled !== false && (!one.serverId || one.serverId === server.id)) ?? null);
+      const list = await commands.saveTask({ ...task, name: task.name.trim() });
+      setRules(list.filter((one) => one.kind === "backup") as Task[]);
+      setRuleDraft(null);
+      onNotice(tr("Saved {0}.", [task.name.trim()]));
     } catch (cause) {
       onError(String(cause));
     } finally {
-      setAutoBusy(false);
+      setRuleBusy(false);
     }
   }
-  function pickAuto(choice: AutoChoice) {
-    if (choice === "off") {
-      if (ownAuto) void saveAuto(null);
-      return;
+  async function toggleRule(task: Task, enabled: boolean) {
+    try {
+      const list = await commands.saveTask({ ...task, enabled });
+      setRules(list.filter((one) => one.kind === "backup") as Task[]);
+    } catch (cause) {
+      onError(String(cause));
     }
-    void saveAuto(choice === "daily" ? { schedule: "daily" } : { schedule: "interval", intervalMinutes: Number(choice) });
+  }
+  async function deleteRule(task: Task) {
+    if (!(await confirm(tr("Delete {0}?", [task.name]), tr("Backups it already made stay."), tr("Delete"), true))) return;
+    try {
+      const list = await commands.deleteTask(task.id);
+      setRules(list.filter((one) => one.kind === "backup") as Task[]);
+    } catch (cause) {
+      onError(String(cause));
+    }
+  }
+  function newRule() {
+    const base = blankBackupRule(server.id, ownRules.length ? "" : tr("{0} automatic backup", [server.name]));
+    setRuleDraft({ ...base, backupScope: worldsDefault ? "worlds" : "all" });
   }
   const backupOpen = open ? backupList.find((one) => one.fileName === open) ?? null : null;
 
@@ -330,48 +310,65 @@ export function BackupsPage({
                   {tr("Monolab also backs up before upgrades.")}
                 </small>
               </div>
-              {!server.panelHost && (
-              <div className="bk-auto">
-                <Icon name="schedule" />
-                <span>{tr("Automatic backup")}</span>
-                {autoBackup && !autoBackup.serverId ? (
-                  <>
-                    <b>{scheduleText(autoBackup)}</b>
-                    <small>{tr("Automatic backup is on for all servers.")}</small>
+            </header>
+            {!server.panelHost && (
+              <section className="bk-rules" aria-label={tr("Automatic backup")}>
+                <div className="bk-rules-head">
+                  <Icon name="schedule" />
+                  <span>{tr("Automatic backup")}</span>
+                  <button type="button" className="button secondary small" onClick={newRule}>
+                    <Icon name="plus" />
+                    {tr("Add rule")}
+                  </button>
+                </div>
+                {sharedRule && (
+                  <p className="bk-rules-note">
+                    {tr("A rule for all servers also runs: {0}.", [ruleWhen(sharedRule)])}
                     {onSchedule && (
                       <button type="button" className="button ghost small" onClick={onSchedule}>
                         {tr("Change")}
                       </button>
                     )}
-                  </>
-                ) : (
-                  <>
-                    <Dropdown
-                      value={autoChoice(ownAuto)}
-                      disabled={autoBusy}
-                      onChange={(next) => pickAuto(next as AutoChoice)}
-                      options={[
-                        { value: "off", label: tr("Off") },
-                        { value: "daily", label: tr("Daily") },
-                        { value: "720", label: tr("Every 12 hours") },
-                        { value: "360", label: tr("Every 6 hours") },
+                  </p>
+                )}
+                {ownRules.length === 0 && !sharedRule && <p className="bk-rules-note">{tr("No automatic backups yet. Add a rule to back up on a schedule.")}</p>}
+                {ownRules.map((rule) => (
+                  <div key={rule.id} className={`bk-rule ${rule.enabled ? "" : "off"}`}>
+                    <Switch checked={rule.enabled} aria-label={tr("Enable")} onChange={(event) => void toggleRule(rule, event.target.checked)} />
+                    <div className="bk-rule-text">
+                      <strong>{rule.name}</strong>
+                      <small>
+                        {[
+                          ruleWhat(rule, worldsDefault),
+                          ruleWhen(rule),
+                          rule.onlyWhenRunning ? tr("only while running") : "",
+                          rule.keepCount ? tr("keeps {0}", [rule.keepCount]) : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </small>
+                      {rule.lastRunAt > 0 && rule.lastResult && (
+                        <small className={rule.lastOk ? "" : "bad"} data-tip={rule.lastResult}>
+                          {relativeTime(rule.lastRunAt)} · {rule.lastResult}
+                        </small>
+                      )}
+                    </div>
+                    <DropdownMenu
+                      align="end"
+                      trigger={
+                        <button type="button" className="icon-button" aria-label={tr("More")} data-tip={tr("More")}>
+                          <Icon name="dots" />
+                        </button>
+                      }
+                      items={[
+                        { label: tr("Edit"), icon: "pencil", onSelect: () => setRuleDraft({ ...rule, backupScope: rule.backupScope || (worldsDefault ? "worlds" : "all") }) },
+                        { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => void deleteRule(rule) },
                       ]}
                     />
-                    {ownAuto && ownAuto.enabled !== false && ownAuto.schedule === "daily" && (
-                      <input
-                        type="time"
-                        className="bk-auto-time"
-                        aria-label={tr("Time")}
-                        value={ownAuto.dailyTime || "04:00"}
-                        disabled={autoBusy}
-                        onChange={(event) => event.target.value && void saveAuto({ schedule: "daily", dailyTime: event.target.value })}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-              )}
-            </header>
+                  </div>
+                ))}
+              </section>
+            )}
             {backupList.length ? (
               <List className="bk-days" label={tr("Backups")}>
                 {[...byDay.entries()].map(([day, list]) => (
@@ -460,6 +457,17 @@ export function BackupsPage({
       })()}
       </div>
     </div>
+    {ruleDraft && (
+      <BackupRuleDialog
+        draft={ruleDraft}
+        serverId={server.id}
+        remote={!!server.remoteHost}
+        busy={ruleBusy}
+        onChange={setRuleDraft}
+        onCancel={() => setRuleDraft(null)}
+        onSave={() => void saveRule(ruleDraft)}
+      />
+    )}
     {backupPick && (
       <div className="modal-backdrop roomy" onClick={() => !backupBusy && setBackupPick(null)} role="presentation">
         <div className="add-modal backup-pick-dialog" role="dialog" aria-modal="true" aria-label={tr("Choose what to back up")} onClick={(event) => event.stopPropagation()}>

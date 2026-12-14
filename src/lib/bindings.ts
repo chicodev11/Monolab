@@ -2654,6 +2654,10 @@ export type Task = {
 	timeWords?: string[],
 	lastResult?: string,
 	lastOk?: boolean,
+	backupScope?: string,
+	backupPaths?: string[],
+	onlyWhenRunning?: boolean,
+	keepCount?: number,
 };
 
 export type TeamLink = {

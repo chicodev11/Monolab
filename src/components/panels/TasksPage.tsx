@@ -65,6 +65,10 @@ function blankTask(change: Partial<Task> = {}): Task {
     timeWords: [],
     lastResult: "",
     lastOk: false,
+    backupScope: "",
+    backupPaths: [],
+    onlyWhenRunning: false,
+    keepCount: 0,
     ...change,
   };
 }

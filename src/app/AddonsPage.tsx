@@ -668,7 +668,7 @@ export function AddonsPage({ app }: { app: AppController }) {
         </div>
       )}
       {!toolLoading && tool === "backups" && (
-        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} onHistory={() => void loadTool("rewind")} />
+        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} onHistory={() => void loadTool("rewind")} worldsDefault={!!app.settings.backupWorldsOnly} />
       )}
       {!toolLoading && PANEL_VIEWS.includes(tool) && selected?.panelHost && (
         <Suspense fallback={null}>

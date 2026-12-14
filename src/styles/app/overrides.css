@@ -1075,11 +1075,6 @@ body.split-resizing { cursor: col-resize; }
 .setting-row > div > small, .settings-group-rows small, .empty-state p, .wb-card small { font-size: var(--fs-body); color: var(--text-3); line-height: 1.5; }
 .settings-group-title, .wb-card h3, .card-title { font-size: var(--fs-card); font-weight: 600; }
 .app-shell.wb .wb-head h1, .tool-title h1 { font-size: var(--fs-title); font-weight: 700; }
-.bk-auto { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--text-2); font-size: var(--fs-body); }
-.bk-auto > svg { width: 16px; height: 16px; color: var(--text-3); }
-.bk-auto > span { color: var(--text-2); }
-.bk-auto > small { color: var(--text-3); font-size: var(--fs-label); }
-.bk-auto .bk-auto-time { width: 132px; height: 34px; padding: 0 10px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: var(--raise); color: var(--text); color-scheme: dark; font: inherit; }
 .speed-word { display: grid; gap: 2px; padding: 4px 0 8px; }
 .speed-word strong { font-size: var(--fs-title); font-weight: 700; color: var(--ok); }
 .speed-word.slow strong { color: var(--warn); }
@@ -1099,7 +1094,7 @@ button.ch-account > b { color: var(--text); }
 .wb-card:not(:hover):not(:focus-within) .sc-more,
 .wb-card.off:not(:hover):not(:focus-within) .sc-play { opacity: 0; }
 .server-layout.cards.wb-off-cards, .server-layout.cards.wb-live { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
-.reach-hero { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
+.reach-hero { display: grid; gap: 8px; padding: 16px 20px; border: 0; border-radius: var(--r-lg); background: var(--bg); }
 .reach-hero-label { color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
 .reach-hero-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .reach-hero-row code { flex: 1 1 260px; font-size: var(--fs-title); font-weight: 600; color: var(--text); }
@@ -1110,7 +1105,6 @@ button.ch-account > b { color: var(--text); }
 .reach-checks li.bad > svg { color: var(--warn); }
 .reach-checks li.note { color: var(--text-3); }
 .reach-checks small { display: block; color: var(--text-3); }
-.reach-more > summary { margin: 16px 0 8px; color: var(--text-2); font-size: var(--fs-body); font-weight: 600; cursor: pointer; }
 .palette-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; justify-items: center; align-items: start; padding-top: 12vh; background: rgb(0 0 0 / 45%); }
 .palette {
   animation: rise 160ms var(--ease); display: flex; overflow: hidden; background: var(--panel); box-shadow: 0 24px 64px rgb(0 0 0 / 45%); flex-direction: column; width: min(640px, calc(100vw - 32px)); max-height: 64vh; border: 1px solid var(--line-strong); border-radius: var(--r-lg); }
@@ -1391,7 +1385,6 @@ button.ch-account > b { color: var(--text); }
 .app-shell.wb .world-stage.no-map .world-menus { position: static; align-self: flex-start; box-shadow: none; background: var(--panel-2); }
 .app-shell.wb .backup-page .backup-head { flex-wrap: wrap; row-gap: 8px; }
 .app-shell.wb .backup-page .bk-head { align-items: center; }
-.app-shell.wb .backup-page .bk-auto { margin: 0; }
 .app-shell.wb .world-stage:has(> .empty-block) .world-menus { position: static; align-self: flex-start; box-shadow: none; background: var(--panel-2); }
 .app-shell.wb .ch-main { padding-top: 16px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-web { padding-top: 28px; }
