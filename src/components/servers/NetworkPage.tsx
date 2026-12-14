@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { kindOf } from "../../lib/kinds";
@@ -29,18 +29,15 @@ async function inviteLink(server: NetworkServer, address: string): Promise<strin
 export function NetworkPage({
   server,
   playit,
-  playitCard,
   sshHosts,
 }: {
   server: NetworkServer;
   playit: { tunnels: { localPort: number; address: string }[] } | null;
-  playitCard: ReactNode;
   sshHosts: Parameters<typeof VpsTunnelCard>[0]["hosts"];
 }) {
   const { onError, onNotice, onWeb } = useServices();
   const [lanIp, setLanIp] = useState("");
   const [publicIp, setPublicIp] = useState<{ ip: string; shown: boolean } | null>(null);
-  const [publicIpBusy, setPublicIpBusy] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const copiedTimer = useRef<number | null>(null);
   const [checks, setChecks] = useState<Check[] | null>(null);
@@ -71,7 +68,7 @@ export function NetworkPage({
         out.push({
           label: tr("It's reachable from the internet"),
           ok: outside,
-          fix: outside ? undefined : tunnel ? tr("Friends can still join with the playit.gg address above.") : tr("Forward TCP {0} on your router, or use playit.gg below. Some routers block this test from inside the house even when it works for friends.", [server.port]),
+          fix: outside ? undefined : tunnel ? tr("Friends can still join with the playit.gg address above.") : tr("Forward TCP {0} on your router, or use a mnlab.cc address above. Some routers block this test from inside the house even when it works for friends.", [server.port]),
         });
         show();
       }
@@ -96,18 +93,7 @@ export function NetworkPage({
 
   const tunnel = playit?.tunnels.find((one) => one.localPort === server.port);
 
-  async function lookUpPublicIp() {
-    setPublicIpBusy(true);
-    try {
-      setPublicIp({ ip: await commands.publicAddress(), shown: true });
-    } catch (cause) {
-      onError(String(cause));
-    }
-    setPublicIpBusy(false);
-  }
 
-        const span = String(server.port);
-        const proto = "TCP";
         const rows = [
           { key: "local", icon: "monitor", label: tr("This PC"), who: tr("Only you"), value: `localhost:${server.port}` },
           { key: "lan", icon: "home", label: tr("Same Wi-Fi"), who: tr("Friends on your Wi-Fi"), value: lanIp ? `${lanIp}:${server.port}` : "" },
@@ -207,7 +193,6 @@ export function NetworkPage({
             ))}
           </div>
           {kindOf(server.core).proxy && !server.panelHost && <ProxyNetwork key={server.id} serverId={server.id} onNotice={onNotice} />}
-          {playitCard}
           {!onWeb && !server.remoteHost && !server.panelHost && (
             <VpsTunnelCard
               key={server.id}
@@ -218,53 +203,6 @@ export function NetworkPage({
               onError={onError}
             />
           )}
-          <div className="setting-card">
-            <span className="setting-title reach-card-title">
-              <span className="reach-icon">
-                <Icon name="plug" />
-              </span>
-              {tr("Port forwarding")} <span className="reach-port">{proto} {span}</span>
-            </span>
-            <p className="reach-note">
-              {tr("In your router, forward {0} {1} to {2}. Friends then join with your public IP.", [proto, span, lanIp || tr("this PC")])}
-            </p>
-            <small className="muted">{tr("Your home IP is visible to friends.")}</small>
-            {!onWeb && !server.remoteHost && !server.panelHost && (
-              <div className="reach-public">
-                <span>{tr("My public IP")}</span>
-                {publicIp ? (
-                  <>
-                    <code>{publicIp.shown ? `${publicIp.ip}:${server.port}` : "•••.•••.•••.•••"}</code>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={publicIp.shown ? tr("Hide") : tr("Show")}
-                      data-tip={publicIp.shown ? tr("Hide") : tr("Show")}
-                      onClick={() => setPublicIp({ ...publicIp, shown: !publicIp.shown })}
-                    >
-                      <Icon name={publicIp.shown ? "eye-off" : "eye"} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={tr("Copy")}
-                      data-tip={tr("Copy")}
-                      onClick={() => {
-                        void navigator.clipboard.writeText(`${publicIp.ip}:${server.port}`);
-                        onNotice(tr("Address copied!"));
-                      }}
-                    >
-                      <Icon name="copy" />
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" className="button secondary small" disabled={publicIpBusy} data-tip={(publicIpBusy) ? tr("Wait until it finishes.") : undefined} onClick={() => void lookUpPublicIp()}>
-                    {publicIpBusy ? tr("Looking up…") : tr("Look up")}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
           </div>
         </div>
         );

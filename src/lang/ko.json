@@ -3220,7 +3220,8 @@
     "e.g. Hourly worlds": "예: 매시간 월드",
     "keeps {0}": "{0}개 보관",
     "only while running": "켜져 있을 때만",
-    "{0} and {1} more": "{0} 외 {1}개"
+    "{0} and {1} more": "{0} 외 {1}개",
+    "Forward TCP {0} on your router, or use a mnlab.cc address above. Some routers block this test from inside the house even when it works for friends.": "공유기에서 TCP {0}번을 포워딩하거나 위의 mnlab.cc 주소를 쓰세요. 일부 공유기는 집 안에서 하는 이 테스트를 막아서, 친구에게는 될 수도 있어요."
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",

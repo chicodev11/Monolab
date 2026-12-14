@@ -82,9 +82,6 @@
 .task-x { flex: none; width: 28px; height: 28px; }
 .task-x svg { width: 14px; height: 14px; }
 .share-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.reach-public { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
-.reach-public > span { margin-right: auto; color: var(--text-2); font-weight: 500; }
-.reach-public code { font-family: var(--mono); font-size: var(--fs-body); }
 
 .console-secret { display: inline; margin: 0; padding: 0 2px; border: 0; border-radius: var(--r-xs); background: var(--raise); color: inherit; font: inherit; cursor: pointer; filter: blur(4px); user-select: none; }
 .console-secret:hover { filter: blur(3px); }

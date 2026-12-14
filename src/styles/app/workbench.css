@@ -482,7 +482,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-shell.wb .backup-page .backup-tiles strong { font-size: var(--fs-title); font-weight: 700; letter-spacing: -0.02em; }
 .app-shell.wb .backup-list { padding: 8px 16px; border: 0; border-radius: var(--r-lg); background: var(--bg); }
 .app-shell.wb .backup-list > .backup-row { border-radius: 0; background: transparent; }
-.app-shell.wb .reach-port { padding: 8px 12px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); font: 600 var(--fs-body) var(--sans); }
 
 .app-shell.wb .log-page { gap: 16px; }
 .app-shell.wb .log-page .live-head { padding: 0; border: 0; background: transparent; }
@@ -992,7 +991,6 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .backup-actions { display: flex; align-items: center; gap: 8px; order: 2; flex: none; }
 @media (max-width: 1180px) { .backup-top { flex-direction: column; } .backup-actions { order: 0; justify-content: flex-end; } }
 .log-head { flex-wrap: wrap; row-gap: 8px; }
-.setting-title .reach-port { margin-left: 8px; vertical-align: middle; }
 .claude-main > .chat-sessions { margin: 0; }
 
 .props-note { display: inline-flex; align-items: center; gap: 8px; height: 36px; color: var(--text-3); font-size: var(--fs-body); white-space: nowrap; }

@@ -16,7 +16,6 @@
 
 .rewind-meta { display: inline-flex; align-items: center; gap: 8px; }
 
-.playit-error { display: block; overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
 
 .monitor-grid strong.text-value {
   font-family: inherit;
@@ -58,13 +57,10 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .reach-card-title .reach-icon { width: 32px; height: 32px; border-radius: var(--r-sm); }
 .reach-card-title .reach-icon svg { width: 16px; height: 16px; }
 .reach-card-title small { font-weight: 500; }
-.app-shell.wb .reach-page .playit-row > div:first-child { display: grid; gap: 8px; }
 .app-shell.wb .reach-page .reach-note { margin: 0; }
 .app-shell.wb .reach-page .setting-card > p,
 .app-shell.wb .reach-page .setting-card > small,
-.app-shell.wb .reach-page .vps-tunnel-row,
-.app-shell.wb .reach-page .playit-row > div:first-child > :not(.reach-card-title),
-.app-shell.wb .reach-page .reach-public { margin-left: 40px; }
+.app-shell.wb .reach-page .vps-tunnel-row { margin-left: 40px; }
 
 .add-modal.player-detail { width: min(780px, calc(100vw - 48px)); max-width: none; gap: 16px; padding: 24px 24px; }
 .add-modal.player-detail .monitor-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -1341,12 +1337,7 @@ button.ch-account > b { color: var(--text); }
 .reach-page { display: grid; gap: 12px; align-content: start; }
 .reach-note { margin: 8px 0 4px; color: var(--text-2); line-height: 1.5; }
 .reach-page .setting-card { min-width: 0; grid-template-columns: minmax(0, 1fr); }
-.reach-page .playit-row > div { min-width: 0; flex: 1 1 0; }
-.reach-page .playit-address { max-width: 100%; min-width: 0; }
-.reach-page .playit-address small, .reach-page .playit-row > div > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reach-page .playit-address small { flex: 1 1 0; }
 .reach-page .tool-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.reach-port { padding: 4px 12px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); font-family: var(--code); font-size: var(--fs-label); white-space: nowrap; }
 .reach-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .reach-tile { display: grid; gap: 16px; min-width: 0; padding: 16px; border-radius: var(--r-lg, var(--r-lg)); background: var(--panel); }
 .reach-tile-head { display: flex; align-items: center; gap: 12px; min-width: 0; }

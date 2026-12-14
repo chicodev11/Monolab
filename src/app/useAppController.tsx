@@ -35,7 +35,7 @@ import { tr, languageNames, t, trBack, language, wordsFor, format, setLanguage }
 import { logStore } from "../lib/logStore";
 import { useAttention, period } from "../lib/polling";
 import type { Category } from "../lib/properties";
-import { EmptyState, Banner, Button, IconButton, List, ListRow, Card, Badge } from "../components/primitives";
+import { EmptyState, Banner, Button, List, ListRow, Card, Badge } from "../components/primitives";
 import { type ConsoleLevel } from "../components/console/ConsoleOutput";
 import { type TeamNotice, wantsNotice, readSwitches } from "../lib/teamNotice";
 import { type PaletteItem } from "../components/CommandPalette";
@@ -816,7 +816,6 @@ export function useAppController() {
     void languageNames().then(setLanguageLabels);
   }, []);
   const [playit, setPlayit] = useState<PlayitStatus | null>(null);
-  const [playitBusy, setPlayitBusy] = useState(false);
   const [live, setLive] = useState<LiveState | null>(null);
   const [addonSettingsOpen, setAddonSettingsOpen] = useState(false);
 
@@ -2551,7 +2550,7 @@ ${payload.plugin}`;
       case "overview":
         return <OverviewPage key={one.id} server={one} panelName={one.panelHost ? panelHosts[one.panelHost] : undefined} onVersion={() => openManage(one, "overview")} />;
       case "reach":
-        return <NetworkPage key={one.id} server={one} playit={playit} playitCard={playitCard(one)} sshHosts={sshHostViews} />;
+        return <NetworkPage key={one.id} server={one} playit={playit} sshHosts={sshHostViews} />;
       case "monitor":
         return <MonitorPage key={one.id} server={one} />;
       case "properties":
@@ -3310,156 +3309,6 @@ ${payload.plugin}`;
     try {
       setPlayit(await commands.playitState());
     } catch {}
-  }
-  async function beginPlayitClaim() {
-    setPlayitBusy(true);
-    try {
-      const url = await commands.playitClaim();
-      await loadPlayit();
-      await openExternal(url);
-    } catch (cause) {
-      setError(String(cause));
-    } finally {
-      setPlayitBusy(false);
-    }
-  }
-  async function setPlayitExposed(on: boolean, selected: { id: string }) {
-    if (
-      on &&
-      !(await confirmAction(
-        tr("This server will be public"),
-        tr("Anyone with the address can try to join. Keep the whitelist on and don't disable online-mode. This address only exposes the Minecraft port, not the web panel."),
-        tr("I understand, open it"),
-      ))
-    ) {
-      return;
-    }
-    setPlayitBusy(true);
-    try {
-      const next = await (on
-        ? commands.playitExpose(selected.id)
-        : commands.playitUnexpose(selected.id));
-      setPlayit(next);
-      setNotice(on ? tr("Public access enabled. Your address will appear shortly.") : tr("Public access disabled."));
-    } catch (cause) {
-      setError(String(cause));
-    } finally {
-      setPlayitBusy(false);
-    }
-  }
-  async function forgetPlayit() {
-    const yes = await confirmAction(
-      tr("Unlink playit?"),
-      tr("Deletes the secret key stored on this computer and stops the daemon. Public servers won't be accessible until you link again."),
-      tr("Unlink"),
-      true,
-    );
-    if (!yes) return;
-    try {
-      setPlayit(await commands.playitForget());
-    } catch (cause) {
-      setError(String(cause));
-    }
-  }
-  function playitCard(selected: { id: string; port: number }) {
-    return (
-      <div className="setting-card">
-        {(() => {
-          const tunnel = playit?.tunnels.find((one) => one.localPort === selected.port);
-          const claim = playit?.claim;
-          const status = !playit
-            ? tr("Loading…")
-            : !playit.hasSecret
-              ? claim?.state === "waiting"
-                ? tr("Approve it in your browser.")
-                : claim?.state === "rejected"
-                  ? tr("Approval was declined in the browser. You can try again.")
-                  : claim?.state === "expired"
-                    ? tr("Approval timed out. Try again.")
-                    : claim?.state === "error"
-                      ? `${tr("Connection failed:")} ${claim.error}`
-                      : tr("Connect playit.gg so friends can join without exposing your home IP or setting up port forwarding.")
-              : tunnel
-                ? tunnel.disabled
-                  ? tr("This tunnel is disabled in the playit dashboard.")
-                  : playit.running
-                    ? tr("playit connected")
-                    : tr("playit is off — starting a server turns it back on.")
-                : tr("Public access is off. Enable it to get an address for friends to join.");
-          const playitRaw = (playit?.error ?? "").replace(/^\S*\d{4}-\d\d-\d\dT\S+\s+/, "").replace(/^(ERROR|WARN|INFO|DEBUG)\s+[\w:]+:?\s*/, "");
-          const playitError = !playitRaw ? "" : /ping|connect|timed? ?out|unreachable|dns/i.test(playitRaw) ? tr("Couldn't reach playit.gg. Check the internet connection.") : playitRaw.charAt(0).toUpperCase() + playitRaw.slice(1);
-          return (
-            <div className="setting-row playit-row">
-              <div>
-                <strong className="reach-card-title">
-                  <span className="reach-icon">
-                    <Icon name="cloud" />
-                  </span>
-                  {tr("Public address")}
-                  <small className="muted"> playit.gg</small>
-                </strong>
-                {tunnel ? (
-                  <button
-                    className="playit-address"
-                    disabled={!tunnel.address}
-                    data-tip={tr("Click to copy")}
-                    onClick={() => {
-                      void navigator.clipboard.writeText(tunnel.address);
-                      setNotice(tr("Address copied!"));
-                    }}
-                  >
-                    <code>{tunnel.address || tr("Assigning an address…")}</code>
-                    <Icon name="copy" />
-                    <small>{status}</small>
-                    {playitError && <small className="playit-error" data-tip={playit?.error}>{playitError}</small>}
-                  </button>
-                ) : (
-                  <small data-tip={status}>
-                    {status}
-                    {claim?.state === "waiting" && (
-                      <>
-                        {" "}
-                        <button className="playit-url" onClick={() => void openExternal(claim.url)}>
-                          {claim.url}
-                        </button>
-                      </>
-                    )}
-                  </small>
-                )}
-                {!tunnel && playitError && <small className="playit-error" data-tip={playit?.error}>{playitError}</small>}
-              </div>
-              {playit && !playit.hasSecret && (
-                <button
-                  className="button secondary small"
-                  disabled={playitBusy || claim?.state === "waiting"} data-tip={(playitBusy || claim?.state === "waiting") ? (playitBusy ? tr("Wait until it finishes.") : claim?.state === "waiting" ? tr("Finish linking in the browser first.") : undefined) : undefined}
-                  onClick={() => void beginPlayitClaim()}
-                >
-                  <Icon name="cloud" />
-                  {claim?.state === "waiting" ? tr("Waiting for approval…") : tr("Link playit")}
-                </button>
-              )}
-              {playit?.hasSecret && (
-                <>
-                  <label className="switch-line">
-                    <span>{playitBusy ? tr("One moment…") : tr("Public access")}</span>
-                    <span className="switch">
-                      <input type="checkbox" aria-label={tr("Public access")} checked={!!tunnel} disabled={playitBusy} onChange={(event) => void setPlayitExposed(event.target.checked, selected)} />
-                      <span />
-                    </span>
-                  </label>
-                  <IconButton
-                    className="small"
-                    label={tr("Unlink playit")}
-                    icon="exit"
-                    onClick={() => void forgetPlayit()}
-                  />
-                </>
-              )}
-            </div>
-          );
-        })()}
-      </div>
-    );
   }
   async function enableDesktopAlerts() {
     try {
@@ -5584,7 +5433,6 @@ ${payload.plugin}`;
     autostart,
     backUpFromTodo,
     backupOpen,
-    beginPlayitClaim,
     browseEntries,
     browseKind,
     browseOpen,
@@ -5705,7 +5553,6 @@ ${payload.plugin}`;
     findings,
     flashCopied,
     forceStop,
-    forgetPlayit,
     forgetTab,
     form,
     getPack,
@@ -5873,8 +5720,6 @@ ${payload.plugin}`;
     playerAlertsEnabled,
     playerTab,
     playit,
-    playitBusy,
-    playitCard,
     playitPeriod,
     presenceKey,
     previewPack,
@@ -6095,8 +5940,6 @@ ${payload.plugin}`;
     setPlayerAlertsEnabled,
     setPlayerTab,
     setPlayit,
-    setPlayitBusy,
-    setPlayitExposed,
     setProjectShown,
     setProjectView,
     setPropsReload,

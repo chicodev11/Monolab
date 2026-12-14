@@ -1130,41 +1130,6 @@ kbd {
 .overview .slider-scale {
   margin-top: -2px; font-size: var(--fs-body);
 }
-.playit-address {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-  color: var(--text-2);
-  background: transparent;
-  font: inherit;
-  text-align: left;
-}
-.playit-address code {
-  overflow: hidden;
-  font-family: var(--code);
-  font-size: var(--fs-label);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.playit-address svg {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  color: var(--text-4);
-}
-.playit-address:hover code {
-  color: var(--text);
-}
-.playit-address small {
-  white-space: nowrap;
-}
-.playit-row .icon-button.small {
-  width: 30px;
-  height: 30px;
-}
 .overview .strip-core {
   flex-wrap: nowrap;
 }
@@ -1180,8 +1145,7 @@ kbd {
   width: 28px;
   height: 28px;
 }
-.overview .setting-row > div:first-child small,
-.overview .setting-row .playit-address {
+.overview .setting-row > div:first-child small {
   max-width: 100%;
 }
 .overview .setting-row > div:first-child > small {

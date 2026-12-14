@@ -7,21 +7,6 @@
   gap: 8px;
 }
 
-.playit-url {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: var(--fs-body);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-.playit-url:hover {
-  color: var(--primary);
-}
 .setting-title .muted {
   font-size: var(--fs-label);
   font-weight: 400;
@@ -689,7 +674,6 @@
 .overview .java-card .dropdown-trigger { height: 42px; font-size: var(--fs-card); }
 .overview .memory-note { font-size: var(--fs-card); }
 .overview .command-card .segmented button { font-size: var(--fs-body); }
-.overview .playit-row small, .overview .playit-address small { font-size: var(--fs-body); }
 
 .overview .memory-card .memory-value.warn { color: var(--warn); }
 .overview .overview-grid.overview-one { grid-template-columns: minmax(0, 1fr); }
