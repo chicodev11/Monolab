@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { commands, type RelayState } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { useServices } from "../../lib/services";
@@ -54,12 +54,10 @@ export function NamesCard({
   serverId,
   serverPort,
   running,
-  onAddress,
 }: {
   serverId: string;
   serverPort: number;
   running: boolean;
-  onAddress: (address: string | null) => void;
 }) {
   const { onError, onNotice, confirm } = useServices();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -70,8 +68,6 @@ export function NamesCard({
   const [check, setCheck] = useState<Check | null>(null);
   const [busy, setBusy] = useState(false);
   const [relay, setRelay] = useState<RelayState | null>(null);
-  const addressRef = useRef(onAddress);
-  addressRef.current = onAddress;
 
   async function load() {
     const account = await commands.accountState().catch(() => null);
@@ -106,11 +102,6 @@ export function NamesCard({
   }, []);
 
   const mine = rows.filter((one) => one.serverId === serverId);
-  const usable = mine.find((one) => one.mode === "direct" || (relay?.connected && running));
-
-  useEffect(() => {
-    addressRef.current(usable?.address ?? null);
-  }, [usable?.address]);
 
   useEffect(() => {
     const wanted = draft.trim().toLowerCase();
@@ -163,18 +154,20 @@ export function NamesCard({
 
   return (
     <div className="setting-card names-card">
-      <span className="setting-title reach-card-title">
+      <div className="reach-tile-head">
         <span className="reach-icon">
           <Icon name="globe" />
         </span>
-        {tr("mnlab.cc address")}
+        <div>
+          <strong>{tr("mnlab.cc address")}</strong>
+          <small>{tr("Friends join with a name instead of an IP and port.")}</small>
+        </div>
         {signedIn && <small className="names-count">{tr("{0} / {1} in use", [String(rows.length), String(most)])}</small>}
-      </span>
+      </div>
       {signedIn === false ? (
         <p className="reach-note">{tr("Sign in to Monolab from the account menu to give this server a name like survival.mnlab.cc.")}</p>
       ) : (
         <>
-          <p className="reach-note">{tr("Friends join with a name instead of an IP and port.")}</p>
           {mine.map((row) => {
             const players = relay?.players[row.name] ?? 0;
             const status =

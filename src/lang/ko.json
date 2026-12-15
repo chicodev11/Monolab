@@ -3217,6 +3217,8 @@
     "Fill in the address, user and password or key first.": "주소, 사용자, 비밀번호나 키를 먼저 채워 주세요.",
     "SSH port": "SSH 포트",
     "The server's key fingerprint. Connect only if it matches what your VPS host shows.": "서버 키 지문이에요. VPS 업체가 보여 주는 값과 같을 때만 연결하세요.",
+    "Click to hide": "클릭해서 숨기기",
+    "Sign-in method": "로그인 방법",
     "Trust and connect": "믿고 연결",
     "VPS address": "VPS 주소",
     "VPS connected. Pick a port and start.": "VPS를 연결했어요. 포트를 고르고 시작하세요."
@@ -4541,7 +4543,7 @@
     "This team has too many open invite links. Cancel some first.": "이 팀에는 활성 초대 링크가 너무 많아요. 먼저 일부를 취소해주세요.",
     "This version": "이 버전",
     "This version vs now": "이 버전과 현재 버전 비교",
-    "Through your own VPS": "내 VPS를 통해",
+    "VPS connection": "VPS 연결",
     "Ticks (20 = 1 second)": "틱(20틱 = 1초)",
     "Times": "횟수",
     "Times left": "남은 횟수",
