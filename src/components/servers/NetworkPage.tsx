@@ -88,7 +88,7 @@ export function NetworkPage({
         <div className="tool-content reach-page">
           <div className="page-body">
           {!onWeb && !server.remoteHost && !server.panelHost && (
-            <NamesCard key={server.id} serverId={server.id} serverPort={server.port} running={server.status === "running"} onAddress={setNamed} />
+            <NamesCard key={`names-${server.id}`} serverId={server.id} serverPort={server.port} running={server.status === "running"} onAddress={setNamed} />
           )}
           <div className="reach-tiles">
             {rows.map((row) => (
@@ -155,10 +155,10 @@ export function NetworkPage({
               ))}
             </ul>
           )}
-          {kindOf(server.core).proxy && !server.panelHost && <ProxyNetwork key={server.id} serverId={server.id} onNotice={onNotice} />}
+          {kindOf(server.core).proxy && !server.panelHost && <ProxyNetwork key={`proxy-${server.id}`} serverId={server.id} onNotice={onNotice} />}
           {!onWeb && !server.remoteHost && !server.panelHost && (
             <VpsTunnelCard
-              key={server.id}
+              key={`vps-${server.id}`}
               serverId={server.id}
               serverPort={server.port}
               hosts={sshHosts}

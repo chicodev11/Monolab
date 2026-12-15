@@ -143,7 +143,6 @@ const READS: &[&str] = &[
     "item_icons",
     "item_ids",
     "game_files",
-    "playit_state",
     "lan_ip",
     "datapack_folder",
     "search_datapacks",
@@ -289,8 +288,6 @@ const WRITES: &[&str] = &[
     "add_addon_files",
     "install_datapack",
     "cancel_pending_addon",
-    "playit_expose",
-    "playit_unexpose",
     "rewind_scan",
     "rewind_restore",
     "set_rewind_enabled",
@@ -399,8 +396,6 @@ pub fn needs(command: &str) -> &'static [&'static str] {
         | "add_memo_image"
         | "delete_memo_image"
         | "set_server_icon_upload"
-        | "playit_expose"
-        | "playit_unexpose"
         | "upgrade_instance"
         | "rollback_last_upgrade"
         | "trash_instance"
@@ -477,7 +472,7 @@ pub fn run(app: &AppHandle, command: &str, body: &serde_json::Value, who: Option
     }
     let mut value = crate::web_invoke(app, command, body)?;
     if !who.is_admin() {
-        hide_other_servers(app, command, &mut value, who);
+        hide_other_servers(command, &mut value, who);
     }
     if !perms.iter().any(|one| one == "secrets") {
         hide_secrets(&mut value);
@@ -550,7 +545,6 @@ const ANY_SERVER: &[&str] = &[
     "lan_ip",
     "web_online",
     "list_java_runtimes",
-    "playit_state",
     "bundled_forks",
     "nbt_open_chunk",
     "nbt_act",
@@ -565,7 +559,7 @@ const ANY_SERVER: &[&str] = &[
     "studio_worldgen_preview",
 ];
 
-fn hide_other_servers(app: &AppHandle, command: &str, value: &mut serde_json::Value, who: &Account) {
+fn hide_other_servers(command: &str, value: &mut serde_json::Value, who: &Account) {
     let keep = |item: &serde_json::Value, key: &str| item.get(key).and_then(|one| one.as_str()).is_some_and(|id| who.may(id));
     match command {
         "list_instances" => {
@@ -581,16 +575,6 @@ fn hide_other_servers(app: &AppHandle, command: &str, value: &mut serde_json::Va
         "web_online" => {
             if let Some(list) = value.as_array_mut() {
                 list.retain(|item| item.get("server").and_then(|one| one.as_str()).is_some_and(|id| id.is_empty() || who.may(id)));
-            }
-        }
-        "playit_state" => {
-            let ports: Vec<u64> =
-                crate::web_server_ports(app).into_iter().filter(|(id, _)| who.may(id)).map(|(_, port)| port as u64).collect();
-            if let Some(list) = value.get_mut("tunnels").and_then(|one| one.as_array_mut()) {
-                list.retain(|item| item.get("localPort").and_then(|one| one.as_u64()).is_some_and(|port| ports.contains(&port)));
-            }
-            if let Some(map) = value.as_object_mut() {
-                map.insert("claim".into(), serde_json::Value::Null);
             }
         }
         "get_app_settings" => {

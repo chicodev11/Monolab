@@ -353,7 +353,6 @@ pub(crate) fn import_settings(app: AppHandle, source: String) -> Result<ImportSu
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn stop_servers_for_update(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
-    network::playit::stop();
     let running = {
         let processes = state.processes.locked();
         processes.len()

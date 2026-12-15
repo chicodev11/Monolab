@@ -5971,12 +5971,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             delete_ssh_host,
             test_ssh_host,
             retry_ssh_host,
-            playit_state,
             lan_ip,
-            playit_claim,
-            playit_expose,
-            playit_unexpose,
-            playit_forget,
             vps_tunnel_state,
             relay_state,
             names_refresh,
@@ -6198,12 +6193,6 @@ pub fn run() {
             if let Ok(dir) = app.path().monolab_data_dir() {
                 let _ = std::fs::remove_dir_all(dir.join("tunnel"));
             }
-            if network::playit::read_secret(app.handle()).is_some() {
-                let handle = app.handle().clone();
-                std::thread::spawn(move || {
-                    let _ = network::playit::start(&handle);
-                });
-            }
             let settings = read_app_settings(app.handle());
             if settings.web_panel {
                 let _ = web::start(app.handle(), settings.web_panel_port);
@@ -6241,7 +6230,6 @@ pub fn run() {
             if matches!(event, RunEvent::Exit) {
                 monolink::account::stop(handle);
                 app::updates::stop();
-                network::playit::stop();
                 agent::claude_chat::close_all();
                 agent::codex_chat::close_all();
                 agent::acp::close_all();

@@ -234,36 +234,6 @@ pub(crate) fn lan_ip() -> String {
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn playit_state(app: AppHandle) -> network::playit::Status {
-    network::playit::status(&app)
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub(crate) fn playit_claim(app: AppHandle) -> Result<String, String> {
-    network::playit::begin_claim(&app)
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub(crate) fn playit_expose(app: AppHandle, id: String) -> Result<network::playit::Status, String> {
-    network::playit::expose(&app, &id)
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub(crate) fn playit_unexpose(app: AppHandle, id: String) -> Result<network::playit::Status, String> {
-    network::playit::unexpose(&app, &id)
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub(crate) fn playit_forget(app: AppHandle) -> Result<network::playit::Status, String> {
-    network::playit::forget(&app)
-}
-
-#[tauri::command(async)]
-#[specta::specta]
 pub(crate) fn vps_tunnel_state(app: AppHandle, id: String) -> network::vps_tunnel::VpsTunnel {
     network::vps_tunnel::state(&app, &id)
 }

@@ -582,10 +582,7 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "paths")?,
         ))?),
         "set_app_settings" => ok(set_app_settings(app.clone(), arg(body, "settings")?)?),
-        "playit_state" => ok(playit_state(app.clone())),
         "lan_ip" => ok(lan_ip()),
-        "playit_expose" => ok(playit_expose(app.clone(), arg(body, "id")?)?),
-        "playit_unexpose" => ok(playit_unexpose(app.clone(), arg(body, "id")?)?),
         "list_web_accounts" => ok(list_web_accounts(app.clone())),
         "save_web_account" => ok(save_web_account(
             app.clone(),
@@ -885,10 +882,6 @@ pub(crate) fn web_servers_of(app: &AppHandle, command: &str, body: &serde_json::
         }
     }
     id.into_iter().collect()
-}
-
-pub(crate) fn web_server_ports(app: &AppHandle) -> Vec<(String, u16)> {
-    load_instances(app).unwrap_or_default().into_iter().map(|one| (one.id, one.port)).collect()
 }
 
 pub(crate) fn web_audit(app: &AppHandle, server: &str, who: &str, command: &str) {

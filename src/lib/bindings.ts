@@ -557,12 +557,7 @@ export const commands = {
 	deleteSshHost: (id: string) => __TAURI_INVOKE<number>("delete_ssh_host", { id }),
 	testSshHost: (id: string) => __TAURI_INVOKE<BoxInfo>("test_ssh_host", { id }),
 	retrySshHost: (id: string) => __TAURI_INVOKE<void>("retry_ssh_host", { id }),
-	playitState: () => __TAURI_INVOKE<Status>("playit_state"),
 	lanIp: () => __TAURI_INVOKE<string>("lan_ip"),
-	playitClaim: () => __TAURI_INVOKE<string>("playit_claim"),
-	playitExpose: (id: string) => __TAURI_INVOKE<Status>("playit_expose", { id }),
-	playitUnexpose: (id: string) => __TAURI_INVOKE<Status>("playit_unexpose", { id }),
-	playitForget: () => __TAURI_INVOKE<Status>("playit_forget"),
 	vpsTunnelState: (id: string) => __TAURI_INVOKE<VpsTunnel>("vps_tunnel_state", { id }),
 	relayState: () => __TAURI_INVOKE<RelayState>("relay_state"),
 	namesRefresh: () => __TAURI_INVOKE<void>("names_refresh"),
@@ -945,12 +940,6 @@ export type ChunkyStatus = {
 	worlds: string[],
 	spawn: [number, number] | null,
 	progress: ChunkyProgress | null,
-};
-
-export type Claim = {
-	url: string,
-	state: string,
-	error: string,
 };
 
 export type ClaudeAccount = {
@@ -2450,14 +2439,6 @@ export type SshHostView = {
 	hasSecret: boolean,
 } & SshHost;
 
-export type Status = {
-	hasSecret: boolean,
-	running: boolean,
-	claim: Claim | null,
-	tunnels: Tunnel[],
-	error: string,
-};
-
 export type StorageItem = {
 	id: string,
 	name: string,
@@ -2769,15 +2750,6 @@ export type TrimReport = {
 	bytesAfter: number | null,
 	applied: boolean,
 	backup: string,
-};
-
-export type Tunnel = {
-	id: string,
-	name: string,
-	localPort: number,
-	address: string,
-	disabled: boolean,
-	protocol: string,
 };
 
 export type UpdateIssue = {

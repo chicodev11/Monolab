@@ -4,7 +4,7 @@ The easiest way to run a Minecraft server for your friends on Windows.
 
 - Make a server in a few clicks (Paper, Fabric, NeoForge, Velocity, modpacks and more), start it, and copy the address friends join with.
 - Everything in one place: console, players, worlds and map, files, plugins and mods, backups, and an undo timeline.
-- Let friends in from anywhere with playit.gg or a VPS tunnel, share servers with your team through Monolink, and get help from an AI agent.
+- Let friends in from anywhere with an mnlab.cc address or a VPS tunnel, share servers with your team through Monolink, and get help from an AI agent.
 
 ![The server list](docs/shots/servers.png)
 

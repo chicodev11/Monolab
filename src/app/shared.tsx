@@ -1,5 +1,5 @@
 import { lazy, type ReactNode, useEffect } from "react";
-import type { InstanceView as GenInstance, WebPanelView as GenWebPanelView, WebAccountView as GenWebAccount, CoreBuild as GenCoreBuild, AddonStatus as GenAddonStatus, LiveState_Serialize as GenLiveState, ServerLogEvent as GenLog, ResourceSnapshot as GenResource, PingSnapshot as GenPing, AddonReport as GenAddonReport, AddonUpdate as GenAddonUpdate, InstallPlan as GenInstallPlan, AppSettings as GenAppSettings, CoreBuildNews as GenCoreBuildNews, JavaRuntime as GenJavaRuntime, Task as GenTask, Status as GenPlayitStatus, Waiting as GenWaitingAddon, AddonAddResult as GenAddonAddResult, JavaProcess as GenJavaProcess, Pack as GenCfPack, CatalogHit as GenCatalogHit, ProjectDetail as GenProjectDetail, GalleryItem as GenGalleryItem, TrashFile as GenTrashFile, AddonVersion as GenAddonVersion, AddonEntry as GenAddon, UpgradeHistoryEntry as GenUpgradeHistory, BrowseEntry as GenBrowseEntry, MrpackFileEntry as GenMrpackEntry, Finding as GenFinding, TrashEntry as GenTrashEntry, CommandBook as GenCommandBook } from "../lib/bindings";
+import type { InstanceView as GenInstance, WebPanelView as GenWebPanelView, WebAccountView as GenWebAccount, CoreBuild as GenCoreBuild, AddonStatus as GenAddonStatus, LiveState_Serialize as GenLiveState, ServerLogEvent as GenLog, ResourceSnapshot as GenResource, PingSnapshot as GenPing, AddonReport as GenAddonReport, AddonUpdate as GenAddonUpdate, InstallPlan as GenInstallPlan, AppSettings as GenAppSettings, CoreBuildNews as GenCoreBuildNews, JavaRuntime as GenJavaRuntime, Task as GenTask, Waiting as GenWaitingAddon, AddonAddResult as GenAddonAddResult, JavaProcess as GenJavaProcess, Pack as GenCfPack, CatalogHit as GenCatalogHit, ProjectDetail as GenProjectDetail, GalleryItem as GenGalleryItem, TrashFile as GenTrashFile, AddonVersion as GenAddonVersion, AddonEntry as GenAddon, UpgradeHistoryEntry as GenUpgradeHistory, BrowseEntry as GenBrowseEntry, MrpackFileEntry as GenMrpackEntry, Finding as GenFinding, TrashEntry as GenTrashEntry, CommandBook as GenCommandBook } from "../lib/bindings";
 import type { Sent } from "../lib/sent";
 import { Icon } from "../components/ui/Icon";
 import { CoreIcon } from "../components/ui/CoreIcon";
@@ -35,7 +35,6 @@ export type AppSettings = Sent<GenAppSettings>;
 export type CoreBuildNews = Sent<GenCoreBuildNews>;
 export type JavaRuntime = Sent<GenJavaRuntime>;
 export type Task = Sent<GenTask>;
-export type PlayitStatus = Sent<GenPlayitStatus>;
 export type WaitingAddon = Sent<GenWaitingAddon>;
 type AddonAddResult = Sent<GenAddonAddResult>;
 export type JavaProcess = Sent<GenJavaProcess>;

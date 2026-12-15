@@ -619,13 +619,27 @@ mod tests {
         let _ = fs::remove_dir_all(&vault);
         fs::create_dir_all(&vault).unwrap();
         let note = task_note("Hourly worlds");
-        for (stamp, tail) in [(1, "Auto_Hourly_worlds_worlds_only"), (2, "Auto_Hourly_worlds_worlds_only"), (3, "Auto_Hourly_worlds_worlds_only"), (4, "Auto_Hourly_worlds2"), (5, "Manual")] {
+        for (stamp, tail) in [
+            (1, "Auto_Hourly_worlds_worlds_only"),
+            (2, "Auto_Hourly_worlds_worlds_only"),
+            (3, "Auto_Hourly_worlds_worlds_only"),
+            (4, "Auto_Hourly_worlds2"),
+            (5, "Manual"),
+        ] {
             fs::write(vault.join(format!("{stamp}-{tail}.zip")), b"x").unwrap();
         }
         sweep_task(&vault, &note, 2);
         let mut left: Vec<String> = list(&vault).into_iter().map(|one| one.file_name).collect();
         left.sort();
-        assert_eq!(left, vec!["2-Auto_Hourly_worlds_worlds_only.zip", "3-Auto_Hourly_worlds_worlds_only.zip", "4-Auto_Hourly_worlds2.zip", "5-Manual.zip"]);
+        assert_eq!(
+            left,
+            vec![
+                "2-Auto_Hourly_worlds_worlds_only.zip",
+                "3-Auto_Hourly_worlds_worlds_only.zip",
+                "4-Auto_Hourly_worlds2.zip",
+                "5-Manual.zip"
+            ]
+        );
         let _ = fs::remove_dir_all(&vault);
     }
 

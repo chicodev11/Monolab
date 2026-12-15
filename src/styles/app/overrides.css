@@ -1332,7 +1332,6 @@ button.ch-account > b { color: var(--text); }
 .sidebar.compact .rail-servers button { width: 44px; height: 44px; }
 .sidebar.compact .rail-tile > .status-dot { right: -2px; bottom: -2px; width: 11px; height: 11px; }
 
-.live-head .playit-chip > .button { flex: none; white-space: nowrap; }
 
 .reach-page { display: grid; gap: 12px; align-content: start; }
 .reach-note { margin: 8px 0 4px; color: var(--text-2); line-height: 1.5; }
