@@ -55,7 +55,7 @@ fn relay_choice() -> String {
         .ok()
         .map(|one| one.trim().to_string())
         .filter(|one| !one.is_empty())
-        .unwrap_or_else(crate::monolink::account::server)
+        .unwrap_or_else(|| "n0".into())
 }
 
 fn relay_mode_for(choice: &str) -> RelayMode {
