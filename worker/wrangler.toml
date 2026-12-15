@@ -2,14 +2,14 @@ name = "monolab-accounts"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = false
-routes = [{ pattern = "mnlab.cc", custom_domain = true }]
+routes = [{ pattern = "mnlab.cc", custom_domain = true }, { pattern = "www.mnlab.cc", custom_domain = true }]
 
 [assets]
 directory = "../site"
 binding = "ASSETS"
 not_found_handling = "404-page"
 html_handling = "auto-trailing-slash"
-run_worker_first = ["/v2/*", "/auth/*", "/invite/*", "/admin", "/admin/*", "/updates/*"]
+run_worker_first = true
 
 [[durable_objects.bindings]]
 name = "HUB"

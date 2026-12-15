@@ -33,6 +33,7 @@ async function updates(url: URL): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.hostname.startsWith("www.")) return Response.redirect(`https://${url.hostname.slice(4)}${url.pathname}${url.search}`, 301);
     if (url.pathname.startsWith("/updates/")) return updates(url);
     if (!HUB_PATHS.test(url.pathname)) return env.ASSETS.fetch(request);
     const headers = new Headers(request.headers);

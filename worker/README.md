@@ -9,6 +9,7 @@ update notices and usage counts (`/v2/app`), crash reports and the admin page. I
   Durable Object (`Hub`, SQLite inside), which holds all data and the open WebSockets.
 - `/updates/updates.json` and `.sig` come from the GitHub release `updates`; `/updates/addon-N/<file>` and
   `/updates/fork-N/<file>` redirect to the GitHub releases `addon-N` and `fork-N`.
+- `www.mnlab.cc` redirects to `mnlab.cc` (the Worker runs before assets for every path).
 - Not here any more: relay mode for names (`PUT /v2/me/names` with `mode: "relay"` answers 503 `relay_off`), the
   Minecraft proxy and the iroh relay. Apps fall back to n0's public iroh relays.
 
@@ -62,8 +63,8 @@ Put each with `npx wrangler secret put <NAME>`.
 7. Turn the VPS off.
 
 Direct names point at the address the app calls from. If apps reach mnlab.cc over IPv6, names get an `AAAA`
-record that most players can't use, so turn IPv6 off for the zone (Network → IPv6 Compatibility, or
-`PATCH /zones/<zone>/settings/ipv6` with `{"value":"off"}`).
+record that most players can't use, so turn IPv6 off for the zone: `PATCH /zones/<zone>/settings/ipv6` with
+`{"value":"off"}`, using a token with Zone Settings → Edit.
 
 ## Telling apps about a release right away
 
