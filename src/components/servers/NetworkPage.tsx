@@ -100,7 +100,7 @@ export function NetworkPage({
         <div className="tool-content reach-page">
           <div className="page-body">
           {local && (
-            <NamesCard key={`names-${server.id}`} serverId={server.id} serverPort={server.port} running={server.status === "running"} />
+            <NamesCard key={`names-${server.id}`} serverId={server.id} serverPort={server.port} />
           )}
           <div className="reach-tiles">
             {rows.map((row) => (

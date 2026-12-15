@@ -132,7 +132,7 @@ fn run(args: Args) -> Result<(), String> {
     let runtime = tokio::runtime::Runtime::new().map_err(|error| error.to_string())?;
     runtime.block_on(async move {
         let endpoint = Endpoint::builder(presets::N0)
-            .relay_mode(relay_mode_for(&relay_choice(&node_accounts)))
+            .relay_mode(relay_mode_for(&relay_choice()))
             .secret_key(SecretKey::from_bytes(&key))
             .alpns(vec![link::ALPN_TEAM.to_vec()])
             .clear_address_lookup()
@@ -231,12 +231,12 @@ fn run(args: Args) -> Result<(), String> {
     })
 }
 
-fn relay_choice(accounts: &str) -> String {
+fn relay_choice() -> String {
     std::env::var("MONOLAB_IROH_RELAY")
         .ok()
         .map(|one| one.trim().to_string())
         .filter(|one| !one.is_empty())
-        .unwrap_or_else(|| accounts.trim_end_matches('/').to_string())
+        .unwrap_or_else(|| "n0".into())
 }
 
 fn relay_mode_for(choice: &str) -> iroh::RelayMode {

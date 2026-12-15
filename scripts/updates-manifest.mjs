@@ -43,7 +43,7 @@ if (flags["min-fork"] !== undefined) {
 const minApp = flags["min-app"] ?? JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(minApp)) fail(`--min-app must be a version like 1.0.2, got "${minApp}".`);
 const notes = flags.notes ?? "";
-const to = flags.to ?? "ovh";
+const to = flags.to ?? "github";
 if (!["ovh", "github"].includes(to)) fail(`--to must be ovh or github, got "${to}".`);
 const OVH_URL = "https://mnlab.cc/updates/";
 const OVH_DIR = "/var/lib/monolab-updates";

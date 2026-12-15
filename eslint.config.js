@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   { ignores: ["dist/**", "src-tauri/**", "release/**", "node_modules/**", "addon/**", "playwright-report/**", "test-results/**", "scratchpad/**",
-    "src/lib/enRust.ts"] },
+    "src/lib/enRust.ts", "worker/.wrangler/**", "worker/node_modules/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -24,6 +24,11 @@ export default tseslint.config(
   {
     files: ["site/**/*.js"],
     languageOptions: { globals: { ...globals.browser } },
+    rules: { "no-empty": ["error", { allowEmptyCatch: true }] },
+  },
+  {
+    files: ["worker/**/*.mjs"],
+    languageOptions: { globals: { ...globals.node } },
     rules: { "no-empty": ["error", { allowEmptyCatch: true }] },
   },
   {

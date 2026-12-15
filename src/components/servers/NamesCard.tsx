@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { commands, type RelayState } from "../../lib/bindings";
+import { commands } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { useServices } from "../../lib/services";
-import { SegmentedControl } from "../primitives";
 import { Icon } from "../ui/Icon";
 
 type Mode = "direct" | "relay";
@@ -25,6 +24,8 @@ function reasonText(code: string | undefined): string {
       return tr("Couldn't find your public IP. Check the internet connection.");
     case "dns_failed":
       return tr("Couldn't update the address. Try again later.");
+    case "relay_off":
+      return tr("The relay is turned off. Use direct instead.");
     case "names_off":
       return tr("Names aren't available right now.");
     case "signed_out":
@@ -44,30 +45,14 @@ function errorCode(cause: unknown): string | undefined {
   }
 }
 
-function size(bytes: number): string {
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(0)} MB`;
-  return `${Math.round(bytes / 1024)} KB`;
-}
-
-export function NamesCard({
-  serverId,
-  serverPort,
-  running,
-}: {
-  serverId: string;
-  serverPort: number;
-  running: boolean;
-}) {
+export function NamesCard({ serverId, serverPort }: { serverId: string; serverPort: number }) {
   const { onError, onNotice, confirm } = useServices();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [rows, setRows] = useState<NameRow[]>([]);
   const [most, setMost] = useState(3);
   const [draft, setDraft] = useState("");
-  const [mode, setMode] = useState<Mode>("relay");
   const [check, setCheck] = useState<Check | null>(null);
   const [busy, setBusy] = useState(false);
-  const [relay, setRelay] = useState<RelayState | null>(null);
 
   async function load() {
     const account = await commands.accountState().catch(() => null);
@@ -88,17 +73,6 @@ export function NamesCard({
 
   useEffect(() => {
     void load();
-  }, []);
-
-  useEffect(() => {
-    let gone = false;
-    const read = () => void commands.relayState().then((now) => !gone && setRelay(now), () => {});
-    read();
-    const timer = window.setInterval(read, 3000);
-    return () => {
-      gone = true;
-      window.clearInterval(timer);
-    };
   }, []);
 
   const mine = rows.filter((one) => one.serverId === serverId);
@@ -169,15 +143,7 @@ export function NamesCard({
       ) : (
         <>
           {mine.map((row) => {
-            const players = relay?.players[row.name] ?? 0;
-            const status =
-              row.mode === "direct"
-                ? tr("Direct · points to your home IP")
-                : !running
-                  ? tr("Relay · starts working when the server runs")
-                  : relay?.connected
-                    ? tr("Relay · connected · {0} of {1} players", [String(players), String(relay.perName || 10)])
-                    : relay?.error || tr("Relay · connecting…");
+            const status = row.mode === "direct" ? tr("Direct · points to your home IP") : tr("Relay is off · switch to direct to keep this address");
             return (
               <div className="names-row" key={row.name}>
                 <button
@@ -193,24 +159,17 @@ export function NamesCard({
                   <Icon name="copy" />
                 </button>
                 <span className="names-status">{status}</span>
-                <SegmentedControl
-                  className="names-mode"
-                  value={row.mode}
-                  options={[
-                    { value: "direct", label: tr("Direct") },
-                    { value: "relay", label: tr("Relay") },
-                  ]}
-                  onChange={(next) => next !== row.mode && void claim(row.name, next)}
-                />
+                {row.mode === "relay" && (
+                  <button type="button" className="button" disabled={busy} onClick={() => void claim(row.name, "direct")}>
+                    {tr("Use direct")}
+                  </button>
+                )}
                 <button type="button" className="icon-button" aria-label={tr("Delete")} data-tip={tr("Delete")} disabled={busy} onClick={() => void remove(row)}>
                   <Icon name="trash" />
                 </button>
               </div>
             );
           })}
-          {mine.some((one) => one.mode === "relay") && relay && relay.daily ? (
-            <small className="muted">{tr("Relay traffic today: {0} of {1}. Up to {2} players per name, 2 MB/s.", [size(relay.today ?? 0), size(relay.daily), String(relay.perName || 10)])}</small>
-          ) : null}
           {!full && (
             <div className="names-new">
               <label className="names-input">
@@ -220,19 +179,11 @@ export function NamesCard({
                   maxLength={20}
                   spellCheck={false}
                   onChange={(event) => setDraft(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
-                  onKeyDown={(event) => event.key === "Enter" && !blocked && void claim(wanted, mode)}
+                  onKeyDown={(event) => event.key === "Enter" && !blocked && void claim(wanted, "direct")}
                 />
                 <span>.mnlab.cc</span>
               </label>
-              <SegmentedControl
-                value={mode}
-                options={[
-                  { value: "direct", label: tr("Direct") },
-                  { value: "relay", label: tr("Relay") },
-                ]}
-                onChange={setMode}
-              />
-              <button type="button" className="button primary" disabled={blocked} onClick={() => void claim(wanted, mode)}>
+              <button type="button" className="button primary" disabled={blocked} onClick={() => void claim(wanted, "direct")}>
                 <Icon name="plus" />
                 {tr("Create")}
               </button>
@@ -240,11 +191,7 @@ export function NamesCard({
           )}
           {check && !check.free && <small className="names-warn">{reasonText(check.reason)}</small>}
           {!full && (
-            <small className="muted">
-              {mode === "direct"
-                ? tr("Direct: needs port forwarding. The name points to your home IP, so friends can see it.")
-                : tr("Relay: works without port forwarding through the Monolab relay in Singapore. Limits: {0} players per name, 2 MB/s, 10 GB a day.", ["10"])}
-            </small>
+            <small className="muted">{tr("Direct: needs port forwarding. The name points to your home IP, so friends can see it.")}</small>
           )}
         </>
       )}
