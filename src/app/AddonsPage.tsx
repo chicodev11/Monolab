@@ -96,6 +96,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           </div>
           <div className="wb-console-box">
           <ConsoleOutput serverId={selected.id} filter={consoleFilter} level={consoleLevel} />
+          </div>
           <form
             className="console-input wb-console-input"
             onSubmit={(event) => {
@@ -206,7 +207,6 @@ export function AddonsPage({ app }: { app: AppController }) {
               <Icon name="arrow-up" />
             </button>
           </form>
-          </div>
           </div>
           </div>
         </div>

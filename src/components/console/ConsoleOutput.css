@@ -1,0 +1,4 @@
+.console-group { margin: 0 -6px; padding: 4px 5px; border: 1px solid; border-radius: var(--r-sm); }
+.console-group.error { border-color: var(--danger-line); background: var(--danger-soft); }
+.console-group.warn { border-color: var(--warn-line); background: var(--warn-soft); }
+.console-item:has(> .console-group) { padding: 4px 0; }

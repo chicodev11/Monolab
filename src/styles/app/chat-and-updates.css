@@ -452,11 +452,6 @@
   .instance-body:has(.overview) { padding-top: 8px; }
   .overview-scroll { gap: 8px; padding-bottom: 0; }
   .overview .setting-card { padding-top: 12px; padding-bottom: 12px; }
-  .overview .slider-scale { display: none; }
-  .overview .command-card .jvm-field textarea { min-height: 38px; }
-  .overview .command-card .jvm-field > span { display: none; }
-  .overview .command-card, .overview .memory-card { gap: 8px; }
-  .overview .memory-note { margin-top: 0; }
 }
 
 .console-chat {

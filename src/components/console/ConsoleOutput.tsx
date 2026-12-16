@@ -1,13 +1,14 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { hasStyle, parseAnsi, type AnsiPiece } from "../../lib/ansi";
-import { groupConsole, isErrorTail, readChat, readLevel, readPlayerCommand, tidyLogLine } from "../../lib/console";
+import { groupConsole, readChat, readPlayerCommand, rowTone, tidyLogLine } from "../../lib/console";
 import { useHead } from "../../lib/heads";
 import { tr } from "../../lib/i18n";
 import { useServerLogs, type LogLine } from "../../lib/logStore";
 import { maskParts } from "../../lib/mask";
 import { Icon } from "../ui/Icon";
 import { EmptyState } from "../primitives";
+import "./ConsoleOutput.css";
 
 const LINE_ESTIMATE = 22;
 
@@ -75,9 +76,7 @@ export function LogLines({
     const wanted = levelKey === "" || levelKey.split(",").includes("all") ? null : new Set(levelKey.split(","));
     if (wanted) {
       mine = mine.filter((log) => {
-        const found = readLevel(log.line);
-        const kind = found === "error" || log.stream === "stderr" || isErrorTail(log.line) ? "error" : found === "warn" ? "warn" : found === null ? "info" : found;
-        return wanted.has(kind);
+        return wanted.has(rowTone(log) ?? "info");
       });
     }
     return groupConsole(mine, true);
@@ -127,7 +126,7 @@ export function LogLines({
     const node = box.current;
     const held = anchor.current;
     if (!node || followTail || !held) return;
-    const index = chunks.findIndex((chunk) => (chunk.kind === "error" ? chunk.rows.includes(held.row) : chunk.row === held.row));
+    const index = chunks.findIndex((chunk) => (chunk.kind !== "line" ? chunk.rows.includes(held.row) : chunk.row === held.row));
     if (index < 0 || index === held.index) return;
     const start = virtualizer.getOffsetForIndex(index, "start")?.[0];
     if (start === undefined) return;
@@ -150,7 +149,7 @@ export function LogLines({
     const atBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 60;
     const top = virtualizer.getVirtualItems().find((item) => item.end > node.scrollTop);
     const chunk = top ? chunks[top.index] : undefined;
-    anchor.current = !atBottom && top && chunk ? { row: chunk.kind === "error" ? chunk.rows[0] : chunk.row, index: top.index, offset: node.scrollTop - top.start } : null;
+    anchor.current = !atBottom && top && chunk ? { row: chunk.kind !== "line" ? chunk.rows[0] : chunk.row, index: top.index, offset: node.scrollTop - top.start } : null;
     if (atBottom) {
       userMoved.current = false;
       setFollowTail(true);
@@ -179,17 +178,13 @@ export function LogLines({
               return (
                 <div
                   key={item.key}
-                  className={`console-item ${chunk.kind === "error" ? "is-error" : ""}`}
+                  className="console-item"
                   data-index={item.index}
                   ref={virtualizer.measureElement}
                   style={{ transform: `translateY(${item.start}px)` }}
                 >
-                  {chunk.kind === "error" ? (
-                    <div className="console-error">
-                      <b>
-                        <Icon name="alert" />
-                        {tr("An error occurred!")}
-                      </b>
+                  {chunk.kind !== "line" ? (
+                    <div className={`console-group ${chunk.kind}`}>
                       {chunk.rows.map((row, at) => (
                         <RawLine key={at} row={row} />
                       ))}
@@ -327,7 +322,7 @@ function PlainLine({ row }: { row: LogLine }) {
   const pieces = useMemo(() => parseAnsi(tidyLogLine(row.ansi || row.line)), [row.ansi, row.line]);
   const tone = hasStyle(pieces)
     ? ""
-    : (readLevel(row.line) ?? (row.stream === "stderr" || isErrorTail(row.line) ? "error" : "info"));
+    : (rowTone(row) ?? "info");
   return (
     <p className={`console-line raw ${tone}`}>
       {pieces.map((piece, at) => (

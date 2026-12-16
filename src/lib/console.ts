@@ -1,6 +1,6 @@
 import { tr } from "./i18n";
 
-type ConsoleRow = { line: string; noise?: boolean };
+type ConsoleRow = { line: string; noise?: boolean; stream?: string };
 
 function withoutPrompt(line: string): string {
   return line.replace(/^\s*>\s?/, "");
@@ -8,6 +8,9 @@ function withoutPrompt(line: string): string {
 
 export function readLevel(line: string): "error" | "warn" | null {
   line = withoutPrompt(line);
+  if (/^WARNING: /.test(line)) return "warn";
+  const status = line.match(/^\d{4}-\d{2}-\d{2}T\S+ .{0,80}?\b(WARN|ERROR|FATAL)\b/);
+  if (status) return status[1] === "WARN" ? "warn" : "error";
   const head = pumpkinLine(line)
     ? line.slice(0, 40)
     : line.includes("]: ")
@@ -102,8 +105,13 @@ export function isErrorTail(line: string): boolean {
   );
 }
 
+export function rowTone(row: ConsoleRow): "error" | "warn" | null {
+  if (row.stream === "input") return null;
+  return readLevel(row.line) ?? (row.stream === "stderr" || isErrorTail(row.line) ? "error" : null);
+}
+
 type ConsoleChunk<T extends ConsoleRow = ConsoleRow> =
-  | { kind: "error"; rows: T[]; key: string }
+  | { kind: "error" | "warn"; rows: T[]; key: string }
   | { kind: "line"; row: T; key: string };
 
 export function groupConsole<T extends ConsoleRow>(
@@ -120,7 +128,8 @@ export function groupConsole<T extends ConsoleRow>(
       continue;
     }
     hiding = false;
-    if (readLevel(row.line) !== "error") {
+    const tone = rowTone(row);
+    if (!tone) {
       out.push({ kind: "line", row, key: `${index}-${row.line}` });
       continue;
     }
@@ -128,13 +137,12 @@ export function groupConsole<T extends ConsoleRow>(
     while (
       index + 1 < rows.length &&
       !rows[index + 1].noise &&
-      (readLevel(rows[index + 1].line) === "error" ||
-        isErrorTail(rows[index + 1].line))
+      (rowTone(rows[index + 1]) === tone || isErrorTail(rows[index + 1].line))
     ) {
       index += 1;
       group.push(rows[index]);
     }
-    out.push({ kind: "error", rows: group, key: `${index}-err-${group.length}` });
+    out.push({ kind: tone, rows: group, key: `${index}-${tone === "error" ? "err" : "warn"}-${group.length}` });
   }
   return out;
 }

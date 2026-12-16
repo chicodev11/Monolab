@@ -41,6 +41,7 @@ export function PaneConsole({ serverId, running, onError }: { serverId: string; 
         </div>
         <div className="wb-console-box">
           <ConsoleOutput serverId={serverId} filter={filter} level={level} />
+        </div>
           <form
             className="console-input wb-console-input"
             onSubmit={(event) => {
@@ -70,7 +71,6 @@ export function PaneConsole({ serverId, running, onError }: { serverId: string; 
               <Icon name="arrow-up" />
             </button>
           </form>
-        </div>
       </div>
     </div>
   );

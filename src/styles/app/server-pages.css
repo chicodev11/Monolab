@@ -1061,34 +1061,8 @@ kbd {
 .overview-scroll > * {
   flex: none;
 }
-.overview .command-card {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.overview .command-card textarea {
-  flex: 1 1 0;
-  min-height: 60px;
-  max-height: 320px;
-  resize: none;
-}
-.overview .command-card .command-preview {
-  flex: 1 1 0;
-  display: block;
-  min-height: 60px;
-  max-height: 320px;
-  padding: 12px 44px 12px 12px;
-  overflow: auto;
-}
-.overview .command-card .command-preview code {
-  white-space: pre-wrap;
-  overflow: visible;
-  text-overflow: clip;
-  overflow-wrap: anywhere;
-}
 @media (min-height: 860px) {
-  .overview-scroll,
-  .overview .overview-grid {
+  .overview-scroll {
     gap: 12px;
   }
   .overview .setting-card {
@@ -1099,12 +1073,6 @@ kbd {
     min-height: 42px;
   }
 }
-.overview-pair {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.overview .overview-grid {
-  gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 .title-actions {
   display: flex;
   margin-left: auto;
@@ -1112,14 +1080,6 @@ kbd {
 }
 .overview .setting-title .title-actions button {
   margin-left: 0;
-}
-.overview .java-row {
-  margin-top: 0;
-}
-.overview .setting-row {
-  padding: 2px 0;
-  gap: 12px;
-  border-bottom: 0;
 }
 .overview .setting-card textarea {
   min-height: 34px;
@@ -1133,12 +1093,6 @@ kbd {
   gap: 8px;
   padding-right: 40px;
 }
-.overview .slider-scale {
-  margin-top: -2px; font-size: var(--fs-body);
-}
-.overview .strip-core {
-  flex-wrap: nowrap;
-}
 .overview .command-preview code {
   overflow: hidden;
   line-height: 1.4;
@@ -1151,29 +1105,8 @@ kbd {
   width: 28px;
   height: 28px;
 }
-.overview .setting-row > div:first-child small {
-  max-width: 100%;
-}
-.overview .setting-row > div:first-child > small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.overview .setting-row > .button,
-.overview .setting-row > .icon-button,
-.overview .setting-row > .switch {
-  flex: none;
-}
 .overview .setting-card > .setting-row {
   min-width: 0;
-}
-.overview .strip-core .button.small {
-  flex: none;
-  position: relative;
-  height: 28px;
-  padding: 0 12px;
-  font-size: var(--fs-label);
 }
 .new-dot {
   display: inline-block;
@@ -1191,36 +1124,13 @@ kbd {
   display: grid;
   gap: 12px;
 }
-.overview .setting-row .button.small {
-  height: 32px;
-}
 .overview .setting-card > p {
   font-size: var(--fs-body);
   line-height: 1.5;
 }
-.command-card textarea {
-  min-height: 0;
-}
 .command-custom {
   font-family: var(--code);
   font-size: var(--fs-body);
-}
-.strip-core {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  white-space: normal;
-}
-.strip-core .button.small {
-  height: 26px;
-  padding: 0 8px;
-  font-size: var(--fs-label);
-}
-.overview-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-  gap: 8px;
 }
 .setting-card {
   display: grid;
@@ -1620,19 +1530,4 @@ kbd {
 .range-pair .memory-slider:focus-visible::-webkit-slider-thumb {
   outline: 2px solid var(--text-3);
   outline-offset: 2px;
-}
-
-.java-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  flex-wrap: wrap;
-}
-.java-row .dropdown {
-  flex: 1;
-  min-width: 150px;
-}
-.java-row .button {
-  flex: none;
 }

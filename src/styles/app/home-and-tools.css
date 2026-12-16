@@ -68,32 +68,6 @@
 .console-output p.stderr {
   color: var(--danger);
 }
-.console-error {
-  margin: 8px 0;
-  padding: 8px 12px;
-  border: 1px solid var(--danger-line);
-  border-radius: var(--r-xs);
-  background: var(--danger-soft);
-}
-.console-error b {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-  color: var(--danger);
-  font-family: var(--sans, inherit);
-  font-size: var(--fs-card);
-  font-weight: 600;
-}
-.console-error b svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
-}
-.console-error p {
-  color: var(--text-2);
-}
-
 .overview-console {
   position: relative;
   display: flex;
@@ -132,8 +106,6 @@
   left: 0;
   width: 100%;
 }
-.console-item.is-error { padding: 8px 0; }
-.console-item.is-error .console-error { margin: 0; }
 .overview-console .console-input {
   margin-top: 0;
   align-items: center;
@@ -310,19 +282,6 @@
 .update-toast .core-mark svg {
   width: 17px;
   height: 17px;
-}
-
-.overview-lock {
-  display: grid;
-  min-width: 0;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  align-content: start;
-}
-.overview-lock:disabled {
-  opacity: 0.55;
 }
 .locked-note {
   display: flex;

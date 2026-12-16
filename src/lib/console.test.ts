@@ -151,8 +151,8 @@ describe("groupConsole groups error lines", () => {
       { line: "[13:45:22 INFO]: last" },
     ];
     const out = groupConsole(rows).map((chunk) =>
-      chunk.kind === "error"
-        ? { kind: "error", lines: chunk.rows.map((row) => row.line), key: chunk.key }
+      chunk.kind !== "line"
+        ? { kind: chunk.kind, lines: chunk.rows.map((row) => row.line), key: chunk.key }
         : { kind: "line", line: chunk.row.line, key: chunk.key },
     );
     expect(out).toEqual([
@@ -168,6 +168,25 @@ describe("groupConsole groups error lines", () => {
   });
   test("empty list", () => {
     expect(groupConsole([])).toEqual([]);
+  });
+  test("keeps warnings and errors in separate boxes", () => {
+    const rows = [
+      { line: "[13:45:22 WARN]: one" },
+      { line: "[13:45:22 WARN]: two" },
+      { line: "\tat a.b.C(C.java:1)" },
+      { line: "[13:45:22 ERROR]: boom" },
+      { line: "plain", stream: "stderr" },
+      { line: "say ERROR", stream: "input" },
+    ];
+    expect(groupConsole(rows).map((chunk) => [chunk.kind, chunk.kind === "line" ? 1 : chunk.rows.length])).toEqual([
+      ["warn", 3],
+      ["error", 2],
+      ["line", 1],
+    ]);
+  });
+  test("reads warnings that have no server prefix", () => {
+    expect(readLevel("2026-12-16T10:15:37.351391200Z ServerMain WARN Advanced terminal features are not available")).toBe("warn");
+    expect(readLevel("WARNING: A terminally deprecated method has been called")).toBe("warn");
   });
 });
 

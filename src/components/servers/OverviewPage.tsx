@@ -11,6 +11,7 @@ import { PanelStartupCard } from "../remote/PanelStartupCard";
 import { Dropdown } from "../ui/Dropdown";
 import { onWeb } from "../../lib/bridge";
 import { coreLabel, has } from "../../lib/kinds";
+import "./OverviewPage.css";
 
 const isNative = (core: string) => !has(core, "java");
 
@@ -205,12 +206,75 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
             />
           ) : (
           <>
-          <div className={`overview-grid ${isNative(server.core) ? "overview-one" : "overview-pair"}`}>
-          {!isNative(server.core) && (
-          <fieldset className="overview-lock overview-lock-cell" disabled={server.status !== "stopped"}>
-            <div className="setting-card java-card">
-              <span className="setting-title">{tr("Java executable")}</span>
-              <div className="java-row">
+          <section className="ov-list">
+            <div className="ov-row">
+              <div className="ov-name">
+                <strong>{tr("Core")}</strong>
+                <small className={buildNews?.behind ? "warn" : undefined}>
+              {buildNews == null
+                ? tr("Checking for a newer build…")
+                : buildNews.behind
+                  ? `${tr("A new build is available")} · ${buildNews.current || "?"} → ${buildNews.newest}`
+                  : buildNews.unknown
+                    ? tr("Can't check for updates without the build number")
+                    : tr("Latest build")}
+            </small>
+              </div>
+              <div className="ov-control">
+                <span className="ov-value">{`${coreLabel(server.core, server.version)}${server.coreBuild ? ` · ${server.coreBuild}` : ""}`}</span>
+                <button
+                type="button"
+                className="button secondary small"
+                data-tip={tr("Change or roll back the Minecraft version.")}
+                onClick={onVersion}
+              >
+                <Icon name="tag" />
+                {tr("Change version")}
+                {buildNews?.behind && <span className="new-dot" aria-label={tr("A new build is available")} />}
+              </button>
+              </div>
+            </div>
+            {isNative(server.core) ? (
+              <div className="ov-row">
+                <div className="ov-name">
+                  <strong>{tr("Launch settings")}</strong>
+                  <small>
+                    {tr("This server doesn't run on Java, so memory and launch options aren't available. Change the port, game mode, whitelist and other options in Server settings (pumpkin.toml).")}
+                  </small>
+                </div>
+              </div>
+            ) : (
+              <fieldset className="ov-lock" disabled={server.status !== "stopped"}>
+                <div className="ov-row">
+                  <div className="ov-name">
+                    <strong>{tr("Java executable")}</strong>
+                    {javaNeed != null && <small>{tr("This server needs Java {0}+", [javaNeed])}</small>}
+                  </div>
+                  <div className="ov-control ov-java">
+              {server.remoteHost ? (
+              <span className="ov-icons">
+                <button className="icon-button" aria-label={tr("Scan again")} data-tip={tr("Scans the SSH server for installed Java versions again.")} disabled={remoteJavas === null} onClick={() => void refreshRemoteJavas(server.id)}>
+                  <Icon name="refresh" />
+                </button>
+                <button className="icon-button" aria-label={tr("Enter path")} data-tip={tr("Enter the path to a Java executable that isn't listed.")} onClick={() => void typeRemoteJava()}>
+                  <Icon name="pencil" />
+                </button>
+              </span>
+              ) : (
+              <span className="ov-icons">
+                <button className="icon-button" aria-label={tr("Scan again")} data-tip={tr("Scans this computer for installed Java versions again.")} onClick={() => void refreshJavaList()}>
+                  <Icon name="refresh" />
+                </button>
+                <button className="icon-button" aria-label={tr("Install Java")} disabled={javaBusy} data-tip={javaBusy ? tr("Downloading…") : tr("Downloads and installs the right Java for this server from Adoptium.")} onClick={() => void getJava()}>
+                  <Icon name="import" />
+                </button>
+                {!onWeb && (
+                  <button className="icon-button" aria-label={tr("Browse")} data-tip={tr("Browse")} onClick={() => void pickJavaPath()}>
+                    <Icon name="folder" />
+                  </button>
+                )}
+              </span>
+              )}
                 <Dropdown
                   value={javaPath || "java"}
                   onChange={setJavaPath}
@@ -232,32 +296,8 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                       : []),
                   ]}
                 />
-              </div>
-              {server.remoteHost ? (
-              <span className="title-actions java-actions">
-                <button className="icon-button" aria-label={tr("Scan again")} data-tip={tr("Scans the SSH server for installed Java versions again.")} disabled={remoteJavas === null} onClick={() => void refreshRemoteJavas(server.id)}>
-                  <Icon name="refresh" />
-                </button>
-                <button className="icon-button" aria-label={tr("Enter path")} data-tip={tr("Enter the path to a Java executable that isn't listed.")} onClick={() => void typeRemoteJava()}>
-                  <Icon name="pencil" />
-                </button>
-              </span>
-              ) : (
-              <span className="title-actions java-actions">
-                <button className="icon-button" aria-label={tr("Scan again")} data-tip={tr("Scans this computer for installed Java versions again.")} onClick={() => void refreshJavaList()}>
-                  <Icon name="refresh" />
-                </button>
-                <button className="icon-button" aria-label={tr("Install Java")} disabled={javaBusy} data-tip={javaBusy ? tr("Downloading…") : tr("Downloads and installs the right Java for this server from Adoptium.")} onClick={() => void getJava()}>
-                  <Icon name="import" />
-                </button>
-                {!onWeb && (
-                  <button className="icon-button" aria-label={tr("Browse")} data-tip={tr("Browse")} onClick={() => void pickJavaPath()}>
-                    <Icon name="folder" />
-                  </button>
-                )}
-              </span>
-              )}
-              {(() => {
+                  </div>
+                  {(() => {
                 const picked = javaPath && javaPath !== "java" ? javaChoices.find((one) => one.path === javaPath) : null;
                 const auto = server.remoteHost
                   ? javaChoices.find((one) => one.source === "PATH default") ?? null
@@ -269,7 +309,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                     : true;
                 if (fits) return null;
                 return (
-                  <p className="memory-note java-note warn">
+                  <p className="ov-note warn">
                     <Icon name="alert" />
                     {javaNeed != null ? tr("This server needs Java {0}+", [javaNeed]) : tr("Checking Java requirements…")}
                     {server.remoteHost && remoteJavas === null
@@ -289,65 +329,13 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                   </p>
                 );
               })()}
-            </div>
-
-          </fieldset>
-          )}
-          <div className="setting-card core-card">
-            <span className="setting-title">{tr("Core")}</span>
-            <strong className="strip-core core-value">
-              {`${coreLabel(server.core, server.version)}${server.coreBuild ? ` · ${server.coreBuild}` : ""}`}
-            </strong>
-            {(
-            <>
-            <span className="title-actions">
-              <button
-                type="button"
-                className="button secondary small"
-                data-tip={tr("Change or roll back the Minecraft version.")}
-                onClick={onVersion}
-              >
-                <Icon name="tag" />
-                {tr("Change version")}
-                {buildNews?.behind && <span className="new-dot" aria-label={tr("A new build is available")} />}
-              </button>
-            </span>
-            <p className={`memory-note core-note ${buildNews?.behind ? "warn" : ""}`}>
-              <Icon name={buildNews?.behind ? "alert" : buildNews && !buildNews.unknown ? "check" : "tag"} />
-              {buildNews == null
-                ? tr("Checking for a newer build…")
-                : buildNews.behind
-                  ? `${tr("A new build is available")} · ${buildNews.current || "?"} → ${buildNews.newest}`
-                  : buildNews.unknown
-                    ? tr("Can't check for updates without the build number")
-                    : tr("Latest build")}
-            </p>
-            </>
-            )}
-          </div>
-          </div>
-          <fieldset
-            className="overview-lock"
-            disabled={server.status !== "stopped"}
-          >
-          {isNative(server.core) ? (
-            <div className="setting-card">
-              <span className="setting-title">{tr("Launch settings")}</span>
-              <p>
-                {tr("This server doesn't run on Java, so memory and launch options aren't available. Change the port, game mode, whitelist and other options in Server settings (pumpkin.toml).")}
-              </p>
-            </div>
-          ) : (
-          <>
-          <div className="overview-grid overview-one">
-            <div className="setting-card memory-card">
-              <span className="setting-title">
-                {tr("Memory")}<strong className={`memory-value ${systemMemoryMib != null && memoryMib / systemMemoryMib > 0.6 ? "warn" : ""}`}>
-                  {minMemoryMib === memoryMib
-                    ? `${(memoryMib / 1024).toFixed(1)} GB`
-                    : `${(minMemoryMib / 1024).toFixed(1)} ~ ${(memoryMib / 1024).toFixed(1)} GB`}
-                </strong>
-              </span>
+                </div>
+                <div className="ov-row">
+                  <div className="ov-name">
+                    <strong>{tr("Memory")}</strong>
+                    <small>0.5 ~ 16 GB</small>
+                  </div>
+                  <div className="ov-control ov-memory">
               <div
                 className="range-pair"
                 onPointerDown={(event) => {
@@ -438,25 +426,19 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                   }}
                 />
               </div>
-              <div className="slider-scale">
-                <span>0.5 GB</span>
-                <span>16 GB</span>
-              </div>
-              {systemMemoryMib != null && memoryMib / systemMemoryMib > 0.6 && (
-                <p className="memory-note warn">
+                    <strong className={`ov-value ${systemMemoryMib != null && memoryMib / systemMemoryMib > 0.6 ? "warn" : ""}`}>
+                      {minMemoryMib === memoryMib
+                        ? `${(memoryMib / 1024).toFixed(1)} GB`
+                        : `${(minMemoryMib / 1024).toFixed(1)} ~ ${(memoryMib / 1024).toFixed(1)} GB`}
+                    </strong>
+                  </div>
+                  {systemMemoryMib != null && memoryMib / systemMemoryMib > 0.6 && (
+                <p className="ov-note warn">
                   <Icon name="alert" />
                   <em>{tr("Allocating too much memory slows down your computer.")}</em>
                 </p>
               )}
-            </div>
-          </div>
-
-          </>
-          )}
-
-          </fieldset>
-          {!isNative(server.core) && (
-          <fieldset className="overview-lock" disabled={server.status !== "stopped"}>
+                </div>
           {(() => {
             const command = `${javaPath && javaPath !== "java" ? javaPath : "java"} -Xms${minMemoryMib}M -Xmx${memoryMib}M ${jvmArgs.trim()} -jar server.jar nogui`.replace(
               /\s+/g,
@@ -486,9 +468,19 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
               );
             };
             return (
-          <div className="setting-card command-card compact">
-            <span className="setting-title">
-              {tr("Start command")}
+          <div className="ov-row ov-command">
+            <div className="ov-name">
+              <strong>{tr("Start command")}</strong>
+            </div>
+            <div className="ov-control">
+              {!customMode && !scriptMode && (
+                <button
+                  className="button secondary small"
+                  data-tip={tr("Fills the input with Aikar's G1GC flags.")}
+                  onClick={() => void applyAikarPreset()}
+                >
+                  {tr("Aikar's flags")}</button>
+              )}
               {!onWeb && (
               <SegmentedControl
                 value={scriptMode ? "script" : customMode ? "custom" : "auto"}
@@ -522,15 +514,8 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
               )}
               {onWeb && savedCustom && <span className="chip subtle">{tr("Custom command — editable in the app only")}</span>}
               {onWeb && savedScript && <span className="chip subtle">{tr("Startup file {0} — editable in the app only", [savedScript])}</span>}
-              {!customMode && !scriptMode && (
-                <button
-                  className="button secondary small"
-                  data-tip={tr("Fills the input with Aikar's G1GC flags.")}
-                  onClick={() => void applyAikarPreset()}
-                >
-                  {tr("Aikar's flags")}</button>
-              )}
-            </span>
+            </div>
+            <div className="ov-wide">
             {scriptMode ? (
               <>
                 <p>
@@ -620,15 +605,16 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
             })()}
               </>
             )}
+            </div>
           </div>
             );
           })()}
-          </fieldset>
-          )}
-          <div className="overview-grid overview-one">
-          <div className="setting-card">
-            <div className="setting-row">
-              <div>
+              </fieldset>
+            )}
+          </section>
+          <section className="ov-list">
+            <div className="ov-row">
+              <div className="ov-name">
                 <strong>{tr("Start automatically")}</strong>
                 <small>{tr("The server starts automatically when the app opens.")}</small>
               </div>
@@ -642,8 +628,8 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
               </label>
             </div>
             {!server.panelHost && (
-              <div className="setting-row">
-                <div>
+              <div className="ov-row">
+                <div className="ov-name">
                   <strong>{tr("Restart on crash")}</strong>
                   <small>
                     {server.remoteHost
@@ -661,8 +647,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                 </label>
               </div>
             )}
-          </div>
-          </div>
+          </section>
           </>
           )}
           </div>
