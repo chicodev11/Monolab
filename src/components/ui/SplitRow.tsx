@@ -382,7 +382,7 @@ function SplitCell({ col, at, total, split, titleOf, main, onResize, onNudge, on
           onDoubleClick={() => onEven(at - 1)}
         />
       )}
-      <div className={`split-cell ${col.view === "main" ? "main" : "pane"} ${flash ? "flash" : ""}`} data-split-key={col.key} style={{ flexGrow: col.weight / total, flexBasis: 0, minWidth: minOf(col) }}>
+      <div className={`split-cell ${col.view === "main" ? "main" : "pane"} ${flash ? "flash" : ""}`} data-split-key={col.key} style={{ flexGrow: col.weight / total, flexBasis: 0, minWidth: split.cols.length > 1 ? minOf(col) : 0 }}>
         {col.view === "main" ? main : <PaneFrame key={`${col.key}:${col.gen ?? 0}`} col={col} title={titleOf(col.view)} split={split} native={renderPane?.(col.view, go) ?? null} head={headOf?.(col.view, go) ?? null} />}
       </div>
     </>

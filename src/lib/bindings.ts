@@ -340,7 +340,6 @@ export const commands = {
 	listPlayerActivity: (id: string) => __TAURI_INVOKE<PlayerActivityEntry[]>("list_player_activity", { id }),
 	togglePlayerAccess: (input: PlayerAccessInput) => __TAURI_INVOKE<PlayerAccessResult>("toggle_player_access", { input }),
 	installModrinth: (id: string, projectId: string, projectType: string, versionId: string | null) => __TAURI_INVOKE<null>("install_modrinth", { id, projectId, projectType, versionId }),
-	installGeyser: (id: string) => __TAURI_INVOKE<string>("install_geyser", { id }),
 	webhookInfo: () => __TAURI_INVOKE<WebhookInfo>("webhook_info"),
 	setWebhook: (url: string | null, events: string[], servers: string[]) => __TAURI_INVOKE<WebhookInfo>("set_webhook", { url, events, servers }),
 	testWebhook: () => __TAURI_INVOKE<null>("test_webhook"),

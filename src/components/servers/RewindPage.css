@@ -26,6 +26,7 @@
 .rewind-page .rewind-bar-more[aria-expanded="true"] { background: var(--raise); color: var(--text); }
 .rewind-page .rewind-bar-switch { display: inline-flex; flex: none; align-items: center; gap: 8px; margin-left: 4px; color: var(--text-3); font-size: var(--fs-label); }
 .rewind-page .rewind-bar-about { margin: 0 0 4px 25px; max-width: 72ch; color: var(--text-3); font-size: var(--fs-label); line-height: 1.55; }
+.rewind-page .git-main > .empty-block { margin: auto; }
 .rewind-page .rewind-loading { margin: 0; padding: 16px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); font-size: var(--fs-body); }
 
 .rewind-page .git-main-head .dropdown.rewind-compare-pick { width: 196px; flex: none; }

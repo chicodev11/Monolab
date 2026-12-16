@@ -5,7 +5,6 @@ pub mod content_sync;
 pub mod curseforge;
 pub mod extensions;
 pub mod forks;
-pub mod geyser;
 pub mod integrations;
 pub mod market;
 pub mod pumpkin;

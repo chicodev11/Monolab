@@ -211,7 +211,7 @@ export function MonitorPage({
             </p>
           </div>
           <div className="page-body">
-          {server.status === "running" && (
+          {advancedMonitor && server.status === "running" && (
           <div className="monitor-grid">
             <div>
               <span>CPU</span>
@@ -225,13 +225,13 @@ export function MonitorPage({
                 {orDash(server.status !== "running" ? null : live?.memoryMib != null ? live.memoryMib : resource ? resource.memoryMib : null, (v) => (v < 1024 ? fileSize(v * 1048576) : bytes(v)))}
               </strong>
             </div>
-            {advancedMonitor && live?.chunks != null && (
+            {live?.chunks != null && (
               <div>
                 <span><Term hint={tr("Chunks: the world is loaded in 16×16 block pieces around players. More loaded chunks use more memory.")}>{tr("Loaded chunks")}</Term></span>
                 <strong>{orDash(live.chunks, (v) => Math.round(v).toLocaleString())}</strong>
               </div>
             )}
-            {advancedMonitor && live?.entities != null && (
+            {live?.entities != null && (
               <div>
                 <span>{tr("Entities")}</span>
                 <strong>{orDash(live.entities, (v) => Math.round(v).toLocaleString())}</strong>
@@ -248,7 +248,7 @@ export function MonitorPage({
                 </strong>
               </div>
             )}
-            {advancedMonitor && (
+            {(
               <div>
                 <span><Term hint={tr("MSPT: how long one game update takes. Under 50 ms keeps 20 TPS.")}>MSPT</Term></span>
                 <strong>
@@ -259,6 +259,49 @@ export function MonitorPage({
           </div>
           )}
           {settingsOpen && onUpdateAddon && addon?.installed && <AddonSettings serverId={server.id} serverName={server.name} status={addon} onUpdate={onUpdateAddon} onError={onError} onClose={() => onSettings?.(false)} />}
+          {(chartView === "past" && perfHistory.length > 0) || (advancedMonitor && server.status !== "running") ? null : server.status !== "running" && history.length === 0 ? (
+            <EmptyState
+              icon="cpu"
+              title={tr("Start the server to see CPU, memory and TPS graphs.")}
+              hint={perfHistory.length > 0 ? tr("Past records from the add-on are below.") : tr("With the add-on installed, performance is recorded every minute, so you can look back at times the app was closed.")}
+            />
+          ) : (
+          <div className="chart-stack">
+            <Sparkline
+              label="CPU"
+              unit="%"
+              max={100}
+              format={(value) => value.toFixed(0)}
+              samples={recentHistory.map((sample) => ({
+                at: sample.at,
+                value: sample.cpuPercent,
+              }))}
+            />
+            <Sparkline
+              label={tr("Memory")}
+              unit=" GB"
+              max={server.maxMemoryMib / 1024}
+              format={(value) => value.toFixed(1)}
+              samples={recentHistory.map((sample) => ({
+                at: sample.at,
+                value: sample.memoryMib == null ? null : sample.memoryMib / 1024,
+              }))}
+            />
+            {(
+            <Sparkline
+              label="TPS"
+              unit=""
+              max={20}
+              threshold={18}
+              format={(value) => value.toFixed(1)}
+              samples={recentHistory.map((sample) => ({
+                at: sample.at,
+                value: sample.tps,
+              }))}
+            />
+            )}
+          </div>
+          )}
           {advancedMonitor && server.status !== "running" && (
             <EmptyState icon="cpu" title={tr("Start the server to see the advanced view.")} hint={tr("Tick times, JVM details, memory areas and this PC's load appear while it runs.")} />
           )}
@@ -272,7 +315,7 @@ export function MonitorPage({
             />
           )}
           {server.status === "running" && (
-            <div className="monitor-insight">
+            <div className={`monitor-insight${advancedMonitor ? "" : " single"}`}>
               {lagCard}
               {advancedMonitor && (
               <Card
@@ -349,49 +392,6 @@ export function MonitorPage({
               </Card>
               )}
             </div>
-          )}
-          {(chartView === "past" && perfHistory.length > 0) || (advancedMonitor && server.status !== "running") ? null : server.status !== "running" && history.length === 0 ? (
-            <EmptyState
-              icon="cpu"
-              title={tr("Start the server to see CPU, memory and TPS graphs.")}
-              hint={perfHistory.length > 0 ? tr("Past records from the add-on are below.") : tr("With the add-on installed, performance is recorded every minute, so you can look back at times the app was closed.")}
-            />
-          ) : (
-          <div className="chart-stack">
-            <Sparkline
-              label="CPU"
-              unit="%"
-              max={100}
-              format={(value) => value.toFixed(0)}
-              samples={recentHistory.map((sample) => ({
-                at: sample.at,
-                value: sample.cpuPercent,
-              }))}
-            />
-            <Sparkline
-              label={tr("Memory")}
-              unit=" GB"
-              max={server.maxMemoryMib / 1024}
-              format={(value) => value.toFixed(1)}
-              samples={recentHistory.map((sample) => ({
-                at: sample.at,
-                value: sample.memoryMib == null ? null : sample.memoryMib / 1024,
-              }))}
-            />
-            {(
-            <Sparkline
-              label="TPS"
-              unit=""
-              max={20}
-              threshold={18}
-              format={(value) => value.toFixed(1)}
-              samples={recentHistory.map((sample) => ({
-                at: sample.at,
-                value: sample.tps,
-              }))}
-            />
-            )}
-          </div>
           )}
           {perfHistory.length > 0 && server.status !== "running" && (
             <div className="perf-past">

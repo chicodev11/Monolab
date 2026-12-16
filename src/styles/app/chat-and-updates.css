@@ -159,7 +159,6 @@
   align-self: start;
   width: auto;
 }
-.props-section .props-icon { padding-inline: 0; border: 0; background: none; box-shadow: none; }
 .addon-bar .addon-note { flex: 1; min-width: 0; margin: 0; }
 
 .upd-backdrop { z-index: 96; }
@@ -192,7 +191,8 @@
 .monitor-page .monitor-insight > .card { min-height: 0; overflow: auto; }
 .monitor-page .monitor-insight > .card > .card-head { position: sticky; top: -18px; z-index: 1; margin: -16px -20px 12px; padding: 20px 20px 12px; background: var(--panel); box-shadow: 0 6px 6px -6px rgba(0, 0, 0, 0.4); }
 .monitor-page .chart-stack { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.monitor-page .chart-body { height: 64px; }
+.monitor-page .chart-body { height: 96px; }
+.monitor-page .monitor-insight.single { grid-template-columns: minmax(0, 1fr); }
 
 .log-view.read.log-console { display: flex; flex-direction: column; overflow: hidden; gap: 8px; }
 .log-console .console-output { flex: 1; min-height: 0; overflow: auto; }
@@ -212,10 +212,8 @@
 .file-list,
 .monitor-grid > div,
 .automation-history,
-.audit-list,
 .mrpack-preview,
 .console-output,
-.audit-center,
 .chart,
 .world-fields,
 .rule-grid,
@@ -661,6 +659,7 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
 .web-way.on .web-way-icon { background: var(--primary); color: var(--primary-ink); }
 
 .list-summary { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 12px; }
+@media (max-width: 560px) { .list-summary { grid-template-columns: repeat(6, minmax(0, 1fr)); } .list-summary > * { grid-column: span 2; } .list-summary > :nth-child(n+4) { grid-column: span 3; } }
 .list-summary > div { border-color: transparent; background: var(--bg); }
 .list-summary strong small { color: var(--text-4); font-size: var(--fs-card); }
 .list-summary strong.on { color: var(--ok); }

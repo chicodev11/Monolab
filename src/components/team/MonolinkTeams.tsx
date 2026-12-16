@@ -5,7 +5,7 @@ import type React from "react";
 import type { AccountView, InstanceView, TeamLink } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { DropdownMenu, List, ListRow, SearchField, LongText } from "../primitives";
+import { FilterTabs, DropdownMenu, List, ListRow, SearchField, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { RolePicker } from "../settings/RolesEditor";
 import { Icon } from "../ui/Icon";
@@ -1268,6 +1268,18 @@ function TeamPanel({
         : tr("Watches the team's servers, changes nothing");
 
   const admins = others.filter((member) => member.role === "admin");
+  const ownTab = (key: string) => (extra?.tabs ?? []).filter((one) => one.value === key).map((one) => ({ key: one.value, label: one.label, own: true }));
+  const hasLog = !!extra?.tabs.some((one) => one.value === "log");
+  const onActivity = extraOn === "log" || (!extraOn && tab === "activity");
+  const tabs: { key: string; label: string; own?: boolean }[] = [
+    { key: "servers", label: tr("Servers") },
+    { key: "members", label: tr("Members") },
+    ...ownTab("roles"),
+    ...(manages(mine) ? [{ key: "invites", label: tr("Invites") }] : []),
+    { key: "activity", label: tr("Activity") },
+    ...(hosted.length ? [{ key: "storage", label: tr("Storage") }] : []),
+    { key: "settings", label: tr("Settings") },
+  ];
   return (
     <div className="mlt-panel mlt-view">
       <header className="mlt-view-head">
@@ -1289,21 +1301,44 @@ function TeamPanel({
           )}
         </div>
         <div className="ui-tabs mlt-tab-row" role="tablist" aria-label={tr("Team")}>
-          {(["servers", "members", ...(manages(mine) ? ["invites"] : []), "activity", ...(hosted.length ? ["storage"] : []), "settings"] as const).map((one) => (
-            <button key={one} type="button" role="tab" aria-selected={!extraOn && tab === one} className={`ui-tab ${!extraOn && tab === one ? "on" : ""}`} onClick={() => { extra?.pick(null); setTab(one as typeof tab); }}>
-              {one === "servers" ? tr("Servers") : one === "members" ? tr("Members") : one === "invites" ? tr("Invites") : one === "storage" ? tr("Storage") : one === "settings" ? tr("Settings") : tr("Activity")}
-              {one === "invites" && requests.length > 0 && <i className="ui-tab-dot" aria-hidden />}
-            </button>
-          ))}
-          {extra?.tabs.map((one) => (
-            <button key={one.value} type="button" role="tab" aria-selected={extraOn === one.value} className={`ui-tab ${extraOn === one.value ? "on" : ""}`} onClick={() => extra.pick(one.value)}>
-              {one.label}
-            </button>
-          ))}
+          {tabs.map((one) => {
+            const on = one.key === "activity" ? onActivity : one.own ? extraOn === one.key : !extraOn && tab === one.key;
+            return (
+              <button
+                key={one.key}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                className={`ui-tab ${on ? "on" : ""}`}
+                onClick={() => {
+                  extra?.pick(one.own ? one.key : null);
+                  if (!one.own) setTab(one.key as typeof tab);
+                }}
+              >
+                {one.label}
+                {one.key === "invites" && requests.length > 0 && <i className="ui-tab-dot" aria-hidden />}
+              </button>
+            );
+          })}
         </div>
       </header>
       <div className="mlt-view-grid">
       <div className="mlt-view-main">
+      {onActivity && hasLog && (
+        <FilterTabs
+          className="mlt-sub-tabs"
+          label={tr("Activity")}
+          value={extraOn === "log" ? "log" : "team"}
+          onChange={(next) => {
+            setTab("activity");
+            extra?.pick(next === "log" ? "log" : null);
+          }}
+          options={[
+            { value: "team", label: tr("Team changes") },
+            { value: "log", label: tr("Work on this PC") },
+          ]}
+        />
+      )}
       {extraOn && <div className="mlt-extra">{extra?.content}</div>}
       {!extraOn && (
       <>
@@ -1501,7 +1536,6 @@ function TeamPanel({
               <section key={group.role} className="mlt-mem-group">
                 <h3>
                   {roleName(group.role)}
-                  <b>{group.people.length}</b>
                 </h3>
                 <List variant="card" density="compact" className="mlt-members">
                   {group.people.map(memberRow)}
@@ -1518,7 +1552,6 @@ function TeamPanel({
             <section className="mlt-inv-part">
               <h3>
                 {tr("Waiting to join")}
-                <b>{requests.length}</b>
               </h3>
               <List variant="card" density="compact" className="mlt-members">
                 {requests.map((request) => (
@@ -1668,7 +1701,6 @@ function TeamPanel({
           <section className="mlt-inv-part">
             <h3>
               {tr("Open links")}
-              <b>{invites.length}</b>
             </h3>
             {invites.length === 0 ? (
               <p className="muted mlt-empty">{tr("No open invite links.")}</p>

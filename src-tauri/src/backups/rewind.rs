@@ -150,6 +150,24 @@ fn skip_dir(dir: &Path, name: &str) -> bool {
         || dir.join("level.dat").is_file()
 }
 
+const APP_STATE: &[&str] = &[
+    "live.json",
+    "loaded.json",
+    "inventories.json",
+    "integrations.json",
+    "commands.json",
+    "web-status.json",
+    "studio/live.json",
+    "studio/status.json",
+];
+
+fn app_state(path: &str) -> bool {
+    ["plugins/Monolab/", "plugins/data/monolab/", "config/monolab/"]
+        .iter()
+        .find_map(|home| path.strip_prefix(home))
+        .is_some_and(|rest| APP_STATE.contains(&rest) || rest.starts_with("map/") || rest.starts_with("players/"))
+}
+
 fn looks_binary(bytes: &[u8]) -> bool {
     bytes.iter().take(8_000).any(|byte| *byte == 0)
 }
@@ -185,6 +203,9 @@ pub fn walk(root: &Path) -> Vec<(String, u64, u64)> {
             let mtime = meta.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map(|at| at.as_millis() as u64).unwrap_or(0);
             let Ok(relative) = path.strip_prefix(root) else { continue };
             let relative = relative.to_string_lossy().replace('\\', "/");
+            if app_state(&relative) {
+                continue;
+            }
             out.push((relative, mtime, meta.len()));
         }
     }
@@ -267,7 +288,7 @@ impl Store {
     pub fn list(&self, path: Option<&str>, limit: usize) -> Vec<RewindEntry> {
         let mut all = self.entries();
         all.reverse();
-        all.into_iter().filter(|one| path.is_none_or(|wanted| one.path == wanted)).take(limit).collect()
+        all.into_iter().filter(|one| !app_state(&one.path) && path.is_none_or(|wanted| one.path == wanted)).take(limit).collect()
     }
 
     pub fn scan(&self, root: &Path, by: &dyn Fn(&str, u64) -> Option<String>) -> Result<Vec<RewindEntry>, String> {
@@ -317,6 +338,9 @@ impl Store {
         for relative in gone {
             let Some(seen) = index.remove(&relative) else { continue };
             changed_index = true;
+            if app_state(&relative) {
+                continue;
+            }
             let who = by(&relative, now_secs());
             out.push(RewindEntry {
                 id: stamp(),
@@ -522,6 +546,22 @@ mod tests {
         let objects: usize =
             fs::read_dir(store.dir.join("objects")).unwrap().flatten().map(|one| fs::read_dir(one.path()).unwrap().count()).sum();
         assert!(objects <= 8, "old content should be dropped, found {objects}");
+    }
+
+    #[test]
+    fn files_the_addon_writes_itself_stay_out() {
+        let (root, store) = sandbox("own");
+        fs::create_dir_all(root.join("plugins/Monolab/studio/recipe")).unwrap();
+        store.scan(&root, &|_, _| None).unwrap();
+        touch(&root.join("plugins/Monolab/live.json"), "{}");
+        touch(&root.join("plugins/Monolab/studio/status.json"), "{}");
+        touch(&root.join("plugins/Monolab/studio/recipe/sword.yml"), "a: 1\n");
+        let seen = store.scan(&root, &|_, _| None).unwrap();
+        let paths: Vec<&str> = seen.iter().map(|one| one.path.as_str()).collect();
+        assert_eq!(paths, ["plugins/Monolab/studio/recipe/sword.yml"]);
+        assert!(app_state("plugins/Monolab/map/status.json") && app_state("plugins/data/monolab/live.json"));
+        assert!(!app_state("plugins/Monolab/config.yml"));
+        assert!(!app_state("plugins/Other/live.json"));
     }
 
     #[test]

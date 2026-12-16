@@ -4,7 +4,7 @@ import { tk, tr, trBack } from "../../lib/i18n";
 import { date, relativeTime } from "../../lib/format";
 import { type LogLevel, lineMatches } from "../../lib/logFilter";
 import { period, useAttention } from "../../lib/polling";
-import { Banner, EmptyState, FilterTabs, SearchField } from "../primitives";
+import { Banner, EmptyState, FilterTabs, List, ListGroup, ListRow, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { CrashPanel } from "../panels/CrashPanel";
@@ -151,6 +151,28 @@ export function LogsPage({
     }
   }
 
+  const activity = useMemo(() => {
+    const look: Record<string, { title: string; tone: string }> = {
+      start: { title: tr("Started"), tone: "ok" },
+      stop: { title: tr("Stopped"), tone: "" },
+      crash: { title: tr("Crashed"), tone: "danger" },
+      restart: { title: tr("Restarted"), tone: "warn" },
+    };
+    const starts = (runs ?? []).filter((one) => one.kind === "start").map((one) => one.at);
+    const rows = [
+      ...(runs ?? []).map((one, index) => ({ key: `run-${one.at}-${index}`, at: one.at, title: look[one.kind]?.title ?? one.kind, tone: look[one.kind]?.tone ?? "", detail: trBack(one.detail) })),
+      ...auditEntries
+        .filter((one) => !(one.action === "Server start" && starts.some((at) => Math.abs(at - one.createdAt) <= 5)))
+        .map((one) => ({ key: `audit-${one.id}`, at: one.createdAt, title: trBack(one.action), tone: "plain", detail: trBack(one.detail) })),
+    ].sort((a, b) => b.at - a.at);
+    const days = new Map<string, typeof rows>();
+    for (const one of rows) {
+      const day = new Date(one.at * 1000).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric", weekday: "short" });
+      days.set(day, [...(days.get(day) ?? []), one]);
+    }
+    return [...days.entries()];
+  }, [runs, auditEntries]);
+
   return (
     <div className="tool-content log-page">
       <div className="wb-head log-head">
@@ -167,7 +189,14 @@ export function LogsPage({
         />
         {view === "read" && (
         <>
-        <span className="live-spacer" />
+        <LogFilters
+          filter={{ ...logNarrow, query: logQuery, levels: logLevelView }}
+          onChange={(next) => {
+            setLogQuery(next.query);
+            setLogLevelView(next.levels);
+            setLogNarrow({ source: next.source, from: next.from, to: next.to, name: next.name });
+          }}
+        />
         <Dropdown
           value={readLogFile}
           onChange={(file) => {
@@ -198,63 +227,32 @@ export function LogsPage({
         )}
       </div>
       <div className="page-body">
-      {(view === "audit" || view === "runs") && (
-        <div className="log-view audit">
-      <section className="audit-center">
-        <div className="audit-heading">
-          <div>
-            <strong>{tr("App activity")}</strong>
-            <p>{tr("Records starts, stops, settings and file saves, backups and upgrades.")}</p>
-          </div>
-        </div>
-        {auditEntries.length ? (
-          <div className="audit-list">
-            {auditEntries.map((entry) => (
-              <article key={entry.id}>
-                <b>{trBack(entry.category)}</b>
-                <div>
-                  <strong>{trBack(entry.action)}</strong>
-                  <p>{trBack(entry.detail)}</p>
-                </div>
-                <time>{date(entry.createdAt)}</time>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <p className="alert-empty">{tr("No audit entries for this server yet.")}</p>
-        )}
-      </section>
-        </div>
-      )}
       {(view === "runs" || view === "audit") && (
         <div className="log-view">
           {runs === null ? (
             <p className="muted tool-empty">{tr("Loading…")}</p>
-          ) : runs.length === 0 ? (
+          ) : activity.length === 0 ? (
             <EmptyState
               icon="clock"
-              title={tr("No run history yet")}
-              hint={tr("Starts, stops and crashes are recorded here from now on. SSH and panel servers are recorded while the app is open.")}
+              title={tr("Nothing yet.")}
+              hint={tr("Starts, stops, crashes, settings and file saves, backups and upgrades are recorded here.")}
             />
           ) : (
-            <div className="run-list">
-              {runs.map((one, index) => {
-                const look = {
-                  start: { label: tr("Started"), tone: "ok" },
-                  stop: { label: tr("Stopped"), tone: "muted" },
-                  crash: { label: tr("Crashed"), tone: "danger" },
-                  restart: { label: tr("Restarted"), tone: "warn" },
-                }[one.kind] ?? { label: one.kind, tone: "muted" };
-                return (
-                  <article key={`${one.at}-${index}`} className={`run-${look.tone}`}>
-                    <span className="run-mark" />
-                    <strong>{look.label}</strong>
-                    <p>{trBack(one.detail)}</p>
-                    <time data-tip={date(one.at)}>{relativeTime(one.at)}</time>
-                  </article>
-                );
-              })}
-            </div>
+            <List className="activity-list" label={tr("Activity")}>
+              {activity.map(([day, rows]) => (
+                <ListGroup key={day} title={day}>
+                  {rows.map((one) => (
+                    <ListRow
+                      key={one.key}
+                      leading={<span className={`run-mark ${one.tone}`} />}
+                      title={one.title}
+                      subtitle={one.detail || undefined}
+                      meta={<time data-tip={date(one.at)}>{new Date(one.at * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</time>}
+                    />
+                  ))}
+                </ListGroup>
+              ))}
+            </List>
           )}
         </div>
       )}
@@ -281,14 +279,6 @@ export function LogsPage({
           {crashReports[0].exception && <code className="crash-inline">{crashReports[0].exception}</code>}
         </Banner>
       )}
-      <LogFilters
-        filter={{ ...logNarrow, query: logQuery, levels: logLevelView }}
-        onChange={(next) => {
-          setLogQuery(next.query);
-          setLogLevelView(next.levels);
-          setLogNarrow({ source: next.source, from: next.from, to: next.to, name: next.name });
-        }}
-      />
       <LogLines
         logs={narrowedLogLines}
         filter={logQuery}
@@ -312,13 +302,14 @@ export function LogsPage({
             >
               <span className="summary-day-top">
                 <strong>{day.date === "Today" ? tr("Today") : day.date}{dailyStats.filter((other) => other.date === day.date).length > 1 && /-(\d+)\.log/.test(day.fileName) ? ` #${day.fileName.match(/-(\d+)\.log/)?.[1]}` : ""}</strong>
-                <small>{tr("{0, plural, one {# player} other {# players}}", [day.uniquePlayers])}</small>
+                {day.uniquePlayers > 0 && <small>{tr("{0, plural, one {# player} other {# players}}", [day.uniquePlayers])}</small>}
               </span>
               <span className="summary-day-counts">
-                <span>{tr("Joins")} <b>{day.joins}</b></span>
-                <span>{tr("Chat")} <b>{day.chats}</b></span>
-                <span>{tr("Deaths")} <b>{day.deaths}</b></span>
-                <span className={day.errors ? "has-errors" : ""}>{tr("Errors")} <b>{day.errors}</b></span>
+                {day.joins > 0 && <span>{tr("Joins")} <b>{day.joins}</b></span>}
+                {day.chats > 0 && <span>{tr("Chat")} <b>{day.chats}</b></span>}
+                {day.deaths > 0 && <span>{tr("Deaths")} <b>{day.deaths}</b></span>}
+                {day.errors > 0 && <span className="has-errors">{tr("Errors")} <b>{day.errors}</b></span>}
+                {day.joins + day.chats + day.deaths + day.errors === 0 && <span>{tr("Nothing happened")}</span>}
               </span>
               {/^[\w.*-]{1,20}$/.test(day.busiestPlayer) && <small className="summary-day-busy">{tr("Most active: {0}", [day.busiestPlayer])}</small>}
             </button>

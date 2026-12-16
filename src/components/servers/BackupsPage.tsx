@@ -261,6 +261,7 @@ export function BackupsPage({
         </span>
       </div>
     );
+  const total = backupList.reduce((sum, one) => sum + (one.sizeMib ?? 0), 0);
   return (
     <>
     <div className="tool-content backup-page">
@@ -275,13 +276,17 @@ export function BackupsPage({
           ]}
         />
         <span className="live-spacer" />
+        {view === "backups" && backupList.length > 0 && (
+          <span className="props-note" data-tip={date(backupList[0].createdAt)}>
+            {total >= 1024 ? `${(total / 1024).toFixed(1)} GB` : `${total.toFixed(1)} MB`} · {tr("last {0}", [relativeTime(backupList[0].createdAt)])}
+          </span>
+        )}
         {view === "backups" && actions}
       </div>
       <div className="page-body">
       {view === "timeline" ? (
         <Timeline serverId={server.id} backups={backupList} onOpenBackup={(name) => onOpen(name)} onOpenHistory={onHistory} />
       ) : (() => {
-        const total = backupList.reduce((sum, one) => sum + (one.sizeMib ?? 0), 0);
         const kindOf = (one: (typeof backupList)[number]) => (one.worldsOnly ? "worlds" : /picked$/.test(one.note) ? "picked" : "full");
         const kindLabel = { full: tr("Whole server"), worlds: tr("Worlds only"), picked: tr("Picked files") };
         const kindIcon = { full: "archive", worlds: "map", picked: "check" };
@@ -292,45 +297,34 @@ export function BackupsPage({
         }
         return (
           <>
-            <header className="bk-head">
-              <div className="bk-summary">
-                {backupList.length > 0 && (
-                  <p>
-                      {total >= 1024 ? `${(total / 1024).toFixed(1)} GB` : `${total.toFixed(1)} MB`}
-                      {" · "}
-                      <span data-tip={date(backupList[0].createdAt)}>{tr("last {0}", [relativeTime(backupList[0].createdAt)])}</span>
-                  </p>
-                )}
-                <small data-tip={tr("A backup is created automatically before upgrades. Backups are deleted after the configured retention period.")}>
-                  <Icon name="info" />
-                  {tr("Monolab also backs up before upgrades.")}
-                </small>
-              </div>
             {!server.panelHost && (
-              <section className="bk-rules" aria-label={tr("Automatic backup")}>
-                <div className="bk-rules-head">
-                  <Icon name="schedule" />
-                  <span>{tr("Automatic backup")}</span>
-                  <button type="button" className="button secondary small" onClick={newRule}>
-                    <Icon name="plus" />
-                    {tr("Add rule")}
-                  </button>
-                </div>
-                {sharedRule && (
-                  <p className="bk-rules-note">
-                    {tr("A rule for all servers also runs: {0}.", [ruleWhen(sharedRule)])}
-                    {onSchedule && (
+              <section className="ov-list bk-rules" aria-label={tr("Automatic backup")}>
+                <div className="ov-row">
+                  <div className="ov-name">
+                    <strong>{tr("Automatic backup")}</strong>
+                    <small>
+                      {sharedRule
+                        ? tr("A rule for all servers also runs: {0}.", [ruleWhen(sharedRule)])
+                        : ownRules.length
+                          ? tr("Monolab also backs up before upgrades.")
+                          : tr("Add a rule to back up on a schedule. Monolab also backs up before upgrades.")}
+                    </small>
+                  </div>
+                  <div className="ov-control">
+                    {sharedRule && onSchedule && (
                       <button type="button" className="button ghost small" onClick={onSchedule}>
                         {tr("Change")}
                       </button>
                     )}
-                  </p>
-                )}
-                {ownRules.length === 0 && !sharedRule && <p className="bk-rules-note">{tr("No automatic backups yet. Add a rule to back up on a schedule.")}</p>}
+                    <button type="button" className="button secondary small" onClick={newRule}>
+                      <Icon name="plus" />
+                      {tr("Add rule")}
+                    </button>
+                  </div>
+                </div>
                 {ownRules.map((rule) => (
-                  <div key={rule.id} className={`bk-rule ${rule.enabled ? "" : "off"}`}>
-                    <Switch checked={rule.enabled} aria-label={tr("Enable")} onChange={(event) => void toggleRule(rule, event.target.checked)} />
-                    <div className="bk-rule-text">
+                  <div key={rule.id} className={`ov-row ${rule.enabled ? "" : "off"}`}>
+                    <div className="ov-name">
                       <strong>{rule.name}</strong>
                       <small>
                         {[
@@ -348,23 +342,25 @@ export function BackupsPage({
                         </small>
                       )}
                     </div>
-                    <DropdownMenu
-                      align="end"
-                      trigger={
-                        <button type="button" className="icon-button" aria-label={tr("More")} data-tip={tr("More")}>
-                          <Icon name="dots" />
-                        </button>
-                      }
-                      items={[
-                        { label: tr("Edit"), icon: "pencil", onSelect: () => setRuleDraft({ ...rule, backupScope: rule.backupScope || (worldsDefault ? "worlds" : "all") }) },
-                        { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => void deleteRule(rule) },
-                      ]}
-                    />
+                    <div className="ov-control">
+                      <DropdownMenu
+                        align="end"
+                        trigger={
+                          <button type="button" className="icon-button" aria-label={tr("More")} data-tip={tr("More")}>
+                            <Icon name="dots" />
+                          </button>
+                        }
+                        items={[
+                          { label: tr("Edit"), icon: "pencil", onSelect: () => setRuleDraft({ ...rule, backupScope: rule.backupScope || (worldsDefault ? "worlds" : "all") }) },
+                          { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => void deleteRule(rule) },
+                        ]}
+                      />
+                      <Switch checked={rule.enabled} aria-label={tr("Enable")} onChange={(event) => void toggleRule(rule, event.target.checked)} />
+                    </div>
                   </div>
                 ))}
               </section>
             )}
-            </header>
             {backupList.length ? (
               <List className="bk-days" label={tr("Backups")}>
                 {[...byDay.entries()].map(([day, list]) => (

@@ -274,6 +274,7 @@
 
 .studio-held-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .studio-held-bar .studio-field { flex: 1 1 220px; min-width: 0; margin: 0; }
+.studio-held-bar .button { height: 36px; }
 .studio-held-text { width: 100%; min-height: 360px; padding: 12px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); color: var(--text); font-family: var(--code); font-size: var(--fs-label); line-height: 1.5; resize: vertical; }
 .studio-held-problem { margin: 0; font-size: var(--fs-label); color: var(--danger); }
 .studio-sync-lines { display: grid; gap: 4px; margin: 0; padding-left: 20px; font-size: var(--fs-label); color: var(--text-2); }

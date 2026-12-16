@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { AddonsPage } from "./AddonsPage";
 import { BrowsePage } from "./BrowsePage";
 import { CoreIcon } from "../components/ui/CoreIcon";
@@ -12,6 +13,10 @@ import type { AppController } from "./useAppController";
 
 export function ServerScreen({ app }: { app: AppController }) {
   const { browseOpen, depAsk, dialogBusy, hostChip, loadTool, pings, railOn, railSlots, resources, runControls, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, split, tool } = app;
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    tabs.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [tool, selected?.id]);
   if (!selected) return null;
   const live = selected.status === "running" || selected.status === "stopping";
   const res = resources[selected.id];
@@ -82,7 +87,7 @@ export function ServerScreen({ app }: { app: AppController }) {
                 {runControls}
               </div>
             </header>
-            <nav className="srv-tabs" aria-label={tr("Server tools")}>
+            <nav ref={tabs} className="srv-tabs" onWheel={(event) => { event.currentTarget.scrollLeft += event.deltaY; }} aria-label={tr("Server tools")}>
               {slots.filter(({ group }) => group !== "app").map(tab)}
               {slots.filter(({ group }) => group === "app").map(tab)}
             </nav>

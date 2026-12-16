@@ -539,7 +539,7 @@
 }
 .ide-status-gap { flex: 1; }
 .ide-status-dirty { display: inline-flex; align-items: center; gap: 8px; color: var(--text); }
-@media (max-width: 900px) { .ide { grid-template-columns: minmax(0, 1fr); } .ide-explorer { display: none; } }
+@media (max-width: 760px) { .app-shell.wb .ide.files-ide { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(180px, 2fr) minmax(0, 3fr); } }
 .panel-place-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
 .panel-place-head strong { font-size: var(--fs-body); color: var(--text-2); }
 .panel-row-action { justify-self: end; }

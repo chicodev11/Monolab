@@ -81,8 +81,8 @@
 .mlt-view-grid {
   display: grid;
   align-items: start;
-  gap: 14px;
-  min-width: 0; grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 16px;
+  min-width: 0; grid-template-columns: minmax(0, 1fr) 260px;
 }
 .mlt-view-main { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .mlt-view-aside { position: sticky; top: 0; display: grid; gap: 12px; min-width: 0; }
@@ -91,18 +91,18 @@
 .mlt-view-main > .mlt-team-actions,
 .mlt-view-main > .mlt-nodes,
 .mlt-view-main > .mlt-activity,
-.mlt-view-main > .mlt-settings > .mlt-set {
+.mlt-view-main > .mlt-settings {
   margin: 0;
-  padding: 16px 16px;
+  padding: 16px 20px;
   border: 0;
   border-radius: var(--r-lg);
-  background: var(--panel);
+  background: var(--bg);
 }
 .mlt-view-main > .mlt-empty { font-size: var(--fs-body); line-height: 1.5; }
 .mlt-view-main > .mlt-activity { padding: 8px; }
 .mlt-view-main > .mlt-activity li { border-radius: var(--r-sm); }
 .mlt-view-main > .mlt-activity li:hover { background: var(--raise); }
-.mlt-view-main .list-card { --list-pad: 12px; }
+.mlt-view-main .list-card { --list-pad: 16px; background: var(--bg); }
 
 .mlt-view .list-row { row-gap: 8px; }
 .mlt-view .list-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
@@ -111,19 +111,20 @@
 .mlt-view-main > .mlt-team-actions > small { flex-basis: 100%; }
 .mlt-view-main > .mlt-team-actions .dropdown { min-width: 200px; }
 
-.mlt-view-main > .mlt-nodes { display: grid; gap: 12px; }
-.mlt-nodes .list-card { background: var(--panel-2); }
+.mlt-view-main .mlt-nodes .list-card { background: var(--panel); }
 .mlt-nodes .mlt-node-code code { background: var(--panel-2); }
 .mlt-nodes > .button { justify-self: start; }
 .mlt-nodes .mlt-team-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mlt-nodes .mlt-team-actions > small { flex-basis: 100%; }
 .mlt-node-log { padding: 8px; border-radius: var(--r-md); background: var(--panel-2); }
 
-.mlt-settings { display: grid; gap: 12px; }
-.mlt-set { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.mlt-settings { display: grid; }
+.mlt-view-main > .mlt-settings { padding: 0 20px; }
+.mlt-settings > * + * { border-top: 1px solid var(--line-soft); }
+.mlt-set { display: flex; min-height: 72px; padding: 12px 0; box-sizing: border-box; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .mlt-set-text { display: grid; gap: 3px; flex: 1 1 260px; min-width: 0; }
-.mlt-set-text strong { font-size: var(--fs-body); font-weight: 600; }
-.mlt-set-text small { font-size: var(--fs-label); line-height: 1.45; }
+.mlt-set-text strong, .mlt-settings > .mlt-nodes strong { font-size: var(--fs-card); font-weight: 600; }
+.mlt-set-text small, .mlt-settings > .mlt-nodes small { font-size: var(--fs-body); line-height: 1.5; }
 .mlt-set .mlt-rename { display: flex; align-items: center; gap: 8px; flex: 0 1 380px; min-width: 0; }
 .mlt-set .mlt-rename input { flex: 1; min-width: 0; text-align: left; }
 .mlt-set-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -134,7 +135,7 @@
 .mlt-people li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mlt-people li > small { flex: none; font-size: var(--fs-label); }
 .mlt-people .mlt-avatar { width: 28px; height: 28px; font-size: var(--fs-label); }
-.mlt-people .mlt-avatar .status-dot { box-shadow: 0 0 0 2px var(--panel); }
+.mlt-people .mlt-avatar .status-dot { box-shadow: 0 0 0 2px var(--bg); }
 .mlt-activity.compact { gap: 0; }
 .mlt-activity.compact li { flex-direction: column; gap: 2px; padding: 8px 0; font-size: var(--fs-label); line-height: 1.4; }
 .mlt-activity.compact time { font-size: var(--fs-label); }
@@ -164,7 +165,7 @@
 }
 .mlt-switcher:hover, .mlt-switcher[data-state="open"] { background: var(--raise); color: var(--text); }
 .mlt-switcher svg { width: 16px; height: 16px; }
-.mlt-view-name h2 { flex: 0 1 auto; min-width: 0; padding-right: 0; }
+.add-modal .mlt-view-name h2 { flex: 0 1 auto; min-width: 0; padding-right: 0; }
 .mlt-view-side { display: flex; align-items: center; gap: 12px; }
 .mlt-view-head .mlt-tab-row { grid-column: 1 / -1; justify-self: start; margin-top: 10px; max-width: 100%; flex-wrap: wrap; }
 
@@ -189,20 +190,17 @@ label.mlt-access-row { cursor: pointer; }
 .mlt-access-text strong { font-size: var(--fs-body); font-weight: 600; }
 .mlt-access-text small { font-size: var(--fs-label); line-height: 1.45; }
 
-.mlt-view-main > .mlt-settings > .mlt-nodes {
-  margin: 0;
-  padding: 16px 16px;
-  border: 0;
-  border-radius: var(--r-lg);
-  background: var(--panel);
-}
+.mlt-settings > .mlt-nodes { position: relative; padding: 16px 0; }
+.mlt-settings > .mlt-nodes > .button { position: absolute; top: 22px; right: 0; }
+.mlt-settings > .mlt-nodes > .mlt-nodes-head { padding-right: 140px; }
+.mlt-sub-tabs { flex: none; align-self: start; justify-self: start; }
 
 .mlt-top-tabs { align-self: flex-start; margin: 0 0 18px; }
 .mlt-home[hidden] { display: none; }
 .mlt-extra { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .mlt-extra .team-log-head strong { display: none; }
 .mlt-extra .team-log-head { margin-top: 0; }
-.mlt-roster { display: grid; gap: 18px; padding: 16px 16px; border-radius: var(--r-lg); background: var(--panel); }
+.mlt-roster { display: grid; gap: 18px; padding: 16px 16px; border-radius: var(--r-lg); background: var(--bg); }
 .mlt-roster-group { display: grid; gap: 6px; }
 .mlt-roster-group h3 { margin: 0; font-size: var(--fs-label); font-weight: 600; color: var(--text-3); }
 .mlt-roster-group h3 .muted { margin-left: 4px; font-weight: 500; }
@@ -216,11 +214,10 @@ label.mlt-access-row { cursor: pointer; }
 .mlt-mem-search { flex: 1 1 240px; max-width: 360px; }
 .mlt-mem-bar > .button { margin-left: auto; }
 .mlt-mem-bar > .button svg { width: 14px; height: 14px; }
-.mlt-mem-note { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 12px 16px; border-radius: var(--r-lg); background: var(--panel); color: var(--text-2); font-size: var(--fs-body); line-height: 1.5; }
+.mlt-mem-note { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 12px 16px; border-radius: var(--r-lg); background: var(--bg); color: var(--text-2); font-size: var(--fs-body); line-height: 1.5; }
 .mlt-mem-note svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--text-3); }
 .mlt-mem-group, .mlt-inv-part { display: grid; gap: 8px; }
 .mlt-mem-group > h3, .mlt-inv-part > h3 { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; padding: 0 4px; color: var(--text-2); font-size: var(--fs-body); font-weight: 600; }
-.mlt-mem-group > h3 b, .mlt-inv-part > h3 b { min-width: 20px; height: 20px; padding: 0 8px; border-radius: var(--r-full); background: var(--raise); color: var(--text-2); font-size: var(--fs-label); display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
 .mlt-mem-row .list-title { font-size: var(--fs-body); }
 .mlt-mem-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .mlt-mem-name code { font: 500 var(--fs-body) var(--code); }
@@ -231,7 +228,7 @@ label.mlt-access-row { cursor: pointer; }
 .mlt-mem-gap { display: inline-block; width: 32px; }
 
 .mlt-inv-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; gap: 12px; }
-.mlt-inv-card { display: grid; gap: 14px; min-width: 0; padding: 20px; border-radius: var(--r-lg); background: var(--panel); }
+.mlt-inv-card { display: grid; gap: 14px; min-width: 0; padding: 20px; border-radius: var(--r-lg); background: var(--bg); }
 .mlt-inv-card > header { display: flex; align-items: flex-start; gap: 12px; }
 .mlt-inv-card > header > div { display: grid; gap: 3px; min-width: 0; }
 .mlt-inv-card > header strong { font-size: var(--fs-card); font-weight: 650; }
@@ -264,4 +261,4 @@ label.mlt-access-row { cursor: pointer; }
 .mlt-inv-uses { display: grid; justify-items: end; gap: 4px; min-width: 84px; color: var(--text-3); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 .mlt-inv-bar { display: block; width: 84px; height: 4px; overflow: hidden; border-radius: var(--r-full); background: var(--raise); }
 .mlt-inv-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text-3); }
-.mlt-view-main > .mlt-inv-part > .mlt-empty { margin: 0; padding: 16px 16px; border-radius: var(--r-lg); background: var(--panel); font-size: var(--fs-body); }
+.mlt-view-main > .mlt-inv-part > .mlt-empty { margin: 0; padding: 16px 16px; border-radius: var(--r-lg); background: var(--bg); font-size: var(--fs-body); }

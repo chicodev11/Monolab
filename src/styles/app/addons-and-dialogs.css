@@ -687,8 +687,7 @@ body.drag-scrolling * {
   user-select: none;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
-  background:
-    repeating-conic-gradient(var(--bg) 0% 25%, var(--bg-rail) 0% 50%) 50% / 24px 24px;
+  background: var(--inset);
   cursor: grab;
 }
 .map-view.dragging { cursor: grabbing; }

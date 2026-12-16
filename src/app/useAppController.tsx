@@ -682,7 +682,6 @@ export function useAppController() {
   const [resources, setResources] = useState<Record<string, Resource>>({});
   const [pings, setPings] = useState<Record<string, Ping>>({});
   const [addons, setAddons] = useState<Addon[]>([]);
-  const [geyserBusy, setGeyserBusy] = useState(false);
   const addonUpdateBy = useMemo(
     () => new Map((addonUpdates ?? []).map((one) => [one.fileName, one])),
     [addonUpdates],
@@ -3067,22 +3066,6 @@ ${payload.plugin}`;
     setSparkStartedAt(Date.now());
     await sendConsoleCommand("spark profiler stop");
     setNotice(tr("spark is uploading the results. A results button appears here in a moment."));
-  }
-  const geyserInstalled =
-    addons.some((one) => /geyser/i.test(`${one.name} ${one.fileName}`)) && addons.some((one) => /floodgate/i.test(`${one.name} ${one.fileName}`));
-  async function installGeyser() {
-    if (!selected) return;
-    const target = selected;
-    setGeyserBusy(true);
-    setNotice(tr("Downloading Geyser and Floodgate."));
-    try {
-      setNotice(trBack(await commands.installGeyser(target.id)));
-      setAddons(await commands.scanAddons(target.id));
-    } catch (error) {
-      setError(trBack(String(error)));
-    } finally {
-      setGeyserBusy(false);
-    }
   }
   async function installSpark() {
     if (!selected) return;
@@ -5542,8 +5525,6 @@ ${payload.plugin}`;
     forgetTab,
     form,
     getPack,
-    geyserBusy,
-    geyserInstalled,
     glyphLooks,
     goAgent,
     goBack,
@@ -5576,7 +5557,6 @@ ${payload.plugin}`;
     innerPlace,
     installAddon,
     installAppVersion,
-    installGeyser,
     installProgressLabel,
     installSpark,
     installUpdate,
@@ -5859,7 +5839,6 @@ ${payload.plugin}`;
     setFilter,
     setFindings,
     setForm,
-    setGeyserBusy,
     setGroupDraft,
     setHeldHints,
     setHintAt,

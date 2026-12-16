@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { onWeb } from "../../lib/bridge";
 import { commands, type DbHostView, type ServerDb, type SshHostView } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
-import { Banner, Button, Card, DropdownMenu, EmptyState, IconButton, List, ListRow, Skeleton } from "../primitives";
+import { Banner, Button, Card, DropdownMenu, IconButton, List, ListRow, Skeleton } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { SqliteFiles, TableBrowser } from "./DatabaseViews";
@@ -115,43 +115,40 @@ export function DatabasesPage({
   return (
     <div className="pt-page">
       <div className="pt-body">
-        <div className="pt-head db-head">
-          <span className="db-head-icon" aria-hidden>
-            <Icon name="database" />
-          </span>
-          <p className="muted">{tr("MySQL and MariaDB databases for plugins.")}</p>
-          {!onWeb && hosts.length > 0 && (
-            <>
-              <IconButton icon="settings" label={tr("Manage hosts")} onClick={onOpenHosts} />
-              <DropdownMenu
-                trigger={
-                  <button type="button" className="icon-button" aria-label={tr("Add database")} data-tip={tr("Add database")}>
-                    <Icon name="plus" />
-                  </button>
-                }
-                items={[
-                  {
-                    label: tr("New database"),
-                    icon: "database",
-                    onSelect: () => {
-                      setForm("create");
-                      setNewName("");
-                      setNewHost(hosts.length === 1 ? hosts[0].id : "");
-                    },
+        {!onWeb && hosts.length > 0 && (
+          <div className="wb-head">
+            <span className="live-spacer" />
+            <Button variant="ghost" size="sm" icon="settings" onClick={onOpenHosts}>
+              {tr("Manage hosts")}
+            </Button>
+            <DropdownMenu
+              trigger={
+                <Button size="sm" icon="plus">
+                  {tr("Add database")}
+                </Button>
+              }
+              items={[
+                {
+                  label: tr("New database"),
+                  icon: "database",
+                  onSelect: () => {
+                    setForm("create");
+                    setNewName("");
+                    setNewHost(hosts.length === 1 ? hosts[0].id : "");
                   },
-                  {
-                    label: tr("Add existing database"),
-                    icon: "plug",
-                    onSelect: () => {
-                      setForm("link");
-                      setLink({ ...BLANK, database: "" });
-                    },
+                },
+                {
+                  label: tr("Add existing database"),
+                  icon: "plug",
+                  onSelect: () => {
+                    setForm("link");
+                    setLink({ ...BLANK, database: "" });
                   },
-                ]}
-              />
-            </>
-          )}
-        </div>
+                },
+              ]}
+            />
+          </div>
+        )}
 
         {form === "create" && (
           <Popup title={tr("Add database")} onClose={() => !busy && setForm(null)}>
@@ -209,36 +206,41 @@ export function DatabasesPage({
           </Popup>
         )}
 
-        {!rows.length && !onWeb && !hosts.length ? (
-          <div className="db-empty">
-          <EmptyState
-            icon="database"
-            title={tr("Connect a database server first")}
-            hint={tr("Plugins like LuckPerms or CoreProtect can keep their data in MySQL or MariaDB.")}
-            action={
-              <div className="empty-actions">
-                <Button variant="secondary" icon="plug" onClick={onOpenHosts}>
-                  {tr("Connect")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setForm("link");
-                    setLink({ ...BLANK, database: "" });
-                  }}
-                >
-                  {tr("Add existing database")}
-                </Button>
+        {!rows.length ? (
+          <section className="ov-list">
+            <div className="ov-row">
+              <span className="ov-mark" aria-hidden>
+                <Icon name="database" />
+              </span>
+              <div className="ov-name">
+                <strong>MySQL · MariaDB</strong>
+                <small>
+                  {onWeb
+                    ? tr("Databases are added in the app.")
+                    : hosts.length
+                      ? tr("For plugins that use MySQL, such as LuckPerms or CoreProtect, create a database and add the connection details to their settings.")
+                      : tr("Plugins like LuckPerms or CoreProtect can keep their data in MySQL or MariaDB.")}
+                </small>
               </div>
-            }
-          />
-          </div>
-        ) : !rows.length ? (
-          <EmptyState
-            icon="database"
-            title={tr("No databases")}
-            hint={onWeb ? tr("Databases are added in the app.") : hosts.length ? tr("For plugins that use MySQL, such as LuckPerms or CoreProtect, create a database and add the connection details to their settings.") : tr("Add a database host in Manage hosts to create databases, or add one you already have.")}
-          />
+              {!onWeb && !hosts.length && (
+                <div className="ov-control">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setForm("link");
+                      setLink({ ...BLANK, database: "" });
+                    }}
+                  >
+                    {tr("Add existing database")}
+                  </Button>
+                  <Button variant="secondary" size="sm" icon="plug" onClick={onOpenHosts}>
+                    {tr("Connect a server")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </section>
         ) : (
           <Card title={tr("Databases")}>
           <List variant="box" className="pt-list">

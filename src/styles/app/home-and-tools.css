@@ -217,49 +217,11 @@
 .compare-file { display: flex; gap: 8px; margin-bottom: 8px; }
 .compare-file input { flex: 1; min-width: 0; }
 .compare-section .bk-diff { max-height: 360px; overflow: auto; }
-.run-list { display: grid; align-content: start; overflow: auto; min-height: 0; }
-.run-list article { display: grid; grid-template-columns: 12px 96px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 12px 12px; border-bottom: 1px solid var(--line-soft); }
-.run-list strong { font-size: var(--fs-body); font-weight: 600; }
-.run-list p { margin: 0; color: var(--text-3); font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.run-list time { color: var(--text-3); font-size: var(--fs-label); }
 .run-mark { width: 9px; height: 9px; border-radius: 50%; background: var(--text-3); }
-.run-ok .run-mark { background: var(--ok); }
-.run-muted .run-mark { background: transparent; border: 1.5px solid var(--text-3); }
-.run-danger .run-mark { background: var(--danger); border-radius: var(--r-xs); transform: rotate(45deg); }
-.run-warn .run-mark { background: var(--warn); border-radius: var(--r-xs); }
-.audit-list article {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 8px;
-  padding: 12px 12px;
-  border-bottom: 1px solid var(--line-soft);
-  font-size: var(--fs-body);
-}
-.audit-list article:last-child {
-  border-bottom: 0;
-}
-.audit-list article > div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-}
-.audit-list article strong {
-  color: var(--text);
-  font-size: var(--fs-card);
-  font-weight: 600;
-}
-.audit-list article p {
-  color: var(--text-3);
-  font-size: var(--fs-card);
-}
-.audit-list article time {
-  flex: none;
-  color: var(--text-4);
-  font-size: var(--fs-body);
-  white-space: nowrap;
-}
+.run-mark.ok { background: var(--ok); }
+.run-mark.plain { background: transparent; border: 1.5px solid var(--text-4); }
+.run-mark.danger { background: var(--danger); border-radius: var(--r-xs); transform: rotate(45deg); }
+.run-mark.warn { background: var(--warn); border-radius: var(--r-xs); }
 
 .browse-page {
   display: flex;
@@ -809,10 +771,6 @@
   gap: 12px;
   align-content: start;
   overflow-y: auto;
-}
-.log-page .timeline-list,
-.log-page .audit-list {
-  max-height: none;
 }
 .log-view.read {
   grid-template-rows: auto auto minmax(0, 1fr);

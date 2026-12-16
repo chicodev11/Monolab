@@ -91,7 +91,7 @@ export function Sparkline({
           {unit}
         </span>
         <span>
-          {tr("Recent")}{" "}{points.length}{tr("suffix.runsDot")}{" "}{Math.round((points.at(-1)!.at - points[0].at) / 60)}{tr(" min")}</span>
+          {tr("Last {0} readings · {1} min", [points.length, Math.round((points.at(-1)!.at - points[0].at) / 60)])}</span>
         <span>0{unit}</span>
       </div>
     </div>

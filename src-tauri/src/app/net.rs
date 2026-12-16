@@ -17,7 +17,6 @@ const HOSTS: &[&str] = &[
     "akamaihd.net",
     "download.microsoft.com",
     "repo1.maven.org",
-    "geysermc.org",
     "forgecdn.net",
 ];
 

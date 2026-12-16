@@ -148,10 +148,11 @@ export function PropertiesPage({
         const update = (key: string, value: string) =>
           setProperties(properties.map((item) => (item.key === key ? { ...item, value } : item)));
         const iconCard = (
-          <div className="setting-card props-icon">
-            <span className="setting-title">{tr("Server icon")}</span>
-            <p>
-              {tr("The image shown in the Minecraft server list. Any image is resized to 64×64.")}</p>
+          <div className="property-row">
+            <div className="property-label">
+              <strong>{tr("Server icon")}</strong>
+              <small>{tr("The image shown in the Minecraft server list. Any image is resized to 64×64.")}</small>
+            </div>
             <div className="icon-row">
               {icon ? (
                 <img
@@ -249,6 +250,7 @@ export function PropertiesPage({
                           <div className="property-label">
                             <strong>
                               {meta.label}
+                              {meta.known && <code>{entry.key}</code>}
                               {!meta.known && (
                                 <span className="chip subtle" data-tip={tr("This setting isn't recognized, so its original name is shown.")}>
                                   {tr("Unnamed")}
@@ -257,7 +259,6 @@ export function PropertiesPage({
                               {changed.has(entry.key) && <span className="chip changed-chip">{tr("Changed")}</span>}
                             </strong>
                             {meta.description && <small>{meta.description}</small>}
-                            {meta.known && <code>{entry.key}</code>}
                             {changed.has(entry.key) && (() => {
                               const before = savedProperties.find((one) => one.key === entry.key);
                               return (

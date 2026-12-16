@@ -7,11 +7,11 @@ import { DatapackPanel } from "../components/panels/DatapackPanel";
 import { tr } from "../lib/i18n";
 import { EmptyState, SegmentedControl, List, ListRow } from "../components/primitives";
 import { date, relativeTime } from "../lib/format";
-import { CATALOG_CATEGORIES, GEYSER_CORES, MARKET, compactCount, compareVersions, hasWorlds, isLoaderName, loaderChip, releaseVersions, sideLabel, sortLoaders, versionSpan } from "./shared";
+import { CATALOG_CATEGORIES, MARKET, compactCount, compareVersions, hasWorlds, isLoaderName, loaderChip, releaseVersions, sideLabel, sortLoaders, versionSpan } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function BrowsePage({ app }: { app: AppController }) {
-  const { addonCards, addons, browseKind, browseVersionList, browseVersionsOpen, catalogBusy, catalogCategories, catalogEnvironment, catalogHits, catalogLoader, catalogMore, catalogPage, catalogQuery, catalogVersions, cfKeyDraft, cfKeySet, closeProject, getPack, geyserBusy, geyserInstalled, installGeyser, installProgressLabel, installVersion, installWithDependencies, installedProjectIds, installing, marketUpdates, marketUpdating, openBodyLink, openExternal, openProject, packBusy, packGetting, packHits, packSource, projectShown, projectView, saveCfKey, searchCatalog, searchPacks, selected, setBrowseKind, setBrowseOpen, setBrowseVersionsOpen, setCatalogCategories, setCatalogQuery, setCatalogVersions, setCfKeyDraft, setModal, setNotice, setPackHits, setPackSource, setProjectShown, setProjectView, setShotView, updateMarketPlugins } = app;
+  const { addonCards, addons, browseKind, browseVersionList, browseVersionsOpen, catalogBusy, catalogCategories, catalogEnvironment, catalogHits, catalogLoader, catalogMore, catalogPage, catalogQuery, catalogVersions, cfKeyDraft, cfKeySet, closeProject, getPack, installProgressLabel, installVersion, installWithDependencies, installedProjectIds, installing, marketUpdates, marketUpdating, openBodyLink, openExternal, openProject, packBusy, packGetting, packHits, packSource, projectShown, projectView, saveCfKey, searchCatalog, searchPacks, selected, setBrowseKind, setBrowseOpen, setBrowseVersionsOpen, setCatalogCategories, setCatalogQuery, setCatalogVersions, setCfKeyDraft, setModal, setNotice, setPackHits, setPackSource, setProjectShown, setProjectView, setShotView, updateMarketPlugins } = app;
   return selected ? (
         <div className="tool-content browse-page">
             {projectView ? (
@@ -323,24 +323,6 @@ export function BrowsePage({ app }: { app: AppController }) {
                 </button>
               ))}
             </div>
-            )}
-            {browseKind === "addon" && GEYSER_CORES.includes(selected.core) && (
-              <div className="browse-bedrock">
-                <span>
-                  <strong>{tr("Bedrock players")}</strong>
-                  {geyserInstalled
-                    ? tr("Geyser and Floodgate are installed. Bedrock players join on this server's address, port 19132 (UDP). Open that port too if friends join from outside.")
-                    : tr("Geyser lets phones, consoles and Windows Bedrock join this server; Floodgate lets them in without a Java account. Older server versions get ViaVersion too.")}
-                </span>
-                {geyserInstalled ? (
-                  <span className="browse-bedrock-done"><Icon name="check" />{tr("Installed")}</span>
-                ) : (
-                  <button type="button" className="button small secondary" disabled={geyserBusy} data-tip={(geyserBusy) ? tr("Wait until it finishes.") : undefined} onClick={() => void installGeyser()}>
-                    <Icon name={geyserBusy ? "clock" : "import"} />
-                    {geyserBusy ? tr("Installing…") : tr("Add Geyser + Floodgate")}
-                  </button>
-                )}
-              </div>
             )}
             {browseKind === "datapack" ? (
               <DatapackPanel serverId={selected.id} query={catalogQuery} onNotice={setNotice} />

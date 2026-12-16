@@ -714,7 +714,7 @@ export function StudioPage({
   const homeGroups = STUDIO_KINDS.map((kind) => ({
     kind,
     items: overview.resources
-      .filter((one) => one.kind === kind && (!startNeedle || `${one.id} ${kindLabel(kind)}`.toLowerCase().includes(startNeedle)))
+      .filter((one) => one.kind === kind)
       .sort((x, y) => (y.modified ?? 0) - (x.modified ?? 0)),
   })).filter(({ items }) => items.length > 0);
   const startGroups = KIND_GROUPS.map((group) => ({
@@ -995,7 +995,6 @@ export function StudioPage({
                 <div>
                   <h2>{tr("Your files")}</h2>
                 </div>
-                <SearchField value={startQuery} onChange={setStartQuery} placeholder={tr("Find a file")} />
               </div>
               <div className="studio-home-grid">
                 {homeGroups.flatMap(({ kind, items }) =>
@@ -1024,7 +1023,6 @@ export function StudioPage({
                   )),
                 )}
               </div>
-              {homeGroups.length === 0 && <p className="muted">{tr("No matching files.")}</p>}
             </div>
             ) : (
             <div className="studio-start">

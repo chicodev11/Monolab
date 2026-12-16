@@ -181,15 +181,13 @@
   flex: none;
 }
 .automation-history,
-.audit-list,
 .mrpack-preview,
 .console-output {
   border: 1px solid var(--line-soft);
   border-radius: var(--r-md);
   background: var(--panel-2);
 }
-.automation-history > div:first-child,
-.audit-heading {
+.automation-history > div:first-child {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -226,7 +224,6 @@
   font-size: var(--fs-body);
 }
 
-.audit-list,
 .mrpack-preview {
   display: grid;
   max-height: 40vh;
@@ -235,7 +232,6 @@
   padding: 4px;
   overflow-y: auto;
 }
-.audit-list > div,
 .mrpack-preview p {
   display: flex;
   align-items: center;
@@ -243,9 +239,6 @@
   padding: 8px 8px;
   border-radius: var(--r-xs);
   font-size: var(--fs-body);
-}
-.audit-list > div:nth-child(odd) {
-  background: color-mix(in srgb, var(--raise) 45%, transparent);
 }
 .mrpack-preview code {
   min-width: 0;
@@ -259,24 +252,6 @@
   flex: none;
   color: var(--text-3);
   font-size: var(--fs-body);
-}
-.alert-empty {
-  padding: 20px;
-  color: var(--text-3);
-  font-size: var(--fs-body);
-  text-align: center;
-}
-.audit-center {
-  display: grid;
-  gap: 8px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-md);
-  background: var(--panel-2);
-  padding: 0 0 12px;
-}
-.audit-center > .audit-list {
-  border: 0;
-  background: transparent;
 }
 .mrpack-summary {
   display: flex;
@@ -885,7 +860,7 @@ kbd {
 }
 .property-label small {
   color: var(--text-3);
-  font-size: var(--fs-card);
+  font-size: var(--fs-body);
   line-height: 1.5;
 }
 .property-row input {

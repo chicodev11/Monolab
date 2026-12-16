@@ -19,17 +19,6 @@
 .br-switch > span { display: grid; gap: 2px; min-width: 0; }
 .br-switch strong { color: var(--text); font-size: var(--fs-body); font-weight: 600; }
 .br-switch small { color: var(--text-3); font-size: var(--fs-label); }
-.bk-rules { display: grid; gap: 8px; min-width: 0; }
-.bk-rules-head { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); font-weight: 600; }
-.bk-rules-head > svg { width: 16px; height: 16px; color: var(--text-3); }
-.bk-rules-head > .button { margin-left: auto; }
-.bk-rules-note { color: var(--text-3); font-size: var(--fs-label); }
-.bk-rule { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-radius: var(--r-lg); background: var(--bg); }
-.bk-rule.off { opacity: 0.6; }
-.bk-rule-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.bk-rule-text strong { overflow: hidden; color: var(--text); font-size: var(--fs-body); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.bk-rule-text small { overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
-.bk-rule-text small.bad { color: var(--danger); }
 @media (prefers-reduced-motion: reduce) {
   .br-tree-fold svg { transition: none; }
 }

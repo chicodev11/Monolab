@@ -20,7 +20,7 @@
 
 .players-list .player-face { position: relative; flex: none; }
 .players-list .player-head { width: 40px; height: 40px; border-radius: var(--r-sm); }
-.players-list .player-face i { position: absolute; top: auto; right: -3px; bottom: -3px; left: auto; width: 12px; height: 12px; box-shadow: 0 0 0 3px var(--panel); }
+.players-list .player-face i { position: absolute; top: auto; right: -3px; bottom: -3px; left: auto; width: 12px; height: 12px; box-shadow: 0 0 0 3px var(--bg); }
 .players-list .list-row:hover .player-face i { box-shadow: 0 0 0 3px var(--raise); }
 .players-list .player-face.off i { display: none; }
 .players-list .list-sub .danger { color: var(--danger); }
@@ -165,7 +165,7 @@
 .file-view-archive .list-lead svg { width: 14px; height: 14px; color: var(--text-3); }
 .file-view-archive .list-title { font: var(--fs-body) var(--mono, ui-monospace, monospace); }
 
-.app-shell.wb.in-server .list-card { background: var(--panel-2); }
+.app-shell.wb.in-server .list-card { background: var(--bg); }
 
 .lag-list .list-row { align-items: flex-start; padding-block: 12px; }
 .lag-list .list-lead { min-width: 12px; padding-top: 8px; }
@@ -230,10 +230,10 @@
 .agent-chat-rows .list-row.selected .list-title { color: var(--text); }
 .agent-group, .agent-group-list, .agent-chat-rows, .agent-chat-rows .list-row { min-width: 0; }
 .app-shell.wb .studio-page .studio-rows .list-row::before,
+.app-shell.wb .agent-chat-rows .list-row::before,
 .app-shell.wb .rewind-rows .list-row::before { display: none; }
 .app-shell.wb .studio-page .studio-rows .list-row.selected .list-title,
 .app-shell.wb .rewind-rows .list-row.selected .list-title { font-weight: 600; }
 .app-shell.wb .rewind-rows .list-lead { width: auto; }
 .app-shell.wb .addon-list .addon-icon-space { width: 42px; }
 .role-chevron.open { transform: rotate(180deg); }
-.players-list > .list-row::before { display: none; }

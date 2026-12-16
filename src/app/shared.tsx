@@ -9,7 +9,6 @@ import { tr } from "../lib/i18n";
 
 export const CLIENT_ON = false;
 export const SPARK_MODRINTH_ID = "l6YH9Als";
-export const GEYSER_CORES = ["Paper", "Purpur", "Folia", "Leaf", "Velocity", "BungeeCord", "Fabric", "NeoForge"];
 
 export const CHANGELOG_URL = "https://github.com/chicodev11/Monolab/releases";
 export const CodeEditor = lazy(() => import("../components/files/CodeEditor").then((module) => ({ default: module.CodeEditor })));

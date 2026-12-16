@@ -140,7 +140,7 @@ export function StudioAssetLibrary({ serverId, pumpkin, onError, onNotice, confi
         <input ref={picker} type="file" multiple hidden accept=".png,.mcmeta,.json,.bbmodel,.ogg" onChange={(event) => void add([...(event.target.files ?? [])]).finally(() => (event.target.value = ""))} />
       </div>
 
-      <SegmentedControl value={folder} onChange={(value) => setFolder(value as typeof folder)} options={FOLDERS.map((one) => ({ value: one.id, label: `${one.label()} ${list.assets.filter((asset) => asset.folder === one.id).length}` }))} />
+      <SegmentedControl value={folder} onChange={(value) => setFolder(value as typeof folder)} options={FOLDERS.map((one) => ({ value: one.id, label: one.label() }))} />
       <p className="muted studio-assets-hint">{kind.hint()}</p>
       {shown.length === 0 ? (
         <p className="studio-steps-empty">{tr("Nothing here yet. Drop files onto this page or use Add files.")}</p>

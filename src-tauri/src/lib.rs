@@ -5763,7 +5763,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             list_player_activity,
             toggle_player_access,
             install_modrinth,
-            install_geyser,
             webhook_info,
             set_webhook,
             test_webhook,
