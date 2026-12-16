@@ -1070,7 +1070,7 @@ export function useAppController() {
         }
         await commands.startInstance(one.id);
       }
-    }, tr("Started {0, plural, one {# server} other {# servers}}.", [waiting.length - skipped.length]));
+    });
     if (skipped.length) setError(tr("{0} need a check before starting. Start them one by one.", [skipped.join(", ")]));
   }
   async function stopGroup(members: Instance[]) {
@@ -1551,7 +1551,6 @@ ${payload.plugin}`;
     }
     if (current.ready) {
       setStartingServer(null);
-      morphNotice(tr("{0} started!", [startingServer.name]));
     }
   }, [instances, startingServer]);
   useEffect(() => {
@@ -2012,10 +2011,7 @@ ${payload.plugin}`;
       ))
     )
       return;
-    await call(
-      () => commands.restartInstance(instance.id),
-      tr("Restarting {0}.", [instance.name]),
-    );
+    await call(() => commands.restartInstance(instance.id));
   }
   async function forceStop(instance: Instance) {
     if (
@@ -2800,11 +2796,8 @@ ${payload.plugin}`;
       }
     }
     if (!starting) stoppingRef.current.set(instance.id, instance.name);
-    showPending(
-      starting
-        ? tr("Starting {0}…", [instance.name])
-        : tr("Stopping {0}.", [instance.name]),
-    );
+    if (starting) dismissNotice();
+    else showPending(tr("Stopping {0}.", [instance.name]));
     const ok = await call(() =>
       instance.status === "running"
         ? commands.stopInstance(instance.id)
