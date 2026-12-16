@@ -57,7 +57,7 @@
 .team-log.all .team-log-row { grid-template-columns: 160px minmax(80px, 150px) minmax(80px, 130px) minmax(80px, 140px) minmax(0, 1fr) auto; }
 .team-log-server-name { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-log-server { min-width: 180px; }
-.team-log-server .dropdown-trigger { height: 36px; border-radius: var(--r-full); }
+.team-log-server .dropdown-trigger { height: 36px; }
 .monolink-page > .team-log { flex: 1 1 auto; min-height: 0; }
 .monolink-page > .wb-head { flex: none; }
 @media (max-width: 760px) {

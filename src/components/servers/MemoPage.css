@@ -1,3 +1,4 @@
+.tool-content.memo-page > .page-body { padding-bottom: 0; }
 .tool-content.memo-page > .page-body > .memo-shell {
   display: grid;
   flex: 1 0 auto;

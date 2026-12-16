@@ -5302,13 +5302,14 @@ ${payload.plugin}`;
       <>
         <button
           type="button"
-          className="button secondary wb-pill"
+          className="button secondary wb-pill wb-restart"
+          aria-label={tr("Restart")}
           disabled={selected.status === "stopping"}
           data-tip={selected.status === "stopping" ? tr("It's stopping already.") : tr("Stops the server, then starts it again.")}
           onClick={() => void restartInstance(selected)}
         >
           <Icon name="restart" />
-          {tr("Restart")}
+          <span>{tr("Restart")}</span>
         </button>
         <span className="wb-split">
           <button

@@ -50,29 +50,32 @@ export function ServerScreen({ app }: { app: AppController }) {
                   <span>{selected.core}</span>
                   {selected.version && <span>{selected.version}</span>}
                   <span>:{selected.port}</span>
+                  {live && up != null && (
+                    <span className="srv-hero-up" data-tip={tr("Uptime")}>{up >= 3600 ? tr("{0} h {1} min", [Math.floor(up / 3600), Math.floor((up % 3600) / 60)]) : tr("{0} min", [Math.floor(up / 60)])}</span>
+                  )}
                   {hostChip(selected)}
                 </p>
-                {live && (
-                  <p className="srv-hero-stats">
-                    <button type="button" onClick={() => void loadTool("monitor")}>
-                      CPU <b>{res?.cpuPercent != null ? `${Math.round(res.cpuPercent)}%` : "—"}</b>
-                    </button>
-                    <button type="button" onClick={() => void loadTool("monitor")}>
-                      {tr("Memory")} <b>{res ? used(res.memoryMib) : "—"}</b>
-                      {has(selected.core, "java") && <small>/ {bytes(selected.maxMemoryMib)}</small>}
-                    </button>
-                    {has(selected.core, "ping") && (
-                      <button type="button" onClick={() => void loadTool("players")}>
-                        {tr("Players")} <b>{ping ? ping.online : "—"}</b>
-                        {ping && <small>/ {ping.max}</small>}
-                      </button>
-                    )}
-                    {up != null && (
-                      <span>
-                        {tr("Uptime")} <b>{up >= 3600 ? tr("{0} h {1} min", [Math.floor(up / 3600), Math.floor((up % 3600) / 60)]) : tr("{0} min", [Math.floor(up / 60)])}</b>
-                      </span>
-                    )}
-                  </p>
+              </div>
+              <div className={`srv-hero-stats ${live ? "" : "off"}`}>
+                <button type="button" onClick={() => void loadTool("monitor")}>
+                  <span>CPU</span>
+                  <b>{live && res?.cpuPercent != null ? `${Math.round(res.cpuPercent)}%` : "—"}</b>
+                </button>
+                <button type="button" onClick={() => void loadTool("monitor")}>
+                  <span>{tr("Memory")}</span>
+                  <b>
+                    {live && res ? used(res.memoryMib) : "—"}
+                    {live && res && has(selected.core, "java") && <small> / {bytes(selected.maxMemoryMib)}</small>}
+                  </b>
+                </button>
+                {has(selected.core, "ping") && (
+                  <button type="button" onClick={() => void loadTool("players")}>
+                    <span>{tr("Players")}</span>
+                    <b>
+                      {live && ping ? ping.online : "—"}
+                      {live && ping && <small> / {ping.max}</small>}
+                    </b>
+                  </button>
                 )}
               </div>
               <div className="srv-hero-actions">
