@@ -15,10 +15,11 @@ mnlab.cc {
 		reverse_proxy 127.0.0.1:8080
 	}
 	handle_path /updates/* {
-		root * /var/lib/monolab-updates
 		@list path /updates.json /updates.json.sig
-		header @list Cache-Control "no-cache"
-		file_server
+		redir @list https://github.com/chicodev11/Monolab/releases/download/updates{uri} 302
+		@files path_regexp ^/(addon|fork)-[0-9]+/[A-Za-z0-9._-]+$
+		redir @files https://github.com/chicodev11/Monolab/releases/download{uri} 302
+		respond 404
 	}
 	handle {
 		root * /var/www/mnlab

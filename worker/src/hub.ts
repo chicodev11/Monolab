@@ -50,6 +50,7 @@ export interface Env {
   ADMIN_USERS?: string;
   ADMIN_TOKEN?: string;
   UPDATES_URL?: string;
+  PAUSED?: string;
 }
 
 export const IP_HEADER = "x-monolab-client-ip";
@@ -81,7 +82,8 @@ const HOST_ACTIVITY = [
 const TEXT_MAX = 32;
 const NUMBER_MAX = 1_000_000_000;
 const TABS_MOST = 40;
-const IMPORT_TABLES = [
+const EXPORT_BATCH = 500;
+const MOVED_TABLES = [
   "users",
   "oauth_identities",
   "handle_holds",
@@ -324,6 +326,7 @@ export class Hub extends DurableObject<Env> {
       r("POST", "/admin/logout", (c) => this.adminLogout(c)),
       r("POST", "/v2/admin/notify-updates", (c) => this.notifyUpdates(c)),
       r("POST", "/v2/admin/import", (c) => this.importRows(c)),
+      r("GET", "/v2/admin/export", (c) => this.exportRows(c)),
       r("GET", "/v2/app", (c) => this.appSocket(c)),
       r("GET", "/invite/{code}", (c) => this.invitePage(c)),
       r("GET", "/auth/callback/{provider}", (c) => this.authCallback(c)),
@@ -1453,7 +1456,7 @@ export class Hub extends DurableObject<Env> {
       throw bad("bad_request");
     }
     const table = typeof body.table === "string" ? body.table : "";
-    if (!IMPORT_TABLES.includes(table) || !Array.isArray(body.rows)) throw bad("bad_table");
+    if (!MOVED_TABLES.includes(table) || !Array.isArray(body.rows)) throw bad("bad_table");
     const columns = new Set(this.store.all(`PRAGMA table_info(${table})`).map((one) => String(one.name)));
     let written = 0;
     this.store.tx(() => {
@@ -1468,6 +1471,22 @@ export class Hub extends DurableObject<Env> {
       }
     });
     return json({ table, written });
+  }
+
+  private async exportRows(ctx: Ctx): Promise<Response> {
+    if (!this.operator(ctx)) return new Response(null, { status: 404 });
+    if (this.env.PAUSED !== "1") throw new ApiError(409, "not_paused");
+    const table = ctx.url.searchParams.get("table") ?? "";
+    const from = Number(ctx.url.searchParams.get("from") ?? "0");
+    if (!MOVED_TABLES.includes(table) || !Number.isSafeInteger(from) || from < 0) throw bad("bad_table");
+    const keys = this.store
+      .all(`PRAGMA table_info(${table})`)
+      .filter((one) => Number(one.pk) > 0)
+      .sort((a, b) => Number(a.pk) - Number(b.pk))
+      .map((one) => String(one.name));
+    const rows = this.store.all(`SELECT * FROM ${table} ORDER BY ${keys.join(", ")} LIMIT ? OFFSET ?`, EXPORT_BATCH, from);
+    const total = Number(this.store.all(`SELECT COUNT(*) AS total FROM ${table}`)[0].total);
+    return json({ table, rows, total });
   }
 
   private updates(): [number, number] {

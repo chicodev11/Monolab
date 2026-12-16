@@ -11,7 +11,7 @@ DATA=/var/lib/monolab-relay
 
 echo "== Packages"
 apt-get update -q
-DEBIAN_FRONTEND=noninteractive apt-get install -y -q build-essential pkg-config curl ca-certificates sqlite3 gpg
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q build-essential pkg-config curl ca-certificates sqlite3 gpg python3
 
 if ! command -v caddy >/dev/null 2>&1; then
   echo "== Installing Caddy"
@@ -60,6 +60,12 @@ if [ ! -f /etc/monolab-relay/env ]; then
 fi
 install -m 644 deploy/iroh-relay.toml /etc/monolab-relay/iroh-relay.toml
 
+for KEY in grant-key.bin proxy-key.bin; do
+  if [ -f "$SRC/keys/$KEY" ] && [ ! -f "$DATA/$KEY" ]; then
+    install -m 600 -o relay -g relay "$SRC/keys/$KEY" "$DATA/$KEY"
+  fi
+done
+
 GRANT_PIN="$(runuser -u relay -- /usr/local/bin/monolab-relay --data "$DATA" --grant-pin)"
 PROXY_PIN="$(runuser -u relay -- /usr/local/bin/monolab-relay --data "$DATA" --proxy-pin)"
 
@@ -85,7 +91,6 @@ else
   echo "No site/ folder next to relay/: the website was not updated." >&2
 fi
 
-install -d -m 755 /var/lib/monolab-updates
 install -d -m 755 /var/log/caddy
 chown caddy:caddy /var/log/caddy
 install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile

@@ -36,6 +36,7 @@ export default {
     if (url.hostname.startsWith("www.")) return Response.redirect(`https://${url.hostname.slice(4)}${url.pathname}${url.search}`, 301);
     if (url.pathname.startsWith("/updates/")) return updates(url);
     if (!HUB_PATHS.test(url.pathname)) return env.ASSETS.fetch(request);
+    if (env.PAUSED === "1" && !url.pathname.startsWith("/v2/admin/")) return new Response("Moving to a new server", { status: 503, headers: { "retry-after": "600" } });
     const headers = new Headers(request.headers);
     headers.set(IP_HEADER, request.headers.get("cf-connecting-ip") ?? "0.0.0.0");
     const hub = env.HUB.get(env.HUB.idFromName("main"));

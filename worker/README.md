@@ -66,6 +66,13 @@ Direct names point at the address the app calls from. If apps reach mnlab.cc ove
 record that most players can't use, so turn IPv6 off for the zone: `PATCH /zones/<zone>/settings/ipv6` with
 `{"value":"off"}`, using a token with Zone Settings → Edit.
 
+## Moving back to a VPS
+
+`npm run vps` in the repository root makes `release/vps`, a folder to upload as it is. Its `README.md` (from
+`relay/deploy/guide.ko.md`) has the steps. `GET /v2/admin/export?table=<name>&from=<row>` hands the data over, 500
+rows at a time; it needs `ADMIN_TOKEN` and only answers while the Worker runs with `PAUSED=1`
+(`npx wrangler deploy --var PAUSED:1`), when everything but the website and `/v2/admin/*` answers 503.
+
 ## Telling apps about a release right away
 
 ```
