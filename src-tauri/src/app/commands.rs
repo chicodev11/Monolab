@@ -52,12 +52,6 @@ pub(crate) fn set_discord_presence(app: AppHandle, presence: Option<app::discord
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn shell_backlog(session: String) -> Result<app::shell::Backlog, String> {
-    app::shell::backlog(&session)
-}
-
-#[tauri::command(async)]
-#[specta::specta]
 pub(crate) async fn shell_open(app: AppHandle, id: String, cols: u16, rows: u16) -> Result<String, String> {
     let instance = instance_by_id(&app, &id)?;
     if !instance.panel_host.is_empty() {

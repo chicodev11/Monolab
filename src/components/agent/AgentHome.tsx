@@ -5,10 +5,12 @@ import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import {
   chatEntry,
+  CODEX_CHAT,
+  NEW_CODEX_CHAT,
   lastChatOf,
   readLastChat,
   rememberLastChat,
-  setNextChatTerminal,
+  saveCodeMode,
 } from "../../lib/claudeChatStore";
 import {
   isSharedRef,
@@ -101,6 +103,7 @@ export function AgentHome({
   }, [own, shared, focus]);
   const [chats, setChats] = useState<Record<string, ChatSession[]>>({});
   const [acpChats, setAcpChats] = useState<Record<string, AcpChatMeta[]>>({});
+  const [codexChats, setCodexChats] = useState<Record<string, ChatSession | null>>({});
   const [agentNames, setAgentNames] = useState<Record<string, string>>({});
   useEffect(() => {
     void commands.acpAgents(false).then(
@@ -244,6 +247,10 @@ export function AgentHome({
         (list) => setChats((was) => ({ ...was, [id]: list })),
         () => setChats((was) => ({ ...was, [id]: [] })),
       );
+      void commands.codexChatSession(id).then(
+        (one) => setCodexChats((was) => ({ ...was, [id]: one })),
+        () => setCodexChats((was) => ({ ...was, [id]: null })),
+      );
       void commands.acpChats(id).then(
         (list) => setAcpChats((was) => ({ ...was, [id]: list })),
         () => setAcpChats((was) => ({ ...was, [id]: [] })),
@@ -251,9 +258,9 @@ export function AgentHome({
     }
   }, [serverIds]);
   useEffect(load, [load]);
-  const busy = Object.values(chats).some((list) =>
-    list.some((one) => one.busy),
-  );
+  const busy =
+    Object.values(chats).some((list) => list.some((one) => one.busy)) ||
+    Object.values(codexChats).some((one) => one?.busy);
   useEffect(() => {
     if (!busy) return;
     const timer = window.setInterval(load, 5000);
@@ -268,12 +275,13 @@ export function AgentHome({
         : null;
   const go = (server: string, session: string) => {
     setOpen((was) => ({ server, session, serial: (was?.serial ?? 0) + 1 }));
-    rememberLastChat(server, session);
+    rememberLastChat(server, session === NEW_CODEX_CHAT ? CODEX_CHAT : session);
     setListOpen(false);
   };
   const goRef = useRef(go);
   goRef.current = go;
-  const placeKey = shown ? `agent:${shown.server}:${shown.session}` : "";
+  const shownChat = shown?.session === NEW_CODEX_CHAT ? CODEX_CHAT : (shown?.session ?? "");
+  const placeKey = shown ? `agent:${shown.server}:${shownChat}` : "";
   useEffect(() => {
     if (!compact) reportPlace(placeKey);
   }, [compact, placeKey]);
@@ -292,7 +300,7 @@ export function AgentHome({
     };
   }, [compact]);
   const [asking, setAsking] = useState<string | null>(null);
-  const create = (server: string, agent: NewChatAgent) => {
+  const create = (server: string, agent: NewChatAgent, codeMode: boolean) => {
     const engine = agent.startsWith("acp:")
       ? "acp"
       : agent === "codex"
@@ -303,9 +311,9 @@ export function AgentHome({
       if (engine === "acp") localStorage.setItem(AGENT_KEY, agent.slice(4));
     } catch {
     }
-    setNextChatTerminal(agent === "claude-terminal");
+    if (engine === "claude") saveCodeMode(codeMode);
     setAsking(null);
-    go(server, "");
+    go(server, engine === "codex" ? NEW_CODEX_CHAT : "");
   };
   const needle = query.trim().toLowerCase();
   const current = servers.find((one) => one.id === shown?.server);
@@ -347,8 +355,9 @@ export function AgentHome({
     try {
       if (id.startsWith("acp:"))
         await commands.acpChatDelete(server, id.slice(4));
+      else if (id === CODEX_CHAT) await commands.codexChatDelete(server);
       else await commands.claudeChatDelete(server, id);
-      if (shown?.server === server && shown.session === id) go(server, "");
+      if (shown?.server === server && shownChat === id) go(server, "");
       load();
     } catch (cause) {
       onError(String(cause));
@@ -413,6 +422,15 @@ export function AgentHome({
                 busy: one.busy,
                 agent: "",
               })),
+              ...(codexChats[server.id] ? [codexChats[server.id]!] : []).map(
+                (one) => ({
+                  id: CODEX_CHAT,
+                  title: one.title,
+                  updated: one.updated ?? 0,
+                  busy: one.busy,
+                  agent: "Codex",
+                }),
+              ),
               ...(acpChats[server.id] ?? []).map((one) => ({
                 id: `acp:${one.id}`,
                 title: one.title,
@@ -491,7 +509,7 @@ export function AgentHome({
                         {list.slice(0, 30).map((one) => {
                           const on =
                             shown?.server === server.id &&
-                            shown.session === one.id;
+                            shownChat === one.id;
                           if (
                             renaming &&
                             renaming.server === server.id &&
@@ -556,6 +574,7 @@ export function AgentHome({
                               }
                               actions={
                                 <>
+                                  {one.id !== CODEX_CHAT && (
                                   <button
                                     type="button"
                                     className="wb-icon ghost"
@@ -573,6 +592,7 @@ export function AgentHome({
                                   >
                                     <Icon name="pencil" />
                                   </button>
+                                  )}
                                   <button
                                     type="button"
                                     className="wb-icon ghost danger"
@@ -638,6 +658,12 @@ export function AgentHome({
                   key={`${shown.server}:${shown.session}:${shown.serial}`}
                   server={{ id: current.id, name: current.name }}
                   startSession={shown.session}
+                  agentId={
+                    acpChats[shown.server]?.find(
+                      (one) => `acp:${one.id}` === shown.session,
+                    )?.agent
+                  }
+                  onNewChat={() => setAsking(current.id)}
                   listHidden
                   onSessionsChanged={load}
                   onError={onError}

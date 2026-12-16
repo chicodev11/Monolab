@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { createPortal } from "react-dom";
 import { commands } from "../../lib/ipc";
 import type { AcpAgent, ChatSession, ClaudeAccounts, ClaudeInfo } from "../../lib/bindings";
-import { setNextChatTerminal, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
+import { CODEX_CHAT, NEW_CODEX_CHAT, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
 import { AskDialog, type AskRequest } from "../dialogs/AskDialog";
 import { tr } from "../../lib/i18n";
 import { DropdownMenu, EmptyState, List, ListRow, LongText } from "../primitives";
@@ -22,13 +22,18 @@ const INSTALL: Record<Engine, string> = {
 };
 const ENGINE_KEY = "monolab-agent-engine:";
 
-function savedEngine(server: string): Engine | null {
+function startOf(server: string, session: string): { engine: Engine | "acp"; session: string } {
+  if (session.startsWith("acp:")) return { engine: "acp", session: "" };
+  if (session === CODEX_CHAT) return { engine: "codex", session: "last" };
+  if (session === NEW_CODEX_CHAT) return { engine: "codex", session: "" };
+  if (session) return { engine: "claude", session };
   try {
-    const value = localStorage.getItem(ENGINE_KEY + server);
-    return value === "claude" || value === "codex" ? value : null;
+    const saved = localStorage.getItem(ENGINE_KEY + server);
+    if (saved === "acp") return { engine: "acp", session: "" };
+    if (saved === "codex") return { engine: "codex", session: "last" };
   } catch {
-    return null;
   }
+  return { engine: "claude", session: "" };
 }
 
 function dayGroup(at: number) {
@@ -59,15 +64,11 @@ function ChatList({
   folded: boolean;
   onFold: (folded: boolean) => void;
   onPick: (id: string) => void;
-  onNew: (terminal: boolean) => void;
+  onNew: () => void;
   onChanged: (deleted?: string) => void;
   onError: (message: string) => void;
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
-  const newItems = [
-    { label: tr("Claude (chat)"), icon: "message", hint: tr("Talks to Claude Code directly"), onSelect: () => onNew(false) },
-    { label: tr("Claude (terminal)"), icon: "terminal", hint: tr("Claude Code's own screen"), onSelect: () => onNew(true) },
-  ];
   const [name, setName] = useState("");
   const [ask, setAsk] = useState<AskRequest | null>(null);
   const groups: { label: string; rows: ChatSession[] }[] = [];
@@ -99,32 +100,19 @@ function ChatList({
         <button className="wb-icon ghost" aria-label={tr("Show conversations")} data-tip={tr("Show conversations")} onClick={() => onFold(false)}>
           <Icon name="panel-open" />
         </button>
-        <DropdownMenu
-          align="start"
-          trigger={
-            <button className="wb-icon ghost" aria-label={tr("New chat")} data-tip={tr("New chat")}>
-              <Icon name="plus" />
-            </button>
-          }
-          items={newItems}
-        />
+        <button className="wb-icon ghost" aria-label={tr("New chat")} data-tip={tr("New chat")} onClick={onNew}>
+          <Icon name="plus" />
+        </button>
       </nav>
     );
   }
   return (
     <nav className="chat-sessions" aria-label={tr("Conversations")}>
       <div className="chat-session-top">
-        <DropdownMenu
-          align="start"
-          trigger={
-            <button className="chat-session-new">
-              <Icon name="plus" />
-              {tr("New chat")}
-              <Icon name="chevron" />
-            </button>
-          }
-          items={newItems}
-        />
+        <button className="chat-session-new" onClick={onNew}>
+          <Icon name="plus" />
+          {tr("New chat")}
+        </button>
         <button className="wb-icon ghost" aria-label={tr("Hide conversations")} data-tip={tr("Hide conversations")} onClick={() => onFold(true)}>
           <Icon name="panel-close" />
         </button>
@@ -351,7 +339,9 @@ export function AgentPage({
   server,
   onError,
   confirm,
-  startSession,
+  startSession = "",
+  agentId = "",
+  onNewChat,
   listHidden = false,
   onSessionsChanged,
   head,
@@ -363,6 +353,8 @@ export function AgentPage({
   onError: (message: string) => void;
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
   startSession?: string;
+  agentId?: string;
+  onNewChat: () => void;
   listHidden?: boolean;
   onSessionsChanged?: () => void;
   head?: ReactNode;
@@ -371,16 +363,10 @@ export function AgentPage({
   const listPane = usePaneWidth("chat-list", 240, 180, 480);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
-  const acpChat = startSession?.startsWith("acp:") ? startSession.slice(4) : "";
-  const [more, setMore] = useState(() => {
-    if (acpChat) return true;
-    try {
-      return localStorage.getItem(ENGINE_KEY + server.id) === "acp";
-    } catch {
-      return false;
-    }
-  });
-  const [acpWanted, setAcpWanted] = useState(() => {
+  const acpChat = startSession.startsWith("acp:") ? startSession.slice(4) : "";
+  const [start] = useState(() => startOf(server.id, startSession));
+  const more = start.engine === "acp";
+  const [acpWanted] = useState(() => {
     try {
       return localStorage.getItem(AGENT_KEY) ?? "";
     } catch {
@@ -393,9 +379,9 @@ export function AgentPage({
   }, [more, acpAgents]);
   const [seed, setSeed] = useState<{ serial: number; text: string } | null>(null);
   const [info, setInfo] = useState<ClaudeInfo | null>(null);
-  const [engine, setEngine] = useState<Engine>(() => savedEngine(server.id) ?? "claude");
+  const engine: Engine = start.engine === "codex" ? "codex" : "claude";
   const [sessions, setSessions] = useState<ChatSession[] | null>(null);
-  const [picked, setPicked] = useState<string | null>(startSession?.startsWith("acp:") ? null : (startSession ?? null));
+  const [picked, setPicked] = useState(start.session);
   const [pickSerial, setPickSerial] = useState(0);
   const [listFolded, setListFolded] = useState(() => {
     try {
@@ -420,10 +406,7 @@ export function AgentPage({
   const [signedIn, setSignedIn] = useState(0);
 
   const loadInfo = useCallback(() => {
-    void commands.claudeInfo(server.id).then((got) => {
-      setInfo(got);
-      if (!savedEngine(server.id) && !got.path && got.codex) setEngine("codex");
-    }, (cause) => onError(String(cause)));
+    void commands.claudeInfo(server.id).then(setInfo, (cause) => onError(String(cause)));
   }, [onError, server.id]);
   useEffect(loadInfo, [loadInfo]);
 
@@ -446,25 +429,12 @@ export function AgentPage({
     const timer = window.setInterval(loadSessions, 5000);
     return () => window.clearInterval(timer);
   }, [anyBusy, loadSessions]);
-  useEffect(() => {
-    if (picked !== null) return;
-    if (engine === "codex") setPicked("last");
-    else if (sessions) setPicked((sessions.find((one) => one.chat) ?? sessions[0])?.id ?? "");
-  }, [engine, picked, sessions]);
   const pick = (id: string) => {
     setPicked(id);
     setPickSerial((was) => was + 1);
   };
-  const currentSession = entry.chatId ? entry.model.session || picked || "" : picked || "";
-
-  const pickEngine = (next: Engine) => {
-    setPicked(null);
-    setEngine(next);
-    setManaging(false);
-    try {
-      localStorage.setItem(ENGINE_KEY + server.id, next);
-    } catch {}
-  };
+  const acpId = acpChat ? agentId : acpWanted;
+  const currentSession = entry.chatId ? entry.model.session || picked : picked;
 
   const waiting = login !== null;
   useEffect(() => {
@@ -533,53 +503,10 @@ export function AgentPage({
       <div className="claude-bar">
         {head}
         {head && <span className="claude-bar-gap" />}
-        <DropdownMenu
-          align="start"
-          trigger={
-            <button
-              type="button"
-              className="agent-picker"
-              aria-label={tr("Agent")}
-              onPointerDown={() => {
-                void commands.acpAgents(false).then(setAcpAgents, () => setAcpAgents((was) => was ?? []));
-              }}
-            >
-              <Icon name="sparkles" />
-              <span>{more ? (acpAgents?.find((one) => one.id === acpWanted)?.name ?? (acpWanted || tr("Other agent"))) : engine === "codex" ? "Codex" : "Claude"}</span>
-              <Icon name="chevron" />
-            </button>
-          }
-          items={[
-            ...(["claude", "codex"] as Engine[]).map((one) => ({
-              label: one === "codex" ? "Codex" : "Claude",
-              checked: !more && engine === one,
-              onSelect: () => {
-                setMore(false);
-                pickEngine(one);
-              },
-            })),
-            ...[...(acpAgents ?? [])]
-              .sort((a, b) => Number(b.ready || b.download) - Number(a.ready || a.download) || a.name.localeCompare(b.name))
-              .map((one, index) => ({
-                heading: index === 0 ? tr("Other agents (ACP)") : undefined,
-                label: one.name,
-                hint: one.ready ? undefined : one.download ? tr("Download") : tr("needs {0}", [one.launch]),
-                disabled: !one.ready && !one.download,
-                checked: more && acpWanted === one.id,
-                onSelect: () => {
-                  setAcpWanted(one.id);
-                  setMore(true);
-                  try {
-                    localStorage.setItem(ENGINE_KEY + server.id, "acp");
-                    localStorage.setItem(AGENT_KEY, one.id);
-                  } catch {}
-                },
-              })),
-            ...(acpAgents === null
-              ? [{ heading: tr("Other agents (ACP)"), label: tr("Loading…"), disabled: true, onSelect: () => undefined }]
-              : []),
-          ]}
-        />
+        <span className="agent-current">
+          <Icon name="sparkles" />
+          <span>{more ? (acpAgents?.find((one) => one.id === acpId)?.name ?? (acpId || tr("Other agent"))) : engine === "codex" ? "Codex" : "Claude"}</span>
+        </span>
         <span className="claude-bar-gap" />
         <DropdownMenu
           trigger={
@@ -606,7 +533,7 @@ export function AgentPage({
           ]}
         />
         {!more && installed && engine === "codex" && (
-          <button className="button secondary small" onClick={() => pick("")} data-tip={tr("Starts over instead of continuing. The notes in AGENTS.md stay.")}>
+          <button className="button secondary small" onClick={onNewChat} data-tip={tr("Starts over instead of continuing. The notes in AGENTS.md stay.")}>
             <Icon name="plus" />
             {tr("New chat")}
           </button>
@@ -653,7 +580,7 @@ export function AgentPage({
         />
       )}
       {more ? (
-        <AcpPanel server={server} onError={onError} chatId={acpChat} onChanged={onSessionsChanged} wanted={acpWanted} />
+        <AcpPanel server={server} onError={onError} chatId={acpChat} onChanged={onSessionsChanged} onNewChat={onNewChat} wanted={acpWanted} />
       ) : installed === false ? (
         <EmptyState
           icon="terminal"
@@ -726,15 +653,9 @@ export function AgentPage({
               list={sessions}
               current={currentSession}
               onPick={pick}
-              onNew={(terminal) => {
-                setNextChatTerminal(terminal);
-                pick("");
-              }}
+              onNew={onNewChat}
               onChanged={(deleted) => {
-                if (deleted && deleted === currentSession) {
-                  setNextChatTerminal(false);
-                  pick("");
-                }
+                if (deleted && deleted === currentSession) pick("");
                 loadSessions();
               }}
               onError={onError}
@@ -744,7 +665,6 @@ export function AgentPage({
             />
           )}
           {engine === "claude" && sessions && !listHidden && !listFolded && <Splitter pane={listPane} side="left" label={tr("Resize the conversation list")} />}
-          {picked !== null && (
             <ClaudeChat
               key={`${engine}-${accounts?.current}-${signedIn}-${pickSerial}`}
               server={server}
@@ -754,7 +674,6 @@ export function AgentPage({
               onError={onError}
               onLogin={() => startLogin(engine, accounts?.current ?? "default")}
             />
-          )}
         </div>
         </>
       ) : null}

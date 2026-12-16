@@ -127,6 +127,7 @@ export function AcpPanel({
   onError,
   chatId = "",
   onChanged,
+  onNewChat,
   wanted = "",
 }: {
   server: { id: string; name: string };
@@ -134,6 +135,7 @@ export function AcpPanel({
   onError: (message: string) => void;
   chatId?: string;
   onChanged?: () => void;
+  onNewChat: () => void;
 }) {
   const [agents, setAgents] = useState<AcpAgent[] | null>(null);
   const [agent, setAgent] = useState(() => {
@@ -320,7 +322,7 @@ export function AcpPanel({
   };
 
   useEffect(() => {
-    if (wanted && wanted !== agent) pick(wanted);
+    if (!chatId && wanted && wanted !== agent) pick(wanted);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted]);
 
@@ -426,9 +428,9 @@ export function AcpPanel({
 
   return (
     <div className="acp-page">
-      {(!wanted || (current && !starting && !needsDownload)) && (
+      {((!wanted && !chatId) || (current && !starting && !needsDownload)) && (
         <div className="acp-bar">
-          {!wanted && (
+          {!wanted && !chatId && (
             <label className="acp-pick">
               <span>{tr("Agent")}</span>
               <select value={agent} onChange={(event) => pick(event.target.value)} disabled={agents === null} data-tip={(agents === null) ? tr("Loading…") : undefined}>
@@ -445,7 +447,7 @@ export function AcpPanel({
             </label>
           )}
           {current && !starting && !needsDownload && (
-            <button type="button" className="button ghost small" onClick={() => void start(current.id)} data-tip={tr("Start over in a new conversation")}>
+            <button type="button" className="button ghost small" onClick={onNewChat} data-tip={tr("Start over in a new conversation")}>
               <Icon name="plus" />
               {tr("New chat")}
             </button>

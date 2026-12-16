@@ -6,7 +6,7 @@ import "@xterm/xterm/css/xterm.css";
 import { commands } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 
-type Output = { session: string; data: string; at: number };
+type Output = { session: string; data: string };
 type Exit = { session: string; message: string };
 
 function bytesOf(base64: string): Uint8Array {
@@ -16,46 +16,24 @@ function bytesOf(base64: string): Uint8Array {
   return out;
 }
 
-function themeOf(element: HTMLElement, hideCursor = false) {
+function themeOf(element: HTMLElement) {
   const style = getComputedStyle(element);
   const pick = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
   return {
     background: pick("--raise", "#141414"),
     foreground: pick("--text", "#e8e8e8"),
-    cursor: hideCursor ? "#00000000" : pick("--text", "#e8e8e8"),
+    cursor: pick("--text", "#e8e8e8"),
     selectionBackground: pick("--line", "#444444"),
   };
 }
 
-type Live = {
-  host: HTMLDivElement;
-  term: Terminal;
-  fit: FitAddon;
-  round: number;
-  ended: string | null;
-  onEnded: (message: string | null) => void;
-  onError: (message: string) => void;
-  dispose: () => void;
-};
-
-const kept = new Map<string, Live>();
-
-function dropTerminal(keep: string) {
-  const live = kept.get(keep);
-  if (!live) return;
-  kept.delete(keep);
-  live.dispose();
-}
+type Live = { dispose: () => void };
 
 function openLive(
   parent: HTMLElement,
-  round: number,
   start: (cols: number, rows: number) => Promise<string>,
   onEnded: (message: string | null) => void,
   onError: (message: string) => void,
-  attach = false,
-  onTyped?: () => void,
-  hideCursor = false,
 ): Live {
   const host = document.createElement("div");
   host.className = "pty-host";
@@ -66,7 +44,7 @@ function openLive(
     fontFamily: '"Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, monospace',
     fontSize: 13,
     scrollback: 5000,
-    theme: themeOf(parent, hideCursor),
+    theme: themeOf(parent),
     allowProposedApi: false,
   });
   const fit = new FitAddon();
@@ -79,11 +57,6 @@ function openLive(
   let session: string | null = null;
   let gone = false;
   const offs: (() => void)[] = [];
-  const live: Live = { host, term, fit, round, ended: null, onEnded, onError, dispose: () => {} };
-  const end = (message: string | null) => {
-    live.ended = message;
-    live.onEnded(message);
-  };
   let waiting = "";
   let sending = false;
   const flush = async () => {
@@ -98,11 +71,7 @@ function openLive(
   };
   const typed = term.onData((data) => {
     if (!session) return;
-    // eslint-disable-next-line no-control-regex
-    const sent = attach ? data.replace(/\x1b\[\d+;\d+R/g, "") : data;
-    if (!sent) return;
-    onTyped?.();
-    waiting += sent;
+    waiting += data;
     void flush();
   });
   const copySelection = () => {
@@ -159,46 +128,9 @@ function openLive(
     }
   });
   watch.observe(host);
-  let unplace = () => {};
-  if (hideCursor) {
-    const view = host.querySelector<HTMLElement>(".composition-view");
-    const area = term.textarea;
-    const screen = host.querySelector<HTMLElement>(".xterm-screen");
-    if (view && area && screen) {
-      const drawnCursor = () => {
-        const buffer = term.buffer.active;
-        for (let row = term.rows - 1; row >= 0; row -= 1) {
-          const line = buffer.getLine(buffer.viewportY + row);
-          if (!line) continue;
-          for (let column = 0; column < term.cols; column += 1) {
-            if (line.getCell(column)?.isInverse()) return { row, column };
-          }
-        }
-        return null;
-      };
-      const place = () => {
-        if (!view.classList.contains("active")) return;
-        const spot = drawnCursor();
-        if (!spot) return;
-        const left = `${(spot.column * screen.clientWidth) / term.cols}px`;
-        const top = `${(spot.row * screen.clientHeight) / term.rows}px`;
-        if (view.style.left !== left || view.style.top !== top) {
-          view.style.left = left;
-          view.style.top = top;
-        }
-        if (area.style.left !== left || area.style.top !== top) {
-          area.style.left = left;
-          area.style.top = top;
-        }
-      };
-      const moved = new MutationObserver(place);
-      moved.observe(view, { attributes: true, attributeFilter: ["style", "class"] });
-      unplace = () => moved.disconnect();
-    }
-  }
   const colors = window.matchMedia("(prefers-color-scheme: dark)");
   const recolor = () => {
-    term.options.theme = themeOf(host.parentElement ?? host, hideCursor);
+    term.options.theme = themeOf(host.parentElement ?? host);
   };
   colors.addEventListener("change", recolor);
 
@@ -211,67 +143,48 @@ function openLive(
     keep(await listen<Exit>("shell-exit", (event) => {
       if (event.payload.session !== session) return;
       session = null;
-      end(event.payload.message || tr("The shell ended."));
+      onEnded(event.payload.message || tr("The shell ended."));
     }));
     if (gone) return;
     try {
       const opened = await start(term.cols, term.rows);
       if (gone) {
-        if (!attach) void commands.shellClose(opened);
+        void commands.shellClose(opened);
         return;
       }
-      if (attach) {
-        session = opened;
-        term.reset();
-        const { cols, rows } = term;
-        await commands.shellResize(opened, Math.max(cols - 1, 20), rows).catch(() => {});
-        await new Promise((done) => window.setTimeout(done, 120));
-        if (gone) return;
-        await commands.shellResize(opened, term.cols, term.rows).catch(() => {});
-      } else {
-        session = opened;
-      }
+      session = opened;
       if (host.isConnected) term.focus();
     } catch (cause) {
-      end(String(cause));
-      live.onError(String(cause));
+      onEnded(String(cause));
+      onError(String(cause));
     }
   })();
 
-  live.dispose = () => {
+  const dispose = () => {
     gone = true;
-    if (session && !attach) void commands.shellClose(session);
+    if (session) void commands.shellClose(session);
     offs.forEach((off) => off());
     typed.dispose();
     sized.dispose();
     watch.disconnect();
-    unplace();
     host.removeEventListener("contextmenu", rightClick);
     colors.removeEventListener("change", recolor);
     host.remove();
     window.requestAnimationFrame(() => window.setTimeout(() => term.dispose(), 0));
   };
-  return live;
+  return { dispose };
 }
 
 export function PtyTerminal({
   start,
   round,
-  keep,
   className,
-  attach = false,
-  hideCursor = false,
-  onTyped,
   onEnded,
   onError,
 }: {
   start: (cols: number, rows: number) => Promise<string>;
   round: number;
-  keep?: string;
   className?: string;
-  attach?: boolean;
-  hideCursor?: boolean;
-  onTyped?: () => void;
   onEnded: (message: string | null) => void;
   onError: (message: string) => void;
 }) {
@@ -280,51 +193,15 @@ export function PtyTerminal({
   startRef.current = start;
   const endedRef = useRef(onEnded);
   endedRef.current = onEnded;
-  const typedRef = useRef(onTyped);
-  typedRef.current = onTyped;
 
   useEffect(() => {
     const parent = box.current;
     if (!parent) return;
     const ended = (message: string | null) => endedRef.current(message);
-    const begin = (cols: number, rows: number) => startRef.current(cols, rows);
-    if (!keep) {
-      ended(null);
-      const live = openLive(parent, round, begin, ended, onError, attach, () => typedRef.current?.(), hideCursor);
-      return () => live.dispose();
-    }
-    let live = kept.get(keep);
-    if (live && live.round !== round) {
-      dropTerminal(keep);
-      live = undefined;
-    }
-    if (live) {
-      live.onEnded = ended;
-      live.onError = onError;
-      parent.appendChild(live.host);
-      ended(live.ended);
-      const shown = live;
-      window.requestAnimationFrame(() => {
-        if (!shown.host.isConnected) return;
-        try {
-          shown.fit.fit();
-        } catch {
-        }
-        shown.term.refresh(0, shown.term.rows - 1);
-        shown.term.focus();
-      });
-    } else {
-      ended(null);
-      live = openLive(parent, round, begin, ended, onError, attach, () => typedRef.current?.(), hideCursor);
-      kept.set(keep, live);
-    }
-    const mine = live;
-    return () => {
-      if (kept.get(keep) !== mine) return;
-      mine.onEnded = () => {};
-      if (mine.host.parentElement === parent) mine.host.remove();
-    };
-  }, [round, keep, onError, attach, hideCursor]);
+    ended(null);
+    const live = openLive(parent, (cols, rows) => startRef.current(cols, rows), ended, onError);
+    return () => live.dispose();
+  }, [round, onError]);
 
   return <div className={className} ref={box} />;
 }

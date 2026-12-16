@@ -9,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::agent::claude_agent;
-use crate::agent::claude_chat::{ChatLine, ChatState};
+use crate::agent::claude_chat::{ChatLine, ChatSession, ChatState};
 
 const HISTORY_LINES: usize = 600;
 const TOKEN_VAR: &str = "MONOLAB_MCP_TOKEN";
@@ -239,7 +239,7 @@ fn model_name(model: &str) -> Result<String, String> {
 pub fn state(server: &str) -> ChatState {
     let all = sessions().locked();
     let id = all.iter().find(|(_, one)| one.server == server).map(|(id, _)| id.clone()).unwrap_or_default();
-    ChatState { id, pending: Vec::new(), screen: false }
+    ChatState { id, pending: Vec::new() }
 }
 
 pub fn open(app: &AppHandle, server: &str, fresh: bool, mode: &str, model: &str) -> Result<String, String> {
@@ -531,6 +531,60 @@ pub fn history(app: &AppHandle, server: &str) -> Result<Vec<String>, String> {
     Ok(lines[start..].to_vec())
 }
 
+fn first_words(text: &str) -> String {
+    text.lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|value| value.get("type").and_then(Value::as_str) == Some("user"))
+        .find_map(|value| {
+            let content = value.get("message")?.get("content")?;
+            let said = match content.as_str() {
+                Some(said) => said,
+                None => content
+                    .as_array()?
+                    .iter()
+                    .filter(|one| one.get("type").and_then(Value::as_str) == Some("text"))
+                    .find_map(|one| one.get("text").and_then(Value::as_str))?,
+            };
+            let line = said.trim().lines().next()?.trim();
+            (!line.is_empty()).then(|| line.chars().take(80).collect())
+        })
+        .unwrap_or_default()
+}
+
+pub fn session(app: &AppHandle, server: &str) -> Result<Option<ChatSession>, String> {
+    let file = transcript(app, server)?;
+    let Ok(text) = std::fs::read_to_string(&file) else { return Ok(None) };
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    let millis = |at: std::io::Result<std::time::SystemTime>| {
+        at.ok().and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok()).map(|at| at.as_millis() as f64)
+    };
+    let meta = std::fs::metadata(&file).ok();
+    let updated = meta.as_ref().and_then(|meta| millis(meta.modified())).unwrap_or(0.0);
+    let created = meta.as_ref().and_then(|meta| millis(meta.created())).unwrap_or(updated);
+    let all = sessions().locked();
+    let live = all.iter().find(|(_, one)| one.server == server);
+    Ok(Some(ChatSession {
+        id: "codex".into(),
+        title: first_words(&text),
+        updated,
+        created,
+        chat: live.map(|(id, _)| id.clone()).unwrap_or_default(),
+        busy: live.is_some_and(|(_, one)| one.turn.is_some()),
+    }))
+}
+
+pub fn delete(app: &AppHandle, server: &str) -> Result<(), String> {
+    close_server(server);
+    set_thread(app, server, None);
+    let file = transcript(app, server)?;
+    if file.exists() {
+        std::fs::remove_file(&file).map_err(|error| format!("Could not delete the conversation: {error}"))?;
+    }
+    Ok(())
+}
+
 pub fn has_history(app: &AppHandle, server: &str) -> bool {
     threads(app).contains_key(server)
 }
@@ -589,6 +643,15 @@ mod tests {
         assert_eq!(translate(&json!({ "type": "turn.completed", "usage": {} }))[0]["type"], "result");
         assert_eq!(translate(&json!({ "type": "turn.failed", "error": { "message": "nope" } }))[0]["result"], "nope");
         assert!(translate(&json!({ "type": "item.completed", "item": { "type": "reasoning", "text": "x" } })).is_empty());
+    }
+
+    #[test]
+    fn names_the_chat_after_the_first_message() {
+        let tool = r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"x"}]}}"#;
+        let said = r#"{"type":"user","message":{"content":[{"type":"text","text":"fix the lag\nplease"}]}}"#;
+        assert_eq!(first_words(&format!("{tool}\n{said}")), "fix the lag");
+        assert_eq!(first_words(r#"{"type":"user","message":{"content":"hi"}}"#), "hi");
+        assert_eq!(first_words("broken"), "");
     }
 
     #[test]

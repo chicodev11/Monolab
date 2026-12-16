@@ -424,7 +424,7 @@ export const commands = {
 	sftpList: (side: Side, path: string) => __TAURI_INVOKE<Listing>("sftp_list", { side, path }),
 	claudeInfo: (server: string) => __TAURI_INVOKE<ClaudeInfo>("claude_info", { server }),
 	claudeChatState: (server: string, engine: string, session: string) => __TAURI_INVOKE<ChatState>("claude_chat_state", { server, engine, session }),
-	claudeChatOpen: (server: string, session: string, mode: string, model: string, engine: string, codeMode: boolean, screen: boolean) => __TAURI_INVOKE<string>("claude_chat_open", { server, session, mode, model, engine, codeMode, screen }),
+	claudeChatOpen: (server: string, session: string, mode: string, model: string, engine: string, codeMode: boolean) => __TAURI_INVOKE<string>("claude_chat_open", { server, session, mode, model, engine, codeMode }),
 	claudeChatSend: (id: string, content: string) => __TAURI_INVOKE<null>("claude_chat_send", { id, content }),
 	claudeChatAnswer: (id: string, requestId: string, allow: boolean, input: string | null, permissions: string | null, message: string | null) => __TAURI_INVOKE<null>("claude_chat_answer", { id, requestId, allow, input, permissions, message }),
 	claudeChatInterrupt: (id: string) => __TAURI_INVOKE<null>("claude_chat_interrupt", { id }),
@@ -432,20 +432,23 @@ export const commands = {
 	claudeChatModel: (id: string, model: string) => __TAURI_INVOKE<null>("claude_chat_model", { id, model }),
 	claudeChatHistory: (server: string, engine: string, session: string) => __TAURI_INVOKE<string[]>("claude_chat_history", { server, engine, session }),
 	claudeChatSessions: (server: string) => __TAURI_INVOKE<ChatSession[]>("claude_chat_sessions", { server }),
+	codexChatSession: (server: string) => __TAURI_INVOKE<{
+	id: string,
+	title: string,
+	updated: number | null,
+	created: number | null,
+	chat: string,
+	busy: boolean,
+} | null>("codex_chat_session", { server }),
+	codexChatDelete: (server: string) => __TAURI_INVOKE<null>("codex_chat_delete", { server }),
 	agentSkills: (server: string) => __TAURI_INVOKE<AgentSkill[]>("agent_skills", { server }),
 	saveAgentSkill: (server: string, old: string, name: string, description: string, body: string) => __TAURI_INVOKE<null>("save_agent_skill", { server, old, name, description, body }),
 	setAgentSkillEnabled: (server: string, name: string, enabled: boolean) => __TAURI_INVOKE<null>("set_agent_skill_enabled", { server, name, enabled }),
 	deleteAgentSkill: (server: string, name: string) => __TAURI_INVOKE<null>("delete_agent_skill", { server, name }),
 	copyAgentSkill: (server: string, name: string, to: string) => __TAURI_INVOKE<null>("copy_agent_skill", { server, name, to }),
 	claudeChatRename: (session: string, title: string) => __TAURI_INVOKE<null>("claude_chat_rename", { session, title }),
-	claudeChatTerminal: (session: string) => __TAURI_INVOKE<boolean>("claude_chat_terminal", { session }),
-	claudeChatMarkTerminal: (sessions: string[]) => __TAURI_INVOKE<null>("claude_chat_mark_terminal", { sessions }),
 	claudeChatDelete: (server: string, session: string) => __TAURI_INVOKE<null>("claude_chat_delete", { server, session }),
 	claudeChatClose: (id: string) => __TAURI_INVOKE<void>("claude_chat_close", { id }),
-	claudeChatScreen: (id: string) => __TAURI_INVOKE<string>("claude_chat_screen", { id }),
-	claudeChatView: (id: string, screen: boolean) => __TAURI_INVOKE<null>("claude_chat_view", { id, screen }),
-	claudeChatCodeMode: (id: string, on: boolean) => __TAURI_INVOKE<null>("claude_chat_code_mode", { id, on }),
-	shellBacklog: (session: string) => __TAURI_INVOKE<Backlog>("shell_backlog", { session }),
 	acpAgents: (refresh: boolean) => __TAURI_INVOKE<AcpAgent[]>("acp_agents", { refresh }),
 	acpInstall: (agent: string) => __TAURI_INVOKE<null>("acp_install", { agent }),
 	acpUninstall: (agent: string) => __TAURI_INVOKE<null>("acp_uninstall", { agent }),
@@ -797,11 +800,6 @@ export type AutomationHistoryEntry = {
 	createdAt: number,
 };
 
-export type Backlog = {
-	data: string,
-	end: number | null,
-};
-
 export type BackupContents = {
 	entries: BackupEntry[],
 	exact: boolean,
@@ -920,7 +918,6 @@ export type ChatSession = {
 export type ChatState = {
 	id: string,
 	pending: string[],
-	screen: boolean,
 };
 
 export type ChunkyProgress = {

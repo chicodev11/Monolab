@@ -34,11 +34,6 @@ pub fn ensure_running(app: &AppHandle) -> Result<(String, String), String> {
     Ok((format!("http://127.0.0.1:{PORT}/mcp"), token().to_string()))
 }
 
-pub fn hook_url(app: &AppHandle) -> Result<(String, String), String> {
-    ensure_running(app)?;
-    Ok((format!("http://127.0.0.1:{PORT}/hook"), token().to_string()))
-}
-
 fn start(app: &AppHandle, token: &str) {
     if stop_flag().locked().is_some() {
         return;
@@ -121,7 +116,7 @@ fn serve(app: &AppHandle, token: &str, mut stream: TcpStream) -> std::io::Result
     let path = path.to_string();
     let locked: Option<String> =
         query.split('&').find_map(|pair| pair.strip_prefix("server=")).map(str::to_string).filter(|id| !id.is_empty());
-    if path != "/mcp" && path != "/hook" {
+    if path != "/mcp" {
         return reply(&mut stream, 404, "text/plain", b"not found");
     }
     let local = |origin: &str| {
@@ -143,10 +138,6 @@ fn serve(app: &AppHandle, token: &str, mut stream: TcpStream) -> std::io::Result
     }
     let mut body = vec![0u8; length];
     reader.read_exact(&mut body)?;
-    if path == "/hook" {
-        let (kind, out) = crate::agent::claude_chat::hook(app, query, &body);
-        return reply(&mut stream, 200, kind, out.as_bytes());
-    }
     let Ok(message) = serde_json::from_slice::<Value>(&body) else {
         let error = json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "parse error"}});
         return reply(&mut stream, 400, "application/json", error.to_string().as_bytes());

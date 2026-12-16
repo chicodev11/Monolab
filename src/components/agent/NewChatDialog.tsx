@@ -1,8 +1,10 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { useEffect, useState } from "react";
 import type { AcpAgent } from "../../lib/bindings";
+import { savedCodeMode } from "../../lib/claudeChatStore";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
+import { Switch } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import "./NewChatDialog.css";
@@ -13,9 +15,10 @@ type Server = { id: string; name: string; detail: string };
 const LAST_AGENT_KEY = "monolab-new-chat-agent";
 function lastAgent(): NewChatAgent {
   try {
-    return localStorage.getItem(LAST_AGENT_KEY) || "claude-chat";
+    const value = localStorage.getItem(LAST_AGENT_KEY);
+    return value === "codex" || value?.startsWith("acp:") ? value : "claude";
   } catch {
-    return "claude-chat";
+    return "claude";
   }
 }
 
@@ -29,27 +32,28 @@ export function NewChatDialog({
   open: boolean;
   servers: Server[];
   server: string;
-  onCreate: (server: string, agent: NewChatAgent) => void;
+  onCreate: (server: string, agent: NewChatAgent, codeMode: boolean) => void;
   onClose: () => void;
 }) {
   const [server, setServer] = useState(wanted);
   const [agent, setAgent] = useState(lastAgent);
+  const [codeMode, setCodeMode] = useState(savedCodeMode);
   const [acp, setAcp] = useState<AcpAgent[] | null>(null);
   useEffect(() => {
     if (!open) return;
     setServer(wanted || servers[0]?.id || "");
     setAgent(lastAgent());
+    setCodeMode(savedCodeMode());
     void commands.acpAgents(false).then(setAcp, () => setAcp([]));
   }, [open, wanted, servers]);
 
   const agents = [
-    { value: "claude-chat", label: tr("Claude (chat)"), hint: tr("Talks to Claude Code directly") },
-    { value: "claude-terminal", label: tr("Claude (terminal)"), hint: tr("Claude Code's own screen") },
+    { value: "claude", label: "Claude" },
     { value: "codex", label: "Codex" },
     ...(acp ?? [])
       .filter((one) => one.ready || one.download)
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((one) => ({ value: `acp:${one.id}`, label: one.name, hint: one.ready ? tr("Other agent (ACP)") : tr("Download") })),
+      .map((one) => ({ value: `acp:${one.id}`, label: one.name, hint: one.ready ? "ACP" : tr("Download") })),
   ];
   const create = () => {
     if (!server) return;
@@ -57,7 +61,7 @@ export function NewChatDialog({
       localStorage.setItem(LAST_AGENT_KEY, agent);
     } catch {
     }
-    onCreate(server, agent);
+    onCreate(server, agent, codeMode);
   };
 
   return (
@@ -83,6 +87,7 @@ export function NewChatDialog({
               <Icon name="close" />
             </RadixDialog.Close>
           </div>
+          <div className="new-chat-picks">
           <div className="new-chat-field">
             <span>{tr("Server")}</span>
             <Dropdown
@@ -96,12 +101,22 @@ export function NewChatDialog({
           </div>
           <div className="new-chat-field">
             <span>{tr("Agent")}</span>
-            <Dropdown className="new-chat-pick" value={agent} icon="sparkles" options={agents} onChange={setAgent} />
+            <Dropdown className="new-chat-pick" value={agent} icon="sparkles" search={agents.length > 6 ? tr("Find an agent") : undefined} options={agents} onChange={setAgent} />
           </div>
+          </div>
+          {agent === "claude" && (
+            <label className="new-chat-mode">
+              <span>
+                <strong>{tr("Code mode")}</strong>
+                <small>{tr("Claude writes short scripts that call several tools at once. Experimental; you can only choose this when the chat starts.")}</small>
+              </span>
+              <Switch aria-label={tr("Code mode")} checked={codeMode} onChange={(event) => setCodeMode(event.target.checked)} />
+            </label>
+          )}
+          {agent === "codex" && <p className="new-chat-note">{tr("Codex keeps one conversation per server. A new one deletes the last.")}</p>}
           <div className="new-chat-foot">
             <button type="button" className="button primary" disabled={!server} data-tip={(!server) ? tr("Choose a server first.") : undefined} onClick={create}>
               {tr("Create")}
-              <kbd>Ctrl ↵</kbd>
             </button>
           </div>
         </RadixDialog.Content>

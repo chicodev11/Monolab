@@ -124,4 +124,12 @@ describe("topicToMove", () => {
     expect(topicToMove(run(turn("hi", "[new-chat]")))).toBeNull();
     expect(topicToMove(run([...turn("a", "b"), ...turn("c", "d")]))).toBeNull();
   });
+
+  it("says why code mode is off", () => {
+    const old = applyLine(emptyChat, JSON.stringify({ type: "monolab_code_mode", needs: "2.1.345" }));
+    expect(old.items[0]).toMatchObject({ kind: "note", tone: "muted" });
+    expect(old.items[0]).toHaveProperty("text", expect.stringContaining("2.1.345"));
+    const refused = applyLine(emptyChat, JSON.stringify({ type: "monolab_code_mode", reason: "Not available here." }));
+    expect(refused.items[0]).toHaveProperty("text", expect.stringContaining("Not available here."));
+  });
 });

@@ -994,7 +994,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .config-page.config-shell .shell-tab-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
 .config-page.config-shell .shell-tab-head .muted { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .config-page.config-shell .shell-tab-head .button, .config-page.config-shell .shell-tab-head strong { flex: none; white-space: nowrap; }
-.chat-terminal .shell-tab-term { flex: 1 1 0; height: auto; min-height: 0; }
 
 .wb-agent { display: flex; flex: 0 0 var(--agent-w, 460px); min-width: 0; min-height: 0; flex-direction: column; border-left: 1px solid var(--line-soft); }
 .wb-agent > .agent-home { flex: 1; min-height: 0; }
@@ -1036,7 +1035,6 @@ body.split-resizing { cursor: col-resize; }
 .agent-main-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-card); }
 .agent-main-name svg { width: 15px; height: 15px; flex: none; color: var(--text-3); }
 .agent-main-name strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.chat-terminal .shell-tab-head { justify-content: flex-end; }
 
 
 .app-shell.wb .files-ide:not(.with-split) { grid-template-columns: 300px minmax(0, 1fr); }

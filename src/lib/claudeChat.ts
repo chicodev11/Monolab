@@ -31,7 +31,6 @@ export type ChatModel = {
   serial: number;
   session?: string;
   todos?: ChatTodo[];
-  screenRound?: number;
 };
 
 export const NEW_CHAT = "[new-chat]";
@@ -92,7 +91,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
   const items = [...model.items];
   let serial = model.serial;
   const key = () => `c${++serial}`;
-  let { busy, model: name, session, todos, screenRound } = model;
+  let { busy, model: name, session, todos } = model;
   let usage = model.usage;
 
   switch (message.type) {
@@ -234,15 +233,18 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       if (said) items.push({ kind: "note", key: key(), text: said, tone: looksLikeLogin(said) ? "danger" : "muted", login: looksLikeLogin(said) });
       break;
     }
-    case "monolab_restart": {
-      screenRound = (screenRound ?? 0) + 1;
-      busy = false;
+    case "monolab_code_mode": {
+      const needs = text(message.needs);
+      const said = needs
+        ? tr("Code mode is off in this chat. Update Claude Code to {0} or later, then start a new chat.", [needs])
+        : [tr("Code mode couldn't start, so this chat uses the ordinary tools."), text(message.reason)].filter(Boolean).join(" ");
+      items.push({ kind: "note", key: key(), text: said, tone: "muted" });
       break;
     }
     default:
       return model;
   }
-  return { items, busy, model: name, serial, usage, session, todos, screenRound };
+  return { items, busy, model: name, serial, usage, session, todos };
 }
 
 export function markAnswered(model: ChatModel, requestId: string, answer: "allow" | "always" | "deny"): ChatModel {
@@ -276,5 +278,5 @@ export function toolSummary(_name: string, input: Record<string, unknown>): stri
 }
 
 export function toolName(name: string) {
-  return name.replace(/^mcp__monolab__/, "");
+  return name === "REPL" ? "Code" : name.replace(/^mcp__monolab__/, "");
 }

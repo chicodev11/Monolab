@@ -1,12 +1,14 @@
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 import { applyLine, emptyChat, settle, type ChatModel, type ChatUsage } from "./claudeChat";
-import { commands } from "./ipc";
 
 type Line = { id: string; line?: string; exited?: boolean };
-type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; terminal: boolean };
+type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean };
 
-const EMPTY: ChatEntry = { chatId: null, model: emptyChat, ended: false, terminal: false };
+const EMPTY: ChatEntry = { chatId: null, model: emptyChat, ended: false };
+
+export const CODEX_CHAT = "codex";
+export const NEW_CODEX_CHAT = "codex:new";
 
 const LAST_KEY = "monolab-agent-last";
 export function readLastChat(): { server: string; session: string } | null {
@@ -45,39 +47,17 @@ function rememberServerChat(server: string, session: string) {
   }
 }
 
-let nextTerminal = false;
-export function setNextChatTerminal(on: boolean) {
-  nextTerminal = on;
-}
-export function nextChatTerminal() {
-  return nextTerminal;
-}
-
-const TERMINAL_CHATS_KEY = "monolab-claude-terminal-chats";
-function terminalChats(): string[] {
+const CODE_MODE_KEY = "monolab-claude-code-mode-v2";
+export function savedCodeMode(): boolean {
   try {
-    const value = JSON.parse(localStorage.getItem(TERMINAL_CHATS_KEY) ?? "[]") as unknown;
-    return Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : [];
+    return localStorage.getItem(CODE_MODE_KEY) !== "0";
   } catch {
-    return [];
+    return true;
   }
 }
-export function isTerminalChat(session: string | undefined) {
-  return !!session && terminalChats().includes(session);
-}
-let shared = false;
-export function shareTerminalChats() {
-  if (shared) return;
-  shared = true;
-  const list = terminalChats();
-  if (list.length) void commands.claudeChatMarkTerminal(list).catch(() => {
-    shared = false;
-  });
-}
-export function markTerminalChat(session: string, on: boolean) {
-  const rest = terminalChats().filter((one) => one !== session);
+export function saveCodeMode(on: boolean) {
   try {
-    localStorage.setItem(TERMINAL_CHATS_KEY, JSON.stringify(on ? [...rest, session].slice(-500) : rest));
+    localStorage.setItem(CODE_MODE_KEY, on ? "1" : "0");
   } catch {
   }
 }

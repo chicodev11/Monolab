@@ -172,14 +172,14 @@ pub(crate) fn claude_chat_sessions(app: AppHandle, server: String) -> Result<Vec
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn claude_chat_terminal(app: AppHandle, session: String) -> bool {
-    agent::claude_chat::is_screen_session(&app, &session)
+pub(crate) fn codex_chat_session(app: AppHandle, server: String) -> Result<Option<agent::claude_chat::ChatSession>, String> {
+    agent::codex_chat::session(&app, &server)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn claude_chat_mark_terminal(app: AppHandle, sessions: Vec<String>) -> Result<(), String> {
-    agent::claude_chat::mark_screens(&app, &sessions)
+pub(crate) fn codex_chat_delete(app: AppHandle, server: String) -> Result<(), String> {
+    agent::codex_chat::delete(&app, &server)
 }
 
 #[tauri::command(async)]
@@ -205,13 +205,12 @@ pub(crate) fn claude_chat_open(
     model: String,
     engine: String,
     code_mode: bool,
-    screen: bool,
 ) -> Result<String, String> {
     if engine == "codex" {
         agent::codex_chat::open(&app, &server, session.is_empty(), &mode, &model)
     } else {
         agent::codex_chat::close_server(&server);
-        agent::claude_chat::open(&app, &server, &session, &mode, &model, code_mode, screen)
+        agent::claude_chat::open(&app, &server, &session, &mode, &model, code_mode)
     }
 }
 
@@ -301,24 +300,6 @@ pub(crate) fn claude_chat_history(app: AppHandle, server: String, engine: String
     } else {
         agent::claude_chat::history(&app, &server, &session)
     }
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub(crate) fn claude_chat_screen(id: String) -> Result<String, String> {
-    agent::claude_chat::screen(&id)
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub(crate) fn claude_chat_view(id: String, screen: bool) -> Result<(), String> {
-    agent::claude_chat::set_view(&id, screen)
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub(crate) fn claude_chat_code_mode(id: String, on: bool) -> Result<(), String> {
-    agent::claude_chat::set_code_mode(&id, on)
 }
 
 #[tauri::command(async)]
