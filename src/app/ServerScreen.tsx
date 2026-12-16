@@ -23,6 +23,7 @@ export function ServerScreen({ app }: { app: AppController }) {
     <button
       key={slot.id}
       type="button"
+      data-tool={slot.id}
       className={`${railOn(slot.id) ? "on" : ""} ${group === "app" ? "end" : ""}`}
       disabled={locked}
       aria-current={railOn(slot.id) ? "page" : undefined}

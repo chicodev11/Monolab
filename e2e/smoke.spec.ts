@@ -45,7 +45,7 @@ test("3. starting a server makes it running", async () => {
 
 test("4. the console receives server output", async () => {
   await card().click();
-  await page.locator('button[data-tool="console"]').click();
+  await page.locator('.srv-tabs button[data-tool="console"]').click();
   const output = page.locator(".console-output");
   await expect(output).toBeVisible();
   await expect(output).toContainText(/Server started!|Done \(/, { timeout: 120_000 });

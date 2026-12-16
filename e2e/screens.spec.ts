@@ -33,7 +33,7 @@ test("server list", async () => {
 
 test("server overview", async () => {
   await page.locator(".server-card:not(.drag-ghost)").first().click();
-  await expect(page.locator(".wb-rail")).toBeVisible();
+  await expect(page.locator(".srv-tabs")).toBeVisible();
   await expect(page).toHaveScreenshot("server-overview.png", { ...shot, mask: masks() });
 });
 
@@ -43,8 +43,8 @@ for (const [tool, name] of [
   ["properties", "server-settings"],
 ] as const) {
   test(`server ${name}`, async () => {
-    await page.locator(`.wb-rail button[data-tool="${tool}"]`).click();
-    await expect(page.locator(`.wb-rail button[data-tool="${tool}"]`)).toHaveAttribute("aria-current", /.+/).catch(() => {});
+    await page.locator(`.srv-tabs button[data-tool="${tool}"]`).click();
+    await expect(page.locator(`.srv-tabs button[data-tool="${tool}"]`)).toHaveAttribute("aria-current", /.+/).catch(() => {});
     await expect(page.locator(".workspace .page-body").first()).toBeVisible();
     await page.waitForTimeout(800);
     await expect(page).toHaveScreenshot(`${name}.png`, { ...shot, mask: masks() });
