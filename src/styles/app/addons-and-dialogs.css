@@ -735,6 +735,7 @@ body.drag-scrolling * {
   box-shadow: 0 0 0 1px rgb(0 0 0 / 70%);
   background: var(--accent);
 }
+.map-pin.spawn b { right: calc(100% + 4px); left: auto; }
 .map-pin.spawn i {
   border-radius: var(--r-xs);
   background: var(--warn);
@@ -749,6 +750,10 @@ body.drag-scrolling * {
   image-rendering: pixelated;
 }
 .map-pin b {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 4px);
+  transform: translateY(-50%);
   padding: 2px 8px;
   border-radius: var(--r-xs);
   background: rgb(0 0 0 / 60%);

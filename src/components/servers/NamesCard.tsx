@@ -183,7 +183,7 @@ export function NamesCard({ serverId, serverPort }: { serverId: string; serverPo
                 />
                 <span>.mnlab.cc</span>
               </label>
-              <button type="button" className="button primary" disabled={blocked} onClick={() => void claim(wanted, "direct")}>
+              <button type="button" className="button secondary" disabled={blocked} onClick={() => void claim(wanted, "direct")}>
                 <Icon name="plus" />
                 {tr("Create")}
               </button>

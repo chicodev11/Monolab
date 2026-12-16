@@ -217,7 +217,7 @@ export function DatabasesPage({
             hint={tr("Plugins like LuckPerms or CoreProtect can keep their data in MySQL or MariaDB.")}
             action={
               <div className="empty-actions">
-                <Button variant="primary" icon="plug" onClick={onOpenHosts}>
+                <Button variant="secondary" icon="plug" onClick={onOpenHosts}>
                   {tr("Connect")}
                 </Button>
                 <Button

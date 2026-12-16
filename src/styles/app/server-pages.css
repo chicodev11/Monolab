@@ -167,8 +167,10 @@
   color: var(--text-3);
   font-size: var(--fs-body);
   font-weight: 550;
+  line-height: 1.45;
 }
 .monitor-grid strong {
+  line-height: 1.25;
   font-family: var(--mono);
   font-size: var(--fs-title);
   font-weight: 500;
@@ -559,6 +561,7 @@ kbd {
   gap: 8px;
   margin-bottom: 8px;
 }
+.chart-head > * { line-height: 1.4; white-space: nowrap; }
 .chart-head span {
   color: var(--text-3);
   font-size: var(--fs-card);
@@ -571,6 +574,9 @@ kbd {
 }
 .chart-head small {
   margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-3);
   font-family: var(--mono);
   font-size: var(--fs-body);

@@ -196,7 +196,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .studio-page .studio-start-card { display: flex; align-items: flex-start; gap: 12px; padding: 16px; }
 .studio-start-text { display: grid; gap: 4px; min-width: 0; }
 .studio-start-text strong { display: inline-flex; align-items: center; gap: 8px; }
-.studio-start-text strong b { padding: 0 8px; border-radius: var(--r-lg); background: var(--raise); color: var(--text-3); font-size: var(--fs-label); line-height: 16px; }
 @media (prefers-reduced-motion: reduce) {
   .studio-group-toggle > svg:first-child { transition: none; }
 }
@@ -677,7 +676,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .app-shell.wb .wb-homerail-add { flex: none; margin-top: 4px; }
 
 .list-toolbar { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; }
-.app-shell.wb .list-toolbar .list-search { flex: 0 1 360px; width: 360px; min-width: 0; height: 40px; }
+.app-shell.wb .list-toolbar .list-search { flex: 1 1 200px; max-width: 360px; min-width: 0; height: 40px; }
 .list-toolbar .list-search input { width: 100%; }
 .app-shell.wb .list-toolbar .button.ghost { height: 40px; border-radius: var(--r-full); }
 .list-toolbar .addon-note { flex: 1; min-width: 0; margin: 0; }
@@ -1360,7 +1359,7 @@ button.ch-account > b { color: var(--text); }
 .split-note { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--panel); color: var(--text); font-size: var(--fs-label); box-shadow: var(--shadow-lg); white-space: nowrap; }
 @container (max-width: 520px) {
   .list-toolbar { flex-wrap: wrap; }
-  .list-toolbar .list-search { flex: 1 1 100%; }
+  .app-shell.wb .list-toolbar .list-search { flex: 1 1 100%; max-width: none; }
   .wb-head { flex-wrap: wrap; }
   .pane-body { padding: 12px 14px 16px; }
 }

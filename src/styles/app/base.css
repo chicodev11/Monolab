@@ -930,7 +930,7 @@ input[type="checkbox"]:disabled {
   position: fixed;
   z-index: 90;
   right: 18px;
-  bottom: 76px;
+  bottom: 100px;
   display: grid;
   gap: 8px;
   align-content: end; overflow-y: auto; overflow-x: hidden; width: min(330px, calc(100vw - 36px)); max-height: calc(100vh - 120px);

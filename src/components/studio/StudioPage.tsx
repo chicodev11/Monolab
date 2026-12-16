@@ -721,8 +721,6 @@ export function StudioPage({
     ...group,
     kinds: group.kinds.filter((kind) => runs.includes(kind as StudioKind) && (!startNeedle || `${kindLabel(kind)} ${kindHint(kind)}`.toLowerCase().includes(startNeedle))),
   })).filter((group) => group.kinds.length > 0);
-  const counts = new Map<string, number>();
-  for (const one of overview.resources) counts.set(one.kind, (counts.get(one.kind) ?? 0) + 1);
   return (
     <div className="git-page studio-page">
       <div className="wb-head studio-bar">
@@ -748,7 +746,7 @@ export function StudioPage({
         )}
         <DropdownMenu
           trigger={
-            <button type="button" className="button primary wb-pill" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}>
+            <button type="button" className="button secondary wb-pill" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined}>
               <Icon name="plus" />
               {tr("New")}
             </button>
@@ -822,7 +820,7 @@ export function StudioPage({
                   <Icon name="chevron" />
                   <Icon name={KIND_ICON[kind]} />
                   <span>{kindLabel(kind)}</span>
-                  <small>{offKinds.includes(kind) ? tr("Off") : items.length}</small>
+                  {offKinds.includes(kind) && <small>{tr("Off")}</small>}
                 </button>
                 <button type="button" className="icon-button" disabled={busy} aria-label={tr("New {0}", [kindLabel(kind)])} data-tip={tr("New")} onClick={() => void create(kind)}>
                   <Icon name="plus" />
@@ -1048,7 +1046,6 @@ export function StudioPage({
                         <span className="studio-start-text">
                           <strong>
                             {kindLabel(kind)}
-                            {(counts.get(kind) ?? 0) > 0 && <b>{counts.get(kind)}</b>}
                           </strong>
                           <small>{kindHint(kind)}</small>
                         </span>

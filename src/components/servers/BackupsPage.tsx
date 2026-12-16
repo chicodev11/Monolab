@@ -294,17 +294,13 @@ export function BackupsPage({
           <>
             <header className="bk-head">
               <div className="bk-summary">
-                <p>
-                  {tr("{0, plural, one {# backup} other {# backups}}", [backupList.length])}
-                  {backupList.length > 0 && (
-                    <>
-                      {" · "}
+                {backupList.length > 0 && (
+                  <p>
                       {total >= 1024 ? `${(total / 1024).toFixed(1)} GB` : `${total.toFixed(1)} MB`}
                       {" · "}
                       <span data-tip={date(backupList[0].createdAt)}>{tr("last {0}", [relativeTime(backupList[0].createdAt)])}</span>
-                    </>
-                  )}
-                </p>
+                  </p>
+                )}
                 <small data-tip={tr("A backup is created automatically before upgrades. Backups are deleted after the configured retention period.")}>
                   <Icon name="info" />
                   {tr("Monolab also backs up before upgrades.")}

@@ -148,7 +148,7 @@ export function NetworkPage({
               <div className="reach-best-actions">
                 <button
                   type="button"
-                  className="button primary"
+                  className="button secondary"
                   disabled={loading}
                   data-tip={loading ? tr("Wait until it finishes.") : undefined}
                   onClick={() => {

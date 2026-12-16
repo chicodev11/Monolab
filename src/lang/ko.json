@@ -1988,7 +1988,6 @@
     "top.search": "서버 찾기",
     "value": "값",
     "{0, plural, one {# account} other {# accounts}} · sign in with these": "계정 {0}개 · 이 계정으로 로그인",
-    "{0, plural, one {# backup} other {# backups}}": "백업 {0}개",
     "{0, plural, one {# char} other {# chars}} selected": "{0}자 선택됨",
     "{0, plural, one {# config file} other {# config files}} will overwrite the current settings. You'll need to download {1, plural, one {# mod} other {# mods}} from CurseForge manually. A download list is saved in the server folder. The entire server folder is backed up first.": "설정 파일 {0}개가 현재 설정을 덮어써요. CurseForge에서 모드 {1}개를 직접 다운로드해야 해요. 다운로드 목록은 서버 폴더에 저장돼요. 먼저 서버 폴더 전체를 백업해요.",
     "{0, plural, one {# dropped item} other {# dropped items}}": "떨어진 아이템 {0}개",

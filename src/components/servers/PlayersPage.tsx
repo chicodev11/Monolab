@@ -878,7 +878,7 @@ export function PlayersPage({
                   <Icon name="refresh" />
                   {tr("Refresh")}
                 </button>
-                <button type="button" className={`button wb-pill ${playerAdding ? "secondary" : "primary"}`} aria-expanded={playerAdding} onClick={() => setPlayerAdding((now) => !now)}>
+                <button type="button" className="button secondary wb-pill" aria-expanded={playerAdding} onClick={() => setPlayerAdding((now) => !now)}>
                   <Icon name={playerAdding ? "close" : "plus"} />
                   {playerAdding ? tr("Cancel") : tr("Add player")}
                 </button>
