@@ -952,7 +952,7 @@ button.ch-account > b { color: var(--text); }
 .reach-secret code { display: block; }
 .reach-copy { display: grid; flex: none; place-items: center; width: 28px; height: 28px; margin-right: -6px; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: inherit; cursor: pointer; }
 .reach-copy:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.ov-control .reach-address { width: 280px; max-width: 100%; box-sizing: border-box; }
+.ov-control .reach-address { width: 220px; max-width: 100%; box-sizing: border-box; }
 .reach-secret:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .reach-checks { display: grid; flex: 1 0 100%; gap: 8px; margin: 4px 0 8px; padding: 0 0 0 60px; box-sizing: border-box; list-style: none; }
 .reach-checks li { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-body); }
@@ -1210,6 +1210,9 @@ button.ch-account > b { color: var(--text); }
 .reach-address svg { width: 15px; height: 15px; flex: none; color: var(--text-3); }
 .reach-address:hover svg, .reach-address.done svg { color: var(--text); }
 .reach-address.empty { color: var(--text-4); cursor: default; }
+.reach-trio { flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.reach-one { display: grid; gap: 4px; }
+.reach-one small { color: var(--text-3); font-size: var(--fs-label); }
 
 .split-pane-head .split-pane-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .split-pane-head .split-pane-tool { flex: 0 1 160px; min-width: 88px; margin-right: auto; }

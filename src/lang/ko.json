@@ -5158,5 +5158,10 @@
     "Connection": "연결 방식",
     "Created": "만든 날",
     "No addresses yet. Make one from a server's Network tab.": "아직 주소가 없어요. 서버의 네트워크 탭에서 만들 수 있어요.",
-    "Subdomain": "서브도메인"
+    "Subdomain": "서브도메인",
+    "Click an address to copy it.": "주소를 누르면 복사돼요.",
+    "IP address": "IP 주소",
+    "The internet address needs port forwarding.": "인터넷 주소는 포트포워딩이 필요해요.",
+    "Internal IP": "내부 IP",
+    "External IP": "외부 IP"
 }

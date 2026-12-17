@@ -95,8 +95,8 @@ export function NetworkPage({
   }
 
         const rows = [
-          { key: "local", icon: "monitor", label: tr("This PC"), who: tr("Only you"), value: `localhost:${server.port}` },
-          { key: "lan", icon: "home", label: tr("Same Wi-Fi"), who: tr("Friends on your Wi-Fi"), value: lanIp ? `${lanIp}:${server.port}` : "" },
+          { key: "local", label: tr("Local"), value: `localhost:${server.port}` },
+          { key: "lan", label: tr("Internal IP"), value: lanIp ? `${lanIp}:${server.port}` : "" },
         ];
         const loading = local && publicIp === null;
         const outside = `${publicIp}:${server.port}`;
@@ -107,77 +107,76 @@ export function NetworkPage({
             <NamesCard key={`names-${server.id}`} serverId={server.id} serverPort={server.port} running={server.status === "running"} />
           )}
           <section className="ov-list" aria-label={tr("Addresses")}>
-            {rows.map((row) => (
-              <div className="ov-row" key={row.key}>
-                <span className="ov-mark" aria-hidden><Icon name={row.icon} /></span>
-                <div className="ov-name">
-                  <strong>{row.label}</strong>
-                  <small>{row.who}</small>
-                </div>
-                <div className="ov-control">
-                  {row.value ? (
-                    <button
-                      type="button"
-                      className={`reach-address${copied === row.key ? " done" : ""}`}
-                      data-tip={tr("Click to copy")}
-                      onClick={() => copy(row.key, row.value)}
-                    >
-                      <code>{row.value}</code>
-                      <Icon name={copied === row.key ? "check" : "copy"} />
-                    </button>
-                  ) : (
-                    <span className="reach-address empty">{tr("No address yet")}</span>
-                  )}
-                </div>
+            <div className="ov-row reach-one-row">
+              <span className="ov-mark" aria-hidden><Icon name="network" /></span>
+              <div className="ov-name">
+                <strong>{tr("IP address")}</strong>
+                <small>{local ? tr("The internet address needs port forwarding.") : tr("Click an address to copy it.")}</small>
               </div>
-            ))}
-            {local && (
-              <div className="ov-row">
-                <span className="ov-mark" aria-hidden><Icon name="globe" /></span>
-                <div className="ov-name">
-                  <strong>{tr("Internet")}</strong>
-                  <small>{tr("Friends anywhere. Needs port forwarding.")}</small>
-                </div>
-                <div className="ov-control">
+              <div className="ov-control reach-trio">
+                {rows.map((row) => (
+                  <div className="reach-one" key={row.key}>
+                    <small>{row.label}</small>
+                    {row.value ? (
+                      <button
+                        type="button"
+                        className={`reach-address${copied === row.key ? " done" : ""}`}
+                        data-tip={tr("Click to copy")}
+                        onClick={() => copy(row.key, row.value)}
+                      >
+                        <code>{row.value}</code>
+                        <Icon name={copied === row.key ? "check" : "copy"} />
+                      </button>
+                    ) : (
+                      <span className="reach-address empty">{tr("No address yet")}</span>
+                    )}
+                  </div>
+                ))}
+                {local && (
+                  <div className="reach-one">
+                    <small>{tr("External IP")}</small>
+                    {loading || publicIp ? (
+                      <span className={`reach-address reach-outside${copied === "outside" ? " done" : ""}`}>
+                        <button
+                          type="button"
+                          className={`reach-secret${ipShown && !loading ? " shown" : ""}`}
+                          disabled={loading}
+                          aria-label={ipShown && !loading ? outside : tr("Hidden. Click to show.")}
+                          data-tip={loading ? undefined : ipShown ? tr("Click to hide") : tr("Click to show")}
+                          onClick={() => setIpShown(!ipShown)}
+                        >
+                          <code>{loading ? `000.000.000.000:${server.port}` : ipShown ? outside : outside.replace(/\d/g, "0")}</code>
+                        </button>
+                        <button type="button" className="reach-copy" disabled={loading} aria-label={tr("Copy")} data-tip={tr("Copy")} onClick={() => copy("outside", outside)}>
+                          <Icon name={copied === "outside" ? "check" : "copy"} />
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="reach-address empty">{tr("No address yet")}</span>
+                    )}
+                  </div>
+                )}
+                {local && (
                   <button type="button" className="button ghost small" disabled={checking} data-tip={checking ? tr("Wait until it finishes.") : undefined} onClick={() => void testReach()}>
                     <Icon name="network" />
                     {checking ? tr("Testing…") : tr("Test the connection")}
                   </button>
-                  {loading || publicIp ? (
-                    <span className={`reach-address reach-outside${copied === "outside" ? " done" : ""}`}>
-                      <button
-                        type="button"
-                        className={`reach-secret${ipShown && !loading ? " shown" : ""}`}
-                        disabled={loading}
-                        aria-label={ipShown && !loading ? outside : tr("Hidden. Click to show.")}
-                        data-tip={loading ? undefined : ipShown ? tr("Click to hide") : tr("Click to show")}
-                        onClick={() => setIpShown(!ipShown)}
-                      >
-                        <code>{loading ? `000.000.000.000:${server.port}` : ipShown ? outside : outside.replace(/\d/g, "0")}</code>
-                      </button>
-                      <button type="button" className="reach-copy" disabled={loading} aria-label={tr("Copy")} data-tip={tr("Copy")} onClick={() => copy("outside", outside)}>
-                        <Icon name={copied === "outside" ? "check" : "copy"} />
-                      </button>
-                    </span>
-                  ) : (
-                    <span className="reach-address empty">{tr("No address yet")}</span>
-                  )}
-                </div>
-                {checks && (
-                  <ul className="reach-checks">
-                    {checks.map((one) => (
-                      <li key={one.label} className={one.ok === null ? "note" : one.ok ? "ok" : "bad"}>
-                        <Icon name={one.ok === null ? "info" : one.ok ? "check" : "alert"} />
-                        <span>
-                          {one.label}
-                          {one.fix && <small>{one.fix}</small>}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
                 )}
               </div>
-            )}
+              {checks && (
+                <ul className="reach-checks">
+                  {checks.map((one) => (
+                    <li key={one.label} className={one.ok === null ? "note" : one.ok ? "ok" : "bad"}>
+                      <Icon name={one.ok === null ? "info" : one.ok ? "check" : "alert"} />
+                      <span>
+                        {one.label}
+                        {one.fix && <small>{one.fix}</small>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </section>
           {kindOf(server.core).proxy && !server.panelHost && <ProxyNetwork key={`proxy-${server.id}`} serverId={server.id} onNotice={onNotice} />}
           {local && (
