@@ -179,6 +179,23 @@ export function tk<T extends string>(source: T): T {
   return source;
 }
 
+const shown = new Map<string, string>();
+function remember(out: string, source: string): string {
+  if (import.meta.env?.DEV) {
+    if (shown.size > 20000) shown.clear();
+    shown.set(out, source);
+  }
+  return out;
+}
+
+export function sourceOf(text: string): string | undefined {
+  return shown.get(text);
+}
+
+export function setWord(source: string, value: string) {
+  if (words) words = { ...words, [source]: value };
+}
+
 const warned = new Set<string>();
 export function tr(source: string, args?: unknown[]): string {
   const found = words?.[source];
@@ -188,7 +205,7 @@ export function tr(source: string, args?: unknown[]): string {
   }
   const text = found ?? source;
   const out = args ? format(text, Object.fromEntries(args.map((value, index) => [String(index), value])), current) : text;
-  return current === "ko" ? fixJosa(out) : out;
+  return remember(current === "ko" ? fixJosa(out) : out, source);
 }
 
 export function format(text: string, args: Record<string, unknown>, locale: string = current): string {
@@ -342,7 +359,7 @@ export function trBack(message: string): string {
 export function t(key: string, values?: Record<string, string | number>): string {
   const text = words?.[key] ?? key;
   const out = values ? format(text, values, current) : text;
-  return current === "ko" ? fixJosa(out) : out;
+  return remember(current === "ko" ? fixJosa(out) : out, key);
 }
 
 export async function wordsFor(lang: Language): Promise<Record<string, string>> {

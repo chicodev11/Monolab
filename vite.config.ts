@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
+import { langEditor } from "./scripts/vite-lang-editor";
 
 const appVersion: string = JSON.parse(
   readFileSync(new URL("./src-tauri/tauri.conf.json", import.meta.url), "utf8"),
@@ -24,7 +25,7 @@ function woff2Only(): Plugin {
 const host = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.TAURI_DEV_HOST;
 
 export default defineConfig(async () => ({
-  plugins: [react(), woff2Only()],
+  plugins: [react(), woff2Only(), langEditor()],
   define: { __APP_VERSION__: JSON.stringify(appVersion) },
 
   clearScreen: false,

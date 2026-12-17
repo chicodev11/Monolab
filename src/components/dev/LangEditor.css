@@ -1,0 +1,12 @@
+.lang-edit-box { position: fixed; z-index: 9998; border: 1px dashed var(--text-2); border-radius: 4px; pointer-events: none; }
+.lang-edit-badge { position: fixed; left: 50%; bottom: 16px; z-index: 9999; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--panel-2); color: var(--text); font-size: var(--fs-label); transform: translateX(-50%); box-shadow: var(--shadow-md); }
+.lang-edit-badge svg { width: 14px; height: 14px; }
+.lang-edit-panel { position: fixed; z-index: 9999; display: grid; gap: 12px; width: 420px; max-height: 70vh; padding: 14px 16px; overflow: auto; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--panel-2); box-shadow: var(--shadow-lg); box-sizing: border-box; }
+.lang-edit-head { display: flex; align-items: center; justify-content: space-between; }
+.lang-edit-entry { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.lang-edit-entry > small { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-label); }
+.lang-edit-entry label { display: grid; gap: 4px; }
+.lang-edit-entry label span { color: var(--text-3); font-size: var(--fs-label); }
+.lang-edit-entry textarea { min-height: 0; padding: 8px 10px; font-size: var(--fs-body); resize: vertical; }
+.lang-edit-foot { display: flex; justify-content: flex-end; }
+.lang-edit-status { margin: 0; color: var(--text-2); font-size: var(--fs-label); }

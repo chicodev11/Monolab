@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, lazy, useReducer } from "react";
 import "./components/studio/studioGlyphs";
 import { monolinkHost, onMonolink, onWeb } from "./lib/bridge";
 import "./components/ui/ContextMenu";
@@ -83,8 +83,11 @@ import { CreateWizard } from "./app/modals/CreateWizard";
 import { Overlays } from "./app/Overlays";
 import "./App.css";
 
+const LangEditor = import.meta.env.DEV ? lazy(() => import("./components/dev/LangEditor")) : null;
+
 function App() {
   const app = useAppController();
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
   if (app.webReady === false) return <WebLogin onDone={() => void app.askWhoAmI()} />;
   if (app.webReady === null) return null;
   const { agentBeside, agentPane, confirmAction, creating, homeView, instances, leaveMonolink, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, split, toggleAgentBeside, travelTo, updateSettings, webAdmin } = app;
@@ -92,6 +95,11 @@ function App() {
     <ServicesContext.Provider value={services}>
     <main className="app-frame">
       <Tooltip />
+      {LangEditor && (
+        <Suspense fallback={null}>
+          <LangEditor onChanged={redraw} />
+        </Suspense>
+      )}
       <DragScroll />
       <TitleBar
         title={onMonolink ? `${monolinkHost || "Monolink"} · Monolink` : "Monolab"}
