@@ -354,7 +354,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           <div className="ide files-ide with-split" style={widthVar("--side-w", explorerPane.width)}>
             <aside className="ide-explorer ft" aria-label={tr("Explorer")}>
               <div className="ide-explorer-head">
-                <span>{tr("Explorer")}</span>
+                <SearchField className="ft-search" value={fileQuery} onChange={setFileQuery} placeholder={tr("Find a file")} />
                 <DropdownMenu
                   trigger={
                     <button className="icon-button ft-new" disabled={locked} aria-label={tr("Create new")} data-tip={locked ? tr("Files can't be changed while the server is busy.") : tr("Create new")}>
@@ -391,7 +391,6 @@ export function AddonsPage({ app }: { app: AppController }) {
                   <Icon name="refresh" />
                 </button>
               </div>
-              <SearchField className="ft-search" value={fileQuery} onChange={setFileQuery} placeholder={tr("Find a file")} />
               <button
                 type="button"
                 className={`ide-explorer-path ft-root${browsePath ? "" : " here"}`}

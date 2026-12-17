@@ -1062,11 +1062,11 @@ kbd {
   line-height: 1.4;
 }
 .overview .command-preview {
-  padding: 4px 8px 4px 12px;
+  min-height: 40px;
+  padding: 8px 40px 8px 12px;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  padding-right: 40px;
 }
 .overview .command-preview code {
   overflow: hidden;
@@ -1076,7 +1076,8 @@ kbd {
   word-break: normal;
 }
 .overview .command-preview .icon-button {
-  top: 3px;
+  top: 50%;
+  translate: 0 -50%;
   width: 28px;
   height: 28px;
 }

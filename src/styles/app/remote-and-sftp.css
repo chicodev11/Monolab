@@ -473,7 +473,6 @@
 }
 .ide-explorer { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
 .ide-explorer-head { display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 16px; }
-.ide-explorer-head span { flex: 1; font-size: var(--fs-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
 .ide-explorer-head .icon-button { width: 26px; height: 26px; }
 .ide-explorer-head .icon-button svg { width: 14px; height: 14px; }
 .ide-explorer-path { display: flex; align-items: center; gap: 8px; padding: 4px 16px 8px; font-size: var(--fs-label); font-weight: 600; color: var(--text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

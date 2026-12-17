@@ -165,6 +165,7 @@
 }
 .mlt-switcher:hover, .mlt-switcher[data-state="open"] { background: var(--raise); color: var(--text); }
 .mlt-switcher svg { width: 16px; height: 16px; }
+.mlt-switcher[data-state="open"] svg { transform: rotate(180deg); }
 .add-modal .mlt-view-name h2 { flex: 0 1 auto; min-width: 0; padding-right: 0; }
 .mlt-view-side { display: flex; align-items: center; gap: 12px; }
 .mlt-view-head .mlt-tab-row { grid-column: 1 / -1; justify-self: start; margin-top: 10px; max-width: 100%; flex-wrap: wrap; }
