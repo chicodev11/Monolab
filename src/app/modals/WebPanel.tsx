@@ -1,6 +1,7 @@
 import { Icon } from "../../components/ui/Icon";
 import { tr } from "../../lib/i18n";
-import { List, ListRow, Banner, IconButton } from "../../components/primitives";
+import { useState } from "react";
+import { List, ListRow, Banner, IconButton, FilterTabs, SegmentedControl, EmptyState } from "../../components/primitives";
 import { QrCode } from "../../components/panels/QrCode";
 import { RolePicker, RolesEditor } from "../../components/settings/RolesEditor";
 import { roleName } from "../../lib/roles";
@@ -106,174 +107,198 @@ export function WebAccountModal({ app }: { app: AppController }) {
 
 export function WebPanelModal({ app }: { app: AppController }) {
   const { changeWebBind, confirmAction, copiedKey, deleteWebAccount, flashCopied, modal, openDirect, roleList, setAccountDraft, setError, setNotice, setOpenDirect, setWebPanel, toggleDirect, toggleWebPanel, webAccounts, webBusy, webOptions, webPanel } = app;
+  const [tab, setTab] = useState<"open" | "logins" | "roles">("open");
+  if (modal !== "web") return null;
+  const ways = [
+    { value: "local", label: tr("This PC only"), hint: tr("Only a browser on this computer.") },
+    { value: "wifi", label: tr("Same Wi-Fi"), hint: tr("Only devices at home can open it.") },
+    { value: "internet", label: tr("Anywhere on the internet"), hint: tr("Needs port forwarding on your router. Use HTTPS and strong passwords.") },
+  ];
+  const way = openDirect ? "internet" : webPanel.bind === "127.0.0.1" ? "local" : "wifi";
+  const pickWay = (next: string) => {
+    setOpenDirect(next === "internet");
+    if (next === "local") void changeWebBind("127.0.0.1");
+    else if (webPanel.bind === "127.0.0.1") void changeWebBind("");
+  };
+  const addLogin = () => setAccountDraft({ name: "", role: "Admin", servers: [], password: "", isNew: true });
   return (
-<>
-{modal === "web" && (
-              <>
-                <div className="web-layout">
-                  <section className={`web-card ${webPanel.on ? "live" : ""}`}>
-                    <header className="web-card-head">
-                      <span className="web-mark">
-                        <Icon name="cloud" />
-                      </span>
-                      <div>
-                        <strong>{webPanel.on ? tr("The web panel is running") : tr("The web panel is off")}</strong>
-                        <small>
-                          {webPanel.on
-                            ? tr("{0} viewing", [webPanel.viewers])
-                            : tr("Turn it on to check servers from a browser. Sign in to start, stop and send commands.")}
-                        </small>
-                      </div>
-                    </header>
-                    {webPanel.on ? (
-                      <>
-                        <div className="web-live">
-                          <div className="web-links">
-                            <button
-                              className={`web-link copy-mark ${copiedKey === "web-in" ? "done" : ""}`}
-                              onClick={() => {
-                                flashCopied("web-in");
-                                void navigator.clipboard.writeText(webPanel.address);
-                                setNotice(tr("Address copied!"));
-                              }}
-                            >
-                              <span>{tr("Local")}</span>
-                              <code>{webPanel.address}</code>
-                              <Icon name={copiedKey === "web-in" ? "check" : "copy"} />
-                            </button>
-                            {webPanel.direct && (
-                              <span className="web-link web-link-note" data-tip={tr("You can find your public IP in your router's admin settings.")}>
-                                <span>{tr("Direct")}</span>
-                                <code>{webPanel.https ? "https" : "http"}://{tr("Public IP")}:{webPanel.port}/</code>
-                              </span>
-                            )}
-                            {!webPanel.accounts && <p className="muted web-note">{tr("No accounts yet. You can only view the panel.")}</p>}
-                          </div>
-                          <QrCode text={webPanel.address} />
-                        </div>
-                        {webPanel.direct && (
-                          <Banner tone={webPanel.https ? "warn" : "danger"}>
-                            {webPanel.https
-                              ? tr("If your router forwards port {0} to {1}, the panel is accessible from the internet. HTTPS encrypts it; use strong passwords.", [webPanel.port, lanHost(webPanel.address)])
-                              : tr("If your router forwards port {0} to {1}, the panel is accessible from the internet. The connection isn't encrypted, so your password is sent in plain text.", [webPanel.port, lanHost(webPanel.address)])}
-                          </Banner>
-                        )}
-                        {webOptions()}
-                        <div className="web-actions">
-                          <label className="switch-line">
-                            <span>{tr("Port forwarding")}</span>
-                            <span className="switch">
-                              <input type="checkbox" aria-label={tr("Port forwarding")} checked={webPanel.direct} disabled={webBusy} onChange={(event) => void toggleDirect(event.target.checked)} />
-                              <span />
-                            </span>
-                          </label>
-                          <span className="live-spacer" />
-                          <button className="button danger" onClick={() => void toggleWebPanel(false)}>
-                            <Icon name="stop" />
-                            {tr("Disable")}
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="web-ways" role="radiogroup" aria-label={tr("Who can open it?")}>
-                          {[
-                            { id: "local", icon: "monitor", label: tr("This PC only"), hint: tr("Only a browser on this computer.") },
-                            { id: "wifi", icon: "home", label: tr("Same Wi-Fi"), hint: tr("Only devices at home can open it.") },
-                            { id: "internet", icon: "globe", label: tr("Anywhere on the internet"), hint: tr("Needs port forwarding on your router. Use HTTPS and strong passwords.") },
-                          ].map((way) => {
-                            const current = openDirect ? "internet" : webPanel.bind === "127.0.0.1" ? "local" : "wifi";
-                            const on = way.id === current;
-                            return (
-                              <label className={`web-way ${on ? "on" : ""}`} key={way.id}>
-                                <input
-                                  type="radio"
-                                  name="web-way"
-                                  checked={on}
-                                  disabled={webBusy}
-                                  onChange={() => {
-                                    setOpenDirect(way.id === "internet");
-                                    if (way.id === "local") void changeWebBind("127.0.0.1");
-                                    else if (webPanel.bind === "127.0.0.1") void changeWebBind("");
-                                  }}
-                                />
-                                <i className="web-way-icon">
-                                  <Icon name={way.icon} />
-                                </i>
-                                <span>
-                                  <b>{way.label}</b>
-                                  <small>{way.hint}</small>
-                                </span>
-                                <span className="web-way-radio" aria-hidden />
-                              </label>
-                            );
-                          })}
-                        </div>
-                        {webOptions()}
-                        <div className="web-actions">
-                          <label className="web-port">
-                            {tr("Port")}
-                            <input
-                              type="number"
-                              min={1024}
-                              max={65535}
-                              value={webPanel.port}
-                              onChange={(event) => setWebPanel({ ...webPanel, port: Number(event.target.value) || 25566 })}
-                            />
-                          </label>
-                          <span className="live-spacer" />
-                          <button className="button primary" disabled={webBusy || webAccounts.length === 0} data-tip={webAccounts.length === 0 ? tr("Make an admin login first (step 1).") : undefined} onClick={() => void toggleWebPanel(true)}>
-                            <Icon name="play" />
-                            {webBusy ? tr("Connecting…") : tr("Start web panel")}
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </section>
-                  <div className="web-side">
-                  <section className="web-card web-accounts">
-                    <header className="web-card-head">
-                      <div>
-                        <strong>{tr("Web panel logins")}</strong>
-                        {!webAccounts.length && <small>{tr("None yet")}</small>}
-                      </div>
-                      <button
-                        className={`button ${webAccounts.length ? "secondary" : "primary"} small`}
-                        onClick={() => setAccountDraft({ name: "", role: "Admin", servers: [], password: "", isNew: true })}
-                      >
-                        <Icon name="plus" />
-                        {webAccounts.length ? tr("Add") : tr("Create admin account")}
-                      </button>
-                    </header>
-                    <List variant="box" empty={null}>
-                    {webAccounts.map((account) => (
-                      <ListRow
-                        key={account.name}
-                        leading={<span className="web-account-mark">{account.name.slice(0, 1).toUpperCase()}</span>}
-                        title={account.name}
-                        subtitle={
-                          <>
-                            {roleName(account.role, roleList)}
-                            {account.role !== "Admin"
-                              ? ` · ${account.servers.length ? tr("{0, plural, one {# server} other {# servers}}", [account.servers.length]) : tr("No servers assigned")}`
-                              : tr(" · all servers")}
-                          </>
-                        }
-                        actions={
-                          <>
-                            <IconButton label={tr("Edit")} icon="pencil" onClick={() => setAccountDraft({ ...account, password: "", isNew: false })} />
-                            <IconButton label={tr("Delete")} icon="trash" className="danger" onClick={() => void deleteWebAccount(account.name)} />
-                          </>
-                        }
-                      />
-                    ))}
-                    </List>
-                  </section>
-                  <RolesEditor onError={setError} onNotice={setNotice} confirm={confirmAction} />
-                  </div>
+    <div className="web-page">
+      <div className="web-top">
+        <FilterTabs
+          label={tr("Web panel")}
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "open", label: tr("Access") },
+            { value: "logins", label: tr("Web panel logins") },
+            { value: "roles", label: tr("Roles") },
+          ]}
+        />
+        {tab === "open" &&
+          (webPanel.on ? (
+            <button className="button danger" onClick={() => void toggleWebPanel(false)}>
+              <Icon name="stop" />
+              {tr("Disable")}
+            </button>
+          ) : (
+            <button className="button primary" disabled={webBusy || webAccounts.length === 0} data-tip={webAccounts.length === 0 ? tr("Make an admin login first (step 1).") : undefined} onClick={() => void toggleWebPanel(true)}>
+              <Icon name="play" />
+              {webBusy ? tr("Connecting…") : tr("Start web panel")}
+            </button>
+          ))}
+        {tab === "logins" && (
+          <button className="button secondary" onClick={addLogin}>
+            <Icon name="plus" />
+            {tr("Add")}
+          </button>
+        )}
+      </div>
+      {tab === "open" && (
+        <>
+          {webPanel.on && webPanel.direct && (
+            <Banner tone={webPanel.https ? "warn" : "danger"}>
+              {webPanel.https
+                ? tr("If your router forwards port {0} to {1}, the panel is accessible from the internet. HTTPS encrypts it; use strong passwords.", [webPanel.port, lanHost(webPanel.address)])
+                : tr("If your router forwards port {0} to {1}, the panel is accessible from the internet. The connection isn't encrypted, so your password is sent in plain text.", [webPanel.port, lanHost(webPanel.address)])}
+            </Banner>
+          )}
+          <section className="ov-list" aria-label={tr("Web panel")}>
+            <div className="ov-row">
+              <span className="ov-mark" aria-hidden><Icon name="cloud" /></span>
+              <div className="ov-name">
+                <strong>{webPanel.on ? tr("The web panel is running") : tr("The web panel is off")}</strong>
+                <small>
+                  {webPanel.on
+                    ? webPanel.accounts
+                      ? tr("{0} viewing", [webPanel.viewers])
+                      : tr("No accounts yet. You can only view the panel.")
+                    : tr("Turn it on to check servers from a browser. Sign in to start, stop and send commands.")}
+                </small>
+              </div>
+              {webPanel.on && (
+                <div className="ov-control">
+                  <button
+                    type="button"
+                    className={`reach-address${copiedKey === "web-in" ? " done" : ""}`}
+                    data-tip={tr("Click to copy")}
+                    onClick={() => {
+                      flashCopied("web-in");
+                      void navigator.clipboard.writeText(webPanel.address);
+                      setNotice(tr("Address copied!"));
+                    }}
+                  >
+                    <code>{webPanel.address}</code>
+                    <Icon name={copiedKey === "web-in" ? "check" : "copy"} />
+                  </button>
                 </div>
-              </>
+              )}
+            </div>
+            {webPanel.on && (
+              <div className="ov-row">
+                <span className="ov-mark" aria-hidden><Icon name="monitor" /></span>
+                <div className="ov-name">
+                  <strong>{tr("Open on a phone")}</strong>
+                  <small>{tr("Scan the code with a phone on the same Wi-Fi.")}</small>
+                </div>
+                <div className="ov-control web-qr">
+                  <QrCode text={webPanel.address} />
+                </div>
+              </div>
             )}
-</>
+            {webPanel.on && webPanel.direct && (
+              <div className="ov-row">
+                <span className="ov-mark" aria-hidden><Icon name="globe" /></span>
+                <div className="ov-name">
+                  <strong>{tr("Direct")}</strong>
+                  <small>{tr("You can find your public IP in your router's admin settings.")}</small>
+                </div>
+                <div className="ov-control">
+                  <span className="reach-address empty"><code>{webPanel.https ? "https" : "http"}://{tr("Public IP")}:{webPanel.port}/</code></span>
+                </div>
+              </div>
+            )}
+            {!webPanel.on && (
+              <div className="ov-row">
+                <span className="ov-mark" aria-hidden><Icon name="home" /></span>
+                <div className="ov-name">
+                  <strong>{tr("Who can open it?")}</strong>
+                  <small>{ways.find((one) => one.value === way)?.hint}</small>
+                </div>
+                <div className="ov-control">
+                  <SegmentedControl value={way} onChange={pickWay} options={ways.map(({ value, label }) => ({ value, label }))} />
+                </div>
+              </div>
+            )}
+            {webOptions()}
+            {webPanel.on ? (
+              <div className="ov-row">
+                <span className="ov-mark" aria-hidden><Icon name="globe" /></span>
+                <div className="ov-name">
+                  <strong>{tr("Port forwarding")}</strong>
+                  <small>{tr("Needs port forwarding on your router. Use HTTPS and strong passwords.")}</small>
+                </div>
+                <div className="ov-control">
+                  <label className="switch">
+                    <input type="checkbox" aria-label={tr("Port forwarding")} checked={webPanel.direct} disabled={webBusy} onChange={(event) => void toggleDirect(event.target.checked)} />
+                    <span />
+                  </label>
+                </div>
+              </div>
+            ) : (
+              <div className="ov-row">
+                <span className="ov-mark" aria-hidden><Icon name="plug" /></span>
+                <div className="ov-name">
+                  <strong>{tr("Port")}</strong>
+                </div>
+                <div className="ov-control">
+                  <input
+                    className="web-port-input"
+                    type="number"
+                    min={1024}
+                    max={65535}
+                    aria-label={tr("Port")}
+                    value={webPanel.port}
+                    onChange={(event) => setWebPanel({ ...webPanel, port: Number(event.target.value) || 25566 })}
+                  />
+                </div>
+              </div>
+            )}
+          </section>
+        </>
+      )}
+      {tab === "logins" &&
+        (webAccounts.length ? (
+          <List variant="box" empty={null}>
+            {webAccounts.map((account) => (
+              <ListRow
+                key={account.name}
+                leading={<span className="web-account-mark">{account.name.slice(0, 1).toUpperCase()}</span>}
+                title={account.name}
+                subtitle={
+                  <>
+                    {roleName(account.role, roleList)}
+                    {account.role !== "Admin"
+                      ? ` · ${account.servers.length ? tr("{0, plural, one {# server} other {# servers}}", [account.servers.length]) : tr("No servers assigned")}`
+                      : tr(" · all servers")}
+                  </>
+                }
+                actions={
+                  <>
+                    <IconButton label={tr("Edit")} icon="pencil" onClick={() => setAccountDraft({ ...account, password: "", isNew: false })} />
+                    <IconButton label={tr("Delete")} icon="trash" className="danger" onClick={() => void deleteWebAccount(account.name)} />
+                  </>
+                }
+              />
+            ))}
+          </List>
+        ) : (
+          <EmptyState
+            icon="users"
+            title={tr("None yet")}
+            action={<button className="button primary" onClick={addLogin}><Icon name="plus" />{tr("Create admin account")}</button>}
+          />
+        ))}
+      {tab === "roles" && <RolesEditor onError={setError} onNotice={setNotice} confirm={confirmAction} />}
+    </div>
   );
 }

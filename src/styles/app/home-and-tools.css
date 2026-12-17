@@ -450,46 +450,6 @@
 .qr-code.empty {
   background: var(--raise);
 }
-.web-ways {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-  text-align: left;
-}
-.web-way {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-sm);
-  cursor: pointer; border-color: transparent; background: var(--panel-2);
-}
-.web-way input {
-  margin: 0;
-  accent-color: var(--text);
-}
-.web-way span {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-.web-way b {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--fs-card);
-}
-.web-way b svg {
-  width: 13px;
-  height: 13px;
-  color: var(--warn);
-}
-.web-way small {
-  color: var(--text-3);
-  font-size: var(--fs-label);
-}
 
 .ask-choices {
   display: flex;

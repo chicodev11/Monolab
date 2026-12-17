@@ -32,7 +32,6 @@
 
 .host-chip { gap: 4px; }
 .host-chip svg { width: 13px; height: 13px; }
-.import-choice.on { border-color: var(--line-strong); background: var(--raise-hover); }
 .remote-pick { display: grid; gap: 8px; margin-top: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--raise); }
 .remote-pick-head { display: flex; gap: 8px; align-items: center; }
 .remote-pick-head .remote-host-pick { flex: 1; min-width: 0; }

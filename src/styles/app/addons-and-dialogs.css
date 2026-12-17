@@ -861,74 +861,11 @@ body.drag-scrolling * {
   background: var(--danger);
 }
 
-.web-mark {
-  display: grid;
-  width: 46px;
-  height: 46px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--raise);
-  color: var(--text-2);
-}
-.web-mark svg {
-  width: 22px;
-  height: 22px;
-}
 .button.big {
   height: 46px;
   margin-top: 4px;
   padding: 0 28px;
   font-size: var(--fs-body);
-}
-.web-port {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-3);
-  font-size: var(--fs-label);
-}
-.web-port input {
-  width: 84px;
-  height: 30px;
-  padding: 0 8px;
-  font-family: var(--mono);
-  font-size: var(--fs-label);
-  text-align: center;
-}
-.web-links {
-  display: grid;
-  gap: 8px;
-}
-.web-link {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--bg);
-  color: var(--text);
-  cursor: pointer;
-  text-align: left;
-}
-.web-link:hover {
-  border-color: var(--text-3);
-  background: var(--raise);
-}
-.web-link code {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--mono);
-  font-size: var(--fs-label);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.web-link svg {
-  width: 15px;
-  height: 15px;
-  flex: none;
-  color: var(--text-3);
 }
 
 input[type="number"] {
@@ -942,13 +879,6 @@ input[type="number"]::-webkit-inner-spin-button {
   appearance: none;
 }
 
-.web-link span {
-  flex: none;
-  color: var(--text-3);
-  font-size: var(--fs-label);
-  width: 62px;
-  text-align: left;
-}
 
 @media (max-width: 899px) {
   body {

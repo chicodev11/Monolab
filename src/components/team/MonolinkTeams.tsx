@@ -1885,29 +1885,6 @@ function TeamPanel({
       </>
       )}
       </div>
-      <aside className="mlt-view-aside mlt-roster" aria-label={tr("Members")}>
-        {[
-          { title: tr("Online"), people: team.members.filter((one) => one.id === me.id || (online[one.id] ?? one.online)), on: true },
-          { title: tr("Offline"), people: team.members.filter((one) => one.id !== me.id && !(online[one.id] ?? one.online)), on: false },
-        ].map((group) =>
-          group.people.length === 0 ? null : (
-            <section key={group.title} className="mlt-roster-group">
-              <h3>
-                {group.title}
-              </h3>
-              <ul className="mlt-people">
-                {group.people.map((member) => (
-                  <li key={member.id} className={group.on ? "" : "away"}>
-                    <Avatar user={member} online={group.on} />
-                    <span>@{member.handle}</span>
-                    <small className="muted">{roleName(member.role)}</small>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ),
-        )}
-      </aside>
       </div>
     </div>
   );

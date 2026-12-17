@@ -215,11 +215,6 @@
 
 .import-flow { display: grid; gap: 16px; overflow-x: hidden; min-width: 0; }
 .import-flow > * { min-width: 0; max-width: 100%; }
-.import-where {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 4px 8px; flex-wrap: wrap; }
 
 .studio-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 8px 12px; }
 .studio-list-head strong { font-size: var(--fs-body); }
@@ -424,8 +419,6 @@
 .proposal-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .proposal-actions input { flex: 1; min-width: 160px; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: inherit; font-size: var(--fs-body); }
 
-.web-options { display: grid; gap: 0; border-top: 1px solid var(--line-soft); }
-.web-options .setting-row { padding-left: 0; padding-right: 0; }
 .web-fingerprint {
   display: block;
   margin-top: 8px;

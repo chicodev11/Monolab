@@ -4657,10 +4657,10 @@ ${payload.plugin}`;
       ...(page === "instance" && tool === "addons"
         ? { browse: browseOpen, project: projectView?.hit ?? null }
         : {}),
-      ...((modalShell[modal] === "as-panel" && modal !== "create") || modal === "settings" ? { panel: modal } : {}),
+      ...(modalShell[modal] === "as-panel" || modal === "settings" ? { panel: modal } : {}),
       ...(page === "instance" ? innerPlace() : { home: homeView }),
       ...(subPlace() ? { sub: subPlace() } : {}),
-      ...(modal === "monolink" ? { pv: monolinkView } : modal === "settings" ? { pv: settingsTab } : {}),
+      ...(modal === "monolink" ? { pv: monolinkView } : modal === "settings" ? { pv: settingsTab } : modal === "create" ? { pv: createStep } : {}),
     };
     if (point.page === "instance" && point.instanceId) lastPlace.current.set(point.instanceId, { ...point, panel: undefined });
     const current = historyRef.current[historyAt.current];
@@ -4725,7 +4725,7 @@ ${payload.plugin}`;
     }
     syncNavState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, propsTab, addonView, playerTab, backupOpen, homeView, innerSub, monolinkView, settingsTab]);
+  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, propsTab, addonView, playerTab, backupOpen, homeView, innerSub, monolinkView, settingsTab, createStep]);
   function subPlace() {
     if (page === "instance" && tool === "studio" && innerSub.startsWith("studio:")) return innerSub;
     if (page === "home" && homeView === "agent" && innerSub.startsWith("agent:")) return innerSub;
@@ -4948,6 +4948,7 @@ ${payload.plugin}`;
     setModal(point.panel ?? "none");
     if (point.panel === "monolink" && point.pv) setMonolinkView(point.pv as typeof monolinkView);
     if (point.panel === "settings" && point.pv) setSettingsTab(point.pv as typeof settingsTab);
+    if (point.panel === "create") setCreateStep((point.pv as typeof createStep) || "core");
     if (point.page === "home" && point.home && (CLIENT_ON || point.home !== "client")) setHomeView(point.home as typeof homeView);
     const targetSub = point.sub ?? "";
     const studioHere = point.page === "instance" && point.tool === "studio";
@@ -5030,11 +5031,7 @@ ${payload.plugin}`;
       escape();
       return;
     }
-    if (modal === "create") {
-      if (createStep !== "core") setCreateStep("core");
-      else if (!creating) setModal("none");
-      return;
-    }
+    if ((modal === "create" || modal === "import") && creating) return;
     const kept = modal === "settings" && historyRef.current[historyAt.current]?.panel === "settings";
     const popups = [...document.querySelectorAll<HTMLElement>(".modal-backdrop:not(.as-panel)")].filter((one) => !(kept && one.classList.contains("settings-dialog")));
     if (popups.length) {

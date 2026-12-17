@@ -1,3 +1,4 @@
+import { Icon } from "../components/ui/Icon";
 import { useEffect, useState } from "react";
 import { onWeb } from "../lib/bridge";
 import { commands } from "../lib/ipc";
@@ -118,13 +119,14 @@ export function useWebPanel({ modal, confirmAction, setNotice, setError }: WebPa
   function webOptions() {
     const known = webBinds.some((one) => one.address === webPanel.bind);
     return (
-      <div className="web-options">
-        <div className="setting-row">
-          <div>
+      <>
+        <div className="ov-row">
+          <span className="ov-mark" aria-hidden><Icon name="network" /></span>
+          <div className="ov-name">
             <strong>{tr("Listen on")}</strong>
             <small>{tr("Which network can open the panel. This PC only works with a browser on this computer.")}</small>
           </div>
-          <div className="setting-input theme-pick">
+          <div className="ov-control">
             <Dropdown
               value={webPanel.bind}
               disabled={webBusy} why={tr("Wait until it finishes.")}
@@ -140,8 +142,9 @@ export function useWebPanel({ modal, confirmAction, setNotice, setError }: WebPa
             />
           </div>
         </div>
-        <div className="setting-row">
-          <div>
+        <div className="ov-row">
+          <span className="ov-mark" aria-hidden><Icon name="shield" /></span>
+          <div className="ov-name">
             <strong>{tr("HTTPS")}</strong>
             <small>
               {webPanel.https
@@ -152,18 +155,20 @@ export function useWebPanel({ modal, confirmAction, setNotice, setError }: WebPa
               <code className="web-fingerprint" aria-label={tr("Certificate fingerprint (SHA-256)")}>{webPanel.fingerprint}</code>
             )}
           </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              aria-label={tr("HTTPS")}
-              checked={webPanel.https}
-              disabled={webBusy}
-              onChange={(event) => void changeWebHttps(event.target.checked)}
-            />
-            <span />
-          </label>
+          <div className="ov-control">
+            <label className="switch">
+              <input
+                type="checkbox"
+                aria-label={tr("HTTPS")}
+                checked={webPanel.https}
+                disabled={webBusy}
+                onChange={(event) => void changeWebHttps(event.target.checked)}
+              />
+              <span />
+            </label>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
   async function toggleDirect(on: boolean) {

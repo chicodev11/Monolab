@@ -67,7 +67,7 @@ export type Modal =
   | "trash";
 export const modalShell: Record<Modal, string> = {
   none: "",
-  import: "narrow",
+  import: "as-panel",
   mrpack: "mid",
   precheck: "narrow",
   create: "as-panel",

@@ -392,11 +392,11 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 @media (prefers-reduced-motion: reduce) { .studio-toc button { transition: none; } }
 
 .monolink-page > .monolink-roles { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.monolink-page > .monolink-roles > .roles-card { display: grid; gap: 16px; margin: 0; padding: 20px; }
-.monolink-roles .web-card-head { display: flex; align-items: center; gap: 16px; }
-.monolink-roles .web-card-head > div { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.monolink-roles .web-card-head strong { font-size: var(--fs-card); }
-.monolink-roles .web-card-head small { color: var(--text-3); font-size: var(--fs-body); }
+.monolink-page > .monolink-roles > .roles-card, .web-page > .roles-card { display: grid; gap: 16px; margin: 0; padding: 20px; }
+:is(.monolink-roles, .web-page) .web-card-head { display: flex; align-items: center; gap: 16px; }
+:is(.monolink-roles, .web-page) .web-card-head > div { display: grid; flex: 1; gap: 2px; min-width: 0; }
+:is(.monolink-roles, .web-page) .web-card-head strong { font-size: var(--fs-card); }
+:is(.monolink-roles, .web-page) .web-card-head small { color: var(--text-3); font-size: var(--fs-body); }
 
 .stats-toast .task-head { align-items: flex-start; }
 .stats-toast .task-head small { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.45; }
@@ -517,7 +517,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .mlt-server-mark.off { opacity: 0.45; }
 .mlt-extra .team-log-box { border-color: transparent; background: var(--bg); flex: 1 1 0; min-height: 160px; }
 
-.web-layout > .web-side { display: grid; align-content: start; gap: 16px; min-width: 0; }
 .mlt-members .list-actions .dropdown-trigger { height: 32px; }
 
 .app-shell.wb .wb-body > :not(.wb-homerail) { --panel: #141414; --bg: #1c1c1c; background: var(--panel); }
@@ -653,7 +652,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 
 .app-shell.wb .wb-homerail button { border-radius: var(--r-full); }
 .app-shell.wb .wb-homerail .rail-server-img { flex: none; width: 24px; height: 24px; border-radius: var(--r-xs); object-fit: cover; }
-.app-shell.wb .wb-homerail-add { flex: none; margin-top: 4px; }
 
 .list-toolbar { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; }
 .app-shell.wb .list-toolbar .list-search { flex: 1 1 200px; max-width: 360px; min-width: 0; height: 40px; }
@@ -803,8 +801,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 
 .settings-dialog-body.app-settings { padding-right: 16px; scrollbar-gutter: stable; }
 .settings-dialog-body.app-settings > .settings-list { padding-right: 24px; }
-.import-where .segmented { min-width: 0; flex-wrap: wrap; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: 1 1 auto; }
-.import-where .segmented button { white-space: normal; justify-content: center; min-width: 0; text-align: center; }
 .app-frame .modal-backdrop.as-panel > .add-modal.modal-create > * { animation: none; }
 .app-frame .modal-create .wb-create.create-wizard { display: flex; flex-direction: column; gap: 0; }
 .role-count { color: var(--text-3); font-size: var(--fs-label); white-space: nowrap; align-items: center; gap: 8px; display: inline-flex; }
@@ -937,7 +933,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .add-modal.modal-monolink:has(.team-log, .mlt-view-main > .mlt-activity) > .monolink-page { flex: 1 1 auto; min-height: 0; }
 .monolink-page :is(div, section):not([hidden]):not(.mlt-view-grid):not(.team-log):not(.team-log-box):has(.team-log, .mlt-view-main > .mlt-activity) { display: flex; flex: 1 1 auto; flex-direction: column; align-self: stretch; min-width: 0; min-height: 0; }
 .mlt-view-grid:has(.team-log, .mlt-view-main > .mlt-activity) { flex: 1 1 auto; align-self: stretch; grid-template-rows: minmax(0, 1fr); align-items: stretch; min-height: 0; }
-.mlt-view-grid:has(.team-log, .mlt-view-main > .mlt-activity) > .mlt-view-aside { align-self: start; max-height: 100%; overflow-y: auto; }
 .mlt-view-main:has(> .mlt-activity) > :not(.mlt-activity) { flex: none; }
 .mlt-view-main > .mlt-activity { flex: 1 1 0; min-height: 0; align-content: start; overflow-y: auto; }
 .mlt-extra > .team-log { flex: 1 1 auto; min-height: 0; }

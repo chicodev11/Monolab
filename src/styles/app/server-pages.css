@@ -11,45 +11,6 @@
   flex-direction: column;
 }
 
-.import-choices {
-  display: grid;
-  gap: 8px;
-  margin-top: 20px;
-}
-.import-where > span { color: var(--text-3); font-size: var(--fs-body); font-weight: 600; flex: none; }
-.import-choice {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--panel-2);
-  text-align: left;
-  transition:
-    border-color var(--fast),
-    background var(--fast);
-}
-.import-choice:hover {
-  border-color: var(--line-strong);
-  background: var(--raise);
-}
-.import-choice > span:nth-child(2) {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-}
-.import-choice strong {
-  font-size: var(--fs-card);
-  font-weight: 600;
-}
-.import-choice small {
-  color: var(--text-3);
-  font-size: var(--fs-card);
-  line-height: 1.55;
-}
 .choice-mark {
   display: grid;
   width: 38px;
@@ -60,19 +21,6 @@
   border-radius: var(--r-md);
   color: var(--text-2);
   background: var(--raise); border-color: transparent;
-}
-.import-choice:hover .choice-mark {
-  color: var(--text);
-}
-.import-choice > svg {
-  width: 16px;
-  height: 16px;
-  color: var(--text-3);
-  opacity: 0;
-  transition: opacity var(--fast);
-}
-.import-choice:hover > svg {
-  opacity: 1;
 }
 
 .tool-content {

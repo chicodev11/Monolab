@@ -491,8 +491,6 @@
 .log-page .crash-page > .banner { flex: none; }
 .log-page .crash-page > .empty-block { flex: 1; }
 .search input, .palette-input input, .path-picker input, .console-input input { padding-left: 4px; }
-.web-link.web-link-note { cursor: default; color: var(--text-3); }
-.web-link.web-link-note:hover { border-color: var(--line); background: var(--bg); }
 .browse-head .page-back { margin: 0; }
 .browse-head h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; white-space: nowrap; font-size: var(--fs-title); font-weight: 650; line-height: 44px; }
 .browse-head h2 small { color: var(--text-4); font-size: var(--fs-label); font-weight: 400; }

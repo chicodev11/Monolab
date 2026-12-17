@@ -12,18 +12,11 @@ import { compactCount, cores } from "../shared";
 import type { AppController } from "../useAppController";
 
 export function CreateModpackStep({ app }: { app: AppController }) {
-  const { createFromModpack, createFromModpackFile, createStep, creating, modal, packBusy, packHits, packQuery, packSearched, searchPacks, setCreateStep, setPackQuery } = app;
+  const { createFromModpack, createFromModpackFile, createStep, creating, modal, packBusy, packHits, packQuery, packSearched, searchPacks, setPackQuery } = app;
   return (
 <>
 {modal === "create" && createStep === "modpack" && (
-              <div className="create-flow">
-                <div className="create-flow-head">
-                  <button className="button ghost small step-back" onClick={() => setCreateStep("core")}>
-                    <Icon name="arrow" />
-                    {tr("Back")}
-                  </button>
-                  <h2>{tr("Create from a modpack")}</h2>
-                </div>
+              <div className="create-flow create-pack">
                 <div className="create-pack-actions">
                   <form
                     className="search inline-search"
@@ -67,7 +60,7 @@ export function CreateModpackStep({ app }: { app: AppController }) {
 }
 
 export function CreateWizard({ app }: { app: AppController }) {
-  const { buildsBusy, chooseCore, coreBuilds, create, createFree, createFromJar, createSnapshots, createStep, createWhere, creating, form, loadCoreBuilds, modal, packHits, searchPacks, setCreateSnapshots, setCreateStep, setCreateWhere, setForm, setVersions, setVersionsBusy, sshHostViews, suggestedName, versions, versionsBusy } = app;
+  const { buildsBusy, chooseCore, coreBuilds, create, createFree, createSnapshots, createStep, createWhere, creating, form, loadCoreBuilds, modal, packHits, searchPacks, setCreateSnapshots, setCreateStep, setCreateWhere, setModal, setForm, setVersions, setVersionsBusy, sshHostViews, suggestedName, versions, versionsBusy } = app;
   if (modal !== "create" || createStep === "modpack") return null;
   const hasVersionStep = !!form.core && has(form.core, "versions") && form.version !== PUMPKIN_FORK;
   const where = createWhere === "local" ? tr("Local") : sshHostViews.find((one) => one.id === createWhere)?.name ?? createWhere;
@@ -108,24 +101,20 @@ export function CreateWizard({ app }: { app: AppController }) {
                   </button>
                 );
               })}
-          </div>
-          <div className="core-more">
-            {createWhere === "local" && (
-              <button type="button" className="button ghost small" onClick={() => void createFromJar()}>
-                <Icon name="folder" />
-                {tr("Make it from a server jar")}
-              </button>
-            )}
             <button
               type="button"
-              className="button ghost small"
+              className="core-row"
               onClick={() => {
                 setCreateStep("modpack");
                 if (!packHits.length) void searchPacks("");
               }}
             >
-              <Icon name="package" />
-              {tr("From a modpack")}
+              <span className="core-row-mark"><Icon name="package" /></span>
+              <strong className="core-row-name">{tr("Modpack")}</strong>
+            </button>
+            <button type="button" className="core-row" onClick={() => setModal("import")}>
+              <span className="core-row-mark"><Icon name="import" /></span>
+              <strong className="core-row-name">{tr("Import")}</strong>
             </button>
           </div>
         </section>

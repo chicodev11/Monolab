@@ -5070,5 +5070,13 @@
   "Equipment": "장비",
   "Decoration": "장식",
   "Optimization": "최적화",
-  "Cursed": "괴작"
+  "Cursed": "괴작",
+  "Choose jar": "jar 고르기",
+  "For a folder or zip. Its files stay as they are unless you copy them.": "폴더나 zip에 써요. 복사하지 않으면 파일은 그대로 둬요.",
+  "Make a new server from a core file you already have": "갖고 있는 코어 파일로 새 서버를 만들어요.",
+  "Server jar": "서버 jar",
+  "Where the files go": "파일 위치",
+  "Access": "접속",
+  "Open on a phone": "휴대폰으로 열기",
+  "Scan the code with a phone on the same Wi-Fi.": "같은 와이파이의 휴대폰으로 코드를 찍어요."
 }

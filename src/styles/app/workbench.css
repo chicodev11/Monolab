@@ -21,8 +21,6 @@
 .pack-count { display: inline-flex; align-items: center; gap: 4px; color: var(--text-4); font-size: var(--fs-label); }
 .pack-count svg { width: 13px; height: 13px; }
 @media (max-width: 640px) { .create-two { grid-template-columns: minmax(0, 1fr); } }
-.import-flow h2, .import-flow .modal-copy { margin: 0; }
-.import-flow .import-where { margin-top: 2px; }
 
 .tasks-page { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .task-last svg { width: 13px; height: 13px; flex: none; }
@@ -52,37 +50,7 @@
 .tasks-page .field-inline input { width: 160px; flex: none; margin-left: 0; text-align: left; }
 .tasks-page > .empty-block { margin-top: 16px; }
 
-.web-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 1100px) { .web-layout { grid-template-columns: minmax(0, 1fr); } }
-.web-layout .web-card { display: grid; gap: 16px; padding: 20px; border-radius: var(--r-lg); background: var(--panel); }
-.web-layout .web-card-head { display: flex; align-items: center; gap: 16px; }
-.web-layout .web-card-head > div { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.web-layout .web-card-head strong { font-size: var(--fs-card); }
-.web-layout .web-card-head small { color: var(--text-3); font-size: var(--fs-body); }
-.web-layout .web-mark { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: var(--r-md); background: var(--raise); color: var(--text-2); }
-.web-layout .web-card.live .web-mark { background: color-mix(in srgb, var(--text) 18%, transparent); color: var(--text); }
-.web-layout .web-ways { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
-.web-layout .web-way {
-  display: grid; grid-template-columns: 36px minmax(0, 1fr) 18px; align-items: center; gap: 12px;
-  padding: 12px 16px; border: 0; border-radius: var(--r-md); background: var(--panel-2); cursor: pointer;
-}
-.web-layout .web-way:hover { background: var(--raise); }
-.web-layout .web-way.on { background: var(--raise); box-shadow: inset 0 0 0 2px var(--accent-line); }
-.web-layout .web-way input { position: absolute; opacity: 0; pointer-events: none; }
-.web-layout .web-way-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); font-style: normal; }
-.web-layout .web-way.on .web-way-icon { background: var(--primary); color: var(--primary-ink); }
-.web-layout .web-way > span:not(.web-way-radio) { display: grid; gap: 2px; min-width: 0; }
-.web-layout .web-way b { font-size: var(--fs-card); }
-.web-layout .web-way small { color: var(--text-3); font-size: var(--fs-label); }
-.web-layout .web-way-radio { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--text-4); }
-.web-layout .web-way.on .web-way-radio { box-shadow: inset 0 0 0 5px var(--primary); }
-.web-layout .web-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.web-layout .web-port { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-body); font-weight: 600; }
-.web-layout .web-port input { width: 96px; }
-.web-layout .web-live { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; }
-.web-layout .web-links { display: grid; gap: 8px; min-width: 0; }
-.web-layout .web-note { margin: 2px 0 0; font-size: var(--fs-body); }
-.web-layout .list-box, .monolink-roles .list-box { border: 0; padding: 0; --list-pad: 0px; }
+ .monolink-roles .list-box { border: 0; padding: 0; --list-pad: 0px; }
 .web-account-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--raise); color: var(--text-2); font-weight: 700; }
 .sidebar.compact .rail-tile { border-radius: var(--r-sm); width: 36px; height: 36px; }
 .sidebar.compact .rail-tile > svg, .sidebar.compact .rail-tile > .core-logo { width: 24px; height: 24px; }
@@ -1125,3 +1093,8 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
   .srv-hero-text { flex: 1 1 calc(100% - 80px); }
   .srv-hero-actions { width: 100%; }
 }
+.import-remote { flex: 1 0 100%; min-width: 0; }
+.app-frame .modal-create .create-pack { padding: 24px 14px 24px 24px; }
+.web-page { display: grid; gap: 16px; align-content: start; }
+.web-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.web-port-input { width: 120px; height: 40px; }

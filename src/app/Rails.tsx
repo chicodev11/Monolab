@@ -9,7 +9,7 @@ import type { AppController } from "./useAppController";
 import { CLIENT_ON } from "./shared";
 
 export function HomeRail({ app }: { app: AppController }) {
-  const { accountOpen, goAgent, goClient, goHome, homeView, modal, openCreate, openManage, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setAccountOpen, setModal, split, sshHostViews, webAdmin, webPanel } = app;
+  const { accountOpen, goAgent, goClient, goHome, homeView, modal, openManage, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setAccountOpen, setModal, split, sshHostViews, webAdmin, webPanel } = app;
   const inServer = page === "instance" && !!selected;
   return (
           <nav className="wb-homerail" aria-label={tr("Menu")}>
@@ -127,16 +127,6 @@ export function HomeRail({ app }: { app: AppController }) {
                 ))}
               </div>
             )}
-            <button
-              data-tip={tr("Create a new server")}
-              data-tip-side="right"
-              type="button"
-              className={`wb-homerail-add ${modal === "create" ? "on" : ""}`}
-              onClick={() => void openCreate()}
-            >
-              <Icon name="plus" />
-              <span>{tr("Create a new server")}</span>
-            </button>
             <span className="wb-homerail-gap" />
             {!onWeb && (
               <button
