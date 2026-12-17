@@ -168,6 +168,14 @@ fn app_state(path: &str) -> bool {
         .is_some_and(|rest| APP_STATE.contains(&rest) || rest.starts_with("map/") || rest.starts_with("players/"))
 }
 
+fn without_comments(text: &str) -> Vec<&str> {
+    text.lines().map(str::trim_end).filter(|line| !line.trim_start().starts_with('#')).collect()
+}
+
+fn only_comments_changed(path: &str, before: &str, after: &str) -> bool {
+    path.ends_with(".properties") && without_comments(before) == without_comments(after)
+}
+
 fn looks_binary(bytes: &[u8]) -> bool {
     bytes.iter().take(8_000).any(|byte| *byte == 0)
 }
@@ -288,7 +296,21 @@ impl Store {
     pub fn list(&self, path: Option<&str>, limit: usize) -> Vec<RewindEntry> {
         let mut all = self.entries();
         all.reverse();
-        all.into_iter().filter(|one| !app_state(&one.path) && path.is_none_or(|wanted| one.path == wanted)).take(limit).collect()
+        all.into_iter()
+            .filter(|one| !app_state(&one.path) && path.is_none_or(|wanted| one.path == wanted) && !self.comment_only(one))
+            .take(limit)
+            .collect()
+    }
+
+    fn comment_only(&self, entry: &RewindEntry) -> bool {
+        if entry.kind != "changed" || !entry.path.ends_with(".properties") {
+            return false;
+        }
+        let text = |hash: &Option<String>| hash.as_deref().and_then(|one| self.read_object(one));
+        match (text(&entry.before), text(&entry.after)) {
+            (Some(before), Some(after)) => only_comments_changed(&entry.path, &before, &after),
+            _ => false,
+        }
     }
 
     pub fn scan(&self, root: &Path, by: &dyn Fn(&str, u64) -> Option<String>) -> Result<Vec<RewindEntry>, String> {
@@ -320,7 +342,11 @@ impl Store {
                 continue;
             }
             self.keep_object(&hash, &bytes)?;
-            if !first {
+            let quiet = before
+                .as_deref()
+                .and_then(|one| self.read_object(one))
+                .is_some_and(|old| only_comments_changed(&relative, &old, &String::from_utf8_lossy(&bytes)));
+            if !first && !quiet {
                 out.push(RewindEntry {
                     id: stamp(),
                     at: now_secs(),
@@ -546,6 +572,20 @@ mod tests {
         let objects: usize =
             fs::read_dir(store.dir.join("objects")).unwrap().flatten().map(|one| fs::read_dir(one.path()).unwrap().count()).sum();
         assert!(objects <= 8, "old content should be dropped, found {objects}");
+    }
+
+    #[test]
+    fn a_new_date_line_in_properties_is_not_a_change() {
+        let (root, store) = sandbox("stamp");
+        touch(&root.join("server.properties"), "#Minecraft server properties\n#Wed Dec 16 20:00:00 KST 2026\nmotd=hi\n");
+        store.scan(&root, &|_, _| None).unwrap();
+        touch(&root.join("server.properties"), "#Minecraft server properties\n#Thu Dec 17 00:17:03 KST 2026\nmotd=hi\n");
+        assert!(store.scan(&root, &|_, _| None).unwrap().is_empty());
+        touch(&root.join("server.properties"), "#Minecraft server properties\n#Thu Dec 17 01:00:00 KST 2026\nmotd=bye\n");
+        let seen = store.scan(&root, &|_, _| None).unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(store.versions(&root, &seen[0].id).unwrap().before.as_deref().map(|text| text.contains("motd=hi")), Some(true));
+        assert_eq!(store.list(None, 10).len(), 1);
     }
 
     #[test]

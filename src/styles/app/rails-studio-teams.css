@@ -400,7 +400,6 @@
 .vps-add-key code { display: block; margin-top: 4px; color: var(--text); font-family: var(--code); overflow-wrap: anywhere; }
 @media (max-width: 760px) { .vps-grid, .vps-grid.two { grid-template-columns: minmax(0, 1fr); } .vps-grid > .wide { grid-column: auto; } .vps-foot { flex-wrap: wrap; } }
 
-.rewind-by { margin-left: 8px; font-size: var(--fs-label); vertical-align: middle; }
 
 .editing-chip { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin: 8px 8px 0; font-size: var(--fs-label); }
 .editing-chip svg { width: 13px; height: 13px; }
@@ -544,7 +543,6 @@
 .studio-group + .studio-live { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .studio-group-head { display: flex; align-items: center; gap: 8px; justify-content: flex-start; text-transform: none; letter-spacing: 0; color: var(--text); min-height: 30px; padding: 2px 4px 2px 8px; font-size: var(--fs-body); font-weight: 600; }
 .agent-group + .agent-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
-.rewind-meta .rewind-by { margin-left: 0; }
 .agent-none { margin: 0; color: var(--text-4); padding: 2px 8px 4px 36px; font-size: var(--fs-label); padding-left: 36px; }
 .agent-side-scroll, .agent-group { grid-template-columns: minmax(0, 1fr); }
 .agent-group-head { display: flex; align-items: center; gap: 4px; min-width: 0; }

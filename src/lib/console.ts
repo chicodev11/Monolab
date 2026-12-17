@@ -107,7 +107,10 @@ export function isErrorTail(line: string): boolean {
 
 export function rowTone(row: ConsoleRow): "error" | "warn" | null {
   if (row.stream === "input") return null;
-  return readLevel(row.line) ?? (row.stream === "stderr" || isErrorTail(row.line) ? "error" : null);
+  const level = readLevel(row.line);
+  if (level) return level;
+  if (isErrorTail(row.line)) return "error";
+  return row.stream === "stderr" && /\b(error|exception|panic(ked)?|fatal|failed)\b/i.test(row.line) ? "error" : null;
 }
 
 type ConsoleChunk<T extends ConsoleRow = ConsoleRow> =

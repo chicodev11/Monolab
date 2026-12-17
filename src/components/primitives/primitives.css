@@ -404,7 +404,7 @@ button.list-main:disabled { cursor: default; opacity: 1; color: inherit; }
 .list-cols .list-row,
 .list-cols .list-header {
   display: grid;
-  grid-template-columns: [lead] auto [main] minmax(160px, 1fr) [meta] auto [act] var(--list-act, 40px);
+  grid-template-columns: [lead] auto [main] minmax(min(160px, 30vw), 1fr) [meta] auto [act] var(--list-act, 40px);
 }
 .list-cols .list-lead { grid-column: lead; }
 .list-cols .list-main { grid-column: main; }

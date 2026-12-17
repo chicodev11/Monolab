@@ -175,12 +175,14 @@ describe("groupConsole groups error lines", () => {
       { line: "[13:45:22 WARN]: two" },
       { line: "\tat a.b.C(C.java:1)" },
       { line: "[13:45:22 ERROR]: boom" },
-      { line: "plain", stream: "stderr" },
+      { line: "thread 'main' panicked at src/main.rs", stream: "stderr" },
       { line: "say ERROR", stream: "input" },
+      { line: "Found existing log file at 'logs/latest.log', gzipping it now...", stream: "stderr" },
     ];
     expect(groupConsole(rows).map((chunk) => [chunk.kind, chunk.kind === "line" ? 1 : chunk.rows.length])).toEqual([
       ["warn", 3],
       ["error", 2],
+      ["line", 1],
       ["line", 1],
     ]);
   });

@@ -233,11 +233,11 @@ export function RewindPage({
                     subtitle={
                       <>
                         {folder ? folder.split("/").slice(-2).join("/") : tr("Server folder")} · {relativeTime(one.at)}
+                        {one.by && ` · ${one.by === "host" ? tr("the host") : one.by === "AI" ? tr("AI") : one.by}`}
                       </>
                     }
                     meta={
                       <span className="rewind-meta">
-                        {one.by && <span className="chip subtle rewind-by">{one.by === "host" ? tr("the host") : one.by === "AI" ? tr("AI") : one.by}</span>}
                         <span className={`git-state ${one.kind === "added" ? "added" : one.kind === "deleted" ? "deleted" : ""}`}>{KIND_LABEL[one.kind]?.() ?? one.kind}</span>
                       </span>
                     }
