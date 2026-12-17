@@ -2,7 +2,6 @@ name = "monolab-accounts"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = false
-routes = [{ pattern = "mnlab.cc", custom_domain = true }, { pattern = "www.mnlab.cc", custom_domain = true }]
 
 [assets]
 directory = "../site"
