@@ -5153,5 +5153,10 @@
     "All my addresses": "내 주소 전체 보기",
     "Make one from a server's Network tab.": "서버의 네트워크 탭에서 만들 수 있어요.",
     "Manage addresses": "주소 관리",
-    "No addresses yet": "아직 주소 없음"
+    "No addresses yet": "아직 주소 없음",
+    "Change the connection and your own domain in each server's Network tab.": "연결 방식과 내 도메인은 각 서버의 네트워크 탭에서 바꿔요.",
+    "Connection": "연결 방식",
+    "Created": "만든 날",
+    "No addresses yet. Make one from a server's Network tab.": "아직 주소가 없어요. 서버의 네트워크 탭에서 만들 수 있어요.",
+    "Subdomain": "서브도메인"
 }

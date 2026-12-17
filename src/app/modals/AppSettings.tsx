@@ -39,7 +39,6 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                 {settingsTab !== "trash" && (
                 <div className="settings-list">
                   {settingsTab === "account" && !onWeb && <AccountSettings onError={setError} onNotice={setNotice} confirm={confirmAction} />}
-                  {settingsTab === "account" && !onWeb && <NamesSettings />}
                   {settingsTab === "general" && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="sparkles" />{tr("Display")}</h3>
@@ -476,6 +475,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                   )}
                 </div>
                 )}
+                {settingsTab === "account" && !onWeb && <NamesSettings />}
                 <div className="settings-trash">
                 {settingsTab === "trash" && trashLook && (
                   <TrashBrowser entry={trashLook} onBack={() => setTrashLook(null)} />

@@ -4,6 +4,7 @@ import { tr, trBack } from "../../lib/i18n";
 import { useServices } from "../../lib/services";
 import { SegmentedControl } from "../primitives";
 import { Icon } from "../ui/Icon";
+import { relativeTime } from "../../lib/format";
 
 type Mode = "direct" | "relay";
 type NameRow = {
@@ -278,7 +279,6 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
   const [check, setCheck] = useState<Check | null>(null);
   const [mode, setMode] = useState<Mode>("relay");
   const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
 
   const mine = rows.filter((one) => one.serverId === serverId);
   const others = rows.length - mine.length;
@@ -308,7 +308,6 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
       await commands.accountApi("PUT", `/v2/me/names/${encodeURIComponent(name)}`, JSON.stringify({ serverId, mode: how, port: serverPort }));
       setDraft("");
       setCheck(null);
-      setAdding(false);
       onNotice(tr("{0}.mnlab.cc is ready.", [name]));
       await load();
       await commands.namesRefresh();
@@ -322,10 +321,6 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
   const full = rows.length >= most;
   const wanted = draft.trim().toLowerCase();
   const blocked = !wanted || busy || full || (check !== null && !check.free);
-  const close = () => {
-    setAdding(false);
-    setDraft("");
-  };
 
   return (
     <section className="ov-list names-list" aria-label={tr("mnlab.cc address")}>
@@ -351,15 +346,7 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
             )}
           </small>
         </div>
-        {signedIn && !full && !adding && (
-          <div className="ov-control">
-            <button type="button" className="button secondary small" onClick={() => setAdding(true)}>
-              <Icon name="plus" />
-              {tr("New address")}
-            </button>
-          </div>
-        )}
-        {signedIn && !full && adding && (
+        {signedIn && !full && (
           <div className="ov-control names-new">
             <label className="names-input">
               <input
@@ -367,12 +354,10 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
                 placeholder="survival"
                 maxLength={20}
                 spellCheck={false}
-                autoFocus
                 aria-label={tr("New name")}
                 onChange={(event) => setDraft(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !blocked) void claim(wanted, mode);
-                  if (event.key === "Escape") close();
                 }}
               />
               <span>.mnlab.cc</span>
@@ -382,19 +367,16 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
               value={mode}
               options={[
                 { value: "relay", label: tr("Tunnel") },
-                { value: "direct", label: tr("Port forward") },
+                { value: "direct", label: tr("Subdomain") },
               ]}
               onChange={setMode}
             />
-            <button type="button" className="button ghost small" onClick={close}>
-              {tr("Cancel")}
-            </button>
             <button type="button" className="button secondary small" disabled={blocked} onClick={() => void claim(wanted, mode)}>
               {tr("Create")}
             </button>
           </div>
         )}
-        {adding && !full && (
+        {signedIn && !full && (
           <p className="ov-note names-new-note">
             {check && !check.free
               ? reasonText(check.reason)
@@ -438,7 +420,7 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
                 value={row.mode}
                 options={[
                   { value: "relay", label: tr("Tunnel") },
-                  { value: "direct", label: tr("Port forward") },
+                  { value: "direct", label: tr("Subdomain") },
                 ]}
                 onChange={(next) => next !== row.mode && !busy && void claim(row.name, next)}
               />
@@ -460,7 +442,7 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
           </div>
         );
       })}
-      {mine.some((one) => one.mode === "relay") && <Usage relay={relay} history={history} players={names.players} />}
+      {signedIn && <Usage relay={relay} history={history} players={names.players} />}
     </section>
   );
 }
@@ -470,46 +452,68 @@ export function NamesSettings() {
   const { signedIn, rows, busy, relay, history, serverNames, remove, tunnels, players } = useNames();
   if (!signedIn) return null;
   return (
-    <section className="settings-group">
-      <h3 className="settings-group-title">
-        <Icon name="globe" />
-        {tr("mnlab.cc address")}
-      </h3>
-      <div className="settings-group-rows">
-        {rows.length === 0 && (
-          <div className="setting-row">
-            <div>
-              <strong>{tr("No addresses yet")}</strong>
-              <small>{tr("Make one from a server's Network tab.")}</small>
-            </div>
-          </div>
-        )}
-        {rows.map((row) => (
-          <div className="setting-row" key={row.name}>
-            <div>
-              <button
-                type="button"
-                className="names-address"
-                data-tip={tr("Click to copy")}
-                onClick={() => {
-                  void navigator.clipboard.writeText(row.address);
-                  onNotice(tr("Copied"));
-                }}
-              >
-                <code>{row.address}</code>
-                <Icon name="copy" />
-              </button>
-              <small>
-                {serverNames[row.serverId] || tr("a server on another device")} · {row.mode === "relay" ? tr("Tunnel") : tr("Port forward")}
-              </small>
-            </div>
-            <button type="button" className="icon-button" aria-label={tr("Delete")} data-tip={tr("Delete")} disabled={busy} onClick={() => void remove(row)}>
-              <Icon name="trash" />
-            </button>
-          </div>
-        ))}
-        {tunnels.length > 0 && <Usage relay={relay} history={history} players={players} />}
+    <section className="ov-list names-board" aria-label={tr("mnlab.cc address")}>
+      <div className="ov-row">
+        <span className="ov-mark" aria-hidden>
+          <Icon name="globe" />
+        </span>
+        <div className="ov-name">
+          <strong>{tr("mnlab.cc address")}</strong>
+          <small>{tr("Change the connection and your own domain in each server's Network tab.")}</small>
+        </div>
       </div>
+      {rows.length === 0 ? (
+        <p className="names-board-empty">{tr("No addresses yet. Make one from a server's Network tab.")}</p>
+      ) : (
+        <div className="names-table" role="table" aria-label={tr("mnlab.cc address")}>
+          <div className="names-table-row head" role="row">
+            <span role="columnheader">{tr("Address")}</span>
+            <span role="columnheader">{tr("Server")}</span>
+            <span role="columnheader">{tr("Connection")}</span>
+            <span role="columnheader">{tr("Created")}</span>
+            <span />
+          </div>
+          {rows.map((row) => {
+            const tunnel = row.mode === "relay";
+            const server = serverNames[row.serverId];
+            return (
+              <div className="names-table-row" role="row" key={row.name}>
+                <span role="cell">
+                  <button
+                    type="button"
+                    className="names-address"
+                    data-tip={tr("Click to copy")}
+                    onClick={() => {
+                      void navigator.clipboard.writeText(row.address);
+                      onNotice(tr("Copied"));
+                    }}
+                  >
+                    <code>{row.address}</code>
+                    <Icon name="copy" />
+                  </button>
+                </span>
+                <span role="cell" className={server ? "" : "muted"}>
+                  {server || tr("a server on another device")}
+                </span>
+                <span role="cell" className="names-table-kind">
+                  <Icon name={tunnel ? "cloud" : "home"} />
+                  {tunnel ? tr("Tunnel") : tr("Subdomain")}
+                  {tunnel && relay?.players[row.name] ? <small>{tr("{0} players", [String(relay.players[row.name])])}</small> : null}
+                </span>
+                <span role="cell" className="muted">
+                  {relativeTime(row.createdAt)}
+                </span>
+                <span role="cell">
+                  <button type="button" className="icon-button" aria-label={tr("Delete")} data-tip={tr("Delete")} disabled={busy} onClick={() => void remove(row)}>
+                    <Icon name="trash" />
+                  </button>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {tunnels.length > 0 && <Usage relay={relay} history={history} players={players} />}
     </section>
   );
 }
