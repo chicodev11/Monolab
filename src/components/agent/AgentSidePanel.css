@@ -1,7 +1,7 @@
 .agent-main-row { display: flex; flex: 1; min-height: 0; gap: 10px; }
 .agent-main-row > .claude-page { flex: 1; min-width: 0; min-height: 0; }
 .agent-panel { display: flex; flex: none; flex-direction: column; width: min(420px, 40%); min-height: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); overflow: hidden; }
-.agent-panel-head { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 6px; border-bottom: 1px solid var(--line); }
+.agent-panel-head { display: flex; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--line); }
 .agent-panel-body { display: grid; flex: 1; align-content: start; gap: 2px; min-height: 0; padding: 8px; overflow-y: auto; }
 .agent-panel-body.file { grid-template-rows: auto minmax(0, 1fr); }
 .agent-panel-empty { margin: 0; padding: 20px 12px; font-size: var(--fs-body); }

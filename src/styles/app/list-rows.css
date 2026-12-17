@@ -227,8 +227,8 @@
 .studio-rows .list-row.selected .list-title { color: var(--text); }
 .studio-rows .list-sub { font-size: var(--fs-label); }
 .agent-chat-rows .list-row { padding-left: 20px; flex-wrap: nowrap; }
-.agent-chat-rows .list-lead { width: 16px; color: var(--text-3); }
-.agent-chat-rows .list-lead svg { width: 14px; height: 14px; }
+.agent-chat-rows .list-lead { width: 20px; color: var(--text-3); }
+.agent-chat-rows .list-lead svg { width: 18px; height: 18px; }
 .agent-chat-rows .list-lead .icon-claude { color: var(--claude); }
 .agent-chat-rows .list-row:hover .list-title,
 .agent-chat-rows .list-row.selected .list-title { color: var(--text); }
