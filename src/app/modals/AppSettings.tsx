@@ -13,10 +13,12 @@ import { NamesSettings } from "../../components/servers/NamesCard";
 import { TrashBrowser } from "../../components/files/TrashBrowser";
 import { BackupSettings } from "../../components/servers/ConfigPage";
 import { relativeTime } from "../../lib/format";
+import { MEMORY_CAPS, setMemoryCap, useMemoryCap } from "../../lib/memoryCap";
 import type { AppController } from "../useAppController";
 
 export function AppSettingsModal({ app }: { app: AppController }) {
   const { confirmAction, appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, trashEntries, trashLook, updateSettings, updateState } = app;
+  const memoryCap = useMemoryCap();
   return (
 <>
 {modal === "settings" && (
@@ -229,6 +231,19 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                         }
                       />
                       <span>MB</span>
+                    </div>
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Memory slider max")}</strong>
+                      <small>{tr("The highest memory a server's Overview slider goes to.")}</small>
+                    </div>
+                    <div className="setting-input theme-pick">
+                      <Dropdown
+                        value={String(memoryCap)}
+                        onChange={(next) => setMemoryCap(Number(next))}
+                        options={MEMORY_CAPS.map((mib) => ({ value: String(mib), label: `${mib / 1024} GB` }))}
+                      />
                     </div>
                   </div>
                   <div className="setting-row java-owned">

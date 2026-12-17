@@ -11,6 +11,7 @@ import { PanelStartupCard } from "../remote/PanelStartupCard";
 import { Dropdown } from "../ui/Dropdown";
 import { onWeb } from "../../lib/bridge";
 import { coreLabel, has } from "../../lib/kinds";
+import { useMemoryCap } from "../../lib/memoryCap";
 import "./OverviewPage.css";
 
 const isNative = (core: string) => !has(core, "java");
@@ -26,6 +27,8 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
   const [javaNeed, setJavaNeed] = useState<number | null>(null);
   const [buildNews, setBuildNews] = useState<CoreBuildNews | null>(null);
   const [memoryMib, setMemoryMib] = useState(server.maxMemoryMib);
+  const memoryCap = useMemoryCap();
+  const memoryTop = Math.max(memoryCap, server.maxMemoryMib, server.minMemoryMib || 0);
   const [minMemoryMib, setMinMemoryMib] = useState(server.minMemoryMib || server.maxMemoryMib);
   const [memoryHandlesSwapped, setMemoryHandlesSwapped] = useState(false);
   const [lowOnTop, setLowOnTop] = useState(false);
@@ -333,7 +336,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                 <div className="ov-row">
                   <div className="ov-name">
                     <strong>{tr("Memory")}</strong>
-                    <small>0.5 ~ 16 GB</small>
+                    <small>{`0.5 ~ ${memoryCap / 1024} GB`}</small>
                   </div>
                   <div className="ov-control ov-memory">
               <div
@@ -341,7 +344,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                 onPointerDown={(event) => {
                   const box = event.currentTarget.getBoundingClientRect();
                   const ratio = (event.clientX - box.left) / box.width;
-                  const at = 512 + ratio * (16384 - 512);
+                  const at = 512 + ratio * (memoryTop - 512);
                   setLowOnTop(
                     minMemoryMib !== memoryMib &&
                       Math.abs(at - minMemoryMib) <= Math.abs(at - memoryMib),
@@ -349,7 +352,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                 }}
               >
                 {(() => {
-                  const pct = (mib: number) => ((mib - 512) / (16384 - 512)) * 100;
+                  const pct = (mib: number) => ((mib - 512) / (memoryTop - 512)) * 100;
                   const same = memoryMib === minMemoryMib;
                   return (
                     <>
@@ -371,7 +374,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                   className={`memory-slider ${memoryHandlesSwapped ? "high" : "low"} ${!memoryHandlesSwapped && lowOnTop ? "on-top" : ""}`}
                   type="range"
                   min="512"
-                  max="16384"
+                  max={memoryTop}
                   step="512"
                   aria-label={memoryHandlesSwapped ? tr("Max memory") : tr("Initial memory")}
                   value={memoryHandlesSwapped ? memoryMib : minMemoryMib}
@@ -400,7 +403,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                   className={`memory-slider ${memoryHandlesSwapped ? "low" : "high"} ${memoryHandlesSwapped && lowOnTop ? "on-top" : ""}`}
                   type="range"
                   min="512"
-                  max="16384"
+                  max={memoryTop}
                   step="512"
                   aria-label={memoryHandlesSwapped ? tr("Initial memory") : tr("Max memory")}
                   value={memoryHandlesSwapped ? minMemoryMib : memoryMib}

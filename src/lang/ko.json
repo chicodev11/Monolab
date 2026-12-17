@@ -5171,5 +5171,7 @@
   "Saved. Changed the English in {0} files.": "저장했어요. 파일 {0}개의 영어 문구도 바꿨어요.",
   "Screen reader label": "화면 낭독 라벨",
   "Text editing · click a text or tooltip · Ctrl+Shift+E to leave": "문구 편집 중 · 글자나 툴팁을 누르세요 · Ctrl+Shift+E로 끝내기",
-  "This text isn't written as is in the code, so only Korean can change.": "이 문구는 코드에 그대로 있지 않아서 한국어만 바꿀 수 있어요."
+  "This text isn't written as is in the code, so only Korean can change.": "이 문구는 코드에 그대로 있지 않아서 한국어만 바꿀 수 있어요.",
+  "Memory slider max": "메모리 슬라이더 최대",
+  "The highest memory a server's Overview slider goes to.": "서버 개요의 메모리 슬라이더가 갈 수 있는 최대값이에요."
 }
