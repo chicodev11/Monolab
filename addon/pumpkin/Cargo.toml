@@ -8,7 +8,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-pumpkin-plugin-api = { git = "https://github.com/chicodev11/PumpkinMC-fork", rev = "1ce2960a2ba35a1ba0a04e7aa15dd65a9e0cddeb" }
+pumpkin-plugin-api = { git = "https://github.com/chicodev11/PumpkinMC-fork", rev = "995228ef377fcc65df03108b335f392c8194b928" }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 serde_json = "1"
 studio-format = { path = "../../crates/studio-format" }
