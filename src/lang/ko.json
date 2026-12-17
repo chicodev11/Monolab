@@ -5161,7 +5161,7 @@
     "Subdomain": "서브도메인",
     "Click an address to copy it.": "주소를 누르면 복사돼요.",
     "IP address": "IP 주소",
-    "The internet address needs port forwarding.": "인터넷 주소는 포트포워딩이 필요해요.",
+    "The external IP needs port forwarding.": "외부 IP는 포트포워딩이 필요해요.",
     "Internal IP": "내부 IP",
     "External IP": "외부 IP"
 }

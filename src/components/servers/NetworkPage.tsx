@@ -111,7 +111,7 @@ export function NetworkPage({
               <span className="ov-mark" aria-hidden><Icon name="network" /></span>
               <div className="ov-name">
                 <strong>{tr("IP address")}</strong>
-                <small>{local ? tr("The internet address needs port forwarding.") : tr("Click an address to copy it.")}</small>
+                <small>{local ? tr("The external IP needs port forwarding.") : tr("Click an address to copy it.")}</small>
               </div>
               <div className="ov-control reach-trio">
                 {rows.map((row) => (
