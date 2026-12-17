@@ -9,6 +9,7 @@ import { List, ListRow, EmptyState, IconButton, FilterTabs } from "../../compone
 import { DiscordAlerts } from "../../components/settings/DiscordAlerts";
 import { TeamNoticeSettings } from "../../components/team/TeamNoticeSettings";
 import { AccountSettings } from "../../components/team/MonolinkTeams";
+import { NamesSettings } from "../../components/servers/NamesCard";
 import { TrashBrowser } from "../../components/files/TrashBrowser";
 import { BackupSettings } from "../../components/servers/ConfigPage";
 import { relativeTime } from "../../lib/format";
@@ -38,6 +39,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                 {settingsTab !== "trash" && (
                 <div className="settings-list">
                   {settingsTab === "account" && !onWeb && <AccountSettings onError={setError} onNotice={setNotice} confirm={confirmAction} />}
+                  {settingsTab === "account" && !onWeb && <NamesSettings />}
                   {settingsTab === "general" && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="sparkles" />{tr("Display")}</h3>
@@ -449,7 +451,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                         {tr("The Paper and Velocity logos are PaperMC brand assets. The Purpur, Fabric, Forge and NeoForge logos belong to their respective projects. All logos use their original colors and proportions.")}
                       </small>
                       <small className="about-notice">
-                        {tr("See the open-source notices for the full licenses of Inter, JetBrains Mono, Noto Sans KR (SIL OFL 1.1) and all open-source components used.")}
+                        {tr("See the open-source notices for the full licenses of Inter, Noto Sans KR (SIL OFL 1.1) and all open-source components used.")}
                       </small>
                       <small className="about-notice">
                         {tr("Provided as is. This is a personal project, and the developer isn't liable for issues. Keep your own backups of the server folder, especially worlds.")}

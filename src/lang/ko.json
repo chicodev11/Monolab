@@ -1492,7 +1492,7 @@
     "Seconds after the previous task": "이전 작업 뒤 대기 시간(초)",
     "Secret address": "비밀 주소",
     "See the lag diagnosis on the Monitor tab.": "성능 탭의 렉 진단을 확인해보세요.",
-    "See the open-source notices for the full licenses of Inter, JetBrains Mono, Noto Sans KR (SIL OFL 1.1) and all open-source components used.": "글꼴 Inter·JetBrains Mono·Noto Sans KR(SIL OFL 1.1)과 사용한 오픈소스 전체의 라이선스는 오픈소스 고지에서 볼 수 있어요.",
+    "See the open-source notices for the full licenses of Inter, Noto Sans KR (SIL OFL 1.1) and all open-source components used.": "글꼴 Inter·Noto Sans KR(SIL OFL 1.1)과 사용한 오픈소스 전체의 라이선스는 오픈소스 고지에서 볼 수 있어요.",
     "See what is inside, compare it with the server now and put back only some files.": "백업 안의 파일을 보고 지금 서버와 비교해서 일부만 복원해요.",
     "Select": "선택",
     "Select all": "모두 선택",
@@ -5149,5 +5149,9 @@
   "Shows live numbers while a tunnel is connected.": "터널이 연결되면 실시간으로 보여요.",
   "Starts working when the server runs": "서버를 켜면 작동",
   "Tunnel use": "터널 사용량",
-  "Your domain": "내 도메인"
+  "Your domain": "내 도메인",
+    "All my addresses": "내 주소 전체 보기",
+    "Make one from a server's Network tab.": "서버의 네트워크 탭에서 만들 수 있어요.",
+    "Manage addresses": "주소 관리",
+    "No addresses yet": "아직 주소 없음"
 }

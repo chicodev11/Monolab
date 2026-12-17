@@ -9,7 +9,6 @@ const out = join(root, "src-tauri", "resources", "THIRD-PARTY-NOTICES.txt");
 
 const FONTS = [
   ["Inter", "@fontsource-variable/inter"],
-  ["JetBrains Mono", "@fontsource/jetbrains-mono"],
 ];
 
 function run(command, args, where) {

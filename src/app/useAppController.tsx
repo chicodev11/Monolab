@@ -5337,7 +5337,7 @@ ${payload.plugin}`;
   </div>
   ) : null;
 
-  const services: Services = { onError: (message) => setError(message), onNotice: (message) => setNotice(message), confirm: confirmAction, askText, askChoice, call, refresh, settings, updateSettings, onWeb };
+  const services: Services = { onError: (message) => setError(message), onNotice: (message) => setNotice(message), confirm: confirmAction, askText, askChoice, call, refresh, settings, updateSettings, onWeb, openAccount };
   return {
     ERROR_LIFE,
     NOTICE_LIFE,

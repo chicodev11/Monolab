@@ -799,8 +799,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, text
 .names-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
 .names-dot.on { background: var(--ok); }
 .names-kind { color: var(--text-3); font-size: var(--fs-body); }
-.names-new { gap: 8px 12px; }
-.names-new .names-input { flex: 1 1 260px; }
+.names-new .names-input { width: 280px; }
 .names-new-note { color: var(--text-3); }
 .names-input { display: flex; align-items: center; height: 36px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--inset); box-sizing: border-box; }
 .names-input:focus-within { border-color: var(--line-strong); }

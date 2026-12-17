@@ -1,6 +1,4 @@
 @import "@fontsource-variable/inter/wght.css";
-@import "@fontsource/jetbrains-mono/400.css";
-@import "@fontsource/jetbrains-mono/500.css";
 
 :root {
   --bg: #0e0e0e;
@@ -95,9 +93,7 @@
 
   --mono: var(--sans);
 
-  --code:
-    "JetBrains Mono", "Cascadia Mono", Consolas,
-    monospace;
+  --code: var(--sans);
 
   color-scheme: dark;
   font-family: var(--sans);
