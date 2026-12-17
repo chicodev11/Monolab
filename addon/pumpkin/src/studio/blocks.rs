@@ -134,10 +134,6 @@ fn definition(id: &str, data: &Data, shape: &str, client: u16, stages: &[u16]) -
         random_ticks: false,
         redstone_conductor: plant.then_some(false),
         occludes: plant.then_some(false),
-        waterlogged: false,
-        suffocates: plant.then_some(false),
-        propagates_skylight: plant.then_some(true),
-        is_signal_source: false,
     };
     let crop = !stages.is_empty();
     let mut states = vec![BlockStateDefinition { random_ticks: crop, ..state.clone() }];
@@ -162,8 +158,6 @@ fn definition(id: &str, data: &Data, shape: &str, client: u16, stages: &[u16]) -
         friction: None,
         speed_factor: None,
         jump_factor: None,
-        bounce_restitution: None,
-        fall_distance_reduction: None,
         item: Some(format!("minecraft:{}", if plant { block::PLANT_ITEM } else { block::CUBE_ITEM })),
         flammable: None,
         tags: if tool.is_empty() { Vec::new() } else { vec![format!("minecraft:mineable/{tool}")] },

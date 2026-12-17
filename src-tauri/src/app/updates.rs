@@ -745,7 +745,7 @@ mod tests {
         "version": 42, "minApp": "1.0.2", "notes": "short English line",
         "base": "https://github.com/chicodev11/Monolab/releases/download/addon-42/",
         "files": { "Monolab-42.jar": { "sha256": "ab", "size": 640706 },
-                   "Monolab-pumpkin-26.70-42.wasm": { "sha256": "cd", "size": 1, "minFork": 3 } }
+                   "Monolab-pumpkin-26.63-42.wasm": { "sha256": "cd", "size": 1, "minFork": 3 } }
       },
       "fork": {
         "build": 3, "minApp": "1.0.2", "notes": "",
@@ -759,7 +759,7 @@ mod tests {
         let manifest = parse_manifest(SAMPLE.as_bytes()).unwrap();
         let addon = manifest.addon.as_ref().unwrap();
         assert_eq!(addon.version, 42);
-        assert_eq!(addon.files["Monolab-pumpkin-26.70-42.wasm"].min_fork, Some(3));
+        assert_eq!(addon.files["Monolab-pumpkin-26.63-42.wasm"].min_fork, Some(3));
         assert_eq!(addon.files["Monolab-42.jar"].min_fork, None);
         let fork = manifest.fork.as_ref().unwrap();
         assert_eq!(fork.build, 3);
@@ -830,14 +830,14 @@ mod tests {
     fn chooses_the_version_per_kind() {
         let fork = crate::addons::forks::PUMPKIN_FORK;
         let downloaded = vec![
-            entry(43, &[("Monolab-43.jar", None), ("Monolab-pumpkin-26.70-43.wasm", Some(5))]),
-            entry(42, &[("Monolab-42.jar", None), ("Monolab-pumpkin-26.70-42.wasm", Some(3))]),
+            entry(43, &[("Monolab-43.jar", None), ("Monolab-pumpkin-26.63-43.wasm", Some(5))]),
+            entry(42, &[("Monolab-42.jar", None), ("Monolab-pumpkin-26.63-42.wasm", Some(3))]),
         ];
         let all = |_: &str| true;
         assert_eq!(choose(AddonKind::Paper, "1.21.1", 41, &downloaded, 0, all), Some((43, "Monolab-43.jar".into())));
-        assert_eq!(choose(AddonKind::Pumpkin, fork, 41, &downloaded, 5, all), Some((43, "Monolab-pumpkin-26.70-43.wasm".into())));
-        assert_eq!(choose(AddonKind::Pumpkin, fork, 41, &downloaded, 4, all), Some((42, "Monolab-pumpkin-26.70-42.wasm".into())));
-        assert_eq!(choose(AddonKind::Pumpkin, fork, 41, &downloaded, 0, all), Some((41, "Monolab-pumpkin-26.70-41.wasm".into())));
+        assert_eq!(choose(AddonKind::Pumpkin, fork, 41, &downloaded, 5, all), Some((43, "Monolab-pumpkin-26.63-43.wasm".into())));
+        assert_eq!(choose(AddonKind::Pumpkin, fork, 41, &downloaded, 4, all), Some((42, "Monolab-pumpkin-26.63-42.wasm".into())));
+        assert_eq!(choose(AddonKind::Pumpkin, fork, 41, &downloaded, 0, all), Some((41, "Monolab-pumpkin-26.63-41.wasm".into())));
         let only_42 = |name: &str| name.contains("-42");
         assert_eq!(choose(AddonKind::Paper, "1.21.1", 41, &downloaded, 0, only_42), Some((42, "Monolab-42.jar".into())));
         assert_eq!(choose(AddonKind::NeoForge, "1.21.1", 41, &downloaded, 0, all), Some((41, "Monolab-mod-mc1_21_1-41.jar".into())));
@@ -888,7 +888,7 @@ mod tests {
 
     #[test]
     fn names_and_ids() {
-        assert!(safe_addon_name("Monolab-pumpkin-26.70-42.wasm"));
+        assert!(safe_addon_name("Monolab-pumpkin-26.63-42.wasm"));
         assert!(!safe_addon_name("../Monolab-42.jar"));
         assert!(!safe_addon_name("Other-42.jar"));
         assert!(valid_install_id("0123456789abcdef0123456789abcdef"));

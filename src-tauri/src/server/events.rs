@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const ADDON_VERSION: u32 = 43;
+pub const ADDON_VERSION: u32 = 42;
 
 #[cfg(test)]
 const GRADLE_PROPERTIES: &str = include_str!("../../../gradle.properties");
@@ -839,8 +839,8 @@ mod tests {
         assert!(addon_folder(Path::new("s"), AddonKind::Paper).ends_with("plugins"));
         assert!(addon_folder(Path::new("s"), AddonKind::NeoForge).ends_with("mods"));
         assert!(addon_folder(Path::new("s"), AddonKind::Fabric).ends_with("mods"));
-        assert_eq!(jar_name(AddonKind::Pumpkin, crate::addons::forks::PUMPKIN_FORK, 12).as_deref(), Some("Monolab-pumpkin-26.70-12.wasm"));
-        assert_eq!(jar_name(AddonKind::Pumpkin, "0.2.2+26.4-26.70", 12).as_deref(), Some("Monolab-pumpkin-26.70-12.wasm"));
+        assert_eq!(jar_name(AddonKind::Pumpkin, crate::addons::forks::PUMPKIN_FORK, 12).as_deref(), Some("Monolab-pumpkin-26.63-12.wasm"));
+        assert_eq!(jar_name(AddonKind::Pumpkin, "0.2.2+26.3-26.63", 12).as_deref(), Some("Monolab-pumpkin-26.63-12.wasm"));
         assert_eq!(jar_name(AddonKind::Pumpkin, "nightly", 12), None);
         assert!(addon_folder(Path::new("s"), AddonKind::Pumpkin).ends_with("plugins"));
     }

@@ -1056,6 +1056,7 @@ pub(super) fn particle(name: &str) -> Option<Particle> {
         "reset_mob_growth" => Particle::ResetMobGrowth,
         "item_slime" => Particle::ItemSlime,
         "item_cobweb" => Particle::ItemCobweb,
+        "item_snowball" => Particle::ItemSnowball,
         "large_smoke" => Particle::LargeSmoke,
         "lava" => Particle::Lava,
         "mycelium" => Particle::Mycelium,
