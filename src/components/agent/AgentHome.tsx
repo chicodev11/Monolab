@@ -562,7 +562,17 @@ export function AgentHome({
                                     className="chat-spin"
                                     aria-label={tr("Working")}
                                   />
-                                ) : undefined
+                                ) : (
+                                  <Icon
+                                    name={
+                                      one.id === CODEX_CHAT
+                                        ? "terminal"
+                                        : one.agent
+                                          ? "workflow"
+                                          : "sparkles"
+                                    }
+                                  />
+                                )
                               }
                               title={one.title || tr("New chat")}
                               meta={
@@ -658,11 +668,6 @@ export function AgentHome({
                   key={`${shown.server}:${shown.session}:${shown.serial}`}
                   server={{ id: current.id, name: current.name }}
                   startSession={shown.session}
-                  agentId={
-                    acpChats[shown.server]?.find(
-                      (one) => `acp:${one.id}` === shown.session,
-                    )?.agent
-                  }
                   onNewChat={() => setAsking(current.id)}
                   listHidden
                   onSessionsChanged={load}
@@ -721,7 +726,7 @@ export function AgentHome({
                   }
                 />
                 {panel && !compact && (
-                  <AgentSidePanel server={current.id} onClose={togglePanel} />
+                  <AgentSidePanel server={current.id} />
                 )}
               </div>
             </>

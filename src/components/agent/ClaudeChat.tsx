@@ -120,6 +120,18 @@ function freshUsage(server: string) {
   return { ...last, fiveHour: reset(last.fiveHour), sevenDay: reset(last.sevenDay) };
 }
 
+export function ChatUsage({ server, engine }: { server: string; engine: Engine }) {
+  const { model } = useChatEntry(server);
+  const usage = engine === "codex" ? undefined : (model.usage ?? freshUsage(server));
+  if (!usage?.fiveHour && !usage?.sevenDay) return null;
+  return (
+    <span className="chat-usages">
+      {usage.fiveHour && <UsageMeter label={tr("5 h")} limit={usage.fiveHour} />}
+      {usage.sevenDay && <UsageMeter label={tr("7 d")} limit={usage.sevenDay} />}
+    </span>
+  );
+}
+
 function UsageMeter({ label, limit }: { label: string; limit: { used: number; resetsAt: number } }) {
   const percent = Math.round(limit.used * 100);
   return (
@@ -434,7 +446,6 @@ export function ClaudeChat({
       setChatEntry(server.id, (now) => ({ model: typeof change === "function" ? change(now.model) : change })),
     [server.id],
   );
-  const usage = engine === "codex" ? undefined : (model.usage ?? freshUsage(server.id));
   const who = engine === "codex" ? "Codex" : "Claude";
   const [opening, setOpening] = useState(true);
   const [draft, setDraft] = useState(() => savedDraft(server.id).text);
@@ -889,10 +900,6 @@ export function ClaudeChat({
                         ]
                   }
                 />
-              </span>
-              <span className="chat-usages">
-                {usage?.fiveHour && <UsageMeter label={tr("5 h")} limit={usage.fiveHour} />}
-                {usage?.sevenDay && <UsageMeter label={tr("7 d")} limit={usage.sevenDay} />}
               </span>
               {model.busy ? (
                 <button className="button secondary small chat-send" onClick={stopReply} data-tip={tr("Stop the current reply")}>

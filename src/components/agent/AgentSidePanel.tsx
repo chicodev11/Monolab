@@ -9,13 +9,7 @@ import "./AgentSidePanel.css";
 
 type Tab = "changes" | "files" | "work";
 
-export function AgentSidePanel({
-  server,
-  onClose,
-}: {
-  server: string;
-  onClose: () => void;
-}) {
+export function AgentSidePanel({ server }: { server: string }) {
   const [tab, setTab] = useState<Tab>("changes");
   return (
     <aside className="agent-panel">
@@ -43,15 +37,6 @@ export function AgentSidePanel({
             {tr("Work folder")}
           </button>
         </div>
-        <button
-          type="button"
-          className="wb-icon ghost"
-          aria-label={tr("Close")}
-          data-tip={tr("Close")}
-          onClick={onClose}
-        >
-          <Icon name="close" />
-        </button>
       </div>
       {tab === "changes" ? (
         <Changes server={server} />

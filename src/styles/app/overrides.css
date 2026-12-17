@@ -856,7 +856,8 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .add-modal.player-detail .player-detail-head > div:has(> strong) { flex: 1; min-width: 0; }
 .player-quick-button svg { width: 18px; height: 18px; }
 .chat-input, .chat-bar { min-width: 0; }
-@container (max-width: 640px) { .chat-usages { display: none; } .chat-bar .chat-send { margin-left: auto; } }
+.chat-bar .chat-send { margin-left: auto; }
+@media (max-width: 900px) { .chat-usages { display: none; } }
 
 .config-page.config-shell > .shell-tab { display: flex; flex-direction: column; gap: 8px; padding: 0; }
 .config-page.config-shell .shell-tab-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }

@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { createPortal } from "react-dom";
 import { commands } from "../../lib/ipc";
-import type { AcpAgent, ChatSession, ClaudeAccounts, ClaudeInfo } from "../../lib/bindings";
+import type { ChatSession, ClaudeAccounts, ClaudeInfo } from "../../lib/bindings";
 import { CODEX_CHAT, NEW_CODEX_CHAT, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
 import { AskDialog, type AskRequest } from "../dialogs/AskDialog";
 import { tr } from "../../lib/i18n";
 import { DropdownMenu, EmptyState, List, ListRow, LongText } from "../primitives";
-import { ClaudeChat, type Engine } from "./ClaudeChat";
+import { ChatUsage, ClaudeChat, type Engine } from "./ClaudeChat";
 import { SkillsPanel } from "./SkillsPanel";
 import { ServerRules } from "../servers/ServerRules";
 import { AGENT_KEY, AcpPanel } from "./AcpPanel";
@@ -340,7 +340,6 @@ export function AgentPage({
   onError,
   confirm,
   startSession = "",
-  agentId = "",
   onNewChat,
   listHidden = false,
   onSessionsChanged,
@@ -353,7 +352,6 @@ export function AgentPage({
   onError: (message: string) => void;
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
   startSession?: string;
-  agentId?: string;
   onNewChat: () => void;
   listHidden?: boolean;
   onSessionsChanged?: () => void;
@@ -373,10 +371,6 @@ export function AgentPage({
       return "";
     }
   });
-  const [acpAgents, setAcpAgents] = useState<AcpAgent[] | null>(null);
-  useEffect(() => {
-    if (more && acpAgents === null) void commands.acpAgents(false).then(setAcpAgents, () => setAcpAgents([]));
-  }, [more, acpAgents]);
   const [seed, setSeed] = useState<{ serial: number; text: string } | null>(null);
   const [info, setInfo] = useState<ClaudeInfo | null>(null);
   const engine: Engine = start.engine === "codex" ? "codex" : "claude";
@@ -433,7 +427,6 @@ export function AgentPage({
     setPicked(id);
     setPickSerial((was) => was + 1);
   };
-  const acpId = acpChat ? agentId : acpWanted;
   const currentSession = entry.chatId ? entry.model.session || picked : picked;
 
   const waiting = login !== null;
@@ -502,12 +495,8 @@ export function AgentPage({
     <div className="claude-page">
       <div className="claude-bar">
         {head}
-        {head && <span className="claude-bar-gap" />}
-        <span className="agent-current">
-          <Icon name="sparkles" />
-          <span>{more ? (acpAgents?.find((one) => one.id === acpId)?.name ?? (acpId || tr("Other agent"))) : engine === "codex" ? "Codex" : "Claude"}</span>
-        </span>
         <span className="claude-bar-gap" />
+        {!more && <ChatUsage server={server.id} engine={engine} />}
         <DropdownMenu
           trigger={
             <button type="button" className={`icon-button ${managing || skillsOpen ? "on" : ""}`} aria-label={tr("Agent options")} data-tip={tr("Agent options")}>

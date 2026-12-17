@@ -242,8 +242,6 @@ export function WebPanelModal({ app }: { app: AppController }) {
               </div>
             )}
           </section>
-      </div>
-      <div className="web-side">
         <section className="web-card web-logins">
           <header className="web-card-head">
             <div>
@@ -285,6 +283,8 @@ export function WebPanelModal({ app }: { app: AppController }) {
           />
         )}
         </section>
+      </div>
+      <div className="web-side">
         <RolesEditor onError={setError} onNotice={setNotice} confirm={confirmAction} />
       </div>
     </div>
