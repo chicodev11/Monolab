@@ -1,0 +1,38 @@
+import type { BlockArea, BlockChange } from "../../lib/bindings";
+
+const SIDE = 64;
+const TALL = 96;
+const NEAR = 24;
+
+function squeeze(low: number, high: number, middle: number, most: number): [number, number] {
+  if (high - low + 1 <= most) return [low, high];
+  const start = Math.max(low, Math.min(middle - Math.floor(most / 2), high - most + 1));
+  return [start, start + most - 1];
+}
+
+export function areaAround(changes: BlockChange[], pick: BlockChange): BlockArea {
+  const near = changes.filter(
+    (one) => one.world === pick.world && Math.abs(one.x - pick.x) <= NEAR && Math.abs(one.z - pick.z) <= NEAR && Math.abs(one.y - pick.y) <= NEAR,
+  );
+  const xs = near.map((one) => one.x).concat(pick.x);
+  const ys = near.map((one) => one.y).concat(pick.y);
+  const zs = near.map((one) => one.z).concat(pick.z);
+  const [x0, x1] = squeeze(Math.min(...xs) - 6, Math.max(...xs) + 6, pick.x, SIDE);
+  const [y0, y1] = squeeze(Math.min(...ys) - 6, Math.max(...ys) + 8, pick.y, TALL);
+  const [z0, z1] = squeeze(Math.min(...zs) - 6, Math.max(...zs) + 6, pick.z, SIDE);
+  return { world: pick.world, x0, y0, z0, x1, y1, z1 };
+}
+
+export function areaOfRect(world: string, minX: number, minZ: number, maxX: number, maxZ: number): BlockArea {
+  const [x0, x1] = squeeze(minX, maxX, Math.floor((minX + maxX) / 2), SIDE);
+  const [z0, z1] = squeeze(minZ, maxZ, Math.floor((minZ + maxZ) / 2), SIDE);
+  return { world, x0, y0: -64, z0, x1, y1: 319, z1 };
+}
+
+export function worldOfRealm(realm: string) {
+  if (realm === "overworld") return "minecraft:overworld";
+  if (realm === "nether") return "minecraft:the_nether";
+  if (realm === "end") return "minecraft:the_end";
+  const at = realm.indexOf(".");
+  return at < 0 ? `minecraft:${realm}` : `${realm.slice(0, at)}:${realm.slice(at + 1).replace(/\./g, "/")}`;
+}

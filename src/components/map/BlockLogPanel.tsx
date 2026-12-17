@@ -25,6 +25,7 @@ export function BlockLogPanel({
   onPlayer,
   onRefresh,
   onFocus,
+  onView3d,
   onShown,
 }: {
   page: BlockLogPage | null;
@@ -35,6 +36,7 @@ export function BlockLogPanel({
   onPlayer: (player: string) => void;
   onRefresh: () => void;
   onFocus: (change: BlockChange) => void;
+  onView3d: (change: BlockChange) => void;
   onShown: (shown: boolean) => void;
 }) {
   const shown = useRef(onShown);
@@ -79,6 +81,11 @@ export function BlockLogPanel({
             <ListRow
               key={`${one.at}-${index}`}
               onClick={() => onFocus(one)}
+              actions={
+                <button className="world-side-icon" data-tip={tr("View in 3D")} aria-label={tr("View in 3D")} onClick={() => onView3d(one)}>
+                  <Icon name="box" />
+                </button>
+              }
               leading={<span className={`block-log-mark ${one.action}`}><Icon name={one.action === "place" ? "blocks" : "pickaxe"} /></span>}
               title={one.action === "place" ? blockName(one.to) : blockName(one.from)}
               subtitle={

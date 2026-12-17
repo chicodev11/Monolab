@@ -78,7 +78,7 @@ struct EntityChunk {
     entities: Option<Vec<IgnoredAny>>,
 }
 
-fn location(bytes: &[u8], index: usize) -> Option<(usize, usize)> {
+pub(crate) fn location(bytes: &[u8], index: usize) -> Option<(usize, usize)> {
     let entry = bytes.get(index * 4..index * 4 + 4)?;
     let offset = (usize::from(entry[0]) << 16) | (usize::from(entry[1]) << 8) | usize::from(entry[2]);
     let count = usize::from(entry[3]);
@@ -92,7 +92,7 @@ fn timestamp(bytes: &[u8], index: usize) -> Option<u32> {
     (value > 0).then_some(value)
 }
 
-fn payload(bytes: &[u8], offset: usize) -> Option<Vec<u8>> {
+pub(crate) fn payload(bytes: &[u8], offset: usize) -> Option<Vec<u8>> {
     let start = offset * SECTOR;
     let head = bytes.get(start..start + 5)?;
     let length = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;

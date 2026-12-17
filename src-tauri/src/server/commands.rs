@@ -3024,6 +3024,59 @@ pub(crate) async fn block_log(app: AppHandle, id: String, day: String, player: S
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) async fn block_box(app: AppHandle, id: String, area: world::blockview::BlockArea, extra: Vec<String>) -> Result<world::blockview::BlockBox, String> {
+    let instance = instance_by_id(&app, &id)?;
+    let bounds = world::blockview::Bounds::fit(area.x0, area.y0, area.z0, area.x1, area.y1, area.z1);
+    let level = level_name_any(&app, &instance).await;
+    let folders = world::blockview::region_candidates(&level, &area.world);
+    if folders.is_empty() {
+        return Err("This world name can't be read.".into());
+    }
+    let mut regions: Vec<world::blockview::RegionBytes> = Vec::new();
+    for (rx, rz) in bounds.regions() {
+        let mut found = None;
+        for folder in &folders {
+            let relative = format!("{folder}/r.{rx}.{rz}.mca");
+            if is_far(&instance) {
+                match far_read_bytes(&app, &instance, &relative, 96 * 1024 * 1024).await {
+                    Ok(bytes) => {
+                        found = Some(bytes);
+                        break;
+                    }
+                    Err(error) if remote::is_missing(&error) => continue,
+                    Err(error) => return Err(error),
+                }
+            } else {
+                let full = Path::new(&instance.path).join(&relative);
+                match fs::read(&full) {
+                    Ok(bytes) => {
+                        found = Some(bytes);
+                        break;
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(error) => return Err(format!("Could not read the world file: {error}")),
+                }
+            }
+        }
+        regions.push(((rx, rz), found));
+    }
+    let palettes = app.state::<AppState>().map_palettes.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        off_runtime(move || {
+            let (palette, _) = world::tiles::instance_palette(&app, &instance, &palettes);
+            let mut reader = world::blockview::Reader::new(bounds);
+            for ((rx, rz), bytes) in &regions {
+                reader.region(*rx, *rz, bytes.as_deref());
+            }
+            reader.finish(&palette, &extra)
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) async fn player_info(app: AppHandle, id: String, uuid: String, name: String) -> Result<server::player_info::PlayerInfo, String> {
     let instance = instance_by_id(&app, &id)?;
     let uuid = uuid.trim().to_ascii_lowercase();

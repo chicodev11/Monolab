@@ -3,7 +3,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
-import type { BlockLogPage, AddonStatus as GenAddonStatus, Bookmark as GenBookmark, LiveState_Serialize, LoadedChunks, PlayerSpot as GenPlayerSpot, WorldEntry as GenWorld, WorldSettings as GenWorldSettings } from "../../lib/bindings";
+import type { BlockArea, BlockChange, BlockLogPage, AddonStatus as GenAddonStatus, Bookmark as GenBookmark, LiveState_Serialize, LoadedChunks, PlayerSpot as GenPlayerSpot, WorldEntry as GenWorld, WorldSettings as GenWorldSettings } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { date } from "../../lib/format";
 import { has } from "../../lib/kinds";
@@ -18,6 +18,7 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { type MapPin } from "../map/pins";
 import { BlockLogPanel } from "../map/BlockLogPanel";
+import { areaAround, areaOfRect, worldOfRealm } from "../map/blockArea";
 import type { MapArea } from "../map/WorldMap";
 import { WorldSide } from "../map/WorldSide";
 import { lastViews } from "../map/views";
@@ -27,6 +28,7 @@ import { PregenDialog } from "../dialogs/PregenDialog";
 import { MarksPanel } from "../panels/MarksPanel";
 
 const WorldMap = lazy(() => import("../map/WorldMap").then((module) => ({ default: module.WorldMap })));
+const BlockView3D = lazy(() => import("../map/BlockView3D").then((module) => ({ default: module.BlockView3D })));
 
 type AddonStatus = Sent<GenAddonStatus>;
 type Bookmark = Sent<GenBookmark>;
@@ -76,6 +78,16 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     } finally {
       setBlockBusy(false);
     }
+  }
+  const [view3d, setView3d] = useState<{ area: BlockArea; changes: BlockChange[] } | null>(null);
+  function changesIn(list: BlockChange[], area: BlockArea) {
+    return list.filter((one) => one.world === area.world && one.x >= area.x0 && one.x <= area.x1 && one.z >= area.z0 && one.z <= area.z1 && one.y >= area.y0 && one.y <= area.y1);
+  }
+  async function openView3d(map: MapArea) {
+    const area = areaOfRect(worldOfRealm(mapRealm), map.minX, map.minZ, map.maxX, map.maxZ);
+    let page = blockPage;
+    if (!page && blockLogOn) page = await commands.blockLog(server.id, "", blockPlayer, "").catch(() => null);
+    setView3d({ area, changes: changesIn(page?.changes ?? [], area) });
   }
   const blockDots = useMemo(() => {
     if (!blockShown || !blockPage) return null;
@@ -564,6 +576,10 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                               if (realm !== mapRealm) void openMap(realm);
                               setMapFocus((was) => ({ x: change.x, z: change.z, n: (was?.n ?? 0) + 1 }));
                             }}
+                            onView3d={(change) => {
+                              const area = areaAround(blockPage?.changes ?? [change], change);
+                              setView3d({ area, changes: changesIn(blockPage?.changes ?? [change], area) });
+                            }}
                             onShown={(shown) => {
                               setBlockShown(shown);
                               if (shown && !blockPage && !blockBusy) void loadBlocks();
@@ -635,6 +651,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   stats={server.panelHost ? null : fetchChunkStats}
                   players={server.status === "running" ? (live?.players ?? []).map((one) => one.name) : []}
                   onSendPlayer={server.status === "running" ? (name, x, z) => void sendPlayerTo(name, x, z) : null}
+                  onView3d={(area) => void openView3d(area)}
                   onDeleteArea={!server.panelHost && ["overworld", "nether", "end"].includes(mapRealm) ? (area) => void deleteAreaChunks(area) : null}
                   onPregenArea={
                     has(server.core, "pregen") && ["overworld", "nether", "end"].includes(mapRealm)
@@ -707,6 +724,11 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
             else void reload();
           }}
         />
+      )}
+      {view3d && (
+        <Suspense fallback={null}>
+          <BlockView3D serverId={server.id} area={view3d.area} changes={view3d.changes} onClose={() => setView3d(null)} />
+        </Suspense>
       )}
       {pregenOpen && (
         <PregenDialog

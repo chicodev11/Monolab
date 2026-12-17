@@ -353,6 +353,10 @@ impl Palette {
         [grass, foliage, biome.water]
     }
 
+    pub fn known(&self, name: &str) -> Option<u32> {
+        self.blocks.contains_key(name).then(|| self.color_with(name, self.tints(None)))
+    }
+
     #[cfg(test)]
     fn color(&self, name: &str, biome: Option<&Biome>) -> u32 {
         self.color_with(name, self.tints(biome))

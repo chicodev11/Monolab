@@ -120,6 +120,7 @@ export function WorldMap({
   players,
   onSendPlayer,
   dots,
+  onView3d,
 }: {
   pins: MapPin[];
   onPick?: (x: number, z: number) => void;
@@ -136,6 +137,7 @@ export function WorldMap({
   players?: string[];
   onSendPlayer?: ((name: string, x: number, z: number) => void) | null;
   dots?: { x: number; z: number; place: boolean }[] | null;
+  onView3d?: ((area: MapArea) => void) | null;
 }) {
   const drawn = useSmoothPins(pins, true);
   const box = useRef<HTMLDivElement>(null);
@@ -1000,6 +1002,12 @@ export function WorldMap({
                 </div>
               );
             })()}
+            {onView3d && (
+              <button className="map-area-action" onClick={() => onView3d(area)}>
+                <Icon name="box" />
+                {tr("View in 3D")}
+              </button>
+            )}
             {onPregenArea && (
               <button className="map-area-action" onClick={() => onPregenArea(area)}>
                 <Icon name="layers" />

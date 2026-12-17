@@ -1,0 +1,407 @@
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+use super::chunkstats::{location, payload};
+use super::worldmap::Palette;
+
+pub const MAX_SIDE: i32 = 64;
+pub const MAX_HEIGHT: i32 = 96;
+pub const MAX_SCAN: i32 = 384;
+const DIG: i32 = 12;
+const MAX_EXTRA: usize = 512;
+
+pub type RegionBytes = ((i32, i32), Option<Vec<u8>>);
+const AIR: [&str; 4] = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air", ""];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bounds {
+    pub x0: i32,
+    pub y0: i32,
+    pub z0: i32,
+    pub x1: i32,
+    pub y1: i32,
+    pub z1: i32,
+}
+
+impl Bounds {
+    pub fn fit(x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32) -> Bounds {
+        let (x0, x1) = (x0.min(x1), x0.max(x1));
+        let (y0, y1) = (y0.min(y1).clamp(-2048, 2047), y0.max(y1).clamp(-2048, 2047));
+        let (z0, z1) = (z0.min(z1), z0.max(z1));
+        Bounds {
+            x0,
+            y0,
+            z0,
+            x1: x1.min(x0 + MAX_SIDE - 1),
+            y1: y1.min(y0 + MAX_SCAN - 1),
+            z1: z1.min(z0 + MAX_SIDE - 1),
+        }
+    }
+
+    pub fn width(&self) -> i32 {
+        self.x1 - self.x0 + 1
+    }
+
+    pub fn height(&self) -> i32 {
+        self.y1 - self.y0 + 1
+    }
+
+    pub fn depth(&self) -> i32 {
+        self.z1 - self.z0 + 1
+    }
+
+    pub fn regions(&self) -> Vec<(i32, i32)> {
+        let mut out = Vec::new();
+        for rz in self.z0.div_euclid(512)..=self.z1.div_euclid(512) {
+            for rx in self.x0.div_euclid(512)..=self.x1.div_euclid(512) {
+                out.push((rx, rz));
+            }
+        }
+        out
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockArea {
+    pub world: String,
+    pub x0: i32,
+    pub y0: i32,
+    pub z0: i32,
+    pub x1: i32,
+    pub y1: i32,
+    pub z1: i32,
+}
+
+#[derive(Clone, Debug, Default, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockBox {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub width: i32,
+    pub height: i32,
+    pub depth: i32,
+    pub names: Vec<String>,
+    pub colors: Vec<u32>,
+    pub cells: String,
+    pub missing: bool,
+}
+
+#[derive(Deserialize)]
+struct Chunk {
+    #[serde(default)]
+    sections: Vec<Section>,
+}
+
+#[derive(Deserialize)]
+struct Section {
+    #[serde(rename = "Y")]
+    y: i8,
+    block_states: Option<States>,
+}
+
+#[derive(Deserialize)]
+struct States {
+    #[serde(default)]
+    palette: Vec<fastnbt::Value>,
+    data: Option<fastnbt::LongArray>,
+}
+
+fn entry_name(entry: &fastnbt::Value) -> &str {
+    match entry {
+        fastnbt::Value::String(name) => name,
+        fastnbt::Value::Compound(map) => ["Name", "id", ""]
+            .iter()
+            .find_map(|key| match map.get(*key) {
+                Some(fastnbt::Value::String(name)) => Some(name.as_str()),
+                _ => None,
+            })
+            .unwrap_or_default(),
+        _ => "",
+    }
+}
+
+pub fn bare(state: &str) -> String {
+    let name = state.split('[').next().unwrap_or_default().trim();
+    if name.is_empty() || name.contains(':') {
+        name.to_string()
+    } else {
+        format!("minecraft:{name}")
+    }
+}
+
+pub fn region_candidates(level: &str, world: &str) -> Vec<String> {
+    let world = world.trim();
+    let (space, path) = world.split_once(':').unwrap_or(("minecraft", world));
+    let fine = |one: &str| {
+        !one.is_empty()
+            && !one.contains("..")
+            && !one.starts_with(['.', '/'])
+            && one.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '.' | '-' | '/'))
+    };
+    if !fine(space) || !fine(path) {
+        return Vec::new();
+    }
+    match (space, path) {
+        ("minecraft", "overworld") => vec![format!("{level}/region"), format!("{level}/dimensions/minecraft/overworld/region")],
+        ("minecraft", "the_nether") => vec![
+            format!("{level}/dimensions/minecraft/the_nether/region"),
+            format!("{level}/DIM-1/region"),
+            format!("{level}_nether/DIM-1/region"),
+        ],
+        ("minecraft", "the_end") => vec![
+            format!("{level}/dimensions/minecraft/the_end/region"),
+            format!("{level}/DIM1/region"),
+            format!("{level}_the_end/DIM1/region"),
+        ],
+        _ => {
+            let mut out = vec![format!("{level}/dimensions/{space}/{path}/region")];
+            if !path.contains('/') {
+                out.push(format!("{path}/region"));
+            }
+            out
+        }
+    }
+}
+
+fn state_at(data: &[i64], bits: usize, index: usize) -> usize {
+    let per = 64 / bits;
+    let long = data.get(index / per).copied().unwrap_or(0) as u64;
+    ((long >> ((index % per) * bits)) & ((1u64 << bits) - 1)) as usize
+}
+
+pub struct Reader {
+    bounds: Bounds,
+    names: Vec<String>,
+    lookup: HashMap<String, u16>,
+    cells: Vec<u16>,
+    missing: bool,
+}
+
+impl Reader {
+    pub fn new(bounds: Bounds) -> Reader {
+        let size = (bounds.width() * bounds.height() * bounds.depth()) as usize;
+        let air = AIR[0].to_string();
+        Reader { bounds, names: vec![air.clone()], lookup: HashMap::from([(air, 0)]), cells: vec![0; size], missing: false }
+    }
+
+    fn id(&mut self, name: &str) -> u16 {
+        let name = bare(name);
+        if AIR.contains(&name.as_str()) {
+            return 0;
+        }
+        if let Some(found) = self.lookup.get(&name) {
+            return *found;
+        }
+        let next = self.names.len().min(u16::MAX as usize) as u16;
+        self.names.push(name.clone());
+        self.lookup.insert(name, next);
+        next
+    }
+
+    pub fn region(&mut self, rx: i32, rz: i32, bytes: Option<&[u8]>) {
+        let b = self.bounds;
+        let (cx0, cx1) = ((b.x0.max(rx * 512)) >> 4, (b.x1.min(rx * 512 + 511)) >> 4);
+        let (cz0, cz1) = ((b.z0.max(rz * 512)) >> 4, (b.z1.min(rz * 512 + 511)) >> 4);
+        if cx0 > cx1 || cz0 > cz1 {
+            return;
+        }
+        let Some(bytes) = bytes else {
+            self.missing = true;
+            return;
+        };
+        for cz in cz0..=cz1 {
+            for cx in cx0..=cx1 {
+                let index = (cx.rem_euclid(32) + cz.rem_euclid(32) * 32) as usize;
+                let chunk = location(bytes, index)
+                    .and_then(|(offset, _)| payload(bytes, offset))
+                    .and_then(|raw| fastnbt::from_bytes::<Chunk>(&raw).ok());
+                match chunk {
+                    Some(chunk) => self.chunk(cx, cz, chunk),
+                    None => self.missing = true,
+                }
+            }
+        }
+    }
+
+    fn chunk(&mut self, cx: i32, cz: i32, chunk: Chunk) {
+        let b = self.bounds;
+        let (w, d) = (b.width() as usize, b.depth() as usize);
+        let (x0, x1) = (b.x0.max(cx * 16), b.x1.min(cx * 16 + 15));
+        let (z0, z1) = (b.z0.max(cz * 16), b.z1.min(cz * 16 + 15));
+        for section in chunk.sections {
+            let Some(states) = section.block_states else { continue };
+            let base = i32::from(section.y) * 16;
+            let (y0, y1) = (b.y0.max(base), b.y1.min(base + 15));
+            if y0 > y1 || states.palette.is_empty() {
+                continue;
+            }
+            let ids: Vec<u16> = states.palette.iter().map(|one| self.id(entry_name(one))).collect();
+            let bits = if ids.len() > 1 { ((usize::BITS - (ids.len() - 1).leading_zeros()) as usize).max(4) } else { 0 };
+            let data: &[i64] = states.data.as_deref().unwrap_or(&[]);
+            for y in y0..=y1 {
+                for z in z0..=z1 {
+                    for x in x0..=x1 {
+                        let local = ((y - base) * 256 + (z - cz * 16) * 16 + (x - cx * 16)) as usize;
+                        let pick = if bits == 0 { 0 } else { state_at(data, bits, local) };
+                        let at = ((y - b.y0) as usize * d + (z - b.z0) as usize) * w + (x - b.x0) as usize;
+                        self.cells[at] = ids.get(pick).copied().unwrap_or(0);
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn finish(mut self, palette: &Palette, extra: &[String]) -> BlockBox {
+        for one in extra.iter().take(MAX_EXTRA) {
+            self.id(one);
+        }
+        let colors = self.names.iter().map(|name| palette.known(name).unwrap_or_else(|| guess(name))).collect();
+        let mut b = self.bounds;
+        let layer = (b.width() * b.depth()) as usize;
+        let mut cells = &self.cells[..];
+        if b.height() > MAX_HEIGHT {
+            let filled = |y: i32| cells[(y - b.y0) as usize * layer..(y - b.y0 + 1) as usize * layer].iter().any(|one| *one != 0);
+            let top = (b.y0..=b.y1).rev().find(|y| filled(*y)).unwrap_or(b.y0 + MAX_HEIGHT - 1).max(b.y0 + MAX_HEIGHT - 1);
+            let mut ground = top;
+            for column in 0..layer {
+                if let Some(y) = (b.y0..=top).rev().find(|y| cells[(y - b.y0) as usize * layer + column] != 0) {
+                    ground = ground.min(y);
+                }
+            }
+            let low = (top - MAX_HEIGHT + 1).max(ground - DIG).min(top - 15).max(b.y0);
+            cells = &cells[(low - b.y0) as usize * layer..(top - b.y0 + 1) as usize * layer];
+            b.y0 = low;
+            b.y1 = top;
+        }
+        let mut raw = Vec::with_capacity(cells.len() * 2);
+        for one in cells {
+            raw.extend_from_slice(&one.to_le_bytes());
+        }
+        BlockBox {
+            x: b.x0,
+            y: b.y0,
+            z: b.z0,
+            width: b.width(),
+            height: b.height(),
+            depth: b.depth(),
+            names: self.names,
+            colors,
+            cells: base64::engine::general_purpose::STANDARD.encode(raw),
+            missing: self.missing,
+        }
+    }
+}
+
+fn guess(name: &str) -> u32 {
+    let hash = name.bytes().fold(2_166_136_261u32, |acc, one| (acc ^ u32::from(one)).wrapping_mul(16_777_619));
+    let pick = |shift: u32| 0x60 + ((hash >> shift) & 0x3f);
+    pick(0) << 16 | pick(8) << 8 | pick(16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Serialize)]
+    struct OutStates {
+        palette: Vec<String>,
+        data: fastnbt::LongArray,
+    }
+
+    #[derive(Serialize)]
+    struct OutSection {
+        #[serde(rename = "Y")]
+        y: i8,
+        block_states: OutStates,
+    }
+
+    #[derive(Serialize)]
+    struct OutChunk {
+        sections: Vec<OutSection>,
+    }
+
+    fn region_with(chunk_x: usize, chunk_z: usize, chunk: &OutChunk) -> Vec<u8> {
+        let nbt = fastnbt::to_bytes(chunk).unwrap();
+        let mut body = ((nbt.len() + 1) as u32).to_be_bytes().to_vec();
+        body.push(3);
+        body.extend_from_slice(&nbt);
+        let sectors = body.len().div_ceil(4096);
+        body.resize(sectors * 4096, 0);
+        let mut bytes = vec![0u8; 8192];
+        let at = (chunk_x + chunk_z * 32) * 4;
+        bytes[at..at + 4].copy_from_slice(&[0, 0, 2, sectors as u8]);
+        bytes.extend_from_slice(&body);
+        bytes
+    }
+
+    #[test]
+    fn reads_blocks_from_a_section() {
+        let mut longs = vec![0i64; 256];
+        let local = 3 * 256 + 2 * 16 + 1;
+        longs[local / 16] |= 1i64 << ((local % 16) * 4);
+        let chunk = OutChunk {
+            sections: vec![OutSection {
+                y: 4,
+                block_states: OutStates {
+                    palette: vec!["minecraft:air".into(), "minecraft:stone".into()],
+                    data: fastnbt::LongArray::new(longs),
+                },
+            }],
+        };
+        let region = region_with(0, 0, &chunk);
+        let bounds = Bounds::fit(0, 66, 0, 3, 68, 3);
+        let mut reader = Reader::new(bounds);
+        reader.region(0, 0, Some(&region));
+        let view = reader.finish(&Palette::empty(), &["minecraft:dirt[snowy=false]".into()]);
+        assert_eq!(view.names, vec!["minecraft:air", "minecraft:stone", "minecraft:dirt"]);
+        assert!(!view.missing);
+        let raw = base64::engine::general_purpose::STANDARD.decode(view.cells).unwrap();
+        let cells: Vec<u16> = raw.chunks(2).map(|two| u16::from_le_bytes([two[0], two[1]])).collect();
+        let at = |x: i32, y: i32, z: i32| (((y - 66) * 4 + z) * 4 + x) as usize;
+        assert_eq!(cells[at(1, 67, 2)], 1);
+        assert_eq!(cells.iter().filter(|one| **one != 0).count(), 1);
+    }
+
+    #[test]
+    fn marks_missing_chunks_and_clamps() {
+        let bounds = Bounds::fit(10, 0, 10, 500, 400, 12);
+        assert_eq!(bounds.width(), MAX_SIDE);
+        assert_eq!(bounds.height(), MAX_SCAN);
+        let mut reader = Reader::new(Bounds::fit(-2, 0, -2, 1, 1, 1));
+        assert_eq!(Bounds::fit(-2, 0, -2, 1, 1, 1).regions().len(), 4);
+        reader.region(0, 0, None);
+        assert!(reader.finish(&Palette::empty(), &[]).missing);
+    }
+
+    #[test]
+    fn trims_tall_boxes_to_the_top() {
+        let mut reader = Reader::new(Bounds::fit(0, -64, 0, 0, 319, 0));
+        let stone = reader.id("minecraft:stone");
+        reader.cells[(70 + 64) as usize] = stone;
+        let view = reader.finish(&Palette::empty(), &[]);
+        assert_eq!(view.y + view.height - 1, 70);
+        assert_eq!(view.y, 70 - 15);
+    }
+
+    #[test]
+    fn names_every_palette_shape() {
+        let compound = |key: &str| fastnbt::Value::Compound(std::collections::HashMap::from([(key.to_string(), fastnbt::Value::String("minecraft:dirt".into()))]));
+        assert_eq!(entry_name(&fastnbt::Value::String("minecraft:stone".into())), "minecraft:stone");
+        assert_eq!(entry_name(&compound("Name")), "minecraft:dirt");
+        assert_eq!(entry_name(&compound("id")), "minecraft:dirt");
+        assert_eq!(entry_name(&compound("")), "minecraft:dirt");
+    }
+
+    #[test]
+    fn finds_region_folders() {
+        assert_eq!(region_candidates("world", "minecraft:overworld")[0], "world/region");
+        assert_eq!(region_candidates("world", "minecraft:the_nether")[2], "world_nether/DIM-1/region");
+        assert_eq!(region_candidates("world", "minecraft:mines"), vec!["world/dimensions/minecraft/mines/region", "mines/region"]);
+        assert!(region_candidates("world", "minecraft:../x").is_empty());
+        assert_eq!(bare("dirt"), "minecraft:dirt");
+    }
+}
+

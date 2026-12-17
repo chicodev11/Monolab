@@ -1,3 +1,4 @@
+pub mod blockview;
 pub mod chunkstats;
 pub mod chunky;
 pub mod commands;

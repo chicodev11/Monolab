@@ -80,36 +80,7 @@ pub(crate) async fn map_tile_png(
                     }
                 }
             }
-            static PALETTE_LOAD: Mutex<()> = Mutex::new(());
-            let _loading = PALETTE_LOAD.locked();
-            let held = palettes.locked().get(&id).cloned();
-            let mut palette_failed = false;
-            let palette = match held {
-                Some(found) => found,
-                None => {
-                    let mut failed = false;
-                    let mut read = |name: &str| {
-                        map_file_bytes(&app, &instance, name).unwrap_or_else(|_| {
-                            failed = true;
-                            None
-                        })
-                    };
-                    let grass = read("grass.png");
-                    let foliage = read("foliage.png");
-                    let palette_json = read("palette.json").unwrap_or_default();
-                    const DRAFT: &[u8] = b"\"vanilla\":false";
-                    if palette_json.windows(DRAFT.len()).any(|one| one == DRAFT) {
-                        supply_client_jar(&app, &instance);
-                    }
-                    let one = Arc::new(world::worldmap::Palette::parse(&palette_json, grass.as_deref(), foliage.as_deref()));
-                    if !failed {
-                        palettes.locked().insert(id.clone(), one.clone());
-                    }
-                    palette_failed = failed;
-                    one
-                }
-            };
-            drop(_loading);
+            let (palette, palette_failed) = instance_palette(&app, &instance, &palettes);
             let missed = std::cell::Cell::new(false);
             let scale = world::worldmap::shrink_for(z);
             let full = |rx: i32, rz: i32| -> Arc<world::worldmap::Tile> {
@@ -185,6 +156,37 @@ pub(crate) async fn map_tile_png(
     })
     .await
     .map_err(|error| format!("Could not draw the map tile: {error}"))?
+}
+
+pub(crate) fn instance_palette(
+    app: &AppHandle,
+    instance: &ServerInstance,
+    palettes: &Arc<Mutex<HashMap<String, Arc<world::worldmap::Palette>>>>,
+) -> (Arc<world::worldmap::Palette>, bool) {
+    static PALETTE_LOAD: Mutex<()> = Mutex::new(());
+    let _loading = PALETTE_LOAD.locked();
+    if let Some(found) = palettes.locked().get(&instance.id).cloned() {
+        return (found, false);
+    }
+    let mut failed = false;
+    let mut read = |name: &str| {
+        map_file_bytes(app, instance, name).unwrap_or_else(|_| {
+            failed = true;
+            None
+        })
+    };
+    let grass = read("grass.png");
+    let foliage = read("foliage.png");
+    let palette_json = read("palette.json").unwrap_or_default();
+    const DRAFT: &[u8] = b"\"vanilla\":false";
+    if palette_json.windows(DRAFT.len()).any(|one| one == DRAFT) {
+        supply_client_jar(app, instance);
+    }
+    let one = Arc::new(world::worldmap::Palette::parse(&palette_json, grass.as_deref(), foliage.as_deref()));
+    if !failed {
+        palettes.locked().insert(instance.id.clone(), one.clone());
+    }
+    (one, failed)
 }
 
 pub(crate) fn map_tile_folder(instance: &ServerInstance, realm: &str) -> String {

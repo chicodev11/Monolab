@@ -1,0 +1,13 @@
+.modal-backdrop.roomy .add-modal.block-view-dialog { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; width: min(1180px, 100%); height: min(860px, 100%); max-height: none; overflow: hidden; }
+.block-view-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.block-view-coords { color: var(--text-2); font-size: var(--fs-label); }
+.block-view-stage { position: relative; min-height: 0; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--inset); overflow: hidden; }
+.block-view-canvas { position: absolute; inset: 0; }
+.block-view-canvas canvas { display: block; }
+.block-view-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; color: var(--text-2); text-align: center; pointer-events: none; }
+.block-view-legend { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 14px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--panel); color: var(--text-2); font-size: var(--fs-label); pointer-events: none; }
+.block-view-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.block-view-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.block-view-legend i.break { background: var(--danger); }
+.block-view-legend i.place { background: var(--ok); }
+.block-view-foot { display: flex; align-items: center; gap: 12px; font-size: var(--fs-label); }

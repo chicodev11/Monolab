@@ -117,6 +117,7 @@ export const commands = {
 	cancelTask: (kind: string, serverId: string) => __TAURI_INVOKE<boolean>("cancel_task", { kind, serverId }),
 	playerInfo: (id: string, uuid: string, name: string) => __TAURI_INVOKE<PlayerInfo>("player_info", { id, uuid, name }),
 	blockLog: (id: string, day: string, player: string, world: string) => __TAURI_INVOKE<BlockLogPage>("block_log", { id, day, player, world }),
+	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
 	proxyNetwork: (id: string) => __TAURI_INVOKE<ProxyNetwork>("proxy_network", { id }),
 	linkProxy: (id: string, servers: string[], first: string) => __TAURI_INVOKE<string[]>("link_proxy", { id, servers, first }),
 	backupEntryText: (id: string, fileName: string, path: string) => __TAURI_INVOKE<string | null>("backup_entry_text", { id, fileName, path }),
@@ -825,6 +826,29 @@ export type BackupFile = {
 export type BindChoice = {
 	address: string,
 	label: string,
+};
+
+export type BlockArea = {
+	world: string,
+	x0: number,
+	y0: number,
+	z0: number,
+	x1: number,
+	y1: number,
+	z1: number,
+};
+
+export type BlockBox = {
+	x: number,
+	y: number,
+	z: number,
+	width: number,
+	height: number,
+	depth: number,
+	names: string[],
+	colors: number[],
+	cells: string,
+	missing: boolean,
 };
 
 export type BlockChange = {
