@@ -43,6 +43,8 @@ async fn server_full(dir: &Temp, admins: Vec<String>, dns: Option<std::sync::Arc
         admins,
         dns,
         proxy: None,
+        relay_ports: None,
+        relay_ip: String::new(),
     };
     let accounts = relay::accounts::start(config).await.unwrap();
     Server { base: format!("http://{}", accounts.addr), http: reqwest::Client::new(), _accounts: accounts }
@@ -855,6 +857,9 @@ async fn proxy_routes_names_to_the_app() {
     assert_eq!(status, 200);
     let limits = relay::proxy::Limits { per_name: 1, ..Default::default() };
     let live = std::sync::Arc::new(relay::proxy::Live::default());
+    let spare = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let ports = relay::accounts::names::Ports { low: spare, high: spare };
+    assert_eq!(server._accounts.store.give_port("demo", ports).unwrap(), Some(spare));
     let proxy = relay::proxy::start(relay::proxy::Config {
         tcp: "127.0.0.1:0".parse().unwrap(),
         udp: "127.0.0.1:0".parse().unwrap(),
@@ -862,6 +867,7 @@ async fn proxy_routes_names_to_the_app() {
         store: server._accounts.store.clone(),
         limits,
         live: live.clone(),
+        ports: Some(ports),
     })
     .await
     .unwrap();
@@ -910,6 +916,20 @@ async fn proxy_routes_names_to_the_app() {
     player.read_exact(&mut back).await.unwrap();
     assert_eq!(&back[..shake.len()], &shake[..]);
     assert_eq!(&back[shake.len()..], b"hello-from-player");
+
+    let mut by_port = tokio::net::TcpStream::connect(("127.0.0.1", spare)).await.unwrap();
+    by_port.write_all(&handshake("play.example.com", 1)).await.unwrap();
+    let mut header = Vec::new();
+    loop {
+        let byte = by_port.read_u8().await.unwrap();
+        if byte == b'\n' {
+            break;
+        }
+        header.push(byte);
+    }
+    let header: serde_json::Value = serde_json::from_slice(&header).unwrap();
+    assert_eq!(header["name"].as_str(), Some("demo"));
+    drop(by_port);
 
     let mut second = tokio::net::TcpStream::connect(proxy.tcp).await.unwrap();
     second.write_all(&handshake("demo.mnlab.cc", 2)).await.unwrap();

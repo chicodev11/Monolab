@@ -7,12 +7,13 @@ Wants=network-online.target
 User=relay
 Group=relay
 EnvironmentFile=/etc/monolab-relay/env
-ExecStart=/usr/local/bin/monolab-relay --data /var/lib/monolab-relay --api 127.0.0.1:8080 --public-url https://mnlab.cc --proxy 0.0.0.0:25565 --proxy-udp 0.0.0.0:7843
+ExecStart=/usr/local/bin/monolab-relay --data /var/lib/monolab-relay --api 127.0.0.1:8080 --public-url https://mnlab.cc --proxy 0.0.0.0:25565 --proxy-udp 0.0.0.0:7843 --proxy-ports 30000-30999
 Restart=always
 RestartSec=3
 
 CapabilityBoundingSet=
 NoNewPrivileges=true
+UMask=0077
 
 ProtectSystem=strict
 ReadWritePaths=/var/lib/monolab-relay

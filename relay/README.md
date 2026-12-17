@@ -66,6 +66,11 @@ deleted name stays held for 7 days, and only its last owner may take it back in 
   the host from the Minecraft handshake and hands the connection to the owner's app over iroh
   (`--proxy-udp 0.0.0.0:7843`, ALPN `monolab/proxy/1`). An app signs in with its session token.
   Offline or unknown names answer the server list with an "Offline" line.
+- **Own domains:** with `--proxy-ports 30000-30999` every relay name also gets its own port in that range
+  (kept while the name is held, freed when it's deleted). A connection on that port goes to that name
+  whatever host the player typed, so people can point `SRV _minecraft._tcp.play.example.com` at
+  `proxy.mnlab.cc` and that port (or use the IP from `MONOLAB_PROXY_IP` with the port). `GET /v2/me/names`
+  shows `relayPort`, `relayHost` and `relayIp`.
 - Relay limits: 10 players per name, 2 MB/s per account, 10 GB per account per UTC day, 300 connections in
   all, 20 new connections per IP a minute (env `MONOLAB_PROXY_*` changes them). Only per-account daily
   byte totals are stored (`proxy_days`); player IPs are not.
@@ -108,7 +113,7 @@ bash /root/monolab-src/relay/deploy/install.sh
 
 Put the Discord client secret (and `MONOLAB_ADMIN_USERS`) in `/etc/monolab-relay/env` (see `deploy/env.example`). Keep
 `/var/lib/monolab-relay/grant-key.bin` when moving servers: apps carry its public key
-(`monolab-relay --grant-pin` prints it). Open 80/tcp and 443/tcp for Caddy, 25565/tcp and 7843/udp for the name proxy.
+(`monolab-relay --grant-pin` prints it). Open 80/tcp and 443/tcp for Caddy, 25565/tcp, 30000-30999/tcp and 7843/udp for the name proxy.
 
 `install.sh` also builds `iroh-relay` (the version the apps use) and runs it on `127.0.0.1:3340`; Caddy serves
 it at `https://mnlab.cc/relay`. It carries teammates' connections when there's no direct path, and only

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 const USAGE: &str = "monolab-relay [--api 127.0.0.1:8080] [--public-url https://mnlab.cc] [--data /var/lib/monolab-relay]
               [--fake-sign-in] [--grant-pin] [--notify-updates]
-              [--proxy 0.0.0.0:25565 --proxy-udp 0.0.0.0:7843] [--proxy-pin]
+              [--proxy 0.0.0.0:25565 --proxy-udp 0.0.0.0:7843] [--proxy-ports 30000-30999] [--proxy-pin]
 
   --api           Address and port of the Monolink account server (HTTP, meant to sit behind Caddy).
   --public-url    Where people reach the account server; links and the Discord callback use it.
@@ -12,6 +12,8 @@ const USAGE: &str = "monolab-relay [--api 127.0.0.1:8080] [--public-url https://
   --grant-pin     Print the public key that signs Monolink role grants (apps carry it), then exit.
   --proxy       Address and port where Minecraft players reach name.mnlab.cc in relay mode.
   --proxy-udp   UDP address and port where Monolab apps connect to the proxy.
+  --proxy-ports Port range where each relay name also gets its own port, for people's own domains.
+                MONOLAB_PROXY_IP is the public IP shown next to that port.
   --proxy-pin   Print the proxy's endpoint id (apps carry it), then exit.
   --notify-updates  Ask the server running at --api (on this machine) to read the release list now and
                   tell connected apps about a new add-on or fork, then exit.
@@ -32,6 +34,7 @@ async fn main() {
     let mut proxy: Option<SocketAddr> = None;
     let mut proxy_udp: SocketAddr = "0.0.0.0:7843".parse().expect("valid default");
     let mut proxy_pin = false;
+    let mut proxy_ports: Option<relay::accounts::names::Ports> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -53,6 +56,13 @@ async fn main() {
                     args.next().and_then(|one| one.parse().ok()).unwrap_or_else(|| fail("--proxy-udp needs an address like 0.0.0.0:7843"))
             }
             "--proxy-pin" => proxy_pin = true,
+            "--proxy-ports" => {
+                proxy_ports = Some(
+                    args.next()
+                        .and_then(|one| relay::accounts::names::Ports::parse(&one))
+                        .unwrap_or_else(|| fail("--proxy-ports needs a range like 30000-30999")),
+                )
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return;
@@ -106,6 +116,8 @@ async fn main() {
         admins,
         dns: cloudflare(),
         proxy: live.clone(),
+        relay_ports: proxy_ports.filter(|_| proxy.is_some()),
+        relay_ip: std::env::var("MONOLAB_PROXY_IP").unwrap_or_default().trim().to_string(),
     };
     let accounts =
         relay::accounts::start(config).await.unwrap_or_else(|error| fail(&format!("Couldn't start the account server: {error}")));
@@ -119,6 +131,7 @@ async fn main() {
                 store: accounts.store.clone(),
                 limits: relay::proxy::Limits::from_env(),
                 live,
+                ports: proxy_ports,
             };
             let started = relay::proxy::start(config).await.unwrap_or_else(|error| fail(&format!("Couldn't start the proxy: {error}")));
             println!("proxy listening on {} (apps on {}), id {}", started.tcp, proxy_udp, started.endpoint.id());

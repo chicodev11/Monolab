@@ -104,7 +104,7 @@ export function NetworkPage({
         <div className="tool-content reach-page">
           <div className="page-body">
           {local && (
-            <NamesCard key={`names-${server.id}`} serverId={server.id} serverPort={server.port} />
+            <NamesCard key={`names-${server.id}`} serverId={server.id} serverPort={server.port} running={server.status === "running"} />
           )}
           <section className="ov-list" aria-label={tr("Addresses")}>
             {rows.map((row) => (

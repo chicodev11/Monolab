@@ -82,6 +82,10 @@ pub fn relay_wanted(names: &[Held], running: impl Fn(&str) -> bool) -> bool {
     names.iter().any(|one| one.mode == "relay" && running(&one.server_id))
 }
 
+pub fn relay_names_for(names: &[Held], server_id: &str) -> bool {
+    names.iter().any(|one| one.mode == "relay" && one.server_id == server_id)
+}
+
 pub fn header_server(line: &[u8]) -> Option<String> {
     let value: Value = serde_json::from_slice(line).ok()?;
     value["serverId"].as_str().filter(|one| !one.is_empty()).map(str::to_string)
@@ -265,7 +269,12 @@ async fn connect(app: &AppHandle) -> Result<(), String> {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 let Some(line) = read_line(&mut recv).await else { return };
-                let Some(port) = header_server(&line).and_then(|id| local_port(&app, &id)) else { return };
+                let Some(id) = header_server(&line) else { return };
+                let relayed = relay_names_for(&held().names, &id);
+                if !relayed || !running(&app, &id) {
+                    return;
+                }
+                let Some(port) = local_port(&app, &id) else { return };
                 let Ok(stream) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await else { return };
                 let _ = stream.set_nodelay(true);
                 pipe(stream, send, recv).await;
@@ -324,4 +333,16 @@ mod tests {
         assert_eq!(header_server(b"nope"), None);
         assert!(proxy_addr().is_some());
     }
+
+    #[test]
+    fn only_relay_named_servers_take_streams() {
+        let names = vec![
+            Held { name: "a".into(), server_id: "s1".into(), mode: "relay".into() },
+            Held { name: "b".into(), server_id: "s2".into(), mode: "direct".into() },
+        ];
+        assert!(relay_names_for(&names, "s1"));
+        assert!(!relay_names_for(&names, "s2"));
+        assert!(!relay_names_for(&names, "s3"));
+    }
+
 }

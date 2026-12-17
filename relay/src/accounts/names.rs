@@ -52,6 +52,25 @@ pub struct Name {
     pub mode: Mode,
     pub target: String,
     pub created_at: u64,
+    pub port: Option<u16>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ports {
+    pub low: u16,
+    pub high: u16,
+}
+
+impl Ports {
+    pub fn parse(text: &str) -> Option<Ports> {
+        let (low, high) = text.trim().split_once('-')?;
+        let (low, high): (u16, u16) = (low.trim().parse().ok()?, high.trim().parse().ok()?);
+        (low >= 1024 && low <= high && high - low < 5000).then_some(Ports { low, high })
+    }
+
+    pub fn all(self) -> std::ops::RangeInclusive<u16> {
+        self.low..=self.high
+    }
 }
 
 pub fn name_ok(text: &str) -> Result<String, &'static str> {
@@ -84,10 +103,11 @@ fn name_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Name> {
         mode: Mode::parse(&row.get::<_, String>(3)?).ok_or(rusqlite::Error::InvalidQuery)?,
         target: row.get(4)?,
         created_at: row.get::<_, i64>(5)? as u64,
+        port: row.get::<_, Option<i64>>(6)?.and_then(|one| u16::try_from(one).ok()),
     })
 }
 
-const NAME_COLS: &str = "name, user, server_id, mode, target, created_at";
+const NAME_COLS: &str = "name, user, server_id, mode, target, created_at, port";
 
 impl Store {
     pub fn claim_name(
@@ -124,6 +144,7 @@ impl Store {
              ON CONFLICT(name) DO UPDATE SET user = ?2, server_id = ?3, mode = ?4, target = ?5, created_at = ?6, released_at = NULL",
             params![name, user, server_id, mode.as_str(), target, created_at as i64],
         )?;
+        let port: Option<i64> = tx.query_row("SELECT port FROM names WHERE name = ?1", params![name], |row| row.get(0))?;
         tx.commit()?;
         Ok(Ok(Name {
             name: name.to_string(),
@@ -132,7 +153,36 @@ impl Store {
             mode,
             target: target.to_string(),
             created_at,
+            port: port.and_then(|one| u16::try_from(one).ok()),
         }))
+    }
+
+    pub fn give_port(&self, name: &str, ports: Ports) -> rusqlite::Result<Option<u16>> {
+        let db = self.db();
+        let had: Option<Option<i64>> =
+            db.query_row("SELECT port FROM names WHERE name = ?1 AND released_at IS NULL", params![name], |row| row.get(0)).optional()?;
+        let Some(had) = had else { return Ok(None) };
+        if let Some(port) = had.and_then(|one| u16::try_from(one).ok()).filter(|one| ports.all().contains(one)) {
+            return Ok(Some(port));
+        }
+        let taken: std::collections::HashSet<i64> = {
+            let mut query = db.prepare("SELECT port FROM names WHERE port IS NOT NULL")?;
+            let rows = query.query_map([], |row| row.get(0))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let Some(free) = ports.all().find(|one| !taken.contains(&i64::from(*one))) else { return Ok(None) };
+        db.execute("UPDATE names SET port = ?2 WHERE name = ?1", params![name, i64::from(free)])?;
+        Ok(Some(free))
+    }
+
+    pub fn name_on_port(&self, port: u16) -> rusqlite::Result<Option<Name>> {
+        self.db()
+            .query_row(
+                &format!("SELECT {NAME_COLS} FROM names WHERE port = ?1 AND released_at IS NULL"),
+                params![i64::from(port)],
+                name_row,
+            )
+            .optional()
     }
 
     pub fn put_back_name(&self, before: Option<&Name>, user: &str, name: &str) -> rusqlite::Result<()> {
@@ -173,7 +223,7 @@ impl Store {
 
     pub fn release_name(&self, user: &str, name: &str, now: u64) -> rusqlite::Result<bool> {
         let changed = self.db().execute(
-            "UPDATE names SET released_at = ?3, server_id = '', target = '' WHERE name = ?1 AND user = ?2 AND released_at IS NULL",
+            "UPDATE names SET released_at = ?3, server_id = '', target = '', port = NULL WHERE name = ?1 AND user = ?2 AND released_at IS NULL",
             params![name, user, now as i64],
         )?;
         Ok(changed > 0)
@@ -303,4 +353,26 @@ mod tests {
         assert_eq!(store.name_stats(5 * DAY + NAME_HOLD).unwrap().held, 0);
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    #[test]
+    fn relay_names_get_their_own_port() {
+        let (store, _dir) = store("ports");
+        let ports = Ports { low: 30000, high: 30001 };
+        store.claim_name("u1", "one", "s", Mode::Relay, "", 10).unwrap().unwrap();
+        store.claim_name("u1", "two", "s", Mode::Relay, "", 10).unwrap().unwrap();
+        store.claim_name("u2", "three", "s", Mode::Relay, "", 10).unwrap().unwrap();
+        assert_eq!(store.give_port("one", ports).unwrap(), Some(30000));
+        assert_eq!(store.give_port("one", ports).unwrap(), Some(30000));
+        assert_eq!(store.give_port("two", ports).unwrap(), Some(30001));
+        assert_eq!(store.give_port("three", ports).unwrap(), None);
+        assert_eq!(store.name_on_port(30001).unwrap().map(|one| one.name), Some("two".to_string()));
+        let kept = store.claim_name("u1", "one", "s", Mode::Direct, "1.2.3.4:25565", 20).unwrap().unwrap();
+        assert_eq!(kept.port, Some(30000));
+        assert!(store.release_name("u1", "two", 30).unwrap());
+        assert_eq!(store.name_on_port(30001).unwrap(), None);
+        assert_eq!(store.give_port("three", ports).unwrap(), Some(30001));
+        assert_eq!(Ports::parse("30000-30999"), Some(Ports { low: 30000, high: 30999 }));
+        assert_eq!(Ports::parse("80-90"), None);
+    }
+
 }

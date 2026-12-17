@@ -34,6 +34,8 @@ pub struct Config {
     pub admins: Vec<String>,
     pub dns: Option<Arc<dyn cloudflare::Dns>>,
     pub proxy: Option<Arc<crate::proxy::Live>>,
+    pub relay_ports: Option<names::Ports>,
+    pub relay_ip: String,
 }
 
 pub struct Accounts {
@@ -128,6 +130,8 @@ pub(crate) struct Shared {
     web_logins: Mutex<HashMap<String, (String, u64)>>,
     dns: Option<Arc<dyn cloudflare::Dns>>,
     proxy: Option<Arc<crate::proxy::Live>>,
+    relay_ports: Option<names::Ports>,
+    relay_ip: String,
 }
 
 pub async fn start(config: Config) -> io::Result<Accounts> {
@@ -155,6 +159,8 @@ pub async fn start(config: Config) -> io::Result<Accounts> {
         web_logins: Mutex::new(HashMap::new()),
         dns: config.dns,
         proxy: config.proxy,
+        relay_ports: config.relay_ports,
+        relay_ip: config.relay_ip,
     });
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     let addr = listener.local_addr()?;

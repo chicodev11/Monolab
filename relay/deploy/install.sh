@@ -95,10 +95,26 @@ install -d -m 755 /var/log/caddy
 chown caddy:caddy /var/log/caddy
 install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
 
+if [ ! -f /etc/ssh/sshd_config.d/10-monolab.conf ]; then
+  cat > /etc/ssh/sshd_config.d/10-monolab.conf <<'SSHD'
+PermitRootLogin prohibit-password
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+X11Forwarding no
+AllowTcpForwarding no
+AllowAgentForwarding no
+MaxAuthTries 3
+LoginGraceTime 20
+SSHD
+  if sshd -t; then systemctl reload ssh; else rm -f /etc/ssh/sshd_config.d/10-monolab.conf; fi
+fi
+chmod 600 "$DATA"/accounts.db* 2>/dev/null || true
+
 if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
   ufw allow 80/tcp >/dev/null
   ufw allow 443/tcp >/dev/null
   ufw allow 25565/tcp >/dev/null
+  ufw allow 30000:30999/tcp >/dev/null
   ufw allow 7843/udp >/dev/null
   ufw delete allow 8443/tcp >/dev/null 2>&1 || true
 fi

@@ -318,7 +318,17 @@ impl Store {
         )?;
         Self::give_numbers(&db)?;
         Self::give_kinds(&db)?;
+        Self::give_name_ports(&db)?;
         Ok(Self(Mutex::new(db)))
+    }
+
+    fn give_name_ports(db: &Connection) -> rusqlite::Result<()> {
+        let has: bool =
+            db.query_row("SELECT EXISTS (SELECT 1 FROM pragma_table_info('names') WHERE name = 'port')", [], |row| row.get(0))?;
+        if !has {
+            db.execute_batch("ALTER TABLE names ADD COLUMN port INTEGER")?;
+        }
+        db.execute_batch("CREATE UNIQUE INDEX IF NOT EXISTS names_port ON names (port) WHERE port IS NOT NULL")
     }
 
     fn give_kinds(db: &Connection) -> rusqlite::Result<()> {

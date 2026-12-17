@@ -40,6 +40,7 @@ pub struct Config {
     pub store: Arc<Store>,
     pub limits: Limits,
     pub live: Arc<Live>,
+    pub ports: Option<crate::accounts::names::Ports>,
 }
 
 pub struct Proxy {
@@ -129,14 +130,22 @@ pub async fn start(config: Config) -> io::Result<Proxy> {
             });
         }
     }));
-    let players = shared.clone();
-    tasks.push(tokio::spawn(async move {
-        loop {
-            let Ok((stream, peer)) = listener.accept().await else { continue };
-            let shared = players.clone();
-            tokio::spawn(async move { serve_player(shared, stream, peer).await });
+    let mut listeners = vec![(listener, None)];
+    if let Some(ports) = config.ports {
+        for port in ports.all() {
+            listeners.push((TcpListener::bind(SocketAddr::new(config.tcp.ip(), port)).await?, Some(port)));
         }
-    }));
+    }
+    for (listener, fixed) in listeners {
+        let players = shared.clone();
+        tasks.push(tokio::spawn(async move {
+            loop {
+                let Ok((stream, peer)) = listener.accept().await else { continue };
+                let shared = players.clone();
+                tokio::spawn(async move { serve_player(shared, stream, peer, fixed).await });
+            }
+        }));
+    }
     let flusher = shared.clone();
     tasks.push(tokio::spawn(async move {
         let mut every = tokio::time::interval(Duration::from_secs(60));
@@ -255,7 +264,7 @@ impl Drop for Slot<'_> {
     }
 }
 
-async fn serve_player(shared: Arc<Shared>, mut stream: TcpStream, peer: SocketAddr) {
+async fn serve_player(shared: Arc<Shared>, mut stream: TcpStream, peer: SocketAddr, fixed: Option<u16>) {
     if shared.open.fetch_add(1, Ordering::SeqCst) >= shared.limits.total {
         shared.open.fetch_sub(1, Ordering::SeqCst);
         return;
@@ -266,13 +275,14 @@ async fn serve_player(shared: Arc<Shared>, mut stream: TcpStream, peer: SocketAd
     }
     let _ = stream.set_nodelay(true);
     let Ok((shake, raw)) = mc::read_handshake(&mut stream, shared.limits.handshake).await else { return };
-    let Some(name) = host_name(&shake.host) else {
+    let owned = match fixed {
+        Some(port) => shared.store.name_on_port(port).ok().flatten(),
+        None => host_name(&shake.host).and_then(|name| shared.store.name(&name).ok().flatten()),
+    };
+    let Some(owned) = owned.filter(|one| one.mode == Mode::Relay) else {
         return mc::refuse(&mut stream, &shake, "No server uses this address.", "No server uses this address.").await;
     };
-    let owned = shared.store.name(&name).ok().flatten().filter(|one| one.mode == Mode::Relay);
-    let Some(owned) = owned else {
-        return mc::refuse(&mut stream, &shake, "No server uses this address.", "No server uses this address.").await;
-    };
+    let name = owned.name.clone();
     let link = shared.apps.lock().expect("apps poisoned").get(&owned.user).map(|one| one.connection.clone());
     let Some(link) = link.filter(|one| one.close_reason().is_none()) else {
         return mc::refuse(&mut stream, &shake, "Offline", "This server is offline right now.").await;

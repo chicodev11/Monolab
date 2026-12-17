@@ -1340,7 +1340,8 @@ async fn crash_report(
     Ok(Json(json!({ "ok": true, "id": id })))
 }
 
-fn name_json(name: &super::names::Name) -> Value {
+fn name_json(shared: &Shared, name: &super::names::Name) -> Value {
+    let port = name.port.filter(|one| shared.relay_ports.is_some_and(|ports| ports.all().contains(one)));
     json!({
         "name": name.name,
         "address": format!("{}.{}", name.name, super::names::ZONE),
@@ -1348,11 +1349,20 @@ fn name_json(name: &super::names::Name) -> Value {
         "mode": name.mode.as_str(),
         "target": name.target,
         "createdAt": name.created_at,
+        "relayPort": port,
+        "relayHost": port.map(|_| format!("proxy.{}", super::names::ZONE)),
+        "relayIp": port.and(Some(shared.relay_ip.as_str()).filter(|one| !one.is_empty())),
     })
 }
 
 async fn names_get(State(shared): State<Arc<Shared>>, me: Me) -> Answer {
-    let list: Vec<Value> = shared.store.names_of(&me.user.id)?.iter().map(name_json).collect();
+    let mut names = shared.store.names_of(&me.user.id)?;
+    if let Some(ports) = shared.relay_ports {
+        for one in names.iter_mut().filter(|one| one.mode == super::names::Mode::Relay && one.port.is_none()) {
+            one.port = shared.store.give_port(&one.name, ports)?;
+        }
+    }
+    let list: Vec<Value> = names.iter().map(|one| name_json(&shared, one)).collect();
     Ok(Json(json!({ "names": list, "most": super::names::NAMES_PER_USER })))
 }
 
@@ -1419,7 +1429,13 @@ async fn name_put(
             return Err(ApiError::new(StatusCode::BAD_GATEWAY, "dns_failed"));
         }
     }
-    Ok(Json(name_json(&claimed)))
+    let mut claimed = claimed;
+    if mode == Mode::Relay
+        && let Some(ports) = shared.relay_ports
+    {
+        claimed.port = shared.store.give_port(&name, ports)?;
+    }
+    Ok(Json(name_json(&shared, &claimed)))
 }
 
 async fn name_delete(State(shared): State<Arc<Shared>>, me: Me, Path(name): Path<String>) -> Result<StatusCode, ApiError> {

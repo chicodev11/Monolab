@@ -801,3 +801,14 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, text
 .names-input input { flex: 1; min-width: 0; height: 100%; padding: 0 0 0 12px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
 .names-input span { padding: 0 12px 0 2px; color: var(--text-3); }
 .names-warn { color: var(--text-2); }
+.names-entry { display: grid; gap: 10px; }
+.names-domain { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--inset); }
+.names-domain-note { margin: 0; color: var(--text-2); font-size: var(--fs-body); }
+.names-domain-direct { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--text-2); font-size: var(--fs-body); }
+.names-domain-direct code { color: var(--text); }
+.names-domain-input { flex: none; max-width: 360px; }
+.names-records { display: grid; grid-template-columns: 72px minmax(0, 1.2fr) minmax(0, 1.5fr) 32px; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.names-record { display: contents; }
+.names-record > * { display: flex; align-items: center; min-width: 0; min-height: 36px; padding: 0 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.names-record.head > * { min-height: 30px; border-top: 0; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
+.names-record > .icon-button { justify-content: center; padding: 0; }

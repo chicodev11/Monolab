@@ -1,5 +1,10 @@
 mnlab.cc {
 	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
 	handle /v2/relay-access {
 		respond 404
 	}
