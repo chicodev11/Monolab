@@ -12,7 +12,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub const ALPN_PROXY: &[u8] = b"monolab/proxy/1";
 const PROXY_ID: &str = "a239a770992e59818d77b77c58d2decdd612e00f5a23901176a6ea95120d7565";
-const PROXY_ADDR: &str = "15.235.253.119:7843";
+const PROXY_ADDR: &str = "204.57.36.251:7843";
 const TICK: Duration = Duration::from_secs(15);
 const NAMES_FRESH: Duration = Duration::from_secs(60);
 const DIRECT_EVERY: Duration = Duration::from_secs(30 * 60);
