@@ -1213,6 +1213,7 @@ button.ch-account > b { color: var(--text); }
 .reach-trio { flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .reach-one { display: grid; gap: 4px; }
 .reach-one small { color: var(--text-3); font-size: var(--fs-label); }
+.reach-trio > .button { height: 40px; min-height: 0; }
 
 .split-pane-head .split-pane-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .split-pane-head .split-pane-tool { flex: 0 1 160px; min-width: 88px; margin-right: auto; }
