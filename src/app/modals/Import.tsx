@@ -5,9 +5,8 @@ import { tr } from "../../lib/i18n";
 import { SegmentedControl } from "../../components/primitives";
 import type { AppController } from "../useAppController";
 
-export function ImportModal({ app }: { app: AppController }) {
-  const { createFromJar, importWhere, instances, modal, pickArchiveToImport, pickFolderToImport, refresh, remotePick, setError, setImportWhere, setModal, setNotice, setRemotePick } = app;
-  if (modal !== "import") return null;
+export function ImportChoices({ app }: { app: AppController }) {
+  const { createFromJar, importWhere, instances, pickArchiveToImport, pickFolderToImport, refresh, remotePick, setError, setImportWhere, setModal, setNotice, setRemotePick } = app;
   return (
     <div className="import-flow">
       <section className="ov-list" aria-label={tr("Add an existing server folder")}>

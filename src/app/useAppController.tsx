@@ -395,7 +395,7 @@ export function useAppController() {
     setSettingsTab("account");
     setModal("settings");
   }, []);
-  const [createStep, setCreateStep] = useState<"core" | "version" | "modpack">("core");
+  const [createStep, setCreateStep] = useState<"pick" | "core" | "modpack" | "import">("pick");
   const [createSnapshots, setCreateSnapshots] = useState(false);
   const [upgradeSnapshots, setUpgradeSnapshots] = useState(false);
   const [createWhere, setCreateWhere] = useState("local");
@@ -1644,9 +1644,9 @@ ${payload.plugin}`;
     });
     setCoreBuilds([]);
   }
-  async function openCreate() {
+  async function openCreate(step: "pick" | "import" = "pick") {
     resetForm();
-    setCreateStep("core");
+    setCreateStep(step);
     setCreateSnapshots(false);
     setCreateWhere("local");
     setCreateFree(null);
@@ -2625,7 +2625,7 @@ ${payload.plugin}`;
   async function create() {
     const before = new Set(instancesRef.current.map((instance) => instance.id));
     const operationId = crypto.randomUUID();
-    const name = suggestedName;
+    const name = form.name.trim() || suggestedName;
     setCreating(true);
     setCreateOperationId(operationId);
     setDownload({ stage: "resolving", core: form.core, version: form.version });
@@ -2635,7 +2635,7 @@ ${payload.plugin}`;
         commands.createInstance({
             ...form,
             minMemoryMib: form.maxMemoryMib,
-            name: "",
+            name: form.name.trim(),
             eulaAccepted: true,
             operationId,
           }),
@@ -4662,7 +4662,7 @@ ${payload.plugin}`;
       ...(modalShell[modal] === "as-panel" || modal === "settings" ? { panel: modal } : {}),
       ...(page === "instance" ? innerPlace() : { home: homeView }),
       ...(subPlace() ? { sub: subPlace() } : {}),
-      ...(modal === "monolink" ? { pv: monolinkView } : modal === "settings" ? { pv: settingsTab } : modal === "create" ? { pv: createStep } : {}),
+      ...(modal === "monolink" ? { pv: monolinkView } : modal === "settings" ? { pv: settingsTab } : {}),
     };
     if (point.page === "instance" && point.instanceId) lastPlace.current.set(point.instanceId, { ...point, panel: undefined });
     const current = historyRef.current[historyAt.current];
@@ -4727,7 +4727,7 @@ ${payload.plugin}`;
     }
     syncNavState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, propsTab, addonView, playerTab, backupOpen, homeView, innerSub, monolinkView, settingsTab, createStep]);
+  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, propsTab, addonView, playerTab, backupOpen, homeView, innerSub, monolinkView, settingsTab]);
   function subPlace() {
     if (page === "instance" && tool === "studio" && innerSub.startsWith("studio:")) return innerSub;
     if (page === "home" && homeView === "agent" && innerSub.startsWith("agent:")) return innerSub;
@@ -4924,7 +4924,7 @@ ${payload.plugin}`;
       if (page === "home" && modal === "none" && webAdmin) {
         items.push(
           { label: tr("Create server"), icon: "plus", onSelect: () => void openCreate() },
-          { label: tr("Add an existing server folder"), icon: "import", onSelect: () => setModal("import") },
+          { label: tr("Add an existing server folder"), icon: "import", onSelect: () => void openCreate("import") },
         );
       }
       if (page === "instance" && modal === "none") items.push({ label: tr("My servers"), icon: "home", onSelect: goHome });
@@ -4950,7 +4950,6 @@ ${payload.plugin}`;
     setModal(point.panel ?? "none");
     if (point.panel === "monolink" && point.pv) setMonolinkView(point.pv as typeof monolinkView);
     if (point.panel === "settings" && point.pv) setSettingsTab(point.pv as typeof settingsTab);
-    if (point.panel === "create") setCreateStep((point.pv as typeof createStep) || "core");
     if (point.page === "home" && point.home && (CLIENT_ON || point.home !== "client")) setHomeView(point.home as typeof homeView);
     const targetSub = point.sub ?? "";
     const studioHere = point.page === "instance" && point.tool === "studio";
@@ -5033,7 +5032,7 @@ ${payload.plugin}`;
       escape();
       return;
     }
-    if ((modal === "create" || modal === "import") && creating) return;
+    if (modal === "create" && creating) return;
     const kept = modal === "settings" && historyRef.current[historyAt.current]?.panel === "settings";
     const popups = [...document.querySelectorAll<HTMLElement>(".modal-backdrop:not(.as-panel)")].filter((one) => !(kept && one.classList.contains("settings-dialog")));
     if (popups.length) {

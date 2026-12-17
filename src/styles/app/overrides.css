@@ -721,7 +721,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 }
 
 .app-frame .modal-backdrop.as-panel > .add-modal.modal-create > * { animation: none; }
-.app-frame .modal-create .wb-create.create-wizard { display: flex; flex-direction: column; gap: 0; }
 .role-count { color: var(--text-3); font-size: var(--fs-label); white-space: nowrap; align-items: center; gap: 8px; display: inline-flex; }
 .role-chevron { display: inline-grid; place-items: center; color: var(--text-3); transition: transform var(--fast); }
 .role-chevron svg { width: 15px; height: 15px; }

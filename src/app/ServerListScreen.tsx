@@ -16,7 +16,7 @@ import { Instance, NO_GROUP, orDash } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function ServerListScreen({ app }: { app: AppController }) {
-  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openRunMenu, panelHostViews, panelHosts, pickGroup, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setModal, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
+  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openRunMenu, panelHostViews, panelHosts, pickGroup, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
   return (
 <>
         <header className="topbar">
@@ -78,12 +78,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
             )}
             {!place.startsWith("panel:") && webAdmin && (
               <>
-                <button
-                  className="button secondary"
-                  onClick={() => setModal("import")}
-                >
-                  <Icon name="import" />
-                  {tr("Add an existing server folder")}</button>
                 <button className="button primary" onClick={() => void openCreate()}>
                   <Icon name="plus" />
                   {t("top.create")}
@@ -157,7 +151,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
                 !list.some((one) => one.lastRunAt) && <FirstRunGuide
                   made={list.length > 0}
                   started={!!running}
-                  onCreate={openCreate}
+                  onCreate={() => void openCreate()}
                   onStart={first ? () => void toggle(first) : null}
                   onAddress={running ? () => openManage(running, "reach") : null}
                 />
@@ -389,13 +383,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
               )}
               {webAdmin && (
               <div className="empty-actions">
-                <button
-                  className="button secondary"
-                  onClick={() => setModal("import")}
-                >
-                  <Icon name="import" />
-                  {t("top.import")}
-                </button>
                 <button
                   className="button primary"
                   onClick={() => void openCreate()}

@@ -1,11 +1,6 @@
 .theme-pick .dropdown {
   min-width: 132px;
 }
-.create-pack-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-}
 
 .setting-title .muted {
   font-size: var(--fs-label);
@@ -620,8 +615,6 @@
 .dep-card.fixed .dep-card-mark { border-color: var(--text); background: var(--text); }
 @media (prefers-reduced-motion: reduce) { .dep-card.pick { transition: none; } .dep-card.pick.on .dep-card-mark svg { animation: none; } }
 .browse-main.packs { flex: 1; }
-.create-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 4px; }
-.create-actions .consent-note { margin: 0; }
 .chip.pv-stable { color: var(--text); border-color: color-mix(in srgb, var(--text) 45%, transparent); }
 .jvm-field { display: grid; gap: 8px; }
 .jvm-field > span { color: var(--text-3); font-size: var(--fs-body); }

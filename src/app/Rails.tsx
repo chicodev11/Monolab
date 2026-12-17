@@ -29,7 +29,7 @@ export function HomeRail({ app }: { app: AppController }) {
               data-tip={t("nav.servers")}
               data-tip-side="right"
               type="button"
-              className={!inServer && (modal === "none" || modal === "create" || modal === "import") && homeView === "servers" ? "on" : ""}
+              className={!inServer && (modal === "none" || modal === "create") && homeView === "servers" ? "on" : ""}
               onClick={goHome}
             >
               <Icon name="server" />

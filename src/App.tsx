@@ -79,8 +79,7 @@ import { MonolinkModal } from "./app/modals/Monolink";
 import { TasksModal } from "./app/modals/Tasks";
 import { AppSettingsModal } from "./app/modals/AppSettings";
 import { ModpackModal } from "./app/modals/Modpack";
-import { ImportModal } from "./app/modals/Import";
-import { CreateModpackStep, CreateWizard } from "./app/modals/CreateWizard";
+import { CreateWizard } from "./app/modals/CreateWizard";
 import { Overlays } from "./app/Overlays";
 import "./App.css";
 
@@ -216,7 +215,7 @@ function App() {
             aria-modal={modalShell[modal] === "as-panel" ? undefined : "true"}
             onClick={(event) => event.stopPropagation()}
           >
-            {(modalShell[modal] !== "as-panel" || modal === "create") && (
+            {modalShell[modal] !== "as-panel" && (
               <button aria-label={tr("Close")}
                 className="close"
                 data-tip={tr("Close")}
@@ -239,8 +238,6 @@ function App() {
             <TasksModal app={app} />
             <AppSettingsModal app={app} />
             <ModpackModal app={app} />
-            <ImportModal app={app} />
-            <CreateModpackStep app={app} />
             <CreateWizard app={app} />
           </section>
         </div>

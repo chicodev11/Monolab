@@ -52,7 +52,6 @@ export type CommandBook = Sent<GenCommandBook>;
 
 export type Modal =
   | "none"
-  | "import"
   | "create"
   | "settings"
   | "tasks"
@@ -66,10 +65,9 @@ export type Modal =
   | "trash";
 export const modalShell: Record<Modal, string> = {
   none: "",
-  import: "as-panel",
   mrpack: "mid",
   precheck: "narrow",
-  create: "as-panel",
+  create: "mid",
   java: "mid",
   tasks: "as-panel",
   web: "as-panel",

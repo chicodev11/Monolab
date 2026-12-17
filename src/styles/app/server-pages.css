@@ -6,10 +6,6 @@
   text-align: right;
 }
 
-.create-flow {
-  display: flex;
-  flex-direction: column;
-}
 
 .choice-mark {
   display: grid;
