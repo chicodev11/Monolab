@@ -119,6 +119,7 @@ export function WorldMap({
   onDeleteArea,
   players,
   onSendPlayer,
+  dots,
 }: {
   pins: MapPin[];
   onPick?: (x: number, z: number) => void;
@@ -134,6 +135,7 @@ export function WorldMap({
   onDeleteArea?: ((area: MapArea) => void) | null;
   players?: string[];
   onSendPlayer?: ((name: string, x: number, z: number) => void) | null;
+  dots?: { x: number; z: number; place: boolean }[] | null;
 }) {
   const drawn = useSmoothPins(pins, true);
   const box = useRef<HTMLDivElement>(null);
@@ -509,6 +511,31 @@ export function WorldMap({
     paint(chunks.forced, small ? "rgba(255, 170, 40, 1)" : "rgba(255, 170, 40, 0.45)", "rgba(255, 170, 40, 0.85)");
   }, [chunks, corner.x, corner.z, bpp, size.w, size.h]);
 
+  const dotCanvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const canvas = dotCanvas.current;
+    if (!canvas) return;
+    const idle = !dots?.length;
+    if (idle && canvas.dataset.blank === "1") return;
+    const pen = prepareCanvas(canvas, size.w, size.h);
+    canvas.dataset.blank = idle ? "1" : "";
+    if (!pen || idle) return;
+    const dot = Math.max(5, 1 / bpp);
+    for (const place of [false, true]) {
+      pen.fillStyle = place ? "rgba(90, 220, 130, 0.95)" : "rgba(255, 96, 96, 0.95)";
+      pen.strokeStyle = "rgba(0, 0, 0, 0.7)";
+      pen.lineWidth = 1;
+      for (const one of dots) {
+        if (one.place !== place) continue;
+        const left = (one.x - corner.x) / bpp + (1 / bpp - dot) / 2;
+        const top = (one.z - corner.z) / bpp + (1 / bpp - dot) / 2;
+        if (left + dot < 0 || top + dot < 0 || left > size.w || top > size.h) continue;
+        pen.fillRect(left, top, dot, dot);
+        pen.strokeRect(left - 0.5, top - 0.5, dot + 1, dot + 1);
+      }
+    }
+  }, [dots, corner.x, corner.z, bpp, size.w, size.h]);
+
   const [exporting, setExporting] = useState(false);
   const exportArea = async (pick: MapArea) => {
     if (!onExport || exporting) return;
@@ -670,11 +697,10 @@ export function WorldMap({
   const sheet = `translate3d(${(anchorX - corner.x) / bpp}px, ${(anchorZ - corner.z) / bpp}px, 0) scale(${levelBpp / bpp})`;
 
   return (
-    <div className="map-wrap">
+    <div className="map-wrap" onContextMenu={(event) => event.preventDefault()}>
       <div
         className={`map-view ${drag.current ? "dragging" : ""}`}
         ref={box}
-        onContextMenu={(event) => event.preventDefault()}
         onPointerDown={(event) => {
           if (event.button === 2) {
             const spot = toWorld(event.clientX, event.clientY);
@@ -729,6 +755,7 @@ export function WorldMap({
         <canvas ref={statCanvas} className="map-chunks" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
         <canvas ref={gridCanvas} className="map-chunks" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
         <canvas ref={overlay} className="map-chunks" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
+        <canvas ref={dotCanvas} className="map-chunks" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
         {area && (() => {
           const a = toScreen(area.minX, area.minZ);
           const b = toScreen(area.maxX + 1, area.maxZ + 1);

@@ -21,6 +21,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
     private static final long PERF_TICKS = 20L * 60L;
 
     private EventLog log;
+    private BlockLog blocks;
     private ScheduledTask flusher;
 
     private ScheduledTask liveTask;
@@ -97,11 +98,16 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                 eventFolder(),
                 (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(this, this);
+        blocks = new BlockLog(eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        getServer().getPluginManager().registerEvents(blocks, this);
         MonolabApi.serverThread(task -> getServer().getGlobalRegionScheduler().execute(this, task));
         flusher =
                 getServer()
                         .getAsyncScheduler()
-                        .runAtFixedRate(this, task -> log.flush(), 1, 1, TimeUnit.SECONDS);
+                        .runAtFixedRate(this, task -> {
+                            log.flush();
+                            blocks.flush();
+                        }, 1, 1, TimeUnit.SECONDS);
         liveTask =
                 getServer()
                         .getGlobalRegionScheduler()
@@ -247,6 +253,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                 .raw("players", "[]")
                 .end());
         log.flush();
+        if (blocks != null) {
+            blocks.flush();
+        }
     }
 
     private void startMap() {

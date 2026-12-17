@@ -599,6 +599,7 @@ const ADDON_SWITCHES: &[(&str, bool)] = &[
     ("loaded-chunks", false),
     ("commands", false),
     ("performance-log", false),
+    ("block-log", false),
     ("jvm-stats", false),
     ("studio", false),
 ];
@@ -694,6 +695,7 @@ pub(crate) async fn addon_config(app: AppHandle, id: String) -> Result<Vec<Addon
         .iter()
         .filter(|(key, _)| !pumpkin || PUMPKIN_SWITCHES.contains(key))
         .filter(|(key, _)| *key != "studio" || studio_supported(&instance))
+        .filter(|(key, _)| *key != "block-log" || block_log_supported(&instance))
         .map(|(key, restart)| AddonSwitch { key: key.to_string(), on: read.text(key).as_deref() != Some("false"), restart: *restart })
         .collect())
 }

@@ -4296,6 +4296,10 @@ fn studio_root(instance: &ServerInstance) -> Option<&'static str> {
     }
 }
 
+fn block_log_supported(instance: &ServerInstance) -> bool {
+    PLUGIN_CORES.contains(&instance.core.as_str())
+}
+
 fn studio_supported(instance: &ServerInstance) -> bool {
     studio_root(instance).is_some()
 }
@@ -5587,6 +5591,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             backup_contents,
             cancel_task,
             player_info,
+            block_log,
             proxy_network,
             link_proxy,
             backup_entry_text,

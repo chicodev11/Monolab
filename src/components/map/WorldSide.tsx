@@ -22,7 +22,7 @@ function realmLabel(realm: string) {
   return realm.replace(".", ":");
 }
 
-type Menu = { id: string; icon: string; label: string; badge?: string; body: ReactNode };
+export type SideMenu = { id: string; icon: string; label: string; badge?: string; body: ReactNode };
 
 export function WorldSide({
   worlds,
@@ -38,6 +38,7 @@ export function WorldSide({
   onPregen,
   onTrim,
   onShare,
+  extra,
 }: {
   worlds: SideWorld[];
   realm: string | null;
@@ -52,6 +53,7 @@ export function WorldSide({
   onPregen: (() => void) | null;
   onTrim: (() => void) | null;
   onShare: (() => void) | null;
+  extra?: SideMenu[];
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
@@ -77,7 +79,7 @@ export function WorldSide({
   const players = spots.filter((one) => one.kind === "player");
   const marks = spots.filter((one) => one.kind !== "player");
 
-  const menus: Menu[] = [
+  const menus: SideMenu[] = [
     {
       id: "worlds",
       icon: "map",
@@ -175,6 +177,7 @@ export function WorldSide({
       ),
     },
   ];
+  if (extra) menus.push(...extra);
   if (onPregen || onTrim || onShare) {
     menus.push({
       id: "tools",

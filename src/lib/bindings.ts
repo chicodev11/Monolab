@@ -116,6 +116,7 @@ export const commands = {
 	backupContents: (id: string, fileName: string) => __TAURI_INVOKE<BackupContents>("backup_contents", { id, fileName }),
 	cancelTask: (kind: string, serverId: string) => __TAURI_INVOKE<boolean>("cancel_task", { kind, serverId }),
 	playerInfo: (id: string, uuid: string, name: string) => __TAURI_INVOKE<PlayerInfo>("player_info", { id, uuid, name }),
+	blockLog: (id: string, day: string, player: string, world: string) => __TAURI_INVOKE<BlockLogPage>("block_log", { id, day, player, world }),
 	proxyNetwork: (id: string) => __TAURI_INVOKE<ProxyNetwork>("proxy_network", { id }),
 	linkProxy: (id: string, servers: string[], first: string) => __TAURI_INVOKE<string[]>("link_proxy", { id, servers, first }),
 	backupEntryText: (id: string, fileName: string, path: string) => __TAURI_INVOKE<string | null>("backup_entry_text", { id, fileName, path }),
@@ -824,6 +825,27 @@ export type BackupFile = {
 export type BindChoice = {
 	address: string,
 	label: string,
+};
+
+export type BlockChange = {
+	at: number,
+	player: string,
+	uuid: string,
+	world: string,
+	x: number,
+	y: number,
+	z: number,
+	action: string,
+	from: string,
+	to: string,
+};
+
+export type BlockLogPage = {
+	days: string[],
+	day: string,
+	players: string[],
+	changes: BlockChange[],
+	more: boolean,
 };
 
 export type Bookmark = {

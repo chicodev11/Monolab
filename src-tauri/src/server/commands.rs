@@ -2993,6 +2993,37 @@ pub(crate) fn send_rcon_command(app: AppHandle, id: String, command: String) -> 
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) async fn block_log(app: AppHandle, id: String, day: String, player: String, world: String) -> Result<server::block_log::BlockLogPage, String> {
+    let instance = instance_by_id(&app, &id)?;
+    if !block_log_supported(&instance) {
+        return Ok(server::block_log::BlockLogPage::default());
+    }
+    let folder = format!("{}/blocks", remote_addon_data_dir(&instance));
+    let mut days: Vec<String> = if is_far(&instance) {
+        far_list(&app, &instance, &folder).await.unwrap_or_default().into_iter().filter(|one| !one.directory).filter_map(|one| server::block_log::is_day(&one.name)).collect()
+    } else {
+        fs::read_dir(Path::new(&instance.path).join(&folder))
+            .map(|found| found.flatten().filter_map(|one| server::block_log::is_day(&one.file_name().to_string_lossy())).collect())
+            .unwrap_or_default()
+    };
+    days.sort();
+    days.reverse();
+    let day = if days.contains(&day) { day } else { days.first().cloned().unwrap_or_default() };
+    if day.is_empty() {
+        return Ok(server::block_log::BlockLogPage { days, ..Default::default() });
+    }
+    let path = format!("{folder}/{day}.jsonl");
+    let text = if is_far(&instance) {
+        String::from_utf8_lossy(&far_read_bytes(&app, &instance, &path, 64 * 1024 * 1024).await?).into_owned()
+    } else {
+        let full = Path::new(&instance.path).join(&path);
+        off_runtime(move || fs::read_to_string(full).map_err(|error| format!("Could not read the block log: {error}")))?
+    };
+    Ok(server::block_log::page(days, day, &text, player.trim(), world.trim()))
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) async fn player_info(app: AppHandle, id: String, uuid: String, name: String) -> Result<server::player_info::PlayerInfo, String> {
     let instance = instance_by_id(&app, &id)?;
     let uuid = uuid.trim().to_ascii_lowercase();

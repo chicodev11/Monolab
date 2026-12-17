@@ -3,7 +3,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
-import type { AddonStatus as GenAddonStatus, Bookmark as GenBookmark, LiveState_Serialize, LoadedChunks, PlayerSpot as GenPlayerSpot, WorldEntry as GenWorld, WorldSettings as GenWorldSettings } from "../../lib/bindings";
+import type { BlockLogPage, AddonStatus as GenAddonStatus, Bookmark as GenBookmark, LiveState_Serialize, LoadedChunks, PlayerSpot as GenPlayerSpot, WorldEntry as GenWorld, WorldSettings as GenWorldSettings } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { date } from "../../lib/format";
 import { has } from "../../lib/kinds";
@@ -17,6 +17,7 @@ import { Banner, EmptyState, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { type MapPin } from "../map/pins";
+import { BlockLogPanel } from "../map/BlockLogPanel";
 import type { MapArea } from "../map/WorldMap";
 import { WorldSide } from "../map/WorldSide";
 import { lastViews } from "../map/views";
@@ -37,6 +38,13 @@ type WorldsServer = { id: string; name: string; core: string; status: string; pa
 const isNative = (core: string) => !has(core, "java");
 let mapTileSerial = 0;
 
+function blockRealm(world: string) {
+  if (world === "minecraft:overworld") return "overworld";
+  if (world === "minecraft:the_nether") return "nether";
+  if (world === "minecraft:the_end") return "end";
+  return world.toLowerCase().replace(/[:/]/g, ".");
+}
+
 export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; onInstallAddon?: () => Promise<boolean> }) {
   const { onError, onNotice, confirm, askText, call, onWeb } = useServices();
   const attention = useAttention();
@@ -52,6 +60,27 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [mapBusy, setMapBusy] = useState(false);
   const [mapSpawn, setMapSpawn] = useState<[number, number] | null>(null);
   const [mapFocus, setMapFocus] = useState<{ x: number; z: number; n: number } | null>(null);
+  const blockLogOn = ["Paper", "Purpur", "Leaf", "Folia"].includes(server.core);
+  const [blockPage, setBlockPage] = useState<BlockLogPage | null>(null);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [blockError, setBlockError] = useState("");
+  const [blockPlayer, setBlockPlayer] = useState("");
+  const [blockShown, setBlockShown] = useState(false);
+  async function loadBlocks(day = blockPage?.day ?? "", player = blockPlayer) {
+    setBlockBusy(true);
+    try {
+      setBlockPage(await commands.blockLog(server.id, day, player, ""));
+      setBlockError("");
+    } catch (failure) {
+      setBlockError(String(failure));
+    } finally {
+      setBlockBusy(false);
+    }
+  }
+  const blockDots = useMemo(() => {
+    if (!blockShown || !blockPage) return null;
+    return blockPage.changes.filter((one) => inRealm(blockRealm(one.world), mapRealm)).map((one) => ({ x: one.x, z: one.z, place: one.action === "place" }));
+  }, [blockShown, blockPage, mapRealm]);
   const [mapChunksOn, setMapChunksOn] = useState(false);
   const [loadedChunks, setLoadedChunks] = useState<LoadedChunks | null>(null);
   const [playerSpots, setPlayerSpots] = useState<PlayerSpot[]>([]);
@@ -511,6 +540,40 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
               onPregen={has(server.core, "pregen") ? () => { setPregenArea(null); setPregenOpen(true); } : null}
               onTrim={!server.panelHost && worlds.length > 0 ? () => setTrimOpen(true) : null}
               onShare={!onWeb && addon?.installed && worlds.length > 0 ? () => setShareOpen(true) : null}
+              extra={
+                blockLogOn && addon?.installed
+                  ? [
+                      {
+                        id: "blocks",
+                        icon: "pickaxe",
+                        label: tr("Block log"),
+                        body: (
+                          <BlockLogPanel
+                            page={blockPage}
+                            busy={blockBusy}
+                            error={blockError}
+                            player={blockPlayer}
+                            onDay={(day) => void loadBlocks(day)}
+                            onPlayer={(player) => {
+                              setBlockPlayer(player);
+                              void loadBlocks(undefined, player);
+                            }}
+                            onRefresh={() => void loadBlocks()}
+                            onFocus={(change) => {
+                              const realm = blockRealm(change.world);
+                              if (realm !== mapRealm) void openMap(realm);
+                              setMapFocus((was) => ({ x: change.x, z: change.z, n: (was?.n ?? 0) + 1 }));
+                            }}
+                            onShown={(shown) => {
+                              setBlockShown(shown);
+                              if (shown && !blockPage && !blockBusy) void loadBlocks();
+                            }}
+                          />
+                        ),
+                      },
+                    ]
+                  : undefined
+              }
             />
             {addon === null ? (
               <div className="tool-loading">
@@ -564,6 +627,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   fetchTile={fetchMapTile}
                   changes={fetchMapChanges}
                   pins={mapPins}
+                  dots={blockDots}
                   focus={mapFocus}
                   onPick={(x, z) => void bookmarkSpot(x, z)}
                   onExport={(png) => void saveMapPng(png)}

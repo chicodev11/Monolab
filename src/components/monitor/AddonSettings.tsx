@@ -14,6 +14,7 @@ const LABELS: Record<string, [() => string, () => string]> = {
   "loaded-chunks": [() => tr("Loaded chunks"), () => tr("Shown on the map, every 5 seconds")],
   commands: [() => tr("Command list"), () => tr("Console autocomplete")],
   "performance-log": [() => tr("Performance history"), () => tr("TPS and memory once a minute")],
+  "block-log": [() => tr("Block log"), () => tr("Who broke or placed blocks, kept 30 days")],
   "jvm-stats": [() => tr("JVM details"), () => tr("Garbage collection, memory areas and tick times")],
   studio: [() => tr("Studio"), () => tr("Scoreboards, tab list, MOTD and more from the Studio tab")],
 };
