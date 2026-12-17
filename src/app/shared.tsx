@@ -1,7 +1,6 @@
-import { lazy, type ReactNode, useEffect } from "react";
+import { lazy } from "react";
 import type { InstanceView as GenInstance, WebPanelView as GenWebPanelView, WebAccountView as GenWebAccount, CoreBuild as GenCoreBuild, AddonStatus as GenAddonStatus, LiveState_Serialize as GenLiveState, ServerLogEvent as GenLog, ResourceSnapshot as GenResource, PingSnapshot as GenPing, AddonReport as GenAddonReport, AddonUpdate as GenAddonUpdate, InstallPlan as GenInstallPlan, AppSettings as GenAppSettings, CoreBuildNews as GenCoreBuildNews, JavaRuntime as GenJavaRuntime, Task as GenTask, Waiting as GenWaitingAddon, AddonAddResult as GenAddonAddResult, JavaProcess as GenJavaProcess, Pack as GenCfPack, CatalogHit as GenCatalogHit, ProjectDetail as GenProjectDetail, GalleryItem as GenGalleryItem, TrashFile as GenTrashFile, AddonVersion as GenAddonVersion, AddonEntry as GenAddon, UpgradeHistoryEntry as GenUpgradeHistory, BrowseEntry as GenBrowseEntry, MrpackFileEntry as GenMrpackEntry, Finding as GenFinding, TrashEntry as GenTrashEntry, CommandBook as GenCommandBook } from "../lib/bindings";
 import type { Sent } from "../lib/sent";
-import { Icon } from "../components/ui/Icon";
 import { CoreIcon } from "../components/ui/CoreIcon";
 import type { PanelView } from "../components/remote/PanelServerTools";
 import { minecraftCores, has, PUMPKIN_FORK, kindOf } from "../lib/kinds";
@@ -75,7 +74,7 @@ export const modalShell: Record<Modal, string> = {
   tasks: "as-panel",
   web: "as-panel",
   monolink: "as-panel",
-  settings: "settings-dialog",
+  settings: "as-panel",
   hydro: "as-panel",
   sftp: "as-panel",
   trash: "as-panel",
@@ -416,23 +415,3 @@ export const pumpkinCommands = (): { name: string; args?: "player"; hint: string
   { name: "pumpkin", hint: tr("Server info") },
 ];
 
-export function AccountPopup({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  }, [onClose]);
-  return (
-    <div className="modal-backdrop account-backdrop" onClick={onClose}>
-      <section className="add-modal account-dialog" role="dialog" aria-modal="true" aria-label={tr("Account")} onClick={(event) => event.stopPropagation()}>
-        <button className="close" data-tip={tr("Close")} aria-label={tr("Close")} onClick={onClose}>
-          <Icon name="close" />
-        </button>
-        <h2>{tr("Account")}</h2>
-        {children}
-      </section>
-    </div>
-  );
-}

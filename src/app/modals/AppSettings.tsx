@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { commands } from "../../lib/ipc";
 import { onWeb } from "../../lib/bridge";
 import { Icon } from "../../components/ui/Icon";
@@ -6,51 +5,39 @@ import { CoreIcon } from "../../components/ui/CoreIcon";
 import { Dropdown } from "../../components/ui/Dropdown";
 import { coreLabel } from "../../lib/kinds";
 import { tr, languageCodes, language, t } from "../../lib/i18n";
-import { List, ListRow, EmptyState, IconButton } from "../../components/primitives";
+import { List, ListRow, EmptyState, IconButton, FilterTabs } from "../../components/primitives";
 import { DiscordAlerts } from "../../components/settings/DiscordAlerts";
 import { TeamNoticeSettings } from "../../components/team/TeamNoticeSettings";
+import { AccountSettings } from "../../components/team/MonolinkTeams";
 import { TrashBrowser } from "../../components/files/TrashBrowser";
 import { BackupSettings } from "../../components/servers/ConfigPage";
 import { relativeTime } from "../../lib/format";
 import type { AppController } from "../useAppController";
 
 export function AppSettingsModal({ app }: { app: AppController }) {
-  const { appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, trashEntries, trashLook, updateSettings, updateState } = app;
+  const { confirmAction, appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, trashEntries, trashLook, updateSettings, updateState } = app;
   return (
 <>
 {modal === "settings" && (
               <>
-                <h2 className="settings-dialog-title">{tr("App settings")}</h2>
-                <nav className="settings-dialog-nav" aria-label={tr("App settings")}>
-                  {[
-                    { head: "", items: [
-                      { id: "general" as const, icon: "sliders", label: tr("General") },
-                      { id: "server" as const, icon: "server", label: tr("Servers & data") },
-                      { id: "notify" as const, icon: "bell", label: tr("Notifications & updates") },
-                      { id: "trash" as const, icon: "trash", label: tr("Trash") },
-                    ] },
-                    { head: "", items: [{ id: "about" as const, icon: "info", label: tr("About") }] },
-                  ].map((group, at) => (
-                    <Fragment key={at}>
-                      {group.head ? <span className="settings-nav-head">{group.head}</span> : at > 0 ? <span className="settings-nav-gap" /> : null}
-                      {group.items.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className={settingsTab === item.id ? "on" : ""}
-                          aria-current={settingsTab === item.id ? "page" : undefined}
-                          onClick={() => setSettingsTab(item.id)}
-                        >
-                          <Icon name={item.icon} />
-                          <span>{item.label}</span>
-                        </button>
-                      ))}
-                    </Fragment>
-                  ))}
-                </nav>
+                <FilterTabs
+                  className="settings-tabs"
+                  label={tr("App settings")}
+                  value={settingsTab}
+                  onChange={setSettingsTab}
+                  options={[
+                    ...(onWeb ? [] : [{ value: "account" as const, label: tr("Account") }]),
+                    { value: "general", label: tr("General") },
+                    { value: "server", label: tr("Servers & data") },
+                    { value: "notify", label: tr("Notifications & updates") },
+                    { value: "trash", label: tr("Trash") },
+                    { value: "about", label: tr("About") },
+                  ]}
+                />
                 <div className="settings-dialog-body app-settings">
                 {settingsTab !== "trash" && (
                 <div className="settings-list">
+                  {settingsTab === "account" && !onWeb && <AccountSettings onError={setError} onNotice={setNotice} confirm={confirmAction} />}
                   {settingsTab === "general" && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="sparkles" />{tr("Display")}</h3>

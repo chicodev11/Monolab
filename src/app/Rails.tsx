@@ -9,7 +9,7 @@ import type { AppController } from "./useAppController";
 import { CLIENT_ON } from "./shared";
 
 export function HomeRail({ app }: { app: AppController }) {
-  const { accountOpen, goAgent, goClient, goHome, homeView, modal, openManage, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setAccountOpen, setModal, split, sshHostViews, webAdmin, webPanel } = app;
+  const { goAgent, goClient, goHome, homeView, modal, openManage, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setModal, setSettingsTab, settingsTab, openAccount, split, sshHostViews, webAdmin, webPanel } = app;
   const inServer = page === "instance" && !!selected;
   return (
           <nav className="wb-homerail" aria-label={tr("Menu")}>
@@ -133,10 +133,8 @@ export function HomeRail({ app }: { app: AppController }) {
                 data-tip={tr("Account")}
                 data-tip-side="right"
                 type="button"
-                className={`account-rail-button ${accountOpen ? "on" : ""}`}
-                aria-expanded={accountOpen}
-                aria-haspopup="dialog"
-                onClick={() => setAccountOpen((open) => !open)}
+                className={`account-rail-button ${modal === "settings" && settingsTab === "account" ? "on" : ""}`}
+                onClick={openAccount}
               >
                 <Icon name="user" />
                 <span>{tr("Account")}</span>
@@ -147,8 +145,9 @@ export function HomeRail({ app }: { app: AppController }) {
                 data-tip={tr("App settings")}
                 data-tip-side="right"
                 type="button"
-                className={modal === "settings" ? "on" : ""}
+                className={modal === "settings" && settingsTab !== "account" ? "on" : ""}
                 onClick={() => {
+                  if (settingsTab === "account") setSettingsTab("general");
                   setModal("settings");
                   void refreshJavaList();
                 }}

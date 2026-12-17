@@ -12,14 +12,13 @@ import { SshHosts } from "../components/remote/SshHosts";
 import { tr, trBack } from "../lib/i18n";
 import { List, ListRow, EmptyState, IconButton } from "../components/primitives";
 import { DbHosts } from "../components/databases/DbHosts";
-import { AccountSettings } from "../components/team/MonolinkTeams";
 import { TeamAgentAsks, askWords } from "../components/dialogs/TeamAgentAsks";
 import { statusInfo, shownStatus, date, fileSize, relativeTime, isProxy } from "../lib/format";
-import { AccountPopup, CHANGELOG_URL } from "./shared";
+import { CHANGELOG_URL } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function Overlays({ app }: { app: AppController }) {
-  const { accountOpen, answerInvite, archive, ask, browsePath, browseTo, call, cancelCreate, closeBlockedBy, closeContextMenu, confirmAction, contextMenu, creating, dbHostsOpen, desktopAlertsEnabled, dismissError, dismissNotice, download, error, errorLeaving, form, importing, installUpdate, invitePops, jobs, notice, noticeKey, noticeLeaving, noticeMorph, noticePending, openExternal, packCreating, percent, refresh, reloadPanelHosts, reloadSshHosts, reloadTrash, selected, sessionOpen, setAccountOpen, setAsk, setCloseBlockedBy, setDbHostsOpen, setDbHostsSeen, setError, setInvitePops, setNotice, setSessionOpen, setShotView, setTrashList, setUpdateSnoozed, shotView, sshUpload, suggestedName, trashBusy, trashList, updateSnoozed, updateState } = app;
+  const { answerInvite, archive, ask, browsePath, browseTo, call, cancelCreate, closeBlockedBy, closeContextMenu, confirmAction, contextMenu, creating, dbHostsOpen, desktopAlertsEnabled, dismissError, dismissNotice, download, error, errorLeaving, form, importing, installUpdate, invitePops, jobs, notice, noticeKey, noticeLeaving, noticeMorph, noticePending, openExternal, packCreating, percent, refresh, reloadPanelHosts, reloadSshHosts, reloadTrash, selected, sessionOpen, setAsk, setCloseBlockedBy, setDbHostsOpen, setDbHostsSeen, setError, setInvitePops, setNotice, setSessionOpen, setShotView, setTrashList, setUpdateSnoozed, shotView, sshUpload, suggestedName, trashBusy, trashList, updateSnoozed, updateState } = app;
   return (
 <>
 {contextMenu && (
@@ -69,11 +68,6 @@ export function Overlays({ app }: { app: AppController }) {
             </div>
           </section>
         </div>
-      )}
-      {accountOpen && !onWeb && (
-        <AccountPopup onClose={() => setAccountOpen(false)}>
-          <AccountSettings onError={setError} onNotice={setNotice} confirm={confirmAction} />
-        </AccountPopup>
       )}
       {sessionOpen && !onWeb && (
         <div className="modal-backdrop roomy session-page session-pop" onClick={() => setSessionOpen(null)}>

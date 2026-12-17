@@ -390,9 +390,11 @@ export function useAppController() {
     null,
   );
   const [modal, setModal] = useState<Modal>("none");
-  const [accountOpen, setAccountOpen] = useState(false);
-  const openAccount = useCallback(() => setAccountOpen(true), []);
-  const [settingsTab, setSettingsTab] = useState<"general" | "server" | "notify" | "trash" | "about">("general");
+  const [settingsTab, setSettingsTab] = useState<"account" | "general" | "server" | "notify" | "trash" | "about">("general");
+  const openAccount = useCallback(() => {
+    setSettingsTab("account");
+    setModal("settings");
+  }, []);
   const [createStep, setCreateStep] = useState<"core" | "version" | "modpack">("core");
   const [createSnapshots, setCreateSnapshots] = useState(false);
   const [upgradeSnapshots, setUpgradeSnapshots] = useState(false);
@@ -5341,7 +5343,6 @@ ${payload.plugin}`;
     ERROR_LIFE,
     NOTICE_LIFE,
     accountDraft,
-    accountOpen,
     activeFile,
     addAddonFiles,
     addDroppedFiles,
@@ -5747,7 +5748,6 @@ ${payload.plugin}`;
     services,
     sessionOpen,
     setAccountDraft,
-    setAccountOpen,
     setActiveFile,
     setAddon,
     setAddonCards,
