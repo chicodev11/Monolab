@@ -2245,6 +2245,8 @@ export type RelayState = {
 	daily: number | null,
 	perName: number,
 	error: string,
+	rate: number | null,
+	rateLimit: number | null,
 };
 
 export type RemoteEntry = {

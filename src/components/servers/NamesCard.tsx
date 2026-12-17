@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { commands, type RelayState } from "../../lib/bindings";
-import { tr } from "../../lib/i18n";
+import { tr, trBack } from "../../lib/i18n";
 import { useServices } from "../../lib/services";
 import { SegmentedControl } from "../primitives";
 import { Icon } from "../ui/Icon";
@@ -37,7 +37,7 @@ function reasonText(code: string | undefined): string {
     case "dns_failed":
       return tr("Couldn't update the address. Try again later.");
     case "relay_off":
-      return tr("The relay is turned off. Use direct instead.");
+      return tr("The tunnel is turned off. Use direct instead.");
     case "names_off":
       return tr("Names aren't available right now.");
     case "signed_out":
@@ -50,9 +50,10 @@ function reasonText(code: string | undefined): string {
 }
 
 function size(bytes: number): string {
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  if (bytes >= 1024 ** 3) return `${Number((bytes / 1024 ** 3).toFixed(1))} GB`;
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(0)} MB`;
-  return `${Math.round(bytes / 1024)} KB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${Math.round(bytes)} B`;
 }
 
 function cleanDomain(text: string) {
@@ -71,6 +72,116 @@ function recordsFor(row: NameRow, domain: string): DnsRecord[] {
   return out;
 }
 
+function Route({ tunnel }: { tunnel: boolean }) {
+  const step = (icon: string, label: string) => (
+    <span className="names-route-step">
+      <Icon name={icon} />
+      {label}
+    </span>
+  );
+  return (
+    <span className="names-route" aria-hidden="true">
+      {step("users", tr("Friends"))}
+      <i />
+      {tunnel ? step("cloud", tr("Tokyo server")) : step("home", tr("Router"))}
+      <i />
+      {step("monitor", tr("This PC"))}
+    </span>
+  );
+}
+
+function speed(bytes: number): string {
+  if (bytes >= 1024 ** 2) return `${Number((bytes / 1024 ** 2).toFixed(1))} MB/s`;
+  if (bytes >= 1024) return `${Number((bytes / 1024).toFixed(1))} KB/s`;
+  return `${Math.round(bytes)} B/s`;
+}
+
+function Spark({ points }: { points: number[] }) {
+  if (points.length < 2) return null;
+  const top = Math.max(1024, ...points);
+  const width = 120;
+  const height = 28;
+  const step = width / (points.length - 1);
+  const line = points.map((one, at) => `${(at * step).toFixed(1)},${(height - Math.min(1, one / top) * (height - 2) - 1).toFixed(1)}`).join(" ");
+  return (
+    <svg className="names-spark" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+      <polyline points={line} />
+    </svg>
+  );
+}
+
+function TunnelLimits({ relay, players, history, live }: { relay: RelayState | null; players: number; history: number[]; live: boolean }) {
+  const perName = relay?.perName || 10;
+  const daily = relay?.daily || 10 * 1024 ** 3;
+  const limit = relay?.rateLimit || 2 * 1024 ** 2;
+  const today = relay?.today ?? 0;
+  const rate = live ? (relay?.rate ?? 0) : 0;
+  const meter = (fill: number) => (
+    <span className="names-limit-bar" aria-hidden="true">
+      <span style={{ width: `${Math.round(Math.min(1, fill) * 100)}%` }} />
+    </span>
+  );
+  if (!live) {
+    return (
+      <div className="names-limits" aria-label={tr("Tunnel limits")}>
+        <div className="names-limit">
+          <Icon name="users" />
+          <span className="names-limit-text">
+            <strong>{tr("{0} players", [String(perName)])}</strong>
+            <small>{tr("per name at once")}</small>
+          </span>
+        </div>
+        <div className="names-limit">
+          <Icon name="gauge" />
+          <span className="names-limit-text">
+            <strong>{speed(limit)}</strong>
+            <small>{tr("speed per account")}</small>
+          </span>
+        </div>
+        <div className="names-limit">
+          <Icon name="activity" />
+          <span className="names-limit-text">
+            <strong>{size(daily)}</strong>
+            <small>{tr("a day, resets at midnight UTC")}</small>
+          </span>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="names-limits live" aria-label={tr("Tunnel use now")}>
+      <div className="names-limit">
+        <span className="names-limit-text">
+          <small>{tr("Players now")}</small>
+          <strong>
+            {players} <span>/ {perName}</span>
+          </strong>
+        </span>
+        {meter(players / perName)}
+      </div>
+      <div className="names-limit">
+        <span className="names-limit-text">
+          <small>{tr("Speed now")}</small>
+          <strong>
+            {speed(rate)} <span>/ {speed(limit)}</span>
+          </strong>
+        </span>
+        <Spark points={history} />
+        {meter(rate / limit)}
+      </div>
+      <div className="names-limit">
+        <span className="names-limit-text">
+          <small>{tr("Used today")}</small>
+          <strong>
+            {size(today)} <span>/ {size(daily)}</span>
+          </strong>
+        </span>
+        {meter(today / daily)}
+      </div>
+    </div>
+  );
+}
+
 function OwnDomain({ row, onCopy }: { row: NameRow; onCopy: (text: string) => void }) {
   const [domain, setDomain] = useState("");
   const clean = cleanDomain(domain);
@@ -81,7 +192,7 @@ function OwnDomain({ row, onCopy }: { row: NameRow; onCopy: (text: string) => vo
     </button>
   );
   if (row.mode === "relay" && !row.relayPort) {
-    return <p className="names-domain-note">{tr("Your own domain works once the relay gives this name its own port. Try again in a moment.")}</p>;
+    return <p className="names-domain-note">{tr("Your own domain works once the tunnel gives this name its own port. Try again in a moment.")}</p>;
   }
   return (
     <div className="names-domain">
@@ -148,7 +259,10 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<Mode>("relay");
   const [relay, setRelay] = useState<RelayState | null>(null);
+  const [history, setHistory] = useState<number[]>([]);
   const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [serverNames, setServerNames] = useState<Record<string, string>>({});
 
   async function load() {
     const account = await commands.accountState().catch(() => null);
@@ -169,13 +283,25 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
 
   useEffect(() => {
     void load();
+    void commands.listInstances().then(
+      (list) => setServerNames(Object.fromEntries(list.map((one) => [one.id, one.name]))),
+      () => {},
+    );
   }, []);
 
   useEffect(() => {
     let gone = false;
-    const read = () => void commands.relayState().then((now) => !gone && setRelay(now), () => {});
+    const read = () =>
+      void commands.relayState().then(
+        (now) => {
+          if (gone) return;
+          setRelay(now);
+          setHistory((was) => [...was, now.connected ? (now.rate ?? 0) : 0].slice(-60));
+        },
+        () => {},
+      );
     read();
-    const timer = window.setInterval(read, 3000);
+    const timer = window.setInterval(read, 1000);
     return () => {
       gone = true;
       window.clearInterval(timer);
@@ -183,6 +309,7 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
   }, []);
 
   const mine = rows.filter((one) => one.serverId === serverId);
+  const shown = [...mine, ...rows.filter((one) => one.serverId !== serverId)];
 
   function copyText(text: string) {
     void navigator.clipboard.writeText(text);
@@ -209,6 +336,7 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
       await commands.accountApi("PUT", `/v2/me/names/${encodeURIComponent(name)}`, JSON.stringify({ serverId, mode: how, port: serverPort }));
       setDraft("");
       setCheck(null);
+      setAdding(false);
       onNotice(tr("{0}.mnlab.cc is ready.", [name]));
       await load();
       await commands.namesRefresh();
@@ -254,64 +382,97 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
         <p className="reach-note">{tr("Sign in to Monolab from the account menu to give this server a name like survival.mnlab.cc.")}</p>
       ) : (
         <>
-          {mine.map((row) => {
-            const players = relay?.players[row.name] ?? 0;
-            const status =
-              row.mode === "direct"
-                ? tr("Direct · points to your home IP")
-                : !running
-                  ? tr("Relay · starts working when the server runs")
-                  : relay?.connected
-                    ? tr("Relay · connected · {0} of {1} players", [String(players), String(relay.perName || 10)])
-                    : relay?.error || tr("Relay · connecting…");
-            return (
-              <div className="names-entry" key={row.name}>
-                <div className="names-row">
-                  <button
-                    type="button"
-                    className="reach-address"
-                    data-tip={tr("Click to copy")}
-                    onClick={() => {
-                      void navigator.clipboard.writeText(row.address);
-                      onNotice(tr("Address copied!"));
-                    }}
-                  >
-                    <code>{row.address}</code>
-                    <Icon name="copy" />
-                  </button>
-                  <span className="names-status">{status}</span>
-                  <SegmentedControl
-                    className="names-mode"
-                    value={row.mode}
-                    options={[
-                      { value: "relay", label: tr("Relay") },
-                      { value: "direct", label: tr("Direct") },
-                    ]}
-                    onChange={(next) => next !== row.mode && !busy && void claim(row.name, next)}
-                  />
-                  <button
-                    type="button"
-                    className={`button ghost small${open === row.name ? " on" : ""}`}
-                    aria-expanded={open === row.name}
-                    onClick={() => setOpen((was) => (was === row.name ? null : row.name))}
-                  >
-                    <Icon name="link" />
-                    {tr("Own domain")}
-                  </button>
-                  <button type="button" className="icon-button" aria-label={tr("Delete")} data-tip={tr("Delete")} disabled={busy} onClick={() => void remove(row)}>
-                    <Icon name="trash" />
-                  </button>
-                </div>
-                {open === row.name && <OwnDomain row={row} onCopy={copyText} />}
-              </div>
-            );
-          })}
-          {mine.some((one) => one.mode === "relay") && relay && relay.daily ? (
-            <small className="muted">
-              {tr("Relay traffic today: {0} of {1}. Up to {2} players per name, 2 MB/s.", [size(relay.today ?? 0), size(relay.daily), String(relay.perName || 10)])}
-            </small>
-          ) : null}
-          {!full && (
+          {shown.length > 0 && (
+            <div className="names-list">
+              {shown.map((row) => {
+                const tunnel = row.mode === "relay";
+                const here = row.serverId === serverId;
+                const status = !here
+                  ? tr("Used by {0}", [serverNames[row.serverId] || tr("a server on another device")])
+                  : !tunnel
+                    ? tr("Port forward · points to your home IP")
+                    : !running
+                      ? tr("Tunnel · starts working when the server runs")
+                      : relay?.connected
+                        ? tr("Tunnel · connected")
+                        : relay?.error
+                          ? trBack(relay.error)
+                          : tr("Tunnel · connecting…");
+                const live = here && (tunnel ? running && !!relay?.connected : true);
+                return (
+                  <div className={`names-entry${here ? "" : " elsewhere"}`} key={row.name}>
+                    <div className="names-row">
+                      <span className="names-row-icon">
+                        <Icon name={tunnel ? "cloud" : "home"} />
+                      </span>
+                      <div className="names-row-main">
+                        <button
+                          type="button"
+                          className="names-address"
+                          data-tip={tr("Click to copy")}
+                          onClick={() => {
+                            void navigator.clipboard.writeText(row.address);
+                            onNotice(tr("Address copied!"));
+                          }}
+                        >
+                          <code>{row.address}</code>
+                          <Icon name="copy" />
+                        </button>
+                        <span className="names-status">
+                          {here && <i className={`names-dot${live ? " on" : ""}`} />}
+                          {status}
+                        </span>
+                      </div>
+                      <Route tunnel={tunnel} />
+                      {here ? (
+                        <SegmentedControl
+                          className="names-mode"
+                          value={row.mode}
+                          options={[
+                            { value: "relay", label: tr("Tunnel") },
+                            { value: "direct", label: tr("Port forward") },
+                          ]}
+                          onChange={(next) => next !== row.mode && !busy && void claim(row.name, next)}
+                        />
+                      ) : (
+                        <span className="names-kind">{tunnel ? tr("Tunnel") : tr("Port forward")}</span>
+                      )}
+                      <button
+                        type="button"
+                        className={`button ghost small${open === row.name ? " on" : ""}`}
+                        aria-expanded={open === row.name}
+                        onClick={() => setOpen((was) => (was === row.name ? null : row.name))}
+                      >
+                        <Icon name="link" />
+                        {tr("Own domain")}
+                      </button>
+                      <button type="button" className="icon-button" aria-label={tr("Delete")} data-tip={tr("Delete")} disabled={busy} onClick={() => void remove(row)}>
+                        <Icon name="trash" />
+                      </button>
+                    </div>
+                    {open === row.name && <OwnDomain row={row} onCopy={copyText} />}
+                  </div>
+                );
+              })}
+              {rows.some((one) => one.mode === "relay") && (
+                <TunnelLimits
+                  relay={relay}
+                  live={!!relay?.connected}
+                  history={history}
+                  players={rows.filter((one) => one.mode === "relay").reduce((sum, one) => sum + (relay?.players[one.name] ?? 0), 0)}
+                />
+              )}
+            </div>
+          )}
+          {!full && !adding && (
+            <div className="names-new-foot start">
+              <button type="button" className="button secondary" onClick={() => setAdding(true)}>
+                <Icon name="plus" />
+                {tr("New address")}
+              </button>
+            </div>
+          )}
+          {!full && adding && (
             <div className="names-new">
               <label className="names-input">
                 <input
@@ -319,32 +480,52 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
                   placeholder="survival"
                   maxLength={20}
                   spellCheck={false}
+                  autoFocus
+                  aria-label={tr("New name")}
                   onChange={(event) => setDraft(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
                   onKeyDown={(event) => event.key === "Enter" && !blocked && void claim(wanted, mode)}
                 />
                 <span>.mnlab.cc</span>
               </label>
-              <SegmentedControl
-                value={mode}
-                options={[
-                  { value: "relay", label: tr("Relay") },
-                  { value: "direct", label: tr("Direct") },
-                ]}
-                onChange={setMode}
-              />
-              <button type="button" className="button secondary" disabled={blocked} onClick={() => void claim(wanted, mode)}>
-                <Icon name="plus" />
-                {tr("Create")}
-              </button>
+              {check && !check.free && <small className="names-warn">{reasonText(check.reason)}</small>}
+              <div className="names-choices" role="radiogroup" aria-label={tr("How friends reach this server")}>
+                {(["relay", "direct"] as const).map((one) => {
+                  const tunnel = one === "relay";
+                  const picked = mode === one;
+                  return (
+                    <button key={one} type="button" role="radio" aria-checked={picked} className={`names-choice${picked ? " on" : ""}`} onClick={() => setMode(one)}>
+                      <span className="names-choice-mark">{picked && <Icon name="check" />}</span>
+                      <Icon name={tunnel ? "cloud" : "home"} />
+                      <span className="names-choice-text">
+                        <strong>{tunnel ? tr("Tunnel") : tr("Port forward")}</strong>
+                        <small>
+                          {tunnel
+                            ? tr("No router setup. Goes through the Monolab server in Tokyo, and your home IP stays hidden.")
+                            : tr("Open the port on your router. Friends connect straight to your home IP, with no limits.")}
+                        </small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {mode === "relay" && !rows.some((one) => one.mode === "relay") && <TunnelLimits relay={relay} players={0} history={[]} live={false} />}
+              <div className="names-new-foot">
+                <button
+                  type="button"
+                  className="button ghost"
+                  onClick={() => {
+                    setAdding(false);
+                    setDraft("");
+                  }}
+                >
+                  {tr("Cancel")}
+                </button>
+                <button type="button" className="button secondary" disabled={blocked} onClick={() => void claim(wanted, mode)}>
+                  <Icon name="plus" />
+                  {wanted ? tr("Create {0}.mnlab.cc", [wanted]) : tr("Create")}
+                </button>
+              </div>
             </div>
-          )}
-          {check && !check.free && <small className="names-warn">{reasonText(check.reason)}</small>}
-          {!full && (
-            <small className="muted">
-              {mode === "direct"
-                ? tr("Direct: needs port forwarding. The name points to your home IP, so friends can see it.")
-                : tr("Relay: works without port forwarding through the Monolab relay in Tokyo. Your home IP stays hidden. Limits: {0} players per name, 2 MB/s, 10 GB a day.", ["10"])}
-            </small>
           )}
         </>
       )}

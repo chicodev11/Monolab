@@ -1,5 +1,6 @@
 use crate::app::locks::LockExt;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -18,6 +19,9 @@ const NAMES_FRESH: Duration = Duration::from_secs(60);
 const DIRECT_EVERY: Duration = Duration::from_secs(30 * 60);
 const MOST_LINE: usize = 4096;
 const CHUNK: usize = 16 * 1024;
+const RATE_LIMIT: f64 = 2.0 * 1024.0 * 1024.0;
+
+static MOVED: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +32,8 @@ pub struct RelayState {
     pub daily: f64,
     pub per_name: u32,
     pub error: String,
+    pub rate: f64,
+    pub rate_limit: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +50,8 @@ struct Inner {
     state: RelayState,
     names: Vec<Held>,
     names_at: Option<Instant>,
+    sampled: Option<(Instant, u64)>,
+    stats_moved: u64,
     direct_at: Option<Instant>,
     running: bool,
 }
@@ -58,7 +66,25 @@ fn held() -> std::sync::MutexGuard<'static, Inner> {
 }
 
 pub fn state() -> RelayState {
-    held().state.clone()
+    let moved = MOVED.load(Ordering::Relaxed);
+    let mut now = held();
+    let at = Instant::now();
+    if let Some((then, before)) = now.sampled {
+        let seconds = at.duration_since(then).as_secs_f64();
+        if seconds >= 0.25 {
+            now.state.rate = moved.saturating_sub(before) as f64 / seconds;
+            now.sampled = Some((at, moved));
+        }
+    } else {
+        now.sampled = Some((at, moved));
+    }
+    let mut out = now.state.clone();
+    out.today += moved.saturating_sub(now.stats_moved) as f64;
+    out.rate_limit = RATE_LIMIT;
+    if !out.connected {
+        out.rate = 0.0;
+    }
+    out
 }
 
 pub fn parse_names(answer: &Value) -> Vec<Held> {
@@ -190,7 +216,7 @@ async fn endpoint() -> Result<Endpoint, String> {
         .clear_address_lookup()
         .bind()
         .await
-        .map_err(|error| format!("Couldn't open the relay connection: {error}"))?;
+        .map_err(|error| format!("Couldn't open the tunnel: {error}"))?;
     held().endpoint = Some(made.clone());
     Ok(made)
 }
@@ -209,26 +235,26 @@ async fn read_line(recv: &mut RecvStream) -> Option<Vec<u8>> {
 }
 
 async fn connect(app: &AppHandle) -> Result<(), String> {
-    let token = crate::monolink::account::session_token(app).ok_or("Sign in to use relay names.")?;
+    let token = crate::monolink::account::session_token(app).ok_or("Sign in to use tunnel names.")?;
     let address = proxy_addr().ok_or("The relay address isn't valid.")?;
     let endpoint = endpoint().await?;
     let link = tokio::time::timeout(Duration::from_secs(10), endpoint.connect(address, ALPN_PROXY))
         .await
-        .map_err(|_| "Couldn't reach the Monolab relay.".to_string())?
-        .map_err(|_| "Couldn't reach the Monolab relay.".to_string())?;
+        .map_err(|_| "Couldn't reach the Monolab tunnel server.".to_string())?
+        .map_err(|_| "Couldn't reach the Monolab tunnel server.".to_string())?;
     let (mut send, mut recv) = link.open_bi().await.map_err(|error| error.to_string())?;
     send.write_all(format!("{}\n", json!({ "token": token })).as_bytes()).await.map_err(|error| error.to_string())?;
     let answer = tokio::time::timeout(Duration::from_secs(10), read_line(&mut recv))
         .await
         .ok()
         .flatten()
-        .ok_or("The Monolab relay didn't answer.")?;
-    let answer: Value = serde_json::from_slice(&answer).map_err(|_| "The Monolab relay didn't answer.".to_string())?;
+        .ok_or("The Monolab tunnel server didn't answer.")?;
+    let answer: Value = serde_json::from_slice(&answer).map_err(|_| "The Monolab tunnel server didn't answer.".to_string())?;
     if answer["ok"] != true {
         link.close(0u32.into(), b"denied");
         return Err(match answer["error"].as_str() {
-            Some("signed_out") => "Sign in again to use relay names.".into(),
-            _ => "The Monolab relay refused the connection.".into(),
+            Some("signed_out") => "Sign in again to use tunnel names.".into(),
+            _ => "The Monolab tunnel server refused the connection.".into(),
         });
     }
     {
@@ -253,13 +279,14 @@ async fn connect(app: &AppHandle) -> Result<(), String> {
             now.state.today = stats["today"].as_f64().unwrap_or(0.0);
             now.state.daily = stats["daily"].as_f64().unwrap_or(0.0);
             now.state.per_name = stats["perName"].as_u64().unwrap_or(0) as u32;
+            now.stats_moved = MOVED.load(Ordering::Relaxed);
         }
         let mut now = held();
         if now.link.as_ref().is_some_and(|one| one.stable_id() == watching.stable_id()) {
             now.link = None;
             now.state.connected = false;
             if now.state.error.is_empty() {
-                now.state.error = "Lost the connection to the Monolab relay. Trying again…".into();
+                now.state.error = "Lost the tunnel connection. Trying again…".into();
             }
         }
     });
@@ -289,6 +316,7 @@ async fn pipe(stream: tokio::net::TcpStream, mut send: SendStream, mut recv: Rec
     let up = async {
         let mut buffer = vec![0u8; CHUNK];
         while let Ok(Some(size)) = recv.read(&mut buffer).await {
+            MOVED.fetch_add(size as u64, Ordering::Relaxed);
             if size == 0 || writer.write_all(&buffer[..size]).await.is_err() {
                 break;
             }
@@ -301,6 +329,7 @@ async fn pipe(stream: tokio::net::TcpStream, mut send: SendStream, mut recv: Rec
             match reader.read(&mut buffer).await {
                 Ok(0) | Err(_) => break,
                 Ok(size) => {
+                    MOVED.fetch_add(size as u64, Ordering::Relaxed);
                     if send.write_all(&buffer[..size]).await.is_err() {
                         break;
                     }

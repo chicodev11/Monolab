@@ -791,17 +791,60 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, text
 .pj-body .project-changelog { max-width: none; }
 
 .names-count { margin-left: auto; color: var(--text-3); font-size: var(--fs-label); font-weight: 500; }
-.names-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.names-row .reach-address { flex: 0 1 auto; }
-.names-status { flex: 1 1 180px; min-width: 0; color: var(--text-2); font-size: var(--fs-body); }
-.names-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.names-new .button { height: 36px; min-height: 0; }
-.names-input { display: flex; flex: 1 1 220px; align-items: center; height: 36px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); overflow: hidden; }
+.names-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; }
+.names-list { display: grid; gap: 0; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.names-list > * + * { border-top: 1px solid var(--line); }
+.names-list > .names-limits { padding: 12px 14px; }
+.names-row-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }
+.names-row-icon svg { width: 18px; height: 18px; }
+.names-row-main { display: grid; flex: 1 1 200px; gap: 2px; min-width: 0; }
+.names-address { display: inline-flex; align-items: center; gap: 8px; justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.names-address code { overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.names-address svg { width: 14px; height: 14px; color: var(--text-3); }
+.names-address:hover svg { color: var(--text); }
+.names-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+.names-dot.on { background: var(--ok); }
+.names-status { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--text-2); font-size: var(--fs-label); }
+.names-route { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--fs-label); }
+.names-route i { width: 14px; height: 1px; background: var(--line-strong); }
+.names-route-step { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 999px; white-space: nowrap; }
+.names-route-step svg { width: 13px; height: 13px; }
+.names-new { display: grid; gap: 10px; }
+.names-new-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.names-new-foot.start { justify-content: flex-start; }
+.names-choices { display: grid; gap: 6px; }
+.names-choice { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.names-choice:hover { border-color: var(--line-strong); }
+.names-choice.on { border-color: var(--text-2); background: var(--raise); }
+.names-choice > svg { flex: none; width: 18px; height: 18px; color: var(--text-2); }
+.names-choice-text { display: grid; gap: 2px; min-width: 0; }
+.names-choice-text small { color: var(--text-2); font-size: var(--fs-label); }
+.names-choice-mark { display: grid; flex: none; place-items: center; width: 18px; height: 18px; border: 1px solid var(--line-strong); border-radius: 50%; }
+.names-choice.on .names-choice-mark { border-color: var(--text); background: var(--text); color: var(--bg); }
+.names-choice-mark svg { width: 11px; height: 11px; }
+.names-kind { color: var(--text-2); font-size: var(--fs-label); }
+.names-entry.elsewhere .names-row-icon { opacity: 0.6; }
+.names-new-foot .button { height: 36px; min-height: 0; }
+.names-input { display: flex; align-items: center; height: 40px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); overflow: hidden; }
 .names-input:focus-within { border-color: var(--line-strong); }
 .names-input input { flex: 1; min-width: 0; height: 100%; padding: 0 0 0 12px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
 .names-input span { padding: 0 12px 0 2px; color: var(--text-3); }
 .names-warn { color: var(--text-2); }
 .names-entry { display: grid; gap: 10px; }
+.names-limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.names-limit { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--inset); overflow: hidden; }
+.names-limit > svg { flex: none; width: 18px; height: 18px; color: var(--text-2); }
+.names-limit-text { display: grid; min-width: 0; }
+.names-limit-text strong { color: var(--text); font-size: var(--fs-body); }
+.names-limit-text small { overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
+.names-limit-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--raise); }
+.names-limit-bar span { display: block; height: 100%; background: var(--text-2); }
+.names-limits.live .names-limit { align-items: flex-end; justify-content: space-between; padding: 12px 14px 14px; }
+.names-limits.live .names-limit-text { gap: 2px; }
+.names-limits.live .names-limit-text strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.names-limits.live .names-limit-text strong span { color: var(--text-3); font-size: var(--fs-body); font-weight: 500; }
+.names-spark { flex: 1 1 auto; max-width: 140px; height: 28px; }
+.names-spark polyline { fill: none; stroke: var(--text-2); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .names-domain { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--inset); }
 .names-domain-note { margin: 0; color: var(--text-2); font-size: var(--fs-body); }
 .names-domain-direct { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--text-2); font-size: var(--fs-body); }
