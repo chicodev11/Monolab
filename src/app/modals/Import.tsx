@@ -14,7 +14,7 @@ export function ImportChoices({ app }: { app: AppController }) {
           <span className="ov-mark" aria-hidden><Icon name="folder" /></span>
           <div className="ov-name">
             <strong>{tr("Folder")}</strong>
-            <small>{tr("A server folder with server.jar or server.properties")}</small>
+            <small>{tr("Has server.jar or server.properties.")}</small>
           </div>
           <div className="ov-control">
             <button type="button" className="button secondary" onClick={() => void pickFolderToImport()}>{tr("Choose folder")}</button>
@@ -24,7 +24,7 @@ export function ImportChoices({ app }: { app: AppController }) {
           <span className="ov-mark" aria-hidden><Icon name="archive" /></span>
           <div className="ov-name">
             <strong>{tr("Zip file")}</strong>
-            <small>{tr("A zip of the whole server folder")}</small>
+            <small>{tr("The whole server folder, zipped.")}</small>
           </div>
           <div className="ov-control">
             <button type="button" className="button secondary" onClick={() => void pickArchiveToImport()}>{tr("Choose zip")}</button>
@@ -34,15 +34,15 @@ export function ImportChoices({ app }: { app: AppController }) {
           <span className="ov-mark" aria-hidden><Icon name="copy" /></span>
           <div className="ov-name">
             <strong>{tr("Where the files go")}</strong>
-            <small>{tr("For a folder or zip. Its files stay as they are unless you copy them.")}</small>
+            <small>{tr("For a folder or zip.")}</small>
           </div>
           <div className="ov-control">
             <SegmentedControl
               value={importWhere}
               onChange={setImportWhere}
               options={[
-                { value: "keep", label: tr("Keep the original location") },
-                { value: "managed", label: tr("Copy into the app folder") },
+                { value: "keep", label: tr("Keep in place") },
+                { value: "managed", label: tr("Copy to app") },
               ]}
             />
           </div>
@@ -52,7 +52,7 @@ export function ImportChoices({ app }: { app: AppController }) {
             <span className="ov-mark" aria-hidden><Icon name="package" /></span>
             <div className="ov-name">
               <strong>{tr("Server jar")}</strong>
-              <small>{tr("Make a new server from a core file you already have")}</small>
+              <small>{tr("From a core file you have.")}</small>
             </div>
             <div className="ov-control">
               <button type="button" className="button secondary" onClick={() => void createFromJar()}>{tr("Choose jar")}</button>
@@ -64,7 +64,7 @@ export function ImportChoices({ app }: { app: AppController }) {
             <span className="ov-mark" aria-hidden><Icon name="plug" /></span>
             <div className="ov-name">
               <strong>{tr("SSH server")}</strong>
-              <small>{tr("Manage a server on another computer where it is")}</small>
+              <small>{tr("A server on another computer.")}</small>
             </div>
             <div className="ov-control">
               <button type="button" className="button secondary" aria-expanded={remotePick} onClick={() => setRemotePick((now) => !now)}>

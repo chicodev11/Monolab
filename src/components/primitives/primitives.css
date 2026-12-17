@@ -226,6 +226,10 @@
 .menu-item svg { width: 15px; height: 15px; color: var(--text-3); }
 .menu-item[data-highlighted] { background: var(--raise); }
 .menu-item.danger { color: var(--danger); }
+.menu-item.warn, .menu-item.warn svg { color: var(--warn); }
+.menu-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; }
+.menu-item.checked .menu-dot { background: currentColor; }
+.menu-dots .menu-item { padding-left: 10px; }
 
 .tip-radix {
   position: static;

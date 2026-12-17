@@ -349,91 +349,87 @@ fn papermc_versions(client: &reqwest::blocking::Client, project: &str, snapshots
     Ok(list)
 }
 
-const LEAF_API: &str = "https://api.leafmc.one/v2/projects/leaf";
+const LEAF_RELEASES: &str = "https://api.github.com/repos/Winds-Studio/Leaf/releases";
+
+fn leaf_releases(client: &reqwest::blocking::Client) -> Result<Vec<serde_json::Value>, String> {
+    let mut out = Vec::new();
+    for page in 1..=3 {
+        let data: Vec<serde_json::Value> = client
+            .get(format!("{LEAF_RELEASES}?per_page=100&page={page}"))
+            .send()
+            .map_err(|error| format!("Could not fetch the Leaf version list: {error}"))?
+            .error_for_status()
+            .map_err(|error| format!("Could not fetch the Leaf version list: {error}"))?
+            .json()
+            .map_err(|error| error.to_string())?;
+        let done = data.len() < 100;
+        out.extend(data);
+        if done {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+fn leaf_version_of(release: &serde_json::Value) -> Option<String> {
+    release.get("tag_name")?.as_str()?.strip_prefix("ver-").filter(|one| !one.is_empty()).map(str::to_owned)
+}
+
+fn leaf_jar(release: &serde_json::Value, version: &str) -> Option<(String, String, String, Option<String>)> {
+    let prefix = format!("leaf-{version}-");
+    release.get("assets")?.as_array()?.iter().find_map(|asset| {
+        let name = asset.get("name")?.as_str()?;
+        let build = name.strip_prefix(&prefix)?.strip_suffix(".jar")?;
+        if build.is_empty() || name.contains(['/', '\\']) {
+            return None;
+        }
+        let url = asset.get("browser_download_url")?.as_str()?.to_string();
+        let sha256 = asset.get("digest").and_then(|one| one.as_str()).and_then(|one| one.strip_prefix("sha256:")).map(str::to_owned);
+        Some((build.to_string(), name.to_string(), url, sha256))
+    })
+}
 
 fn leaf_versions(client: &reqwest::blocking::Client, snapshots: bool) -> Result<Vec<String>, String> {
-    let data: serde_json::Value = client
-        .get(LEAF_API)
-        .send()
-        .map_err(|error| format!("Could not fetch the Leaf version list: {error}"))?
-        .error_for_status()
-        .map_err(|error| error.to_string())?
-        .json()
-        .map_err(|error| error.to_string())?;
-    let mut list: Vec<String> = data
-        .get("versions")
-        .and_then(|value| value.as_array())
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item.as_str())
-        .filter(|item| snapshots || !item.contains('-'))
-        .map(str::to_owned)
+    let mut list: Vec<String> = leaf_releases(client)?
+        .iter()
+        .filter(|release| snapshots || release.get("prerelease").and_then(|one| one.as_bool()) != Some(true))
+        .filter_map(|release| leaf_version_of(release).filter(|version| leaf_jar(release, version).is_some()))
+        .filter(|version| snapshots || !version.contains('-'))
         .collect();
     list.sort_by(|a, b| compare_versions(b, a));
     list.dedup();
     Ok(list)
 }
 
-fn leaf_build_items(client: &reqwest::blocking::Client, version: &str) -> Result<Vec<serde_json::Value>, String> {
-    let data: serde_json::Value = client
-        .get(format!("{LEAF_API}/versions/{version}/builds"))
+fn leaf_release(client: &reqwest::blocking::Client, version: &str) -> Result<serde_json::Value, String> {
+    client
+        .get(format!("{LEAF_RELEASES}/tags/ver-{version}"))
         .send()
         .map_err(|error| format!("Could not fetch the Leaf build list: {error}"))?
         .error_for_status()
         .map_err(|_| format!("Leaf has no build for Minecraft {version}."))?
         .json()
-        .map_err(|error| error.to_string())?;
-    let mut items: Vec<serde_json::Value> = data.get("builds").and_then(|value| value.as_array()).cloned().unwrap_or_default();
-    items.reverse();
-    Ok(items)
-}
-
-fn leaf_stable(item: &serde_json::Value) -> bool {
-    item.get("channel").and_then(|value| value.as_str()) == Some("default")
+        .map_err(|error| error.to_string())
 }
 
 fn leaf_builds(client: &reqwest::blocking::Client, version: &str) -> Result<Vec<CoreBuild>, String> {
-    Ok(leaf_build_items(client, version)?
-        .iter()
-        .filter_map(|item| {
-            let id = item.get("build")?.as_i64()?.to_string();
-            Some(CoreBuild {
-                label: id.clone(),
-                id,
-                stable: leaf_stable(item),
-                channel: item.get("channel").and_then(|value| value.as_str()).unwrap_or_default().to_string(),
-                when: item.get("time").and_then(|value| value.as_str()).unwrap_or_default().to_string(),
-            })
-        })
+    let release = leaf_release(client, version)?;
+    let when = release.get("published_at").and_then(|value| value.as_str()).unwrap_or_default().to_string();
+    Ok(leaf_jar(&release, version)
+        .map(|(build, ..)| CoreBuild { label: build.clone(), id: build, stable: true, channel: "default".into(), when })
+        .into_iter()
         .collect())
 }
 
 fn leaf_download_source(client: &reqwest::blocking::Client, version: &str, build: Option<&str>) -> Result<DownloadSource, String> {
-    let items = leaf_build_items(client, version)?;
-    let id_of = |item: &serde_json::Value| item.get("build").and_then(|id| id.as_i64()).map(|id| id.to_string());
-    let picked = match build {
-        Some(wanted) => {
-            items.iter().find(|item| id_of(item).as_deref() == Some(wanted)).ok_or_else(|| format!("Leaf build {wanted} was not found."))?
+    let release = leaf_release(client, version)?;
+    let (found, _, url, sha256) = leaf_jar(&release, version).ok_or_else(|| format!("Leaf has no build for Minecraft {version}."))?;
+    if let Some(wanted) = build {
+        if wanted != found {
+            return Err(format!("Leaf build {wanted} was not found."));
         }
-        None => items
-            .iter()
-            .find(|item| leaf_stable(item))
-            .or_else(|| items.first())
-            .ok_or_else(|| format!("Leaf has no build for Minecraft {version}."))?,
-    };
-    let chosen = id_of(picked).ok_or("The Leaf build info is malformed.")?;
-    let file = picked.pointer("/downloads/primary").ok_or("The Leaf build has no download info.")?;
-    let name = file
-        .get("name")
-        .and_then(|value| value.as_str())
-        .filter(|name| !name.is_empty() && !name.contains(['/', '\\']))
-        .ok_or("The Leaf download info is malformed.")?;
-    Ok(DownloadSource {
-        url: format!("{LEAF_API}/versions/{version}/builds/{chosen}/downloads/{name}"),
-        sha1: None,
-        sha256: file.get("sha256").and_then(|value| value.as_str()).map(str::to_owned),
-        md5: None,
-    })
+    }
+    Ok(DownloadSource { url, sha1: None, sha256, md5: None })
 }
 
 fn purpur_versions(client: &reqwest::blocking::Client) -> Result<Vec<String>, String> {

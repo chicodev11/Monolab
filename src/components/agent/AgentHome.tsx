@@ -569,7 +569,7 @@ export function AgentHome({
                                         ? "terminal"
                                         : one.agent
                                           ? "workflow"
-                                          : "sparkles"
+                                          : "claude"
                                     }
                                   />
                                 )

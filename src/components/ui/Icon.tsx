@@ -13,6 +13,7 @@ import { ChevronsLeft, ChevronsRight,
   Eye, EyeOff, HardDrive,
   Bell, Settings2, ListOrdered, ArchiveRestore, StickyNote, Globe, FolderSync, Coffee, OctagonX, LayoutDashboard,
   Link as LinkIcon,
+  Hand, FilePenLine, ShieldAlert,
   Scissors, ClipboardPaste, ExternalLink, ArrowLeft, TextSelect, Pickaxe, Axe, PawPrint, Hammer, Factory, Biohazard, Bone, Car, Disc3, Leaf,
 } from "lucide-react";
 
@@ -113,6 +114,9 @@ const ICONS: Record<string, LucideIcon> = {
   heart: Heart,
   user: User,
   "shield-check": ShieldCheck,
+  "shield-alert": ShieldAlert,
+  hand: Hand,
+  "file-pen": FilePenLine,
   blocks: Blocks,
   power: Power,
   "power-off": PowerOff,
@@ -153,6 +157,12 @@ export function Icon({ name }: { name: string }) {
         aria-hidden
       >
         <path d="M6.5 8.5h11M6.5 12h11M6.5 15.5h11" />
+      </svg>
+    );
+  if (name === "claude")
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" className="icon-claude" aria-hidden>
+        <path d="M11.93 12.57L17.60 13.75L22.42 13.28L17.86 11.66L12.07 11.43ZM11.65 12.46L15.32 15.82L19.19 17.42L16.59 14.14L12.35 11.54ZM11.47 12.23L13.18 17.47L15.91 21.21L15.12 16.65L12.53 11.77ZM11.43 11.93L10.39 16.51L10.96 20.44L12.47 16.77L12.57 12.07ZM11.54 11.65L7.69 15.98L5.68 20.39L9.36 17.24L12.46 12.35ZM11.77 11.47L6.78 13.08L3.26 15.71L7.60 15.01L12.23 12.53ZM12.07 11.43L6.67 10.29L2.07 10.78L6.41 12.37L11.93 12.57ZM12.35 11.54L8.77 8.25L4.97 6.70L7.50 9.93L11.65 12.46ZM12.53 11.77L10.73 6.32L7.94 2.43L8.80 7.14L11.47 12.23ZM12.57 12.07L13.66 7.11L13.12 2.87L11.57 6.85L11.43 11.93ZM12.46 12.35L16.15 8.24L18.02 4.01L14.47 6.98L11.54 11.65ZM12.23 12.53L16.76 11.12L19.92 8.64L15.94 9.19L11.77 11.47Z" />
       </svg>
     );
   const Drawn = ICONS[name] ?? LayoutGrid;

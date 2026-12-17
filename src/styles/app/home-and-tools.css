@@ -269,30 +269,6 @@
   transform: rotate(180deg);
 }
 
-.create-warn {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 12px 0 0;
-  padding: 12px 12px;
-  border: 1px solid var(--warn-line, var(--line));
-  border-radius: var(--r-md);
-  background: var(--raise);
-  color: var(--text-2);
-  font-size: var(--fs-body);
-  line-height: 1.55;
-}
-.create-warn svg {
-  flex: none;
-  width: 17px;
-  height: 17px;
-  margin-top: 1px;
-  color: var(--warn);
-}
-.create-warn b {
-  color: var(--text);
-  font-weight: 600;
-}
 
 .modal-backdrop.roomy {
   top: var(--titlebar-h);

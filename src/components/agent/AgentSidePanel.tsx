@@ -27,7 +27,7 @@ export function AgentSidePanel({ server }: { server: string }) {
             className={tab === "files" ? "on" : ""}
             onClick={() => setTab("files")}
           >
-            {tr("Files")}
+            {tr("Server folder")}
           </button>
           <button
             type="button"

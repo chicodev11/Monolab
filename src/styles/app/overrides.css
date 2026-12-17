@@ -856,7 +856,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .add-modal.player-detail .player-detail-head > div:has(> strong) { flex: 1; min-width: 0; }
 .player-quick-button svg { width: 18px; height: 18px; }
 .chat-input, .chat-bar { min-width: 0; }
-.chat-bar .chat-send { margin-left: auto; }
 @media (max-width: 900px) { .chat-usages { display: none; } }
 
 .config-page.config-shell > .shell-tab { display: flex; flex-direction: column; gap: 8px; padding: 0; }

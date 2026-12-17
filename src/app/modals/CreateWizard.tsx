@@ -35,18 +35,18 @@ function Shell({ app, children, note, action }: { app: AppController; children: 
 function PickStep({ app }: { app: AppController }) {
   const { createFromModpackFile, packHits, searchPacks, setCreateStep } = app;
   const ways = [
-    { icon: "blocks", title: tr("Custom setup"), hint: tr("Start from scratch by picking a server type and version."), go: () => setCreateStep("core") },
+    { icon: "blocks", title: tr("Custom setup"), hint: tr("Pick a type and version."), go: () => setCreateStep("core") },
     {
       icon: "compass",
       title: tr("Start from a modpack"),
-      hint: tr("Pick a Modrinth modpack and use its latest version."),
+      hint: tr("Use a Modrinth pack."),
       go: () => {
         setCreateStep("modpack");
         if (!packHits.length) void searchPacks("");
       },
     },
-    { icon: "upload", title: tr("Upload a modpack"), hint: tr("Make a server from a .mrpack file."), go: () => void createFromModpackFile() },
-    { icon: "import", title: tr("Import a server"), hint: tr("Bring in a server folder, zip, server jar or SSH server."), go: () => setCreateStep("import") },
+    { icon: "upload", title: tr("Upload a modpack"), hint: tr("From a .mrpack file."), go: () => void createFromModpackFile() },
+    { icon: "import", title: tr("Import a server"), hint: tr("Folder, zip, jar or SSH."), go: () => setCreateStep("import") },
   ];
   return (
     <div className="create-ways">
@@ -95,13 +95,12 @@ function CoreStep({ app }: { app: AppController }) {
           })}
         </div>
       </div>
-      {hasVersionStep && (
-        <div className="create-field">
+      <div className="create-field">
           <span className="create-field-head">
             {form.core === "Pumpkin" ? tr("Release") : tr("Minecraft version")}
-            {form.core !== "Pumpkin" && (
+            {hasVersionStep && form.core !== "Pumpkin" && (
               <label className="create-toggle">
-                {tr("Show versions in development")}
+                {tr("Dev versions")}
                 <span className="switch">
                   <input
                     type="checkbox"
@@ -122,29 +121,30 @@ function CoreStep({ app }: { app: AppController }) {
               </label>
             )}
           </span>
-          <Dropdown
-            value={form.version}
-            disabled={versionsBusy} why={tr("Loading…")}
-            placeholder={versionsBusy ? tr("Loading…") : tr("Choose")}
-            search={versions.length > 12 ? tr("Search versions") : undefined}
-            options={versions.map((version, index) => ({ value: version, label: versionLabel(version), hint: index === 0 ? tr("Latest") : undefined }))}
-            onChange={pickVersion}
-          />
+          {hasVersionStep ? (
+            <Dropdown
+              value={form.version}
+              disabled={versionsBusy} why={tr("Loading…")}
+              placeholder={versionsBusy ? tr("Loading…") : tr("Choose")}
+              search={versions.length > 12 ? tr("Search versions") : undefined}
+              options={versions.map((version, index) => ({ value: version, label: versionLabel(version), hint: index === 0 ? tr("Latest") : undefined }))}
+              onChange={pickVersion}
+            />
+          ) : (
+            <Dropdown value="" disabled why={form.core ? undefined : tr("Choose a type first.")} placeholder="-" options={[]} onChange={() => undefined} />
+          )}
         </div>
-      )}
-      {(buildsBusy || coreBuilds.length > 0) && (
         <div className="create-field">
           <span>{form.core === "Fabric" ? tr("Loader version") : tr("Core build")}</span>
           <Dropdown
             value={form.coreBuild}
-            disabled={buildsBusy} why={tr("Loading…")}
-            placeholder={buildsBusy ? tr("Loading…") : tr("Choose")}
+            disabled={buildsBusy || coreBuilds.length === 0} why={buildsBusy ? tr("Loading…") : undefined}
+            placeholder={buildsBusy ? tr("Loading…") : coreBuilds.length ? tr("Choose") : "-"}
             search={coreBuilds.length > 12 ? tr("Search builds") : undefined}
             options={coreBuilds.map((build) => ({ value: build.id, label: build.label, hint: build.channel || undefined }))}
             onChange={(coreBuild) => setForm({ ...form, coreBuild })}
           />
         </div>
-      )}
       {!onWeb && sshHostViews.length > 0 && (
         <div className="create-field">
           <span>{tr("Create on")}</span>
@@ -155,28 +155,23 @@ function CoreStep({ app }: { app: AppController }) {
           />
         </div>
       )}
-      {form.core && (kindOf(form.core).sizeBytes > 0 || (createWhere === "local" && createFree !== null)) && (
-        <div className="game-facts">
-          {kindOf(form.core).sizeBytes > 0 && (
-            <div>
-              <span>{tr("Install size")}</span>
-              <strong>{tr("About {0}", [roughSize(kindOf(form.core).sizeBytes)])}</strong>
-            </div>
-          )}
-          {createWhere === "local" && createFree !== null && (
-            <div className={createFree < kindOf(form.core).sizeBytes * 1.2 ? "warn" : ""}>
-              <span>{tr("Free space")}</span>
-              <strong>{fileSize(createFree)}</strong>
-            </div>
-          )}
+      <div className="game-facts">
+        <div>
+          <span>{tr("Install size")}</span>
+          <strong>{form.core && kindOf(form.core).sizeBytes > 0 ? tr("About {0}", [roughSize(kindOf(form.core).sizeBytes)]) : "-"}</strong>
         </div>
-      )}
-      {form.core === "Pumpkin" && (
-        <p className="create-warn">
-          <Icon name="alert" />
-          <span>{tr("This server is still in development. Don't use it with a world you care about.")}</span>
-        </p>
-      )}
+        {createWhere === "local" && createFree !== null && (
+          <div className={form.core && createFree < kindOf(form.core).sizeBytes * 1.2 ? "warn" : ""}>
+            <span>{tr("Free space")}</span>
+            <strong>{fileSize(createFree)}</strong>
+          </div>
+        )}
+        {form.core === "Pumpkin" && (
+          <div className="warn">
+            <span>{tr("Still in development. Back up your worlds.")}</span>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -225,7 +220,7 @@ export function CreateWizard({ app }: { app: AppController }) {
   if (createStep === "pick") return <Shell app={app}><PickStep app={app} /></Shell>;
   if (createStep === "modpack")
     return (
-      <Shell app={app} note={tr("Pick a pack to create the server right away. Creating it means you accept the Minecraft EULA.")}>
+      <Shell app={app} note={tr("Picking a pack creates the server and accepts the Minecraft EULA.")}>
         <PackStep app={app} />
       </Shell>
     );
@@ -238,7 +233,7 @@ export function CreateWizard({ app }: { app: AppController }) {
   return (
     <Shell
       app={app}
-      note={isProxy(form.core) ? tr("Creating a server means you accept its terms.") : tr("Creating a server means you accept the Minecraft EULA.")}
+      note={isProxy(form.core) ? tr("Creating accepts its terms.") : tr("Creating accepts the Minecraft EULA.")}
       action={
           <button className="button primary create-go" disabled={creating || !ready} data-tip={creating ? tr("Wait until it finishes.") : !ready ? tr("Choose a kind and a version first.") : undefined} onClick={() => void create()}>
             <Icon name="plus" />

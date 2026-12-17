@@ -150,9 +150,9 @@
 .agent-group-name svg { width: 13px; height: 13px; color: var(--text-4); }
 .agent-group-head .wb-icon { width: 28px; height: 28px; }
 .agent-group-list { display: grid; gap: 1px; }
-.agent-main { display: flex; min-width: 0; min-height: 0; flex-direction: column; padding: 0 16px 16px 8px; }
+.agent-main { display: flex; min-width: 0; min-height: 0; flex-direction: column; padding: 16px 16px 16px 8px; }
 .agent-shared-note { margin: 0; padding: 0 20px 8px; font-size: var(--fs-body); }
-.agent-main > .claude-page { flex: 1; min-height: 0; padding-top: 12px; }
+.agent-main > .claude-page { flex: 1; min-height: 0; }
 @media (max-width: 760px) { .agent-home { grid-template-columns: minmax(0, 1fr); } .agent-side { border-right: 0; max-height: 40vh; } }
 
 .app-shell.wb:not(.in-server) .workspace .ch-main { padding-left: 24px; }

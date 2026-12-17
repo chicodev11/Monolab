@@ -1,7 +1,6 @@
 .create-field { display: grid; gap: 8px; min-width: 0; }
 .create-field > span { font-size: var(--fs-body); font-weight: 600; }
 .create-field .segmented { justify-self: start; max-width: 100%; overflow-x: auto; }
-.modal-create .create-warn { margin: 0; }
 .pack-icon { width: 40px; height: 40px; border-radius: var(--r-sm); object-fit: cover; background: var(--panel-2); display: grid; place-items: center; }
 .pack-count { display: inline-flex; align-items: center; gap: 4px; color: var(--text-4); font-size: var(--fs-label); }
 .pack-count svg { width: 13px; height: 13px; }
@@ -1040,7 +1039,7 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .create-way-text strong { font-size: var(--fs-card); font-weight: 600; }
 .create-way-text small { color: var(--text-3); font-size: var(--fs-body); }
 .create-fields { display: grid; gap: 20px; }
-.create-field-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.create-field-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 22px; }
 .create-toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-label); font-weight: 500; }
 .create-field > .input { height: 40px; }
 .create-field > .dropdown { width: 100%; }

@@ -300,6 +300,12 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
                     }
                 }
             }
+            if kind == "control_response" {
+                if let Some(context) = context_line(&value) {
+                    emit(&app, &key, context, false);
+                }
+                continue;
+            }
             emit(&app, &key, line, false);
             if wants_code_mode {
                 if let Some(note) = code_mode_note(&value) {
@@ -416,6 +422,7 @@ fn permission_mode(mode: &str) -> Result<&'static str, String> {
     match mode {
         "" | "default" => Ok("default"),
         "acceptEdits" => Ok("acceptEdits"),
+        "auto" => Ok("auto"),
         "bypassPermissions" => Ok("bypassPermissions"),
         _ => Err("Unknown permission mode.".into()),
     }
@@ -453,6 +460,40 @@ pub fn set_mode(id: &str, mode: &str) -> Result<(), String> {
 
 fn request_id(prefix: &str) -> String {
     format!("{prefix}{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_nanos()).unwrap_or(0))
+}
+
+pub fn ask_context(id: &str) -> Result<(), String> {
+    write_pipe(id, &json!({ "type": "control_request", "request_id": request_id("context"), "request": { "subtype": "get_context_usage" } }))
+}
+
+fn context_line(value: &Value) -> Option<String> {
+    let response = value.get("response")?;
+    if !response.get("request_id").and_then(|one| one.as_str()).is_some_and(|one| one.starts_with("context")) {
+        return None;
+    }
+    let body = response.get("response")?;
+    let categories: Vec<Value> = body
+        .get("categories")?
+        .as_array()?
+        .iter()
+        .map(|one| {
+            json!({
+                "name": one.get("name").and_then(|v| v.as_str()).unwrap_or(""),
+                "tokens": one.get("tokens").and_then(|v| v.as_u64()).unwrap_or(0),
+                "deferred": one.get("isDeferred").and_then(|v| v.as_bool()).unwrap_or(false),
+                "kind": one.get("kind").and_then(|v| v.as_str()).unwrap_or(""),
+            })
+        })
+        .collect();
+    Some(
+        json!({
+            "type": "monolab_context",
+            "categories": categories,
+            "total": body.get("totalTokens").and_then(|v| v.as_u64()).unwrap_or(0),
+            "max": body.get("maxTokens").and_then(|v| v.as_u64()).unwrap_or(0),
+        })
+        .to_string(),
+    )
 }
 
 pub fn interrupt(id: &str) -> Result<(), String> {

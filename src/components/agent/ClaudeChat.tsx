@@ -2,17 +2,18 @@ import { memo, useCallback, useContext, useEffect, useRef, useState, type Clipbo
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import { tk, tr } from "../../lib/i18n";
-import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
+import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatContext, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
 import { chatEntry, lastUsage, savedCodeMode, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
+import { DropdownMenu } from "../primitives";
 import { ChangePreview, changeOf } from "./ChangePreview";
 import { ServicesContext } from "../../lib/services";
 
 const MODE_KEY = "monolab-claude-permission-2";
 const MODEL_KEY = "monolab-claude-model-v2";
 const ALLOW_ALL_SEEN_KEY = "monolab-agent-allow-all-warned";
-type Mode = "default" | "acceptEdits" | "bypassPermissions";
+type Mode = "default" | "acceptEdits" | "auto" | "bypassPermissions";
 function remembered(key: string) {
   try {
     return localStorage.getItem(key) ?? "";
@@ -79,7 +80,7 @@ export type Engine = "claude" | "codex";
 const keyFor = (key: string, engine: Engine) => (engine === "codex" ? `${key}:codex` : key);
 function savedMode(engine: Engine): Mode {
   const value = remembered(keyFor(MODE_KEY, engine));
-  return value === "default" || value === "bypassPermissions" ? value : "acceptEdits";
+  return value === "default" || value === "bypassPermissions" || (value === "auto" && engine === "claude") ? value : "acceptEdits";
 }
 const CLAUDE_MODELS = [
   { value: "default", label: tr("Auto") },
@@ -128,6 +129,64 @@ export function ChatUsage({ server, engine }: { server: string; engine: Engine }
     <span className="chat-usages">
       {usage.fiveHour && <UsageMeter label={tr("5 h")} limit={usage.fiveHour} />}
       {usage.sevenDay && <UsageMeter label={tr("7 d")} limit={usage.sevenDay} />}
+    </span>
+  );
+}
+
+function tokens(count: number) {
+  return count >= 1000 ? `${Number((count / 1000).toFixed(1))}k` : String(count);
+}
+
+function ContextMeter({ chat, context, busy }: { chat: string | null; context?: ChatContext; busy: boolean }) {
+  useEffect(() => {
+    if (chat && !busy) void commands.claudeChatContext(chat).catch(() => undefined);
+  }, [chat, busy]);
+  if (!context || !context.max) return null;
+  const percent = Math.min(100, Math.round((context.total * 100) / context.max));
+  const used = context.categories.filter((one) => !one.deferred);
+  const later = context.categories.filter((one) => one.deferred);
+  const share = (count: number) => `${((count * 100) / context.max).toFixed(1)}%`;
+  const ring = 2 * Math.PI * 7;
+  return (
+    <span className={"chat-context" + (percent >= 80 ? " warn" : "")}>
+      <button type="button" className="icon-button chat-context-ring" aria-label={tr("Context {0}%", [percent])}>
+        <svg viewBox="0 0 18 18" aria-hidden>
+          <circle cx="9" cy="9" r="7" className="track" />
+          <circle cx="9" cy="9" r="7" className="fill" strokeDasharray={`${(ring * percent) / 100} ${ring}`} />
+        </svg>
+      </button>
+      <span className="chat-context-pop" role="tooltip">
+        <span className="chat-context-head">
+          <strong>{tr("Context")}</strong>
+          <span>
+            {tokens(context.total)}/{tokens(context.max)} ({percent}%)
+          </span>
+        </span>
+        <span className="chat-context-bar">
+          <span style={{ width: `${percent}%` }} />
+        </span>
+        <span className="chat-context-rows">
+          {[...used].sort((a, b) => b.tokens - a.tokens).map((one) => (
+            <span key={one.name} className="chat-context-row">
+              <span>{one.name}</span>
+              <span>{share(one.tokens)}</span>
+            </span>
+          ))}
+        </span>
+        {later.length > 0 && (
+          <>
+            <span className="chat-context-note">{tr("Loaded when needed. Not counted in usage.")}</span>
+            <span className="chat-context-rows">
+              {later.map((one) => (
+                <span key={one.name} className="chat-context-row">
+                  <span>{one.name}</span>
+                  <span>{tokens(one.tokens)}</span>
+                </span>
+              ))}
+            </span>
+          </>
+        )}
+      </span>
     </span>
   );
 }
@@ -734,6 +793,19 @@ export function ClaudeChat({
   };
 
   const waiting = model.items.some((one) => one.kind === "permission" && !one.answer);
+  const modes: { value: Mode; label: string; icon: string }[] =
+    engine === "codex"
+      ? [
+          { value: "default", label: tr("Read-only commands"), icon: "eye" },
+          { value: "acceptEdits", label: tr("Edit the workspace"), icon: "file-pen" },
+          { value: "bypassPermissions", label: tr("Full access"), icon: "shield-alert" },
+        ]
+      : [
+          { value: "default", label: tr("Ask for approval"), icon: "hand" },
+          { value: "acceptEdits", label: tr("Allow edits"), icon: "file-pen" },
+          { value: "auto", label: tr("Approve for me"), icon: "shield-check" },
+          { value: "bypassPermissions", label: tr("Full access"), icon: "shield-alert" },
+        ];
   const empty = model.items.length === 0;
 
   return (
@@ -864,7 +936,7 @@ export function ClaudeChat({
                 disabled={!chat}
                 onClick={() => void pickFiles()}
               >
-                <Icon name="paperclip" />
+                <Icon name="plus" />
               </button>
               <Dropdown
                 value={pickedModel}
@@ -880,36 +952,37 @@ export function ClaudeChat({
                     : CLAUDE_MODELS
                 }
               />
-              <span className="chat-pick-wrap" data-tip={mode === "bypassPermissions" ? tr("Starts/stops servers, runs commands and deletes files without asking.") : undefined}>
-                <Dropdown
-                  value={mode}
-                  onChange={changeMode}
-                  className="chat-pick"
-                  label={tr("Permissions")}
-                  options={
-                    engine === "codex"
-                      ? [
-                          { value: "default", label: tr("Read-only commands"), hint: tr("Shell commands can't change files. Server tools still work") },
-                          { value: "acceptEdits", label: tr("Edit the workspace"), hint: tr("Can create files and build inside the workspace") },
-                          { value: "bypassPermissions", label: tr("Allow all"), hint: tr("No limits anywhere on this computer") },
-                        ]
-                      : [
-                          { value: "default", label: tr("Ask every time"), hint: tr("Asks before using each tool") },
-                          { value: "acceptEdits", label: tr("Auto-accept edits"), hint: tr("Automatically edits workspace files; asks before running commands") },
-                          { value: "bypassPermissions", label: tr("Allow all"), hint: tr("Doesn't ask for permission") },
-                        ]
-                  }
-                />
-              </span>
+              <DropdownMenu
+                align="start"
+                side="top"
+                mark="dot"
+                trigger={
+                  <button
+                    type="button"
+                    className={"icon-button chat-mode" + (mode === "bypassPermissions" ? " warn" : "")}
+                    aria-label={tr("Permissions")}
+                    data-tip={modes.find((one) => one.value === mode)?.label}
+                  >
+                    <Icon name={modes.find((one) => one.value === mode)?.icon ?? "shield"} />
+                  </button>
+                }
+                items={modes.map((one) => ({
+                  label: one.label,
+                  icon: one.icon,
+                  checked: one.value === mode,
+                  warn: one.value === "bypassPermissions",
+                  onSelect: () => void changeMode(one.value),
+                }))}
+              />
+              <span className="chat-bar-gap" />
+              {engine === "claude" && <ContextMeter chat={chat} context={model.context} busy={model.busy} />}
               {model.busy ? (
-                <button className="button secondary small chat-send" onClick={stopReply} data-tip={tr("Stop the current reply")}>
+                <button className="button secondary small chat-send" onClick={stopReply} aria-label={tr("Stop")} data-tip={tr("Stop the current reply")}>
                   <Icon name="stop" />
-                  {tr("Stop")}
                 </button>
               ) : (
-                <button className="button primary small chat-send" disabled={!chat || (!draft.trim() && !pictures.length && !attached.length)} data-tip={(!chat || (!draft.trim() && !pictures.length && !attached.length)) ? (!chat ? tr("Choose a chat first.") : tr("Type a message first.")) : undefined} onClick={() => void send()}>
+                <button className="button primary small chat-send" aria-label={tr("Send")} disabled={!chat || (!draft.trim() && !pictures.length && !attached.length)} data-tip={(!chat || (!draft.trim() && !pictures.length && !attached.length)) ? (!chat ? tr("Choose a chat first.") : tr("Type a message first.")) : undefined} onClick={() => void send()}>
                   <Icon name="arrow-up" />
-                  {tr("Send")}
                 </button>
               )}
             </div>

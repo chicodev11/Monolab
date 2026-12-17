@@ -299,16 +299,18 @@ export function Dialog({ open, onOpenChange, title, children, actions }: {
   );
 }
 
-export function DropdownMenu({ trigger, items, align = "end" }: {
+export function DropdownMenu({ trigger, items, align = "end", side, mark = "check" }: {
   trigger: ReactNode;
-  items: { label: ReactNode; icon?: string; danger?: boolean; disabled?: boolean; checked?: boolean; heading?: ReactNode; hint?: ReactNode; onSelect: () => void }[];
+  items: { label: ReactNode; icon?: string; danger?: boolean; warn?: boolean; disabled?: boolean; checked?: boolean; heading?: ReactNode; hint?: ReactNode; onSelect: () => void }[];
   align?: "start" | "end";
+  side?: "top" | "bottom";
+  mark?: "check" | "dot";
 }) {
   return (
     <RadixMenu.Root>
       <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
       <RadixMenu.Portal>
-        <RadixMenu.Content className="menu" align={align} sideOffset={6}>
+        <RadixMenu.Content className={cx("menu", mark === "dot" && "menu-dots")} align={align} side={side} sideOffset={6}>
           {items.map((one, index) => (
             <Fragment key={index}>
               {one.heading && (
@@ -317,11 +319,12 @@ export function DropdownMenu({ trigger, items, align = "end" }: {
                   <RadixMenu.Label className="menu-label">{one.heading}</RadixMenu.Label>
                 </>
               )}
-              <RadixMenu.Item className={cx("menu-item", one.danger && "danger", one.checked && "checked")} disabled={one.disabled} onSelect={one.onSelect}>
+              <RadixMenu.Item className={cx("menu-item", one.danger && "danger", one.warn && "warn", one.checked && "checked")} disabled={one.disabled} onSelect={one.onSelect}>
+                {mark === "dot" && <span className="menu-dot" aria-hidden />}
                 {one.icon && <Icon name={one.icon} />}
                 <span className="menu-item-text">{one.label}</span>
                 {one.hint && <small className="menu-item-hint">{one.hint}</small>}
-                {one.checked && <Icon name="check" />}
+                {one.checked && mark === "check" && <Icon name="check" />}
               </RadixMenu.Item>
             </Fragment>
           ))}

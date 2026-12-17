@@ -327,6 +327,15 @@ pub(crate) fn claude_chat_answer(
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn claude_chat_context(id: String) -> Result<(), String> {
+    if agent::codex_chat::is_codex(&id) {
+        return Ok(());
+    }
+    agent::claude_chat::ask_context(&id)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) fn claude_chat_interrupt(app: AppHandle, id: String) -> Result<(), String> {
     if agent::codex_chat::is_codex(&id) {
         agent::codex_chat::interrupt(&app, &id)

@@ -23,9 +23,13 @@ export type ChatTodo = { content: string; activeForm: string; status: "pending" 
 export type ChatLimit = { used: number; resetsAt: number };
 export type ChatUsage = { fiveHour?: ChatLimit; sevenDay?: ChatLimit; status?: string };
 
+export type ChatContextPart = { name: string; tokens: number; deferred: boolean; kind: string };
+export type ChatContext = { categories: ChatContextPart[]; total: number; max: number };
+
 export type ChatModel = {
   items: ChatItem[];
   usage?: ChatUsage;
+  context?: ChatContext;
   busy: boolean;
   model: string;
   serial: number;
@@ -93,6 +97,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
   const key = () => `c${++serial}`;
   let { busy, model: name, session, todos } = model;
   let usage = model.usage;
+  let context = model.context;
 
   switch (message.type) {
     case "system": {
@@ -228,6 +233,20 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       };
       break;
     }
+    case "monolab_context": {
+      const parts = Array.isArray(message.categories) ? message.categories.filter(isObject) : [];
+      context = {
+        categories: parts.map((one) => ({
+          name: text(one.name),
+          tokens: typeof one.tokens === "number" ? one.tokens : 0,
+          deferred: one.deferred === true,
+          kind: text(one.kind),
+        })),
+        total: typeof message.total === "number" ? message.total : 0,
+        max: typeof message.max === "number" ? message.max : 0,
+      };
+      break;
+    }
     case "monolab_stderr": {
       const said = text(message.text);
       if (said) items.push({ kind: "note", key: key(), text: said, tone: looksLikeLogin(said) ? "danger" : "muted", login: looksLikeLogin(said) });
@@ -244,7 +263,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
     default:
       return model;
   }
-  return { items, busy, model: name, serial, usage, session, todos };
+  return { items, busy, model: name, serial, usage, context, session, todos };
 }
 
 export function markAnswered(model: ChatModel, requestId: string, answer: "allow" | "always" | "deny"): ChatModel {
