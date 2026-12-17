@@ -686,6 +686,7 @@
     "File name (e.g. config.yml)": "파일 이름 (예: config.yml)",
     "File saved!": "파일을 저장했어요!",
     "Files": "파일",
+    "Work folder": "작업 폴더",
     "Files added.": "파일을 추가했어요.",
     "Files deleted from SSH or panel servers are kept in the server folder (.monolab-trash). You can restore them or delete them permanently.": "SSH 또는 패널 서버에서 삭제한 파일은 서버 폴더의 .monolab-trash에 보관돼요. 여기서 복원하거나 영구 삭제할 수 있어요.",
     "Files deleted from the Files tab are kept here instead of being removed immediately. You can restore them or delete them permanently.": "파일 탭에서 삭제한 파일은 바로 없어지지 않고 여기에 보관돼요. 여기서 복원하거나 영구 삭제할 수 있어요.",

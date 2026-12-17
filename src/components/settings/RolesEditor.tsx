@@ -198,13 +198,15 @@ function RoleDetail({ role }: { role: RoleView }) {
       <section className="role-detail-part">
         <h4>{tr("Permissions")}</h4>
         <ul className="role-detail-perms">
-          {PERMS.map((perm) => {
+          {[...PERMS].sort((a, b) => Number(role.perms.includes(b)) - Number(role.perms.includes(a))).map((perm) => {
             const on = role.perms.includes(perm);
             return (
               <li key={perm} className={on ? "on" : ""}>
                 <Icon name={on ? "check" : "close"} />
-                <span>{permLabel(perm)}</span>
-                <code>{perm}</code>
+                <span>
+                  {permLabel(perm)}
+                  <code>{perm}</code>
+                </span>
               </li>
             );
           })}
@@ -212,7 +214,7 @@ function RoleDetail({ role }: { role: RoleView }) {
       </section>
       <section className="role-detail-part">
         <h4>
-          {tr("People")} <span className="muted">{holders.length}</span>
+          {tr("People")}
         </h4>
         {holders.length === 0 ? (
           <p className="muted role-detail-note">{tr("Nobody has this role yet. Give it to a web panel account or to a teammate on your servers.")}</p>

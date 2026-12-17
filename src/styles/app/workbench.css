@@ -1024,8 +1024,7 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 }
 .import-remote { flex: 1 0 100%; min-width: 0; }
 .create-pack { display: grid; gap: 12px; }
-.web-page { display: grid; gap: 16px; align-content: start; }
-.web-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.web-page { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(340px, 1fr); gap: 16px; align-items: start; }
 .web-port-input { width: 120px; height: 40px; }
 .create-dialog { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .create-title { margin: 0; padding: 22px 72px 18px 24px; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-title); font-weight: 700; }
@@ -1051,3 +1050,6 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .create-chip.on { border-color: var(--line-strong); background: var(--raise-hover); color: var(--text); }
 .create-chip svg, .create-chip img { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { .create-way, .create-chip { transition: none; } }
+.web-main, .web-side { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.web-logins { display: grid; gap: 12px; padding: 20px; }
+@media (max-width: 1100px) { .web-page { grid-template-columns: minmax(0, 1fr); } }

@@ -154,6 +154,23 @@ pub(crate) fn workspace(app: &AppHandle, server: &str) -> Result<PathBuf, String
     Ok(dir)
 }
 
+pub(crate) fn workspace_path(app: &AppHandle, server: &str, path: &str) -> Result<PathBuf, String> {
+    let root = workspace(app, server)?;
+    let mut out = root.clone();
+    for part in path.split(['/', '\\']).filter(|part| !part.is_empty()) {
+        if part == ".." || part == "." || part.contains(':') {
+            return Err("That path is outside the work folder.".into());
+        }
+        out.push(part);
+    }
+    let real_root = root.canonicalize().map_err(|error| error.to_string())?;
+    let real = out.canonicalize().map_err(|error| error.to_string())?;
+    if !real.starts_with(&real_root) {
+        return Err("That path is outside the work folder.".into());
+    }
+    Ok(real)
+}
+
 pub fn open_folder(app: &AppHandle, server: &str) -> Result<(), String> {
     let dir = workspace(app, server)?;
     let program = if cfg!(windows) { "explorer" } else { "xdg-open" };

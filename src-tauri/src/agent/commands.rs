@@ -48,6 +48,49 @@ pub(crate) fn claude_open_folder(app: AppHandle, server: String) -> Result<(), S
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn claude_workspace_list(app: AppHandle, server: String, path: String) -> Result<Vec<BrowseEntry>, String> {
+    let dir = agent::claude_agent::workspace_path(&app, &server, &path)?;
+    let here = path.trim().trim_matches(['/', '\\']).replace('\\', "/");
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(&dir).map_err(|error| error.to_string())?.flatten().take(1000) {
+        let Ok(meta) = entry.metadata() else { continue };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let modified_at = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|since| since.as_secs())
+            .unwrap_or(0);
+        out.push(BrowseEntry {
+            path: if here.is_empty() { name.clone() } else { format!("{here}/{name}") },
+            editable: !meta.is_dir() && editable_file(Path::new(&name)),
+            is_dir: meta.is_dir(),
+            size_bytes: if meta.is_dir() { 0 } else { meta.len() },
+            modified_at,
+            item_count: 0,
+            name,
+        });
+    }
+    Ok(out)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_workspace_read(app: AppHandle, server: String, path: String) -> Result<String, String> {
+    let file = agent::claude_agent::workspace_path(&app, &server, &path)?;
+    let meta = std::fs::metadata(&file).map_err(|error| error.to_string())?;
+    if meta.is_dir() {
+        return Err("That is a folder.".into());
+    }
+    if meta.len() > 2 * 1024 * 1024 {
+        return Err("This file is too big to show here.".into());
+    }
+    let bytes = std::fs::read(&file).map_err(|error| error.to_string())?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) fn claude_accounts(app: AppHandle, server: String) -> agent::claude_accounts::ClaudeAccounts {
     agent::claude_accounts::list(&app, &server)
 }

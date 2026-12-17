@@ -7,7 +7,7 @@ import { Icon } from "../ui/Icon";
 import { changeOf, ChangePreview, type AgentChange } from "./ChangePreview";
 import "./AgentSidePanel.css";
 
-type Tab = "changes" | "files";
+type Tab = "changes" | "files" | "work";
 
 export function AgentSidePanel({
   server,
@@ -35,6 +35,13 @@ export function AgentSidePanel({
           >
             {tr("Files")}
           </button>
+          <button
+            type="button"
+            className={tab === "work" ? "on" : ""}
+            onClick={() => setTab("work")}
+          >
+            {tr("Work folder")}
+          </button>
         </div>
         <button
           type="button"
@@ -49,7 +56,7 @@ export function AgentSidePanel({
       {tab === "changes" ? (
         <Changes server={server} />
       ) : (
-        <Files server={server} />
+        <Files key={tab} server={server} work={tab === "work"} />
       )}
     </aside>
   );
@@ -104,7 +111,7 @@ function Changes({ server }: { server: string }) {
   );
 }
 
-function Files({ server }: { server: string }) {
+function Files({ server, work }: { server: string; work: boolean }) {
   const [path, setPath] = useState("");
   const [entries, setEntries] = useState<BrowseEntry[] | null>(null);
   const [error, setError] = useState("");
@@ -113,11 +120,14 @@ function Files({ server }: { server: string }) {
     let live = true;
     setEntries(null);
     setError("");
-    commands.browseServerFiles(server, path, 0, 500).then(
-      (page) =>
+    const list = work
+      ? commands.claudeWorkspaceList(server, path)
+      : commands.browseServerFiles(server, path, 0, 500).then((page) => page.entries);
+    list.then(
+      (found) =>
         live &&
         setEntries(
-          [...page.entries].sort(
+          [...found].sort(
             (a, b) =>
               Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name),
           ),
@@ -127,9 +137,11 @@ function Files({ server }: { server: string }) {
     return () => {
       live = false;
     };
-  }, [server, path]);
+  }, [server, path, work]);
   const openFile = (entry: BrowseEntry) => {
-    const read = entry.editable
+    const read = work
+      ? commands.claudeWorkspaceRead(server, entry.path)
+      : entry.editable
       ? commands.readEditableFile(server, entry.path)
       : commands.viewServerFile(server, entry.path).then((one) => one.text);
     read.then(
@@ -168,6 +180,9 @@ function Files({ server }: { server: string }) {
       {error && <p className="agent-panel-empty muted">{error}</p>}
       {entries === null && !error && (
         <p className="agent-panel-empty muted">{tr("Loading…")}</p>
+      )}
+      {entries?.length === 0 && (
+        <p className="agent-panel-empty muted">{tr("This folder is empty.")}</p>
       )}
       {entries?.map((one) => (
         <button

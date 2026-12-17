@@ -5900,6 +5900,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             msmp_rules,
             msmp_set_rule,
             claude_open_folder,
+            claude_workspace_list,
+            claude_workspace_read,
             claude_accounts,
             claude_attach_paths,
             claude_attach_bytes,

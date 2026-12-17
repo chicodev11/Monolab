@@ -26,10 +26,10 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                   value={settingsTab}
                   onChange={setSettingsTab}
                   options={[
-                    ...(onWeb ? [] : [{ value: "account" as const, label: tr("Account") }]),
                     { value: "general", label: tr("General") },
                     { value: "server", label: tr("Servers & data") },
                     { value: "notify", label: tr("Notifications & updates") },
+                    ...(onWeb ? [] : [{ value: "account" as const, label: tr("Account") }]),
                     { value: "trash", label: tr("Trash") },
                     { value: "about", label: tr("About") },
                   ]}

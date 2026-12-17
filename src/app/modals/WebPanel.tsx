@@ -1,7 +1,6 @@
 import { Icon } from "../../components/ui/Icon";
 import { tr } from "../../lib/i18n";
-import { useState } from "react";
-import { List, ListRow, Banner, IconButton, FilterTabs, SegmentedControl, EmptyState } from "../../components/primitives";
+import { List, ListRow, Banner, IconButton, SegmentedControl, EmptyState } from "../../components/primitives";
 import { QrCode } from "../../components/panels/QrCode";
 import { RolePicker, RolesEditor } from "../../components/settings/RolesEditor";
 import { roleName } from "../../lib/roles";
@@ -107,7 +106,6 @@ export function WebAccountModal({ app }: { app: AppController }) {
 
 export function WebPanelModal({ app }: { app: AppController }) {
   const { changeWebBind, confirmAction, copiedKey, deleteWebAccount, flashCopied, modal, openDirect, roleList, setAccountDraft, setError, setNotice, setOpenDirect, setWebPanel, toggleDirect, toggleWebPanel, webAccounts, webBusy, webOptions, webPanel } = app;
-  const [tab, setTab] = useState<"open" | "logins" | "roles">("open");
   if (modal !== "web") return null;
   const ways = [
     { value: "local", label: tr("This PC only"), hint: tr("Only a browser on this computer.") },
@@ -123,38 +121,7 @@ export function WebPanelModal({ app }: { app: AppController }) {
   const addLogin = () => setAccountDraft({ name: "", role: "Admin", servers: [], password: "", isNew: true });
   return (
     <div className="web-page">
-      <div className="web-top">
-        <FilterTabs
-          label={tr("Web panel")}
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "open", label: tr("Access") },
-            { value: "logins", label: tr("Web panel logins") },
-            { value: "roles", label: tr("Roles") },
-          ]}
-        />
-        {tab === "open" &&
-          (webPanel.on ? (
-            <button className="button danger" onClick={() => void toggleWebPanel(false)}>
-              <Icon name="stop" />
-              {tr("Disable")}
-            </button>
-          ) : (
-            <button className="button primary" disabled={webBusy || webAccounts.length === 0} data-tip={webAccounts.length === 0 ? tr("Make an admin login first (step 1).") : undefined} onClick={() => void toggleWebPanel(true)}>
-              <Icon name="play" />
-              {webBusy ? tr("Connecting…") : tr("Start web panel")}
-            </button>
-          ))}
-        {tab === "logins" && (
-          <button className="button secondary" onClick={addLogin}>
-            <Icon name="plus" />
-            {tr("Add")}
-          </button>
-        )}
-      </div>
-      {tab === "open" && (
-        <>
+      <div className="web-main">
           {webPanel.on && webPanel.direct && (
             <Banner tone={webPanel.https ? "warn" : "danger"}>
               {webPanel.https
@@ -175,8 +142,8 @@ export function WebPanelModal({ app }: { app: AppController }) {
                     : tr("Turn it on to check servers from a browser. Sign in to start, stop and send commands.")}
                 </small>
               </div>
+              <div className="ov-control">
               {webPanel.on && (
-                <div className="ov-control">
                   <button
                     type="button"
                     className={`reach-address${copiedKey === "web-in" ? " done" : ""}`}
@@ -190,8 +157,19 @@ export function WebPanelModal({ app }: { app: AppController }) {
                     <code>{webPanel.address}</code>
                     <Icon name={copiedKey === "web-in" ? "check" : "copy"} />
                   </button>
-                </div>
               )}
+        {webPanel.on ? (
+            <button className="button danger" onClick={() => void toggleWebPanel(false)}>
+              <Icon name="stop" />
+              {tr("Disable")}
+            </button>
+          ) : (
+            <button className="button primary" disabled={webBusy || webAccounts.length === 0} data-tip={webAccounts.length === 0 ? tr("Make an admin login first (step 1).") : undefined} onClick={() => void toggleWebPanel(true)}>
+              <Icon name="play" />
+              {webBusy ? tr("Connecting…") : tr("Start web panel")}
+            </button>
+          )}
+              </div>
             </div>
             {webPanel.on && (
               <div className="ov-row">
@@ -264,10 +242,19 @@ export function WebPanelModal({ app }: { app: AppController }) {
               </div>
             )}
           </section>
-        </>
-      )}
-      {tab === "logins" &&
-        (webAccounts.length ? (
+      </div>
+      <div className="web-side">
+        <section className="web-card web-logins">
+          <header className="web-card-head">
+            <div>
+              <strong>{tr("Web panel logins")}</strong>
+            </div>
+            <button type="button" className="button secondary small" onClick={addLogin}>
+              <Icon name="plus" />
+              {tr("Add")}
+            </button>
+          </header>
+        {webAccounts.length ? (
           <List variant="box" empty={null}>
             {webAccounts.map((account) => (
               <ListRow
@@ -295,10 +282,11 @@ export function WebPanelModal({ app }: { app: AppController }) {
           <EmptyState
             icon="users"
             title={tr("None yet")}
-            action={<button className="button primary" onClick={addLogin}><Icon name="plus" />{tr("Create admin account")}</button>}
           />
-        ))}
-      {tab === "roles" && <RolesEditor onError={setError} onNotice={setNotice} confirm={confirmAction} />}
+        )}
+        </section>
+        <RolesEditor onError={setError} onNotice={setNotice} confirm={confirmAction} />
+      </div>
     </div>
   );
 }
