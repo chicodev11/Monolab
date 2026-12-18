@@ -27,6 +27,8 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
 
     private ScheduledTask liveTask;
     private ScheduledTask moveTask;
+    private ScheduledTask watchTask;
+    private LiveWatch watch;
     private ScheduledTask perfTask;
     private ScheduledTask mapTask;
     private ScheduledTask studioTask;
@@ -122,6 +124,12 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                 getServer()
                         .getGlobalRegionScheduler()
                         .runAtFixedRate(this, task -> blocks.sample(getServer().getOnlinePlayers()), MOVE_TICKS, MOVE_TICKS);
+        watch = new LiveWatch(eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        getServer().getPluginManager().registerEvents(watch, this);
+        watchTask =
+                getServer()
+                        .getGlobalRegionScheduler()
+                        .runAtFixedRate(this, task -> watchTick(), LiveWatch.TICKS, LiveWatch.TICKS);
         startMap();
         startStudio();
         getLogger().info("Starting the Monolab monitor: " + eventFolder());
@@ -137,6 +145,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         }
         if (moveTask != null) {
             moveTask.cancel();
+        }
+        if (watchTask != null) {
+            watchTask.cancel();
         }
         if (perfTask != null) {
             perfTask.cancel();
@@ -590,6 +601,15 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                 .put("chunks", loadedChunks())
                 .put("entities", loadedEntities())
                 .end());
+    }
+
+    private void watchTick() {
+        watch.check();
+        if (!watch.on()) {
+            return;
+        }
+        String text = watch.snapshot(getServer().getOnlinePlayers());
+        getServer().getAsyncScheduler().runNow(this, task -> watch.write(text));
     }
 
     private void snapshot() {

@@ -477,6 +477,91 @@ fn read_flat(value: &serde_json::Value) -> Vec<ServerCommand> {
         .collect()
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchPlayer {
+    pub name: String,
+    pub world: String,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub yaw: f64,
+    pub pitch: f64,
+    pub sneak: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchBlock {
+    pub seq: f64,
+    pub at: f64,
+    pub player: String,
+    pub world: String,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub place: bool,
+    pub to: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchState {
+    pub at: f64,
+    pub players: Vec<WatchPlayer>,
+    pub blocks: Vec<WatchBlock>,
+}
+
+const WATCH_STALE_MS: u64 = 3_000;
+
+pub fn watch_from_text(text: &str) -> Option<WatchState> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let at = value.get("at").and_then(|found| found.as_u64())?;
+    if stale(at, WATCH_STALE_MS) {
+        return None;
+    }
+    let text_of = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_str()).unwrap_or_default().to_string();
+    let number = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_f64()).unwrap_or(0.0);
+    let list = |key: &str| value.get(key).and_then(|found| found.as_array()).cloned().unwrap_or_default();
+    let players = list("players")
+        .iter()
+        .filter(|one| one.get("n").is_some())
+        .map(|one| WatchPlayer {
+            name: text_of(one, "n"),
+            world: text_of(one, "w"),
+            x: number(one, "x"),
+            y: number(one, "y"),
+            z: number(one, "z"),
+            yaw: number(one, "yaw"),
+            pitch: number(one, "pitch"),
+            sneak: one.get("sneak").and_then(|found| found.as_bool()).unwrap_or(false),
+        })
+        .collect();
+    let blocks = list("blocks")
+        .iter()
+        .map(|one| WatchBlock {
+            seq: number(one, "s"),
+            at: number(one, "at"),
+            player: text_of(one, "p"),
+            world: text_of(one, "w"),
+            x: number(one, "x") as i32,
+            y: number(one, "y") as i32,
+            z: number(one, "z") as i32,
+            place: text_of(one, "a") == "place",
+            to: crate::world::blockview::normal_state(&text_of(one, "to")),
+        })
+        .collect();
+    Some(WatchState { at: at as f64, players, blocks })
+}
+
+pub fn watch_world(server: &Path) -> Option<WatchState> {
+    let folder = event_folder(server);
+    if folder.is_dir() {
+        let _ = fs::write(folder.join("watch.on"), b"1");
+    }
+    watch_from_text(&fs::read_to_string(folder.join("watch.json")).ok()?)
+}
+
 pub fn read_live(server: &Path) -> Option<LiveState> {
     let text = fs::read_to_string(event_folder(server).join("live.json")).ok()?;
     live_from_text(&text)
@@ -643,6 +728,20 @@ mod tests {
             pumpkin.contains(&format!("const VERSION: &str = \"{gradle}\";")),
             "VERSION in addon/pumpkin/src/lib.rs differs from gradle.properties"
         );
+    }
+
+    #[test]
+    fn reads_the_watch_file() {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+        let text = format!(
+            r#"{{"at":{now},"seq":2,"players":[{{"n":"Steve","u":"x","w":"minecraft:overworld","x":1.5,"y":64,"z":-2.25,"yaw":90,"pitch":-10,"sneak":true}}],"blocks":[{{"s":2,"at":{now},"p":"Steve","w":"minecraft:overworld","x":3,"y":64,"z":-4,"a":"place","to":"minecraft:oak_stairs[waterlogged=false,facing=east,half=bottom,shape=straight]"}}]}}"#
+        );
+        let watch = watch_from_text(&text).unwrap();
+        assert_eq!(watch.players[0].name, "Steve");
+        assert!(watch.players[0].sneak);
+        assert_eq!(watch.blocks[0].to, "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]");
+        assert!(watch.blocks[0].place);
+        assert!(watch_from_text(r#"{"at":1,"players":[],"blocks":[]}"#).is_none());
     }
 
     #[test]

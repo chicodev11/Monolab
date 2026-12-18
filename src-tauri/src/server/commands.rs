@@ -3085,6 +3085,16 @@ pub(crate) fn player_skins(app: AppHandle, id: String, names: Vec<String>) -> Re
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn watch_world(app: AppHandle, id: String) -> Result<Option<server::events::WatchState>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    if is_far(&instance) {
+        return Ok(None);
+    }
+    Ok(server::events::watch_world(Path::new(&instance.path)))
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) async fn block_box(app: AppHandle, id: String, area: world::blockview::BlockArea, extra: Vec<String>) -> Result<world::blockview::BlockBox, String> {
     let instance = instance_by_id(&app, &id)?;
     let bounds = world::blockview::Bounds::fit(area.x0, area.y0, area.z0, area.x1, area.y1, area.z1);

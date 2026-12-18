@@ -697,6 +697,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   world={worldOfRealm(mapRealm)}
                   center={deep.center}
                   span={deep.span}
+                  running={server.status === "running"}
                   onExit={leaveDeep}
                 />
               </Suspense>

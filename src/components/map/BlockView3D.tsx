@@ -15,7 +15,7 @@ type Step = { cell: number; to: number; change: BlockChange };
 type Grid = { box: BlockBox; before: Uint16Array; after: Uint16Array; moved: Map<number, "break" | "place">; steps: Step[]; touched: Set<number> };
 type PlayerMove = { at: number; player: string; x: number; y: number; z: number; yaw: number };
 export type Painter = { paint: (list: number[], idOf: (cell: number) => number) => THREE.Group; partial: boolean[]; dispose: () => void };
-type Dress = { image: HTMLImageElement; slim: boolean };
+export type Dress = { image: HTMLImageElement; slim: boolean };
 type Stage = { scene: THREE.Scene; draw: () => void; base: THREE.Group | null; live: THREE.Group | null; people: THREE.Group; painter: Painter | null; dressed: Map<string, Dress> | null };
 const PX = 1.8 / 32;
 const CLEAR = ["water", "glass", "ice", "slime", "honey", "bubble_column"];
@@ -500,7 +500,7 @@ function dressed(dress: Dress) {
   return figure;
 }
 
-function makePerson(name: string, grow: number, dress?: Dress) {
+export function makePerson(name: string, grow: number, dress?: Dress) {
   const person = new THREE.Group();
   const body = dress ? dressed(dress) : new THREE.Group();
   body.scale.setScalar(grow);

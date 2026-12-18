@@ -5593,6 +5593,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             player_info,
             block_log,
             block_box,
+            watch_world,
             player_moves,
             block_skins,
             player_skins,

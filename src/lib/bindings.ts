@@ -118,6 +118,11 @@ export const commands = {
 	playerInfo: (id: string, uuid: string, name: string) => __TAURI_INVOKE<PlayerInfo>("player_info", { id, uuid, name }),
 	blockLog: (id: string, day: string, player: string, world: string) => __TAURI_INVOKE<BlockLogPage>("block_log", { id, day, player, world }),
 	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
+	watchWorld: (id: string) => __TAURI_INVOKE<{
+	at: number | null,
+	players: WatchPlayer[],
+	blocks: WatchBlock[],
+} | null>("watch_world", { id }),
 	playerMoves: (id: string, world: string, days: string[], window: MoveWindow) => __TAURI_INVOKE<PlayerMove[]>("player_moves", { id, world, days, window }),
 	blockSkins: (id: string, names: string[]) => __TAURI_INVOKE<BlockSkins>("block_skins", { id, names }),
 	playerSkins: (id: string, names: string[]) => __TAURI_INVOKE<PlayerSkin[]>("player_skins", { id, names }),
@@ -2915,6 +2920,35 @@ export type Waiting = {
 	staged: string,
 	queuedAt: number,
 	source: string,
+};
+
+export type WatchBlock = {
+	seq: number | null,
+	at: number | null,
+	player: string,
+	world: string,
+	x: number,
+	y: number,
+	z: number,
+	place: boolean,
+	to: string,
+};
+
+export type WatchPlayer = {
+	name: string,
+	world: string,
+	x: number | null,
+	y: number | null,
+	z: number | null,
+	yaw: number | null,
+	pitch: number | null,
+	sneak: boolean,
+};
+
+export type WatchState = {
+	at: number | null,
+	players: WatchPlayer[],
+	blocks: WatchBlock[],
 };
 
 export type WebAccountView = {

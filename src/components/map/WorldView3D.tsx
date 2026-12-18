@@ -1,21 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { BlockBox } from "../../lib/bindings";
+import type { BlockBox, BlockSkins, WatchState } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
-import { build, dispose, makeGrid, makePainter, reducedMotion, shaded, type Painter } from "./BlockView3D";
+import { build, dispose, makeGrid, makePainter, makePerson, reducedMotion, shaded, type Dress, type Painter } from "./BlockView3D";
 import "./BlockView3D.css";
 
 const TILE = 128;
 const SPAN = 5;
 const AT_ONCE = 3;
+const WATCH_MS = 200;
+const GLIDE_MS = 230;
+const FLASH_MS = 1500;
 const FOV = 45;
 export const DEEP_SPAN = 512;
 const LEAVE_SPAN = DEEP_SPAN * 1.7;
 
-type Tile = { group: THREE.Group | null; painter: Painter | null; gone: boolean };
+type Tile = { group: THREE.Group | null; painter: Painter | null; gone: boolean; box: BlockBox | null; grid: ReturnType<typeof makeGrid> | null };
+type Pose = { x: number; y: number; z: number; yaw: number };
+type Walker = { body: THREE.Object3D; from: Pose; to: Pose; since: number; moving: boolean; dressed: boolean };
 
 function groundOf(box: BlockBox) {
   const raw = atob(box.cells);
@@ -39,13 +44,19 @@ function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
 }
 
-export function WorldView3D({ serverId, world, center, span, onExit }: {
+export function WorldView3D({ serverId, world, center, span, running, onExit }: {
   serverId: string;
   world: string;
   center: { x: number; z: number };
   span: number;
+  running: boolean;
   onExit: (x: number, z: number, span: number) => void;
 }) {
+  const runningRef = useRef(running);
+  useEffect(() => {
+    runningRef.current = running;
+  }, [running]);
+  const [live, setLive] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const exit = useRef(onExit);
   useEffect(() => {
@@ -98,6 +109,18 @@ export function WorldView3D({ serverId, world, center, span, onExit }: {
     controls.update();
 
     const textures = new Map<string, THREE.Texture>();
+    const skins: BlockSkins = { version: "", looks: {}, files: {} };
+    const merge = (found: BlockSkins) => {
+      skins.version = found.version;
+      Object.assign(skins.looks, found.looks);
+      Object.assign(skins.files, found.files);
+    };
+    const people = new THREE.Group();
+    scene.add(people);
+    const walkers = new Map<string, Walker>();
+    const dresses = new Map<string, Dress | null>();
+    const flashes = new THREE.Group();
+    scene.add(flashes);
     const tiles = new Map<string, Tile>();
     let busy = 0;
     let closed = false;
@@ -119,13 +142,169 @@ export function WorldView3D({ serverId, world, center, span, onExit }: {
     const draw = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (controls.update()) draw();
+        const busyNow = glide();
+        if (controls.update() || busyNow) draw();
         follow();
         renderer.render(scene, camera);
       });
     };
+    const redraw = (tile: Tile) => {
+      if (!tile.box || !tile.grid) return;
+      if (tile.group) {
+        scene.remove(tile.group);
+        dispose(tile.group);
+      }
+      const group = build(tile.grid, "after", tile.painter);
+      group.position.set(tile.box.x - origin.x, tile.box.y, tile.box.z - origin.z);
+      tile.group = shaded(group);
+      scene.add(group);
+    };
+    const glide = () => {
+      const now = performance.now();
+      let moving = false;
+      for (const walker of walkers.values()) {
+        const t = Math.min(1, (now - walker.since) / GLIDE_MS);
+        const { from, to } = walker;
+        const turn = ((((to.yaw - from.yaw) % 360) + 540) % 360) - 180;
+        walker.body.position.set(from.x + (to.x - from.x) * t - origin.x, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t - origin.z);
+        walker.body.rotation.y = (-(from.yaw + turn * t) * Math.PI) / 180;
+        const limbs = walker.body.userData.limbs as Record<string, THREE.Object3D> | undefined;
+        if (limbs) {
+          const swing = walker.moving && !reducedMotion() ? Math.sin(now / 90) * 0.6 : 0;
+          limbs.rightLeg.rotation.x = swing;
+          limbs.leftLeg.rotation.x = -swing;
+          limbs.rightArm.rotation.x = -swing;
+          limbs.leftArm.rotation.x = swing;
+        }
+        if (t < 1 || walker.moving) moving = true;
+      }
+      for (const one of [...flashes.children]) {
+        const age = now - (one.userData.born as number);
+        if (age > FLASH_MS) {
+          flashes.remove(one);
+          dispose(one);
+        } else moving = true;
+      }
+      return moving;
+    };
+    const dress = (name: string) => {
+      if (dresses.has(name)) return;
+      dresses.set(name, null);
+      void commands
+        .playerSkins(serverId, [name])
+        .then(
+          (found) =>
+            new Promise<void>((done) => {
+              const one = found[0];
+              if (!one) return done();
+              const image = new Image();
+              image.onload = () => {
+                dresses.set(name, { image, slim: one.slim });
+                const walker = walkers.get(name);
+                if (walker && !closed) {
+                  people.remove(walker.body);
+                  dispose(walker.body);
+                  walker.body = shaded(makePerson(name, 1, dresses.get(name) ?? undefined));
+                  walker.dressed = true;
+                  people.add(walker.body);
+                  draw();
+                }
+                done();
+              };
+              image.onerror = () => done();
+              image.src = one.skin;
+            }),
+        )
+        .catch(() => {});
+    };
+    const tileAt = (x: number, z: number) => tiles.get(`${Math.floor(x / TILE)},${Math.floor(z / TILE)}`);
+    const changed = new Set<Tile>();
+    const setBlock = async (x: number, y: number, z: number, state: string, place: boolean) => {
+      const tile = tileAt(x, z);
+      const box = tile?.box;
+      if (!tile || !box || !tile.grid) return;
+      const lx = x - box.x, ly = y - box.y, lz = z - box.z;
+      if (lx < 0 || lz < 0 || ly < 0 || lx >= box.width || lz >= box.depth || ly >= box.height) return;
+      let id = 0;
+      if (place) {
+        id = box.names.indexOf(state);
+        if (id < 0) {
+          const found = await commands.blockSkins(serverId, [state]).catch(() => null);
+          if (closed || tile.gone) return;
+          if (found) merge(found);
+          id = box.names.length;
+          box.names.push(state);
+          box.colors.push(0x8a8a8a);
+          tile.painter?.dispose();
+          tile.painter = makePainter(box, skins, draw, textures);
+        }
+      }
+      tile.grid.after[(ly * box.depth + lz) * box.width + lx] = id;
+      changed.add(tile);
+      const mark = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.06, 1.06, 1.06)),
+        new THREE.LineBasicMaterial({ color: place ? 0x46a758 : 0xe5484d }),
+      );
+      mark.position.set(x + 0.5 - origin.x, y + 0.5, z + 0.5 - origin.z);
+      mark.userData.born = performance.now();
+      flashes.add(mark);
+    };
+    let lastSeq = -1;
+    let asking = false;
+    const apply = async (state: WatchState | null) => {
+      setLive(!!state);
+      const now = performance.now();
+      const here = state?.players.filter((one) => one.world === world) ?? [];
+      const seen = new Set(here.map((one) => one.name));
+      for (const [name, walker] of walkers) {
+        if (seen.has(name)) continue;
+        people.remove(walker.body);
+        dispose(walker.body);
+        walkers.delete(name);
+      }
+      for (const one of here) {
+        const pose = { x: one.x ?? 0, y: (one.y ?? 0) - (one.sneak ? 0.15 : 0), z: one.z ?? 0, yaw: one.yaw ?? 0 };
+        let walker = walkers.get(one.name);
+        if (!walker) {
+          dress(one.name);
+          const body = shaded(makePerson(one.name, 1, dresses.get(one.name) ?? undefined));
+          people.add(body);
+          walker = { body, from: pose, to: pose, since: now, moving: false, dressed: !!dresses.get(one.name) };
+          walkers.set(one.name, walker);
+        } else {
+          const t = Math.min(1, (now - walker.since) / GLIDE_MS);
+          walker.from = { x: walker.from.x + (walker.to.x - walker.from.x) * t, y: walker.from.y + (walker.to.y - walker.from.y) * t, z: walker.from.z + (walker.to.z - walker.from.z) * t, yaw: walker.to.yaw };
+          walker.moving = Math.hypot(pose.x - walker.to.x, pose.z - walker.to.z) > 0.04;
+          walker.to = pose;
+          walker.since = now;
+        }
+      }
+      if (state) {
+        const fresh = state.blocks.filter((one) => (one.seq ?? 0) > lastSeq && one.world === world);
+        if (lastSeq >= 0) for (const one of fresh) await setBlock(one.x, one.y, one.z, one.to, one.place);
+        lastSeq = Math.max(lastSeq, ...state.blocks.map((one) => one.seq ?? 0), 0);
+        for (const tile of changed) redraw(tile);
+        changed.clear();
+      }
+      draw();
+    };
+    const poll = window.setInterval(() => {
+      if (asking || closed) return;
+      if (!runningRef.current) {
+        if (walkers.size) void apply(null);
+        return;
+      }
+      asking = true;
+      void commands
+        .watchWorld(serverId)
+        .then((state) => (closed ? undefined : apply(state)))
+        .catch(() => {})
+        .finally(() => {
+          asking = false;
+        });
+    }, WATCH_MS);
     const load = (key: string, tx: number, tz: number) => {
-      const tile: Tile = { group: null, painter: null, gone: false };
+      const tile: Tile = { group: null, painter: null, gone: false, box: null, grid: null };
       tiles.set(key, tile);
       busy++;
       const area = { world, x0: tx * TILE, y0: -64, z0: tz * TILE, x1: tx * TILE + TILE - 1, y1: 319, z1: tz * TILE + TILE - 1 };
@@ -133,8 +312,9 @@ export function WorldView3D({ serverId, world, center, span, onExit }: {
         .blockBox(serverId, area, [])
         .then(async (box) => {
           if (tile.gone || closed) return;
-          const skins = await commands.blockSkins(serverId, box.names).catch(() => null);
+          const found = await commands.blockSkins(serverId, box.names).catch(() => null);
           if (tile.gone || closed) return;
+          if (found) merge(found);
           if (!ground.known) {
             const found = groundOf(box);
             if (found !== null && Math.abs(controls.target.x + origin.x - (tx + 0.5) * TILE) <= TILE && Math.abs(controls.target.z + origin.z - (tz + 0.5) * TILE) <= TILE) {
@@ -144,11 +324,10 @@ export function WorldView3D({ serverId, world, center, span, onExit }: {
               camera.position.y += shift;
             }
           }
-          tile.painter = skins ? makePainter(box, skins, draw, textures) : null;
-          const group = build(makeGrid(box, []), "after", tile.painter);
-          group.position.set(box.x - origin.x, box.y, box.z - origin.z);
-          tile.group = shaded(group);
-          scene.add(group);
+          tile.box = box;
+          tile.grid = makeGrid(box, []);
+          tile.painter = found ? makePainter(box, skins, draw, textures) : null;
+          redraw(tile);
           setLoading(false);
           draw();
         })
@@ -214,6 +393,7 @@ export function WorldView3D({ serverId, world, center, span, onExit }: {
     moved();
     return () => {
       closed = true;
+      window.clearInterval(poll);
       watch.disconnect();
       cancelAnimationFrame(frame);
       controls.dispose();
@@ -228,7 +408,10 @@ export function WorldView3D({ serverId, world, center, span, onExit }: {
   return (
     <div className="block-view-inline">
       <div className="block-view-bar">
-        <code className="block-view-coords">{`X ${where.x} · Z ${where.z}`}</code>
+        <span className="block-view-where">
+          <code className="block-view-coords">{`X ${where.x} · Z ${where.z}`}</code>
+          {live && <span className="block-view-live">{tr("Live")}</span>}
+        </span>
         <button type="button" className="button secondary small" onClick={() => onExit(where.x, where.z, LEAVE_SPAN)}>
           <Icon name="map" />
           {tr("Back to the map")}
