@@ -377,12 +377,17 @@
 .addon-group-chip { margin-left: 8px; font-size: var(--fs-label); font-weight: 500; vertical-align: middle; }
 
 .vps-tunnel small.warn { color: var(--text-2); }
-.vps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.vps-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vps-grid { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; }
 .vps-grid > * { display: grid; align-content: start; gap: 6px; min-width: 0; color: var(--text-3); font-size: var(--fs-label); }
-.vps-grid > .wide { grid-column: span 2; }
-.vps-grid input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: inherit; font-size: var(--fs-body); }
-.vps-grid .button { height: 36px; min-height: 0; font-size: var(--fs-body); }
+.vps-grid > .vps-address { width: 190px; }
+.vps-grid > .vps-port { width: 84px; }
+.vps-grid > .vps-user { width: 120px; }
+.vps-grid > .vps-secret { width: 180px; }
+.vps-grid > .vps-host { width: 240px; }
+.vps-grid > .vps-actions { display: flex; }
+.vps-grid input { width: 100%; height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: inherit; font-size: var(--fs-body); }
+.vps-grid .button { height: 34px; min-height: 0; font-size: var(--fs-body); }
+.vps-grid .segmented { height: 34px; padding: 3px; }
 .vps-live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .vps-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .vps-foot > small { min-width: 0; }
@@ -390,7 +395,7 @@
 .vps-add-key { display: flex; gap: 8px; margin: 0; color: var(--text-2); font-size: var(--fs-label); }
 .vps-add-key > svg { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--text-3); }
 .vps-add-key code { display: block; margin-top: 4px; color: var(--text); font-family: var(--code); overflow-wrap: anywhere; }
-@media (max-width: 760px) { .vps-grid, .vps-grid.two { grid-template-columns: minmax(0, 1fr); } .vps-grid > .wide { grid-column: auto; } .vps-foot { flex-wrap: wrap; } }
+@media (max-width: 760px) { .vps-foot { flex-wrap: wrap; } }
 
 
 .editing-chip { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin: 8px 8px 0; font-size: var(--fs-label); }

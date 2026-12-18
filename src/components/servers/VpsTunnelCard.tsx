@@ -10,13 +10,13 @@ type NewHost = { address: string; port: string; username: string; auth: "passwor
 
 const emptyHost = (): NewHost => ({ address: "", port: "22", username: "root", auth: "password", keyPath: "", secret: "" });
 
-function VpsFoot({ children }: { children: ReactNode }) {
+function VpsFoot({ children }: { children?: ReactNode }) {
   return (
     <div className="vps-foot">
       <small className="muted">
         {tr("The VPS needs \"GatewayPorts yes\" (or clientspecified) in sshd_config and the port open in its firewall. Java players only (TCP).")}
       </small>
-      <div className="vps-actions">{children}</div>
+      {children && <div className="vps-actions">{children}</div>}
     </div>
   );
 }
@@ -63,22 +63,21 @@ function AddVps({ onAdded, onCancel, onError }: { onAdded: (id: string) => void;
   return (
     <>
       <div className="vps-grid">
-        <label>
+        <label className="vps-address">
           <span>{tr("VPS address")}</span>
           <input value={draft.address} placeholder="203.0.113.5" onChange={(event) => set({ address: event.target.value })} />
         </label>
-        <label>
+        <label className="vps-port">
           <span>{tr("SSH port")}</span>
           <input type="number" min={1} max={65535} value={draft.port} onChange={(event) => set({ port: event.target.value })} />
         </label>
-        <label>
+        <label className="vps-user">
           <span>{tr("User")}</span>
           <input value={draft.username} onChange={(event) => set({ username: event.target.value })} />
         </label>
         <div>
           <span>{tr("Sign-in method")}</span>
           <SegmentedControl
-            className="even"
             value={draft.auth}
             onChange={(auth) => set({ auth, secret: "" })}
             options={[
@@ -100,10 +99,21 @@ function AddVps({ onAdded, onCancel, onError }: { onAdded: (id: string) => void;
             </button>
           </div>
         )}
-        <label className={draft.auth === "password" ? "wide" : undefined}>
+        <label className="vps-secret">
           <span>{draft.auth === "key" ? tr("Key passphrase (leave empty if none)") : tr("Password")}</span>
           <input type="password" value={draft.secret} onChange={(event) => set({ secret: event.target.value })} />
         </label>
+        <div className="vps-actions">
+          {onCancel && (
+            <button type="button" className="button ghost" disabled={busy} onClick={onCancel}>
+              {tr("Cancel")}
+            </button>
+          )}
+          <button type="button" className="button secondary" disabled={!ready || busy} data-tip={!ready ? tr("Fill in the address, user and password or key first.") : undefined} onClick={() => void connect()}>
+            <Icon name={key ? "check" : "server"} />
+            {busy ? tr("One moment…") : key ? tr("Trust and connect") : tr("Connect")}
+          </button>
+        </div>
       </div>
       {key && (
         <p className="vps-add-key">
@@ -114,17 +124,7 @@ function AddVps({ onAdded, onCancel, onError }: { onAdded: (id: string) => void;
           </span>
         </p>
       )}
-      <VpsFoot>
-        {onCancel && (
-          <button type="button" className="button ghost" disabled={busy} onClick={onCancel}>
-            {tr("Cancel")}
-          </button>
-        )}
-        <button type="button" className="button secondary" disabled={!ready || busy} data-tip={!ready ? tr("Fill in the address, user and password or key first.") : undefined} onClick={() => void connect()}>
-          <Icon name={key ? "check" : "server"} />
-          {busy ? tr("One moment…") : key ? tr("Trust and connect") : tr("Connect")}
-        </button>
-      </VpsFoot>
+      <VpsFoot />
     </>
   );
 }
@@ -251,8 +251,8 @@ export function VpsTunnelCard({
         </>
       ) : (
         <>
-          <div className="vps-grid two">
-            <div>
+          <div className="vps-grid">
+            <div className="vps-host">
               <span>{tr("SSH server")}</span>
               <Dropdown
                 value={host}
@@ -260,18 +260,19 @@ export function VpsTunnelCard({
                 options={[...hosts.map((one) => ({ value: one.id, label: one.name, hint: one.address })), { value: "+add", label: tr("Add another VPS") }]}
               />
             </div>
-            <label>
+            <label className="vps-port">
               <span>{tr("Port on the VPS")}</span>
               <input type="number" min={1024} max={65535} value={port} onChange={(event) => setPort(event.target.value)} />
             </label>
+            <div className="vps-actions">
+              <button type="button" className="button secondary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void start()}>
+                <Icon name="cloud" />
+                {busy ? tr("One moment…") : tr("Start")}
+              </button>
+            </div>
           </div>
           {state?.error && <small className="warn">{state.error}</small>}
-          <VpsFoot>
-            <button type="button" className="button secondary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void start()}>
-              <Icon name="cloud" />
-              {busy ? tr("One moment…") : tr("Start")}
-            </button>
-          </VpsFoot>
+          <VpsFoot />
         </>
       )}
     </div>
