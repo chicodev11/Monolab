@@ -7,6 +7,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -16,9 +19,11 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
+import org.bukkit.event.player.PlayerAnimationType;
 
 final class LiveWatch implements Listener {
-    static final long TICKS = 4L;
+    static final long TICKS = 2L;
     private static final long FRESH_MS = 10_000;
     private static final long CHECK_MS = 1_000;
     private static final int KEEP = 256;
@@ -28,6 +33,7 @@ final class LiveWatch implements Listener {
     private final Path temp;
     private final BiConsumer<String, Throwable> onTrouble;
     private final ArrayDeque<String> recent = new ArrayDeque<>();
+    private final Map<UUID, Integer> swings = new ConcurrentHashMap<>();
     private volatile boolean on;
     private long checkedAt;
     private long seq;
@@ -55,6 +61,7 @@ final class LiveWatch implements Listener {
             synchronized (recent) {
                 recent.clear();
             }
+            swings.clear();
         }
     }
 
@@ -83,6 +90,8 @@ final class LiveWatch implements Listener {
                     .put("z", Math.round(spot.getZ() * 100) / 100.0)
                     .put("yaw", Math.round(spot.getYaw()))
                     .put("pitch", Math.round(spot.getPitch()))
+                    .put("body", Math.round(player.getBodyYaw()))
+                    .put("sw", swings.getOrDefault(player.getUniqueId(), 0))
                     .put("sneak", player.isSneaking())
                     .end());
         }
@@ -123,6 +132,13 @@ final class LiveWatch implements Listener {
                 warned = true;
                 onTrouble.accept("Couldn't write the live watch file.", error);
             }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onSwing(PlayerAnimationEvent event) {
+        if (on && event.getAnimationType() == PlayerAnimationType.ARM_SWING) {
+            swings.merge(event.getPlayer().getUniqueId(), 1, Integer::sum);
         }
     }
 

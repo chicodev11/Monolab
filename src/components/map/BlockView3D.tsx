@@ -488,9 +488,10 @@ function dressed(dress: Dress) {
     figure.add(holder);
     return holder;
   };
-  part([8, 8, 8], [0, 0], [32, 0], 1, 0, 28);
+  const head = part([8, 8, 8], [0, 0], [32, 0], 1, 0, 28, 24);
   part([8, 12, 4], [16, 16], legacy ? null : [16, 32], 0.5, 0, 18);
   const limbs = {
+    head,
     rightArm: part([arm, 12, 4], [40, 16], legacy ? null : [40, 32], 0.5, -(4 + arm / 2), 18, 22),
     leftArm: part([arm, 12, 4], legacy ? [40, 16] : [32, 48], legacy ? null : [48, 48], 0.5, 4 + arm / 2, 18, 22),
     rightLeg: part([4, 12, 4], [0, 16], legacy ? null : [0, 32], 0.5, -2, 6, 12),

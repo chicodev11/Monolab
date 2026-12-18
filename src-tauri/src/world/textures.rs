@@ -537,34 +537,53 @@ fn block_entry<R: std::io::Read + std::io::Seek>(
         }
     }
     let color = color?;
-    let tint = tint_kind(block, tinted);
+    let tint = tint_kind(zip, block, tinted);
     Some(serde_json::json!([format!("{color:06x}"), tint]))
 }
 
-fn tint_kind(block: &str, tinted: bool) -> &'static str {
+fn tint_kind<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: &str, tinted: bool) -> String {
     let (namespace, name) = split_id(block);
-    if namespace == "minecraft" {
+    let known = if namespace == "minecraft" {
         match name {
-            "grass_block" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "sugar_cane" | "vine" | "bush" => "grass",
-            "birch_leaves" => "fixed:80a755",
-            "spruce_leaves" => "fixed:619961",
-            "mangrove_leaves" => "fixed:92c648",
-            "water" | "bubble_column" => "water",
-            "lily_pad" => "fixed:208030",
-            _ if name.ends_with("_leaves") && !["cherry", "azalea", "pale_oak"].iter().any(|one| name.contains(one)) => "foliage",
-            _ => "none",
-        }
-    } else if tinted {
-        if name.contains("leaves") || name.contains("leaf") {
-            "foliage"
-        } else if name.contains("water") {
-            "water"
-        } else {
-            "grass"
+            "grass_block" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "sugar_cane" | "bush" | "potted_fern" | "pink_petals" | "wildflowers" => Some("grass"),
+            "vine" => Some("foliage"),
+            "birch_leaves" => Some("fixed:80a755"),
+            "spruce_leaves" => Some("fixed:619961"),
+            "mangrove_leaves" => Some("fixed:92c648"),
+            "water" | "bubble_column" => Some("water"),
+            "lily_pad" => Some("fixed:208030"),
+            "redstone_wire" => Some("fixed:a00000"),
+            "pumpkin_stem" | "melon_stem" | "attached_pumpkin_stem" | "attached_melon_stem" => Some("fixed:e0c71c"),
+            _ => None,
         }
     } else {
-        "none"
+        None
+    };
+    if let Some(kind) = known {
+        return kind.to_string();
     }
+    if !tinted {
+        return "none".to_string();
+    }
+    if name.contains("litter") || name.contains("dry") {
+        let color = colormap_at(zip, "assets/minecraft/textures/colormap/dry_foliage.png").unwrap_or(0x7b_5d_3c);
+        format!("fixed:{color:06x}")
+    } else if name.contains("leaves") || name.contains("leaf") {
+        "foliage".to_string()
+    } else if name.contains("water") {
+        "water".to_string()
+    } else {
+        "grass".to_string()
+    }
+}
+
+fn colormap_at<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, path: &str) -> Option<u32> {
+    let image = image::load_from_memory(&read(zip, path)?).ok()?.to_rgb8();
+    let (temp, rain) = (0.8_f32, 0.4_f32 * 0.8);
+    let x = (((1.0 - temp) * 255.0) as u32).min(image.width().checked_sub(1)?);
+    let y = (((1.0 - rain) * 255.0) as u32).min(image.height().checked_sub(1)?);
+    let [r, g, b] = image.get_pixel(x, y).0;
+    Some(u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b))
 }
 
 fn tint_color(kind: &str) -> u32 {
@@ -1125,9 +1144,9 @@ fn block_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: 
         let tinted = elements.iter().any(|element| {
             element.get("faces").and_then(|one| one.as_object()).is_some_and(|faces| faces.values().any(|face| face.get("tintindex").is_some_and(|one| !one.is_null())))
         });
-        let kind = tint_kind(&bare_name, tinted);
-        let tint = tint_color(kind);
-        let biome = match kind {
+        let kind = tint_kind(zip, &bare_name, tinted);
+        let tint = tint_color(&kind);
+        let biome = match kind.as_str() {
             "grass" => 1,
             "foliage" => 2,
             "water" => 3,
@@ -1423,7 +1442,9 @@ mod tests {
         let log = block_look(&mut zip, "minecraft:oak_log[axis=x]").unwrap();
         assert_eq!(log.boxes[0].faces.iter().find(|one| one.dir == 0).unwrap().texture, "block/oak_log_top");
         assert!(!block_look(&mut zip, "minecraft:poppy").unwrap().cross.is_empty());
-        assert!(!block_look(&mut zip, "minecraft:leaf_litter").unwrap().boxes.is_empty());
+        let litter = block_look(&mut zip, "minecraft:leaf_litter").unwrap();
+        assert!(!litter.boxes.is_empty());
+        assert!(litter.boxes.iter().flat_map(|one| &one.faces).any(|face| face.tint != 0xff_ff_ff));
         assert!(block_look(&mut zip, "minecraft:oak_fence").unwrap().boxes.len() == 1);
         let log = block_look(&mut zip, "minecraft:oak_log").unwrap();
         let standing = block_look(&mut zip, "minecraft:oak_log[axis=y]").unwrap();

@@ -2942,6 +2942,8 @@ export type WatchPlayer = {
 	z: number | null,
 	yaw: number | null,
 	pitch: number | null,
+	body: number | null,
+	swing: number | null,
 	sneak: boolean,
 };
 

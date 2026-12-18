@@ -487,6 +487,8 @@ pub struct WatchPlayer {
     pub z: f64,
     pub yaw: f64,
     pub pitch: f64,
+    pub body: f64,
+    pub swing: f64,
     pub sneak: bool,
 }
 
@@ -534,6 +536,8 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
             z: number(one, "z"),
             yaw: number(one, "yaw"),
             pitch: number(one, "pitch"),
+            body: one.get("body").and_then(|found| found.as_f64()).unwrap_or_else(|| number(one, "yaw")),
+            swing: number(one, "sw"),
             sneak: one.get("sneak").and_then(|found| found.as_bool()).unwrap_or(false),
         })
         .collect();
@@ -556,8 +560,10 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
 
 pub fn watch_world(server: &Path) -> Option<WatchState> {
     let folder = event_folder(server);
-    if folder.is_dir() {
-        let _ = fs::write(folder.join("watch.on"), b"1");
+    let flag = folder.join("watch.on");
+    let old = fs::metadata(&flag).and_then(|meta| meta.modified()).ok().and_then(|at| at.elapsed().ok()).is_none_or(|age| age.as_secs() >= 2);
+    if folder.is_dir() && old {
+        let _ = fs::write(&flag, b"1");
     }
     watch_from_text(&fs::read_to_string(folder.join("watch.json")).ok()?)
 }
@@ -739,6 +745,7 @@ mod tests {
         let watch = watch_from_text(&text).unwrap();
         assert_eq!(watch.players[0].name, "Steve");
         assert!(watch.players[0].sneak);
+        assert_eq!(watch.players[0].body, 90.0);
         assert_eq!(watch.blocks[0].to, "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]");
         assert!(watch.blocks[0].place);
         assert!(watch_from_text(r#"{"at":1,"players":[],"blocks":[]}"#).is_none());
