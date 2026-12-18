@@ -172,7 +172,6 @@ export function WorldSide({
               />
             ))}
           </List>
-          {marks.every((one) => one.kind !== "mark") && <p className="world-side-empty">{tr("Click the map to add a bookmark")}</p>}
         </>
       ),
     },
