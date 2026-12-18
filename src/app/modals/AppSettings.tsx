@@ -14,11 +14,13 @@ import { TrashBrowser } from "../../components/files/TrashBrowser";
 import { BackupSettings } from "../../components/servers/ConfigPage";
 import { relativeTime } from "../../lib/format";
 import { MEMORY_CAPS, setMemoryCap, useMemoryCap } from "../../lib/memoryCap";
+import { setAlpha, useAlpha } from "../../lib/alpha";
 import type { AppController } from "../useAppController";
 
 export function AppSettingsModal({ app }: { app: AppController }) {
   const { confirmAction, appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, trashEntries, trashLook, updateSettings, updateState } = app;
   const memoryCap = useMemoryCap();
+  const alpha = useAlpha();
   return (
 <>
 {modal === "settings" && (
@@ -161,6 +163,28 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                         <span />
                       </label>
                     </div>
+                  </div>
+                    </div>
+                  </section>
+                  )}
+                  {settingsTab === "general" && (
+                  <section className="settings-group">
+                    <h3 className="settings-group-title"><Icon name="box" />{tr("Alpha features")}</h3>
+                    <div className="settings-group-rows">
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Block log and 3D map")}</strong>
+                      <small>{tr("Shows the block log on the world map, and the 3D view with player replay. Still unfinished: things may look wrong or change.")}</small>
+                    </div>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        aria-label={tr("Block log and 3D map")}
+                        checked={alpha}
+                        onChange={(event) => setAlpha(event.target.checked)}
+                      />
+                      <span />
+                    </label>
                   </div>
                     </div>
                   </section>

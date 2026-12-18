@@ -5179,5 +5179,8 @@
   "Replay position": "재생 위치",
   "Back to the map": "지도로 돌아가기",
   "See the screen in 3D": "지금 화면을 3D로 보기",
-  "Loading block textures…": "블록 텍스처를 불러오는 중…"
+  "Loading block textures…": "블록 텍스처를 불러오는 중…",
+  "Alpha features": "알파 기능",
+  "Block log and 3D map": "블록 기록과 3D 맵",
+  "Shows the block log on the world map, and the 3D view with player replay. Still unfinished: things may look wrong or change.": "월드맵에 블록 기록을 보여주고, 플레이어 재생이 되는 3D 보기도 켜요. 아직 만드는 중이라 모양이 틀리거나 바뀔 수 있어요."
 }

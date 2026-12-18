@@ -18,6 +18,7 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { type MapPin } from "../map/pins";
 import { BlockLogPanel } from "../map/BlockLogPanel";
+import { useAlpha } from "../../lib/alpha";
 import { areaAround, areaOfRect, worldOfRealm } from "../map/blockArea";
 import type { MapArea } from "../map/WorldMap";
 import { WorldSide } from "../map/WorldSide";
@@ -62,7 +63,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [mapBusy, setMapBusy] = useState(false);
   const [mapSpawn, setMapSpawn] = useState<[number, number] | null>(null);
   const [mapFocus, setMapFocus] = useState<{ x: number; z: number; n: number } | null>(null);
-  const blockLogOn = ["Paper", "Purpur", "Leaf", "Folia"].includes(server.core);
+  const alpha = useAlpha();
+  const blockLogOn = alpha && ["Paper", "Purpur", "Leaf", "Folia"].includes(server.core);
   const [blockPage, setBlockPage] = useState<BlockLogPage | null>(null);
   const [blockBusy, setBlockBusy] = useState(false);
   const [blockError, setBlockError] = useState("");
@@ -651,7 +653,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   stats={server.panelHost ? null : fetchChunkStats}
                   players={server.status === "running" ? (live?.players ?? []).map((one) => one.name) : []}
                   onSendPlayer={server.status === "running" ? (name, x, z) => void sendPlayerTo(name, x, z) : null}
-                  onView3d={(area, whole) => void openView3d(area, whole)}
+                  onView3d={alpha ? (area, whole) => void openView3d(area, whole) : null}
                   onDeleteArea={!server.panelHost && ["overworld", "nether", "end"].includes(mapRealm) ? (area) => void deleteAreaChunks(area) : null}
                   onPregenArea={
                     has(server.core, "pregen") && ["overworld", "nether", "end"].includes(mapRealm)
@@ -671,7 +673,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
             ) : (
               <EmptyState icon="map" title={tr("This dimension hasn't been generated yet.")} hint={tr("Players need to visit it first, or pre-generate it.")} />
             )}
-            {view3d?.inline && (
+            {alpha && view3d?.inline && (
               <Suspense fallback={null}>
                 <BlockView3D inline serverId={server.id} area={view3d.area} changes={view3d.changes} onClose={() => setView3d(null)} />
               </Suspense>
@@ -730,7 +732,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
           }}
         />
       )}
-      {view3d && !view3d.inline && (
+      {alpha && view3d && !view3d.inline && (
         <Suspense fallback={null}>
           <BlockView3D serverId={server.id} area={view3d.area} changes={view3d.changes} onClose={() => setView3d(null)} />
         </Suspense>
