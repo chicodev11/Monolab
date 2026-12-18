@@ -1,22 +1,28 @@
 import { useSyncExternalStore } from "react";
 
-const KEY = "monolab-alpha";
+export type Flag = "alpha" | "studio";
+
+const KEYS: Record<Flag, string> = { alpha: "monolab-alpha", studio: "monolab-beta-studio" };
 const listeners = new Set<() => void>();
 
-function read() {
+function read(flag: Flag) {
   try {
-    return localStorage.getItem(KEY) === "1";
+    return localStorage.getItem(KEYS[flag]) === "1";
   } catch {
     return false;
   }
 }
 
-let on = read();
+const state: Record<Flag, boolean> = { alpha: read("alpha"), studio: read("studio") };
 
-export function setAlpha(value: boolean) {
-  on = value;
+export function flagOn(flag: Flag) {
+  return state[flag];
+}
+
+export function setFlag(flag: Flag, value: boolean) {
+  state[flag] = value;
   try {
-    localStorage.setItem(KEY, value ? "1" : "0");
+    localStorage.setItem(KEYS[flag], value ? "1" : "0");
   } catch {
     return;
   } finally {
@@ -24,12 +30,15 @@ export function setAlpha(value: boolean) {
   }
 }
 
-export function useAlpha() {
+export function useFlag(flag: Flag) {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    () => on,
+    () => state[flag],
   );
 }
+
+export const useAlpha = () => useFlag("alpha");
+export const setAlpha = (value: boolean) => setFlag("alpha", value);

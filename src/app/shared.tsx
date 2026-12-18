@@ -5,6 +5,7 @@ import { CoreIcon } from "../components/ui/CoreIcon";
 import type { PanelView } from "../components/remote/PanelServerTools";
 import { minecraftCores, has, PUMPKIN_FORK, kindOf } from "../lib/kinds";
 import { tr } from "../lib/i18n";
+import { flagOn } from "../lib/alpha";
 
 export const CLIENT_ON = false;
 export const SPARK_MODRINTH_ID = "l6YH9Als";
@@ -295,7 +296,7 @@ export const toolAllowed = (core: string, tool: Tool) => {
   if (tool === "worlds") return has(core, "worlds");
   if (tool === "players") return has(core, "players");
   if (tool === "addons") return kindOf(core).addons !== null;
-  if (tool === "studio") return ["Paper", "Purpur", "Folia", "Leaf", "Pumpkin"].includes(core);
+  if (tool === "studio") return flagOn("studio") && ["Paper", "Purpur", "Folia", "Leaf", "Pumpkin"].includes(core);
   return true;
 };
 
