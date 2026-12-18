@@ -136,7 +136,7 @@ fn entry_state(entry: &fastnbt::Value) -> String {
     let fastnbt::Value::Compound(map) = entry else {
         return name.to_string();
     };
-    let Some(fastnbt::Value::Compound(props)) = map.get("Properties") else {
+    let Some(fastnbt::Value::Compound(props)) = map.get("Properties").or_else(|| map.get("properties")) else {
         return name.to_string();
     };
     let list: Vec<(String, String)> = props.iter().filter_map(|(key, value)| prop_text(value).map(|text| (key.clone(), text))).collect();
@@ -410,6 +410,21 @@ mod tests {
         assert_eq!(normal_state("oak_stairs[waterlogged=false,shape=straight,half=bottom,facing=east]"), "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]");
         assert_eq!(normal_state("minecraft:oak_leaves[distance=3,persistent=false,waterlogged=false]"), "minecraft:oak_leaves");
         assert_eq!(normal_state("minecraft:stone"), "minecraft:stone");
+    }
+
+    #[test]
+    fn reads_new_lowercase_properties() {
+        let props = std::collections::HashMap::from([("half".to_string(), fastnbt::Value::String("upper".into()))]);
+        let new = fastnbt::Value::Compound(std::collections::HashMap::from([
+            ("id".to_string(), fastnbt::Value::String("minecraft:lilac".into())),
+            ("properties".to_string(), fastnbt::Value::Compound(props.clone())),
+        ]));
+        let old = fastnbt::Value::Compound(std::collections::HashMap::from([
+            ("Name".to_string(), fastnbt::Value::String("minecraft:lilac".into())),
+            ("Properties".to_string(), fastnbt::Value::Compound(props)),
+        ]));
+        assert_eq!(entry_state(&new), "minecraft:lilac[half=upper]");
+        assert_eq!(entry_state(&old), "minecraft:lilac[half=upper]");
     }
 
     #[derive(Serialize)]
