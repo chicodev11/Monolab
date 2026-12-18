@@ -852,6 +852,8 @@ export type BlockBox = {
 	colors: number[],
 	cells: string,
 	missing: boolean,
+	tints: number[],
+	biomes: string,
 };
 
 export type BlockChange = {
@@ -879,7 +881,9 @@ export type BlockLook = {
 	boxes: LookBox[],
 	cross: string,
 	crossTint: number,
+	crossBiome: number,
 	full: boolean,
+	hidden: boolean,
 };
 
 export type BlockSkins = {
@@ -1734,6 +1738,7 @@ export type LookFace = {
 	tint: number,
 	uv: (number | null)[],
 	turn: number,
+	biome: number,
 };
 
 export type LookSpin = {

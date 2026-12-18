@@ -585,6 +585,7 @@ pub struct LookFace {
     #[specta(type = Vec<f64>)]
     pub uv: Vec<f32>,
     pub turn: u8,
+    pub biome: u8,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
@@ -614,7 +615,9 @@ pub struct BlockLook {
     pub boxes: Vec<LookBox>,
     pub cross: String,
     pub cross_tint: u32,
+    pub cross_biome: u8,
     pub full: bool,
+    pub hidden: bool,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
@@ -770,6 +773,7 @@ struct RawFace {
     tint: u32,
     uv: Option<[f32; 4]>,
     turn: i64,
+    biome: u8,
 }
 
 struct Placing {
@@ -815,7 +819,7 @@ fn place_box(from: [f32; 3], to: [f32; 3], faces: Vec<RawFace>, placing: &Placin
                 turn += 4 - placing.y_steps as i64;
             }
         }
-        out.push(LookFace { dir: dir as u8, texture: face.texture, tint: face.tint, uv: uv.to_vec(), turn: turn.rem_euclid(4) as u8 });
+        out.push(LookFace { dir: dir as u8, texture: face.texture, tint: face.tint, uv: uv.to_vec(), turn: turn.rem_euclid(4) as u8, biome: face.biome });
     }
     if out.is_empty() {
         return None;
@@ -835,7 +839,7 @@ fn entity_faces(texture: &str, at: (f32, f32), size: [f32; 3], sheet: (f32, f32)
     let (u, v) = at;
     let [w, h, d] = size;
     let rect = |x: f32, y: f32, rw: f32, rh: f32| Some([x * 16.0 / sheet.0, y * 16.0 / sheet.1, (x + rw) * 16.0 / sheet.0, (y + rh) * 16.0 / sheet.1]);
-    let face = |start: usize, uv: Option<[f32; 4]>, turn: i64| RawFace { start, texture: texture.to_string(), tint: 0xff_ff_ff, uv, turn };
+    let face = |start: usize, uv: Option<[f32; 4]>, turn: i64| RawFace { start, texture: texture.to_string(), tint: 0xff_ff_ff, uv, turn, biome: 0 };
     vec![
         face(0, rect(u + d + w, v + d, d, h), 2),
         face(1, rect(u, v + d, d, h), 2),
@@ -865,13 +869,7 @@ fn chest_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: 
         _ => format!("entity/chest/{sheet}"),
     };
     zip.by_name(&format!("assets/minecraft/textures/{texture}.png")).ok()?;
-    let y_steps = match props.get("facing").map(String::as_str) {
-        Some("west") => 1,
-        Some("north") => 2,
-        Some("east") => 3,
-        _ => 0,
-    };
-    let placing = Placing { x_steps: 0, y_steps, uvlock: false };
+    let placing = Placing { x_steps: 0, y_steps: facing_steps(props), uvlock: false };
     let sheet_size = (64.0, 64.0);
     let (x0, x1, lock0, wide, lock_wide) = match kind {
         "left" if plain != "ender_chest" => (0.0, 15.0, 0.0, 15.0, 1.0),
@@ -883,12 +881,203 @@ fn chest_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: 
         place_box([x0, 9.0, 1.0], [x1, 14.0, 15.0], entity_faces(&texture, (0.0, 0.0), [wide, 5.0, 14.0], sheet_size), &placing, None),
         place_box([lock0, 7.0, 15.0], [lock0 + lock_wide, 11.0, 16.0], entity_faces(&texture, (0.0, 0.0), [lock_wide, 4.0, 1.0], sheet_size), &placing, None),
     ];
-    Some(BlockLook { boxes: boxes.into_iter().flatten().collect(), cross: String::new(), cross_tint: 0xff_ff_ff, full: false })
+    made(boxes.into_iter().collect())
+}
+
+fn facing_steps(props: &HashMap<String, String>) -> usize {
+    match props.get("facing").map(String::as_str) {
+        Some("west") => 1,
+        Some("north") => 2,
+        Some("east") => 3,
+        _ => 0,
+    }
+}
+
+fn made(boxes: Vec<Option<LookBox>>) -> Option<BlockLook> {
+    let boxes: Vec<LookBox> = boxes.into_iter().flatten().collect();
+    (!boxes.is_empty()).then(|| BlockLook { boxes, cross_tint: 0xff_ff_ff, ..BlockLook::default() })
+}
+
+fn skin_faces(texture: &str, at: (f32, f32), size: [f32; 3], sheet: (f32, f32), tint: u32) -> Vec<RawFace> {
+    let (u, v) = at;
+    let [w, h, d] = size;
+    let rect = |x: f32, y: f32, rw: f32, rh: f32| Some([x * 16.0 / sheet.0, y * 16.0 / sheet.1, (x + rw) * 16.0 / sheet.0, (y + rh) * 16.0 / sheet.1]);
+    let face = |start: usize, uv: Option<[f32; 4]>| RawFace { start, texture: texture.to_string(), tint, uv, turn: 0, biome: 0 };
+    vec![
+        face(0, rect(u + d + w, v + d, d, h)),
+        face(1, rect(u, v + d, d, h)),
+        face(2, rect(u + d, v, w, d)),
+        face(3, rect(u + d + w, v, w, d)),
+        face(4, rect(u + d, v + d, w, h)),
+        face(5, rect(u + 2.0 * d + w, v + d, w, h)),
+    ]
+}
+
+fn plain_faces(texture: &str, uv: [f32; 4]) -> Vec<RawFace> {
+    (0..6).map(|start| RawFace { start, texture: texture.to_string(), tint: 0xff_ff_ff, uv: Some(uv), turn: 0, biome: 0 }).collect()
+}
+
+fn find_texture<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, list: &[&str]) -> Option<String> {
+    list.iter().find(|one| zip.by_name(&format!("assets/minecraft/textures/{one}.png")).is_ok()).map(|one| one.to_string())
+}
+
+fn dye_color(name: &str) -> Option<u32> {
+    Some(match name {
+        "white" => 0xf9fffe,
+        "orange" => 0xf9801d,
+        "magenta" => 0xc74ebd,
+        "light_blue" => 0x3ab3da,
+        "yellow" => 0xfed83d,
+        "lime" => 0x80c71f,
+        "pink" => 0xf38baa,
+        "gray" => 0x474f52,
+        "light_gray" => 0x9d9d97,
+        "cyan" => 0x169c9c,
+        "purple" => 0x8932b8,
+        "blue" => 0x3c44aa,
+        "brown" => 0x835432,
+        "green" => 0x5e7c16,
+        "red" => 0xb02e26,
+        "black" => 0x1d1d21,
+        _ => return None,
+    })
+}
+
+fn standing_spin(props: &HashMap<String, String>) -> Option<(usize, f32, [f32; 3])> {
+    let turn = props.get("rotation").and_then(|one| one.parse::<f32>().ok()).unwrap_or(0.0);
+    Some((1, -22.5 * turn, [8.0, 8.0, 8.0]))
+}
+
+fn shift(point: [f32; 3], by: [f32; 3]) -> [f32; 3] {
+    [point[0] + by[0], point[1] + by[1], point[2] + by[2]]
+}
+
+fn entity_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: &str, props: &HashMap<String, String>) -> Option<BlockLook> {
+    let (namespace, name) = split_id(block);
+    if namespace != "minecraft" {
+        return None;
+    }
+    if matches!(name, "barrier" | "light" | "structure_void" | "moving_piston") {
+        return Some(BlockLook { cross_tint: 0xff_ff_ff, hidden: true, ..BlockLook::default() });
+    }
+    let white = 0xff_ff_ff;
+    if name == "shulker_box" || name.ends_with("_shulker_box") {
+        let texture = match name.strip_suffix("_shulker_box") {
+            Some(color) => format!("entity/shulker/shulker_{color}"),
+            None => "entity/shulker/shulker".to_string(),
+        };
+        let texture = find_texture(zip, &[&texture])?;
+        let (x_steps, y_steps) = match props.get("facing").map(String::as_str) {
+            Some("down") => (2, 0),
+            Some("north") => (1, 0),
+            Some("south") => (1, 2),
+            Some("east") => (1, 1),
+            Some("west") => (1, 3),
+            _ => (0, 0),
+        };
+        let placing = Placing { x_steps, y_steps, uvlock: false };
+        return made(vec![
+            place_box([0.05, 0.0, 0.05], [15.95, 8.0, 15.95], skin_faces(&texture, (0.0, 28.0), [16.0, 8.0, 16.0], (64.0, 64.0), white), &placing, None),
+            place_box([0.0, 4.0, 0.0], [16.0, 16.0, 16.0], skin_faces(&texture, (0.0, 0.0), [16.0, 12.0, 16.0], (64.0, 64.0), white), &placing, None),
+        ]);
+    }
+    let banner = name.strip_suffix("_wall_banner").map(|color| (color, true)).or_else(|| name.strip_suffix("_banner").map(|color| (color, false)));
+    if let Some((color, wall)) = banner {
+        let dye = dye_color(color)?;
+        let wood = find_texture(zip, &["entity/banner/banner_base", "entity/banner_base"])?;
+        let flag = find_texture(zip, &["entity/banner/base"])?;
+        let third = 4.0 / 3.0;
+        let sheet = (64.0, 64.0);
+        if wall {
+            let placing = Placing { x_steps: 0, y_steps: facing_steps(props), uvlock: false };
+            return made(vec![
+                place_box([third, 12.0 + 1.0 / 3.0, 1.0 / 3.0], [16.0 - third, 13.0 + 2.0 / 3.0, 1.0 + 2.0 / 3.0], skin_faces(&wood, (0.0, 42.0), [20.0, 2.0, 2.0], sheet, white), &placing, None),
+                place_box([third, -14.0 - 1.0 / 3.0, 1.0 + 2.0 / 3.0], [16.0 - third, 12.0 + 1.0 / 3.0, 2.0 + 1.0 / 3.0], skin_faces(&flag, (0.0, 0.0), [20.0, 40.0, 1.0], sheet, dye), &placing, None),
+            ]);
+        }
+        let placing = Placing { x_steps: 0, y_steps: 0, uvlock: false };
+        let spin = standing_spin(props);
+        return made(vec![
+            place_box([8.0 - 2.0 / 3.0, 0.0, 8.0 - 2.0 / 3.0], [8.0 + 2.0 / 3.0, 28.0, 8.0 + 2.0 / 3.0], skin_faces(&wood, (44.0, 0.0), [2.0, 42.0, 2.0], sheet, white), &placing, spin),
+            place_box([third, 28.0, 8.0 - 2.0 / 3.0], [16.0 - third, 29.0 + 1.0 / 3.0, 8.0 + 2.0 / 3.0], skin_faces(&wood, (0.0, 42.0), [20.0, 2.0, 2.0], sheet, white), &placing, spin),
+            place_box([third, third, 8.0 + 2.0 / 3.0], [16.0 - third, 28.0, 9.0 + 1.0 / 3.0], skin_faces(&flag, (0.0, 0.0), [20.0, 40.0, 1.0], sheet, dye), &placing, spin),
+        ]);
+    }
+    let wall = name.contains("_wall_");
+    let kind = name.replace("_wall_", "_");
+    let head = match kind.as_str() {
+        "skeleton_skull" => Some((vec!["entity/skeleton/skeleton"], (64.0, 32.0), 8.0, false)),
+        "wither_skeleton_skull" => Some((vec!["entity/skeleton/wither_skeleton"], (64.0, 32.0), 8.0, false)),
+        "zombie_head" => Some((vec!["entity/zombie/zombie"], (64.0, 64.0), 8.0, true)),
+        "player_head" => Some((vec!["entity/player/wide/steve", "entity/steve"], (64.0, 64.0), 8.0, true)),
+        "creeper_head" => Some((vec!["entity/creeper/creeper"], (64.0, 32.0), 8.0, false)),
+        "piglin_head" => Some((vec!["entity/piglin/piglin"], (64.0, 64.0), 10.0, false)),
+        _ => None,
+    };
+    if let Some((list, sheet, wide, hat)) = head {
+        let texture = find_texture(zip, &list)?;
+        let (placing, spin, low, back) = if wall {
+            (Placing { x_steps: 0, y_steps: facing_steps(props), uvlock: false }, None, 4.0, 0.0)
+        } else {
+            (Placing { x_steps: 0, y_steps: 0, uvlock: false }, standing_spin(props), 0.0, 4.0)
+        };
+        let from = [8.0 - wide / 2.0, low, back];
+        let to = [8.0 + wide / 2.0, low + 8.0, back + 8.0];
+        let mut boxes = vec![place_box(from, to, skin_faces(&texture, (0.0, 0.0), [wide, 8.0, 8.0], sheet, white), &placing, spin)];
+        if hat {
+            boxes.push(place_box(shift(from, [-0.25; 3]), shift(to, [0.25; 3]), skin_faces(&texture, (32.0, 0.0), [8.0, 8.0, 8.0], sheet, white), &placing, spin));
+        }
+        return made(boxes);
+    }
+    if kind == "dragon_head" {
+        let texture = find_texture(zip, &["entity/enderdragon/dragon"])?;
+        let sheet = (256.0, 256.0);
+        let (placing, spin, by) = if wall {
+            (Placing { x_steps: 0, y_steps: facing_steps(props), uvlock: false }, None, [0.0, 4.0, -2.0])
+        } else {
+            (Placing { x_steps: 0, y_steps: 0, uvlock: false }, standing_spin(props), [0.0, 0.0, 0.0])
+        };
+        let part = |from: [f32; 3], to: [f32; 3], at: (f32, f32), size: [f32; 3]| {
+            place_box(shift(from, by), shift(to, by), skin_faces(&texture, at, size, sheet, white), &placing, spin)
+        };
+        return made(vec![
+            part([2.0, 0.0, 2.0], [14.0, 12.0, 14.0], (112.0, 30.0), [16.0, 16.0, 16.0]),
+            part([3.5, 3.0, 14.0], [12.5, 6.75, 26.0], (176.0, 44.0), [12.0, 5.0, 16.0]),
+            part([3.5, 0.0, 14.0], [12.5, 3.0, 26.0], (176.0, 65.0), [12.0, 4.0, 16.0]),
+        ]);
+    }
+    let placing = Placing { x_steps: 0, y_steps: 0, uvlock: false };
+    match name {
+        "decorated_pot" => {
+            let base = find_texture(zip, &["entity/decorated_pot/decorated_pot_base"])?;
+            let side = find_texture(zip, &["entity/decorated_pot/decorated_pot_side"])?;
+            let mut body: Vec<RawFace> = plain_faces(&side, [1.0, 0.0, 15.0, 16.0]);
+            body[2] = RawFace { start: 2, texture: base.clone(), tint: white, uv: Some([0.0, 6.5, 7.0, 13.5]), turn: 0, biome: 0 };
+            body[3] = RawFace { start: 3, texture: base.clone(), tint: white, uv: Some([7.0, 6.5, 14.0, 13.5]), turn: 0, biome: 0 };
+            made(vec![
+                place_box([1.0, 0.0, 1.0], [15.0, 16.0, 15.0], body, &placing, None),
+                place_box([5.0, 16.0, 5.0], [11.0, 17.0, 11.0], skin_faces(&base, (0.0, 0.0), [6.0, 1.0, 6.0], (32.0, 32.0), white), &placing, None),
+                place_box([4.0, 17.0, 4.0], [12.0, 20.0, 12.0], skin_faces(&base, (0.0, 0.0), [8.0, 3.0, 8.0], (32.0, 32.0), white), &placing, None),
+            ])
+        }
+        "conduit" => {
+            let texture = find_texture(zip, &["entity/conduit/base"])?;
+            made(vec![place_box([5.0, 5.0, 5.0], [11.0, 11.0, 11.0], skin_faces(&texture, (0.0, 0.0), [6.0, 6.0, 6.0], (32.0, 16.0), white), &placing, None)])
+        }
+        "end_portal" | "end_gateway" => {
+            let texture = find_texture(zip, &["entity/end_portal/end_portal", "entity/end_portal"])?;
+            let top = if name == "end_portal" { 12.0 } else { 16.0 };
+            let mut look = made(vec![place_box([0.0; 3], [16.0, top, 16.0], plain_faces(&texture, [0.0, 0.0, 16.0, 16.0]), &placing, None)])?;
+            look.full = name == "end_gateway";
+            Some(look)
+        }
+        _ => None,
+    }
 }
 
 fn block_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: &str) -> Option<BlockLook> {
     let (bare_name, props) = state_props(block);
-    if let Some(look) = chest_look(zip, &bare_name, &props) {
+    if let Some(look) = chest_look(zip, &bare_name, &props).or_else(|| entity_look(zip, &bare_name, &props)) {
         return Some(look);
     }
     let picks = state_models(zip, block);
@@ -907,6 +1096,12 @@ fn block_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: 
         });
         let kind = tint_kind(&bare_name, tinted);
         let tint = tint_color(kind);
+        let biome = match kind {
+            "grass" => 1,
+            "foliage" => 2,
+            "water" => 3,
+            _ => 0,
+        };
         if cross {
             let texture = follow(&textures, textures.get("cross"))
                 .or_else(|| follow(&textures, textures.get("plant")))
@@ -914,6 +1109,7 @@ fn block_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: 
             if let Some(texture) = texture {
                 look.cross = texture;
                 look.cross_tint = if kind == "none" { 0xff_ff_ff } else { tint };
+                look.cross_biome = biome;
             }
             continue;
         }
@@ -926,6 +1122,7 @@ fn block_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: 
                     tint: if kind == "none" { 0xff_ff_ff } else { tint },
                     uv: vec![0.0, 0.0, 16.0, 16.0],
                     turn: 0,
+                    biome,
                 })
                 .collect();
             look.boxes.push(LookBox { from: vec![0.0; 3], to: vec![16.0; 3], faces, spin: None });
@@ -948,6 +1145,7 @@ fn block_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: 
                     tint: if tinted { tint } else { 0xff_ff_ff },
                     uv,
                     turn: face.get("rotation").and_then(|one| one.as_i64()).unwrap_or(0).rem_euclid(360) / 90,
+                    biome: if tinted { biome } else { 0 },
                 });
             }
             let spin = element.get("rotation").and_then(|turn| {
@@ -1050,8 +1248,9 @@ fn look_textures(look: &BlockLook) -> Vec<String> {
 
 fn face_image<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<RgbaImage> {
     let image = face(zip, name)?;
-    if image.width() > 64 {
-        return Some(image::imageops::resize(&image, 64, 64, image::imageops::FilterType::Nearest));
+    let most = if name.starts_with("entity/") { 256 } else { 64 };
+    if image.width() > most {
+        return Some(image::imageops::resize(&image, most, most, image::imageops::FilterType::Nearest));
     }
     Some(image)
 }
@@ -1222,6 +1421,28 @@ mod tests {
         let bed = block_look(&mut zip, "minecraft:red_bed[facing=east,part=head]").unwrap();
         assert!(!borrowed("minecraft:red_bed[facing=east,part=head]", Some(&bed)));
         assert!(face_image(&mut zip, "entity/chest/normal").is_some_and(|image| image.width() == 64));
+        assert_eq!(top.biome, 1);
+        assert!(block_look(&mut zip, "minecraft:barrier").unwrap().hidden);
+        let shulker = block_look(&mut zip, "minecraft:red_shulker_box[facing=north]").unwrap();
+        assert_eq!(shulker.boxes.len(), 2);
+        assert_eq!(shulker.boxes[1].from, vec![0.0, 0.0, 0.0]);
+        assert_eq!(shulker.boxes[1].to, vec![16.0, 16.0, 12.0]);
+        let banner = block_look(&mut zip, "minecraft:blue_banner[rotation=4]").unwrap();
+        assert_eq!(banner.boxes.len(), 3);
+        assert_eq!(banner.boxes[2].faces[0].tint, 0x3c_44_aa);
+        assert!(banner.boxes[0].spin.as_ref().is_some_and(|spin| spin.angle == -90.0));
+        let wall_banner = block_look(&mut zip, "minecraft:red_wall_banner[facing=east]").unwrap();
+        assert!(wall_banner.boxes[1].from[1] < 0.0);
+        let skull = block_look(&mut zip, "minecraft:skeleton_wall_skull[facing=south]").unwrap();
+        assert_eq!(skull.boxes[0].from, vec![4.0, 4.0, 0.0]);
+        assert_eq!(block_look(&mut zip, "minecraft:player_head[rotation=0]").unwrap().boxes.len(), 2);
+        assert!(block_look(&mut zip, "minecraft:dragon_head[rotation=0]").is_some());
+        assert!(block_look(&mut zip, "minecraft:piglin_wall_head[facing=north]").is_some());
+        assert_eq!(block_look(&mut zip, "minecraft:decorated_pot[facing=north]").unwrap().boxes.len(), 3);
+        assert!(block_look(&mut zip, "minecraft:conduit").is_some());
+        assert!(block_look(&mut zip, "minecraft:end_gateway").unwrap().full);
+        assert_eq!(block_look(&mut zip, "minecraft:end_portal").unwrap().boxes[0].to[1], 12.0);
+        assert!(face_image(&mut zip, "entity/enderdragon/dragon").is_some_and(|image| image.width() == 256));
     }
 
     #[test]

@@ -340,7 +340,7 @@ impl Palette {
         u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)
     }
 
-    fn tints(&self, biome: Option<&Biome>) -> [u32; 3] {
+    pub(crate) fn tints(&self, biome: Option<&Biome>) -> [u32; 3] {
         let fallback = Biome { temperature: 0.8, downfall: 0.4, water: 0x3f_76_e4, grass: None, foliage: None, modifier: String::new() };
         let biome = biome.unwrap_or(&fallback);
         let grass = biome.grass.unwrap_or_else(|| Palette::colormap(&self.grass, biome, 0x91_bd_59));

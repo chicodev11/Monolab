@@ -88,6 +88,8 @@ pub struct BlockBox {
     pub colors: Vec<u32>,
     pub cells: String,
     pub missing: bool,
+    pub tints: Vec<u32>,
+    pub biomes: String,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +103,14 @@ struct Section {
     #[serde(rename = "Y")]
     y: i8,
     block_states: Option<States>,
+    biomes: Option<BiomeStates>,
+}
+
+#[derive(Deserialize)]
+struct BiomeStates {
+    #[serde(default)]
+    palette: Vec<String>,
+    data: Option<fastnbt::LongArray>,
 }
 
 #[derive(Deserialize)]
@@ -222,13 +232,26 @@ pub struct Reader {
     lookup: HashMap<String, u16>,
     cells: Vec<u16>,
     missing: bool,
+    biome_names: Vec<String>,
+    column_biome: Vec<u8>,
+    column_top: Vec<i32>,
 }
 
 impl Reader {
     pub fn new(bounds: Bounds) -> Reader {
         let size = (bounds.width() * bounds.height() * bounds.depth()) as usize;
         let air = AIR[0].to_string();
-        Reader { bounds, names: vec![air.clone()], lookup: HashMap::from([(air, 0)]), cells: vec![0; size], missing: false }
+        let columns = (bounds.width() * bounds.depth()) as usize;
+        Reader {
+            bounds,
+            names: vec![air.clone()],
+            lookup: HashMap::from([(air, 0)]),
+            cells: vec![0; size],
+            missing: false,
+            biome_names: Vec::new(),
+            column_biome: vec![0; columns],
+            column_top: vec![i32::MIN; columns],
+        }
     }
 
     fn id(&mut self, name: &str) -> u16 {
@@ -243,6 +266,17 @@ impl Reader {
         self.names.push(name.clone());
         self.lookup.insert(name, next);
         next
+    }
+
+    fn biome_id(&mut self, name: &str) -> u8 {
+        if let Some(found) = self.biome_names.iter().position(|one| one == name) {
+            return found as u8;
+        }
+        if self.biome_names.len() >= u8::MAX as usize {
+            return 0;
+        }
+        self.biome_names.push(name.to_string());
+        (self.biome_names.len() - 1) as u8
     }
 
     pub fn region(&mut self, rx: i32, rz: i32, bytes: Option<&[u8]>) {
@@ -285,13 +319,25 @@ impl Reader {
             let ids: Vec<u16> = states.palette.iter().map(|one| self.id(&entry_state(one))).collect();
             let bits = if ids.len() > 1 { ((usize::BITS - (ids.len() - 1).leading_zeros()) as usize).max(4) } else { 0 };
             let data: &[i64] = states.data.as_deref().unwrap_or(&[]);
+            let biomes = section.biomes.as_ref();
+            let biome_ids: Vec<u8> = biomes.map(|one| one.palette.iter().map(|name| self.biome_id(name)).collect()).unwrap_or_default();
+            let biome_bits = if biome_ids.len() > 1 { (usize::BITS - (biome_ids.len() - 1).leading_zeros()) as usize } else { 0 };
+            let biome_data: &[i64] = biomes.and_then(|one| one.data.as_deref()).unwrap_or(&[]);
             for y in y0..=y1 {
                 for z in z0..=z1 {
                     for x in x0..=x1 {
                         let local = ((y - base) * 256 + (z - cz * 16) * 16 + (x - cx * 16)) as usize;
                         let pick = if bits == 0 { 0 } else { state_at(data, bits, local) };
                         let at = ((y - b.y0) as usize * d + (z - b.z0) as usize) * w + (x - b.x0) as usize;
-                        self.cells[at] = ids.get(pick).copied().unwrap_or(0);
+                        let id = ids.get(pick).copied().unwrap_or(0);
+                        self.cells[at] = id;
+                        let column = (z - b.z0) as usize * w + (x - b.x0) as usize;
+                        if id != 0 && !biome_ids.is_empty() && y >= self.column_top[column] {
+                            self.column_top[column] = y;
+                            let spot = (((y - base) >> 2) * 16 + ((z - cz * 16) >> 2) * 4 + ((x - cx * 16) >> 2)) as usize;
+                            let pick = if biome_bits == 0 { 0 } else { state_at(biome_data, biome_bits, spot) };
+                            self.column_biome[column] = biome_ids.get(pick).copied().unwrap_or(0);
+                        }
                     }
                 }
             }
@@ -343,6 +389,8 @@ impl Reader {
             colors,
             cells: base64::engine::general_purpose::STANDARD.encode(raw),
             missing: self.missing,
+            tints: self.biome_names.iter().flat_map(|name| palette.tints(palette.biomes.get(name))).collect(),
+            biomes: if self.biome_names.is_empty() { String::new() } else { base64::engine::general_purpose::STANDARD.encode(&self.column_biome) },
         }
     }
 }
@@ -375,6 +423,8 @@ mod tests {
         #[serde(rename = "Y")]
         y: i8,
         block_states: OutStates,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        biomes: Option<OutStates>,
     }
 
     #[derive(Serialize)]
@@ -408,6 +458,7 @@ mod tests {
                     palette: vec!["minecraft:air".into(), "minecraft:stone".into()],
                     data: fastnbt::LongArray::new(longs),
                 },
+                biomes: Some(OutStates { palette: vec!["minecraft:plains".into(), "minecraft:swamp".into()], data: fastnbt::LongArray::new(vec![1]) }),
             }],
         };
         let region = region_with(0, 0, &chunk);
@@ -422,6 +473,10 @@ mod tests {
         let at = |x: i32, y: i32, z: i32| (((y - 66) * 4 + z) * 4 + x) as usize;
         assert_eq!(cells[at(1, 67, 2)], 1);
         assert_eq!(cells.iter().filter(|one| **one != 0).count(), 1);
+        assert_eq!(view.tints.len(), 6);
+        let biomes = base64::engine::general_purpose::STANDARD.decode(view.biomes).unwrap();
+        assert_eq!(biomes.len(), 16);
+        assert_eq!(biomes[2 * 4 + 1], 1);
     }
 
     #[test]

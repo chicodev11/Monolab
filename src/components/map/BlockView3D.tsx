@@ -162,15 +162,21 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
     }
     return one;
   };
-  const built = new Map<number, { geometry: THREE.BufferGeometry; skin: THREE.Material[] }>();
-  const shape = (id: number) => {
-    const known = built.get(id);
+  const columns = box.biomes && box.tints.length ? Uint8Array.from(atob(box.biomes), (one) => one.charCodeAt(0)) : null;
+  const layer = box.width * box.depth;
+  const built = new Map<number, { geometry: THREE.BufferGeometry; skin: THREE.Material[]; biome: number; tint: number }>();
+  const shape = (id: number, tinted: boolean) => {
+    const known = built.get(id * 2 + (tinted ? 1 : 0));
     if (known) return known;
     const name = box.names[id];
     const look = skins.looks[name];
     const parts: THREE.BufferGeometry[] = [];
     const skin: THREE.Material[] = [];
-    if (look?.cross) {
+    let biome = 0;
+    let tint = 0xffffff;
+    if (look?.cross && look.crossBiome > 0 === tinted) {
+      biome = look.crossBiome;
+      tint = look.crossTint;
       const wide = Math.SQRT2 * 0.9;
       const a = new THREE.PlaneGeometry(wide, 1).rotateY(Math.PI / 4);
       const b = new THREE.PlaneGeometry(wide, 1).rotateY(-Math.PI / 4);
@@ -180,7 +186,7 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
       merged.clearGroups();
       merged.addGroup(0, merged.index?.count ?? Infinity, 0);
       parts.push(merged);
-      skin.push(material(look.cross, look.crossTint, name, true));
+      skin.push(material(look.cross, tinted ? 0xffffff : look.crossTint, name, true));
     }
     const slots = new Map<THREE.Material, { spots: number[]; uvs: number[]; normals: number[] }>();
     for (const part of look?.boxes ?? []) {
@@ -193,6 +199,11 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
       const turnPoint = (point: number[]) => (axis && pivot ? new THREE.Vector3(point[0], point[1], point[2]).sub(pivot).applyAxisAngle(axis, angle).add(pivot).toArray() : point);
       const turnNormal = (normal: number[]) => (axis ? new THREE.Vector3(normal[0], normal[1], normal[2]).applyAxisAngle(axis, angle).toArray() : normal);
       for (const face of part.faces) {
+        if (face.biome > 0 !== tinted) continue;
+        if (tinted && !biome) {
+          biome = face.biome;
+          tint = face.tint;
+        }
         const corners = [
           [[x1, y1, z1], [x1, y1, z0], [x1, y0, z1], [x1, y0, z0]],
           [[x0, y1, z0], [x0, y1, z1], [x0, y0, z0], [x0, y0, z1]],
@@ -215,7 +226,7 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
         const placed = corners.map(turnPoint);
         const order = [placed[0], placed[2], placed[1], placed[2], placed[3], placed[1]];
         const flat = [tl, bl, tr, bl, br, tr];
-        const kind = material(face.texture, face.tint, name, false);
+        const kind = material(face.texture, tinted ? 0xffffff : face.tint, name, false);
         let slot = slots.get(kind);
         if (!slot) {
           slot = { spots: [], uvs: [], normals: [] };
@@ -259,14 +270,19 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
         parts[0] = merged;
       } else parts.push(geometry);
     }
-    const made = { geometry: parts[0] ?? new THREE.BufferGeometry(), skin };
-    built.set(id, made);
+    const made = { geometry: parts[0] ?? new THREE.BufferGeometry(), skin, biome, tint };
+    built.set(id * 2 + (tinted ? 1 : 0), made);
     return made;
   };
   const partial = box.names.map((name) => {
     const look = skins.looks[name];
     return !!look && !look.full;
   });
+  const shade = new THREE.Color();
+  const tintAt = (cell: number, biome: number, otherwise: number) => {
+    const hex = columns ? box.tints[columns[cell % layer] * 3 + biome - 1] : undefined;
+    return shade.setHex(hex ?? otherwise);
+  };
   const paint = (list: number[], idOf: (cell: number) => number) => {
     const group = new THREE.Group();
     const byId = new Map<number, number[]>();
@@ -287,15 +303,19 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
         group.add(plain);
         continue;
       }
-      const { geometry, skin } = shape(id);
-      if (!skin.length) continue;
-      const mesh = new THREE.InstancedMesh(geometry, skin, cells.length);
-      cells.forEach((cell, n) => {
-        const { x, y, z } = where(box, cell);
-        mesh.setMatrixAt(n, matrix.makeTranslation(x, y, z));
-      });
-      mesh.userData.shared = true;
-      group.add(mesh);
+      if (look.hidden) continue;
+      for (const tinted of [false, true]) {
+        const { geometry, skin, biome, tint } = shape(id, tinted);
+        if (!skin.length) continue;
+        const mesh = new THREE.InstancedMesh(geometry, skin, cells.length);
+        cells.forEach((cell, n) => {
+          const { x, y, z } = where(box, cell);
+          mesh.setMatrixAt(n, matrix.makeTranslation(x, y, z));
+          if (tinted) mesh.setColorAt(n, tintAt(cell, biome, tint));
+        });
+        mesh.userData.shared = true;
+        group.add(mesh);
+      }
     }
     return group;
   };
