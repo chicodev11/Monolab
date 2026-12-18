@@ -537,8 +537,13 @@ fn block_entry<R: std::io::Read + std::io::Seek>(
         }
     }
     let color = color?;
+    let tint = tint_kind(block, tinted);
+    Some(serde_json::json!([format!("{color:06x}"), tint]))
+}
+
+fn tint_kind(block: &str, tinted: bool) -> &'static str {
     let (namespace, name) = split_id(block);
-    let tint = if namespace == "minecraft" {
+    if namespace == "minecraft" {
         match name {
             "grass_block" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "sugar_cane" | "vine" | "bush" => "grass",
             "birch_leaves" => "fixed:80a755",
@@ -559,8 +564,205 @@ fn block_entry<R: std::io::Read + std::io::Seek>(
         }
     } else {
         "none"
+    }
+}
+
+fn tint_color(kind: &str) -> u32 {
+    match kind {
+        "grass" => 0x91_bd_59,
+        "foliage" => 0x77_ab_2f,
+        "water" => 0x3f_76_e4,
+        _ => kind.strip_prefix("fixed:").and_then(|hex| u32::from_str_radix(hex, 16).ok()).unwrap_or(0xff_ff_ff),
+    }
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockLook {
+    pub faces: Vec<String>,
+    pub tints: Vec<u32>,
+    pub cross: bool,
+    pub shape: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockSkins {
+    pub version: String,
+    pub looks: HashMap<String, BlockLook>,
+    pub files: HashMap<String, String>,
+}
+
+type LookCache = (String, HashMap<String, Option<BlockLook>>, HashMap<String, String>);
+static LOOKS: Mutex<Option<LookCache>> = Mutex::new(None);
+const FACE_KEYS: [&str; 6] = ["east", "west", "up", "down", "south", "north"];
+const MOST_LOOKS: usize = 1024;
+
+fn whole_model<R: std::io::Read + std::io::Seek>(
+    zip: &mut ZipArchive<R>,
+    id: &str,
+    textures: &mut HashMap<String, serde_json::Value>,
+    elements: &mut Option<Vec<serde_json::Value>>,
+    cross: &mut bool,
+    depth: u32,
+) {
+    if depth > 12 {
+        return;
+    }
+    let (namespace, path) = split_id(id);
+    if path.ends_with("cross") && !path.contains("pot") {
+        *cross = true;
+    }
+    let Some(model) = json_at(zip, &format!("assets/{namespace}/models/{path}.json")) else {
+        return;
     };
-    Some(serde_json::json!([format!("{color:06x}"), tint]))
+    if let Some(parent) = model.get("parent").and_then(|one| one.as_str()) {
+        whole_model(zip, parent, textures, elements, cross, depth + 1);
+    }
+    if let Some(own) = model.get("textures").and_then(|one| one.as_object()) {
+        for (key, value) in own {
+            textures.insert(key.clone(), value.clone());
+        }
+    }
+    if let Some(list) = model.get("elements").and_then(|one| one.as_array()) {
+        *elements = Some(list.clone());
+    }
+}
+
+fn follow(textures: &HashMap<String, serde_json::Value>, value: Option<&serde_json::Value>) -> Option<String> {
+    let mut reference = texture_ref(value);
+    for _ in 0..8 {
+        match reference.as_deref().and_then(|one| one.strip_prefix('#')) {
+            Some(rest) => reference = texture_ref(textures.get(rest)),
+            None => break,
+        }
+    }
+    let reference = reference.filter(|one| !one.starts_with('#'))?;
+    let (namespace, path) = split_id(&reference);
+    (namespace == "minecraft").then(|| path.to_string())
+}
+
+fn state_model<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: &str) -> Option<String> {
+    let (namespace, name) = split_id(block);
+    let state = json_at(zip, &format!("assets/{namespace}/blockstates/{name}.json"))?;
+    let first = |value: &serde_json::Value| -> Option<String> {
+        let value = value.as_array().map_or(Some(value), |list| list.first())?;
+        value.get("model")?.as_str().map(str::to_string)
+    };
+    if let Some(variants) = state.get("variants").and_then(|one| one.as_object()).filter(|one| !one.is_empty()) {
+        let pick = variants.get("").or_else(|| variants.iter().find(|(key, _)| key.contains("axis=y")).map(|(_, value)| value));
+        return first(pick.or_else(|| variants.values().next())?);
+    }
+    first(state.get("multipart")?.as_array()?.first()?.get("apply")?)
+}
+
+fn block_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: &str) -> Option<BlockLook> {
+    let model = state_model(zip, block)?;
+    let mut textures = HashMap::new();
+    let mut elements = None;
+    let mut cross = false;
+    whole_model(zip, &model, &mut textures, &mut elements, &mut cross, 0);
+    let elements = elements.unwrap_or_default();
+    let particle = follow(&textures, textures.get("particle"));
+    let tinted_model = elements.iter().any(|element| {
+        element.get("faces").and_then(|one| one.as_object()).is_some_and(|faces| faces.values().any(|face| face.get("tintindex").is_some_and(|one| !one.is_null())))
+    });
+    let kind = tint_kind(block, tinted_model);
+    let tint = tint_color(kind);
+    let first = elements.first();
+    let mut faces = Vec::with_capacity(6);
+    let mut tints = Vec::with_capacity(6);
+    for key in FACE_KEYS {
+        let face = first.and_then(|element| element.pointer(&format!("/faces/{key}")));
+        let found = face.and_then(|one| follow(&textures, one.get("texture")));
+        let tinted = match face {
+            Some(face) => face.get("tintindex").is_some_and(|one| !one.is_null()),
+            None => elements.is_empty() && kind != "none",
+        };
+        faces.push(found.unwrap_or_default());
+        tints.push(if tinted || (cross && kind != "none") { tint } else { 0xff_ff_ff });
+    }
+    let fallback = faces.iter().find(|one| !one.is_empty()).cloned().or(particle)?;
+    for one in &mut faces {
+        if one.is_empty() {
+            one.clone_from(&fallback);
+        }
+    }
+    let mut shape = [16.0f64, 16.0, 16.0, 0.0, 0.0, 0.0];
+    for element in &elements {
+        let point = |key: &str, at: usize| element.get(key).and_then(|one| one.get(at)).and_then(|one| one.as_f64());
+        for axis in 0..3 {
+            if let (Some(low), Some(high)) = (point("from", axis), point("to", axis)) {
+                shape[axis] = shape[axis].min(low.min(high));
+                shape[axis + 3] = shape[axis + 3].max(low.max(high));
+            }
+        }
+    }
+    if elements.is_empty() || cross || shape[0] >= shape[3] {
+        shape = [0.0, 0.0, 0.0, 16.0, 16.0, 16.0];
+    }
+    let shape = shape.iter().map(|one| one.round().clamp(0.0, 16.0) as u8).collect();
+    Some(BlockLook { faces, tints, cross, shape })
+}
+
+fn safe_block_name(name: &str) -> bool {
+    name.len() <= 96 && name.bytes().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || matches!(one, b'_' | b'-' | b'/' | b'.' | b':'))
+}
+
+pub fn block_skins(app: &AppHandle, version: &str, names: &[String]) -> Result<BlockSkins, String> {
+    let mut held = LOOKS.locked();
+    if held.as_ref().map(|(at, _, _)| at.as_str()) != Some(version) {
+        *held = Some((version.to_string(), HashMap::new(), HashMap::new()));
+    }
+    let (_, looks, files) = held.as_mut().expect("Just added");
+    let wanted: Vec<&String> = names.iter().filter(|one| safe_block_name(one)).take(MOST_LOOKS).collect();
+    if wanted.iter().any(|one| !looks.contains_key(*one)) {
+        let path = client_jar(app, version)?;
+        let file = fs::File::open(&path).map_err(|error| error.to_string())?;
+        let mut zip = ZipArchive::new(file).map_err(|error| error.to_string())?;
+        for name in &wanted {
+            if looks.contains_key(*name) {
+                continue;
+            }
+            let look = block_look(&mut zip, name);
+            if let Some(look) = &look {
+                for face in &look.faces {
+                    if !files.contains_key(face) {
+                        let url = face_image(&mut zip, face).and_then(|image| to_data_url(&image)).unwrap_or_default();
+                        files.insert(face.clone(), url);
+                    }
+                }
+            }
+            looks.insert((*name).clone(), look);
+        }
+    }
+    let mut out = BlockSkins { version: version.to_string(), ..BlockSkins::default() };
+    for name in wanted {
+        let Some(Some(look)) = looks.get(name) else { continue };
+        if look.faces.iter().any(|face| files.get(face).is_none_or(String::is_empty)) {
+            continue;
+        }
+        for face in &look.faces {
+            if let Some(url) = files.get(face) {
+                out.files.insert(face.clone(), url.clone());
+            }
+        }
+        out.looks.insert(name.clone(), look.clone());
+    }
+    Ok(out)
+}
+
+fn face_image<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<RgbaImage> {
+    let image = face(zip, name)?;
+    if image.width() > 16 {
+        return Some(image::imageops::resize(&image, 16, 16, image::imageops::FilterType::Nearest));
+    }
+    Some(image)
+}
+
+pub fn skin_file(app: &AppHandle, version: &str, slim: bool) -> Option<String> {
+    let path = if slim { "entity/player/slim/alex.png" } else { "entity/player/wide/steve.png" };
+    files(app, version, &[path.to_string()]).ok()?.remove(path)
 }
 
 fn biome_color(value: Option<&serde_json::Value>, otherwise: &str) -> String {
@@ -678,6 +880,33 @@ mod tests {
         for (x, y) in [(0, 0), (SIZE - 1, 0), (0, SIZE - 1), (SIZE - 1, SIZE - 1)] {
             assert_eq!(drawn.get_pixel(x, y)[3], 0, "corner ({x},{y}) is filled");
         }
+    }
+
+    #[test]
+    #[ignore]
+    fn reads_block_looks_from_a_real_jar() {
+        let Ok(path) = std::env::var("SE_CLIENT_JAR") else {
+            return;
+        };
+        let mut zip = ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        let grass = block_look(&mut zip, "minecraft:grass_block").unwrap();
+        println!("{grass:?}");
+        assert_eq!(grass.faces[2], "block/grass_block_top");
+        assert_eq!(grass.tints[2], 0x91_bd_59);
+        assert_eq!(grass.tints[0], 0xff_ff_ff);
+        let log = block_look(&mut zip, "minecraft:oak_log").unwrap();
+        assert_eq!(log.faces[2], "block/oak_log_top");
+        assert_eq!(log.faces[0], "block/oak_log");
+        let flower = block_look(&mut zip, "minecraft:poppy").unwrap();
+        assert!(flower.cross);
+        let slab = block_look(&mut zip, "minecraft:stone_slab").unwrap();
+        assert_eq!(slab.shape, vec![0, 0, 0, 16, 8, 16]);
+        let water = block_look(&mut zip, "minecraft:water").unwrap();
+        assert_eq!(water.faces[0], "block/water_still");
+        assert_eq!(water.tints[0], 0x3f_76_e4);
+        let leaves = block_look(&mut zip, "minecraft:oak_leaves").unwrap();
+        println!("{leaves:?} {:?}", block_look(&mut zip, "minecraft:short_grass"));
+        assert!(face_image(&mut zip, "block/water_still").is_some_and(|image| image.width() == 16 && image.height() == 16));
     }
 
     #[test]

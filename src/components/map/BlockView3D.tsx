@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { BlockArea, BlockBox, BlockChange } from "../../lib/bindings";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { BlockArea, BlockBox, BlockChange, BlockSkins } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
@@ -13,7 +14,11 @@ type Mode = "before" | "changes" | "replay" | "after";
 type Step = { cell: number; to: number; change: BlockChange };
 type Grid = { box: BlockBox; before: Uint16Array; after: Uint16Array; moved: Map<number, "break" | "place">; steps: Step[]; touched: Set<number> };
 type PlayerMove = { at: number; player: string; x: number; y: number; z: number; yaw: number };
-type Stage = { scene: THREE.Scene; draw: () => void; base: THREE.Group | null; live: THREE.Group | null; people: THREE.Group };
+type Painter = { paint: (list: number[], idOf: (cell: number) => number) => THREE.Group; dispose: () => void };
+type Dress = { image: HTMLImageElement; slim: boolean };
+type Stage = { scene: THREE.Scene; draw: () => void; base: THREE.Group | null; live: THREE.Group | null; people: THREE.Group; painter: Painter | null; dressed: Map<string, Dress> | null };
+const PX = 1.8 / 32;
+const CLEAR = ["water", "glass", "ice", "slime", "honey", "bubble_column"];
 const SPEEDS = ["1", "4", "16", "64"] as const;
 const LEAD = 2000;
 const GAP = 4000;
@@ -72,6 +77,10 @@ function cssColor(name: string, otherwise: string) {
 
 function dispose(group: THREE.Object3D) {
   group.traverse((one) => {
+    if (one.userData.shared) {
+      if (one instanceof THREE.InstancedMesh) one.dispose();
+      return;
+    }
     if (one instanceof THREE.Mesh || one instanceof THREE.LineSegments || one instanceof THREE.Sprite) {
       one.geometry.dispose();
       const materials = Array.isArray(one.material) ? one.material : [one.material];
@@ -100,7 +109,116 @@ function cubes(box: BlockBox, list: number[], material: THREE.Material, paint: (
   return mesh;
 }
 
-function build(grid: Grid, mode: Mode): THREE.Group {
+function boxUv(geometry: THREE.BufferGeometry) {
+  const spot = geometry.getAttribute("position") as THREE.BufferAttribute;
+  const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
+  for (let at = 0; at < uv.count; at++) {
+    const x = spot.getX(at), y = spot.getY(at), z = spot.getZ(at);
+    const face = Math.floor(at / 4);
+    const [u, v] = [[1 - z, y], [z, y], [x, 1 - z], [x, z], [x, y], [1 - x, y]][face] ?? [0, 0];
+    uv.setXY(at, u, v);
+  }
+  return geometry;
+}
+
+function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painter {
+  const loader = new THREE.TextureLoader();
+  const textures = new Map<string, THREE.Texture>();
+  const materials = new Map<string, THREE.Material>();
+  const shapes = new Map<number, THREE.BufferGeometry>();
+  const colors = box.colors.map((one) => new THREE.Color().setHex(one));
+  const fallback = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const texture = (path: string) => {
+    let one = textures.get(path);
+    if (!one) {
+      one = loader.load(skins.files[path] ?? "", draw);
+      one.magFilter = THREE.NearestFilter;
+      one.minFilter = THREE.NearestMipmapLinearFilter;
+      one.colorSpace = THREE.SRGBColorSpace;
+      textures.set(path, one);
+    }
+    return one;
+  };
+  const material = (path: string, tint: number, name: string, both: boolean) => {
+    const clear = CLEAR.some((word) => name.includes(word));
+    const thin = name.includes("water") || name.includes("ice") || name.includes("bubble");
+    const key = `${path}|${tint}|${clear}|${thin}|${both}`;
+    let one = materials.get(key);
+    if (!one) {
+      one = new THREE.MeshLambertMaterial({
+        map: texture(path),
+        color: tint,
+        transparent: clear,
+        opacity: thin ? 0.7 : 1,
+        depthWrite: !clear,
+        alphaTest: clear ? 0.02 : 0.35,
+        side: both ? THREE.DoubleSide : THREE.FrontSide,
+      });
+      materials.set(key, one);
+    }
+    return one;
+  };
+  const shape = (id: number) => {
+    let one = shapes.get(id);
+    if (one) return one;
+    const look = skins.looks[box.names[id]];
+    if (look?.cross) {
+      const wide = Math.SQRT2 * 0.9;
+      const a = new THREE.PlaneGeometry(wide, 1).rotateY(Math.PI / 4);
+      const b = new THREE.PlaneGeometry(wide, 1).rotateY(-Math.PI / 4);
+      one = mergeGeometries([a, b]).translate(0.5, 0.5, 0.5);
+      a.dispose();
+      b.dispose();
+    } else {
+      const [x0, y0, z0, x1, y1, z1] = (look?.shape.length === 6 ? look.shape : [0, 0, 0, 16, 16, 16]).map((value) => value / 16);
+      one = boxUv(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
+    }
+    shapes.set(id, one);
+    return one;
+  };
+  const paint = (list: number[], idOf: (cell: number) => number) => {
+    const group = new THREE.Group();
+    const byId = new Map<number, number[]>();
+    for (const cell of list) {
+      const id = idOf(cell);
+      if (!id) continue;
+      const bucket = byId.get(id);
+      if (bucket) bucket.push(cell);
+      else byId.set(id, [cell]);
+    }
+    const matrix = new THREE.Matrix4();
+    for (const [id, cells] of byId) {
+      const name = box.names[id];
+      const look = skins.looks[name];
+      if (!look) {
+        const plain = cubes(box, cells, fallback, () => colors[id]);
+        plain.userData.shared = false;
+        group.add(plain);
+        continue;
+      }
+      const skin = look.cross ? material(look.faces[4], look.tints[4], name, true) : look.faces.map((face, at) => material(face, look.tints[at], name, false));
+      const mesh = new THREE.InstancedMesh(shape(id), skin, cells.length);
+      cells.forEach((cell, n) => {
+        const { x, y, z } = where(box, cell);
+        mesh.setMatrixAt(n, matrix.makeTranslation(x, y, z));
+      });
+      mesh.userData.shared = true;
+      group.add(mesh);
+    }
+    return group;
+  };
+  return {
+    paint,
+    dispose: () => {
+      for (const one of shapes.values()) one.dispose();
+      for (const one of materials.values()) one.dispose();
+      for (const one of textures.values()) one.dispose();
+      fallback.dispose();
+    },
+  };
+}
+
+function build(grid: Grid, mode: Mode, painter: Painter | null): THREE.Group {
   const { box } = grid;
   const replay = mode === "replay";
   const cells = mode === "before" || replay ? grid.before : grid.after;
@@ -136,6 +254,8 @@ function build(grid: Grid, mode: Mode): THREE.Group {
     const rest = solid.concat(clear).filter((cell) => !still.has(cell));
     if (rest.length) group.add(cubes(box, rest, ghost, () => new THREE.Color(0x9aa0a8)));
     if (still.size) group.add(cubes(box, [...still], new THREE.MeshLambertMaterial({ color: 0xffffff }), (cell) => (grid.moved.get(cell) === "break" ? broke : made), 1.02));
+  } else if (painter) {
+    group.add(painter.paint(solid.concat(clear), (cell) => cells[cell]));
   } else {
     if (solid.length) group.add(cubes(box, solid, new THREE.MeshLambertMaterial({ color: 0xffffff }), (cell) => colors[cells[cell]]));
     if (clear.length) group.add(cubes(box, clear, new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }), (cell) => colors[cells[cell]]));
@@ -143,7 +263,7 @@ function build(grid: Grid, mode: Mode): THREE.Group {
   return group;
 }
 
-function buildLive(grid: Grid, count: number): THREE.Group {
+function buildLive(grid: Grid, count: number, painter: Painter | null): THREE.Group {
   const { box } = grid;
   const state = new Map<number, number>();
   for (const cell of grid.touched) state.set(cell, grid.before[cell]);
@@ -151,7 +271,8 @@ function buildLive(grid: Grid, count: number): THREE.Group {
   const colors = box.colors.map((one) => new THREE.Color().setHex(one));
   const shown = [...state].filter(([, one]) => one !== 0);
   const group = new THREE.Group();
-  if (shown.length) group.add(cubes(box, shown.map(([cell]) => cell), new THREE.MeshLambertMaterial({ color: 0xffffff }), (cell) => colors[state.get(cell) ?? 0]));
+  if (shown.length && painter) group.add(painter.paint(shown.map(([cell]) => cell), (cell) => state.get(cell) ?? 0));
+  else if (shown.length) group.add(cubes(box, shown.map(([cell]) => cell), new THREE.MeshLambertMaterial({ color: 0xffffff }), (cell) => colors[state.get(cell) ?? 0]));
   const last = count > 0 ? grid.steps[count - 1] : null;
   if (last) {
     const { x, y, z } = where(box, last.cell);
@@ -196,25 +317,88 @@ function personColor(name: string) {
   return new THREE.Color().setHSL((hash % 360) / 360, 0.45, 0.62);
 }
 
-function makePerson(name: string, grow: number) {
+function skinBox(material: THREE.Material, size: [number, number, number], at: [number, number], high: number, grow = 0) {
+  const [w, h, d] = size;
+  const [u, v] = at;
+  const geometry = new THREE.BoxGeometry((w + grow) * PX, (h + grow) * PX, (d + grow) * PX);
+  const rects = [
+    [u + d + w, v + d, d, h],
+    [u, v + d, d, h],
+    [u + d, v, w, d],
+    [u + d + w, v, w, d],
+    [u + d, v + d, w, h],
+    [u + 2 * d + w, v + d, w, h],
+  ];
+  const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
+  rects.forEach(([x, y, rw, rh], face) => {
+    const u0 = x / 64, u1 = (x + rw) / 64, v0 = 1 - y / high, v1 = 1 - (y + rh) / high;
+    uv.setXY(face * 4, u0, v0);
+    uv.setXY(face * 4 + 1, u1, v0);
+    uv.setXY(face * 4 + 2, u0, v1);
+    uv.setXY(face * 4 + 3, u1, v1);
+  });
+  return new THREE.Mesh(geometry, material);
+}
+
+function dressed(dress: Dress) {
+  const texture = new THREE.Texture(dress.image);
+  texture.needsUpdate = true;
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const high = dress.image.naturalHeight >= 64 ? 64 : 32;
+  const legacy = high === 32;
+  const inner = new THREE.MeshLambertMaterial({ map: texture, alphaTest: 0.5 });
+  const outer = new THREE.MeshLambertMaterial({ map: texture, alphaTest: 0.5, side: THREE.DoubleSide });
+  const arm = dress.slim ? 3 : 4;
+  const figure = new THREE.Group();
+  const part = (size: [number, number, number], at: [number, number], over: [number, number] | null, grow: number, x: number, y: number, pivot?: number) => {
+    const holder = new THREE.Group();
+    const pieces = [skinBox(inner, size, at, high)];
+    if (over) pieces.push(skinBox(outer, size, over, high, grow));
+    for (const piece of pieces) {
+      piece.position.y = pivot === undefined ? 0 : (y - pivot) * PX;
+      holder.add(piece);
+    }
+    holder.position.set(x * PX, (pivot ?? y) * PX, 0);
+    figure.add(holder);
+    return holder;
+  };
+  part([8, 8, 8], [0, 0], [32, 0], 1, 0, 28);
+  part([8, 12, 4], [16, 16], legacy ? null : [16, 32], 0.5, 0, 18);
+  const limbs = {
+    rightArm: part([arm, 12, 4], [40, 16], legacy ? null : [40, 32], 0.5, -(4 + arm / 2), 18, 22),
+    leftArm: part([arm, 12, 4], legacy ? [40, 16] : [32, 48], legacy ? null : [48, 48], 0.5, 4 + arm / 2, 18, 22),
+    rightLeg: part([4, 12, 4], [0, 16], legacy ? null : [0, 32], 0.5, -2, 6, 12),
+    leftLeg: part([4, 12, 4], legacy ? [0, 16] : [16, 48], legacy ? null : [0, 48], 0.5, 2, 6, 12),
+  };
+  figure.userData.limbs = limbs;
+  return figure;
+}
+
+function makePerson(name: string, grow: number, dress?: Dress) {
   const person = new THREE.Group();
-  const body = new THREE.Group();
+  const body = dress ? dressed(dress) : new THREE.Group();
   body.scale.setScalar(grow);
-  const material = new THREE.MeshLambertMaterial({ color: personColor(name) });
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.2, 0.3), material);
-  legs.position.y = 0.6;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), material);
-  head.position.y = 1.5;
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.2), new THREE.MeshLambertMaterial({ color: 0x222222 }));
-  nose.position.set(0, 1.5, 0.3);
-  body.add(legs, head, nose);
+  person.userData.limbs = body.userData.limbs;
+  if (!dress) {
+    const material = new THREE.MeshLambertMaterial({ color: personColor(name) });
+    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.2, 0.3), material);
+    legs.position.y = 0.6;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), material);
+    head.position.y = 1.5;
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.2), new THREE.MeshLambertMaterial({ color: 0x222222 }));
+    nose.position.set(0, 1.5, 0.3);
+    body.add(legs, head, nose);
+  }
   const tag = nameTag(name);
   tag.position.y = 2 * grow;
   person.add(body, tag);
   return person;
 }
 
-function placeAt(moves: PlayerMove[], time: number): PlayerMove | null {
+function placeAt(moves: PlayerMove[], time: number): { spot: PlayerMove; moving: boolean } | null {
   let low = 0;
   let high = moves.length - 1;
   if (high < 0 || moves[0].at > time) return null;
@@ -226,10 +410,11 @@ function placeAt(moves: PlayerMove[], time: number): PlayerMove | null {
   const was = moves[low];
   if (time - was.at > STALE) return null;
   const next = moves[low + 1];
-  if (!next || next.at - was.at > GAP) return was;
+  if (!next || next.at - was.at > GAP) return { spot: was, moving: false };
   const t = (time - was.at) / (next.at - was.at);
   const turn = ((((next.yaw - was.yaw) % 360) + 540) % 360) - 180;
-  return { ...was, x: was.x + (next.x - was.x) * t, y: was.y + (next.y - was.y) * t, z: was.z + (next.z - was.z) * t, yaw: was.yaw + turn * t };
+  const moving = Math.hypot(next.x - was.x, next.z - was.z) > 0.05;
+  return { spot: { ...was, x: was.x + (next.x - was.x) * t, y: was.y + (next.y - was.y) * t, z: was.z + (next.z - was.z) * t, yaw: was.yaw + turn * t }, moving };
 }
 
 function clock(at: number) {
@@ -266,6 +451,8 @@ export function BlockView3D({
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>("4");
   const stage = useRef<Stage | null>(null);
+  const [skins, setSkins] = useState<BlockSkins | null | undefined>(undefined);
+  const [dresses, setDresses] = useState<Map<string, Dress> | null>(null);
 
   useEffect(() => {
     let gone = false;
@@ -302,6 +489,45 @@ export function BlockView3D({
       gone = true;
     };
   }, [serverId, area.world, span, box]);
+
+  useEffect(() => {
+    if (!box) return;
+    let gone = false;
+    setSkins(undefined);
+    commands
+      .blockSkins(serverId, box.names)
+      .then((found) => !gone && setSkins(found))
+      .catch(() => !gone && setSkins(null));
+    return () => {
+      gone = true;
+    };
+  }, [serverId, box]);
+
+  const walkers = useMemo(() => [...new Set(moves.map((one) => one.player))].sort().join("\n"), [moves]);
+  useEffect(() => {
+    if (!walkers) return;
+    let gone = false;
+    commands
+      .playerSkins(serverId, walkers.split("\n"))
+      .then((found) =>
+        Promise.all(
+          found.map(
+            (one) =>
+              new Promise<[string, Dress] | null>((done) => {
+                const image = new Image();
+                image.onload = () => done([one.name, { image, slim: one.slim }]);
+                image.onerror = () => done(null);
+                image.src = one.skin;
+              }),
+          ),
+        ),
+      )
+      .then((list) => !gone && setDresses(new Map(list.filter((one): one is [string, Dress] => one !== null))))
+      .catch(() => !gone && setDresses(new Map()));
+    return () => {
+      gone = true;
+    };
+  }, [serverId, walkers]);
 
   const grid = useMemo(() => (box ? makeGrid(box, changes) : null), [box, changes]);
   const paths = useMemo(() => {
@@ -412,7 +638,7 @@ export function BlockView3D({
       });
     };
     controls.addEventListener("change", draw);
-    stage.current = { scene, draw, base: null, live: null, people };
+    stage.current = { scene, draw, base: null, live: null, people, painter: null, dressed: null };
     const fit = () => {
       const w = element.clientWidth || 1;
       const h = element.clientHeight || 1;
@@ -425,6 +651,7 @@ export function BlockView3D({
     watch.observe(element);
     fit();
     return () => {
+      stage.current?.painter?.dispose();
       stage.current = null;
       watch.disconnect();
       cancelAnimationFrame(frame);
@@ -437,54 +664,84 @@ export function BlockView3D({
 
   useEffect(() => {
     const now = stage.current;
-    if (!now || !grid) return;
+    if (!now || !grid || skins === undefined) return;
+    for (const one of [now.base, now.live]) {
+      if (!one) continue;
+      now.scene.remove(one);
+      dispose(one);
+    }
+    now.base = null;
+    now.live = null;
+    now.painter?.dispose();
+    now.painter = skins ? makePainter(grid.box, skins, now.draw) : null;
+  }, [grid, skins]);
+
+  useEffect(() => {
+    const now = stage.current;
+    if (!now || !grid || skins === undefined) return;
     if (now.base) {
       now.scene.remove(now.base);
       dispose(now.base);
     }
-    now.base = build(grid, mode);
+    now.base = build(grid, mode, now.painter);
     now.scene.add(now.base);
     now.draw();
-  }, [grid, mode]);
+  }, [grid, mode, skins]);
 
   useEffect(() => {
     const now = stage.current;
-    if (!now || !grid) return;
+    if (!now || !grid || skins === undefined) return;
     if (now.live) {
       now.scene.remove(now.live);
       dispose(now.live);
       now.live = null;
     }
     if (mode === "replay") {
-      now.live = buildLive(grid, count);
+      now.live = buildLive(grid, count, now.painter);
       now.scene.add(now.live);
     }
     now.draw();
-  }, [grid, mode, count]);
+  }, [grid, mode, count, skins]);
 
   useEffect(() => {
     const now = stage.current;
     if (!now || !grid) return;
+    if (now.dressed !== dresses) {
+      for (const one of [...now.people.children]) {
+        now.people.remove(one);
+        dispose(one);
+      }
+      now.dressed = dresses;
+    }
     const bodies = new Map(now.people.children.map((one) => [one.name, one]));
     for (const [name, list] of paths) {
-      const spot = mode === "replay" ? placeAt(list, time) : null;
+      const found = mode === "replay" ? placeAt(list, time) : null;
+      const spot = found?.spot;
       let body = bodies.get(name);
       if (!spot) {
         if (body) body.visible = false;
         continue;
       }
       if (!body) {
-        body = makePerson(name, Math.max(1, Math.max(grid.box.width, grid.box.depth) / 64));
+        body = makePerson(name, Math.max(1, Math.max(grid.box.width, grid.box.depth) / 64), dresses?.get(name));
         body.name = name;
         now.people.add(body);
       }
       body.visible = true;
       body.position.set(spot.x - grid.box.x, spot.y - grid.box.y, spot.z - grid.box.z);
       body.rotation.y = (-spot.yaw * Math.PI) / 180;
+      const limbs = body.userData.limbs as Record<string, THREE.Object3D> | undefined;
+      if (limbs) {
+        const swing = found?.moving && !reducedMotion() ? Math.sin(time / 90) * 0.6 : 0;
+        limbs.rightLeg.rotation.x = swing;
+        limbs.leftLeg.rotation.x = -swing;
+        limbs.rightArm.rotation.x = -swing;
+        limbs.leftArm.rotation.x = swing;
+      }
     }
     for (const [name, body] of bodies) if (!paths.has(name)) body.visible = false;
     now.draw();
-  }, [grid, mode, time, paths]);
+  }, [grid, mode, time, paths, dresses]);
 
   useEffect(() => {
     if (inline) return;
@@ -544,6 +801,8 @@ export function BlockView3D({
           <p className="block-view-note">{error}</p>
         ) : !grid ? (
           <p className="block-view-note">{tr("Reading world files…")}</p>
+        ) : skins === undefined ? (
+          <p className="block-view-note">{tr("Loading block textures…")}</p>
         ) : null}
         <div ref={host} className="block-view-canvas" />
         {grid && mode === "changes" && (

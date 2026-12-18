@@ -3053,6 +3053,38 @@ pub(crate) async fn player_moves(app: AppHandle, id: String, world: String, days
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn block_skins(app: AppHandle, id: String, names: Vec<String>) -> Result<world::textures::BlockSkins, String> {
+    let instance = instance_by_id(&app, &id)?;
+    off_runtime(|| {
+        let version = world::textures::art_version(&app, &instance.version)?;
+        world::textures::block_skins(&app, &version, &names)
+    })
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn player_skins(app: AppHandle, id: String, names: Vec<String>) -> Result<Vec<server::mojang::PlayerSkin>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    let cache = mojang_cache_dir(&app)?;
+    off_runtime(|| {
+        let version = world::textures::art_version(&app, &instance.version).ok();
+        let mut out = Vec::new();
+        for name in names.iter().take(64) {
+            if let Some((bytes, slim)) = server::mojang::skin_by_name(&cache, name) {
+                out.push(server::mojang::PlayerSkin { name: name.clone(), skin: server::mojang::skin_url(&bytes), slim, real: true });
+                continue;
+            }
+            let slim = name.bytes().fold(0u32, |sum, one| sum.wrapping_mul(31).wrapping_add(u32::from(one))) % 2 == 1;
+            if let Some(skin) = version.as_deref().and_then(|version| world::textures::skin_file(&app, version, slim)) {
+                out.push(server::mojang::PlayerSkin { name: name.clone(), skin, slim, real: false });
+            }
+        }
+        Ok(out)
+    })
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) async fn block_box(app: AppHandle, id: String, area: world::blockview::BlockArea, extra: Vec<String>) -> Result<world::blockview::BlockBox, String> {
     let instance = instance_by_id(&app, &id)?;
     let bounds = world::blockview::Bounds::fit(area.x0, area.y0, area.z0, area.x1, area.y1, area.z1);

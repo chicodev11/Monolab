@@ -119,6 +119,8 @@ export const commands = {
 	blockLog: (id: string, day: string, player: string, world: string) => __TAURI_INVOKE<BlockLogPage>("block_log", { id, day, player, world }),
 	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
 	playerMoves: (id: string, world: string, days: string[], window: MoveWindow) => __TAURI_INVOKE<PlayerMove[]>("player_moves", { id, world, days, window }),
+	blockSkins: (id: string, names: string[]) => __TAURI_INVOKE<BlockSkins>("block_skins", { id, names }),
+	playerSkins: (id: string, names: string[]) => __TAURI_INVOKE<PlayerSkin[]>("player_skins", { id, names }),
 	proxyNetwork: (id: string) => __TAURI_INVOKE<ProxyNetwork>("proxy_network", { id }),
 	linkProxy: (id: string, servers: string[], first: string) => __TAURI_INVOKE<string[]>("link_proxy", { id, servers, first }),
 	backupEntryText: (id: string, fileName: string, path: string) => __TAURI_INVOKE<string | null>("backup_entry_text", { id, fileName, path }),
@@ -871,6 +873,19 @@ export type BlockLogPage = {
 	players: string[],
 	changes: BlockChange[],
 	more: boolean,
+};
+
+export type BlockLook = {
+	faces: string[],
+	tints: number[],
+	cross: boolean,
+	shape: number[],
+};
+
+export type BlockSkins = {
+	version: string,
+	looks: { [key in string]: BlockLook },
+	files: { [key in string]: string },
 };
 
 export type Bookmark = {
@@ -2133,6 +2148,13 @@ export type PlayerMove = {
 export type PlayerSession = {
 	joined: string,
 	left: string,
+};
+
+export type PlayerSkin = {
+	name: string,
+	skin: string,
+	slim: boolean,
+	real: boolean,
 };
 
 export type PlayerSnapshot = {

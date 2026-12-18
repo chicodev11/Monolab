@@ -5594,6 +5594,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             block_log,
             block_box,
             player_moves,
+            block_skins,
+            player_skins,
             proxy_network,
             link_proxy,
             backup_entry_text,

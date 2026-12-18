@@ -72,7 +72,7 @@ fn head_icon(skin: &[u8]) -> Result<String, String> {
     Ok(format!("data:image/png;base64,{}", STANDARD.encode(buffer.into_inner())))
 }
 
-fn fetch_head(client: &reqwest::blocking::Client, uuid: &str) -> Option<String> {
+fn fetch_skin(client: &reqwest::blocking::Client, uuid: &str) -> Option<(Vec<u8>, bool)> {
     let session = format!("https://sessionserver.mojang.com/session/minecraft/profile/{}", uuid.replace('-', ""));
     let profile: serde_json::Value = client.get(session).send().ok()?.json().ok()?;
     let encoded = profile
@@ -85,8 +85,61 @@ fn fetch_head(client: &reqwest::blocking::Client, uuid: &str) -> Option<String> 
     let decoded = STANDARD.decode(encoded).ok()?;
     let textures: serde_json::Value = serde_json::from_slice(&decoded).ok()?;
     let skin_url = textures.pointer("/textures/SKIN/url")?.as_str()?;
+    let slim = textures.pointer("/textures/SKIN/metadata/model").and_then(|one| one.as_str()) == Some("slim");
     let bytes = client.get(skin_url).send().ok()?.bytes().ok()?;
-    head_icon(&bytes).ok()
+    Some((bytes.to_vec(), slim))
+}
+
+fn fetch_head(client: &reqwest::blocking::Client, uuid: &str) -> Option<String> {
+    head_icon(&fetch_skin(client, uuid)?.0).ok()
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerSkin {
+    pub name: String,
+    pub skin: String,
+    pub slim: bool,
+    pub real: bool,
+}
+
+fn fresh(path: &Path) -> bool {
+    fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|at| at.elapsed().ok())
+        .is_some_and(|age| age.as_secs() < PROFILE_TTL_SECONDS)
+}
+
+pub fn skin_by_name(cache_dir: &Path, name: &str) -> Option<(Vec<u8>, bool)> {
+    let profile = lookup_by_name(cache_dir, name).ok()?;
+    let key = profile.uuid.replace('-', "");
+    let png = cache_dir.join(format!("skin-{key}.png"));
+    let slim = cache_dir.join(format!("skin-{key}.slim"));
+    let none = cache_dir.join(format!("skin-{key}.none"));
+    if fresh(&png) {
+        return Some((fs::read(&png).ok()?, slim.is_file()));
+    }
+    if fresh(&none) {
+        return None;
+    }
+    let found = client().ok().and_then(|client| fetch_skin(&client, &key)).filter(|(bytes, _)| image::load_from_memory(bytes).is_ok());
+    let _ = fs::create_dir_all(cache_dir);
+    match &found {
+        Some((bytes, is_slim)) => {
+            let _ = fs::write(&png, bytes);
+            let _ = if *is_slim { fs::write(&slim, b"") } else { fs::remove_file(&slim) };
+            let _ = fs::remove_file(&none);
+        }
+        None => {
+            let _ = fs::write(&none, b"");
+        }
+    }
+    found
+}
+
+pub fn skin_url(bytes: &[u8]) -> String {
+    format!("data:image/png;base64,{}", STANDARD.encode(bytes))
 }
 
 pub fn lookup_by_name(cache_dir: &Path, name: &str) -> Result<MojangProfile, String> {
