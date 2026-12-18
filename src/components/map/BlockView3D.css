@@ -16,3 +16,4 @@
 .block-view-replay input[type="range"] { flex: 1 1 auto; min-width: 120px; padding: 0; accent-color: var(--text-2); }
 .block-view-step { min-width: 64px; color: var(--text-2); font-size: var(--fs-label); font-variant-numeric: tabular-nums; text-align: right; }
 .block-view-now { flex: 0 1 320px; overflow: hidden; color: var(--text-2); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
+.block-view-inline { position: absolute; inset: 0; z-index: 7; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 12px; padding: 12px; border-radius: var(--r-lg); background: var(--panel); }

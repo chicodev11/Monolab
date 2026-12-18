@@ -5176,5 +5176,7 @@
   "The highest memory a server's Overview slider goes to.": "서버 개요의 메모리 슬라이더가 갈 수 있는 최대값이에요.",
   "Before the first change": "첫 변경 전",
   "Replay": "재생",
-  "Replay position": "재생 위치"
+  "Replay position": "재생 위치",
+  "Back to the map": "지도로 돌아가기",
+  "See the screen in 3D": "지금 화면을 3D로 보기"
 }

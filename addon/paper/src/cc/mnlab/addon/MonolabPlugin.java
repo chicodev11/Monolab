@@ -17,6 +17,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
     private static final int MOST_ARGS = 40;
 
     private static final long LIVE_TICKS = 20L;
+    private static final long MOVE_TICKS = 10L;
 
     private static final long PERF_TICKS = 20L * 60L;
 
@@ -25,6 +26,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
     private ScheduledTask flusher;
 
     private ScheduledTask liveTask;
+    private ScheduledTask moveTask;
     private ScheduledTask perfTask;
     private ScheduledTask mapTask;
     private ScheduledTask studioTask;
@@ -116,6 +118,10 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                 getServer()
                         .getGlobalRegionScheduler()
                         .runAtFixedRate(this, task -> logPerf(), PERF_TICKS, PERF_TICKS);
+        moveTask =
+                getServer()
+                        .getGlobalRegionScheduler()
+                        .runAtFixedRate(this, task -> blocks.sample(getServer().getOnlinePlayers()), MOVE_TICKS, MOVE_TICKS);
         startMap();
         startStudio();
         getLogger().info("Starting the Monolab monitor: " + eventFolder());
@@ -128,6 +134,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         }
         if (liveTask != null) {
             liveTask.cancel();
+        }
+        if (moveTask != null) {
+            moveTask.cancel();
         }
         if (perfTask != null) {
             perfTask.cancel();

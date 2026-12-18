@@ -74,9 +74,76 @@ pub fn page(days: Vec<String>, day: String, text: &str, player: &str, world: &st
     BlockLogPage { days, day, players, changes, more }
 }
 
+pub const MOST_MOVES: usize = 200_000;
+
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerMove {
+    pub at: u64,
+    pub player: String,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub yaw: f32,
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveWindow {
+    pub x0: i32,
+    pub z0: i32,
+    pub x1: i32,
+    pub z1: i32,
+    pub from: f64,
+    pub to: f64,
+}
+
+pub fn moves_in(text: &str, world: &str, window: MoveWindow, out: &mut Vec<PlayerMove>) {
+    let (x0, x1) = (f64::from(window.x0.min(window.x1)), f64::from(window.x0.max(window.x1)) + 1.0);
+    let (z0, z1) = (f64::from(window.z0.min(window.z1)), f64::from(window.z0.max(window.z1)) + 1.0);
+    for line in text.lines() {
+        if out.len() >= MOST_MOVES {
+            return;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(line) else { continue };
+        let number = |key: &str| value.get(key).and_then(|one| one.as_f64());
+        let (Some(at), Some(x), Some(y), Some(z)) = (number("at"), number("x"), number("y"), number("z")) else { continue };
+        if at < window.from || at > window.to || x < x0 || x >= x1 || z < z0 || z >= z1 {
+            continue;
+        }
+        if !world.is_empty() && value.get("w").and_then(|one| one.as_str()) != Some(world) {
+            continue;
+        }
+        out.push(PlayerMove {
+            at: at as u64,
+            player: value.get("p").and_then(|one| one.as_str()).unwrap_or_default().to_string(),
+            x: x as f32,
+            y: y as f32,
+            z: z as f32,
+            yaw: number("yaw").unwrap_or(0.0) as f32,
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_moves_inside_the_window() {
+        let text = concat!(
+            "{\"at\":10,\"p\":\"Alex\",\"w\":\"minecraft:overworld\",\"x\":5.5,\"y\":64,\"z\":5.5,\"yaw\":90}\n",
+            "{\"at\":20,\"p\":\"Alex\",\"w\":\"minecraft:overworld\",\"x\":50.5,\"y\":64,\"z\":5.5}\n",
+            "{\"at\":30,\"p\":\"Steve\",\"w\":\"minecraft:the_nether\",\"x\":6,\"y\":64,\"z\":6}\n",
+            "{\"at\":99,\"p\":\"Steve\",\"w\":\"minecraft:overworld\",\"x\":6,\"y\":64,\"z\":6}\n",
+            "bad\n",
+        );
+        let mut out = Vec::new();
+        moves_in(text, "minecraft:overworld", MoveWindow { x0: 0, z0: 0, x1: 15, z1: 15, from: 0.0, to: 50.0 }, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].player, "Alex");
+        assert_eq!(out[0].yaw, 90.0);
+    }
 
     #[test]
     fn reads_newest_first_and_filters() {

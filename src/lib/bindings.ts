@@ -118,6 +118,7 @@ export const commands = {
 	playerInfo: (id: string, uuid: string, name: string) => __TAURI_INVOKE<PlayerInfo>("player_info", { id, uuid, name }),
 	blockLog: (id: string, day: string, player: string, world: string) => __TAURI_INVOKE<BlockLogPage>("block_log", { id, day, player, world }),
 	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
+	playerMoves: (id: string, world: string, days: string[], window: MoveWindow) => __TAURI_INVOKE<PlayerMove[]>("player_moves", { id, world, days, window }),
 	proxyNetwork: (id: string) => __TAURI_INVOKE<ProxyNetwork>("proxy_network", { id }),
 	linkProxy: (id: string, servers: string[], first: string) => __TAURI_INVOKE<string[]>("link_proxy", { id, servers, first }),
 	backupEntryText: (id: string, fileName: string, path: string) => __TAURI_INVOKE<string | null>("backup_entry_text", { id, fileName, path }),
@@ -1796,6 +1797,15 @@ export type MojangProfile = {
 	fetchedAt?: number,
 };
 
+export type MoveWindow = {
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+	from: number | null,
+	to: number | null,
+};
+
 export type MrpackFileEntry = {
 	path: string,
 	compatibility: string,
@@ -2109,6 +2119,15 @@ export type PlayerInfo = {
 	files: PlayerDataFile[],
 	lastSavedAt: number,
 	history: PlayerHistory | null,
+};
+
+export type PlayerMove = {
+	at: number,
+	player: string,
+	x: number | null,
+	y: number | null,
+	z: number | null,
+	yaw: number | null,
 };
 
 export type PlayerSession = {

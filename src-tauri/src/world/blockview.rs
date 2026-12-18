@@ -5,11 +5,12 @@ use std::collections::HashMap;
 use super::chunkstats::{location, payload};
 use super::worldmap::Palette;
 
-pub const MAX_SIDE: i32 = 64;
+pub const MAX_SIDE: i32 = 256;
 pub const MAX_HEIGHT: i32 = 96;
 pub const MAX_SCAN: i32 = 384;
 const DIG: i32 = 12;
 const MAX_EXTRA: usize = 512;
+const MAX_CELLS: i32 = 4_000_000;
 
 pub type RegionBytes = ((i32, i32), Option<Vec<u8>>);
 const AIR: [&str; 4] = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air", ""];
@@ -261,17 +262,18 @@ impl Reader {
         let colors = self.names.iter().map(|name| palette.known(name).unwrap_or_else(|| guess(name))).collect();
         let mut b = self.bounds;
         let layer = (b.width() * b.depth()) as usize;
+        let most = MAX_HEIGHT.min((MAX_CELLS / (b.width() * b.depth())).max(32));
         let mut cells = &self.cells[..];
-        if b.height() > MAX_HEIGHT {
+        if b.height() > most {
             let filled = |y: i32| cells[(y - b.y0) as usize * layer..(y - b.y0 + 1) as usize * layer].iter().any(|one| *one != 0);
-            let top = (b.y0..=b.y1).rev().find(|y| filled(*y)).unwrap_or(b.y0 + MAX_HEIGHT - 1).max(b.y0 + MAX_HEIGHT - 1);
+            let top = (b.y0..=b.y1).rev().find(|y| filled(*y)).unwrap_or(b.y0 + most - 1).max(b.y0 + most - 1);
             let mut ground = top;
             for column in 0..layer {
                 if let Some(y) = (b.y0..=top).rev().find(|y| cells[(y - b.y0) as usize * layer + column] != 0) {
                     ground = ground.min(y);
                 }
             }
-            let low = (top - MAX_HEIGHT + 1).max(ground - DIG).min(top - 15).max(b.y0);
+            let low = (top - most + 1).max(ground - DIG).min(top - 15).max(b.y0);
             cells = &cells[(low - b.y0) as usize * layer..(top - b.y0 + 1) as usize * layer];
             b.y0 = low;
             b.y1 = top;

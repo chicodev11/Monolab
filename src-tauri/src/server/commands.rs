@@ -3024,6 +3024,35 @@ pub(crate) async fn block_log(app: AppHandle, id: String, day: String, player: S
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) async fn player_moves(app: AppHandle, id: String, world: String, days: Vec<String>, window: server::block_log::MoveWindow) -> Result<Vec<server::block_log::PlayerMove>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    if !block_log_supported(&instance) {
+        return Ok(Vec::new());
+    }
+    let folder = format!("{}/moves", remote_addon_data_dir(&instance));
+    let mut out = Vec::new();
+    for day in days.iter().take(4).filter_map(|one| server::block_log::is_day(&format!("{one}.jsonl"))) {
+        let path = format!("{folder}/{day}.jsonl");
+        let text = if is_far(&instance) {
+            match far_read_bytes(&app, &instance, &path, 256 * 1024 * 1024).await {
+                Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+                Err(_) => continue,
+            }
+        } else {
+            let full = Path::new(&instance.path).join(&path);
+            match off_runtime(move || fs::read_to_string(full).map_err(|error| error.to_string())) {
+                Ok(text) => text,
+                Err(_) => continue,
+            }
+        };
+        server::block_log::moves_in(&text, world.trim(), window, &mut out);
+    }
+    out.sort_by_key(|one| one.at);
+    Ok(out)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) async fn block_box(app: AppHandle, id: String, area: world::blockview::BlockArea, extra: Vec<String>) -> Result<world::blockview::BlockBox, String> {
     let instance = instance_by_id(&app, &id)?;
     let bounds = world::blockview::Bounds::fit(area.x0, area.y0, area.z0, area.x1, area.y1, area.z1);

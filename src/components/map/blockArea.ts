@@ -23,9 +23,9 @@ export function areaAround(changes: BlockChange[], pick: BlockChange): BlockArea
   return { world: pick.world, x0, y0, z0, x1, y1, z1 };
 }
 
-export function areaOfRect(world: string, minX: number, minZ: number, maxX: number, maxZ: number): BlockArea {
-  const [x0, x1] = squeeze(minX, maxX, Math.floor((minX + maxX) / 2), SIDE);
-  const [z0, z1] = squeeze(minZ, maxZ, Math.floor((minZ + maxZ) / 2), SIDE);
+export function areaOfRect(world: string, minX: number, minZ: number, maxX: number, maxZ: number, side = SIDE): BlockArea {
+  const [x0, x1] = squeeze(minX, maxX, Math.floor((minX + maxX) / 2), side);
+  const [z0, z1] = squeeze(minZ, maxZ, Math.floor((minZ + maxZ) / 2), side);
   return { world, x0, y0: -64, z0, x1, y1: 319, z1 };
 }
 

@@ -137,7 +137,7 @@ export function WorldMap({
   players?: string[];
   onSendPlayer?: ((name: string, x: number, z: number) => void) | null;
   dots?: { x: number; z: number; place: boolean }[] | null;
-  onView3d?: ((area: MapArea) => void) | null;
+  onView3d?: ((area: MapArea, whole?: boolean) => void) | null;
 }) {
   const drawn = useSmoothPins(pins, true);
   const box = useRef<HTMLDivElement>(null);
@@ -907,6 +907,27 @@ export function WorldMap({
             }
           >
             <Icon name="image" />
+          </button>
+        )}
+        {onView3d && (
+          <button
+            className="map-tool"
+            data-tip={tr("See the screen in 3D")}
+            aria-label={tr("See the screen in 3D")}
+            disabled={size.w < 16}
+            onClick={() =>
+              onView3d(
+                {
+                  minX: Math.floor(corner.x),
+                  minZ: Math.floor(corner.z),
+                  maxX: Math.floor(corner.x + size.w * bpp) - 1,
+                  maxZ: Math.floor(corner.z + size.h * bpp) - 1,
+                },
+                true,
+              )
+            }
+          >
+            <Icon name="box" />
           </button>
         )}
         <button
