@@ -3273,7 +3273,15 @@
     "Sign-in method": "로그인 방법",
     "Trust and connect": "믿고 연결",
     "VPS address": "VPS 주소",
-    "VPS connected. Pick a port and start.": "VPS를 연결했어요. 포트를 고르고 시작하세요."
+    "VPS connected. Pick a port and start.": "VPS를 연결했어요. 포트를 고르고 시작하세요.",
+    "Add-on": "애드온",
+    "Features": "기능",
+    "It adds TPS, player data, the map, the block log and Studio.": "TPS, 플레이어 정보, 지도, 블록 기록, 스튜디오를 쓸 수 있게 해 줘요.",
+    "Monolab {0}": "Monolab {0}",
+    "The Monolab add-on doesn't run on this server.": "이 서버에서는 Monolab 애드온이 돌아가지 않아요.",
+    "The Monolab add-on isn't installed.": "Monolab 애드온이 설치돼 있지 않아요.",
+    "Version {0} is ready. It goes in when the server starts next.": "버전 {0}이(가) 준비됐어요. 다음에 서버를 시작할 때 적용돼요.",
+    "A build made for this server is ready.": "이 서버에 맞는 빌드가 준비됐어요."
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",

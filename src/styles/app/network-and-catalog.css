@@ -662,8 +662,6 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, text
   .monitor-insight { grid-template-columns: minmax(0, 1fr); }
 }
 .lag-note { margin: 0; font-size: var(--fs-body); line-height: 1.5; }
-.integ-settings { display: grid; }
-.integ-settings .setting-row { padding: 12px 0; }
 .integ-search { width: 200px; padding: 8px 12px; font-size: var(--fs-body); }
 .integ-online { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .lp-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; min-height: 260px; }

@@ -92,6 +92,7 @@ export type Tool =
   | "monitor"
   | "players"
   | "addons"
+  | "addon"
   | "claude"
   | "reach"
   | "studio"
@@ -296,6 +297,7 @@ export const toolAllowed = (core: string, tool: Tool) => {
   if (tool === "worlds") return has(core, "worlds");
   if (tool === "players") return has(core, "players");
   if (tool === "addons") return kindOf(core).addons !== null;
+  if (tool === "addon") return ["Paper", "Purpur", "Folia", "Leaf", "Pumpkin", "Fabric", "NeoForge"].includes(core);
   if (tool === "studio") return flagOn("studio") && ["Paper", "Purpur", "Folia", "Leaf", "Pumpkin"].includes(core);
   return true;
 };
@@ -319,6 +321,7 @@ export const instanceNav = (): {
   { id: "worlds", label: tr("Worlds"), icon: "map" },
   { id: "files", label: tr("Files"), icon: "folder" },
   { id: "addons", label: tr("Mods & plugins"), icon: "puzzle" },
+  { id: "addon", label: tr("Add-on"), icon: "package" },
   { id: "backups", label: tr("Backups"), icon: "backup" },
   { id: "properties", label: tr("Server settings"), icon: "file-cog" },
   { id: "logs", label: tr("Logs"), icon: "logs" },
@@ -337,6 +340,7 @@ export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "
   worlds: "manage",
   files: "manage",
   addons: "manage",
+  addon: "manage",
   backups: "manage",
   properties: "manage",
   logs: "status",

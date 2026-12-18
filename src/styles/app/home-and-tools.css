@@ -180,11 +180,6 @@
 .props-compare { justify-self: start; }
 .compare-dialog { width: min(980px, 100%); }
 .disk-dialog { width: min(820px, 100%); }
-.add-modal.addon-settings { width: min(560px, 100%); }
-.addon-version { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 12px 16px; border-radius: var(--r-md); background: var(--panel-2); }
-.addon-version > div { display: grid; gap: 4px; }
-.addon-version small { color: var(--text-3); font-size: var(--fs-label); }
-.wb-icon-dot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
 .map-legend { position: absolute; left: 12px; bottom: 12px; z-index: 3; display: grid; gap: 4px; width: 260px; padding: 12px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); pointer-events: none; }
 .map-legend strong { font-size: var(--fs-body); }
 .map-legend small { color: var(--text-3); font-size: var(--fs-label); line-height: 1.4; }

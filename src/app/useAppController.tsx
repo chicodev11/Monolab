@@ -818,7 +818,6 @@ export function useAppController() {
     void languageNames().then(setLanguageLabels);
   }, []);
   const [live, setLive] = useState<LiveState | null>(null);
-  const [addonSettingsOpen, setAddonSettingsOpen] = useState(false);
 
   const [upgradeHistory, setUpgradeHistory] = useState<UpgradeHistory[]>([]);
   const [upgradeVersion, setUpgradeVersion] = useState("");
@@ -2252,7 +2251,7 @@ ${payload.plugin}`;
     setToolLoading(true);
     try {
       if (next === "studio") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
-      if (next === "monitor") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
+      if (next === "monitor" || next === "addon") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
       if (next === "addons") {
         setAddonTab(addonKind(instance.core) ?? "plugin");
         setAddons(await commands.scanAddons(instance.id));
@@ -2502,10 +2501,7 @@ ${payload.plugin}`;
               onNotice={setNotice}
               confirm={confirmAction}
               askText={askText}
-              openAddons={() => {
-                openManage(one, "monitor");
-                setAddonSettingsOpen(true);
-              }}
+              openAddons={() => openManage(one, "addon")}
             />
           </div>
         );
@@ -5361,7 +5357,6 @@ ${payload.plugin}`;
     addonProgress,
     addonQuery,
     addonReport,
-    addonSettingsOpen,
     addonShown,
     addonSort,
     addonStrip,
@@ -5757,7 +5752,6 @@ ${payload.plugin}`;
     setAddonProgress,
     setAddonQuery,
     setAddonReport,
-    setAddonSettingsOpen,
     setAddonSort,
     setAddonTab,
     setAddonUpdates,

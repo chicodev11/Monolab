@@ -14,7 +14,6 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { Sparkline } from "../ui/Sparkline";
 import { AdvancedMonitor } from "../monitor/AdvancedMonitor";
-import { AddonSettings } from "../monitor/AddonSettings";
 
 type AddonStatus = Sent<GenAddonStatus>;
 type Resource = Sent<ResourceSnapshot>;
@@ -40,8 +39,6 @@ export function MonitorPage({
   top,
   lagCard,
   onDisk,
-  settingsOpen = false,
-  onSettings,
   onUpdateAddon,
 }: {
   server: MonitorServer;
@@ -49,11 +46,9 @@ export function MonitorPage({
   top?: ReactNode;
   lagCard?: ReactNode;
   onDisk?: () => void;
-  settingsOpen?: boolean;
-  onSettings?: (open: boolean) => void;
-  onUpdateAddon?: Parameters<typeof AddonSettings>[0]["onUpdate"];
+  onUpdateAddon?: () => Promise<void>;
 }) {
-  const { onError, onNotice } = useServices();
+  const { onNotice } = useServices();
   const attention = useAttention();
   const [own, setOwn] = useState<AddonStatus | null>(null);
   const addon = given === undefined ? own : given;
@@ -178,17 +173,6 @@ export function MonitorPage({
                 options={perfDays.slice(0, 30).map((day) => ({ value: day, label: day }))}
               />
             )}
-            {onSettings && addon?.installed && (
-              <button
-                className={`button ghost small mon-addon-button ${settingsOpen ? "on" : ""}`}
-                aria-pressed={settingsOpen}
-                onClick={() => onSettings?.(!settingsOpen)}
-              >
-                <Icon name="puzzle" />
-                {tr("Add-on settings")}
-                {addon.needsUpdate && <i className="wb-icon-dot" aria-hidden />}
-              </button>
-            )}
             {onDisk && !server.panelHost && (
               <button className="button ghost small" onClick={onDisk}>
                 <Icon name="disk" />
@@ -258,7 +242,6 @@ export function MonitorPage({
             )}
           </div>
           )}
-          {settingsOpen && onUpdateAddon && addon?.installed && <AddonSettings serverId={server.id} serverName={server.name} status={addon} onUpdate={onUpdateAddon} onError={onError} onClose={() => onSettings?.(false)} />}
           {(chartView === "past" && perfHistory.length > 0) || (advancedMonitor && server.status !== "running") ? null : server.status !== "running" && history.length === 0 ? (
             <EmptyState
               icon="cpu"
