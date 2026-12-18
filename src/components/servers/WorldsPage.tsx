@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
@@ -18,7 +18,7 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { type MapPin } from "../map/pins";
 import { BlockLogPanel } from "../map/BlockLogPanel";
-import { useAlpha } from "../../lib/alpha";
+import { useAlpha, useFlag } from "../../lib/alpha";
 import { areaAround, areaOfRect, worldOfRealm } from "../map/blockArea";
 import type { MapArea } from "../map/WorldMap";
 import { WorldSide } from "../map/WorldSide";
@@ -29,6 +29,7 @@ import { PregenDialog } from "../dialogs/PregenDialog";
 import { MarksPanel } from "../panels/MarksPanel";
 
 const WorldMap = lazy(() => import("../map/WorldMap").then((module) => ({ default: module.WorldMap })));
+const WorldView3D = lazy(() => import("../map/WorldView3D").then((module) => ({ default: module.WorldView3D })));
 const BlockView3D = lazy(() => import("../map/BlockView3D").then((module) => ({ default: module.BlockView3D })));
 
 type AddonStatus = Sent<GenAddonStatus>;
@@ -62,8 +63,18 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [mapRealm, setMapRealm] = useState("overworld");
   const [mapBusy, setMapBusy] = useState(false);
   const [mapSpawn, setMapSpawn] = useState<[number, number] | null>(null);
-  const [mapFocus, setMapFocus] = useState<{ x: number; z: number; n: number } | null>(null);
+  const [mapFocus, setMapFocus] = useState<{ x: number; z: number; n: number; span?: number } | null>(null);
+  const [deep, setDeep] = useState<{ center: { x: number; z: number }; span: number } | null>(null);
   const alpha = useAlpha();
+  const deepFlag = useFlag("deep3d");
+  const deepGo = useMemo(
+    () => (alpha && deepFlag ? { span: 512, go: (x: number, z: number, span: number) => setDeep({ center: { x, z }, span }) } : null),
+    [alpha, deepFlag],
+  );
+  const leaveDeep = useCallback((x: number, z: number, span: number) => {
+    setDeep(null);
+    setMapFocus((was) => ({ x, z, span, n: (was?.n ?? 0) + 1 }));
+  }, []);
   const blockLogOn = alpha && ["Paper", "Purpur", "Leaf", "Folia"].includes(server.core);
   const [blockPage, setBlockPage] = useState<BlockLogPage | null>(null);
   const [blockBusy, setBlockBusy] = useState(false);
@@ -384,6 +395,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   async function drawMap(realm = mapRealm, inst = server) {
     if (!inst) return;
     setMapRealm(realm);
+    setDeep(null);
     setMapBusy(true);
     void commands.listBookmarks(inst.id)
       .then(setBookmarks)
@@ -526,7 +538,11 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
               }))}
               realm={mapRealm}
               showSize={!server.panelHost}
-              onRealm={(realm) => (addon?.installed ? void openMap(realm) : setMapRealm(realm))}
+              onRealm={(realm) => {
+                setDeep(null);
+                if (addon?.installed) void openMap(realm);
+                else setMapRealm(realm);
+              }}
               onSettings={(key) => {
                 const found = worlds.find((one) => one.name === key);
                 if (found) void loadWorldSettings(found);
@@ -654,6 +670,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   players={server.status === "running" ? (live?.players ?? []).map((one) => one.name) : []}
                   onSendPlayer={server.status === "running" ? (name, x, z) => void sendPlayerTo(name, x, z) : null}
                   onView3d={alpha ? (area, whole) => void openView3d(area, whole) : null}
+                  onDeep={deepGo}
                   onDeleteArea={!server.panelHost && ["overworld", "nether", "end"].includes(mapRealm) ? (area) => void deleteAreaChunks(area) : null}
                   onPregenArea={
                     has(server.core, "pregen") && ["overworld", "nether", "end"].includes(mapRealm)
@@ -672,6 +689,17 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
               </Suspense>
             ) : (
               <EmptyState icon="map" title={tr("This dimension hasn't been generated yet.")} hint={tr("Players need to visit it first, or pre-generate it.")} />
+            )}
+            {deepGo && deep && !view3d && (
+              <Suspense fallback={null}>
+                <WorldView3D
+                  serverId={server.id}
+                  world={worldOfRealm(mapRealm)}
+                  center={deep.center}
+                  span={deep.span}
+                  onExit={leaveDeep}
+                />
+              </Suspense>
             )}
             {alpha && view3d?.inline && (
               <Suspense fallback={null}>

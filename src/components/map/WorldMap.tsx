@@ -121,6 +121,7 @@ export function WorldMap({
   onSendPlayer,
   dots,
   onView3d,
+  onDeep,
 }: {
   pins: MapPin[];
   onPick?: (x: number, z: number) => void;
@@ -130,7 +131,7 @@ export function WorldMap({
   onExport?: (png: string) => void;
   chunks?: { on: boolean; toggle: () => void; loaded: number[]; forced: number[]; known: boolean } | null;
   stats?: StatFetch | null;
-  focus?: { x: number; z: number; n: number } | null;
+  focus?: { x: number; z: number; n: number; span?: number } | null;
   cacheKey?: string;
   onPregenArea?: ((area: MapArea) => void) | null;
   onDeleteArea?: ((area: MapArea) => void) | null;
@@ -138,6 +139,7 @@ export function WorldMap({
   onSendPlayer?: ((name: string, x: number, z: number) => void) | null;
   dots?: { x: number; z: number; place: boolean }[] | null;
   onView3d?: ((area: MapArea, whole?: boolean) => void) | null;
+  onDeep?: { span: number; go: (x: number, z: number, span: number) => void } | null;
 }) {
   const drawn = useSmoothPins(pins, true);
   const box = useRef<HTMLDivElement>(null);
@@ -334,9 +336,23 @@ export function WorldMap({
     return () => window.clearInterval(timer);
   }, [cacheKey]);
 
+  const wasWide = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!onDeep || size.w < 16) return;
+    const seen = size.w * 2 ** view.zoom;
+    const wide = seen > onDeep.span;
+    if (!wide && wasWide.current === true) {
+      glide.current = null;
+      cancelAnimationFrame(frame.current);
+      onDeep.go(view.x + seen / 2, view.z + (size.h * 2 ** view.zoom) / 2, seen);
+    }
+    wasWide.current = wide;
+  }, [view, size, onDeep]);
+
   useEffect(() => {
     if (!focus || size.w < 16) return;
-    const zoomTo = Math.min(viewRef.current.zoom, 0);
+    const zoomTo = focus.span ? Math.max(MIN_ZOOM, Math.min(MAX_VIEW, Math.log2(focus.span / size.w))) : Math.min(viewRef.current.zoom, 0);
+    wasWide.current = true;
     const step = 2 ** zoomTo;
     setView({ zoom: zoomTo, x: focus.x - (size.w * step) / 2, z: focus.z - (size.h * step) / 2 });
     // eslint-disable-next-line react-hooks/exhaustive-deps

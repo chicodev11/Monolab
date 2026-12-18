@@ -22,6 +22,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
   const memoryCap = useMemoryCap();
   const alpha = useAlpha();
   const studioOn = useFlag("studio");
+  const deepOn = useFlag("deep3d");
   return (
 <>
 {modal === "settings" && (
@@ -202,6 +203,23 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       <span />
                     </label>
                   </div>
+                  {alpha && (
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("3D when zoomed in")}</strong>
+                      <small>{tr("Alpha. The world map turns into 3D once 32 chunks or less fit across the screen. Zoom out to go back.")}</small>
+                    </div>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        aria-label={tr("3D when zoomed in")}
+                        checked={deepOn}
+                        onChange={(event) => setFlag("deep3d", event.target.checked)}
+                      />
+                      <span />
+                    </label>
+                  </div>
+                  )}
                     </div>
                   </section>
                   )}

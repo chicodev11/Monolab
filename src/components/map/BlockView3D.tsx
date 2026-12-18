@@ -14,7 +14,7 @@ type Mode = "before" | "changes" | "replay" | "after";
 type Step = { cell: number; to: number; change: BlockChange };
 type Grid = { box: BlockBox; before: Uint16Array; after: Uint16Array; moved: Map<number, "break" | "place">; steps: Step[]; touched: Set<number> };
 type PlayerMove = { at: number; player: string; x: number; y: number; z: number; yaw: number };
-type Painter = { paint: (list: number[], idOf: (cell: number) => number) => THREE.Group; partial: boolean[]; dispose: () => void };
+export type Painter = { paint: (list: number[], idOf: (cell: number) => number) => THREE.Group; partial: boolean[]; dispose: () => void };
 type Dress = { image: HTMLImageElement; slim: boolean };
 type Stage = { scene: THREE.Scene; draw: () => void; base: THREE.Group | null; live: THREE.Group | null; people: THREE.Group; painter: Painter | null; dressed: Map<string, Dress> | null };
 const PX = 1.8 / 32;
@@ -25,7 +25,7 @@ const GAP = 4000;
 const STALE = 60_000;
 
 const THROUGH = ["water", "glass", "ice", "leaves", "lava", "bubble_column", "barrier", "light"];
-const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+export const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 function bare(state: string) {
   const name = state.split("[")[0].trim();
@@ -52,7 +52,7 @@ function decode(cells: string) {
   return out;
 }
 
-function makeGrid(box: BlockBox, changes: BlockChange[]): Grid {
+export function makeGrid(box: BlockBox, changes: BlockChange[]): Grid {
   const now = decode(box.cells);
   const index = new Map(box.names.map((name, at) => [name, at]));
   const loose = new Map<string, number>();
@@ -92,7 +92,7 @@ function cssColor(name: string, otherwise: string) {
   }
 }
 
-function dispose(group: THREE.Object3D) {
+export function dispose(group: THREE.Object3D) {
   group.traverse((one) => {
     if (one.userData.shared) {
       if (one instanceof THREE.InstancedMesh) one.dispose();
@@ -109,7 +109,7 @@ function dispose(group: THREE.Object3D) {
   });
 }
 
-function shaded<T extends THREE.Object3D>(root: T): T {
+export function shaded<T extends THREE.Object3D>(root: T): T {
   root.traverse((one) => {
     if (!(one instanceof THREE.Mesh)) return;
     const materials = Array.isArray(one.material) ? one.material : [one.material];
@@ -136,9 +136,9 @@ function cubes(box: BlockBox, list: number[], material: THREE.Material, paint: (
   return mesh;
 }
 
-function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painter {
+export function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void, shared?: Map<string, THREE.Texture>): Painter {
   const loader = new THREE.TextureLoader();
-  const textures = new Map<string, THREE.Texture>();
+  const textures = shared ?? new Map<string, THREE.Texture>();
   const materials = new Map<string, THREE.Material>();
   const colors = box.colors.map((one) => new THREE.Color().setHex(one));
   const fallback = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -335,13 +335,13 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
     dispose: () => {
       for (const one of built.values()) one.geometry.dispose();
       for (const one of materials.values()) one.dispose();
-      for (const one of textures.values()) one.dispose();
+      if (!shared) for (const one of textures.values()) one.dispose();
       fallback.dispose();
     },
   };
 }
 
-function build(grid: Grid, mode: Mode, painter: Painter | null): THREE.Group {
+export function build(grid: Grid, mode: Mode, painter: Painter | null): THREE.Group {
   const { box } = grid;
   const replay = mode === "replay";
   const cells = mode === "before" || replay ? grid.before : grid.after;
