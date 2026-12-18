@@ -13,15 +13,22 @@ const ATTRS: [string, () => string][] = [
   ["title", () => tr("Title")],
 ];
 
+function pick(x: number, y: number): Element | null {
+  return document.elementsFromPoint(x, y).find((one) => !one.closest(".lang-edit, .lang-edit-catch, .lang-edit-box")) ?? null;
+}
+
 function textsAt(target: Element): Found[] {
   const out: Found[] = [];
   const seen = new Set<string>();
   const add = (text: string | null | undefined, where: string) => {
     const clean = (text ?? "").trim();
-    const key = clean ? sourceOf(clean) : undefined;
-    if (key && !seen.has(key)) {
-      seen.add(key);
-      out.push({ where, key });
+    if (!clean) return;
+    const keys = [sourceOf(clean), ...(clean.includes(" · ") ? clean.split(" · ").map((part) => sourceOf(part.trim())) : [])];
+    for (const key of keys) {
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        out.push({ where, key });
+      }
     }
   };
   let node: Element | null = target;
@@ -62,14 +69,14 @@ export default function LangEditor({ onChanged }: { onChanged: () => void }) {
     const inside = (event: Event) => !!(event.target as Element | null)?.closest?.(".lang-edit");
     const move = (event: MouseEvent) => {
       if (entries || inside(event)) return;
-      const target = event.target as Element | null;
+      const target = pick(event.clientX, event.clientY);
       setBox(target && textsAt(target).length ? target.getBoundingClientRect() : null);
     };
     const click = (event: MouseEvent) => {
       if (inside(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      const target = event.target as Element | null;
+      const target = pick(event.clientX, event.clientY);
       const found = target ? textsAt(target) : [];
       if (!found.length) {
         setEntries(null);
@@ -125,6 +132,7 @@ export default function LangEditor({ onChanged }: { onChanged: () => void }) {
   if (!on) return null;
   return (
     <>
+      <div className="lang-edit-catch" />
       {box && !entries && <div className="lang-edit-box" style={{ left: box.left - 2, top: box.top - 2, width: box.width + 4, height: box.height + 4 }} />}
       <div className="lang-edit lang-edit-badge">
         <Icon name="pencil" />

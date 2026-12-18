@@ -4910,6 +4910,7 @@ ${payload.plugin}`;
       }
       if (local) items.push({ label: t("card.folder"), icon: "folder", onSelect: () => void openServerFolder(server) });
       items.push({ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(server) });
+      items.push({ label: tr("Group…"), icon: "layers", onSelect: () => void pickGroup(server) });
       if (local) items.push({ label: tr("Duplicate"), icon: "copy", disabled: !off, onSelect: () => void duplicateInstance(server) });
       items.push({ label: tr("Copy name"), icon: "copy", onSelect: () => void navigator.clipboard.writeText(server.name) });
       if (serverOwner) items.push({ label: tr("Move to trash"), icon: "trash", danger: true, disabled: !off, onSelect: () => void trashInstance(server) });
@@ -5328,7 +5329,7 @@ ${payload.plugin}`;
           openRunMenu(event, [
             ...(!onWeb && !selected.remoteHost && !selected.panelHost ? [{ label: t("card.folder"), icon: "folder", onSelect: () => void openServerFolder(selected) }] : []),
             ...(!onWeb && !selected.panelHost ? [{ label: tr("Open terminal"), icon: "terminal", onSelect: () => void loadTool("shell") }] : []),
-            ...(!onNode ? [{ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(selected) }] : []),
+            ...(!onNode ? [{ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(selected) }, { label: tr("Group…"), icon: "layers", onSelect: () => void pickGroup(selected) }] : []),
           ])
         }
       >

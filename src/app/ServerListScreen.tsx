@@ -16,7 +16,7 @@ import { Instance, NO_GROUP, orDash } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function ServerListScreen({ app }: { app: AppController }) {
-  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openRunMenu, panelHostViews, panelHosts, pickGroup, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
+  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openRunMenu, panelHostViews, panelHosts, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
   return (
 <>
         <header className="topbar">
@@ -228,10 +228,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
                       }
                     }}
                     onPointerDown={(event) => grabInstance(event, item.id)}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      void pickGroup(item);
-                    }}
                   >
                     <div className="sc-logo" data-tip={coreLabel(item.core, item.version)}>
                       {serverIcons[item.id] ? (

@@ -1,3 +1,4 @@
+.lang-edit-catch { position: fixed; inset: 0; z-index: 9997; cursor: crosshair; }
 .lang-edit-box { position: fixed; z-index: 9998; border: 1px dashed var(--text-2); border-radius: 4px; pointer-events: none; }
 .lang-edit-badge { position: fixed; left: 50%; bottom: 16px; z-index: 9999; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--panel-2); color: var(--text); font-size: var(--fs-label); transform: translateX(-50%); box-shadow: var(--shadow-md); }
 .lang-edit-badge svg { width: 14px; height: 14px; }

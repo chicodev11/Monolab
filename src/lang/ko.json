@@ -5183,5 +5183,6 @@
   "Block log and 3D map": "블록 기록과 3D 맵",
   "Experimental features": "실험 기능",
   "Alpha. Shows the block log on the world map, and the 3D view with player replay. Still unfinished: things may look wrong or change.": "알파. 월드맵에 블록 기록을 보여주고, 플레이어 재생이 되는 3D 보기도 켜요. 아직 만드는 중이라 모양이 틀리거나 바뀔 수 있어요.",
-  "Beta. The Studio tab on Paper and Pumpkin servers: scoreboards, menus, items, rules and more. Mostly works, but some parts can still change.": "베타. Paper·Pumpkin 서버의 스튜디오 탭이에요. 스코어보드·메뉴·아이템·규칙 등을 만들어요. 대부분 되지만 일부는 바뀔 수 있어요."
+  "Beta. The Studio tab on Paper and Pumpkin servers: scoreboards, menus, items, rules and more. Mostly works, but some parts can still change.": "베타. Paper·Pumpkin 서버의 스튜디오 탭이에요. 스코어보드·메뉴·아이템·규칙 등을 만들어요. 대부분 되지만 일부는 바뀔 수 있어요.",
+  "Group…": "그룹…"
 }
