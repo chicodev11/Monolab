@@ -5,7 +5,8 @@ import type { BlockBox, BlockSkins, WatchState } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
-import { build, dispose, makeGrid, makePainter, makePerson, reducedMotion, shaded, type Dress, type Painter } from "./BlockView3D";
+import { dispose, makePerson, reducedMotion, shaded, type Dress } from "./BlockView3D";
+import { Bank, disposeTile, meshTile } from "./tileMesh";
 import "./BlockView3D.css";
 
 const TILE = 128;
@@ -18,7 +19,7 @@ const FOV = 45;
 export const DEEP_SPAN = 512;
 const LEAVE_SPAN = DEEP_SPAN * 1.7;
 
-type Tile = { group: THREE.Group | null; painter: Painter | null; gone: boolean; box: BlockBox | null; grid: ReturnType<typeof makeGrid> | null };
+type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null };
 type Pose = { x: number; y: number; z: number; yaw: number };
 type Walker = { body: THREE.Object3D; from: Pose; to: Pose; since: number; moving: boolean; dressed: boolean };
 
@@ -38,6 +39,13 @@ function groundOf(box: BlockBox) {
     }
   }
   return count ? box.y + sum / count : null;
+}
+
+function cellsOf(box: BlockBox) {
+  const raw = atob(box.cells);
+  const out = new Uint16Array(raw.length >> 1);
+  for (let at = 0; at < out.length; at++) out[at] = raw.charCodeAt(at * 2) | (raw.charCodeAt(at * 2 + 1) << 8);
+  return out;
 }
 
 function distanceFor(span: number, aspect: number) {
@@ -65,6 +73,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [where, setWhere] = useState({ x: Math.round(center.x), z: Math.round(center.z) });
+  const zoom = useRef<(by: number) => void>(() => {});
 
   useEffect(() => {
     const element = host.current;
@@ -74,6 +83,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
     element.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x8c8478, 1.15));
@@ -108,13 +118,13 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
     controls.update();
 
-    const textures = new Map<string, THREE.Texture>();
     const skins: BlockSkins = { version: "", looks: {}, files: {} };
     const merge = (found: BlockSkins) => {
       skins.version = found.version;
       Object.assign(skins.looks, found.looks);
       Object.assign(skins.files, found.files);
     };
+    const bank = new Bank(() => skins.files, () => draw());
     const people = new THREE.Group();
     scene.add(people);
     const walkers = new Map<string, Walker>();
@@ -135,29 +145,37 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       const tz = Math.floor(z / TILE) - (SPAN >> 1);
       return { x, z, tx, tz };
     };
+    const snapped = new THREE.Vector3(Infinity, 0, 0);
     const follow = () => {
-      sun.target.position.copy(controls.target);
-      sun.position.copy(controls.target).addScaledVector(sunWay, reach * 2);
+      const x = Math.round(controls.target.x / 32) * 32;
+      const z = Math.round(controls.target.z / 32) * 32;
+      if (snapped.x === x && snapped.z === z && snapped.y === controls.target.y) return;
+      snapped.set(x, controls.target.y, z);
+      sun.target.position.copy(snapped);
+      sun.position.copy(snapped).addScaledVector(sunWay, reach * 2);
+      renderer.shadowMap.needsUpdate = true;
     };
     const draw = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const busyNow = glide();
+        if (busyNow && walkers.size) renderer.shadowMap.needsUpdate = true;
         if (controls.update() || busyNow) draw();
         follow();
         renderer.render(scene, camera);
       });
     };
     const redraw = (tile: Tile) => {
-      if (!tile.box || !tile.grid) return;
+      if (!tile.box || !tile.cells) return;
       if (tile.group) {
         scene.remove(tile.group);
-        dispose(tile.group);
+        disposeTile(tile.group);
       }
-      const group = build(tile.grid, "after", tile.painter);
+      const group = meshTile(tile.box, tile.cells, skins, bank);
       group.position.set(tile.box.x - origin.x, tile.box.y, tile.box.z - origin.z);
-      tile.group = shaded(group);
+      tile.group = group;
       scene.add(group);
+      renderer.shadowMap.needsUpdate = true;
     };
     const glide = () => {
       const now = performance.now();
@@ -222,7 +240,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     const setBlock = async (x: number, y: number, z: number, state: string, place: boolean) => {
       const tile = tileAt(x, z);
       const box = tile?.box;
-      if (!tile || !box || !tile.grid) return;
+      if (!tile || !box || !tile.cells) return;
       const lx = x - box.x, ly = y - box.y, lz = z - box.z;
       if (lx < 0 || lz < 0 || ly < 0 || lx >= box.width || lz >= box.depth || ly >= box.height) return;
       let id = 0;
@@ -235,11 +253,9 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
           id = box.names.length;
           box.names.push(state);
           box.colors.push(0x8a8a8a);
-          tile.painter?.dispose();
-          tile.painter = makePainter(box, skins, draw, textures);
         }
       }
-      tile.grid.after[(ly * box.depth + lz) * box.width + lx] = id;
+      tile.cells[(ly * box.depth + lz) * box.width + lx] = id;
       changed.add(tile);
       const mark = new THREE.LineSegments(
         new THREE.EdgesGeometry(new THREE.BoxGeometry(1.06, 1.06, 1.06)),
@@ -256,8 +272,10 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       const now = performance.now();
       const here = state?.players.filter((one) => one.world === world) ?? [];
       const seen = new Set(here.map((one) => one.name));
+      let dirty = here.length > 0;
       for (const [name, walker] of walkers) {
         if (seen.has(name)) continue;
+        dirty = true;
         people.remove(walker.body);
         dispose(walker.body);
         walkers.delete(name);
@@ -283,10 +301,11 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         const fresh = state.blocks.filter((one) => (one.seq ?? 0) > lastSeq && one.world === world);
         if (lastSeq >= 0) for (const one of fresh) await setBlock(one.x, one.y, one.z, one.to, one.place);
         lastSeq = Math.max(lastSeq, ...state.blocks.map((one) => one.seq ?? 0), 0);
+        if (changed.size || flashes.children.length) dirty = true;
         for (const tile of changed) redraw(tile);
         changed.clear();
       }
-      draw();
+      if (dirty) draw();
     };
     const poll = window.setInterval(() => {
       if (asking || closed) return;
@@ -304,7 +323,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         });
     }, WATCH_MS);
     const load = (key: string, tx: number, tz: number) => {
-      const tile: Tile = { group: null, painter: null, gone: false, box: null, grid: null };
+      const tile: Tile = { group: null, gone: false, box: null, cells: null };
       tiles.set(key, tile);
       busy++;
       const area = { world, x0: tx * TILE, y0: -64, z0: tz * TILE, x1: tx * TILE + TILE - 1, y1: 319, z1: tz * TILE + TILE - 1 };
@@ -325,8 +344,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
             }
           }
           tile.box = box;
-          tile.grid = makeGrid(box, []);
-          tile.painter = found ? makePainter(box, skins, draw, textures) : null;
+          tile.cells = cellsOf(box);
           redraw(tile);
           setLoading(false);
           draw();
@@ -353,9 +371,8 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         tile.gone = true;
         if (tile.group) {
           scene.remove(tile.group);
-          dispose(tile.group);
+          disposeTile(tile.group);
         }
-        tile.painter?.dispose();
         tiles.delete(key);
       }
       wanted.sort((a, b) => a.far - b.far);
@@ -372,13 +389,21 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         lastPlace = place;
         pump();
       }
-      setWhere({ x: Math.round(x), z: Math.round(z) });
+      const spot = { x: Math.round(x), z: Math.round(z) };
+      setWhere((was) => (was.x === spot.x && was.z === spot.z ? was : spot));
       if (!left && camera.position.distanceTo(controls.target) >= leaveAt) {
         left = true;
         exit.current(x, z, LEAVE_SPAN);
       }
     };
     controls.addEventListener("change", moved);
+    zoom.current = (by: number) => {
+      const away = camera.position.clone().sub(controls.target).multiplyScalar(by);
+      camera.position.copy(controls.target).add(away);
+      controls.update();
+      moved();
+      draw();
+    };
     const fit = () => {
       const w = element.clientWidth || 1;
       const h = element.clientHeight || 1;
@@ -397,33 +422,37 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       watch.disconnect();
       cancelAnimationFrame(frame);
       controls.dispose();
-      for (const tile of tiles.values()) tile.painter?.dispose();
-      dispose(scene);
-      for (const one of textures.values()) one.dispose();
+      for (const tile of tiles.values()) if (tile.group) disposeTile(tile.group);
+      dispose(people);
+      dispose(flashes);
+      bank.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
   }, [serverId, world, center, span]);
 
   return (
-    <div className="block-view-inline">
-      <div className="block-view-bar">
-        <span className="block-view-where">
-          <code className="block-view-coords">{`X ${where.x} · Z ${where.z}`}</code>
-          {live && <span className="block-view-live">{tr("Live")}</span>}
-        </span>
-        <button type="button" className="button secondary small" onClick={() => onExit(where.x, where.z, LEAVE_SPAN)}>
+    <div className="map-deep">
+      <div ref={host} className="block-view-canvas" />
+      {error ? <p className="block-view-note">{error}</p> : loading ? <p className="block-view-note">{tr("Reading world files…")}</p> : null}
+      <div className="map-float map-float-layers map-float-box">
+        <button className="map-tool" data-tip={tr("Back to the map")} aria-label={tr("Back to the map")} onClick={() => onExit(where.x, where.z, LEAVE_SPAN)}>
           <Icon name="map" />
-          {tr("Back to the map")}
         </button>
       </div>
-      <div className="block-view-stage">
-        <div ref={host} className="block-view-canvas" />
-        {error ? <p className="block-view-note">{error}</p> : loading ? <p className="block-view-note">{tr("Reading world files…")}</p> : null}
+      <div className="map-float map-float-where map-float-box">
+        <span className="map-where">{`X ${where.x}   Z ${where.z}`}</span>
+        {live && <span className="block-view-live">{tr("Live")}</span>}
+        <span className="map-note">{tr("Right-drag to turn")}</span>
       </div>
-      <footer className="block-view-foot">
-        <span className="muted">{tr("Drag to move, right-drag to turn, scroll to zoom. Zoom out to go back to the map.")}</span>
-      </footer>
+      <div className="map-float map-float-zoom map-float-box">
+        <button className="map-tool" data-tip={tr("Zoom in")} aria-label={tr("Zoom in")} onClick={() => zoom.current(0.6)}>
+          <Icon name="plus" />
+        </button>
+        <button className="map-tool" data-tip={tr("Zoom out")} aria-label={tr("Zoom out")} onClick={() => zoom.current(1.6)}>
+          <Icon name="minus" />
+        </button>
+      </div>
     </div>
   );
 }

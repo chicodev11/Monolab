@@ -3284,7 +3284,7 @@
     "A build made for this server is ready.": "이 서버에 맞는 빌드가 준비됐어요.",
     "3D when zoomed in": "확대하면 3D로 보기",
     "Alpha. The world map turns into 3D once 32 chunks or less fit across the screen. Zoom out to go back.": "알파. 월드 지도를 화면 가로가 32청크 이하가 될 때까지 확대하면 3D로 바뀌어요. 축소하면 다시 지도로 돌아와요.",
-    "Drag to move, right-drag to turn, scroll to zoom. Zoom out to go back to the map.": "끌어서 옮기고, 우클릭한 채 끌어서 돌리고, 휠로 확대해요. 축소하면 지도로 돌아가요."
+    "Right-drag to turn": "우클릭 끌기로 회전"
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",
