@@ -1725,6 +1725,7 @@ export type LookBox = {
 	from: (number | null)[],
 	to: (number | null)[],
 	faces: LookFace[],
+	spin: LookSpin | null,
 };
 
 export type LookFace = {
@@ -1733,6 +1734,12 @@ export type LookFace = {
 	tint: number,
 	uv: (number | null)[],
 	turn: number,
+};
+
+export type LookSpin = {
+	axis: number,
+	angle: number | null,
+	origin: (number | null)[],
 };
 
 export type LpGroup = {

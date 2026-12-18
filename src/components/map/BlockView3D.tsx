@@ -186,6 +186,12 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
     for (const part of look?.boxes ?? []) {
       const [x0, y0, z0] = part.from.map((one) => (one ?? 0) / 16);
       const [x1, y1, z1] = part.to.map((one) => (one ?? 16) / 16);
+      const spin = part.spin;
+      const axis = spin ? new THREE.Vector3(spin.axis === 0 ? 1 : 0, spin.axis === 1 ? 1 : 0, spin.axis === 2 ? 1 : 0) : null;
+      const pivot = spin ? new THREE.Vector3(...spin.origin.map((one) => (one ?? 8) / 16)) : null;
+      const angle = spin ? ((spin.angle ?? 0) * Math.PI) / 180 : 0;
+      const turnPoint = (point: number[]) => (axis && pivot ? new THREE.Vector3(point[0], point[1], point[2]).sub(pivot).applyAxisAngle(axis, angle).add(pivot).toArray() : point);
+      const turnNormal = (normal: number[]) => (axis ? new THREE.Vector3(normal[0], normal[1], normal[2]).applyAxisAngle(axis, angle).toArray() : normal);
       for (const face of part.faces) {
         const corners = [
           [[x1, y1, z1], [x1, y1, z0], [x1, y0, z1], [x1, y0, z0]],
@@ -206,7 +212,8 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
         ];
         const turned = round.map((_, at) => round[(at + face.turn) % 4]);
         const [tl, tr, br, bl] = turned;
-        const order = [corners[0], corners[2], corners[1], corners[2], corners[3], corners[1]];
+        const placed = corners.map(turnPoint);
+        const order = [placed[0], placed[2], placed[1], placed[2], placed[3], placed[1]];
         const flat = [tl, bl, tr, bl, br, tr];
         const kind = material(face.texture, face.tint, name, false);
         let slot = slots.get(kind);
@@ -217,7 +224,7 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
         for (let at = 0; at < 6; at++) {
           slot.spots.push(...order[at]);
           slot.uvs.push(...flat[at]);
-          slot.normals.push(...normal);
+          slot.normals.push(...turnNormal(normal));
         }
       }
     }
