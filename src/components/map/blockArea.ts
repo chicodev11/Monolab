@@ -1,10 +1,15 @@
 import type { BlockArea, BlockChange } from "../../lib/bindings";
 
-const SIDE = 64;
+const SIDE = 128;
+const LEAST = 96;
 const TALL = 96;
 const NEAR = 24;
 
-function squeeze(low: number, high: number, middle: number, most: number): [number, number] {
+function squeeze(low: number, high: number, middle: number, most: number, least = 0): [number, number] {
+  if (high - low + 1 < least) {
+    const start = middle - Math.floor(least / 2);
+    return [start, start + least - 1];
+  }
   if (high - low + 1 <= most) return [low, high];
   const start = Math.max(low, Math.min(middle - Math.floor(most / 2), high - most + 1));
   return [start, start + most - 1];
@@ -17,15 +22,15 @@ export function areaAround(changes: BlockChange[], pick: BlockChange): BlockArea
   const xs = near.map((one) => one.x).concat(pick.x);
   const ys = near.map((one) => one.y).concat(pick.y);
   const zs = near.map((one) => one.z).concat(pick.z);
-  const [x0, x1] = squeeze(Math.min(...xs) - 6, Math.max(...xs) + 6, pick.x, SIDE);
-  const [y0, y1] = squeeze(Math.min(...ys) - 6, Math.max(...ys) + 8, pick.y, TALL);
-  const [z0, z1] = squeeze(Math.min(...zs) - 6, Math.max(...zs) + 6, pick.z, SIDE);
+  const [x0, x1] = squeeze(Math.min(...xs) - 16, Math.max(...xs) + 16, pick.x, SIDE, LEAST);
+  const [y0, y1] = squeeze(Math.min(...ys) - 16, Math.max(...ys) + 24, pick.y, TALL);
+  const [z0, z1] = squeeze(Math.min(...zs) - 16, Math.max(...zs) + 16, pick.z, SIDE, LEAST);
   return { world: pick.world, x0, y0, z0, x1, y1, z1 };
 }
 
 export function areaOfRect(world: string, minX: number, minZ: number, maxX: number, maxZ: number, side = SIDE): BlockArea {
-  const [x0, x1] = squeeze(minX, maxX, Math.floor((minX + maxX) / 2), side);
-  const [z0, z1] = squeeze(minZ, maxZ, Math.floor((minZ + maxZ) / 2), side);
+  const [x0, x1] = squeeze(minX, maxX, Math.floor((minX + maxX) / 2), side, LEAST);
+  const [z0, z1] = squeeze(minZ, maxZ, Math.floor((minZ + maxZ) / 2), side, LEAST);
   return { world, x0, y0: -64, z0, x1, y1: 319, z1 };
 }
 

@@ -109,6 +109,16 @@ function dispose(group: THREE.Object3D) {
   });
 }
 
+function shaded<T extends THREE.Object3D>(root: T): T {
+  root.traverse((one) => {
+    if (!(one instanceof THREE.Mesh)) return;
+    const materials = Array.isArray(one.material) ? one.material : [one.material];
+    one.castShadow = materials.some((material: THREE.Material) => !material.transparent);
+    one.receiveShadow = true;
+  });
+  return root;
+}
+
 function where(box: BlockBox, cell: number) {
   return { x: cell % box.width, z: Math.floor(cell / box.width) % box.depth, y: Math.floor(cell / (box.width * box.depth)) };
 }
@@ -703,18 +713,31 @@ export function BlockView3D({
     if (!element || !grid) return;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     element.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.add(new THREE.AmbientLight(0xffffff, 1.5));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(0.5, 1, 0.3);
-    scene.add(sun);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.5);
-    fill.position.set(-0.6, 0.4, -0.8);
+    const { width, height, depth } = grid.box;
+    scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x8c8478, 1.15));
+    const reach = Math.hypot(width, height, depth) / 2 + 2;
+    const middle = new THREE.Vector3(width / 2, height / 2, depth / 2);
+    const sun = new THREE.DirectionalLight(0xfff6e8, 2.8);
+    sun.position.copy(middle).add(new THREE.Vector3(-0.7, 1, 0.25).normalize().multiplyScalar(reach * 2));
+    sun.target.position.copy(middle);
+    sun.castShadow = true;
+    const map = Math.max(width, depth) > 128 ? 4096 : 2048;
+    sun.shadow.mapSize.set(map, map);
+    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: reach * 4 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 2;
+    scene.add(sun, sun.target);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.35);
+    fill.position.set(0.6, 0.4, -0.7);
     scene.add(fill);
     const people = new THREE.Group();
     scene.add(people);
-    const { width, height, depth } = grid.box;
     const cells = grid.after;
     let ground = 0;
     let columns = 0;
@@ -797,7 +820,7 @@ export function BlockView3D({
       dispose(now.base);
     }
     now.base = build(grid, mode, now.painter);
-    now.scene.add(now.base);
+    now.scene.add(shaded(now.base));
     now.draw();
   }, [grid, mode, skins]);
 
@@ -811,7 +834,7 @@ export function BlockView3D({
     }
     if (mode === "replay") {
       now.live = buildLive(grid, count, now.painter);
-      now.scene.add(now.live);
+      now.scene.add(shaded(now.live));
     }
     now.draw();
   }, [grid, mode, count, skins]);
@@ -838,7 +861,7 @@ export function BlockView3D({
       if (!body) {
         body = makePerson(name, Math.max(1, Math.max(grid.box.width, grid.box.depth) / 64), dresses?.get(name));
         body.name = name;
-        now.people.add(body);
+        now.people.add(shaded(body));
       }
       body.visible = true;
       body.position.set(spot.x - grid.box.x, spot.y - grid.box.y, spot.z - grid.box.z);

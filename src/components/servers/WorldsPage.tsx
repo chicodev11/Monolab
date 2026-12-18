@@ -86,7 +86,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     return list.filter((one) => one.world === area.world && one.x >= area.x0 && one.x <= area.x1 && one.z >= area.z0 && one.z <= area.z1 && one.y >= area.y0 && one.y <= area.y1);
   }
   async function openView3d(map: MapArea, inline = false) {
-    const area = areaOfRect(worldOfRealm(mapRealm), map.minX, map.minZ, map.maxX, map.maxZ, inline ? 256 : 64);
+    const area = areaOfRect(worldOfRealm(mapRealm), map.minX, map.minZ, map.maxX, map.maxZ, inline ? 256 : 128);
     let page = blockPage;
     if (!page && blockLogOn) page = await commands.blockLog(server.id, "", blockPlayer, "").catch(() => null);
     setView3d({ area, changes: changesIn(page?.changes ?? [], area), inline });
