@@ -578,11 +578,32 @@ fn tint_color(kind: &str) -> u32 {
 
 #[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
+pub struct LookFace {
+    pub dir: u8,
+    pub texture: String,
+    pub tint: u32,
+    #[specta(type = Vec<f64>)]
+    pub uv: Vec<f32>,
+    pub turn: u8,
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LookBox {
+    #[specta(type = Vec<f64>)]
+    pub from: Vec<f32>,
+    #[specta(type = Vec<f64>)]
+    pub to: Vec<f32>,
+    pub faces: Vec<LookFace>,
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct BlockLook {
-    pub faces: Vec<String>,
-    pub tints: Vec<u32>,
-    pub cross: bool,
-    pub shape: Vec<u8>,
+    pub boxes: Vec<LookBox>,
+    pub cross: String,
+    pub cross_tint: u32,
+    pub full: bool,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
@@ -596,7 +617,8 @@ pub struct BlockSkins {
 type LookCache = (String, HashMap<String, Option<BlockLook>>, HashMap<String, String>);
 static LOOKS: Mutex<Option<LookCache>> = Mutex::new(None);
 const FACE_KEYS: [&str; 6] = ["east", "west", "up", "down", "south", "north"];
-const MOST_LOOKS: usize = 1024;
+const FACE_DIRS: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const MOST_LOOKS: usize = 2048;
 
 fn whole_model<R: std::io::Read + std::io::Seek>(
     zip: &mut ZipArchive<R>,
@@ -642,71 +664,197 @@ fn follow(textures: &HashMap<String, serde_json::Value>, value: Option<&serde_js
     (namespace == "minecraft").then(|| path.to_string())
 }
 
-fn state_model<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: &str) -> Option<String> {
-    let (namespace, name) = split_id(block);
-    let state = json_at(zip, &format!("assets/{namespace}/blockstates/{name}.json"))?;
-    let first = |value: &serde_json::Value| -> Option<String> {
-        let value = value.as_array().map_or(Some(value), |list| list.first())?;
-        value.get("model")?.as_str().map(str::to_string)
-    };
-    if let Some(variants) = state.get("variants").and_then(|one| one.as_object()).filter(|one| !one.is_empty()) {
-        let pick = variants.get("").or_else(|| variants.iter().find(|(key, _)| key.contains("axis=y")).map(|(_, value)| value));
-        return first(pick.or_else(|| variants.values().next())?);
+fn state_props(state: &str) -> (String, HashMap<String, String>) {
+    let (name, inner) = state.split_once('[').map_or((state, ""), |(name, rest)| (name, rest.trim_end_matches(']')));
+    let props = inner.split(',').filter_map(|one| one.split_once('=').map(|(key, value)| (key.to_string(), value.to_string()))).collect();
+    (name.to_string(), props)
+}
+
+fn json_text(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(text) => text.clone(),
+        other => other.to_string(),
     }
-    first(state.get("multipart")?.as_array()?.first()?.get("apply")?)
+}
+
+fn when_matches(when: &serde_json::Value, props: &HashMap<String, String>) -> bool {
+    let Some(map) = when.as_object() else { return true };
+    if let Some(list) = map.get("OR").and_then(|one| one.as_array()) {
+        return list.iter().any(|one| when_matches(one, props));
+    }
+    if let Some(list) = map.get("AND").and_then(|one| one.as_array()) {
+        return list.iter().all(|one| when_matches(one, props));
+    }
+    map.iter().all(|(key, value)| {
+        let wanted = json_text(value);
+        let have = props.get(key).map(String::as_str).unwrap_or(if key == "waterlogged" { "false" } else { "" });
+        wanted.split('|').any(|one| one == have)
+    })
+}
+
+fn variant_matches(key: &str, props: &HashMap<String, String>) -> bool {
+    key.split(',').filter(|one| !one.is_empty()).all(|pair| match pair.split_once('=') {
+        Some((name, value)) => props.get(name).is_none_or(|have| have == value),
+        None => true,
+    })
+}
+
+fn state_models<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, state: &str) -> Vec<serde_json::Value> {
+    let (block, props) = state_props(state);
+    let (namespace, name) = split_id(&block);
+    let Some(file) = json_at(zip, &format!("assets/{namespace}/blockstates/{name}.json")) else {
+        return Vec::new();
+    };
+    let first = |value: &serde_json::Value| value.as_array().map_or(Some(value), |list| list.first()).cloned();
+    if let Some(variants) = file.get("variants").and_then(|one| one.as_object()).filter(|one| !one.is_empty()) {
+        let pick = variants.iter().find(|(key, _)| variant_matches(key, &props)).map(|(_, value)| value).or_else(|| variants.values().next());
+        return pick.and_then(first).into_iter().collect();
+    }
+    file.get("multipart")
+        .and_then(|one| one.as_array())
+        .map(|parts| {
+            parts
+                .iter()
+                .filter(|part| part.get("when").is_none_or(|when| when_matches(when, &props)))
+                .filter_map(|part| part.get("apply").and_then(first))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn turn_x(point: [f32; 3], center: f32) -> [f32; 3] {
+    [point[0], point[2], 2.0 * center - point[1]]
+}
+
+fn turn_y(point: [f32; 3], center: f32) -> [f32; 3] {
+    [2.0 * center - point[2], point[1], point[0]]
+}
+
+fn auto_uv(dir: usize, from: [f32; 3], to: [f32; 3]) -> [f32; 4] {
+    let [x0, y0, z0] = from;
+    let [x1, y1, z1] = to;
+    match dir {
+        0 => [16.0 - z1, 16.0 - y1, 16.0 - z0, 16.0 - y0],
+        1 => [z0, 16.0 - y1, z1, 16.0 - y0],
+        2 => [x0, z0, x1, z1],
+        3 => [x0, 16.0 - z1, x1, 16.0 - z0],
+        4 => [x0, 16.0 - y1, x1, 16.0 - y0],
+        _ => [16.0 - x1, 16.0 - y1, 16.0 - x0, 16.0 - y0],
+    }
+}
+
+fn dir_of(vector: [f32; 3]) -> usize {
+    FACE_DIRS.iter().position(|one| (0..3).all(|at| (one[at] as f32 - vector[at]).abs() < 0.5)).unwrap_or(2)
+}
+
+fn point_of(element: &serde_json::Value, key: &str) -> Option<[f32; 3]> {
+    let list = element.get(key)?.as_array()?;
+    let at = |n: usize| list.get(n).and_then(|one| one.as_f64()).map(|one| one as f32);
+    Some([at(0)?, at(1)?, at(2)?])
 }
 
 fn block_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: &str) -> Option<BlockLook> {
-    let model = state_model(zip, block)?;
-    let mut textures = HashMap::new();
-    let mut elements = None;
-    let mut cross = false;
-    whole_model(zip, &model, &mut textures, &mut elements, &mut cross, 0);
-    let elements = elements.unwrap_or_default();
-    let particle = follow(&textures, textures.get("particle"));
-    let tinted_model = elements.iter().any(|element| {
-        element.get("faces").and_then(|one| one.as_object()).is_some_and(|faces| faces.values().any(|face| face.get("tintindex").is_some_and(|one| !one.is_null())))
-    });
-    let kind = tint_kind(block, tinted_model);
-    let tint = tint_color(kind);
-    let first = elements.first();
-    let mut faces = Vec::with_capacity(6);
-    let mut tints = Vec::with_capacity(6);
-    for key in FACE_KEYS {
-        let face = first.and_then(|element| element.pointer(&format!("/faces/{key}")));
-        let found = face.and_then(|one| follow(&textures, one.get("texture")));
-        let tinted = match face {
-            Some(face) => face.get("tintindex").is_some_and(|one| !one.is_null()),
-            None => elements.is_empty() && kind != "none",
-        };
-        faces.push(found.unwrap_or_default());
-        tints.push(if tinted || (cross && kind != "none") { tint } else { 0xff_ff_ff });
-    }
-    let fallback = faces.iter().find(|one| !one.is_empty()).cloned().or(particle)?;
-    for one in &mut faces {
-        if one.is_empty() {
-            one.clone_from(&fallback);
+    let picks = state_models(zip, block);
+    let (bare_name, _) = state_props(block);
+    let mut look = BlockLook { cross_tint: 0xff_ff_ff, ..BlockLook::default() };
+    for pick in picks {
+        let Some(model) = pick.get("model").and_then(|one| one.as_str()) else { continue };
+        let steps = |key: &str| ((pick.get(key).and_then(|one| one.as_i64()).unwrap_or(0).rem_euclid(360)) / 90) as usize;
+        let (x_steps, y_steps) = (steps("x"), steps("y"));
+        let uvlock = pick.get("uvlock").and_then(|one| one.as_bool()).unwrap_or(false);
+        let mut textures = HashMap::new();
+        let mut elements = None;
+        let mut cross = false;
+        whole_model(zip, model, &mut textures, &mut elements, &mut cross, 0);
+        let elements = elements.unwrap_or_default();
+        let tinted = elements.iter().any(|element| {
+            element.get("faces").and_then(|one| one.as_object()).is_some_and(|faces| faces.values().any(|face| face.get("tintindex").is_some_and(|one| !one.is_null())))
+        });
+        let kind = tint_kind(&bare_name, tinted);
+        let tint = tint_color(kind);
+        if cross {
+            let texture = follow(&textures, textures.get("cross"))
+                .or_else(|| follow(&textures, textures.get("plant")))
+                .or_else(|| follow(&textures, textures.get("particle")));
+            if let Some(texture) = texture {
+                look.cross = texture;
+                look.cross_tint = if kind == "none" { 0xff_ff_ff } else { tint };
+            }
+            continue;
         }
-    }
-    let mut shape = [16.0f64, 16.0, 16.0, 0.0, 0.0, 0.0];
-    for element in &elements {
-        let point = |key: &str, at: usize| element.get(key).and_then(|one| one.get(at)).and_then(|one| one.as_f64());
-        for axis in 0..3 {
-            if let (Some(low), Some(high)) = (point("from", axis), point("to", axis)) {
-                shape[axis] = shape[axis].min(low.min(high));
-                shape[axis + 3] = shape[axis + 3].max(low.max(high));
+        if elements.is_empty() {
+            let Some(texture) = follow(&textures, textures.get("particle")) else { continue };
+            let faces = (0..6)
+                .map(|dir| LookFace {
+                    dir: dir as u8,
+                    texture: texture.clone(),
+                    tint: if kind == "none" { 0xff_ff_ff } else { tint },
+                    uv: vec![0.0, 0.0, 16.0, 16.0],
+                    turn: 0,
+                })
+                .collect();
+            look.boxes.push(LookBox { from: vec![0.0; 3], to: vec![16.0; 3], faces });
+            continue;
+        }
+        for element in &elements {
+            let (Some(from), Some(to)) = (point_of(element, "from"), point_of(element, "to")) else { continue };
+            let (mut a, mut b) = (from, to);
+            for _ in 0..x_steps {
+                (a, b) = (turn_x(a, 8.0), turn_x(b, 8.0));
+            }
+            for _ in 0..y_steps {
+                (a, b) = (turn_y(a, 8.0), turn_y(b, 8.0));
+            }
+            let low = [a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2])];
+            let high = [a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])];
+            let mut faces = Vec::new();
+            for (start, key) in FACE_KEYS.iter().enumerate() {
+                let Some(face) = element.get("faces").and_then(|one| one.get(*key)) else { continue };
+                let Some(texture) = follow(&textures, face.get("texture")) else { continue };
+                let mut vector = FACE_DIRS[start].map(|one| one as f32);
+                for _ in 0..x_steps {
+                    vector = turn_x(vector, 0.0);
+                }
+                let after_x = dir_of(vector);
+                for _ in 0..y_steps {
+                    vector = turn_y(vector, 0.0);
+                }
+                let dir = dir_of(vector);
+                let given = face.get("uv").and_then(|one| one.as_array()).filter(|one| one.len() == 4).map(|one| {
+                    let at = |n: usize| one[n].as_f64().unwrap_or(0.0) as f32;
+                    [at(0), at(1), at(2), at(3)]
+                });
+                let uv = if uvlock { auto_uv(dir, low, high) } else { given.unwrap_or_else(|| auto_uv(start, from, to)) };
+                let mut turn = face.get("rotation").and_then(|one| one.as_i64()).unwrap_or(0).rem_euclid(360) / 90;
+                if !uvlock {
+                    if start < 2 {
+                        turn += x_steps as i64;
+                    }
+                    if after_x == 2 {
+                        turn += y_steps as i64;
+                    } else if after_x == 3 {
+                        turn += 4 - y_steps as i64;
+                    }
+                }
+                let tinted = face.get("tintindex").is_some_and(|one| !one.is_null());
+                faces.push(LookFace { dir: dir as u8, texture, tint: if tinted { tint } else { 0xff_ff_ff }, uv: uv.to_vec(), turn: (turn.rem_euclid(4)) as u8 });
+            }
+            if !faces.is_empty() {
+                look.boxes.push(LookBox { from: low.to_vec(), to: high.to_vec(), faces });
             }
         }
     }
-    if elements.is_empty() || cross || shape[0] >= shape[3] {
-        shape = [0.0, 0.0, 0.0, 16.0, 16.0, 16.0];
+    if look.boxes.is_empty() && look.cross.is_empty() {
+        return None;
     }
-    let shape = shape.iter().map(|one| one.round().clamp(0.0, 16.0) as u8).collect();
-    Some(BlockLook { faces, tints, cross, shape })
+    look.full = look.cross.is_empty()
+        && look.boxes.iter().any(|one| one.from.iter().all(|at| *at <= 0.0) && one.to.iter().all(|at| *at >= 16.0) && one.faces.len() == 6);
+    Some(look)
 }
 
 fn safe_block_name(name: &str) -> bool {
-    name.len() <= 96 && name.bytes().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || matches!(one, b'_' | b'-' | b'/' | b'.' | b':'))
+    name.len() <= 200
+        && name.bytes().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || matches!(one, b'_' | b'-' | b'/' | b'.' | b':' | b'[' | b']' | b'=' | b','))
 }
 
 pub fn block_skins(app: &AppHandle, version: &str, names: &[String]) -> Result<BlockSkins, String> {
@@ -726,10 +874,10 @@ pub fn block_skins(app: &AppHandle, version: &str, names: &[String]) -> Result<B
             }
             let look = block_look(&mut zip, name);
             if let Some(look) = &look {
-                for face in &look.faces {
-                    if !files.contains_key(face) {
-                        let url = face_image(&mut zip, face).and_then(|image| to_data_url(&image)).unwrap_or_default();
-                        files.insert(face.clone(), url);
+                for face in look_textures(look) {
+                    if let std::collections::hash_map::Entry::Vacant(slot) = files.entry(face) {
+                        let url = face_image(&mut zip, slot.key()).and_then(|image| to_data_url(&image)).unwrap_or_default();
+                        slot.insert(url);
                     }
                 }
             }
@@ -739,17 +887,28 @@ pub fn block_skins(app: &AppHandle, version: &str, names: &[String]) -> Result<B
     let mut out = BlockSkins { version: version.to_string(), ..BlockSkins::default() };
     for name in wanted {
         let Some(Some(look)) = looks.get(name) else { continue };
-        if look.faces.iter().any(|face| files.get(face).is_none_or(String::is_empty)) {
+        let needed = look_textures(look);
+        if needed.iter().any(|face| files.get(face).is_none_or(String::is_empty)) {
             continue;
         }
-        for face in &look.faces {
-            if let Some(url) = files.get(face) {
-                out.files.insert(face.clone(), url.clone());
+        for face in needed {
+            if let Some(url) = files.get(&face) {
+                out.files.insert(face, url.clone());
             }
         }
         out.looks.insert(name.clone(), look.clone());
     }
     Ok(out)
+}
+
+fn look_textures(look: &BlockLook) -> Vec<String> {
+    let mut out: Vec<String> = look.boxes.iter().flat_map(|one| one.faces.iter().map(|face| face.texture.clone())).collect();
+    if !look.cross.is_empty() {
+        out.push(look.cross.clone());
+    }
+    out.sort();
+    out.dedup();
+    out
 }
 
 fn face_image<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<RgbaImage> {
@@ -889,23 +1048,29 @@ mod tests {
             return;
         };
         let mut zip = ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
-        let grass = block_look(&mut zip, "minecraft:grass_block").unwrap();
-        println!("{grass:?}");
-        assert_eq!(grass.faces[2], "block/grass_block_top");
-        assert_eq!(grass.tints[2], 0x91_bd_59);
-        assert_eq!(grass.tints[0], 0xff_ff_ff);
-        let log = block_look(&mut zip, "minecraft:oak_log").unwrap();
-        assert_eq!(log.faces[2], "block/oak_log_top");
-        assert_eq!(log.faces[0], "block/oak_log");
-        let flower = block_look(&mut zip, "minecraft:poppy").unwrap();
-        assert!(flower.cross);
-        let slab = block_look(&mut zip, "minecraft:stone_slab").unwrap();
-        assert_eq!(slab.shape, vec![0, 0, 0, 16, 8, 16]);
-        let water = block_look(&mut zip, "minecraft:water").unwrap();
-        assert_eq!(water.faces[0], "block/water_still");
-        assert_eq!(water.tints[0], 0x3f_76_e4);
-        let leaves = block_look(&mut zip, "minecraft:oak_leaves").unwrap();
-        println!("{leaves:?} {:?}", block_look(&mut zip, "minecraft:short_grass"));
+        let grass = block_look(&mut zip, "minecraft:grass_block[snowy=false]").unwrap();
+        assert!(grass.full);
+        let top = grass.boxes[0].faces.iter().find(|one| one.dir == 2).unwrap();
+        assert_eq!(top.texture, "block/grass_block_top");
+        assert_eq!(top.tint, 0x91_bd_59);
+        let log = block_look(&mut zip, "minecraft:oak_log[axis=x]").unwrap();
+        assert_eq!(log.boxes[0].faces.iter().find(|one| one.dir == 0).unwrap().texture, "block/oak_log_top");
+        assert!(!block_look(&mut zip, "minecraft:poppy").unwrap().cross.is_empty());
+        let slab = block_look(&mut zip, "minecraft:stone_slab[type=bottom]").unwrap();
+        assert_eq!(slab.boxes[0].to, vec![16.0, 8.0, 16.0]);
+        let stairs = block_look(&mut zip, "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]").unwrap();
+        assert_eq!(stairs.boxes.len(), 2);
+        assert_eq!(stairs.boxes[1].from, vec![8.0, 8.0, 0.0]);
+        let flipped = block_look(&mut zip, "minecraft:oak_stairs[facing=north,half=top,shape=straight]").unwrap();
+        assert!(flipped.boxes.iter().any(|one| one.from[1] == 8.0 && one.to[1] == 16.0 && one.to[0] == 16.0 && one.to[2] == 16.0));
+        let post = block_look(&mut zip, "minecraft:oak_fence[east=false,north=false,south=false,west=false]").unwrap();
+        assert_eq!(post.boxes.len(), 1);
+        let fence = block_look(&mut zip, "minecraft:oak_fence[east=true,north=true,south=false,west=false]").unwrap();
+        assert!(fence.boxes.len() > 3);
+        assert!(!fence.full);
+        let water = block_look(&mut zip, "minecraft:water[level=0]").unwrap();
+        assert_eq!(water.boxes[0].faces[0].texture, "block/water_still");
+        assert_eq!(water.boxes[0].faces[0].tint, 0x3f_76_e4);
         assert!(face_image(&mut zip, "block/water_still").is_some_and(|image| image.width() == 16 && image.height() == 16));
     }
 

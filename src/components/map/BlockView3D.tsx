@@ -14,7 +14,7 @@ type Mode = "before" | "changes" | "replay" | "after";
 type Step = { cell: number; to: number; change: BlockChange };
 type Grid = { box: BlockBox; before: Uint16Array; after: Uint16Array; moved: Map<number, "break" | "place">; steps: Step[]; touched: Set<number> };
 type PlayerMove = { at: number; player: string; x: number; y: number; z: number; yaw: number };
-type Painter = { paint: (list: number[], idOf: (cell: number) => number) => THREE.Group; dispose: () => void };
+type Painter = { paint: (list: number[], idOf: (cell: number) => number) => THREE.Group; partial: boolean[]; dispose: () => void };
 type Dress = { image: HTMLImageElement; slim: boolean };
 type Stage = { scene: THREE.Scene; draw: () => void; base: THREE.Group | null; live: THREE.Group | null; people: THREE.Group; painter: Painter | null; dressed: Map<string, Dress> | null };
 const PX = 1.8 / 32;
@@ -32,6 +32,19 @@ function bare(state: string) {
   return !name ? "minecraft:air" : name.includes(":") ? name : `minecraft:${name}`;
 }
 
+const IGNORED = ["waterlogged", "distance", "persistent", "power"];
+
+function normal(state: string) {
+  const name = bare(state);
+  const inner = state.includes("[") ? state.slice(state.indexOf("[") + 1).replace(/\]$/, "") : "";
+  const props = inner
+    .split(",")
+    .map((one) => one.trim())
+    .filter((one) => one.includes("=") && !IGNORED.includes(one.split("=")[0]))
+    .sort();
+  return props.length ? `${name}[${props.join(",")}]` : name;
+}
+
 function decode(cells: string) {
   const raw = atob(cells);
   const out = new Uint16Array(raw.length >> 1);
@@ -42,9 +55,13 @@ function decode(cells: string) {
 function makeGrid(box: BlockBox, changes: BlockChange[]): Grid {
   const now = decode(box.cells);
   const index = new Map(box.names.map((name, at) => [name, at]));
+  const loose = new Map<string, number>();
+  box.names.forEach((name, at) => {
+    if (!loose.has(bare(name))) loose.set(bare(name), at);
+  });
   const id = (state: string) => {
     const name = bare(state);
-    return name === "minecraft:air" || name === "minecraft:cave_air" || name === "minecraft:void_air" ? 0 : (index.get(name) ?? 0);
+    return name === "minecraft:air" || name === "minecraft:cave_air" || name === "minecraft:void_air" ? 0 : (index.get(normal(state)) ?? loose.get(name) ?? 0);
   };
   const spot = (one: BlockChange) => {
     const x = one.x - box.x, y = one.y - box.y, z = one.z - box.z;
@@ -109,23 +126,10 @@ function cubes(box: BlockBox, list: number[], material: THREE.Material, paint: (
   return mesh;
 }
 
-function boxUv(geometry: THREE.BufferGeometry) {
-  const spot = geometry.getAttribute("position") as THREE.BufferAttribute;
-  const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
-  for (let at = 0; at < uv.count; at++) {
-    const x = spot.getX(at), y = spot.getY(at), z = spot.getZ(at);
-    const face = Math.floor(at / 4);
-    const [u, v] = [[1 - z, y], [z, y], [x, 1 - z], [x, z], [x, y], [1 - x, y]][face] ?? [0, 0];
-    uv.setXY(at, u, v);
-  }
-  return geometry;
-}
-
 function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painter {
   const loader = new THREE.TextureLoader();
   const textures = new Map<string, THREE.Texture>();
   const materials = new Map<string, THREE.Material>();
-  const shapes = new Map<number, THREE.BufferGeometry>();
   const colors = box.colors.map((one) => new THREE.Color().setHex(one));
   const fallback = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const texture = (path: string) => {
@@ -158,24 +162,104 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
     }
     return one;
   };
+  const built = new Map<number, { geometry: THREE.BufferGeometry; skin: THREE.Material[] }>();
   const shape = (id: number) => {
-    let one = shapes.get(id);
-    if (one) return one;
-    const look = skins.looks[box.names[id]];
+    const known = built.get(id);
+    if (known) return known;
+    const name = box.names[id];
+    const look = skins.looks[name];
+    const parts: THREE.BufferGeometry[] = [];
+    const skin: THREE.Material[] = [];
     if (look?.cross) {
       const wide = Math.SQRT2 * 0.9;
       const a = new THREE.PlaneGeometry(wide, 1).rotateY(Math.PI / 4);
       const b = new THREE.PlaneGeometry(wide, 1).rotateY(-Math.PI / 4);
-      one = mergeGeometries([a, b]).translate(0.5, 0.5, 0.5);
+      const merged = mergeGeometries([a, b]).translate(0.5, 0.5, 0.5);
       a.dispose();
       b.dispose();
-    } else {
-      const [x0, y0, z0, x1, y1, z1] = (look?.shape.length === 6 ? look.shape : [0, 0, 0, 16, 16, 16]).map((value) => value / 16);
-      one = boxUv(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
+      merged.clearGroups();
+      merged.addGroup(0, merged.index?.count ?? Infinity, 0);
+      parts.push(merged);
+      skin.push(material(look.cross, look.crossTint, name, true));
     }
-    shapes.set(id, one);
-    return one;
+    const slots = new Map<THREE.Material, { spots: number[]; uvs: number[]; normals: number[] }>();
+    for (const part of look?.boxes ?? []) {
+      const [x0, y0, z0] = part.from.map((one) => (one ?? 0) / 16);
+      const [x1, y1, z1] = part.to.map((one) => (one ?? 16) / 16);
+      for (const face of part.faces) {
+        const corners = [
+          [[x1, y1, z1], [x1, y1, z0], [x1, y0, z1], [x1, y0, z0]],
+          [[x0, y1, z0], [x0, y1, z1], [x0, y0, z0], [x0, y0, z1]],
+          [[x0, y1, z0], [x1, y1, z0], [x0, y1, z1], [x1, y1, z1]],
+          [[x0, y0, z1], [x1, y0, z1], [x0, y0, z0], [x1, y0, z0]],
+          [[x0, y1, z1], [x1, y1, z1], [x0, y0, z1], [x1, y0, z1]],
+          [[x1, y1, z0], [x0, y1, z0], [x1, y0, z0], [x0, y0, z0]],
+        ][face.dir];
+        const normal = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]][face.dir];
+        if (!corners || !normal) continue;
+        const [u0, v0, u1, v1] = face.uv.map((one) => (one ?? 0) / 16);
+        const round = [
+          [u0, 1 - v0],
+          [u1, 1 - v0],
+          [u1, 1 - v1],
+          [u0, 1 - v1],
+        ];
+        const turned = round.map((_, at) => round[(at + face.turn) % 4]);
+        const [tl, tr, br, bl] = turned;
+        const order = [corners[0], corners[2], corners[1], corners[2], corners[3], corners[1]];
+        const flat = [tl, bl, tr, bl, br, tr];
+        const kind = material(face.texture, face.tint, name, false);
+        let slot = slots.get(kind);
+        if (!slot) {
+          slot = { spots: [], uvs: [], normals: [] };
+          slots.set(kind, slot);
+        }
+        for (let at = 0; at < 6; at++) {
+          slot.spots.push(...order[at]);
+          slot.uvs.push(...flat[at]);
+          slot.normals.push(...normal);
+        }
+      }
+    }
+    if (slots.size) {
+      const geometry = new THREE.BufferGeometry();
+      const spots: number[] = [];
+      const uvs: number[] = [];
+      const normals: number[] = [];
+      for (const [kind, slot] of slots) {
+        geometry.addGroup(spots.length / 3, slot.spots.length / 3, skin.length);
+        skin.push(kind);
+        spots.push(...slot.spots);
+        uvs.push(...slot.uvs);
+        normals.push(...slot.normals);
+      }
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(spots, 3));
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+      if (parts.length) {
+        const cross = parts[0].toNonIndexed();
+        parts[0].dispose();
+        const merged = mergeGeometries([cross, geometry], true);
+        cross.dispose();
+        geometry.dispose();
+        merged.clearGroups();
+        merged.addGroup(0, cross.getAttribute("position").count, 0);
+        let start = cross.getAttribute("position").count;
+        [...slots.values()].forEach((slot, at) => {
+          merged.addGroup(start, slot.spots.length / 3, at + 1);
+          start += slot.spots.length / 3;
+        });
+        parts[0] = merged;
+      } else parts.push(geometry);
+    }
+    const made = { geometry: parts[0] ?? new THREE.BufferGeometry(), skin };
+    built.set(id, made);
+    return made;
   };
+  const partial = box.names.map((name) => {
+    const look = skins.looks[name];
+    return !!look && !look.full;
+  });
   const paint = (list: number[], idOf: (cell: number) => number) => {
     const group = new THREE.Group();
     const byId = new Map<number, number[]>();
@@ -196,8 +280,9 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
         group.add(plain);
         continue;
       }
-      const skin = look.cross ? material(look.faces[4], look.tints[4], name, true) : look.faces.map((face, at) => material(face, look.tints[at], name, false));
-      const mesh = new THREE.InstancedMesh(shape(id), skin, cells.length);
+      const { geometry, skin } = shape(id);
+      if (!skin.length) continue;
+      const mesh = new THREE.InstancedMesh(geometry, skin, cells.length);
       cells.forEach((cell, n) => {
         const { x, y, z } = where(box, cell);
         mesh.setMatrixAt(n, matrix.makeTranslation(x, y, z));
@@ -209,8 +294,9 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void): Painte
   };
   return {
     paint,
+    partial,
     dispose: () => {
-      for (const one of shapes.values()) one.dispose();
+      for (const one of built.values()) one.geometry.dispose();
       for (const one of materials.values()) one.dispose();
       for (const one of textures.values()) one.dispose();
       fallback.dispose();
@@ -231,7 +317,7 @@ function build(grid: Grid, mode: Mode, painter: Painter | null): THREE.Group {
     const cell = at(x, y, z);
     if (replay && grid.touched.has(cell)) return true;
     const one = cells[cell];
-    return one === 0 || through[one];
+    return one === 0 || through[one] || (painter?.partial[one] ?? false);
   };
   const solid: number[] = [];
   const clear: number[] = [];
@@ -456,7 +542,7 @@ export function BlockView3D({
 
   useEffect(() => {
     let gone = false;
-    const extra = [...new Set(all.flatMap((one) => [bare(one.from), bare(one.to)]))];
+    const extra = [...new Set(all.flatMap((one) => [normal(one.from), normal(one.to)]))];
     setBox(null);
     setError("");
     commands

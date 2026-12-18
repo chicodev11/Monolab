@@ -876,10 +876,10 @@ export type BlockLogPage = {
 };
 
 export type BlockLook = {
-	faces: string[],
-	tints: number[],
-	cross: boolean,
-	shape: number[],
+	boxes: LookBox[],
+	cross: string,
+	crossTint: number,
+	full: boolean,
 };
 
 export type BlockSkins = {
@@ -1719,6 +1719,20 @@ export type LogFile = {
 	sizeBytes: number,
 	modifiedAt: number,
 	compressed: boolean,
+};
+
+export type LookBox = {
+	from: (number | null)[],
+	to: (number | null)[],
+	faces: LookFace[],
+};
+
+export type LookFace = {
+	dir: number,
+	texture: string,
+	tint: number,
+	uv: (number | null)[],
+	turn: number,
 };
 
 export type LpGroup = {

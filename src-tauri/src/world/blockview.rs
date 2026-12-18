@@ -110,6 +110,49 @@ struct States {
     data: Option<fastnbt::LongArray>,
 }
 
+const IGNORED: [&str; 4] = ["waterlogged", "distance", "persistent", "power"];
+
+fn prop_text(value: &fastnbt::Value) -> Option<String> {
+    match value {
+        fastnbt::Value::String(text) => Some(text.clone()),
+        fastnbt::Value::Byte(one) => Some((*one != 0).to_string()),
+        fastnbt::Value::Int(one) => Some(one.to_string()),
+        _ => None,
+    }
+}
+
+fn entry_state(entry: &fastnbt::Value) -> String {
+    let name = entry_name(entry);
+    let fastnbt::Value::Compound(map) = entry else {
+        return name.to_string();
+    };
+    let Some(fastnbt::Value::Compound(props)) = map.get("Properties") else {
+        return name.to_string();
+    };
+    let list: Vec<(String, String)> = props.iter().filter_map(|(key, value)| prop_text(value).map(|text| (key.clone(), text))).collect();
+    join_state(name, list)
+}
+
+fn join_state(name: &str, mut props: Vec<(String, String)>) -> String {
+    let name = bare(name);
+    props.retain(|(key, _)| !IGNORED.contains(&key.as_str()));
+    if props.is_empty() {
+        return name;
+    }
+    props.sort();
+    let inner: Vec<String> = props.into_iter().map(|(key, value)| format!("{key}={value}")).collect();
+    format!("{name}[{}]", inner.join(","))
+}
+
+pub fn normal_state(state: &str) -> String {
+    let inner = state.split_once('[').map(|(_, rest)| rest.trim_end_matches(']')).unwrap_or_default();
+    let props = inner
+        .split(',')
+        .filter_map(|one| one.split_once('=').map(|(key, value)| (key.trim().to_string(), value.trim().to_string())))
+        .collect();
+    join_state(state, props)
+}
+
 fn entry_name(entry: &fastnbt::Value) -> &str {
     match entry {
         fastnbt::Value::String(name) => name,
@@ -189,10 +232,10 @@ impl Reader {
     }
 
     fn id(&mut self, name: &str) -> u16 {
-        let name = bare(name);
-        if AIR.contains(&name.as_str()) {
+        if AIR.contains(&bare(name).as_str()) {
             return 0;
         }
+        let name = normal_state(name);
         if let Some(found) = self.lookup.get(&name) {
             return *found;
         }
@@ -239,7 +282,7 @@ impl Reader {
             if y0 > y1 || states.palette.is_empty() {
                 continue;
             }
-            let ids: Vec<u16> = states.palette.iter().map(|one| self.id(entry_name(one))).collect();
+            let ids: Vec<u16> = states.palette.iter().map(|one| self.id(&entry_state(one))).collect();
             let bits = if ids.len() > 1 { ((usize::BITS - (ids.len() - 1).leading_zeros()) as usize).max(4) } else { 0 };
             let data: &[i64] = states.data.as_deref().unwrap_or(&[]);
             for y in y0..=y1 {
@@ -259,7 +302,14 @@ impl Reader {
         for one in extra.iter().take(MAX_EXTRA) {
             self.id(one);
         }
-        let colors = self.names.iter().map(|name| palette.known(name).unwrap_or_else(|| guess(name))).collect();
+        let colors = self
+            .names
+            .iter()
+            .map(|name| {
+                let name = bare(name);
+                palette.known(&name).unwrap_or_else(|| guess(&name))
+            })
+            .collect();
         let mut b = self.bounds;
         let layer = (b.width() * b.depth()) as usize;
         let most = MAX_HEIGHT.min((MAX_CELLS / (b.width() * b.depth())).max(32));
@@ -306,6 +356,13 @@ fn guess(name: &str) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_shape_states_in_one_order() {
+        assert_eq!(normal_state("oak_stairs[waterlogged=false,shape=straight,half=bottom,facing=east]"), "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]");
+        assert_eq!(normal_state("minecraft:oak_leaves[distance=3,persistent=false,waterlogged=false]"), "minecraft:oak_leaves");
+        assert_eq!(normal_state("minecraft:stone"), "minecraft:stone");
+    }
 
     #[derive(Serialize)]
     struct OutStates {
@@ -358,7 +415,7 @@ mod tests {
         let mut reader = Reader::new(bounds);
         reader.region(0, 0, Some(&region));
         let view = reader.finish(&Palette::empty(), &["minecraft:dirt[snowy=false]".into()]);
-        assert_eq!(view.names, vec!["minecraft:air", "minecraft:stone", "minecraft:dirt"]);
+        assert_eq!(view.names, vec!["minecraft:air", "minecraft:stone", "minecraft:dirt[snowy=false]"]);
         assert!(!view.missing);
         let raw = base64::engine::general_purpose::STANDARD.decode(view.cells).unwrap();
         let cells: Vec<u16> = raw.chunks(2).map(|two| u16::from_le_bytes([two[0], two[1]])).collect();
