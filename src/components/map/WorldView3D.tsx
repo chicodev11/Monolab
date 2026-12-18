@@ -6,7 +6,8 @@ import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { dispose, makePerson, reducedMotion, shaded, type Dress } from "./BlockView3D";
-import { Bank, disposeTile, meshTile } from "./tileMesh";
+import type { Built } from "./tileBuild";
+import { Bank, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
 import "./BlockView3D.css";
 
 const TILE = 128;
@@ -19,34 +20,9 @@ const FOV = 45;
 export const DEEP_SPAN = 512;
 const LEAVE_SPAN = DEEP_SPAN * 1.7;
 
-type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null };
+type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; made: number };
 type Pose = { x: number; y: number; z: number; yaw: number };
 type Walker = { body: THREE.Object3D; from: Pose; to: Pose; since: number; moving: boolean; dressed: boolean };
-
-function groundOf(box: BlockBox) {
-  const raw = atob(box.cells);
-  const layer = box.width * box.depth;
-  let sum = 0;
-  let count = 0;
-  for (let column = 0; column < layer; column += 7) {
-    for (let y = box.height - 1; y >= 0; y--) {
-      const at = (y * layer + column) * 2;
-      if (raw.charCodeAt(at) | raw.charCodeAt(at + 1)) {
-        sum += y + 1;
-        count++;
-        break;
-      }
-    }
-  }
-  return count ? box.y + sum / count : null;
-}
-
-function cellsOf(box: BlockBox) {
-  const raw = atob(box.cells);
-  const out = new Uint16Array(raw.length >> 1);
-  for (let at = 0; at < out.length; at++) out[at] = raw.charCodeAt(at * 2) | (raw.charCodeAt(at * 2 + 1) << 8);
-  return out;
-}
 
 function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
@@ -125,6 +101,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       Object.assign(skins.files, found.files);
     };
     const bank = new Bank(() => skins.files, () => draw());
+    const mesher = new Mesher();
     const people = new THREE.Group();
     scene.add(people);
     const walkers = new Map<string, Walker>();
@@ -165,17 +142,26 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         renderer.render(scene, camera);
       });
     };
-    const redraw = (tile: Tile) => {
-      if (!tile.box || !tile.cells) return;
+    const place = (tile: Tile, built: Built) => {
+      if (!tile.box) return;
       if (tile.group) {
         scene.remove(tile.group);
         disposeTile(tile.group);
       }
-      const group = meshTile(tile.box, tile.cells, skins, bank);
+      const group = groupOf(built, bank);
       group.position.set(tile.box.x - origin.x, tile.box.y, tile.box.z - origin.z);
       tile.group = group;
       scene.add(group);
       renderer.shadowMap.needsUpdate = true;
+    };
+    const redraw = (tile: Tile) => {
+      if (!tile.box || !tile.cells) return;
+      const made = ++tile.made;
+      void mesher.run(inputOf(tile.box, skins, bank), { cells: tile.cells.slice() }).then((done) => {
+        if (closed || tile.gone || made !== tile.made) return;
+        place(tile, done.built);
+        draw();
+      });
     };
     const glide = () => {
       const now = performance.now();
@@ -323,7 +309,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         });
     }, WATCH_MS);
     const load = (key: string, tx: number, tz: number) => {
-      const tile: Tile = { group: null, gone: false, box: null, cells: null };
+      const tile: Tile = { group: null, gone: false, box: null, cells: null, made: 0 };
       tiles.set(key, tile);
       busy++;
       const area = { world, x0: tx * TILE, y0: -64, z0: tz * TILE, x1: tx * TILE + TILE - 1, y1: 319, z1: tz * TILE + TILE - 1 };
@@ -334,8 +320,12 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
           const found = await commands.blockSkins(serverId, box.names).catch(() => null);
           if (tile.gone || closed) return;
           if (found) merge(found);
+          const made = ++tile.made;
+          const done = await mesher.run(inputOf(box, skins, bank), { text: box.cells });
+          if (tile.gone || closed || made !== tile.made) return;
+          box.cells = "";
           if (!ground.known) {
-            const found = groundOf(box);
+            const found = done.ground === null ? null : box.y + done.ground;
             if (found !== null && Math.abs(controls.target.x + origin.x - (tx + 0.5) * TILE) <= TILE && Math.abs(controls.target.z + origin.z - (tz + 0.5) * TILE) <= TILE) {
               ground.known = true;
               const shift = found - controls.target.y;
@@ -344,8 +334,8 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
             }
           }
           tile.box = box;
-          tile.cells = cellsOf(box);
-          redraw(tile);
+          tile.cells = done.cells;
+          place(tile, done.built);
           setLoading(false);
           draw();
         })
@@ -426,6 +416,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       dispose(people);
       dispose(flashes);
       bank.dispose();
+      mesher.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };

@@ -706,6 +706,18 @@ fn when_matches(when: &serde_json::Value, props: &HashMap<String, String>) -> bo
     })
 }
 
+const USUAL_STATE: [(&str, &str); 9] = [
+    ("axis", "y"),
+    ("facing", "north"),
+    ("half", "bottom"),
+    ("type", "bottom"),
+    ("shape", "straight"),
+    ("hinge", "left"),
+    ("open", "false"),
+    ("powered", "false"),
+    ("lit", "false"),
+];
+
 fn variant_matches(key: &str, props: &HashMap<String, String>) -> bool {
     key.split(',').filter(|one| !one.is_empty()).all(|pair| match pair.split_once('=') {
         Some((name, value)) => props.get(name).is_none_or(|have| have == value),
@@ -721,7 +733,16 @@ fn state_models<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, state
     };
     let first = |value: &serde_json::Value| value.as_array().map_or(Some(value), |list| list.first()).cloned();
     if let Some(variants) = file.get("variants").and_then(|one| one.as_object()).filter(|one| !one.is_empty()) {
-        let pick = variants.iter().find(|(key, _)| variant_matches(key, &props)).map(|(_, value)| value).or_else(|| variants.values().next());
+        let usual: HashMap<String, String> = if props.is_empty() {
+            USUAL_STATE.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect()
+        } else {
+            props.clone()
+        };
+        let pick = variants
+            .iter()
+            .find(|(key, _)| variant_matches(key, &usual))
+            .or_else(|| variants.iter().find(|(key, _)| variant_matches(key, &props)))
+            .map(|(_, value)| value);
         return pick.and_then(first).into_iter().collect();
     }
     let Some(parts) = file.get("multipart").and_then(|one| one.as_array()) else {
@@ -1404,6 +1425,9 @@ mod tests {
         assert!(!block_look(&mut zip, "minecraft:poppy").unwrap().cross.is_empty());
         assert!(!block_look(&mut zip, "minecraft:leaf_litter").unwrap().boxes.is_empty());
         assert!(block_look(&mut zip, "minecraft:oak_fence").unwrap().boxes.len() == 1);
+        let log = block_look(&mut zip, "minecraft:oak_log").unwrap();
+        let standing = block_look(&mut zip, "minecraft:oak_log[axis=y]").unwrap();
+        assert_eq!(serde_json::to_string(&log).unwrap(), serde_json::to_string(&standing).unwrap());
         let slab = block_look(&mut zip, "minecraft:stone_slab[type=bottom]").unwrap();
         assert_eq!(slab.boxes[0].to, vec![16.0, 8.0, 16.0]);
         let stairs = block_look(&mut zip, "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]").unwrap();
