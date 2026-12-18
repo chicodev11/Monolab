@@ -519,6 +519,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
   .app-shell.wb .wb-homerail {
     position: relative;
     z-index: 40;
+    margin-bottom: -12px;
     align-items: stretch;
     padding-left: 12px;
     padding-right: 12px;
@@ -1007,7 +1008,7 @@ button.ch-account > b { color: var(--text); }
 .titlebar-extra .icon-button { width: 28px; height: 28px; }
 .titlebar-extra + .window-controls { margin-left: 8px; }
 @media (min-width: 761px) {
-  .app-shell.wb.in-server .wb-homerail { margin-top: calc(-1 * var(--wb-top-h)); margin-bottom: -12px; }
+  .app-shell.wb.in-server .wb-homerail { margin-top: calc(-1 * var(--wb-top-h)); }
 }
 .instance-body:has(.file-page), .instance-body:has(.overview) { flex-direction: column; }
 .mon-addon-button { position: relative; }

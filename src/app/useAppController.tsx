@@ -1588,23 +1588,22 @@ ${payload.plugin}`;
   }, [instances, busyPeriod]);
   const resourcePeriod = period(1_000, attention);
   const visibleRunning =
-    modal !== "none"
-      ? ""
-      : page === "home"
-        ? instances
-            .filter((instance) => instance.status === "running")
-            .map((instance) => instance.id)
-            .join(",")
-        : selected?.status === "running"
-          ? selected.id
-          : "";
+    page === "home"
+      ? instances
+          .filter((instance) => instance.status === "running")
+          .map((instance) => instance.id)
+          .join(",")
+      : selected?.status === "running"
+        ? selected.id
+        : "";
+  const resourcesPaused = modal !== "none";
   useEffect(() => {
     if (!visibleRunning) {
       setResources({});
       setPings({});
       return;
     }
-    if (resourcePeriod === null) return;
+    if (resourcePeriod === null || resourcesPaused) return;
     let tick = 0;
     const read = () => {
       tick += 1;
@@ -1615,7 +1614,7 @@ ${payload.plugin}`;
     read();
     const timer = window.setInterval(read, resourcePeriod);
     return () => window.clearInterval(timer);
-  }, [visibleRunning, resourcePeriod]);
+  }, [visibleRunning, resourcePeriod, resourcesPaused]);
   async function call(work: () => Promise<unknown>, success?: string, pending?: string) {
     try {
       setError(null);
