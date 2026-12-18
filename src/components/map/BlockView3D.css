@@ -1,4 +1,4 @@
-.modal-backdrop.roomy .add-modal.block-view-dialog { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; width: min(1180px, 100%); height: min(860px, 100%); max-height: none; overflow: hidden; }
+.modal-backdrop.roomy .add-modal.block-view-dialog { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; width: min(1180px, 100%); height: min(860px, 100%); max-height: none; overflow: hidden; }
 .block-view-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .block-view-coords { color: var(--text-2); font-size: var(--fs-label); }
 .block-view-stage { position: relative; min-height: 0; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--inset); overflow: hidden; }
@@ -11,3 +11,8 @@
 .block-view-legend i.break { background: var(--danger); }
 .block-view-legend i.place { background: var(--ok); }
 .block-view-foot { display: flex; align-items: center; gap: 12px; font-size: var(--fs-label); }
+.block-view-player { width: 180px; }
+.block-view-replay { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.block-view-replay input[type="range"] { flex: 1 1 auto; min-width: 120px; padding: 0; accent-color: var(--text-2); }
+.block-view-step { min-width: 64px; color: var(--text-2); font-size: var(--fs-label); font-variant-numeric: tabular-nums; text-align: right; }
+.block-view-now { flex: 0 1 320px; overflow: hidden; color: var(--text-2); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }

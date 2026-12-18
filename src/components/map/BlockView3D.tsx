@@ -6,10 +6,13 @@ import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { SegmentedControl } from "../primitives";
+import { Dropdown } from "../ui/Dropdown";
 import "./BlockView3D.css";
 
-type Mode = "before" | "changes" | "after";
-type Grid = { box: BlockBox; before: Uint16Array; after: Uint16Array; moved: Map<number, "break" | "place"> };
+type Mode = "before" | "changes" | "replay" | "after";
+type Step = { cell: number; to: number; change: BlockChange };
+type Grid = { box: BlockBox; before: Uint16Array; after: Uint16Array; moved: Map<number, "break" | "place">; steps: Step[] };
+const SPEEDS = ["1", "4", "16"] as const;
 
 const THROUGH = ["water", "glass", "ice", "leaves", "lava", "bubble_column", "barrier", "light"];
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -49,7 +52,14 @@ function makeGrid(box: BlockBox, changes: BlockChange[]): Grid {
     if (before[at] === after[at]) moved.delete(at);
     else moved.set(at, after[at] === 0 ? "break" : "place");
   }
-  return { box, before, after, moved };
+  const steps = sorted.map((change) => ({ cell: spot(change), to: id(change.to), change }));
+  return { box, before, after, moved, steps };
+}
+
+function cellsAt(grid: Grid, count: number): Uint16Array {
+  const cells = grid.before.slice();
+  for (let at = 0; at < count && at < grid.steps.length; at++) cells[grid.steps[at].cell] = grid.steps[at].to;
+  return cells;
 }
 
 function cssColor(name: string, otherwise: string) {
@@ -61,9 +71,9 @@ function cssColor(name: string, otherwise: string) {
   }
 }
 
-function build(grid: Grid, mode: Mode): THREE.Group {
+function build(grid: Grid, mode: Mode, step = 0): THREE.Group {
   const { box } = grid;
-  const cells = mode === "before" ? grid.before : grid.after;
+  const cells = mode === "before" ? grid.before : mode === "replay" ? cellsAt(grid, step) : grid.after;
   const through = box.names.map((name) => THROUGH.some((word) => name.includes(word)));
   const colors = box.colors.map((one) => new THREE.Color().setHex(one));
   const { width: w, height: h, depth: d } = box;
@@ -110,19 +120,42 @@ function build(grid: Grid, mode: Mode): THREE.Group {
     place(solid, new THREE.MeshLambertMaterial({ color: 0xffffff }), (cell) => colors[cells[cell]]);
     place(clear, new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }), (cell) => colors[cells[cell]]);
   }
+  const last = mode === "replay" && step > 0 ? grid.steps[step - 1] : null;
+  if (last) {
+    const x = last.cell % w, z = Math.floor(last.cell / w) % d, y = Math.floor(last.cell / (w * d));
+    const tone = last.to === 0 ? cssColor("--danger", "#e5484d") : cssColor("--ok", "#46a758");
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.08, 1.08, 1.08)), new THREE.LineBasicMaterial({ color: tone }));
+    edges.position.set(x + 0.5, y + 0.5, z + 0.5);
+    group.add(edges);
+    if (last.to === 0) {
+      const ghost = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: tone, transparent: true, opacity: 0.25, depthWrite: false }));
+      ghost.position.copy(edges.position);
+      group.add(ghost);
+    }
+  }
   return group;
 }
 
-export function BlockView3D({ serverId, area, changes, onClose }: { serverId: string; area: BlockArea; changes: BlockChange[]; onClose: () => void }) {
+function clock(at: number) {
+  return new Date(at).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+export function BlockView3D({ serverId, area, changes: all, onClose }: { serverId: string; area: BlockArea; changes: BlockChange[]; onClose: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<BlockBox | null>(null);
   const [error, setError] = useState("");
-  const [mode, setMode] = useState<Mode>(changes.length ? "changes" : "after");
+  const [player, setPlayer] = useState("");
+  const players = useMemo(() => [...new Set(all.map((one) => one.player).filter(Boolean))].sort(), [all]);
+  const changes = useMemo(() => (player ? all.filter((one) => one.player === player) : all), [all, player]);
+  const [mode, setMode] = useState<Mode>(all.length ? "changes" : "after");
+  const [step, setStep] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>("4");
   const stage = useRef<{ scene: THREE.Scene; draw: () => void; content: THREE.Group | null } | null>(null);
 
   useEffect(() => {
     let gone = false;
-    const extra = [...new Set(changes.flatMap((one) => [bare(one.from), bare(one.to)]))];
+    const extra = [...new Set(all.flatMap((one) => [bare(one.from), bare(one.to)]))];
     setBox(null);
     setError("");
     commands
@@ -132,9 +165,25 @@ export function BlockView3D({ serverId, area, changes, onClose }: { serverId: st
     return () => {
       gone = true;
     };
-  }, [serverId, area, changes]);
+  }, [serverId, area, all]);
 
   const grid = useMemo(() => (box ? makeGrid(box, changes) : null), [box, changes]);
+  const total = grid?.steps.length ?? 0;
+
+  useEffect(() => {
+    setStep(0);
+    setPlaying(false);
+  }, [grid]);
+
+  useEffect(() => {
+    if (!playing || mode !== "replay") return;
+    if (step >= total) {
+      setPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setStep((was) => Math.min(total, was + 1)), 1000 / Number(speed));
+    return () => window.clearTimeout(timer);
+  }, [playing, mode, step, total, speed]);
 
   useEffect(() => {
     const element = host.current;
@@ -202,7 +251,7 @@ export function BlockView3D({ serverId, area, changes, onClose }: { serverId: st
       cancelAnimationFrame(frame);
       controls.dispose();
       scene.traverse((one) => {
-        if (one instanceof THREE.Mesh) {
+        if (one instanceof THREE.Mesh || one instanceof THREE.LineSegments) {
           one.geometry.dispose();
           (Array.isArray(one.material) ? one.material : [one.material]).forEach((material) => material.dispose());
         }
@@ -218,17 +267,17 @@ export function BlockView3D({ serverId, area, changes, onClose }: { serverId: st
     if (now.content) {
       now.scene.remove(now.content);
       now.content.traverse((one) => {
-        if (one instanceof THREE.Mesh) {
+        if (one instanceof THREE.Mesh || one instanceof THREE.LineSegments) {
           one.geometry.dispose();
           (Array.isArray(one.material) ? one.material : [one.material]).forEach((material) => material.dispose());
         }
       });
     }
-    const content = build(grid, mode);
+    const content = build(grid, mode, step);
     now.scene.add(content);
     now.content = content;
     now.draw();
-  }, [grid, mode]);
+  }, [grid, mode, step]);
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -255,10 +304,22 @@ export function BlockView3D({ serverId, area, changes, onClose }: { serverId: st
             options={[
               { value: "before", label: tr("Before") },
               { value: "changes", label: tr("Changes") },
+              { value: "replay", label: tr("Replay") },
               { value: "after", label: tr("After") },
             ]}
-            onChange={setMode}
+            onChange={(next) => {
+              setMode(next);
+              setPlaying(false);
+            }}
           />
+          {players.length > 1 && (
+            <Dropdown
+              className="block-view-player"
+              value={player}
+              onChange={setPlayer}
+              options={[{ value: "", label: tr("All players") }, ...players.map((name) => ({ value: name, label: name }))]}
+            />
+          )}
           {shown && (
             <code className="block-view-coords">
               X {shown.x} ~ {shown.x + shown.width - 1} · Y {shown.y} ~ {shown.y + shown.height - 1} · Z {shown.z} ~ {shown.z + shown.depth - 1}
@@ -286,6 +347,51 @@ export function BlockView3D({ serverId, area, changes, onClose }: { serverId: st
             </div>
           )}
         </div>
+        {grid && mode === "replay" && (
+          <div className="block-view-replay">
+            <button
+              type="button"
+              className="icon-button"
+              disabled={!total}
+              aria-label={playing ? tr("Pause") : tr("Play")}
+              data-tip={playing ? tr("Pause") : tr("Play")}
+              onClick={() => {
+                if (!playing && step >= total) setStep(0);
+                setPlaying(!playing);
+              }}
+            >
+              <Icon name={playing ? "pause" : "play"} />
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={total}
+              value={step}
+              disabled={!total}
+              aria-label={tr("Replay position")}
+              onChange={(event) => {
+                setPlaying(false);
+                setStep(Number(event.target.value));
+              }}
+            />
+            <span className="block-view-step">
+              {step} / {total}
+            </span>
+            <span className="block-view-now">
+              {step > 0 && grid.steps[step - 1]
+                ? `${grid.steps[step - 1].change.player || tr("Unknown")} · ${grid.steps[step - 1].to === 0 ? tr("Broken") : tr("Placed")} · ${clock(grid.steps[step - 1].change.at)}`
+                : total
+                  ? tr("Before the first change")
+                  : tr("No block log changes in this area")}
+            </span>
+            <SegmentedControl
+              className="block-view-speed"
+              value={speed}
+              options={SPEEDS.map((one) => ({ value: one, label: `${one}×` }))}
+              onChange={setSpeed}
+            />
+          </div>
+        )}
         <footer className="block-view-foot">
           <span className="muted">
             {shown?.missing ? tr("Some chunks here aren't saved yet, so they show as empty.") : tr("Drag to turn, right-drag to move, scroll to zoom.")}
