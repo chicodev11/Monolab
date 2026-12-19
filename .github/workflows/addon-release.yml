@@ -71,10 +71,10 @@ jobs:
             exit 1
           fi
           gradle=$(sed -n 's/^[[:space:]]*seAddonVersion[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' gradle.properties)
-          events=$(sed -n 's/^pub const ADDON_VERSION: u32 = \([0-9]*\);.*/\1/p' src-tauri/src/events.rs)
+          events=$(sed -n 's/^pub const ADDON_VERSION: u32 = \([0-9]*\);.*/\1/p' src-tauri/src/server/events.rs)
           pumpkin=$(sed -n 's/^const VERSION: &str = "\([0-9]*\)";.*/\1/p' addon/pumpkin/src/lib.rs)
           bad=0
-          for pair in "gradle.properties seAddonVersion:$gradle" "src-tauri/src/events.rs ADDON_VERSION:$events" "addon/pumpkin/src/lib.rs VERSION:$pumpkin"; do
+          for pair in "gradle.properties seAddonVersion:$gradle" "src-tauri/src/server/events.rs ADDON_VERSION:$events" "addon/pumpkin/src/lib.rs VERSION:$pumpkin"; do
             if [ "${pair##*:}" != "$version" ]; then
               echo "::error::${pair%:*} is '${pair##*:}', but this release is add-on $version. Bump the number in the repository first, then tag addon-v$version."
               bad=1
@@ -137,7 +137,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          OVH_SSH_KEY: ${{ secrets.OVH_SSH_KEY }}
           VERSION: ${{ steps.version.outputs.version }}
           MIN_FORK: ${{ inputs.min_fork }}
           MIN_APP: ${{ inputs.min_app }}
@@ -147,11 +146,3 @@ jobs:
           [ -n "$MIN_FORK" ] && args+=(--min-fork "$MIN_FORK")
           [ -n "$MIN_APP" ] && args+=(--min-app "$MIN_APP")
           node scripts/updates-manifest.mjs "${args[@]}" --to github
-          if [ -n "$OVH_SSH_KEY" ]; then
-            key="$RUNNER_TEMP/ovh-key"
-            printf '%s\n' "$OVH_SSH_KEY" > "$key"
-            chmod 600 "$key"
-            mkdir -p ~/.ssh
-            ssh-keyscan -H 15.235.253.119 >> ~/.ssh/known_hosts 2>/dev/null
-            MONOLAB_OVH_KEY="$key" node scripts/updates-manifest.mjs "${args[@]}" --to ovh
-          fi

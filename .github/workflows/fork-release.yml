@@ -72,7 +72,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          OVH_SSH_KEY: ${{ secrets.OVH_SSH_KEY }}
           BUILD: ${{ steps.pick.outputs.build }}
           TAG: ${{ steps.pick.outputs.tag }}
           MIN_APP: ${{ inputs.min_app || github.event.client_payload.min_app }}
@@ -81,11 +80,3 @@ jobs:
           args=(fork "$BUILD" fork-dist --notes "$NOTES")
           [ -n "$MIN_APP" ] && args+=(--min-app "$MIN_APP")
           node scripts/updates-manifest.mjs "${args[@]}" --to github --base "https://github.com/chicodev11/PumpkinMC-fork/releases/download/$TAG/"
-          if [ -n "$OVH_SSH_KEY" ]; then
-            key="$RUNNER_TEMP/ovh-key"
-            printf '%s\n' "$OVH_SSH_KEY" > "$key"
-            chmod 600 "$key"
-            mkdir -p ~/.ssh
-            ssh-keyscan -H 15.235.253.119 >> ~/.ssh/known_hosts 2>/dev/null
-            MONOLAB_OVH_KEY="$key" node scripts/updates-manifest.mjs "${args[@]}" --to ovh
-          fi
