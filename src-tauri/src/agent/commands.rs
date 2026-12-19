@@ -55,12 +55,8 @@ pub(crate) fn claude_workspace_list(app: AppHandle, server: String, path: String
     for entry in std::fs::read_dir(&dir).map_err(|error| error.to_string())?.flatten().take(1000) {
         let Ok(meta) = entry.metadata() else { continue };
         let name = entry.file_name().to_string_lossy().into_owned();
-        let modified_at = meta
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|since| since.as_secs())
-            .unwrap_or(0);
+        let modified_at =
+            meta.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map(|since| since.as_secs()).unwrap_or(0);
         out.push(BrowseEntry {
             path: if here.is_empty() { name.clone() } else { format!("{here}/{name}") },
             editable: !meta.is_dir() && editable_file(Path::new(&name)),

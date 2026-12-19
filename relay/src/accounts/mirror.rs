@@ -202,9 +202,11 @@ mod tests {
     fn bad_lists_name_nothing() {
         assert!(wanted("<html>not found</html>").is_none());
         assert!(wanted(r#"{"schema":2,"addon":{}}"#).is_none());
-        let escape = format!(r#"{{"schema":1,"addon":{{"version":1,"base":"https://a/","files":{{"../x.jar":{{"sha256":"{SHA}","size":1}}}}}}}}"#);
+        let escape =
+            format!(r#"{{"schema":1,"addon":{{"version":1,"base":"https://a/","files":{{"../x.jar":{{"sha256":"{SHA}","size":1}}}}}}}}"#);
         assert!(wanted(&escape).is_none());
-        let plain = format!(r#"{{"schema":1,"addon":{{"version":1,"base":"http://a/","files":{{"a.jar":{{"sha256":"{SHA}","size":1}}}}}}}}"#);
+        let plain =
+            format!(r#"{{"schema":1,"addon":{{"version":1,"base":"http://a/","files":{{"a.jar":{{"sha256":"{SHA}","size":1}}}}}}}}"#);
         assert!(wanted(&plain).is_none());
         let short = r#"{"schema":1,"addon":{"version":1,"base":"https://a/","files":{"a.jar":{"sha256":"abc","size":1}}}}"#;
         assert!(wanted(short).is_none());
@@ -218,7 +220,8 @@ mod tests {
         }
         fs::write(dir.join("updates.json"), "{}").unwrap();
         prune(&dir, "addon-43");
-        let mut left: Vec<String> = fs::read_dir(&dir).unwrap().flatten().map(|one| one.file_name().to_string_lossy().to_string()).collect();
+        let mut left: Vec<String> =
+            fs::read_dir(&dir).unwrap().flatten().map(|one| one.file_name().to_string_lossy().to_string()).collect();
         left.sort();
         assert_eq!(left, vec!["addon-43", "fork-1", "fork-2", "keep-me", "updates.json"]);
         fs::remove_dir_all(&dir).unwrap();

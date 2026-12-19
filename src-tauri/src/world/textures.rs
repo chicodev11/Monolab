@@ -545,7 +545,8 @@ fn tint_kind<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: &
     let (namespace, name) = split_id(block);
     let known = if namespace == "minecraft" {
         match name {
-            "grass_block" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "sugar_cane" | "bush" | "potted_fern" | "pink_petals" | "wildflowers" => Some("grass"),
+            "grass_block" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "sugar_cane" | "bush" | "potted_fern"
+            | "pink_petals" | "wildflowers" => Some("grass"),
             "vine" => Some("foliage"),
             "birch_leaves" => Some("fixed:80a755"),
             "spruce_leaves" => Some("fixed:619961"),
@@ -781,7 +782,9 @@ fn state_models<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, state
     let guess: HashMap<String, String> = parts
         .iter()
         .find_map(|part| part.get("when").and_then(|one| one.as_object()).filter(|one| !one.contains_key("OR") && !one.contains_key("AND")))
-        .map(|when| when.iter().map(|(key, value)| (key.clone(), json_text(value).split('|').next().unwrap_or_default().to_string())).collect())
+        .map(|when| {
+            when.iter().map(|(key, value)| (key.clone(), json_text(value).split('|').next().unwrap_or_default().to_string())).collect()
+        })
         .unwrap_or_default();
     pick(&guess)
 }
@@ -842,7 +845,13 @@ fn spin_point(mut point: [f32; 3], placing: &Placing, center: f32) -> [f32; 3] {
     point
 }
 
-fn place_box(from: [f32; 3], to: [f32; 3], faces: Vec<RawFace>, placing: &Placing, spin: Option<(usize, f32, [f32; 3])>) -> Option<LookBox> {
+fn place_box(
+    from: [f32; 3],
+    to: [f32; 3],
+    faces: Vec<RawFace>,
+    placing: &Placing,
+    spin: Option<(usize, f32, [f32; 3])>,
+) -> Option<LookBox> {
     let (a, b) = (spin_point(from, placing, 8.0), spin_point(to, placing, 8.0));
     let low = [a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2])];
     let high = [a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])];
@@ -869,7 +878,14 @@ fn place_box(from: [f32; 3], to: [f32; 3], faces: Vec<RawFace>, placing: &Placin
                 turn += 4 - placing.y_steps as i64;
             }
         }
-        out.push(LookFace { dir: dir as u8, texture: face.texture, tint: face.tint, uv: uv.to_vec(), turn: turn.rem_euclid(4) as u8, biome: face.biome });
+        out.push(LookFace {
+            dir: dir as u8,
+            texture: face.texture,
+            tint: face.tint,
+            uv: uv.to_vec(),
+            turn: turn.rem_euclid(4) as u8,
+            biome: face.biome,
+        });
     }
     if out.is_empty() {
         return None;
@@ -888,8 +904,17 @@ fn place_box(from: [f32; 3], to: [f32; 3], faces: Vec<RawFace>, placing: &Placin
 fn entity_faces(texture: &str, at: (f32, f32), size: [f32; 3], sheet: (f32, f32)) -> Vec<RawFace> {
     let (u, v) = at;
     let [w, h, d] = size;
-    let rect = |x: f32, y: f32, rw: f32, rh: f32| Some([x * 16.0 / sheet.0, y * 16.0 / sheet.1, (x + rw) * 16.0 / sheet.0, (y + rh) * 16.0 / sheet.1]);
-    let face = |start: usize, uv: Option<[f32; 4]>, turn: i64| RawFace { start, texture: texture.to_string(), tint: 0xff_ff_ff, uv, turn, biome: 0 };
+    let rect = |x: f32, y: f32, rw: f32, rh: f32| {
+        Some([x * 16.0 / sheet.0, y * 16.0 / sheet.1, (x + rw) * 16.0 / sheet.0, (y + rh) * 16.0 / sheet.1])
+    };
+    let face = |start: usize, uv: Option<[f32; 4]>, turn: i64| RawFace {
+        start,
+        texture: texture.to_string(),
+        tint: 0xff_ff_ff,
+        uv,
+        turn,
+        biome: 0,
+    };
     vec![
         face(0, rect(u + d + w, v + d, d, h), 2),
         face(1, rect(u, v + d, d, h), 2),
@@ -900,7 +925,11 @@ fn entity_faces(texture: &str, at: (f32, f32), size: [f32; 3], sheet: (f32, f32)
     ]
 }
 
-fn chest_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: &str, props: &HashMap<String, String>) -> Option<BlockLook> {
+fn chest_look<R: std::io::Read + std::io::Seek>(
+    zip: &mut ZipArchive<R>,
+    block: &str,
+    props: &HashMap<String, String>,
+) -> Option<BlockLook> {
     let (_, name) = split_id(block);
     let plain = name.trim_start_matches("waxed_");
     let sheet = match plain {
@@ -929,7 +958,13 @@ fn chest_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: 
     let boxes = [
         place_box([x0, 0.0, 1.0], [x1, 10.0, 15.0], entity_faces(&texture, (0.0, 19.0), [wide, 10.0, 14.0], sheet_size), &placing, None),
         place_box([x0, 9.0, 1.0], [x1, 14.0, 15.0], entity_faces(&texture, (0.0, 0.0), [wide, 5.0, 14.0], sheet_size), &placing, None),
-        place_box([lock0, 7.0, 15.0], [lock0 + lock_wide, 11.0, 16.0], entity_faces(&texture, (0.0, 0.0), [lock_wide, 4.0, 1.0], sheet_size), &placing, None),
+        place_box(
+            [lock0, 7.0, 15.0],
+            [lock0 + lock_wide, 11.0, 16.0],
+            entity_faces(&texture, (0.0, 0.0), [lock_wide, 4.0, 1.0], sheet_size),
+            &placing,
+            None,
+        ),
     ];
     made(boxes.into_iter().collect())
 }
@@ -951,7 +986,9 @@ fn made(boxes: Vec<Option<LookBox>>) -> Option<BlockLook> {
 fn skin_faces(texture: &str, at: (f32, f32), size: [f32; 3], sheet: (f32, f32), tint: u32) -> Vec<RawFace> {
     let (u, v) = at;
     let [w, h, d] = size;
-    let rect = |x: f32, y: f32, rw: f32, rh: f32| Some([x * 16.0 / sheet.0, y * 16.0 / sheet.1, (x + rw) * 16.0 / sheet.0, (y + rh) * 16.0 / sheet.1]);
+    let rect = |x: f32, y: f32, rw: f32, rh: f32| {
+        Some([x * 16.0 / sheet.0, y * 16.0 / sheet.1, (x + rw) * 16.0 / sheet.0, (y + rh) * 16.0 / sheet.1])
+    };
     let face = |start: usize, uv: Option<[f32; 4]>| RawFace { start, texture: texture.to_string(), tint, uv, turn: 0, biome: 0 };
     vec![
         face(0, rect(u + d + w, v + d, d, h)),
@@ -1002,7 +1039,11 @@ fn shift(point: [f32; 3], by: [f32; 3]) -> [f32; 3] {
     [point[0] + by[0], point[1] + by[1], point[2] + by[2]]
 }
 
-fn entity_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: &str, props: &HashMap<String, String>) -> Option<BlockLook> {
+fn entity_look<R: std::io::Read + std::io::Seek>(
+    zip: &mut ZipArchive<R>,
+    block: &str,
+    props: &HashMap<String, String>,
+) -> Option<BlockLook> {
     let (namespace, name) = split_id(block);
     if namespace != "minecraft" {
         return None;
@@ -1027,11 +1068,24 @@ fn entity_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block:
         };
         let placing = Placing { x_steps, y_steps, uvlock: false };
         return made(vec![
-            place_box([0.05, 0.0, 0.05], [15.95, 8.0, 15.95], skin_faces(&texture, (0.0, 28.0), [16.0, 8.0, 16.0], (64.0, 64.0), white), &placing, None),
-            place_box([0.0, 4.0, 0.0], [16.0, 16.0, 16.0], skin_faces(&texture, (0.0, 0.0), [16.0, 12.0, 16.0], (64.0, 64.0), white), &placing, None),
+            place_box(
+                [0.05, 0.0, 0.05],
+                [15.95, 8.0, 15.95],
+                skin_faces(&texture, (0.0, 28.0), [16.0, 8.0, 16.0], (64.0, 64.0), white),
+                &placing,
+                None,
+            ),
+            place_box(
+                [0.0, 4.0, 0.0],
+                [16.0, 16.0, 16.0],
+                skin_faces(&texture, (0.0, 0.0), [16.0, 12.0, 16.0], (64.0, 64.0), white),
+                &placing,
+                None,
+            ),
         ]);
     }
-    let banner = name.strip_suffix("_wall_banner").map(|color| (color, true)).or_else(|| name.strip_suffix("_banner").map(|color| (color, false)));
+    let banner =
+        name.strip_suffix("_wall_banner").map(|color| (color, true)).or_else(|| name.strip_suffix("_banner").map(|color| (color, false)));
     if let Some((color, wall)) = banner {
         let dye = dye_color(color)?;
         let wood = find_texture(zip, &["entity/banner/banner_base", "entity/banner_base"])?;
@@ -1041,16 +1095,46 @@ fn entity_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block:
         if wall {
             let placing = Placing { x_steps: 0, y_steps: facing_steps(props), uvlock: false };
             return made(vec![
-                place_box([third, 12.0 + 1.0 / 3.0, 1.0 / 3.0], [16.0 - third, 13.0 + 2.0 / 3.0, 1.0 + 2.0 / 3.0], skin_faces(&wood, (0.0, 42.0), [20.0, 2.0, 2.0], sheet, white), &placing, None),
-                place_box([third, -14.0 - 1.0 / 3.0, 1.0 + 2.0 / 3.0], [16.0 - third, 12.0 + 1.0 / 3.0, 2.0 + 1.0 / 3.0], skin_faces(&flag, (0.0, 0.0), [20.0, 40.0, 1.0], sheet, dye), &placing, None),
+                place_box(
+                    [third, 12.0 + 1.0 / 3.0, 1.0 / 3.0],
+                    [16.0 - third, 13.0 + 2.0 / 3.0, 1.0 + 2.0 / 3.0],
+                    skin_faces(&wood, (0.0, 42.0), [20.0, 2.0, 2.0], sheet, white),
+                    &placing,
+                    None,
+                ),
+                place_box(
+                    [third, -14.0 - 1.0 / 3.0, 1.0 + 2.0 / 3.0],
+                    [16.0 - third, 12.0 + 1.0 / 3.0, 2.0 + 1.0 / 3.0],
+                    skin_faces(&flag, (0.0, 0.0), [20.0, 40.0, 1.0], sheet, dye),
+                    &placing,
+                    None,
+                ),
             ]);
         }
         let placing = Placing { x_steps: 0, y_steps: 0, uvlock: false };
         let spin = standing_spin(props);
         return made(vec![
-            place_box([8.0 - 2.0 / 3.0, 0.0, 8.0 - 2.0 / 3.0], [8.0 + 2.0 / 3.0, 28.0, 8.0 + 2.0 / 3.0], skin_faces(&wood, (44.0, 0.0), [2.0, 42.0, 2.0], sheet, white), &placing, spin),
-            place_box([third, 28.0, 8.0 - 2.0 / 3.0], [16.0 - third, 29.0 + 1.0 / 3.0, 8.0 + 2.0 / 3.0], skin_faces(&wood, (0.0, 42.0), [20.0, 2.0, 2.0], sheet, white), &placing, spin),
-            place_box([third, third, 8.0 + 2.0 / 3.0], [16.0 - third, 28.0, 9.0 + 1.0 / 3.0], skin_faces(&flag, (0.0, 0.0), [20.0, 40.0, 1.0], sheet, dye), &placing, spin),
+            place_box(
+                [8.0 - 2.0 / 3.0, 0.0, 8.0 - 2.0 / 3.0],
+                [8.0 + 2.0 / 3.0, 28.0, 8.0 + 2.0 / 3.0],
+                skin_faces(&wood, (44.0, 0.0), [2.0, 42.0, 2.0], sheet, white),
+                &placing,
+                spin,
+            ),
+            place_box(
+                [third, 28.0, 8.0 - 2.0 / 3.0],
+                [16.0 - third, 29.0 + 1.0 / 3.0, 8.0 + 2.0 / 3.0],
+                skin_faces(&wood, (0.0, 42.0), [20.0, 2.0, 2.0], sheet, white),
+                &placing,
+                spin,
+            ),
+            place_box(
+                [third, third, 8.0 + 2.0 / 3.0],
+                [16.0 - third, 28.0, 9.0 + 1.0 / 3.0],
+                skin_faces(&flag, (0.0, 0.0), [20.0, 40.0, 1.0], sheet, dye),
+                &placing,
+                spin,
+            ),
         ]);
     }
     let wall = name.contains("_wall_");
@@ -1075,7 +1159,13 @@ fn entity_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block:
         let to = [8.0 + wide / 2.0, low + 8.0, back + 8.0];
         let mut boxes = vec![place_box(from, to, skin_faces(&texture, (0.0, 0.0), [wide, 8.0, 8.0], sheet, white), &placing, spin)];
         if hat {
-            boxes.push(place_box(shift(from, [-0.25; 3]), shift(to, [0.25; 3]), skin_faces(&texture, (32.0, 0.0), [8.0, 8.0, 8.0], sheet, white), &placing, spin));
+            boxes.push(place_box(
+                shift(from, [-0.25; 3]),
+                shift(to, [0.25; 3]),
+                skin_faces(&texture, (32.0, 0.0), [8.0, 8.0, 8.0], sheet, white),
+                &placing,
+                spin,
+            ));
         }
         return made(boxes);
     }
@@ -1106,18 +1196,37 @@ fn entity_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block:
             body[3] = RawFace { start: 3, texture: base.clone(), tint: white, uv: Some([7.0, 6.5, 14.0, 13.5]), turn: 0, biome: 0 };
             made(vec![
                 place_box([1.0, 0.0, 1.0], [15.0, 16.0, 15.0], body, &placing, None),
-                place_box([5.0, 16.0, 5.0], [11.0, 17.0, 11.0], skin_faces(&base, (0.0, 0.0), [6.0, 1.0, 6.0], (32.0, 32.0), white), &placing, None),
-                place_box([4.0, 17.0, 4.0], [12.0, 20.0, 12.0], skin_faces(&base, (0.0, 0.0), [8.0, 3.0, 8.0], (32.0, 32.0), white), &placing, None),
+                place_box(
+                    [5.0, 16.0, 5.0],
+                    [11.0, 17.0, 11.0],
+                    skin_faces(&base, (0.0, 0.0), [6.0, 1.0, 6.0], (32.0, 32.0), white),
+                    &placing,
+                    None,
+                ),
+                place_box(
+                    [4.0, 17.0, 4.0],
+                    [12.0, 20.0, 12.0],
+                    skin_faces(&base, (0.0, 0.0), [8.0, 3.0, 8.0], (32.0, 32.0), white),
+                    &placing,
+                    None,
+                ),
             ])
         }
         "conduit" => {
             let texture = find_texture(zip, &["entity/conduit/base"])?;
-            made(vec![place_box([5.0, 5.0, 5.0], [11.0, 11.0, 11.0], skin_faces(&texture, (0.0, 0.0), [6.0, 6.0, 6.0], (32.0, 16.0), white), &placing, None)])
+            made(vec![place_box(
+                [5.0, 5.0, 5.0],
+                [11.0, 11.0, 11.0],
+                skin_faces(&texture, (0.0, 0.0), [6.0, 6.0, 6.0], (32.0, 16.0), white),
+                &placing,
+                None,
+            )])
         }
         "end_portal" | "end_gateway" => {
             let texture = find_texture(zip, &["entity/end_portal/end_portal", "entity/end_portal"])?;
             let top = if name == "end_portal" { 12.0 } else { 16.0 };
-            let mut look = made(vec![place_box([0.0; 3], [16.0, top, 16.0], plain_faces(&texture, [0.0, 0.0, 16.0, 16.0]), &placing, None)])?;
+            let mut look =
+                made(vec![place_box([0.0; 3], [16.0, top, 16.0], plain_faces(&texture, [0.0, 0.0, 16.0, 16.0]), &placing, None)])?;
             look.full = name == "end_gateway";
             Some(look)
         }
@@ -1135,14 +1244,18 @@ fn block_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: 
     for pick in picks {
         let Some(model) = pick.get("model").and_then(|one| one.as_str()) else { continue };
         let steps = |key: &str| ((pick.get(key).and_then(|one| one.as_i64()).unwrap_or(0).rem_euclid(360)) / 90) as usize;
-        let placing = Placing { x_steps: steps("x"), y_steps: steps("y"), uvlock: pick.get("uvlock").and_then(|one| one.as_bool()).unwrap_or(false) };
+        let placing =
+            Placing { x_steps: steps("x"), y_steps: steps("y"), uvlock: pick.get("uvlock").and_then(|one| one.as_bool()).unwrap_or(false) };
         let mut textures = HashMap::new();
         let mut elements = None;
         let mut cross = false;
         whole_model(zip, model, &mut textures, &mut elements, &mut cross, 0);
         let elements = elements.unwrap_or_default();
         let tinted = elements.iter().any(|element| {
-            element.get("faces").and_then(|one| one.as_object()).is_some_and(|faces| faces.values().any(|face| face.get("tintindex").is_some_and(|one| !one.is_null())))
+            element
+                .get("faces")
+                .and_then(|one| one.as_object())
+                .is_some_and(|faces| faces.values().any(|face| face.get("tintindex").is_some_and(|one| !one.is_null())))
         });
         let kind = tint_kind(zip, &bare_name, tinted);
         let tint = tint_color(&kind);
@@ -1212,18 +1325,23 @@ fn block_look<R: std::io::Read + std::io::Seek>(zip: &mut ZipArchive<R>, block: 
         return None;
     }
     look.full = look.cross.is_empty()
-        && look.boxes.iter().any(|one| one.spin.is_none() && one.from.iter().all(|at| *at <= 0.0) && one.to.iter().all(|at| *at >= 16.0) && one.faces.len() == 6);
+        && look.boxes.iter().any(|one| {
+            one.spin.is_none() && one.from.iter().all(|at| *at <= 0.0) && one.to.iter().all(|at| *at >= 16.0) && one.faces.len() == 6
+        });
     Some(look)
 }
 
 fn borrowed(name: &str, look: Option<&BlockLook>) -> bool {
     let (bare_name, _) = state_props(name);
-    (bare_name.ends_with("_bed") || bare_name.ends_with("_sign")) && look.is_none_or(|one| one.boxes.iter().all(|part| part.faces.iter().all(|face| face.uv == [0.0, 0.0, 16.0, 16.0])))
+    (bare_name.ends_with("_bed") || bare_name.ends_with("_sign"))
+        && look.is_none_or(|one| one.boxes.iter().all(|part| part.faces.iter().all(|face| face.uv == [0.0, 0.0, 16.0, 16.0])))
 }
 
 fn safe_block_name(name: &str) -> bool {
     name.len() <= 200
-        && name.bytes().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || matches!(one, b'_' | b'-' | b'/' | b'.' | b':' | b'[' | b']' | b'=' | b','))
+        && name.bytes().all(|one| {
+            one.is_ascii_lowercase() || one.is_ascii_digit() || matches!(one, b'_' | b'-' | b'/' | b'.' | b':' | b'[' | b']' | b'=' | b',')
+        })
 }
 
 pub fn block_skins(app: &AppHandle, version: &str, names: &[String]) -> Result<BlockSkins, String> {

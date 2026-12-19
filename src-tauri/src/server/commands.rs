@@ -3034,14 +3034,26 @@ pub(crate) fn send_rcon_command(app: AppHandle, id: String, command: String) -> 
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn block_log(app: AppHandle, id: String, day: String, player: String, world: String) -> Result<server::block_log::BlockLogPage, String> {
+pub(crate) async fn block_log(
+    app: AppHandle,
+    id: String,
+    day: String,
+    player: String,
+    world: String,
+) -> Result<server::block_log::BlockLogPage, String> {
     let instance = instance_by_id(&app, &id)?;
     if !block_log_supported(&instance) {
         return Ok(server::block_log::BlockLogPage::default());
     }
     let folder = format!("{}/blocks", remote_addon_data_dir(&instance));
     let mut days: Vec<String> = if is_far(&instance) {
-        far_list(&app, &instance, &folder).await.unwrap_or_default().into_iter().filter(|one| !one.directory).filter_map(|one| server::block_log::is_day(&one.name)).collect()
+        far_list(&app, &instance, &folder)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|one| !one.directory)
+            .filter_map(|one| server::block_log::is_day(&one.name))
+            .collect()
     } else {
         fs::read_dir(Path::new(&instance.path).join(&folder))
             .map(|found| found.flatten().filter_map(|one| server::block_log::is_day(&one.file_name().to_string_lossy())).collect())
@@ -3065,7 +3077,13 @@ pub(crate) async fn block_log(app: AppHandle, id: String, day: String, player: S
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn player_moves(app: AppHandle, id: String, world: String, days: Vec<String>, window: server::block_log::MoveWindow) -> Result<Vec<server::block_log::PlayerMove>, String> {
+pub(crate) async fn player_moves(
+    app: AppHandle,
+    id: String,
+    world: String,
+    days: Vec<String>,
+    window: server::block_log::MoveWindow,
+) -> Result<Vec<server::block_log::PlayerMove>, String> {
     let instance = instance_by_id(&app, &id)?;
     if !block_log_supported(&instance) {
         return Ok(Vec::new());
@@ -3163,7 +3181,12 @@ pub(crate) fn watch_world(app: AppHandle, id: String) -> Result<Option<server::e
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn block_box(app: AppHandle, id: String, area: world::blockview::BlockArea, extra: Vec<String>) -> Result<world::blockview::BlockBox, String> {
+pub(crate) async fn block_box(
+    app: AppHandle,
+    id: String,
+    area: world::blockview::BlockArea,
+    extra: Vec<String>,
+) -> Result<world::blockview::BlockBox, String> {
     let instance = instance_by_id(&app, &id)?;
     let bounds = world::blockview::Bounds::fit(area.x0, area.y0, area.z0, area.x1, area.y1, area.z1);
     let level = level_name_any(&app, &instance).await;

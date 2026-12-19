@@ -77,7 +77,8 @@ pub fn has_player(text: &str, name: &str, uuid: &str) -> bool {
 }
 
 pub fn merged(own: &str, others: &[String]) -> Option<String> {
-    let parse = |text: &str| serde_json::from_str::<serde_json::Value>(text).ok().and_then(|value| value.as_array().cloned()).unwrap_or_default();
+    let parse =
+        |text: &str| serde_json::from_str::<serde_json::Value>(text).ok().and_then(|value| value.as_array().cloned()).unwrap_or_default();
     let mut entries = parse(own);
     let mut keys: HashSet<String> = entries.iter().filter_map(key_of).collect();
     let mut names: HashSet<String> =
@@ -103,7 +104,12 @@ pub fn merged(own: &str, others: &[String]) -> Option<String> {
     serde_json::to_string_pretty(&entries).ok().map(|text| format!("{text}\n"))
 }
 
-pub fn merge_before_start(app: &AppHandle, instance: &crate::ServerInstance, all: &[crate::ServerInstance], lists_dir: impl Fn(&crate::ServerInstance) -> PathBuf) {
+pub fn merge_before_start(
+    app: &AppHandle,
+    instance: &crate::ServerInstance,
+    all: &[crate::ServerInstance],
+    lists_dir: impl Fn(&crate::ServerInstance) -> PathBuf,
+) {
     let lists = load(app);
     for kind in ["ban", "whitelist"] {
         let group = lists.group(kind);

@@ -943,9 +943,15 @@ mod tests {
         assert_eq!(file_url("https://x/r/", "Monolab-42.jar").unwrap(), "https://x/r/Monolab-42.jar");
         assert_eq!(
             file_urls("addon-42", "https://github.com/a/releases/download/addon-42/", "Monolab-42.jar").unwrap(),
-            vec!["https://mnlab.cc/updates/addon-42/Monolab-42.jar".to_string(), "https://github.com/a/releases/download/addon-42/Monolab-42.jar".to_string()]
+            vec![
+                "https://mnlab.cc/updates/addon-42/Monolab-42.jar".to_string(),
+                "https://github.com/a/releases/download/addon-42/Monolab-42.jar".to_string()
+            ]
         );
-        assert_eq!(file_urls("addon-2", "https://mnlab.cc/updates/addon-2/", "Monolab-2.jar").unwrap(), vec!["https://mnlab.cc/updates/addon-2/Monolab-2.jar".to_string()]);
+        assert_eq!(
+            file_urls("addon-2", "https://mnlab.cc/updates/addon-2/", "Monolab-2.jar").unwrap(),
+            vec!["https://mnlab.cc/updates/addon-2/Monolab-2.jar".to_string()]
+        );
         assert!(file_urls("addon-1", "http://x/", "a.jar").is_err());
     }
 }

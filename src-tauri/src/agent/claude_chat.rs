@@ -463,7 +463,10 @@ fn request_id(prefix: &str) -> String {
 }
 
 pub fn ask_context(id: &str) -> Result<(), String> {
-    write_pipe(id, &json!({ "type": "control_request", "request_id": request_id("context"), "request": { "subtype": "get_context_usage" } }))
+    write_pipe(
+        id,
+        &json!({ "type": "control_request", "request_id": request_id("context"), "request": { "subtype": "get_context_usage" } }),
+    )
 }
 
 fn context_line(value: &Value) -> Option<String> {

@@ -30,14 +30,7 @@ impl Bounds {
         let (x0, x1) = (x0.min(x1), x0.max(x1));
         let (y0, y1) = (y0.min(y1).clamp(-2048, 2047), y0.max(y1).clamp(-2048, 2047));
         let (z0, z1) = (z0.min(z1), z0.max(z1));
-        Bounds {
-            x0,
-            y0,
-            z0,
-            x1: x1.min(x0 + MAX_SIDE - 1),
-            y1: y1.min(y0 + MAX_SCAN - 1),
-            z1: z1.min(z0 + MAX_SIDE - 1),
-        }
+        Bounds { x0, y0, z0, x1: x1.min(x0 + MAX_SIDE - 1), y1: y1.min(y0 + MAX_SCAN - 1), z1: z1.min(z0 + MAX_SIDE - 1) }
     }
 
     pub fn width(&self) -> i32 {
@@ -390,7 +383,11 @@ impl Reader {
             cells: base64::engine::general_purpose::STANDARD.encode(raw),
             missing: self.missing,
             tints: self.biome_names.iter().flat_map(|name| palette.tints(palette.biomes.get(name))).collect(),
-            biomes: if self.biome_names.is_empty() { String::new() } else { base64::engine::general_purpose::STANDARD.encode(&self.column_biome) },
+            biomes: if self.biome_names.is_empty() {
+                String::new()
+            } else {
+                base64::engine::general_purpose::STANDARD.encode(&self.column_biome)
+            },
         }
     }
 }
@@ -407,7 +404,10 @@ mod tests {
 
     #[test]
     fn keeps_shape_states_in_one_order() {
-        assert_eq!(normal_state("oak_stairs[waterlogged=false,shape=straight,half=bottom,facing=east]"), "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]");
+        assert_eq!(
+            normal_state("oak_stairs[waterlogged=false,shape=straight,half=bottom,facing=east]"),
+            "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]"
+        );
         assert_eq!(normal_state("minecraft:oak_leaves[distance=3,persistent=false,waterlogged=false]"), "minecraft:oak_leaves");
         assert_eq!(normal_state("minecraft:stone"), "minecraft:stone");
     }
@@ -473,7 +473,10 @@ mod tests {
                     palette: vec!["minecraft:air".into(), "minecraft:stone".into()],
                     data: fastnbt::LongArray::new(longs),
                 },
-                biomes: Some(OutStates { palette: vec!["minecraft:plains".into(), "minecraft:swamp".into()], data: fastnbt::LongArray::new(vec![1]) }),
+                biomes: Some(OutStates {
+                    palette: vec!["minecraft:plains".into(), "minecraft:swamp".into()],
+                    data: fastnbt::LongArray::new(vec![1]),
+                }),
             }],
         };
         let region = region_with(0, 0, &chunk);
@@ -517,7 +520,9 @@ mod tests {
 
     #[test]
     fn names_every_palette_shape() {
-        let compound = |key: &str| fastnbt::Value::Compound(std::collections::HashMap::from([(key.to_string(), fastnbt::Value::String("minecraft:dirt".into()))]));
+        let compound = |key: &str| {
+            fastnbt::Value::Compound(std::collections::HashMap::from([(key.to_string(), fastnbt::Value::String("minecraft:dirt".into()))]))
+        };
         assert_eq!(entry_name(&fastnbt::Value::String("minecraft:stone".into())), "minecraft:stone");
         assert_eq!(entry_name(&compound("Name")), "minecraft:dirt");
         assert_eq!(entry_name(&compound("id")), "minecraft:dirt");
@@ -533,4 +538,3 @@ mod tests {
         assert_eq!(bare("dirt"), "minecraft:dirt");
     }
 }
-

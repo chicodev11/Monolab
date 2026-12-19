@@ -373,5 +373,4 @@ mod tests {
         assert!(!relay_names_for(&names, "s2"));
         assert!(!relay_names_for(&names, "s3"));
     }
-
 }

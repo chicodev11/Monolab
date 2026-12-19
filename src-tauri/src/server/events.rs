@@ -556,7 +556,9 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
     let text_of = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_str()).unwrap_or_default().to_string();
     let number = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_f64()).unwrap_or(0.0);
     let list = |key: &str| value.get(key).and_then(|found| found.as_array()).cloned().unwrap_or_default();
-    let maybe = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_str()).filter(|found| !found.is_empty()).map(str::to_owned);
+    let maybe = |one: &serde_json::Value, key: &str| {
+        one.get(key).and_then(|found| found.as_str()).filter(|found| !found.is_empty()).map(str::to_owned)
+    };
     let players = list("players")
         .iter()
         .filter(|one| one.get("n").is_some())
@@ -622,7 +624,8 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
 pub fn watch_world(server: &Path) -> Option<WatchState> {
     let folder = event_folder(server);
     let flag = folder.join("watch.on");
-    let old = fs::metadata(&flag).and_then(|meta| meta.modified()).ok().and_then(|at| at.elapsed().ok()).is_none_or(|age| age.as_secs() >= 2);
+    let old =
+        fs::metadata(&flag).and_then(|meta| meta.modified()).ok().and_then(|at| at.elapsed().ok()).is_none_or(|age| age.as_secs() >= 2);
     if folder.is_dir() && old {
         let _ = fs::write(&flag, b"1");
     }
