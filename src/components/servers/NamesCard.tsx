@@ -467,7 +467,7 @@ export function NamesSettings() {
       ) : (
         <div className="names-table" role="table" aria-label={tr("mnlab.cc address")}>
           <div className="names-table-row head" role="row">
-            <span role="columnheader">{tr("Address")}</span>
+            <span role="columnheader">{tr("My subdomains")}</span>
             <span role="columnheader">{tr("Server")}</span>
             <span role="columnheader">{tr("Connection")}</span>
             <span role="columnheader">{tr("Created")}</span>
