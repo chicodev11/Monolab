@@ -1706,6 +1706,7 @@
     "The entire server folder is backed up first, and the old core file is kept for rollback. Mods and plugins may not support the new version. Check compatibility before starting.": "서버 폴더 전체를 먼저 백업하고 롤백할 수 있도록 이전 코어 파일도 보관해요. 모드와 플러그인이 새 버전을 지원하지 않을 수 있으니 서버를 시작하기 전에 호환성을 확인해주세요.",
     "The folder of {0} is missing. Put it back, or remove the server from the list.": "{0} 서버 폴더가 없어요. 폴더를 다시 넣거나 목록에서 빼주세요.",
     "The gallery is empty.": "갤러리가 비어 있어요",
+    "Not enough records on this day to draw a graph.": "이날은 기록이 적어서 그래프를 그릴 수 없어요.",
     "The graph will appear shortly. Data is collected every few seconds.": "잠시 후 그래프가 표시돼요. 데이터는 몇 초마다 수집돼요.",
     "The image shown in the Minecraft server list. Any image is resized to 64×64.": "Minecraft 서버 목록에 보이는 이미지예요. 어떤 이미지든 64×64로 맞춰요.",
     "The latest 50 activities recorded by the panel for this server. Actions from this app appear here too.": "패널이 이 서버에 대해 기록한 최근 활동 50개예요. 이 앱에서 수행한 작업도 여기에 표시돼요.",

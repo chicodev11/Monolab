@@ -530,6 +530,7 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-shell.wb .ide-explorer-path { padding: 2px 16px 8px; color: var(--text-3); font-weight: 500; }
 .app-shell.wb .ide-explorer-list { padding: 0 8px 12px; gap: 2px; }
 .app-shell.wb .ide-main { border-radius: var(--r-lg); background: var(--inset); overflow: hidden; }
+.app-shell.wb .ide-main.ide-empty { background: var(--bg); }
 .app-shell.wb .ide-tabs { min-height: 48px; gap: 4px; padding: 8px 8px 0; border-bottom: 0; background: var(--bg); }
 .app-shell.wb .ide-tab { height: 42px; padding: 0 12px 0 16px; border: 0; border-radius: var(--r-md) var(--r-md) 0 0; background: transparent; color: var(--text-3); }
 .app-shell.wb .ide-tab:hover { background: var(--raise); color: var(--text-2); }
@@ -782,6 +783,7 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .git-note svg { width: 16px; height: 16px; flex: none; color: var(--text-3); }
 .git-layout { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 12px; }
 .git-list { display: flex; min-height: 0; flex-direction: column; gap: 2px; padding: 8px; overflow-y: auto; border-radius: var(--r-lg); background: var(--bg); }
+.git-list::-webkit-scrollbar-track { margin-block: 12px; }
 .git-state { flex: none; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
 .git-state.deleted, .git-state.conflict { color: var(--danger); }
 .git-state.untracked, .git-state.added { color: var(--ok); }

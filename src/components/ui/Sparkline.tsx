@@ -9,6 +9,7 @@ export function Sparkline({
   label,
   format,
   threshold,
+  empty,
 }: {
   samples: Sample[];
   max?: number;
@@ -16,6 +17,7 @@ export function Sparkline({
   label: string;
   format?: (value: number) => string;
   threshold?: number;
+  empty?: string;
 }) {
   const thresholdId = useId().replace(/:/g, "-");
   const points = samples.filter(
@@ -34,7 +36,7 @@ export function Sparkline({
           <strong>{latest == null ? "—" : `${show(latest)}${unit}`}</strong>
         </div>
         <p className="chart-empty">
-          {tr("The graph will appear shortly. Data is collected every few seconds.")}</p>
+          {empty ?? tr("The graph will appear shortly. Data is collected every few seconds.")}</p>
       </div>
     );
 

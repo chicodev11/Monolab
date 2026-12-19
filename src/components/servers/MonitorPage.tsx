@@ -148,6 +148,7 @@ export function MonitorPage({
 
   const recentHistory = history.slice(-100);
         const chartView = server.status === "running" || perfHistory.length === 0 ? "now" : "past";
+        const pastEmpty = tr("Not enough records on this day to draw a graph.");
         return (
         <div className="tool-content monitor-page" ref={pageRef}>
           <div className="wb-head">
@@ -385,6 +386,7 @@ export function MonitorPage({
                   max={20}
                   threshold={18}
                   format={(value) => value.toFixed(1)}
+                  empty={pastEmpty}
                   samples={perfHistory.map((one) => ({
                     at: Math.round(one.at / 1000),
                     value: one.tps ?? 0,
@@ -395,6 +397,7 @@ export function MonitorPage({
                   unit=" GB"
                   max={server.maxMemoryMib / 1024}
                   format={(value) => value.toFixed(1)}
+                  empty={pastEmpty}
                   samples={perfHistory.map((one) => ({
                     at: Math.round(one.at / 1000),
                     value: (one.memoryMib ?? 0) / 1024,
@@ -404,6 +407,7 @@ export function MonitorPage({
                   label={tr("Players")}
                   unit={tr("suffix.people")}
                   format={(value) => value.toFixed(0)}
+                  empty={pastEmpty}
                   samples={perfHistory.map((one) => ({
                     at: Math.round(one.at / 1000),
                     value: one.players ?? 0,
