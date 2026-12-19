@@ -29,7 +29,7 @@ mnlab.cc {
 		handle {
 			@list path /updates.json /updates.json.sig
 			redir @list https://github.com/chicodev11/Monolab/releases/download/updates{uri} 302
-			@files path_regexp ^/(addon|fork)-[0-9]+/[A-Za-z0-9._-]+$
+			@files path_regexp ^/addon-[0-9]+/[A-Za-z0-9._-]+$
 			redir @files https://github.com/chicodev11/Monolab/releases/download{uri} 302
 			respond 404
 		}

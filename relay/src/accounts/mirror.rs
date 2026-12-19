@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -28,16 +27,15 @@ fn sha_text(value: &Value) -> Option<String> {
     (text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(text)
 }
 
-fn section(value: &Value, kind: &str, number_key: &str) -> Option<Wanted> {
-    let part = value.get(kind)?;
-    let number = part.get(number_key)?.as_u64()?;
+fn addon(value: &Value) -> Option<Wanted> {
+    let part = value.get("addon")?;
+    let number = part.get("version")?.as_u64()?;
     let base = part.get("base")?.as_str()?;
     if !base.starts_with("https://") || !base.ends_with('/') {
         return None;
     }
     let mut files = Vec::new();
-    for (key, file) in part.get("files")?.as_object()? {
-        let name = if kind == "fork" { file.get("name")?.as_str()? } else { key.as_str() };
+    for (name, file) in part.get("files")?.as_object()? {
         let sha = sha_text(file.get("sha256")?)?;
         let size = file.get("size")?.as_u64()?;
         if !safe_name(name) || size == 0 || size > FILE_MOST {
@@ -47,15 +45,15 @@ fn section(value: &Value, kind: &str, number_key: &str) -> Option<Wanted> {
     }
     files.sort();
     files.dedup();
-    (!files.is_empty()).then(|| Wanted { folder: format!("{kind}-{number}"), base: base.to_string(), files })
+    (!files.is_empty()).then(|| Wanted { folder: format!("addon-{number}"), base: base.to_string(), files })
 }
 
-pub fn wanted(list: &str) -> Vec<Wanted> {
-    let Ok(value) = serde_json::from_str::<Value>(list) else { return Vec::new() };
+pub fn wanted(list: &str) -> Option<Wanted> {
+    let value = serde_json::from_str::<Value>(list).ok()?;
     if value.get("schema").and_then(Value::as_u64) != Some(1) {
-        return Vec::new();
+        return None;
     }
-    [section(&value, "addon", "version"), section(&value, "fork", "build")].into_iter().flatten().collect()
+    addon(&value)
 }
 
 fn sha_of(path: &Path) -> Option<String> {
@@ -143,15 +141,14 @@ fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
 }
 
 fn is_release_folder(name: &str) -> bool {
-    let rest = name.strip_prefix("addon-").or_else(|| name.strip_prefix("fork-"));
-    rest.is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
+    name.strip_prefix("addon-").is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
-pub fn prune(dir: &Path, keep: &[String]) {
+pub fn prune(dir: &Path, keep: &str) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if is_release_folder(&name) && !keep.contains(&name) && entry.path().is_dir() {
+        if is_release_folder(&name) && name != keep && entry.path().is_dir() {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
@@ -161,31 +158,24 @@ pub async fn sync(http: &reqwest::Client, dir: &Path, list: &str, sig: &str) -> 
     if sig.is_empty() || sig.len() > SIG_MOST {
         return Err("the list signature is missing".into());
     }
-    let wanted = wanted(list);
-    if wanted.is_empty() {
-        return Err("the list names no files".into());
-    }
+    let wanted = wanted(list).ok_or("the list names no add-on files")?;
     fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     readable(dir, true);
+    let folder = dir.join(&wanted.folder);
+    fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    readable(&folder, true);
     let mut fetched = 0;
-    let mut folders: BTreeMap<String, PathBuf> = BTreeMap::new();
-    for one in &wanted {
-        let folder = dir.join(&one.folder);
-        fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-        readable(&folder, true);
-        for (name, sha, size) in &one.files {
-            let dest = folder.join(name);
-            if have(&dest, sha, *size) {
-                continue;
-            }
-            download(http, &format!("{}{name}", one.base), &dest, sha, *size).await?;
-            fetched += 1;
+    for (name, sha, size) in &wanted.files {
+        let dest = folder.join(name);
+        if have(&dest, sha, *size) {
+            continue;
         }
-        folders.insert(one.folder.clone(), folder);
+        download(http, &format!("{}{name}", wanted.base), &dest, sha, *size).await?;
+        fetched += 1;
     }
     write_atomic(dir, "updates.json.sig", sig.as_bytes())?;
     write_atomic(dir, "updates.json", list.as_bytes())?;
-    prune(dir, &folders.into_keys().collect::<Vec<_>>());
+    prune(dir, &wanted.folder);
     Ok(fetched)
 }
 
@@ -202,24 +192,22 @@ mod tests {
             "addon":{{"version":43,"base":"https://github.com/x/releases/download/addon-43/","files":{{"Monolab-43.jar":{{"sha256":"{SHA}","size":10}}}}}},
             "fork":{{"build":2,"base":"https://github.com/y/releases/download/fork-2/","files":{{"windows-x86_64":{{"name":"pumpkin-windows-x86_64.exe","sha256":"{SHA}","size":20}}}}}}}}"#
         );
-        let got = wanted(&list);
-        assert_eq!(got.len(), 2);
-        assert_eq!(got[0].folder, "addon-43");
-        assert_eq!(got[0].files, vec![("Monolab-43.jar".to_string(), SHA.to_string(), 10)]);
-        assert_eq!(got[1].folder, "fork-2");
-        assert_eq!(got[1].files[0].0, "pumpkin-windows-x86_64.exe");
+        let got = wanted(&list).unwrap();
+        assert_eq!(got.folder, "addon-43");
+        assert_eq!(got.files, vec![("Monolab-43.jar".to_string(), SHA.to_string(), 10)]);
+        assert!(wanted(r#"{"schema":1,"fork":{"build":2}}"#).is_none());
     }
 
     #[test]
     fn bad_lists_name_nothing() {
-        assert!(wanted("<html>not found</html>").is_empty());
-        assert!(wanted(r#"{"schema":2,"addon":{}}"#).is_empty());
+        assert!(wanted("<html>not found</html>").is_none());
+        assert!(wanted(r#"{"schema":2,"addon":{}}"#).is_none());
         let escape = format!(r#"{{"schema":1,"addon":{{"version":1,"base":"https://a/","files":{{"../x.jar":{{"sha256":"{SHA}","size":1}}}}}}}}"#);
-        assert!(wanted(&escape).is_empty());
+        assert!(wanted(&escape).is_none());
         let plain = format!(r#"{{"schema":1,"addon":{{"version":1,"base":"http://a/","files":{{"a.jar":{{"sha256":"{SHA}","size":1}}}}}}}}"#);
-        assert!(wanted(&plain).is_empty());
+        assert!(wanted(&plain).is_none());
         let short = r#"{"schema":1,"addon":{"version":1,"base":"https://a/","files":{"a.jar":{"sha256":"abc","size":1}}}}"#;
-        assert!(wanted(short).is_empty());
+        assert!(wanted(short).is_none());
     }
 
     #[test]
@@ -229,10 +217,10 @@ mod tests {
             fs::create_dir_all(dir.join(name)).unwrap();
         }
         fs::write(dir.join("updates.json"), "{}").unwrap();
-        prune(&dir, &["addon-43".to_string(), "fork-2".to_string()]);
+        prune(&dir, "addon-43");
         let mut left: Vec<String> = fs::read_dir(&dir).unwrap().flatten().map(|one| one.file_name().to_string_lossy().to_string()).collect();
         left.sort();
-        assert_eq!(left, vec!["addon-43", "fork-2", "keep-me", "updates.json"]);
+        assert_eq!(left, vec!["addon-43", "fork-1", "fork-2", "keep-me", "updates.json"]);
         fs::remove_dir_all(&dir).unwrap();
     }
 

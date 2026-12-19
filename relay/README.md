@@ -12,7 +12,7 @@ https://mnlab.cc, together with the static website from `site/`.
 - `/v2/relay-access` and `/v2/admin/*` → 404 from outside (only callers on this machine use them).
 - `/v2/staff/*` → the account server; staff tools in the app (signed-in accounts listed in `MONOLAB_ADMIN_USERS`).
 - `/updates/*` → files in `/var/lib/monolab-updates` when the server has them, otherwise a redirect to the
-  GitHub `updates` release (the list) or the matching `addon-N` / `fork-N` release (files).
+  GitHub `updates` release (the list) or the matching `addon-N` release (add-on files).
 - Everything else (`/`, `/privacy`, `/changelog`, …) → the website in `/var/www/mnlab`
   (`{path}`, `{path}.html`, `{path}/index.html`; a missing page shows `/404.html` when the site has one).
 
@@ -26,10 +26,10 @@ first, then `{"type":"ping"}` every 60 seconds; the server answers `pong` and se
 - The server reads `https://github.com/chicodev11/Monolab/releases/download/updates/updates.json` every
   5 minutes and takes only `addon.version` and `fork.build` (apps check the signature themselves).
 - With `--updates-dir <dir>` (the service uses `/var/lib/monolab-updates`), each new list is mirrored:
-  the add-on and fork files go in `<dir>/addon-N/` and `<dir>/fork-N/` (checked against the list's
-  size and sha256, files already there aren't downloaded again), then `updates.json` and
-  `updates.json.sig`; older `addon-*` / `fork-*` folders are removed. Apps try
-  `https://mnlab.cc/updates/addon-N/<file>` first and fall back to the address in the list.
+  the add-on files go in `<dir>/addon-N/` (checked against the list's size and sha256, files already
+  there aren't downloaded again), then `updates.json` and `updates.json.sig`; older `addon-*` folders
+  are removed. Apps try `https://mnlab.cc/updates/addon-N/<file>` first and fall back to the address in
+  the list. Fork builds aren't mirrored: apps take them from the fork's GitHub release.
 - `install` set (usage counts on): the install's versions and OS go in `installs`, and one row per UTC
   day in `install_days`; daily rows and installs older than 400 days are dropped once a day.
   `install` null: only an in-memory count of connections.

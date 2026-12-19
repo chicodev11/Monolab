@@ -437,7 +437,7 @@ async fn download_fork(dir: &Path, entry: &ForkEntry, file: &ForkFile) -> Result
     let program = dir.join(format!("{}.new", exe("pumpkin")));
     let record = dir.join("fork.json.new");
     let _ = fs::remove_file(&record);
-    download_any(&file_urls(&format!("fork-{}", entry.build), &entry.base, &file.name)?, &program, &file.sha256, file.size).await?;
+    download(&file_url(&entry.base, &file.name)?, &program, &file.sha256, file.size).await?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -945,7 +945,7 @@ mod tests {
             file_urls("addon-42", "https://github.com/a/releases/download/addon-42/", "Monolab-42.jar").unwrap(),
             vec!["https://mnlab.cc/updates/addon-42/Monolab-42.jar".to_string(), "https://github.com/a/releases/download/addon-42/Monolab-42.jar".to_string()]
         );
-        assert_eq!(file_urls("fork-2", "https://mnlab.cc/updates/fork-2/", "pumpkin-linux-x86_64").unwrap(), vec!["https://mnlab.cc/updates/fork-2/pumpkin-linux-x86_64".to_string()]);
+        assert_eq!(file_urls("addon-2", "https://mnlab.cc/updates/addon-2/", "Monolab-2.jar").unwrap(), vec!["https://mnlab.cc/updates/addon-2/Monolab-2.jar".to_string()]);
         assert!(file_urls("addon-1", "http://x/", "a.jar").is_err());
     }
 }

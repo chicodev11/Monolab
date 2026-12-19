@@ -297,10 +297,10 @@ pub(crate) async fn watch_updates(shared: Arc<Shared>, url: String, mirror: Opti
                     };
                     match synced {
                         Ok(count) => {
-                            println!("[accounts] update files on this server ({count} downloaded)");
+                            println!("[accounts] add-on files on this server ({count} downloaded)");
                             mirrored = Some(text);
                         }
-                        Err(error) => eprintln!("[accounts] update files: {error}"),
+                        Err(error) => eprintln!("[accounts] add-on files: {error}"),
                     }
                 }
             }
