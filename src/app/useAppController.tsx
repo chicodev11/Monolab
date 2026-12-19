@@ -291,7 +291,8 @@ export function useAppController() {
   const historyRef = useRef<NavPoint[]>([]);
   const historyAt = useRef(-1);
   const travelling = useRef(false);
-  const travelEnd = useRef(0);
+  const travelSeq = useRef(0);
+  const travelSeen = useRef<NavPoint | null>(null);
   const lastPlace = useRef(new Map<string, NavPoint>());
   const [navState, setNavState] = useState({ back: false, forward: false });
   const wantedSub = useRef<string | null>(null);
@@ -301,14 +302,24 @@ export function useAppController() {
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest(".titlebar-nav, .context-menu")) return;
       if (event instanceof MouseEvent && (event.button === 3 || event.button === 4)) return;
-      travelling.current = false;
-      window.clearTimeout(travelEnd.current);
+      if (event instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
+      if (travelling.current) {
+        travelling.current = false;
+        travelSeq.current += 1;
+        const seen = travelSeen.current;
+        if (seen && historyRef.current[historyAt.current]) historyRef.current[historyAt.current] = seen;
+      }
+      travelSeen.current = null;
       if (target?.closest(".ask-backdrop, [role='dialog'], [role='alertdialog']")) return;
       wantedSub.current = null;
       wantPlace(null);
     }
     window.addEventListener("pointerdown", stop, true);
-    return () => window.removeEventListener("pointerdown", stop, true);
+    window.addEventListener("keydown", stop, true);
+    return () => {
+      window.removeEventListener("pointerdown", stop, true);
+      window.removeEventListener("keydown", stop, true);
+    };
   }, []);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; items: ContextItem[] } | null>(null);
   const contextBuilder = useRef<(target: HTMLElement) => ContextItem[]>(() => []);
@@ -4648,6 +4659,7 @@ ${payload.plugin}`;
     });
   }
   useEffect(() => {
+    if (modalShell[modal] === "as-panel" && modal !== "create" && page === "instance") return;
     const point: NavPoint = {
       page,
       instanceId: selected?.id ?? null,
@@ -4675,17 +4687,23 @@ ${payload.plugin}`;
     ) {
       historyRef.current[historyAt.current] = point;
       travelling.current = false;
+      travelSeen.current = null;
       syncNavState();
       return;
     }
     if (travelling.current) {
-      historyRef.current[historyAt.current] = point;
-      if (same) travelling.current = false;
       if ((point.sub ?? "") === wantedSub.current) wantedSub.current = null;
+      if (same) {
+        historyRef.current[historyAt.current] = point;
+        travelling.current = false;
+        travelSeen.current = null;
+      } else {
+        travelSeen.current = point;
+      }
       syncNavState();
       return;
     }
-    if (current && point.page === "home" && point.home === "agent" && !current.sub && point.sub && samePlace({ ...current, sub: point.sub }, point)) {
+    if (current && !current.sub && point.sub && current.panel === point.panel && samePlace({ ...current, sub: point.sub }, point)) {
       historyRef.current[historyAt.current] = point;
       syncNavState();
       return;
@@ -4728,6 +4746,7 @@ ${payload.plugin}`;
   function subPlace() {
     if (page === "instance" && tool === "studio" && innerSub.startsWith("studio:")) return innerSub;
     if (page === "home" && homeView === "agent" && innerSub.startsWith("agent:")) return innerSub;
+    if (modal === "monolink" && innerSub.startsWith("team:")) return innerSub;
     return "";
   }
   function innerPlace(): Pick<NavPoint, "view" | "item"> {
@@ -4748,7 +4767,9 @@ ${payload.plugin}`;
     if (point.tool === "players" && point.view) setPlayerTab((point.view === "recent" ? "all" : point.view) as typeof playerTab);
     if (point.tool === "backups") setBackupOpen(point.item || null);
   }
-  async function restoreInside(point: NavPoint) {
+  async function restoreInside(point: NavPoint, seq?: number) {
+    const stale = () => seq !== undefined && seq !== travelSeq.current;
+    if (stale()) return;
     applyInner(point);
     if (point.tool === "addons") {
       setBrowseOpen(!!point.browse);
@@ -4757,7 +4778,7 @@ ${payload.plugin}`;
     }
     if (point.tool !== "files") return;
     if (point.browsePath) await browseTo(point.browsePath);
-    if (point.activeFile) await openFile(point.activeFile);
+    if (point.activeFile && !stale()) await openFile(point.activeFile);
   }
   useEffect(() => {
     if (!onWeb) return;
@@ -4941,10 +4962,8 @@ ${payload.plugin}`;
     const from = historyRef.current[historyAt.current];
     historyAt.current = target;
     travelling.current = true;
-    window.clearTimeout(travelEnd.current);
-    travelEnd.current = window.setTimeout(() => {
-      travelling.current = false;
-    }, 900);
+    travelSeen.current = null;
+    const seq = ++travelSeq.current;
     setModal(point.panel ?? "none");
     if (point.panel === "monolink" && point.pv) setMonolinkView(point.pv as typeof monolinkView);
     if (point.panel === "settings" && point.pv) setSettingsTab(point.pv as typeof settingsTab);
@@ -4952,14 +4971,16 @@ ${payload.plugin}`;
     const targetSub = point.sub ?? "";
     const studioHere = point.page === "instance" && point.tool === "studio";
     const agentHere = point.page === "home" && point.home === "agent";
-    if ((studioHere || agentHere) && targetSub !== subPlace()) {
+    const teamHere = point.panel === "monolink";
+    if ((studioHere || agentHere || teamHere) && targetSub !== subPlace()) {
       wantedSub.current = targetSub;
       wantPlace(targetSub || (studioHere ? `studio:${point.instanceId}:` : null));
     } else {
       wantedSub.current = null;
       wantPlace(null);
     }
-    if (from && samePlace(from, point)) {
+    if (from && samePlace(from, point) && from.panel === point.panel) {
+      travelling.current = false;
       syncNavState();
       return;
     }
@@ -4996,6 +5017,7 @@ ${payload.plugin}`;
       void (async () => {
         try {
           if ((point.browsePath ?? "") !== browsePath) await browseTo(point.browsePath ?? "");
+          if (seq !== travelSeq.current) return;
           if (point.activeFile) {
             await openFile(point.activeFile);
           } else {
@@ -5018,7 +5040,7 @@ ${payload.plugin}`;
       syncNavState();
       return;
     }
-    void loadTool(point.tool, instance).then((ok) => { if (ok !== false) void restoreInside(point); });
+    void loadTool(point.tool, instance).then((ok) => { if (ok !== false) void restoreInside(point, seq); });
     syncNavState();
   }
   function goBack() {
@@ -5999,7 +6021,6 @@ ${payload.plugin}`;
     trashList,
     trashLook,
     trashPicked,
-    travelEnd,
     travelTo,
     travelling,
     treeKids,

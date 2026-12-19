@@ -5,6 +5,7 @@ import type React from "react";
 import type { AccountView, InstanceView, TeamLink } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
+import { onWantedPlace, placeDone, reportPlace } from "../../lib/navPlace";
 import { FilterTabs, DropdownMenu, List, ListRow, SearchField, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { RolePicker } from "../settings/RolesEditor";
@@ -1052,6 +1053,27 @@ function TeamPanel({
     return () => setPanelUp?.(false);
   }, [setPanelUp]);
   const extraOn = extra?.on ?? null;
+  const tabNames = ["servers", "members", "invites", "activity", "storage", "settings"];
+  const pickTab = (next: typeof tab) => {
+    reportPlace(`team:${id}:${next}`);
+    setTab(next);
+  };
+  useEffect(() => {
+    reportPlace(`team:${id}:${tab}`);
+  }, [id, tab]);
+  useEffect(() => {
+    const stop = onWantedPlace((value) => {
+      if (!value.startsWith(`team:${id}:`)) return;
+      placeDone(value);
+      const want = value.slice(`team:${id}:`.length);
+      if (tabNames.includes(want)) setTab(want as typeof tab);
+    });
+    return () => {
+      stop();
+      reportPlace("");
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   const load = useCallback(() => {
     void api<Team>("GET", `/v2/teams/${id}`).then(
@@ -1295,7 +1317,7 @@ function TeamPanel({
         </div>
         <div className="mlt-view-side">
           {manages(mine) && requests.length > 0 && tab !== "invites" && (
-            <button type="button" className="button secondary small" onClick={() => setTab("invites")}>
+            <button type="button" className="button secondary small" onClick={() => pickTab("invites")}>
               {tr("{0} waiting to join", [requests.length])}
             </button>
           )}
@@ -1312,7 +1334,7 @@ function TeamPanel({
                 className={`ui-tab ${on ? "on" : ""}`}
                 onClick={() => {
                   extra?.pick(one.own ? one.key : null);
-                  if (!one.own) setTab(one.key as typeof tab);
+                  if (!one.own) pickTab(one.key as typeof tab);
                 }}
               >
                 {one.label}
@@ -1330,7 +1352,7 @@ function TeamPanel({
           label={tr("Activity")}
           value={extraOn === "log" ? "log" : "team"}
           onChange={(next) => {
-            setTab("activity");
+            pickTab("activity");
             extra?.pick(next === "log" ? "log" : null);
           }}
           options={[
@@ -1517,7 +1539,7 @@ function TeamPanel({
           <div className="mlt-mem-bar">
             <SearchField className="mlt-mem-search" value={memberQuery} onChange={setMemberQuery} placeholder={tr("Find a member")} />
             {manages(mine) && (
-              <button type="button" className="button primary small" onClick={() => setTab("invites")}>
+              <button type="button" className="button primary small" onClick={() => pickTab("invites")}>
                 <Icon name="plus" />
                 {tr("Invite people")}
               </button>
