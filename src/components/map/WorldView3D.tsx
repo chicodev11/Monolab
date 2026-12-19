@@ -5,7 +5,7 @@ import type { BlockBox, BlockSkins, WatchState } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
-import { dispose, makePerson, reducedMotion, shaded, type Dress } from "./BlockView3D";
+import { PX, dispose, makePerson, reducedMotion, shaded, type Dress } from "./BlockView3D";
 import type { Built } from "./tileBuild";
 import { Bank, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
 import "./BlockView3D.css";
@@ -23,7 +23,8 @@ const LEAVE_SPAN = DEEP_SPAN * 1.7;
 
 type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; made: number };
 type Pose = { x: number; y: number; z: number; yaw: number; body: number; pitch: number };
-type Walker = { body: THREE.Object3D; from: Pose; to: Pose; since: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean };
+type Walker = { body: THREE.Object3D; from: Pose; to: Pose; since: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; head: number; pitch: number };
+type Watching = { name: string; eyes: boolean };
 
 function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
@@ -51,6 +52,15 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
   const [error, setError] = useState("");
   const [where, setWhere] = useState({ x: Math.round(center.x), z: Math.round(center.z) });
   const zoom = useRef<(by: number) => void>(() => {});
+  const [names, setNames] = useState<string[]>([]);
+  const [watching, setWatching] = useState<Watching | null>(null);
+  const watchingRef = useRef<Watching | null>(null);
+  const look = useRef<(next: Watching | null) => void>(() => {});
+  const choose = (next: Watching | null) => {
+    watchingRef.current = next;
+    setWatching(next);
+    look.current(next);
+  };
 
   useEffect(() => {
     const element = host.current;
@@ -63,10 +73,11 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     renderer.shadowMap.autoUpdate = false;
     element.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x8c8478, 1.15));
+    const sky = new THREE.HemisphereLight(0xdfe8ff, 0xa89f90, 1.5);
+    scene.add(sky);
     const reach = (TILE * SPAN * Math.SQRT2) / 2 + 16;
     const sunWay = new THREE.Vector3(-0.7, 1, 0.25).normalize();
-    const sun = new THREE.DirectionalLight(0xfff6e8, 2.8);
+    const sun = new THREE.DirectionalLight(0xfff6e8, 2.4);
     sun.castShadow = true;
     sun.shadow.mapSize.set(4096, 4096);
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 4 });
@@ -124,6 +135,27 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       return { x, z, tx, tz };
     };
     const snapped = new THREE.Vector3(Infinity, 0, 0);
+    let sunAngle = Infinity;
+    const DAY = { sky: new THREE.Color(0xdfe8ff), ground: new THREE.Color(0xa89f90), sun: new THREE.Color(0xfff6e8) };
+    const NIGHT = { sky: new THREE.Color(0x6c7cb0), ground: new THREE.Color(0x4a4a58), sun: new THREE.Color(0xb4c4ff) };
+    const setTime = (ticks: number) => {
+      const start = (((ticks / 24000 - 0.25) % 1) + 1) % 1;
+      const angle = (start + (1 - (Math.cos(start * Math.PI) + 1) / 2 - start) / 3) * Math.PI * 2;
+      if (Math.abs(angle - sunAngle) < 0.01) return false;
+      sunAngle = angle;
+      const up = Math.cos(angle);
+      const day = THREE.MathUtils.clamp(up * 4 + 0.5, 0, 1);
+      const side = up >= 0 ? -Math.sin(angle) : Math.sin(angle);
+      sunWay.set(side, Math.max(Math.abs(up), 0.2), 0.25).normalize();
+      sky.color.copy(NIGHT.sky).lerp(DAY.sky, day);
+      sky.groundColor.copy(NIGHT.ground).lerp(DAY.ground, day);
+      sky.intensity = 1 + day * 0.5;
+      sun.color.copy(NIGHT.sun).lerp(DAY.sun, day);
+      sun.intensity = 0.8 + day * 1.6;
+      fill.intensity = 0.1 + day * 0.25;
+      snapped.x = Infinity;
+      return true;
+    };
     const follow = () => {
       const x = Math.round(controls.target.x / 32) * 32;
       const z = Math.round(controls.target.z / 32) * 32;
@@ -138,7 +170,8 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       frame = requestAnimationFrame(() => {
         const busyNow = glide();
         if (busyNow && walkers.size) renderer.shadowMap.needsUpdate = true;
-        if (controls.update() || busyNow) draw();
+        const turning = watchingRef.current?.eyes ? false : controls.update();
+        if (turning || busyNow) draw();
         follow();
         renderer.render(scene, camera);
       });
@@ -184,22 +217,53 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         const want = still ? 0 : Math.min(1, speed / 4.3);
         walker.amount += (want - walker.amount) * Math.min(1, step / 90);
         walker.stride += travelled * 2.6;
+        walker.crouch += ((walker.sneak ? 1 : 0) - walker.crouch) * (still ? 1 : Math.min(1, step / 80));
+        walker.head = headYaw;
+        walker.pitch = between(from.pitch, to.pitch);
         const limbs = walker.body.userData.limbs as Record<string, THREE.Object3D> | undefined;
         if (limbs) {
           const swing = Math.sin(walker.stride) * 0.9 * walker.amount;
           const hit = still ? 0 : Math.max(0, 1 - (now - walker.swingAt) / SWING_MS);
-          const sneak = walker.sneak ? 0.4 : 0;
+          const c = walker.crouch;
+          const at = (one: THREE.Object3D | undefined, dy: number, dz: number) => {
+            const base = one?.userData.base as THREE.Vector3 | undefined;
+            if (one && base) one.position.set(base.x, base.y + dy * PX, base.z + dz * PX);
+          };
+          if (limbs.torso) limbs.torso.rotation.x = 0.5 * c;
+          at(limbs.head, -4.2 * c, 0);
+          at(limbs.rightArm, -3.2 * c, 0);
+          at(limbs.leftArm, -3.2 * c, 0);
+          at(limbs.rightLeg, -0.2 * c, -4 * c);
+          at(limbs.leftLeg, -0.2 * c, -4 * c);
           limbs.rightLeg.rotation.x = swing;
           limbs.leftLeg.rotation.x = -swing;
-          limbs.rightArm.rotation.x = -swing - Math.sin(hit * Math.PI) * 1.4 + sneak;
-          limbs.leftArm.rotation.x = swing + sneak;
+          limbs.rightArm.rotation.x = -swing - Math.sin(hit * Math.PI) * 1.4 - 0.4 * c;
+          limbs.leftArm.rotation.x = swing - 0.4 * c;
           if (limbs.head) {
-            limbs.head.rotation.x = (between(from.pitch, to.pitch) * Math.PI) / 180;
+            limbs.head.rotation.x = (walker.pitch * Math.PI) / 180;
             limbs.head.rotation.y = (-((((headYaw - bodyYaw) % 360) + 540) % 360 - 180) * Math.PI) / 180;
           }
           if (hit > 0) moving = true;
         }
-        if (t < 1 || walker.amount > 0.01) moving = true;
+        if (t < 1 || walker.amount > 0.01 || Math.abs(walker.crouch - (walker.sneak ? 1 : 0)) > 0.01) moving = true;
+      }
+      const chosen = watchingRef.current;
+      const target = chosen && walkers.get(chosen.name);
+      if (target) {
+        const spot = target.body.position;
+        if (chosen.eyes) {
+          const yaw = (target.head * Math.PI) / 180;
+          const pitch = (target.pitch * Math.PI) / 180;
+          camera.position.set(spot.x, spot.y + (target.sneak ? 1.27 : 1.62), spot.z);
+          const ahead = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+          controls.target.copy(camera.position).add(ahead);
+          camera.lookAt(controls.target);
+        } else {
+          const shift = new THREE.Vector3(spot.x, spot.y + 1, spot.z).sub(controls.target);
+          controls.target.add(shift);
+          camera.position.add(shift);
+        }
+        settle();
       }
       for (const one of [...flashes.children]) {
         const age = now - (one.userData.born as number);
@@ -231,6 +295,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
                   walker.body = shaded(makePerson(name, 1, dresses.get(name) ?? undefined));
                   walker.body.position.copy(was.position);
                   walker.body.rotation.copy(was.rotation);
+                  walker.body.visible = was.visible;
                   walker.dressed = true;
                   people.add(walker.body);
                   draw();
@@ -281,6 +346,12 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       const here = state?.players.filter((one) => one.world === world) ?? [];
       const seen = new Set(here.map((one) => one.name));
       let dirty = here.length > 0;
+      const time = state?.times?.[world];
+      if (typeof time === "number" && setTime(time)) dirty = true;
+      const list = here.map((one) => one.name).sort();
+      setNames((was) => (was.length === list.length && was.every((one, at) => one === list[at]) ? was : list));
+      const chosen = watchingRef.current;
+      if (chosen && !seen.has(chosen.name)) choose(null);
       for (const [name, walker] of walkers) {
         if (seen.has(name)) continue;
         dirty = true;
@@ -289,13 +360,14 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         walkers.delete(name);
       }
       for (const one of here) {
-        const pose: Pose = { x: one.x ?? 0, y: (one.y ?? 0) - (one.sneak ? 0.15 : 0), z: one.z ?? 0, yaw: one.yaw ?? 0, body: one.body ?? one.yaw ?? 0, pitch: one.pitch ?? 0 };
+        const pose: Pose = { x: one.x ?? 0, y: (one.y ?? 0) - (one.sneak ? 0.125 : 0), z: one.z ?? 0, yaw: one.yaw ?? 0, body: one.body ?? one.yaw ?? 0, pitch: one.pitch ?? 0 };
         let walker = walkers.get(one.name);
         if (!walker) {
           dress(one.name);
           const body = shaded(makePerson(one.name, 1, dresses.get(one.name) ?? undefined));
+          body.visible = !(watchingRef.current?.eyes && watchingRef.current.name === one.name);
           people.add(body);
-          walker = { body, from: pose, to: pose, since: now, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(pose.x - origin.x, pose.y, pose.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: 0, sneak: one.sneak };
+          walker = { body, from: pose, to: pose, since: now, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(pose.x - origin.x, pose.y, pose.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: 0, sneak: one.sneak, crouch: one.sneak ? 1 : 0, head: pose.yaw, pitch: pose.pitch };
           walkers.set(one.name, walker);
         } else {
           const t = Math.min(1, (now - walker.since) / GLIDE_MS);
@@ -402,8 +474,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         load(one.key, one.tx, one.tz);
       }
     };
-    const moved = () => {
-      draw();
+    const settle = () => {
       const { x, z, tx, tz } = keep();
       const place = `${tx},${tz}`;
       if (place !== lastPlace) {
@@ -412,12 +483,39 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       }
       const spot = { x: Math.round(x), z: Math.round(z) };
       setWhere((was) => (was.x === spot.x && was.z === spot.z ? was : spot));
-      if (!left && camera.position.distanceTo(controls.target) >= leaveAt) {
+      return { x, z };
+    };
+    const moved = () => {
+      draw();
+      const { x, z } = settle();
+      if (!left && !watchingRef.current?.eyes && camera.position.distanceTo(controls.target) >= leaveAt) {
         left = true;
         exit.current(x, z, LEAVE_SPAN);
       }
     };
     controls.addEventListener("change", moved);
+    let eyesBefore = false;
+    look.current = (next) => {
+      if (eyesBefore && !next?.eyes) {
+        camera.position.copy(controls.target).add(new THREE.Vector3(0, 16, 16));
+        controls.update();
+      }
+      eyesBefore = !!next?.eyes;
+      for (const [name, walker] of walkers) walker.body.visible = !(next?.eyes && next.name === name);
+      controls.enabled = !next?.eyes;
+      camera.near = next?.eyes ? 0.05 : 0.5;
+      camera.updateProjectionMatrix();
+      const target = next && walkers.get(next.name);
+      if (target && !next.eyes) {
+        const spot = target.body.position;
+        const away = camera.position.clone().sub(controls.target);
+        if (away.length() > 40) away.setLength(24);
+        controls.target.set(spot.x, spot.y + 1, spot.z);
+        camera.position.copy(controls.target).add(away);
+      }
+      if (!next) controls.update();
+      draw();
+    };
     zoom.current = (by: number) => {
       const away = camera.position.clone().sub(controls.target).multiplyScalar(by);
       camera.position.copy(controls.target).add(away);
@@ -439,6 +537,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     moved();
     return () => {
       closed = true;
+      look.current = () => {};
       window.clearInterval(poll);
       watch.disconnect();
       cancelAnimationFrame(frame);
@@ -453,6 +552,15 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     };
   }, [serverId, world, center, span]);
 
+  useEffect(() => {
+    if (!watching) return;
+    const leave = (event: KeyboardEvent) => {
+      if (event.key === "Escape") choose(null);
+    };
+    window.addEventListener("keydown", leave);
+    return () => window.removeEventListener("keydown", leave);
+  });
+
   return (
     <div className="map-deep">
       <div ref={host} className="block-view-canvas" />
@@ -462,6 +570,25 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
           <Icon name="map" />
         </button>
       </div>
+      {names.length > 0 && (
+        <div className="map-float map-float-people map-float-box">
+          {names.map((name) => {
+            const following = watching?.name === name && !watching.eyes;
+            const eyes = watching?.name === name && watching.eyes;
+            return (
+              <div key={name} className="deep-person">
+                <span>{name}</span>
+                <button className={`map-tool ${following ? "on" : ""}`} aria-pressed={following} data-tip={tr("Follow")} aria-label={tr("Follow")} onClick={() => choose(following ? null : { name, eyes: false })}>
+                  <Icon name="compass" />
+                </button>
+                <button className={`map-tool ${eyes ? "on" : ""}`} aria-pressed={eyes} data-tip={tr("First person")} aria-label={tr("First person")} onClick={() => choose(eyes ? null : { name, eyes: true })}>
+                  <Icon name="eye" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <div className="map-float map-float-where map-float-box">
         <span className="map-where">{`X ${where.x}   Z ${where.z}`}</span>
         {live && <span className="block-view-live">{tr("Live")}</span>}

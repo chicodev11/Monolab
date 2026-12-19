@@ -69,6 +69,8 @@ export class Bank {
       pen.imageSmoothingEnabled = false;
       const side = Math.min(image.naturalWidth, image.naturalHeight);
       const tall = image.naturalHeight > image.naturalWidth && image.naturalHeight % image.naturalWidth === 0;
+      pen.translate(0, SIZE);
+      pen.scale(1, -1);
       pen.drawImage(image, 0, 0, tall ? side : image.naturalWidth, tall ? side : image.naturalHeight, 0, 0, SIZE, SIZE);
       this.data.set(pen.getImageData(0, 0, SIZE, SIZE).data, at * SIZE * SIZE * 4);
       this.flush();

@@ -17,7 +17,7 @@ type PlayerMove = { at: number; player: string; x: number; y: number; z: number;
 export type Painter = { paint: (list: number[], idOf: (cell: number) => number) => THREE.Group; partial: boolean[]; dispose: () => void };
 export type Dress = { image: HTMLImageElement; slim: boolean };
 type Stage = { scene: THREE.Scene; draw: () => void; base: THREE.Group | null; live: THREE.Group | null; people: THREE.Group; painter: Painter | null; dressed: Map<string, Dress> | null };
-const PX = 1.8 / 32;
+export const PX = 1.8 / 32;
 const CLEAR = ["water", "glass", "ice", "slime", "honey", "bubble_column"];
 const SPEEDS = ["1", "4", "16", "64"] as const;
 const LEAD = 2000;
@@ -485,13 +485,15 @@ function dressed(dress: Dress) {
       holder.add(piece);
     }
     holder.position.set(x * PX, (pivot ?? y) * PX, 0);
+    holder.userData.base = holder.position.clone();
     figure.add(holder);
     return holder;
   };
   const head = part([8, 8, 8], [0, 0], [32, 0], 1, 0, 28, 24);
-  part([8, 12, 4], [16, 16], legacy ? null : [16, 32], 0.5, 0, 18);
+  const torso = part([8, 12, 4], [16, 16], legacy ? null : [16, 32], 0.5, 0, 18, 24);
   const limbs = {
     head,
+    torso,
     rightArm: part([arm, 12, 4], [40, 16], legacy ? null : [40, 32], 0.5, -(4 + arm / 2), 18, 22),
     leftArm: part([arm, 12, 4], legacy ? [40, 16] : [32, 48], legacy ? null : [48, 48], 0.5, 4 + arm / 2, 18, 22),
     rightLeg: part([4, 12, 4], [0, 16], legacy ? null : [0, 32], 0.5, -2, 6, 12),

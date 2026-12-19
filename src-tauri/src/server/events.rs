@@ -512,6 +512,7 @@ pub struct WatchState {
     pub at: f64,
     pub players: Vec<WatchPlayer>,
     pub blocks: Vec<WatchBlock>,
+    pub times: std::collections::BTreeMap<String, f64>,
 }
 
 const WATCH_STALE_MS: u64 = 3_000;
@@ -555,7 +556,12 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
             to: crate::world::blockview::normal_state(&text_of(one, "to")),
         })
         .collect();
-    Some(WatchState { at: at as f64, players, blocks })
+    let times = value
+        .get("times")
+        .and_then(|found| found.as_object())
+        .map(|found| found.iter().filter_map(|(key, one)| Some((key.clone(), one.as_f64()?))).collect())
+        .unwrap_or_default();
+    Some(WatchState { at: at as f64, players, blocks, times })
 }
 
 pub fn watch_world(server: &Path) -> Option<WatchState> {
@@ -740,12 +746,13 @@ mod tests {
     fn reads_the_watch_file() {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
         let text = format!(
-            r#"{{"at":{now},"seq":2,"players":[{{"n":"Steve","u":"x","w":"minecraft:overworld","x":1.5,"y":64,"z":-2.25,"yaw":90,"pitch":-10,"sneak":true}}],"blocks":[{{"s":2,"at":{now},"p":"Steve","w":"minecraft:overworld","x":3,"y":64,"z":-4,"a":"place","to":"minecraft:oak_stairs[waterlogged=false,facing=east,half=bottom,shape=straight]"}}]}}"#
+            r#"{{"at":{now},"seq":2,"players":[{{"n":"Steve","u":"x","w":"minecraft:overworld","x":1.5,"y":64,"z":-2.25,"yaw":90,"pitch":-10,"sneak":true}}],"blocks":[{{"s":2,"at":{now},"p":"Steve","w":"minecraft:overworld","x":3,"y":64,"z":-4,"a":"place","to":"minecraft:oak_stairs[waterlogged=false,facing=east,half=bottom,shape=straight]"}}],"times":{{"minecraft:overworld":6000}}}}"#
         );
         let watch = watch_from_text(&text).unwrap();
         assert_eq!(watch.players[0].name, "Steve");
         assert!(watch.players[0].sneak);
         assert_eq!(watch.players[0].body, 90.0);
+        assert_eq!(watch.times.get("minecraft:overworld"), Some(&6000.0));
         assert_eq!(watch.blocks[0].to, "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]");
         assert!(watch.blocks[0].place);
         assert!(watch_from_text(r#"{"at":1,"players":[],"blocks":[]}"#).is_none());

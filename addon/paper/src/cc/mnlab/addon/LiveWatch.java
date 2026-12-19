@@ -11,7 +11,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -110,11 +112,16 @@ final class LiveWatch implements Listener {
             last = seq;
         }
         blocks.append(']');
+        Json times = new Json();
+        for (World world : Bukkit.getWorlds()) {
+            times.put(world.getKey().toString(), world.getTime());
+        }
         return new Json()
                 .put("at", System.currentTimeMillis())
                 .put("seq", last)
                 .raw("players", people.toString())
                 .raw("blocks", blocks.toString())
+                .raw("times", times.end())
                 .end();
     }
 
