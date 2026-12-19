@@ -205,6 +205,7 @@ export function versionSpan(list: string[]) {
 export const CONSOLE_WAIT_MS = 30_000;
 
 export const REMOTE_TOOLS: string[] = [
+  "addon",
   "overview",
   "config",
   "shell",

@@ -1660,6 +1660,7 @@ ${payload.plugin}`;
     setCreateStep(step);
     setCreateSnapshots(false);
     setCreateWhere("local");
+    reloadSshHosts();
     setCreateFree(null);
     setModal("create");
     if (!onWeb) void commands.serversRootFreeBytes().then(setCreateFree).catch(() => setCreateFree(null));
@@ -2635,6 +2636,7 @@ ${payload.plugin}`;
     const operationId = crypto.randomUUID();
     const name = form.name.trim() || suggestedName;
     setCreating(true);
+    if (!(await chosenHostAnswers())) return;
     setCreateOperationId(operationId);
     setDownload({ stage: "resolving", core: form.core, version: form.version });
     setModal("none");
@@ -2657,20 +2659,33 @@ ${payload.plugin}`;
     celebrateCreatedServer(before);
     resetForm();
   }
+  async function chosenHostAnswers() {
+    if (createWhere === "local") return true;
+    try {
+      await commands.testSshHost(createWhere);
+      return true;
+    } catch (cause) {
+      setCreating(false);
+      setError(String(cause));
+      return false;
+    }
+  }
   async function moveToChosenHost(before: Set<string>, name: string) {
     const host = createWhere;
     if (host === "local") return true;
     await refresh();
     const made = instancesRef.current.find((instance) => !before.has(instance.id));
     if (!made) return true;
-    const moved = await call(() => commands.moveInstanceToHost(made.id, host), tr("Moved {0} to the SSH server.", [name]));
+    const moved = await call(() => commands.moveInstanceToHost(made.id, host), tr("Created {0} on the SSH server.", [name]));
     await refresh();
+    if (!moved) setNotice(tr("{0} stays on this computer. Upload it later from Import a server.", [name]));
     return !!moved;
   }
   async function createFromModpack(hit: CatalogHit) {
     const before = new Set(instancesRef.current.map((instance) => instance.id));
     const operationId = crypto.randomUUID();
     setCreating(true);
+    if (!(await chosenHostAnswers())) return;
     setPackCreating(hit.title);
     setCreateOperationId(operationId);
     setDownload({ stage: "pack", core: "", version: "" });
@@ -2700,6 +2715,7 @@ ${payload.plugin}`;
     setInstances(ordered);
     void commands.reorderInstances(ordered.map((instance) => instance.id));
     setPage("home");
+    if (created.remoteHost) setPlace(created.remoteHost);
     setArrivingServerId(created.id);
   }
   useEffect(() => {
@@ -2729,6 +2745,7 @@ ${payload.plugin}`;
       if (!path) return;
       const operationId = crypto.randomUUID();
       setCreating(true);
+      if (!(await chosenHostAnswers())) return;
       setPackCreating(tr("Selected modpack"));
       setCreateOperationId(operationId);
       setDownload({ stage: "pack", core: "", version: "" });

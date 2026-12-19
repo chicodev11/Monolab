@@ -651,7 +651,7 @@ fn write_instance_port(folder: &Path, core: &str, port: u16) -> Result<(), Strin
     fs::write(properties, with_port(&current, port)).map_err(|error| format!("Could not write the port to server.properties: {error}"))
 }
 
-fn with_port(current: &str, port: u16) -> String {
+pub(crate) fn with_port(current: &str, port: u16) -> String {
     let mut lines = current
         .lines()
         .map(|line| {

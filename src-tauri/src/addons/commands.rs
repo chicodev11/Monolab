@@ -170,11 +170,6 @@ async fn install_addon_remote(app: &AppHandle, state: &AppState, instance: &Serv
     let Some(kind) = server::events::addon_kind(&instance.core) else {
         return Err(format!("Cannot install on {}. Only Paper, Purpur, Folia, NeoForge, Fabric and Pumpkin are supported.", instance.core));
     };
-    if kind == server::events::AddonKind::Fabric {
-        return Err(
-            "Fabric servers also need fabric-api, so this can't be installed over SSH yet. Install it on that machine directly.".into()
-        );
-    }
     let addons = app::updates::current_addon(app);
     let Some((version, jar)) = addons.pick(kind, &instance.version) else {
         return Err(format!("Not available yet for Minecraft {}.", instance.version));
@@ -188,12 +183,72 @@ async fn install_addon_remote(app: &AppHandle, state: &AppState, instance: &Serv
         server::events::AddonKind::Paper | server::events::AddonKind::Pumpkin => "plugins",
         server::events::AddonKind::NeoForge | server::events::AddonKind::Fabric => "mods",
     };
+    let mut brought = Vec::new();
+    if folder == "mods" {
+        let names: Vec<String> = far_list(app, instance, folder).await.unwrap_or_default().into_iter().map(|one| one.name).collect();
+        if kind == server::events::AddonKind::Fabric && !has_mod_file(&names, FABRIC_API_ID) {
+            let name = send_market_mod(app, instance, FABRIC_API_ID).await.map_err(|error| {
+                format!("The required Fabric API could not be installed, so nothing was changed on the server ({error}).")
+            })?;
+            brought.push(name);
+        }
+        if !has_mod_file(&names, "spark") {
+            if let Ok(name) = send_market_mod(app, instance, server::spark::MODRINTH_ID).await {
+                brought.push(name);
+            }
+        }
+    }
     let conn = remote::connect(app, &instance.remote_host).await?;
     let at = format!("{}/{folder}", instance.path.trim_end_matches('/'));
     conn.run(&format!("mkdir -p {0} && rm -f {0}/Monolab-*.jar {0}/Monolab-*.wasm", remote::quote(&at))).await?.ok()?;
     remote::upload(app, &instance.remote_host, &instance.path, &format!("{folder}/{jar}"), &bytes).await?;
-    record_audit(app, &instance.id, "Add-on", "Install add-on (SSH)", &jar);
+    let files: Vec<&str> = std::iter::once(jar.as_str()).chain(brought.iter().map(String::as_str)).collect();
+    record_audit(app, &instance.id, "Add-on", "Install add-on (SSH)", &files.join(", "));
     Ok(remote_addon_status(instance, Some((jar, version)), false))
+}
+
+fn has_mod_file(names: &[String], project: &str) -> bool {
+    names.iter().any(|name| {
+        let name = name.to_ascii_lowercase();
+        name.ends_with(".jar") && name.strip_prefix(project).is_some_and(|rest| rest == ".jar" || rest.starts_with(['-', '_', '+']))
+    })
+}
+
+async fn send_market_mod(app: &AppHandle, instance: &ServerInstance, project: &str) -> Result<String, String> {
+    let (folder, loader) = instance_loader(instance)?;
+    let slot = stash_slot(app, "market.jar")?;
+    let (project, version, at) = (project.to_string(), instance.version.clone(), slot.clone());
+    let fetched = tauri::async_runtime::spawn_blocking(move || {
+        off_runtime(move || {
+            let client = addons::client()?;
+            let plan = addons::plan_install(&client, &project, loader, &version, &Default::default()).map_err(|error| error.to_string())?;
+            download_file(&client, &plan.download_url, &at)?;
+            verify_sha512(&at, &plan.sha512)?;
+            let bytes = fs::read(&at).map_err(|error| error.to_string())?;
+            Ok((plan.file_name, bytes))
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())
+    .and_then(|done| done);
+    unstash(&slot);
+    let (name, bytes) = fetched?;
+    remote::upload(app, &instance.remote_host, &instance.path, &format!("{folder}/{name}"), &bytes).await?;
+    Ok(name)
+}
+
+#[cfg(test)]
+mod ssh_mod_tests {
+    use super::has_mod_file;
+
+    #[test]
+    fn finds_a_mod_by_its_file_name() {
+        let names = vec!["fabric-api-0.170.0+26.3.jar".to_string(), "spark-1.10.170-fabric.jar.disabled".to_string()];
+        assert!(has_mod_file(&names, "fabric-api"));
+        assert!(!has_mod_file(&names, "spark"));
+        assert!(!has_mod_file(&["fabric-apis.jar".to_string()], "fabric-api"));
+        assert!(!has_mod_file(&[], "fabric-api"));
+    }
 }
 
 fn remote_addon_status(instance: &ServerInstance, installed: Option<(String, u32)>, running: bool) -> AddonStatus {

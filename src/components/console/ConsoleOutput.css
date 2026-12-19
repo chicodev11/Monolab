@@ -2,3 +2,7 @@
 .console-group.error { border-color: var(--danger-line); background: var(--danger-soft); }
 .console-group.warn { border-color: var(--warn-line); background: var(--warn-soft); }
 .console-item:has(> .console-group) { padding: 4px 0; }
+.console-notice > span:not(.console-cmd-mark, .console-face) { color: var(--text); font-weight: 600; }
+.console-notice.info > span:not(.console-cmd-mark, .console-face) { color: var(--text-3); }
+.console-notice.good > .console-cmd-mark { background: var(--ok-soft); color: var(--ok); }
+.console-notice > time { color: var(--text-4); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }

@@ -1111,7 +1111,7 @@ pub fn api(app: &AppHandle, host_id: &str) -> Result<Api, String> {
     let secrets = load_secrets(app);
     Api::new(&one.url, secrets.get(host_id).map(String::as_str), secrets.get(&app_slot(host_id)).map(String::as_str), one.role)
         .map(|api| api.with_kind(one.kind))
-        .map_err(|_| "No panel API key. Register it again in Manage sessions.".to_string())
+        .map_err(|_| "No panel API key. Register it again in SSH and panel connections.".to_string())
 }
 
 fn read_app_server(at: &Value) -> Option<PanelServer> {

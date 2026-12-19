@@ -1,7 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { hasStyle, parseAnsi, type AnsiPiece } from "../../lib/ansi";
-import { groupConsole, readChat, readPlayerCommand, rowTone, tidyLogLine } from "../../lib/console";
+import { groupConsole, readChat, readNotice, readPlayerCommand, rowTone, splitConsole, tidyLogLine } from "../../lib/console";
 import { useHead } from "../../lib/heads";
 import { tr } from "../../lib/i18n";
 import { useServerLogs, type LogLine } from "../../lib/logStore";
@@ -239,7 +239,26 @@ function RawLine({ row }: { row: LogLine }) {
   if (chat) return <ChatLine player={chat.player} text={chat.text} />;
   const typed = readPlayerCommand(row.line);
   if (typed) return <PlayerCommandLine player={typed.player} command={typed.command} />;
+  const split = splitConsole(tidyLogLine(row.line));
+  const notice = readNotice(split.body);
+  if (notice) return <NoticeLine {...notice} time={split.time} raw={row.line} />;
   return <PlainLine row={row} />;
+}
+
+function NoticeLine({ say, tone, player, time, raw }: { say: string; tone: "good" | "info"; player?: string; time?: string; raw: string }) {
+  return (
+    <div className={`console-cmd console-notice ${tone}`} title={raw}>
+      {player ? (
+        <Head name={player} />
+      ) : (
+        <span className="console-cmd-mark" aria-hidden>
+          <Icon name="check" />
+        </span>
+      )}
+      <span>{say}</span>
+      {time && <time>{time}</time>}
+    </div>
+  );
 }
 
 function Masked({ text }: { text: string }) {

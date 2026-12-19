@@ -81,15 +81,15 @@ export function HomeRail({ app }: { app: AppController }) {
             {!onWeb && (
               <button
                 type="button"
-                data-tip={tr("Manage sessions")}
+                data-tip={tr("SSH and panel connections")}
                 data-tip-side="right"
                 className={sessionOpen ? "on" : ""}
                 onClick={() =>
                   setSessionOpen({ tab: remotePlaces.length || !Object.keys(panelHosts).length ? "ssh" : "panel", adding: false })
                 }
               >
-                <Icon name="terminal" />
-                <span>{tr("Manage sessions")}</span>
+                <Icon name="plug" />
+                <span>{tr("SSH and panel connections")}</span>
               </button>
             )}
             {!onWeb && (sshHostViews.length > 0 || panelHostViews.length > 0) && (

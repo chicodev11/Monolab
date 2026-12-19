@@ -76,7 +76,7 @@ export function Overlays({ app }: { app: AppController }) {
               <Icon name="close" />
             </button>
             <div className="session-wrap">
-              <h1 className="wb-create-title">{sessionOpen.adding ? tr("New session") : tr("Manage sessions")}</h1>
+              <h1 className="wb-create-title">{sessionOpen.adding ? tr("New connection") : tr("SSH and panel connections")}</h1>
               <div className="session-kinds" role="tablist">
                 {([
                   { value: "ssh", icon: "plug", label: "SSH", hint: tr("Another computer over SSH") },

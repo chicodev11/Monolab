@@ -132,8 +132,9 @@ describe("readNotice in English", () => {
   beforeAll(() => setLanguage("en"));
   test("only reports start, join and leave", () => {
     expect(readNotice("Done (12.345s)! For help")).toEqual({ say: "Server started!", tone: "good" });
-    expect(readNotice("Steve joined the game")).toEqual({ say: "Steve joined", tone: "good" });
-    expect(readNotice("Alex left the game")).toEqual({ say: "Alex left", tone: "info" });
+    expect(readNotice("Steve joined the game")).toEqual({ say: "Steve joined", tone: "good", player: "Steve" });
+    expect(readNotice("Alex left the game")).toEqual({ say: "Alex left", tone: "info", player: "Alex" });
+    expect(readNotice("[Server] Bob joined the game")).toBeNull();
     expect(readNotice("hello")).toBeNull();
   });
 });

@@ -363,14 +363,20 @@ pub(crate) async fn import_remote_archive(
             return Err(error);
         }
     };
-    let made = send_zip_to_host(&app, &state, &host_id, &wanted, &bytes).await;
+    let made = send_zip_to_host(&app, &state, &host_id, &wanted, &ascii_folder_name(&wanted), &bytes).await;
     tell_upload(&app, &wanted, "done", 0, 0);
     made
 }
 
-async fn send_zip_to_host(app: &AppHandle, state: &AppState, host_id: &str, name: &str, bytes: &[u8]) -> Result<InstanceView, String> {
+async fn send_zip_to_host(
+    app: &AppHandle,
+    state: &AppState,
+    host_id: &str,
+    name: &str,
+    folder: &str,
+    bytes: &[u8],
+) -> Result<InstanceView, String> {
     let root = remote::server_root(app, host_id).await?;
-    let folder = ascii_folder_name(name);
     let last = std::sync::atomic::AtomicU64::new(u64::MAX);
     let tick = |sent: u64, total: u64| {
         let step = (sent * 100).checked_div(total).unwrap_or(0);
@@ -381,7 +387,7 @@ async fn send_zip_to_host(app: &AppHandle, state: &AppState, host_id: &str, name
             }
         }
     };
-    let dest = remote::unpack_zip(app, host_id, &root, &folder, bytes, &tick).await?;
+    let dest = remote::unpack_zip(app, host_id, &root, folder, bytes, &tick).await?;
     register_remote_folder(app, state, host_id, &dest, name).await
 }
 
@@ -402,6 +408,8 @@ pub(crate) async fn upload_instance_to_host(
     if !server.is_dir() {
         return Err("Server folder not found.".into());
     }
+    let root = remote::server_root(&app, &host_id).await?;
+    let folder = remote::free_folder(&app, &host_id, &root, &ascii_folder_name(&instance.name)).await?;
     let staging = upgrade_dir(&app, &instance.id)?.join("upload");
     tell_upload(&app, &instance.name, "packing", 0, 0);
     let bytes = backups::create(&server, "Upload", &staging, false).and_then(|packed| {
@@ -411,11 +419,62 @@ pub(crate) async fn upload_instance_to_host(
         bytes
     });
     let made = match bytes {
-        Ok(bytes) => send_zip_to_host(&app, &state, &host_id, &instance.name, &bytes).await,
+        Ok(bytes) => send_zip_to_host(&app, &state, &host_id, &instance.name, &folder, &bytes).await,
         Err(error) => Err(error),
     };
     tell_upload(&app, &instance.name, "done", 0, 0);
-    made
+    let made = made?;
+    keep_settings(&app, &state, &made.instance.id, &instance).await
+}
+
+fn remote_free_port(instances: &[ServerInstance], made: &ServerInstance) -> u16 {
+    let mut port = made.port;
+    while port < u16::MAX && instances.iter().any(|one| one.id != made.id && one.remote_host == made.remote_host && one.port == port) {
+        port += 1;
+    }
+    port
+}
+
+async fn keep_settings(app: &AppHandle, state: &AppState, made_id: &str, source: &ServerInstance) -> Result<InstanceView, String> {
+    let made = instance_by_id(app, made_id)?;
+    let java = if addons::pumpkin::is_pumpkin(&source.core) {
+        None
+    } else {
+        let needs = server::java::required_java_major_for(&source.core, &source.version);
+        remote::javas(app, &made.remote_host).await.ok().and_then(|found| remote::fitting_java(&found, needs))
+    };
+    let port = if server::kinds::is_proxy(&source.core) || addons::pumpkin::is_pumpkin(&source.core) {
+        made.port
+    } else {
+        remote_free_port(&load_instances(app)?, &made)
+    };
+    if port != made.port {
+        let current = match remote::read_text(app, &made.remote_host, &made.path, "server.properties").await {
+            Ok(text) => text,
+            Err(error) if remote::is_missing(&error) => String::new(),
+            Err(error) => return Err(error),
+        };
+        remote::write_text(app, &made.remote_host, &made.path, "server.properties", &with_port(&current, port)).await?;
+    }
+    let _store = lock_instance_store();
+    let mut instances = load_instances(app)?;
+    let saved = instances.iter_mut().find(|one| one.id == made_id).ok_or("Server not found.")?;
+    saved.port = port;
+    saved.core = source.core.clone();
+    if source.version != "Needs review" {
+        saved.version = source.version.clone();
+    }
+    saved.core_build = source.core_build.clone();
+    saved.min_memory_mib = source.min_memory_mib;
+    saved.max_memory_mib = source.max_memory_mib;
+    saved.jvm_args = source.jvm_args.clone();
+    if let Some(java) = java {
+        saved.java_path = java;
+    }
+    let saved = saved.clone();
+    save_instances(app, &instances)?;
+    drop(_store);
+    Ok(instance_view(saved, state))
 }
 
 #[tauri::command]

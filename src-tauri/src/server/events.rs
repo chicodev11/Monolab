@@ -1013,7 +1013,7 @@ mod tests {
         assert_eq!(jar_name(AddonKind::Fabric, "1.21.11", 6).as_deref(), Some("Monolab-fabric-1.21.11-6.jar"));
         assert_eq!(jar_name(AddonKind::Fabric, "26.2", 6).as_deref(), Some("Monolab-fabric-26.2-6.jar"));
         assert_eq!(jar_name(AddonKind::Fabric, "1.20.6", 6), None);
-        assert_eq!(jar_name(AddonKind::Fabric, "26.3", 6), None);
+        assert_eq!(jar_name(AddonKind::Fabric, "26.3", 6).as_deref(), Some("Monolab-fabric-26.3-6.jar"));
         assert!(addon_folder(Path::new("s"), AddonKind::Paper).ends_with("plugins"));
         assert!(addon_folder(Path::new("s"), AddonKind::NeoForge).ends_with("mods"));
         assert!(addon_folder(Path::new("s"), AddonKind::Fabric).ends_with("mods"));

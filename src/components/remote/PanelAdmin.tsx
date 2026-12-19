@@ -38,7 +38,7 @@ export function PanelAdmin(props: Props) {
       <EmptyState
         icon="cloud"
         title={tr("No panels registered")}
-        hint={tr("Add a panel in Manage sessions above the server list.")}
+        hint={tr("Add a panel in SSH and panel connections on the left.")}
         action={
           <Button variant="primary" icon="plus" onClick={props.openSessions}>
             {tr("Add panel")}
@@ -598,7 +598,7 @@ function Account(part: Part) {
     part.hostId,
   );
   if (!part.host.hasKey) {
-    return <Banner tone="warn">{tr("No account API key. Add one in Manage sessions to view your account, API keys and activity.")}</Banner>;
+    return <Banner tone="warn">{tr("No account API key. Add one in SSH and panel connections to view your account, API keys and activity.")}</Banner>;
   }
   if (!value) return <Skeleton height={140} />;
   return (

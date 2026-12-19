@@ -82,13 +82,13 @@ export function splitConsole(line: string): {
 
 export function readNotice(
   body: string,
-): { say: string; tone: "good" | "info" } | null {
+): { say: string; tone: "good" | "info"; player?: string } | null {
   const done = body.match(/^Done \(([\d.]+)s\)!/);
   if (done) return { say: tr("Server started!"), tone: "good" };
-  const joined = body.match(/^(.+) joined the game$/);
-  if (joined) return { say: tr("{0} joined", [joined[1]]), tone: "good" };
-  const left = body.match(/^(.+) left the game$/);
-  if (left) return { say: tr("{0} left", [left[1]]), tone: "info" };
+  const joined = body.match(/^([A-Za-z0-9_.*]{1,32}) joined the game$/);
+  if (joined) return { say: tr("{0} joined", [joined[1]]), tone: "good", player: joined[1] };
+  const left = body.match(/^([A-Za-z0-9_.*]{1,32}) left the game$/);
+  if (left) return { say: tr("{0} left", [left[1]]), tone: "info", player: left[1] };
   return null;
 }
 

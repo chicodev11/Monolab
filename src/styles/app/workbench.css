@@ -1050,6 +1050,8 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .create-toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-label); font-weight: 500; }
 .create-field > .input { height: 40px; }
 .create-field > .dropdown { width: 100%; }
+.create-where { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.create-where .button { height: 36px; }
 .create-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .create-chip { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: var(--panel-2); color: var(--text-2); font: inherit; font-weight: 600; cursor: pointer; transition: background var(--fast), color var(--fast); }
 .create-chip:hover { background: var(--raise); color: var(--text); }

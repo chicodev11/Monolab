@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { commands } from "../../lib/ipc";
 import { onWeb } from "../../lib/bridge";
 import { Icon } from "../../components/ui/Icon";
@@ -32,6 +32,42 @@ function Shell({ app, children, note, action }: { app: AppController; children: 
   );
 }
 
+function WhereField({ app }: { app: AppController }) {
+  const { createWhere, setCreateWhere, setSessionOpen, sshHostViews } = app;
+  const known = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const added = known.current && sshHostViews.find((one) => !known.current?.has(one.id));
+    if (!added) return;
+    known.current = null;
+    setCreateWhere(added.id);
+    setSessionOpen(null);
+  }, [sshHostViews, setCreateWhere, setSessionOpen]);
+  if (onWeb) return null;
+  return (
+    <div className="create-field">
+      <span>{tr("Create on")}</span>
+      <div className="create-where">
+        <SegmentedControl
+          value={createWhere}
+          onChange={setCreateWhere}
+          options={[{ value: "local", label: tr("This computer") }, ...sshHostViews.map((one) => ({ value: one.id, label: one.name }))]}
+        />
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => {
+            known.current = new Set(sshHostViews.map((one) => one.id));
+            setSessionOpen({ tab: "ssh", adding: true });
+          }}
+        >
+          <Icon name="plus" />
+          {tr("Add SSH server")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function PickStep({ app }: { app: AppController }) {
   const { createFromModpackFile, packHits, searchPacks, setCreateStep } = app;
   const ways = [
@@ -49,22 +85,25 @@ function PickStep({ app }: { app: AppController }) {
     { icon: "import", title: tr("Import a server"), hint: tr("Folder, zip, jar or SSH."), go: () => setCreateStep("import") },
   ];
   return (
-    <div className="create-ways">
-      {ways.map((way) => (
-        <button key={way.title} type="button" className="create-way" onClick={way.go}>
-          <span className="create-way-mark"><Icon name={way.icon} /></span>
-          <span className="create-way-text">
-            <strong>{way.title}</strong>
-            <small>{way.hint}</small>
-          </span>
-        </button>
-      ))}
+    <div className="create-fields">
+      <div className="create-ways">
+        {ways.map((way) => (
+          <button key={way.title} type="button" className="create-way" onClick={way.go}>
+            <span className="create-way-mark"><Icon name={way.icon} /></span>
+            <span className="create-way-text">
+              <strong>{way.title}</strong>
+              <small>{way.hint}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+      <WhereField app={app} />
     </div>
   );
 }
 
 function CoreStep({ app }: { app: AppController }) {
-  const { buildsBusy, chooseCore, coreBuilds, createFree, createSnapshots, createWhere, form, loadCoreBuilds, setCreateSnapshots, setCreateWhere, setForm, setVersions, setVersionsBusy, sshHostViews, suggestedName, versions, versionsBusy } = app;
+  const { buildsBusy, chooseCore, coreBuilds, createFree, createSnapshots, createWhere, form, loadCoreBuilds, setCreateSnapshots, setForm, setVersions, setVersionsBusy, suggestedName, versions, versionsBusy } = app;
   const hasVersionStep = !!form.core && has(form.core, "versions") && form.version !== PUMPKIN_FORK;
   const pickVersion = (version: string) => {
     if (version === form.version) return;
@@ -149,16 +188,7 @@ function CoreStep({ app }: { app: AppController }) {
           />
         </div>
       )}
-      {!onWeb && sshHostViews.length > 0 && (
-        <div className="create-field">
-          <span>{tr("Create on")}</span>
-          <SegmentedControl
-            value={createWhere}
-            onChange={setCreateWhere}
-            options={[{ value: "local", label: tr("Local") }, ...sshHostViews.map((one) => ({ value: one.id, label: one.name }))]}
-          />
-        </div>
-      )}
+      <WhereField app={app} />
       <div className="game-facts">
         <div>
           <span>{tr("Install size")}</span>
@@ -184,6 +214,7 @@ function PackStep({ app }: { app: AppController }) {
   const { createFromModpack, creating, packBusy, packHits, packQuery, packSearched, searchPacks, setPackQuery } = app;
   return (
     <div className="create-pack">
+      <WhereField app={app} />
       <form
         className="search inline-search"
         onSubmit={(event) => {

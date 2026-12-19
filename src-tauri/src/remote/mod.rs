@@ -1891,6 +1891,23 @@ pub async fn server_root(app: &AppHandle, host_id: &str) -> Result<String, Strin
     Ok(made)
 }
 
+pub async fn free_folder(app: &AppHandle, host_id: &str, parent: &str, name: &str) -> Result<String, String> {
+    let name = plain_folder(name)?;
+    let script = format!(
+        "base={}\nat=\"$base\"\nn=2\nwhile [ -e \"$at\" ]; do at=\"$base-$n\"; n=$((n+1)); done\nprintf %s \"${{at##*/}}\"",
+        quote(&format!("{}/{name}", parent.trim_end_matches('/')))
+    );
+    let found = connect(app, host_id).await?.run(&script).await?.ok()?;
+    plain_folder(&found)
+}
+
+pub fn fitting_java(found: &[crate::server::java::JavaRuntime], needs: u32) -> Option<String> {
+    if found.iter().any(|one| one.source == "PATH default" && one.major >= needs) {
+        return None;
+    }
+    found.iter().filter(|one| one.major >= needs).min_by_key(|one| one.major).map(|one| one.path.clone())
+}
+
 fn plain_folder(name: &str) -> Result<String, String> {
     let name = name.trim().trim_matches('/');
     if name.is_empty() || name.contains('/') || name.contains('\\') || name.starts_with('.') || name == ".." {
@@ -2576,6 +2593,21 @@ mod tests {
         assert_eq!(pick_jar("x.jar", &jars(&["helper.jar", "purpur-1.21.jar"])), "purpur-1.21.jar");
         assert_eq!(pick_jar("paper.jar", &[]), "paper.jar");
         assert_eq!(pick_jar("", &jars(&["server.jar"])), "server.jar");
+    }
+
+    #[test]
+    fn picks_a_java_new_enough_when_the_default_is_not() {
+        let java = |path: &str, major: u32, source: &str| crate::server::java::JavaRuntime {
+            path: path.into(),
+            major,
+            source: source.into(),
+            managed: false,
+        };
+        let found = vec![java("/usr/bin/java", 17, "PATH default"), java("/opt/25/bin/java", 25, "25"), java("/opt/21/bin/java", 21, "21")];
+        assert_eq!(super::fitting_java(&found, 17), None);
+        assert_eq!(super::fitting_java(&found, 21).as_deref(), Some("/opt/21/bin/java"));
+        assert_eq!(super::fitting_java(&found, 25).as_deref(), Some("/opt/25/bin/java"));
+        assert_eq!(super::fitting_java(&found, 26), None);
     }
 
     #[test]
