@@ -3284,7 +3284,17 @@
     "A build made for this server is ready.": "이 서버에 맞는 빌드가 준비됐어요.",
     "3D when zoomed in": "확대하면 3D로 보기",
     "Alpha. The world map turns into 3D once 32 chunks or less fit across the screen. Zoom out to go back.": "알파. 월드 지도를 화면 가로가 32청크 이하가 될 때까지 확대하면 3D로 바뀌어요. 축소하면 다시 지도로 돌아와요.",
-    "Right-drag to turn": "우클릭 끌기로 회전"
+    "Right-drag to turn": "우클릭 끌기로 회전",
+    "Follow": "따라가기",
+    "First person": "1인칭",
+    "Share with other servers": "다른 서버와 공유",
+    "Share the ban list": "차단 목록 공유",
+    "Share the whitelist": "화이트리스트 공유",
+    "Banning or unbanning someone in Monolab does the same on every checked server. When a checked server starts, it also takes the bans from the others.": "Monolab에서 차단하거나 풀면 체크한 서버 모두에 똑같이 적용돼요. 체크한 서버가 켜질 때 다른 서버의 차단 목록도 함께 가져와요.",
+    "Adding or removing someone in Monolab does the same on every checked server. When a checked server starts, it also takes the names from the others.": "Monolab에서 넣거나 빼면 체크한 서버 모두에 똑같이 적용돼요. 체크한 서버가 켜질 때 다른 서버의 이름도 함께 가져와요.",
+    "The list is shared now.": "이제 목록을 공유해요.",
+    "The list isn't shared anymore.": "이제 목록을 공유하지 않아요.",
+    "Couldn't change it on {0}.": "{0}에서는 바꾸지 못했어요."
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",

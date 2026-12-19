@@ -122,6 +122,7 @@ export const commands = {
 	at: number | null,
 	players: WatchPlayer[],
 	blocks: WatchBlock[],
+	times: { [key in string]: number | null },
 } | null>("watch_world", { id }),
 	playerMoves: (id: string, world: string, days: string[], window: MoveWindow) => __TAURI_INVOKE<PlayerMove[]>("player_moves", { id, world, days, window }),
 	blockSkins: (id: string, names: string[]) => __TAURI_INVOKE<BlockSkins>("block_skins", { id, names }),
@@ -349,6 +350,8 @@ export const commands = {
 	listPlayers: (id: string) => __TAURI_INVOKE<PlayerEntry[]>("list_players", { id }),
 	listPlayerActivity: (id: string) => __TAURI_INVOKE<PlayerActivityEntry[]>("list_player_activity", { id }),
 	togglePlayerAccess: (input: PlayerAccessInput) => __TAURI_INVOKE<PlayerAccessResult>("toggle_player_access", { input }),
+	sharedLists: () => __TAURI_INVOKE<SharedLists>("shared_lists"),
+	setSharedList: (kind: string, ids: string[]) => __TAURI_INVOKE<SharedLists>("set_shared_list", { kind, ids }),
 	installModrinth: (id: string, projectId: string, projectType: string, versionId: string | null) => __TAURI_INVOKE<null>("install_modrinth", { id, projectId, projectType, versionId }),
 	webhookInfo: () => __TAURI_INVOKE<WebhookInfo>("webhook_info"),
 	setWebhook: (url: string | null, events: string[], servers: string[]) => __TAURI_INVOKE<WebhookInfo>("set_webhook", { url, events, servers }),
@@ -2122,6 +2125,7 @@ export type PlayerAccessInput = {
 export type PlayerAccessResult = {
 	viaConsole: boolean,
 	added: boolean,
+	failed: string[],
 };
 
 export type PlayerActivityEntry = {
@@ -2501,6 +2505,11 @@ export type SharePreview = {
 	lines: number,
 	masked: Masked,
 	sample: string[],
+};
+
+export type SharedLists = {
+	ban?: string[],
+	whitelist?: string[],
 };
 
 export type Side = { kind: "local" } | { kind: "ssh"; host_id: string } | { kind: "panel"; instance_id: string };
@@ -2951,6 +2960,7 @@ export type WatchState = {
 	at: number | null,
 	players: WatchPlayer[],
 	blocks: WatchBlock[],
+	times: { [key in string]: number | null },
 };
 
 export type WebAccountView = {

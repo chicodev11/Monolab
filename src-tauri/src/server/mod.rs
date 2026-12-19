@@ -21,6 +21,7 @@ pub mod properties;
 pub mod rcon;
 pub mod runlog;
 pub mod schedule;
+pub mod shared_lists;
 pub mod sniff;
 pub mod spark;
 pub mod tasks;

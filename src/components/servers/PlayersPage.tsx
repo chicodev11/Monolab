@@ -12,6 +12,7 @@ import { fileSize, relativeTime } from "../../lib/format";
 import { Icon } from "../ui/Icon";
 import { enchantLevel, maxDurability } from "../../lib/items";
 import { PlayerPermissions } from "../panels/PlayerPermissions";
+import { SharedListDialog } from "../dialogs/SharedListDialog";
 
 function playTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
@@ -275,7 +276,10 @@ export function PlayersPage({
       return false;
     const ok = await call(
       () =>
-        commands.togglePlayerAccess({ id: server.id, name, uuid, action }),
+        commands.togglePlayerAccess({ id: server.id, name, uuid, action }).then((result) => {
+          if (result.failed.length) onError(tr("Couldn't change it on {0}.", [result.failed.join(", ")]));
+          return result;
+        }),
       action === "kick"
         ? tr("Kicked {0}.", [name])
         : action === "ban"
@@ -297,6 +301,7 @@ export function PlayersPage({
     await applyPlayerAccess(player.name, player.uuid, action, current);
   }
   const [playerAddKind, setPlayerAddKind] = useState<"whitelist" | "operator" | "ban">("whitelist");
+  const [sharing, setSharing] = useState<"whitelist" | "ban" | null>(null);
   const [hasLuckPerms, setHasLuckPerms] = useState(false);
   const luckPermsServer = server?.id;
   useEffect(() => {
@@ -873,6 +878,12 @@ export function PlayersPage({
                   options={tabs.map((one) => ({ value: one.id, label: one.label }))}
                 />
                 <span className="live-spacer" />
+                {(playerTab === "whitelist" || playerTab === "ban") && (
+                  <button type="button" className="button ghost small" onClick={() => setSharing(playerTab)}>
+                    <Icon name="link" />
+                    {tr("Share with other servers")}
+                  </button>
+                )}
                 <button type="button" className="button ghost small" onClick={() => void reload()}>
                   <Icon name="refresh" />
                   {tr("Refresh")}
@@ -882,6 +893,7 @@ export function PlayersPage({
                   {playerAdding ? tr("Cancel") : tr("Add player")}
                 </button>
               </div>
+              {sharing && <SharedListDialog serverId={server.id} kind={sharing} onClose={() => setSharing(null)} onError={onError} onNotice={onNotice} />}
               {playerAdding && (
                 <form
                   className="player-add-card"

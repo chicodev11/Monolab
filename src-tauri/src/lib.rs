@@ -268,6 +268,7 @@ struct MrpackFileEntry {
 struct PlayerAccessResult {
     via_console: bool,
     added: bool,
+    failed: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -3033,6 +3034,9 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
     ensure_folder_present(&instance)?;
     ensure_port_available(port_from_properties(&instance))?;
     apply_pending_addons(&app, &instance);
+    if let Ok(all) = load_instances(&app) {
+        server::shared_lists::merge_before_start(&app, &instance, &all, server::commands::player_lists_dir);
+    }
     if addons::pumpkin::is_pumpkin(&instance.core) && instance.version == addons::forks::PUMPKIN_FORK {
         app::updates::before_pumpkin_start(&app, Path::new(&instance.path), instance.server_jar.as_deref());
     }
@@ -5772,6 +5776,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             list_players,
             list_player_activity,
             toggle_player_access,
+            shared_lists,
+            set_shared_list,
             install_modrinth,
             webhook_info,
             set_webhook,

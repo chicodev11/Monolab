@@ -2526,7 +2526,7 @@ async fn toggle_player_access_remote(
             return Err("Players can only be kicked while the server is running.".into());
         }
         send(format!("kick {name}"), "Kick (SSH)").await?;
-        return Ok(PlayerAccessResult { via_console: true, added: false });
+        return Ok(PlayerAccessResult { via_console: true, added: false, failed: Vec::new() });
     }
     let (file_name, add_command, remove_command) = match input.action.as_str() {
         "whitelist" => ("whitelist.json", "whitelist add", "whitelist remove"),
@@ -2550,7 +2550,7 @@ async fn toggle_player_access_remote(
         }
         let verb = if present { remove_command } else { add_command };
         send(format!("{verb} {name}"), "Change permissions (SSH)").await?;
-        return Ok(PlayerAccessResult { via_console: true, added: !present });
+        return Ok(PlayerAccessResult { via_console: true, added: !present, failed: Vec::new() });
     }
     let mut uuid = input.uuid.clone();
     if uuid.trim().is_empty() || uuid == "—" {
@@ -2565,7 +2565,7 @@ async fn toggle_player_access_remote(
     let (next, added) = player_list_edit(&text, name, &uuid, &input.action)?;
     far_write(app, instance, &relative, &next).await?;
     record_audit(app, &input.id, "Player", "Change permissions (SSH)", &format!("{file_name} — {name}"));
-    Ok(PlayerAccessResult { via_console: false, added })
+    Ok(PlayerAccessResult { via_console: false, added, failed: Vec::new() })
 }
 
 fn player_list_edit(before: &str, name: &str, uuid: &str, action: &str) -> Result<(String, bool), String> {
@@ -2621,9 +2621,50 @@ pub(crate) async fn toggle_player_access(
     state: State<'_, AppState>,
     input: PlayerAccessInput,
 ) -> Result<PlayerAccessResult, String> {
+    let mut result = toggle_one(&app, &state, &input).await?;
+    let Some(file_name) = server::shared_lists::file_of(&input.action) else { return Ok(result) };
+    let lists = server::shared_lists::load(&app);
+    let group = lists.group(&input.action);
+    if !group.contains(&input.id) {
+        return Ok(result);
+    }
+    let name = input.name.trim();
+    for other in group.iter().filter(|one| **one != input.id) {
+        let Ok(target) = instance_by_id(&app, other) else { continue };
+        let text = if is_far(&target) {
+            let relative = if addons::pumpkin::is_pumpkin(&target.core) { format!("data/{file_name}") } else { file_name.to_string() };
+            far_read(&app, &target, &relative).await.unwrap_or_default()
+        } else {
+            fs::read_to_string(player_lists_dir(&target).join(file_name)).unwrap_or_default()
+        };
+        if server::shared_lists::has_player(&text, name, &input.uuid) == result.added {
+            continue;
+        }
+        let one = PlayerAccessInput { id: other.clone(), name: input.name.clone(), uuid: input.uuid.clone(), action: input.action.clone() };
+        if toggle_one(&app, &state, &one).await.is_err() {
+            result.failed.push(target.name.clone());
+        }
+    }
+    Ok(result)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn shared_lists(app: AppHandle) -> server::shared_lists::SharedLists {
+    server::shared_lists::load(&app)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn set_shared_list(app: AppHandle, kind: String, ids: Vec<String>) -> Result<server::shared_lists::SharedLists, String> {
+    server::shared_lists::set(&app, &kind, ids)
+}
+
+async fn toggle_one(app: &AppHandle, state: &AppState, input: &PlayerAccessInput) -> Result<PlayerAccessResult, String> {
+    let app = app.clone();
     let instance = instance_by_id(&app, &input.id)?;
     if is_far(&instance) {
-        return toggle_player_access_remote(&app, &state, &instance, &input).await;
+        return toggle_player_access_remote(&app, state, &instance, input).await;
     }
     let folder = player_lists_dir(&instance);
     let folder = folder.as_path();
@@ -2633,11 +2674,11 @@ pub(crate) async fn toggle_player_access(
         if name.is_empty() {
             return Err("A player name is required to kick.".into());
         }
-        if !send_process_command(&state, &input.id, &format!("kick {name}"))? {
+        if !send_process_command(state, &input.id, &format!("kick {name}"))? {
             return Err("Players can only be kicked while the server is running.".into());
         }
         record_audit(&app, &input.id, "Player", "Export", name);
-        return Ok(PlayerAccessResult { via_console: true, added: false });
+        return Ok(PlayerAccessResult { via_console: true, added: false, failed: Vec::new() });
     }
 
     let (file_name, add_command, remove_command) = match input.action.as_str() {
@@ -2655,11 +2696,11 @@ pub(crate) async fn toggle_player_access(
             return Err("A player name is required while the server is running.".into());
         }
         let verb = if present { remove_command } else { add_command };
-        if !send_process_command(&state, &input.id, &format!("{verb} {name}"))? {
+        if !send_process_command(state, &input.id, &format!("{verb} {name}"))? {
             return Err("Could not send the command to the server console.".into());
         }
         record_audit(&app, &input.id, "Player", "Role change", &format!("{verb} {name}"));
-        return Ok(PlayerAccessResult { via_console: true, added: !present });
+        return Ok(PlayerAccessResult { via_console: true, added: !present, failed: Vec::new() });
     }
 
     let mut uuid = input.uuid.clone();
@@ -2674,7 +2715,7 @@ pub(crate) async fn toggle_player_access(
     }
     let added = update_player_list(folder, file_name, name, &uuid, &input.action)?;
     record_audit(&app, &input.id, "Player", "Role change", &format!("{file_name} · {}", if added { "Add" } else { "Remove" }));
-    Ok(PlayerAccessResult { via_console: false, added })
+    Ok(PlayerAccessResult { via_console: false, added, failed: Vec::new() })
 }
 
 #[tauri::command(async)]
