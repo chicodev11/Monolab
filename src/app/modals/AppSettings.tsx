@@ -91,7 +91,9 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     <div>
                       <strong>{tr("When you close the window")}</strong>
                       <small>
-                        {tr("What the window's close button does.")}
+                        {settings.closeToTray
+                          ? tr("Monolab hides in the tray. Servers, backups, schedules, the web panel and Monolink keep running. Quit from the tray icon.")
+                          : tr("Monolab quits, after the same checks as Quit (running servers, the web panel).")}
                       </small>
                     </div>
                     <div className="setting-input theme-pick">
@@ -99,8 +101,8 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                         value={settings.closeToTray ? "tray" : "quit"}
                         onChange={(next) => void updateSettings({ closeToTray: next === "tray" })}
                         options={[
-                          { value: "tray", label: tr("Hide to the tray"), hint: tr("Monolab hides in the tray. Servers, backups, schedules, the web panel and Monolink keep running. Quit from the tray icon.") },
-                          { value: "quit", label: tr("Quit"), hint: tr("Monolab quits, after the same checks as Quit (running servers, the web panel).") },
+                          { value: "tray", label: tr("Hide to the tray") },
+                          { value: "quit", label: tr("Quit") },
                         ]}
                       />
                     </div>

@@ -95,6 +95,7 @@ function CoreStep({ app }: { app: AppController }) {
           })}
         </div>
       </div>
+      {(hasVersionStep || !form.core) && (
       <div className="create-field">
           <span className="create-field-head">
             {form.core === "Pumpkin" ? tr("Release") : tr("Minecraft version")}
@@ -134,6 +135,8 @@ function CoreStep({ app }: { app: AppController }) {
             <Dropdown value="" disabled why={form.core ? undefined : tr("Choose a type first.")} placeholder="-" options={[]} onChange={() => undefined} />
           )}
         </div>
+      )}
+      {(!form.core || buildsBusy || coreBuilds.length > 0) && (
         <div className="create-field">
           <span>{form.core === "Fabric" ? tr("Loader version") : tr("Core build")}</span>
           <Dropdown
@@ -145,6 +148,7 @@ function CoreStep({ app }: { app: AppController }) {
             onChange={(coreBuild) => setForm({ ...form, coreBuild })}
           />
         </div>
+      )}
       {!onWeb && sshHostViews.length > 0 && (
         <div className="create-field">
           <span>{tr("Create on")}</span>

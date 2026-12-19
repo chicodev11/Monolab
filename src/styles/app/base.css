@@ -499,6 +499,7 @@ input[type="checkbox"]:disabled {
 .dropdown-menu {
   position: fixed;
   z-index: 97;
+  max-width: min(440px, calc(100vw - 16px));
   display: grid;
   gap: 1px;
   padding: 4px;
@@ -553,6 +554,7 @@ input[type="checkbox"]:disabled {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
+  line-height: 20px;
   border: 0;
   border-radius: var(--r-xs);
   color: var(--text-2);
@@ -571,6 +573,9 @@ input[type="checkbox"]:disabled {
 }
 .dropdown-menu small {
   margin-left: auto;
+  line-height: 20px;
+  white-space: normal;
+  text-align: right;
   color: var(--text-3);
   font-size: var(--fs-body);
 }

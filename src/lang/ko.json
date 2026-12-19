@@ -3176,7 +3176,6 @@
     "{0} (offline)": "{0} (오프라인)",
     "Not set": "설정 안 됨",
     "How many console lines each server keeps on screen.": "서버마다 화면에 남겨 두는 콘솔 줄 수예요.",
-    "What the window's close button does.": "창의 닫기 버튼을 눌렀을 때 할 일이에요.",
     "Make an admin login": "관리자 로그인 만들기",
     "{0, plural, one {# login} other {# logins}} ready": "로그인 {0}개 준비됨",
     "Make one": "만들기",

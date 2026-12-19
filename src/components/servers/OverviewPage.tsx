@@ -287,7 +287,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                       label: tr("Auto"),
                       hint: server.remoteHost ? tr("java on the Ubuntu PATH") : tr("Recommended"),
                     },
-                    ...javaChoices.map((item) => ({
+                    ...javaChoices.filter((item) => item.path !== "java").map((item) => ({
                       value: item.path,
                       label: `Java ${item.major}`,
                       hint: item.source,
