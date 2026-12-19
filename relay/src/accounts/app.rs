@@ -279,13 +279,29 @@ pub(crate) async fn run(shared: Arc<Shared>, mut socket: WebSocket, slot: Slot) 
     drop(slot);
 }
 
-pub(crate) async fn watch_updates(shared: Arc<Shared>, url: String) {
+pub(crate) async fn watch_updates(shared: Arc<Shared>, url: String, mirror: Option<std::path::PathBuf>) {
+    let mut mirrored: Option<String> = None;
     loop {
         match fetch(&shared.http, &url).await {
             Ok(text) => {
                 let numbers = manifest_numbers(&text, shared.apps.updates());
                 if shared.apps.set_updates(numbers) {
                     println!("[accounts] release list: add-on {} fork {}", numbers.0, numbers.1);
+                }
+                if let Some(dir) = &mirror
+                    && mirrored.as_deref() != Some(text.as_str())
+                {
+                    let synced = match fetch(&shared.http, &format!("{url}.sig")).await {
+                        Ok(sig) => super::mirror::sync(&shared.http, dir, &text, &sig).await,
+                        Err(error) => Err(error),
+                    };
+                    match synced {
+                        Ok(count) => {
+                            println!("[accounts] update files on this server ({count} downloaded)");
+                            mirrored = Some(text);
+                        }
+                        Err(error) => eprintln!("[accounts] update files: {error}"),
+                    }
                 }
             }
             Err(error) => eprintln!("[accounts] release list: {error}"),

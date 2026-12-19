@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 const USAGE: &str = "monolab-relay [--api 127.0.0.1:8080] [--public-url https://mnlab.cc] [--data /var/lib/monolab-relay]
-              [--fake-sign-in] [--grant-pin] [--notify-updates]
+              [--fake-sign-in] [--grant-pin] [--notify-updates] [--updates-dir /var/lib/monolab-updates]
               [--proxy 0.0.0.0:25565 --proxy-udp 0.0.0.0:7843] [--proxy-ports 30000-30999] [--proxy-pin]
 
   --api           Address and port of the Monolink account server (HTTP, meant to sit behind Caddy).
@@ -15,6 +15,8 @@ const USAGE: &str = "monolab-relay [--api 127.0.0.1:8080] [--public-url https://
   --proxy-ports Port range where each relay name also gets its own port, for people's own domains.
                 MONOLAB_PROXY_IP is the public IP shown next to that port.
   --proxy-pin   Print the proxy's endpoint id (apps carry it), then exit.
+  --updates-dir   Keep a copy of the add-on and fork files from the release list here (read by Caddy at
+                  /updates/). Each file is downloaded once and checked against its sha256.
   --notify-updates  Ask the server running at --api (on this machine) to read the release list now and
                   tell connected apps about a new add-on or fork, then exit.
 
@@ -31,6 +33,7 @@ async fn main() {
     let mut fake_sign_in = false;
     let mut grant_pin = false;
     let mut notify_updates = false;
+    let mut updates_dir: Option<PathBuf> = None;
     let mut proxy: Option<SocketAddr> = None;
     let mut proxy_udp: SocketAddr = "0.0.0.0:7843".parse().expect("valid default");
     let mut proxy_pin = false;
@@ -46,6 +49,7 @@ async fn main() {
             "--fake-sign-in" => fake_sign_in = true,
             "--grant-pin" => grant_pin = true,
             "--notify-updates" => notify_updates = true,
+            "--updates-dir" => updates_dir = Some(args.next().map(PathBuf::from).unwrap_or_else(|| fail("--updates-dir needs a folder"))),
             "--proxy" => {
                 proxy = Some(
                     args.next().and_then(|one| one.parse().ok()).unwrap_or_else(|| fail("--proxy needs an address like 0.0.0.0:25565")),
@@ -113,6 +117,7 @@ async fn main() {
         discord,
         fake_sign_in,
         updates_url: Some(relay::accounts::app::UPDATES_URL.into()),
+        updates_dir,
         admins,
         dns: cloudflare(),
         proxy: live.clone(),

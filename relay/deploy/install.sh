@@ -51,6 +51,7 @@ id relay >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbi
 id iroh-relay >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin iroh-relay
 install -m 644 deploy/iroh-relay.service /etc/systemd/system/iroh-relay.service
 install -d -m 700 -o relay -g relay "$DATA"
+install -d -m 755 -o relay -g relay /var/lib/monolab-updates
 install -m 755 target/release/monolab-relay /usr/local/bin/monolab-relay
 install -m 644 deploy/monolab-relay.service /etc/systemd/system/monolab-relay.service
 install -d -m 755 /etc/monolab-relay

@@ -4,6 +4,7 @@ mod http;
 pub use http::node_pair_message;
 pub mod cloudflare;
 mod live;
+mod mirror;
 pub mod names;
 pub mod oauth;
 mod pages;
@@ -32,6 +33,7 @@ pub struct Config {
     pub discord: Option<oauth::Discord>,
     pub fake_sign_in: bool,
     pub updates_url: Option<String>,
+    pub updates_dir: Option<PathBuf>,
     pub admins: Vec<String>,
     pub dns: Option<Arc<dyn cloudflare::Dns>>,
     pub proxy: Option<Arc<crate::proxy::Live>>,
@@ -173,7 +175,7 @@ pub async fn start(config: Config) -> io::Result<Accounts> {
         let _ = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await;
     })];
     if let Some(url) = config.updates_url {
-        tasks.push(tokio::spawn(app::watch_updates(shared.clone(), url)));
+        tasks.push(tokio::spawn(app::watch_updates(shared.clone(), url, config.updates_dir.clone())));
     }
     let pruner = shared.clone();
     tasks.push(tokio::spawn(async move {

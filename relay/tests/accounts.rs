@@ -40,6 +40,7 @@ async fn server_full(dir: &Temp, admins: Vec<String>, dns: Option<std::sync::Arc
         discord: None,
         fake_sign_in: true,
         updates_url: None,
+        updates_dir: None,
         admins,
         dns,
         proxy: None,

@@ -17,6 +17,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 pub const MANIFEST_URLS: [&str; 2] =
     ["https://mnlab.cc/updates/updates.json", "https://github.com/chicodev11/Monolab/releases/download/updates/updates.json"];
+const MIRROR: &str = "https://mnlab.cc/updates/";
 pub const READY: &str = "app-updates-ready";
 const SCHEMA: u32 = 1;
 const ADDONS: &str = "addons";
@@ -342,6 +343,23 @@ fn file_url(base: &str, name: &str) -> Result<String, String> {
     Ok(format!("{}/{name}", base.trim_end_matches('/')))
 }
 
+fn file_urls(folder: &str, base: &str, name: &str) -> Result<Vec<String>, String> {
+    let origin = file_url(base, name)?;
+    let mirror = format!("{MIRROR}{folder}/{name}");
+    Ok(if mirror == origin { vec![origin] } else { vec![mirror, origin] })
+}
+
+async fn download_any(urls: &[String], dest: &Path, sha256: &str, size: u64) -> Result<(), String> {
+    let mut problems = Vec::new();
+    for url in urls {
+        match download(url, dest, sha256, size).await {
+            Ok(()) => return Ok(()),
+            Err(error) => problems.push(error),
+        }
+    }
+    Err(problems.join(" "))
+}
+
 async fn fetch_manifest() -> Result<Manifest, String> {
     let get = |url: String| async move {
         http()
@@ -383,7 +401,7 @@ async fn download_addon(dir: &Path, entry: &AddonEntry) -> Result<(), String> {
         if file_matches(&dest, &file.sha256, file.size) {
             continue;
         }
-        download(&file_url(&entry.base, name)?, &dest, &file.sha256, file.size).await?;
+        download_any(&file_urls(&format!("addon-{}", entry.version), &entry.base, name)?, &dest, &file.sha256, file.size).await?;
     }
     let record = serde_json::to_vec_pretty(entry).map_err(|error| error.to_string())?;
     let temp = dir.join(format!("{}.part", record_name(entry.version)));
@@ -419,7 +437,7 @@ async fn download_fork(dir: &Path, entry: &ForkEntry, file: &ForkFile) -> Result
     let program = dir.join(format!("{}.new", exe("pumpkin")));
     let record = dir.join("fork.json.new");
     let _ = fs::remove_file(&record);
-    download(&file_url(&entry.base, &file.name)?, &program, &file.sha256, file.size).await?;
+    download_any(&file_urls(&format!("fork-{}", entry.build), &entry.base, &file.name)?, &program, &file.sha256, file.size).await?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -923,5 +941,11 @@ mod tests {
         assert!(!valid_install_id("0123456789ABCDEF0123456789abcdef"));
         assert!(file_url("http://x/", "a.jar").is_err());
         assert_eq!(file_url("https://x/r/", "Monolab-42.jar").unwrap(), "https://x/r/Monolab-42.jar");
+        assert_eq!(
+            file_urls("addon-42", "https://github.com/a/releases/download/addon-42/", "Monolab-42.jar").unwrap(),
+            vec!["https://mnlab.cc/updates/addon-42/Monolab-42.jar".to_string(), "https://github.com/a/releases/download/addon-42/Monolab-42.jar".to_string()]
+        );
+        assert_eq!(file_urls("fork-2", "https://mnlab.cc/updates/fork-2/", "pumpkin-linux-x86_64").unwrap(), vec!["https://mnlab.cc/updates/fork-2/pumpkin-linux-x86_64".to_string()]);
+        assert!(file_urls("addon-1", "http://x/", "a.jar").is_err());
     }
 }
