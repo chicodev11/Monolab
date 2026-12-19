@@ -475,22 +475,21 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .pill-anim::before {
   content: "";
   position: absolute;
-  top: 0;
-  left: 0;
+  top: var(--pill-y);
+  right: calc(100% - var(--pill-x) - var(--pill-w));
+  bottom: calc(100% - var(--pill-y) - var(--pill-h));
+  left: var(--pill-x);
   z-index: -1;
-  width: var(--pill-w);
-  height: var(--pill-h);
   border-radius: var(--pill-radius);
   background: var(--pill-bg);
-  transform: translate(var(--pill-x), var(--pill-y));
   pointer-events: none;
 }
-.pill-anim.pill-ready::before { transition: transform 260ms var(--ease), width 260ms var(--ease), height 260ms var(--ease); }
+.pill-anim.pill-ready::before { transition: left 200ms var(--glide) var(--go-left, 0ms), right 200ms var(--glide) var(--go-right, 0ms), top 200ms var(--glide) var(--go-top, 0ms), bottom 200ms var(--glide) var(--go-bottom, 0ms); }
 .pill-anim > :is(.on, [aria-selected="true"], [aria-checked="true"]) { background: transparent !important; box-shadow: none !important; }
 .pill-anim > button { transition: color 200ms var(--ease); }
 .line-anim { position: relative; }
-.line-anim::after { content: ""; position: absolute; left: 0; bottom: 0; width: var(--line-w); height: 2px; background: var(--text); transform: translateX(var(--line-x)); pointer-events: none; }
-.line-anim.line-ready::after { transition: transform 260ms var(--ease), width 260ms var(--ease); }
+.line-anim::after { content: ""; position: absolute; right: calc(100% - var(--line-x) - var(--line-w)); bottom: 0; left: var(--line-x); height: 2px; background: var(--text); pointer-events: none; }
+.line-anim.line-ready::after { transition: left 200ms var(--glide) var(--go-left, 0ms), right 200ms var(--glide) var(--go-right, 0ms); }
 .line-anim > button.on { box-shadow: none; }
 @media (prefers-reduced-motion: reduce) {
   .pill-anim.pill-ready::before { transition: none; }
@@ -625,7 +624,19 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 @keyframes mx-next { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 @keyframes mx-swap { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
 @keyframes mx-back { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
-@keyframes mx-pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes mx-pop { from { opacity: 0; transform: translate(var(--dialog-x, 0px), var(--dialog-y, 6px)) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes mx-float { from { opacity: 0; translate: 0 10rem; scale: 0.5; } to { opacity: 1; translate: 0 0; scale: 1; } }
+@keyframes mx-go { to { opacity: 0; transform: translateX(var(--turn)); } }
+@keyframes mx-come { from { opacity: 0; transform: translateX(calc(var(--turn) * -1)); } }
+.leaving, .leaving * { animation: none !important; transition: none !important; pointer-events: none !important; }
+.gather-layer { position: fixed; inset: 0; z-index: 90; overflow: hidden; pointer-events: none; }
+.gather-layer > * { position: absolute; top: 0; left: 0; border-radius: var(--r-md); background: var(--raise); box-shadow: var(--shadow-md); }
+html[data-turning] { --turn: -16px; view-transition-name: none; }
+html[data-turning="back"] { --turn: 16px; }
+html[data-turning] .instance-body { view-transition-name: page; }
+html[data-turning] .instance-body .tool-content { animation: none; }
+::view-transition-old(page) { animation: mx-go 120ms var(--glide) both; }
+::view-transition-new(page) { animation: mx-come 200ms var(--ease) 80ms both; }
 @media (prefers-reduced-motion: no-preference) {
   .app-shell.wb.in-server .wb-body > :not(.wb-homerail) { animation: mx-fade 140ms var(--ease) backwards; }
   .tool-content { animation: mx-fade 120ms var(--ease) backwards; }
@@ -634,7 +645,8 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
   .srv-hero-actions .wb-run > button { animation: mx-swap 180ms var(--ease) backwards; }
   .log-view, .settings-dialog-body > *, .monolink-page > :not(.monolink-head) { animation: mx-fade 200ms var(--ease) backwards; }
   .modal-backdrop:not(.as-panel) { animation: mx-fade 180ms var(--ease) backwards; }
-  .modal-backdrop:not(.as-panel) > section { animation: mx-pop 220ms var(--ease) backwards; }
+  .modal-backdrop:not(.as-panel) > :is(section, form, .add-modal) { animation: mx-pop 200ms ease-out backwards; }
+  .file-float { animation: mx-float 250ms cubic-bezier(0.15, 1.4, 0.64, 0.96) backwards; }
   :is(.button, .wb-homerail button, .wb-icon):active:not(:disabled) { transform: scale(0.97); }
   :is(.button, .wb-homerail button, .wb-icon) { transition-property: background-color, color, border-color, box-shadow, transform; }
   svg.icon-spin { animation: ic-spin 700ms var(--ease) infinite; }
@@ -1155,7 +1167,7 @@ button.ch-account > b { color: var(--text); }
 @keyframes float-mark { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
 
 @media (prefers-reduced-motion: no-preference) {
-  .modal-backdrop { backdrop-filter: blur(3px); }
+  .modal-backdrop { backdrop-filter: blur(5px); }
   .add-modal { animation: modal-pop 200ms var(--ease); }
   .web-login-card { animation: modal-pop 320ms var(--ease) backwards; }
   .web-login-card .brand-mark { animation: float-mark 5s ease-in-out infinite; }

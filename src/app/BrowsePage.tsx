@@ -9,6 +9,7 @@ import { EmptyState, SegmentedControl, List, ListRow } from "../components/primi
 import { date, relativeTime } from "../lib/format";
 import { CATALOG_CATEGORIES, MARKET, compactCount, compareVersions, hasWorlds, isLoaderName, loaderChip, releaseVersions, sideLabel, sortLoaders, versionSpan } from "./shared";
 import type { AppController } from "./useAppController";
+import { turnPage } from "../lib/motion";
 
 export function BrowsePage({ app }: { app: AppController }) {
   const { addonCards, addons, browseKind, browseVersionList, browseVersionsOpen, catalogBusy, catalogCategories, catalogEnvironment, catalogHits, catalogLoader, catalogMore, catalogPage, catalogQuery, catalogVersions, cfKeyDraft, cfKeySet, closeProject, getPack, installProgressLabel, installVersion, installWithDependencies, installedProjectIds, installing, marketUpdates, marketUpdating, openBodyLink, openExternal, openProject, packBusy, packGetting, packHits, packSource, projectShown, projectView, saveCfKey, searchCatalog, searchPacks, selected, setBrowseKind, setBrowseOpen, setBrowseVersionsOpen, setCatalogCategories, setCatalogQuery, setCatalogVersions, setCfKeyDraft, setModal, setNotice, setPackHits, setPackSource, setProjectShown, setProjectView, setShotView, updateMarketPlugins } = app;
@@ -263,7 +264,7 @@ export function BrowsePage({ app }: { app: AppController }) {
                 className="browse-back"
                 aria-label={tr("Back")}
                 data-tip={tr("Back")}
-                onClick={() => setBrowseOpen(false)}
+                onClick={() => turnPage("back", () => setBrowseOpen(false))}
               >
                 <Icon name="arrow-left" />
               </button>

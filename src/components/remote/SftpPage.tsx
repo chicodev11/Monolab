@@ -9,6 +9,7 @@ import { Icon } from "../ui/Icon";
 import { Button, EmptyState, IconButton, List, ListRow, Select } from "../primitives";
 import { SftpEditor, type SftpFile } from "./SftpEditor";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
+import { gatherTo } from "../../lib/motion";
 
 type Progress = {
   job: string;
@@ -567,11 +568,13 @@ const Pane = forwardRef<
     if (event.button !== 0 || (event.target as HTMLElement).closest("input")) return;
     const startX = event.clientX;
     const startY = event.clientY;
+    const list = event.currentTarget.parentElement;
     const names = picked.has(row.name) ? [...picked] : [row.name];
     const move = (moved: globalThis.PointerEvent) => {
       if (Math.abs(moved.clientX - startX) + Math.abs(moved.clientY - startY) < 6) return;
       stop();
       if (!picked.has(row.name)) setPicked(new Set([row.name]));
+      gatherTo([...(list?.querySelectorAll<HTMLElement>(".sftp-row.picked") ?? [])], moved.clientX, moved.clientY, 48, 26);
       onDragOut({ from: paneKey, dir, names, x: moved.clientX, y: moved.clientY });
     };
     const stop = () => {

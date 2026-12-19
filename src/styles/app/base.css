@@ -84,6 +84,7 @@
   --shadow-lg: 0 28px 72px -24px rgba(0, 0, 0, 0.8);
 
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --glide: cubic-bezier(0.4, 0, 0.2, 1);
   --fast: 140ms var(--ease);
   --base: 180ms var(--ease);
 
