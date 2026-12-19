@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { commands, type HostKey, type VpsTunnel } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
@@ -10,13 +10,12 @@ type NewHost = { address: string; port: string; username: string; auth: "passwor
 
 const emptyHost = (): NewHost => ({ address: "", port: "22", username: "root", auth: "password", keyPath: "", secret: "" });
 
-function VpsFoot({ children }: { children?: ReactNode }) {
+function VpsFoot() {
   return (
     <div className="vps-foot">
       <small className="muted">
         {tr("The VPS needs \"GatewayPorts yes\" (or clientspecified) in sshd_config and the port open in its firewall. Java players only (TCP).")}
       </small>
-      {children && <div className="vps-actions">{children}</div>}
     </div>
   );
 }
@@ -138,6 +137,7 @@ export function VpsTunnelCard({
   onHostsChanged,
   onNotice,
   onError,
+  onState,
 }: {
   serverId: string;
   serverPort: number;
@@ -145,12 +145,14 @@ export function VpsTunnelCard({
   onHostsChanged: () => void;
   onNotice: (message: string) => void;
   onError: (message: string) => void;
+  onState?: (state: VpsTunnel) => void;
 }) {
   const [state, setState] = useState<VpsTunnel | null>(null);
   const [host, setHost] = useState("");
   const [port, setPort] = useState("");
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let gone = false;
@@ -159,6 +161,7 @@ export function VpsTunnelCard({
       void commands.vpsTunnelState(serverId).then((now) => {
         if (gone) return;
         setState(now);
+        onState?.(now);
         if (first) {
           first = false;
           setHost(now.host || hosts[0]?.id || "");
@@ -171,7 +174,7 @@ export function VpsTunnelCard({
       gone = true;
       window.clearInterval(timer);
     };
-  }, [serverId, serverPort, hosts]);
+  }, [serverId, serverPort, hosts, onState]);
 
   async function start() {
     const wanted = Number(port);
@@ -181,7 +184,9 @@ export function VpsTunnelCard({
     }
     setBusy(true);
     try {
-      setState(await commands.vpsTunnelStart(serverId, host, wanted));
+      const now = await commands.vpsTunnelStart(serverId, host, wanted);
+      setState(now);
+      onState?.(now);
     } catch (cause) {
       onError(String(cause));
     } finally {
@@ -192,7 +197,9 @@ export function VpsTunnelCard({
   async function stop() {
     setBusy(true);
     try {
-      setState(await commands.vpsTunnelStop(serverId, false));
+      const now = await commands.vpsTunnelStop(serverId, false);
+      setState(now);
+      onState?.(now);
     } catch (cause) {
       onError(String(cause));
     } finally {
@@ -201,80 +208,85 @@ export function VpsTunnelCard({
   }
 
   const running = !!state?.running;
+  const copyAddress = () => {
+    if (!state) return;
+    void navigator.clipboard.writeText(state.address);
+    onNotice(tr("Address copied!"));
+  };
   return (
-    <div className="setting-card vps-tunnel">
-      <div className="reach-tile-head">
-        <span className="reach-icon">
+    <section className="ov-list vps-tunnel" aria-label={tr("VPS connection")}>
+      <div className="ov-row">
+        <span className="ov-mark" aria-hidden>
           <Icon name="server" />
         </span>
-        <div>
+        <div className="ov-name">
           <strong>{tr("VPS connection")}</strong>
-          <small>{tr("Players join your VPS's address and the traffic comes here over SSH, so your home IP stays hidden. Works while this app is open.")}</small>
+          {running ? (
+            <small className={state?.error ? "warn" : undefined}>{state?.connected ? tr("Connected") : state?.error || tr("Connecting…")}</small>
+          ) : (
+            <small>{tr("Players join your VPS's address and the traffic comes here over SSH, so your home IP stays hidden. Works while this app is open.")}</small>
+          )}
         </div>
-      </div>
-      {hosts.length === 0 || adding ? (
-        <AddVps
-          onError={onError}
-          onCancel={hosts.length ? () => setAdding(false) : undefined}
-          onAdded={(id) => {
-            setAdding(false);
-            setHost(id);
-            onHostsChanged();
-            onNotice(tr("VPS connected. Pick a port and start."));
-          }}
-        />
-      ) : running ? (
-        <>
-          <div className="vps-live">
-            <button
-              type="button"
-              className="reach-address"
-              disabled={!state?.connected}
-              data-tip={tr("Click to copy")}
-              onClick={() => {
-                if (!state) return;
-                void navigator.clipboard.writeText(state.address);
-                onNotice(tr("Address copied!"));
-              }}
-            >
+        {running ? (
+          <div className="ov-control">
+            <button type="button" className="reach-address" disabled={!state?.connected} data-tip={tr("Click to copy")} onClick={copyAddress}>
               <code>{state?.address}</code>
               <Icon name="copy" />
             </button>
-            <small className={state?.error ? "warn" : "muted"}>{state?.connected ? tr("Connected") : state?.error || tr("Connecting…")}</small>
-          </div>
-          <VpsFoot>
-            <button type="button" className="button secondary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void stop()}>
+            <button type="button" className="button secondary small" disabled={busy} data-tip={busy ? tr("Wait until it finishes.") : undefined} onClick={() => void stop()}>
               <Icon name="stop" />
               {tr("Stop")}
             </button>
-          </VpsFoot>
-        </>
-      ) : (
-        <>
-          <div className="vps-grid">
-            <div className="vps-host">
-              <span>{tr("SSH server")}</span>
-              <Dropdown
-                value={host}
-                onChange={(next) => (next === "+add" ? setAdding(true) : setHost(next))}
-                options={[...hosts.map((one) => ({ value: one.id, label: one.name, hint: one.address })), { value: "+add", label: tr("Add another VPS") }]}
-              />
-            </div>
-            <label className="vps-port">
-              <span>{tr("Port on the VPS")}</span>
-              <input type="number" min={1024} max={65535} value={port} onChange={(event) => setPort(event.target.value)} />
-            </label>
-            <div className="vps-actions">
-              <button type="button" className="button secondary" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void start()}>
-                <Icon name="cloud" />
-                {busy ? tr("One moment…") : tr("Start")}
-              </button>
-            </div>
           </div>
-          {state?.error && <small className="warn">{state.error}</small>}
-          <VpsFoot />
-        </>
-      )}
-    </div>
+        ) : (
+          <div className="ov-control">
+            <button type="button" className="button secondary small" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? tr("Close") : tr("Set up")}
+            </button>
+          </div>
+        )}
+        {!running && open && (
+          <div className="vps-body">
+            {hosts.length === 0 || adding ? (
+              <AddVps
+                onError={onError}
+                onCancel={hosts.length ? () => setAdding(false) : undefined}
+                onAdded={(id) => {
+                  setAdding(false);
+                  setHost(id);
+                  onHostsChanged();
+                  onNotice(tr("VPS connected. Pick a port and start."));
+                }}
+              />
+            ) : (
+              <>
+                <div className="vps-grid">
+                  <div className="vps-host">
+                    <span>{tr("SSH server")}</span>
+                    <Dropdown
+                      value={host}
+                      onChange={(next) => (next === "+add" ? setAdding(true) : setHost(next))}
+                      options={[...hosts.map((one) => ({ value: one.id, label: one.name, hint: one.address })), { value: "+add", label: tr("Add another VPS") }]}
+                    />
+                  </div>
+                  <label className="vps-port">
+                    <span>{tr("Port on the VPS")}</span>
+                    <input type="number" min={1024} max={65535} value={port} onChange={(event) => setPort(event.target.value)} />
+                  </label>
+                  <div className="vps-actions">
+                    <button type="button" className="button secondary" disabled={busy} data-tip={busy ? tr("Wait until it finishes.") : undefined} onClick={() => void start()}>
+                      <Icon name="cloud" />
+                      {busy ? tr("One moment…") : tr("Start")}
+                    </button>
+                  </div>
+                </div>
+                {state?.error && <small className="warn">{state.error}</small>}
+                <VpsFoot />
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

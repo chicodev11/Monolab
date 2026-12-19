@@ -3,6 +3,7 @@ import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { readSwitches, saveSwitches, type NoticeSwitches } from "../../lib/teamNotice";
 import { Switch } from "../primitives";
+import { Icon } from "../ui/Icon";
 
 export function TeamNoticeSettings() {
   const [switches, setSwitches] = useState<NoticeSwitches>(readSwitches);
@@ -28,8 +29,9 @@ export function TeamNoticeSettings() {
   ];
   if (!inTeam) return null;
   return (
-    <>
-      <h4 className="settings-subhead">{tr("Team")}</h4>
+    <section className="settings-group">
+      <h3 className="settings-group-title"><Icon name="users" />{tr("Team")}</h3>
+      <div className="settings-group-rows">
       {rows.map((row) => (
         <div className="setting-row" key={row.key}>
           <div>
@@ -46,6 +48,7 @@ export function TeamNoticeSettings() {
           />
         </div>
       ))}
-    </>
+      </div>
+    </section>
   );
 }

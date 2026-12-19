@@ -6,7 +6,8 @@ import { useServices } from "../../lib/services";
 import { Icon } from "../ui/Icon";
 import { ProxyNetwork } from "../panels/ProxyNetwork";
 import { VpsTunnelCard } from "./VpsTunnelCard";
-import { NamesCard } from "./NamesCard";
+import { NamesCard, nameStatus, size, useNames } from "./NamesCard";
+import type { VpsTunnel } from "../../lib/bindings";
 
 type NetworkServer = { id: string; name?: string; core: string; port: number; status?: string; version?: string; remoteHost?: string | null; panelHost?: string | null };
 
@@ -30,6 +31,8 @@ export function NetworkPage({
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [checking, setChecking] = useState(false);
   const local = !onWeb && !server.remoteHost && !server.panelHost;
+  const names = useNames(local);
+  const [vps, setVps] = useState<VpsTunnel | null>(null);
 
   async function testReach() {
     setChecking(true);
@@ -100,11 +103,53 @@ export function NetworkPage({
         ];
         const loading = local && publicIp === null;
         const outside = `${publicIp}:${server.port}`;
+        const running = server.status === "running";
+        const named = names.rows.find((one) => one.serverId === server.id);
+        const share = !local
+          ? null
+          : vps?.running && vps.connected
+            ? { address: vps.address, live: true, status: tr("Connected"), how: tr("Through your VPS. Your home IP stays hidden.") }
+            : named
+              ? (() => {
+                  const now = nameStatus(named, running, names.relay);
+                  const relay = names.relay;
+                  const how =
+                    named.mode === "relay"
+                      ? tr("Tunnel, {0} of {1} used today", [size(relay?.today ?? 0), size(relay?.daily || 10 * 1024 ** 3)])
+                      : tr("Subdomain. The port must be open on your router.");
+                  return { address: named.address, live: now.live, status: now.text, how };
+                })()
+              : lanIp
+                ? {
+                    address: `${lanIp}:${server.port}`,
+                    live: running,
+                    status: running ? tr("Running") : tr("Starts working when the server runs"),
+                    how: tr("Only friends on the same Wi-Fi can join with this. For everyone else, make a mnlab.cc address below."),
+                  }
+                : null;
         return (
         <div className="tool-content reach-page">
           <div className="page-body">
+          {share && (
+            <section className="reach-share" aria-label={tr("Address to share")}>
+              <div className="reach-share-main">
+                <button type="button" className="reach-share-address" data-tip={tr("Click to copy")} onClick={() => copy("share", share.address)}>
+                  {share.address}
+                </button>
+                <small className="names-status">
+                  <i className={`names-dot${share.live ? " on" : ""}`} />
+                  {share.status}
+                  <span className="reach-share-how">{share.how}</span>
+                </small>
+              </div>
+              <button type="button" className="button secondary" onClick={() => copy("share", share.address)}>
+                <Icon name={copied === "share" ? "check" : "copy"} />
+                {tr("Copy")}
+              </button>
+            </section>
+          )}
           {local && (
-            <NamesCard key={`names-${server.id}`} serverId={server.id} serverPort={server.port} running={server.status === "running"} />
+            <NamesCard key={`names-${server.id}`} serverId={server.id} serverPort={server.port} running={running} names={names} />
           )}
           <section className="ov-list" aria-label={tr("Addresses")}>
             <div className="ov-row reach-one-row">
@@ -188,6 +233,7 @@ export function NetworkPage({
               onHostsChanged={onHostsChanged}
               onNotice={onNotice}
               onError={onError}
+              onState={setVps}
             />
           )}
           </div>

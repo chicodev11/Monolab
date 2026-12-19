@@ -567,13 +567,11 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 
 .settings-dialog-body { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
 .settings-dialog-body.config-shell { padding: 0; overflow: hidden; }
-.settings-dialog-body .settings-list { gap: 0; padding: 0 20px; border-radius: var(--r-lg); background: var(--bg); }
-.app-frame .settings-dialog-body .settings-group { padding: 0; border-radius: 0; background: transparent; }
-.app-frame .settings-dialog-body .settings-group-title { margin: 0 0 4px; }
-.settings-dialog-body.app-settings .settings-group-title { display: none; }
+.settings-dialog-body .settings-list { gap: 28px; }
+.app-frame .settings-dialog-body .settings-group-title { margin: 0 0 10px 4px; color: var(--text-2); font-size: var(--fs-label); }
+.settings-dialog-body.app-settings .settings-group-rows { padding: 0 20px; border-radius: var(--r-lg); background: var(--bg); }
 .app-frame .settings-dialog-body .settings-group .setting-row { min-height: 64px; border-bottom: 0; box-sizing: border-box; }
-.app-frame .settings-dialog-body .settings-group .setting-row + .setting-row,
-.app-frame .settings-dialog-body .settings-group + .settings-group { border-top: 1px solid var(--line-soft); }
+.app-frame .settings-dialog-body .settings-group .setting-row + .setting-row { border-top: 1px solid var(--line-soft); }
 .settings-dialog-body .panel-head { margin-bottom: 12px; }
 .settings-dialog-body .panel-head h2 { margin: 0; font-size: var(--fs-title); }
 
@@ -664,7 +662,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 @keyframes ic-nudge { 50% { transform: translateX(2px) scale(1.08); } }
 .app-shell.wb .ch-heading,
 .app-frame .modal-backdrop.as-panel .panel-head h2 { font-size: var(--fs-big); line-height: 1.15; }
-.app-frame .settings-dialog-body section.settings-group { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.app-frame .as-panel .settings-dialog-body section.settings-group { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .app-frame .settings-dialog-body.config-shell { display: flex; flex-direction: column; padding: 16px 24px 24px; }
 .studio-assets > .segmented { justify-self: start; width: auto; max-width: 100%; }
 
@@ -1205,12 +1203,6 @@ button.ch-account > b { color: var(--text); }
 .reach-note { margin: 8px 0 4px; color: var(--text-2); line-height: 1.5; }
 .reach-page .setting-card { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .reach-page .tool-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.reach-tile-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.reach-tile-head > div { display: grid; gap: 2px; min-width: 0; }
-.reach-tile-head strong { font-size: var(--fs-card); }
-.reach-tile-head small { color: var(--text-3); font-size: var(--fs-body); }
-.reach-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }
-.reach-icon svg { width: 17px; height: 17px; }
 .reach-address { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; height: 40px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--inset); color: var(--text); font: inherit; cursor: pointer; }
 .reach-address code { overflow: hidden; font-family: var(--code); font-size: var(--fs-body); text-overflow: ellipsis; white-space: nowrap; }
 .reach-address svg { width: 15px; height: 15px; flex: none; color: var(--text-3); }

@@ -37,8 +37,8 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                   onChange={setSettingsTab}
                   options={[
                     { value: "general", label: tr("General") },
-                    { value: "server", label: tr("Servers & data") },
-                    { value: "notify", label: tr("Notifications & updates") },
+                    { value: "server", label: tr("Servers") },
+                    { value: "notify", label: tr("Notifications") },
                     ...(onWeb ? [] : [{ value: "account" as const, label: tr("Account") }]),
                     { value: "trash", label: tr("Trash") },
                     { value: "about", label: tr("About") },
@@ -351,7 +351,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                   )}
                   {settingsTab === "notify" && (
                   <section className="settings-group">
-                    <h3 className="settings-group-title"><Icon name="bell" />{tr("Notifications & updates")}</h3>
+                    <h3 className="settings-group-title"><Icon name="bell" />{tr("Notifications")}</h3>
                     <div className="settings-group-rows">
                   <div className="setting-row">
                     <div>
@@ -392,7 +392,14 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </label>
                   </div>
                   <DiscordAlerts servers={instances.map((one) => ({ id: one.id, name: one.name }))} onNotice={setNotice} onError={setError} />
-                  <TeamNoticeSettings />
+                    </div>
+                  </section>
+                  )}
+                  {settingsTab === "notify" && <TeamNoticeSettings />}
+                  {settingsTab === "notify" && (
+                  <section className="settings-group">
+                    <h3 className="settings-group-title"><Icon name="refresh" />{tr("Updates")}</h3>
+                    <div className="settings-group-rows">
                   <div className="setting-row">
                     <div>
                       <strong>{tr("Update")}</strong>

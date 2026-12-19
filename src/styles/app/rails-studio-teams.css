@@ -336,7 +336,7 @@
 .role-perm small { font-size: var(--fs-label); }
 .setting-row.cloud-backup { flex-wrap: wrap; }
 .setting-row.cloud-backup > div:first-child { flex: 1 1 320px; }
-.cloud-fields { display: grid; flex: 1 1 100%; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 12px; }
+.cloud-fields { display: grid; flex: 1 1 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .cloud-actions { display: flex; flex: 1 1 100%; justify-content: flex-end; gap: 8px; }
 .search .search-saved { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--r-xs); background: none; color: var(--text-3); cursor: pointer; margin-right: -2px; }
 .search .search-saved:hover, .search .search-saved.chosen { color: var(--text); background: var(--raise-hover); }
@@ -368,7 +368,7 @@
 .studio-pack-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .studio-pack-head .muted { flex: 1; font-size: var(--fs-label); }
 .studio-pack-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-body); }
-.studio-pack-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 12px; }
+.studio-pack-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .studio-pack-fields .wide { grid-column: 1 / -1; }
 .studio-pack-fields p { grid-column: 1 / -1; margin: 0; font-size: var(--fs-label); }
 
@@ -377,6 +377,7 @@
 .addon-group-chip { margin-left: 8px; font-size: var(--fs-label); font-weight: 500; vertical-align: middle; }
 
 .vps-tunnel small.warn { color: var(--text-2); }
+.vps-body { display: grid; flex: 1 0 100%; gap: 12px; padding: 4px 0 4px 48px; box-sizing: border-box; }
 .vps-grid { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; }
 .vps-grid > * { display: grid; align-content: start; gap: 6px; min-width: 0; color: var(--text-3); font-size: var(--fs-label); }
 .vps-grid > .vps-address { width: 190px; }
@@ -388,14 +389,13 @@
 .vps-grid input { width: 100%; height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: inherit; font-size: var(--fs-body); }
 .vps-grid .button { height: 34px; min-height: 0; font-size: var(--fs-body); }
 .vps-grid .segmented { height: 34px; padding: 3px; }
-.vps-live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .vps-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .vps-foot > small { min-width: 0; }
 .vps-actions { display: flex; flex: none; gap: 8px; }
 .vps-add-key { display: flex; gap: 8px; margin: 0; color: var(--text-2); font-size: var(--fs-label); }
 .vps-add-key > svg { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--text-3); }
 .vps-add-key code { display: block; margin-top: 4px; color: var(--text); font-family: var(--code); overflow-wrap: anywhere; }
-@media (max-width: 760px) { .vps-foot { flex-wrap: wrap; } }
+@media (max-width: 760px) { .vps-foot { flex-wrap: wrap; } .vps-body { padding-left: 0; } }
 
 
 .editing-chip { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin: 8px 8px 0; font-size: var(--fs-label); }

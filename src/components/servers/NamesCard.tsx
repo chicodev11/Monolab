@@ -50,7 +50,7 @@ function reasonText(code: string | undefined): string {
   }
 }
 
-function size(bytes: number): string {
+export function size(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${Number((bytes / 1024 ** 3).toFixed(1))} GB`;
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(0)} MB`;
   if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -197,7 +197,7 @@ function errorCode(cause: unknown): string | undefined {
   }
 }
 
-function useNames() {
+export function useNames(enabled = true) {
   const { onError, confirm } = useServices();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [rows, setRows] = useState<NameRow[]>([]);
@@ -225,14 +225,16 @@ function useNames() {
   }
 
   useEffect(() => {
+    if (!enabled) return;
     void load();
     void commands.listInstances().then(
       (list) => setServerNames(Object.fromEntries(list.map((one) => [one.id, one.name]))),
       () => {},
     );
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) return;
     let gone = false;
     const read = () =>
       void commands.relayState().then(
@@ -249,7 +251,7 @@ function useNames() {
       gone = true;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [enabled]);
 
   async function remove(row: NameRow) {
     const ok = await confirm(tr("Delete {0}?", [row.address]), tr("Friends can't join with this address any more. Nobody else can take it for 7 days."), tr("Delete"), true);
@@ -271,13 +273,21 @@ function useNames() {
   return { signedIn, rows, most, busy, setBusy, relay, history, serverNames, load, remove, tunnels, players };
 }
 
-export function NamesCard({ serverId, serverPort, running }: { serverId: string; serverPort: number; running: boolean }) {
+export type Names = ReturnType<typeof useNames>;
+export type { NameRow };
+
+export function nameStatus(row: NameRow, running: boolean, relay: RelayState | null): { text: string; live: boolean } {
+  if (row.mode !== "relay") return { text: tr("Points to your home IP"), live: true };
+  if (!running) return { text: tr("Starts working when the server runs"), live: false };
+  if (relay?.connected) return { text: tr("Connected"), live: true };
+  return { text: relay?.error ? trBack(relay.error) : tr("Connecting…"), live: false };
+}
+
+export function NamesCard({ serverId, serverPort, running, names }: { serverId: string; serverPort: number; running: boolean; names: Names }) {
   const { onError, onNotice, openAccount } = useServices();
-  const names = useNames();
-  const { signedIn, rows, most, busy, setBusy, relay, history, load, remove } = names;
+  const { signedIn, rows, most, busy, setBusy, relay, load, remove } = names;
   const [draft, setDraft] = useState("");
   const [check, setCheck] = useState<Check | null>(null);
-  const [mode, setMode] = useState<Mode>("relay");
   const [open, setOpen] = useState<string | null>(null);
 
   const mine = rows.filter((one) => one.serverId === serverId);
@@ -336,7 +346,7 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
               : full && !mine.length
                 ? tr("You already use all 3 names. Delete one first.")
                 : tr("Friends join with a name instead of an IP and port.")}
-            {signedIn && openAccount && (
+            {signedIn && openAccount && rows.length > 0 && (
               <>
                 {" "}
                 <button type="button" className="link-button" onClick={openAccount}>
@@ -346,58 +356,10 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
             )}
           </small>
         </div>
-        {signedIn && !full && (
-          <div className="ov-control names-new">
-            <label className="names-input">
-              <input
-                value={draft}
-                placeholder="survival"
-                maxLength={20}
-                spellCheck={false}
-                aria-label={tr("New name")}
-                onChange={(event) => setDraft(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !blocked) void claim(wanted, mode);
-                }}
-              />
-              <span>.mnlab.cc</span>
-            </label>
-            <SegmentedControl
-              className="names-mode"
-              value={mode}
-              options={[
-                { value: "relay", label: tr("Tunnel") },
-                { value: "direct", label: tr("Subdomain") },
-              ]}
-              onChange={setMode}
-            />
-            <button type="button" className="button secondary small" disabled={blocked} onClick={() => void claim(wanted, mode)}>
-              {tr("Create")}
-            </button>
-          </div>
-        )}
-        {signedIn && !full && (
-          <p className="ov-note names-new-note">
-            {check && !check.free
-              ? reasonText(check.reason)
-              : mode === "relay"
-                ? tr("No router setup. Goes through the Monolab server in Tokyo, and your home IP stays hidden. Up to 10 players per name, 2 MB/s and 10 GB a day.")
-                : tr("Open the port on your router. Friends connect straight to your home IP, with no limits.")}
-          </p>
-        )}
       </div>
       {mine.map((row) => {
         const tunnel = row.mode === "relay";
-        const status = !tunnel
-          ? tr("Points to your home IP")
-          : !running
-            ? tr("Starts working when the server runs")
-            : relay?.connected
-              ? tr("Connected")
-              : relay?.error
-                ? trBack(relay.error)
-                : tr("Connecting…");
-        const live = tunnel ? running && !!relay?.connected : true;
+        const { text: status, live } = nameStatus(row, running, relay);
         const opened = open === row.name;
         return (
           <div className="ov-row names-row" key={row.name}>
@@ -442,7 +404,38 @@ export function NamesCard({ serverId, serverPort, running }: { serverId: string;
           </div>
         );
       })}
-      {signedIn && <Usage relay={relay} history={history} players={names.players} />}
+      {signedIn && !full && (
+        <div className="ov-row names-new-row">
+          <span className="ov-mark" aria-hidden>
+            <Icon name="plus" />
+          </span>
+          <div className="ov-name">
+            <strong>{tr("New address")}</strong>
+            <small className={check && !check.free ? "warn" : undefined}>
+              {check && !check.free ? reasonText(check.reason) : tr("Made as a tunnel: no router setup, and your home IP stays hidden. You can switch it to a subdomain afterwards.")}
+            </small>
+          </div>
+          <div className="ov-control names-new">
+            <label className="names-input">
+              <input
+                value={draft}
+                placeholder="survival"
+                maxLength={20}
+                spellCheck={false}
+                aria-label={tr("New name")}
+                onChange={(event) => setDraft(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !blocked) void claim(wanted, "relay");
+                }}
+              />
+              <span>.mnlab.cc</span>
+            </label>
+            <button type="button" className="button secondary small" disabled={blocked} onClick={() => void claim(wanted, "relay")}>
+              {tr("Create")}
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

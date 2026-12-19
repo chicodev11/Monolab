@@ -789,6 +789,13 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, text
 .pj-body .project-changelog { max-width: none; }
 
 .names-list .names-row .ov-name { gap: 4px; }
+.reach-share { display: flex; align-items: center; gap: 24px; padding: 20px 24px; border-radius: var(--r-lg); background: var(--bg); }
+.reach-share-main { display: grid; flex: 1 1 auto; gap: 8px; min-width: 0; }
+.reach-share-address { justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.reach-share .names-status { flex-wrap: wrap; color: var(--text-2); font-size: var(--fs-body); }
+.reach-share-how { color: var(--text-3); }
+.reach-share-how::before { content: "·"; margin-right: 7px; }
+@media (max-width: 760px) { .reach-share { flex-wrap: wrap; } }
 .names-address { display: inline-flex; align-items: center; gap: 8px; justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
 .names-address code { overflow: hidden; font-size: var(--fs-card); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .names-address svg { flex: none; width: 14px; height: 14px; color: var(--text-3); }
@@ -798,7 +805,6 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, text
 .names-dot.on { background: var(--ok); }
 .names-kind { color: var(--text-3); font-size: var(--fs-body); }
 .names-new .names-input { width: 280px; }
-.names-new-note { color: var(--text-3); }
 .names-input { display: flex; align-items: center; height: 36px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--raise); box-sizing: border-box; transition: border-color var(--fast); }
 .names-input:hover { border-color: var(--line-strong); }
 .names-input:focus-within { border-color: var(--accent-line); }

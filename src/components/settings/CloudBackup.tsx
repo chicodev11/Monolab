@@ -9,6 +9,7 @@ export function CloudBackup({ onNotice, onError }: { onNotice: (text: string) =>
   const [draft, setDraft] = useState<CloudInfo | null>(null);
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     void commands
       .cloudInfo()
@@ -26,6 +27,7 @@ export function CloudBackup({ onNotice, onError }: { onNotice: (text: string) =>
       setInfo(saved);
       setDraft(saved);
       setSecret("");
+      if (!saved.on) setOpen(next.on);
       if (next.on && !saved.on) onError(tr("Fill in the endpoint, bucket and both keys to turn copies on."));
       else onNotice(tr("Cloud copy settings saved."));
     } catch (error) {
@@ -41,6 +43,8 @@ export function CloudBackup({ onNotice, onError }: { onNotice: (text: string) =>
     </label>
   );
   const changed = JSON.stringify(draft) !== JSON.stringify(info) || secret.trim() !== "";
+  const shown = info.on || open;
+  const ready = !!(info.endpoint.trim() && info.bucket.trim() && info.keyId.trim() && info.hasSecret);
   return (
     <div className="setting-row cloud-backup">
       <div>
@@ -55,7 +59,25 @@ export function CloudBackup({ onNotice, onError }: { onNotice: (text: string) =>
           )}
         </small>
       </div>
-      <Switch checked={info.on} disabled={busy} why={tr("Wait until it finishes.")} aria-label={tr("Copy backups to the cloud")} onChange={(event) => void save({ ...draft, on: event.target.checked })} />
+      <Switch
+        checked={shown}
+        disabled={busy}
+        why={tr("Wait until it finishes.")}
+        aria-label={tr("Copy backups to the cloud")}
+        onChange={(event) => {
+          const on = event.target.checked;
+          if (on && !ready) {
+            setOpen(true);
+            setDraft({ ...draft, on: true });
+            return;
+          }
+          setOpen(false);
+          if (on || info.on) void save({ ...draft, on });
+          else setDraft({ ...draft, on: false });
+        }}
+      />
+      {shown && (
+      <>
       <div className="cloud-fields">
         {field("endpoint", tr("Endpoint"), "https://s3.us-west-004.backblazeb2.com")}
         {field("region", tr("Region"), "us-west-004")}
@@ -88,6 +110,8 @@ export function CloudBackup({ onNotice, onError }: { onNotice: (text: string) =>
           {tr("Test")}
         </button>
       </div>
+      </>
+      )}
     </div>
   );
 }
