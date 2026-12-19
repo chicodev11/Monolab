@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AddonsPage } from "./AddonsPage";
 import { BrowsePage } from "./BrowsePage";
 import { CoreIcon } from "../components/ui/CoreIcon";
@@ -14,6 +14,7 @@ import type { AppController } from "./useAppController";
 export function ServerScreen({ app }: { app: AppController }) {
   const { browseOpen, depAsk, dialogBusy, hostChip, loadTool, pings, railOn, railSlots, resources, runControls, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, split, tool } = app;
   const tabs = useRef<HTMLElement>(null);
+  const [turn, setTurn] = useState({ tool, way: "", order: [] as string[] });
   useEffect(() => {
     tabs.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [tool, selected?.id]);
@@ -23,6 +24,12 @@ export function ServerScreen({ app }: { app: AppController }) {
   const ping = pings[selected.id];
   const up = selected.uptimeSeconds;
   const slots = railSlots(selected);
+  const order = [...slots.filter(({ group }) => group !== "app"), ...slots.filter(({ group }) => group === "app")].map(({ slot }) => slot.id);
+  if (turn.tool !== tool) {
+    const from = turn.order.indexOf(turn.tool);
+    const to = order.indexOf(tool);
+    setTurn({ tool, way: from < 0 || to < 0 || from === to ? "" : to > from ? "next" : "back", order });
+  } else if (turn.order.length !== order.length) setTurn({ ...turn, order });
   const lockedTip = selected.panelHost ? tr("This tab isn't available for panel servers yet.") : tr("Not available for SSH servers yet.");
   const tab = ({ slot, label, group, locked }: (typeof slots)[number]) => (
     <button
@@ -91,7 +98,7 @@ export function ServerScreen({ app }: { app: AppController }) {
               {slots.filter(({ group }) => group !== "app").map(tab)}
               {slots.filter(({ group }) => group === "app").map(tab)}
             </nav>
-            <div className="workspace-body instance-body" key={tool}>
+            <div className="workspace-body instance-body" key={tool} data-way={turn.way || undefined}>
               <ErrorBoundary
                 onReset={() => {
                   setPage("home");

@@ -1,4 +1,5 @@
-const ROWS = ".ui-tabs, .segmented";
+const ROWS = ".ui-tabs, .segmented, .wb-seg:not(.slide), .place-tabs";
+const LINES = ".srv-tabs";
 const CHOSEN = ':scope > .on, :scope > [aria-selected="true"], :scope > [aria-checked="true"]';
 
 function clear(row: HTMLElement) {
@@ -27,11 +28,24 @@ function place(row: HTMLElement) {
   if (!row.classList.contains("pill-ready")) requestAnimationFrame(() => row.classList.add("pill-ready"));
 }
 
+function underline(row: HTMLElement) {
+  const chosen = row.querySelector<HTMLElement>(":scope > .on");
+  if (!chosen || chosen.offsetWidth === 0) {
+    row.classList.remove("line-anim", "line-ready");
+    return;
+  }
+  row.classList.add("line-anim");
+  row.style.setProperty("--line-x", `${chosen.offsetLeft}px`);
+  row.style.setProperty("--line-w", `${chosen.offsetWidth}px`);
+  if (!row.classList.contains("line-ready")) requestAnimationFrame(() => row.classList.add("line-ready"));
+}
+
 export function watchPillMarks() {
   let queued = false;
   const pass = () => {
     queued = false;
     document.querySelectorAll<HTMLElement>(ROWS).forEach(place);
+    document.querySelectorAll<HTMLElement>(LINES).forEach(underline);
   };
   const queue = () => {
     if (queued) return;

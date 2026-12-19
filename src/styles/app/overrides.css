@@ -488,9 +488,14 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .pill-anim.pill-ready::before { transition: transform 260ms var(--ease), width 260ms var(--ease), height 260ms var(--ease); }
 .pill-anim > :is(.on, [aria-selected="true"], [aria-checked="true"]) { background: transparent !important; box-shadow: none !important; }
 .pill-anim > button { transition: color 200ms var(--ease); }
+.line-anim { position: relative; }
+.line-anim::after { content: ""; position: absolute; left: 0; bottom: 0; width: var(--line-w); height: 2px; background: var(--text); transform: translateX(var(--line-x)); pointer-events: none; }
+.line-anim.line-ready::after { transition: transform 260ms var(--ease), width 260ms var(--ease); }
+.line-anim > button.on { box-shadow: none; }
 @media (prefers-reduced-motion: reduce) {
   .pill-anim.pill-ready::before { transition: none; }
   .pill-anim > button { transition: none; }
+  .line-anim.line-ready::after { transition: none; }
 }
 .agent-side-top > * { min-width: 0; }
 .agent-new { display: flex; align-items: center; gap: 8px; width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--raise); color: var(--text); font: 500 var(--fs-body) var(--sans); cursor: pointer; overflow: hidden; white-space: nowrap; min-width: 0; }
@@ -619,10 +624,16 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 
 @keyframes mx-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes mx-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mx-next { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@keyframes mx-swap { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes mx-back { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 @keyframes mx-pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .app-shell.wb.in-server .wb-body > :not(.wb-homerail) { animation: mx-fade 140ms var(--ease) backwards; }
   .tool-content { animation: mx-fade 120ms var(--ease) backwards; }
+  .instance-body[data-way="next"] .tool-content { animation: mx-next 200ms var(--ease) backwards; }
+  .instance-body[data-way="back"] .tool-content { animation: mx-back 200ms var(--ease) backwards; }
+  .srv-hero-actions .wb-run > button { animation: mx-swap 180ms var(--ease) backwards; }
   .log-view, .settings-dialog-body > *, .monolink-page > :not(.monolink-head) { animation: mx-fade 200ms var(--ease) backwards; }
   .modal-backdrop:not(.as-panel) { animation: mx-fade 180ms var(--ease) backwards; }
   .modal-backdrop:not(.as-panel) > section { animation: mx-pop 220ms var(--ease) backwards; }

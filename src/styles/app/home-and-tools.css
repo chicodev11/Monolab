@@ -16,6 +16,12 @@
   flex: none;
   border-radius: 50%;
   background: var(--text-4);
+  transition: background 240ms var(--ease), border-radius 240ms var(--ease), transform 240ms var(--ease), box-shadow 240ms var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-dot {
+    transition: none;
+  }
 }
 .status-dot.status-running {
   background: var(--ok);

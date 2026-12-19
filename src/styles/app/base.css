@@ -967,6 +967,22 @@ input[type="checkbox"]:disabled {
     animation: none;
   }
 }
+details {
+  interpolate-size: allow-keywords;
+}
+details::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition: block-size 220ms var(--ease), content-visibility 220ms allow-discrete;
+}
+details[open]::details-content {
+  block-size: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  details::details-content {
+    transition: none;
+  }
+}
 .task-head {
   display: flex;
   align-items: center;
