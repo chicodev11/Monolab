@@ -186,7 +186,7 @@ type Preview =
   | { valid: false; reason: string };
 
 const rank: Record<Role, number> = { viewer: 0, developer: 1, admin: 2, owner: 3 };
-const roleName = (role: Role) => role.charAt(0).toUpperCase() + role.slice(1);
+const roleName = (role: Role) => (role === "owner" ? tr("Owner") : role === "admin" ? tr("Admin") : role === "developer" ? tr("Developer") : role === "viewer" ? tr("Viewer") : role);
 const manages = (role: Role) => rank[role] >= rank.admin;
 
 class ApiError extends Error {
