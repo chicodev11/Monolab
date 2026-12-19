@@ -3,36 +3,58 @@ import { createPortal } from "react-dom";
 
 const EDGE = 8;
 const GAP = 9;
+const WAIT_MS = 350;
+const WARM_MS = 400;
 
 export function Tooltip() {
-  const [tip, setTip] = useState<{ text: string; box: DOMRect; right?: boolean } | null>(null);
+  const [tip, setTip] = useState<{ text: string; box: DOMRect; right?: boolean; instant: boolean } | null>(null);
   const [spot, setSpot] = useState<{ left: number; top: number; below: boolean } | null>(null);
   const node = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let timer = 0;
+    let open = false;
+    let closedAt = 0;
+    let current: HTMLElement | null = null;
+    let tipText = "";
+    const close = () => {
+      if (open) closedAt = performance.now();
+      open = false;
+      current = null;
+      setTip(null);
+    };
     const show = (event: MouseEvent) => {
       if (event.buttons) {
         window.clearTimeout(timer);
-        setTip(null);
+        close();
         return;
       }
       const host = (event.target as HTMLElement | null)?.closest?.(
         "[data-tip]",
       ) as HTMLElement | null;
+      if (host && open && host === current && host.dataset.tip === tipText) return;
       window.clearTimeout(timer);
       if (!host || !host.dataset.tip) {
-        setTip(null);
+        close();
         return;
       }
       const text = host.dataset.tip;
-      timer = window.setTimeout(() => {
+      const warm = open || performance.now() - closedAt < WARM_MS;
+      const reveal = () => {
+        open = true;
+        current = host;
+        tipText = text;
         setSpot(null);
-        setTip({ text, box: host.getBoundingClientRect(), right: host.dataset.tipSide === "right" });
-      }, 350);
+        setTip({ text, box: host.getBoundingClientRect(), right: host.dataset.tipSide === "right", instant: warm });
+      };
+      if (warm) reveal();
+      else timer = window.setTimeout(reveal, WAIT_MS);
     };
     const hide = () => {
       window.clearTimeout(timer);
+      open = false;
+      current = null;
+      closedAt = 0;
       setTip(null);
     };
     document.addEventListener("mouseover", show);
@@ -70,7 +92,7 @@ export function Tooltip() {
   return createPortal(
     <div
       ref={node}
-      className={`tip placed ${spot?.below ? "below" : ""}`}
+      className={`tip placed ${spot?.below ? "below" : ""} ${tip.instant ? "instant" : ""}`}
       role="tooltip"
       style={{
         left: spot?.left ?? 0,

@@ -8,9 +8,10 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); font-size: var(--fs-body); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sftp-ghost svg { width: 14px; height: 14px; flex: none; }
-.tip.placed { transform: none; transform-origin: 50% 100%; animation: tip-in-placed 130ms var(--ease); }
+.tip.placed { transform: none; transform-origin: 50% 100%; animation: tip-in-placed 125ms var(--ease); }
+.tip.placed.instant { animation: none; }
 .tip.placed.below { transform-origin: 50% 0; }
-@keyframes tip-in-placed { from { opacity: 0; transform: scale(0.9); } }
+@keyframes tip-in-placed { from { opacity: 0; transform: scale(0.97); } }
 .pt-when { display: grid; gap: 8px; }
 .pt-when-body { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 40px; font-size: var(--fs-card); }
 .pt-when-body .pt-cron { flex: 1; }
