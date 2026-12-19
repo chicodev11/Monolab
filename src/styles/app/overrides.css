@@ -639,7 +639,29 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
   .modal-backdrop:not(.as-panel) > section { animation: mx-pop 220ms var(--ease) backwards; }
   :is(.button, .wb-homerail button, .wb-icon):active:not(:disabled) { transform: scale(0.97); }
   :is(.button, .wb-homerail button, .wb-icon) { transition-property: background-color, color, border-color, box-shadow, transform; }
+  svg.icon-spin { animation: ic-spin 700ms var(--ease) infinite; }
+  svg.icon-spin-back { animation: ic-spin-back 700ms var(--ease) infinite; }
+  svg.icon-pop { animation: ic-pop 320ms var(--ease); }
+  svg.icon-shake { animation: ic-shake 360ms var(--ease); }
+  svg.icon-drop { animation: ic-drop 420ms var(--ease); }
+  svg.icon-lift { animation: ic-lift 420ms var(--ease); }
+  svg.icon-ring { animation: ic-ring 520ms var(--ease); transform-origin: 50% 10%; }
+  svg.icon-nudge { animation: ic-nudge 320ms var(--ease); }
+  :is(button, a) svg:is([class~="lucide-settings"], [class~="lucide-plus"], [class~="lucide-x"], [class~="lucide-arrow-right"], [class~="lucide-external-link"]) { transition: transform 240ms var(--ease); }
+  :is(button, a):hover:not(:disabled) svg[class~="lucide-settings"] { transform: rotate(60deg); }
+  :is(button, a):hover:not(:disabled) svg[class~="lucide-plus"] { transform: rotate(90deg); }
+  :is(button, a):hover:not(:disabled) svg[class~="lucide-x"] { transform: rotate(90deg); }
+  :is(button, a):hover:not(:disabled) svg[class~="lucide-arrow-right"] { transform: translateX(2px); }
+  :is(button, a):hover:not(:disabled) svg[class~="lucide-external-link"] { transform: translate(1px, -1px); }
 }
+@keyframes ic-spin { to { transform: rotate(360deg); } }
+@keyframes ic-spin-back { to { transform: rotate(-360deg); } }
+@keyframes ic-pop { 40% { transform: scale(0.8); } 75% { transform: scale(1.12); } }
+@keyframes ic-shake { 25% { transform: rotate(-12deg); } 50% { transform: rotate(10deg); } 75% { transform: rotate(-6deg); } }
+@keyframes ic-drop { 40% { transform: translateY(3px); } 70% { transform: translateY(-1px); } }
+@keyframes ic-lift { 40% { transform: translateY(-3px); } 70% { transform: translateY(1px); } }
+@keyframes ic-ring { 20% { transform: rotate(14deg); } 40% { transform: rotate(-12deg); } 60% { transform: rotate(8deg); } 80% { transform: rotate(-4deg); } }
+@keyframes ic-nudge { 50% { transform: translateX(2px) scale(1.08); } }
 .app-shell.wb .ch-heading,
 .app-frame .modal-backdrop.as-panel .panel-head h2 { font-size: var(--fs-big); line-height: 1.15; }
 .app-frame .settings-dialog-body section.settings-group { padding: 0; border: 0; border-radius: 0; background: transparent; }

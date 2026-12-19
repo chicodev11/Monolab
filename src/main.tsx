@@ -5,10 +5,12 @@ import { applyCompact, readCompact } from "./lib/density";
 import { loadLanguage } from "./lib/i18n";
 import { watchDialogFocus } from "./lib/dialogFocus";
 import { watchPillMarks } from "./lib/pillMarks";
+import { watchIconMotion } from "./lib/iconMotion";
 
 applyCompact(readCompact());
 watchDialogFocus();
 watchPillMarks();
+watchIconMotion();
 
 const sink = import.meta.env.DEV && window.location.hash === "#/dev/kitchen-sink";
 
