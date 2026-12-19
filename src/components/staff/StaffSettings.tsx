@@ -134,7 +134,7 @@ function dayLabel(back: number): string {
 }
 
 function Stats({ round, setBusy, onError }: { round: number; setBusy: (on: boolean) => void; onError: (message: string) => void }) {
-  const [data] = useLoad<Overview>("/v2/admin/overview", round, setBusy, onError);
+  const [data] = useLoad<Overview>("/v2/staff/overview", round, setBusy, onError);
   if (!data) return null;
   const proxy = data.proxy;
   return (
@@ -189,7 +189,7 @@ function Users({ round, setBusy, onError, onNotice, confirm }: Props & { round: 
     const wait = window.setTimeout(() => setQuery(text.trim()), 250);
     return () => window.clearTimeout(wait);
   }, [text]);
-  const [found] = useLoad<{ users: Person[] }>(picked ? null : `/v2/admin/users?q=${encodeURIComponent(query)}`, round, setBusy, onError);
+  const [found] = useLoad<{ users: Person[] }>(picked ? null : `/v2/staff/users?q=${encodeURIComponent(query)}`, round, setBusy, onError);
   if (picked) {
     return <PersonView id={picked} round={round} setBusy={setBusy} onBack={() => setPicked(null)} onError={onError} onNotice={onNotice} confirm={confirm} />;
   }
@@ -237,7 +237,7 @@ function readNumber(text: string, unit: number): number | null | "bad" {
 }
 
 function PersonView({ id, round, setBusy, onBack, onError, onNotice, confirm }: Props & { id: string; round: number; setBusy: (on: boolean) => void; onBack: () => void }) {
-  const [data, reload] = useLoad<Detail>(`/v2/admin/users/${encodeURIComponent(id)}`, round, setBusy, onError);
+  const [data, reload] = useLoad<Detail>(`/v2/staff/users/${encodeURIComponent(id)}`, round, setBusy, onError);
   const [rate, setRate] = useState("");
   const [daily, setDaily] = useState("");
   const [players, setPlayers] = useState("");
@@ -265,12 +265,12 @@ function PersonView({ id, round, setBusy, onBack, onError, onNotice, confirm }: 
       onError(tr("Enter a number above 0."));
       return;
     }
-    void run(() => staffApi("PUT", `/v2/admin/users/${encodeURIComponent(id)}/limits`, next), tr("Relay limits saved."));
+    void run(() => staffApi("PUT", `/v2/staff/users/${encodeURIComponent(id)}/limits`, next), tr("Relay limits saved."));
   };
   const suspend = async (on: boolean) => {
     if (on && !(await confirm(tr("Suspend @{0}?", [person.handle]), tr("They're signed out everywhere and can't sign in, use teams or use mnlab.cc addresses until you turn this off."), tr("Suspend account"), true))) return;
     void run(
-      () => staffApi("PUT", `/v2/admin/users/${encodeURIComponent(id)}/disabled`, { disabled: on }),
+      () => staffApi("PUT", `/v2/staff/users/${encodeURIComponent(id)}/disabled`, { disabled: on }),
       on ? tr("@{0} is suspended.", [person.handle]) : tr("@{0} can sign in again.", [person.handle]),
     );
   };
@@ -351,7 +351,7 @@ function PersonView({ id, round, setBusy, onBack, onError, onNotice, confirm }: 
                   className="danger"
                   onClick={async () => {
                     if (!(await confirm(tr("Sign out {0}?", [device.name]), tr("This device has to sign in again. Its servers leave every team."), tr("Sign out"), true))) return;
-                    void run(() => staffApi("DELETE", `/v2/admin/users/${encodeURIComponent(id)}/devices/${encodeURIComponent(device.id)}`), tr("Signed out {0}.", [device.name]));
+                    void run(() => staffApi("DELETE", `/v2/staff/users/${encodeURIComponent(id)}/devices/${encodeURIComponent(device.id)}`), tr("Signed out {0}.", [device.name]));
                   }}
                 />
               </div>
@@ -383,7 +383,7 @@ function PersonView({ id, round, setBusy, onBack, onError, onNotice, confirm }: 
                   className="danger"
                   onClick={async () => {
                     if (!(await confirm(tr("Take back {0}.mnlab.cc?", [name.name]), tr("Friends can't join with this address any more. Nobody else can take it for 7 days."), tr("Take back"), true))) return;
-                    void run(() => staffApi("DELETE", `/v2/admin/users/${encodeURIComponent(id)}/names/${encodeURIComponent(name.name)}`), tr("Took back {0}.mnlab.cc.", [name.name]));
+                    void run(() => staffApi("DELETE", `/v2/staff/users/${encodeURIComponent(id)}/names/${encodeURIComponent(name.name)}`), tr("Took back {0}.mnlab.cc.", [name.name]));
                   }}
                 />
               </div>
@@ -414,7 +414,7 @@ function PersonView({ id, round, setBusy, onBack, onError, onNotice, confirm }: 
 }
 
 function Service({ round, setBusy, onError, onNotice, confirm }: Props & { round: number; setBusy: (on: boolean) => void }) {
-  const [data, reload] = useLoad<{ service: ServiceState }>("/v2/admin/service", round, setBusy, onError);
+  const [data, reload] = useLoad<{ service: ServiceState }>("/v2/staff/service", round, setBusy, onError);
   const [draft, setDraft] = useState<ServiceState>(NO_SERVICE);
   useEffect(() => {
     if (data) setDraft(data.service);
@@ -425,7 +425,7 @@ function Service({ round, setBusy, onError, onNotice, confirm }: Props & { round
   const save = async () => {
     if (draft.maintenance && !data.service.maintenance && !(await confirm(tr("Start maintenance?"), tr("Teams, sign-in, addresses and invites stop for everyone except staff until you turn it off."), tr("Start"), true))) return;
     try {
-      await staffApi("PUT", "/v2/admin/service", draft);
+      await staffApi("PUT", "/v2/staff/service", draft);
       onNotice(tr("Service settings saved."));
       reload();
     } catch (cause) {
@@ -435,7 +435,7 @@ function Service({ round, setBusy, onError, onNotice, confirm }: Props & { round
   const dropAll = async () => {
     if (!(await confirm(tr("Disconnect everyone from the relay?"), tr("Every player joined through a tunnel address is kicked out right now. Servers reconnect by themselves."), tr("Disconnect"), true))) return;
     try {
-      await staffApi("POST", "/v2/admin/relay/drop");
+      await staffApi("POST", "/v2/staff/relay/drop");
       onNotice(tr("Everyone was disconnected from the relay."));
     } catch (cause) {
       onError(staffError(cause));
@@ -523,7 +523,7 @@ function logLine(item: LogItem): string {
 }
 
 function Log({ round, setBusy, onError }: { round: number; setBusy: (on: boolean) => void; onError: (message: string) => void }) {
-  const [data] = useLoad<{ items: LogItem[] }>("/v2/admin/log", round, setBusy, onError);
+  const [data] = useLoad<{ items: LogItem[] }>("/v2/staff/log", round, setBusy, onError);
   if (!data) return null;
   if (data.items.length === 0) return <EmptyState icon="history" title={tr("No staff actions yet")} />;
   return (

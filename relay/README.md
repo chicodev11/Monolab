@@ -10,6 +10,7 @@ https://mnlab.cc, together with the static website from `site/`.
 - `/v2/*`, `/auth/*`, `/invite/*`, `/admin`, `/admin/*` → the account server on `127.0.0.1:8080`.
 - `/relay`, `/ping`, `/generate_204` → `iroh-relay` on `127.0.0.1:3340`.
 - `/v2/relay-access` and `/v2/admin/*` → 404 from outside (only callers on this machine use them).
+- `/v2/staff/*` → the account server; staff tools in the app (signed-in accounts listed in `MONOLAB_ADMIN_USERS`).
 - Everything else (`/`, `/privacy`, `/changelog`, …) → the website in `/var/www/mnlab`
   (`{path}`, `{path}.html`, `{path}/index.html`; a missing page shows `/404.html` when the site has one).
 

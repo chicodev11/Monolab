@@ -228,6 +228,7 @@ fn own_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Own> {
 
 fn open_path(method: &Method, path: &str) -> bool {
     !path.starts_with("/v2/")
+        || path.starts_with("/v2/staff/")
         || path.starts_with("/v2/admin/")
         || path.starts_with("/v2/auth/")
         || path == "/v2/app"
@@ -287,16 +288,16 @@ type Answer = Result<Json<Value>, ApiError>;
 
 pub(crate) fn routes() -> Router<Arc<Shared>> {
     Router::new()
-        .route("/v2/admin/overview", get(overview))
-        .route("/v2/admin/users", get(users))
-        .route("/v2/admin/users/{id}", get(user_detail))
-        .route("/v2/admin/users/{id}/disabled", put(user_disabled))
-        .route("/v2/admin/users/{id}/limits", put(user_limits))
-        .route("/v2/admin/users/{id}/devices/{device}", delete(user_device))
-        .route("/v2/admin/users/{id}/names/{name}", delete(user_name))
-        .route("/v2/admin/service", get(service_get).put(service_put))
-        .route("/v2/admin/relay/drop", post(relay_drop))
-        .route("/v2/admin/log", get(log))
+        .route("/v2/staff/overview", get(overview))
+        .route("/v2/staff/users", get(users))
+        .route("/v2/staff/users/{id}", get(user_detail))
+        .route("/v2/staff/users/{id}/disabled", put(user_disabled))
+        .route("/v2/staff/users/{id}/limits", put(user_limits))
+        .route("/v2/staff/users/{id}/devices/{device}", delete(user_device))
+        .route("/v2/staff/users/{id}/names/{name}", delete(user_name))
+        .route("/v2/staff/service", get(service_get).put(service_put))
+        .route("/v2/staff/relay/drop", post(relay_drop))
+        .route("/v2/staff/log", get(log))
 }
 
 fn write_log(shared: &Shared, staff: &Staff, action: &str, target: &str, detail: String) {
@@ -590,7 +591,8 @@ mod tests {
     fn paths() {
         assert!(open_path(&Method::GET, "/v2/me"));
         assert!(!open_path(&Method::PATCH, "/v2/me"));
-        assert!(open_path(&Method::PUT, "/v2/admin/service"));
+        assert!(open_path(&Method::PUT, "/v2/staff/service"));
+        assert!(open_path(&Method::POST, "/v2/admin/notify-updates"));
         assert!(!open_path(&Method::POST, "/v2/teams"));
         assert!(open_path(&Method::GET, "/admin"));
     }

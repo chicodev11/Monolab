@@ -960,45 +960,45 @@ async fn staff_tools() {
     assert_eq!(me["user"]["staff"], true);
     let (_, me) = server.call("GET", "/v2/me", Some(&other), None).await;
     assert_eq!(me["user"]["staff"], false);
-    let (status, _) = server.call("GET", "/v2/admin/overview", Some(&other), None).await;
+    let (status, _) = server.call("GET", "/v2/staff/overview", Some(&other), None).await;
     assert_eq!(status, 403);
-    let (status, _) = server.call("GET", "/v2/admin/overview", None, None).await;
+    let (status, _) = server.call("GET", "/v2/staff/overview", None, None).await;
     assert_eq!(status, 401);
 
-    let (status, overview) = server.call("GET", "/v2/admin/overview", Some(&boss), None).await;
+    let (status, overview) = server.call("GET", "/v2/staff/overview", Some(&boss), None).await;
     assert_eq!(status, 200, "{overview}");
     assert_eq!(overview["accounts"], 2);
     assert!(overview["by_os"].is_array() && overview["proxy"].is_null());
 
-    let (_, found) = server.call("GET", "/v2/admin/users?q=mem", Some(&boss), None).await;
+    let (_, found) = server.call("GET", "/v2/staff/users?q=mem", Some(&boss), None).await;
     assert_eq!(found["users"].as_array().unwrap().len(), 1);
     assert_eq!(found["users"][0]["handle"], "member");
-    let (_, all) = server.call("GET", "/v2/admin/users", Some(&boss), None).await;
+    let (_, all) = server.call("GET", "/v2/staff/users", Some(&boss), None).await;
     assert_eq!(all["users"].as_array().unwrap().len(), 2);
 
-    let path = format!("/v2/admin/users/{other_id}/limits");
+    let path = format!("/v2/staff/users/{other_id}/limits");
     let (status, _) = server.call("PUT", &path, Some(&boss), Some(json!({ "rate": 0 }))).await;
     assert_eq!(status, 400);
     let (status, set) = server.call("PUT", &path, Some(&boss), Some(json!({ "rate": 4194304, "per_name": 30 }))).await;
     assert_eq!(status, 200, "{set}");
-    let (_, detail) = server.call("GET", &format!("/v2/admin/users/{other_id}"), Some(&boss), None).await;
+    let (_, detail) = server.call("GET", &format!("/v2/staff/users/{other_id}"), Some(&boss), None).await;
     assert_eq!(detail["limits"]["rate"], 4194304);
     assert_eq!(detail["limits"]["daily"], Value::Null);
     assert_eq!(detail["devices"].as_array().unwrap().len(), 1);
 
     let (status, _) =
-        server.call("PUT", &format!("/v2/admin/users/{boss_id}/disabled"), Some(&boss), Some(json!({ "disabled": true }))).await;
+        server.call("PUT", &format!("/v2/staff/users/{boss_id}/disabled"), Some(&boss), Some(json!({ "disabled": true }))).await;
     assert_eq!(status, 400);
     let (status, _) =
-        server.call("PUT", &format!("/v2/admin/users/{other_id}/disabled"), Some(&boss), Some(json!({ "disabled": true }))).await;
+        server.call("PUT", &format!("/v2/staff/users/{other_id}/disabled"), Some(&boss), Some(json!({ "disabled": true }))).await;
     assert_eq!(status, 204);
     let (status, _) = server.call("GET", "/v2/me", Some(&other), None).await;
     assert_eq!(status, 401);
-    let (_, found) = server.call("GET", "/v2/admin/users?q=member", Some(&boss), None).await;
+    let (_, found) = server.call("GET", "/v2/staff/users?q=member", Some(&boss), None).await;
     assert_eq!(found["users"][0]["disabled"], true);
 
     let calm = json!({ "maintenance": true, "message": "Back soon", "relay_paused": false, "min_app": "", "notice": "" });
-    let (status, _) = server.call("PUT", "/v2/admin/service", Some(&boss), Some(calm)).await;
+    let (status, _) = server.call("PUT", "/v2/staff/service", Some(&boss), Some(calm)).await;
     assert_eq!(status, 200);
     let (status, body) = server.call("POST", "/v2/teams", Some(&boss), Some(json!({ "name": "Crew" }))).await;
     assert_eq!(status, 503);
@@ -1007,7 +1007,7 @@ async fn staff_tools() {
     assert_eq!(status, 200);
 
     let strict = json!({ "maintenance": false, "message": "", "relay_paused": false, "min_app": "2.0.0", "notice": "Update please" });
-    let (status, _) = server.call("PUT", "/v2/admin/service", Some(&boss), Some(strict)).await;
+    let (status, _) = server.call("PUT", "/v2/staff/service", Some(&boss), Some(strict)).await;
     assert_eq!(status, 200);
     let old = server
         .http
@@ -1029,16 +1029,16 @@ async fn staff_tools() {
         .await
         .unwrap();
     assert_eq!(new.status().as_u16(), 200);
-    let (status, _) = server.call("PUT", "/v2/admin/service", Some(&boss), Some(json!({ "min_app": "soon" }))).await;
+    let (status, _) = server.call("PUT", "/v2/staff/service", Some(&boss), Some(json!({ "min_app": "soon" }))).await;
     assert_eq!(status, 400);
 
-    let (_, log) = server.call("GET", "/v2/admin/log", Some(&boss), None).await;
+    let (_, log) = server.call("GET", "/v2/staff/log", Some(&boss), None).await;
     let actions: Vec<&str> = log["items"].as_array().unwrap().iter().map(|one| one["action"].as_str().unwrap()).collect();
     assert_eq!(actions, vec!["service", "service", "disable", "limits"]);
     assert_eq!(log["items"][0]["actor"], "chief");
 
     drop(server);
     let again = server_with(&dir, vec![boss_id]).await;
-    let (_, service) = again.call("GET", "/v2/admin/service", Some(&boss), None).await;
+    let (_, service) = again.call("GET", "/v2/staff/service", Some(&boss), None).await;
     assert_eq!(service["service"]["notice"], "Update please");
 }
