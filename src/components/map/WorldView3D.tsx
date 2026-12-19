@@ -8,6 +8,7 @@ import { Icon } from "../ui/Icon";
 import { PX, dispose, makePerson, reducedMotion, shaded, type Dress } from "./BlockView3D";
 import type { Built } from "./tileBuild";
 import { Bank, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
+import { LiveThings } from "./liveThings";
 import "./BlockView3D.css";
 
 const TILE = 128;
@@ -120,6 +121,8 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     const dresses = new Map<string, Dress | null>();
     const flashes = new THREE.Group();
     scene.add(flashes);
+    const extras = new LiveThings(serverId, origin, () => skins.version, () => draw(), reducedMotion);
+    scene.add(extras.group);
     const tiles = new Map<string, Tile>();
     let busy = 0;
     let closed = false;
@@ -136,9 +139,12 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     };
     const snapped = new THREE.Vector3(Infinity, 0, 0);
     let sunAngle = Infinity;
+    let storm = false;
+    let lastTicks = 6000;
     const DAY = { sky: new THREE.Color(0xdfe8ff), ground: new THREE.Color(0xa89f90), sun: new THREE.Color(0xfff6e8) };
     const NIGHT = { sky: new THREE.Color(0x6c7cb0), ground: new THREE.Color(0x4a4a58), sun: new THREE.Color(0xb4c4ff) };
     const setTime = (ticks: number) => {
+      lastTicks = ticks;
       const start = (((ticks / 24000 - 0.25) % 1) + 1) % 1;
       const angle = (start + (1 - (Math.cos(start * Math.PI) + 1) / 2 - start) / 3) * Math.PI * 2;
       if (Math.abs(angle - sunAngle) < 0.01) return false;
@@ -149,10 +155,11 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       sunWay.set(side, Math.max(Math.abs(up), 0.2), 0.25).normalize();
       sky.color.copy(NIGHT.sky).lerp(DAY.sky, day);
       sky.groundColor.copy(NIGHT.ground).lerp(DAY.ground, day);
-      sky.intensity = 1 + day * 0.5;
+      const dim = storm ? 0.6 : 1;
+      sky.intensity = (1 + day * 0.5) * dim;
       sun.color.copy(NIGHT.sun).lerp(DAY.sun, day);
-      sun.intensity = 0.8 + day * 1.6;
-      fill.intensity = 0.1 + day * 0.25;
+      sun.intensity = (0.8 + day * 1.6) * dim * dim;
+      fill.intensity = (0.1 + day * 0.25) * dim;
       snapped.x = Infinity;
       return true;
     };
@@ -265,6 +272,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         }
         settle();
       }
+      if (extras.step(controls.target)) moving = true;
       for (const one of [...flashes.children]) {
         const age = now - (one.userData.born as number);
         if (age > FLASH_MS) {
@@ -380,6 +388,13 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
           if ((one.swing ?? 0) > walker.swings) walker.swingAt = now;
           walker.swings = one.swing ?? 0;
         }
+      }
+      if (extras.update(state, world, walkers)) dirty = true;
+      if (extras.storm !== storm) {
+        storm = extras.storm;
+        sunAngle = Infinity;
+        setTime(lastTicks);
+        dirty = true;
       }
       if (state) {
         const fresh = state.blocks.filter((one) => (one.seq ?? 0) > lastSeq && one.world === world);
@@ -545,6 +560,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       for (const tile of tiles.values()) if (tile.group) disposeTile(tile.group);
       dispose(people);
       dispose(flashes);
+      extras.dispose();
       bank.dispose();
       mesher.dispose();
       renderer.dispose();

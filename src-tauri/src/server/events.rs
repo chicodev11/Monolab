@@ -490,6 +490,33 @@ pub struct WatchPlayer {
     pub body: f64,
     pub swing: f64,
     pub sneak: bool,
+    pub hand: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchThing {
+    pub id: f64,
+    pub kind: String,
+    pub group: String,
+    pub world: String,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub yaw: f64,
+    pub width: f64,
+    pub height: f64,
+    pub item: Option<String>,
+    pub name: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchChat {
+    pub seq: f64,
+    pub at: f64,
+    pub player: String,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
@@ -513,6 +540,9 @@ pub struct WatchState {
     pub players: Vec<WatchPlayer>,
     pub blocks: Vec<WatchBlock>,
     pub times: std::collections::BTreeMap<String, f64>,
+    pub things: Vec<WatchThing>,
+    pub chats: Vec<WatchChat>,
+    pub storms: Vec<String>,
 }
 
 const WATCH_STALE_MS: u64 = 3_000;
@@ -526,6 +556,7 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
     let text_of = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_str()).unwrap_or_default().to_string();
     let number = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_f64()).unwrap_or(0.0);
     let list = |key: &str| value.get(key).and_then(|found| found.as_array()).cloned().unwrap_or_default();
+    let maybe = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_str()).filter(|found| !found.is_empty()).map(str::to_owned);
     let players = list("players")
         .iter()
         .filter(|one| one.get("n").is_some())
@@ -540,6 +571,7 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
             body: one.get("body").and_then(|found| found.as_f64()).unwrap_or_else(|| number(one, "yaw")),
             swing: number(one, "sw"),
             sneak: one.get("sneak").and_then(|found| found.as_bool()).unwrap_or(false),
+            hand: maybe(one, "hand"),
         })
         .collect();
     let blocks = list("blocks")
@@ -561,7 +593,30 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
         .and_then(|found| found.as_object())
         .map(|found| found.iter().filter_map(|(key, one)| Some((key.clone(), one.as_f64()?))).collect())
         .unwrap_or_default();
-    Some(WatchState { at: at as f64, players, blocks, times })
+    let things = list("things")
+        .iter()
+        .filter(|one| one.get("t").is_some())
+        .map(|one| WatchThing {
+            id: number(one, "i"),
+            kind: text_of(one, "t"),
+            group: text_of(one, "k"),
+            world: text_of(one, "w"),
+            x: number(one, "x"),
+            y: number(one, "y"),
+            z: number(one, "z"),
+            yaw: number(one, "yaw"),
+            width: number(one, "wd"),
+            height: number(one, "ht"),
+            item: maybe(one, "it"),
+            name: maybe(one, "nm"),
+        })
+        .collect();
+    let chats = list("chats")
+        .iter()
+        .map(|one| WatchChat { seq: number(one, "s"), at: number(one, "at"), player: text_of(one, "p"), text: text_of(one, "m") })
+        .collect();
+    let storms = list("storms").iter().filter_map(|one| one.as_str().map(str::to_owned)).collect();
+    Some(WatchState { at: at as f64, players, blocks, times, things, chats, storms })
 }
 
 pub fn watch_world(server: &Path) -> Option<WatchState> {
@@ -746,7 +801,7 @@ mod tests {
     fn reads_the_watch_file() {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
         let text = format!(
-            r#"{{"at":{now},"seq":2,"players":[{{"n":"Steve","u":"x","w":"minecraft:overworld","x":1.5,"y":64,"z":-2.25,"yaw":90,"pitch":-10,"sneak":true}}],"blocks":[{{"s":2,"at":{now},"p":"Steve","w":"minecraft:overworld","x":3,"y":64,"z":-4,"a":"place","to":"minecraft:oak_stairs[waterlogged=false,facing=east,half=bottom,shape=straight]"}}],"times":{{"minecraft:overworld":6000}}}}"#
+            r#"{{"at":{now},"seq":2,"players":[{{"n":"Steve","u":"x","w":"minecraft:overworld","x":1.5,"y":64,"z":-2.25,"yaw":90,"pitch":-10,"sneak":true,"hand":"minecraft:diamond_sword"}}],"things":[{{"i":7,"t":"minecraft:item","k":"i","w":"minecraft:overworld","x":2,"y":64,"z":0,"yaw":0,"wd":0.3,"ht":0.3,"it":"minecraft:dirt"}},{{"i":8,"t":"minecraft:zombie","k":"h","w":"minecraft:overworld","x":4,"y":64,"z":1,"yaw":30,"wd":0.6,"ht":1.95}}],"chats":[{{"s":1,"at":{now},"p":"Steve","m":"hi"}}],"storms":["minecraft:overworld"],"blocks":[{{"s":2,"at":{now},"p":"Steve","w":"minecraft:overworld","x":3,"y":64,"z":-4,"a":"place","to":"minecraft:oak_stairs[waterlogged=false,facing=east,half=bottom,shape=straight]"}}],"times":{{"minecraft:overworld":6000}}}}"#
         );
         let watch = watch_from_text(&text).unwrap();
         assert_eq!(watch.players[0].name, "Steve");
@@ -755,6 +810,13 @@ mod tests {
         assert_eq!(watch.times.get("minecraft:overworld"), Some(&6000.0));
         assert_eq!(watch.blocks[0].to, "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]");
         assert!(watch.blocks[0].place);
+        assert_eq!(watch.players[0].hand.as_deref(), Some("minecraft:diamond_sword"));
+        assert_eq!(watch.things.len(), 2);
+        assert_eq!(watch.things[0].item.as_deref(), Some("minecraft:dirt"));
+        assert_eq!(watch.things[1].group, "h");
+        assert_eq!(watch.things[1].height, 1.95);
+        assert_eq!(watch.chats[0].text, "hi");
+        assert_eq!(watch.storms, vec!["minecraft:overworld".to_string()]);
         assert!(watch_from_text(r#"{"at":1,"players":[],"blocks":[]}"#).is_none());
     }
 

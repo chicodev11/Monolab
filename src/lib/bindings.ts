@@ -123,10 +123,14 @@ export const commands = {
 	players: WatchPlayer[],
 	blocks: WatchBlock[],
 	times: { [key in string]: number | null },
+	things: WatchThing[],
+	chats: WatchChat[],
+	storms: string[],
 } | null>("watch_world", { id }),
 	playerMoves: (id: string, world: string, days: string[], window: MoveWindow) => __TAURI_INVOKE<PlayerMove[]>("player_moves", { id, world, days, window }),
 	blockSkins: (id: string, names: string[]) => __TAURI_INVOKE<BlockSkins>("block_skins", { id, names }),
 	playerSkins: (id: string, names: string[]) => __TAURI_INVOKE<PlayerSkin[]>("player_skins", { id, names }),
+	mobSkins: (id: string, kinds: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("mob_skins", { id, kinds }),
 	proxyNetwork: (id: string) => __TAURI_INVOKE<ProxyNetwork>("proxy_network", { id }),
 	linkProxy: (id: string, servers: string[], first: string) => __TAURI_INVOKE<string[]>("link_proxy", { id, servers, first }),
 	backupEntryText: (id: string, fileName: string, path: string) => __TAURI_INVOKE<string | null>("backup_entry_text", { id, fileName, path }),
@@ -2943,6 +2947,13 @@ export type WatchBlock = {
 	to: string,
 };
 
+export type WatchChat = {
+	seq: number | null,
+	at: number | null,
+	player: string,
+	text: string,
+};
+
 export type WatchPlayer = {
 	name: string,
 	world: string,
@@ -2954,6 +2965,7 @@ export type WatchPlayer = {
 	body: number | null,
 	swing: number | null,
 	sneak: boolean,
+	hand: string | null,
 };
 
 export type WatchState = {
@@ -2961,6 +2973,24 @@ export type WatchState = {
 	players: WatchPlayer[],
 	blocks: WatchBlock[],
 	times: { [key in string]: number | null },
+	things: WatchThing[],
+	chats: WatchChat[],
+	storms: string[],
+};
+
+export type WatchThing = {
+	id: number | null,
+	kind: string,
+	group: string,
+	world: string,
+	x: number | null,
+	y: number | null,
+	z: number | null,
+	yaw: number | null,
+	width: number | null,
+	height: number | null,
+	item: string | null,
+	name: string | null,
 };
 
 export type WebAccountView = {

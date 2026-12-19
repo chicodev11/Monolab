@@ -463,7 +463,7 @@ function skinBox(material: THREE.Material, size: [number, number, number], at: [
   return new THREE.Mesh(geometry, material);
 }
 
-function dressed(dress: Dress) {
+export function dressed(dress: Dress) {
   const texture = new THREE.Texture(dress.image);
   texture.needsUpdate = true;
   texture.magFilter = THREE.NearestFilter;

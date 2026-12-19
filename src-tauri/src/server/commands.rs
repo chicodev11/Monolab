@@ -3124,6 +3124,33 @@ pub(crate) fn player_skins(app: AppHandle, id: String, names: Vec<String>) -> Re
     })
 }
 
+const MOB_SKINS: &[(&str, &str)] = &[
+    ("minecraft:zombie", "entity/zombie/zombie.png"),
+    ("minecraft:husk", "entity/zombie/husk.png"),
+    ("minecraft:drowned", "entity/zombie/drowned.png"),
+    ("minecraft:skeleton", "entity/skeleton/skeleton.png"),
+    ("minecraft:stray", "entity/skeleton/stray.png"),
+    ("minecraft:wither_skeleton", "entity/skeleton/wither_skeleton.png"),
+    ("minecraft:bogged", "entity/skeleton/bogged.png"),
+    ("minecraft:parched", "entity/skeleton/parched.png"),
+];
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn mob_skins(app: AppHandle, id: String, kinds: Vec<String>) -> Result<HashMap<String, String>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    off_runtime(|| {
+        let version = world::textures::art_version(&app, &instance.version)?;
+        let wanted: Vec<(&str, &str)> = MOB_SKINS.iter().copied().filter(|(kind, _)| kinds.iter().any(|one| one == kind)).collect();
+        if wanted.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let paths: Vec<String> = wanted.iter().map(|(_, path)| (*path).to_string()).collect();
+        let mut files = world::textures::files(&app, &version, &paths)?;
+        Ok(wanted.into_iter().filter_map(|(kind, path)| Some((kind.to_string(), files.remove(path)?))).collect())
+    })
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn watch_world(app: AppHandle, id: String) -> Result<Option<server::events::WatchState>, String> {

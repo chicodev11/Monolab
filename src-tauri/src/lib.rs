@@ -5601,6 +5601,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             player_moves,
             block_skins,
             player_skins,
+            mob_skins,
             proxy_network,
             link_proxy,
             backup_entry_text,
