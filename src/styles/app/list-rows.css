@@ -44,7 +44,7 @@
 .bk-child { padding-left: calc(var(--list-pad) + 24px); }
 .bk-more { min-height: 36px; font-size: var(--fs-label); }
 
-.addon-list > .addon-head { position: sticky; top: -4px; z-index: 2; min-height: 40px; margin: -4px -4px 0; padding: 2px calc(var(--list-pad) + 4px); border-bottom: 1px solid var(--line-soft); border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--panel-2); }
+.addon-list > .addon-head { position: sticky; top: 0; z-index: 2; min-height: 48px; padding: 2px var(--list-pad); border-bottom: 1px solid var(--line-soft); border-radius: 0; color: var(--text-3); font-size: var(--fs-card); background: var(--panel-2); }
 .addon-list .list-lead { gap: 12px; }
 .addon-icon-space { display: inline-block; width: 34px; }
 .addon-head-tasks { width: 100%; text-align: right; }
@@ -54,9 +54,16 @@
 .addon-list .list-meta { justify-content: flex-start; text-align: left; white-space: normal; }
 .addon-list .addon-ver { display: grid; min-width: 0; gap: 2px; }
 .addon-list .addon-ver small { overflow: hidden; color: var(--text-4); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
-.addon-list .list-actions .icon-button { width: 30px; height: 30px; }
+.addon-list .list-actions .icon-button { width: 34px; height: 34px; color: var(--text-2); }
 .addon-list .list-actions .icon-button.danger:hover { color: var(--danger); }
-.addon-list .list-actions .switch { margin-left: 8px; }
+.addon-list .list-actions .switch { margin: 0 4px; }
+.addon-head .list-meta { color: inherit; font-size: inherit; }
+.addon-cut { border-top: 1px solid var(--line-soft); background: var(--panel); }
+.addon-cut > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 var(--list-pad); border: 0; background: transparent; color: var(--text-2); font: 600 var(--fs-card) var(--sans); text-align: left; cursor: pointer; }
+.addon-cut > button:hover { color: var(--text); }
+.addon-cut > button svg { width: 18px; height: 18px; rotate: -90deg; transition: rotate var(--fast); }
+.addon-cut > button[aria-expanded="true"] svg { rotate: 0deg; }
+@media (prefers-reduced-motion: reduce) { .addon-cut > button svg { transition: none; } }
 .addon-none { justify-content: center; }
 .addon-waiting .list { margin-top: 4px; }
 @media (max-width: 760px) {
@@ -239,5 +246,5 @@
 .app-shell.wb .studio-page .studio-rows .list-row.selected .list-title,
 .app-shell.wb .rewind-rows .list-row.selected .list-title { font-weight: 600; }
 .app-shell.wb .rewind-rows .list-lead { width: auto; }
-.app-shell.wb .addon-list .addon-icon-space { width: 42px; }
+.app-shell.wb .addon-list .addon-icon-space { width: 0; margin-left: -12px; }
 .role-chevron.open { transform: rotate(180deg); }

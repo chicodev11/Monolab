@@ -1,5 +1,5 @@
 
-import { Suspense, type CSSProperties, type ReactNode } from "react";
+import { Fragment, Suspense, useState, type CSSProperties, type ReactNode } from "react";
 import { commands } from "../lib/ipc";
 import { liveSupported } from "../lib/liveSessions";
 import { onWeb, onMonolink, monolinkTeam } from "../lib/bridge";
@@ -48,6 +48,12 @@ import type { AppController } from "./useAppController";
 
 export function AddonsPage({ app }: { app: AppController }) {
   const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, call, cancelWaiting, checkingUpdates, closeFile, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, installAddon, installing, instances, lagCardView, launchGen, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, modelShown, moreTreeRows, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionDialog, openVersionPick, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, propsReload, propsTab, putCommand, refresh, refreshAddons, removeAddon, reloadSshHosts, rememberOpened, retrySsh, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, serverIcons, setAddonCards, setAddonFilter, setAddonQuery, setAddonSort, setAddons, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setPropsTab, setServerIcons, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, shownAddons, shownHints, sshHostViews, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, zipEntries } = app;
+  const [addonView, setAddonView] = useState(() => localStorage.getItem("monolab-addon-view") ?? "none");
+  const [folded, setFolded] = useState<string[]>([]);
+  const boxOf = (one: (typeof shownAddons)[number]) => (addonView === "state" ? (one.enabled ? tr("Enabled") : tr("Disabled")) : groupOf(one) || tr("No group"));
+  const boxed = addonView !== "none";
+  const boxes = boxed ? [...new Set(shownAddons.map(boxOf))].sort((a, b) => (addonView === "state" ? 0 : Number(a === tr("No group")) - Number(b === tr("No group")) || a.localeCompare(b, "en"))) : [""];
+  const laidAddons = boxed ? boxes.flatMap((box) => (folded.includes(box) ? [] : shownAddons.filter((one) => boxOf(one) === box))) : shownAddons;
   return selected && (
     <>
       {toolLoading && (
@@ -1019,40 +1025,20 @@ export function AddonsPage({ app }: { app: AppController }) {
                 ]}
               />
             )}
-            <FilterTabs
-              value={addonFilter}
-              onChange={setAddonFilter}
-              label={tr("Filter")}
+            <Dropdown
+              className="addon-sort"
+              label={tr("Group by")}
+              value={addonView}
+              onChange={(next) => {
+                setAddonView(next);
+                localStorage.setItem("monolab-addon-view", next);
+              }}
               options={[
-                { id: "all", label: tr("All"), count: tabAddons.length },
-                ...Object.entries(addonCounts.kinds).map(([kind, count]) => ({
-                  id: kind,
-                  label: kind === "plugin" ? tr("Plugins") : tr("Mods"),
-                  count,
-                })),
-                ...Object.entries(addonGroupCounts)
-                  .sort(([a], [b]) => a.localeCompare(b, "en"))
-                  .map(([group, count]) => ({ id: `group:${group}`, label: group, count })),
-                { id: "update", label: tr("Update"), count: addonCounts.update },
-                { id: "off", label: tr("Off"), count: addonCounts.off },
-                {
-                  id: "client",
-                  label: tr("Client only"),
-                  count: addonCounts.client,
-                },
-              ]
-                .filter(
-                  (chip) =>
-                    chip.id === "all" ||
-                    (chip.count > 0 &&
-                      !(
-                        Object.keys(addonCounts.kinds).length < 2 &&
-                        chip.id in addonCounts.kinds
-                      )),
-                )
-                .map((chip) => ({ value: chip.id, label: chip.label }))}
+                { value: "none", label: tr("No groups") },
+                { value: "group", label: tr("Custom groups") },
+                { value: "state", label: tr("Enabled / disabled") },
+              ]}
             />
-            <span className="live-spacer" />
             {addonCounts.update > 0 && (
               <button
                 className="button ghost small"
@@ -1060,20 +1046,18 @@ export function AddonsPage({ app }: { app: AppController }) {
                 onClick={openUpdatePlan}
               >
                 <Icon name="import" />
-                {selected.status === "stopped" || selected.remoteHost ? tr("Update all") : tr("Download and queue")}{" "}
-                {addonCounts.update}
+                {selected.status === "stopped" || selected.remoteHost ? tr("Update all") : tr("Download and queue")}
               </button>
             )}
             {tabAddons.length > 0 && (
               <button
-                className="button ghost small"
+                className="icon-button"
                 disabled={checkingUpdates}
                 aria-label={checkingUpdates ? tr("Checking…") : tr("Refresh")}
                 data-tip={checkingUpdates ? tr("Checking…") : tr("Refresh")}
                 onClick={() => void loadTool("addons")}
               >
                 <Icon name="refresh" />
-                {checkingUpdates ? tr("Checking…") : tr("Refresh")}
               </button>
             )}
           </div>
@@ -1123,6 +1107,48 @@ export function AddonsPage({ app }: { app: AppController }) {
               );
             })()}
           </div>
+
+          {tabAddons.length > 0 && (
+            <div className="filter-chips" role="group" aria-label={tr("Filter")}>
+              {[
+                { id: "all", label: tr("All"), count: tabAddons.length },
+                ...Object.entries(addonCounts.kinds).map(([kind, count]) => ({
+                  id: kind,
+                  label: kind === "plugin" ? tr("Plugins") : tr("Mods"),
+                  count,
+                })),
+                ...Object.entries(addonGroupCounts)
+                  .sort(([a], [b]) => a.localeCompare(b, "en"))
+                  .map(([group, count]) => ({ id: `group:${group}`, label: group, count })),
+                { id: "update", label: tr("Update"), count: addonCounts.update },
+                { id: "off", label: tr("Off"), count: addonCounts.off },
+                {
+                  id: "client",
+                  label: tr("Client only"),
+                  count: addonCounts.client,
+                },
+              ]
+                .filter(
+                  (chip) =>
+                    chip.id === "all" ||
+                    (chip.count > 0 &&
+                      !(
+                        Object.keys(addonCounts.kinds).length < 2 &&
+                        chip.id in addonCounts.kinds
+                      )),
+                )
+                .map((chip) => ({ value: chip.id, label: chip.label })).map((chip) => (
+                <button
+                  key={chip.value}
+                  type="button"
+                  aria-pressed={addonFilter === chip.value}
+                  onClick={() => setAddonFilter(addonFilter === chip.value ? "all" : chip.value)}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {marketUpdates.length > 0 && usesMarket(selected) && !onWeb && (
             <div className="addon-waiting">
@@ -1196,17 +1222,25 @@ export function AddonsPage({ app }: { app: AppController }) {
           {pickedAddons.length > 0 && (
             <div className="file-float" role="toolbar" aria-label={tr("Selected items")}>
               <strong>{tr("{0} selected", [pickedAddons.length])}</strong>
-              <button className="icon-button" aria-label={tr("Enable")} data-tip={tr("Enable")} onClick={() => void bulkToggleAddons(true)}>
+              <button className="button small" onClick={() => setPickedAddons([])}>
+                {tr("Clear")}
+              </button>
+              <span className="file-float-gap" />
+              <button className="button small" onClick={() => void bulkToggleAddons(true)}>
                 <Icon name="power" />
+                {tr("Enable")}
               </button>
-              <button className="icon-button" aria-label={tr("Disable")} data-tip={tr("Disable")} onClick={() => void bulkToggleAddons(false)}>
+              <button className="button small" onClick={() => void bulkToggleAddons(false)}>
                 <Icon name="power-off" />
+                {tr("Disable")}
               </button>
-              <button className="icon-button" aria-label={tr("Put in a group")} data-tip={tr("Put in a group")} onClick={() => setGroupDraft(groupDraft === null ? "" : null)}>
+              <button className="button small" aria-expanded={groupDraft !== null} onClick={() => setGroupDraft(groupDraft === null ? "" : null)}>
                 <Icon name="layers" />
+                {tr("Group")}
               </button>
-              <button className="icon-button danger" aria-label={tr("Move to trash")} data-tip={tr("Move to trash")} onClick={() => void bulkDeleteAddons()}>
+              <button className="button danger small" onClick={() => void bulkDeleteAddons()}>
                 <Icon name="trash" />
+                {tr("Move to trash")}
               </button>
               {groupDraft !== null && (
                 <form
@@ -1238,10 +1272,6 @@ export function AddonsPage({ app }: { app: AppController }) {
                   </button>
                 </form>
               )}
-              <span className="file-float-gap" />
-              <button className="icon-button" aria-label={tr("Deselect")} data-tip={tr("Deselect")} onClick={() => setPickedAddons([])}>
-                <Icon name="close" />
-              </button>
             </div>
           )}
 
@@ -1249,15 +1279,15 @@ export function AddonsPage({ app }: { app: AppController }) {
           {tabAddons.length ? (
             <List
               className="addon-list"
-              columns="minmax(150px, 240px)"
-              actionsWidth="96px"
+              columns="minmax(150px, 320px)"
+              actionsWidth="190px"
               label={addonTab === "plugin" ? tr("Plugins") : tr("Mods")}
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 const target = event.target as HTMLElement;
                 if (target.closest("button:not(.list-main), a, .switch, .addon-ver, .addon-head")) return;
                 const index = Number(target.closest<HTMLElement>("[data-addon-index]")?.dataset.addonIndex);
-                const names = shownAddons.map((one) => one.fileName);
+                const names = laidAddons.map((one) => one.fileName);
                 if (!Number.isFinite(index) || !names[index]) return;
                 addonDrag.current = { index, base: pickedAddons, on: !pickedAddons.includes(names[index]) };
                 addonDragged.current = false;
@@ -1336,7 +1366,18 @@ export function AddonsPage({ app }: { app: AppController }) {
                 meta={tr("Version")}
                 actions={<span className="addon-head-tasks">{tr("Actions")}</span>}
               />
-              {shownAddons.map((one, index) => {
+              {boxes.map((box) => (
+                <Fragment key={box}>
+                  {boxed && (
+                    <li className="addon-cut">
+                      <button type="button" aria-expanded={!folded.includes(box)} onClick={() => setFolded((now) => (now.includes(box) ? now.filter((one) => one !== box) : [...now, box]))}>
+                        <Icon name="chevron" />
+                        {box}
+                      </button>
+                    </li>
+                  )}
+              {laidAddons.map((one, index) => {
+                if (boxed && boxOf(one) !== box) return null;
                 const card = addonCards[one.fileName];
                 const fit = card?.compatibility ?? one.compatibility;
                 const clientOnly = isClientOnly(one, card);
@@ -1384,17 +1425,13 @@ export function AddonsPage({ app }: { app: AppController }) {
                     title={
                       <>
                         {card?.title || one.name}
-                        {groupOf(one) && <span className="chip subtle addon-group-chip">{groupOf(one)}</span>}
+                        {addonView !== "group" && groupOf(one) && <span className="chip subtle addon-group-chip">{groupOf(one)}</span>}
                       </>
                     }
                     subtitle={
                       <>
                         {Object.keys(addonCounts.kinds).length > 1 && <span>{one.kind === "plugin" ? tr("Plugins") : tr("Mods")} · </span>}
-                        {fit ? (
-                          <span className={clientOnly || mismatch ? "warn" : ""}>{trBack(fit)}</span>
-                        ) : (
-                          <span className="addon-file">{one.fileName.replace(/\.disabled$/, "")}</span>
-                        )}
+                        {fit && <span className={clientOnly || mismatch ? "warn" : ""}>{trBack(fit)}</span>}
                       </>
                     }
                     meta={
@@ -1418,24 +1455,16 @@ export function AddonsPage({ app }: { app: AppController }) {
                           </button>
                         )}
                       </strong>
+                      <small>{one.fileName.replace(/\.disabled$/, "")}</small>
                     </div>
                     }
                     actions={
                     <>
-                      <DropdownMenu
-                        trigger={
-                          <button type="button" className="icon-button" aria-label={tr("More")} data-tip={tr("More")}>
-                            <Icon name="dots" />
-                          </button>
-                        }
-                        items={[
-                          { label: tr("Change version"), icon: "tag", onSelect: () => void openVersionPick(one) },
-                          ...(!onWeb
-                            ? [{ label: tr("Show in folder"), icon: "folder", onSelect: () => void revealItemInDir(`${selected.path}\\${one.kind === "plugin" ? "plugins" : "mods"}\\${one.fileName}`).catch(() => undefined) }]
-                            : []),
-                          { label: tr("Move to trash"), icon: "trash", danger: true, onSelect: () => void deleteAddon(one) },
-                        ]}
-                      />
+                      {card?.projectId && (
+                        <button type="button" className="icon-button" aria-label={tr("Change version")} data-tip={tr("Change version")} onClick={() => void openVersionPick(one)}>
+                          <Icon name="swap" />
+                        </button>
+                      )}
                       <label
                         className="switch"
                         data-tip={one.enabled ? tr("Disable") : tr("Enable")}
@@ -1467,11 +1496,29 @@ export function AddonsPage({ app }: { app: AppController }) {
                         />
                         <span />
                       </label>
+                      <button type="button" className="icon-button" aria-label={tr("Move to trash")} data-tip={tr("Move to trash")} onClick={() => void deleteAddon(one)}>
+                        <Icon name="trash" />
+                      </button>
+                      <DropdownMenu
+                        trigger={
+                          <button type="button" className="icon-button" aria-label={tr("More")} data-tip={tr("More")}>
+                            <Icon name="more" />
+                          </button>
+                        }
+                        items={[
+                          { label: tr("Change version"), icon: "tag", onSelect: () => void openVersionPick(one) },
+                          ...(!onWeb
+                            ? [{ label: tr("Show in folder"), icon: "folder", onSelect: () => void revealItemInDir(`${selected.path}\\${one.kind === "plugin" ? "plugins" : "mods"}\\${one.fileName}`).catch(() => undefined) }]
+                            : []),
+                        ]}
+                      />
                     </>
                     }
                   />
                 );
               })}
+                </Fragment>
+              ))}
               {!shownAddons.length && (
                 <li className="list-row addon-none">
                 <p className="muted tool-empty">

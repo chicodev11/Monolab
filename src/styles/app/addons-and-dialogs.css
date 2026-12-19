@@ -235,14 +235,15 @@ body.drag-scrolling * {
 .tip {
   position: fixed;
   z-index: 98;
-  max-width: 240px;
-  padding: 4px 8px;
+  max-width: 280px;
+  padding: 6px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  color: var(--text-2);
+  border-radius: 8px;
+  color: var(--text);
   background: var(--panel-2);
   box-shadow: var(--shadow-md);
-  font-size: var(--fs-label);
+  font-size: var(--fs-body);
+  font-weight: 500;
   line-height: 1.45;
   text-align: center;
   white-space: pre-wrap;

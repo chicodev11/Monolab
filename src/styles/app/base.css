@@ -1,22 +1,22 @@
 @import "@fontsource-variable/inter/wght.css";
 
 :root {
-  --bg: #0e0e0e;
-  --bg-rail: #0b0b0b;
-  --panel: #1a1a1a;
-  --panel-2: #262626;
-  --raise: #2c2c2c;
-  --raise-hover: #3a3a3a;
-  --inset: #0a0a0a;
-  --line: #2e2e2e;
-  --line-soft: #262626;
-  --line-strong: #444444;
-  --overlay: rgba(0, 0, 0, 0.66);
+  --bg: #191919;
+  --bg-rail: #1e1e1e;
+  --panel: #202020;
+  --panel-2: #272727;
+  --raise: #2e2e2e;
+  --raise-hover: #3b3b3b;
+  --inset: #141414;
+  --line: #404040;
+  --line-soft: #303030;
+  --line-strong: #5a5a5a;
+  --overlay: rgba(12, 12, 12, 0.6);
 
-  --text: #f5f5f5;
-  --text-2: #d0d0d0;
-  --text-3: #ababab;
-  --text-4: #999999;
+  --text: #f4f4f4;
+  --text-2: #cfcfcf;
+  --text-3: #b0b0b0;
+  --text-4: #9e9e9e;
 
   --primary: #f5f5f5;
   --primary-ink: #0f0f0f;
@@ -39,10 +39,10 @@
   --info-soft: rgba(255, 255, 255, 0.06);
 
   --r-xs: 6px;
-  --r-sm: 10px;
+  --r-sm: 12px;
   --r-md: 14px;
-  --r-lg: 18px;
-  --r-xl: 24px;
+  --r-lg: 16px;
+  --r-xl: 20px;
   --r-full: 9999px;
 
   --space-1: 4px;
@@ -80,11 +80,12 @@
   --z-tooltip: 500;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 12px 32px -12px rgba(0, 0, 0, 0.65);
-  --shadow-lg: 0 28px 72px -24px rgba(0, 0, 0, 0.8);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.45), 0 4px 6px -4px rgba(0, 0, 0, 0.45);
 
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --glide: cubic-bezier(0.4, 0, 0.2, 1);
+  --expo: cubic-bezier(0.16, 1, 0.3, 1);
   --fast: 140ms var(--ease);
   --base: 180ms var(--ease);
 
@@ -101,7 +102,7 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  --selected: #2a2a2a;
+  --selected: #333333;
   --focus: #f5f5f5;
   --space-8: 48px;
   --control-sm: 32px;
@@ -281,16 +282,21 @@ nav {
 .button.primary:hover:not(:disabled) {
   background: var(--primary-hover);
 }
+.button.secondary,
+.button.ghost {
+  border-color: var(--line);
+}
 .button.secondary {
   color: var(--text);
   background: var(--raise);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
 }
 .button.secondary:hover:not(:disabled) {
   background: var(--raise-hover);
 }
 .button.ghost {
-  color: var(--text-2);
-  background: var(--info-soft);
+  color: var(--text);
+  background: transparent;
 }
 .button.ghost:hover:not(:disabled) {
   color: var(--text);
@@ -345,11 +351,11 @@ nav {
   height: 40px;
   align-items: center;
   gap: 8px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
   color: var(--text-3);
-  background: var(--raise);
+  background: var(--panel-2);
   transition: border-color var(--fast);
 }
 .search:focus-within {
@@ -376,9 +382,9 @@ input[type="password"],
 input:not([type]),
 textarea {
   padding: 12px 12px;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel-2);
   font-size: var(--fs-card);
   outline: 0;
   transition: border-color var(--fast);
@@ -415,14 +421,14 @@ textarea { caret-color: var(--text);
 input[type="checkbox"] {
   display: inline-grid;
   place-content: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   flex: none;
   margin: 0;
   appearance: none;
   -webkit-appearance: none;
   border: 1.5px solid var(--text-4);
-  border-radius: var(--r-xs);
+  border-radius: 6px;
   background: var(--panel);
   cursor: pointer;
   transition: background 140ms var(--ease), border-color 140ms var(--ease);
@@ -467,11 +473,12 @@ input[type="checkbox"]:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 12px 0 12px;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
   background: var(--raise);
-  font-size: var(--fs-card); transition: border-color var(--fast), box-shadow var(--fast);
+  font-size: var(--fs-body);
+  font-weight: 600; transition: border-color var(--fast), box-shadow var(--fast), background var(--fast);
 }
 .dropdown-trigger:hover:not(:disabled) {
   background: var(--raise-hover);
@@ -494,42 +501,33 @@ input[type="checkbox"]:disabled {
   color: var(--text-3);
   transition: transform var(--fast);
 }
-.dropdown.open .dropdown-trigger svg {
-  transform: rotate(180deg);
-}
 .dropdown-menu {
   position: fixed;
   z-index: 97;
   max-width: min(440px, calc(100vw - 16px));
-  display: grid;
-  gap: 1px;
-  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--panel-2);
   box-shadow: var(--shadow-lg);
-  overflow-y: auto;
-  animation: pop 130ms var(--ease);
+  animation: mx-unfold 125ms var(--expo);
 }
-.dropdown-menu.up {
-  animation-name: pop-up;
-}
-.dropdown-menu.with-search {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
+.menu-arrow { position: absolute; width: 10px; height: 10px; border: solid var(--line); border-width: 1px 0 0 1px; border-top-left-radius: 2px; background: var(--panel-2); rotate: 45deg; }
+.dropdown-menu > .menu-arrow { top: -6px; }
+.dropdown-menu.up > .menu-arrow { top: auto; bottom: -6px; rotate: 225deg; }
 .dropdown-menu.with-search .search {
   flex: none;
   margin-bottom: 4px;
 }
 .dropdown-menu .dropdown-list {
+  position: relative;
   display: grid;
-  min-height: 0;
-  gap: 1px;
-}
-.dropdown-menu.with-search .dropdown-list {
   flex: 1;
+  align-content: start;
+  min-height: 0;
+  gap: 2px;
   overflow-y: auto;
 }
 .dropdown-menu .dropdown-list p {
@@ -544,23 +542,19 @@ input[type="checkbox"]:disabled {
   font-size: var(--fs-card);
   font-weight: 600;
 }
-@keyframes pop-up {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
 .dropdown-menu button {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 40px;
   padding: 8px 12px;
   line-height: 20px;
   border: 0;
-  border-radius: var(--r-xs);
+  border-radius: 10px;
   color: var(--text-2);
   background: transparent;
-  font-size: var(--fs-card);
+  font-size: var(--fs-body);
+  font-weight: 600;
   text-align: left;
   white-space: nowrap;
 }
@@ -581,10 +575,10 @@ input[type="checkbox"]:disabled {
   font-size: var(--fs-body);
 }
 .dropdown-menu button.chosen svg {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   margin-left: auto;
-  color: var(--text-2);
+  color: var(--text);
 }
 .dropdown-menu button.chosen small + svg {
   margin-left: 0;
@@ -931,34 +925,34 @@ input[type="checkbox"]:disabled {
 .toast-stack {
   position: fixed;
   z-index: 90;
-  right: 18px;
+  right: 24px;
   bottom: 100px;
   display: grid;
   gap: 8px;
-  align-content: end; overflow-y: auto; overflow-x: hidden; width: min(330px, calc(100vw - 36px)); max-height: calc(100vh - 120px);
+  align-content: end; overflow-y: auto; overflow-x: hidden; width: min(400px, calc(100vw - 36px)); max-height: calc(100vh - 120px);
 }
 .task-toast,
 .toast {
-  padding: 12px 12px;
+  padding: 16px;
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: var(--r-xl);
   background: var(--panel-2);
-  box-shadow: var(--shadow-lg);
-  animation: toast-in 320ms var(--ease);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.25), 0 1px 3px rgba(0, 0, 0, 0.3);
+  animation: toast-in 250ms ease-in-out;
 }
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateX(calc(100% + 24px));
+    transform: translateY(100%) scale(0.8);
   }
 }
 .toast.leaving {
-  animation: toast-out 180ms var(--ease) forwards;
+  animation: toast-out 250ms ease-in-out forwards;
 }
 @keyframes toast-out {
   to {
     opacity: 0;
-    transform: translateX(calc(100% + 24px));
+    transform: translateX(100%) scale(0.8);
   }
 }
 @media (prefers-reduced-motion: reduce) {

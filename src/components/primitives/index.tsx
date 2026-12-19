@@ -111,7 +111,7 @@ export function SearchField({ value, onChange, placeholder, label, className, ch
   );
 }
 
-type FilterTab<T extends string> = { value: T; label: ReactNode; dot?: boolean };
+type FilterTab<T extends string> = { value: T; icon?: string; label: ReactNode; dot?: boolean };
 
 export function FilterTabs<T extends string>({ value, options, onChange, label, className }: {
   value: T;
@@ -131,6 +131,7 @@ export function FilterTabs<T extends string>({ value, options, onChange, label, 
           className={cx("ui-tab", one.value === value && "on")}
           onClick={() => onChange(one.value)}
         >
+          {one.icon && <Icon name={one.icon} />}
           {one.label}
           {one.dot && <i className="ui-tab-dot" aria-hidden />}
         </button>
@@ -310,7 +311,7 @@ export function DropdownMenu({ trigger, items, align = "end", side, mark = "chec
     <RadixMenu.Root>
       <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
       <RadixMenu.Portal>
-        <RadixMenu.Content className={cx("menu", mark === "dot" && "menu-dots")} align={align} side={side} sideOffset={6}>
+        <RadixMenu.Content className={cx("menu", mark === "dot" && "menu-dots")} align={align} side={side} sideOffset={8} collisionPadding={8}>
           {items.map((one, index) => (
             <Fragment key={index}>
               {one.heading && (

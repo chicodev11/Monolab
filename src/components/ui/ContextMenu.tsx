@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
+import { stepFocus } from "../../lib/stepFocus";
 
 export type ContextItem =
   | { label: string; icon?: string; hint?: string; danger?: boolean; disabled?: boolean; onSelect: () => void }
@@ -9,11 +10,13 @@ export type ContextItem =
 export function ContextMenu({
   x,
   y,
+  from,
   items,
   onClose,
 }: {
   x: number;
   y: number;
+  from?: { x: number; y: number };
   items: ContextItem[];
   onClose: () => void;
 }) {
@@ -36,6 +39,7 @@ export function ContextMenu({
     };
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
+      else if (box.current) stepFocus(event, box.current);
     };
     window.addEventListener("mousedown", close, true);
     window.addEventListener("wheel", close, true);
@@ -60,7 +64,7 @@ export function ContextMenu({
       className="context-menu"
       role="menu"
       tabIndex={-1}
-      style={{ left: spot.left, top: spot.top }}
+      style={{ left: spot.left, top: spot.top, transformOrigin: `${(from?.x ?? x) - spot.left}px ${(from?.y ?? y) - spot.top}px` }}
       onContextMenu={(event) => event.preventDefault()}
     >
       {shown.map((one, index) =>

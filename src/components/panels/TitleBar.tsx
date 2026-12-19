@@ -5,9 +5,11 @@ import type { Window } from "@tauri-apps/api/window";
 export function TitleBar({
   title,
   nav,
+  crumbs,
   extra,
 }: {
   title: string;
+  crumbs?: ReactNode;
   extra?: ReactNode;
   nav?: {
     back: boolean;
@@ -76,6 +78,7 @@ export function TitleBar({
           </button>
         </div>
       )}
+      {crumbs && <div className="titlebar-crumbs" data-tauri-drag-region>{crumbs}</div>}
       {extra && <div className="titlebar-extra">{extra}</div>}
       {appWindow && (
         <div className="window-controls">

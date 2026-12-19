@@ -30,19 +30,20 @@ export function AppSettingsModal({ app }: { app: AppController }) {
 <>
 {modal === "settings" && (
               <>
+                <h2 className="tabbed-title">{tr("App settings")}</h2>
                 <FilterTabs
                   className="settings-tabs"
                   label={tr("App settings")}
                   value={settingsTab}
                   onChange={setSettingsTab}
                   options={[
-                    { value: "general", label: tr("General") },
-                    { value: "server", label: tr("Servers") },
-                    { value: "notify", label: tr("Notifications") },
-                    ...(onWeb ? [] : [{ value: "account" as const, label: tr("Account") }]),
-                    { value: "trash", label: tr("Trash") },
-                    { value: "about", label: tr("About") },
-                    ...(staff ? [{ value: "staff" as const, label: tr("Staff") }] : []),
+                    { value: "general", icon: "sparkles", label: tr("General") },
+                    { value: "server", icon: "server", label: tr("Servers") },
+                    { value: "notify", icon: "bell", label: tr("Notifications") },
+                    ...(onWeb ? [] : [{ value: "account" as const, icon: "user", label: tr("Account") }]),
+                    { value: "trash", icon: "trash", label: tr("Trash") },
+                    { value: "about", icon: "info", label: tr("About") },
+                    ...(staff ? [{ value: "staff" as const, icon: "shield", label: tr("Staff") }] : []),
                   ]}
                 />
                 <div className="settings-dialog-body app-settings">

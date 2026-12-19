@@ -3,6 +3,13 @@ import { flushSync } from "react-dom";
 const GLIDE = "cubic-bezier(0.4, 0, 0.2, 1)";
 const DIALOG = ".modal-backdrop:not(.as-panel)";
 const BAR = ".file-float";
+const POP = ".dropdown-menu, .context-menu";
+const TIP = ".tip.placed";
+const STACK = ".toast-stack";
+const EXPO = "cubic-bezier(0.16, 1, 0.3, 1)";
+const POP_MS = 125;
+const TIP_MS = 80;
+const STACK_MS = 250;
 const ROW = ".list-toolbar, .list-filters, .wb-head";
 const ROW_ITEM = "button, .wb-split";
 const LEAVE_MS = 160;
@@ -85,8 +92,24 @@ function settleDialogs(gone: { node: HTMLElement; parent: Node; next: Node | nul
   }
 }
 
+const places = new WeakMap<Element, number>();
+
+function settleStack() {
+  const stack = document.querySelector(STACK);
+  if (!stack) return;
+  for (const one of stack.children) {
+    if (!(one instanceof HTMLElement)) continue;
+    const before = places.get(one);
+    const now = one.offsetTop;
+    places.set(one, now);
+    if (before === undefined || before === now) continue;
+    one.animate([{ translate: `0 ${before - now}px` }, { translate: "0 0" }], { duration: STACK_MS, easing: "ease-in-out" });
+  }
+}
+
 function watchLeaving(records: MutationRecord[]) {
   if (stillMotion()) return;
+  if (records.some(({ target }) => target instanceof Element && target.matches(STACK))) settleStack();
   const fresh = new Set<Node>();
   for (const record of records) record.addedNodes.forEach((node) => fresh.add(node));
   const dialogs: { node: HTMLElement; parent: Node; next: Node | null }[] = [];
@@ -96,7 +119,16 @@ function watchLeaving(records: MutationRecord[]) {
     for (const node of removedNodes) {
       if (!(node instanceof HTMLElement) || node.isConnected || node.classList.contains("leaving")) continue;
       if (node.matches(DIALOG)) dialogs.push({ node, parent: target, next: nextSibling });
-      else if (node.matches(BAR)) {
+      else if (node.matches(POP)) {
+        if (document.querySelector(`:is(${POP}):not(.leaving)`)) continue;
+        leave(node, target, nextSibling, POP_MS, (copy) =>
+          copy.animate([{ opacity: 1, scale: "1 1" }, { opacity: 0, scale: "0.9 0.3" }], { duration: POP_MS, easing: EXPO, fill: "forwards" }),
+        );
+      } else if (node.matches(TIP)) {
+        leave(node, target, nextSibling, TIP_MS, (copy) =>
+          copy.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 1.1 }], { duration: TIP_MS, easing: "ease-out", fill: "forwards" }),
+        );
+      } else if (node.matches(BAR)) {
         leave(node, target, nextSibling, LEAVE_MS, (copy) =>
           copy.animate([{ opacity: 1, scale: 1, translate: "0 0" }, { opacity: 0, scale: 0.96, translate: "0 4px" }], { duration: LEAVE_MS, easing: "ease", fill: "forwards" }),
         );

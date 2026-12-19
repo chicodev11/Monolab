@@ -322,7 +322,7 @@ export function useAppController() {
       window.removeEventListener("keydown", stop, true);
     };
   }, []);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; items: ContextItem[] } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; from?: { x: number; y: number }; items: ContextItem[] } | null>(null);
   const contextBuilder = useRef<(target: HTMLElement) => ContextItem[]>(() => []);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   useEffect(() => {
@@ -5072,7 +5072,7 @@ ${payload.plugin}`;
     }
     if (modal === "create" && creating) return;
     const kept = modal === "settings" && historyRef.current[historyAt.current]?.panel === "settings";
-    const popups = [...document.querySelectorAll<HTMLElement>(".modal-backdrop:not(.as-panel)")].filter((one) => !(kept && one.classList.contains("settings-dialog")));
+    const popups = [...document.querySelectorAll<HTMLElement>(".modal-backdrop:not(.as-panel)")].filter((one) => !(kept && one.classList.contains("tabbed")));
     if (popups.length) {
       popups.at(-1)?.click();
       return;
@@ -5275,7 +5275,7 @@ ${payload.plugin}`;
     );
   const openRunMenu = (event: React.MouseEvent<HTMLElement>, items: ContextItem[]) => {
     const box = event.currentTarget.getBoundingClientRect();
-    setContextMenu({ x: box.left, y: box.bottom + 4, items });
+    setContextMenu({ x: box.left, y: box.bottom + 8, from: { x: box.left + box.width / 2, y: box.top + box.height / 2 }, items });
   };
   const railOn = (id: Tool) => tool === id || (id === "properties" && tool === "config") || ((id === "console" || id === "overview") && tool === "shell");
   const runControls = selected ? (
@@ -5369,7 +5369,7 @@ ${payload.plugin}`;
           ])
         }
       >
-        <Icon name="dots" />
+        <Icon name="more" />
       </button>
     )}
   </div>

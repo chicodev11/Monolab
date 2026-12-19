@@ -8,10 +8,15 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); font-size: var(--fs-body); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sftp-ghost svg { width: 14px; height: 14px; flex: none; }
-.tip.placed { transform: none; transform-origin: 50% 100%; animation: tip-in-placed 125ms var(--ease); }
-.tip.placed.instant { animation: none; }
+.tip.placed { transform: none; transform-origin: 50% 100%; animation: tip-in-placed 100ms ease-out; }
+.tip.placed.side { transform-origin: 0 50%; }
+.tip.placed.moving, .tip.placed.moving .tip-arrow { transition: left 150ms var(--expo), top 150ms var(--expo); }
+.tip-arrow { position: absolute; width: 8px; height: 8px; border: solid var(--line); border-width: 0 1px 1px 0; background: var(--panel-2); rotate: 45deg; }
+.tip.placed.below .tip-arrow { rotate: 225deg; }
+.tip.placed.side .tip-arrow { rotate: 135deg; }
+@media (prefers-reduced-motion: reduce) { .tip.placed, .tip.placed.moving, .tip.placed.moving .tip-arrow { animation: none; transition: none; } }
 .tip.placed.below { transform-origin: 50% 0; }
-@keyframes tip-in-placed { from { opacity: 0; transform: scale(0.97); } }
+@keyframes tip-in-placed { from { opacity: 0; scale: 0.9; } }
 .pt-when { display: grid; gap: 8px; }
 .pt-when-body { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 40px; font-size: var(--fs-card); }
 .pt-when-body .pt-cron { flex: 1; }
@@ -279,7 +284,7 @@
 .ide,
 .core-mark,
 .console-hints {
-  border-color: transparent;
+  border-color: var(--line-soft);
 }
 .server-card:hover,
 .server-card.running,
@@ -287,7 +292,7 @@
 .setting-card:hover,
 .catalog-card:hover,
 .backup-row:hover {
-  border-color: transparent;
+  border-color: var(--line);
 }
 .dropdown-menu,
 .menu,
@@ -297,7 +302,7 @@
 .palette,
 .file-float,
 .sftp-ghost {
-  border-color: var(--line-soft);
+  border-color: var(--line);
 }
 
 .add-modal h2,
@@ -327,7 +332,7 @@
   transform: none; align-items: center; min-height: 76px;
 }
 .server-layout.cards .server-card:hover {
-  background: var(--raise);
+  background: var(--panel-2);
   transform: none;
 }
 .server-layout.cards .server-card.dragging { opacity: 0.3; }
@@ -433,8 +438,6 @@
   letter-spacing: -0.03em;
 }
 
-.button.ghost,
-.button.ghost:hover:not(:disabled) { border-color: transparent; }
 .button.danger:hover:not(:disabled) { border-color: transparent; background: color-mix(in srgb, var(--danger) 24%, transparent); }
 .pick-chip:hover { border-color: transparent; background: var(--raise-hover); }
 .chip.ok, .chip.warn, .chip.danger { border-color: transparent; }
@@ -668,7 +671,7 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
 
 .list-summary { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 12px; }
 @media (max-width: 560px) { .list-summary { grid-template-columns: repeat(6, minmax(0, 1fr)); } .list-summary > * { grid-column: span 2; } .list-summary > :nth-child(n+4) { grid-column: span 3; } }
-.list-summary > div { border-color: transparent; background: var(--bg); }
+.list-summary > div { border-color: var(--line-soft); background: var(--bg); }
 .list-summary strong small { color: var(--text-4); font-size: var(--fs-card); }
 .list-summary strong.on { color: var(--ok); }
 .list-summary .summary-seats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }

@@ -1,5 +1,4 @@
-const ROWS = ".ui-tabs, .segmented, .wb-seg:not(.slide), .place-tabs";
-const LINES = ".srv-tabs";
+const ROWS = ".ui-tabs, .segmented, .wb-seg, .place-tabs, .srv-tabs";
 const CHOSEN = ':scope > .on, :scope > [aria-selected="true"], :scope > [aria-checked="true"]';
 
 const marks = new WeakMap<HTMLElement, { tab: HTMLElement; x: number; y: number }>();
@@ -8,7 +7,7 @@ export function stretch(from: number, to: number): [string, string] {
   return to < from ? ["0ms", "100ms"] : ["100ms", "0ms"];
 }
 
-function move(row: HTMLElement, tab: HTMLElement, ready: string) {
+function move(row: HTMLElement, tab: HTMLElement) {
   const last = marks.get(row);
   const x = tab.offsetLeft;
   const y = tab.offsetTop;
@@ -20,7 +19,7 @@ function move(row: HTMLElement, tab: HTMLElement, ready: string) {
     row.style.setProperty("--go-right", right);
     row.style.setProperty("--go-top", top);
     row.style.setProperty("--go-bottom", bottom);
-  } else if (last && (last.x !== x || last.y !== y)) row.classList.remove(ready);
+  } else if (last && (last.x !== x || last.y !== y)) row.classList.remove("pill-ready");
 }
 
 function clear(row: HTMLElement) {
@@ -42,7 +41,7 @@ function place(row: HTMLElement) {
     row.style.setProperty("--pill-radius", look.borderRadius);
     row.classList.add("pill-anim");
   }
-  move(row, chosen, "pill-ready");
+  move(row, chosen);
   row.style.setProperty("--pill-x", `${chosen.offsetLeft}px`);
   row.style.setProperty("--pill-y", `${chosen.offsetTop}px`);
   row.style.setProperty("--pill-w", `${chosen.offsetWidth}px`);
@@ -50,25 +49,11 @@ function place(row: HTMLElement) {
   if (!row.classList.contains("pill-ready")) requestAnimationFrame(() => row.classList.add("pill-ready"));
 }
 
-function underline(row: HTMLElement) {
-  const chosen = row.querySelector<HTMLElement>(":scope > .on");
-  if (!chosen || chosen.offsetWidth === 0) {
-    row.classList.remove("line-anim", "line-ready");
-    return;
-  }
-  row.classList.add("line-anim");
-  move(row, chosen, "line-ready");
-  row.style.setProperty("--line-x", `${chosen.offsetLeft}px`);
-  row.style.setProperty("--line-w", `${chosen.offsetWidth}px`);
-  if (!row.classList.contains("line-ready")) requestAnimationFrame(() => row.classList.add("line-ready"));
-}
-
 export function watchPillMarks() {
   let queued = false;
   const pass = () => {
     queued = false;
     document.querySelectorAll<HTMLElement>(ROWS).forEach(place);
-    document.querySelectorAll<HTMLElement>(LINES).forEach(underline);
   };
   const queue = () => {
     if (queued) return;

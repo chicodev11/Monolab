@@ -1,15 +1,15 @@
-.wb-homerail { display: flex; flex: 0 0 72px; margin: 0; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0 16px; overflow-y: auto; scrollbar-width: none; }
+.wb-homerail { display: flex; flex: 0 0 64px; margin: 0; flex-direction: column; align-items: center; gap: 4px; padding: 0 0 8px; overflow-y: auto; scrollbar-width: none; }
 .wb-homerail::-webkit-scrollbar { display: none; }
 .wb-homerail button { position: relative; display: grid; flex: none; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-3); cursor: pointer; transition: background var(--fast), color var(--fast); }
 .wb-homerail button svg { width: 22px; height: 22px; }
 .wb-homerail button > span:not(.wb-count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .wb-homerail button:hover { background: var(--raise); color: var(--text); }
-.wb-homerail button.on { background: var(--raise); color: var(--text); }
+.wb-homerail button.on { background: var(--raise-hover); color: var(--text); }
 .wb-homerail button.on::before { position: absolute; left: -12px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 var(--r-xs) var(--r-xs) 0; background: var(--text); content: none; }
 .wb-homerail .wb-dot { position: absolute; top: 8px; right: 8px; }
 .wb-homerail-gap { flex: 1; }
 .app-shell.wb:not(.in-server) .wb-body .workspace { padding-top: 12px; padding-left: 0; }
-.app-frame:has(.wb-homerail) .modal-backdrop.as-panel { left: 72px; }
+.app-frame:has(.wb-homerail) .modal-backdrop.as-panel { left: 64px; }
 .app-frame:has(.wb-homerail) { --wb-top-h: 0px; }
 
 .relay-join { display: flex; gap: 8px; }
@@ -564,4 +564,4 @@
 .app-shell.wb .studio-page .studio-group + .studio-group { margin-top: 0; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .agent-home.compact .agent-side { padding: 16px 16px 16px 16px; border-right: 0; }
 .agent-home.compact .agent-main { padding: 0 12px 12px; }
-.app-shell.wb.in-server:has(.wb-homerail) { --home-w: 72px; }
+.app-shell.wb.in-server:has(.wb-homerail) { --home-w: 64px; }

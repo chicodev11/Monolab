@@ -73,7 +73,7 @@ export const modalShell: Record<Modal, string> = {
   tasks: "as-panel",
   web: "as-panel",
   monolink: "as-panel",
-  settings: "as-panel",
+  settings: "tabbed",
   hydro: "as-panel",
   sftp: "as-panel",
   trash: "as-panel",

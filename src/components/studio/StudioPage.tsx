@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties , type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState , type ReactNode } from "react";
 import type { StudioAssets, StudioOverview, StudioResource } from "../../lib/bindings";
 import { listenTo, onWeb } from "../../lib/bridge";
 import { relativeTime } from "../../lib/format";
@@ -922,7 +922,7 @@ export function StudioPage({
                 </span>
               </div>
               <div className="studio-views">
-                <div className={`wb-seg slide ${views.length === 3 ? "three" : ""}`} role="tablist" aria-label={tr("View")} style={{ "--at": Math.max(0, views.findIndex(([value]) => value === shownMode)) } as CSSProperties}>
+                <div className="wb-seg" role="tablist" aria-label={tr("View")}>
                   {views.map(([value, label]) => (
                     <button key={value} type="button" role="tab" aria-selected={shownMode === value} className={shownMode === value ? "on" : ""} onClick={() => setMode(value)}>
                       {label}

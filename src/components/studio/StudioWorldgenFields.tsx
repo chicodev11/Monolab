@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { WorldgenPreview } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
@@ -248,7 +248,7 @@ function WorldgenMap({ generator, seed, world }: { generator: StudioData; seed: 
         </button>
       </div>
       {!map?.vanilla && (
-        <div className="wb-seg slide studio-worldgen-view" role="tablist" aria-label={tr("Map shows")} style={{ "--at": biomeView ? 1 : 0 } as CSSProperties}>
+        <div className="wb-seg studio-worldgen-view" role="tablist" aria-label={tr("Map shows")}>
           <button type="button" role="tab" aria-selected={!biomeView} className={biomeView ? "" : "on"} onClick={() => setBiomeView(false)}>
             {tr("Ground")}
           </button>

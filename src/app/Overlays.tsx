@@ -22,7 +22,7 @@ export function Overlays({ app }: { app: AppController }) {
   return (
 <>
 {contextMenu && (
-        <ContextMenu x={contextMenu.x} y={contextMenu.y} items={contextMenu.items} onClose={closeContextMenu} />
+        <ContextMenu x={contextMenu.x} y={contextMenu.y} from={contextMenu.from} items={contextMenu.items} onClose={closeContextMenu} />
       )}
       {!onWeb && (
         <TeamAgentAsks

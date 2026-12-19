@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
 import type { AddonStatus as GenAddonStatus, GameEvent_Serialize, LiveState_Serialize, ResourceSample as GenResourceSample, ResourceSnapshot, TpsSnapshot } from "../../lib/bindings";
@@ -152,7 +152,7 @@ export function MonitorPage({
         return (
         <div className="tool-content monitor-page" ref={pageRef}>
           <div className="wb-head">
-            <div className="wb-seg slide mon-view" role="tablist" aria-label={tr("View")} style={{ "--at": advancedMonitor ? 1 : 0 } as CSSProperties}>
+            <div className="wb-seg mon-view" role="tablist" aria-label={tr("View")}>
               {([[false, tr("Basic")], [true, tr("Advanced")]] as const).map(([value, label]) => (
                 <button
                   key={label}

@@ -14,7 +14,7 @@ import { ChevronsLeft, ChevronsRight,
   Bell, Settings2, ListOrdered, ArchiveRestore, StickyNote, Globe, FolderSync, Coffee, OctagonX, LayoutDashboard,
   Link as LinkIcon,
   Hand, FilePenLine, ShieldAlert,
-  Scissors, ClipboardPaste, ExternalLink, ArrowLeft, TextSelect, Pickaxe, Axe, PawPrint, Hammer, Factory, Biohazard, Bone, Car, Disc3, Leaf,
+  Scissors, ClipboardPaste, ExternalLink, ArrowLeft, TextSelect, Pickaxe, Axe, PawPrint, ArrowDownAZ, ArrowRightLeft, ChevronsUpDown, CircleStop, EllipsisVertical, ListTree, Timer, Hammer, Factory, Biohazard, Bone, Car, Disc3, Leaf,
 } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -142,6 +142,13 @@ const ICONS: Record<string, LucideIcon> = {
   bell: Bell,
   link: LinkIcon,
   memo: StickyNote,
+  sort: ArrowDownAZ,
+  swap: ArrowRightLeft,
+  updown: ChevronsUpDown,
+  more: EllipsisVertical,
+  tree: ListTree,
+  "stop-circle": CircleStop,
+  timer: Timer,
 };
 
 export function Icon({ name }: { name: string }) {

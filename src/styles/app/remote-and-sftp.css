@@ -48,13 +48,12 @@
 }
 .place-mark {
   position: absolute;
-  top: 4px;
-  bottom: 4px;
-  border-radius: var(--r-full);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.22);
-  pointer-events: none; background: var(--panel);
+  top: 3px;
+  bottom: 3px;
+  border-radius: 10px;
+  pointer-events: none; background: var(--raise-hover);
 }
-.place-mark.ready { transition: left 260ms var(--spring), width 260ms var(--spring); }
+.place-mark.ready { transition: left 200ms var(--glide), width 200ms var(--glide); }
 .place-tabs > button {
   position: relative;
   z-index: 1;
@@ -171,7 +170,7 @@
 }
 .ssh-add-card:hover { background: var(--raise); border-color: var(--text-4); color: var(--text); }
 .ssh-add-card > svg { width: 22px; height: 22px; flex: none; }
-.ssh-add-card span { display: grid; gap: 2px; }
+.ssh-add-card > span { display: grid; gap: 2px; }
 .ssh-add-card small { color: var(--text-3); font-size: var(--fs-label); }
 .ssh-form-title strong { font-size: var(--fs-card); }
 .ssh-step { display: grid; gap: 8px; border-top: 1px solid var(--line-soft); border-top-color: transparent; padding-top: 20px; }
