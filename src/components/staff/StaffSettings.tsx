@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "../ui/Icon";
+import { instanceNav } from "../../app/shared";
 import { tr } from "../../lib/i18n";
 import { fileSize, relativeTime } from "../../lib/format";
 import { NO_SERVICE, staffApi, staffError, type ServiceState } from "../../lib/service";
@@ -100,70 +101,195 @@ function useLoad<T>(path: string | null, round: number, setBusy: (on: boolean) =
   return [data, reload] as const;
 }
 
-function Tile({ value, label }: { value: string | number; label: string }) {
-  return (
-    <div className="staff-tile">
-      <strong>{value}</strong>
-      <small>{label}</small>
-    </div>
-  );
+function compareVersions(one: string, two: string): number {
+  const left = one.split(/[.-]/).map((part) => Number(part) || 0);
+  const right = two.split(/[.-]/).map((part) => Number(part) || 0);
+  for (let at = 0; at < Math.max(left.length, right.length); at++) {
+    const gap = (left[at] ?? 0) - (right[at] ?? 0);
+    if (gap) return gap;
+  }
+  return 0;
 }
 
-function Table({ title, rows }: { title: string; rows: [string, string | number][] }) {
+function newest(rows: Pairs, known = 0): string | null {
+  if (known > 0) return String(known);
+  const keys = rows.map(([key]) => key).filter((key) => /\d/.test(key) && key !== "0");
+  if (!keys.length) return null;
+  return keys.reduce((best, key) => (compareVersions(key, best) > 0 ? key : best));
+}
+
+function Bars({ title, icon, rows, latest, label }: { title: string; icon: string; rows: Pairs; latest?: string | null; label?: (key: string) => string }) {
+  const top = Math.max(1, ...rows.map(([, value]) => value));
   return (
-    <div className="staff-table">
-      <h4>{title}</h4>
-      {rows.length === 0 ? (
-        <p className="staff-none">{tr("Nothing yet")}</p>
-      ) : (
-        rows.map(([key, value], at) => (
-          <div key={`${key}-${at}`}>
-            <span title={key}>{key}</span>
-            <span>{value}</span>
-          </div>
-        ))
-      )}
-    </div>
+    <section className="settings-group">
+      <h3 className="settings-group-title">
+        <Icon name={icon} />
+        {title}
+      </h3>
+      <div className="staff-card staff-bars">
+        {rows.length === 0 ? (
+          <p className="staff-none">{tr("Nothing yet")}</p>
+        ) : (
+          rows.map(([key, value], at) => {
+            const old = latest != null && /\d/.test(key) && key !== "0" && compareVersions(key, latest) < 0;
+            return (
+              <div className={`staff-bar${old ? " old" : ""}`} key={`${key}-${at}`}>
+                <span className="staff-bar-key" title={key}>
+                  {label ? label(key) : key}
+                  {latest != null && key === latest && <small>{tr("Latest")}</small>}
+                </span>
+                <span className="staff-bar-track" aria-hidden>
+                  <span style={{ width: `${Math.max(2, Math.round((value / top) * 100))}%` }} />
+                </span>
+                <span className="staff-bar-value">{value}</span>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </section>
   );
 }
 
 function dayLabel(back: number): string {
   if (back === 0) return tr("Today");
   const day = new Date(Date.now() - back * 86_400_000);
-  return day.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  return day.toLocaleDateString(undefined, { month: "numeric", day: "numeric", timeZone: "UTC" });
+}
+
+function tabNames(): Record<string, string> {
+  const names: Record<string, string> = Object.fromEntries(instanceNav().map((one) => [one.id, one.label]));
+  names.console = tr("Console");
+  names.shell = tr("Terminal");
+  names.config = names.properties;
+  names["home-servers"] = tr("My servers");
+  names["home-agent"] = tr("Agent");
+  names["home-client"] = tr("Client");
+  return names;
+}
+
+function mergeTabs(rows: Pairs, names: Record<string, string>): Pairs {
+  const sums = new Map<string, number>();
+  for (const [key, value] of rows) {
+    const name = names[key] ?? key;
+    sums.set(name, (sums.get(name) ?? 0) + value);
+  }
+  return [...sums.entries()].sort((one, two) => two[1] - one[1]).slice(0, 16);
 }
 
 function Stats({ round, setBusy, onError }: { round: number; setBusy: (on: boolean) => void; onError: (message: string) => void }) {
   const [data] = useLoad<Overview>("/v2/staff/overview", round, setBusy, onError);
+  const [service] = useLoad<{ service: ServiceState }>("/v2/staff/service", round, setBusy, onError);
   if (!data) return null;
   const proxy = data.proxy;
+  const state = service?.service.maintenance
+    ? { dot: "crashed", text: tr("Maintenance mode is on") }
+    : proxy?.paused || service?.service.relay_paused
+      ? { dot: "starting", text: tr("The relay is paused") }
+      : !proxy
+        ? { dot: "stopped", text: tr("The relay isn't running") }
+        : { dot: "running", text: tr("Running normally") };
+  const days = [...data.relay_days].map((bytes, back) => ({ bytes, back })).reverse();
+  const most = Math.max(1, ...days.map((one) => one.bytes));
+  const names = tabNames();
+  const none = (key: string) => (key === "0" ? tr("None") : key);
   return (
     <>
-      <div className="staff-tiles">
-        <Tile value={data.active.today} label={tr("Active today")} />
-        <Tile value={data.active.week} label={tr("Active in 7 days")} />
-        <Tile value={data.active.month} label={tr("Active in 30 days")} />
-        <Tile value={data.installs} label={tr("Installs seen in 30 days")} />
-        <Tile value={data.accounts} label={tr("Accounts")} />
-        <Tile value={data.devices} label={tr("Signed-in devices")} />
-        <Tile value={data.connected} label={tr("Apps connected now")} />
-        <Tile value={proxy ? proxy.players : "—"} label={tr("Relay players now")} />
-        <Tile value={proxy ? proxy.apps : "—"} label={tr("Servers on the relay now")} />
-        <Tile value={fileSize(data.relay_today)} label={tr("Relay traffic today")} />
-        <Tile value={data.names.relay + data.names.direct} label={tr("mnlab.cc addresses")} />
-        <Tile value={data.names.held} label={tr("Addresses on 7-day hold")} />
+      <div className="staff-status">
+        <div className="staff-status-state">
+          <span className={`status-dot status-${state.dot}`} />
+          <strong>{state.text}</strong>
+        </div>
+        <dl className="staff-now">
+          <div>
+            <dt>{tr("Apps connected now")}</dt>
+            <dd>{data.connected}</dd>
+          </div>
+          <div>
+            <dt>{tr("Relay players now")}</dt>
+            <dd>{proxy ? proxy.players : "—"}</dd>
+          </div>
+          <div>
+            <dt>{tr("Servers on the relay now")}</dt>
+            <dd>{proxy ? proxy.apps : "—"}</dd>
+          </div>
+          <div>
+            <dt>{tr("Relay traffic today")}</dt>
+            <dd>{fileSize(data.relay_today)}</dd>
+          </div>
+        </dl>
       </div>
-      <div className="staff-tables">
-        <Table title={tr("App version")} rows={data.by_app} />
-        <Table title={tr("OS")} rows={data.by_os} />
-        <Table title={tr("Add-on version")} rows={data.by_addon} />
-        <Table title={tr("Pumpkin fork build")} rows={data.by_fork} />
-        <Table title={tr("Relay traffic by day")} rows={data.relay_days.map((bytes, back) => [dayLabel(back), fileSize(bytes)])} />
-        <Table title={tr("Tabs opened in 30 days")} rows={data.by_tab.slice(0, 20)} />
+      <div className="staff-pair">
+        <section className="settings-group">
+          <h3 className="settings-group-title">
+            <Icon name="users" />
+            {tr("People")}
+          </h3>
+          <div className="staff-card">
+            <dl className="staff-big">
+              <div>
+                <dt>{tr("Active today")}</dt>
+                <dd>{data.active.today}</dd>
+              </div>
+              <div>
+                <dt>{tr("Active in 7 days")}</dt>
+                <dd>{data.active.week}</dd>
+              </div>
+              <div>
+                <dt>{tr("Active in 30 days")}</dt>
+                <dd>{data.active.month}</dd>
+              </div>
+            </dl>
+            <dl className="staff-small">
+              <div>
+                <dt>{tr("Installs seen in 30 days")}</dt>
+                <dd>{data.installs}</dd>
+              </div>
+              <div>
+                <dt>{tr("Accounts")}</dt>
+                <dd>{data.accounts}</dd>
+              </div>
+              <div>
+                <dt>{tr("Signed-in devices")}</dt>
+                <dd>{data.devices}</dd>
+              </div>
+              <div>
+                <dt>{tr("mnlab.cc addresses")}</dt>
+                <dd>{data.names.relay + data.names.direct}</dd>
+              </div>
+              <div>
+                <dt>{tr("Addresses on 7-day hold")}</dt>
+                <dd>{data.names.held}</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+        <section className="settings-group">
+          <h3 className="settings-group-title">
+            <Icon name="activity" />
+            {tr("Relay traffic by day")}
+          </h3>
+          <div className="staff-card staff-days">
+            {days.map((one) => (
+              <div className="staff-day" key={one.back} data-tip={fileSize(one.bytes)}>
+                <span className="staff-day-bar" aria-hidden>
+                  <span style={{ height: `${one.bytes ? Math.max(4, Math.round((one.bytes / most) * 100)) : 0}%` }} />
+                </span>
+                <small>{dayLabel(one.back)}</small>
+                <strong>{fileSize(one.bytes)}</strong>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
-      <p className="staff-foot">
-        {tr("Counts come from apps that send anonymous usage counts. Days are UTC. Latest add-on {0}, fork build {1}.", [data.latest.addon, data.latest.fork])}
-      </p>
+      <div className="staff-quad">
+        <Bars title={tr("App version")} icon="package" rows={data.by_app} latest={newest(data.by_app)} />
+        <Bars title={tr("Add-on version")} icon="puzzle" rows={data.by_addon} latest={newest(data.by_addon, data.latest.addon)} label={none} />
+        <Bars title={tr("Pumpkin fork build")} icon="layers" rows={data.by_fork} latest={newest(data.by_fork, data.latest.fork)} label={none} />
+        <Bars title={tr("OS")} icon="monitor" rows={data.by_os} />
+      </div>
+      <Bars title={tr("Tabs opened in 30 days")} icon="grid" rows={mergeTabs(data.by_tab, names)} />
+      <p className="staff-foot">{tr("Counts come from apps that send anonymous usage counts. Days are UTC.")}</p>
     </>
   );
 }
@@ -330,7 +456,11 @@ function PersonView({ id, round, setBusy, onBack, onError, onNotice, confirm }: 
           </div>
         </div>
       </div>
-      <h4 className="settings-subhead">{tr("Devices")}</h4>
+      <section className="settings-group">
+      <h3 className="settings-group-title">
+        <Icon name="monitor" />
+        {tr("Devices")}
+      </h3>
       <div className="ov-list">
         {data.devices.length === 0 ? (
           <p className="staff-none">{tr("No signed-in devices")}</p>
@@ -359,7 +489,12 @@ function PersonView({ id, round, setBusy, onBack, onError, onNotice, confirm }: 
           ))
         )}
       </div>
-      <h4 className="settings-subhead">{tr("mnlab.cc addresses")}</h4>
+      </section>
+      <section className="settings-group">
+      <h3 className="settings-group-title">
+        <Icon name="globe" />
+        {tr("mnlab.cc addresses")}
+      </h3>
       <div className="ov-list">
         {data.names.length === 0 ? (
           <p className="staff-none">{tr("No addresses")}</p>
@@ -391,7 +526,12 @@ function PersonView({ id, round, setBusy, onBack, onError, onNotice, confirm }: 
           ))
         )}
       </div>
-      <h4 className="settings-subhead">{tr("Teams")}</h4>
+      </section>
+      <section className="settings-group">
+      <h3 className="settings-group-title">
+        <Icon name="users" />
+        {tr("Teams")}
+      </h3>
       <div className="ov-list">
         {data.teams.length === 0 ? (
           <p className="staff-none">{tr("Not in any team")}</p>
@@ -409,6 +549,7 @@ function PersonView({ id, round, setBusy, onBack, onError, onNotice, confirm }: 
           ))
         )}
       </div>
+      </section>
     </>
   );
 }
@@ -416,21 +557,35 @@ function PersonView({ id, round, setBusy, onBack, onError, onNotice, confirm }: 
 function Service({ round, setBusy, onError, onNotice, confirm }: Props & { round: number; setBusy: (on: boolean) => void }) {
   const [data, reload] = useLoad<{ service: ServiceState }>("/v2/staff/service", round, setBusy, onError);
   const [draft, setDraft] = useState<ServiceState>(NO_SERVICE);
+  const [working, setWorking] = useState(false);
   useEffect(() => {
     if (data) setDraft(data.service);
   }, [data]);
   if (!data) return null;
-  const changed = JSON.stringify(draft) !== JSON.stringify(data.service);
+  const saved = data.service;
+  const changed = draft.message !== saved.message || draft.notice !== saved.notice || draft.min_app !== saved.min_app;
   const put = (patch: Partial<ServiceState>) => setDraft((one) => ({ ...one, ...patch }));
-  const save = async () => {
-    if (draft.maintenance && !data.service.maintenance && !(await confirm(tr("Start maintenance?"), tr("Teams, sign-in, addresses and invites stop for everyone except staff until you turn it off."), tr("Start"), true))) return;
+  const send = async (next: ServiceState, done: string) => {
+    setWorking(true);
     try {
-      await staffApi("PUT", "/v2/staff/service", draft);
-      onNotice(tr("Service settings saved."));
+      await staffApi("PUT", "/v2/staff/service", next);
+      onNotice(done);
       reload();
     } catch (cause) {
       onError(staffError(cause));
+    } finally {
+      setWorking(false);
     }
+  };
+  const maintenance = async (on: boolean) => {
+    if (on && !(await confirm(tr("Start maintenance?"), tr("Teams, sign-in, addresses and invites stop for everyone except staff until you turn it off."), tr("Start"), true))) return;
+    put({ maintenance: on });
+    void send({ ...saved, maintenance: on }, on ? tr("Maintenance mode is on.") : tr("Maintenance mode is off."));
+  };
+  const pause = async (on: boolean) => {
+    if (on && !(await confirm(tr("Pause the relay?"), tr("New players can't join through tunnel addresses. Players already in stay connected."), tr("Pause"), true))) return;
+    put({ relay_paused: on });
+    void send({ ...saved, relay_paused: on }, on ? tr("The relay is paused.") : tr("The relay takes new players again."));
   };
   const dropAll = async () => {
     if (!(await confirm(tr("Disconnect everyone from the relay?"), tr("Every player joined through a tunnel address is kicked out right now. Servers reconnect by themselves."), tr("Disconnect"), true))) return;
@@ -442,61 +597,85 @@ function Service({ round, setBusy, onError, onNotice, confirm }: Props & { round
     }
   };
   return (
-    <div className="ov-list">
-      <div className="ov-row">
-        <div className="ov-name">
-          <strong>{tr("Maintenance mode")}</strong>
-          <small>{tr("Teams, sign-in, addresses and invites stop for everyone except staff. Apps show the message below.")}</small>
+    <>
+      <section className="settings-group">
+        <h3 className="settings-group-title">
+          <Icon name="power" />
+          {tr("Takes effect right away")}
+        </h3>
+        <div className="ov-list">
+          <div className="ov-row">
+            <div className="ov-name">
+              <strong>{tr("Maintenance mode")}</strong>
+              <small>{tr("Teams, sign-in, addresses and invites stop for everyone except staff. Apps show the maintenance message.")}</small>
+            </div>
+            <div className="ov-control">
+              <Switch checked={saved.maintenance} disabled={working} why={tr("Wait until it finishes.")} aria-label={tr("Maintenance mode")} onChange={(event) => void maintenance(event.target.checked)} />
+            </div>
+          </div>
+          <div className="ov-row">
+            <div className="ov-name">
+              <strong>{tr("Pause the relay")}</strong>
+              <small>{tr("New players can't join through tunnel addresses. Players already in stay connected.")}</small>
+            </div>
+            <div className="ov-control">
+              <Switch checked={saved.relay_paused} disabled={working} why={tr("Wait until it finishes.")} aria-label={tr("Pause the relay")} onChange={(event) => void pause(event.target.checked)} />
+            </div>
+          </div>
+          <div className="ov-row">
+            <div className="ov-name">
+              <strong>{tr("Disconnect everyone")}</strong>
+              <small>{tr("Kicks every player joined through a tunnel address. Servers reconnect by themselves.")}</small>
+            </div>
+            <div className="ov-control">
+              <button type="button" className="button secondary small" onClick={() => void dropAll()}>
+                {tr("Disconnect")}
+              </button>
+            </div>
+          </div>
         </div>
-        <div className="ov-control">
-          <Switch checked={draft.maintenance} onChange={(event) => put({ maintenance: event.target.checked })} />
+      </section>
+      <section className="settings-group">
+        <h3 className="settings-group-title">
+          <Icon name="message" />
+          {tr("Messages to apps")}
+        </h3>
+        <div className="ov-list">
+          <div className="ov-row">
+            <div className="ov-name">
+              <strong>{tr("Maintenance message")}</strong>
+              <small>{tr("Leave empty for the usual message.")}</small>
+            </div>
+            <div className="ov-control staff-wide">
+              <textarea className="staff-text" maxLength={300} value={draft.message} placeholder={tr("Monolink is under maintenance. Teams, sign-in and addresses will be back soon.")} onChange={(event) => put({ message: event.target.value })} />
+            </div>
+          </div>
+          <div className="ov-row">
+            <div className="ov-name">
+              <strong>{tr("Notice for every app")}</strong>
+              <small>{tr("Shown at the top of the app until each person closes it. Leave empty for none.")}</small>
+            </div>
+            <div className="ov-control staff-wide">
+              <textarea className="staff-text" maxLength={500} value={draft.notice} onChange={(event) => put({ notice: event.target.value })} />
+            </div>
+          </div>
+          <div className="ov-row">
+            <div className="ov-name">
+              <strong>{tr("Minimum app version")}</strong>
+              <small>{tr("Older apps can't use Monolink and are told to update. Leave empty for none.")}</small>
+            </div>
+            <div className="ov-control">
+              <Input className="staff-version" value={draft.min_app} placeholder="1.2.0" onChange={(event) => put({ min_app: event.target.value })} />
+            </div>
+          </div>
+          <div className="ov-row staff-save">
+            <button type="button" className="button primary" disabled={!changed || working} data-tip={!changed ? tr("Nothing has changed yet.") : undefined} onClick={() => void send({ ...saved, message: draft.message, notice: draft.notice, min_app: draft.min_app }, tr("Service settings saved."))}>
+              {tr("Save")}
+            </button>
+          </div>
         </div>
-      </div>
-      <div className="ov-row">
-        <div className="ov-name">
-          <strong>{tr("Maintenance message")}</strong>
-          <small>{tr("Leave empty for the usual message.")}</small>
-        </div>
-        <div className="ov-control staff-wide">
-          <textarea className="staff-text" maxLength={300} value={draft.message} placeholder={tr("Monolink is under maintenance. Teams, sign-in and addresses will be back soon.")} onChange={(event) => put({ message: event.target.value })} />
-        </div>
-      </div>
-      <div className="ov-row">
-        <div className="ov-name">
-          <strong>{tr("Pause the relay")}</strong>
-          <small>{tr("New players can't join through tunnel addresses. Players already in stay connected.")}</small>
-        </div>
-        <div className="ov-control">
-          <button type="button" className="button secondary danger" onClick={() => void dropAll()}>
-            {tr("Disconnect everyone")}
-          </button>
-          <Switch checked={draft.relay_paused} onChange={(event) => put({ relay_paused: event.target.checked })} />
-        </div>
-      </div>
-      <div className="ov-row">
-        <div className="ov-name">
-          <strong>{tr("Minimum app version")}</strong>
-          <small>{tr("Older apps can't use Monolink and are told to update. Leave empty for none.")}</small>
-        </div>
-        <div className="ov-control">
-          <Input className="staff-version" value={draft.min_app} placeholder="1.2.0" onChange={(event) => put({ min_app: event.target.value })} />
-        </div>
-      </div>
-      <div className="ov-row">
-        <div className="ov-name">
-          <strong>{tr("Notice for every app")}</strong>
-          <small>{tr("Shown at the top of the app until each person closes it. Leave empty for none.")}</small>
-        </div>
-        <div className="ov-control staff-wide">
-          <textarea className="staff-text" maxLength={500} value={draft.notice} onChange={(event) => put({ notice: event.target.value })} />
-        </div>
-      </div>
-      <div className="ov-row staff-save">
-        <button type="button" className="button primary" disabled={!changed} onClick={() => void save()}>
-          {tr("Save")}
-        </button>
-      </div>
-    </div>
+      </section>
+    </>
   );
 }
 
