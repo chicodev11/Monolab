@@ -3486,6 +3486,8 @@
     "Accept transfers": "전송 받기 허용",
     "Account": "계정",
     "Notifications": "알림",
+    "Notice": "공지",
+    "Update needed": "업데이트 필요",
     "Teams, sign-in, addresses and invites stop for everyone except staff. Apps show the maintenance message.": "직원 말고는 모두 팀·로그인·주소·초대를 쓸 수 없어요. 앱에는 점검 안내 문구가 보여요.",
     "Client": "클라이언트",
     "Counts come from apps that send anonymous usage counts. Days are UTC.": "익명 사용 통계를 보내는 앱만 세요. 날짜는 UTC 기준이에요.",

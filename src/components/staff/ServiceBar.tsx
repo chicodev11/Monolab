@@ -1,9 +1,31 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../ui/Icon";
 import { tr } from "../../lib/i18n";
 import { olderThan, useService } from "../../lib/service";
 
 const SEEN_KEY = "monolab.serviceNoticeSeen";
+
+export function TopBars({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = box.current;
+    const frame = element?.closest<HTMLElement>(".app-frame");
+    if (!element || !frame) return;
+    const sync = () => frame.style.setProperty("--bars-h", `${element.offsetHeight}px`);
+    sync();
+    const watch = new ResizeObserver(sync);
+    watch.observe(element);
+    return () => {
+      watch.disconnect();
+      frame.style.removeProperty("--bars-h");
+    };
+  }, []);
+  return (
+    <div className="top-bars" ref={box}>
+      {children}
+    </div>
+  );
+}
 
 export function ServiceBar({ appVersion }: { appVersion: string }) {
   const service = useService();
@@ -13,24 +35,27 @@ export function ServiceBar({ appVersion }: { appVersion: string }) {
   return (
     <>
       {service.maintenance && (
-        <div className="monolink-bar service-bar" role="status">
+        <div className="service-bar maintenance" role="alert">
           <Icon name="wrench" />
+          <strong>{tr("Maintenance")}</strong>
           <span>{service.message.trim() || tr("Monolink is under maintenance. Teams, sign-in and addresses will be back soon.")}</span>
         </div>
       )}
       {old && (
-        <div className="monolink-bar service-bar" role="status">
+        <div className="service-bar outdated" role="alert">
           <Icon name="alert" />
+          <strong>{tr("Update needed")}</strong>
           <span>{tr("This version can't use Monolink any more. Update Monolab to {0} or later.", [service.min_app])}</span>
         </div>
       )}
       {notice && notice !== seen && (
-        <div className="monolink-bar service-bar" role="status">
+        <div className="service-bar notice" role="status">
           <Icon name="bell" />
-          <span title={notice}>{notice}</span>
+          <strong>{tr("Notice")}</strong>
+          <span>{notice}</span>
           <button
             type="button"
-            className="button ghost small"
+            className="button small"
             onClick={() => {
               localStorage.setItem(SEEN_KEY, notice);
               setSeen(notice);

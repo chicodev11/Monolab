@@ -272,7 +272,7 @@
 
 
 .modal-backdrop.roomy {
-  top: var(--titlebar-h);
+  top: calc(var(--titlebar-h) + var(--bars-h, 0px));
   padding: 52px;
 }
 .modal-backdrop.roomy .add-modal {
@@ -298,7 +298,7 @@
 }
 
 .modal-backdrop.mid {
-  top: var(--titlebar-h);
+  top: calc(var(--titlebar-h) + var(--bars-h, 0px));
   padding: 24px;
 }
 .modal-backdrop.mid .add-modal {
@@ -307,7 +307,7 @@
   padding: 24px 24px;
 }
 .modal-backdrop.narrow {
-  top: var(--titlebar-h);
+  top: calc(var(--titlebar-h) + var(--bars-h, 0px));
   padding: 24px;
 }
 .modal-backdrop.narrow .add-modal {
@@ -317,7 +317,7 @@
 }
 .modal-backdrop.as-panel {
   padding: 0;
-  backdrop-filter: none; top: calc(var(--titlebar-h) + var(--wb-top-h)); left: 12px; right: 12px; bottom: 12px; border-radius: var(--r-lg); background: var(--panel);
+  backdrop-filter: none; top: calc(var(--titlebar-h) + var(--wb-top-h) + var(--bars-h, 0px)); left: 12px; right: 12px; bottom: 12px; border-radius: var(--r-lg); background: var(--panel);
 }
 .modal-backdrop.as-panel .add-modal {
   width: 100%;

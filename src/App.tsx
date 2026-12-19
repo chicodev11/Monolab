@@ -21,7 +21,7 @@ import "./components/team/TeamStorage";
 import "./components/servers/ProposalsPanel";
 import "./components/ui/ErrorBoundary";
 import { TitleBar } from "./components/panels/TitleBar";
-import { ServiceBar } from "./components/staff/ServiceBar";
+import { ServiceBar, TopBars } from "./components/staff/ServiceBar";
 import { Tooltip } from "./components/ui/Tooltip";
 import { DragScroll } from "./components/ui/DragScroll";
 import "./components/dialogs/DependencyDialog";
@@ -118,6 +118,7 @@ function App() {
           </>
         }
       />
+      <TopBars>
       {!onWeb && !onMonolink && !settings.statsNoticeSeen && (
         <div className="monolink-bar stats-banner" role="status">
           <Icon name="info" />
@@ -162,6 +163,7 @@ function App() {
           </button>
         </div>
       )}
+      </TopBars>
       <SplitRow split={split} titleOf={paneTitle} renderPane={nativePane} headOf={paneHead} main={
       <div className={`app-shell wb ${selected && page === "instance" ? "in-server" : ""}`}>
       {app.paletteOpen && <CommandPalette items={app.paletteItems()} onClose={() => app.setPaletteOpen(false)} />}
