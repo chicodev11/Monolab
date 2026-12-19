@@ -152,6 +152,8 @@ fn skip_dir(dir: &Path, name: &str) -> bool {
 
 const APP_STATE: &[&str] = &[
     "live.json",
+    "watch.json",
+    "watch.on",
     "loaded.json",
     "inventories.json",
     "integrations.json",
@@ -165,7 +167,7 @@ fn app_state(path: &str) -> bool {
     ["plugins/Monolab/", "plugins/data/monolab/", "config/monolab/"]
         .iter()
         .find_map(|home| path.strip_prefix(home))
-        .is_some_and(|rest| APP_STATE.contains(&rest) || rest.starts_with("map/") || rest.starts_with("players/"))
+        .is_some_and(|rest| APP_STATE.contains(&rest) || rest.ends_with(".tmp") || rest.starts_with("map/") || rest.starts_with("players/"))
 }
 
 fn without_comments(text: &str) -> Vec<&str> {
@@ -600,6 +602,7 @@ mod tests {
         let paths: Vec<&str> = seen.iter().map(|one| one.path.as_str()).collect();
         assert_eq!(paths, ["plugins/Monolab/studio/recipe/sword.yml"]);
         assert!(app_state("plugins/Monolab/map/status.json") && app_state("plugins/data/monolab/live.json"));
+        assert!(app_state("plugins/Monolab/watch.json") && app_state("plugins/Monolab/watch.json.tmp"));
         assert!(!app_state("plugins/Monolab/config.yml"));
         assert!(!app_state("plugins/Other/live.json"));
     }

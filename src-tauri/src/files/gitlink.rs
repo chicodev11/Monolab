@@ -31,6 +31,9 @@ usercache.json
 bluemap/
 dynmap/
 plugins/*/web/
+plugins/Monolab/live.json
+plugins/Monolab/watch.json
+plugins/Monolab/watch.on
 ";
 
 #[derive(Clone, Serialize, specta::Type)]
