@@ -397,7 +397,8 @@ async fn request(app: &AppHandle, method: &str, path: &str, body: Option<String>
         "DELETE" => http().delete(url),
         _ => return Err(json!({ "error": "bad_method" }).to_string()),
     }
-    .bearer_auth(token);
+    .bearer_auth(token)
+    .header("x-monolab-app", env!("CARGO_PKG_VERSION"));
     let request = match body {
         Some(body) => request.header("content-type", "application/json").body(body),
         None => request,

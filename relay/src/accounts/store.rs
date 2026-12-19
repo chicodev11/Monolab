@@ -319,6 +319,7 @@ impl Store {
         Self::give_numbers(&db)?;
         Self::give_kinds(&db)?;
         Self::give_name_ports(&db)?;
+        Self::give_staff(&db)?;
         Ok(Self(Mutex::new(db)))
     }
 

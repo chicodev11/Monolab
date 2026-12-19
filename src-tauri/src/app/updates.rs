@@ -545,6 +545,27 @@ async fn check_once(app: &AppHandle) -> Result<(), String> {
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 static CONNECTED: AtomicBool = AtomicBool::new(false);
 static TAB_OPENS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+static SERVICE: Mutex<Option<String>> = Mutex::new(None);
+const SERVICE_EVENT: &str = "service-state";
+
+fn remember_service(app: &AppHandle, value: Option<&Value>) {
+    let text = value.map(Value::to_string);
+    let changed = {
+        let mut held = SERVICE.locked();
+        let changed = *held != text;
+        held.clone_from(&text);
+        changed
+    };
+    if changed {
+        let _ = app.emit(SERVICE_EVENT, text);
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn service_state() -> Option<String> {
+    SERVICE.locked().clone()
+}
 const TABS_EVERY: Duration = Duration::from_secs(15 * 60);
 
 pub fn count_tab(tab: &str) {
@@ -694,6 +715,7 @@ async fn session(app: &AppHandle) -> Result<(), String> {
     };
     sink.send(Message::Text(hello.to_string().into())).await.map_err(|error| error.to_string())?;
     CONNECTED.store(true, Ordering::SeqCst);
+    let mut fresh = true;
     let counting = hello["install"].is_string();
     let mut ping = tokio::time::interval(Duration::from_secs(60));
     ping.tick().await;
@@ -705,6 +727,12 @@ async fn session(app: &AppHandle) -> Result<(), String> {
                 let Ok(Some(Ok(message))) = incoming else { return Err("closed".into()) };
                 let Message::Text(text) = message else { continue };
                 let Ok(value) = serde_json::from_str::<Value>(&text) else { continue };
+                if value["type"].as_str() == Some("service") {
+                    remember_service(app, Some(&value));
+                } else if fresh && value["type"].as_str() == Some("updates") {
+                    fresh = false;
+                    remember_service(app, value.get("service").filter(|one| one.is_object()));
+                }
                 if value["type"].as_str() == Some("updates") && newer_than_held(&value) {
                     let app = app.clone();
                     tauri::async_runtime::spawn(async move {

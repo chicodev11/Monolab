@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -27,10 +27,54 @@ const KEY_FILE: &str = "proxy-key.bin";
 const MOST_LINE: usize = 4096;
 const CHUNK: usize = 16 * 1024;
 
-#[derive(Default)]
 pub struct Live {
     pub apps: AtomicUsize,
     pub players: AtomicUsize,
+    pub paused: AtomicBool,
+    own: Mutex<HashMap<String, Own>>,
+    drops: tokio::sync::broadcast::Sender<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Own {
+    pub rate: Option<u64>,
+    pub daily: Option<u64>,
+    pub per_name: Option<u64>,
+}
+
+impl Default for Live {
+    fn default() -> Self {
+        Self {
+            apps: AtomicUsize::new(0),
+            players: AtomicUsize::new(0),
+            paused: AtomicBool::new(false),
+            own: Mutex::new(HashMap::new()),
+            drops: tokio::sync::broadcast::channel(64).0,
+        }
+    }
+}
+
+impl Live {
+    pub fn own(&self, user: &str) -> Own {
+        self.own.lock().expect("own limits poisoned").get(user).copied().unwrap_or_default()
+    }
+
+    pub fn set_own(&self, user: &str, own: Own) {
+        let mut all = self.own.lock().expect("own limits poisoned");
+        if own == Own::default() {
+            all.remove(user);
+        } else {
+            all.insert(user.to_string(), own);
+        }
+    }
+
+    pub fn drop_user(&self, user: &str) {
+        let _ = self.drops.send(user.to_string());
+    }
+
+    pub fn drop_all(&self) {
+        let _ = self.drops.send("*".into());
+    }
 }
 
 pub struct Config {
@@ -72,6 +116,20 @@ struct Shared {
     open: AtomicUsize,
     round: AtomicU64,
     live: Arc<Live>,
+}
+
+impl Shared {
+    fn rate(&self, user: &str) -> u64 {
+        self.live.own(user).rate.unwrap_or(self.limits.rate)
+    }
+
+    fn daily(&self, user: &str) -> u64 {
+        self.live.own(user).daily.unwrap_or(self.limits.daily)
+    }
+
+    fn per_name(&self, user: &str) -> usize {
+        self.live.own(user).per_name.map(|one| one as usize).unwrap_or(self.limits.per_name)
+    }
 }
 
 pub fn load_or_create_key(data: &Path) -> io::Result<SecretKey> {
@@ -186,8 +244,8 @@ fn stats(shared: &Shared, user: &str) -> Value {
         "type": "stats",
         "players": counts,
         "today": shared.meter.used_today(user, now(), &shared.store),
-        "daily": shared.limits.daily,
-        "perName": shared.limits.per_name,
+        "daily": shared.daily(user),
+        "perName": shared.per_name(user),
     })
 }
 
@@ -223,11 +281,18 @@ async fn serve_app(shared: Arc<Shared>, connection: Connection) {
     if let Some(old) = old {
         old.connection.close(3u32.into(), b"replaced");
     }
+    let mut drops = shared.live.drops.subscribe();
     if write_line(&mut send, &json!({ "ok": true, "user": user.id })).await {
         let mut every = tokio::time::interval(Duration::from_secs(10));
         loop {
             tokio::select! {
                 _ = connection.closed() => break,
+                dropped = drops.recv() => {
+                    if matches!(&dropped, Ok(who) if who == "*" || *who == user.id) {
+                        connection.close(4u32.into(), b"dropped");
+                        break;
+                    }
+                }
                 _ = every.tick() => {
                     if !write_line(&mut send, &stats(&shared, &user.id)).await {
                         break;
@@ -282,6 +347,9 @@ async fn serve_player(shared: Arc<Shared>, mut stream: TcpStream, peer: SocketAd
     let Some(owned) = owned.filter(|one| one.mode == Mode::Relay) else {
         return mc::refuse(&mut stream, &shake, "No server uses this address.", "No server uses this address.").await;
     };
+    if shared.live.paused.load(Ordering::SeqCst) {
+        return mc::refuse(&mut stream, &shake, "Paused", "The Monolab relay is paused for maintenance. Try again later.").await;
+    }
     let name = owned.name.clone();
     let link = shared.apps.lock().expect("apps poisoned").get(&owned.user).map(|one| one.connection.clone());
     let Some(link) = link.filter(|one| one.close_reason().is_none()) else {
@@ -289,13 +357,13 @@ async fn serve_player(shared: Arc<Shared>, mut stream: TcpStream, peer: SocketAd
     };
     let joining = shake.next != 1;
     if joining {
-        if shared.meter.used_today(&owned.user, now(), &shared.store) >= shared.limits.daily {
+        if shared.meter.used_today(&owned.user, now(), &shared.store) >= shared.daily(&owned.user) {
             return mc::refuse(&mut stream, &shake, "Offline", "This server used up today's relay traffic.").await;
         }
         let full = {
             let mut players = shared.players.lock().expect("players poisoned");
             let count = players.entry(name.clone()).or_insert(0);
-            if *count >= shared.limits.per_name {
+            if *count >= shared.per_name(&owned.user) {
                 true
             } else {
                 *count += 1;
@@ -327,11 +395,11 @@ async fn serve_player(shared: Arc<Shared>, mut stream: TcpStream, peer: SocketAd
 
 async fn pace(shared: &Shared, user: &str, bytes: usize) -> bool {
     let at = now();
-    let wait = shared.meter.charge(user, bytes as u64, shared.limits.rate, at, &shared.store);
+    let wait = shared.meter.charge(user, bytes as u64, shared.rate(user), at, &shared.store);
     if !wait.is_zero() {
         tokio::time::sleep(wait).await;
     }
-    shared.meter.used_today(user, at, &shared.store) < shared.limits.daily
+    shared.meter.used_today(user, at, &shared.store) < shared.daily(user)
 }
 
 async fn pump_up(shared: &Shared, user: &str, mut reader: tokio::net::tcp::OwnedReadHalf, mut send: SendStream) {

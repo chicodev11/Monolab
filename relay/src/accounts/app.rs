@@ -109,6 +109,7 @@ pub struct AppHub {
     anonymous: AtomicU64,
     next: AtomicU64,
     updates: Mutex<(u64, u64)>,
+    service: Mutex<String>,
 }
 
 pub(crate) struct Slot {
@@ -169,6 +170,17 @@ impl AppHub {
         true
     }
 
+    pub fn set_service(&self, text: String, quiet: bool) {
+        *self.service.lock().expect("app hub poisoned") = if quiet { String::new() } else { text.clone() };
+        for outbox in self.connections.lock().expect("app hub poisoned").values() {
+            let _ = outbox.try_send(text.clone());
+        }
+    }
+
+    pub fn service(&self) -> String {
+        self.service.lock().expect("app hub poisoned").clone()
+    }
+
     fn join(&self, outbox: mpsc::Sender<String>) -> u64 {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         self.connections.lock().expect("app hub poisoned").insert(id, outbox);
@@ -213,7 +225,13 @@ pub(crate) async fn run(shared: Arc<Shared>, mut socket: WebSocket, slot: Slot) 
 
     let (outbox, mut inbox) = mpsc::channel::<String>(QUEUE);
     let id = shared.apps.join(outbox);
-    let mut alive = send(&mut socket, updates_message(shared.apps.updates())).await;
+    let mut first = updates_message(shared.apps.updates());
+    let service = shared.apps.service();
+    if let (Ok(mut value), Ok(held)) = (serde_json::from_str::<Value>(&first), serde_json::from_str::<Value>(&service)) {
+        value["service"] = held;
+        first = value.to_string();
+    }
+    let mut alive = send(&mut socket, first).await;
     let mut window = tokio::time::Instant::now();
     let mut count = 0u32;
     while alive {

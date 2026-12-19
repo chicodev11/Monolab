@@ -62,7 +62,9 @@ pub fn router(shared: Arc<Shared>) -> Router {
         .route("/v2/me/names", get(names_get))
         .route("/v2/me/names/{name}", axum::routing::put(name_put).delete(name_delete))
         .route("/v2/names/{name}", get(name_check))
+        .merge(super::staff::routes())
         .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "not_found") })
+        .layer(axum::middleware::from_fn_with_state(shared.clone(), super::staff::gate))
         .layer(DefaultBodyLimit::max(16 * 1024))
         .layer(axum::middleware::map_response(security_headers))
         .with_state(shared)
@@ -94,22 +96,22 @@ pub struct ApiError {
 }
 
 impl ApiError {
-    fn new(status: StatusCode, code: &'static str) -> Self {
+    pub(super) fn new(status: StatusCode, code: &'static str) -> Self {
         Self { status, code, extra: None }
     }
-    fn bad(code: &'static str) -> Self {
+    pub(super) fn bad(code: &'static str) -> Self {
         Self::new(StatusCode::BAD_REQUEST, code)
     }
-    fn forbidden(code: &'static str) -> Self {
+    pub(super) fn forbidden(code: &'static str) -> Self {
         Self::new(StatusCode::FORBIDDEN, code)
     }
     fn conflict(code: &'static str) -> Self {
         Self::new(StatusCode::CONFLICT, code)
     }
-    fn not_found() -> Self {
+    pub(super) fn not_found() -> Self {
         Self::new(StatusCode::NOT_FOUND, "not_found")
     }
-    fn slow() -> Self {
+    pub(super) fn slow() -> Self {
         Self::new(StatusCode::TOO_MANY_REQUESTS, "slow_down")
     }
     fn with(mut self, extra: Value) -> Self {
@@ -192,22 +194,22 @@ fn team_name(text: &str) -> Result<String, ApiError> {
     Ok(name.to_string())
 }
 
-fn kick(shared: &Shared, device: &str) {
+pub(super) fn kick(shared: &Shared, device: &str) {
     for person in shared.hub.kick_device(device) {
         let teammates = shared.store.teammates(&person).unwrap_or_default();
         shared.hub.send(&teammates, &json!({ "type": "presence", "user": person, "online": false }));
     }
 }
 
-fn teams_changed_for(shared: &Shared, user: &str) {
+pub(super) fn teams_changed_for(shared: &Shared, user: &str) {
     for (team, _) in shared.store.teams_of(user).unwrap_or_default() {
         shared.team_changed(&team.id, &[]);
     }
 }
 
 pub struct Me {
-    user: User,
-    device: String,
+    pub(super) user: User,
+    pub(super) device: String,
     token_hash: Vec<u8>,
 }
 
@@ -490,7 +492,9 @@ async fn me_get(State(shared): State<Arc<Shared>>, me: Me) -> Answer {
         .into_iter()
         .map(|(team, role)| json!({ "id": team.id, "name": team.name, "role": role.as_str(), "version": team.version }))
         .collect();
-    Ok(Json(json!({ "user": user_json(&me.user), "device": me.device, "teams": teams })))
+    let mut user = user_json(&me.user);
+    user["staff"] = json!(shared.is_admin(&me.user));
+    Ok(Json(json!({ "user": user, "device": me.device, "teams": teams })))
 }
 
 #[derive(Deserialize)]

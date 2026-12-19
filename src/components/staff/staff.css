@@ -1,0 +1,29 @@
+.staff-page { display: grid; gap: 12px; min-width: 0; }
+.staff-head { display: flex; align-items: center; gap: 8px; }
+.staff-head > .segmented { margin-right: auto; }
+.staff-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.staff-tile { display: grid; gap: 4px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--bg); }
+.staff-tile strong { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.staff-tile small { color: var(--text-3); font-size: var(--fs-label); }
+.staff-tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); align-items: start; gap: 8px; }
+.staff-table { display: grid; align-content: start; gap: 6px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--bg); }
+.staff-table h4 { margin: 0 0 4px; color: var(--text-2); font-size: var(--fs-body); font-weight: 600; }
+.staff-table > div { display: flex; justify-content: space-between; gap: 12px; font-size: var(--fs-body); }
+.staff-table > div > span:first-child { overflow: hidden; color: var(--text-2); text-overflow: ellipsis; white-space: nowrap; }
+.staff-table > div > span:last-child { flex: none; font-variant-numeric: tabular-nums; }
+.staff-none { margin: 0; padding: 14px 0; color: var(--text-3); font-size: var(--fs-body); }
+.staff-foot { margin: 0; color: var(--text-3); font-size: var(--fs-label); }
+.staff-avatar { display: grid; flex: none; place-items: center; width: 36px; height: 36px; overflow: hidden; border-radius: 50%; background: var(--raise); color: var(--text-3); object-fit: cover; }
+.staff-avatar svg { width: 17px; height: 17px; }
+.staff-person { width: 100%; border: 0; border-top: 1px solid var(--line-soft); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.staff-person:hover .ov-name strong { text-decoration: underline; }
+.staff-person .ov-control svg { width: 16px; height: 16px; color: var(--text-3); }
+.staff-back { display: flex; }
+.staff-limits { flex-wrap: wrap; align-items: flex-end; }
+.staff-limits label { display: grid; gap: 4px; }
+.staff-limits small { color: var(--text-3); font-size: var(--fs-label); }
+.staff-limits .input { width: 120px; }
+.staff-wide { flex: 1 1 360px; }
+.staff-text { width: 100%; min-height: 64px; resize: vertical; }
+.staff-version { width: 140px; }
+.staff-save { justify-content: flex-end; min-height: 64px; }

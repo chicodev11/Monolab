@@ -7,6 +7,7 @@ mod live;
 pub mod names;
 pub mod oauth;
 mod pages;
+pub mod staff;
 pub mod store;
 pub mod util;
 
@@ -132,6 +133,7 @@ pub(crate) struct Shared {
     proxy: Option<Arc<crate::proxy::Live>>,
     relay_ports: Option<names::Ports>,
     relay_ip: String,
+    service: Mutex<staff::Service>,
 }
 
 pub async fn start(config: Config) -> io::Result<Accounts> {
@@ -161,7 +163,9 @@ pub async fn start(config: Config) -> io::Result<Accounts> {
         proxy: config.proxy,
         relay_ports: config.relay_ports,
         relay_ip: config.relay_ip,
+        service: Mutex::new(staff::Service::default()),
     });
+    staff::load(&shared);
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     let addr = listener.local_addr()?;
     let app = http::router(shared.clone());

@@ -374,5 +374,4 @@ mod tests {
         assert_eq!(Ports::parse("30000-30999"), Some(Ports { low: 30000, high: 30999 }));
         assert_eq!(Ports::parse("80-90"), None);
     }
-
 }

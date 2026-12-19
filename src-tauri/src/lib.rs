@@ -5542,6 +5542,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             monolink::account::account_finish,
             monolink::account::account_sign_out,
             monolink::account::account_api,
+            app::updates::service_state,
             monolink::account::take_pending_invite,
             role_catalog,
             save_custom_role,

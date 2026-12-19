@@ -391,7 +391,7 @@ export function useAppController() {
     null,
   );
   const [modal, setModal] = useState<Modal>("none");
-  const [settingsTab, setSettingsTab] = useState<"account" | "general" | "server" | "notify" | "trash" | "about">("general");
+  const [settingsTab, setSettingsTab] = useState<"account" | "general" | "server" | "notify" | "trash" | "about" | "staff">("general");
   const openAccount = useCallback(() => {
     setSettingsTab("account");
     setModal("settings");

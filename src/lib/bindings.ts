@@ -63,6 +63,7 @@ export const commands = {
 	accountFinish: (handle: string) => __TAURI_INVOKE<AccountView>("account_finish", { handle }),
 	accountSignOut: () => __TAURI_INVOKE<void>("account_sign_out"),
 	accountApi: (method: string, path: string, body: string | null) => __TAURI_INVOKE<string>("account_api", { method, path, body }),
+	serviceState: () => __TAURI_INVOKE<string | null>("service_state"),
 	takePendingInvite: () => __TAURI_INVOKE<string | null>("take_pending_invite"),
 	roleCatalog: () => __TAURI_INVOKE<RoleView[]>("role_catalog"),
 	saveCustomRole: (id: string, name: string, perms: string[]) => __TAURI_INVOKE<RoleView[]>("save_custom_role", { id, name, perms }),

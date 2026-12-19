@@ -15,6 +15,8 @@ import { BackupSettings } from "../../components/servers/ConfigPage";
 import { relativeTime } from "../../lib/format";
 import { MEMORY_CAPS, setMemoryCap, useMemoryCap } from "../../lib/memoryCap";
 import { setAlpha, setFlag, useAlpha, useFlag } from "../../lib/alpha";
+import { StaffSettings } from "../../components/staff/StaffSettings";
+import { useStaff } from "../../lib/service";
 import type { AppController } from "../useAppController";
 
 export function AppSettingsModal({ app }: { app: AppController }) {
@@ -23,6 +25,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
   const alpha = useAlpha();
   const studioOn = useFlag("studio");
   const deepOn = useFlag("deep3d");
+  const staff = useStaff() && !onWeb;
   return (
 <>
 {modal === "settings" && (
@@ -39,10 +42,12 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     ...(onWeb ? [] : [{ value: "account" as const, label: tr("Account") }]),
                     { value: "trash", label: tr("Trash") },
                     { value: "about", label: tr("About") },
+                    ...(staff ? [{ value: "staff" as const, label: tr("Staff") }] : []),
                   ]}
                 />
                 <div className="settings-dialog-body app-settings">
-                {settingsTab !== "trash" && (
+                {settingsTab === "staff" && staff && <StaffSettings onError={setError} onNotice={setNotice} confirm={confirmAction} />}
+                {settingsTab !== "trash" && settingsTab !== "staff" && (
                 <div className="settings-list">
                   {settingsTab === "account" && !onWeb && <AccountSettings onError={setError} onNotice={setNotice} confirm={confirmAction} />}
                   {settingsTab === "general" && (

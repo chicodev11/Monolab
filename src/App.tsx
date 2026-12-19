@@ -21,6 +21,7 @@ import "./components/team/TeamStorage";
 import "./components/servers/ProposalsPanel";
 import "./components/ui/ErrorBoundary";
 import { TitleBar } from "./components/panels/TitleBar";
+import { ServiceBar } from "./components/staff/ServiceBar";
 import { Tooltip } from "./components/ui/Tooltip";
 import { DragScroll } from "./components/ui/DragScroll";
 import "./components/dialogs/DependencyDialog";
@@ -136,6 +137,7 @@ function App() {
           </button>
         </div>
       )}
+      {!onWeb && !onMonolink && <ServiceBar appVersion={app.appVersion} />}
       {onMonolink && (
         <div className="monolink-bar">
           <Icon name="users" />
