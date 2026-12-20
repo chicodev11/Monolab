@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
@@ -140,7 +142,7 @@ export function MonitorPage({
   }
 
   async function copyTp(command: string, key: string) {
-    await navigator.clipboard.writeText(command).catch(() => {});
+    await copyText(command).catch(() => {});
     setCopied(key);
     window.setTimeout(() => setCopied((now) => (now === key ? null : now)), 1400);
     onNotice(tr("Command copied! Paste it into the in-game chat."));
@@ -363,7 +365,7 @@ export function MonitorPage({
                                   data-tip={tr("Copy teleport command")}
                                   onClick={() => void copyTp(tpCommand(spot.world, x, z), key)}
                                 >
-                                  <Icon name={copied === key ? "check" : "copy"} />
+                                  <CopyIcon done={copied === key} />
                                 </button>
                               </li>
                             );

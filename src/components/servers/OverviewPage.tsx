@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { commands } from "../../lib/ipc";
@@ -600,12 +602,12 @@ export function OverviewPage({ server, panelName, onVersion, onReport }: { serve
                     aria-label={tr("Copy command")}
                     data-tip={tr("Copy command")}
                     onClick={() => {
-                      void navigator.clipboard.writeText(command);
+                      void copyText(command);
                       flashCopied("command");
                       onNotice(tr("Command copied!"));
                     }}
                   >
-                    <Icon name={copied === "command" ? "check" : "copy"} />
+                    <CopyIcon done={copied === "command"} />
                   </button>
                 </div>
               );

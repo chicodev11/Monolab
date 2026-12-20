@@ -52,7 +52,15 @@ export function TitleLive({ app }: { app: AppController }) {
           type="button"
           aria-label={tr("Running servers")}
           data-tip={tr("Running servers")}
-          onClick={(event) => openRunMenu(event, live.map((one) => ({ label: one.name, icon: "server", onSelect: () => openManage(one) })))}
+          onClick={(event) => openRunMenu(event, live.map((one) => ({
+            label: one.name,
+            icon: "server",
+            onSelect: () => openManage(one),
+            tools: [
+              { label: tr("Stop {0}", [one.name]), icon: "stop-circle", danger: true, onSelect: () => void toggle(one) },
+              { label: tr("Console"), icon: "terminal", onSelect: () => openManage(one, "console") },
+            ],
+          })))}
         >
           <Icon name="chevron" />
         </button>

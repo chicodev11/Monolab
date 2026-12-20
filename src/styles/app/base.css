@@ -517,6 +517,13 @@ input[type="checkbox"]:disabled {
 .menu-arrow { position: absolute; width: 10px; height: 10px; border: solid var(--line); border-width: 1px 0 0 1px; border-top-left-radius: 2px; background: var(--panel-2); rotate: 45deg; }
 .dropdown-menu > .menu-arrow { top: -6px; }
 .dropdown-menu.up > .menu-arrow { top: auto; bottom: -6px; rotate: 225deg; }
+.context-menu > .menu-arrow { top: -6px; }
+.context-menu.up > .menu-arrow { top: auto; bottom: -6px; rotate: 225deg; }
+.dropdown-way { display: inline-flex; flex: none; }
+.dropdown-order { display: grid; flex: none; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.dropdown-menu .dropdown-order button { justify-content: center; }
+.dropdown-menu .dropdown-order button svg { width: 16px; height: 16px; }
+.dropdown-menu .dropdown-order button[aria-pressed="true"] { color: var(--text); background: var(--raise-hover); }
 .dropdown-menu.with-search .search {
   flex: none;
   margin-bottom: 4px;

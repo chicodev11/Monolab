@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { commands, type HostKey, type VpsTunnel } from "../../lib/bindings";
@@ -210,7 +212,7 @@ export function VpsTunnelCard({
   const running = !!state?.running;
   const copyAddress = () => {
     if (!state) return;
-    void navigator.clipboard.writeText(state.address);
+    void copyText(state.address);
     onNotice(tr("Address copied!"));
   };
   return (
@@ -231,7 +233,7 @@ export function VpsTunnelCard({
           <div className="ov-control">
             <button type="button" className="reach-address" disabled={!state?.connected} data-tip={tr("Click to copy")} onClick={copyAddress}>
               <code>{state?.address}</code>
-              <Icon name="copy" />
+              <CopyIcon />
             </button>
             <button type="button" className="button secondary small" disabled={busy} data-tip={busy ? tr("Wait until it finishes.") : undefined} onClick={() => void stop()}>
               <Icon name="stop" />

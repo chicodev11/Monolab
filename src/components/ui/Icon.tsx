@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { ChevronsLeft, ChevronsRight,
   Layers, ListFilter,
   PanelLeftClose, PanelLeftOpen, PanelRight, Paperclip, Archive, Monitor, ArrowUp, ArrowDown, ArrowRight, Ban, Check, ChevronDown, Clock, Cloud, Copy, Cpu, Download,
@@ -152,7 +153,7 @@ const ICONS: Record<string, LucideIcon> = {
   timer: Timer,
 };
 
-export function Icon({ name }: { name: string }) {
+export function Icon({ name, className, svgRef }: { name: string; className?: string; svgRef?: Ref<SVGSVGElement> }) {
   if (name === "brand")
     return (
       <svg
@@ -174,5 +175,5 @@ export function Icon({ name }: { name: string }) {
       </svg>
     );
   const Drawn = ICONS[name] ?? LayoutGrid;
-  return <Drawn strokeWidth={1.75} aria-hidden />;
+  return <Drawn ref={svgRef} className={className} strokeWidth={1.75} aria-hidden />;
 }

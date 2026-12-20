@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useRef, useState } from "react";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
@@ -93,7 +95,7 @@ export function NetworkPage({
 
   function copy(key: string, value: string) {
     flashCopied(key);
-    void navigator.clipboard.writeText(value);
+    void copyText(value);
     onNotice(tr("Address copied!"));
   }
 
@@ -143,7 +145,7 @@ export function NetworkPage({
                 </small>
               </div>
               <button type="button" className="button secondary" onClick={() => copy("share", share.address)}>
-                <Icon name={copied === "share" ? "check" : "copy"} />
+                <CopyIcon done={copied === "share"} />
                 {tr("Copy")}
               </button>
             </section>
@@ -170,7 +172,7 @@ export function NetworkPage({
                         onClick={() => copy(row.key, row.value)}
                       >
                         <code>{row.value}</code>
-                        <Icon name={copied === row.key ? "check" : "copy"} />
+                        <CopyIcon done={copied === row.key} />
                       </button>
                     ) : (
                       <span className="reach-address empty">{tr("No address yet")}</span>
@@ -193,7 +195,7 @@ export function NetworkPage({
                           <code>{loading ? `000.000.000.000:${server.port}` : ipShown ? outside : outside.replace(/\d/g, "0")}</code>
                         </button>
                         <button type="button" className="reach-copy" disabled={loading} aria-label={tr("Copy")} data-tip={tr("Copy")} onClick={() => copy("outside", outside)}>
-                          <Icon name={copied === "outside" ? "check" : "copy"} />
+                          <CopyIcon done={copied === "outside"} />
                         </button>
                       </span>
                     ) : (

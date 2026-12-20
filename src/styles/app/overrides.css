@@ -724,17 +724,17 @@ html[data-turning] .instance-body .tool-content { animation: none; }
 .titlebar-mark path { fill: none; stroke: var(--bg-rail); stroke-width: 2.8; stroke-linecap: round; }
 .titlebar-nav {
   display: flex;
-  align-items: center; gap: 8px; margin-left: 4px; }
+  align-items: center; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 4%, transparent); gap: 2px; margin-left: 12px; padding: 2px; }
 .titlebar-nav button {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--line);
-  color: var(--text-2);
+  border: 0;
+  color: var(--text-3);
   background: transparent;
   transition:
     background var(--fast),
-    color var(--fast); width: 28px; height: 28px; border-radius: var(--r-full); }
+    color var(--fast); width: 28px; height: 26px; border-radius: var(--r-sm); }
 .titlebar-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: 8px; color: var(--text); font-size: var(--fs-body); font-weight: 500; }
 .titlebar-crumbs > button { flex: none; padding: 0; border: 0; background: transparent; color: var(--text-3); font: inherit; cursor: pointer; }
 .titlebar-crumbs > button:hover { color: var(--text); }
@@ -1205,10 +1205,6 @@ button.ch-account > b { color: var(--text); }
   .button.primary:hover:not(:disabled) { filter: brightness(1.06); }
 
   .switch > span { transition: background 180ms var(--ease); }
-  .switch > span::after { transition: transform 180ms var(--ease), width 160ms var(--ease); }
-  .switch:active > span::after { width: 20px; }
-  .switch input:checked + span::after { transform: translateX(16px); }
-  .switch:active input:checked + span::after { transform: translateX(12px); }
   .checkbox input:checked { animation: tick-pop 160ms var(--ease); }
 
   .nav-item .nav-icon { transition: color 140ms var(--ease); }
@@ -1270,3 +1266,18 @@ button.ch-account > b { color: var(--text); }
 .app-shell.wb .ch-main { padding-top: 16px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-web { padding-top: 28px; }
 .app-shell.wb .modal-backdrop.as-panel .modal-monolink { padding-top: 22px; }
+
+@property --edge-a { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --edge-b { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes mx-edge-a { to { --edge-a: 28px; } }
+@keyframes mx-edge-b { from { --edge-b: 28px; } }
+@keyframes mx-stuck { to { border-radius: 0; box-shadow: 0 4px 10px rgb(0 0 0 / 0.35); } }
+@keyframes mx-square { to { border-top-left-radius: 0; border-top-right-radius: 0; } }
+:is(.dropdown-list, .menu-scroll, .palette-list, .check-list, .ask-lines, .ssh-dialog-body, .remote-list, .app-settings, .wb-homerail-servers) {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--edge-a), #000 calc(100% - var(--edge-b)), transparent);
+  animation: mx-edge-a linear both, mx-edge-b linear both;
+  animation-timeline: scroll(self y);
+  animation-range: 0 28px, calc(100% - 28px) 100%;
+}
+:is(.addon-list > .addon-head, .sftp-row.sftp-head, .cmp-row.cmp-head) { animation: mx-stuck linear both; animation-timeline: scroll(nearest y); animation-range: 0 12px; }
+.addon-list { animation: mx-square linear both; animation-timeline: scroll(self y); animation-range: 0 12px; }

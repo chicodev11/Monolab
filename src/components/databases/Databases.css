@@ -38,7 +38,7 @@
   max-width: 320px; padding: 8px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border-bottom: 1px solid var(--line); text-align: left;
 }
-.db-grid th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--text-3); font-weight: 600; }
+.db-grid th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--text-3); font-weight: 600; animation: mx-stuck linear both; animation-timeline: scroll(nearest y); animation-range: 0 12px; }
 .db-grid td { color: var(--text-2); }
 .db-grid tbody tr:hover td { background: var(--raise); }
 .db-grid td.db-null { color: var(--text-4); font-style: italic; }

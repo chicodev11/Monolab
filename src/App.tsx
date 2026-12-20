@@ -124,6 +124,7 @@ function App() {
         }
       />
       <TopBars>
+      {!onWeb && !onMonolink && <ServiceBar appVersion={app.appVersion} />}
       {!onWeb && !onMonolink && !settings.statsNoticeSeen && (
         <div className="monolink-bar stats-banner" role="status">
           <Icon name="info" />
@@ -143,7 +144,6 @@ function App() {
           </button>
         </div>
       )}
-      {!onWeb && !onMonolink && <ServiceBar appVersion={app.appVersion} />}
       {onMonolink && (
         <div className="monolink-bar">
           <Icon name="users" />

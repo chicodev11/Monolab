@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { Icon } from "../../components/ui/Icon";
 import { tr } from "../../lib/i18n";
 import { List, ListRow, Banner, IconButton, SegmentedControl, EmptyState } from "../../components/primitives";
@@ -150,12 +152,12 @@ export function WebPanelModal({ app }: { app: AppController }) {
                     data-tip={tr("Click to copy")}
                     onClick={() => {
                       flashCopied("web-in");
-                      void navigator.clipboard.writeText(webPanel.address);
+                      void copyText(webPanel.address);
                       setNotice(tr("Address copied!"));
                     }}
                   >
                     <code>{webPanel.address}</code>
-                    <Icon name={copiedKey === "web-in" ? "check" : "copy"} />
+                    <CopyIcon done={copiedKey === "web-in"} />
                   </button>
               )}
         {webPanel.on ? (

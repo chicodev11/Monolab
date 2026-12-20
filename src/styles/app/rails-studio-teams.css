@@ -168,7 +168,18 @@
 .monolink-bar { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 20px; border-bottom: 1px solid var(--line-soft); background: var(--panel); color: var(--text-2); font-size: var(--fs-body); }
 .monolink-bar > svg { width: 15px; height: 15px; color: var(--text-3); }
 .monolink-bar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.top-bars { display: flex; flex: none; flex-direction: column; }
+.top-bars { position: relative; display: flex; flex: none; flex-direction: column; }
+.bars-more { position: absolute; top: 6px; right: 16px; display: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-full); background: transparent; color: var(--text-2); cursor: pointer; }
+.bars-more:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.bars-more svg { width: 18px; height: 18px; transition: rotate 200ms var(--ease); }
+.top-bars.open > .bars-more svg { rotate: 180deg; }
+.top-bars:has(> :nth-child(3)) > .bars-more { display: grid; }
+.top-bars:has(> :nth-child(3)) > :first-child { padding-right: 56px; }
+.top-bars > .service-bar:first-child ~ .bars-more { color: var(--primary-ink); }
+.top-bars:not(.open) > :nth-child(n + 2):not(.bars-more) { height: 6px; min-height: 0; margin-inline: 12px; padding-block: 0; overflow: hidden; border: 0; border-radius: 0 0 var(--r-sm) var(--r-sm); opacity: 0.7; }
+.top-bars:not(.open) > :nth-child(n + 3):not(.bars-more) { margin-inline: 24px; opacity: 0.45; }
+.top-bars:not(.open) > :nth-child(n + 2):not(.bars-more) > * { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .bars-more svg { transition: none; } }
 .service-bar { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 20px; box-sizing: border-box; font-size: var(--fs-body); line-height: 1.45; animation: bar-in 220ms var(--ease); }
 .service-bar > svg { flex: none; width: 16px; height: 16px; }
 .service-bar > strong { flex: none; font-weight: 700; }

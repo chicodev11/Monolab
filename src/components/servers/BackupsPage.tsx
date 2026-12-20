@@ -1,3 +1,4 @@
+import { copyText } from "../../lib/copy";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { commands } from "../../lib/ipc";
 import type { Task as GenTask } from "../../lib/bindings";
@@ -491,7 +492,7 @@ export function BackupsPage({
                                     label: tr("Copy file name"),
                                     icon: "copy",
                                     onSelect: () => {
-                                      void navigator.clipboard.writeText(one.fileName);
+                                      void copyText(one.fileName);
                                       onNotice(tr("Copied."));
                                     },
                                   },

@@ -1,3 +1,4 @@
+import { copyText } from "../../lib/copy";
 import { useEffect, useState, type CSSProperties } from "react";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
@@ -564,7 +565,7 @@ export function PlayersPage({
                       label: tr("Copy UUID"),
                       icon: "copy",
                       onSelect: () => {
-                        void navigator.clipboard.writeText(who.uuid);
+                        void copyText(who.uuid);
                         onNotice(tr("UUID copied."));
                       },
                     },
@@ -595,7 +596,7 @@ export function PlayersPage({
                       className="player-uuid"
                       data-tip={tr("Click to copy")}
                       onClick={() => {
-                        void navigator.clipboard.writeText(who.uuid);
+                        void copyText(who.uuid);
                         onNotice(tr("UUID copied."));
                       }}
                     >
@@ -1034,7 +1035,7 @@ export function PlayersPage({
                               label: tr("Copy UUID"),
                               icon: "copy",
                               onSelect: () => {
-                                void navigator.clipboard.writeText(player.uuid);
+                                void copyText(player.uuid);
                                 onNotice(tr("UUID copied."));
                               },
                             },

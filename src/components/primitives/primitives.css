@@ -220,8 +220,11 @@
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--panel-2);
-  box-shadow: var(--shadow-lg); max-height: min(480px, var(--radix-dropdown-menu-content-available-height, 480px)); overflow-y: auto;
+  box-shadow: var(--shadow-lg);
 }
+.menu-scroll { max-height: min(462px, calc(var(--radix-dropdown-menu-content-available-height, 480px) - 18px)); overflow-y: auto; }
+.menu-tail { display: block; width: 14px; height: 7px; margin-top: -1px; }
+.menu-tail path { fill: var(--panel-2); stroke: var(--line); stroke-linejoin: round; }
 .menu-item {
   display: flex;
   align-items: center;

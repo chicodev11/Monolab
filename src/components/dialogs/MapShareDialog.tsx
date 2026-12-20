@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { commands } from "../../lib/ipc";
@@ -116,7 +118,7 @@ export function MapShareDialog({ server, onClose, onNotice, onOpen, spot }: Prop
   };
 
   const copy = async (url: string) => {
-    await navigator.clipboard.writeText(url).catch(() => {});
+    await copyText(url).catch(() => {});
     onNotice(tr("Copied the link."));
   };
 
@@ -252,7 +254,7 @@ export function MapShareDialog({ server, onClose, onNotice, onOpen, spot }: Prop
                     <small>{tr("Home network")}</small>
                     <code>{view.lanUrl}</code>
                     <button className="button secondary small" onClick={() => void copy(link(view.lanUrl))}>
-                      <Icon name="copy" />
+                      <CopyIcon />
                       {tr("Copy")}
                     </button>
                     <button className="button ghost small" onClick={() => onOpen(link(view.lanUrl))}>
@@ -273,7 +275,7 @@ export function MapShareDialog({ server, onClose, onNotice, onOpen, spot }: Prop
                       <small>{tr("Outside")}</small>
                       <code>{outside}</code>
                       <button className="button secondary small" onClick={() => void copy(link(outside))}>
-                        <Icon name="copy" />
+                        <CopyIcon />
                         {tr("Copy")}
                       </button>
                       <button className="button ghost small" disabled={probe === "testing"} data-tip={(probe === "testing") ? tr("Wait until it finishes.") : undefined} onClick={() => void test()}>

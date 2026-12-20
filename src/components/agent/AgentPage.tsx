@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { createPortal } from "react-dom";
@@ -473,7 +475,7 @@ export function AgentPage({
   };
 
   const copyInstall = () => {
-    void navigator.clipboard.writeText(INSTALL[engine]).then(() => {
+    void copyText(INSTALL[engine]).then(() => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1400);
     });
@@ -583,7 +585,7 @@ export function AgentPage({
             <div className="claude-install">
               <code>{INSTALL[engine]}</code>
               <button className={`button secondary small copy-mark ${copied ? "done" : ""}`} onClick={copyInstall}>
-                <Icon name={copied ? "check" : "copy"} />
+                <CopyIcon done={copied} />
                 {copied ? tr("Copied") : tr("Copy")}
               </button>
             </div>

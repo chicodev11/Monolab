@@ -163,8 +163,11 @@
   height: 16px;
   border-radius: 50%;
   background: var(--bg);
-  transition: transform var(--fast);
+  transition: transform 200ms var(--ease), scale 200ms var(--ease);
 }
+.switch:hover input:not(:disabled) + span::after { scale: 1.125; }
+.switch:active input:not(:disabled) + span::after { scale: 0.875; }
+@media (prefers-reduced-motion: reduce) { .switch > span::after { transition: none; } }
 .switch input:checked + span {
   background: var(--primary);
 }

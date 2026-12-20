@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { onWeb } from "../../lib/bridge";
@@ -78,7 +80,7 @@ export function DatabasesPage({
     }
   };
   const copy = (text: string) => {
-    void navigator.clipboard.writeText(text);
+    void copyText(text);
     onNotice(tr("Copied."));
   };
 
@@ -300,9 +302,9 @@ export function DatabasesPage({
                     )}</>}
                   detail={<><span className="pt-kv">
                       <span>{tr("Address")}</span>
-                      <button className="mono pt-copy" data-tip={tr("Copy")} onClick={() => copy(address)}>{address}<Icon name="copy" /></button>
+                      <button className="mono pt-copy" data-tip={tr("Copy")} onClick={() => copy(address)}>{address}<CopyIcon /></button>
                       <span>{tr("User")}</span>
-                      <button className="mono pt-copy" data-tip={tr("Copy")} onClick={() => copy(one.username)}>{one.username}<Icon name="copy" /></button>
+                      <button className="mono pt-copy" data-tip={tr("Copy")} onClick={() => copy(one.username)}>{one.username}<CopyIcon /></button>
                       <span>{tr("Password")}</span>
                       {onWeb ? (
                         <span>{tr("Only shown in the app")}</span>
@@ -331,7 +333,7 @@ export function DatabasesPage({
                         </>
                       )}
                       <span>JDBC</span>
-                      <button className="mono pt-copy" data-tip={tr("Copy")} onClick={() => copy(jdbc)}>{jdbc}<Icon name="copy" /></button>
+                      <button className="mono pt-copy" data-tip={tr("Copy")} onClick={() => copy(jdbc)}>{jdbc}<CopyIcon /></button>
                     </span></>}
                 />
               );

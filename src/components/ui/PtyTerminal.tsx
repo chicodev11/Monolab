@@ -1,3 +1,4 @@
+import { copyText } from "../../lib/copy";
 import { useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
@@ -77,7 +78,7 @@ function openLive(
   const copySelection = () => {
     const picked = term.getSelection();
     if (!picked) return false;
-    void navigator.clipboard.writeText(picked).catch(() => {});
+    void copyText(picked).catch(() => {});
     term.clearSelection();
     return true;
   };

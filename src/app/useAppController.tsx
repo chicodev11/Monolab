@@ -1,3 +1,5 @@
+import { copyText } from "../lib/copy";
+import { CopyIcon } from "../components/ui/CopyIcon";
 import { keepSame, keepSameLive } from "../lib/same";
 import { useInnerPlace, wantPlace } from "../lib/navPlace";
 import { withShownNames } from "../lib/serverName";
@@ -61,7 +63,7 @@ import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime, isOff } from "../lib/format";
-import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NEW_GROUP, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
+import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 import { useFlag } from "../lib/alpha";
 import { turnPage } from "../lib/motion";
 import { mayLeave } from "../lib/leaveGuard";
@@ -286,6 +288,7 @@ export function useAppController() {
   const [groupDraft, setGroupDraft] = useState<string | null>(null);
   const [addonTab, setAddonTab] = useState<"plugin" | "mod">("plugin");
   const [addonSort, setAddonSort] = useState("name");
+  const [addonDesc, setAddonDesc] = useState(false);
   const [pickedAddons, setPickedAddons] = useState<string[]>([]);
   const addonDrag = useRef<{ index: number; base: string[]; on: boolean } | null>(null);
   const addonDragged = useRef(false);
@@ -737,15 +740,13 @@ export function useAppController() {
       }
     });
     const nameOf = (one: Addon) => (addonCards[one.fileName]?.title || one.name).toLowerCase();
+    const way = addonDesc ? -1 : 1;
     return list.sort((a, b) => {
-      if (addonSort === "name-desc") return nameOf(b).localeCompare(nameOf(a), "en");
-      if (addonSort === "kind") {
-        const byKind = a.kind.localeCompare(b.kind);
-        if (byKind) return byKind;
-      }
-      return nameOf(a).localeCompare(nameOf(b), "en");
+      const byName = nameOf(a).localeCompare(nameOf(b), "en");
+      if (addonSort === "kind") return a.kind.localeCompare(b.kind) * way || byName;
+      return byName * way;
     });
-  }, [tabAddons, addonCards, addonQuery, addonFilter, addonSort, addonUpdateBy, addonGroups]);
+  }, [tabAddons, addonCards, addonQuery, addonFilter, addonSort, addonDesc, addonUpdateBy, addonGroups]);
   useEffect(() => {
     if (!selectedId) return;
     try {
@@ -1054,24 +1055,27 @@ export function useAppController() {
     } catch {
     }
   }
-  async function pickGroup(instance: Instance) {
-    const choices = [
-      ...serverGroups.filter((one) => one !== instance.group).map((one) => ({ value: one, label: one })),
-      { value: NEW_GROUP, label: tr("New group…") },
-      ...(instance.group ? [{ value: NO_GROUP, label: tr("Remove from group") }] : []),
-    ];
-    const picked = await askChoice(tr("Group of {0}", [instance.name]), tr("Groups gather servers on the home screen so you can start or stop them together."), choices, choices[0].value, tr("Move"));
-    if (picked === null) return;
-    let group = picked === NO_GROUP ? "" : picked;
-    if (picked === NEW_GROUP) {
-      const named = (await askText(tr("New group"), tr("Group name"), "", tr("Create")))?.trim();
-      if (!named) return;
-      group = named;
-    }
+  async function moveToGroup(instance: Instance, group: string) {
     await call(
       () => commands.setServerGroup(instance.id, group),
       group ? tr("Moved {0} to {1}.", [instance.name, group]) : tr("Took {0} out of its group.", [instance.name]),
     );
+  }
+  async function moveToNewGroup(instance: Instance) {
+    const named = (await askText(tr("New group"), tr("Group name"), "", tr("Create")))?.trim();
+    if (named) await moveToGroup(instance, named);
+  }
+  function groupItem(instance: Instance): ContextItem {
+    return {
+      label: tr("Group"),
+      icon: "layers",
+      sub: [
+        ...serverGroups.map((one) => ({ label: one, icon: one === instance.group ? "check" : "layers", disabled: one === instance.group, onSelect: () => void moveToGroup(instance, one) })),
+        "-",
+        { label: tr("New group…"), icon: "plus", onSelect: () => void moveToNewGroup(instance) },
+        ...(instance.group ? [{ label: tr("Remove from group"), icon: "close", onSelect: () => void moveToGroup(instance, "") }] : []),
+      ],
+    };
   }
   async function startGroup(members: Instance[]) {
     const waiting = members.filter((one) => isOff(one.status) && !one.checking && !one.missing && !one.unreachable);
@@ -3116,7 +3120,7 @@ ${payload.plugin}`;
       return;
     }
     if (action.kind === "copy") {
-      await navigator.clipboard.writeText(action.command).catch(() => {});
+      await copyText(action.command).catch(() => {});
       flashCopied(key);
       setNotice(tr("Command copied! Paste it into the in-game chat."));
       return;
@@ -3696,9 +3700,10 @@ ${payload.plugin}`;
     );
     if (ok) void browseTo(parentOf(entry.path));
   }
-  async function trashEntry(entry: BrowseEntry) {
+  async function trashEntry(entry: BrowseEntry, sure = false) {
     if (!selected) return;
     if (
+      !sure &&
       !(await confirmAction(
         tr("Move {0} to the trash?", [entry.name]),
         entry.isDir
@@ -4336,9 +4341,10 @@ ${payload.plugin}`;
     setDialogBusy(false);
     setVersionPick(null);
   }
-  async function deleteAddon(one: Addon) {
+  async function deleteAddon(one: Addon, sure = false) {
     if (!selected) return;
     if (
+      !sure &&
       !(await confirmAction(
         tr("Move {0} to the trash?", [one.name]),
         tr("Moves it to the app's storage folder instead of deleting it. It's removed from the server folder, but you can restore it later."),
@@ -4861,13 +4867,13 @@ ${payload.plugin}`;
         "-",
       );
     } else if (picked.trim()) {
-      items.push({ label: tr("Copy"), icon: "copy", hint: "Ctrl+C", onSelect: () => void navigator.clipboard.writeText(picked) }, "-");
+      items.push({ label: tr("Copy"), icon: "copy", hint: "Ctrl+C", onSelect: () => void copyText(picked) }, "-");
     }
     const link = target.closest("a[href]") as HTMLAnchorElement | null;
     if (link && /^https?:/.test(link.href)) {
       items.push(
         { label: tr("Open link"), icon: "external", onSelect: () => (onWeb ? void window.open(link.href, "_blank", "noopener") : void openUrl(link.href)) },
-        { label: tr("Copy link"), icon: "copy", onSelect: () => void navigator.clipboard.writeText(link.href) },
+        { label: tr("Copy link"), icon: "copy", onSelect: () => void copyText(link.href) },
         "-",
       );
     }
@@ -4886,11 +4892,12 @@ ${payload.plugin}`;
       items.push(
         { label: tr("Close"), icon: "close", onSelect: () => void closeTab(tabPath) },
         { label: tr("Close others"), icon: "close", disabled: openTabs.length < 2, onSelect: () => void closeOtherTabs(tabPath) },
-        { label: tr("Copy path"), icon: "copy", onSelect: () => void navigator.clipboard.writeText(tabPath) },
+        { label: tr("Copy path"), icon: "copy", onSelect: () => void copyText(tabPath) },
       );
       return items;
     }
     if (entry) {
+      const fullPath = (path: string) => `${selected!.path}\\${path.replaceAll("/", "\\")}`;
       const many = pickedFiles.has(entry.path) && pickedFiles.size > 1;
       const openable = entry.isDir || entry.editable || isImage(entry.name) || isViewable(entry.name);
       const local = !onWeb && !selected!.remoteHost && !selected!.panelHost;
@@ -4902,16 +4909,29 @@ ${payload.plugin}`;
         return items;
       }
       items.push({ label: entry.isDir ? (treeOpen.has(entry.path) ? tr("Collapse") : tr("Expand")) : entry.editable ? tr("Edit") : tr("View"), icon: entry.isDir ? "folder" : "file", disabled: !openable, onSelect: () => void (entry.isDir ? toggleTreeFolder(entry.path) : openFile(entry.path)) });
-      if (local) items.push({ label: tr("Show in Explorer"), icon: "external", onSelect: () => void commands.openServerFolder(selected!.id, entry.isDir ? entry.path : entry.path.split("/").slice(0, -1).join("/") || null).catch((cause) => setError(String(cause))) });
+      if (local) items.push({ label: tr("Show in Explorer"), icon: "external", shift: { label: tr("Copy full path"), icon: "copy", onSelect: () => void copyText(fullPath(entry.path)) }, onSelect: () => void commands.openServerFolder(selected!.id, entry.isDir ? entry.path : entry.path.split("/").slice(0, -1).join("/") || null).catch((cause) => setError(String(cause))) });
       items.push("-", { label: tr("Rename"), icon: "pencil", onSelect: () => void renameEntry(entry) });
       if (!entry.isDir) items.push({ label: tr("Download"), icon: "import", onSelect: () => void downloadEntry(entry) });
       items.push({ label: tr("Compress"), icon: "archive", onSelect: () => void zipEntries([entry.path]) });
       if (!entry.isDir && entry.name.toLowerCase().endsWith(".zip")) items.push({ label: tr("Extract"), icon: "folder", onSelect: () => void unzipEntry(entry) });
       items.push(
-        { label: tr("Copy path"), icon: "copy", onSelect: () => void navigator.clipboard.writeText(entry.path) },
-        { label: tr("Copy name"), icon: "copy", onSelect: () => void navigator.clipboard.writeText(entry.name) },
+        {
+          label: tr("Copy"),
+          icon: "copy",
+          sub: [
+            { label: tr("Copy path"), icon: "link", onSelect: () => void copyText(entry.path) },
+            { label: tr("Copy name"), icon: "tag", onSelect: () => void copyText(entry.name) },
+            ...(local ? [{ label: tr("Copy full path"), icon: "folder", onSelect: () => void copyText(fullPath(entry.path)) }] : []),
+          ],
+        },
         "-",
-        { label: tr("Move to trash"), icon: "trash", danger: true, onSelect: () => void trashEntry(entry) },
+        {
+          label: tr("Move to trash"),
+          icon: "trash",
+          danger: true,
+          onSelect: () => void trashEntry(entry),
+          shift: { label: tr("Move to trash without asking"), icon: "alert", danger: true, onSelect: () => void trashEntry(entry, true) },
+        },
       );
       return items;
     }
@@ -4929,7 +4949,7 @@ ${payload.plugin}`;
     if (playerUuid && !editable) {
       items.push(
         "-",
-        { label: tr("Copy UUID"), icon: "copy", onSelect: () => void navigator.clipboard.writeText(playerUuid).then(() => setNotice(tr("UUID copied."))) },
+        { label: tr("Copy UUID"), icon: "copy", onSelect: () => void copyText(playerUuid).then(() => setNotice(tr("UUID copied."))) },
       );
       return items;
     }
@@ -4957,11 +4977,11 @@ ${payload.plugin}`;
           },
         });
       }
-      if (local) items.push({ label: t("card.folder"), icon: "folder", onSelect: () => void openServerFolder(server) });
+      if (local) items.push({ label: t("card.folder"), icon: "folder", shift: { label: tr("Copy folder path"), icon: "copy", onSelect: () => void copyText(server.path) }, onSelect: () => void openServerFolder(server) });
       items.push({ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(server) });
-      items.push({ label: tr("Group…"), icon: "layers", onSelect: () => void pickGroup(server) });
+      items.push(groupItem(server));
       if (local) items.push({ label: tr("Duplicate"), icon: "copy", disabled: !off, onSelect: () => void duplicateInstance(server) });
-      items.push({ label: tr("Copy name"), icon: "copy", onSelect: () => void navigator.clipboard.writeText(server.name) });
+      items.push({ label: tr("Copy name"), icon: "copy", onSelect: () => void copyText(server.name) });
       if (serverOwner) items.push({ label: tr("Move to trash"), icon: "trash", danger: true, disabled: !off, onSelect: () => void trashInstance(server) });
       items.push("-");
     }
@@ -5190,7 +5210,7 @@ ${payload.plugin}`;
                         className={`button small ${action.kind === "console" ? "danger" : "ghost"} ${action.kind === "copy" ? "copy-mark" : ""} ${copiedKey === key ? "done" : ""}`}
                         onClick={() => void runLagAction(action, key)}
                       >
-                        {action.kind === "copy" && <Icon name={copiedKey === key ? "check" : "copy"} />}
+                        {action.kind === "copy" && <CopyIcon done={copiedKey === key} />}
                         {action.kind === "overview"
                           ? tr("Open overview")
                           : action.kind === "properties"
@@ -5378,9 +5398,9 @@ ${payload.plugin}`;
         data-tip={tr("More")}
         onClick={(event) =>
           openRunMenu(event, [
-            ...(!onWeb && !selected.remoteHost && !selected.panelHost ? [{ label: t("card.folder"), icon: "folder", onSelect: () => void openServerFolder(selected) }] : []),
+            ...(!onWeb && !selected.remoteHost && !selected.panelHost ? [{ label: t("card.folder"), icon: "folder", shift: { label: tr("Copy folder path"), icon: "copy", onSelect: () => void copyText(selected.path) }, onSelect: () => void openServerFolder(selected) }] : []),
             ...(!onWeb && !selected.panelHost ? [{ label: tr("Open terminal"), icon: "terminal", onSelect: () => void loadTool("shell") }] : []),
-            ...(!onNode ? [{ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(selected) }, { label: tr("Group…"), icon: "layers", onSelect: () => void pickGroup(selected) }] : []),
+            ...(!onNode ? [{ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(selected) }, groupItem(selected)] : []),
           ])
         }
       >
@@ -5404,6 +5424,7 @@ ${payload.plugin}`;
     addon,
     addonCards,
     addonCounts,
+    addonDesc,
     addonDrag,
     addonDragged,
     addonFilter,
@@ -5714,7 +5735,6 @@ ${payload.plugin}`;
     pickAddonFiles,
     pickArchiveToImport,
     pickFolderToImport,
-    pickGroup,
     pickMrpackFile,
     pickServersRoot,
     pickedAddons,
@@ -5807,6 +5827,7 @@ ${payload.plugin}`;
     setAddonProgress,
     setAddonQuery,
     setAddonReport,
+    setAddonDesc,
     setAddonSort,
     setAddonTab,
     setAddonUpdates,

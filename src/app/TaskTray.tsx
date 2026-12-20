@@ -1,3 +1,5 @@
+import { copyText } from "../lib/copy";
+import { CopyIcon } from "../components/ui/CopyIcon";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CoreIcon } from "../components/ui/CoreIcon";
@@ -116,11 +118,11 @@ export function TaskTray({ app }: { app: AppController }) {
           aria-label={tr("Copy error")}
           data-tip={tr("Copy error")}
           onClick={() => {
-            void navigator.clipboard.writeText(one.error ?? "").then(() => setCopied(one.id), () => undefined);
+            void copyText(one.error ?? "").then(() => setCopied(one.id), () => undefined);
             window.setTimeout(() => setCopied(""), 1400);
           }}
         >
-          <Icon name={copied === one.id ? "check" : "copy"} />
+          <CopyIcon done={copied === one.id} />
         </button>
       )}
       <button type="button" className="icon-button" aria-label={tr("Remove from history")} data-tip={tr("Remove from history")} onClick={() => forgetTask(one.id)}>

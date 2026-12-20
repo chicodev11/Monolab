@@ -69,6 +69,7 @@ export function TeamStorage({
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState("");
   const [sort, setSort] = useState<Sort>("new");
+  const [desc, setDesc] = useState(true);
   const [openId, setOpenId] = useState<string | null>(null);
   const [edit, setEdit] = useState<{ name: string; note: string; tags: string } | null>(null);
   const [into, setInto] = useState<{ server: string; folder: string; version: number } | null>(null);
@@ -209,10 +210,11 @@ export function TeamStorage({
         (!tag || (one.tags ?? []).includes(tag)) &&
         (!needle || `${one.name} ${one.note ?? ""} ${(one.tags ?? []).join(" ")}`.toLowerCase().includes(needle)),
     );
+    const way = desc ? -1 : 1;
     return list.sort((a, b) =>
-      sort === "name" ? a.name.localeCompare(b.name) : sort === "size" ? itemSize(b) - itemSize(a) : Number(last(b)?.at ?? 0) - Number(last(a)?.at ?? 0),
+      way * (sort === "name" ? a.name.localeCompare(b.name) : sort === "size" ? itemSize(a) - itemSize(b) : Number(last(a)?.at ?? 0) - Number(last(b)?.at ?? 0)),
     );
-  }, [items, showTrash, tag, query, sort]);
+  }, [items, showTrash, tag, query, sort, desc]);
 
   if (!view) return <p className="muted team-storage-empty">{tr("Loading…")}</p>;
   const used = Number(view.used ?? 0);
@@ -308,11 +310,15 @@ export function TeamStorage({
           className="ts2-sort"
           value={sort}
           align="end"
-          onChange={(next) => setSort(next as Sort)}
+          onChange={(next) => {
+            if (next !== sort) setDesc(next !== "name");
+            setSort(next as Sort);
+          }}
+          order={{ desc, onChange: setDesc }}
           options={[
-            { value: "new", label: tr("Newest first") },
-            { value: "name", label: tr("By name") },
-            { value: "size", label: tr("Biggest first") },
+            { value: "new", label: tr("Date") },
+            { value: "name", label: tr("Name") },
+            { value: "size", label: tr("Size") },
           ]}
         />
         {showTrash && canTrash && trashed.length > 0 && (

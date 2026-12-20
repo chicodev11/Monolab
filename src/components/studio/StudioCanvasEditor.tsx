@@ -1,3 +1,4 @@
+import { copyText } from "../../lib/copy";
 import { type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
@@ -669,7 +670,7 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
     if (ctrl && (key === "c" || key === "C")) {
       done();
       copy(current);
-      void navigator.clipboard?.writeText(JSON.stringify(current, null, 2)).catch(() => undefined);
+      void copyText(JSON.stringify(current, null, 2)).catch(() => undefined);
       setSaid(tr("Copied"));
       return;
     }

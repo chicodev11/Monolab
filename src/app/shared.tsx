@@ -289,7 +289,6 @@ export const isNative = (core: string) => !has(core, "java");
 export const MARKET = "Pumpkin Market";
 export const usesMarket = (server: { core: string; version: string }) => server.core === "Pumpkin" && server.version !== PUMPKIN_FORK;
 export const NO_GROUP = "\u0000none";
-export const NEW_GROUP = "\u0000new";
 
 export const SWITCH_CORES = ["Paper", "Purpur", "Leaf", "Folia"];
 

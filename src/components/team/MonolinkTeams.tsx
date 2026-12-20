@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { TeamStorage } from "./TeamStorage";
 import { listen } from "@tauri-apps/api/event";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -124,8 +126,8 @@ function Nodes({ team, onChanged, onError, confirm }: { team: string; onChanged:
         <div className="mlt-node-code">
           <p className="muted">{tr("On the Linux machine, run this within 10 minutes:")}</p>
           <code>monolab-node pair {code.code}</code>
-          <button type="button" className="button secondary small" onClick={() => void navigator.clipboard.writeText(`monolab-node pair ${code.code}`)}>
-            <Icon name="copy" />
+          <button type="button" className="button secondary small" onClick={() => void copyText(`monolab-node pair ${code.code}`)}>
+            <CopyIcon />
             {tr("Copy")}
           </button>
           <button type="button" className="button ghost small" onClick={() => { setCode(null); load(); }}>
@@ -545,7 +547,7 @@ export function AccountSettings({ onError, onNotice, confirm }: { onError: (mess
 
   async function copyNumber(number: number) {
     try {
-      await navigator.clipboard.writeText(String(number));
+      await copyText(String(number));
       onNotice(tr("Number copied."));
     } catch {
       onError(tr("Couldn't copy."));
@@ -637,7 +639,7 @@ export function AccountSettings({ onError, onNotice, confirm }: { onError: (mess
               <div className="mlt-actions">
                 <code className="mlt-number">{user.number}</code>
                 <button type="button" className="icon-button" aria-label={tr("Copy number")} data-tip={tr("Copy number")} onClick={() => void copyNumber(user.number ?? 0)}>
-                  <Icon name="copy" />
+                  <CopyIcon />
                 </button>
               </div>
             </div>
@@ -1172,7 +1174,7 @@ function TeamPanel({
 
   async function copy(text: string) {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       onNotice(tr("Invite link copied."));
     } catch {
       onError(tr("Couldn't copy. Select the link and copy it yourself."));
@@ -1704,7 +1706,7 @@ function TeamPanel({
                   <div className="mlt-inv-made-row">
                     <code>{made.url}</code>
                     <button type="button" className="button primary small" onClick={() => void copy(made.url ?? "")}>
-                      <Icon name="copy" />
+                      <CopyIcon />
                       {tr("Copy")}
                     </button>
                   </div>

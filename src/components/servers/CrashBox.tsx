@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useState } from "react";
 import { commands } from "../../lib/ipc";
 import { relativeTime } from "../../lib/format";
@@ -24,7 +26,7 @@ export function CrashBox({ server, onReport }: { server: { id: string; crashReas
   const reason = server.crashReason ? trBack(server.crashReason) : "";
   const copy = () => {
     const text = [reason, report?.description, report?.exception, report?.suspects.join(", "), report?.excerpt].filter(Boolean).join("\n");
-    void navigator.clipboard.writeText(text).then(() => {
+    void copyText(text).then(() => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1400);
     }, () => undefined);
@@ -46,7 +48,7 @@ export function CrashBox({ server, onReport }: { server: { id: string; crashReas
       </div>
       <div className="crash-box-actions">
         <button type="button" className="icon-button" aria-label={tr("Copy error")} data-tip={tr("Copy error")} onClick={copy}>
-          <Icon name={copied ? "check" : "copy"} />
+          <CopyIcon done={copied} />
         </button>
         <button type="button" className="button secondary small" onClick={() => onReport(report?.fileName ?? null)}>
           {report ? tr("View report") : tr("View logs")}

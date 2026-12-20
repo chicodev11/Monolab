@@ -1,3 +1,4 @@
+import { copyText } from "../../lib/copy";
 import { useEffect, useMemo, useState } from "react";
 import { commands } from "../../lib/ipc";
 import { tk, tr, trBack } from "../../lib/i18n";
@@ -142,7 +143,7 @@ export function LogsPage({
     setSharingLog(true);
     try {
       const url = await commands.shareLog(serverId, fileName);
-      await navigator.clipboard.writeText(url).catch(() => {});
+      await copyText(url).catch(() => {});
       onNotice(tr("{0} — address copied.", [url]));
     } catch (cause) {
       onError(String(cause));

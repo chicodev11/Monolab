@@ -39,3 +39,16 @@ test("two or three short choices stay a dropdown, with a label before the value"
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { expanded: false })).toHaveTextContent("Sort byJava 21");
 });
+
+test("a sort menu stays open and turns the order", async () => {
+  const user = userEvent.setup();
+  const turn = vi.fn();
+  const onChange = vi.fn();
+  render(<Dropdown value="8" options={options} onChange={onChange} order={{ desc: false, onChange: turn }} />);
+  await user.click(screen.getByRole("button", { expanded: false }));
+  await user.click(screen.getAllByRole("option")[2]);
+  expect(onChange).toHaveBeenCalledWith("17");
+  expect(screen.getByRole("listbox")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { pressed: false }));
+  expect(turn).toHaveBeenCalledWith(true);
+});

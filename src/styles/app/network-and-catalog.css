@@ -335,9 +335,6 @@
 .switch.compact input:checked + span::after {
   transform: translateX(13px);
 }
-.switch.compact input:checked + span:active::after {
-  transform: translateX(10px);
-}
 .overview-console .console-search {
   width: min(280px, 34%);
   transition: border-color var(--fast), box-shadow var(--fast), background var(--fast); margin-left: 0;
@@ -463,6 +460,9 @@
 .dropdown-menu .dropdown-list > button { transition: background var(--fast), color var(--fast); }
 .menu { animation: mx-unfold 125ms var(--expo); }
 .menu[data-state="closed"] { animation: mx-fold 125ms var(--expo) forwards; }
+.copy-turn { animation: mx-copy 200ms var(--ease); }
+@keyframes mx-copy { from { opacity: 0; scale: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .copy-turn { animation: none; } }
 .menu .menu-item { transition: background var(--fast); }
 @media (prefers-reduced-motion: reduce) { .menu, .menu[data-state="closed"] { animation: none; } }
 .crumbs button > svg { transform: rotate(-90deg); }

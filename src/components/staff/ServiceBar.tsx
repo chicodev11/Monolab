@@ -7,6 +7,7 @@ const SEEN_KEY = "monolab.serviceNoticeSeen";
 
 export function TopBars({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     const element = box.current;
     const frame = element?.closest<HTMLElement>(".app-frame");
@@ -21,8 +22,11 @@ export function TopBars({ children }: { children: ReactNode }) {
     };
   }, []);
   return (
-    <div className="top-bars" ref={box}>
+    <div className={`top-bars${open ? " open" : ""}`} ref={box}>
       {children}
+      <button type="button" className="bars-more" aria-expanded={open} aria-label={open ? tr("Collapse") : tr("Show all notices")} data-tip={open ? tr("Collapse") : tr("Show all notices")} onClick={() => setOpen(!open)}>
+        <Icon name="chevron" />
+      </button>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { tr } from "../../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../ui/Icon";
@@ -112,7 +113,7 @@ export function VersionDialog({
             <img src={iconUrl} alt="" className="ver-icon" />
           ) : (
             <span className="ver-icon empty" aria-hidden>
-              <Icon name="copy" />
+              <CopyIcon />
             </span>
           )}
           <div>

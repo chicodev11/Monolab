@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NbtAction, NbtStep, NbtChunk as RawChunk, NbtRow as RawRow, NbtView as RawView } from "../../lib/bindings";
@@ -237,7 +239,7 @@ export function NbtEditor({
   async function copy(row: NbtRow) {
     try {
       const text = await commands.nbtCopy(session, row.path, false);
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       onNotice(tr("Copied as SNBT."));
     } catch (cause) {
       fail(cause);
@@ -384,7 +386,7 @@ export function NbtEditor({
             )}
           </div>
           <button className="nbt-tool" disabled={!current} data-tip={tr("Copy as SNBT") + " (Ctrl+C)"} aria-label={tr("Copy as SNBT")} onClick={() => current && void copy(current)}>
-            <Icon name="copy" />
+            <CopyIcon />
           </button>
           <button className="nbt-tool" disabled={!current} data-tip={tr("Paste SNBT") + " (Ctrl+V)"} aria-label={tr("Paste SNBT")} onClick={() => current && void paste(current)}>
             <Icon name="paste" />

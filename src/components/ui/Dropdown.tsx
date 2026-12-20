@@ -33,6 +33,7 @@ export function Dropdown({
   label,
   icon,
   why,
+  order,
 }: {
   value: string;
   options: DropdownOption[];
@@ -45,6 +46,7 @@ export function Dropdown({
   label?: string;
   icon?: string;
   why?: string;
+  order?: { desc: boolean; onChange: (desc: boolean) => void };
 }) {
   const [openList, setOpenList] = useState(false);
   const [query, setQuery] = useState("");
@@ -53,6 +55,7 @@ export function Dropdown({
   const menu = useRef<HTMLDivElement>(null);
   const widthWas = useRef<number | undefined>(undefined);
   const current = options.find((option) => option.value === value);
+  const ordered = !!order;
   const needle = query.trim().toLowerCase();
   const shown = needle
     ? options.filter((option) => option.label.toLowerCase().includes(needle))
@@ -68,8 +71,9 @@ export function Dropdown({
       if (!box) return;
       const below = window.innerHeight - box.bottom - GAP - EDGE;
       const above = box.top - GAP - EDGE;
-      const wanted = Math.min(options.length * 41 + 18, 344) + (search ? 48 : 0);
-      const cap = 344 + (search ? 48 : 0);
+      const extra = (search ? 48 : 0) + (ordered ? 57 : 0);
+      const wanted = Math.min(options.length * 41 + 18, 344) + extra;
+      const cap = 344 + extra;
       const up = below < wanted && above > below;
       const room = up ? above : below;
       const end = align === "end";
@@ -95,7 +99,7 @@ export function Dropdown({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [openList, options.length, align, search]);
+  }, [openList, options.length, align, search, ordered]);
 
   useLayoutEffect(() => {
     const wide = menu.current?.offsetWidth;
@@ -162,6 +166,7 @@ export function Dropdown({
         <span className={current ? "dropdown-value" : "placeholder"}>
           {current?.label ?? placeholder}
         </span>
+        {order && <span className="dropdown-way"><Icon key={order.desc ? "desc" : "asc"} name={order.desc ? "arrow-down" : "arrow-up"} /></span>}
         <Icon name="updown" />
       </button>
       {openList &&
@@ -203,7 +208,7 @@ export function Dropdown({
                   className={option.value === value ? "chosen" : ""}
                   onClick={() => {
                     onChange(option.value);
-                    setOpenList(false);
+                    if (!order) setOpenList(false);
                   }}
                 >
                   <span>{option.label}</span>
@@ -213,6 +218,18 @@ export function Dropdown({
               ))}
               {!shown.length && <p className="muted">{tr("No matches.")}</p>}
             </div>
+            {order && (
+              <div className="dropdown-order" role="group" aria-label={tr("Sort direction")}>
+                <button type="button" aria-pressed={!order.desc} onClick={() => order.onChange(false)}>
+                  <Icon name="arrow-up" />
+                  {tr("Ascending")}
+                </button>
+                <button type="button" aria-pressed={order.desc} onClick={() => order.onChange(true)}>
+                  <Icon name="arrow-down" />
+                  {tr("Descending")}
+                </button>
+              </div>
+            )}
           </div>,
           document.body,
         )}

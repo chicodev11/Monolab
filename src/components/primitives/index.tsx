@@ -1,3 +1,4 @@
+import { useShift } from "../../lib/useShift";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import * as RadixMenu from "@radix-ui/react-dropdown-menu";
 import * as RadixTabs from "@radix-ui/react-tabs";
@@ -302,17 +303,20 @@ export function Dialog({ open, onOpenChange, title, children, actions }: {
 
 export function DropdownMenu({ trigger, items, align = "end", side, mark = "check" }: {
   trigger: ReactNode;
-  items: { label: ReactNode; icon?: string; danger?: boolean; warn?: boolean; disabled?: boolean; checked?: boolean; heading?: ReactNode; hint?: ReactNode; onSelect: () => void }[];
+  items: { label: ReactNode; icon?: string; danger?: boolean; warn?: boolean; disabled?: boolean; checked?: boolean; heading?: ReactNode; hint?: ReactNode; onSelect: () => void; shift?: { label: ReactNode; icon?: string; danger?: boolean; onSelect: () => void } }[];
   align?: "start" | "end";
   side?: "top" | "bottom";
   mark?: "check" | "dot";
 }) {
+  const shift = useShift();
+  const shown = items.map((one) => (shift && one.shift ? { ...one, ...one.shift } : one));
   return (
     <RadixMenu.Root>
       <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
       <RadixMenu.Portal>
-        <RadixMenu.Content className={cx("menu", mark === "dot" && "menu-dots")} align={align} side={side} sideOffset={8} collisionPadding={8}>
-          {items.map((one, index) => (
+        <RadixMenu.Content className={cx("menu", mark === "dot" && "menu-dots")} align={align} side={side} sideOffset={2} collisionPadding={8}>
+          <div className="menu-scroll">
+          {shown.map((one, index) => (
             <Fragment key={index}>
               {one.heading && (
                 <>
@@ -329,6 +333,10 @@ export function DropdownMenu({ trigger, items, align = "end", side, mark = "chec
               </RadixMenu.Item>
             </Fragment>
           ))}
+          </div>
+          <RadixMenu.Arrow asChild width={14} height={7}>
+            <svg className="menu-tail" viewBox="0 0 14 7" aria-hidden><path d="M0 0 6 6.2a1.4 1.4 0 0 0 2 0L14 0" /></svg>
+          </RadixMenu.Arrow>
         </RadixMenu.Content>
       </RadixMenu.Portal>
     </RadixMenu.Root>

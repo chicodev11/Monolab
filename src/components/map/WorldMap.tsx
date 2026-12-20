@@ -1,3 +1,5 @@
+import { copyText } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { lastViews } from "./views";
@@ -1084,10 +1086,10 @@ export function WorldMap({
             <button
               className="map-area-action"
               onClick={() => {
-                void navigator.clipboard?.writeText(`${area.minX} ${area.minZ} ${area.maxX} ${area.maxZ}`).then(() => setCopied(true));
+                void copyText(`${area.minX} ${area.minZ} ${area.maxX} ${area.maxZ}`).then(() => setCopied(true));
               }}
             >
-              <Icon name={copied ? "check" : "copy"} />
+              <CopyIcon done={copied} />
               {copied ? tr("Copied") : tr("Copy corners")}
             </button>
             {onExport && (

@@ -1,3 +1,5 @@
+import { copyText as writeCopy } from "../../lib/copy";
+import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useState, type ReactNode } from "react";
 import { commands, type RelayState } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
@@ -136,7 +138,7 @@ function OwnDomain({ row, onCopy }: { row: NameRow; onCopy: (text: string) => vo
   const address = (text: string) => (
     <button type="button" className="reach-address" data-tip={tr("Click to copy")} onClick={() => onCopy(text)}>
       <code>{text}</code>
-      <Icon name="copy" />
+      <CopyIcon />
     </button>
   );
   if (row.mode === "relay" && !row.relayPort) {
@@ -174,7 +176,7 @@ function OwnDomain({ row, onCopy }: { row: NameRow; onCopy: (text: string) => vo
               <code role="cell">{one.host}</code>
               <code role="cell">{one.value}</code>
               <button type="button" className="icon-button" aria-label={tr("Copy")} data-tip={tr("Copy")} onClick={() => onCopy(one.value)}>
-                <Icon name="copy" />
+                <CopyIcon />
               </button>
             </div>
           ))}
@@ -294,7 +296,7 @@ export function NamesCard({ serverId, serverPort, running, names }: { serverId: 
   const others = rows.length - mine.length;
 
   function copyText(text: string) {
-    void navigator.clipboard.writeText(text);
+    void writeCopy(text);
     onNotice(tr("Copied"));
   }
 
@@ -369,7 +371,7 @@ export function NamesCard({ serverId, serverPort, running, names }: { serverId: 
             <div className="ov-name">
               <button type="button" className="names-address" data-tip={tr("Click to copy")} onClick={() => copyText(row.address)}>
                 <code>{row.address}</code>
-                <Icon name="copy" />
+                <CopyIcon />
               </button>
               <small className="names-status">
                 <i className={`names-dot${live ? " on" : ""}`} />
@@ -477,12 +479,12 @@ export function NamesSettings() {
                     className="names-address"
                     data-tip={tr("Click to copy")}
                     onClick={() => {
-                      void navigator.clipboard.writeText(row.address);
+                      void writeCopy(row.address);
                       onNotice(tr("Copied"));
                     }}
                   >
                     <code>{row.address}</code>
-                    <Icon name="copy" />
+                    <CopyIcon />
                   </button>
                 </span>
                 <span role="cell" className={server ? "" : "muted"}>

@@ -1,3 +1,4 @@
+import { copyText } from "../../lib/copy";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PanelHostView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
@@ -624,7 +625,7 @@ function Account(part: Part) {
               const got = await pcall<Json>(part.hostId, "POST", "/api/client/account/api-keys", { description: description.trim(), allowed_ips: [] });
               const secret = `${got?.attributes?.identifier ?? ""}${got?.meta?.secret_token ?? ""}`;
               if (secret) {
-                await navigator.clipboard.writeText(secret);
+                await copyText(secret);
                 part.onNotice(tr("Key created and copied. It's only shown once, so save it somewhere safe."));
               }
               await reload();

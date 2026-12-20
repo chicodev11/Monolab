@@ -1,3 +1,4 @@
+import { copyText } from "../../lib/copy";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { date, relativeTime } from "../../lib/format";
 import { tr } from "../../lib/i18n";
@@ -409,7 +410,7 @@ function Databases(part: Part) {
   const [shown, setShown] = useState<string>("");
   if (!rows) return <Skeleton height={120} />;
   const copy = (text: string) => {
-    void navigator.clipboard.writeText(text);
+    void copyText(text);
     part.onNotice(tr("Copied."));
   };
   return (
@@ -693,7 +694,7 @@ function Settings(part: Part & { name: string; onRenamed: () => void }) {
   const address = sftp.ip ? `sftp://${sftp.ip}:${sftp.port}` : "";
   const login = user ? `${user}.${part.ident}` : "";
   const copy = (text: string) => {
-    void navigator.clipboard.writeText(text);
+    void copyText(text);
     part.onNotice(tr("Copied."));
   };
   return (
