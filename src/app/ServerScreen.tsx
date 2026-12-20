@@ -53,7 +53,7 @@ export function ServerScreen({ app }: { app: AppController }) {
 <>
             <header className="srv-hero">
               <div className="srv-hero-logo" data-tip={coreLabel(selected.core, selected.version)}>
-                {serverIcons[selected.id] ? <img src={serverIcons[selected.id]} alt="" /> : <CoreIcon core={selected.core} />}
+                {serverIcons[selected.id] ? <img className="srv-hero-own" src={serverIcons[selected.id]} alt="" /> : <CoreIcon core={selected.core} />}
               </div>
               <div className="srv-hero-text">
                 <div className="srv-hero-name">
