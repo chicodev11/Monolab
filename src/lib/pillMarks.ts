@@ -51,9 +51,17 @@ function place(row: HTMLElement) {
 
 export function watchPillMarks() {
   let queued = false;
+  const seen = new WeakSet<HTMLElement>();
+  const sizes = new ResizeObserver(() => queue());
   const pass = () => {
     queued = false;
-    document.querySelectorAll<HTMLElement>(ROWS).forEach(place);
+    document.querySelectorAll<HTMLElement>(ROWS).forEach((row) => {
+      if (!seen.has(row)) {
+        seen.add(row);
+        sizes.observe(row);
+      }
+      place(row);
+    });
   };
   const queue = () => {
     if (queued) return;
