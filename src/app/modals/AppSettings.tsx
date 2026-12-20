@@ -329,7 +329,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                   <div className="setting-row">
                     <div>
                       <strong>{tr("Memory slider max")}</strong>
-                      <small>{tr("The highest memory a server's Overview slider goes to.")}</small>
+                      <small>{tr("The highest memory a server's memory slider goes to.")}</small>
                     </div>
                     <div className="setting-input theme-pick">
                       <Dropdown

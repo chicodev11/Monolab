@@ -101,7 +101,7 @@ export function lagLine(one: LagFinding): LagLine {
     case "heap":
       return {
         title: tr("Memory {0}% used", [value.toFixed(0)]),
-        detail: tr("Memory use is close to the {0} limit, causing frequent GC pauses. Increase memory in Overview or reduce the entities and chunks listed above.", [gb(limit)]),
+        detail: tr("Memory use is close to the {0} limit, causing frequent GC pauses. Increase memory in the launch settings or reduce the entities and chunks listed above.", [gb(limit)]),
         action: { kind: "overview" },
       };
     case "machine-memory":
@@ -118,7 +118,7 @@ export function lagLine(one: LagFinding): LagLine {
     case "aikar":
       return {
         title: tr("Try Aikar's flags"),
-        detail: tr("At least 4 GB of memory is allocated, but no G1 tuning flags are set. Select the Aikar preset under JVM options in Overview to reduce GC stutter. Applies on the next start."),
+        detail: tr("At least 4 GB of memory is allocated, but no G1 tuning flags are set. Select the Aikar preset under JVM options in the launch settings to reduce GC stutter. Applies on the next start."),
         action: { kind: "overview" },
       };
     default:

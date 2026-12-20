@@ -256,6 +256,7 @@ export type NavPoint = {
   home?: string;
   sub?: string;
   pv?: string;
+  scroll?: Record<string, number>;
 };
 export function samePlace(a: NavPoint, b: NavPoint) {
   return (
@@ -316,7 +317,8 @@ export const instanceNav = (): {
   label: string;
   icon: string;
 }[] => [
-  { id: "overview", label: tr("Overview"), icon: "dashboard" },
+  { id: "console", label: tr("Console"), icon: "console" },
+  { id: "overview", label: tr("Launch"), icon: "power" },
   { id: "players", label: tr("Players"), icon: "users" },
   { id: "worlds", label: tr("Worlds"), icon: "map" },
   { id: "files", label: tr("Files"), icon: "folder" },
@@ -333,6 +335,7 @@ export const instanceNav = (): {
   { id: "storage", label: tr("Storage"), icon: "archive" },
   { id: "memo", label: tr("Memo"), icon: "memo" },
 ];
+export const SETTINGS_TOOLS: Tool[] = ["overview", "properties", "startup", "reach", "network", "addon", "psettings", "software"];
 export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "more" | "app">> = {
   overview: "server",
   console: "server",
@@ -355,7 +358,8 @@ export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "
   config: "app",
 };
 export const panelNav = (): { id: Tool; label: string; icon: string; section?: string }[] => [
-  { id: "overview", label: tr("Console"), icon: "terminal" },
+  { id: "console", label: tr("Console"), icon: "terminal" },
+  { id: "overview", label: tr("Launch"), icon: "power" },
   { id: "memo", label: tr("Memo"), icon: "memo" },
   { id: "files", label: tr("Files"), icon: "folder" },
   { id: "addons", label: tr("Mods & plugins"), icon: "puzzle" },

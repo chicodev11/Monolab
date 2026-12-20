@@ -1,3 +1,4 @@
+import { showInRow } from "../lib/wheelRows";
 import { copyText } from "../lib/copy";
 import { CopyIcon } from "../components/ui/CopyIcon";
 import { keepSame, keepSameLive } from "../lib/same";
@@ -27,6 +28,7 @@ import { PaneConsole } from "../components/console/PaneConsole";
 import { Dropdown } from "../components/ui/Dropdown";
 import { PlayerPeek } from "../components/servers/PlayerPeek";
 import { flashRow, rowOf } from "../lib/flashRow";
+import { restoreSpots, spotOf } from "../lib/scrollSpots";
 import { neededBy } from "../lib/addonNeeds";
 import { type AskRequest } from "../components/dialogs/AskDialog";
 import { has, PUMPKIN_FORK, addonKind, coreLabel } from "../lib/kinds";
@@ -65,7 +67,7 @@ import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime, isOff } from "../lib/format";
-import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
+import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SETTINGS_TOOLS, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 import { useFlag } from "../lib/alpha";
 import { turnPage } from "../lib/motion";
 import { mayLeave } from "../lib/leaveGuard";
@@ -311,6 +313,7 @@ export function useAppController() {
       if (target?.closest(".titlebar-nav, .context-menu")) return;
       if (event instanceof MouseEvent && (event.button === 3 || event.button === 4)) return;
       if (event instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
+      if (event instanceof KeyboardEvent && event.altKey && event.key.startsWith("Arrow")) return;
       if (travelling.current) {
         travelling.current = false;
         travelSeq.current += 1;
@@ -478,7 +481,8 @@ export function useAppController() {
   }, [webAdmin]);
   const attention = useAttention();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tool, setTool] = useState<Tool>("properties");
+  const [tool, setTool] = useState<Tool>("console");
+  const [serverPane, setServerPane] = useState<Tool | null>(null);
   const [loading, setLoading] = useState(true);
   const [webReady, setWebReady] = useState<boolean | null>(onWeb ? null : true);
   useEffect(() => {
@@ -1031,6 +1035,7 @@ export function useAppController() {
     placeBar.querySelectorAll("button").forEach((one) => watch.observe(one));
     return () => watch.disconnect();
   }, [placeBar, place, instances, sshHosts, panelHosts]);
+  useEffect(() => showInRow(placeBar), [placeBar, place]);
   const [shownGroup, setShownGroup] = useState(() => {
     if (onMonolink) return "";
     try {
@@ -2317,12 +2322,19 @@ ${payload.plugin}`;
   }
   async function loadTool(next: Tool, instance = selected, keepBrowse = false) {
     if (!instance) return;
-    if (!toolAllowed(instance.core, next) || next === "claude") next = "overview";
+    if (!toolAllowed(instance.core, next) || next === "claude") next = "console";
     if (!onWeb) void commands.countTab(next).catch(() => {});
     if (next === "config") next = "properties";
     if (!mayLeave()) return false;
+    if (SETTINGS_TOOLS.includes(next)) {
+      if ((page !== "instance" || instance.id !== selected?.id) && (await loadTool("console", instance)) === false) return false;
+      if (next === "addon") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
+      setServerPane(next);
+      return;
+    }
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
     if (!keepBrowse) {
+      setServerPane(null);
       setBrowseOpen(false);
       setProjectView(null);
       setLogView("read");
@@ -2342,7 +2354,7 @@ ${payload.plugin}`;
     setToolLoading(true);
     try {
       if (next === "studio") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
-      if (next === "monitor" || next === "addon") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
+      if (next === "monitor") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
       if (next === "addons") {
         setAddonTab(addonKind(instance.core) ?? "plugin");
         setAddons(await commands.scanAddons(instance.id));
@@ -2397,7 +2409,10 @@ ${payload.plugin}`;
   const selectedUnreachable = !!selected?.unreachable;
   const wasUnreachable = useRef(selectedUnreachable);
   useEffect(() => {
-    if (wasUnreachable.current && !selectedUnreachable && page === "instance" && ["properties", "rewind", "git"].includes(tool)) void loadTool(tool);
+    if (wasUnreachable.current && !selectedUnreachable && page === "instance") {
+      if (serverPane === "properties") setPropsReload((count) => count + 1);
+      else if (["rewind", "git"].includes(tool)) void loadTool(tool);
+    }
     wasUnreachable.current = selectedUnreachable;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedUnreachable]);
@@ -2429,6 +2444,7 @@ ${payload.plugin}`;
     setModal("none");
     setTaskDraft(null);
     setSessionOpen(null);
+    setServerPane(null);
     setPage("home");
     setSelectedId(null);
     setHomeView("servers");
@@ -2484,30 +2500,23 @@ ${payload.plugin}`;
     const out: { slot: ReturnType<typeof instanceNav>[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
     for (const item of server.panelHost ? panelNav() : instanceNav()) {
       if (!toolAllowed(server.core, item.id)) continue;
-      if (onNode && !["overview", "files", "addons", "backups"].includes(item.id)) continue;
+      if (onNode && !["console", "overview", "files", "addons", "backups"].includes(item.id)) continue;
       if (item.id === "rewind" && server.remoteHost && onWeb) continue;
       if (item.id === "databases" && onWeb && !server.panelHost) continue;
       if (item.id === "shell" && onWeb) continue;
       if (item.id === "config" && onWeb) continue;
       if (item.id === "storage" && !(onMonolink && monolinkTeam)) continue;
       if (item.id === "software" && (panelHostViews.find((one) => one.id === server.panelHost)?.kind ?? "hydrodactyl") !== "hydrodactyl") continue;
-      const live = server.status === "running" || server.status === "stopping";
-      const slot =
-        item.id === "overview" && live
-          ? { id: "console" as Tool, label: tr("Console"), icon: server.panelHost ? "terminal" : "console" }
-          : item;
+      const slot = item;
       const group = server.panelHost ? ("section" in item ? (item.section as string | undefined) : undefined) : RAIL_GROUP[slot.id];
       const locked = (!!server.remoteHost || !!server.panelHost) && !REMOTE_TOOLS.includes(slot.id);
       const label = slot.id === "addons" ? (addonKind(server.core) === "mod" ? tr("Mods") : tr("Plugins")) : slot.label;
       out.push({ slot, label, group, locked });
-      if (item.id === "overview" && server.status === "crashed")
-        out.push({ slot: { id: "console" as Tool, label: tr("Console"), icon: "console" }, label: tr("Console"), group, locked });
     }
     return out;
   }
   function paneTool(one: Instance, view: { tool?: string }): Tool {
-    const live = one.status === "running" || one.status === "stopping";
-    return (view.tool as Tool | undefined) ?? (live && !one.panelHost ? "console" : "overview");
+    return (view.tool as Tool | undefined) ?? (one.panelHost ? "overview" : "console");
   }
   function paneHead(view: PaneView, go: (view: PaneView) => void): React.ReactNode | null {
     if (view.kind !== "server") return null;
@@ -2704,7 +2713,7 @@ ${payload.plugin}`;
       void loadTool(remembered.tool, instance).then((ok) => { if (ok !== false) void restoreInside(remembered); });
       return;
     }
-    void loadTool(tool ?? (instance.status === "running" || instance.status === "stopping" ? "console" : "overview"), instance);
+    void loadTool(tool ?? "console", instance);
   }
   async function loadConsoleLogs(instance: Instance) {
     try {
@@ -2865,11 +2874,9 @@ ${payload.plugin}`;
       const now = instancesRef.current.find((one) => one.id === consoleWatch.id);
       if (logStore.get(consoleWatch.id).length > 0 || now?.status === "running") return;
       setStartingServer(null);
-      void loadTool("overview");
-      setNotice(tr("The console didn't come up in time, so it was closed. Check the server's status."));
+      setNotice(tr("The console didn't come up in time. Check the server's status."));
     }, Math.max(0, consoleWatch.until - Date.now()));
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [consoleWatch, tool, selected?.id]);
   async function cancelCreate() {
     if (!createOperationId) return;
@@ -2886,7 +2893,6 @@ ${payload.plugin}`;
       return;
     }
     const starting = instance.status !== "running";
-    let jumped = false;
     if (starting && !skipCheck) {
       const found = await commands.precheckInstance(instance.id).catch(() => [] as Finding[]);
       if (found.length) {
@@ -2898,9 +2904,8 @@ ${payload.plugin}`;
     if (starting) {
       setStartingServer({ id: instance.id, name: instance.name, at: Date.now() });
       logStore.clear(instance.id);
-      const elsewhere = page === "instance" && selected?.id === instance.id && tool !== "console" && tool !== "overview";
+      const elsewhere = page === "instance" && selected?.id === instance.id && tool !== "console";
       if (!elsewhere) {
-        jumped = true;
         void loadTool("console", instance);
         if (instance.remoteHost) setConsoleWatch({ id: instance.id, until: Date.now() + CONSOLE_WAIT_MS });
       }
@@ -2919,7 +2924,6 @@ ${payload.plugin}`;
       dismissNotice();
       if (starting) {
         setConsoleWatch(null);
-        if (jumped) void loadTool("overview", instance);
       }
     }
   }
@@ -4842,25 +4846,12 @@ ${payload.plugin}`;
     return true;
   };
   useEffect(() => {
-    if (tool !== "overview" || !selected) return;
-    if (selected.status !== "running" && selected.status !== "stopping") return;
-    void loadTool("console", selected);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, selected?.status]);
-  useEffect(() => {
     if (tool !== "console" || !selected) return;
     void commands.serverCommands(selected.id)
       .then(setServerCommands)
       .catch(() => setServerCommands({ nodes: [], flat: [] }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, selected?.id, selected?.status]);
-  useEffect(() => {
-    if (tool !== "console" || !selected) return;
-    if (selected.status !== "stopped") return;
-    if (startingServer?.id === selected.id && !startingServer.done) return;
-    void loadTool("overview", selected);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, selected?.status, startingServer?.id]);
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector(".ask-backdrop, .dropdown-menu, .context-menu")) return;
@@ -4896,29 +4887,15 @@ ${payload.plugin}`;
       ...(page === "instance" && tool === "addons"
         ? { browse: browseOpen, project: projectView?.hit ?? null }
         : {}),
-      ...(modalShell[modal] === "as-panel" || modal === "settings" ? { panel: modal } : {}),
+      ...(modalShell[modal] === "as-panel" ? { panel: modal } : {}),
       ...(page === "instance" ? innerPlace() : { home: homeView }),
       ...(subPlace() ? { sub: subPlace() } : {}),
-      ...(modal === "monolink" ? { pv: monolinkView } : modal === "settings" ? { pv: settingsTab } : {}),
+      ...(modal === "monolink" ? { pv: monolinkView } : {}),
     };
     if (point.page === "instance" && point.instanceId) lastPlace.current.set(point.instanceId, { ...point, panel: undefined });
     const current = historyRef.current[historyAt.current];
     const same = !!current && samePlace(current, point) && current.panel === point.panel;
-    if (
-      travelling.current &&
-      current &&
-      current.page === "instance" &&
-      point.page === "instance" &&
-      current.instanceId === point.instanceId &&
-      current.tool === "overview" &&
-      point.tool === "console"
-    ) {
-      historyRef.current[historyAt.current] = point;
-      travelling.current = false;
-      travelSeen.current = null;
-      syncNavState();
-      return;
-    }
+    if (current?.scroll && same) point.scroll = current.scroll;
     if (travelling.current) {
       if ((point.sub ?? "") === wantedSub.current) wantedSub.current = null;
       if (same) {
@@ -4943,19 +4920,6 @@ ${payload.plugin}`;
       return;
     }
     if (same) return;
-    if (
-      current &&
-      current.page === "instance" &&
-      point.page === "instance" &&
-      current.instanceId === point.instanceId &&
-      current.tool === "overview" &&
-      point.tool === "console"
-    ) {
-      historyRef.current[historyAt.current] = point;
-      travelling.current = false;
-      syncNavState();
-      return;
-    }
     const next = [
       ...historyRef.current.slice(0, historyAt.current + 1),
       point,
@@ -4970,7 +4934,7 @@ ${payload.plugin}`;
     }
     syncNavState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, propsTab, addonView, playerTab, backupOpen, homeView, innerSub, monolinkView, settingsTab]);
+  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, addonView, playerTab, backupOpen, homeView, innerSub, monolinkView]);
   function subPlace() {
     if (page === "instance" && tool === "studio" && innerSub.startsWith("studio:")) return innerSub;
     if (page === "home" && homeView === "agent" && innerSub.startsWith("agent:")) return innerSub;
@@ -4979,7 +4943,6 @@ ${payload.plugin}`;
   }
   function innerPlace(): Pick<NavPoint, "view" | "item"> {
     if (tool === "logs") return { view: logView, item: openCrash ?? "" };
-    if (tool === "properties") return { view: propsTab };
     if (tool === "addons") return { view: addonView };
     if (tool === "players") return { view: playerTab };
     if (tool === "backups") return { item: backupOpen ?? "" };
@@ -4990,7 +4953,6 @@ ${payload.plugin}`;
       setLogView(point.view && point.view !== "team" ? point.view : "read");
       setOpenCrash(point.item || null);
     }
-    if (point.tool === "properties" && point.view) setPropsTab(point.view as Category);
     if (point.tool === "addons") setAddonView(point.view === "settings" ? "settings" : "list");
     if (point.tool === "players" && point.view) setPlayerTab((point.view === "recent" ? "all" : point.view) as typeof playerTab);
     if (point.tool === "backups") setBackupOpen(point.item || null);
@@ -5192,8 +5154,8 @@ ${payload.plugin}`;
     }
     if (!editable) {
       items.push(
-        { label: tr("Go back"), icon: "arrow-left", disabled: !navState.back, onSelect: () => travelTo(-1) },
-        { label: tr("Go forward"), icon: "arrow", disabled: !navState.forward, onSelect: () => travelTo(1) },
+        { label: tr("Go back"), icon: "arrow-left", hint: "Alt+←", disabled: !navState.back, onSelect: () => travelTo(-1) },
+        { label: tr("Go forward"), icon: "arrow", hint: "Alt+→", disabled: !navState.forward, onSelect: () => travelTo(1) },
         { label: tr("Refresh"), icon: "refresh", onSelect: () => { void refresh(); if (page === "instance" && selected && modal === "none") void loadTool(tool, selected, true); } },
         "-",
       );
@@ -5219,7 +5181,7 @@ ${payload.plugin}`;
     const target = historyAt.current + step;
     const point = historyRef.current[target];
     if (!point) return;
-    if ((point.page !== "instance" || point.instanceId !== selected?.id || point.tool !== "properties") && !mayLeave()) return;
+    if (!mayLeave()) return;
     if ((point.page !== "instance" || point.instanceId !== selected?.id || point.tool !== "files") && editorDirtyHere()) {
       void leaveEditor().then((ok) => ok && travelTo(step));
       return;
@@ -5228,10 +5190,11 @@ ${payload.plugin}`;
     historyAt.current = target;
     travelling.current = true;
     travelSeen.current = null;
+    restoreSpots(point.scroll);
+    setServerPane(null);
     const seq = ++travelSeq.current;
     setModal(point.panel ?? "none");
     if (point.panel === "monolink" && point.pv) setMonolinkView(point.pv as typeof monolinkView);
-    if (point.panel === "settings" && point.pv) setSettingsTab(point.pv as typeof settingsTab);
     if (point.page === "home" && point.home && (CLIENT_ON || point.home !== "client")) setHomeView(point.home as typeof homeView);
     const targetSub = point.sub ?? "";
     const studioHere = point.page === "instance" && point.tool === "studio";
@@ -5308,6 +5271,13 @@ ${payload.plugin}`;
     void loadTool(point.tool, instance).then((ok) => { if (ok !== false) void restoreInside(point, seq); });
     syncNavState();
   }
+  const openPopups = () => [...document.querySelectorAll<HTMLElement>(".modal-backdrop:not(.as-panel)")];
+  function goForward() {
+    if (!document.querySelector(".dropdown-menu, .context-menu") && !openPopups().length) travelTo(1);
+  }
+  function closeServerPane() {
+    if (mayLeave()) setServerPane(null);
+  }
   function goBack() {
     const escape = () => {
       const target = document.activeElement instanceof HTMLElement ? document.activeElement : document.body;
@@ -5318,8 +5288,7 @@ ${payload.plugin}`;
       return;
     }
     if (modal === "create" && creating) return;
-    const kept = modal === "settings" && historyRef.current[historyAt.current]?.panel === "settings";
-    const popups = [...document.querySelectorAll<HTMLElement>(".modal-backdrop:not(.as-panel)")].filter((one) => !(kept && one.classList.contains("tabbed")));
+    const popups = openPopups();
     if (popups.length) {
       popups.at(-1)?.click();
       return;
@@ -5337,7 +5306,20 @@ ${payload.plugin}`;
       if (event.button !== 3 && event.button !== 4) return;
       event.preventDefault();
       if (event.button === 3) goBack();
-      else travelTo(1);
+      else goForward();
+    }
+    function onKey(event: KeyboardEvent) {
+      if (onWeb || event.defaultPrevented || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (event.target instanceof Element && event.target.closest(".cm-editor, .xterm")) return;
+      event.preventDefault();
+      if (event.key === "ArrowLeft") goBack();
+      else goForward();
+    }
+    function onScroll(event: Event) {
+      const point = historyRef.current[historyAt.current];
+      const name = point && spotOf(event.target);
+      if (name) point.scroll = { ...point.scroll, [name]: (event.target as HTMLElement).scrollTop };
     }
     function block(event: MouseEvent) {
       if (onWeb) return;
@@ -5345,9 +5327,13 @@ ${payload.plugin}`;
     }
     window.addEventListener("mouseup", onMouse);
     window.addEventListener("mousedown", block);
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("mouseup", onMouse);
       window.removeEventListener("mousedown", block);
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("scroll", onScroll, true);
     };
   });
   const updateStageRef = useRef(updateState.stage);
@@ -5424,7 +5410,7 @@ ${payload.plugin}`;
                       >
                         {action.kind === "copy" && <CopyIcon done={copiedKey === key} />}
                         {action.kind === "overview"
-                          ? tr("Open overview")
+                          ? tr("Open launch settings")
                           : action.kind === "properties"
                             ? tr("Open server settings")
                             : action.kind === "copy"
@@ -5524,7 +5510,7 @@ ${payload.plugin}`;
     const box = event.currentTarget.getBoundingClientRect();
     setContextMenu({ x: box.left, y: box.bottom + 8, from: { x: box.left + box.width / 2, y: box.top + box.height / 2 }, items });
   };
-  const railOn = (id: Tool) => tool === id || (id === "properties" && tool === "config") || ((id === "console" || id === "overview") && tool === "shell");
+  const railOn = (id: Tool) => tool === id || (id === "console" && tool === "shell");
   const runControls = selected ? (
   <div className="wb-run">
     {onMonolink && teamHere.length > 0 && (
@@ -5602,6 +5588,10 @@ ${payload.plugin}`;
         </span>
       </>
     )}
+    <button type="button" className="button secondary wb-pill wb-gear" onClick={() => void loadTool(toolAllowed(selected.core, "properties") && !onNode ? "properties" : "overview")}>
+      <Icon name="settings" />
+      {tr("Settings")}
+    </button>
     {((!onWeb && !selected.remoteHost && !selected.panelHost) || !onNode) && (
       <button
         type="button"
@@ -5803,7 +5793,10 @@ ${payload.plugin}`;
     getPack,
     glyphLooks,
     goAgent,
+    closeServerPane,
     goBack,
+    goForward,
+    serverPane,
     goClient,
     goFolder,
     goHome,

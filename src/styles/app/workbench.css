@@ -1014,12 +1014,11 @@ button.srv-hero-fact:hover { color: var(--text); }
 .app-shell.wb .srv-hero-actions .button.wb-pill svg { width: 20px; height: 20px; }
 .app-shell.wb .srv-hero-actions .button.wb-restart { order: 1; width: 48px; padding: 0; border-radius: var(--r-full); justify-content: center; }
 .srv-hero-actions .wb-restart > span { display: none; }
-.app-shell.wb .srv-hero-actions .wb-icon { order: 2; width: 48px; height: 48px; }
-.srv-tabs { display: flex; flex: none; align-self: flex-start; gap: 4px; max-width: calc(100% - 2 * var(--content-px)); margin: 16px var(--content-px) 0; padding: 3px; overflow-x: auto; border: 1px solid var(--line-soft); border-radius: var(--r-full); background: var(--panel-2); scrollbar-width: none;
-  mask-image: linear-gradient(to right, transparent, #000 var(--edge-a), #000 calc(100% - var(--edge-b)), transparent);
-  animation: mx-edge-a linear both, mx-edge-b linear both;
-  animation-timeline: scroll(self x);
-  animation-range: 0 28px, calc(100% - 28px) 100%; }
+.app-shell.wb .srv-hero-actions .wb-icon { order: 3; width: 48px; height: 48px; }
+.app-shell.wb .srv-hero-actions .wb-icon svg { width: 24px; height: 24px; }
+.app-shell.wb .srv-hero-actions .button.wb-pill.wb-gear { order: 2; }
+.app-shell.wb .srv-hero-actions .button.wb-pill.wb-gear svg { width: 22px; height: 22px; }
+.srv-tabs { display: flex; flex: none; align-self: flex-start; gap: 4px; max-width: calc(100% - 2 * var(--content-px)); margin: 16px var(--content-px) 0; padding: 3px; overflow-x: auto; border: 1px solid var(--line-soft); border-radius: var(--r-full); background: var(--panel-2); scrollbar-width: none; }
 .srv-tabs::-webkit-scrollbar { display: none; }
 .srv-tabs button { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 40px; padding: 0 13px; border: 0; border-radius: var(--r-full); background: transparent; color: var(--text); font: 600 var(--fs-body) var(--sans); white-space: nowrap; cursor: pointer; transition: background var(--fast), color var(--fast); }
 .srv-tabs button svg { flex: none; width: 18px; height: 18px; color: var(--text-2); }

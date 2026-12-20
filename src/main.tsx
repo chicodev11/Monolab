@@ -5,12 +5,14 @@ import { applyCompact, readCompact } from "./lib/density";
 import { loadLanguage } from "./lib/i18n";
 import { watchDialogFocus } from "./lib/dialogFocus";
 import { watchPillMarks } from "./lib/pillMarks";
+import { watchWheelRows } from "./lib/wheelRows";
 import { watchIconMotion } from "./lib/iconMotion";
 import { watchMotion } from "./lib/motion";
 
 applyCompact(readCompact());
 watchDialogFocus();
 watchPillMarks();
+watchWheelRows();
 watchIconMotion();
 watchMotion();
 

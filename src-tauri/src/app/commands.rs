@@ -198,7 +198,9 @@ pub(crate) fn update_launch_settings(
     input: LaunchSettingsInput,
 ) -> Result<InstanceView, String> {
     if instance_by_id(&app, &input.id).is_ok_and(|one| !one.panel_host.is_empty()) {
-        return Err("Memory and Java for panel servers are set by the panel. Change them in Overview's startup variables.".into());
+        return Err(
+            "Memory and Java for panel servers are set by the panel. Change them in the startup variables of the launch settings.".into()
+        );
     }
     let _store = lock_instance_store();
     let mut instances = load_instances(&app)?;

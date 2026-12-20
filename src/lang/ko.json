@@ -207,7 +207,6 @@
     "Archive to upload": "업로드할 압축 파일",
     "Assigned servers": "담당 서버",
     "Assigning an address…": "주소를 할당하는 중…",
-    "At least 4 GB of memory is allocated, but no G1 tuning flags are set. Select the Aikar preset under JVM options in Overview to reduce GC stutter. Applies on the next start.": "메모리가 4GB 이상 할당돼 있지만 G1 튜닝 플래그가 설정되지 않았어요. GC 끊김을 줄이려면 개요의 JVM 옵션에서 Aikar 프리셋을 선택하세요. 다음 시작부터 적용돼요.",
     "At least 8 characters": "8자 이상",
     "Attach files": "파일 첨부",
     "Auto": "자동",
@@ -815,9 +814,7 @@
     "Give {0} operator status?": "{0}에게 OP를 줄까요?",
     "Global sounds": "전역 사운드",
     "Go back": "뒤로 가기",
-    "Go back (mouse thumb button)": "뒤로 가기 (마우스 뒤로 버튼)",
     "Go forward": "앞으로 가기",
-    "Go forward (mouse thumb button)": "앞으로 가기 (마우스 앞으로 버튼)",
     "Got a code? Paste it here": "코드를 받았다면 여기에 붙여넣어주세요",
     "Group name": "그룹 이름",
     "Hard": "어려움",
@@ -1023,7 +1020,6 @@
     "Memory areas": "메모리 영역",
     "Memory dumps (.hprof)": "메모리 덤프 (.hprof)",
     "Memory use": "메모리 사용량",
-    "Memory use is close to the {0} limit, causing frequent GC pauses. Increase memory in Overview or reduce the entities and chunks listed above.": "메모리 사용량이 한도 {0}에 가까워 GC 일시 중지가 자주 발생하고 있어요. 개요에서 메모리를 늘리거나 위 목록의 엔티티와 청크 수를 줄여주세요.",
     "Memory {0}% used": "메모리 {0}% 사용",
     "Menu": "메뉴",
     "Merge": "합치기",
@@ -1238,7 +1234,6 @@
     "Open another server": "다른 서버 열기",
     "Open in Explorer": "탐색기에서 열기",
     "Open link": "링크 열기",
-    "Open overview": "개요 열기",
     "Open page": "페이지 열기",
     "Open server settings": "서버 설정 열기",
     "Open servers": "열린 서버",
@@ -3418,7 +3413,15 @@
     "That folder doesn't exist.": "그런 폴더가 없어요.",
     "Uses {0}": "모두 {0} 사용",
     "Recently made": "최근에 만든 것",
-    "Moved {0} into {1}.": "{0}을(를) {1}(으)로 옮겼어요."
+    "Moved {0} into {1}.": "{0}을(를) {1}(으)로 옮겼어요.",
+    "Open launch settings": "실행 설정 열기",
+    "{0} settings": "{0} 설정",
+    "Go back (Alt+←)": "뒤로 가기 (Alt+←)",
+    "Go forward (Alt+→)": "앞으로 가기 (Alt+→)",
+    "The console didn't come up in time. Check the server's status.": "제한 시간 안에 콘솔이 열리지 않았어요. 서버 상태를 확인해 주세요.",
+    "Memory use is close to the {0} limit, causing frequent GC pauses. Increase memory in the launch settings or reduce the entities and chunks listed above.": "메모리 사용량이 한도 {0}에 가까워 GC 일시 중지가 자주 발생하고 있어요. 실행 설정에서 메모리를 늘리거나 위 목록의 엔티티와 청크 수를 줄여주세요.",
+    "At least 4 GB of memory is allocated, but no G1 tuning flags are set. Select the Aikar preset under JVM options in the launch settings to reduce GC stutter. Applies on the next start.": "메모리가 4GB 이상 할당돼 있지만 G1 튜닝 플래그가 설정되지 않았어요. GC 끊김을 줄이려면 실행 설정의 JVM 옵션에서 Aikar 프리셋을 선택하세요. 다음 시작부터 적용돼요.",
+    "Start the server to see its console here": "서버를 시작하면 여기에 콘솔이 나와요"
   },
   "new": {
     "Adds servers, invites people and changes roles": "서버를 추가하고 사람을 초대하고 역할을 변경해요",
@@ -5337,7 +5340,6 @@
   "Text editing · click a text or tooltip · Ctrl+Shift+E to leave": "문구 편집 중 · 글자나 툴팁을 누르세요 · Ctrl+Shift+E로 끝내기",
   "This text isn't written as is in the code, so only Korean can change.": "이 문구는 코드에 그대로 있지 않아서 한국어만 바꿀 수 있어요.",
   "Memory slider max": "메모리 슬라이더 최대",
-  "The highest memory a server's Overview slider goes to.": "서버 개요의 메모리 슬라이더가 갈 수 있는 최대값이에요.",
   "Before the first change": "첫 변경 전",
   "Replay": "재생",
   "Replay position": "재생 위치",
@@ -5438,5 +5440,6 @@
   "Users": "사용자",
   "Write the version like 1.2.0.": "버전은 1.2.0처럼 써 주세요.",
   "You can't suspend your own account.": "내 계정은 정지할 수 없어요.",
-  "mnlab.cc addresses": "mnlab.cc 주소"
+  "mnlab.cc addresses": "mnlab.cc 주소",
+  "The highest memory a server's memory slider goes to.": "서버 메모리 슬라이더가 갈 수 있는 최대값이에요."
 }

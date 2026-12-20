@@ -93,7 +93,7 @@ function App() {
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   if (app.webReady === false) return <WebLogin onDone={() => void app.askWhoAmI()} />;
   if (app.webReady === null) return null;
-  const { agentBeside, agentPane, confirmAction, creating, homeView, instances, leaveMonolink, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, split, toggleAgentBeside, travelTo, updateSettings, webAdmin } = app;
+  const { agentBeside, agentPane, confirmAction, creating, goBack, goForward, homeView, instances, leaveMonolink, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, serverPane, services, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, split, toggleAgentBeside, updateSettings, webAdmin } = app;
   return (
     <ServicesContext.Provider value={services}>
     <main className="app-frame">
@@ -107,10 +107,10 @@ function App() {
       <TitleBar
         title={onMonolink ? `${monolinkHost || "Monolink"} · Monolink` : "Monolab"}
         nav={{
-          back: navState.back,
-          forward: navState.forward,
-          onBack: () => travelTo(-1),
-          onForward: () => travelTo(1),
+          back: navState.back || modal === "settings" || !!serverPane,
+          forward: navState.forward && modal !== "settings" && !serverPane,
+          onBack: goBack,
+          onForward: goForward,
         }}
         crumbs={<TitleCrumbs app={app} />}
         extra={

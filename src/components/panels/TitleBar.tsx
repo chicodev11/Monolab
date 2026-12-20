@@ -57,7 +57,7 @@ export function TitleBar({
           <button
             type="button"
             aria-label={tr("Go back")}
-            data-tip={tr("Go back (mouse thumb button)")}
+            data-tip={tr("Go back (Alt+←)")}
             disabled={!nav.back}
             onClick={nav.onBack}
           >
@@ -68,7 +68,7 @@ export function TitleBar({
           <button
             type="button"
             aria-label={tr("Go forward")}
-            data-tip={tr("Go forward (mouse thumb button)")}
+            data-tip={tr("Go forward (Alt+→)")}
             disabled={!nav.forward}
             onClick={nav.onForward}
           >

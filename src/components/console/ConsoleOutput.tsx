@@ -18,13 +18,15 @@ export function ConsoleOutput({
   serverId,
   filter,
   level = "all",
+  emptyText,
 }: {
   serverId: string;
   filter: string;
   level?: ConsoleLevel;
+  emptyText?: string;
 }) {
   const logs = useServerLogs(serverId);
-  return <LogLines logs={logs} filter={filter} level={level} />;
+  return <LogLines logs={logs} filter={filter} level={level} emptyText={logs.length ? undefined : emptyText} />;
 }
 
 export function ConsoleLevels({

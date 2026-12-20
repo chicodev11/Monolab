@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AddonsPage } from "./AddonsPage";
+import { ServerSettings } from "./ServerSettings";
+import { SETTINGS_TOOLS } from "./shared";
 import { BrowsePage } from "./BrowsePage";
 import { Icon } from "../components/ui/Icon";
 import { CoreIcon } from "../components/ui/CoreIcon";
@@ -7,6 +9,7 @@ import { coreLabel, has } from "../lib/kinds";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { DependencyDialog } from "../components/dialogs/DependencyDialog";
 import { tr } from "../lib/i18n";
+import { showInRow } from "../lib/wheelRows";
 import { dragOut } from "../components/ui/SplitRow";
 import { MAIN_ONLY_TOOLS } from "../lib/split";
 import { statusInfo, shownStatus, used, bytes } from "../lib/format";
@@ -17,14 +20,14 @@ export function ServerScreen({ app }: { app: AppController }) {
   const tabs = useRef<HTMLElement>(null);
   const [turn, setTurn] = useState({ tool, way: "", order: [] as string[] });
   useEffect(() => {
-    tabs.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" });
+    showInRow(tabs.current);
   }, [tool, selected?.id]);
   if (!selected) return null;
   const live = selected.status === "running" || selected.status === "stopping";
   const res = resources[selected.id];
   const ping = pings[selected.id];
   const up = selected.uptimeSeconds;
-  const slots = railSlots(selected);
+  const slots = railSlots(selected).filter(({ slot }) => !SETTINGS_TOOLS.includes(slot.id));
   const order = [...slots.filter(({ group }) => group !== "app"), ...slots.filter(({ group }) => group === "app")].map(({ slot }) => slot.id);
   if (turn.tool !== tool) {
     const from = turn.order.indexOf(turn.tool);
@@ -86,10 +89,11 @@ export function ServerScreen({ app }: { app: AppController }) {
                 {runControls}
               </div>
             </header>
-            <nav ref={tabs} className="srv-tabs" onWheel={(event) => { event.currentTarget.scrollLeft += event.deltaY; }} aria-label={tr("Server tools")}>
+            <nav ref={tabs} className="srv-tabs" aria-label={tr("Server tools")}>
               {slots.filter(({ group }) => group !== "app").map(tab)}
               {slots.filter(({ group }) => group === "app").map(tab)}
             </nav>
+            <ServerSettings app={app} />
             <div className="workspace-body instance-body" key={tool} data-way={turn.way || undefined}>
               <ErrorBoundary
                 onReset={() => {
