@@ -7,12 +7,56 @@ pub(crate) fn get_app_settings(app: AppHandle) -> Result<AppSettings, String> {
     Ok(read_app_settings(&app).without_secrets())
 }
 
+fn take_launch_defaults(instance: &mut ServerInstance, defaults: &AppSettings) -> bool {
+    let before = (instance.max_memory_mib, instance.min_memory_mib, instance.jvm_args.clone());
+    if instance.memory_default {
+        instance.max_memory_mib = defaults.default_memory_mib.clamp(512, 65536);
+        instance.min_memory_mib = instance.max_memory_mib;
+    }
+    if instance.jvm_default {
+        instance.jvm_args = defaults.default_jvm_args.trim().into();
+    }
+    before != (instance.max_memory_mib, instance.min_memory_mib, instance.jvm_args.clone())
+}
+
+fn write_script_memory(instance: &ServerInstance, previous_jvm_args: &str) -> Result<(), String> {
+    if instance.launch_mode != "script" {
+        return Ok(());
+    }
+    update_script_memory(
+        &Path::new(&instance.path).join("user_jvm_args.txt"),
+        instance.max_memory_mib,
+        instance.min_memory_mib,
+        &instance.jvm_args,
+        previous_jvm_args,
+    )
+}
+
+fn apply_launch_defaults(app: &AppHandle, defaults: &AppSettings) -> Result<(), String> {
+    let _store = lock_instance_store();
+    let mut instances = load_instances(app)?;
+    let mut changed = false;
+    for instance in instances.iter_mut().filter(|one| one.panel_host.is_empty()) {
+        let previous_jvm_args = instance.jvm_args.clone();
+        if take_launch_defaults(instance, defaults) {
+            changed = true;
+            let _ = write_script_memory(instance, &previous_jvm_args);
+        }
+    }
+    if changed {
+        save_instances(app, &instances)?;
+    }
+    Ok(())
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn set_app_settings(app: AppHandle, settings: AppSettings) -> Result<AppSettings, String> {
     let saved = read_app_settings(&app);
+    server::launch::jvm_arguments(&settings.default_jvm_args)?;
     let settings = AppSettings {
         default_memory_mib: settings.default_memory_mib.clamp(512, 64 * 1024),
+        default_jvm_args: settings.default_jvm_args.trim().into(),
         keep_backup_days: settings.keep_backup_days.min(3650),
         keep_auto_backups: settings.keep_auto_backups.min(1000),
         console_line_limit: settings.console_line_limit.clamp(200, 20_000),
@@ -29,6 +73,9 @@ pub(crate) fn set_app_settings(app: AppHandle, settings: AppSettings) -> Result<
     };
     app::store::write(&app_settings_path(&app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save settings: {error}"))?;
+    if settings.default_memory_mib != saved.default_memory_mib || settings.default_jvm_args != saved.default_jvm_args {
+        apply_launch_defaults(&app, &settings)?;
+    }
     if !settings.discord_presence {
         app::discord::set(None);
     }
@@ -157,10 +204,14 @@ pub(crate) fn update_launch_settings(
     let mut instances = load_instances(&app)?;
     let instance = instances.iter_mut().find(|instance| instance.id == input.id).ok_or("Server not found.")?;
     let previous_jvm_args = instance.jvm_args.clone();
+    let defaults = read_app_settings(&app);
     instance.max_memory_mib = input.max_memory_mib.clamp(512, 65536);
     instance.min_memory_mib = sane_min_memory(input.min_memory_mib, instance.max_memory_mib);
     server::launch::jvm_arguments(&input.jvm_args)?;
     instance.jvm_args = input.jvm_args.trim().into();
+    instance.memory_default = input.memory_default;
+    instance.jvm_default = input.jvm_default;
+    take_launch_defaults(instance, &defaults);
     let java = input.java_path.trim();
     if !java.is_empty() && java != "java" {
         if instance.remote_host.is_empty() {
@@ -170,15 +221,7 @@ pub(crate) fn update_launch_settings(
         }
     }
     instance.java_path = if java.is_empty() { "java".into() } else { java.into() };
-    if instance.launch_mode == "script" {
-        update_script_memory(
-            &Path::new(&instance.path).join("user_jvm_args.txt"),
-            instance.max_memory_mib,
-            instance.min_memory_mib,
-            &instance.jvm_args,
-            &previous_jvm_args,
-        )?;
-    }
+    write_script_memory(instance, &previous_jvm_args)?;
     let view = instance.clone();
     save_instances(&app, &instances)?;
     record_audit(

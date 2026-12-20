@@ -1,3 +1,4 @@
+import { flashRow, rowOf } from "../../lib/flashRow";
 import { copyText } from "../../lib/copy";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { commands } from "../../lib/ipc";
@@ -154,11 +155,12 @@ export function BackupsPage({
     setBackupBusy(true);
     await call(
       async () => {
-        await commands.createBackup(instance.id, note, worldsOnly, paths);
+        const made = await commands.createBackup(instance.id, note, worldsOnly, paths);
         if (paths.length) setBackupPick(null);
         setBackupList(
           await commands.listBackups(instance.id),
         );
+        flashRow(rowOf("backup", made.fileName));
       },
       tr("Backed up!"),
     );
@@ -431,6 +433,7 @@ export function BackupsPage({
                         return (
                           <ListRow
                             key={one.fileName}
+                            data-backup={one.fileName}
                             selected={picked.includes(one.fileName)}
                             leading={
                               <>

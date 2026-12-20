@@ -4,6 +4,7 @@ import { commands } from "../../lib/ipc";
 import type { DiskReport } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { fileSize } from "../../lib/format";
+import { diskKindLabel, diskKinds } from "../../lib/diskKinds";
 import { Icon } from "../ui/Icon";
 import { List, ListRow } from "../primitives";
 
@@ -41,6 +42,7 @@ export function DiskDialog({ server, confirm, onClose, onDone }: Props) {
   const childrenOf = (path: string) =>
     (report?.entries ?? []).filter((one) => one.path.startsWith(`${path}/`)).sort((a, b) => b.bytes - a.bytes);
   const biggest = top[0]?.bytes || 1;
+  const kinds = useMemo(() => (report ? diskKinds(report) : []), [report]);
 
   const clean = async (kind: string, files: number, bytes: number) => {
     const ok = await confirm(
@@ -99,24 +101,26 @@ export function DiskDialog({ server, confirm, onClose, onDone }: Props) {
         {!report && !error && <p className="muted tool-empty">{tr("Measuring folders… This can take a while for big worlds.")}</p>}
         {report && (
           <div className="disk-body">
-            <div className="disk-stats">
-              <div>
-                <span>{tr("Server folder")}</span>
-                <strong>{fileSize(report.totalBytes)}</strong>
+            <section className="disk-kinds" aria-label={tr("By kind")}>
+              <div className="disk-split" aria-hidden>
+                {kinds.map((one) => (
+                  <span key={one.kind} className={`dk-${one.kind}`} style={{ flexGrow: one.bytes }} data-tip={`${diskKindLabel(one.kind)} · ${fileSize(one.bytes)}`} />
+                ))}
               </div>
-              <div>
-                <span>{tr("Backups")}</span>
-                <strong>{fileSize(report.backupsBytes)}</strong>
-              </div>
-              <div>
-                <span>{tr("Trash")}</span>
-                <strong>{fileSize(report.trashBytes)}</strong>
-              </div>
-              <div>
-                <span>{tr("Free on this drive")}</span>
-                <strong>{report.freeBytes ? fileSize(report.freeBytes) : "—"}</strong>
-              </div>
-            </div>
+              <ul>
+                {kinds.map((one) => (
+                  <li key={one.kind}>
+                    <i className={`dk-${one.kind}`} aria-hidden />
+                    <span>{diskKindLabel(one.kind)}</span>
+                    <strong>{fileSize(one.bytes)}</strong>
+                  </li>
+                ))}
+              </ul>
+              <p>
+                {tr("Uses {0}", [fileSize(kinds.reduce((sum, one) => sum + one.bytes, 0))])}
+                {report.freeBytes ? ` · ${tr("{0} free on this drive", [fileSize(report.freeBytes)])}` : ""}
+              </p>
+            </section>
             {(cleanable.length > 0 || report.trashBytes > 0) && (
               <section className="disk-clean">
                 <h4>{tr("Can be cleaned up")}</h4>

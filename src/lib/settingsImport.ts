@@ -4,7 +4,8 @@ export function settingLabel(key: string): string {
   const labels: Record<string, string> = {
     autoBackupOnSave: tr("Back up before saving files"),
     openConsoleOnStart: tr("Open the console on start"),
-    defaultMemoryMib: tr("Default memory for new servers"),
+    defaultMemoryMib: tr("Default memory"),
+    defaultJvmArgs: tr("Default JVM options"),
     keepBackupDays: tr("Keep backups for"),
     keepAutoBackups: tr("Scheduled backups to keep"),
     consoleLineLimit: tr("Console history size"),

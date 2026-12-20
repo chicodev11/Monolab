@@ -956,6 +956,7 @@ export function PlayersPage({
                         className={here ? "here" : undefined}
                         key={player.uuid}
                         data-player-uuid={player.uuid}
+                        data-player-name={player.name}
                         onClick={() => void openPlayerInfo(player)}
                         leading={
                           <span

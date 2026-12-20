@@ -26,6 +26,8 @@ import { useSplit } from "../components/ui/SplitRow";
 import { PaneConsole } from "../components/console/PaneConsole";
 import { Dropdown } from "../components/ui/Dropdown";
 import { PlayerPeek } from "../components/servers/PlayerPeek";
+import { flashRow, rowOf } from "../lib/flashRow";
+import { neededBy } from "../lib/addonNeeds";
 import { type AskRequest } from "../components/dialogs/AskDialog";
 import { has, PUMPKIN_FORK, addonKind, coreLabel } from "../lib/kinds";
 import { useOpenFiles } from "../components/servers/EditingChip";
@@ -158,6 +160,7 @@ export function useAppController() {
   const [catalogMore, setCatalogMore] = useState(false);
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [catalogCategories, setCatalogCategories] = useState<string[]>([]);
+  const [catalogExcluded, setCatalogExcluded] = useState<string[]>([]);
   const catalogEnvironment = "server";
   const [catalogVersions, setCatalogVersions] = useState<string[]>([]);
   const [browseVersionList, setBrowseVersionList] = useState<string[]>([]);
@@ -375,6 +378,7 @@ export function useAppController() {
     autoBackupOnSave: false,
     openConsoleOnStart: true,
     defaultMemoryMib: 4096,
+    defaultJvmArgs: "",
     keepBackupDays: 30,
     keepAutoBackups: 0,
     consoleLineLimit: 2000,
@@ -525,6 +529,14 @@ export function useAppController() {
   const [noticeLeaving, setNoticeLeaving] = useState(false);
   const [noticePending, setNoticePending] = useState(false);
   const [noticeMorph, setNoticeMorph] = useState<string | null>(null);
+  const [noticeAct, setNoticeAct] = useState<{ text: string; label: string; run: () => void } | null>(null);
+  function sayWith(text: string, label: string, run: () => void) {
+    setNoticeAct({ text, label, run });
+    setNoticeMorph(null);
+    setNoticePending(false);
+    setNotice(text);
+    setNoticeKey((key) => key + 1);
+  }
   function showPending(text: string) {
     setNoticeMorph(null);
     setNoticePending(true);
@@ -1065,6 +1077,46 @@ export function useAppController() {
     const named = (await askText(tr("New group"), tr("Group name"), "", tr("Create")))?.trim();
     if (named) await moveToGroup(instance, named);
   }
+  const [pickingServers, setPickingServers] = useState(false);
+  const [pickedServerIds, setPickedServerIds] = useState<string[]>([]);
+  const pickedServers = instances.filter((one) => pickedServerIds.includes(one.id));
+  function pickServer(id: string) {
+    setPickingServers(true);
+    setPickedServerIds((now) => (now.includes(id) ? now.filter((one) => one !== id) : [...now, id]));
+  }
+  function pickServers(ids: string[]) {
+    setPickingServers(true);
+    setPickedServerIds(ids);
+  }
+  function dropServerPicks() {
+    setPickingServers(false);
+    setPickedServerIds([]);
+  }
+  useEffect(() => {
+    setPickingServers(false);
+    setPickedServerIds([]);
+  }, [page, place, homeView]);
+  async function movePickedToGroup(group: string | null) {
+    const named = group ?? (await askText(tr("New group"), tr("Group name"), "", tr("Create")))?.trim();
+    if (named === undefined || (group === null && !named)) return;
+    const members = pickedServers;
+    const ok = await call(
+      async () => {
+        for (const one of members) await commands.setServerGroup(one.id, named);
+      },
+      named
+        ? tr("Moved {0, plural, one {# server} other {# servers}} to {1}.", [members.length, named])
+        : tr("Took {0, plural, one {# server} other {# servers}} out of their groups.", [members.length]),
+    );
+    if (ok) dropServerPicks();
+  }
+  function pickedGroupItems() {
+    return [
+      ...serverGroups.map((one) => ({ label: one, icon: "layers", onSelect: () => void movePickedToGroup(one) })),
+      { label: tr("New group…"), icon: "plus", onSelect: () => void movePickedToGroup(null) },
+      ...(pickedServers.some((one) => one.group) ? [{ label: tr("Remove from group"), icon: "close", onSelect: () => void movePickedToGroup("") }] : []),
+    ];
+  }
   function groupItem(instance: Instance): ContextItem {
     return {
       label: tr("Group"),
@@ -1196,7 +1248,10 @@ export function useAppController() {
         <div className="player-peek-host">
           <span>{tr("Players")}</span>
           <strong>{liveOnes.length ? online : "—"}</strong>
-          <PlayerPeek names={onlineNames} online={online} />
+          <PlayerPeek names={onlineNames} online={online} onPick={(name) => {
+            const at = liveOnes.find((one) => pings[one.id]?.names?.includes(name));
+            if (at) openPlayer(at, name);
+          }} />
         </div>
         <div>
           <span>{tr("Memory use")}</span>
@@ -1209,11 +1264,20 @@ export function useAppController() {
     ) : null;
   })();
 
+  function openPlayer(server: Instance, name: string) {
+    setPlayerTab("all");
+    openManage(server, "players");
+    flashRow(rowOf("player-name", name));
+  }
   function backUpFromTodo(id: string) {
     const server = instances.find((one) => one.id === id);
     setNotice(tr("Backing up {0}…", [server?.name ?? id]));
     void commands.createBackup(id, "", false, []).then(
-      () => setNotice(tr("Backup done.")),
+      (made) => sayWith(tr("Backup done."), tr("View"), () => {
+        if (!server) return;
+        openManage(server, "backups");
+        flashRow(rowOf("backup", made.fileName));
+      }),
       (cause) => setError(String(cause)),
     );
   }
@@ -1298,6 +1362,7 @@ export function useAppController() {
   }
   const NOTICE_LIFE = 10_000;
 const ERROR_LIFE = 8_000;
+type FileMove = { from: string; to: string };
   const [noticeKey, setNoticeKey] = useState(0);
   const lastNoticeRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1839,6 +1904,7 @@ ${payload.plugin}`;
       setSettings(
         await commands.setAppSettings(next),
       );
+      if ("defaultMemoryMib" in patch || "defaultJvmArgs" in patch) await refresh();
     } catch (cause) {
       setError(String(cause));
     }
@@ -2738,7 +2804,7 @@ ${payload.plugin}`;
   useEffect(() => {
     if (!arrivingServerId) return;
     const frame = window.requestAnimationFrame(() => {
-      document.querySelector(`[data-server-id="${CSS.escape(arrivingServerId)}"]`)?.scrollIntoView({ block: "nearest" });
+      flashRow(rowOf("server-id", arrivingServerId));
       setArrivingServerId(null);
     });
     return () => window.cancelAnimationFrame(frame);
@@ -3472,6 +3538,9 @@ ${payload.plugin}`;
       setError(String(cause));
     }
   }
+  const fileSteps = useRef<Record<string, { done: FileMove[][]; undone: FileMove[][] }>>({});
+  const stepping = useRef(false);
+  const stepFilesRef = useRef<(back: boolean) => Promise<void>>(async () => undefined);
   const parentOf = (path: string) => path.split("/").slice(0, -1).join("/");
   function stashActive() {
     const now = editorNow.current;
@@ -3682,24 +3751,99 @@ ${payload.plugin}`;
     );
     if (next === null || next.trim() === entry.name) return;
     const instance = selected;
-    const ok = await call(
-      () =>
-        commands.renameServerPath(instance.id, entry.path, next).then((path) => {
-          const moved = (one: string) =>
-            one === entry.path ? path : one.startsWith(`${entry.path}/`) ? path + one.slice(entry.path.length) : one;
-          setOpenTabs((now) => now.map(moved));
-          for (const [old, kept] of [...tabBuffers.current]) {
-            if (moved(old) !== old) {
-              tabBuffers.current.delete(old);
-              tabBuffers.current.set(moved(old), kept);
-            }
-          }
-          if (activeFile && moved(activeFile) !== activeFile) setActiveFile(moved(activeFile));
-        }),
-      tr("Renamed."),
-    );
-    if (ok) void browseTo(parentOf(entry.path));
+    let path = "";
+    const ok = await call(async () => {
+      path = await commands.renameServerPath(instance.id, entry.path, next);
+    });
+    if (!ok) return;
+    followMoves([{ from: entry.path, to: path }]);
+    keepStep(instance.id, [{ from: entry.path, to: path }], tr("Renamed."));
   }
+  function followMoves(moves: FileMove[]) {
+    const moved = (one: string) =>
+      moves.reduce((at, { from, to }) => (at === from ? to : at.startsWith(`${from}/`) ? to + at.slice(from.length) : at), one);
+    setOpenTabs((now) => now.map(moved));
+    for (const [old, kept] of [...tabBuffers.current]) {
+      if (moved(old) !== old) {
+        tabBuffers.current.delete(old);
+        tabBuffers.current.set(moved(old), kept);
+      }
+    }
+    const now = editorNow.current.path;
+    if (now && moved(now) !== now) {
+      editorNow.current = { ...editorNow.current, path: moved(now) };
+      setActiveFile(moved(now));
+    }
+    setPickedFiles(new Set());
+    setTreeKids((kids) => Object.fromEntries(Object.entries(kids).filter(([path]) => moved(path) === path)));
+    const last = moves[moves.length - 1];
+    for (const folder of new Set(moves.map((one) => parentOf(one.from)))) if (folder !== parentOf(last.to)) void loadTreeFolder(folder).catch(() => undefined);
+    void browseTo(parentOf(last.to)).then(() => flashRow(rowOf("path", last.to)));
+  }
+  function keepStep(serverId: string, moves: FileMove[], text: string) {
+    const kept = fileSteps.current[serverId] ?? { done: [], undone: [] };
+    fileSteps.current[serverId] = { done: [...kept.done, moves].slice(-50), undone: [] };
+    sayWith(text, tr("Undo"), () => void stepFilesRef.current(true));
+  }
+  async function runMoves(serverId: string, moves: FileMove[]) {
+    const done: FileMove[] = [];
+    await call(async () => {
+      for (const one of moves) done.push({ from: one.from, to: await commands.moveServerPath(serverId, one.from, one.to) });
+    });
+    if (done.length) followMoves(done);
+    return done;
+  }
+  async function moveEntries(paths: string[], folder: string) {
+    if (!selected) return;
+    const id = selected.id;
+    const moves = paths
+      .filter((one) => parentOf(one) !== folder && !paths.some((other) => one.startsWith(`${other}/`)))
+      .map((one) => ({ from: one, to: [folder, one.split("/").pop()].filter(Boolean).join("/") }));
+    if (!moves.length) return;
+    const done = await runMoves(id, moves);
+    const where = folder || selected.name;
+    if (done.length) keepStep(id, done, done.length === 1 ? tr("Moved {0} into {1}.", [done[0].to.split("/").pop(), where]) : tr("Moved {0, plural, one {# item} other {# items}} to {1}.", [done.length, where]));
+  }
+  async function askMove(paths: string[]) {
+    const name = paths[0].split("/").pop() ?? "";
+    const folder = await askFor({
+      title: paths.length === 1 ? tr("Move {0}", [name]) : tr("Move {0, plural, one {# item} other {# items}}", [paths.length]),
+      body: tr("Type the folder to move into. Leave it empty for the server folder itself."),
+      input: { label: tr("Folder"), value: parentOf(paths[0]), placeholder: "plugins/Example", optional: true },
+      confirmLabel: tr("Move"),
+    });
+    if (folder !== null) await moveEntries(paths, folder.replaceAll("\\", "/").replace(/^[./]+|\/+$/g, ""));
+  }
+  async function stepFiles(back: boolean) {
+    if (!selected || stepping.current) return;
+    const id = selected.id;
+    const kept = fileSteps.current[id];
+    const moves = (back ? kept?.done : kept?.undone)?.at(-1);
+    if (!kept || !moves) return;
+    stepping.current = true;
+    const done = await runMoves(id, back ? [...moves].reverse().map((one) => ({ from: one.to, to: one.from })) : moves);
+    stepping.current = false;
+    const whole = done.length === moves.length;
+    fileSteps.current[id] = back
+      ? { done: kept.done.slice(0, -1), undone: whole ? [...kept.undone, moves] : kept.undone }
+      : { done: whole ? [...kept.done, moves] : kept.done, undone: kept.undone.slice(0, -1) };
+    if (whole) sayWith(back ? tr("Put it back.") : tr("Moved it again."), back ? tr("Redo") : tr("Undo"), () => void stepFilesRef.current(!back));
+  }
+  stepFilesRef.current = stepFiles;
+  useEffect(() => {
+    if (page !== "instance" || tool !== "files" || modal !== "none") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented) return;
+      const key = event.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      const target = event.target as HTMLElement;
+      if (target.closest("input, textarea, select, [contenteditable='true'], .cm-editor, .ide-main, .modal-backdrop")) return;
+      event.preventDefault();
+      void stepFilesRef.current(key === "z" && !event.shiftKey);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [page, tool, modal]);
   async function trashEntry(entry: BrowseEntry, sure = false) {
     if (!selected) return;
     if (
@@ -4167,6 +4311,12 @@ ${payload.plugin}`;
       (one) => pickedAddons.includes(one.fileName) && one.enabled !== on,
     );
     if (!targets.length) return;
+    const left = on ? [] : neededBy(addons, targets.map((one) => one.fileName));
+    if (
+      left.length &&
+      !(await confirmAction(tr("Other add-ons need these"), tr("These may not load without them."), tr("Disable anyway"), true, left.map((one) => one.name)))
+    )
+      return;
     const ok = await call(async () => {
       for (const one of targets) {
         await commands.toggleAddon(selected.id, one.fileName, one.kind);
@@ -4179,10 +4329,13 @@ ${payload.plugin}`;
   }
   async function bulkDeleteAddons() {
     if (!selected || !pickedAddons.length) return;
+    const left = neededBy(addons, pickedAddons);
     if (
       !(await confirmAction(
         tr("Move {0, plural, one {# item} other {# items}} to the trash?", [pickedAddons.length]),
-        tr("Moves it to the app's storage folder instead of deleting it. It's removed from the server folder, but you can restore it later."),
+        left.length
+          ? tr("Add-ons that stay need some of these and may not load without them: {0}", [left.map((one) => one.name).join(", ")])
+          : tr("Moves it to the app's storage folder instead of deleting it. It's removed from the server folder, but you can restore it later."),
         tr("Move to trash"),
         true,
         addons.filter((one) => pickedAddons.includes(one.fileName)).map((one) => one.name),
@@ -4341,15 +4494,45 @@ ${payload.plugin}`;
     setDialogBusy(false);
     setVersionPick(null);
   }
+  function holdAddonDrag(next: typeof addonDrag.current) {
+    addonDrag.current = next;
+  }
+  function markAddonDragged(on: boolean) {
+    addonDragged.current = on;
+  }
+  async function toggleAddon(one: Addon, title: string) {
+    if (!selected) return;
+    const left = one.enabled ? neededBy(addons, [one.fileName]) : [];
+    if (
+      left.length &&
+      !(await confirmAction(tr("Other add-ons need {0}", [title]), tr("These may not load without it."), tr("Disable anyway"), true, left.map((item) => item.name)))
+    )
+      return;
+    await call(
+      () =>
+        commands.toggleAddon(selected.id, one.fileName, one.kind).then((renamed) => {
+          setAddons((list) => list.map((it) => (it.fileName === one.fileName ? { ...it, fileName: renamed, enabled: !it.enabled } : it)));
+          setAddonCards((cards) => {
+            const { [one.fileName]: moved, ...rest } = cards;
+            return moved ? { ...rest, [renamed]: moved } : cards;
+          });
+        }),
+      one.enabled ? tr("Disabled {0}.", [title]) : tr("Enabled {0}.", [title]),
+    );
+  }
   async function deleteAddon(one: Addon, sure = false) {
     if (!selected) return;
+    const left = neededBy(addons, [one.fileName]);
     if (
-      !sure &&
+      (!sure || left.length > 0) &&
       !(await confirmAction(
         tr("Move {0} to the trash?", [one.name]),
-        tr("Moves it to the app's storage folder instead of deleting it. It's removed from the server folder, but you can restore it later."),
+        left.length
+          ? tr("Other add-ons need it. These may not load without it.")
+          : tr("Moves it to the app's storage folder instead of deleting it. It's removed from the server folder, but you can restore it later."),
         tr("Move to trash"),
         true,
+        left.map((item) => item.name),
       ))
     )
       return;
@@ -4396,11 +4579,12 @@ ${payload.plugin}`;
     setCatalogQuery("");
     setCatalogHits([]);
     setCatalogCategories([]);
+    setCatalogExcluded([]);
     setCatalogVersions(versions);
     setBrowseVersionList(versions);
     setBrowseKind("addon");
     turnPage("next", () => setBrowseOpen(true));
-    void searchCatalog("", 0, [], catalogEnvironment, versions, catalogLoader);
+    void searchCatalog("", 0, [], catalogEnvironment, versions, catalogLoader, []);
     const core = selected.core;
     void commands.listCoreVersions(core, false)
       .then((list) => {
@@ -4463,6 +4647,11 @@ ${payload.plugin}`;
     if (ok) await refreshAddons(selected);
     markInstalling(item.projectId, false);
   }
+  function pickCatalogCategories(only: string[], without: string[]) {
+    setCatalogCategories(only);
+    setCatalogExcluded(without);
+    void searchCatalog(catalogQuery, 0, only, catalogEnvironment, catalogVersions, catalogLoader, without);
+  }
   async function searchCatalog(
     query = catalogQuery,
     page = 0,
@@ -4470,13 +4659,14 @@ ${payload.plugin}`;
     environment = catalogEnvironment,
     versions = catalogVersions,
     loader = catalogLoader,
+    excluded = catalogExcluded,
   ) {
     if (!selected) return;
     try {
       setError(null);
       setCatalogBusy(true);
       lastSearchedRef.current = query;
-      const result = await commands.searchAddonCatalog(selected.id, query, page, categories, environment, versions, loader);
+      const result = await commands.searchAddonCatalog(selected.id, query, page, categories, environment, versions, loader, excluded);
       setCatalogHits(result.hits);
       setCatalogMore(result.hasMore);
       setCatalogPage(result.page);
@@ -4903,6 +5093,7 @@ ${payload.plugin}`;
       const local = !onWeb && !selected!.remoteHost && !selected!.panelHost;
       if (many) {
         items.push(
+          { label: tr("Move {0, plural, one {# item} other {# items}}", [pickedFiles.size]), icon: "sftp", onSelect: () => void askMove([...pickedFiles]) },
           { label: tr("Compress {0} items", [pickedFiles.size]), icon: "archive", onSelect: () => void zipEntries([...pickedFiles]) },
           { label: tr("Delete {0} items", [pickedFiles.size]), icon: "trash", danger: true, onSelect: () => void trashPicked() },
         );
@@ -4910,7 +5101,7 @@ ${payload.plugin}`;
       }
       items.push({ label: entry.isDir ? (treeOpen.has(entry.path) ? tr("Collapse") : tr("Expand")) : entry.editable ? tr("Edit") : tr("View"), icon: entry.isDir ? "folder" : "file", disabled: !openable, onSelect: () => void (entry.isDir ? toggleTreeFolder(entry.path) : openFile(entry.path)) });
       if (local) items.push({ label: tr("Show in Explorer"), icon: "external", shift: { label: tr("Copy full path"), icon: "copy", onSelect: () => void copyText(fullPath(entry.path)) }, onSelect: () => void commands.openServerFolder(selected!.id, entry.isDir ? entry.path : entry.path.split("/").slice(0, -1).join("/") || null).catch((cause) => setError(String(cause))) });
-      items.push("-", { label: tr("Rename"), icon: "pencil", onSelect: () => void renameEntry(entry) });
+      items.push("-", { label: tr("Rename"), icon: "pencil", onSelect: () => void renameEntry(entry) }, { label: tr("Move to…"), icon: "sftp", onSelect: () => void askMove([entry.path]) });
       if (!entry.isDir) items.push({ label: tr("Download"), icon: "import", onSelect: () => void downloadEntry(entry) });
       items.push({ label: tr("Compress"), icon: "archive", onSelect: () => void zipEntries([entry.path]) });
       if (!entry.isDir && entry.name.toLowerCase().endsWith(".zip")) items.push({ label: tr("Extract"), icon: "folder", onSelect: () => void unzipEntry(entry) });
@@ -4939,6 +5130,10 @@ ${payload.plugin}`;
       items.push(
         { label: tr("New file"), icon: "file", onSelect: () => void newFileHere() },
         { label: tr("New folder"), icon: "folder", onSelect: () => void newFolderHere() },
+        "-",
+        { label: tr("Undo move or rename"), icon: "undo", hint: "Ctrl+Z", disabled: !fileSteps.current[selected!.id]?.done.length, onSelect: () => void stepFiles(true) },
+        { label: tr("Redo move or rename"), icon: "redo", hint: "Ctrl+Shift+Z", disabled: !fileSteps.current[selected!.id]?.undone.length, onSelect: () => void stepFiles(false) },
+        "-",
         { label: tr("Refresh"), icon: "refresh", onSelect: () => void browseTo(browsePath) },
       );
       if (!onWeb && !selected!.remoteHost && !selected!.panelHost) items.push({ label: tr("Show in Explorer"), icon: "external", onSelect: () => void commands.openServerFolder(selected!.id, browsePath || null).catch((cause) => setError(String(cause))) });
@@ -4954,6 +5149,15 @@ ${payload.plugin}`;
       return items;
     }
     const cardId = (target.closest("[data-server-id]") as HTMLElement | null)?.dataset.serverId;
+    if (cardId && page === "home" && pickedServerIds.includes(cardId) && pickedServers.length > 1) {
+      return [
+        { label: tr("Start"), icon: "play", disabled: !pickedServers.some((one) => isOff(one.status)), onSelect: () => void startGroup(pickedServers) },
+        { label: tr("Stop"), icon: "stop", disabled: !pickedServers.some((one) => one.status === "running"), onSelect: () => void stopGroup(pickedServers) },
+        { label: tr("Group"), icon: "layers", sub: pickedGroupItems() },
+        "-",
+        { label: tr("Deselect"), icon: "close", onSelect: dropServerPicks },
+      ];
+    }
     const server = cardId ? instances.find((one) => one.id === cardId) : page === "instance" && !editable ? selected : null;
     if (server) {
       const off = isOff(server.status);
@@ -4980,6 +5184,7 @@ ${payload.plugin}`;
       if (local) items.push({ label: t("card.folder"), icon: "folder", shift: { label: tr("Copy folder path"), icon: "copy", onSelect: () => void copyText(server.path) }, onSelect: () => void openServerFolder(server) });
       items.push({ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(server) });
       items.push(groupItem(server));
+      if (cardId && page === "home") items.push({ label: pickedServerIds.includes(server.id) ? tr("Deselect") : tr("Select"), icon: "check", onSelect: () => pickServer(server.id) });
       if (local) items.push({ label: tr("Duplicate"), icon: "copy", disabled: !off, onSelect: () => void duplicateInstance(server) });
       items.push({ label: tr("Copy name"), icon: "copy", onSelect: () => void copyText(server.name) });
       if (serverOwner) items.push({ label: tr("Move to trash"), icon: "trash", danger: true, disabled: !off, onSelect: () => void trashInstance(server) });
@@ -4997,6 +5202,13 @@ ${payload.plugin}`;
           { label: tr("Create server"), icon: "plus", onSelect: () => void openCreate() },
           { label: tr("Add an existing server folder"), icon: "import", onSelect: () => void openCreate("import") },
         );
+        if (homeView === "servers" && list.length && !server)
+          items.push(
+            pickingServers
+              ? { label: tr("Deselect"), icon: "close", onSelect: dropServerPicks }
+              : { label: tr("Select servers"), icon: "select-all", onSelect: () => pickServers([]) },
+            { label: tr("Select all servers"), icon: "check", onSelect: () => pickServers(list.map((one) => one.id)) },
+          );
       }
       if (page === "instance" && modal === "none") items.push({ label: tr("My servers"), icon: "home", onSelect: goHome });
       if (!onWeb) items.push({ label: tr("App settings"), icon: "settings", onSelect: () => setModal("settings") });
@@ -5483,6 +5695,7 @@ ${payload.plugin}`;
     catalogBusy,
     catalogCategories,
     catalogEnvironment,
+    catalogExcluded,
     catalogHits,
     catalogLoader,
     catalogMore,
@@ -5689,6 +5902,7 @@ ${payload.plugin}`;
     newFileHere,
     newFolderHere,
     notice,
+    noticeAct,
     noticeKey,
     noticeLeaving,
     noticeMorph,
@@ -5706,6 +5920,7 @@ ${payload.plugin}`;
     openInstalledProject,
     openManage,
     openProject,
+    openPlayer,
     openRunMenu,
     openServerFolder,
     openTabs,
@@ -5778,6 +5993,7 @@ ${payload.plugin}`;
     removeAddon,
     removeJava,
     renameEntry,
+    moveEntries,
     renameGroup,
     renameInstance,
     resetForm,
@@ -5850,7 +6066,7 @@ ${payload.plugin}`;
     setBuildNews,
     setBuildsBusy,
     setCatalogBusy,
-    setCatalogCategories,
+    pickCatalogCategories,
     setCatalogHits,
     setCatalogMore,
     setCatalogPage,
@@ -6040,6 +6256,13 @@ ${payload.plugin}`;
     sshHosts,
     sshUpload,
     startGroup,
+    pickServer,
+    pickServers,
+    pickedGroupItems,
+    pickedServerIds,
+    pickedServers,
+    pickingServers,
+    dropServerPicks,
     startSpark,
     startingServer,
     stashActive,
@@ -6061,6 +6284,9 @@ ${payload.plugin}`;
     teamHere,
     teamRole,
     toggle,
+    toggleAddon,
+    holdAddonDrag,
+    markAddonDragged,
     toggleAgentBeside,
     toggleDirect,
     toggleTreeFolder,

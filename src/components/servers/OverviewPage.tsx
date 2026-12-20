@@ -16,6 +16,7 @@ import { onWeb } from "../../lib/bridge";
 import { coreLabel, has } from "../../lib/kinds";
 import { useMemoryCap } from "../../lib/memoryCap";
 import { CrashBox } from "./CrashBox";
+import { MemoryRange } from "./MemoryRange";
 import "./OverviewPage.css";
 
 const isNative = (core: string) => !has(core, "java");
@@ -25,7 +26,7 @@ type Instance = Sent<InstanceView>;
 const aikarJvmArgs =
   "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1";
 
-export function OverviewPage({ server, panelName, onVersion, onReport }: { server: Instance; panelName?: string; onVersion?: () => void; onReport?: (fileName: string | null) => void }) {
+export function OverviewPage({ server, panelName, onVersion, onReport, onDefaults }: { server: Instance; panelName?: string; onVersion?: () => void; onDefaults?: () => void; onReport?: (fileName: string | null) => void }) {
   const { onError, onNotice, confirm, askText, askChoice, call, refresh } = useServices();
   const [systemMemoryMib, setSystemMemoryMib] = useState<number | null>(null);
   const [javaNeed, setJavaNeed] = useState<number | null>(null);
@@ -34,8 +35,8 @@ export function OverviewPage({ server, panelName, onVersion, onReport }: { serve
   const memoryCap = useMemoryCap();
   const memoryTop = Math.max(memoryCap, server.maxMemoryMib, server.minMemoryMib || 0);
   const [minMemoryMib, setMinMemoryMib] = useState(server.minMemoryMib || server.maxMemoryMib);
-  const [memoryHandlesSwapped, setMemoryHandlesSwapped] = useState(false);
-  const [lowOnTop, setLowOnTop] = useState(false);
+  const [memoryDefault, setMemoryDefault] = useState(!!server.memoryDefault);
+  const [jvmDefault, setJvmDefault] = useState(!!server.jvmDefault);
   const [javaList, setJavaList] = useState<JavaRuntime[]>([]);
   const [remoteJavas, setRemoteJavas] = useState<JavaRuntime[] | null>(null);
   const [jvmArgs, setJvmArgs] = useState(server.jvmArgs);
@@ -63,6 +64,15 @@ export function OverviewPage({ server, panelName, onVersion, onReport }: { serve
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server.id]);
 
+  useEffect(() => {
+    if (!server.memoryDefault) return;
+    setMemoryMib(server.maxMemoryMib);
+    setMinMemoryMib(server.minMemoryMib || server.maxMemoryMib);
+  }, [server.memoryDefault, server.maxMemoryMib, server.minMemoryMib]);
+  useEffect(() => {
+    if (server.jvmDefault) setJvmArgs(server.jvmArgs);
+  }, [server.jvmDefault, server.jvmArgs]);
+
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -71,6 +81,8 @@ export function OverviewPage({ server, panelName, onVersion, onReport }: { serve
     }
     if (!isOff(server.status) || isNative(server.core)) return;
     const same =
+      memoryDefault === !!server.memoryDefault &&
+      jvmDefault === !!server.jvmDefault &&
       Number(memoryMib) === server.maxMemoryMib &&
       Number(minMemoryMib) === (server.minMemoryMib || server.maxMemoryMib) &&
       jvmArgs.trim() === (server.jvmArgs ?? "").trim() &&
@@ -79,7 +91,7 @@ export function OverviewPage({ server, panelName, onVersion, onReport }: { serve
     const timer = window.setTimeout(() => void saveLaunchSettings(true), 600);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [memoryMib, minMemoryMib, jvmArgs, javaPath]);
+  }, [memoryMib, minMemoryMib, jvmArgs, javaPath, memoryDefault, jvmDefault]);
 
   async function getJava() {
     const suggested = await commands.requiredJava(server.id);
@@ -166,6 +178,7 @@ export function OverviewPage({ server, panelName, onVersion, onReport }: { serve
       ))
     )
       return;
+    setJvmDefault(false);
     setJvmArgs(aikarJvmArgs);
   }
   async function saveLaunchSettings(quiet = false) {
@@ -176,6 +189,8 @@ export function OverviewPage({ server, panelName, onVersion, onReport }: { serve
           minMemoryMib: Number(minMemoryMib),
           jvmArgs: jvmArgs.trim(),
           javaPath: javaPath.trim() || "java",
+          memoryDefault,
+          jvmDefault,
         });
     if (quiet) {
       try {
@@ -192,6 +207,20 @@ export function OverviewPage({ server, panelName, onVersion, onReport }: { serve
     if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
     copiedTimer.current = window.setTimeout(() => setCopied(null), 1400);
   }
+
+  const follow = (on: boolean, set: (on: boolean) => void) => (
+    <small className="ov-follow">
+      {on ? tr("Using the app default") : tr("Set for this server")}
+      {" · "}
+      <button type="button" onClick={() => set(!on)}>{on ? tr("Customize") : tr("Use the default")}</button>
+      {on && onDefaults && (
+        <>
+          {" · "}
+          <button type="button" onClick={onDefaults}>{tr("Change the default")}</button>
+        </>
+      )}
+    </small>
+  );
 
   return (
         <div className="tool-content overview">
@@ -342,105 +371,20 @@ export function OverviewPage({ server, panelName, onVersion, onReport }: { serve
                 <div className="ov-row">
                   <div className="ov-name">
                     <strong>{tr("Memory")}</strong>
-                    <small>{`0.5 ~ ${memoryCap / 1024} GB`}</small>
+                    {follow(memoryDefault, setMemoryDefault)}
                   </div>
-                  <div className="ov-control ov-memory">
-              <div
-                className="range-pair"
-                onPointerDown={(event) => {
-                  const box = event.currentTarget.getBoundingClientRect();
-                  const ratio = (event.clientX - box.left) / box.width;
-                  const at = 512 + ratio * (memoryTop - 512);
-                  setLowOnTop(
-                    minMemoryMib !== memoryMib &&
-                      Math.abs(at - minMemoryMib) <= Math.abs(at - memoryMib),
-                  );
-                }}
-              >
-                {(() => {
-                  const pct = (mib: number) => ((mib - 512) / (memoryTop - 512)) * 100;
-                  const same = memoryMib === minMemoryMib;
-                  return (
-                    <>
-                      {!same && <div className="range-base" style={{ right: `${100 - pct(minMemoryMib)}%` }} aria-hidden />}
-                      <div
-                        className="range-fill"
-                        style={{
-                          left: same ? 0 : `${pct(minMemoryMib)}%`,
-                          right: `${100 - pct(memoryMib)}%`,
-                        }}
-                        aria-hidden
-                      />
-                      <span className="range-knob low" style={{ left: `calc(${pct(minMemoryMib) / 100} * (100% - var(--knob)))` }} aria-hidden />
-                      <span className="range-knob high" style={{ left: `calc(${pct(memoryMib) / 100} * (100% - var(--knob)))` }} aria-hidden />
-                    </>
-                  );
-                })()}
-                <input
-                  className={`memory-slider ${memoryHandlesSwapped ? "high" : "low"} ${!memoryHandlesSwapped && lowOnTop ? "on-top" : ""}`}
-                  type="range"
-                  min="512"
-                  max={memoryTop}
-                  step="512"
-                  aria-label={memoryHandlesSwapped ? tr("Max memory") : tr("Initial memory")}
-                  value={memoryHandlesSwapped ? memoryMib : minMemoryMib}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (memoryHandlesSwapped) {
-                      if (next < minMemoryMib) {
-                        setMemoryMib(minMemoryMib);
-                        setMinMemoryMib(next);
-                        setMemoryHandlesSwapped(false);
-                        setLowOnTop(true);
-                      } else {
-                        setMemoryMib(next);
-                      }
-                    } else if (next > memoryMib) {
-                      setMinMemoryMib(memoryMib);
-                      setMemoryMib(next);
-                      setMemoryHandlesSwapped(true);
-                      setLowOnTop(false);
-                    } else {
-                      setMinMemoryMib(next);
-                    }
-                  }}
-                />
-                <input
-                  className={`memory-slider ${memoryHandlesSwapped ? "low" : "high"} ${memoryHandlesSwapped && lowOnTop ? "on-top" : ""}`}
-                  type="range"
-                  min="512"
-                  max={memoryTop}
-                  step="512"
-                  aria-label={memoryHandlesSwapped ? tr("Initial memory") : tr("Max memory")}
-                  value={memoryHandlesSwapped ? minMemoryMib : memoryMib}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (memoryHandlesSwapped) {
-                      if (next > memoryMib) {
-                        setMinMemoryMib(memoryMib);
-                        setMemoryMib(next);
-                        setMemoryHandlesSwapped(false);
-                        setLowOnTop(false);
-                      } else {
-                        setMinMemoryMib(next);
-                      }
-                    } else if (next < minMemoryMib) {
-                      setMemoryMib(minMemoryMib);
-                      setMinMemoryMib(next);
-                      setMemoryHandlesSwapped(true);
-                      setLowOnTop(true);
-                    } else {
-                      setMemoryMib(next);
-                    }
-                  }}
-                />
-              </div>
-                    <strong className={`ov-value ${systemMemoryMib != null && memoryMib / systemMemoryMib > 0.6 ? "warn" : ""}`}>
-                      {minMemoryMib === memoryMib
-                        ? `${(memoryMib / 1024).toFixed(1)} GB`
-                        : `${(minMemoryMib / 1024).toFixed(1)} ~ ${(memoryMib / 1024).toFixed(1)} GB`}
-                    </strong>
-                  </div>
+                  <fieldset className="ov-control ov-memory" disabled={memoryDefault}>
+                    <MemoryRange
+                      low={minMemoryMib}
+                      high={memoryMib}
+                      top={memoryTop}
+                      warn={systemMemoryMib != null && memoryMib / systemMemoryMib > 0.6}
+                      onChange={(low, high) => {
+                        setMinMemoryMib(low);
+                        setMemoryMib(high);
+                      }}
+                    />
+                  </fieldset>
                   {systemMemoryMib != null && memoryMib / systemMemoryMib > 0.6 && (
                 <p className="ov-note warn">
                   <Icon name="alert" />
@@ -582,16 +526,18 @@ export function OverviewPage({ server, panelName, onVersion, onReport }: { serve
               </>
             ) : (
               <>
-            <label className="jvm-field">
-              <span>{tr("JVM options")}</span>
+            <div className="jvm-field">
+              <span>{tr("JVM options")}{" · "}{follow(jvmDefault, setJvmDefault)}</span>
               <textarea
+                aria-label={tr("JVM options")}
+                disabled={jvmDefault}
                 value={jvmArgs}
                 onChange={(event) => setJvmArgs(event.target.value)}
                 placeholder={tr("Leave empty to use the default (-XX:+UseG1GC). Example: -XX:+UseG1GC -XX:MaxGCPauseMillis=200")}
                 spellCheck={false}
                 rows={1}
               />
-            </label>
+            </div>
             {(() => {
               return (
                 <div className="command-preview one-line" aria-label={tr("Command that will run")} data-tip={command}>

@@ -286,6 +286,13 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "path")?,
             arg(body, "newName")?,
         ))?),
+        "move_server_path" => ok(tauri::async_runtime::block_on(move_server_path(
+            app.clone(),
+            app.state(),
+            arg(body, "id")?,
+            arg(body, "path")?,
+            arg(body, "to")?,
+        ))?),
         "trash_server_path" => {
             ok(tauri::async_runtime::block_on(trash_server_path(app.clone(), app.state(), arg(body, "id")?, arg(body, "path")?))?)
         }
@@ -493,6 +500,7 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "environment")?,
             arg(body, "versions")?,
             arg(body, "loader")?,
+            arg(body, "excluded").unwrap_or_default(),
         )?),
         "check_addon_updates" => ok(tauri::async_runtime::block_on(check_addon_updates(app.clone(), arg(body, "id")?))?),
         "enrich_addons" => ok(tauri::async_runtime::block_on(enrich_addons(app.clone(), arg(body, "id")?))?),

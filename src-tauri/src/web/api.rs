@@ -231,6 +231,7 @@ const WRITES: &[&str] = &[
     "nbt_save",
     "nbt_close",
     "rename_server_path",
+    "move_server_path",
     "trash_server_path",
     "restore_server_trash",
     "delete_server_trash",
@@ -326,6 +327,7 @@ pub fn needs(command: &str) -> &'static [&'static str] {
         | "nbt_save"
         | "nbt_close"
         | "rename_server_path"
+        | "move_server_path"
         | "trash_server_path"
         | "restore_server_trash"
         | "delete_server_trash"

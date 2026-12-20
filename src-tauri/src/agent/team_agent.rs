@@ -466,6 +466,7 @@ pub fn touches_rules(command: &str, body: &Value) -> bool {
         "create_server_file",
         "create_server_folder",
         "rename_server_path",
+        "move_server_path",
         "trash_server_path",
         "restore_server_trash",
         "unzip_server_path",
@@ -485,7 +486,7 @@ pub fn touches_rules(command: &str, body: &Value) -> bool {
     };
     let path = text("path");
     let folder = path.rsplit_once(['/', '\\']).map(|(head, _)| head.to_string()).unwrap_or_default();
-    let mut candidates = vec![path.clone(), format!("{path}/{}", text("name")), format!("{folder}/{}", text("newName"))];
+    let mut candidates = vec![path.clone(), text("to"), format!("{path}/{}", text("name")), format!("{folder}/{}", text("newName"))];
     if matches!(command, "restore_server_trash" | "unzip_server_path" | "add_server_uploads") {
         candidates.push(if is_rules(&path) || path.trim_matches('/').is_empty() { RULES_FILE.into() } else { String::new() });
     }
@@ -613,6 +614,7 @@ mod tests {
             ("create_server_file", json!({ "path": "", "name": "AGENTS.md" })),
             ("rename_server_path", json!({ "path": "notes.md", "newName": "AGENTS.md" })),
             ("rename_server_path", json!({ "path": "AGENTS.md", "newName": "old.md" })),
+            ("move_server_path", json!({ "path": "a/AGENTS.md", "to": "AGENTS.md" })),
             ("trash_server_path", json!({ "path": "\\AGENTS.md" })),
             ("add_server_uploads", json!({ "path": "" })),
             ("save_server_agents_md", json!({})),

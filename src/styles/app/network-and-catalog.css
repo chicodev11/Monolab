@@ -514,6 +514,15 @@
 .rail-pill:hover { color: var(--text); background: var(--raise); }
 .rail-pill.on { color: var(--text); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
 .rail-pill.on svg { color: var(--text); }
+.rail-cat { position: relative; display: grid; }
+.rail-cat .rail-pill { padding-right: 40px; }
+.rail-pill.no { color: var(--text-4); }
+.rail-pill.no span { text-decoration: line-through; }
+.rail-ban { position: absolute; top: 3px; right: 4px; display: grid; place-items: center; width: 27px; height: 27px; padding: 0; border: 0; border-radius: var(--r-full); background: transparent; color: var(--text-3); opacity: 0; transition: opacity var(--fast), background var(--fast), color var(--fast); }
+.rail-ban svg { width: 14px; height: 14px; }
+.rail-ban:hover { background: var(--raise-hover); color: var(--text); }
+.rail-ban.on { color: var(--danger); }
+:is(.rail-cat:hover, .rail-cat:focus-within) .rail-ban, .rail-ban.on { opacity: 1; }
 .rail-versions { display: grid; gap: 1px; max-height: 300px; overflow: auto; }
 .rail-versions label { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 12px; border-radius: var(--r-sm); color: var(--text-2); font-size: var(--fs-body); cursor: pointer; }
 .rail-versions label:hover { background: var(--raise); }
@@ -539,8 +548,8 @@
 .catalog-fit svg { width: 13px; height: 13px; }
 .browse-page .browse-pager { justify-content: center; margin-top: 16px; border-top: 0; }
 @media (prefers-reduced-motion: reduce) { .catalog-card, .catalog-card.skeleton { transition: none; animation: none; } }
-.addon-page .file-float { position: fixed; bottom: 24px; left: calc(50% + var(--sidebar-w) / 2); }
-@media (max-width: 900px) { .addon-page .file-float { left: 50%; bottom: 84px; } }
+:is(.addon-page .file-float, .servers-float) { position: fixed; bottom: 24px; left: calc(50% + var(--sidebar-w) / 2); }
+@media (max-width: 900px) { :is(.addon-page .file-float, .servers-float) { left: 50%; bottom: 84px; } }
 
 .catalog-card.opens { cursor: pointer; }
 .addon-ver.opens { cursor: pointer; border-radius: var(--r-sm); }
@@ -628,6 +637,7 @@
 .chip.pv-stable { color: var(--text); border-color: color-mix(in srgb, var(--text) 45%, transparent); }
 .jvm-field { display: grid; gap: 8px; }
 .jvm-field > span { color: var(--text-3); font-size: var(--fs-body); }
+.jvm-field textarea:disabled { opacity: 0.6; }
 .overview .setting-card { padding: 16px 16px; gap: 8px; }
 .overview-scroll {
   display: flex;
@@ -638,14 +648,16 @@
   padding-bottom: 2px; gap: 12px; }
 .overview .setting-title { font-size: var(--fs-card); }
 .overview .setting-title > strong { font-size: var(--fs-big); }
-.overview .ov-memory .range-pair { --knob: 20px; height: 32px; margin-top: 2px; }
-.overview .ov-memory .range-pair::before, .overview .ov-memory .range-pair .range-fill, .overview .ov-memory .range-pair .range-base { top: 7px; height: 18px; border-radius: var(--r-xs); }
-.overview .ov-memory .range-pair .memory-slider { top: 6px; height: 20px; }
-.overview .ov-memory .range-pair .memory-slider::-webkit-slider-runnable-track { height: 20px; }
-.overview .ov-memory .range-pair .memory-slider::-webkit-slider-thumb { width: 20px; height: 20px; }
+.overview .ov-memory .range-pair { --knob: 18px; height: 24px; margin-top: 0; }
+.overview .ov-memory .range-pair::before, .overview .ov-memory .range-pair .range-fill, .overview .ov-memory .range-pair .range-base { top: 9px; height: 6px; border-radius: var(--r-full); }
+.overview .ov-memory .range-pair .memory-slider { top: 3px; height: 18px; }
+.overview .ov-memory .range-pair .memory-slider::-webkit-slider-runnable-track { height: 18px; }
+.overview .ov-memory .range-pair .memory-slider::-webkit-slider-thumb { width: 18px; height: 18px; border-radius: var(--r-full); }
 .range-pair .memory-slider::-webkit-slider-thumb, .range-pair .memory-slider.low::-webkit-slider-thumb { background: transparent; box-shadow: none; }
-.range-pair .range-knob { position: absolute; top: 5px; width: var(--knob); height: var(--knob); border-radius: var(--r-xs); background: var(--text-2); box-shadow: 0 0 0 2px var(--bg), 0 1px 3px rgb(0 0 0 / 45%); pointer-events: none; transition: left 140ms var(--ease); }
-.overview .ov-memory .range-pair .range-knob { top: 6px; }
+.range-pair .range-knob { position: absolute; top: 5px; width: var(--knob); height: var(--knob); border-radius: var(--r-full); background: var(--text); box-shadow: 0 0 0 2px var(--bg), 0 1px 3px rgb(0 0 0 / 45%); pointer-events: none; transition: left 140ms var(--ease); }
+.overview .ov-memory .range-pair .range-knob { top: 3px; }
+.range-mark { position: absolute; top: 4px; width: 2px; height: 16px; margin-left: -1px; border-radius: var(--r-full); background: var(--line-strong); pointer-events: none; }
+.range-mark.in { background: var(--text-3); }
 .range-pair .range-knob.low { background: var(--panel); box-shadow: inset 0 0 0 2px var(--text-2), 0 0 0 2px var(--bg), 0 1px 3px rgb(0 0 0 / 45%); }
 .range-pair .range-knob.high { z-index: 1; }
 .range-pair .range-fill, .range-pair .range-base { transition: left 140ms var(--ease), right 140ms var(--ease); }

@@ -2140,6 +2140,8 @@ pub(crate) async fn scan_addons(app: AppHandle, id: String) -> Result<Vec<AddonE
                 compatibility: String::new(),
                 version: String::new(),
                 icon: None,
+                ids: Vec::new(),
+                needs: Vec::new(),
             }));
         }
         return Ok(out);
@@ -2159,6 +2161,8 @@ pub(crate) async fn scan_addons(app: AppHandle, id: String) -> Result<Vec<AddonE
                         compatibility: String::new(),
                         version: String::new(),
                         icon: None,
+                        ids: Vec::new(),
+                        needs: Vec::new(),
                     }
                 },
             ));
@@ -2183,6 +2187,8 @@ pub(crate) async fn scan_addons(app: AppHandle, id: String) -> Result<Vec<AddonE
                     compatibility: String::new(),
                     version: String::new(),
                     icon: None,
+                    ids: Vec::new(),
+                    needs: Vec::new(),
                 });
             }
         }
@@ -2215,6 +2221,8 @@ pub(crate) async fn scan_addons(app: AppHandle, id: String) -> Result<Vec<AddonE
                 metadata: facts.metadata,
                 version: facts.version,
                 icon: facts.icon,
+                ids: facts.ids,
+                needs: facts.needs,
             }
         }));
     }
@@ -2341,6 +2349,7 @@ pub(crate) fn search_addon_catalog(
     environment: Option<String>,
     versions: Option<Vec<String>>,
     loader: Option<String>,
+    excluded: Option<Vec<String>>,
 ) -> Result<CatalogPage, String> {
     off_runtime(|| {
         let query = query.trim();
@@ -2368,6 +2377,7 @@ pub(crate) fn search_addon_catalog(
             &instance,
             &versions,
             loader.as_deref().unwrap_or_default(),
+            &excluded.unwrap_or_default(),
         )?;
         let has_more = hits.len() as u32 >= per_page;
         Ok(CatalogPage { hits, has_more, page })
@@ -2388,6 +2398,7 @@ fn search_modrinth_page(
     instance: &ServerInstance,
     versions: &[String],
     loader: &str,
+    excluded: &[String],
 ) -> Result<Vec<addons::catalog::CatalogHit>, String> {
     let client = crate::app::net::builder()
         .user_agent("Monolab/0.1.0 (local Windows desktop app)")
@@ -2418,6 +2429,7 @@ fn search_modrinth_page(
     if !categories.is_empty() {
         facets.push(categories.iter().map(|item| format!("categories:{item}")).collect());
     }
+    facets.extend(excluded.iter().map(|item| vec![format!("categories!={item}")]));
     let facets = serde_json::to_string(&facets).map_err(|error| error.to_string())?;
     let offset = (page * per_page).to_string();
     let limit = per_page.to_string();

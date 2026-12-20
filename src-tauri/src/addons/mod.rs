@@ -190,6 +190,120 @@ fn identity_from(found: &Descriptors, fallback: &str) -> (String, String, String
     (fallback.to_string(), fallback.to_string(), String::new())
 }
 
+fn bare(value: &str) -> &str {
+    value.split(" #").next().unwrap_or_default().trim().trim_matches(['"', '\''])
+}
+
+fn yml_list(text: &str, key: &str) -> Vec<String> {
+    let mut lines = text.lines();
+    let Some(first) = lines.by_ref().find_map(|line| line.strip_prefix(key).and_then(|rest| rest.trim_start().strip_prefix(':'))) else {
+        return Vec::new();
+    };
+    let mut inline = first.trim().to_string();
+    if inline.starts_with('[') {
+        while !inline.contains(']') {
+            let Some(next) = lines.next() else { break };
+            inline.push_str(next.trim());
+        }
+        let inner = inline.trim_start_matches('[').split(']').next().unwrap_or_default().to_string();
+        return inner.split(',').map(|one| bare(one).to_string()).filter(|one| !one.is_empty()).collect();
+    }
+    if !bare(&inline).is_empty() && !inline.starts_with('#') {
+        return vec![bare(&inline).to_string()];
+    }
+    lines
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map_while(|line| line.strip_prefix('-'))
+        .map(|one| bare(one).to_string())
+        .filter(|one| !one.is_empty())
+        .collect()
+}
+
+fn paper_needs(text: &str) -> Vec<String> {
+    let mut found: Vec<(String, bool)> = Vec::new();
+    let mut inside = false;
+    let mut section: Option<usize> = None;
+    let mut level: Option<usize> = None;
+    for line in text.lines() {
+        let body = line.trim();
+        if body.is_empty() || body.starts_with('#') {
+            continue;
+        }
+        let depth = line.len() - line.trim_start().len();
+        if depth == 0 {
+            inside = body.starts_with("dependencies:");
+            section = None;
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        if section.is_none_or(|at| depth <= at) {
+            section = body.starts_with("server:").then_some(depth);
+            level = None;
+            continue;
+        }
+        let at = *level.get_or_insert(depth);
+        if depth == at {
+            if let Some((name, rest)) = body.split_once(':') {
+                found.push((bare(name).to_string(), !rest.replace(' ', "").contains("required:false")));
+            }
+        } else if let (Some(last), Some(value)) = (found.last_mut(), body.strip_prefix("required:")) {
+            last.1 = bare(value) != "false";
+        }
+    }
+    found.into_iter().filter(|(_, required)| *required).map(|(name, _)| name).collect()
+}
+
+fn nested_name(file: &str) -> String {
+    let stem = file.rsplit('/').next().unwrap_or(file).trim_end_matches(".jar");
+    let cut = stem
+        .match_indices('-')
+        .find(|(at, _)| stem[at + 1..].starts_with(|one: char| one.is_ascii_digit()))
+        .map_or(stem.len(), |(at, _)| at);
+    stem[..cut].to_string()
+}
+
+fn links_from(found: &Descriptors) -> (Vec<String>, Vec<String>) {
+    let mut ids: Vec<String> = Vec::new();
+    let mut needs: Vec<String> = Vec::new();
+    if let Some(value) = found.fabric.as_deref().and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok()) {
+        ids.extend(value.get("id").and_then(|one| one.as_str()).map(str::to_owned));
+        let list = |key: &str| value.get(key).and_then(|one| one.as_array()).cloned().unwrap_or_default();
+        ids.extend(list("provides").iter().filter_map(|one| one.as_str()).map(str::to_owned));
+        ids.extend(list("jars").iter().filter_map(|one| one.get("file")?.as_str()).map(nested_name));
+        needs.extend(value.get("depends").and_then(|one| one.as_object()).into_iter().flat_map(|map| map.keys().cloned()));
+    }
+    if let Some(doc) = found.forge.as_ref().and_then(|(_, text)| text.parse::<toml_edit::DocumentMut>().ok()) {
+        let text = |table: &toml_edit::Table, key: &str| table.get(key).and_then(|one| one.as_str()).unwrap_or_default().to_string();
+        ids.extend(doc.get("mods").and_then(|one| one.as_array_of_tables()).into_iter().flatten().map(|one| text(one, "modId")));
+        for (_, list) in doc.get("dependencies").and_then(|one| one.as_table()).into_iter().flatten() {
+            for one in list.as_array_of_tables().into_iter().flatten() {
+                let kind = text(one, "type");
+                let asked = one.get("mandatory").and_then(|value| value.as_bool()).unwrap_or(kind.is_empty() || kind == "required");
+                if asked {
+                    needs.push(text(one, "modId"));
+                }
+            }
+        }
+    }
+    if let Some((name, text)) = &found.plugin_yml {
+        ids.extend(yml_value(text, "name"));
+        ids.extend(yml_list(text, "provides"));
+        needs.extend(if *name == "paper-plugin.yml" { paper_needs(text) } else { yml_list(text, "depend") });
+    }
+    const BASE: &[&str] = &["minecraft", "java", "fabricloader", "fabric-loader", "quilt_loader", "forge", "neoforge", "mixinextras"];
+    let tidy = |list: Vec<String>| {
+        let mut out: Vec<String> =
+            list.into_iter().map(|one| one.trim().to_lowercase()).filter(|one| !one.is_empty() && !BASE.contains(&one.as_str())).collect();
+        out.sort();
+        out.dedup();
+        out
+    };
+    (tidy(ids), tidy(needs))
+}
+
 fn icon_from(zip: &mut ZipArchive<fs::File>, found: &Descriptors) -> Option<String> {
     let mut named: Option<String> = None;
     if let Some(text) = &found.fabric {
@@ -238,6 +352,8 @@ pub struct JarFacts {
     pub listed_name: String,
     pub client_only: bool,
     pub icon: Option<String>,
+    pub ids: Vec<String>,
+    pub needs: Vec<String>,
 }
 
 pub fn read_jar(path: &Path, kind: &str) -> JarFacts {
@@ -249,6 +365,8 @@ pub fn read_jar(path: &Path, kind: &str) -> JarFacts {
         listed_name: fallback.clone(),
         client_only: false,
         icon: None,
+        ids: Vec::new(),
+        needs: Vec::new(),
     };
     let Ok(file) = fs::File::open(path) else {
         return blank("Could not read metadata");
@@ -285,7 +403,8 @@ pub fn read_jar(path: &Path, kind: &str) -> JarFacts {
         .is_some_and(|environment| environment.eq_ignore_ascii_case("client"));
 
     let icon = icon_from(&mut zip, &found);
-    JarFacts { display_name, version, metadata, listed_name, client_only, icon }
+    let (ids, needs) = links_from(&found);
+    JarFacts { display_name, version, metadata, listed_name, client_only, icon, ids, needs }
 }
 
 pub fn jar_identity(path: &Path) -> (String, String, String) {
@@ -805,6 +924,36 @@ version="3.5.2"
 displayName="Configurable"
 "#;
         assert_eq!(mod_from_toml(text), Some(("configurable".into(), "Configurable".into(), "3.5.2".into())));
+    }
+
+    #[test]
+    fn reads_what_a_plugin_needs() {
+        let inline = super::Descriptors {
+            plugin_yml: Some(("plugin.yml", "name: Shop\ndepend: [Vault, 'LuckPerms'] # both\nsoftdepend: [Towny]\n".into())),
+            ..Default::default()
+        };
+        assert_eq!(super::links_from(&inline), (vec!["shop".into()], vec!["luckperms".into(), "vault".into()]));
+        let block = super::Descriptors {
+            plugin_yml: Some(("plugin.yml", "name: Shop\ndepend:\n- Vault\n- Essentials\nversion: 1\n".into())),
+            ..Default::default()
+        };
+        assert_eq!(super::links_from(&block).1, ["essentials", "vault"]);
+        let paper = "name: Shop\ndependencies:\n  bootstrap:\n    Other:\n      load: BEFORE\n  server:\n    Vault:\n      load: BEFORE\n      required: true\n    Towny:\n      required: false\n    LuckPerms: {}\napi-version: '1.21'\n";
+        let paper = super::Descriptors { plugin_yml: Some(("paper-plugin.yml", paper.into())), ..Default::default() };
+        assert_eq!(super::links_from(&paper).1, ["luckperms", "vault"]);
+    }
+
+    #[test]
+    fn reads_what_a_mod_needs() {
+        let text = r#"{"id":"fabric-api","provides":["fabric"],"jars":[{"file":"META-INF/jars/fabric-api-base-1.0.5+abc.jar"}],"depends":{"minecraft":"*","fabricloader":"*","cloth-config":"*"}}"#;
+        let found = super::Descriptors { fabric: Some(text.into()), ..Default::default() };
+        assert_eq!(
+            super::links_from(&found),
+            (vec!["fabric".into(), "fabric-api".into(), "fabric-api-base".into()], vec!["cloth-config".into()])
+        );
+        let text = "[[mods]]\nmodId=\"shop\"\n[[dependencies.shop]]\nmodId=\"neoforge\"\ntype=\"required\"\n[[dependencies.shop]]\nmodId=\"jei\"\ntype=\"optional\"\n[[dependencies.shop]]\nmodId=\"curios\"\nmandatory=true\n";
+        let found = super::Descriptors { forge: Some(("META-INF/mods.toml", text.into())), ..Default::default() };
+        assert_eq!(super::links_from(&found), (vec!["shop".into()], vec!["curios".into()]));
     }
 
     #[test]

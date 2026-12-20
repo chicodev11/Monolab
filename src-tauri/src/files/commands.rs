@@ -466,6 +466,49 @@ pub(crate) async fn rename_server_path(
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) async fn move_server_path(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    path: String,
+    to: String,
+) -> Result<String, String> {
+    let from = path.trim_matches('/').to_string();
+    let to = to.trim().replace('\\', "/").trim_matches('/').to_string();
+    plain_name(to.rsplit('/').next().unwrap_or_default())?;
+    if from == to {
+        return Ok(to);
+    }
+    if format!("{to}/").starts_with(&format!("{from}/")) {
+        return Err("A folder can't be moved into itself.".into());
+    }
+    let instance = instance_by_id(&app, &id)?;
+    if !instance.panel_host.is_empty() {
+        let (api, target) = panel_of(&app, &instance)?;
+        files::pfs::move_path(&api, &target, &from, &to).await?;
+        record_audit(&app, &id, "File", "Move (panel)", &format!("{from} → {to}"));
+        return Ok(to);
+    }
+    if !instance.remote_host.is_empty() {
+        remote::move_new_path(&app, &instance.remote_host, &instance.path, &from, &to).await?;
+        record_audit(&app, &id, "File", "Move (SSH)", &format!("{from} → {to}"));
+        return Ok(to);
+    }
+    let (root, source) = file_in_server(&app, &state, &id, &from)?;
+    let target = app::paths::resolve_new_in_server(&root, &to).map_err(|error| match error {
+        app::paths::PathError::Missing => "That folder doesn't exist.".to_string(),
+        other => other.to_string(),
+    })?;
+    if target.exists() {
+        return Err(format!("{to} already exists."));
+    }
+    fs::rename(&source, &target).map_err(|error| format!("Could not move: {error}"))?;
+    record_audit(&app, &id, "File", "Move", &format!("{from} → {to}"));
+    Ok(to)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) async fn trash_server_path(app: AppHandle, state: State<'_, AppState>, id: String, path: String) -> Result<(), String> {
     note_writes(&app, &id, "trash_server_path", &serde_json::json!({ "path": path }), "host");
     {

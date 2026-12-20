@@ -12,7 +12,7 @@ import type { AppController } from "./useAppController";
 import { turnPage } from "../lib/motion";
 
 export function BrowsePage({ app }: { app: AppController }) {
-  const { addonCards, addons, browseKind, browseVersionList, browseVersionsOpen, catalogBusy, catalogCategories, catalogEnvironment, catalogHits, catalogLoader, catalogMore, catalogPage, catalogQuery, catalogVersions, cfKeyDraft, cfKeySet, closeProject, getPack, installProgressLabel, installVersion, installWithDependencies, installedProjectIds, installing, marketUpdates, marketUpdating, openBodyLink, openExternal, openProject, packBusy, packGetting, packHits, packSource, projectShown, projectView, saveCfKey, searchCatalog, searchPacks, selected, setBrowseKind, setBrowseOpen, setBrowseVersionsOpen, setCatalogCategories, setCatalogQuery, setCatalogVersions, setCfKeyDraft, setModal, setNotice, setPackHits, setPackSource, setProjectShown, setProjectView, setShotView, updateMarketPlugins } = app;
+  const { addonCards, addons, browseKind, browseVersionList, browseVersionsOpen, catalogBusy, catalogCategories, catalogEnvironment, catalogExcluded, catalogHits, catalogLoader, catalogMore, catalogPage, catalogQuery, catalogVersions, cfKeyDraft, cfKeySet, closeProject, getPack, installProgressLabel, installVersion, installWithDependencies, installedProjectIds, installing, marketUpdates, marketUpdating, openBodyLink, openExternal, openProject, packBusy, packGetting, packHits, packSource, projectShown, projectView, saveCfKey, searchCatalog, searchPacks, selected, setBrowseKind, setBrowseOpen, setBrowseVersionsOpen, pickCatalogCategories, setCatalogQuery, setCatalogVersions, setCfKeyDraft, setModal, setNotice, setPackHits, setPackSource, setProjectShown, setProjectView, setShotView, updateMarketPlugins } = app;
   return selected ? (
         <div className="tool-content browse-page">
             {projectView ? (
@@ -437,19 +437,40 @@ export function BrowsePage({ app }: { app: AppController }) {
                 <div className="rail-group">
                   <h4>{tr("Category")}</h4>
                   <button
-                    className={`rail-pill ${catalogCategories.length === 0 ? "on" : ""}`}
-                    onClick={() => { setCatalogCategories([]); void searchCatalog(catalogQuery, 0, []); }}
+                    className={`rail-pill ${catalogCategories.length + catalogExcluded.length === 0 ? "on" : ""}`}
+                    onClick={() => pickCatalogCategories([], [])}
                   >
                     <Icon name="grid" />{tr("All")}
                   </button>
                   {CATALOG_CATEGORIES.map((one) => (
-                    <button
-                      key={one.id}
-                      className={`rail-pill ${catalogCategories[0] === one.id ? "on" : ""}`}
-                      onClick={() => { setCatalogCategories([one.id]); void searchCatalog(catalogQuery, 0, [one.id]); }}
-                    >
-                      <Icon name={one.icon} />{tr(one.label)}
-                    </button>
+                    <div className="rail-cat" key={one.id}>
+                      <button
+                        className={`rail-pill ${catalogCategories.includes(one.id) ? "on" : ""} ${catalogExcluded.includes(one.id) ? "no" : ""}`}
+                        aria-pressed={catalogCategories.includes(one.id)}
+                        onClick={() =>
+                          pickCatalogCategories(
+                            catalogCategories.includes(one.id) ? catalogCategories.filter((id) => id !== one.id) : catalogExcluded.includes(one.id) ? catalogCategories : [...catalogCategories, one.id],
+                            catalogExcluded.filter((id) => id !== one.id),
+                          )
+                        }
+                      >
+                        <Icon name={one.icon} /><span>{tr(one.label)}</span>
+                      </button>
+                      <button
+                        className={`rail-ban ${catalogExcluded.includes(one.id) ? "on" : ""}`}
+                        aria-pressed={catalogExcluded.includes(one.id)}
+                        aria-label={tr("Hide {0}", [tr(one.label)])}
+                        data-tip={catalogExcluded.includes(one.id) ? tr("Show it again") : tr("Hide this category")}
+                        onClick={() =>
+                          pickCatalogCategories(
+                            catalogCategories.filter((id) => id !== one.id),
+                            catalogExcluded.includes(one.id) ? catalogExcluded.filter((id) => id !== one.id) : [...catalogExcluded, one.id],
+                          )
+                        }
+                      >
+                        <Icon name="ban" />
+                      </button>
+                    </div>
                   ))}
                 </div>
                 <div className="rail-group">

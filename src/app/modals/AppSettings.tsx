@@ -281,7 +281,8 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                   </div>
                   <div className="setting-row">
                     <div>
-                      <strong>{tr("Default memory for new servers")}</strong>
+                      <strong>{tr("Default memory")}</strong>
+                      <small>{tr("New servers start with this. Servers set to the app default follow it.")}</small>
                     </div>
                     <div className="setting-input">
                       <input
@@ -289,14 +290,40 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                         min={512}
                         max={65536}
                         step={512}
-                        value={settings.defaultMemoryMib}
-                        onChange={(event) =>
-                          void updateSettings({
-                            defaultMemoryMib: Number(event.target.value) || 4096,
-                          })
-                        }
+                        key={settings.defaultMemoryMib}
+                        defaultValue={settings.defaultMemoryMib}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") event.currentTarget.blur();
+                        }}
+                        onBlur={(event) => {
+                          const next = Number(event.target.value) || 4096;
+                          if (next !== settings.defaultMemoryMib) void updateSettings({ defaultMemoryMib: next });
+                        }}
                       />
                       <span>MB</span>
+                    </div>
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Default JVM options")}</strong>
+                      <small>{tr("Servers set to the app default start with these.")}</small>
+                    </div>
+                    <div className="setting-input setting-jvm">
+                      <input
+                        type="text"
+                        spellCheck={false}
+                        aria-label={tr("Default JVM options")}
+                        placeholder="-XX:+UseG1GC"
+                        key={settings.defaultJvmArgs}
+                        defaultValue={settings.defaultJvmArgs}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") event.currentTarget.blur();
+                        }}
+                        onBlur={(event) => {
+                          const next = event.target.value.trim();
+                          if (next !== (settings.defaultJvmArgs ?? "")) void updateSettings({ defaultJvmArgs: next });
+                        }}
+                      />
                     </div>
                   </div>
                   <div className="setting-row">

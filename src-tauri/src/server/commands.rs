@@ -753,6 +753,8 @@ pub(crate) fn import_instance(
         panel_server: String::new(),
         panel_daemon: String::new(),
         named: false,
+        memory_default: false,
+        jvm_default: false,
     };
     let instance = ServerInstance {
         id: instance_id(),
@@ -783,6 +785,8 @@ pub(crate) fn import_instance(
         panel_server: String::new(),
         panel_daemon: String::new(),
         named: false,
+        memory_default: false,
+        jvm_default: false,
     };
     instances.push(instance.clone());
     save_instances(&app, &instances)?;
@@ -1212,6 +1216,7 @@ pub(crate) fn create_instance(app: AppHandle, state: State<'_, AppState>, input:
     if !input.eula_accepted {
         return Err("Creating a server requires accepting the Minecraft EULA.".into());
     }
+    let defaults = read_app_settings(&app);
     let folder = free_folder(&managed_servers_root(&app)?);
     fs::create_dir_all(&folder).map_err(|error| format!("Could not create the server folder: {error}"))?;
     let folder = folder.canonicalize().map(plain_path).map_err(|error| format!("Could not verify the server folder: {error}"))?;
@@ -1243,7 +1248,7 @@ pub(crate) fn create_instance(app: AppHandle, state: State<'_, AppState>, input:
         java_path: "java".into(),
         max_memory_mib: input.max_memory_mib.clamp(512, 65536),
         min_memory_mib: sane_min_memory(input.min_memory_mib, input.max_memory_mib.clamp(512, 65536)),
-        jvm_args: String::new(),
+        jvm_args: defaults.default_jvm_args.clone(),
         port: default_port,
         sort_order: 0,
         group: String::new(),
@@ -1261,6 +1266,8 @@ pub(crate) fn create_instance(app: AppHandle, state: State<'_, AppState>, input:
         panel_server: String::new(),
         panel_daemon: String::new(),
         named: false,
+        memory_default: input.max_memory_mib == defaults.default_memory_mib,
+        jvm_default: true,
     };
     let _store = lock_instance_store();
     let mut instances = load_instances(&app)?;
@@ -1279,6 +1286,7 @@ pub(crate) fn create_instance_from_jar(app: AppHandle, state: State<'_, AppState
     }
     verify_java_archive(&source)?;
 
+    let defaults = read_app_settings(&app);
     let name = peek_next_server_name(&app);
     let folder = free_folder(&managed_servers_root(&app)?);
     fs::create_dir_all(&folder).map_err(|error| format!("Could not create the server folder: {error}"))?;
@@ -1307,9 +1315,9 @@ pub(crate) fn create_instance_from_jar(app: AppHandle, state: State<'_, AppState
         launch_mode: default_launch_mode(),
         server_jar: Some(destination.to_string_lossy().to_string()),
         java_path: "java".into(),
-        max_memory_mib: default_memory_mib(),
-        min_memory_mib: default_memory_mib(),
-        jvm_args: String::new(),
+        max_memory_mib: defaults.default_memory_mib,
+        min_memory_mib: defaults.default_memory_mib,
+        jvm_args: defaults.default_jvm_args.clone(),
         port: claim_new_server_port(&app, &folder, &core, if core == "Velocity" { 25577 } else { 25565 }),
         sort_order: 0,
         group: String::new(),
@@ -1327,6 +1335,8 @@ pub(crate) fn create_instance_from_jar(app: AppHandle, state: State<'_, AppState
         panel_server: String::new(),
         panel_daemon: String::new(),
         named: false,
+        memory_default: true,
+        jvm_default: true,
     };
     let _store = lock_instance_store();
     let mut instances = load_instances(&app)?;

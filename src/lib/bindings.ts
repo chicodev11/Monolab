@@ -255,6 +255,7 @@ export const commands = {
 	saveServerProperties: (id: string, properties: PropertyEntry[]) => __TAURI_INVOKE<null>("save_server_properties", { id, properties }),
 	browseServerFiles: (id: string, path: string, offset: number | null, limit: number | null) => __TAURI_INVOKE<BrowsePage>("browse_server_files", { id, path, offset, limit }),
 	renameServerPath: (id: string, path: string, newName: string) => __TAURI_INVOKE<string>("rename_server_path", { id, path, newName }),
+	moveServerPath: (id: string, path: string, to: string) => __TAURI_INVOKE<string>("move_server_path", { id, path, to }),
 	trashServerPath: (id: string, path: string) => __TAURI_INVOKE<null>("trash_server_path", { id, path }),
 	listServerTrash: (id: string) => __TAURI_INVOKE<TrashFile[]>("list_server_trash", { id }),
 	restoreServerTrash: (id: string, stored: string) => __TAURI_INVOKE<string>("restore_server_trash", { id, stored }),
@@ -407,7 +408,7 @@ export const commands = {
 	getPlayerHeads: (uuids: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("get_player_heads", { uuids }),
 	getHeadsByName: (names: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("get_heads_by_name", { names }),
 	listCrashReports: (id: string) => __TAURI_INVOKE<CrashReport[]>("list_crash_reports", { id }),
-	searchAddonCatalog: (id: string, query: string, page: number | null, categories: string[] | null, environment: string | null, versions: string[] | null, loader: string | null) => __TAURI_INVOKE<CatalogPage>("search_addon_catalog", { id, query, page, categories, environment, versions, loader }),
+	searchAddonCatalog: (id: string, query: string, page: number | null, categories: string[] | null, environment: string | null, versions: string[] | null, loader: string | null, excluded: string[] | null) => __TAURI_INVOKE<CatalogPage>("search_addon_catalog", { id, query, page, categories, environment, versions, loader, excluded }),
 	inspectAddons: (id: string) => __TAURI_INVOKE<AddonReport>("inspect_addons", { id }),
 	checkAddonUpdates: (id: string) => __TAURI_INVOKE<AddonUpdate[]>("check_addon_updates", { id }),
 	applyAddonUpdates: (id: string, fileNames: string[]) => __TAURI_INVOKE<AddonUpdateResult>("apply_addon_updates", { id, fileNames }),
@@ -681,6 +682,8 @@ export type AddonEntry = {
 	compatibility: string,
 	version: string,
 	icon: string | null,
+	ids: string[],
+	needs: string[],
 };
 
 export type AddonReport = {
@@ -775,6 +778,7 @@ export type AppSettings = {
 	autoBackupOnSave?: boolean,
 	openConsoleOnStart?: boolean,
 	defaultMemoryMib?: number,
+	defaultJvmArgs?: string,
 	keepBackupDays?: number,
 	keepAutoBackups?: number,
 	consoleLineLimit?: number,
@@ -1650,6 +1654,8 @@ export type LaunchSettingsInput = {
 	minMemoryMib?: number,
 	jvmArgs: string,
 	javaPath?: string,
+	memoryDefault?: boolean,
+	jvmDefault?: boolean,
 };
 
 export type Listing = {
@@ -2463,6 +2469,8 @@ export type ServerInstance = {
 	panelServer?: string,
 	panelDaemon?: string,
 	named?: boolean,
+	memoryDefault?: boolean,
+	jvmDefault?: boolean,
 };
 
 export type ServerLogEvent = ServerLogEvent_Serialize | ServerLogEvent_Deserialize;

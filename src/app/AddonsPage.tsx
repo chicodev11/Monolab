@@ -1,3 +1,4 @@
+import { dragRows } from "../lib/dragRows";
 import { copyText } from "../lib/copy";
 
 import { Fragment, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
@@ -51,7 +52,7 @@ import { BrowseEntry, CodeEditor, ModelView, PANEL_VIEWS, PanelServerTools, SWIT
 import type { AppController } from "./useAppController";
 
 export function AddonsPage({ app }: { app: AppController }) {
-  const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDesc, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, call, cancelWaiting, checkingUpdates, closeFile, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, installAddon, installing, instances, lagCardView, launchGen, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, modelShown, moreTreeRows, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionDialog, openVersionPick, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, propsReload, propsTab, putCommand, refresh, refreshAddons, removeAddon, reloadSshHosts, rememberOpened, retrySsh, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, serverIcons, setAddonCards, setAddonFilter, setAddonQuery, setAddonDesc, setAddonSort, setAddons, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setPropsTab, setServerIcons, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, shownAddons, shownHints, sshHostViews, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, zipEntries } = app;
+  const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDesc, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkingUpdates, closeFile, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, holdAddonDrag, installAddon, installing, instances, lagCardView, launchGen, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, markAddonDragged, modelShown, moreTreeRows, moveEntries, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionDialog, openVersionPick, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, propsReload, propsTab, putCommand, refresh, refreshAddons, removeAddon, reloadSshHosts, rememberOpened, retrySsh, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, serverIcons, setAddonFilter, setAddonQuery, setAddonDesc, setAddonSort, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setPropsTab, setServerIcons, setSettingsTab, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, shownAddons, shownHints, sshHostViews, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleAddon, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, zipEntries } = app;
   const [addonView, setAddonView] = useState(() => localStorage.getItem("monolab-addon-view") ?? "none");
   const [folded, setFolded] = useState<string[]>([]);
   const [wideConsole, setWideConsole] = useState(false);
@@ -257,6 +258,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           key={`${selected.id}:${launchGen}`}
           server={selected}
           panelName={selected.panelHost ? panelHosts[selected.panelHost] : undefined}
+          onDefaults={onWeb ? undefined : () => { setSettingsTab("server"); setModal("settings"); }}
           onVersion={() => void openVersionDialog()}
           onReport={showReport}
         />
@@ -298,11 +300,16 @@ export function AddonsPage({ app }: { app: AppController }) {
               aria-selected={entry.path === activeFile}
               className={`ft-row${entry.path === activeFile ? " on" : ""}${pickedFiles.has(entry.path) ? " picked" : ""}${entry.isDir && entry.path === browsePath ? " here" : ""}${openable ? "" : " locked"}`}
               data-path={entry.path}
+              data-folder={entry.isDir ? entry.path : parentOf(entry.path)}
               style={{ "--depth": depth } as CSSProperties}
             >
               <button
                 type="button"
                 className="ft-main"
+                onPointerDown={(event) => {
+                  const paths = pickedFiles.has(entry.path) ? [...pickedFiles] : [entry.path];
+                  dragRows(event, paths.length > 1 ? tr("{0} selected", [paths.length]) : entry.name, paths, (folder) => void moveEntries(paths, folder));
+                }}
                 title={openable ? entry.path : tr("This isn't a text file, so it can't be opened here. You can still download it.")}
                 onClick={(event) => {
                   if (event.ctrlKey || event.metaKey) {
@@ -347,7 +354,7 @@ export function AddonsPage({ app }: { app: AppController }) {
         const treeRows = (path: string, depth: number): ReactNode[] => {
           const kids = treeKids[path];
           if (!kids) return depth ? [<div key={`${path}:wait`} className="ft-note" style={{ "--depth": depth } as CSSProperties}>{tr("Loading…")}</div>] : [];
-          if (!kids.length && depth) return [<div key={`${path}:empty`} className="ft-note" style={{ "--depth": depth } as CSSProperties}>{tr("Empty")}</div>];
+          if (!kids.length && depth) return [<div key={`${path}:empty`} className="ft-note" style={{ "--depth": depth } as CSSProperties}>{tr("This folder is empty.")}</div>];
           const out: ReactNode[] = [];
           for (const entry of treeSort(kids)) {
             out.push(treeRow(entry, depth));
@@ -438,6 +445,7 @@ export function AddonsPage({ app }: { app: AppController }) {
               <button
                 type="button"
                 className={`ide-explorer-path ft-root${browsePath ? "" : " here"}`}
+                data-folder=""
                 title={browsePath ? tr("New files go to {0}", [`/${browsePath}`]) : selected.name}
                 onClick={() => void browseTo("")}
               >
@@ -1326,8 +1334,8 @@ export function AddonsPage({ app }: { app: AppController }) {
                 const index = Number(target.closest<HTMLElement>("[data-addon-index]")?.dataset.addonIndex);
                 const names = laidAddons.map((one) => one.fileName);
                 if (!Number.isFinite(index) || !names[index]) return;
-                addonDrag.current = { index, base: pickedAddons, on: !pickedAddons.includes(names[index]) };
-                addonDragged.current = false;
+                holdAddonDrag({ index, base: pickedAddons, on: !pickedAddons.includes(names[index]) });
+                markAddonDragged(false);
                 let scroller: HTMLElement | null = event.currentTarget.parentElement;
                 while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {
                   scroller = scroller.parentElement;
@@ -1341,7 +1349,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                       ?.closest<HTMLElement>("[data-addon-index]")?.dataset.addonIndex,
                   );
                   if (!Number.isFinite(here) || (here === start.index && !addonDragged.current)) return;
-                  addonDragged.current = true;
+                  markAddonDragged(true);
                   window.getSelection()?.removeAllRanges();
                   const [from, to] = here < start.index ? [here, start.index] : [start.index, here];
                   const span = names.slice(from, to + 1);
@@ -1358,8 +1366,8 @@ export function AddonsPage({ app }: { app: AppController }) {
                 };
                 const onUp = () => {
                   window.removeEventListener("pointermove", onMove);
-                  addonDrag.current = null;
-                  if (addonDragged.current) window.setTimeout(() => { addonDragged.current = false; }, 0);
+                  holdAddonDrag(null);
+                  if (addonDragged.current) window.setTimeout(() => markAddonDragged(false), 0);
                 };
                 window.addEventListener("pointermove", onMove);
                 window.addEventListener("pointerup", onUp, { once: true });
@@ -1510,25 +1518,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                           type="checkbox"
                           checked={one.enabled}
                           onChange={() =>
-                            void call(
-                              () =>
-                                commands.toggleAddon(selected.id, one.fileName, one.kind).then((renamed) => {
-                                  setAddons((list) =>
-                                    list.map((it) =>
-                                      it.fileName === one.fileName
-                                        ? { ...it, fileName: renamed, enabled: !it.enabled }
-                                        : it,
-                                    ),
-                                  );
-                                  setAddonCards((cards) => {
-                                    const { [one.fileName]: moved, ...rest } = cards;
-                                    return moved ? { ...rest, [renamed]: moved } : cards;
-                                  });
-                                }),
-                              one.enabled
-                                ? tr("Disabled {0}.", [card?.title || one.name])
-                                : tr("Enabled {0}.", [card?.title || one.name]),
-                            )
+                            void toggleAddon(one, card?.title || one.name)
                           }
                         />
                         <span />

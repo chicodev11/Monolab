@@ -953,7 +953,12 @@ input[type="checkbox"]:disabled {
     transform: translateY(100%) scale(0.8);
   }
 }
-.toast.leaving {
+.toast-line { position: relative; display: grid; }
+.toast-line > .toast { animation: none; }
+.toast-line:has(.toast-act) > .toast { padding-right: 104px; }
+.toast-act { position: absolute; top: 50%; right: 10px; height: 34px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--raise-hover); color: var(--text); font-size: var(--fs-body); font-weight: 600; translate: 0 -50%; transition: filter var(--fast); }
+.toast-act:hover { filter: brightness(1.2); }
+:is(.toast, .toast-line).leaving {
   animation: toast-out 250ms ease-in-out forwards;
 }
 @keyframes toast-out {
@@ -965,7 +970,7 @@ input[type="checkbox"]:disabled {
 @media (prefers-reduced-motion: reduce) {
   .task-toast,
   .toast,
-  .toast.leaving {
+  :is(.toast, .toast-line).leaving {
     animation: none;
   }
 }

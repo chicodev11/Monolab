@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import appIcon from "../assets/app-icon.png";
 import { commands } from "../lib/ipc";
 import { panelsName } from "../lib/panelKind";
@@ -9,14 +10,23 @@ import { Dropdown } from "../components/ui/Dropdown";
 import { PlayerPeek } from "../components/servers/PlayerPeek";
 import { coreLabel, has } from "../lib/kinds";
 import { tr, t, trBack } from "../lib/i18n";
-import { SearchField, Button, EmptyState } from "../components/primitives";
+import { DropdownMenu, SearchField, Button, EmptyState } from "../components/primitives";
 import { FirstRunGuide } from "../components/FirstRunGuide";
 import { statusInfo, shownStatus, used, bytes, isOff } from "../lib/format";
 import { Instance, NO_GROUP, orDash } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function ServerListScreen({ app }: { app: AppController }) {
-  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openRunMenu, panelHostViews, panelHosts, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
+  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, dropServerPicks, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openPlayer, openRunMenu, panelHostViews, panelHosts, pickServer, pickServers, pickedGroupItems, pickedServerIds, pickedServers, pickingServers, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
+  useEffect(() => {
+    if (!pickingServers) return;
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector(".menu, .context-menu, .modal-backdrop")) return;
+      dropServerPicks();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  });
   return (
 <>
         <header className="topbar">
@@ -211,11 +221,15 @@ export function ServerListScreen({ app }: { app: AppController }) {
                 const keep = (event: { stopPropagation: () => void }) => event.stopPropagation();
                 return (
                   <article
-                    className={`server-card wb-card ${live ? "live" : "off"} ${item.status} ${draggedInstanceId === item.id ? "dragging" : ""}`}
+                    className={`server-card wb-card ${pickingServers ? "picking" : ""} ${pickedServerIds.includes(item.id) ? "picked" : ""} ${live ? "live" : "off"} ${item.status} ${draggedInstanceId === item.id ? "dragging" : ""}`}
                     key={item.id}
                     data-server-id={item.id}
-                    onClick={() => {
+                    onClick={(event) => {
                       if (draggedJustNow.current) return;
+                      if (pickingServers || event.ctrlKey || event.metaKey) {
+                        pickServer(item.id);
+                        return;
+                      }
                       openManage(item);
                     }}
                     role="button"
@@ -224,7 +238,8 @@ export function ServerListScreen({ app }: { app: AppController }) {
                     onKeyDown={(event) => {
                       if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
                         event.preventDefault();
-                        openManage(item);
+                        if (pickingServers) pickServer(item.id);
+                        else openManage(item);
                       }
                     }}
                     onPointerDown={(event) => grabInstance(event, item.id)}
@@ -235,6 +250,9 @@ export function ServerListScreen({ app }: { app: AppController }) {
                       ) : (
                         <CoreIcon core={item.core} />
                       )}
+                      <label className="sc-pick" onClick={keep} onPointerDown={keep}>
+                        <input type="checkbox" aria-label={tr("Select {0}", [item.name])} checked={pickedServerIds.includes(item.id)} onChange={() => pickServer(item.id)} />
+                      </label>
                     </div>
                     <div className="sc-body">
                       <p className="server-name">
@@ -280,7 +298,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
                                 "—"
                               )}
                             </strong>
-                            {pings[item.id] && <PlayerPeek names={pings[item.id].names} online={pings[item.id].online} />}
+                            {pings[item.id] && <PlayerPeek names={pings[item.id].names} online={pings[item.id].online} onPick={(name) => openPlayer(item, name)} />}
                           </div>
                         )}
                         {item.uptimeSeconds != null && (
@@ -321,6 +339,32 @@ export function ServerListScreen({ app }: { app: AppController }) {
                 </>
               );
             })()}
+            {pickingServers && (
+              <div className="file-float servers-float" role="toolbar" aria-label={tr("Selected servers")}>
+                <strong>{tr("{0} selected", [pickedServers.length])}</strong>
+                <button type="button" className="button small" onClick={dropServerPicks}>{tr("Clear")}</button>
+                <button type="button" className="button small" onClick={() => pickServers(list.map((one) => one.id))}>{tr("Select all")}</button>
+                <span className="file-float-gap" />
+                <button type="button" className="button small" disabled={!pickedServers.some((one) => isOff(one.status))} onClick={() => void startGroup(pickedServers)}>
+                  <Icon name="play" />
+                  {tr("Start")}
+                </button>
+                <button type="button" className="button small" disabled={!pickedServers.some((one) => one.status === "running")} onClick={() => void stopGroup(pickedServers)}>
+                  <Icon name="stop" />
+                  {tr("Stop")}
+                </button>
+                <DropdownMenu
+                  side="top"
+                  trigger={
+                    <button type="button" className="button small" disabled={!pickedServers.length}>
+                      <Icon name="layers" />
+                      {tr("Group")}
+                    </button>
+                  }
+                  items={pickedGroupItems()}
+                />
+              </div>
+            )}
             {draggedInstanceId && dragY !== null && grabRef.current && (
               <div className="server-layout cards drag-ghost-layer" aria-hidden>
                 <article

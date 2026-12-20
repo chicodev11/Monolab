@@ -1,0 +1,30 @@
+.icon-maker { width: min(820px, 100%); }
+.im-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; min-height: 0; overflow-y: auto; }
+.im-look { display: grid; align-content: start; justify-items: center; gap: 16px; }
+.im-board { width: 220px; height: 220px; border-radius: var(--r-xl); }
+.im-sizes { display: flex; align-items: flex-end; gap: 20px; }
+.im-sizes figure { display: grid; justify-items: center; gap: 8px; margin: 0; }
+.im-sizes canvas { border-radius: 4px; }
+.im-sizes figcaption { color: var(--text-3); font-size: var(--fs-label); }
+.im-controls { display: grid; align-content: start; gap: 20px; min-width: 0; }
+.im-controls section { display: grid; justify-items: start; gap: 8px; min-width: 0; }
+.im-controls h4 { margin: 0; font-size: var(--fs-body); font-weight: 600; }
+.im-symbols { display: grid; grid-template-columns: repeat(auto-fill, 40px); gap: 4px; width: 100%; }
+.im-symbols button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); transition: background var(--fast), color var(--fast); }
+.im-symbols button:hover { background: var(--raise); color: var(--text); }
+.im-symbols button.on { background: var(--raise-hover); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text-3); }
+.im-symbols svg { width: 20px; height: 20px; }
+.im-text { width: 140px; height: 40px; padding: 0 12px; border-radius: var(--r-sm); }
+.im-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.im-swatches button, .im-custom { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-full); cursor: pointer; }
+.im-swatches button.on { outline: 2px solid var(--text); outline-offset: 2px; }
+.im-custom { border-style: dashed; color: var(--text-3); }
+.im-custom svg { width: 14px; height: 14px; }
+.im-custom input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.im-custom:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.im-size { max-width: 320px; height: 6px; }
+.im-recent { display: flex; flex-wrap: wrap; gap: 8px; }
+.im-recent button { padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; }
+.im-recent img { display: block; width: 40px; height: 40px; border-radius: var(--r-sm); }
+.im-source { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+@media (max-width: 760px) { .im-body { grid-template-columns: minmax(0, 1fr); } }

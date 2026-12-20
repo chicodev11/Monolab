@@ -230,7 +230,8 @@
 .mlt-empty { margin: 0; padding: 4px 8px; }
 .settings-group .setting-row > .mlt-me { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: 12px; }
 .mlt-me > div { display: grid; gap: 2px; text-align: left; }
-.setting-input.mlt-handle input { text-align: left; }
+.setting-input.mlt-handle input, .setting-input.setting-jvm input { text-align: left; }
+.setting-input.setting-jvm input { width: min(360px, 40vw); }
 
 
 .import-flow { display: grid; gap: 16px; overflow-x: hidden; min-width: 0; }

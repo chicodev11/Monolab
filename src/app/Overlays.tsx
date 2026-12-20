@@ -15,7 +15,7 @@ import { CHANGELOG_URL } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function Overlays({ app }: { app: AppController }) {
-  const { answerInvite, ask, browsePath, browseTo, call, closeBlockedBy, closeContextMenu, confirmAction, contextMenu, dbHostsOpen, desktopAlertsEnabled, dismissError, dismissNotice, error, errorLeaving, installUpdate, invitePops, notice, noticeKey, noticeLeaving, noticeMorph, noticePending, openExternal, refresh, reloadPanelHosts, reloadSshHosts, reloadTrash, selected, sessionOpen, setAsk, setCloseBlockedBy, setDbHostsOpen, setDbHostsSeen, setError, setInvitePops, setNotice, setSessionOpen, setShotView, setTrashList, setUpdateSnoozed, shotView, trashBusy, trashList, updateSnoozed, updateState } = app;
+  const { answerInvite, ask, browsePath, browseTo, call, closeBlockedBy, closeContextMenu, confirmAction, contextMenu, dbHostsOpen, desktopAlertsEnabled, dismissError, dismissNotice, error, errorLeaving, installUpdate, invitePops, notice, noticeAct, noticeKey, noticeLeaving, noticeMorph, noticePending, openExternal, refresh, reloadPanelHosts, reloadSshHosts, reloadTrash, selected, sessionOpen, setAsk, setCloseBlockedBy, setDbHostsOpen, setDbHostsSeen, setError, setInvitePops, setNotice, setSessionOpen, setShotView, setTrashList, setUpdateSnoozed, shotView, trashBusy, trashList, updateSnoozed, updateState } = app;
   return (
 <>
 {contextMenu && (
@@ -403,9 +403,9 @@ export function Overlays({ app }: { app: AppController }) {
           </div>
         )}
         {notice && (
+          <div className={`toast-line ${noticeLeaving ? "leaving" : ""}`} key={noticeKey}>
           <button
-            key={noticeKey}
-            className={`toast ${noticeLeaving ? "leaving" : ""} ${noticePending ? "pending" : ""}`}
+            className={`toast ${noticePending ? "pending" : ""}`}
             onClick={() => dismissNotice()}
           >
             {noticePending ? (
@@ -415,6 +415,18 @@ export function Overlays({ app }: { app: AppController }) {
             )}
             <span className="toast-text">{trBack(noticeMorph ?? notice)}</span>
           </button>
+          {noticeAct && noticeAct.text === (noticeMorph ?? notice) && (
+            <button
+              className="toast-act"
+              onClick={() => {
+                dismissNotice();
+                noticeAct.run();
+              }}
+            >
+              {noticeAct.label}
+            </button>
+          )}
+          </div>
         )}
         {error && (
           <div className={`toast error ${errorLeaving ? "leaving" : ""}`} role="alert" onClick={() => dismissError()}>

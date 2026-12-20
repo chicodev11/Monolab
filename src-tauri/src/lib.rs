@@ -183,6 +183,10 @@ struct ServerInstance {
     panel_daemon: String,
     #[serde(default)]
     named: bool,
+    #[serde(default)]
+    memory_default: bool,
+    #[serde(default)]
+    jvm_default: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -212,6 +216,10 @@ struct LaunchSettingsInput {
     jvm_args: String,
     #[serde(default = "default_java_path")]
     java_path: String,
+    #[serde(default)]
+    memory_default: bool,
+    #[serde(default)]
+    jvm_default: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -429,6 +437,8 @@ struct AddonEntry {
     compatibility: String,
     version: String,
     icon: Option<String>,
+    ids: Vec<String>,
+    needs: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -799,6 +809,8 @@ struct AppSettings {
     auto_backup_on_save: bool,
     open_console_on_start: bool,
     default_memory_mib: u32,
+    #[serde(default)]
+    default_jvm_args: String,
     keep_backup_days: u32,
     #[serde(default)]
     keep_auto_backups: u32,
@@ -862,6 +874,7 @@ impl Default for AppSettings {
             auto_backup_on_save: false,
             open_console_on_start: true,
             default_memory_mib: 4096,
+            default_jvm_args: String::new(),
             keep_backup_days: 30,
             keep_auto_backups: 0,
             console_line_limit: 2000,
@@ -1676,6 +1689,8 @@ async fn panel_new_instance(api: &remote::panel::Api, host_id: &str, row: &remot
         panel_server: ident,
         panel_daemon: daemon,
         named: false,
+        memory_default: false,
+        jvm_default: false,
     }
 }
 
@@ -5322,6 +5337,7 @@ const PORTABLE_SETTINGS: &[&str] = &[
     "autoBackupOnSave",
     "openConsoleOnStart",
     "defaultMemoryMib",
+    "defaultJvmArgs",
     "keepBackupDays",
     "keepAutoBackups",
     "consoleLineLimit",
@@ -5707,6 +5723,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             save_server_properties,
             browse_server_files,
             rename_server_path,
+            move_server_path,
             trash_server_path,
             list_server_trash,
             restore_server_trash,
@@ -6705,6 +6722,8 @@ mod tests {
             panel_server: String::new(),
             panel_daemon: String::new(),
             named: false,
+            memory_default: false,
+            jvm_default: false,
         };
         let mut instances =
             vec![make(&paper, super::server::sniff::UNKNOWN), make(&bare, super::server::sniff::UNKNOWN), make(&paper, "Fabric")];
@@ -6747,6 +6766,8 @@ mod tests {
             panel_server: String::new(),
             panel_daemon: String::new(),
             named: false,
+            memory_default: false,
+            jvm_default: false,
         };
         let held = std::net::TcpListener::bind(("0.0.0.0", 47213)).unwrap();
         let instances = vec![make(47210, ""), make(47211, ""), make(47212, "host-a")];

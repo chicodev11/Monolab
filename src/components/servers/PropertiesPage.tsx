@@ -1,3 +1,4 @@
+import { IconMaker } from "../dialogs/IconMaker";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { commands } from "../../lib/ipc";
@@ -18,7 +19,7 @@ import { Dropdown } from "../ui/Dropdown";
 
 type Property = Sent<PropertyInfo>;
 type AutomationHistory = Sent<AutomationHistoryEntry>;
-type PropertiesServer = { id: string; core: string; status: string; unreachable?: boolean | null; remoteHost?: string | null };
+type PropertiesServer = { name: string; id: string; core: string; status: string; unreachable?: boolean | null; remoteHost?: string | null };
 
 const isNative = (core: string) => !has(core, "java");
 
@@ -95,6 +96,7 @@ export function PropertiesPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server.id, away, reload]);
 
+  const [making, setMaking] = useState(false);
   async function saveProperties() {
     const ok = await call(() => commands.saveServerProperties(server.id, properties), tr("Settings saved!"));
     if (ok) setSavedProperties(properties);
@@ -192,6 +194,10 @@ export function PropertiesPage({
                   <CoreIcon core={server.core} />
                 </span>
               )}
+              <button type="button" className="button secondary small" onClick={() => setMaking(true)}>
+                <Icon name="sparkles" />
+                {tr("Make an icon")}
+              </button>
               <button
                 className="button secondary small"
                 onClick={() => void pickIcon()}
@@ -203,6 +209,16 @@ export function PropertiesPage({
                   onClick={() => void clearIcon()}
                 >
                   {tr("Delete")}</button>
+              )}
+              {making && (
+                <IconMaker
+                  server={{ id: server.id, name: server.name, core: server.core }}
+                  onClose={() => setMaking(false)}
+                  onDone={(next) => {
+                    onIcon(next);
+                    onNotice(tr("Server icon updated and saved at 64×64."));
+                  }}
+                />
               )}
             </div>
           </div>

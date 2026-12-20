@@ -218,6 +218,8 @@ pub(crate) async fn import_remote_instance(
             panel_server: String::new(),
             panel_daemon: String::new(),
             named: false,
+            memory_default: false,
+            jvm_default: false,
         };
         instances.push(instance.clone());
         save_instances(&app, &instances)?;
@@ -568,6 +570,8 @@ async fn register_remote_folder(
             panel_server: String::new(),
             panel_daemon: String::new(),
             named: false,
+            memory_default: false,
+            jvm_default: false,
         };
         instances.push(instance.clone());
         save_instances(app, &instances)?;

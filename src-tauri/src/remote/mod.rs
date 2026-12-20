@@ -1479,6 +1479,20 @@ pub async fn move_path(app: &AppHandle, host_id: &str, folder: &str, from: &str,
     Ok(())
 }
 
+pub async fn move_new_path(app: &AppHandle, host_id: &str, folder: &str, from: &str, to: &str) -> Result<(), String> {
+    let source = inside(folder, from)?;
+    let target = inside(folder, to)?;
+    let conn = connect(app, host_id).await?;
+    let done = conn
+        .run(&format!("[ -e {1} ] && exit 8; [ -d \"$(dirname {1})\" ] || exit 9; mv -n {0} {1}", quote(&source), quote(&target)))
+        .await?;
+    match done.code {
+        8 => Err(format!("{to} already exists.")),
+        9 => Err("That folder doesn't exist.".into()),
+        _ => done.ok().map(|_| ()),
+    }
+}
+
 pub async fn trash_path(app: &AppHandle, host_id: &str, folder: &str, relative: &str) -> Result<(), String> {
     let at = inside(folder, relative)?;
     let conn = connect(app, host_id).await?;

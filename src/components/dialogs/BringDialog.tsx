@@ -18,6 +18,8 @@ type Side = {
   status?: string;
   javaPath: string;
   maxMemoryMib: number;
+  memoryDefault?: boolean;
+  jvmDefault?: boolean;
   minMemoryMib?: number;
   jvmArgs: string;
   remoteHost?: string;
@@ -220,6 +222,8 @@ export function BringDialog({
           minMemoryMib: take("memory") ? other.minMemoryMib || other.maxMemoryMib : current.minMemoryMib || current.maxMemoryMib,
           jvmArgs: take("jvm") ? other.jvmArgs : current.jvmArgs,
           javaPath: take("java") ? other.javaPath || "java" : current.javaPath || "java",
+          memoryDefault: !take("memory") && !!current.memoryDefault,
+          jvmDefault: !take("jvm") && !!current.jvmDefault,
         });
         done.push(tr("{0, plural, one {# start setting} other {# start settings}}", [picked.start.size]));
       }
