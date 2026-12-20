@@ -40,7 +40,8 @@ import { AddonPage } from "../components/servers/AddonPage";
 import { PropertiesPage } from "../components/servers/PropertiesPage";
 import { ResourceCards } from "../components/servers/ResourceCards";
 import { TrashButton } from "../components/ui/TrashButton";
-import { CrashBox } from "../components/servers/CrashBox";
+import { ServerTrouble } from "../components/servers/CrashBox";
+import type { TroublePlace } from "../lib/trouble";
 import { ShellTab } from "../components/servers/ShellTab";
 import { fileIcon } from "../components/files/FileRows";
 import { TextureView } from "../components/files/TextureView";
@@ -79,6 +80,15 @@ export function AddonsPage({ app }: { app: AppController }) {
       if (ok === false || !fileName) return;
       setLogView("crash");
       setOpenCrash(fileName);
+    });
+  };
+  const openTrouble = (place: TroublePlace) => {
+    if (place !== "port") {
+      void loadTool(place === "startup" ? "overview" : place);
+      return;
+    }
+    void loadTool("properties").then((ok) => {
+      if (ok !== false) setPropsTab("General");
     });
   };
   const boxOf = (one: (typeof shownAddons)[number]) => (addonView === "state" ? (one.enabled ? tr("Enabled") : tr("Disabled")) : groupOf(one) || tr("No group"));
@@ -120,7 +130,9 @@ export function AddonsPage({ app }: { app: AppController }) {
       )}
       {!toolLoading && tool === "console" && (
         <div className={`tool-content overview-console ${wideConsole ? "expanded" : ""}`}>
-          {selected.status === "crashed" ? <CrashBox server={selected} onReport={showReport} /> : !wideConsole && showCards && <ResourceCards server={selected} onMonitor={selected.panelHost ? undefined : () => void loadTool("monitor")} />}
+          <ServerTrouble server={selected} onReport={showReport} onOpen={openTrouble}>
+            {!wideConsole && showCards && <ResourceCards server={selected} onMonitor={selected.panelHost ? undefined : () => void loadTool("monitor")} />}
+          </ServerTrouble>
           <div className="console-split">
           <div className="console-main">
           <div className="wb-head live-head">
@@ -295,6 +307,7 @@ export function AddonsPage({ app }: { app: AppController }) {
               onDefaults={onWeb ? undefined : () => { setSettingsTab("server"); setModal("settings"); }}
               onVersion={() => void openVersionDialog()}
               onReport={showReport}
+              onOpen={openTrouble}
             />
           )}
           guarded

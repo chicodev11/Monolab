@@ -842,6 +842,7 @@ export function useAppController() {
 
   const [backupOpen, setBackupOpen] = useState<string | null>(null);
   const [findings, setFindings] = useState<Finding[] | null>(null);
+  const [precheckFor, setPrecheckFor] = useState<Instance | null>(null);
   const [compact, setCompactState] = useState(readCompact);
   const [languageLabels, setLanguageLabels] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -1141,7 +1142,7 @@ export function useAppController() {
       for (const one of waiting) {
         const found = await commands.precheckInstance(one.id).catch(() => [] as Finding[]);
         if (found.length) {
-          skipped.push(one.name);
+          skipped.push(`${one.name} (${trBack(found[0].title)})`);
           continue;
         }
         await commands.startInstance(one.id);
@@ -2886,6 +2887,7 @@ ${payload.plugin}`;
       const found = await commands.precheckInstance(instance.id).catch(() => [] as Finding[]);
       if (found.length) {
         setFindings(found);
+        setPrecheckFor(instance);
         setModal("precheck");
         return;
       }
@@ -2930,7 +2932,7 @@ ${payload.plugin}`;
     if (
       !(await confirmAction(
         tr("Duplicate {0}?", [instance.name]),
-        tr("Copies the entire server folder except backups. Assigns the copy an unused port and saves it in the configuration."),
+        tr("Copies the entire server folder except backups. The copy keeps the same port, so change it before running both at once."),
         tr("Duplicate"),
       ))
     )
@@ -6102,6 +6104,7 @@ ${payload.plugin}`;
     setFileView,
     setFilter,
     setFindings,
+    precheckFor,
     setForm,
     setGroupDraft,
     setHeldHints,

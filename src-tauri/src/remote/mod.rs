@@ -976,6 +976,7 @@ pub async fn precheck(
     jar: &str,
     java: &str,
     needs_java: u32,
+    port: u16,
 ) -> Result<Vec<crate::server::doctor::Finding>, String> {
     use crate::server::doctor::Finding;
     let conn = connect(app, host_id).await?;
@@ -986,6 +987,7 @@ pub async fn precheck(
          {jar_test}\n\
          [ -f eula.txt ] && echo eulafile\n\
          grep -qi '^eula=true' eula.txt 2>/dev/null && echo eula\n\
+         {{ ss -ltn 2>/dev/null || netstat -ltn 2>/dev/null; }} | awk '{{print $4}}' | grep -q '[:.]{port}$' && echo portbusy\n\
          echo \"javaver:$(bash -lc {java_test} 2>&1 | head -n 1)\"\n",
         folder = quote(folder),
         java_test = quote(&format!("{java_word} -version")),
@@ -1012,6 +1014,9 @@ pub async fn precheck(
             "Open eula.txt in the server folder and change eula=false to eula=true.",
         ));
     }
+    if seen("portbusy") {
+        found.push(Finding::port_conflict(port, None));
+    }
     let version_line = out.stdout.lines().find_map(|line| line.strip_prefix("javaver:")).unwrap_or("");
     match crate::server::java::java_major_from_output(version_line.as_bytes()) {
         None => found.push(Finding::stop(
@@ -1021,11 +1026,11 @@ pub async fn precheck(
             } else {
                 "There's no Java at the chosen path. Pick Java again in the startup settings."
             },
-        )),
+        ).about("java")),
         Some(major) if major < needs_java => found.push(Finding::stop(
             &format!("Java {major} on the SSH server can't run this server"),
             &format!("This Minecraft version needs Java {needs_java} or newer. Please install a newer Java on Ubuntu."),
-        )),
+        ).about("java")),
         Some(_) => {}
     }
     Ok(found)

@@ -132,27 +132,14 @@ pub(crate) async fn link_proxy(app: AppHandle, id: String, servers: Vec<String>,
     let mut notes = Vec::new();
     let mut entries: Vec<(String, String)> = Vec::new();
     let mut first_key = String::new();
-    let everyone = load_instances(&app)?;
     let mut taken_ports: Vec<(String, u16)> = vec![(instance.remote_host.clone(), proxy_port)];
     for one in neighbors.iter().filter(|one| servers.contains(&one.id)) {
-        let mut port = backend_port(one);
+        let port = backend_port(one);
         if taken_ports.iter().any(|(host, used)| *host == one.remote_host && *used == port) {
-            if is_far(one) {
-                return Err(format!(
-                    "{} uses port {port}, which the proxy or another linked server already has. Change one of the ports first.",
-                    one.name
-                ));
-            }
-            let mut next = next_free_port(&everyone, port.max(25565));
-            while taken_ports.iter().any(|(host, used)| *host == one.remote_host && *used == next) || !port_free(next) {
-                next = next_free_port(&everyone, next);
-            }
-            let props = server_text(&app, one, "server.properties").await?.unwrap_or_default();
-            server_write_text(&app, one, "server.properties", &network::proxy::set_property(&props, "server-port", &next.to_string()))
-                .await?;
-            set_instance_port(&app, &one.id, next)?;
-            notes.push(format!("{} used port {port}, which was taken, so it moved to {next}.", one.name));
-            port = next;
+            return Err(format!(
+                "Port conflict: {} uses port {port}, which the proxy or another linked server already has. Change one of the ports first.",
+                one.name
+            ));
         }
         taken_ports.push((one.remote_host.clone(), port));
         match backend_state(&app, one, Some(&secret)).await?.as_str() {
@@ -257,19 +244,6 @@ pub(crate) fn vps_tunnel_stop(app: AppHandle, id: String, forget: bool) -> Resul
         network::vps_tunnel::stop(&id);
     }
     Ok(network::vps_tunnel::state(&app, &id))
-}
-
-fn port_free(port: u16) -> bool {
-    std::net::TcpListener::bind(("0.0.0.0", port)).is_ok()
-}
-
-fn set_instance_port(app: &AppHandle, id: &str, port: u16) -> Result<(), String> {
-    let mut all = load_instances(app)?;
-    if let Some(one) = all.iter_mut().find(|one| one.id == id) {
-        one.port = port;
-        save_instances(app, &all)?;
-    }
-    Ok(())
 }
 
 #[tauri::command(async)]

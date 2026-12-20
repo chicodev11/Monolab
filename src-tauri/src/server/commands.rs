@@ -262,7 +262,7 @@ pub(crate) async fn precheck_instance(
             String::new()
         };
         let needs = server::java::required_java_major_for(&instance.core, &instance.version);
-        return remote::precheck(&app, &instance.remote_host, &instance.path, &jar, &instance.java_path, needs).await;
+        return remote::precheck(&app, &instance.remote_host, &instance.path, &jar, &instance.java_path, needs, instance.port).await;
     }
     let instance = instance_by_id(&app, &id)?;
     let root = Path::new(&instance.path);
@@ -285,7 +285,13 @@ pub(crate) async fn precheck_instance(
         system.refresh_memory();
         system.total_memory() / 1024 / 1024
     };
-    let _ = &state;
+    let holder = {
+        let running: Vec<String> = state.processes.locked().keys().cloned().collect();
+        load_instances(&app)?
+            .into_iter()
+            .find(|one| one.id != id && running.contains(&one.id) && port_from_properties(one) == port)
+            .map(|one| one.name)
+    };
     let max_memory = if native { 0 } else { instance.max_memory_mib };
     let exe_missing = native
         && !instance.server_jar.as_ref().map(|name| root.join(name)).unwrap_or_else(|| root.join(server::cores::PUMPKIN_EXE)).is_file();
@@ -297,7 +303,7 @@ pub(crate) async fn precheck_instance(
                 "There is no pumpkin.exe in the server folder. Create the server again, or download the release again from the Upgrade tab.",
             ));
         }
-        findings.extend(server::doctor::precheck(root, jar.as_deref(), port, max_memory, machine, java_major, needs));
+        findings.extend(server::doctor::precheck(root, jar.as_deref(), (port, holder.as_deref()), max_memory, machine, java_major, needs));
         findings
     }))
 }
@@ -626,50 +632,6 @@ pub(crate) fn list_java_runtimes(app: AppHandle) -> Result<Vec<server::java::Jav
     Ok(off_runtime(|| server::java::scan_installed_javas(&app)))
 }
 
-fn write_instance_port(folder: &Path, core: &str, port: u16) -> Result<(), String> {
-    if addons::pumpkin::is_pumpkin(core) {
-        return addons::pumpkin::write_port(folder, port);
-    }
-    if core == "Velocity" {
-        let config = folder.join("velocity.toml");
-        if let Ok(text) = fs::read_to_string(&config) {
-            let updated = replace_config_line(&text, "bind", &format!("bind = \"0.0.0.0:{port}\""));
-            return fs::write(config, updated).map_err(|error| format!("Could not write the port to velocity.toml: {error}"));
-        }
-        return Ok(());
-    }
-    if core == "BungeeCord" {
-        let config = folder.join("config.yml");
-        if let Ok(text) = fs::read_to_string(&config) {
-            let updated = replace_config_line(&text, "host", &format!("  host: 0.0.0.0:{port}"));
-            return fs::write(config, updated).map_err(|error| format!("Could not write the port to config.yml: {error}"));
-        }
-        return Ok(());
-    }
-    let properties = folder.join("server.properties");
-    let current = fs::read_to_string(&properties).unwrap_or_default();
-    fs::write(properties, with_port(&current, port)).map_err(|error| format!("Could not write the port to server.properties: {error}"))
-}
-
-pub(crate) fn with_port(current: &str, port: u16) -> String {
-    let mut lines = current
-        .lines()
-        .map(|line| {
-            if line.trim_start().starts_with("server-port=") {
-                format!("server-port={port}")
-            } else if line.trim_start().starts_with("query.port=") {
-                format!("query.port={port}")
-            } else {
-                line.to_string()
-            }
-        })
-        .collect::<Vec<_>>();
-    if !lines.iter().any(|line| line.trim_start().starts_with("server-port=")) {
-        lines.push(format!("server-port={port}"));
-    }
-    format!("{}\n", lines.join("\n"))
-}
-
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn list_instances(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<InstanceView>, String> {
@@ -956,35 +918,14 @@ pub(crate) async fn duplicate_instance(app: AppHandle, state: State<'_, AppState
     Ok(instance_view(made, &state))
 }
 
-fn claim_new_server_port(app: &AppHandle, folder: &Path, core: &str, default_port: u16) -> u16 {
-    if server::kinds::is_proxy(core) || addons::pumpkin::is_pumpkin(core) {
-        return default_port;
-    }
-    let port = new_server_port(&load_instances(app).unwrap_or_default(), default_port);
-    if port != default_port {
-        let properties = folder.join("server.properties");
-        let current = fs::read_to_string(&properties).unwrap_or_default();
-        if fs::write(&properties, with_port(&current, port)).is_err() {
-            return default_port;
-        }
-    }
-    port
-}
-
 async fn duplicate_remote(app: &AppHandle, state: &AppState, source: ServerInstance) -> Result<InstanceView, String> {
     ensure_remote_stopped(app, state, &source).await?;
     let made = remote::copy_folder(app, &source.remote_host, &source.path).await?;
-    let port = next_free_port(&load_instances(app)?, source.port);
     let mut duplicate = source.clone();
     duplicate.id = instance_id();
     duplicate.name = format!("{} copy", source.name);
     duplicate.path = made.clone();
     duplicate.created_at = unix_now();
-    duplicate.port = port;
-    if !addons::pumpkin::is_pumpkin(&source.core) && !server::kinds::is_proxy(&source.core) {
-        let current = remote::read_text(app, &source.remote_host, &made, "server.properties").await.unwrap_or_default();
-        remote::write_text(app, &source.remote_host, &made, "server.properties", &with_port(&current, port)).await?;
-    }
     let _store = lock_instance_store();
     let mut instances = load_instances(app)?;
     duplicate.sort_order = instances.iter().map(|instance| instance.sort_order).max().unwrap_or(0).saturating_add(1);
@@ -1021,12 +962,6 @@ fn duplicate_local(app: &AppHandle, source: ServerInstance) -> Result<ServerInst
         if let Ok(relative) = Path::new(jar).strip_prefix(&source_path) {
             duplicate.server_jar = Some(destination.join(relative).to_string_lossy().to_string());
         }
-    }
-    let port = next_free_port(&instances, source.port);
-    duplicate.port = port;
-    if let Err(error) = write_instance_port(&destination, &duplicate.core, port) {
-        let _ = fs::remove_dir_all(&destination);
-        return Err(error);
     }
     instances.push(duplicate.clone());
     save_instances(app, &instances)?;
@@ -1236,7 +1171,6 @@ pub(crate) fn create_instance(app: AppHandle, state: State<'_, AppState>, input:
     };
     fs::write(folder.join("eula.txt"), "eula=true\n").map_err(|error| format!("Could not create the EULA file: {error}"))?;
     let default_port = if server::kinds::is_proxy(&input.core) { 25577 } else { 25565 };
-    let default_port = claim_new_server_port(&app, &folder, &input.core, default_port);
     let instance = ServerInstance {
         id: instance_id(),
         name,
@@ -1318,7 +1252,7 @@ pub(crate) fn create_instance_from_jar(app: AppHandle, state: State<'_, AppState
         max_memory_mib: defaults.default_memory_mib,
         min_memory_mib: defaults.default_memory_mib,
         jvm_args: defaults.default_jvm_args.clone(),
-        port: claim_new_server_port(&app, &folder, &core, if core == "Velocity" { 25577 } else { 25565 }),
+        port: if core == "Velocity" { 25577 } else { 25565 },
         sort_order: 0,
         group: String::new(),
         start_with_app: false,

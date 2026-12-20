@@ -16,6 +16,7 @@ import { onWeb } from "../../lib/bridge";
 import { coreLabel, has } from "../../lib/kinds";
 import { useMemoryCap } from "../../lib/memoryCap";
 import { CrashBox } from "./CrashBox";
+import type { TroublePlace } from "../../lib/trouble";
 import { MemoryRange } from "./MemoryRange";
 import "./OverviewPage.css";
 
@@ -26,7 +27,7 @@ type Instance = Sent<InstanceView>;
 const aikarJvmArgs =
   "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1";
 
-export function OverviewPage({ server, panelName, onVersion, onReport, onDefaults }: { server: Instance; panelName?: string; onVersion?: () => void; onDefaults?: () => void; onReport?: (fileName: string | null) => void }) {
+export function OverviewPage({ server, panelName, onVersion, onReport, onOpen, onDefaults }: { server: Instance; panelName?: string; onVersion?: () => void; onDefaults?: () => void; onReport?: (fileName: string | null) => void; onOpen?: (place: TroublePlace) => void }) {
   const { onError, onNotice, confirm, askText, askChoice, call, refresh } = useServices();
   const [systemMemoryMib, setSystemMemoryMib] = useState<number | null>(null);
   const [javaNeed, setJavaNeed] = useState<number | null>(null);
@@ -226,7 +227,7 @@ export function OverviewPage({ server, panelName, onVersion, onReport, onDefault
         <div className="overview">
           <div className="overview-scroll">
           {server.status === "crashed" && onReport ? (
-            <CrashBox server={server} onReport={onReport} />
+            <CrashBox server={server} onReport={onReport} onOpen={onOpen} />
           ) : server.crashReason && (
             <Banner tone="warn">{tr("Exit reason")}: {trBack(server.crashReason)}</Banner>
           )}

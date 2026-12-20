@@ -2,7 +2,13 @@ import { tr, trBack } from "../../lib/i18n";
 import type { AppController } from "../useAppController";
 
 export function PrecheckModal({ app }: { app: AppController }) {
-  const { findings, modal, selected, setModal, toggle } = app;
+  const { findings, modal, openManage, precheckFor, setModal, setPropsTab, toggle } = app;
+  const open = (kind: string) => {
+    setModal("none");
+    if (!precheckFor) return;
+    openManage(precheckFor, kind === "port" ? "properties" : "overview");
+    if (kind === "port") setPropsTab("General");
+  };
   return (
 <>
 {modal === "precheck" && findings && (
@@ -20,20 +26,24 @@ export function PrecheckModal({ app }: { app: AppController }) {
                         {trBack(one.title)}
                       </span>
                       <p>{trBack(one.fix)}</p>
+                      {one.kind && precheckFor && (
+                        <button type="button" className={`button small precheck-go ${one.kind === "port" ? "primary" : "secondary"}`} onClick={() => open(one.kind)}>
+                          {one.kind === "port" ? tr("Change port") : tr("Open startup settings")}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
-                <div className="ask-buttons">
+                {!findings.some((one) => one.kind === "port") && <div className="ask-buttons">
                   <button
                     className="button primary"
                     onClick={() => {
                       setModal("none");
-                      const go = selected;
-                      if (go) void toggle(go, true);
+                      if (precheckFor) void toggle(precheckFor, true);
                     }}
                   >
                     {tr("Start anyway")}</button>
-                </div>
+                </div>}
               </>
             )}
 </>

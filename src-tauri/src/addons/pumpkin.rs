@@ -49,19 +49,6 @@ pub fn port(folder: &Path) -> Option<u16> {
     lookup(&document, "networking.java.address").and_then(Item::as_str).and_then(port_of_address)
 }
 
-pub fn write_port(folder: &Path, port: u16) -> Result<(), String> {
-    if !folder.join(CONFIG).is_file() {
-        return Ok(());
-    }
-    let mut document = read(folder)?;
-    let host = lookup(&document, "networking.java.address")
-        .and_then(Item::as_str)
-        .and_then(|address| address.rsplit_once(':').map(|(host, _)| host.to_string()))
-        .unwrap_or_else(|| "0.0.0.0".into());
-    set_value(&mut document, "networking.java.address", &format!("{host}:{port}"))?;
-    write(folder, &document)
-}
-
 pub fn level_name(folder: &Path) -> String {
     read(folder)
         .ok()
@@ -611,8 +598,6 @@ type = \"anvil\"
         assert!(save(&dir, &[("white_list".into(), "yes".into())]).is_err());
         assert!(save(&dir, &[("networking.java.max_players".into(), "many".into())]).is_err());
 
-        write_port(&dir, 25599).unwrap();
-        assert_eq!(port(&dir), Some(25599));
         set_favicon(&dir, Some("server-icon.png")).unwrap();
         assert!(fs::read_to_string(dir.join(CONFIG)).unwrap().contains("favicon_path = \"server-icon.png\""));
         set_favicon(&dir, None).unwrap();

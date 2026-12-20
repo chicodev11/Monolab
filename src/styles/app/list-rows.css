@@ -28,7 +28,8 @@
 .player-sessions .list-title { font: var(--fs-body) var(--mono); }
 .player-files .player-file-kind { width: 110px; justify-content: flex-start; color: var(--text); }
 .player-files .list-title code { color: var(--text-2); font: var(--fs-label) var(--mono); }
-.precheck-findings { display: grid; gap: 8px; }
+.precheck-findings { display: grid; gap: 8px; margin: 12px 0 16px; }
+.precheck-go { justify-self: start; }
 .stat-player-head { width: 26px; height: 26px; flex: none; border-radius: var(--r-xs); image-rendering: pixelated; }
 .stat-player-list { min-height: 0; overflow-y: auto; }
 

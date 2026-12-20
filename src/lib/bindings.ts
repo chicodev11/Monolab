@@ -1370,6 +1370,7 @@ export type FileView = {
 
 export type Finding = {
 	level: string,
+	kind: string,
 	title: string,
 	fix: string,
 };

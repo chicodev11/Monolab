@@ -5,24 +5,39 @@ use std::{fs, net::TcpListener, path::Path};
 #[serde(rename_all = "camelCase")]
 pub struct Finding {
     pub level: String,
+    pub kind: String,
     pub title: String,
     pub fix: String,
 }
 
 impl Finding {
     pub fn stop(title: &str, fix: &str) -> Self {
-        Finding { level: "Blocked".into(), title: title.into(), fix: fix.into() }
+        Finding { level: "Blocked".into(), kind: String::new(), title: title.into(), fix: fix.into() }
     }
 
     pub fn warn(title: &str, fix: &str) -> Self {
-        Finding { level: "Caution".into(), title: title.into(), fix: fix.into() }
+        Finding { level: "Caution".into(), kind: String::new(), title: title.into(), fix: fix.into() }
+    }
+
+    pub fn about(mut self, kind: &str) -> Self {
+        self.kind = kind.into();
+        self
+    }
+
+    pub fn port_conflict(port: u16, holder: Option<&str>) -> Self {
+        let fix = match holder {
+            Some(name) => format!("{name} is running on this port. Stop it first, or give this server another port."),
+            None => "Another program, or a server started outside the app, is using this port. Close it, or give this server another port."
+                .into(),
+        };
+        Finding::stop(&format!("Port conflict: port {port} is already in use"), &fix).about("port")
     }
 }
 
 pub fn precheck(
     server: &Path,
     jar: Option<&Path>,
-    port: u16,
+    (port, port_holder): (u16, Option<&str>),
     max_memory_mib: u32,
     machine_memory_mib: u64,
     java_major: Option<u32>,
@@ -51,18 +66,18 @@ pub fn precheck(
     }
 
     if !port_free(port) {
-        out.push(Finding::stop(
-            &format!("Port {port} is already in use by another program"),
-            "This server is already running, or another server uses the same port. Stop the running server first, or change the port in Server settings.",
-        ));
+        out.push(Finding::port_conflict(port, port_holder));
     }
 
     if let Some(major) = java_major {
         if major < needs_java {
-            out.push(Finding::stop(
-                &format!("This server cannot run on Java {major}"),
-                &format!("This Minecraft version needs Java {needs_java} or newer. Choose \"Install Java\" in the Java field."),
-            ));
+            out.push(
+                Finding::stop(
+                    &format!("This server cannot run on Java {major}"),
+                    &format!("This Minecraft version needs Java {needs_java} or newer. Choose \"Install Java\" in the Java field."),
+                )
+                .about("java"),
+            );
         }
     }
 
@@ -74,7 +89,7 @@ pub fn precheck(
                 machine_memory_mib / 1024,
                 max_memory_mib / 1024
             ),
-        ));
+        ).about("memory"));
     }
 
     out
@@ -143,8 +158,22 @@ mod tests {
     }
 
     #[test]
+    fn precheck_names_the_server_that_holds_the_port() {
+        let held = TcpListener::bind(("0.0.0.0", 0)).unwrap();
+        let port = held.local_addr().unwrap().port();
+        let found = precheck(Path::new("."), None, (port, Some("Lobby")), 1024, 16_384, None, 21);
+        assert_eq!(found[0].kind, "port");
+        assert!(found[0].title.contains(&port.to_string()));
+        assert!(found[0].fix.starts_with("Lobby "));
+        let unknown = precheck(Path::new("."), None, (port, None), 1024, 16_384, None, 21);
+        assert!(unknown[0].fix.starts_with("Another program"));
+        drop(held);
+        assert!(precheck(Path::new("."), None, (port, None), 1024, 16_384, None, 21).is_empty());
+    }
+
+    #[test]
     fn precheck_sees_a_low_java_and_a_big_heap() {
-        let found = precheck(Path::new("."), None, 0, 15_360, 16_384, Some(17), 21);
+        let found = precheck(Path::new("."), None, (0, None), 15_360, 16_384, Some(17), 21);
         assert!(found.iter().any(|one| one.title.contains("Java 17")));
         assert!(found.iter().any(|one| one.title.contains("Memory")));
         assert!(found.iter().all(|one| !one.fix.is_empty()));

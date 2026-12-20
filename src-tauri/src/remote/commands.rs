@@ -429,14 +429,6 @@ pub(crate) async fn upload_instance_to_host(
     keep_settings(&app, &state, &made.instance.id, &instance).await
 }
 
-fn remote_free_port(instances: &[ServerInstance], made: &ServerInstance) -> u16 {
-    let mut port = made.port;
-    while port < u16::MAX && instances.iter().any(|one| one.id != made.id && one.remote_host == made.remote_host && one.port == port) {
-        port += 1;
-    }
-    port
-}
-
 async fn keep_settings(app: &AppHandle, state: &AppState, made_id: &str, source: &ServerInstance) -> Result<InstanceView, String> {
     let made = instance_by_id(app, made_id)?;
     let java = if addons::pumpkin::is_pumpkin(&source.core) {
@@ -445,23 +437,9 @@ async fn keep_settings(app: &AppHandle, state: &AppState, made_id: &str, source:
         let needs = server::java::required_java_major_for(&source.core, &source.version);
         remote::javas(app, &made.remote_host).await.ok().and_then(|found| remote::fitting_java(&found, needs))
     };
-    let port = if server::kinds::is_proxy(&source.core) || addons::pumpkin::is_pumpkin(&source.core) {
-        made.port
-    } else {
-        remote_free_port(&load_instances(app)?, &made)
-    };
-    if port != made.port {
-        let current = match remote::read_text(app, &made.remote_host, &made.path, "server.properties").await {
-            Ok(text) => text,
-            Err(error) if remote::is_missing(&error) => String::new(),
-            Err(error) => return Err(error),
-        };
-        remote::write_text(app, &made.remote_host, &made.path, "server.properties", &with_port(&current, port)).await?;
-    }
     let _store = lock_instance_store();
     let mut instances = load_instances(app)?;
     let saved = instances.iter_mut().find(|one| one.id == made_id).ok_or("Server not found.")?;
-    saved.port = port;
     saved.core = source.core.clone();
     if source.version != "Needs review" {
         saved.version = source.version.clone();

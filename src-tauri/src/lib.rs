@@ -2306,7 +2306,7 @@ fn update_script_memory(path: &Path, memory_mib: u32, min_memory_mib: u32, jvm_a
 }
 
 fn ensure_port_available(port: u16) -> Result<(), String> {
-    TcpListener::bind(("0.0.0.0", port)).map(drop).map_err(|_| format!("Port {port} is already in use by another program or server. Change Connection port under Server settings → General, or stop that server first."))
+    TcpListener::bind(("0.0.0.0", port)).map(drop).map_err(|_| format!("Port conflict: port {port} is already in use by another program or server. Change Connection port under Server settings → General, or stop that server first."))
 }
 
 fn level_name_of(instance: &ServerInstance) -> String {
@@ -2354,26 +2354,6 @@ fn port_from_properties(instance: &ServerInstance) -> u16 {
             })
         })
         .unwrap_or(instance.port)
-}
-
-fn replace_config_line(text: &str, key: &str, replacement: &str) -> String {
-    let mut replaced = false;
-    let mut lines = text
-        .lines()
-        .map(|line| {
-            let trimmed = line.trim_start();
-            if !replaced && (trimmed.starts_with(&format!("{key} =")) || trimmed.starts_with(&format!("{key}:"))) {
-                replaced = true;
-                replacement.to_string()
-            } else {
-                line.to_string()
-            }
-        })
-        .collect::<Vec<_>>();
-    if !replaced {
-        lines.push(replacement.to_string());
-    }
-    format!("{}\n", lines.join("\n"))
 }
 
 fn needs_args_file(instance: &ServerInstance) -> bool {
@@ -2568,24 +2548,6 @@ fn copy_instance_folder(source: &Path, destination: &Path, tick: &mut dyn FnMut(
         }
     }
     Ok(())
-}
-
-fn new_server_port(instances: &[ServerInstance], from: u16) -> u16 {
-    let mut port = from;
-    while port < u16::MAX
-        && (instances.iter().any(|instance| !is_far(instance) && instance.port == port) || TcpListener::bind(("0.0.0.0", port)).is_err())
-    {
-        port += 1;
-    }
-    port
-}
-
-fn next_free_port(instances: &[ServerInstance], from: u16) -> u16 {
-    let mut port = from.saturating_add(1).max(1024);
-    while instances.iter().any(|instance| instance.port == port) {
-        port = port.saturating_add(1);
-    }
-    port
 }
 
 fn check_script_name(name: &str, remote: bool) -> Result<String, String> {
@@ -6685,7 +6647,7 @@ mod tests {
         std::fs::remove_dir_all(&folder).ok();
     }
 
-    use super::{parse_tps_line, replace_config_line};
+    use super::parse_tps_line;
 
     #[test]
     fn unwraps_a_zipped_server_folder() {
@@ -6763,47 +6725,6 @@ mod tests {
     }
 
     #[test]
-    fn new_server_port_skips_ports_of_local_servers() {
-        let make = |port: u16, remote: &str| super::ServerInstance {
-            id: String::new(),
-            name: String::new(),
-            path: String::new(),
-            core: "Paper".into(),
-            version: String::new(),
-            launch_mode: super::default_launch_mode(),
-            server_jar: None,
-            java_path: "java".into(),
-            max_memory_mib: 4096,
-            min_memory_mib: 4096,
-            jvm_args: String::new(),
-            port,
-            sort_order: 0,
-            group: String::new(),
-            start_with_app: false,
-            crash_restart: false,
-            core_build: String::new(),
-            created_at: 0,
-            last_run_at: 0,
-            custom_command: String::new(),
-            start_script: String::new(),
-            start_script_hash: String::new(),
-            remote_host: remote.into(),
-            linked: false,
-            panel_host: String::new(),
-            panel_server: String::new(),
-            panel_daemon: String::new(),
-            named: false,
-            memory_default: false,
-            jvm_default: false,
-        };
-        let held = std::net::TcpListener::bind(("0.0.0.0", 47213)).unwrap();
-        let instances = vec![make(47210, ""), make(47211, ""), make(47212, "host-a")];
-        assert_eq!(super::new_server_port(&instances, 47210), 47212);
-        assert_eq!(super::new_server_port(&instances, 47213), 47214);
-        drop(held);
-    }
-
-    #[test]
     fn makes_english_folder_names() {
         use super::ascii_folder_name;
         assert_eq!(ascii_folder_name("Server 3"), "server_3");
@@ -6839,14 +6760,6 @@ mod tests {
     fn ignores_ordinary_log_lines() {
         assert!(parse_tps_line("[13:45:22 INFO]: Steve joined the game").is_none());
         assert!(parse_tps_line("[13:45:22 INFO]: Done (12.345s)! For help, type \"help\"").is_none());
-    }
-
-    #[test]
-    fn replaces_a_configuration_line_in_place() {
-        let updated = replace_config_line("# comment\nbind = \"0.0.0.0:25577\"\nmotd = \"hi\"", "bind", "bind = \"0.0.0.0:25578\"");
-        assert!(updated.contains("bind = \"0.0.0.0:25578\""));
-        assert!(updated.contains("motd = \"hi\""));
-        assert!(!updated.contains("25577"));
     }
 }
 
