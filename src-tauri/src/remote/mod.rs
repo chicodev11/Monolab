@@ -579,6 +579,7 @@ const EVIDENCE: &str = "echo '@jars'; ls -1 *.jar 2>/dev/null | head -20\n\
      echo '@mods'; [ -d mods ] && echo yes\n\
      echo '@port'; grep -E '^server-port=' server.properties 2>/dev/null | head -1\n\
      echo '@history'; head -c 400 version_history.json 2>/dev/null; echo\n\
+     echo '@versions'; ls -1dt .fabric/server/*-server.jar versions/*/ 2>/dev/null | head -10\n\
      echo '@log'; head -40 logs/latest.log 2>/dev/null";
 
 pub async fn detect(app: &AppHandle, host_id: &str, folder: &str) -> Result<Detected, String> {
@@ -705,6 +706,10 @@ fn read_evidence(text: &str) -> Detected {
     }
 
     if version.is_none() {
+        version = bag.get("versions").into_iter().flatten().find_map(|line| version_in_folder(line));
+    }
+
+    if version.is_none() {
         version = bag.get("log").into_iter().flatten().find_map(|line| version_in_log(line));
     }
 
@@ -738,6 +743,12 @@ pub(crate) fn version_in_log(line: &str) -> Option<String> {
     let rest = line.get(at..)?.trim();
     let word = rest.split_whitespace().next()?;
     (!word.is_empty()).then(|| word.to_string())
+}
+
+fn version_in_folder(line: &str) -> Option<String> {
+    let name = line.trim().trim_end_matches('/').rsplit('/').next()?;
+    let name = name.strip_suffix("-server.jar").unwrap_or(name);
+    crate::is_game_version(name).then(|| name.to_string())
 }
 
 fn version_in_history(line: &str) -> Option<String> {
@@ -2685,6 +2696,18 @@ mod tests {
         assert_eq!(seen.core, "Paper");
         assert_eq!(seen.version, "26.3");
         assert_eq!(seen.port, 47820);
+    }
+
+    #[test]
+    fn reads_the_fabric_version_from_its_folders() {
+        let seen = read_evidence(
+            "@jars\nserver.jar\n@marker\nyes\n@pumpkin\n@neoforge\n@forge\n@fabric\nyes\n@plugins\n@mods\nyes\n\
+             @port\nserver-port=25565\n@history\n\n\
+             @versions\n.fabric/server/fabric-loader-server-0.20.1-minecraft.jar\n.fabric/server/26.3-server.jar\nversions/1.21.8/\n\
+             @log\n[main/INFO]: Java version 25 by Eclipse Adoptium\n",
+        );
+        assert_eq!(seen.core, "Fabric");
+        assert_eq!(seen.version, "26.3");
     }
 
     #[test]
