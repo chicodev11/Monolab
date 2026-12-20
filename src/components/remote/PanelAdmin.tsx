@@ -39,7 +39,7 @@ export function PanelAdmin(props: Props) {
       <EmptyState
         icon="cloud"
         title={tr("No panels registered")}
-        hint={tr("Add a panel in SSH and panel connections on the left.")}
+        hint={tr("Add a panel in SSH and panel connections, above your server list.")}
         action={
           <Button variant="primary" icon="plus" onClick={props.openSessions}>
             {tr("Add panel")}

@@ -120,7 +120,7 @@
     "Add SSH server": "SSH 서버 추가",
     "Add a Pterodactyl-compatible panel (Pterodactyl, Pelican or Hydrodactyl) to start and stop its servers and view their consoles here.": "Pterodactyl, Pelican, Hydrodactyl과 호환되는 패널을 추가하면 여기서 패널 서버를 시작·정지하고 콘솔을 확인할 수 있어요.",
     "Add a friend to give them access to this server's console or files.": "친구를 추가하면 이 서버의 콘솔이나 파일 접근 권한을 줄 수 있어요.",
-    "Add a panel in SSH and panel connections on the left.": "왼쪽 SSH·패널 연결에서 패널을 추가해주세요.",
+    "Add a panel in SSH and panel connections, above your server list.": "서버 목록 위의 SSH·패널 연결에서 패널을 추가해주세요.",
     "Add a schedule for the panel to handle automatic restarts or backups.": "자동 다시 시작이나 백업을 패널에 맡기려면 스케줄을 추가해주세요.",
     "Add a server you already have. Its files stay as they are.": "이미 있는 서버를 목록에 추가해요. 파일은 그대로 둬요.",
     "Add a to-do": "할 일 추가",

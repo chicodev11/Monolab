@@ -9,7 +9,7 @@ import type { AppController } from "./useAppController";
 import { CLIENT_ON } from "./shared";
 
 export function HomeRail({ app }: { app: AppController }) {
-  const { goAgent, goClient, goHome, homeView, modal, openManage, page, panelHostViews, panelHosts, remotePlaces, sessionOpen, setSessionOpen, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setModal, split, sshHostViews, webAdmin, webPanel } = app;
+  const { goAgent, goClient, goHome, homeView, modal, openManage, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setModal, split, sshHostViews, webAdmin, webPanel } = app;
   const inServer = page === "instance" && !!selected;
   return (
           <nav className="wb-homerail" aria-label={tr("Menu")}>
@@ -76,20 +76,6 @@ export function HomeRail({ app }: { app: AppController }) {
               >
                 <Icon name="users" />
                 <span>Monolink</span>
-              </button>
-            )}
-            {!onWeb && (
-              <button
-                type="button"
-                data-tip={tr("SSH and panel connections")}
-                data-tip-side="right"
-                className={sessionOpen ? "on" : ""}
-                onClick={() =>
-                  setSessionOpen({ tab: remotePlaces.length || !Object.keys(panelHosts).length ? "ssh" : "panel", adding: false })
-                }
-              >
-                <Icon name="plug" />
-                <span>{tr("SSH and panel connections")}</span>
               </button>
             )}
             {!onWeb && (sshHostViews.length > 0 || panelHostViews.length > 0) && (

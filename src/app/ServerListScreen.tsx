@@ -17,7 +17,7 @@ import { Instance, NO_GROUP, orDash } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function ServerListScreen({ app }: { app: AppController }) {
-  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, dropServerPicks, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openPlayer, openRunMenu, panelHostViews, panelHosts, pickServer, pickServers, pickedGroupItems, pickedServerIds, pickedServers, pickingServers, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setPlace, setPlaceBar, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
+  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, dropServerPicks, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openPlayer, openRunMenu, panelHostViews, panelHosts, pickServer, pickServers, pickedGroupItems, pickedServerIds, pickedServers, pickingServers, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setPlace, setPlaceBar, setSessionOpen, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
   useEffect(() => {
     if (!pickingServers) return;
     const key = (event: KeyboardEvent) => {
@@ -69,6 +69,17 @@ export function ServerListScreen({ app }: { app: AppController }) {
                 </button>
               ))}
             </div>
+          )}
+          {!onWeb && (
+            <button
+              type="button"
+              className="icon-button place-link"
+              aria-label={tr("SSH and panel connections")}
+              data-tip={tr("SSH and panel connections")}
+              onClick={() => setSessionOpen({ tab: remotePlaces.length || !Object.keys(panelHosts).length ? "ssh" : "panel", adding: false })}
+            >
+              <Icon name="plug" />
+            </button>
           )}
           </div>
           {(

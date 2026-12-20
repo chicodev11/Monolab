@@ -12,6 +12,10 @@ const TIP_MS = 80;
 const STACK_MS = 250;
 const ROW = ".list-toolbar, .list-filters, .wb-head, div.wb-run";
 const ROW_ITEM = "button, .wb-split";
+const SIZED = `${DIALOG} > :is(section, form, div), .ch-dialog, .task-panel`;
+const SIZE_MS = 200;
+const SIZE_MIN = 8;
+const GROWS = ["height", "blockSize", "maxHeight", "minHeight", "gridTemplateRows"];
 const LEAVE_MS = 160;
 const ROW_MS = 200;
 const GATHER_MS = 500;
@@ -107,7 +111,64 @@ function settleStack() {
   }
 }
 
+type Size = { width: number; height: number; view: string; moving: boolean };
+const sizes = new WeakMap<Element, Size>();
+
+export function sizeJumps(before: { width: number; height: number }, now: { width: number; height: number }) {
+  return Math.abs(before.width - now.width) >= SIZE_MIN || Math.abs(before.height - now.height) >= SIZE_MIN;
+}
+
+function growsInside(box: HTMLElement) {
+  return box.getAnimations({ subtree: true }).some((one) => {
+    if (one.playState !== "running" || !(one.effect instanceof KeyframeEffect) || one.effect.target === box) return false;
+    return one.effect.getKeyframes().some((frame) => GROWS.some((name) => name in frame));
+  });
+}
+
+function fitsWhole(box: HTMLElement) {
+  return [...box.querySelectorAll<HTMLElement>(":scope > *, :scope > * > *, :scope > * > * > *")].filter(
+    (one) => one.scrollHeight <= one.clientHeight && /auto|scroll/.test(getComputedStyle(one).overflowY),
+  );
+}
+
+function resized(box: HTMLElement) {
+  const now = { width: box.offsetWidth, height: box.offsetHeight, view: `${window.innerWidth}x${window.innerHeight}`, moving: false };
+  const before = sizes.get(box);
+  if (before?.moving) return;
+  sizes.set(box, now);
+  if (!before || !before.height || !now.height || before.view !== now.view || !sizeJumps(before, now)) return;
+  if (stillMotion() || !box.matches(SIZED) || box.closest(".leaving") || growsInside(box)) return;
+  const timing = { duration: SIZE_MS, easing: GLIDE };
+  const still = fitsWhole(box).map((one) => one.animate([{ overflowY: "hidden" }, { overflowY: "hidden" }], timing));
+  const size = (one: { width: number; height: number }) => ({
+    width: `${one.width}px`,
+    height: `${one.height}px`,
+    minHeight: "0px",
+    overflow: "hidden",
+  });
+  now.moving = true;
+  const play = box.animate([size(before), size(now)], timing);
+  const done = () => {
+    now.moving = false;
+    still.forEach((one) => one.cancel());
+  };
+  play.onfinish = done;
+  play.oncancel = done;
+}
+
+const sizeWatch =
+  typeof ResizeObserver === "undefined"
+    ? null
+    : new ResizeObserver((entries) => {
+        for (const { target } of entries) if (target instanceof HTMLElement) resized(target);
+      });
+
+function watchSizes() {
+  document.querySelectorAll<HTMLElement>(SIZED).forEach((box) => sizeWatch?.observe(box));
+}
+
 function watchLeaving(records: MutationRecord[]) {
+  if (records.some(({ addedNodes }) => addedNodes.length > 0)) watchSizes();
   if (stillMotion()) return;
   if (records.some(({ target }) => target instanceof Element && target.matches(STACK))) settleStack();
   const fresh = new Set<Node>();

@@ -441,7 +441,8 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 
 .app-shell.wb:not(.in-server) .topbar-title.home-title { display: flex; min-width: 0; flex: 1 1 auto; gap: 8px; align-items: center; }
 .app-shell.wb .home-title > .ui-search { order: 1; flex: 0 1 260px; width: auto; min-width: 140px; }
-.app-shell.wb .home-title:has(> .place-tabs) > .ui-search { margin-left: auto; }
+.app-shell.wb .home-title:has(> .place-tabs, > .place-link) > .ui-search { margin-left: auto; }
+.home-title > .place-link { order: 1; }
 .topbar-title.home-title > h1 { margin: 0; }
 .app-shell.wb .topbar-actions > .button { height: 40px; }
 .topbar-title.home-title > .place-tabs { flex: 0 20 auto; min-width: 120px; margin: 0; }
@@ -1141,7 +1142,7 @@ button.ch-account > b { color: var(--text); }
 
 .overview-console .console-split { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 292px; gap: 16px; }
 .overview-console.expanded { position: fixed; z-index: 65; inset: calc(var(--titlebar-h) + var(--bars-h, 0px)) 0 0; padding: 16px var(--content-px); background: var(--bg); }
-.icon-button.console-wide { flex: none; width: var(--control-md); height: var(--control-md); border-radius: var(--r-full); }
+.icon-button:is(.console-wide, .place-link) { flex: none; width: var(--control-md); height: var(--control-md); border-radius: var(--r-full); }
 .icon-button.console-cards[aria-pressed="false"] { color: var(--text-4); }
 @media (max-height: 680px) { .overview-console > .res-cards, .console-cards { display: none; } }
 .console-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
