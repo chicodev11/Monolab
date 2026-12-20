@@ -1,11 +1,8 @@
-import { shownServerName } from "../lib/serverName";
 import { commands } from "../lib/ipc";
-import { cancelJob } from "../lib/jobs";
 import { onWeb } from "../lib/bridge";
 import { ContextMenu } from "../components/ui/ContextMenu";
 import { sendNotification } from "@tauri-apps/plugin-notification";
 import { Icon } from "../components/ui/Icon";
-import { CoreIcon } from "../components/ui/CoreIcon";
 import { AskDialog } from "../components/dialogs/AskDialog";
 import { PanelHosts } from "../components/remote/PanelHosts";
 import { SshHosts } from "../components/remote/SshHosts";
@@ -13,12 +10,12 @@ import { tr, trBack } from "../lib/i18n";
 import { List, ListRow, EmptyState, IconButton } from "../components/primitives";
 import { DbHosts } from "../components/databases/DbHosts";
 import { TeamAgentAsks, askWords } from "../components/dialogs/TeamAgentAsks";
-import { statusInfo, shownStatus, date, fileSize, relativeTime, isProxy } from "../lib/format";
+import { statusInfo, shownStatus, date, fileSize, relativeTime } from "../lib/format";
 import { CHANGELOG_URL } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function Overlays({ app }: { app: AppController }) {
-  const { answerInvite, archive, ask, browsePath, browseTo, call, cancelCreate, closeBlockedBy, closeContextMenu, confirmAction, contextMenu, creating, dbHostsOpen, desktopAlertsEnabled, dismissError, dismissNotice, download, error, errorLeaving, form, importing, installUpdate, invitePops, jobs, notice, noticeKey, noticeLeaving, noticeMorph, noticePending, openExternal, packCreating, percent, refresh, reloadPanelHosts, reloadSshHosts, reloadTrash, selected, sessionOpen, setAsk, setCloseBlockedBy, setDbHostsOpen, setDbHostsSeen, setError, setInvitePops, setNotice, setSessionOpen, setShotView, setTrashList, setUpdateSnoozed, shotView, sshUpload, suggestedName, trashBusy, trashList, updateSnoozed, updateState } = app;
+  const { answerInvite, ask, browsePath, browseTo, call, closeBlockedBy, closeContextMenu, confirmAction, contextMenu, dbHostsOpen, desktopAlertsEnabled, dismissError, dismissNotice, error, errorLeaving, installUpdate, invitePops, notice, noticeKey, noticeLeaving, noticeMorph, noticePending, openExternal, refresh, reloadPanelHosts, reloadSshHosts, reloadTrash, selected, sessionOpen, setAsk, setCloseBlockedBy, setDbHostsOpen, setDbHostsSeen, setError, setInvitePops, setNotice, setSessionOpen, setShotView, setTrashList, setUpdateSnoozed, shotView, trashBusy, trashList, updateSnoozed, updateState } = app;
   return (
 <>
 {contextMenu && (
@@ -246,6 +243,7 @@ export function Overlays({ app }: { app: AppController }) {
                         tr("Permanently deletes {0} items. This can't be undone.", [trashList.length]),
                         tr("Empty"),
                         true,
+                        trashList.map((one) => one.name),
                       ))) return;
                       const count = await call(
                         () => commands.emptyServerTrash(selected.id),
@@ -348,186 +346,6 @@ export function Overlays({ app }: { app: AppController }) {
         </div>
       )}
       <div className="toast-stack">
-        {jobs.map((job) => {
-          const percent = job.total ? Math.min(100, Math.round(((job.sent ?? 0) / job.total) * 100)) : null;
-          const amount = job.total
-            ? job.unit === "items"
-              ? `${(job.sent ?? 0).toLocaleString()} / ${job.total.toLocaleString()}`
-              : `${fileSize(job.sent ?? 0)} / ${fileSize(job.total)}`
-            : "";
-          const line = [job.detail, job.note, amount].filter(Boolean).join(" · ");
-          return (
-            <div className="task-toast" key={job.id}>
-              <div className="task-head">
-                <span className="core-mark small neutral">
-                  <Icon name={job.icon} />
-                </span>
-                <div>
-                  <strong>{job.cancelling ? tr("Cancelling…") : job.title}</strong>
-                  {line && <small>{line}</small>}
-                </div>
-                {job.cancellable && (
-                  <button
-                    type="button"
-                    className="icon-button task-x"
-                    disabled={job.cancelling}
-                    aria-label={tr("Cancel {0}", [job.title])}
-                    data-tip={tr("Cancel")}
-                    onClick={() => cancelJob(job.id)}
-                  >
-                    <Icon name="close" />
-                  </button>
-                )}
-              </div>
-              <div className={`task-bar ${percent == null ? "waiting" : ""}`}>
-                <i style={percent == null ? undefined : { width: `${percent}%` }} />
-              </div>
-              {percent != null && <span className="task-percent">{percent}%</span>}
-            </div>
-          );
-        })}
-        {creating && (
-          <div className="task-toast">
-            <div className="task-head">
-              <span
-                className="core-mark small"
-              >
-                <CoreIcon core={download?.core || form.core} />
-              </span>
-              <div>
-                <strong>{packCreating ?? shownServerName(suggestedName)} {tr("Creating")}</strong>
-                <small>
-                  {packCreating
-                    ? download?.core
-                      ? `${download.core} ${download.version} · `
-                      : ""
-                    : `${form.core} ${isProxy(form.core) ? tr("Latest stable") : form.version} · `}
-                  {download?.stage === "pack"
-                    ? tr("Downloading modpack")
-                    : download?.stage === "mods"
-                      ? tr("Downloading mods {0} / {1}", [download.received ?? 0, download.total ?? 0])
-                      : download?.stage === "resolving"
-                        ? tr("Checking official downloads")
-                        : download?.stage === "cancelled"
-                          ? tr("Cancelling")
-                          : download?.stage === "installing"
-                            ? tr("Running the installer (takes a few minutes)")
-                            : tr("Downloading server files")}
-                </small>
-              </div>
-              <button
-                className="task-cancel"
-                onClick={() => void cancelCreate()}
-              >
-                {tr("Cancel")}</button>
-            </div>
-            <div className={`task-bar ${percent == null ? "waiting" : ""} ${percent === 100 ? "full" : ""}`}>
-              <i style={percent == null ? undefined : { width: `${percent}%` }} />
-            </div>
-            <span className="task-percent">
-              {download?.stage === "installing"
-                ? tr("Installing")
-                : percent == null
-                  ? tr("Preparing")
-                  : `${percent}%`}
-            </span>
-          </div>
-        )}
-        {sshUpload && (
-          <div className="task-toast">
-            <div className="task-head">
-              <span className="core-mark small neutral">
-                <Icon name="plug" />
-              </span>
-              <div>
-                <strong>
-                  {sshUpload.kind === "download"
-                    ? tr("Downloading {0}", [sshUpload.name])
-                    : sshUpload.kind === "backup"
-                      ? tr("Backing up {0}", [sshUpload.name])
-                      : sshUpload.kind === "upgrade"
-                        ? tr("Changing the core for {0}", [sshUpload.name])
-                        : sshUpload.stage === "files"
-                          ? tr("Adding folder {0}", [sshUpload.name])
-                          : tr("Uploading {0} to the SSH server", [sshUpload.name])}
-                </strong>
-                <small>
-                  {sshUpload.stage === "packing"
-                    ? tr("Compressing on this computer")
-                    : sshUpload.stage === "reading"
-                      ? tr("Reading the archive")
-                      : sshUpload.stage === "unpacking"
-                        ? tr("Extracting on the SSH server")
-                        : sshUpload.stage === "taring"
-                          ? tr("Compressing on the SSH server")
-                          : sshUpload.stage === "fetching"
-                            ? tr("Downloading from the provider")
-                            : sshUpload.stage === "swapping"
-                              ? tr("Replacing the core file")
-                              : sshUpload.stage === "files"
-                                ?
-                                  tr("{0} / {1} files", [sshUpload.sent, sshUpload.total])
-                                : `${fileSize(sshUpload.sent)} / ${fileSize(sshUpload.total)}`}
-                </small>
-              </div>
-            </div>
-            <div
-              className={`task-bar ${sshUpload.stage === "uploading" || sshUpload.stage === "downloading" || sshUpload.stage === "files" ? "" : "waiting"} ${sshUpload.stage === "unpacking" ? "full" : ""}`}
-            >
-              <i
-                style={
-                  (sshUpload.stage === "uploading" ||
-                    sshUpload.stage === "downloading" ||
-                    sshUpload.stage === "files") &&
-                  sshUpload.total > 0
-                    ? { width: `${Math.round((sshUpload.sent / sshUpload.total) * 100)}%` }
-                    : undefined
-                }
-              />
-            </div>
-            {(sshUpload.stage === "uploading" || sshUpload.stage === "files") && sshUpload.total > 0 && (
-              <span className="task-percent">
-                {Math.round((sshUpload.sent / sshUpload.total) * 100)}%
-              </span>
-            )}
-          </div>
-        )}
-        {importing && (
-          <div className="task-toast">
-            <div className="task-head">
-              <span className="core-mark small neutral">
-                <Icon name="archive" />
-              </span>
-              <div>
-                <strong>
-                  {archive?.stage === "copying"
-                    ? tr("Copying the server to the app folder")
-                    : tr("Importing from archive")}
-                </strong>
-                <small>
-                  {archive?.total
-                    ? tr("{0} / {1, plural, one {# file} other {# files}}", [archive.done ?? 0, archive.total])
-                    : archive?.stage === "copying"
-                      ? tr("Counting files")
-                      : tr("Extracting archive")}
-                </small>
-              </div>
-            </div>
-            <div
-              className={`task-bar ${archive?.total ? "" : "waiting"} ${archive?.total && (archive.done ?? 0) >= archive.total ? "full" : ""}`}
-            >
-              <i
-                style={
-                  archive?.total
-                    ? {
-                        width: `${Math.round(((archive.done ?? 0) / archive.total) * 100)}%`,
-                      }
-                    : undefined
-                }
-              />
-            </div>
-          </div>
-        )}
         {((updateState.stage === "found" && updateSnoozed !== updateState.version) ||
           updateState.stage === "downloading" ||
           updateState.stage === "stopping" ||

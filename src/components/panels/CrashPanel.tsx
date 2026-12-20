@@ -1,6 +1,6 @@
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
-import { Banner, EmptyState, List, ListRow } from "../primitives";
+import { EmptyState, List, ListRow } from "../primitives";
 import { date } from "../../lib/format";
 
 type CrashReport = {
@@ -16,26 +16,14 @@ export function CrashPanel({
   reports,
   openReport,
   onToggle,
-  onReload,
 }: {
   reports: CrashReport[];
   openReport: string | null;
   onToggle: (fileName: string | null) => void;
-  onReload: () => void;
 }) {
   return (
 
 <div className="tool-content crash-page">
-  <Banner
-    action={
-      <button className="button secondary small" onClick={() => onReload()}>
-        <Icon name="refresh" />
-        {tr("Reload")}
-      </button>
-    }
-  >
-    {tr("Reads recent reports from crash-reports and compares stack traces with installed mods and plugins to suggest possible causes. Use these as a starting point, not a confirmed diagnosis.")}
-  </Banner>
   {reports.length ? (
     <List className="crash-list">
       {reports.map((report) => (
@@ -52,7 +40,7 @@ export function CrashPanel({
           <>
           {report.suspects.length > 0 && (
             <div className="crash-suspects">
-              <span>{tr("Suspects")}</span>
+              <span>{tr("Possible causes")}</span>
               {report.suspects.map((suspect) => (
                 <code key={suspect}>{suspect}</code>
               ))}

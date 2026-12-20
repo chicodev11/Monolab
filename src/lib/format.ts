@@ -16,6 +16,10 @@ type StatusInfo = {
   tone: "ok" | "warn" | "danger" | "muted";
   shape: "circle" | "square" | "diamond" | "ring";
 };
+export function isOff(status: string | null | undefined): boolean {
+  return status === "stopped" || status === "crashed";
+}
+
 export function statusInfo(status: string): StatusInfo {
   switch (status) {
     case "running":

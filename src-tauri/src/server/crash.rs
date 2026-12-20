@@ -92,6 +92,7 @@ pub fn parse_text(text: &str, file_name: String, created_at: u64, addons: &[Stri
                 && trimmed.contains(':')
                 && !trimmed.starts_with("at ")
                 && !trimmed.starts_with("--")
+                && !trimmed.starts_with("Description:")
         })
         .map(|line| line.trim().to_string())
         .unwrap_or_default();
@@ -127,6 +128,14 @@ pub fn list_reports(instance_path: &Path) -> Vec<CrashReport> {
 #[cfg(test)]
 mod tests {
     use super::{match_suspects, package_hint};
+
+    #[test]
+    fn takes_the_exception_and_not_the_description() {
+        let text = "Description: Exception in server tick loop\n\njava.lang.IllegalStateException: broke\n\tat a.B.c(B.java:1)";
+        let found = super::parse_text(text, "a.txt".into(), 1, &[]);
+        assert_eq!(found.description, "Exception in server tick loop");
+        assert_eq!(found.exception, "java.lang.IllegalStateException: broke");
+    }
 
     #[test]
     fn skips_the_game_and_the_java_runtime() {

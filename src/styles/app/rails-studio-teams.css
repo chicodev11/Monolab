@@ -484,6 +484,9 @@
 .log-filters-time { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-label); color: var(--text-3); cursor: pointer; }
 .log-filters .button.chosen { color: var(--text); }
 
+.ask-note { color: var(--warn); font-size: var(--fs-label); line-height: 1.45; }
+.ask-backdrop.danger .ask-lines { margin: 16px 0 0; padding: 0; list-style: none; }
+.ask-backdrop.danger .ask-lines li { padding: 10px 12px; border-radius: var(--r-sm); background: var(--raise); color: var(--text); font-weight: 500; }
 .ask-lines { margin: 0 0 16px; padding: 0 0 0 20px; max-height: 240px; overflow: auto; font-size: var(--fs-body); color: var(--text-2); display: grid; gap: 4px; overflow-x: hidden; overflow-wrap: anywhere; }
 
 .compare-files { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }

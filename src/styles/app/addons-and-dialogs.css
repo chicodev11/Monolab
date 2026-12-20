@@ -1161,8 +1161,11 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .backup-page {
+  position: relative;
   align-content: start;
 }
+.backup-page:has(> .file-float) > .page-body { padding-bottom: 84px; }
+.app-shell.wb .backup-page .backup-head .backup-search { flex: 1 1 160px; max-width: none; }
 .backup-list {
   display: grid;
   gap: 4px;

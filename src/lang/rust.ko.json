@@ -145,7 +145,7 @@
     "Memory and Java for panel servers are set by the panel. Change them in Overview's startup variables.": "패널 서버의 메모리·Java는 패널에서 정해요. 개요의 시작 변수에서 변경해주세요.",
     "Launch settings saved": "실행 설정 저장됨",
     "Memory {}–{} MB, {} JVM flags": "메모리 $1~$2MB, JVM 인자 $3개",
-    "exit code {:?}": "종료 코드 $1",
+    "exit code {}": "종료 코드 $1",
     "The server process crashed.": "서버 프로세스가 비정상 종료됐어요.",
     "Could not check the server process.": "서버 프로세스 상태를 확인하지 못했어요.",
     "Auto-restart stopped": "자동 재시작 중지됨",

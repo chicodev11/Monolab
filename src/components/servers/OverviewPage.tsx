@@ -4,6 +4,7 @@ import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
 import type { CoreBuildNews, InstanceView, JavaRuntime } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
+import { isOff } from "../../lib/format";
 import { useServices } from "../../lib/services";
 import { Banner, SegmentedControl, LongText } from "../primitives";
 import { Icon } from "../ui/Icon";
@@ -12,6 +13,7 @@ import { Dropdown } from "../ui/Dropdown";
 import { onWeb } from "../../lib/bridge";
 import { coreLabel, has } from "../../lib/kinds";
 import { useMemoryCap } from "../../lib/memoryCap";
+import { CrashBox } from "./CrashBox";
 import "./OverviewPage.css";
 
 const isNative = (core: string) => !has(core, "java");
@@ -21,7 +23,7 @@ type Instance = Sent<InstanceView>;
 const aikarJvmArgs =
   "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1";
 
-export function OverviewPage({ server, panelName, onVersion }: { server: Instance; panelName?: string; onVersion?: () => void }) {
+export function OverviewPage({ server, panelName, onVersion, onReport }: { server: Instance; panelName?: string; onVersion?: () => void; onReport?: (fileName: string | null) => void }) {
   const { onError, onNotice, confirm, askText, askChoice, call, refresh } = useServices();
   const [systemMemoryMib, setSystemMemoryMib] = useState<number | null>(null);
   const [javaNeed, setJavaNeed] = useState<number | null>(null);
@@ -65,7 +67,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
       first.current = false;
       return;
     }
-    if (server.status !== "stopped" || isNative(server.core)) return;
+    if (!isOff(server.status) || isNative(server.core)) return;
     const same =
       Number(memoryMib) === server.maxMemoryMib &&
       Number(minMemoryMib) === (server.minMemoryMib || server.maxMemoryMib) &&
@@ -192,10 +194,12 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
   return (
         <div className="tool-content overview">
           <div className="overview-scroll">
-          {server.crashReason && (
+          {server.status === "crashed" && onReport ? (
+            <CrashBox server={server} onReport={onReport} />
+          ) : server.crashReason && (
             <Banner tone="warn">{tr("Exit reason")}: {trBack(server.crashReason)}</Banner>
           )}
-          {server.status !== "stopped" && (
+          {!isOff(server.status) && (
             <p className="locked-note">
               <Icon name="alert" />
               {tr("Stop the server before changing these settings.")}</p>
@@ -247,7 +251,7 @@ export function OverviewPage({ server, panelName, onVersion }: { server: Instanc
                 </div>
               </div>
             ) : (
-              <fieldset className="ov-lock" disabled={server.status !== "stopped"}>
+              <fieldset className="ov-lock" disabled={!isOff(server.status)}>
                 <div className="ov-row">
                   <div className="ov-name">
                     <strong>{tr("Java executable")}</strong>

@@ -60,10 +60,11 @@ import { useModpack } from "./useModpack";
 import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
-import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime } from "../lib/format";
+import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime, isOff } from "../lib/format";
 import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NEW_GROUP, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 import { useFlag } from "../lib/alpha";
 import { turnPage } from "../lib/motion";
+import { mayLeave } from "../lib/leaveGuard";
 
 export function useAppController() {
   const agentPane = usePaneWidth("agent-beside", 460, 340, 960);
@@ -1073,7 +1074,7 @@ export function useAppController() {
     );
   }
   async function startGroup(members: Instance[]) {
-    const waiting = members.filter((one) => one.status === "stopped" && !one.checking && !one.missing && !one.unreachable);
+    const waiting = members.filter((one) => isOff(one.status) && !one.checking && !one.missing && !one.unreachable);
     const skipped: string[] = [];
     await call(async () => {
       for (const one of waiting) {
@@ -1220,7 +1221,7 @@ export function useAppController() {
       for (const { slot, label, locked } of railSlots(here)) {
         if (!locked) out.push({ id: `tool-${slot.id}`, label, group: here.name, icon: slot.icon, run: () => void loadTool(slot.id) });
       }
-      const off = here.status === "stopped";
+      const off = isOff(here.status);
       out.push({ id: "act-toggle", label: off ? t("card.start") : t("card.stop"), group: here.name, icon: off ? "play" : "stop", run: () => void toggle(here) });
       if (!off) out.push({ id: "act-restart", label: tr("Restart"), group: here.name, icon: "restart", run: () => void restartInstance(here) });
       if (!here.remoteHost && !here.panelHost) out.push({ id: "act-backup", label: tr("Back up now"), group: here.name, icon: "backup", run: () => backUpFromTodo(here.id) });
@@ -1240,6 +1241,7 @@ export function useAppController() {
     body: string,
     confirmLabel: string,
     danger = false,
+    lines?: string[],
   ): Promise<boolean> {
     return new Promise((resolve) =>
       setAsk({
@@ -1247,9 +1249,13 @@ export function useAppController() {
         body,
         confirmLabel,
         danger,
+        lines,
         resolve: (value) => resolve(value !== null),
       }),
     );
+  }
+  function askFor(request: Omit<AskRequest, "resolve">): Promise<string | null> {
+    return new Promise((resolve) => setAsk({ ...request, resolve }));
   }
   function askText(
     title: string,
@@ -2069,6 +2075,7 @@ ${payload.plugin}`;
         tr("The server folder and worlds are permanently deleted. This cannot be undone."),
         tr("Delete all"),
         true,
+        trashEntries.map((one) => one.name),
       ))
     )
       return;
@@ -2204,7 +2211,7 @@ ${payload.plugin}`;
             const name = await commands.installMarketPlugin(instance.id, one.projectId);
             if (old && old.fileName !== name) await commands.deleteAddon(instance.id, old.fileName, old.kind);
           },
-          tr("Updated {0} to {1}.", [one.title, one.latest]) + (instance.status !== "stopped" ? " " + tr("Applies on the next start.") : ""),
+          tr("Updated {0} to {1}.", [one.title, one.latest]) + (!isOff(instance.status) ? " " + tr("Applies on the next start.") : ""),
         );
         markInstalling(one.projectId, false);
       }
@@ -2243,6 +2250,7 @@ ${payload.plugin}`;
     if (!toolAllowed(instance.core, next) || next === "claude") next = "overview";
     if (!onWeb) void commands.countTab(next).catch(() => {});
     if (next === "config") next = "properties";
+    if (!mayLeave()) return false;
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
     if (!keepBrowse) {
       setBrowseOpen(false);
@@ -2343,6 +2351,7 @@ ${payload.plugin}`;
     window.setTimeout(() => void refresh(), 4000);
   }
   function goHome() {
+    if (!mayLeave()) return;
     if (editorDirtyHere()) {
       void leaveEditor().then((ok) => ok && goHome());
       return;
@@ -2421,6 +2430,8 @@ ${payload.plugin}`;
       const locked = (!!server.remoteHost || !!server.panelHost) && !REMOTE_TOOLS.includes(slot.id);
       const label = slot.id === "addons" ? (addonKind(server.core) === "mod" ? tr("Mods") : tr("Plugins")) : slot.label;
       out.push({ slot, label, group, locked });
+      if (item.id === "overview" && server.status === "crashed")
+        out.push({ slot: { id: "console" as Tool, label: tr("Console"), icon: "console" }, label: tr("Console"), group, locked });
     }
     return out;
   }
@@ -2606,6 +2617,7 @@ ${payload.plugin}`;
     setHomeView("agent");
   }
   function openManage(instance: Instance, tool?: Tool) {
+    if (!mayLeave()) return;
     if (instance.id !== selected?.id && editorDirtyHere()) {
       void leaveEditor().then((ok) => ok && openManage(instance, tool));
       return;
@@ -3762,6 +3774,7 @@ ${payload.plugin}`;
         tr("Moves it to the app's storage folder instead of deleting it from disk. It's removed from the server folder."),
         tr("Move to trash"),
         true,
+        list,
       ))
     )
       return;
@@ -4087,7 +4100,7 @@ ${payload.plugin}`;
     if (!selected || !updatePlan) return;
     const latest = choices.filter((one) => one.versionId === null).map((one) => one.fileName);
     const pinned = choices.filter((one) => one.versionId !== null);
-    if (pinned.length && selected.status !== "stopped") {
+    if (pinned.length && !isOff(selected.status)) {
       setError(tr("Stop the server before choosing a version other than the latest."));
       return;
     }
@@ -4120,10 +4133,10 @@ ${payload.plugin}`;
         fileNames.length === 1
           ? tr("Update to the latest version?")
           : tr("Update {0, plural, one {# item} other {# items}} to the latest version?", [fileNames.length]),
-        selected.status === "stopped"
+        isOff(selected.status)
           ? tr("Downloads the new file and verifies its SHA‑512 hash before removing the old file. The old file is kept so you can roll back.")
           : tr("The server is running, so this can't be changed yet. The new file will be downloaded now and applied on the next start. The current version keeps running until then."),
-        selected.status === "stopped" ? tr("Apply update") : tr("Download and queue"),
+        isOff(selected.status) ? tr("Apply update") : tr("Download and queue"),
       ))
     )
       return;
@@ -4167,6 +4180,7 @@ ${payload.plugin}`;
         tr("Moves it to the app's storage folder instead of deleting it. It's removed from the server folder, but you can restore it later."),
         tr("Move to trash"),
         true,
+        addons.filter((one) => pickedAddons.includes(one.fileName)).map((one) => one.name),
       ))
     )
       return;
@@ -4398,7 +4412,7 @@ ${payload.plugin}`;
       markInstalling(item.projectId, true);
       const ok = await call(
         () => commands.installMarketPlugin(selected.id, item.projectId),
-        tr("Installed {0}.", [item.title]) + (selected.status !== "stopped" ? " " + tr("Applies on the next start.") : ""),
+        tr("Installed {0}.", [item.title]) + (!isOff(selected.status) ? " " + tr("Applies on the next start.") : ""),
       );
       if (ok) await refreshAddons(selected);
       markInstalling(item.projectId, false);
@@ -4436,7 +4450,7 @@ ${payload.plugin}`;
         commands.installAddonWithDependencies(selected.id, item.projectId, chosen, [...installedProjectIds]),
       (chosen.length
         ? tr("Installed {0} with {1} required dependencies.", [item.title, chosen.length])
-        : tr("Installed {0}.", [item.title])) + (selected.status !== "stopped" ? " " + tr("Applies on the next start.") : ""),
+        : tr("Installed {0}.", [item.title])) + (!isOff(selected.status) ? " " + tr("Applies on the next start.") : ""),
     );
     setDialogBusy(false);
     setDepAsk(null);
@@ -4646,7 +4660,7 @@ ${payload.plugin}`;
   }, [tool, selected?.id, selected?.status]);
   useEffect(() => {
     if (tool !== "console" || !selected) return;
-    if (selected.status !== "stopped" && selected.status !== "crashed") return;
+    if (selected.status !== "stopped") return;
     if (startingServer?.id === selected.id && !startingServer.done) return;
     void loadTool("overview", selected);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4922,7 +4936,7 @@ ${payload.plugin}`;
     const cardId = (target.closest("[data-server-id]") as HTMLElement | null)?.dataset.serverId;
     const server = cardId ? instances.find((one) => one.id === cardId) : page === "instance" && !editable ? selected : null;
     if (server) {
-      const off = server.status === "stopped";
+      const off = isOff(server.status);
       const local = !onWeb && !server.remoteHost && !server.panelHost;
       if (cardId && !(page === "instance" && selected?.id === server.id)) {
         items.push({ label: tr("Open"), icon: "arrow", onSelect: () => openManage(server) });
@@ -4973,6 +4987,7 @@ ${payload.plugin}`;
     const target = historyAt.current + step;
     const point = historyRef.current[target];
     if (!point) return;
+    if ((point.page !== "instance" || point.instanceId !== selected?.id || point.tool !== "properties") && !mayLeave()) return;
     if ((point.page !== "instance" || point.instanceId !== selected?.id || point.tool !== "files") && editorDirtyHere()) {
       void leaveEditor().then((ok) => ok && travelTo(step));
       return;
@@ -5286,12 +5301,12 @@ ${payload.plugin}`;
         <b>{teamHere.length}</b>
       </span>
     )}
-    {selected.status === "stopped" && selected.unreachable && selected.remoteHost ? (
+    {isOff(selected.status) && selected.unreachable && selected.remoteHost ? (
       <button type="button" className="button secondary wb-pill" onClick={() => void retrySsh(selected.remoteHost)}>
         <Icon name="refresh" />
         {tr("Retry connection")}
       </button>
-    ) : selected.status === "stopped" ? (
+    ) : isOff(selected.status) ? (
       <button
         type="button"
         className="button primary wb-pill"
@@ -5375,7 +5390,7 @@ ${payload.plugin}`;
   </div>
   ) : null;
 
-  const services: Services = { onError: (message) => setError(message), onNotice: (message) => setNotice(message), confirm: confirmAction, askText, askChoice, call, refresh, settings, updateSettings, onWeb, openAccount };
+  const services: Services = { onError: (message) => setError(message), onNotice: (message) => setNotice(message), confirm: confirmAction, ask: askFor, askText, askChoice, call, refresh, settings, updateSettings, onWeb, openAccount };
   return {
     ERROR_LIFE,
     NOTICE_LIFE,

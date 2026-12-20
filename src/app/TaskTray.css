@@ -1,0 +1,35 @@
+.task-tray { position: relative; display: flex; align-items: center; gap: 8px; height: 34px; max-width: 260px; padding: 0 12px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: var(--text-2); font: 500 var(--fs-body) var(--sans); cursor: pointer; transition: background var(--fast), color var(--fast); }
+.task-tray:not(.busy):not(.failed) { padding: 0 8px; }
+.task-tray:hover { background: var(--raise); color: var(--text); }
+.task-tray > svg { flex: none; width: 16px; height: 16px; }
+.task-tray.failed > svg { color: var(--danger); }
+.task-tray b { flex: none; color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
+.task-tray > i { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; background: var(--line-soft); }
+.task-tray > i > u { display: block; height: 100%; background: var(--text); transform-origin: 0 50%; transition: transform 300ms var(--glide); }
+.task-tray > i.waiting > u { width: 34%; }
+.task-tray-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-panel { position: fixed; z-index: var(--z-dropdown); display: grid; gap: 4px; width: min(360px, calc(100vw - 24px)); max-height: min(520px, calc(100vh - 80px)); padding: 8px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel-2); box-shadow: var(--shadow-lg); }
+.task-panel h4 { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: 0; padding: 0 8px; color: var(--text-3); font-size: var(--fs-body); font-weight: 600; }
+.task-panel h4 button { padding: 4px 8px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-3); font: 500 var(--fs-body) var(--sans); cursor: pointer; }
+.task-panel h4 button:hover { background: var(--raise-hover); color: var(--text); }
+.task-panel ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.task-panel li { display: flex; align-items: flex-start; gap: 12px; padding: 8px; border-radius: var(--r-sm); }
+.task-panel li .icon-button { flex: none; width: 32px; height: 32px; border-radius: var(--r-full); }
+.task-panel li .icon-button svg { width: 16px; height: 16px; }
+.task-mark { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: var(--r-xs); background: var(--raise); color: var(--text-2); }
+.task-mark svg, .task-mark img { width: 18px; height: 18px; }
+.task-row-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.task-row-text strong { overflow: hidden; color: var(--text); font-size: var(--fs-card); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.task-row-text small { overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
+.task-row-text p { margin: 4px 0 0; max-height: 84px; overflow: auto; color: var(--text-2); font-size: var(--fs-label); line-height: 1.45; overflow-wrap: anywhere; }
+.task-row-text .task-bar { margin: 8px 0 4px; }
+.task-row-left { font-variant-numeric: tabular-nums; }
+.task-panel .bad .task-mark { color: var(--danger); }
+@media (max-width: 900px) { .task-tray { padding: 0 9px; } .task-tray-name { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .task-tray { animation: mx-swap 180ms var(--ease) backwards; }
+  .task-tray.busy > svg { animation: toast-spin 1.1s linear infinite; }
+  .task-tray > i.waiting > u { animation: sweep 1.15s var(--ease) infinite; }
+  .task-tray-name { animation: mx-rise 160ms var(--ease) backwards; }
+  .task-panel { animation: mx-unfold 125ms var(--expo); }
+}

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { commands as raw } from "./bindings";
 import { listenTo } from "./bridge";
 import { tr } from "./i18n";
+import { logTask, resetTaskLog } from "./taskLog";
 
 type Job = {
   id: string;
@@ -53,6 +54,23 @@ export function isCancelled(message: string | null | undefined): boolean {
 
 type Label = { title: string; icon: string; watch?: boolean; cancel?: boolean };
 const count = (list: unknown) => (Array.isArray(list) ? list.length : 0);
+
+const NOUNS: Record<string, () => string> = {
+  installModrinth: () => tr("Mod or plugin install"),
+  installAddonWithDependencies: () => tr("Mod or plugin install"),
+  applyAddonUpdates: () => tr("Project update"),
+  addAddonFiles: () => tr("File upload"),
+  installAddon: () => tr("Monolab add-on install"),
+  importMrpack: () => tr("Modpack apply"),
+  importCfpack: () => tr("Modpack apply"),
+  exportMrpack: () => tr("Modpack export"),
+  exportMrpackDownload: () => tr("Modpack export"),
+  zipServerPaths: () => tr("File compression"),
+  unzipServerPath: () => tr("Archive extraction"),
+  backupContents: () => tr("Backup comparison"),
+  createBackup: () => tr("Backup"),
+  restoreBackupPaths: () => tr("File restore"),
+};
 
 const LABELS: Record<string, (args: unknown[]) => Label> = {
   installModrinth: () => ({ title: tr("Installing mod or plugin"), icon: "import", watch: true }),
@@ -124,10 +142,23 @@ export function tracked<T>(name: string, args: unknown[], run: () => Promise<T>)
       cancellable: !!made.cancel && !!server,
     },
   ]);
-  const work = run().finally(() => {
-    drop(id);
-    if (key) running.delete(key);
-  });
+  const noun = NOUNS[name]?.() ?? made.title;
+  const work = run()
+    .then(
+      (value) => {
+        logTask({ title: noun, line: nameOf(server), icon: made.icon });
+        return value;
+      },
+      (cause) => {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        if (!isCancelled(message)) logTask({ title: noun, line: nameOf(server), icon: made.icon, error: message });
+        throw cause;
+      },
+    )
+    .finally(() => {
+      drop(id);
+      if (key) running.delete(key);
+    });
   if (key) running.set(key, work);
   return work;
 }
@@ -167,6 +198,12 @@ export function startJobEvents() {
     const id = `java-${event.major}`;
     if (event.stage === "complete" || event.stage === "failed") {
       drop(id);
+      logTask({
+        title: `Java ${event.major}`,
+        line: "Adoptium",
+        icon: "import",
+        error: event.stage === "failed" ? tr("The download didn't finish.") : undefined,
+      });
       return;
     }
     const detail = event.stage === "extracting" ? tr("Extracting") : tr("Downloading from Adoptium");
@@ -185,4 +222,5 @@ export function startJobEvents() {
 export function resetJobs() {
   running.clear();
   set([]);
+  resetTaskLog();
 }

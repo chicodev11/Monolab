@@ -265,7 +265,7 @@ pub fn list(vault: &Path) -> Vec<BackupFile> {
             Some(BackupFile {
                 size_mib: (entry.metadata().ok()?.len() as f64) / 1024.0 / 1024.0,
                 created_at: stamp.parse().ok()?,
-                worlds_only: note.ends_with("worlds only"),
+                worlds_only: note.ends_with("worlds_only"),
                 note: note.replace('_', " "),
                 file_name: name,
             })
@@ -690,6 +690,7 @@ mod tests {
         assert!(!server.join(FOLDER).exists(), "a backup was created in the server folder");
         let kept = away.clone();
         assert!(kept.join(&made.file_name).is_file(), "did not land elsewhere");
+        assert!(list(&away).iter().any(|one| one.file_name == made.file_name && one.worlds_only), "listed as a full backup");
 
         let zip = fs::File::open(kept.join(&made.file_name)).unwrap();
         let mut archive = ZipArchive::new(zip).unwrap();

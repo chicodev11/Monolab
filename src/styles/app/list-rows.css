@@ -33,6 +33,8 @@
 .stat-player-list { min-height: 0; overflow-y: auto; }
 
 .bk-days .list-row:hover .bk-mark { background: var(--raise-hover); }
+.bk-days .list-lead { gap: 12px; }
+.bk-days .list-lead input { margin: 0; }
 .bk-days .list-actions .button svg { width: 14px; height: 14px; }
 .bk-entry .list-lead,
 .bk-folder .list-lead { gap: 8px; }

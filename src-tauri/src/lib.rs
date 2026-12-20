@@ -2687,7 +2687,9 @@ fn watch_process(
                 let ran = ran_minutes(process);
                 processes.remove(&server_id);
                 if crashed_now {
-                    crashed.locked().insert(server_id.clone(), format!("exit code {:?}", exit.code()));
+                    crashed
+                        .locked()
+                        .insert(server_id.clone(), format!("exit code {}", exit.code().map_or("?".into(), |code| code.to_string())));
                     let _ = announce(&app, &server_id, "Crash", "The server process crashed.");
                     note_run(
                         &app,

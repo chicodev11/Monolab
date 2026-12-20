@@ -83,6 +83,7 @@ import { ModpackModal } from "./app/modals/Modpack";
 import { CreateWizard } from "./app/modals/CreateWizard";
 import { Overlays } from "./app/Overlays";
 import { TitleCrumbs, TitleLive } from "./app/TitleParts";
+import { TaskTray } from "./app/TaskTray";
 import "./App.css";
 
 const LangEditor = import.meta.env.DEV ? lazy(() => import("./components/dev/LangEditor")) : null;
@@ -114,6 +115,7 @@ function App() {
         crumbs={<TitleCrumbs app={app} />}
         extra={
           <>
+              <TaskTray app={app} />
               <TitleLive app={app} />
               <button type="button" className="icon-button" aria-label={tr("Find a command")} data-tip={tr("Find a command (Ctrl+K)")} onClick={() => setPaletteOpen(true)}>
                 <Icon name="search" />

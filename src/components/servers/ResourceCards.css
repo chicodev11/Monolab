@@ -1,0 +1,25 @@
+.res-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.res-card { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 145px; padding: 20px; overflow: hidden; border: 1px solid var(--line-soft); border-radius: var(--r-xl); background: var(--bg); color: var(--text-2); font: inherit; text-align: left; transition: border-color var(--fast), scale 100ms var(--ease); }
+.res-card:not(:disabled) { cursor: pointer; }
+.res-card:hover:not(:disabled) { border-color: var(--line-strong); }
+.res-card:active:not(:disabled) { scale: 0.98; }
+.res-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-card); font-weight: 500; }
+.res-head svg { width: 22px; height: 22px; }
+.res-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.res-value strong { color: var(--text); font-size: 34px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.res-value small { color: var(--text-3); font-size: var(--fs-body); white-space: nowrap; }
+.res-head, .res-value { filter: drop-shadow(0 2px 5px var(--bg)); }
+.res-trace { position: absolute; right: 0; bottom: 0; left: 0; z-index: -1; width: 100%; height: 100px; }
+.res-area { fill: var(--text); opacity: 0.07; }
+.res-line { fill: none; stroke: var(--text-4); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.res-trace.high .res-area { fill: var(--warn); }
+.res-trace.high .res-line { stroke: var(--warn); }
+.res-fill { height: 8px; margin-top: auto; overflow: hidden; border-radius: var(--r-full); background: var(--raise); }
+.res-fill i { display: block; height: 100%; border-radius: inherit; background: var(--text-3); }
+.res-fill.high i { background: var(--warn); }
+.overview-console > .res-cards { flex: none; }
+.overview-console .res-card { min-height: 116px; padding: 16px 20px; }
+.overview-console .res-trace { height: 52px; }
+@media (max-width: 900px) { .res-card { min-height: 112px; padding: 16px; } .res-value strong { font-size: 26px; } .res-trace { height: 64px; } }
+@media (max-width: 560px) { .res-cards { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: no-preference) { .res-trace { animation: mx-fade 300ms ease-out backwards; } .res-fill i { transition: width 300ms var(--glide); } }

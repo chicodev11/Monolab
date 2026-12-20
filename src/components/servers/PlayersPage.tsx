@@ -8,7 +8,7 @@ import { period, useAttention } from "../../lib/polling";
 import { useServices } from "../../lib/services";
 import type { PlayerInfo, PlayerDataFile, PlayerHistory } from "../../lib/bindings";
 import { EmptyState, ListRow, DropdownMenu, SegmentedControl, List, SearchField, FilterTabs, Badge } from "../primitives";
-import { fileSize, relativeTime } from "../../lib/format";
+import { fileSize, relativeTime, isOff } from "../../lib/format";
 import { Icon } from "../ui/Icon";
 import { enchantLevel, maxDurability } from "../../lib/items";
 import { PlayerPermissions } from "../panels/PlayerPermissions";
@@ -660,7 +660,7 @@ export function PlayersPage({
               {infoTab === "data" && !snap && <p className="muted player-note">{tr("No saved data. The server creates the file after a player joins and leaves once.")}</p>}
               {infoTab === "data" && snap && playerSnapshot && (() => {
                 const shown = [...playerSnapshot.inventory, ...playerSnapshot.enderItems];
-                const editable = server.status === "stopped" && !server.panelHost && !playerSnapshot.live;
+                const editable = isOff(server.status) && !server.panelHost && !playerSnapshot.live;
                 const bagSlots = new Map(playerSnapshot.inventory.map((one) => [one.slot, one]));
                 const enderSlots = new Map(playerSnapshot.enderItems.map((one) => [one.slot, one]));
                 const row = (from: number, count: number) =>

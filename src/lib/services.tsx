@@ -1,13 +1,15 @@
 import { createContext, useContext } from "react";
 import type { AppSettings as GenAppSettings } from "./bindings";
 import type { Sent } from "./sent";
+import type { AskRequest } from "../components/dialogs/AskDialog";
 
 type AppSettings = Sent<GenAppSettings>;
 
 export type Services = {
   onError: (message: string) => void;
   onNotice: (message: string) => void;
-  confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
+  confirm: (title: string, body: string, label: string, danger?: boolean, lines?: string[]) => Promise<boolean>;
+  ask: (request: Omit<AskRequest, "resolve">) => Promise<string | null>;
   askText: (title: string, label: string, value: string, confirmLabel: string, danger?: boolean) => Promise<string | null>;
   askChoice: (title: string, body: string, choices: { value: string; label: string }[], value: string, confirmLabel?: string) => Promise<string | null>;
   refresh: () => Promise<void>;

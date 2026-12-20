@@ -371,9 +371,6 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-shell.wb .wb-props .property-label code { margin-left: 8px; color: var(--text-4); font-size: var(--fs-label); font-weight: 400; }
 .app-shell.wb .wb-props .property-row > input:not([type="checkbox"]) { width: 280px; height: 36px; border-radius: var(--r-sm); }
 .app-shell.wb .wb-props .property-row > .dropdown { width: 280px; }
-@media (min-width: 1280px) {
-  .app-shell.wb.in-server .props-page .save-bar { display: none; }
-}
 
 .app-shell.wb .monitor-page { gap: 16px; }
 .app-shell.wb .monitor-page .monitor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }

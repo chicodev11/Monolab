@@ -2,8 +2,8 @@ import { flushSync } from "react-dom";
 
 const GLIDE = "cubic-bezier(0.4, 0, 0.2, 1)";
 const DIALOG = ".modal-backdrop:not(.as-panel)";
-const BAR = ".file-float";
-const POP = ".dropdown-menu, .context-menu";
+const BAR = ".file-float, .save-bar";
+const POP = ".dropdown-menu, .context-menu, .task-panel";
 const TIP = ".tip.placed";
 const STACK = ".toast-stack";
 const EXPO = "cubic-bezier(0.16, 1, 0.3, 1)";

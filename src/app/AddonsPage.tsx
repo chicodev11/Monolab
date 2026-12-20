@@ -1,5 +1,5 @@
 
-import { Fragment, Suspense, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { commands } from "../lib/ipc";
 import { liveSupported } from "../lib/liveSessions";
 import { onWeb, onMonolink, monolinkTeam } from "../lib/bridge";
@@ -36,12 +36,14 @@ import { NetworkPage } from "../components/servers/NetworkPage";
 import { MonitorPage } from "../components/servers/MonitorPage";
 import { AddonPage } from "../components/servers/AddonPage";
 import { PropertiesPage } from "../components/servers/PropertiesPage";
+import { ResourceCards } from "../components/servers/ResourceCards";
+import { CrashBox } from "../components/servers/CrashBox";
 import { ShellTab } from "../components/servers/ShellTab";
 import { fileIcon } from "../components/files/FileRows";
 import { TextureView } from "../components/files/TextureView";
 import { NbtEditor } from "../components/files/NbtEditor";
 import { languageName } from "../lib/fileLang";
-import { isProxy, isImage, isViewable, date } from "../lib/format";
+import { isProxy, isImage, isViewable, date, isOff } from "../lib/format";
 import { ArchiveView } from "../components/files/ArchiveView";
 import { BrowseEntry, CodeEditor, ModelView, PANEL_VIEWS, PanelServerTools, SWITCH_CORES, isClientOnly, isNative, usesMarket } from "./shared";
 import type { AppController } from "./useAppController";
@@ -50,6 +52,24 @@ export function AddonsPage({ app }: { app: AppController }) {
   const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, call, cancelWaiting, checkingUpdates, closeFile, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, installAddon, installing, instances, lagCardView, launchGen, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, modelShown, moreTreeRows, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionDialog, openVersionPick, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, propsReload, propsTab, putCommand, refresh, refreshAddons, removeAddon, reloadSshHosts, rememberOpened, retrySsh, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, serverIcons, setAddonCards, setAddonFilter, setAddonQuery, setAddonSort, setAddons, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setPropsTab, setServerIcons, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, shownAddons, shownHints, sshHostViews, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, zipEntries } = app;
   const [addonView, setAddonView] = useState(() => localStorage.getItem("monolab-addon-view") ?? "none");
   const [folded, setFolded] = useState<string[]>([]);
+  const [wideConsole, setWideConsole] = useState(false);
+  useEffect(() => setWideConsole(false), [tool, selected?.id]);
+  useEffect(() => {
+    if (!wideConsole) return;
+    const back = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector(".modal-backdrop, .dropdown-menu, .context-menu, .menu, .palette")) return;
+      setWideConsole(false);
+    };
+    document.addEventListener("keydown", back);
+    return () => document.removeEventListener("keydown", back);
+  }, [wideConsole]);
+  const showReport = (fileName: string | null) => {
+    void loadTool("logs").then((ok) => {
+      if (ok === false || !fileName) return;
+      setLogView("crash");
+      setOpenCrash(fileName);
+    });
+  };
   const boxOf = (one: (typeof shownAddons)[number]) => (addonView === "state" ? (one.enabled ? tr("Enabled") : tr("Disabled")) : groupOf(one) || tr("No group"));
   const boxed = addonView !== "none";
   const boxes = boxed ? [...new Set(shownAddons.map(boxOf))].sort((a, b) => (addonView === "state" ? 0 : Number(a === tr("No group")) - Number(b === tr("No group")) || a.localeCompare(b, "en"))) : [""];
@@ -85,7 +105,8 @@ export function AddonsPage({ app }: { app: AppController }) {
         />
       )}
       {!toolLoading && tool === "console" && (
-        <div className="tool-content overview-console">
+        <div className={`tool-content overview-console ${wideConsole ? "expanded" : ""}`}>
+          {selected.status === "crashed" ? <CrashBox server={selected} onReport={showReport} /> : !wideConsole && <ResourceCards server={selected} onMonitor={selected.panelHost ? undefined : () => void loadTool("monitor")} />}
           <div className="console-split">
           <div className="console-main">
           <div className="wb-head live-head">
@@ -100,6 +121,16 @@ export function AddonsPage({ app }: { app: AppController }) {
               />
               <SavedSearches query={consoleFilter} onPick={setConsoleFilter} />
             </label>
+            <button
+              type="button"
+              className="icon-button console-wide"
+              aria-pressed={wideConsole}
+              aria-label={wideConsole ? tr("Shrink") : tr("Expand")}
+              data-tip={wideConsole ? tr("Shrink (Esc)") : tr("Expand")}
+              onClick={() => setWideConsole(!wideConsole)}
+            >
+              <Icon name={wideConsole ? "minimize" : "maximize"} />
+            </button>
           </div>
           <div className="wb-console-box">
           <ConsoleOutput serverId={selected.id} filter={consoleFilter} level={consoleLevel} />
@@ -224,6 +255,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           server={selected}
           panelName={selected.panelHost ? panelHosts[selected.panelHost] : undefined}
           onVersion={() => void openVersionDialog()}
+          onReport={showReport}
         />
       )}
       {!toolLoading && tool === "properties" && (
@@ -237,6 +269,8 @@ export function AddonsPage({ app }: { app: AppController }) {
           onImport={() => setCompareOpen("props")}
           onRetry={(host) => void retrySsh(host)}
           reload={propsReload}
+          onRestart={() => void app.restartInstance(selected)}
+          guarded
         />
       )}
       {!toolLoading && tool === "files" && (() => {
@@ -838,7 +872,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                 </button>
               </div>
             </div>
-            {selected.status !== "stopped" && (
+            {!isOff(selected.status) && (
               <Banner tone="warn">{tr("The server is running. Stop it first to change the version.")}</Banner>
             )}
             {buildNews?.behind && (
@@ -926,7 +960,7 @@ export function AddonsPage({ app }: { app: AppController }) {
             <div className="modal-actions">
               <button
                 className="button secondary"
-                disabled={upgradeBusy || upgradeUnchanged || selected.status !== "stopped" || upgradeBuildsBusy || !serverAdmin}
+                disabled={upgradeBusy || upgradeUnchanged || !isOff(selected.status) || upgradeBuildsBusy || !serverAdmin}
                 data-tip={adminOnly}
                 onClick={() => void upgradeInstance(true)}
               >
@@ -934,7 +968,7 @@ export function AddonsPage({ app }: { app: AppController }) {
               </button>
               <button
                 className="button primary"
-                disabled={upgradeBusy || upgradeUnchanged || selected.status !== "stopped" || upgradeBuildsBusy || !serverAdmin}
+                disabled={upgradeBusy || upgradeUnchanged || !isOff(selected.status) || upgradeBuildsBusy || !serverAdmin}
                 data-tip={adminOnly}
                 onClick={() => void upgradeInstance(false)}
               >
@@ -945,7 +979,7 @@ export function AddonsPage({ app }: { app: AppController }) {
               <p className="upgrade-rollback">
                 <button
                   className="button ghost small"
-                  disabled={upgradeBusy || selected.status !== "stopped" || !serverAdmin}
+                  disabled={upgradeBusy || !isOff(selected.status) || !serverAdmin}
                   data-tip={adminOnly ?? `${upgradeHistory[0].toVersion} → ${upgradeHistory[0].fromVersion} · ${date(upgradeHistory[0].createdAt)}`}
                   onClick={() => void rollbackUpgrade()}
                 >
@@ -974,7 +1008,7 @@ export function AddonsPage({ app }: { app: AppController }) {
             <div className="drop-veil">
               <Icon name="import" />
               <strong>
-                {selected.status === "stopped"
+                {isOff(selected.status)
                   ? tr("Drop here to install")
                   : tr("Drop here to queue for the next restart")}
               </strong>
@@ -1042,11 +1076,11 @@ export function AddonsPage({ app }: { app: AppController }) {
             {addonCounts.update > 0 && (
               <button
                 className="button ghost small"
-                data-tip={selected.status !== "stopped" && !selected.panelHost ? tr("Downloads now and applies when the server restarts.") : undefined}
+                data-tip={!isOff(selected.status) && !selected.panelHost ? tr("Downloads now and applies when the server restarts.") : undefined}
                 onClick={openUpdatePlan}
               >
                 <Icon name="import" />
-                {selected.status === "stopped" || selected.remoteHost ? tr("Update all") : tr("Download and queue")}
+                {isOff(selected.status) || selected.remoteHost ? tr("Update all") : tr("Download and queue")}
               </button>
             )}
             {tabAddons.length > 0 && (

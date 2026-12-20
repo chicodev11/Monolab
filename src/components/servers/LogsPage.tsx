@@ -4,7 +4,7 @@ import { tk, tr, trBack } from "../../lib/i18n";
 import { date, relativeTime } from "../../lib/format";
 import { type LogLevel, lineMatches } from "../../lib/logFilter";
 import { period, useAttention } from "../../lib/polling";
-import { Banner, EmptyState, FilterTabs, List, ListGroup, ListRow, SearchField } from "../primitives";
+import { Banner, EmptyState, FilterTabs, IconButton, List, ListGroup, ListRow, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { CrashPanel } from "../panels/CrashPanel";
@@ -187,6 +187,16 @@ export function LogsPage({
             { value: "runs", label: tr("Activity") },
           ]}
         />
+        {view === "crash" && (
+          <>
+            <span className="live-spacer" />
+            <IconButton
+              icon="refresh"
+              label={tr("Reload")}
+              onClick={() => void commands.listCrashReports(serverId).then(setCrashReports).catch((cause) => onError(String(cause)))}
+            />
+          </>
+        )}
         {view === "read" && (
         <>
         <LogFilters
@@ -261,7 +271,6 @@ export function LogsPage({
           reports={crashReports}
           openReport={crash}
           onToggle={onCrash}
-          onReload={() => void commands.listCrashReports(serverId).then(setCrashReports).catch((cause) => onError(String(cause)))}
         />
       )}
       {view === "read" && (

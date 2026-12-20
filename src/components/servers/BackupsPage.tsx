@@ -3,13 +3,16 @@ import { commands } from "../../lib/ipc";
 import type { Task as GenTask } from "../../lib/bindings";
 import type { Sent } from "../../lib/sent";
 import { tr, trBack } from "../../lib/i18n";
-import { date, relativeTime } from "../../lib/format";
+import { date, relativeTime, isOff } from "../../lib/format";
 import { has } from "../../lib/kinds";
 import { useServices } from "../../lib/services";
-import { DropdownMenu, EmptyState, FilterTabs, List, ListGroup, ListRow, Switch } from "../primitives";
+import { DropdownMenu, EmptyState, FilterTabs, List, ListGroup, ListRow, SearchField, Switch } from "../primitives";
+import { BACKUP_NAME_MAX, backupNameIssue } from "../../lib/backupName";
 import { Timeline } from "./Timeline";
 import { Icon } from "../ui/Icon";
 import { BackupRuleDialog, blankBackupRule, ruleWhat, ruleWhen } from "./BackupRuleDialog";
+
+const shownName = (one: { note: string }) => trBack(one.note.replace(/ (worlds only|picked)$/, "")) || tr("Backup");
 
 const BackupBrowser = lazy(() => import("../files/BackupBrowser").then((module) => ({ default: module.BackupBrowser })));
 
@@ -36,8 +39,10 @@ export function BackupsPage({
   worldsDefault?: boolean;
 }) {
   const [view, setView] = useState<"backups" | "timeline">("backups");
-  const { onError, onNotice, confirm, call } = useServices();
+  const { onError, onNotice, confirm, ask, call } = useServices();
   const [backupList, setBackupList] = useState<BackupFile[]>([]);
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupPick, setBackupPick] = useState<{ entries: { name: string; isDir: boolean }[]; picked: string[] } | null>(null);
   useEffect(() => {
@@ -118,19 +123,37 @@ export function BackupsPage({
       : worldsOnly
         ? tr("The worlds of {0} are compressed and kept with its backups.", [instance.name])
         : tr("The whole {0} server folder is compressed and kept with its backups.", [instance.name]);
-    const sure =
-      instance.status === "running"
-        ? await confirm(
-            tr("The server is running. Back up anyway?"),
-            tr("World files may still be saving, so the last few minutes of a restored backup could be inconsistent. Stop the server before backing up for a reliable backup."),
-            tr("Back up as is"),
-          )
-        : await confirm(tr("Back up now?"), what, tr("Back up"));
-    if (!sure) return;
+    const running = instance.status === "running";
+    const taken = backupList.map(shownName);
+    const name = await ask({
+      title: running ? tr("The server is running. Back up anyway?") : tr("Back up now?"),
+      body: running
+        ? tr("World files may still be saving, so the last few minutes of a restored backup could be inconsistent. Stop the server before backing up for a reliable backup.")
+        : what,
+      confirmLabel: running ? tr("Back up as is") : tr("Back up"),
+      input: instance.remoteHost
+        ? undefined
+        : {
+            label: tr("Name (optional)"),
+            value: "",
+            placeholder: trBack("Manual"),
+            optional: true,
+            maxLength: BACKUP_NAME_MAX,
+            check: (value) => {
+              const issue = backupNameIssue(value, taken);
+              if (issue === "auto") return { text: tr("Names starting with Auto are for automatic backups, which get cleaned up."), stop: true };
+              if (issue === "kind") return { text: tr("This ending marks partial backups. Pick another name."), stop: true };
+              if (issue === "same") return { text: tr("There's already a backup with this name.") };
+              return null;
+            },
+          },
+    });
+    if (name === null) return;
+    const note = instance.remoteHost ? "Manual" : name || "Manual";
     setBackupBusy(true);
     await call(
       async () => {
-        await commands.createBackup(instance.id, "Manual", worldsOnly, paths);
+        await commands.createBackup(instance.id, note, worldsOnly, paths);
         if (paths.length) setBackupPick(null);
         setBackupList(
           await commands.listBackups(instance.id),
@@ -176,6 +199,7 @@ export function BackupsPage({
         tr("Deleted backups cannot be recovered."),
         tr("Delete"),
         true,
+        [`${shownName(one)} · ${date(one.createdAt)}`],
       ))
     ) {
       return;
@@ -189,6 +213,32 @@ export function BackupsPage({
       },
       tr("Backup deleted."),
     );
+  }
+
+  async function deletePicked() {
+    const targets = backupList.filter((one) => picked.includes(one.fileName));
+    if (
+      !targets.length ||
+      !(await confirm(
+        tr("Delete {0, plural, one {# backup} other {# backups}}?", [targets.length]),
+        tr("Deleted backups cannot be recovered."),
+        tr("Delete"),
+        true,
+        targets.map((one) => `${shownName(one)} · ${date(one.createdAt)}`),
+      ))
+    )
+      return;
+    setBackupBusy(true);
+    await call(async () => {
+      try {
+        for (const one of targets) await commands.deleteBackup(server.id, one.fileName);
+      } finally {
+        const left = await commands.listBackups(server.id);
+        setBackupList(left);
+        setPicked((was) => was.filter((name) => left.some((one) => one.fileName === name)));
+      }
+    }, tr("Deleted {0, plural, one {# backup} other {# backups}}.", [targets.length]));
+    setBackupBusy(false);
   }
 
   async function restoreBackupPaths(one: BackupFile, paths: string[]) {
@@ -224,7 +274,7 @@ export function BackupsPage({
           key={backupOpen.fileName}
           serverId={server.id}
           backup={backupOpen}
-          stopped={server.status === "stopped" && !backupBusy}
+          stopped={isOff(server.status) && !backupBusy}
           onBack={() => onOpen(null)}
           onRestore={(paths) => restoreBackupPaths(backupOpen, paths)}
           refused={adminOnly}
@@ -275,7 +325,11 @@ export function BackupsPage({
             { value: "timeline", label: tr("Timeline") },
           ]}
         />
-        <span className="live-spacer" />
+        {view === "backups" && backupList.length > 0 ? (
+          <SearchField className="backup-search" value={query} onChange={setQuery} placeholder={tr("Search backups")} />
+        ) : (
+          <span className="live-spacer" />
+        )}
         {view === "backups" && backupList.length > 0 && (
           <span className="props-note" data-tip={date(backupList[0].createdAt)}>
             {total >= 1024 ? `${(total / 1024).toFixed(1)} GB` : `${total.toFixed(1)} MB`} · {tr("last {0}", [relativeTime(backupList[0].createdAt)])}
@@ -291,7 +345,11 @@ export function BackupsPage({
         const kindLabel = { full: tr("Whole server"), worlds: tr("Worlds only"), picked: tr("Picked files") };
         const kindIcon = { full: "archive", worlds: "map", picked: "check" };
         const byDay = new Map<string, typeof backupList>();
-        for (const one of backupList) {
+        const words = query.trim().toLowerCase();
+        const found = words
+          ? backupList.filter((one) => [shownName(one), kindLabel[kindOf(one)], date(one.createdAt), one.fileName].some((text) => text.toLowerCase().includes(words)))
+          : backupList;
+        for (const one of found) {
           const day = new Date(one.createdAt * 1000).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric", weekday: "short" });
           byDay.set(day, [...(byDay.get(day) ?? []), one]);
         }
@@ -361,7 +419,9 @@ export function BackupsPage({
                 ))}
               </section>
             )}
-            {backupList.length ? (
+            {backupList.length > 0 && !found.length ? (
+              <EmptyState icon="search" title={tr("No backups match your search.")} />
+            ) : backupList.length ? (
               <List className="bk-days" label={tr("Backups")}>
                 {[...byDay.entries()].map(([day, list]) => (
                   <ListGroup key={day} title={day}>
@@ -370,12 +430,21 @@ export function BackupsPage({
                         return (
                           <ListRow
                             key={one.fileName}
+                            selected={picked.includes(one.fileName)}
                             leading={
-                              <span className="bk-mark">
-                                <Icon name={kindIcon[kind]} />
-                              </span>
+                              <>
+                                <input
+                                  type="checkbox"
+                                  checked={picked.includes(one.fileName)}
+                                  aria-label={tr("Select {0}", [shownName(one)])}
+                                  onChange={() => setPicked((was) => (was.includes(one.fileName) ? was.filter((name) => name !== one.fileName) : [...was, one.fileName]))}
+                                />
+                                <span className="bk-mark">
+                                  <Icon name={kindIcon[kind]} />
+                                </span>
+                              </>
                             }
-                            title={trBack(one.note.replace(/ (worlds only|picked)$/, "")) || tr("Backup")}
+                            title={shownName(one)}
                             subtitle={
                               <>
                                 <span data-tip={date(one.createdAt)}>{new Date(one.createdAt * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</span>
@@ -399,10 +468,10 @@ export function BackupsPage({
                               )}
                               <button
                                 className="button secondary small"
-                                disabled={backupBusy || server.status !== "stopped" || !!adminOnly}
+                                disabled={backupBusy || !isOff(server.status) || !!adminOnly}
                                 data-tip={
                                   adminOnly ??
-                                  (server.status !== "stopped"
+                                  (!isOff(server.status)
                                     ? tr("Stop the server first.")
                                     : tr("Overwrites the server folder with this snapshot."))
                                 }
@@ -448,6 +517,22 @@ export function BackupsPage({
         );
       })()}
       </div>
+      {view === "backups" && picked.length > 0 && (
+        <div className="file-float" role="toolbar" aria-label={tr("Selected items")}>
+          <strong>{tr("{0} selected", [picked.length])}</strong>
+          <button type="button" className="button small" onClick={() => setPicked([])}>
+            {tr("Clear")}
+          </button>
+          <button type="button" className="button small" onClick={() => setPicked(backupList.map((one) => one.fileName))}>
+            {tr("Select all")}
+          </button>
+          <span className="file-float-gap" />
+          <button type="button" className="button danger small" disabled={backupBusy || !!adminOnly} data-tip={adminOnly ?? (backupBusy ? tr("Wait until it finishes.") : undefined)} onClick={() => void deletePicked()}>
+            <Icon name="trash" />
+            {tr("Delete")}
+          </button>
+        </div>
+      )}
     </div>
     {ruleDraft && (
       <BackupRuleDialog

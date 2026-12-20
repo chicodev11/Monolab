@@ -11,7 +11,7 @@ import { coreLabel, has } from "../lib/kinds";
 import { tr, t, trBack } from "../lib/i18n";
 import { SearchField, Button, EmptyState } from "../components/primitives";
 import { FirstRunGuide } from "../components/FirstRunGuide";
-import { statusInfo, shownStatus, used, bytes } from "../lib/format";
+import { statusInfo, shownStatus, used, bytes, isOff } from "../lib/format";
 import { Instance, NO_GROUP, orDash } from "./shared";
 import type { AppController } from "./useAppController";
 
@@ -93,7 +93,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
               {groupShown && groupShown !== NO_GROUP && (
                 <div className="group-bar">
                   <strong>{groupShown}</strong>
-                  <Button variant="secondary" size="sm" onClick={() => void startGroup(list)} disabled={!list.some((one) => one.status === "stopped")} data-tip={(!list.some((one) => one.status === "stopped")) ? tr("Every server here is already running.") : undefined}>
+                  <Button variant="secondary" size="sm" onClick={() => void startGroup(list)} disabled={!list.some((one) => isOff(one.status))} data-tip={(!list.some((one) => isOff(one.status))) ? tr("Every server here is already running.") : undefined}>
                     <Icon name="play" />
                     {tr("Start all")}
                   </Button>
@@ -164,7 +164,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
                 const menu: ContextItem[] = [
                   ...(live ? [{ label: tr("Restart"), icon: "restart", disabled: item.status === "stopping", onSelect: () => void restartInstance(item) }] : []),
                   { label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(item) },
-                  ...(!item.panelHost ? [{ label: t("card.duplicate"), icon: "copy", disabled: item.status !== "stopped", hint: item.status !== "stopped" ? tr("Stop it first") : undefined, onSelect: () => void duplicateInstance(item) }] : []),
+                  ...(!item.panelHost ? [{ label: t("card.duplicate"), icon: "copy", disabled: !isOff(item.status), hint: !isOff(item.status) ? tr("Stop it first") : undefined, onSelect: () => void duplicateInstance(item) }] : []),
                   ...(serverOwner
                     ? [
                         "-" as const,
@@ -172,8 +172,8 @@ export function ServerListScreen({ app }: { app: AppController }) {
                           label: item.linked || item.remoteHost ? tr("Remove from list") : t("card.trash"),
                           icon: "trash",
                           danger: true,
-                          disabled: item.status !== "stopped",
-                          hint: item.status !== "stopped" ? tr("Stop it first") : undefined,
+                          disabled: !isOff(item.status),
+                          hint: !isOff(item.status) ? tr("Stop it first") : undefined,
                           onSelect: () => void trashInstance(item),
                         },
                       ]

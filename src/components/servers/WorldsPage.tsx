@@ -5,7 +5,7 @@ import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
 import type { BlockArea, BlockChange, BlockLogPage, AddonStatus as GenAddonStatus, Bookmark as GenBookmark, LiveState_Serialize, LoadedChunks, PlayerSpot as GenPlayerSpot, WorldEntry as GenWorld, WorldSettings as GenWorldSettings } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
-import { date } from "../../lib/format";
+import { date, isOff } from "../../lib/format";
 import { has } from "../../lib/kinds";
 import { keepSameLive } from "../../lib/same";
 import { period, useAttention } from "../../lib/polling";
@@ -799,7 +799,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
             <div className="modal-top-actions">
               <button
                 className="button primary"
-                disabled={server.status !== "stopped"} data-tip={(server.status !== "stopped") ? tr("Stop the server first.") : undefined}
+                disabled={!isOff(server.status)} data-tip={(!isOff(server.status)) ? tr("Stop the server first.") : undefined}
                 onClick={() => void saveWorldSettings()}
               >
                 {tr("Save")}</button>
@@ -815,7 +815,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
               </button>
             </div>
           </div>
-          {server.status !== "stopped" && (
+          {!isOff(server.status) && (
             <p className="empty-stop-help">
               {tr("World settings can only be changed while the server is fully stopped.")}</p>
           )}

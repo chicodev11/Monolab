@@ -1,13 +1,15 @@
-import { useEffect, useState , type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
 import type { AutomationHistoryEntry, PropertyInfo } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
-import { date } from "../../lib/format";
+import { date, isOff } from "../../lib/format";
 import { has } from "../../lib/kinds";
 import { pickFiles } from "../../lib/pickFile";
 import { useServices } from "../../lib/services";
+import { holdPage } from "../../lib/leaveGuard";
+import { stillMotion } from "../../lib/motion";
 import { CATEGORIES, propertyMatches, propertyMeta, propertyOrder, type Category } from "../../lib/properties";
 import { Button, EmptyState, FilterTabs, SearchField } from "../primitives";
 import { Icon } from "../ui/Icon";
@@ -30,6 +32,8 @@ export function PropertiesPage({
   areas,
   onRetry,
   reload = 0,
+  onRestart,
+  guarded = false,
 }: {
   server: PropertiesServer;
   tab: Category;
@@ -40,6 +44,8 @@ export function PropertiesPage({
   areas?: ReactNode;
   onRetry?: (host: string) => void;
   reload?: number;
+  onRestart?: () => void;
+  guarded?: boolean;
 }) {
   const { onError, onNotice, call, onWeb } = useServices();
   const [properties, setProperties] = useState<Property[]>([]);
@@ -48,6 +54,23 @@ export function PropertiesPage({
   const [automationHistory, setAutomationHistory] = useState<AutomationHistory[]>([]);
   const [loaded, setLoaded] = useState(false);
   const away = !!server.unreachable && !!server.remoteHost;
+  const bar = useRef<HTMLDivElement>(null);
+  const [held, setHeld] = useState(false);
+  const dirty = !away && loaded && properties.some((entry) => savedProperties.find((one) => one.key === entry.key)?.value !== entry.value);
+
+  useEffect(() => {
+    setHeld(false);
+    if (!guarded || !dirty) return;
+    return holdPage(() => {
+      setHeld(true);
+      if (!stillMotion())
+        bar.current?.animate(
+          [0, -8, 8, -6, 6, -3, 0].map((x) => ({ translate: `${x}px 0` })),
+          { duration: 300, easing: "ease-in-out" },
+        );
+      return false;
+    });
+  }, [guarded, dirty]);
 
   useEffect(() => {
     if (away) return;
@@ -75,6 +98,10 @@ export function PropertiesPage({
   async function saveProperties() {
     const ok = await call(() => commands.saveServerProperties(server.id, properties), tr("Settings saved!"));
     if (ok) setSavedProperties(properties);
+    return ok;
+  }
+  async function saveAndRestart() {
+    if (await saveProperties()) onRestart?.();
   }
 
   async function pickIcon() {
@@ -125,7 +152,7 @@ export function PropertiesPage({
   }
   if (!loaded) return null;
         const locked = false;
-        const running = server.status !== "stopped";
+        const running = !isOff(server.status);
         const changed = new Set(
           properties
             .filter((entry) => {
@@ -326,14 +353,27 @@ export function PropertiesPage({
             );
           })()}
           {changed.size > 0 && !locked && (
-            <div className="save-bar">
-              <span>{tr("{0} changed", [changed.size])}</span>
-              <button className="icon-button" aria-label={tr("Roll back")} data-tip={tr("Roll back")} onClick={() => setProperties(savedProperties)}>
+            <div ref={bar} className={`save-bar ${held ? "held" : ""}`} role="toolbar" aria-label={tr("Unsaved changes")}>
+              <span role="status">{held ? tr("Save or undo your changes first.") : tr("{0} changed", [changed.size])}</span>
+              <button type="button" className="button ghost" onClick={() => setProperties(savedProperties)}>
                 <Icon name="undo" />
+                {tr("Undo")}
               </button>
-              <button className="button primary" onClick={() => void saveProperties()}>
-                {tr("Save")}
-              </button>
+              {server.status === "running" && onRestart ? (
+                <>
+                  <button type="button" className="button secondary" onClick={() => void saveProperties()}>
+                    {tr("Save")}
+                  </button>
+                  <button type="button" className="button primary" onClick={() => void saveAndRestart()}>
+                    <Icon name="restart" />
+                    {tr("Save and restart")}
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="button primary" onClick={() => void saveProperties()}>
+                  {tr("Save")}
+                </button>
+              )}
             </div>
           )}
           {automationHistory.length > 0 && (

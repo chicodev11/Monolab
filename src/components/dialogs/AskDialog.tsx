@@ -8,7 +8,7 @@ export type AskRequest = {
   cancelLabel?: string;
   altLabel?: string;
   danger?: boolean;
-  input?: { label: string; value: string; placeholder?: string };
+  input?: { label: string; value: string; placeholder?: string; optional?: boolean; maxLength?: number; check?: (value: string) => { text: string; stop?: boolean } | null };
   lines?: string[];
   code?: string;
   choices?: { value: string; label: string }[];
@@ -42,6 +42,8 @@ export function AskDialog({
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
   }, []);
+  const note = request.input?.check?.(value) ?? null;
+  const empty = Boolean(request.input) && !request.input?.optional && !value.trim();
   const done = (accepted: boolean) => {
     request.resolve(
       accepted
@@ -56,7 +58,7 @@ export function AskDialog({
   };
   return (
     <div
-      className="modal-backdrop ask-backdrop"
+      className={`modal-backdrop ask-backdrop ${request.danger ? "danger" : ""}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) done(false);
       }}
@@ -67,7 +69,7 @@ export function AskDialog({
         aria-modal="true"
         onSubmit={(event) => {
           event.preventDefault();
-          done(true);
+          if (!empty && !note?.stop) done(true);
         }}
       >
         <h2>{request.title}</h2>
@@ -106,8 +108,11 @@ export function AskDialog({
               autoFocus
               value={value}
               placeholder={request.input.placeholder}
+              maxLength={request.input.maxLength}
+              aria-invalid={note?.stop || undefined}
               onChange={(event) => setValue(event.target.value)}
             />
+            {note && <small className="ask-note" role="status">{note.text}</small>}
           </label>
         )}
         <div className="modal-actions">
@@ -133,7 +138,7 @@ export function AskDialog({
           <button
             type="submit"
             className={`button ${request.danger ? "danger" : "primary"}`}
-            disabled={Boolean(request.input) && !value.trim()} data-tip={(Boolean(request.input) && !value.trim()) ? tr("Fill this in first.") : undefined}
+            disabled={empty || note?.stop} data-tip={empty ? tr("Fill this in first.") : undefined}
           >
             {request.confirmLabel}
           </button>
