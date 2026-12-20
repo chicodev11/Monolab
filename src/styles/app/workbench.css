@@ -369,6 +369,16 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .app-shell.wb .wb-props .property-label { min-width: 200px; flex: 1; gap: 2px; }
 .app-shell.wb .wb-props .property-label strong { font-size: var(--fs-card); font-weight: 600; }
 .app-shell.wb .wb-props .property-label code { margin-left: 8px; color: var(--text-4); font-size: var(--fs-label); font-weight: 400; }
+@media (hover: hover) {
+  .props-page:not(.searching) .property-label > strong > code { opacity: 0; transition: opacity var(--fast); }
+  .props-page:not(.searching) .property-row:is(:hover, :focus-within, .changed) .property-label > strong > code { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .props-page:not(.searching) .property-label > strong > code { transition: none; } }
+.props-part { display: grid; gap: 8px; }
+.props-part + .props-part { margin-top: 20px; }
+.props-part > .wb-sec { margin: 0 0 0 4px; }
+.property-number { display: flex; align-items: center; gap: 8px; }
+.property-unit { order: -1; color: var(--text-3); font-size: var(--fs-body); }
 .app-shell.wb .wb-props .property-row > input:not([type="checkbox"]) { width: 280px; height: 36px; border-radius: var(--r-sm); }
 .app-shell.wb .wb-props .property-row > .dropdown { width: 280px; }
 

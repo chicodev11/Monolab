@@ -1019,7 +1019,7 @@ pub async fn precheck(
             if java_word == "java" {
                 "Java isn't installed on Ubuntu or isn't on PATH. Install it in a terminal with `sudo apt install openjdk-21-jre-headless` (use 25 for 26.x)."
             } else {
-                "There's no Java at the chosen path. Pick Java again in the launch settings."
+                "There's no Java at the chosen path. Pick Java again in the startup settings."
             },
         )),
         Some(major) if major < needs_java => found.push(Finding::stop(

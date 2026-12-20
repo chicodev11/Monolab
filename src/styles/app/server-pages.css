@@ -72,6 +72,7 @@
 }
 .instance-body:has(.file-page) {
   display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
 .instance-body:has(.file-page) .tool-content {
@@ -963,16 +964,9 @@ kbd {
   text-align: right;
 }
 
-.instance-body:has(.overview) {
-  display: flex;
-  overflow: hidden;
-}
-.instance-body:has(.overview) .tool-content {
-  min-height: 0;
-  flex: 1;
-}
 .overview {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 8px;
   min-height: 0;

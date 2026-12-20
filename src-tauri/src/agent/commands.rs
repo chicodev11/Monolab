@@ -435,7 +435,7 @@ pub(crate) fn acp_close(id: String) {
 }
 
 fn acp_chat_root(app: &AppHandle, server: &str) -> Result<PathBuf, String> {
-    if agent::team_agent::parse(server).is_none() {
+    if server != agent::team_agent::NO_SERVER && agent::team_agent::parse(server).is_none() {
         instance_by_id(app, server)?;
     }
     app.path().monolab_data_dir().map_err(|error| error.to_string())

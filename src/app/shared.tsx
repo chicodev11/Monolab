@@ -206,7 +206,7 @@ export const CONSOLE_WAIT_MS = 30_000;
 
 export const REMOTE_TOOLS: string[] = [
   "addon",
-  "overview",
+  "reach",
   "config",
   "shell",
   "storage",
@@ -294,7 +294,6 @@ export const NO_GROUP = "\u0000none";
 export const SWITCH_CORES = ["Paper", "Purpur", "Leaf", "Folia"];
 
 export const toolAllowed = (core: string, tool: Tool) => {
-  if (tool === "properties") return has(core, "settings");
   if (tool === "worlds") return has(core, "worlds");
   if (tool === "players") return has(core, "players");
   if (tool === "addons") return kindOf(core).addons !== null;
@@ -318,7 +317,6 @@ export const instanceNav = (): {
   icon: string;
 }[] => [
   { id: "console", label: tr("Console"), icon: "console" },
-  { id: "overview", label: tr("Launch"), icon: "power" },
   { id: "players", label: tr("Players"), icon: "users" },
   { id: "worlds", label: tr("Worlds"), icon: "map" },
   { id: "files", label: tr("Files"), icon: "folder" },
@@ -336,7 +334,6 @@ export const instanceNav = (): {
   { id: "memo", label: tr("Memo"), icon: "memo" },
 ];
 export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "more" | "app">> = {
-  overview: "server",
   console: "server",
   players: "server",
   worlds: "manage",
@@ -358,7 +355,6 @@ export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "
 };
 export const panelNav = (): { id: Tool; label: string; icon: string; section?: string }[] => [
   { id: "console", label: tr("Console"), icon: "terminal" },
-  { id: "overview", label: tr("Launch"), icon: "power" },
   { id: "memo", label: tr("Memo"), icon: "memo" },
   { id: "files", label: tr("Files"), icon: "folder" },
   { id: "addons", label: tr("Mods & plugins"), icon: "puzzle" },

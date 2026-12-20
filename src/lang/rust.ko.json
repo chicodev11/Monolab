@@ -1774,7 +1774,7 @@
     "There is no such picture.": "없는 그림이에요.",
     "Send the pack with the add-on, from an address, or not at all.": "팩은 애드온으로 보내거나, 주소로 보내거나, 보내지 않는 것 중에서 골라 주세요.",
     "Pick a port from 1024 up.": "1024 이상의 포트를 골라 주세요.",
-    "Download the game's pictures for this version first.": "먼저 이 버전의 게임 그림을 받아 주세요.",
+    "Download the game's pictures for this version first.": "먼저 이 버전의 게임 에셋을 받아 주세요.",
     "This file is gone. It may have been deleted elsewhere.": "파일이 없어졌어요. 다른 곳에서 지워졌을 수 있어요.",
     "This file changed elsewhere since you opened it. Reload it, then save again.": "파일을 연 뒤에 다른 곳에서 바뀌었어요. 다시 불러온 뒤 저장해 주세요.",
     "The file was saved, but pumpkin.toml is missing. Start the server once, then save again to use it for the main world.": "파일은 저장했지만 pumpkin.toml이 없어요. 서버를 한 번 켠 뒤 다시 저장하면 메인 월드에 쓰여요.",
@@ -1872,6 +1872,10 @@
     "NBT file saved": "NBT 파일 저장",
     "The client file has no block models.": "클라이언트 파일에 블록 모델이 없어요.",
     "Could not reach Mojang to see which version is needed: {error}": "어떤 버전이 필요한지 보려고 Mojang에 연결했지만 안 됐어요: $1",
-    "Bad map tile address.": "지도 타일 주소가 잘못됐어요."
+    "Bad map tile address.": "지도 타일 주소가 잘못됐어요.",
+    "Change history isn't available for panel servers.": "패널 서버에서는 변경 기록을 쓸 수 없어요.",
+    "This server isn't on an SSH server.": "SSH 서버에 있는 서버가 아니에요.",
+    "Could not list the server's files over SSH. Change history needs the standard Linux find command.": "SSH로 서버 파일 목록을 읽을 수 없어요. 변경 기록에는 리눅스의 기본 find 명령이 필요해요.",
+    "There's no Java at the chosen path. Pick Java again in the startup settings.": "고른 경로에 Java가 없어요. 시작 설정에서 Java를 다시 골라 주세요."
   }
 }

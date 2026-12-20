@@ -490,6 +490,8 @@ body.drag-scrolling * {
   flex-direction: column;
   border-right: 1px solid var(--line-soft);
 }
+.ver-failed { display: grid; justify-items: center; gap: 8px; padding-top: 24px; }
+.ver-error { margin: 0; padding: 12px 20px; border-top: 1px solid var(--line-soft); color: var(--danger); font-size: var(--fs-body); overflow-wrap: anywhere; }
 .ver-search {
   display: flex;
   align-items: center;

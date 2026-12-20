@@ -2,6 +2,8 @@ import { tk, tr } from "./i18n";
 
 export const CATEGORIES = [tk("General"), tk("Gameplay"), tk("Worlds"), tk("Players & security"), tk("Network"), tk("Performance"), tk("Advanced")] as const;
 export type Category = (typeof CATEGORIES)[number];
+export const STARTUP = "Startup";
+export type SettingsTab = Category | typeof STARTUP;
 
 type PropertyMeta = {
   key: string;
@@ -125,6 +127,97 @@ const ROWS: readonly Row[] = [
   ["plugins.hot_reload", "Advanced", tk("Hot-reload plugins"), tk("Reloads plugins when their files change.")],
   ["logging.level", "Advanced", tk("Log level"), tk("How detailed the log is.")],
 ];
+
+const SECTIONS: readonly (readonly [label: string, keys: readonly string[]])[] = [
+  [tk("Shown in the server list"), ["motd", "enable-status", "bug-report-link", "use_favicon", "favicon_path", "networking.java.motd"]],
+  [tk("Basics"), ["server-port", "max-players", "level-name", "networking.java.max_players"]],
+  [tk("Game rules"), ["gamemode", "force-gamemode", "difficulty", "hardcore", "pvp", "default_difficulty", "default_gamemode", "force_gamemode", "pvp.enabled"]],
+  [tk("What's allowed"), ["allow-flight", "spawn-monsters", "enable-command-block", "spawn-protection", "allow_nether", "allow_end", "chat.format"]],
+  [tk("When nobody plays"), ["player-idle-timeout", "pause-when-empty-seconds"]],
+  [tk("Making a new world"), ["level-seed", "level-type", "generate-structures", "generator-settings", "initial-enabled-packs", "initial-disabled-packs", "seed"]],
+  [tk("Current world"), ["allow-nether", "max-world-size", "region-file-compression", "default_level_name", "world.autosave_ticks"]],
+  [tk("Who can join"), ["online-mode", "white-list", "enforce-whitelist", "prevent-proxy-connections", "accepts-transfers", "enable-code-of-conduct", "white_list", "enforce_whitelist", "networking.java.online_mode"]],
+  [tk("Operators"), ["op-permission-level", "function-permission-level", "broadcast-console-to-ops", "broadcast-rcon-to-ops", "op_permission_level"]],
+  [tk("Chat and spam"), ["enforce-secure-profile", "text-filtering-config", "text-filtering-version", "chat-spam-threshold-seconds", "command-spam-threshold-seconds", "allow_chat_reports"]],
+  [tk("What others can see"), ["hide-online-players", "log-ips", "scrub_ips"]],
+  [tk("Connections"), ["server-ip", "network-compression-threshold", "rate-limit", "use-native-transport", "status-heartbeat-interval", "networking.java.address", "networking.java.encryption", "networking.bedrock.enabled", "networking.bedrock.max_players", "networking.bedrock.motd", "networking.lan_broadcast.enabled"]],
+  [tk("Resource pack"), ["resource-pack", "resource-pack-sha1", "resource-pack-id", "resource-pack-prompt", "require-resource-pack"]],
+  [tk("Outside tools"), ["enable-rcon", "rcon.port", "rcon.password", "enable-query", "query.port", "networking.rcon.enabled", "networking.rcon.address", "networking.rcon.password", "networking.query.enabled"]],
+  [tk("Distances"), ["view-distance", "simulation-distance", "entity-broadcast-range-percentage", "networking.java.view_distance", "networking.java.simulation_distance"]],
+  [tk("Ticks and saving"), ["max-tick-time", "max-chained-neighbor-updates", "sync-chunk-writes", "tps"]],
+  [tk("Diagnostics"), ["debug", "enable-jmx-monitoring", "logging.level"]],
+  [tk("Management server"), ["management-server-enabled", "management-server-host", "management-server-port", "management-server-secret", "management-server-allowed-origins", "management-server-tls-enabled", "management-server-tls-keystore", "management-server-tls-keystore-password"]],
+  [tk("Plugin loading"), ["plugins.enabled", "plugins.hot_reload"]],
+];
+const OTHERS = tk("Other settings");
+
+const NEEDS: Readonly<Record<string, string>> = {
+  "enforce-whitelist": "white-list",
+  enforce_whitelist: "white_list",
+  "rcon.port": "enable-rcon",
+  "rcon.password": "enable-rcon",
+  "query.port": "enable-query",
+  "resource-pack-sha1": "resource-pack",
+  "resource-pack-id": "resource-pack",
+  "resource-pack-prompt": "resource-pack",
+  "require-resource-pack": "resource-pack",
+  "networking.bedrock.max_players": "networking.bedrock.enabled",
+  "networking.bedrock.motd": "networking.bedrock.enabled",
+  "networking.rcon.address": "networking.rcon.enabled",
+  "networking.rcon.password": "networking.rcon.enabled",
+  "management-server-host": "management-server-enabled",
+  "management-server-port": "management-server-enabled",
+  "management-server-secret": "management-server-enabled",
+  "management-server-allowed-origins": "management-server-enabled",
+  "management-server-tls-enabled": "management-server-enabled",
+  "management-server-tls-keystore": "management-server-enabled",
+  "management-server-tls-keystore-password": "management-server-enabled",
+  "plugins.hot_reload": "plugins.enabled",
+};
+
+const UNITS: Readonly<Record<string, string>> = {
+  "spawn-protection": tk("blocks"),
+  "max-world-size": tk("blocks"),
+  "player-idle-timeout": tk("min"),
+  "pause-when-empty-seconds": tk("sec"),
+  "chat-spam-threshold-seconds": tk("sec"),
+  "command-spam-threshold-seconds": tk("sec"),
+  "status-heartbeat-interval": tk("sec"),
+  "view-distance": tk("chunks"),
+  "simulation-distance": tk("chunks"),
+  "networking.java.view_distance": tk("chunks"),
+  "networking.java.simulation_distance": tk("chunks"),
+  "entity-broadcast-range-percentage": "%",
+  "max-tick-time": "ms",
+  "network-compression-threshold": "B",
+  "world.autosave_ticks": tk("ticks"),
+};
+
+const sectionOf = new Map<string, number>(SECTIONS.flatMap(([, keys], at) => keys.map((key) => [key, at] as const)));
+
+export function propertySections<T extends { key: string }>(rows: readonly T[]): { label: string; rows: T[] }[] {
+  const found = new Map<number, T[]>();
+  for (const row of rows) {
+    const at = sectionOf.get(row.key) ?? SECTIONS.length;
+    const list = found.get(at);
+    if (list) list.push(row);
+    else found.set(at, [row]);
+  }
+  return [...found.entries()].sort((a, b) => a[0] - b[0]).map(([at, list]) => ({ label: tr(SECTIONS[at]?.[0] ?? OTHERS), rows: list }));
+}
+
+export function propertyUnit(key: string): string {
+  const unit = UNITS[key];
+  return unit ? tr(unit) : "";
+}
+
+export function propertyUsed(key: string, valueOf: (key: string) => string | undefined): boolean {
+  const parent = NEEDS[key];
+  if (!parent) return true;
+  const value = valueOf(parent);
+  if (value === undefined) return true;
+  return value !== "" && value !== "false" && propertyUsed(parent, valueOf);
+}
 
 const byKey = new Map<string, Row>(ROWS.map((row) => [row[0], row]));
 

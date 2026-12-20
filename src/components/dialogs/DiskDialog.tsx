@@ -25,6 +25,11 @@ export function DiskDialog({ server, confirm, onClose, onDone }: Props) {
   const [report, setReport] = useState<DiskReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [seen, setSeen] = useState<string[]>([]);
+  const unfold = (path: string) => {
+    setSeen((was) => (was.includes(path) ? was : [...was, path]));
+    setOpen((was) => (was === path ? null : path));
+  };
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
@@ -161,7 +166,7 @@ export function DiskDialog({ server, confirm, onClose, onDone }: Props) {
                   <Fragment key={one.path}>
                     <ListRow
                       className={`disk-entry ${expanded ? "open" : ""}`}
-                      onClick={inner.length > 0 ? () => setOpen(expanded ? null : one.path) : undefined}
+                      onClick={inner.length > 0 ? () => unfold(one.path) : undefined}
                       mainProps={inner.length > 0 ? { "aria-expanded": expanded } : undefined}
                       leading={<Icon name={one.directory ? "folder" : "file"} />}
                       title={one.path}
@@ -173,8 +178,10 @@ export function DiskDialog({ server, confirm, onClose, onDone }: Props) {
                       ]}
                       actions={inner.length > 0 ? <Icon name="chevron" /> : undefined}
                     />
-                    {expanded &&
-                      inner.slice(0, 40).map((child) => (
+                    {inner.length > 0 && seen.includes(one.path) && (
+                      <li className={`disk-inner ${expanded ? "open" : ""}`}>
+                      <ul className="list-group-rows">
+                      {inner.slice(0, 40).map((child) => (
                         <ListRow
                           key={child.path}
                           className="disk-entry child"
@@ -188,6 +195,9 @@ export function DiskDialog({ server, confirm, onClose, onDone }: Props) {
                           ]}
                         />
                       ))}
+                      </ul>
+                      </li>
+                    )}
                   </Fragment>
                 );
               })}

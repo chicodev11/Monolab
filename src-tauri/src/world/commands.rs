@@ -505,9 +505,15 @@ pub(crate) async fn map_web_set(
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) async fn map_web_probe(host: String, port: u16) -> Result<bool, String> {
-    let ip: std::net::IpAddr = host.trim().parse().map_err(|_| "That is not an address.".to_string())?;
+    use std::net::ToSocketAddrs;
+    let host = host.trim().trim_matches(['[', ']']).to_string();
+    if host.is_empty() {
+        return Err("That is not an address.".into());
+    }
     tauri::async_runtime::spawn_blocking(move || {
-        std::net::TcpStream::connect_timeout(&std::net::SocketAddr::new(ip, port), Duration::from_secs(4)).is_ok()
+        (host.as_str(), port)
+            .to_socket_addrs()
+            .is_ok_and(|mut all| all.any(|one| std::net::TcpStream::connect_timeout(&one, Duration::from_secs(4)).is_ok()))
     })
     .await
     .map_err(|error| error.to_string())

@@ -76,7 +76,8 @@ fn folder_map_file(app: &AppHandle) -> Result<PathBuf, String> {
 
 pub(crate) fn workspace(app: &AppHandle, server: &str) -> Result<PathBuf, String> {
     let instance = crate::agent::team_agent::instance_for(app, server)?;
-    let shared = crate::agent::team_agent::parse(server).is_some();
+    let free = server == crate::agent::team_agent::NO_SERVER;
+    let shared = free || crate::agent::team_agent::parse(server).is_some();
     let documents = app.path().document_dir().map_err(|error| format!("Could not find the Documents folder: {error}"))?;
     let root = match crate::dev_profile() {
         Some(profile) => documents.join(format!("Monolab-{profile}")),
@@ -145,7 +146,7 @@ pub(crate) fn workspace(app: &AppHandle, server: &str) -> Result<PathBuf, String
             let _ = std::fs::write(&map_file, text);
         }
     }
-    write_memos(&dir);
+    write_memos(&dir, if free { FREE_MEMO } else { MEMO });
     let link = dir.join("Server folder.url");
     if !shared && instance.remote_host.is_empty() && instance.panel_host.is_empty() && !link.exists() {
         let target = instance.path.replace('\\', "/");
@@ -181,12 +182,12 @@ pub fn open_folder(app: &AppHandle, server: &str) -> Result<(), String> {
 const CLAUDE_POINTER: &str = "@AGENTS.md
 ";
 
-fn write_memos(dir: &Path) {
+fn write_memos(dir: &Path, fresh: &str) {
     let agents = dir.join("AGENTS.md");
     let claude = dir.join("CLAUDE.md");
     if !agents.exists() {
         let old = std::fs::read_to_string(&claude).ok().filter(|text| text.trim() != CLAUDE_POINTER.trim());
-        let _ = std::fs::write(&agents, old.as_deref().unwrap_or(MEMO));
+        let _ = std::fs::write(&agents, old.as_deref().unwrap_or(fresh));
     }
     if std::fs::read_to_string(&claude).map(|text| text.trim() != CLAUDE_POINTER.trim()).unwrap_or(true) && agents.exists() {
         let _ = std::fs::write(&claude, CLAUDE_POINTER);
@@ -198,6 +199,18 @@ const MEMO: &str = "# Notes for this server
 This is the workspace Monolab keeps for one server. The real server files live elsewhere (for a local server, see the `Server folder` shortcut).
 Agents (Claude or Codex) keep what they learn about this server here: what they built or installed, your rules and preferences, and unfinished work. You can edit it too.
 Keep the source of custom plugins and mods in project folders here; only the built jar goes on the server.
+
+## Rules and preferences
+
+## Built
+
+## Unfinished
+";
+
+const FREE_MEMO: &str = "# Notes
+
+This is the workspace Monolab keeps for chats that belong to no server.
+Agents (Claude or Codex) keep what they learn here: your rules and preferences, what they built, and unfinished work. You can edit it too.
 
 ## Rules and preferences
 
@@ -260,7 +273,24 @@ pub(crate) fn briefing_for(app: &AppHandle, instance: &crate::ServerInstance, di
     briefing(instance, dir) + &crate::agent::team_agent::rules_note(app, &instance.id)
 }
 
+fn free_briefing(dir: &Path) -> String {
+    format!(
+        "You are a Minecraft server assistant inside the Monolab app. This chat belongs to no server, so never assume which server the user means. \
+The `monolab` MCP tools reach every server registered in the app: call list_servers first, then pass `server` (id or name) to each tool, and ask when it isn't clear which one is meant. \
+Reach server files only through those tools, never by guessing paths. Never delete with shell commands; delete_file moves things to a restorable trash. \
+Your working folder is {work}. Ask before starting, stopping or changing a server, and suggest create_backup before risky changes. \
+Save usage: keep replies concise, don't re-read files, change files with edit_file rather than rewriting them, search logs for specific text, and send independent tool calls together in one message. \
+Keep lasting notes (the user's rules, what you built, unfinished work) in AGENTS.md. When this chat is already long and the user's newest message is a separate task that needs nothing from it, \
+reply with exactly [new-chat] and nothing else; the app sends that message to a fresh chat. The user is not a developer: write in plain words and say briefly what you'll do first. \
+Keep a short todo list with TodoWrite for work of three or more steps; the app shows it to the user. When you need the user to choose, use AskUserQuestion (the app adds a free-text answer).",
+        work = dir.display(),
+    )
+}
+
 pub(crate) fn briefing(instance: &crate::ServerInstance, dir: &Path) -> String {
+    if instance.id == crate::agent::team_agent::NO_SERVER {
+        return free_briefing(dir);
+    }
     let place = if let Some(shared) = crate::agent::team_agent::place_of(&instance.id) {
         shared
     } else if !instance.panel_host.is_empty() {

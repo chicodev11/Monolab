@@ -4,6 +4,7 @@ import { commands } from "../../lib/ipc";
 import { tk, tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatContext, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
 import { chatEntry, lastUsage, savedCodeMode, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
+import { NO_SERVER } from "../../lib/teamServers";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
 import { DropdownMenu } from "../primitives";
@@ -821,8 +822,8 @@ export function ClaudeChat({
         {empty && !opening && (
           <div className="chat-hello">
             <Icon name="sparkles" />
-            <strong>{tr("Chat with the {0} agent", [server.name])}</strong>
-            <ChatStarters onPick={(prompt) => void send(prompt)} />
+            <strong>{server.id === NO_SERVER ? tr("What can I help with?") : tr("Chat with the {0} agent", [server.name])}</strong>
+            {server.id !== NO_SERVER && <ChatStarters onPick={(prompt) => void send(prompt)} />}
           </div>
         )}
         {model.items.map((item) => {

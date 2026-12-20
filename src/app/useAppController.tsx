@@ -40,7 +40,7 @@ import { type UpdateRow, type UpdateChoice } from "../components/dialogs/UpdateD
 import { tr, languageNames, t, trBack, language, wordsFor, format, setLanguage } from "../lib/i18n";
 import { logStore } from "../lib/logStore";
 import { useAttention, period } from "../lib/polling";
-import type { Category } from "../lib/properties";
+import { STARTUP, type SettingsTab } from "../lib/properties";
 import { EmptyState, Banner, Button, List, ListRow, Card, Badge } from "../components/primitives";
 import { type ConsoleLevel } from "../components/console/ConsoleOutput";
 import { type TeamNotice, wantsNotice, readSwitches } from "../lib/teamNotice";
@@ -149,6 +149,7 @@ export function useAppController() {
     title: string;
     iconUrl: string | null;
     list: AddonVersion[] | null;
+    error: string;
   } | null>(null);
   const [depAsk, setDepAsk] = useState<{
     item: CatalogHit;
@@ -710,7 +711,7 @@ export function useAppController() {
       return [];
     }
   });
-  const [propsTab, setPropsTab] = useState<Category>("General");
+  const [propsTab, setPropsTab] = useState<SettingsTab>("General");
   const [propsReload, setPropsReload] = useState(0);
   const [launchGen, setLaunchGen] = useState(0);
   const [resources, setResources] = useState<Record<string, Resource>>({});
@@ -2323,6 +2324,10 @@ ${payload.plugin}`;
     if (!instance) return;
     if (!toolAllowed(instance.core, next) || next === "claude") next = "console";
     if (!onWeb) void commands.countTab(next).catch(() => {});
+    if (next === "overview") {
+      next = instance.panelHost ? "startup" : "properties";
+      if (!instance.panelHost) setPropsTab(STARTUP);
+    }
     if (next === "config") next = "properties";
     if (!mayLeave()) return false;
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
@@ -2488,8 +2493,7 @@ ${payload.plugin}`;
     const out: { slot: ReturnType<typeof instanceNav>[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
     for (const item of server.panelHost ? panelNav() : instanceNav()) {
       if (!toolAllowed(server.core, item.id)) continue;
-      if (onNode && !["console", "overview", "files", "addons", "backups"].includes(item.id)) continue;
-      if (item.id === "rewind" && server.remoteHost && onWeb) continue;
+      if (onNode && !["console", "properties", "files", "addons", "backups"].includes(item.id)) continue;
       if (item.id === "databases" && onWeb && !server.panelHost) continue;
       if (item.id === "shell" && onWeb) continue;
       if (item.id === "config" && onWeb) continue;
@@ -2504,7 +2508,9 @@ ${payload.plugin}`;
     return out;
   }
   function paneTool(one: Instance, view: { tool?: string }): Tool {
-    return (view.tool as Tool | undefined) ?? (one.panelHost ? "overview" : "console");
+    const wanted = view.tool as Tool | undefined;
+    if (wanted === "overview") return one.panelHost ? "startup" : "properties";
+    return wanted ?? "console";
   }
   function paneHead(view: PaneView, go: (view: PaneView) => void): React.ReactNode | null {
     if (view.kind !== "server") return null;
@@ -2612,18 +2618,16 @@ ${payload.plugin}`;
           </div>
         );
       case "rewind":
-        if (one.remoteHost) return null;
+        if (one.panelHost) return null;
         return (
           <div className="tool-content git-tool history-tool">
-            <RewindPage serverId={one.id} onError={setError} onNotice={setNotice} confirm={confirmAction} />
+            <RewindPage serverId={one.id} onSsh={!!one.remoteHost} onError={setError} onNotice={setNotice} confirm={confirmAction} />
           </div>
         );
       case "worlds":
         return <WorldsPage key={one.id} server={one} onInstallAddon={() => installAddon(one)} />;
       case "players":
         return <PlayersPane key={one.id} server={one} />;
-      case "overview":
-        return <OverviewPage key={one.id} server={one} panelName={one.panelHost ? panelHosts[one.panelHost] : undefined} onVersion={() => openManage(one, "overview")} />;
       case "reach":
         return <NetworkPage key={one.id} server={one} sshHosts={sshHostViews} onHostsChanged={reloadSshHosts} />;
       case "monitor":
@@ -2636,6 +2640,8 @@ ${payload.plugin}`;
             icon={serverIcons[one.id]}
             onIcon={(icon) => setServerIcons((current) => ({ ...current, [one.id]: icon }))}
             onRetry={(host) => void retrySsh(host)}
+            onlyStartup={onNode || !has(one.core, "settings")}
+            startup={one.panelHost ? undefined : <OverviewPage key={one.id} server={one} onVersion={() => openManage(one, "overview")} />}
           />
         );
       case "storage":
@@ -4223,8 +4229,8 @@ ${payload.plugin}`;
       setCheckingUpdates(false);
     }
   }
-  function openUpdatePlan() {
-    const rows: UpdateRow[] = (addonUpdates ?? []).map((update) => {
+  function openUpdatePlan(only?: string[]) {
+    const rows: UpdateRow[] = (addonUpdates ?? []).filter((update) => !only || only.includes(update.fileName)).map((update) => {
       const card = addonCards[update.fileName];
       const addon = addons.find((one) => one.fileName === update.fileName);
       return {
@@ -4461,18 +4467,31 @@ ${payload.plugin}`;
       title,
       iconUrl: card?.iconUrl ?? null,
       list: null,
+      error: "",
     });
     try {
       const list = await commands.listAddonVersions(selected.id, projectId, one.kind === "plugin" ? "plugin" : "mod");
-      setVersionPick((open) => (open ? { ...open, list } : open));
+      setVersionPick((open) => (open?.projectId === projectId ? { ...open, list } : open));
     } catch (cause) {
-      setVersionPick(null);
-      setError(String(cause));
+      const error = trBack(String(cause));
+      setVersionPick((open) => (open?.projectId === projectId ? { ...open, list: [], error } : open));
     }
   }
   async function swapVersion(version: AddonVersion) {
     if (!selected || !versionPick) return;
     const { addon, projectId, title } = versionPick;
+    if (!isOff(selected.status) && !selected.remoteHost) {
+      const newest = addonUpdateBy.get(addon.fileName);
+      if (newest?.newVersion !== version.name) {
+        setVersionPick({ ...versionPick, error: tr("Stop the server before choosing a version other than the latest.") });
+        return;
+      }
+      setDialogBusy(true);
+      await applyAddonUpdates([addon.fileName], false);
+      setDialogBusy(false);
+      setVersionPick(null);
+      return;
+    }
     setDialogBusy(true);
     await call(
       () =>
@@ -4942,7 +4961,7 @@ ${payload.plugin}`;
       setLogView(point.view && point.view !== "team" ? point.view : "read");
       setOpenCrash(point.item || null);
     }
-    if (point.tool === "properties" && point.view) setPropsTab(point.view as Category);
+    if (point.tool === "properties" && point.view) setPropsTab(point.view as SettingsTab);
     if (point.tool === "addons") setAddonView(point.view === "settings" ? "settings" : "list");
     if (point.tool === "players" && point.view) setPlayerTab((point.view === "recent" ? "all" : point.view) as typeof playerTab);
     if (point.tool === "backups") setBackupOpen(point.item || null);
@@ -5396,7 +5415,7 @@ ${payload.plugin}`;
                       >
                         {action.kind === "copy" && <CopyIcon done={copiedKey === key} />}
                         {action.kind === "overview"
-                          ? tr("Open launch settings")
+                          ? tr("Open startup settings")
                           : action.kind === "properties"
                             ? tr("Open server settings")
                             : action.kind === "copy"

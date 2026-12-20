@@ -15,6 +15,10 @@ type NetworkServer = { id: string; name?: string; core: string; port: number; st
 
 type Check = { label: string; ok: boolean | null; fix?: string };
 
+function homeAddress(host: string) {
+  return /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|localhost$)/.test(host) || host.endsWith(".local");
+}
+
 export function NetworkPage({
   server,
   sshHosts,
@@ -33,8 +37,37 @@ export function NetworkPage({
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [checking, setChecking] = useState(false);
   const local = !onWeb && !server.remoteHost && !server.panelHost;
-  const names = useNames(local);
+  const overSsh = !onWeb && !!server.remoteHost && !server.panelHost;
+  const sshAddress = overSsh ? (sshHosts.find((one) => one.id === server.remoteHost)?.address.trim() ?? "") : "";
+  const sshAtHome = homeAddress(sshAddress);
+  const names = useNames(local || overSsh);
   const [vps, setVps] = useState<VpsTunnel | null>(null);
+
+  async function testSsh() {
+    setChecking(true);
+    const out: Check[] = [];
+    const show = () => setChecks([...out]);
+    const running = server.status === "running";
+    out.push({ label: tr("The server is running"), ok: running, fix: running ? undefined : tr("Start the server, then test again.") });
+    show();
+    if (running) {
+      const here = await commands.sshPortOpen(server.id).catch(() => false);
+      out.push({ label: tr("It answers on the SSH server"), ok: here, fix: here ? undefined : tr("The server isn't listening on port {0}. Check server-port in Server settings.", [server.port]) });
+      show();
+      if (sshAddress) {
+        const outside = await commands.mapWebProbe(sshAddress, server.port).catch(() => false);
+        out.push({
+          label: sshAtHome ? tr("Friends on the same network can reach it") : tr("It's reachable from the internet"),
+          ok: outside,
+          fix: outside ? undefined : tr("Open TCP {0} in the SSH server's firewall, or use a mnlab.cc address above.", [server.port]),
+        });
+        show();
+      }
+      out.push({ label: tr("Friends need the same Minecraft version, and to be on the whitelist if it's on."), ok: null });
+      show();
+    }
+    setChecking(false);
+  }
 
   async function testReach() {
     setChecking(true);
@@ -99,7 +132,7 @@ export function NetworkPage({
     onNotice(tr("Address copied!"));
   }
 
-        const rows = [
+        const rows = overSsh ? [{ key: "ssh", label: tr("SSH server"), value: sshAddress ? `${sshAddress}:${server.port}` : "" }] : [
           { key: "local", label: tr("Local"), value: `localhost:${server.port}` },
           { key: "lan", label: tr("Internal IP"), value: lanIp ? `${lanIp}:${server.port}` : "" },
         ];
@@ -107,7 +140,7 @@ export function NetworkPage({
         const outside = `${publicIp}:${server.port}`;
         const running = server.status === "running";
         const named = names.rows.find((one) => one.serverId === server.id);
-        const share = !local
+        const share = !local && !overSsh
           ? null
           : vps?.running && vps.connected
             ? { address: vps.address, live: true, status: tr("Connected"), how: tr("Through your VPS. Your home IP stays hidden.") }
@@ -121,6 +154,17 @@ export function NetworkPage({
                       : tr("Subdomain. The port must be open on your router.");
                   return { address: named.address, live: now.live, status: now.text, how };
                 })()
+              : overSsh
+                ? sshAddress
+                  ? {
+                      address: `${sshAddress}:${server.port}`,
+                      live: running,
+                      status: running ? tr("Running") : tr("Starts working when the server runs"),
+                      how: sshAtHome
+                        ? tr("Only friends on the same network as the SSH server can join with this. For everyone else, make a mnlab.cc address below.")
+                        : tr("Friends can join with this if TCP {0} is open in the SSH server's firewall.", [server.port]),
+                    }
+                  : null
               : lanIp
                 ? {
                     address: `${lanIp}:${server.port}`,
@@ -150,8 +194,8 @@ export function NetworkPage({
               </button>
             </section>
           )}
-          {local && (
-            <NamesCard key={`names-${server.id}`} serverId={server.id} serverPort={server.port} running={running} names={names} />
+          {(local || overSsh) && (
+            <NamesCard key={`names-${server.id}`} serverId={server.id} serverPort={server.port} running={running} names={names} overSsh={overSsh} />
           )}
           <section className="ov-list" aria-label={tr("Addresses")}>
             <div className="ov-row reach-one-row">
@@ -203,8 +247,8 @@ export function NetworkPage({
                     )}
                   </div>
                 )}
-                {local && (
-                  <button type="button" className="button ghost small" disabled={checking} data-tip={checking ? tr("Wait until it finishes.") : undefined} onClick={() => void testReach()}>
+                {(local || overSsh) && (
+                  <button type="button" className="button ghost small" disabled={checking} data-tip={checking ? tr("Wait until it finishes.") : undefined} onClick={() => void (overSsh ? testSsh() : testReach())}>
                     <Icon name="network" />
                     {checking ? tr("Testing…") : tr("Test the connection")}
                   </button>

@@ -461,7 +461,6 @@
 .setting-card:hover { border-color: transparent; box-shadow: none; }
 
 @media (max-height: 820px) {
-  .instance-body:has(.overview) { padding-top: 8px; }
   .overview-scroll { gap: 8px; padding-bottom: 0; }
   .overview .setting-card { padding-top: 12px; padding-bottom: 12px; }
 }

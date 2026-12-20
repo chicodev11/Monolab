@@ -125,7 +125,11 @@
 .disk-entry .list-actions svg { width: 16px; height: 16px; color: var(--text-3); transition: transform var(--fast); }
 .disk-entry.open .list-actions svg { transform: rotate(180deg); }
 .disk-rows .disk-bar { display: block; width: 100%; }
-@media (prefers-reduced-motion: reduce) { .disk-entry .list-actions svg { transition: none; } }
+.disk-inner { display: grid; grid-template-rows: 0fr; visibility: hidden; opacity: 0; transition: grid-template-rows 220ms var(--glide), opacity 160ms ease-out, visibility 220ms; }
+.disk-inner.open { grid-template-rows: 1fr; visibility: visible; opacity: 1; }
+.disk-inner > .list-group-rows { min-height: 0; overflow: hidden; }
+@starting-style { .disk-inner.open { grid-template-rows: 0fr; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .disk-entry .list-actions svg, .disk-inner { transition: none; } }
 
 .share-people .share-mark.online::after,
 .share-people .share-mark.here::after { border-color: var(--panel); }

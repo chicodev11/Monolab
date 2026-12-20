@@ -285,7 +285,7 @@ export function nameStatus(row: NameRow, running: boolean, relay: RelayState | n
   return { text: relay?.error ? trBack(relay.error) : tr("Connecting…"), live: false };
 }
 
-export function NamesCard({ serverId, serverPort, running, names }: { serverId: string; serverPort: number; running: boolean; names: Names }) {
+export function NamesCard({ serverId, serverPort, running, names, overSsh = false }: { serverId: string; serverPort: number; running: boolean; names: Names; overSsh?: boolean }) {
   const { onError, onNotice, openAccount } = useServices();
   const { signedIn, rows, most, busy, setBusy, relay, load, remove } = names;
   const [draft, setDraft] = useState("");
@@ -379,7 +379,7 @@ export function NamesCard({ serverId, serverPort, running, names }: { serverId: 
               </small>
             </div>
             <div className="ov-control">
-              <SegmentedControl
+              {(!overSsh || !tunnel) && <SegmentedControl
                 className="names-mode"
                 value={row.mode}
                 options={[
@@ -387,7 +387,7 @@ export function NamesCard({ serverId, serverPort, running, names }: { serverId: 
                   { value: "direct", label: tr("Subdomain") },
                 ]}
                 onChange={(next) => next !== row.mode && !busy && void claim(row.name, next)}
-              />
+              />}
               <button
                 type="button"
                 className={`icon-button${opened ? " on" : ""}`}
@@ -414,7 +414,7 @@ export function NamesCard({ serverId, serverPort, running, names }: { serverId: 
           <div className="ov-name">
             <strong>{tr("New address")}</strong>
             <small className={check && !check.free ? "warn" : undefined}>
-              {check && !check.free ? reasonText(check.reason) : tr("Made as a tunnel: no router setup, and your home IP stays hidden. You can switch it to a subdomain afterwards.")}
+              {check && !check.free ? reasonText(check.reason) : overSsh ? tr("Made as a tunnel: no open port needed. Players pass through this PC, so Monolab has to stay open.") : tr("Made as a tunnel: no router setup, and your home IP stays hidden. You can switch it to a subdomain afterwards.")}
             </small>
           </div>
           <div className="ov-control names-new">

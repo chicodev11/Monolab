@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { setLanguage } from "./i18n";
-import { CATEGORIES, KNOWN_KEYS, propertyMatches, propertyMeta } from "./properties";
+import { CATEGORIES, KNOWN_KEYS, propertyMatches, propertyMeta, propertySections, propertyUsed } from "./properties";
 
 describe("table", () => {
   test("has unique keys and valid sections", () => {
@@ -23,6 +23,27 @@ describe("table", () => {
   test("unknown keys go to advanced with their own name", () => {
     const meta = propertyMeta("some-mod-option");
     expect(meta).toEqual({ key: "some-mod-option", label: "some-mod-option", description: "", category: "Advanced", known: false });
+  });
+});
+
+describe("sections", () => {
+  beforeAll(() => setLanguage("en"));
+  test("every known key has its own section", () => {
+    const loose = propertySections(KNOWN_KEYS.map((key) => ({ key }))).find((one) => one.label === "Other settings");
+    expect(loose).toBeUndefined();
+  });
+  test("keeps unknown keys together at the end", () => {
+    const out = propertySections([{ key: "some-mod-option" }, { key: "motd" }]);
+    expect(out.map((one) => [one.label, one.rows.length])).toEqual([["Shown in the server list", 1], ["Other settings", 1]]);
+  });
+  test("settings that depend on another one are used only when it is on", () => {
+    const values: Record<string, string> = { "enable-rcon": "false", "resource-pack": "", "white-list": "true" };
+    const valueOf = (key: string) => values[key];
+    expect(propertyUsed("rcon.port", valueOf)).toBe(false);
+    expect(propertyUsed("resource-pack-sha1", valueOf)).toBe(false);
+    expect(propertyUsed("enforce-whitelist", valueOf)).toBe(true);
+    expect(propertyUsed("query.port", valueOf)).toBe(true);
+    expect(propertyUsed("motd", valueOf)).toBe(true);
   });
 });
 

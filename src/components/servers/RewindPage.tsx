@@ -74,8 +74,10 @@ export function RewindPage({
   onNotice,
   confirm,
   file,
+  onSsh,
 }: {
   serverId: string;
+  onSsh?: boolean;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
@@ -199,7 +201,7 @@ export function RewindPage({
         <EmptyState
           icon="history"
           title={enabled ? tr("No changes yet") : tr("Rewind is paused")}
-          hint={enabled ? tr("Edit a config file and it shows up here within a few seconds.") : tr("Turn it on to start keeping changes.")}
+          hint={enabled ? onSsh ? tr("Edit a config file and it shows up here within a minute, while Monolab is open.") : tr("Edit a config file and it shows up here within a few seconds.") : tr("Turn it on to start keeping changes.")}
           action={
             enabled === false ? (
               <button type="button" className="button primary" onClick={() => void turnOn()}>

@@ -187,6 +187,22 @@ describe("groupConsole groups error lines", () => {
       ["line", 1],
     ]);
   });
+  test("starts a new box when the time changes", () => {
+    const rows = [
+      { line: "[13:45:22 WARN]: one" },
+      { line: "[13:45:22 WARN]: two" },
+      { line: "[13:45:40 WARN]: three" },
+      { line: "\tat a.b.C(C.java:1)" },
+      { line: "[13:46:02 ERROR]: boom" },
+      { line: "[13:46:03 ERROR]: again" },
+    ];
+    expect(groupConsole(rows).map((chunk) => [chunk.kind, chunk.kind === "line" ? 1 : chunk.rows.length])).toEqual([
+      ["warn", 2],
+      ["warn", 2],
+      ["error", 1],
+      ["error", 1],
+    ]);
+  });
   test("reads warnings that have no server prefix", () => {
     expect(readLevel("2026-12-16T10:15:37.351391200Z ServerMain WARN Advanced terminal features are not available")).toBe("warn");
     expect(readLevel("WARNING: A terminally deprecated method has been called")).toBe("warn");

@@ -9,6 +9,8 @@ export function sharedRef(team: string, hostDevice: string, instance: string) {
   return `team~${team}~${hostDevice}~${instance}`;
 }
 
+export const NO_SERVER = "no-server";
+
 export function isSharedRef(server: string) {
   return server.startsWith("team~");
 }

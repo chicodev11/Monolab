@@ -117,6 +117,10 @@ type ConsoleChunk<T extends ConsoleRow = ConsoleRow> =
   | { kind: "error" | "warn"; rows: T[]; key: string }
   | { kind: "line"; row: T; key: string };
 
+function rowTime(line: string): string | null {
+  return splitConsole(line).time ?? line.match(/^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2})/)?.[1] ?? null;
+}
+
 export function groupConsole<T extends ConsoleRow>(
   rows: readonly T[],
   keepNoise = false,
@@ -137,11 +141,15 @@ export function groupConsole<T extends ConsoleRow>(
       continue;
     }
     const group: T[] = [row];
+    let time = rowTime(row.line);
     while (
       index + 1 < rows.length &&
       !rows[index + 1].noise &&
       (rowTone(rows[index + 1]) === tone || isErrorTail(rows[index + 1].line))
     ) {
+      const next = rowTime(rows[index + 1].line);
+      if (next && time && next !== time) break;
+      time = time ?? next;
       index += 1;
       group.push(rows[index]);
     }

@@ -160,7 +160,7 @@ pub fn delete(app: &AppHandle, server: &str, name: &str) -> Result<(), String> {
 
 pub fn copy(app: &AppHandle, server: &str, name: &str, to: &str) -> Result<(), String> {
     let Some((dir, enabled)) = locate(app, server, name)? else { return Err(format!("There is no skill named {name}.")) };
-    crate::instance_by_id(app, to)?;
+    crate::agent::team_agent::instance_for(app, to)?;
     if locate(app, to, name)?.is_some() {
         return Err(format!("That server already has a skill named {name}."));
     }

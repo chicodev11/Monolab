@@ -10,7 +10,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Icon } from "../components/ui/Icon";
 import { Dropdown } from "../components/ui/Dropdown";
 import type { PanelView } from "../components/remote/PanelServerTools";
-import { addonKind, versionLabel } from "../lib/kinds";
+import { addonKind, has, versionLabel } from "../lib/kinds";
 import { editorsOf, personLabel, EditingChip } from "../components/servers/EditingChip";
 import { TeamStorage } from "../components/team/TeamStorage";
 import { ProposalsPanel } from "../components/servers/ProposalsPanel";
@@ -56,6 +56,14 @@ export function AddonsPage({ app }: { app: AppController }) {
   const [addonView, setAddonView] = useState(() => localStorage.getItem("monolab-addon-view") ?? "none");
   const [folded, setFolded] = useState<string[]>([]);
   const [wideConsole, setWideConsole] = useState(false);
+  const [showCards, setShowCards] = useState(() => localStorage.getItem("monolab-console-cards") !== "0");
+  const toggleCards = () => {
+    setShowCards(!showCards);
+    try {
+      localStorage.setItem("monolab-console-cards", showCards ? "0" : "1");
+    } catch {
+    }
+  };
   useEffect(() => setWideConsole(false), [tool, selected?.id]);
   useEffect(() => {
     if (!wideConsole) return;
@@ -102,6 +110,8 @@ export function AddonsPage({ app }: { app: AppController }) {
           iconUrl={versionPick.iconUrl}
           currentFile={versionPick.addon.fileName}
           versions={versionPick.list}
+          error={versionPick.error}
+          onRetry={() => void openVersionPick(versionPick.addon)}
           gameVersion={selected.version}
           busy={dialogBusy}
           onCancel={() => !dialogBusy && setVersionPick(null)}
@@ -110,7 +120,7 @@ export function AddonsPage({ app }: { app: AppController }) {
       )}
       {!toolLoading && tool === "console" && (
         <div className={`tool-content overview-console ${wideConsole ? "expanded" : ""}`}>
-          {selected.status === "crashed" ? <CrashBox server={selected} onReport={showReport} /> : !wideConsole && <ResourceCards server={selected} onMonitor={selected.panelHost ? undefined : () => void loadTool("monitor")} />}
+          {selected.status === "crashed" ? <CrashBox server={selected} onReport={showReport} /> : !wideConsole && showCards && <ResourceCards server={selected} onMonitor={selected.panelHost ? undefined : () => void loadTool("monitor")} />}
           <div className="console-split">
           <div className="console-main">
           <div className="wb-head live-head">
@@ -125,6 +135,18 @@ export function AddonsPage({ app }: { app: AppController }) {
               />
               <SavedSearches query={consoleFilter} onPick={setConsoleFilter} />
             </label>
+            {!wideConsole && selected.status !== "crashed" && (
+              <button
+                type="button"
+                className="icon-button console-wide console-cards"
+                aria-pressed={showCards}
+                aria-label={showCards ? tr("Hide performance graphs") : tr("Show performance graphs")}
+                data-tip={showCards ? tr("Hide performance graphs") : tr("Show performance graphs")}
+                onClick={toggleCards}
+              >
+                <Icon name="activity" />
+              </button>
+            )}
             <button
               type="button"
               className="icon-button console-wide"
@@ -253,16 +275,6 @@ export function AddonsPage({ app }: { app: AppController }) {
           </div>
         </div>
       )}
-      {!toolLoading && tool === "overview" && (
-        <OverviewPage
-          key={`${selected.id}:${launchGen}`}
-          server={selected}
-          panelName={selected.panelHost ? panelHosts[selected.panelHost] : undefined}
-          onDefaults={onWeb ? undefined : () => { setSettingsTab("server"); setModal("settings"); }}
-          onVersion={() => void openVersionDialog()}
-          onReport={showReport}
-        />
-      )}
       {!toolLoading && tool === "properties" && (
         <PropertiesPage
           key={selected.id}
@@ -275,6 +287,16 @@ export function AddonsPage({ app }: { app: AppController }) {
           onRetry={(host) => void retrySsh(host)}
           reload={propsReload}
           onRestart={() => void app.restartInstance(selected)}
+          onlyStartup={app.onNode || !has(selected.core, "settings")}
+          startup={selected.panelHost ? undefined : (
+            <OverviewPage
+              key={`${selected.id}:${launchGen}`}
+              server={selected}
+              onDefaults={onWeb ? undefined : () => { setSettingsTab("server"); setModal("settings"); }}
+              onVersion={() => void openVersionDialog()}
+              onReport={showReport}
+            />
+          )}
           guarded
         />
       )}
@@ -776,7 +798,7 @@ export function AddonsPage({ app }: { app: AppController }) {
       {!toolLoading && (tool === "rewind" || tool === "git") && (() => {
         const away = unreachableState();
         if (away) return away;
-        const canAuto = !selected.remoteHost;
+        const canAuto = !selected.panelHost;
         const canGit = !onWeb;
         const view = !canAuto ? "git" : !canGit ? "auto" : historyView;
         return (
@@ -801,7 +823,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                 {(!onWeb || onMonolink) && (
                   <ProposalsPanel key={`p:${selected.id}`} serverId={selected.id} canAnswer={!onMonolink || teamRole === "admin" || teamRole === "owner"} onNotice={setNotice} onError={setError} />
                 )}
-                <RewindPage key={`${selected.id}:${historyFile}`} serverId={selected.id} file={historyFile || undefined} onError={setError} onNotice={setNotice} confirm={confirmAction} />
+                <RewindPage key={`${selected.id}:${historyFile}`} serverId={selected.id} onSsh={!!selected.remoteHost} file={historyFile || undefined} onError={setError} onNotice={setNotice} confirm={confirmAction} />
               </>
             )}
           </div>
@@ -1088,7 +1110,7 @@ export function AddonsPage({ app }: { app: AppController }) {
               <button
                 className="button ghost small"
                 data-tip={!isOff(selected.status) && !selected.panelHost ? tr("Downloads now and applies when the server restarts.") : undefined}
-                onClick={openUpdatePlan}
+                onClick={() => openUpdatePlan()}
               >
                 <Icon name="import" />
                 {isOff(selected.status) || selected.remoteHost ? tr("Update all") : tr("Download and queue")}
@@ -1271,6 +1293,12 @@ export function AddonsPage({ app }: { app: AppController }) {
                 {tr("Clear")}
               </button>
               <span className="file-float-gap" />
+              {pickedAddons.some((name) => addonUpdateBy.has(name)) && (
+                <button className="button small" onClick={() => openUpdatePlan(pickedAddons)}>
+                  <Icon name="import" />
+                  {tr("Update")}
+                </button>
+              )}
               <button className="button small" onClick={() => void bulkToggleAddons(true)}>
                 <Icon name="power" />
                 {tr("Enable")}
@@ -1490,10 +1518,10 @@ export function AddonsPage({ app }: { app: AppController }) {
                         {update && (
                           <button
                             className="addon-new"
-                            data-tip={tr("Change version")}
+                            data-tip={tr("Update")}
                             onClick={(event) => {
                               event.stopPropagation();
-                              void openVersionPick(one);
+                              openUpdatePlan([one.fileName]);
                             }}
                           >
                             {tr("New version")}{" "}{update.newVersion}
@@ -1531,6 +1559,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                           </button>
                         }
                         items={[
+                          ...(update ? [{ label: tr("Update"), icon: "import" as const, onSelect: () => openUpdatePlan([one.fileName]) }] : []),
                           { label: tr("Change version"), icon: "tag", onSelect: () => void openVersionPick(one) },
                           ...(!onWeb
                             ? [{

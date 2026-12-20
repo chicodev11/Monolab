@@ -105,6 +105,62 @@ pub struct RewindEntry {
     pub by: Option<String>,
 }
 
+pub type Listing = Vec<(String, u64, u64)>;
+
+pub enum Look {
+    Text(String),
+    Skip,
+}
+
+const LIST_END: &str = "//listed";
+
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+pub fn far_command(folder: &str) -> String {
+    let dirs: Vec<String> = SKIP_DIRS.iter().map(|one| format!("-iname {}", quoted(one))).collect();
+    let files: Vec<String> = TEXT_EXTENSIONS.iter().map(|one| format!("-iname {}", quoted(&format!("*.{one}")))).collect();
+    format!(
+        "cd {} && {{ LC_ALL=C find . -maxdepth {} -type d \\( {} -o -name '.?*' ! -name .minecraft \\) -prune -o -type f \\( -name level.dat -o -size -{} \\( {} \\) \\) -printf '%T@\\t%s\\t%P\\n' 2>/dev/null; find . -maxdepth 0 -printf '{LIST_END}\\n'; }}",
+        quoted(folder),
+        MAX_DEPTH + 1,
+        dirs.join(" -o "),
+        MAX_FILE / 512 + 1,
+        files.join(" -o "),
+    )
+}
+
+pub fn far_listing(text: &str) -> Option<Listing> {
+    let body = text.trim_end().strip_suffix(LIST_END)?;
+    let rows: Listing = body
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, '\t');
+            let at = parts.next()?.parse::<f64>().ok()?;
+            let size = parts.next()?.parse::<u64>().ok()?;
+            Some((parts.next()?.to_string(), (at * 1000.0) as u64, size))
+        })
+        .collect();
+    let worlds: Vec<String> = rows
+        .iter()
+        .filter_map(|(path, _, _)| path.strip_suffix("level.dat"))
+        .filter(|one| one.ends_with('/'))
+        .map(str::to_string)
+        .collect();
+    let mut out: Listing = rows
+        .into_iter()
+        .filter(|(path, _, size)| {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            tracked_name(name) && *size <= MAX_FILE && !app_state(path) && !worlds.iter().any(|one| path.starts_with(one.as_str()))
+        })
+        .filter(|(path, _, _)| crate::app::paths::check_relative(path).is_ok())
+        .collect();
+    out.sort();
+    out.truncate(MAX_FILES);
+    Some(out)
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RewindVersions {
@@ -315,7 +371,38 @@ impl Store {
         }
     }
 
+    pub fn unread(&self, listing: &Listing) -> Vec<String> {
+        let index = self.read_index().unwrap_or_default();
+        listing
+            .iter()
+            .filter(|(path, mtime, size)| index.get(path).is_none_or(|one| one.mtime != *mtime || one.size != *size))
+            .map(|one| one.0.clone())
+            .collect()
+    }
+
+    pub fn look(&self, bytes: &[u8]) -> Result<Look, String> {
+        if looks_binary(bytes) {
+            return Ok(Look::Skip);
+        }
+        let hash = hash_of(bytes);
+        self.keep_object(&hash, bytes)?;
+        Ok(Look::Text(hash))
+    }
+
     pub fn scan(&self, root: &Path, by: &dyn Fn(&str, u64) -> Option<String>) -> Result<Vec<RewindEntry>, String> {
+        let read = |relative: &str| match fs::read(root.join(relative)) {
+            Ok(bytes) => self.look(&bytes),
+            Err(_) => Ok(Look::Skip),
+        };
+        self.record(walk(root), &read, by)
+    }
+
+    pub fn record(
+        &self,
+        listing: Listing,
+        read: &dyn Fn(&str) -> Result<Look, String>,
+        by: &dyn Fn(&str, u64) -> Option<String>,
+    ) -> Result<Vec<RewindEntry>, String> {
         let first = self.read_index().is_none();
         let mut index = self.read_index().unwrap_or_default();
         let mut found = HashSet::new();
@@ -326,28 +413,25 @@ impl Store {
             format!("{}-{counter:04}", now_millis())
         };
         let mut changed_index = first;
-        for (relative, mtime, size) in walk(root) {
+        for (relative, mtime, size) in listing {
             found.insert(relative.clone());
             let known = index.get(&relative);
             if known.is_some_and(|one| one.mtime == mtime && one.size == size) {
                 continue;
             }
-            let Ok(bytes) = fs::read(root.join(&relative)) else { continue };
-            if looks_binary(&bytes) {
-                continue;
-            }
-            let hash = hash_of(&bytes);
+            let Look::Text(hash) = read(&relative)? else { continue };
             changed_index = true;
             let before = known.map(|one| one.hash.clone());
             if before.as_deref() == Some(hash.as_str()) {
                 index.insert(relative, Seen { mtime, size, hash });
                 continue;
             }
-            self.keep_object(&hash, &bytes)?;
-            let quiet = before
-                .as_deref()
-                .and_then(|one| self.read_object(one))
-                .is_some_and(|old| only_comments_changed(&relative, &old, &String::from_utf8_lossy(&bytes)));
+            let quiet = relative.ends_with(".properties")
+                && before
+                    .as_deref()
+                    .and_then(|one| self.read_object(one))
+                    .zip(self.read_object(&hash))
+                    .is_some_and(|(old, new)| only_comments_changed(&relative, &old, &new));
             if !first && !quiet {
                 out.push(RewindEntry {
                     id: stamp(),
@@ -426,56 +510,73 @@ impl Store {
 
     pub fn versions(&self, root: &Path, id: &str) -> Result<RewindVersions, String> {
         let entry = self.find(id).ok_or("That change is no longer in the history.")?;
-        let text = |hash: &Option<String>| hash.as_deref().and_then(|one| self.read_object(one));
         let current = crate::app::paths::check_relative(&entry.path).ok().and_then(|rel| fs::read_to_string(root.join(rel)).ok());
-        Ok(RewindVersions { before: text(&entry.before), after: text(&entry.after), current })
+        Ok(self.versions_with(&entry, current))
     }
 
-    pub fn restore(&self, root: &Path, id: &str, side: &str) -> Result<RewindEntry, String> {
+    pub fn versions_with(&self, entry: &RewindEntry, current: Option<String>) -> RewindVersions {
+        let text = |hash: &Option<String>| hash.as_deref().and_then(|one| self.read_object(one));
+        RewindVersions { before: text(&entry.before), after: text(&entry.after), current }
+    }
+
+    pub fn side(&self, id: &str, side: &str) -> Result<(RewindEntry, Option<String>, Option<String>), String> {
         let entry = self.find(id).ok_or("That change is no longer in the history.")?;
         let hash = match side {
             "before" => entry.before.clone(),
             "after" => entry.after.clone(),
             _ => return Err("Choose before or after.".into()),
         };
-        let relative = crate::app::paths::check_relative(&entry.path)?;
-        let target = root.join(&relative);
+        let text = match &hash {
+            Some(hash) => Some(self.read_object(hash).ok_or("The saved content is missing.")?),
+            None => None,
+        };
+        Ok((entry, hash, text))
+    }
+
+    pub fn note_restored(&self, entry: &RewindEntry, hash: Option<String>, mtime: u64, size: u64) -> Result<RewindEntry, String> {
         let mut index = self.read_index().unwrap_or_default();
-        let previous = index.get(&entry.path).map(|one| one.hash.clone());
-        match &hash {
-            Some(hash) => {
-                let text = self.read_object(hash).ok_or("The saved content is missing.")?;
-                if let Some(parent) = relative.parent().filter(|one| !one.as_os_str().is_empty()) {
-                    fs::create_dir_all(root.join(parent)).map_err(|error| format!("Could not create the folder: {error}"))?;
-                }
-                let target = crate::app::paths::resolve_new_in_server(root, &entry.path)?;
-                fs::write(&target, text.as_bytes()).map_err(|error| format!("Could not write the file: {error}"))?;
-                let meta = fs::metadata(&target).map_err(|error| error.to_string())?;
-                let mtime =
-                    meta.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map(|at| at.as_millis() as u64).unwrap_or(0);
-                index.insert(entry.path.clone(), Seen { mtime, size: meta.len(), hash: hash.clone() });
-            }
-            None => {
-                if target.exists() {
-                    let real = crate::app::paths::resolve_in_server(root, &entry.path)?;
-                    fs::remove_file(real).map_err(|error| format!("Could not delete the file: {error}"))?;
-                }
-                index.remove(&entry.path);
-            }
-        }
+        let previous = match &hash {
+            Some(hash) => index.insert(entry.path.clone(), Seen { mtime, size, hash: hash.clone() }),
+            None => index.remove(&entry.path),
+        };
         self.write_index(&index)?;
         let done = RewindEntry {
             id: format!("{}-r", now_millis()),
             at: now_secs(),
             path: entry.path.clone(),
             kind: "restored".into(),
-            before: previous,
+            before: previous.map(|one| one.hash),
             after: hash,
             size: entry.size,
             by: None,
         };
         self.append(std::slice::from_ref(&done))?;
         Ok(done)
+    }
+
+    pub fn restore(&self, root: &Path, id: &str, side: &str) -> Result<RewindEntry, String> {
+        let (entry, hash, text) = self.side(id, side)?;
+        let relative = crate::app::paths::check_relative(&entry.path)?;
+        let (mut mtime, mut size) = (0, 0);
+        match text {
+            Some(text) => {
+                if let Some(parent) = relative.parent().filter(|one| !one.as_os_str().is_empty()) {
+                    fs::create_dir_all(root.join(parent)).map_err(|error| format!("Could not create the folder: {error}"))?;
+                }
+                let target = crate::app::paths::resolve_new_in_server(root, &entry.path)?;
+                fs::write(&target, text.as_bytes()).map_err(|error| format!("Could not write the file: {error}"))?;
+                let meta = fs::metadata(&target).map_err(|error| error.to_string())?;
+                mtime = meta.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map(|at| at.as_millis() as u64).unwrap_or(0);
+                size = meta.len();
+            }
+            None => {
+                if root.join(&relative).exists() {
+                    let real = crate::app::paths::resolve_in_server(root, &entry.path)?;
+                    fs::remove_file(real).map_err(|error| format!("Could not delete the file: {error}"))?;
+                }
+            }
+        }
+        self.note_restored(&entry, hash, mtime, size)
     }
 }
 
@@ -621,5 +722,52 @@ mod tests {
         assert_eq!(entry.by, None);
         let named = RewindEntry { by: Some("@amy".into()), ..entry };
         assert!(serde_json::to_string(&named).unwrap().contains(r#""by":"@amy""#));
+    }
+
+    #[test]
+    fn a_remote_listing_follows_the_same_rules() {
+        let text = [
+            "1700000000.1230000000\t8\tserver.properties",
+            "1700000001.0\t5\tplugins/Essentials/config.yml",
+            "1700000001.0\t2\tworld/level.dat",
+            "1700000001.0\t9\tworld/notes.txt",
+            "1700000001.0\t9\teula.txt",
+            "1700000001.0\t9\tplugins/Monolab/live.json",
+            "1700000001.0\t9\t../outside.yml",
+            "//listed",
+        ]
+        .join("\n");
+        let rows = far_listing(&text).unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                ("plugins/Essentials/config.yml".to_string(), 1_700_000_001_000, 5),
+                ("server.properties".to_string(), 1_700_000_000_123, 8)
+            ]
+        );
+        assert!(far_listing("1700000000.0\t8\tserver.properties").is_none(), "a cut-off listing is not trusted");
+        assert!(far_command("/srv/it's").contains(r"cd '/srv/it'\''s' &&"));
+    }
+
+    #[test]
+    fn a_remote_server_is_recorded_from_its_listing() {
+        let (_, store) = sandbox("far");
+        let put = |store: &Store, text: &'static str, at: u64| {
+            let listing = vec![("server.properties".to_string(), at, text.len() as u64)];
+            let unread = store.unread(&listing);
+            let read = |_: &str| store.look(text.as_bytes());
+            (unread.len(), store.record(listing, &read, &|_, _| None).unwrap())
+        };
+        assert_eq!(put(&store, "motd=hi\n", 1).0, 1);
+        assert_eq!(put(&store, "motd=hi\n", 1).0, 0);
+        let seen = put(&store, "motd=bye\n", 2).1;
+        assert_eq!(seen[0].kind, "changed");
+        let (entry, hash, text) = store.side(&seen[0].id, "before").unwrap();
+        assert_eq!(text.as_deref(), Some("motd=hi\n"));
+        store.note_restored(&entry, hash, 0, 0).unwrap();
+        assert!(put(&store, "motd=hi\n", 3).1.is_empty());
+        let failing = |_: &str| Err("The SSH connection closed.".to_string());
+        assert!(store.record(vec![("new.yml".into(), 1, 1)], &failing, &|_, _| None).is_err());
+        assert_eq!(store.list(None, 10).len(), 2, "a failed look records nothing");
     }
 }

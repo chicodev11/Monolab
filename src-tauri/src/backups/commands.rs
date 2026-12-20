@@ -1,13 +1,105 @@
 use crate::app::locks::LockExt;
 use crate::*;
 
+fn far_turn(id: &str) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    static TURNS: std::sync::LazyLock<Mutex<HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>> =
+        std::sync::LazyLock::new(Default::default);
+    TURNS.locked().entry(id.to_string()).or_default().clone()
+}
+
+async fn far_look(app: &AppHandle, instance: &ServerInstance, store: &backups::rewind::Store) -> Result<u32, String> {
+    use futures_util::StreamExt;
+    let conn = remote::connect(app, &instance.remote_host).await?;
+    let listed = conn.run_long(&backups::rewind::far_command(&instance.path)).await?.stdout;
+    let listing = backups::rewind::far_listing(&listed)
+        .ok_or("Could not list the server's files over SSH. Change history needs the standard Linux find command.")?;
+    let mut looks = HashMap::new();
+    let mut reads = futures_util::stream::iter(store.unread(&listing))
+        .map(|path| async move {
+            let got = remote::read_bytes(app, &instance.remote_host, &instance.path, &path, backups::rewind::MAX_FILE).await;
+            (path, got)
+        })
+        .buffer_unordered(4);
+    while let Some((path, got)) = reads.next().await {
+        let look = match got {
+            Ok(bytes) => store.look(&bytes)?,
+            Err(error) if remote::is_missing(&error) || error.contains("too large") || error.to_lowercase().contains("denied") => {
+                backups::rewind::Look::Skip
+            }
+            Err(error) => return Err(error),
+        };
+        looks.insert(path, look);
+    }
+    let read = |path: &str| {
+        Ok(match looks.get(path) {
+            Some(backups::rewind::Look::Text(hash)) => backups::rewind::Look::Text(hash.clone()),
+            _ => backups::rewind::Look::Skip,
+        })
+    };
+    let _held = REWIND_LOCK.locked();
+    Ok(store.record(listing, &read, &|path, at| files::authorship::who_changed(&instance.id, path, at))?.len() as u32)
+}
+
+pub(crate) async fn far_rewind_scan(app: &AppHandle, instance: &ServerInstance) -> Result<u32, String> {
+    let turn = far_turn(&instance.id);
+    let _turn = turn.lock().await;
+    far_look(app, instance, &rewind_history(app, instance)?).await
+}
+
+async fn far_rewind_versions(app: &AppHandle, instance: &ServerInstance, entry: &str) -> Result<backups::rewind::RewindVersions, String> {
+    let store = rewind_history(app, instance)?;
+    let found = store.find(entry).ok_or("That change is no longer in the history.")?;
+    let current = match remote::read_text(app, &instance.remote_host, &instance.path, &found.path).await {
+        Ok(text) => Some(text),
+        Err(error) if remote::is_missing(&error) => None,
+        Err(error) => return Err(error),
+    };
+    Ok(store.versions_with(&found, current))
+}
+
+async fn far_rewind_restore(
+    app: &AppHandle,
+    instance: &ServerInstance,
+    entry: &str,
+    side: &str,
+) -> Result<backups::rewind::RewindEntry, String> {
+    let turn = far_turn(&instance.id);
+    let _turn = turn.lock().await;
+    let store = rewind_history(app, instance)?;
+    far_look(app, instance, &store).await?;
+    let (found, hash, text) = store.side(entry, side)?;
+    app::paths::check_relative(&found.path)?;
+    let conn = remote::connect(app, &instance.remote_host).await?;
+    let at = format!("{}/{}", instance.path.trim_end_matches('/'), found.path);
+    match text {
+        Some(text) => {
+            let parent = at.rsplit_once('/').map(|one| one.0).unwrap_or(".");
+            conn.run(&format!("mkdir -p {}", remote::quote(parent))).await?.ok()?;
+            remote::write_text(app, &instance.remote_host, &instance.path, &found.path, &text).await?;
+        }
+        None => {
+            conn.run(&format!("rm -f {}", remote::quote(&at))).await?.ok()?;
+        }
+    }
+    let _held = REWIND_LOCK.locked();
+    store.note_restored(&found, hash, 0, 0)
+}
+
+fn over_ssh(app: &AppHandle, id: &str) -> Result<Option<ServerInstance>, String> {
+    let instance = instance_by_id(app, id)?;
+    Ok((!instance.remote_host.is_empty() && instance.panel_host.is_empty()).then_some(instance))
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn rewind_scan(app: AppHandle, id: String) -> Result<u32, String> {
-    let (store, root) = rewind_store(&app, &id)?;
     if rewind_off_marker(&app, &id)?.exists() {
         return Ok(0);
     }
+    if let Some(instance) = over_ssh(&app, &id)? {
+        return off_runtime(|| tauri::async_runtime::block_on(far_rewind_scan(&app, &instance)));
+    }
+    let (store, root) = rewind_store(&app, &id)?;
     let _held = REWIND_LOCK.locked();
     Ok(store.scan(&root, &|path, at| files::authorship::who_changed(&id, path, at))?.len() as u32)
 }
@@ -20,13 +112,16 @@ pub(crate) fn rewind_list(
     path: Option<String>,
     limit: u32,
 ) -> Result<Vec<backups::rewind::RewindEntry>, String> {
-    let (store, _) = rewind_store(&app, &id)?;
+    let store = rewind_history(&app, &instance_by_id(&app, &id)?)?;
     Ok(store.list(path.as_deref(), limit.clamp(1, backups::rewind::KEEP as u32) as usize))
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn rewind_versions(app: AppHandle, id: String, entry: String) -> Result<backups::rewind::RewindVersions, String> {
+    if let Some(instance) = over_ssh(&app, &id)? {
+        return off_runtime(|| tauri::async_runtime::block_on(far_rewind_versions(&app, &instance, &entry)));
+    }
     let (store, root) = rewind_store(&app, &id)?;
     store.versions(&root, &entry)
 }
@@ -34,10 +129,14 @@ pub(crate) fn rewind_versions(app: AppHandle, id: String, entry: String) -> Resu
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn rewind_restore(app: AppHandle, id: String, entry: String, side: String) -> Result<backups::rewind::RewindEntry, String> {
-    let (store, root) = rewind_store(&app, &id)?;
-    let _held = REWIND_LOCK.locked();
-    store.scan(&root, &|path, at| files::authorship::who_changed(&id, path, at))?;
-    let done = store.restore(&root, &entry, &side)?;
+    let done = if let Some(instance) = over_ssh(&app, &id)? {
+        off_runtime(|| tauri::async_runtime::block_on(far_rewind_restore(&app, &instance, &entry, &side)))?
+    } else {
+        let (store, root) = rewind_store(&app, &id)?;
+        let _held = REWIND_LOCK.locked();
+        store.scan(&root, &|path, at| files::authorship::who_changed(&id, path, at))?;
+        store.restore(&root, &entry, &side)?
+    };
     record_audit(&app, &id, "Files", "Rewind", &format!("Restored {} ({side} a change).", done.path));
     Ok(done)
 }

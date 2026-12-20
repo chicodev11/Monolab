@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
 const PREFIX: &str = "team~";
+pub const NO_SERVER: &str = "no-server";
 pub const RULES_FILE: &str = "AGENTS.md";
 const RULES_MAX: usize = 64 * 1024;
 const RULES_IN_BRIEFING: usize = 16 * 1024;
@@ -97,6 +98,9 @@ fn known() -> &'static Mutex<HashMap<String, Heard>> {
 }
 
 pub(crate) fn instance_for(app: &AppHandle, server: &str) -> Result<crate::ServerInstance, String> {
+    if server == NO_SERVER {
+        return shared_instance(server, "General", "", "");
+    }
     let Some(target) = parse(server) else { return crate::instance_by_id(app, server) };
     let cached = known().locked().get(server).cloned();
     let (name, core, version) = match cached {

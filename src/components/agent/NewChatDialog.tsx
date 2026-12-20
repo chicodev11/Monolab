@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { AcpAgent } from "../../lib/bindings";
 import { savedCodeMode } from "../../lib/claudeChatStore";
 import { tr } from "../../lib/i18n";
+import { NO_SERVER } from "../../lib/teamServers";
 import { commands } from "../../lib/ipc";
 import { Switch } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
@@ -39,13 +40,19 @@ export function NewChatDialog({
   const [agent, setAgent] = useState(lastAgent);
   const [codeMode, setCodeMode] = useState(savedCodeMode);
   const [acp, setAcp] = useState<AcpAgent[] | null>(null);
+  const [shown, setShown] = useState(false);
+  if (open !== shown) {
+    setShown(open);
+    if (open) {
+      setServer(wanted || servers[0]?.id || "");
+      setAgent(lastAgent());
+      setCodeMode(savedCodeMode());
+    }
+  }
   useEffect(() => {
     if (!open) return;
-    setServer(wanted || servers[0]?.id || "");
-    setAgent(lastAgent());
-    setCodeMode(savedCodeMode());
     void commands.acpAgents(false).then(setAcp, () => setAcp([]));
-  }, [open, wanted, servers]);
+  }, [open]);
 
   const agents = [
     { value: "claude", label: "Claude" },
@@ -93,7 +100,7 @@ export function NewChatDialog({
             <Dropdown
               className="new-chat-pick"
               value={server}
-              icon="server"
+              icon={server === NO_SERVER ? "sparkles" : "server"}
               search={servers.length > 6 ? tr("Find a server") : undefined}
               options={servers.map((one) => ({ value: one.id, label: one.name, hint: one.detail || undefined }))}
               onChange={setServer}
@@ -113,6 +120,7 @@ export function NewChatDialog({
               <Switch aria-label={tr("Code mode")} checked={codeMode} onChange={(event) => setCodeMode(event.target.checked)} />
             </label>
           )}
+          {server === NO_SERVER && <p className="new-chat-note">{tr("This chat isn't tied to one server. The agent can look at any of your servers when you ask.")}</p>}
           {agent === "codex" && <p className="new-chat-note">{tr("Codex keeps one conversation per server. A new one deletes the last.")}</p>}
           <div className="new-chat-foot">
             <button type="button" className="button primary" disabled={!server} data-tip={(!server) ? tr("Choose a server first.") : undefined} onClick={create}>

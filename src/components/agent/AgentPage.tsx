@@ -8,6 +8,7 @@ import type { ChatSession, ClaudeAccounts, ClaudeInfo } from "../../lib/bindings
 import { CODEX_CHAT, NEW_CODEX_CHAT, setServerAccount, useChatEntry } from "../../lib/claudeChatStore";
 import { AskDialog, type AskRequest } from "../dialogs/AskDialog";
 import { tr } from "../../lib/i18n";
+import { NO_SERVER } from "../../lib/teamServers";
 import { DropdownMenu, EmptyState, List, ListRow, LongText } from "../primitives";
 import { ChatUsage, ClaudeChat, type Engine } from "./ClaudeChat";
 import { SkillsPanel } from "./SkillsPanel";
@@ -514,7 +515,7 @@ export function AgentPage({
               onSelect: () => setManaging((was) => !was),
             },
             { label: tr("Skills"), icon: "library", disabled: more || !installed, checked: skillsOpen, onSelect: () => { setRulesOpen(false); setSkillsOpen((was) => !was); } },
-            { label: tr("Agent rules"), icon: "memo", hint: tr("What every agent on this server follows"), checked: rulesOpen, onSelect: () => { setSkillsOpen(false); setRulesOpen((was) => !was); } },
+            ...(server.id === NO_SERVER ? [] : [{ label: tr("Agent rules"), icon: "memo" as const, hint: tr("What every agent on this server follows"), checked: rulesOpen, onSelect: () => { setSkillsOpen(false); setRulesOpen((was) => !was); } }]),
             {
               label: tr("Open the work folder"),
               icon: "folder",

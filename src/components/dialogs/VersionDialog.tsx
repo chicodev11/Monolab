@@ -55,6 +55,8 @@ export function VersionDialog({
   iconUrl,
   currentFile,
   versions,
+  error = "",
+  onRetry,
   gameVersion,
   busy,
   onCancel,
@@ -64,6 +66,8 @@ export function VersionDialog({
   iconUrl?: string | null;
   currentFile: string;
   versions: AddonVersion[] | null;
+  error?: string;
+  onRetry?: () => void;
   gameVersion: string;
   busy: boolean;
   onCancel: () => void;
@@ -138,6 +142,16 @@ export function VersionDialog({
             <div className="ver-scroll">
               {!versions ? (
                 <p className="muted tool-empty">{tr("Loading versions…")}</p>
+              ) : error && !versions.length ? (
+                <div className="ver-failed">
+                  <p className="muted tool-empty">{tr("Couldn't load the versions.")}</p>
+                  {onRetry && (
+                    <button type="button" className="button secondary small" onClick={onRetry}>
+                      <Icon name="refresh" />
+                      {tr("Try again")}
+                    </button>
+                  )}
+                </div>
               ) : shown.length ? (
                 <List variant="plain" density="compact">
                 {shown.map((item) => (
@@ -196,6 +210,7 @@ export function VersionDialog({
           </div>
         </div>
 
+        {error && <p className="ver-error" role="alert">{error}</p>}
         <div className="ver-foot">
           {hidden > 0 && (
             <span className="ver-toggle">

@@ -223,7 +223,7 @@ export function OverviewPage({ server, panelName, onVersion, onReport, onDefault
   );
 
   return (
-        <div className="tool-content overview">
+        <div className="overview">
           <div className="overview-scroll">
           {server.status === "crashed" && onReport ? (
             <CrashBox server={server} onReport={onReport} />

@@ -1168,13 +1168,18 @@ fn ran_minutes(process: &ManagedProcess) -> u64 {
 
 static REWIND_LOCK: Mutex<()> = Mutex::new(());
 
+fn rewind_history(app: &AppHandle, instance: &ServerInstance) -> Result<backups::rewind::Store, String> {
+    if !instance.panel_host.is_empty() {
+        return Err("Change history isn't available for panel servers.".into());
+    }
+    Ok(backups::rewind::Store::open(instance_data_dir(app, &instance.id)?.join("rewind")))
+}
+
 fn rewind_store(app: &AppHandle, id: &str) -> Result<(backups::rewind::Store, PathBuf), String> {
     let instance = instance_by_id(app, id)?;
-    if !instance.remote_host.is_empty() || !instance.panel_host.is_empty() {
-        return Err("Rewind keeps history for servers on this PC only.".into());
-    }
+    let store = rewind_history(app, &instance)?;
     let root = Path::new(&instance.path).canonicalize().map(plain_path).map_err(|_| "The server folder is missing.".to_string())?;
-    Ok((backups::rewind::Store::open(instance_data_dir(app, id)?.join("rewind")), root))
+    Ok((store, root))
 }
 
 fn rewind_off_marker(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
@@ -1308,6 +1313,26 @@ fn start_content_sync(app: AppHandle) {
                 };
                 if still && (!changed.is_empty() || !removed.is_empty()) {
                     let _ = tauri::async_runtime::block_on(sync_link(&app, &instance.id, &link.id));
+                }
+            }
+        }
+    });
+}
+
+fn start_far_rewind_watcher(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(45)).await;
+            let instances = load_instances(&app).unwrap_or_default();
+            for instance in instances.iter().filter(|one| !one.remote_host.is_empty() && one.panel_host.is_empty()) {
+                let away = ssh_paused(&app, &instance.remote_host)
+                    || app.state::<AppState>().remote_unreachable.locked().contains(&instance.remote_host);
+                if away || rewind_off_marker(&app, &instance.id).map(|one| one.exists()).unwrap_or(true) {
+                    continue;
+                }
+                let found = far_rewind_scan(&app, instance).await.unwrap_or(0);
+                if found > 0 {
+                    let _ = app.emit("rewind-changed", serde_json::json!({ "serverId": instance.id, "count": found }));
                 }
             }
         }
@@ -6009,6 +6034,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             lan_ip,
             vps_tunnel_state,
             relay_state,
+            ssh_port_open,
             names_refresh,
             vps_tunnel_start,
             vps_tunnel_stop,
@@ -6206,6 +6232,7 @@ pub fn run() {
             start_backup_scheduler(app.handle().clone());
             start_lag_watcher(app.handle().clone());
             start_rewind_watcher(app.handle().clone());
+            start_far_rewind_watcher(app.handle().clone());
             start_content_sync(app.handle().clone());
             start_remote_watcher(app.handle().clone());
             remote::panel_live::start_watcher(app.handle().clone());

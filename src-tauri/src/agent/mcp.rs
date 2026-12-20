@@ -114,8 +114,11 @@ fn serve(app: &AppHandle, token: &str, mut stream: TcpStream) -> std::io::Result
     let target = parts.next().unwrap_or_default();
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     let path = path.to_string();
-    let locked: Option<String> =
-        query.split('&').find_map(|pair| pair.strip_prefix("server=")).map(str::to_string).filter(|id| !id.is_empty());
+    let locked: Option<String> = query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("server="))
+        .map(str::to_string)
+        .filter(|id| !id.is_empty() && id != crate::agent::team_agent::NO_SERVER);
     if path != "/mcp" {
         return reply(&mut stream, 404, "text/plain", b"not found");
     }
@@ -632,7 +635,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "setup_live_settings", description: "Turn on the management server in server.properties (this computer or SSH, never panels) so live_settings works. Applies at the next start: restart_server afterwards if the user agrees.", args: &[SERVER], read_only: false, destructive: false },
     Tool { name: "set_live_setting", description: "Change one live setting on the running server now (key from live_settings, e.g. difficulty, max_players, view_distance). The server keeps it in server.properties too.", args: &[SERVER, ("key", "string", "Setting key from live_settings.", true), ("value", "string", "New value: true/false, a number or a word (e.g. hard).", true)], read_only: false, destructive: false },
     Tool { name: "set_gamerule", description: "Change one game rule on the running server now (key from live_settings, as the server names it).", args: &[SERVER, ("rule", "string", "Game rule key from live_settings.", true), ("value", "string", "true/false or a number.", true)], read_only: false, destructive: false },
-    Tool { name: "rewind_history", description: "Rewind: recent changes to the server's text files (configs, studio files…), newest first, with who made them. Servers on this computer only (a teammate's server: the host's computer). Use an entry id with rewind_show or rewind_restore.", args: &[SERVER, ("path", "string", "Only this file (relative to the server folder).", false), ("limit", "integer", "How many (default 30).", false)], read_only: true, destructive: false },
+    Tool { name: "rewind_history", description: "Rewind: recent changes to the server's text files (configs, studio files…), newest first, with who made them. Servers on this computer and over SSH, not panel servers. Use an entry id with rewind_show or rewind_restore.", args: &[SERVER, ("path", "string", "Only this file (relative to the server folder).", false), ("limit", "integer", "How many (default 30).", false)], read_only: true, destructive: false },
     Tool { name: "rewind_show", description: "One Rewind change: the file before it, after it, and as it is now.", args: &[SERVER, ("entry", "string", "Entry id from rewind_history.", true)], read_only: true, destructive: false },
     Tool { name: "rewind_restore", description: "Put a file back as it was before (undo) or after a Rewind change. The file's current text is kept in Rewind first, so this can be undone too. Tell the user which file you put back.", args: &[SERVER, ("entry", "string", "Entry id from rewind_history.", true), ("side", "string", "before (undo the change, default) or after.", false)], read_only: false, destructive: true },
     Tool { name: "list_backups", description: "Backups of a server.", args: &[SERVER], read_only: true, destructive: false },

@@ -9,7 +9,7 @@ use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode};
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 pub const ALPN_PROXY: &[u8] = b"monolab/proxy/1";
 const PROXY_ID: &str = "a239a770992e59818d77b77c58d2decdd612e00f5a23901176a6ea95120d7565";
@@ -132,8 +132,13 @@ fn local_port(app: &AppHandle, id: &str) -> Option<u16> {
     (one.remote_host.is_empty() && one.panel_host.is_empty()).then_some(one.port)
 }
 
+fn tunnel_end(app: &AppHandle, id: &str) -> Option<(String, u16)> {
+    let one = crate::instance_by_id(app, id).ok()?;
+    one.panel_host.is_empty().then_some((one.remote_host, one.port))
+}
+
 fn running(app: &AppHandle, id: &str) -> bool {
-    local_port(app, id).is_some() && crate::server_on(app, &app.state::<crate::AppState>(), id).unwrap_or(false)
+    tunnel_end(app, id).is_some() && crate::server_on(app, &app.state::<crate::AppState>(), id).unwrap_or(false)
 }
 
 pub fn start(app: &AppHandle) {
@@ -301,7 +306,13 @@ async fn connect(app: &AppHandle) -> Result<(), String> {
                 if !relayed || !running(&app, &id) {
                     return;
                 }
-                let Some(port) = local_port(&app, &id) else { return };
+                let Some((host, port)) = tunnel_end(&app, &id) else { return };
+                if !host.is_empty() {
+                    let Ok(conn) = crate::remote::connect(&app, &host).await else { return };
+                    let Ok(stream) = conn.forward("127.0.0.1", port).await else { return };
+                    pipe(stream, send, recv).await;
+                    return;
+                }
                 let Ok(stream) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await else { return };
                 let _ = stream.set_nodelay(true);
                 pipe(stream, send, recv).await;
@@ -311,8 +322,8 @@ async fn connect(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-async fn pipe(stream: tokio::net::TcpStream, mut send: SendStream, mut recv: RecvStream) {
-    let (mut reader, mut writer) = stream.into_split();
+async fn pipe<S: AsyncRead + AsyncWrite>(stream: S, mut send: SendStream, mut recv: RecvStream) {
+    let (mut reader, mut writer) = tokio::io::split(stream);
     let up = async {
         let mut buffer = vec![0u8; CHUNK];
         while let Ok(Some(size)) = recv.read(&mut buffer).await {

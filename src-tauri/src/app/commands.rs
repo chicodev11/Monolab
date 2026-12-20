@@ -199,7 +199,7 @@ pub(crate) fn update_launch_settings(
 ) -> Result<InstanceView, String> {
     if instance_by_id(&app, &input.id).is_ok_and(|one| !one.panel_host.is_empty()) {
         return Err(
-            "Memory and Java for panel servers are set by the panel. Change them in the startup variables of the launch settings.".into()
+            "Memory and Java for panel servers are set by the panel. Change them in the startup variables in the Startup tab.".into()
         );
     }
     let _store = lock_instance_store();

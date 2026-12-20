@@ -8,6 +8,7 @@ import { EmptyState } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { ChangePreview, changeOf, type AgentChange } from "./ChangePreview";
+import { NO_SERVER } from "../../lib/teamServers";
 import { ChatStarters, Markdown, TodoPanel } from "./ClaudeChat";
 
 type Line =
@@ -534,9 +535,9 @@ export function AcpPanel({
             {lines.length === 0 && (
               <div className="chat-hello">
                 <Icon name="sparkles" />
-                <strong>{tr("Chat with {0} about {1}", [name, server.name])}</strong>
+                <strong>{server.id === NO_SERVER ? tr("What can I help with?") : tr("Chat with {0} about {1}", [name, server.name])}</strong>
                 <p className="muted">{tr("It reads logs, edits files and runs tools through Monolab, and asks here before risky steps.")}</p>
-                <ChatStarters onPick={(prompt) => void send(prompt)} />
+                {server.id !== NO_SERVER && <ChatStarters onPick={(prompt) => void send(prompt)} />}
               </div>
             )}
             {lines.map((line, at) =>

@@ -584,6 +584,7 @@ export const commands = {
 	lanIp: () => __TAURI_INVOKE<string>("lan_ip"),
 	vpsTunnelState: (id: string) => __TAURI_INVOKE<VpsTunnel>("vps_tunnel_state", { id }),
 	relayState: () => __TAURI_INVOKE<RelayState>("relay_state"),
+	sshPortOpen: (id: string) => __TAURI_INVOKE<boolean>("ssh_port_open", { id }),
 	namesRefresh: () => __TAURI_INVOKE<void>("names_refresh"),
 	vpsTunnelStart: (id: string, host: string, port: number) => __TAURI_INVOKE<VpsTunnel>("vps_tunnel_start", { id, host, port }),
 	vpsTunnelStop: (id: string, forget: boolean) => __TAURI_INVOKE<VpsTunnel>("vps_tunnel_stop", { id, forget }),

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { BrowseEntry } from "../../lib/bindings";
 import { useChatEntry } from "../../lib/claudeChatStore";
 import { tr } from "../../lib/i18n";
+import { NO_SERVER } from "../../lib/teamServers";
 import { commands } from "../../lib/ipc";
 import { Icon } from "../ui/Icon";
 import { changeOf, ChangePreview, type AgentChange } from "./ChangePreview";
@@ -22,6 +23,7 @@ export function AgentSidePanel({ server }: { server: string }) {
           >
             {tr("Changes")}
           </button>
+          {server !== NO_SERVER && (
           <button
             type="button"
             className={tab === "files" ? "on" : ""}
@@ -29,6 +31,7 @@ export function AgentSidePanel({ server }: { server: string }) {
           >
             {tr("Server folder")}
           </button>
+          )}
           <button
             type="button"
             className={tab === "work" ? "on" : ""}

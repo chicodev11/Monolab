@@ -14,6 +14,7 @@ import {
 } from "../../lib/claudeChatStore";
 import {
   isSharedRef,
+  NO_SERVER,
   sharedServers,
   type SharedServer,
 } from "../../lib/teamServers";
@@ -48,6 +49,11 @@ function saveOrder(key: string, value: unknown) {
 function ordered(ids: string[], order: string[]): string[] {
   const known = order.filter((id) => ids.includes(id));
   return [...known, ...ids.filter((id) => !known.includes(id))];
+}
+
+function iconOf(server: string) {
+  if (server === NO_SERVER) return "sparkles" as const;
+  return isSharedRef(server) ? ("users" as const) : ("server" as const);
 }
 
 function startFor(server: string): Open {
@@ -98,6 +104,7 @@ export function AgentHome({
         name: one.name,
         detail: tr("@{0}'s PC · {1}", [one.host, one.team]),
       })),
+      ...(focus === undefined ? [{ id: NO_SERVER, name: tr("No server"), detail: "" }] : []),
     ];
     return focus === undefined ? all : all.filter((one) => one.id === focus);
   }, [own, shared, focus]);
@@ -453,6 +460,7 @@ export function AgentHome({
               );
             const ids = list.map((one) => one.id);
             if (needle && !list.length) return null;
+            if (server.id === NO_SERVER && !list.length && shown?.server !== NO_SERVER) return null;
             const closed = folded.has(server.id);
             return (
               <section
@@ -479,7 +487,7 @@ export function AgentHome({
                   >
                     <span className="agent-group-tile">
                       <Icon
-                        name={isSharedRef(server.id) ? "users" : "server"}
+                        name={iconOf(server.id)}
                       />
                     </span>
                     <strong>{server.name}</strong>
@@ -680,7 +688,7 @@ export function AgentHome({
                       data-tip={current.detail || undefined}
                     >
                       <Icon
-                        name={isSharedRef(current.id) ? "users" : "server"}
+                        name={iconOf(current.id)}
                       />
                       <strong>{current.name}</strong>
                     </span>
@@ -726,7 +734,7 @@ export function AgentHome({
                   }
                 />
                 {panel && !compact && (
-                  <AgentSidePanel server={current.id} />
+                  <AgentSidePanel key={current.id} server={current.id} />
                 )}
               </div>
             </>

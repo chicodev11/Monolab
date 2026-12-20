@@ -294,6 +294,18 @@ pub(crate) async fn public_address() -> Result<String, String> {
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) async fn ssh_port_open(app: AppHandle, id: String) -> Result<bool, String> {
+    let instance = instance_by_id(&app, &id)?;
+    if instance.remote_host.is_empty() {
+        return Err("This server isn't on an SSH server.".into());
+    }
+    let conn = remote::connect(&app, &instance.remote_host).await?;
+    let open = conn.forward("127.0.0.1", instance.port).await.is_ok();
+    Ok(open)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub(crate) fn relay_state() -> network::names::RelayState {
     network::names::state()
 }
