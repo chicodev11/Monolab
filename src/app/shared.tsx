@@ -335,7 +335,6 @@ export const instanceNav = (): {
   { id: "storage", label: tr("Storage"), icon: "archive" },
   { id: "memo", label: tr("Memo"), icon: "memo" },
 ];
-export const SETTINGS_TOOLS: Tool[] = ["overview", "properties", "startup", "reach", "network", "addon", "psettings", "software"];
 export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "more" | "app">> = {
   overview: "server",
   console: "server",

@@ -47,8 +47,10 @@ export function TitleBar({
     <div className="titlebar" data-tauri-drag-region>
       <span className="titlebar-name" data-tauri-drag-region>
         <svg className="titlebar-mark" viewBox="0 0 32 32" aria-hidden>
-          <rect width="32" height="32" rx="9" />
-          <path d="M9 11.5h14M9 16h14M9 20.5h14" />
+          <rect width="32" height="32" rx="8" />
+          <path d="M9 9h14M9 23h14" />
+          <path className="lit" d="M9 16h14" />
+          <circle cx="23" cy="16" r="1.6" />
         </svg>
         {title}
       </span>

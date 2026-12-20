@@ -67,7 +67,7 @@ import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime, isOff } from "../lib/format";
-import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SETTINGS_TOOLS, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
+import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 import { useFlag } from "../lib/alpha";
 import { turnPage } from "../lib/motion";
 import { mayLeave } from "../lib/leaveGuard";
@@ -482,7 +482,6 @@ export function useAppController() {
   const attention = useAttention();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("console");
-  const [serverPane, setServerPane] = useState<Tool | null>(null);
   const [loading, setLoading] = useState(true);
   const [webReady, setWebReady] = useState<boolean | null>(onWeb ? null : true);
   useEffect(() => {
@@ -2326,15 +2325,8 @@ ${payload.plugin}`;
     if (!onWeb) void commands.countTab(next).catch(() => {});
     if (next === "config") next = "properties";
     if (!mayLeave()) return false;
-    if (SETTINGS_TOOLS.includes(next)) {
-      if ((page !== "instance" || instance.id !== selected?.id) && (await loadTool("console", instance)) === false) return false;
-      if (next === "addon") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
-      setServerPane(next);
-      return;
-    }
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
     if (!keepBrowse) {
-      setServerPane(null);
       setBrowseOpen(false);
       setProjectView(null);
       setLogView("read");
@@ -2354,7 +2346,7 @@ ${payload.plugin}`;
     setToolLoading(true);
     try {
       if (next === "studio") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
-      if (next === "monitor") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
+      if (next === "monitor" || next === "addon") void commands.addonStatus(instance.id).then(setAddon).catch(() => {});
       if (next === "addons") {
         setAddonTab(addonKind(instance.core) ?? "plugin");
         setAddons(await commands.scanAddons(instance.id));
@@ -2409,10 +2401,7 @@ ${payload.plugin}`;
   const selectedUnreachable = !!selected?.unreachable;
   const wasUnreachable = useRef(selectedUnreachable);
   useEffect(() => {
-    if (wasUnreachable.current && !selectedUnreachable && page === "instance") {
-      if (serverPane === "properties") setPropsReload((count) => count + 1);
-      else if (["rewind", "git"].includes(tool)) void loadTool(tool);
-    }
+    if (wasUnreachable.current && !selectedUnreachable && page === "instance" && ["properties", "rewind", "git"].includes(tool)) void loadTool(tool);
     wasUnreachable.current = selectedUnreachable;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedUnreachable]);
@@ -2444,7 +2433,6 @@ ${payload.plugin}`;
     setModal("none");
     setTaskDraft(null);
     setSessionOpen(null);
-    setServerPane(null);
     setPage("home");
     setSelectedId(null);
     setHomeView("servers");
@@ -4934,7 +4922,7 @@ ${payload.plugin}`;
     }
     syncNavState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, addonView, playerTab, backupOpen, homeView, innerSub, monolinkView]);
+  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, propsTab, addonView, playerTab, backupOpen, homeView, innerSub, monolinkView]);
   function subPlace() {
     if (page === "instance" && tool === "studio" && innerSub.startsWith("studio:")) return innerSub;
     if (page === "home" && homeView === "agent" && innerSub.startsWith("agent:")) return innerSub;
@@ -4943,6 +4931,7 @@ ${payload.plugin}`;
   }
   function innerPlace(): Pick<NavPoint, "view" | "item"> {
     if (tool === "logs") return { view: logView, item: openCrash ?? "" };
+    if (tool === "properties") return { view: propsTab };
     if (tool === "addons") return { view: addonView };
     if (tool === "players") return { view: playerTab };
     if (tool === "backups") return { item: backupOpen ?? "" };
@@ -4953,6 +4942,7 @@ ${payload.plugin}`;
       setLogView(point.view && point.view !== "team" ? point.view : "read");
       setOpenCrash(point.item || null);
     }
+    if (point.tool === "properties" && point.view) setPropsTab(point.view as Category);
     if (point.tool === "addons") setAddonView(point.view === "settings" ? "settings" : "list");
     if (point.tool === "players" && point.view) setPlayerTab((point.view === "recent" ? "all" : point.view) as typeof playerTab);
     if (point.tool === "backups") setBackupOpen(point.item || null);
@@ -5181,7 +5171,7 @@ ${payload.plugin}`;
     const target = historyAt.current + step;
     const point = historyRef.current[target];
     if (!point) return;
-    if (!mayLeave()) return;
+    if ((point.page !== "instance" || point.instanceId !== selected?.id || point.tool !== "properties") && !mayLeave()) return;
     if ((point.page !== "instance" || point.instanceId !== selected?.id || point.tool !== "files") && editorDirtyHere()) {
       void leaveEditor().then((ok) => ok && travelTo(step));
       return;
@@ -5191,7 +5181,6 @@ ${payload.plugin}`;
     travelling.current = true;
     travelSeen.current = null;
     restoreSpots(point.scroll);
-    setServerPane(null);
     const seq = ++travelSeq.current;
     setModal(point.panel ?? "none");
     if (point.panel === "monolink" && point.pv) setMonolinkView(point.pv as typeof monolinkView);
@@ -5274,9 +5263,6 @@ ${payload.plugin}`;
   const openPopups = () => [...document.querySelectorAll<HTMLElement>(".modal-backdrop:not(.as-panel)")];
   function goForward() {
     if (!document.querySelector(".dropdown-menu, .context-menu") && !openPopups().length) travelTo(1);
-  }
-  function closeServerPane() {
-    if (mayLeave()) setServerPane(null);
   }
   function goBack() {
     const escape = () => {
@@ -5588,10 +5574,6 @@ ${payload.plugin}`;
         </span>
       </>
     )}
-    <button type="button" className="button secondary wb-pill wb-gear" onClick={() => void loadTool(toolAllowed(selected.core, "properties") && !onNode ? "properties" : "overview")}>
-      <Icon name="settings" />
-      {tr("Settings")}
-    </button>
     {((!onWeb && !selected.remoteHost && !selected.panelHost) || !onNode) && (
       <button
         type="button"
@@ -5793,10 +5775,8 @@ ${payload.plugin}`;
     getPack,
     glyphLooks,
     goAgent,
-    closeServerPane,
     goBack,
     goForward,
-    serverPane,
     goClient,
     goFolder,
     goHome,

@@ -433,13 +433,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
   .app-frame .modal-backdrop.tabbed > .add-modal { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
   .settings-tabs.ui-tabs { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); overflow: auto hidden; }
 }
-.server-settings .settings-dialog-body > .tool-content { padding-top: 0; }
-.modal-backdrop.server-settings .settings-dialog-body.app-settings:has(> .props-page) { display: flex; flex-direction: column; padding-bottom: 0; overflow: hidden; }
-.server-settings .settings-dialog-body > .props-page { flex: 1; min-height: 0; }
-.server-settings .props-bar { flex-wrap: wrap; }
-.server-settings .props-bar > .ui-tabs { flex: 1 1 100%; }
-.modal-backdrop.server-settings .props-bar > .props-search { flex: 1; width: auto; max-width: none; }
-.server-settings .props-bar > .live-spacer { display: none; }
 .settings-trash .panel-head h2 { display: none; }
 .settings-trash .panel-head { margin-top: 0; }
 .discord-url > .button { height: auto; min-height: 0; }
@@ -735,10 +728,12 @@ html[data-turning] .instance-body .tool-content { animation: none; }
 
 .wb-run .share-text .share-here { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-full); background: var(--ok); color: var(--bg); font-size: var(--fs-label); font-weight: 700; }
 [style*="transform:"]:is(.list-row, li, div) { animation: none !important; }
-.titlebar-name { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: var(--fs-title); font-weight: 700; letter-spacing: 0; }
-.titlebar-mark { width: 26px; height: 26px; flex: none; }
-.titlebar-mark rect { fill: var(--text); }
-.titlebar-mark path { fill: none; stroke: var(--bg-rail); stroke-width: 2.8; stroke-linecap: round; }
+.titlebar-name { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: var(--fs-body); font-weight: 700; letter-spacing: 0; }
+.titlebar-mark { width: 22px; height: 22px; flex: none; }
+.titlebar-mark rect { fill: var(--raise-hover); }
+.titlebar-mark path { fill: none; stroke: var(--text-3); stroke-width: 4.5; stroke-linecap: round; }
+.titlebar-mark path.lit { stroke: var(--text); }
+.titlebar-mark circle { fill: var(--ok); }
 .titlebar-nav {
   display: flex;
   align-items: center; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 4%, transparent); gap: 2px; margin-left: 12px; padding: 2px; }
@@ -936,6 +931,7 @@ html[data-turning] .instance-body .tool-content { animation: none; }
 
 .split-row { position: relative; display: flex; flex: 1; min-height: 0; }
 .split-cell { display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; }
+.split-cell.main { outline: 0; }
 .split-cell.main > .app-shell { flex: 1; min-height: 0; }
 .split-cell.pane { background: var(--bg); container-type: inline-size; }
 .split-pane-head { display: flex; flex: none; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line-soft); background: var(--bg-rail); color: var(--text-2); font-size: var(--fs-body); font-weight: 600; cursor: grab; user-select: none; touch-action: none; }

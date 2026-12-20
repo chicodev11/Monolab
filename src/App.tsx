@@ -93,7 +93,7 @@ function App() {
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   if (app.webReady === false) return <WebLogin onDone={() => void app.askWhoAmI()} />;
   if (app.webReady === null) return null;
-  const { agentBeside, agentPane, confirmAction, creating, goBack, goForward, homeView, instances, leaveMonolink, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, serverPane, services, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, split, toggleAgentBeside, updateSettings, webAdmin } = app;
+  const { agentBeside, agentPane, confirmAction, creating, goBack, goForward, homeView, instances, leaveMonolink, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, split, toggleAgentBeside, updateSettings, webAdmin } = app;
   return (
     <ServicesContext.Provider value={services}>
     <main className="app-frame">
@@ -107,8 +107,8 @@ function App() {
       <TitleBar
         title={onMonolink ? `${monolinkHost || "Monolink"} · Monolink` : "Monolab"}
         nav={{
-          back: navState.back || modal === "settings" || !!serverPane,
-          forward: navState.forward && modal !== "settings" && !serverPane,
+          back: navState.back || modal === "settings",
+          forward: navState.forward && modal !== "settings",
           onBack: goBack,
           onForward: goForward,
         }}

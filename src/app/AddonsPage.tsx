@@ -31,9 +31,13 @@ import { DatabasesPage } from "../components/databases/DatabasesPage";
 import { StudioPage } from "../components/studio/StudioPage";
 import { LogsPage, type LogView } from "../components/servers/LogsPage";
 import { BackupsPage } from "../components/servers/BackupsPage";
+import { OverviewPage } from "../components/servers/OverviewPage";
 import { PlayersPage } from "../components/servers/PlayersPage";
 import { WorldsPage } from "../components/servers/WorldsPage";
+import { NetworkPage } from "../components/servers/NetworkPage";
 import { MonitorPage } from "../components/servers/MonitorPage";
+import { AddonPage } from "../components/servers/AddonPage";
+import { PropertiesPage } from "../components/servers/PropertiesPage";
 import { ResourceCards } from "../components/servers/ResourceCards";
 import { TrashButton } from "../components/ui/TrashButton";
 import { CrashBox } from "../components/servers/CrashBox";
@@ -48,7 +52,7 @@ import { BrowseEntry, CodeEditor, ModelView, PANEL_VIEWS, PanelServerTools, SWIT
 import type { AppController } from "./useAppController";
 
 export function AddonsPage({ app }: { app: AppController }) {
-  const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDesc, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkingUpdates, closeFile, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, holdAddonDrag, installAddon, installing, instances, lagCardView, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, markAddonDragged, modelShown, moreTreeRows, moveEntries, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionPick, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, putCommand, refresh, refreshAddons, rememberOpened, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, setAddonFilter, setAddonQuery, setAddonDesc, setAddonSort, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, shownAddons, shownHints, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleAddon, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, zipEntries } = app;
+  const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDesc, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkingUpdates, closeFile, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, holdAddonDrag, installAddon, installing, instances, lagCardView, launchGen, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, markAddonDragged, modelShown, moreTreeRows, moveEntries, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionDialog, openVersionPick, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, propsReload, propsTab, putCommand, refresh, refreshAddons, removeAddon, reloadSshHosts, rememberOpened, retrySsh, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, serverIcons, setAddonFilter, setAddonQuery, setAddonDesc, setAddonSort, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setPropsTab, setServerIcons, setSettingsTab, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, shownAddons, shownHints, sshHostViews, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleAddon, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, zipEntries } = app;
   const [addonView, setAddonView] = useState(() => localStorage.getItem("monolab-addon-view") ?? "none");
   const [folded, setFolded] = useState<string[]>([]);
   const [wideConsole, setWideConsole] = useState(false);
@@ -248,6 +252,31 @@ export function AddonsPage({ app }: { app: AppController }) {
           </div>
           </div>
         </div>
+      )}
+      {!toolLoading && tool === "overview" && (
+        <OverviewPage
+          key={`${selected.id}:${launchGen}`}
+          server={selected}
+          panelName={selected.panelHost ? panelHosts[selected.panelHost] : undefined}
+          onDefaults={onWeb ? undefined : () => { setSettingsTab("server"); setModal("settings"); }}
+          onVersion={() => void openVersionDialog()}
+          onReport={showReport}
+        />
+      )}
+      {!toolLoading && tool === "properties" && (
+        <PropertiesPage
+          key={selected.id}
+          server={selected}
+          tab={propsTab}
+          onTab={setPropsTab}
+          icon={serverIcons[selected.id]}
+          onIcon={(icon) => setServerIcons((current) => ({ ...current, [selected.id]: icon }))}
+          onImport={() => setCompareOpen("props")}
+          onRetry={(host) => void retrySsh(host)}
+          reload={propsReload}
+          onRestart={() => void app.restartInstance(selected)}
+          guarded
+        />
       )}
       {!toolLoading && tool === "files" && (() => {
         const locked = false;
@@ -802,6 +831,12 @@ export function AddonsPage({ app }: { app: AppController }) {
           onDisk={() => setDiskOpen(true)}
           onUpdateAddon={async () => void (await installAddon())}
         />
+      )}
+      {!toolLoading && tool === "addon" && (
+        <AddonPage key={selected.id} serverId={selected.id} status={addon} onInstall={() => installAddon()} onRemove={() => removeAddon()} onError={setError} />
+      )}
+      {!toolLoading && tool === "reach" && (
+        <NetworkPage key={selected.id} server={selected} sshHosts={sshHostViews} onHostsChanged={reloadSshHosts} />
       )}
       {diskOpen && selected && (
         <DiskDialog
