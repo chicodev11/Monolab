@@ -37,7 +37,6 @@ import "./components/console/ConsoleOutput";
 import "./components/console/SavedSearches";
 import "./components/settings/DiscordAlerts";
 import "./components/team/TeamNoticeSettings";
-import "./components/FirstRunGuide";
 import { Splitter, widthVar } from "./components/ui/Splitter";
 import "./components/servers/MemoPage";
 import "./components/servers/GitPage";

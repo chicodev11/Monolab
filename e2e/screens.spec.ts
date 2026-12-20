@@ -11,7 +11,6 @@ test.beforeAll(async ({ browser }) => {
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.addInitScript(() => {
     localStorage.setItem("monolab-language", "en");
-    localStorage.setItem("monolab.firstRunDone", "1");
   });
   await page.goto("/");
   const inputs = page.locator("input");

@@ -679,7 +679,6 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
 .list-summary .summary-bar { display: block; height: 4px; margin-top: 8px; overflow: hidden; border-radius: var(--r-lg); background: var(--raise-hover); align-self: stretch; width: 100%; }
 .list-summary .summary-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text); transition: width 500ms var(--ease); }
 @media (prefers-reduced-motion: reduce) { .list-summary .summary-bar i { transition: none; } }
-.list-summary-line { margin: 0 0 12px; color: var(--text-3); font-size: var(--fs-body); }
 
 .rail-tile {
   position: relative;

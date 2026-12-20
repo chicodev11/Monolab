@@ -1220,12 +1220,6 @@ export function useAppController() {
     const ram = liveOnes.reduce((sum, one) => sum + (resources[one.id]?.memoryMib ?? 0), 0);
     const ramCap = liveOnes.reduce((sum, one) => sum + (has(one.core, "java") ? one.maxMemoryMib : 0), 0);
     const cpu = liveOnes.reduce((sum, one) => sum + (resources[one.id]?.cpuPercent ?? 0), 0);
-    if (list.length && list.length <= 3)
-      return (
-        <p className="list-summary-line">
-          {[tr("{0} servers", [list.length]), tr("{0} running", [liveOnes.length]), ...(liveOnes.length ? [tr("{0} players", [online])] : [])].join(" · ")}
-        </p>
-      );
     return list.length ? (
       <div className="monitor-grid list-summary">
         <div>

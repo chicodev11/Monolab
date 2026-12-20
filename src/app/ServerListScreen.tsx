@@ -11,7 +11,6 @@ import { PlayerPeek } from "../components/servers/PlayerPeek";
 import { coreLabel, has } from "../lib/kinds";
 import { tr, t, trBack } from "../lib/i18n";
 import { DropdownMenu, SearchField, Button, EmptyState } from "../components/primitives";
-import { FirstRunGuide } from "../components/FirstRunGuide";
 import { statusInfo, shownStatus, used, bytes, isOff } from "../lib/format";
 import { Instance, NO_GROUP, orDash } from "./shared";
 import type { AppController } from "./useAppController";
@@ -165,19 +164,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
             />
           ) : list.length || creating ? (
             <>
-            {!onWeb && (() => {
-              const first = list[0];
-              const running = list.find((one) => one.status === "running");
-              return (
-                !list.some((one) => one.lastRunAt) && <FirstRunGuide
-                  made={list.length > 0}
-                  started={!!running}
-                  onCreate={() => void openCreate()}
-                  onStart={first ? () => void toggle(first) : null}
-                  onAddress={running ? () => openManage(running, "reach") : null}
-                />
-              );
-            })()}
             {summaryPills && <div className="home-summary">{summaryPills}</div>}
             {(() => {
               const serverActions = (item: Instance) => {
