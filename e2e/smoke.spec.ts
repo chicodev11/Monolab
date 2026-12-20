@@ -53,6 +53,6 @@ test("4. the console receives server output", async () => {
 
 test("5. stopping returns it to stopped", async () => {
   await page.getByRole("button", { name: "Stop", exact: true }).locator("visible=true").first().click();
-  await page.getByRole("button", { name: "My servers" }).click();
+  await page.getByRole("navigation", { name: "Menu" }).getByRole("button", { name: "My servers" }).click();
   await expect(card()).toContainClass("stopped", { timeout: 90_000 });
 });
