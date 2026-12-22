@@ -3024,7 +3024,7 @@ pub(crate) fn block_skins(app: AppHandle, id: String, names: Vec<String>) -> Res
     let instance = instance_by_id(&app, &id)?;
     off_runtime(|| {
         let version = world::textures::art_version(&app, &instance.version)?;
-        world::textures::block_skins(&app, &version, &names)
+        world::textures::block_skins(&app, &version, &world::modjars::mod_jars(&app, &instance), &names)
     })
 }
 

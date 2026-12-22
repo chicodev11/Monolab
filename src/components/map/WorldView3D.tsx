@@ -9,6 +9,7 @@ import { PX, dispose, makePerson, reducedMotion, shaded, type Dress } from "./Bl
 import type { Built } from "./tileBuild";
 import { Bank, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
 import { LiveThings } from "./liveThings";
+import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import "./BlockView3D.css";
 
 const TILE = 128;
@@ -18,11 +19,12 @@ const WATCH_MS = 100;
 const GLIDE_MS = 130;
 const SWING_MS = 300;
 const FLASH_MS = 1500;
+const MODS_MS = 3000;
 const FOV = 45;
 const DEEP_SPAN = 512;
 const LEAVE_SPAN = DEEP_SPAN * 1.7;
 
-type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; made: number };
+type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; light: Uint8Array | null; made: number };
 type Pose = { x: number; y: number; z: number; yaw: number; body: number; pitch: number };
 type Walker = { body: THREE.Object3D; from: Pose; to: Pose; since: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; head: number; pitch: number };
 type Watching = { name: string; eyes: boolean };
@@ -51,6 +53,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
   }, [onExit]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [modsWait, setModsWait] = useState(false);
   const [where, setWhere] = useState({ x: Math.round(center.x), z: Math.round(center.z) });
   const zoom = useRef<(by: number) => void>(() => {});
   const [names, setNames] = useState<string[]>([]);
@@ -107,8 +110,33 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
     controls.update();
 
-    const skins: BlockSkins = { version: "", looks: {}, files: {} };
+    const skins: BlockSkins = { version: "", waiting: false, looks: {}, files: {} };
+    let modsTimer = 0;
+    const waitMods = () => {
+      if (modsTimer || closed) return;
+      setModsWait(true);
+      modsTimer = window.setInterval(() => {
+        void commands
+          .blockSkins(serverId, [])
+          .then((found) => (found.waiting || closed || !modsTimer ? undefined : dressAgain()))
+          .catch(() => {});
+      }, MODS_MS);
+    };
+    const dressAgain = async () => {
+      window.clearInterval(modsTimer);
+      modsTimer = 0;
+      setModsWait(false);
+      for (const tile of [...tiles.values()]) {
+        if (closed) return;
+        if (tile.gone || !tile.box) continue;
+        const found = await commands.blockSkins(serverId, tile.box.names).catch(() => null);
+        if (!found || closed) continue;
+        merge(found);
+        redraw(tile);
+      }
+    };
     const merge = (found: BlockSkins) => {
+      if (found.waiting) waitMods();
       skins.version = found.version;
       Object.assign(skins.looks, found.looks);
       Object.assign(skins.files, found.files);
@@ -123,6 +151,14 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     scene.add(flashes);
     const extras = new LiveThings(serverId, origin, () => skins.version, () => draw(), reducedMotion);
     scene.add(extras.group);
+    const dome = new SkyDome();
+    scene.add(dome.mesh);
+    const showSky = (ticks: number, rain: boolean) => {
+      const look = skyLookAt(ticks, rain, world);
+      dome.show(look);
+      bank.show(look);
+    };
+    showSky(6000, false);
     const tiles = new Map<string, Tile>();
     let busy = 0;
     let closed = false;
@@ -145,10 +181,10 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     const NIGHT = { sky: new THREE.Color(0x6c7cb0), ground: new THREE.Color(0x4a4a58), sun: new THREE.Color(0xb4c4ff) };
     const setTime = (ticks: number) => {
       lastTicks = ticks;
-      const start = (((ticks / 24000 - 0.25) % 1) + 1) % 1;
-      const angle = (start + (1 - (Math.cos(start * Math.PI) + 1) / 2 - start) / 3) * Math.PI * 2;
+      const angle = sunAngleOf(ticks);
       if (Math.abs(angle - sunAngle) < 0.01) return false;
       sunAngle = angle;
+      showSky(ticks, storm);
       const up = Math.cos(angle);
       const day = THREE.MathUtils.clamp(up * 4 + 0.5, 0, 1);
       const side = up >= 0 ? -Math.sin(angle) : Math.sin(angle);
@@ -164,6 +200,8 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       return true;
     };
     const follow = () => {
+      dome.mesh.position.copy(camera.position);
+      bank.focus(controls.target.x, controls.target.z);
       const x = Math.round(controls.target.x / 32) * 32;
       const z = Math.round(controls.target.z / 32) * 32;
       if (snapped.x === x && snapped.z === z && snapped.y === controls.target.y) return;
@@ -198,7 +236,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     const redraw = (tile: Tile) => {
       if (!tile.box || !tile.cells) return;
       const made = ++tile.made;
-      void mesher.run(inputOf(tile.box, skins, bank), { cells: tile.cells.slice() }).then((done) => {
+      void mesher.run(inputOf(tile.box, skins, bank), { cells: tile.cells.slice(), light: tile.light?.slice() ?? null }).then((done) => {
         if (closed || tile.gone || made !== tile.made) return;
         place(tile, done.built);
         draw();
@@ -336,7 +374,22 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
           box.colors.push(0x8a8a8a);
         }
       }
-      tile.cells[(ly * box.depth + lz) * box.width + lx] = id;
+      const spot = (ly * box.depth + lz) * box.width + lx;
+      tile.cells[spot] = id;
+      if (!id && tile.light) {
+        const layer = box.width * box.depth;
+        const near = [
+          lx > 0 ? spot - 1 : -1,
+          lx < box.width - 1 ? spot + 1 : -1,
+          lz > 0 ? spot - box.width : -1,
+          lz < box.depth - 1 ? spot + box.width : -1,
+          spot - layer,
+        ].map((one) => (one < 0 ? 0 : tile.light![one]));
+        const above = ly + 1 < box.height ? tile.light[spot + layer] : 0xf0;
+        const sky = above >> 4 === 15 ? 15 : Math.max(0, Math.max(above >> 4, ...near.map((one) => one >> 4)) - 1);
+        const glow = Math.max(0, Math.max(above & 15, ...near.map((one) => one & 15)) - 1);
+        tile.light[spot] = (sky << 4) | glow;
+      }
       changed.add(tile);
       const mark = new THREE.LineSegments(
         new THREE.EdgesGeometry(new THREE.BoxGeometry(1.06, 1.06, 1.06)),
@@ -427,7 +480,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         });
     }, WATCH_MS);
     const load = (key: string, tx: number, tz: number) => {
-      const tile: Tile = { group: null, gone: false, box: null, cells: null, made: 0 };
+      const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0 };
       tiles.set(key, tile);
       busy++;
       const area = { world, x0: tx * TILE, y0: -64, z0: tz * TILE, x1: tx * TILE + TILE - 1, y1: 319, z1: tz * TILE + TILE - 1 };
@@ -439,9 +492,10 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
           if (tile.gone || closed) return;
           if (found) merge(found);
           const made = ++tile.made;
-          const done = await mesher.run(inputOf(box, skins, bank), { text: box.cells });
+          const done = await mesher.run(inputOf(box, skins, bank), { text: box.cells, lightText: box.light });
           if (tile.gone || closed || made !== tile.made) return;
           box.cells = "";
+          box.light = "";
           if (!ground.known) {
             const found = done.ground === null ? null : box.y + done.ground;
             if (found !== null && Math.abs(controls.target.x + origin.x - (tx + 0.5) * TILE) <= TILE && Math.abs(controls.target.z + origin.z - (tz + 0.5) * TILE) <= TILE) {
@@ -453,6 +507,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
           }
           tile.box = box;
           tile.cells = done.cells;
+          tile.light = done.light;
           place(tile, done.built);
           setLoading(false);
           draw();
@@ -554,6 +609,9 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       closed = true;
       look.current = () => {};
       window.clearInterval(poll);
+      window.clearInterval(modsTimer);
+      setModsWait(false);
+      dome.dispose();
       watch.disconnect();
       cancelAnimationFrame(frame);
       controls.dispose();
@@ -608,7 +666,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       <div className="map-float map-float-where map-float-box">
         <span className="map-where">{`X ${where.x}   Z ${where.z}`}</span>
         {live && <span className="block-view-live">{tr("Live")}</span>}
-        <span className="map-note">{tr("Right-drag to turn")}</span>
+        <span className="map-note">{modsWait ? tr("Reading mod files…") : tr("Right-drag to turn")}</span>
       </div>
       <div className="map-float map-float-zoom map-float-box">
         <button className="map-tool" data-tip={tr("Zoom in")} aria-label={tr("Zoom in")} onClick={() => zoom.current(0.6)}>

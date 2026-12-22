@@ -11,6 +11,7 @@ pub const MAX_SCAN: i32 = 384;
 const DIG: i32 = 12;
 const MAX_EXTRA: usize = 512;
 const MAX_CELLS: i32 = 4_000_000;
+const FULL_SKY: u8 = 0xf0;
 
 pub type RegionBytes = ((i32, i32), Option<Vec<u8>>);
 const AIR: [&str; 4] = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air", ""];
@@ -80,6 +81,7 @@ pub struct BlockBox {
     pub names: Vec<String>,
     pub colors: Vec<u32>,
     pub cells: String,
+    pub light: String,
     pub missing: bool,
     pub tints: Vec<u32>,
     pub biomes: String,
@@ -97,6 +99,10 @@ struct Section {
     y: i8,
     block_states: Option<States>,
     biomes: Option<BiomeStates>,
+    #[serde(rename = "BlockLight")]
+    block_light: Option<fastnbt::ByteArray>,
+    #[serde(rename = "SkyLight")]
+    sky_light: Option<fastnbt::ByteArray>,
 }
 
 #[derive(Deserialize)]
@@ -213,6 +219,15 @@ pub fn region_candidates(level: &str, world: &str) -> Vec<String> {
     }
 }
 
+fn nibble(data: &fastnbt::ByteArray, local: usize) -> u8 {
+    let byte = data.get(local / 2).copied().unwrap_or(0) as u8;
+    if local.is_multiple_of(2) {
+        byte & 15
+    } else {
+        byte >> 4
+    }
+}
+
 fn state_at(data: &[i64], bits: usize, index: usize) -> usize {
     let per = 64 / bits;
     let long = data.get(index / per).copied().unwrap_or(0) as u64;
@@ -224,6 +239,7 @@ pub struct Reader {
     names: Vec<String>,
     lookup: HashMap<String, u16>,
     cells: Vec<u16>,
+    light: Vec<u8>,
     missing: bool,
     biome_names: Vec<String>,
     column_biome: Vec<u8>,
@@ -240,6 +256,7 @@ impl Reader {
             names: vec![air.clone()],
             lookup: HashMap::from([(air, 0)]),
             cells: vec![0; size],
+            light: vec![FULL_SKY; size],
             missing: false,
             biome_names: Vec::new(),
             column_biome: vec![0; columns],
@@ -302,7 +319,34 @@ impl Reader {
         let (w, d) = (b.width() as usize, b.depth() as usize);
         let (x0, x1) = (b.x0.max(cx * 16), b.x1.min(cx * 16 + 15));
         let (z0, z1) = (b.z0.max(cz * 16), b.z1.min(cz * 16 + 15));
-        for section in chunk.sections {
+        let mut sections = chunk.sections;
+        sections.sort_by_key(|one| std::cmp::Reverse(one.y));
+        let mut above: Option<fastnbt::ByteArray> = None;
+        for section in &mut sections {
+            let base = i32::from(section.y) * 16;
+            let own = section.sky_light.take().filter(|one| one.len() == 2048);
+            let (y0, y1) = (b.y0.max(base), b.y1.min(base + 15));
+            for y in y0..=y1 {
+                for z in z0..=z1 {
+                    for x in x0..=x1 {
+                        let side = ((z - cz * 16) * 16 + (x - cx * 16)) as usize;
+                        let local = (y - base) as usize * 256 + side;
+                        let sky = match (&own, &above) {
+                            (Some(own), _) => nibble(own, local),
+                            (None, Some(above)) => nibble(above, side),
+                            (None, None) => 15,
+                        };
+                        let glow = section.block_light.as_ref().filter(|one| one.len() == 2048).map_or(0, |one| nibble(one, local));
+                        let at = ((y - b.y0) as usize * d + (z - b.z0) as usize) * w + (x - b.x0) as usize;
+                        self.light[at] = sky << 4 | glow;
+                    }
+                }
+            }
+            if own.is_some() {
+                above = own;
+            }
+        }
+        for section in sections {
             let Some(states) = section.block_states else { continue };
             let base = i32::from(section.y) * 16;
             let (y0, y1) = (b.y0.max(base), b.y1.min(base + 15));
@@ -353,6 +397,7 @@ impl Reader {
         let layer = (b.width() * b.depth()) as usize;
         let most = MAX_HEIGHT.min((MAX_CELLS / (b.width() * b.depth())).max(32));
         let mut cells = &self.cells[..];
+        let mut light = &self.light[..];
         if b.height() > most {
             let filled = |y: i32| cells[(y - b.y0) as usize * layer..(y - b.y0 + 1) as usize * layer].iter().any(|one| *one != 0);
             let top = (b.y0..=b.y1).rev().find(|y| filled(*y)).unwrap_or(b.y0 + most - 1).max(b.y0 + most - 1);
@@ -364,6 +409,7 @@ impl Reader {
             }
             let low = (top - most + 1).max(ground - DIG).min(top - 15).max(b.y0);
             cells = &cells[(low - b.y0) as usize * layer..(top - b.y0 + 1) as usize * layer];
+            light = &light[(low - b.y0) as usize * layer..(top - b.y0 + 1) as usize * layer];
             b.y0 = low;
             b.y1 = top;
         }
@@ -381,6 +427,7 @@ impl Reader {
             names: self.names,
             colors,
             cells: base64::engine::general_purpose::STANDARD.encode(raw),
+            light: base64::engine::general_purpose::STANDARD.encode(light),
             missing: self.missing,
             tints: self.biome_names.iter().flat_map(|name| palette.tints(palette.biomes.get(name))).collect(),
             biomes: if self.biome_names.is_empty() {
@@ -440,6 +487,10 @@ mod tests {
         block_states: OutStates,
         #[serde(skip_serializing_if = "Option::is_none")]
         biomes: Option<OutStates>,
+        #[serde(rename = "SkyLight", skip_serializing_if = "Option::is_none")]
+        sky_light: Option<fastnbt::ByteArray>,
+        #[serde(rename = "BlockLight", skip_serializing_if = "Option::is_none")]
+        block_light: Option<fastnbt::ByteArray>,
     }
 
     #[derive(Serialize)]
@@ -477,6 +528,8 @@ mod tests {
                     palette: vec!["minecraft:plains".into(), "minecraft:swamp".into()],
                     data: fastnbt::LongArray::new(vec![1]),
                 }),
+                sky_light: Some(fastnbt::ByteArray::new(vec![0x7c; 2048])),
+                block_light: Some(fastnbt::ByteArray::new(vec![0x52; 2048])),
             }],
         };
         let region = region_with(0, 0, &chunk);
@@ -491,6 +544,10 @@ mod tests {
         let at = |x: i32, y: i32, z: i32| (((y - 66) * 4 + z) * 4 + x) as usize;
         assert_eq!(cells[at(1, 67, 2)], 1);
         assert_eq!(cells.iter().filter(|one| **one != 0).count(), 1);
+        let light = base64::engine::general_purpose::STANDARD.decode(view.light).unwrap();
+        assert_eq!(light.len(), cells.len());
+        assert_eq!(light[at(0, 67, 2)], 0xc2);
+        assert_eq!(light[at(1, 67, 2)], 0x75);
         assert_eq!(view.tints.len(), 6);
         let biomes = base64::engine::general_purpose::STANDARD.decode(view.biomes).unwrap();
         assert_eq!(biomes.len(), 16);

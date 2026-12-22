@@ -4,6 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { BlockArea, BlockBox, BlockChange, BlockSkins } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
+import { kindFlags } from "./tileBuild";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { SegmentedControl } from "../primitives";
@@ -18,7 +19,6 @@ export type Painter = { paint: (list: number[], idOf: (cell: number) => number) 
 export type Dress = { image: HTMLImageElement; slim: boolean };
 type Stage = { scene: THREE.Scene; draw: () => void; base: THREE.Group | null; live: THREE.Group | null; people: THREE.Group; painter: Painter | null; dressed: Map<string, Dress> | null };
 export const PX = 1.8 / 32;
-const CLEAR = ["water", "glass", "ice", "slime", "honey", "bubble_column"];
 const SPEEDS = ["1", "4", "16", "64"] as const;
 const LEAD = 2000;
 const GAP = 4000;
@@ -154,8 +154,9 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void, shared?
     return one;
   };
   const material = (path: string, tint: number, name: string, both: boolean) => {
-    const clear = CLEAR.some((word) => name.includes(word));
-    const thin = name.includes("water") || name.includes("ice") || name.includes("bubble");
+    const flags = kindFlags(name);
+    const clear = flags.clear || skins.looks[name]?.clear === 2;
+    const thin = flags.thin;
     const key = `${path}|${tint}|${clear}|${thin}|${both}`;
     let one = materials.get(key);
     if (!one) {
@@ -247,6 +248,24 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void, shared?
           slot.uvs.push(...flat[at]);
           slot.normals.push(...turnNormal(normal));
         }
+      }
+    }
+    for (const quad of look?.quads ?? []) {
+      if (quad.biome > 0 !== tinted) continue;
+      if (tinted && !biome) {
+        biome = quad.biome;
+        tint = quad.tint;
+      }
+      const spots = [0, 1, 2, 3].map((at) => new THREE.Vector3(...quad.points.slice(at * 3, at * 3 + 3).map((one) => (one ?? 0) / 16)));
+      const uvs = [0, 1, 2, 3].map((at) => [quad.uvs[at * 2] ?? 0, 1 - (quad.uvs[at * 2 + 1] ?? 0)]);
+      const normal = spots[2].clone().sub(spots[0]).cross(spots[3].clone().sub(spots[0])).normalize().toArray();
+      const kind = material(quad.texture, tinted ? 0xffffff : quad.tint, name, false);
+      const slot = slots.get(kind) ?? { spots: [], uvs: [], normals: [] };
+      slots.set(kind, slot);
+      for (const at of [0, 2, 1, 2, 3, 1]) {
+        slot.spots.push(...spots[at].toArray());
+        slot.uvs.push(...uvs[at]);
+        slot.normals.push(...normal);
       }
     }
     if (slots.size) {
@@ -619,13 +638,22 @@ export function BlockView3D({
   useEffect(() => {
     if (!box) return;
     let gone = false;
+    let timer = 0;
     setSkins(undefined);
-    commands
-      .blockSkins(serverId, box.names)
-      .then((found) => !gone && setSkins(found))
-      .catch(() => !gone && setSkins(null));
+    const ask = () => {
+      commands
+        .blockSkins(serverId, box.names)
+        .then((found) => {
+          if (gone) return;
+          setSkins((was) => (was && found.waiting ? was : found));
+          if (found.waiting) timer = window.setTimeout(ask, 3000);
+        })
+        .catch(() => !gone && setSkins((was) => was ?? null));
+    };
+    ask();
     return () => {
       gone = true;
+      window.clearTimeout(timer);
     };
   }, [serverId, box]);
 

@@ -1,11 +1,29 @@
 import * as THREE from "three";
 import type { BlockBox, BlockSkins } from "../../lib/bindings";
-import type { Built, Part, TileInput } from "./tileBuild";
+import { kindFlags, leafKey, type Built, type Part, type TileInput } from "./tileBuild";
+import type { SkyLook } from "./skyLook";
 import type { TileDone, TileJob } from "./tileWorker";
 
 const SIZE = 64;
+const HAZE_FROM = 250;
+const HAZE_TO = 330;
+const LEAF_HOLE = 0.68;
 
-function patch<T extends THREE.Material>(material: T, atlas: { value: THREE.Texture }): T {
+type Air = { light: { value: THREE.Vector3 }; shade: { value: number }; haze: { value: THREE.Color }; focus: { value: THREE.Vector2 } };
+
+const OUTGOING = "vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;";
+const LIT = `float skyPart = vLit.y / (4.0 - 3.0 * vLit.y);
+	float glowPart = vLit.z / (4.0 - 3.0 * vLit.z);
+	vec3 warm = vec3(glowPart, glowPart * ((glowPart * 0.6 + 0.4) * 0.6 + 0.4), glowPart * (glowPart * glowPart * 0.6 + 0.4));
+	vec3 shine = airLight * skyPart * mix(1.0 - airShade, 1.0, getShadowMask()) + warm * 1.25;
+	shine = clamp(mix(shine, vec3(0.75), 0.04), 0.0, 1.0);
+	vec3 dim = 1.0 - shine;
+	shine = mix(shine, 1.0 - dim * dim * dim * dim, 0.6);
+	vec3 outgoingLight = diffuseColor.rgb * pow(shine * vLit.x * 1.1, vec3(2.2));
+	outgoingLight = max(mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, 1.12), 0.0);
+	outgoingLight = mix(outgoingLight, airHaze, smoothstep(${HAZE_FROM.toFixed(1)}, ${HAZE_TO.toFixed(1)}, min(distance(vFar, airFocus), distance(vFar, cameraPosition.xz))));`;
+
+function patch<T extends THREE.Material>(material: T, atlas: { value: THREE.Texture }, air: Air | null = null): T {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.atlas = atlas;
     shader.vertexShader =
@@ -14,12 +32,43 @@ function patch<T extends THREE.Material>(material: T, atlas: { value: THREE.Text
     shader.fragmentShader =
       "uniform highp sampler2DArray atlas;\nvarying float vLayer;\nvarying vec2 vTuv;\n" +
       shader.fragmentShader.replace("#include <map_fragment>", "diffuseColor *= texture(atlas, vec3(vTuv, floor(vLayer + 0.5)));");
+    if (!air) return;
+    Object.assign(shader.uniforms, { airLight: air.light, airShade: air.shade, airHaze: air.haze, airFocus: air.focus });
+    shader.vertexShader =
+      "attribute vec4 lit;\nvarying vec4 vLit;\nvarying vec2 vFar;\n" +
+      shader.vertexShader.replace("vTuv = tuv;", "vTuv = tuv;\nvLit = lit;\nvFar = (modelMatrix * vec4(transformed, 1.0)).xz;");
+    shader.fragmentShader =
+      "uniform vec3 airLight;\nuniform float airShade;\nuniform vec3 airHaze;\nuniform vec2 airFocus;\nvarying vec4 vLit;\nvarying vec2 vFar;\n" +
+      shader.fragmentShader.replace("#include <shadowmap_pars_fragment>", "#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>").replace(OUTGOING, LIT);
   };
-  material.customProgramCacheKey = () => "atlas";
+  material.customProgramCacheKey = () => (air ? "atlas-lit" : "atlas");
   return material;
 }
 
+function fillHoles(data: Uint8ClampedArray, solid: boolean) {
+  let r = 0, g = 0, b = 0, count = 0;
+  for (let at = 0; at < data.length; at += 4) {
+    if (data[at + 3] < 30) continue;
+    r += data[at];
+    g += data[at + 1];
+    b += data[at + 2];
+    count++;
+  }
+  if (!count) return data;
+  const dim = solid ? LEAF_HOLE : 1;
+  for (let at = 0; at < data.length; at += 4) {
+    if (data[at + 3] < 30) {
+      data[at] = (r / count) * dim;
+      data[at + 1] = (g / count) * dim;
+      data[at + 2] = (b / count) * dim;
+    }
+    if (solid) data[at + 3] = 255;
+  }
+  return data;
+}
+
 export class Bank {
+  private air: Air = { light: { value: new THREE.Vector3(1, 1, 1) }, shade: { value: 0.3 }, haze: { value: new THREE.Color(0xb8d2ff) }, focus: { value: new THREE.Vector2() } };
   private layers = new Map<string, number>();
   private data: Uint8Array;
   private capacity: number;
@@ -35,9 +84,9 @@ export class Bank {
     this.data = new Uint8Array(SIZE * SIZE * 4 * this.capacity);
     this.data.fill(255, 0, SIZE * SIZE * 4);
     this.atlas = { value: this.make() };
-    this.solid = patch(new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: 0.35 }), this.atlas);
-    this.plants = patch(new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: 0.35, side: THREE.DoubleSide }), this.atlas);
-    this.clear = patch(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.02 }), this.atlas);
+    this.solid = patch(new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: 0.35 }), this.atlas, this.air);
+    this.plants = patch(new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: 0.35, side: THREE.DoubleSide }), this.atlas, this.air);
+    this.clear = patch(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.02 }), this.atlas, this.air);
     this.depth = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.35, side: THREE.DoubleSide }), this.atlas);
   }
 
@@ -51,14 +100,25 @@ export class Bank {
     return texture;
   }
 
-  layer(path: string) {
-    const known = this.layers.get(path);
+  show(look: SkyLook) {
+    this.air.light.value.copy(look.light);
+    this.air.shade.value = look.shade;
+    this.air.haze.value.copy(look.haze);
+  }
+
+  focus(x: number, z: number) {
+    this.air.focus.value.set(x, z);
+  }
+
+  layer(path: string, leaf = false) {
+    const key = leaf ? leafKey(path) : path;
+    const known = this.layers.get(key);
     if (known !== undefined) return known;
     const url = this.files()[path];
     if (!url) return 0;
     if (this.count >= this.capacity) this.grow();
     const at = this.count++;
-    this.layers.set(path, at);
+    this.layers.set(key, at);
     const image = new Image();
     image.onload = () => {
       const canvas = document.createElement("canvas");
@@ -72,7 +132,7 @@ export class Bank {
       pen.translate(0, SIZE);
       pen.scale(1, -1);
       pen.drawImage(image, 0, 0, tall ? side : image.naturalWidth, tall ? side : image.naturalHeight, 0, 0, SIZE, SIZE);
-      this.data.set(pen.getImageData(0, 0, SIZE, SIZE).data, at * SIZE * SIZE * 4);
+      this.data.set(fillHoles(pen.getImageData(0, 0, SIZE, SIZE).data, leaf), at * SIZE * SIZE * 4);
       this.flush();
     };
     image.src = url;
@@ -109,8 +169,11 @@ export function inputOf(box: BlockBox, skins: BlockSkins, bank: Bank): TileInput
   const looks = box.names.map((name) => {
     const look = skins.looks[name] ?? null;
     if (look) {
+      const leaf = look.full && kindFlags(name).leaf;
+      const add = (texture: string) => (layers[leaf ? leafKey(texture) : texture] = bank.layer(texture, leaf));
       if (look.cross) layers[look.cross] = bank.layer(look.cross);
-      for (const part of look.boxes) for (const face of part.faces) layers[face.texture] = bank.layer(face.texture);
+      for (const part of look.boxes) for (const face of part.faces) add(face.texture);
+      for (const quad of look.quads) add(quad.texture);
     }
     return look;
   });
@@ -124,6 +187,7 @@ function meshOf(part: Part, material: THREE.Material, alpha: boolean) {
   geometry.setAttribute("tuv", new THREE.BufferAttribute(part.tuv, 2));
   geometry.setAttribute("layer", new THREE.BufferAttribute(part.layer, 1));
   geometry.setAttribute("color", new THREE.BufferAttribute(part.color, alpha ? 4 : 3));
+  geometry.setAttribute("lit", new THREE.BufferAttribute(part.lit, 4, true));
   geometry.setIndex(new THREE.BufferAttribute(part.index, 1));
   geometry.computeBoundingSphere();
   return new THREE.Mesh(geometry, material);
@@ -162,7 +226,7 @@ export class Mesher {
       return worker;
     });
   }
-  run(input: TileInput, source: { cells: Uint16Array } | { text: string }) {
+  run(input: TileInput, source: { cells: Uint16Array; light: Uint8Array | null } | { text: string; lightText: string }) {
     const job = ++this.next;
     return new Promise<TileDone>((done) => {
       this.waiting.set(job, done);

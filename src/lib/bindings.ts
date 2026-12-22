@@ -866,6 +866,7 @@ export type BlockBox = {
 	names: string[],
 	colors: number[],
 	cells: string,
+	light: string,
 	missing: boolean,
 	tints: number[],
 	biomes: string,
@@ -894,6 +895,8 @@ export type BlockLogPage = {
 
 export type BlockLook = {
 	boxes: LookBox[],
+	quads: LookQuad[],
+	clear: number,
 	cross: string,
 	crossTint: number,
 	crossBiome: number,
@@ -903,6 +906,7 @@ export type BlockLook = {
 
 export type BlockSkins = {
 	version: string,
+	waiting: boolean,
 	looks: { [key in string]: BlockLook },
 	files: { [key in string]: string },
 };
@@ -1699,6 +1703,14 @@ export type LookFace = {
 	uv: (number | null)[],
 	turn: number,
 	biome: number,
+};
+
+export type LookQuad = {
+	texture: string,
+	tint: number,
+	biome: number,
+	points: (number | null)[],
+	uvs: (number | null)[],
 };
 
 export type LookSpin = {

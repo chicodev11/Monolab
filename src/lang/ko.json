@@ -674,6 +674,7 @@
     "The CNAME follows your home IP through {0}. Some DNS hosts can't put a CNAME on the bare domain; use a subdomain like play.": "CNAME은 {0}을(를) 거쳐 바뀐 집 IP를 따라가요. 루트 도메인에는 CNAME을 못 넣는 곳도 있어서 play 같은 하위 도메인을 써요.",
     "View in 3D": "3D로 보기",
     "Reading world files…": "월드 파일 읽는 중…",
+    "Reading mod files…": "모드 파일 읽는 중…",
     "Broken": "부숨",
     "Placed": "놓음",
     "No block log changes in this area": "이 영역에는 블록 기록이 없어요",
