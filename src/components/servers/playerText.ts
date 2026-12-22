@@ -1,4 +1,5 @@
 import { tr } from "../../lib/i18n";
+import { relativeTime } from "../../lib/format";
 import { bareId, plainName } from "../../lib/playerData";
 
 export function playTime(seconds: number): string {
@@ -7,6 +8,11 @@ export function playTime(seconds: number): string {
   if (hours >= 24) return tr("{0}d {1}h", [Math.floor(hours / 24), hours % 24]);
   if (hours > 0) return tr("{0}h {1}m", [hours, minutes % 60]);
   return tr("{0}m", [minutes]);
+}
+
+export function awayText(times: { lastSeen?: number; playSeconds?: number | null } | undefined): string {
+  const seen = times?.lastSeen ? tr("Last seen {0}", [relativeTime(times.lastSeen)]) : tr("Offline");
+  return times?.playSeconds ? `${seen} · ${tr("Played {0}", [playTime(times.playSeconds)])}` : seen;
 }
 
 export function statLabel(id: string): string {

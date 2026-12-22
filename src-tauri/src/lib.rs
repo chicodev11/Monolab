@@ -23,6 +23,7 @@ use network::commands::*;
 use remote::commands::*;
 use server::commands::*;
 use server::player_saves::*;
+use server::player_times::*;
 use server::schedule::*;
 use studio::commands::*;
 use web::commands::*;
@@ -5745,6 +5746,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             get_server_ping,
             list_players,
             list_player_activity,
+            player_times,
             toggle_player_access,
             shared_lists,
             set_shared_list,

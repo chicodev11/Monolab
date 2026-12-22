@@ -196,6 +196,16 @@ async fn fetch(app: &AppHandle, instance: &ServerInstance) -> Result<ModJars, St
     Ok(ModJars { stamp: format!("{}/{}", stamp_of(&rows), jars.len()), jars, waiting: false })
 }
 
+fn copy_name(name: &str, size: u64, at: u64) -> String {
+    let plain = name.strip_suffix(".disabled").unwrap_or(name).to_string();
+    format!("{}.jar", stamp_of(&[(plain, size, at)]))
+}
+
+pub fn kept_copy(app: &AppHandle, id: &str, name: &str, size: u64, at: u64) -> Option<PathBuf> {
+    let path = instance_data_dir(app, id).ok()?.join("mod-jars").join(copy_name(name, size, at));
+    path.is_file().then_some(path)
+}
+
 pub fn mod_jars(app: &AppHandle, instance: &ServerInstance) -> ModJars {
     if !is_far(instance) {
         return local_jars(&Path::new(&instance.path).join("mods"));
@@ -239,6 +249,15 @@ mod tests {
             zip.write_all(bytes).unwrap();
         }
         zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn finds_the_copy_of_a_switched_off_mod() {
+        let on = copy_name("Create-1.jar", 10, 20);
+        assert_eq!(copy_name("Create-1.jar.disabled", 10, 20), on);
+        assert_eq!(on, format!("{}.jar", stamp_of(&[("Create-1.jar".to_string(), 10, 20)])));
+        assert_ne!(copy_name("Create-1.jar", 11, 20), on);
+        assert_ne!(copy_name("Create-1.jar", 10, 21), on);
     }
 
     #[test]

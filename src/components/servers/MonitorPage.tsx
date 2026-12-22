@@ -15,6 +15,7 @@ import { Card, EmptyState, Term } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { Sparkline } from "../ui/Sparkline";
+import { tpsEmpty } from "./monitorText";
 import { AdvancedMonitor } from "../monitor/AdvancedMonitor";
 
 type AddonStatus = Sent<GenAddonStatus>;
@@ -279,6 +280,7 @@ export function MonitorPage({
               unit=""
               max={20}
               threshold={18}
+              empty={tpsEmpty(addon)}
               format={(value) => value.toFixed(1)}
               samples={recentHistory.map((sample) => ({
                 at: sample.at,

@@ -86,8 +86,8 @@ export function ResourceCards({ server, onMonitor }: { server: { id: string; cor
       {cards.map((one) => (
         <button key={one.id} type="button" className="res-card" disabled={!onMonitor} data-tip={onMonitor ? tr("Open the monitor") : undefined} onClick={onMonitor}>
           <span className="res-head">
-            {one.title}
             <Icon name={one.icon} />
+            {one.title}
           </span>
           <span className="res-value">
             <strong>{one.value}</strong>

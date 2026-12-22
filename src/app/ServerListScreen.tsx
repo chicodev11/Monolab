@@ -261,8 +261,9 @@ export function ServerListScreen({ app }: { app: AppController }) {
                       </p>
                       <p className="sc-meta">
                         <span className="sc-meta-text">
-                          {coreLabel(item.core, item.version)} · :{item.port}
+                          {coreLabel(item.core, item.version)}
                         </span>
+                        <span className="sc-port">:{item.port}</span>
                         {place !== item.remoteHost && place !== `panel:${item.panelHost}` && hostChip(item)}
                       </p>
                     </div>

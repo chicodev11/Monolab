@@ -20,7 +20,7 @@ import { PlayerCalendar } from "./PlayerCalendar";
 import { PlayerRanks } from "./PlayerRanks";
 import { PlayerSaves } from "./PlayerSaves";
 import { Meter, PlayerStats } from "./PlayerStats";
-import { playTime } from "./playerText";
+import { awayText, playTime } from "./playerText";
 
 const inSession = (info: PlayerInfo) => info.sessions.length > 0 && !info.sessions[info.sessions.length - 1].left;
 
@@ -131,6 +131,7 @@ export function PlayersPage({
   const [players, setPlayers] = useState<Player[]>([]);
   const [playerActivity, setPlayerActivity] = useState<PlayerActivity[]>([]);
   const [playerSnapshot, setPlayerSnapshot] = useState<PlayerSnapshot | null>(null);
+  const [times, setTimes] = useState<Record<string, { lastSeen: number; playSeconds: number | null }>>({});
   const [heads, setHeads] = useState<Record<string, string>>({});
   const [itemNames, setItemNames] = useState<Record<string, string>>({});
   const [itemIcons, setItemIcons] = useState<Record<string, string>>({});
@@ -147,6 +148,10 @@ export function PlayersPage({
       setPlayers(entries);
       setPlayerSnapshot(null);
       void commands.listPlayerActivity(server.id).then(setPlayerActivity).catch(() => setPlayerActivity([]));
+      void commands
+        .playerTimes(server.id)
+        .then((found) => setTimes(Object.fromEntries(found.map((one) => [one.uuid, one]))))
+        .catch(() => undefined);
       const uuids = entries.map((player) => player.uuid).filter((uuid) => uuid.length === 36);
       if (uuids.length)
         void commands
@@ -986,7 +991,7 @@ export function PlayersPage({
                           </span>
                         }
                         title={player.name}
-                        subtitle={here ? tr("Online now") : tr("Offline")}
+                        subtitle={here ? tr("Online now") : awayText(times[player.uuid.toLowerCase()])}
                         meta={
                           <span className="player-roles">
                             {player.banned && <Badge tone="danger">{tr("Banned")}</Badge>}

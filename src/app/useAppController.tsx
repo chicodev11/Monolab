@@ -1,6 +1,7 @@
 import { showInRow } from "../lib/wheelRows";
 import { copyText } from "../lib/copy";
 import { CopyIcon } from "../components/ui/CopyIcon";
+import { isLive, summarize } from "../lib/listSummary";
 import { keepSame, keepSameLive } from "../lib/same";
 import { useInnerPlace, wantPlace } from "../lib/navPlace";
 import { withShownNames } from "../lib/serverName";
@@ -1215,50 +1216,55 @@ export function useAppController() {
   }, [place, remotePlaces, panelHosts]);
 
   const summaryPills = (() => {
-    const liveOnes = list.filter((one) => one.status === "running" || one.status === "stopping");
-    const online = liveOnes.reduce((sum, one) => sum + (pings[one.id]?.online ?? 0), 0);
-    const onlineNames = [...new Set(liveOnes.flatMap((one) => pings[one.id]?.names ?? []))];
-    const ram = liveOnes.reduce((sum, one) => sum + (resources[one.id]?.memoryMib ?? 0), 0);
-    const ramCap = liveOnes.reduce((sum, one) => sum + (has(one.core, "java") ? one.maxMemoryMib : 0), 0);
-    const cpu = liveOnes.reduce((sum, one) => sum + (resources[one.id]?.cpuPercent ?? 0), 0);
-    return list.length ? (
+    const { all, live, cpu, online, names, memory, memoryTop } = summarize(instances, resources, pings, (core) => has(core, "java"));
+    const quiet = !live.length;
+    return all ? (
       <div className="monitor-grid list-summary">
         <div>
           <span>{tr("Server")}</span>
-          <strong>{list.length}</strong>
+          <strong>{all}</strong>
         </div>
         <div>
           <span>{tr("Running")}</span>
-          <strong className={liveOnes.length ? "on" : ""}>{liveOnes.length}</strong>
-          {list.length <= 40 && (
+          <strong className={quiet ? "quiet" : "on"}>{live.length}</strong>
+          {all <= 40 && (
             <span className="summary-seats" aria-hidden="true">
-              {list.map((one) => (
-                <i key={one.id} className={one.status === "running" || one.status === "stopping" ? "on" : undefined} />
+              {instances.map((one) => (
+                <i key={one.id} className={isLive(one) ? "on" : undefined} />
               ))}
             </span>
           )}
         </div>
         <div>
           <span>CPU</span>
-          <strong>{liveOnes.length ? `${Math.round(cpu)}%` : "—"}</strong>
-          <span className="summary-bar" aria-hidden="true">
-            <i style={{ width: `${liveOnes.length ? Math.min(100, Math.max(0, cpu)) : 0}%` }} />
-          </span>
+          <strong className={quiet ? "quiet" : undefined}>{Math.round(cpu)}%</strong>
+          {quiet ? (
+            <small className="summary-note">{tr("All servers are resting")}</small>
+          ) : (
+            <span className="summary-bar" aria-hidden="true">
+              <i style={{ width: `${Math.min(100, Math.max(0, cpu))}%` }} />
+            </span>
+          )}
         </div>
         <div className="player-peek-host">
           <span>{tr("Players")}</span>
-          <strong>{liveOnes.length ? online : "—"}</strong>
-          <PlayerPeek names={onlineNames} online={online} onPick={(name) => {
-            const at = liveOnes.find((one) => pings[one.id]?.names?.includes(name));
+          <strong className={quiet ? "quiet" : undefined}>{online}</strong>
+          {quiet && <small className="summary-note">{tr("Nobody online")}</small>}
+          <PlayerPeek names={names} online={online} onPick={(name) => {
+            const at = live.find((one) => pings[one.id]?.names?.includes(name));
             if (at) openPlayer(at, name);
           }} />
         </div>
         <div>
           <span>{tr("Memory use")}</span>
-          <strong>{liveOnes.length ? <>{used(ram)} <small>/ {bytes(ramCap)}</small></> : "—"}</strong>
-          <span className="summary-bar" aria-hidden="true">
-            <i style={{ width: `${liveOnes.length && ramCap > 0 ? Math.min(100, (ram / ramCap) * 100) : 0}%` }} />
-          </span>
+          <strong className={quiet ? "quiet" : undefined}>{quiet ? "0" : used(memory)} {memoryTop > 0 && <small>/ {bytes(memoryTop)}</small>}</strong>
+          {quiet ? (
+            <small className="summary-note">{memoryTop > 0 ? tr("When all of them run") : tr("Nothing in use")}</small>
+          ) : (
+            <span className="summary-bar" aria-hidden="true">
+              <i style={{ width: `${memoryTop > 0 ? Math.min(100, (memory / memoryTop) * 100) : 0}%` }} />
+            </span>
+          )}
         </div>
       </div>
     ) : null;

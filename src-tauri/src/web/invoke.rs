@@ -223,6 +223,7 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "fileName")?,
         ))?),
         "list_player_activity" => ok(tauri::async_runtime::block_on(list_player_activity(app.clone(), arg(body, "id")?))?),
+        "player_times" => ok(tauri::async_runtime::block_on(player_times(app.clone(), arg(body, "id")?))?),
         "list_core_versions" => ok(list_core_versions(arg(body, "core")?, arg(body, "snapshots")?)?),
         "precheck_instance" => ok(tauri::async_runtime::block_on(precheck_instance(app.clone(), app.state(), arg(body, "id")?))?),
         "list_remote_javas" => ok(tauri::async_runtime::block_on(list_remote_javas(app.clone(), arg(body, "id")?))?),

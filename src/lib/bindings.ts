@@ -362,6 +362,7 @@ export const commands = {
 	getServerPing: (id: string) => __TAURI_INVOKE<PingSnapshot>("get_server_ping", { id }),
 	listPlayers: (id: string) => __TAURI_INVOKE<PlayerEntry[]>("list_players", { id }),
 	listPlayerActivity: (id: string) => __TAURI_INVOKE<PlayerActivityEntry[]>("list_player_activity", { id }),
+	playerTimes: (id: string) => __TAURI_INVOKE<PlayerTimes[]>("player_times", { id }),
 	togglePlayerAccess: (input: PlayerAccessInput) => __TAURI_INVOKE<PlayerAccessResult>("toggle_player_access", { input }),
 	sharedLists: () => __TAURI_INVOKE<SharedLists>("shared_lists"),
 	setSharedList: (kind: string, ids: string[]) => __TAURI_INVOKE<SharedLists>("set_shared_list", { kind, ids }),
@@ -2230,6 +2231,12 @@ export type PlayerStat = {
 export type PlayerStatGroup = {
 	id: string,
 	entries: PlayerStat[],
+};
+
+export type PlayerTimes = {
+	uuid: string,
+	lastSeen: number,
+	playSeconds: number | null,
 };
 
 export type ProcessDetails = {

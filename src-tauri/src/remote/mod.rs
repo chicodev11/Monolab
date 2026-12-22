@@ -2124,6 +2124,7 @@ pub struct AddonFile {
     pub name: String,
     pub hash: String,
     pub size: u64,
+    pub at: u64,
 }
 
 pub async fn addon_files(app: &AppHandle, host_id: &str, folder: &str, sub: &str) -> Result<Vec<AddonFile>, String> {
@@ -2134,7 +2135,7 @@ pub async fn addon_files(app: &AppHandle, host_id: &str, folder: &str, sub: &str
             "cd {} 2>/dev/null || exit 0\n\
              for f in *.jar *.jar.disabled; do\n\
                [ -e \"$f\" ] || continue\n\
-               printf '%s\\t%s\\t%s\\n' \"$(sha512sum \"$f\" | cut -d' ' -f1)\" \"$(stat -c %s \"$f\")\" \"$f\"\n\
+               printf '%s\\t%s\\t%s\\n' \"$(sha512sum \"$f\" | cut -d' ' -f1)\" \"$(stat -c '%s %Y' \"$f\")\" \"$f\"\n\
              done",
             quote(&at)
         ))
@@ -2145,9 +2146,10 @@ pub async fn addon_files(app: &AppHandle, host_id: &str, folder: &str, sub: &str
         .filter_map(|line| {
             let mut bits = line.splitn(3, '\t');
             let hash = bits.next()?.trim().to_string();
-            let size = bits.next()?.trim().parse().ok()?;
+            let (size, at) = bits.next()?.trim().split_once(' ')?;
+            let (size, at) = (size.parse().ok()?, at.parse().ok()?);
             let name = bits.next()?.trim().to_string();
-            (!name.is_empty()).then_some(AddonFile { name, hash, size })
+            (!name.is_empty()).then_some(AddonFile { name, hash, size, at })
         })
         .collect())
 }

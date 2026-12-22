@@ -18,6 +18,7 @@ pub mod msmp;
 pub mod ping;
 pub mod player_info;
 pub mod player_saves;
+pub mod player_times;
 pub mod properties;
 pub mod rcon;
 pub mod runlog;

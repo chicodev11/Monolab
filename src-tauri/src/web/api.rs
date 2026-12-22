@@ -108,6 +108,7 @@ const READS: &[&str] = &[
     "read_log_timeline",
     "list_log_entries",
     "list_player_activity",
+    "player_times",
     "list_core_versions",
     "precheck_instance",
     "list_remote_javas",

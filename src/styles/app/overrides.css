@@ -69,7 +69,9 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .studio-tools .studio-assets-entry:hover svg,
 .studio-tools .studio-assets-entry.chosen svg { color: var(--text); }
 .add-modal.player-detail .monitor-grid > .player-world { grid-column: span 2; }
-.server-layout.cards .sc-meta { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+.server-layout.cards .sc-meta { display: flex; align-items: center; gap: 4px; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+.server-layout.cards .sc-port { flex: none; font-variant-numeric: tabular-nums; }
+.server-layout.cards .sc-port::before { content: "· "; }
 .server-layout.cards .sc-meta-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .server-layout.cards .server-name-text {
   font-size: var(--fs-card);

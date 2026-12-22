@@ -1991,51 +1991,98 @@ fn mrpack_has_overrides(pack: &Path) -> Result<bool, String> {
     Ok(found)
 }
 
+fn jar_entry(kind: &str, file_name: String, enabled: bool, facts: addons::JarFacts) -> AddonEntry {
+    AddonEntry {
+        name: if facts.listed_name.trim().is_empty() { facts.display_name } else { facts.listed_name },
+        compatibility: addon_compatibility(&file_name, kind, facts.client_only),
+        file_name,
+        kind: kind.into(),
+        enabled,
+        metadata: facts.metadata,
+        version: facts.version,
+        icon: facts.icon,
+        ids: facts.ids,
+        needs: facts.needs,
+    }
+}
+
+fn far_entry(kind: &str, file_name: String, copy: Option<&Path>) -> AddonEntry {
+    let enabled = !file_name.ends_with(".disabled");
+    let plain = file_name.trim_end_matches(".disabled").trim_end_matches(".jar").to_string();
+    if let Some(copy) = copy {
+        let mut facts = addons::read_jar(copy, kind);
+        if !facts.ids.is_empty() || !facts.version.is_empty() {
+            if copy.file_stem().is_some_and(|stem| stem.to_string_lossy() == facts.listed_name.as_str()) {
+                facts.listed_name = plain;
+            }
+            return jar_entry(kind, file_name, enabled, facts);
+        }
+    }
+    AddonEntry {
+        name: plain,
+        file_name,
+        kind: kind.into(),
+        enabled,
+        metadata: String::new(),
+        compatibility: String::new(),
+        version: String::new(),
+        icon: None,
+        ids: Vec::new(),
+        needs: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod far_tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn reads_a_remote_mod_from_its_copy() {
+        let folder = std::env::temp_dir().join(format!("monolab-far-mods-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("1-abc.jar");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        for (name, bytes) in [
+            ("fabric.mod.json", br#"{"schemaVersion":1,"id":"gear","version":"2.1","name":"Gear Mod","icon":"icon.png"}"#.as_slice()),
+            ("icon.png", b"png".as_slice()),
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+        let one = far_entry("mod", "gear-2.1.jar.disabled".into(), Some(&path));
+        assert_eq!((one.name.as_str(), one.version.as_str(), one.enabled), ("Gear Mod", "2.1", false));
+        assert!(one.icon.is_some());
+        assert_eq!(one.file_name, "gear-2.1.jar.disabled");
+        fs::write(&path, b"broken").unwrap();
+        assert_eq!(far_entry("mod", "gear-2.1.jar".into(), Some(&path)).name, "gear-2.1");
+        assert_eq!(far_entry("plugin", "Shop.jar".into(), None).name, "Shop");
+        fs::remove_dir_all(&folder).unwrap();
+    }
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) async fn scan_addons(app: AppHandle, id: String) -> Result<Vec<AddonEntry>, String> {
     let instance = instance_by_id(&app, &id)?;
-    if !instance.panel_host.is_empty() {
-        let (api, target) = panel_of(&app, &instance)?;
-        let mut out = Vec::new();
-        for sub in ["plugins", "mods"] {
-            out.extend(files::pfs::addon_files(&api, &target, sub).await.into_iter().map(|one| AddonEntry {
-                enabled: !one.name.ends_with(".disabled"),
-                name: one.name.trim_end_matches(".disabled").trim_end_matches(".jar").to_string(),
-                file_name: one.name,
-                kind: sub.trim_end_matches('s').into(),
-                metadata: String::new(),
-                compatibility: String::new(),
-                version: String::new(),
-                icon: None,
-                ids: Vec::new(),
-                needs: Vec::new(),
+    if is_far(&instance) {
+        let mut rows: Vec<(&str, String, Option<PathBuf>)> = Vec::new();
+        for (sub, kind) in [("plugins", "plugin"), ("mods", "mod")] {
+            let files: Vec<(String, u64, u64)> = if instance.panel_host.is_empty() {
+                let found = remote::addon_files(&app, &instance.remote_host, &instance.path, sub).await.unwrap_or_default();
+                found.into_iter().map(|one| (one.name, one.size, one.at)).collect()
+            } else {
+                let (api, target) = panel_of(&app, &instance)?;
+                let found = files::pfs::addon_files(&api, &target, sub).await;
+                found.into_iter().map(|one| (one.name, one.size_bytes, one.modified_at)).collect()
+            };
+            rows.extend(files.into_iter().map(|(name, size, at)| {
+                let copy = (kind == "mod").then(|| world::modjars::kept_copy(&app, &instance.id, &name, size, at)).flatten();
+                (kind, name, copy)
             }));
         }
-        return Ok(out);
-    }
-    if !instance.remote_host.is_empty() {
-        let mut out = Vec::new();
-        for sub in ["plugins", "mods"] {
-            out.extend(remote::addon_files(&app, &instance.remote_host, &instance.path, sub).await.unwrap_or_default().into_iter().map(
-                |one| {
-                    let enabled = !one.name.ends_with(".disabled");
-                    AddonEntry {
-                        name: one.name.trim_end_matches(".disabled").trim_end_matches(".jar").to_string(),
-                        file_name: one.name,
-                        kind: sub.trim_end_matches('s').into(),
-                        enabled,
-                        metadata: String::new(),
-                        compatibility: String::new(),
-                        version: String::new(),
-                        icon: None,
-                        ids: Vec::new(),
-                        needs: Vec::new(),
-                    }
-                },
-            ));
-        }
-        return Ok(out);
+        return Ok(off_runtime(move || in_parallel(rows, |(kind, name, copy)| far_entry(kind, name, copy.as_deref()))));
     }
     let root = Path::new(&instance.path);
     let mut addons = Vec::new();
@@ -2078,21 +2125,7 @@ pub(crate) async fn scan_addons(app: AppHandle, id: String) -> Result<Vec<AddonE
             }
             jars.push((path, file_name, enabled));
         }
-        addons.extend(in_parallel(jars, |(path, file_name, enabled)| {
-            let facts = addons::read_jar(&path, kind);
-            AddonEntry {
-                name: if facts.listed_name.trim().is_empty() { facts.display_name } else { facts.listed_name },
-                compatibility: addon_compatibility(&file_name, kind, facts.client_only),
-                file_name,
-                kind: kind.into(),
-                enabled,
-                metadata: facts.metadata,
-                version: facts.version,
-                icon: facts.icon,
-                ids: facts.ids,
-                needs: facts.needs,
-            }
-        }));
+        addons.extend(in_parallel(jars, |(path, file_name, enabled)| jar_entry(kind, file_name, enabled, addons::read_jar(&path, kind))));
     }
     addons.sort_by_key(|a| a.name.to_lowercase());
     Ok(addons)
