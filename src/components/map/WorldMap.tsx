@@ -124,6 +124,7 @@ export function WorldMap({
   dots,
   onView3d,
   onDeep,
+  onPin,
 }: {
   pins: MapPin[];
   onPick?: (x: number, z: number) => void;
@@ -141,6 +142,7 @@ export function WorldMap({
   onSendPlayer?: ((name: string, x: number, z: number) => void) | null;
   dots?: { x: number; z: number; place: boolean }[] | null;
   onView3d?: ((area: MapArea, whole?: boolean) => void) | null;
+  onPin?: (pin: MapPin) => void;
   onDeep?: { span: number; go: (x: number, z: number, span: number) => void } | null;
 }) {
   const drawn = useSmoothPins(pins, true);
@@ -792,6 +794,22 @@ export function WorldMap({
             if (spot.left < -60 || spot.top < -60 || spot.left > size.w + 60 || spot.top > size.h + 60) {
               return null;
             }
+            if (pin.kind === "death") {
+              return (
+                <button
+                  type="button"
+                  className="map-pin death"
+                  key={pin.key}
+                  aria-label={[tr("{0} died here", [pin.label]), pin.note].filter(Boolean).join(". ")}
+                  style={{ left: `${spot.left}px`, top: `${spot.top}px`, transform: "translate(-50%, -50%)" }}
+                  onPointerDown={(event) => event.button === 0 && event.stopPropagation()}
+                  onClick={() => onPin?.(pin)}
+                >
+                  <span className="map-death">{pin.icon ? <img src={pin.icon} alt="" /> : <Icon name="skull" />}</span>
+                  <b>{pin.label}</b>
+                </button>
+              );
+            }
             return (
               <span
                 className={`map-pin ${pin.kind} ${pin.icon ? "has-face" : ""} ${
@@ -811,18 +829,6 @@ export function WorldMap({
               >
                 {pin.kind === "mark" ? (
                   <span className="map-mark" aria-hidden />
-                ) : pin.kind === "death" ? (
-                  <span className="map-death" aria-hidden>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                    >
-                      <path d="M6 6l12 12M18 6L6 18" />
-                    </svg>
-                  </span>
                 ) : pin.kind === "player" ? (
                   <span
                     className={`map-face ${pin.online ? "on" : "off"}`}

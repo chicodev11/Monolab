@@ -13,6 +13,7 @@ import { looksWanted, type Built } from "./tileBuild";
 import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
 import { LiveThings } from "./liveThings";
 import { MobBook } from "./mobBook";
+import { DeathMarks, type ShownDeath } from "./deathMarks";
 import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import "./BlockView3D.css";
@@ -45,7 +46,7 @@ function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
 }
 
-export function WorldView3D({ serverId, world, center, span, running, far: remote, spots, onExit }: {
+export function WorldView3D({ serverId, world, center, span, running, far: remote, spots, deaths, onExit }: {
   serverId: string;
   world: string;
   center: { x: number; z: number };
@@ -53,6 +54,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   running: boolean;
   far: boolean;
   spots: PlayerSpot[];
+  deaths: ShownDeath[];
   onExit: (x: number, z: number, span: number) => void;
 }) {
   const runningRef = useRef(running);
@@ -65,6 +67,12 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     spotsRef.current = spots;
     putSpots.current(spots);
   }, [spots]);
+  const deathsRef = useRef(deaths);
+  const putDeaths = useRef<() => void>(() => {});
+  useEffect(() => {
+    deathsRef.current = deaths;
+    putDeaths.current();
+  }, [deaths]);
   const [live, setLive] = useState(false);
   const [saved, setSaved] = useState(false);
   const [entities, setEntities] = useState(true);
@@ -195,7 +203,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     const covered = () => {
       sink();
-      if (kept.update(latest, deep.shown)) draw();
+      const marked = graves.update(deep.shown);
+      if (kept.update(latest, deep.shown) || marked) draw();
       const keys: string[] = [];
       for (const [key, tile] of tiles) {
         const under = deep.has(key);
@@ -271,6 +280,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       return dresses.get(name) ?? null;
     });
     scene.add(kept.group);
+    const graves = new DeathMarks(origin, renderer.domElement, camera, () => draw());
+    scene.add(graves.group);
     let latest: WatchState | null = null;
     let savedAt = 0;
     let savedArea = "";
@@ -621,6 +632,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       if (showSaved()) draw();
     };
     putSpots.current(spotsRef.current);
+    putDeaths.current = () => {
+      graves.set(deathsRef.current);
+      if (graves.update(deep.shown)) draw();
+    };
+    putDeaths.current();
     showEntities.current = () => {
       savedArea = "";
       if (entitiesRef.current) readSaved(false);
@@ -823,8 +839,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       dispose(flashes);
       extras.dispose();
       kept.dispose();
+      graves.dispose();
       book.dispose();
       putSpots.current = () => {};
+      putDeaths.current = () => {};
       showEntities.current = () => {};
       bank.dispose();
       mesher.dispose();

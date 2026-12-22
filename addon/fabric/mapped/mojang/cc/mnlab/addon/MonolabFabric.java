@@ -58,6 +58,12 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
             }
             return net.minecraft.world.InteractionResult.PASS;
         });
+        net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (entity instanceof ServerPlayer player && player.level() instanceof ServerLevel level) {
+                sink.death(Bridge.nameOf(player), player.getUUID(), level.dimension().identifier().toString(),
+                        player.getX(), player.getY(), player.getZ(), source.getLocalizedDeathMessage(player).getString());
+            }
+        });
         net.fabricmc.fabric.api.message.v1.ServerMessageEvents.CHAT_MESSAGE.register((message, sender, kind) -> {
             if (feed != null) {
                 feed.chat(Bridge.nameOf(sender), message.decoratedContent().getString());

@@ -22,6 +22,8 @@ final class EventLog {
     private final AtomicReference<String> pendingLoaded = new AtomicReference<>();
     private final AtomicReference<String> pendingInventories = new AtomicReference<>();
 
+    private final DeathLog deaths;
+
     private LocalDate sweptOn;
 
     private static final int KEEP_DAYS = 90;
@@ -29,6 +31,7 @@ final class EventLog {
     EventLog(Path folder, BiConsumer<String, Throwable> onTrouble) {
         this.folder = folder;
         this.onTrouble = onTrouble;
+        this.deaths = new DeathLog(folder, onTrouble);
         AddonConfig.load(folder);
         try {
             Files.createDirectories(folder.resolve("actions"));
@@ -38,6 +41,10 @@ final class EventLog {
 
     void add(String line) {
         pending.add(line);
+    }
+
+    void death(String player, java.util.UUID uuid, String world, double x, double y, double z, String text) {
+        deaths.add(player, uuid, world, x, y, z, text);
     }
 
     void setLive(String json) {
@@ -62,6 +69,7 @@ final class EventLog {
         writeLive();
         writeNow(pendingLoaded, "loaded.json");
         writeNow(pendingInventories, "inventories.json");
+        deaths.flush();
         MonolabApi.serveRequests(folder);
         String api = MonolabApi.takeJson();
         if (api != null) {

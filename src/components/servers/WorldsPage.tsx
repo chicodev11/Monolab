@@ -1,13 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
-import type { BlockArea, BlockChange, BlockLogPage, AddonStatus as GenAddonStatus, Bookmark as GenBookmark, LiveState_Serialize, LoadedChunks, PlayerSpot as GenPlayerSpot, WorldEntry as GenWorld, WorldSettings as GenWorldSettings } from "../../lib/bindings";
+import type { BlockArea, BlockChange, BlockLogPage, Death, AddonStatus as GenAddonStatus, Bookmark as GenBookmark, LiveState_Serialize, LoadedChunks, PlayerSpot as GenPlayerSpot, WorldEntry as GenWorld, WorldSettings as GenWorldSettings } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { date, isOff } from "../../lib/format";
 import { has } from "../../lib/kinds";
-import { keepSameLive } from "../../lib/same";
+import { keepSame, keepSameLive } from "../../lib/same";
 import { period, useAttention } from "../../lib/polling";
 import { offerDownload } from "../../lib/pickFile";
 import { inRealm, realmFolder } from "../../lib/realms";
@@ -17,6 +17,8 @@ import { Banner, EmptyState, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { type MapPin } from "../map/pins";
+import { DeathsPanel } from "../map/DeathsPanel";
+import { deathsIn, deathsShown, keepDeathsShown, mergeDeaths, whenDied, type DeathMark } from "../map/deaths";
 import { BlockLogPanel } from "../map/BlockLogPanel";
 import { useAlpha, useFlag } from "../../lib/alpha";
 import { areaAround, areaOfRect, worldOfRealm } from "../map/blockArea";
@@ -109,6 +111,9 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [mapChunksOn, setMapChunksOn] = useState(false);
   const [loadedChunks, setLoadedChunks] = useState<LoadedChunks | null>(null);
   const [playerSpots, setPlayerSpots] = useState<PlayerSpot[]>([]);
+  const [deathsOn, setDeathsOn] = useState(deathsShown);
+  const [recorded, setRecorded] = useState<Death[]>([]);
+  const [deathPlayer, setDeathPlayer] = useState("");
   const [heads, setHeads] = useState<Record<string, string>>({});
   const [liveHeads, setLiveHeads] = useState<Record<string, string>>({});
   const [live, setLive] = useState<LiveState_Serialize | null>(null);
@@ -203,6 +208,53 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     const timer = window.setInterval(pull, chunkPeriod);
     return () => window.clearInterval(timer);
   }, [server.id, mapOpen, mapChunksOn, chunkPeriod]);
+
+  const far = !!server.remoteHost || !!server.panelHost;
+  const deathPeriod = period(far ? 30_000 : 10_000, attention);
+  useEffect(() => {
+    if (!mapOpen || !deathsOn) {
+      setRecorded([]);
+      return;
+    }
+    const id = server.id;
+    let gone = false;
+    const pull = () =>
+      void commands.listDeaths(id).then(
+        (found) => !gone && setRecorded((old) => keepSame(old, found)),
+        () => undefined,
+      );
+    pull();
+    const timer = running && deathPeriod !== null ? window.setInterval(pull, deathPeriod) : 0;
+    return () => {
+      gone = true;
+      window.clearInterval(timer);
+    };
+  }, [server.id, mapOpen, deathsOn, running, deathPeriod]);
+  const askedHeads = useRef(new Set<string>());
+  useEffect(() => {
+    const wanted = [...new Set(recorded.map((one) => one.uuid))].filter((uuid) => uuid.length === 36 && !askedHeads.current.has(uuid));
+    if (!wanted.length) return;
+    for (const uuid of wanted) askedHeads.current.add(uuid);
+    void commands
+      .getPlayerHeads(wanted)
+      .then((found) => setHeads((current) => ({ ...found, ...current })))
+      .catch(() => undefined);
+  }, [recorded]);
+  const deathsHere = useMemo(() => (deathsOn ? deathsIn(mergeDeaths(recorded, playerSpots), mapRealm) : []), [deathsOn, recorded, playerSpots, mapRealm]);
+  const deathPeople = useMemo(
+    () => [...new Map(deathsHere.map((one) => [one.uuid, { uuid: one.uuid, name: one.name }])).values()].sort((a, b) => a.name.localeCompare(b.name)),
+    [deathsHere],
+  );
+  const deathPick = deathPeople.some((one) => one.uuid === deathPlayer) ? deathPlayer : "";
+  const deaths = useMemo(
+    () => deathsHere.filter((one) => !deathPick || one.uuid === deathPick).map((one) => ({ ...one, icon: heads[one.uuid] || "" })),
+    [deathsHere, deathPick, heads],
+  );
+  function goToDeath(mark: Pick<DeathMark, "x" | "z">) {
+    const [x, z] = [Math.floor(mark.x), Math.floor(mark.z)];
+    setMapFocus((was) => ({ x, z, n: (was?.n ?? 0) + 1 }));
+    setDeep((was) => was && { ...was, center: { x, z } });
+  }
 
   async function openExternal(url: string) {
     try {
@@ -517,6 +569,16 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
       .map((one) => ({ key: `mark-${one.id}`, x: one.x, z: one.z, label: one.name, kind: "mark" })),
   ] as MapPin[];
 
+  const deathPins: MapPin[] = deaths.map((one) => ({
+    key: `death-${one.key}`,
+    x: one.x,
+    z: one.z,
+    label: `${one.name} · ${whenDied(one)}`,
+    kind: "death",
+    icon: one.icon || null,
+    note: one.text,
+  }));
+
   if (!loaded)
     return (
       <div className="tool-loading">
@@ -571,9 +633,29 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
               onTrim={!server.panelHost && worlds.length > 0 ? () => setTrimOpen(true) : null}
               onShare={!onWeb && addon?.installed && worlds.length > 0 ? () => setShareOpen(true) : null}
               extra={
-                blockLogOn && addon?.installed
+                addon?.installed
                   ? [
                       {
+                        id: "deaths",
+                        icon: "skull",
+                        label: tr("Death locations"),
+                        body: (
+                          <DeathsPanel
+                            on={deathsOn}
+                            marks={deaths}
+                            players={deathPeople}
+                            player={deathPick}
+                            heads={heads}
+                            onToggle={(on) => {
+                              keepDeathsShown(on);
+                              setDeathsOn(on);
+                            }}
+                            onPlayer={setDeathPlayer}
+                            onFocus={goToDeath}
+                          />
+                        ),
+                      },
+                      ...(blockLogOn ? [{
                         id: "blocks",
                         icon: "pickaxe",
                         label: tr("Block log"),
@@ -604,7 +686,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                             }}
                           />
                         ),
-                      },
+                      }] : []),
                     ]
                   : undefined
               }
@@ -660,7 +742,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   start={mapStart}
                   fetchTile={fetchMapTile}
                   changes={fetchMapChanges}
-                  pins={mapPins}
+                  pins={[...deathPins, ...mapPins]}
+                  onPin={goToDeath}
                   dots={blockDots}
                   focus={mapFocus}
                   onPick={(x, z) => void bookmarkSpot(x, z)}
@@ -698,8 +781,9 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   center={deep.center}
                   span={deep.span}
                   running={server.status === "running"}
-                  far={!!server.remoteHost || !!server.panelHost}
+                  far={far}
                   spots={playerSpots}
+                  deaths={deaths}
                   onExit={leaveDeep}
                 />
               </Suspense>

@@ -5350,5 +5350,12 @@
   "All servers are resting": "모든 서버 정지",
   "Nobody online": "접속자 없음",
   "When all of them run": "모두 켰을 때 기준",
-  "Nothing in use": "사용 없음"
+  "Nothing in use": "사용 없음",
+  "Before {0}": "{0} 이전",
+  "Time unknown": "시각 모름",
+  "Death locations": "사망 위치",
+  "Show death locations on the map": "지도에 사망 위치 표시",
+  "Turn this on to see where players died.": "켜면 플레이어가 죽은 곳을 지도에서 볼 수 있어요.",
+  "Nobody has died in this dimension yet.": "이 차원에서는 아직 아무도 죽지 않았어요.",
+  "{0} died here": "{0} · 여기에서 사망"
 }

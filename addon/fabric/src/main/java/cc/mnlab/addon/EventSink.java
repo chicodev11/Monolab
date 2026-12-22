@@ -106,6 +106,12 @@ final class EventSink {
                 .end());
     }
 
+    void death(String player, java.util.UUID uuid, String world, double x, double y, double z, String text) {
+        if (log != null) {
+            log.death(player, uuid, world, x, y, z, text);
+        }
+    }
+
     void loaded(String json) {
         if (log != null) {
             log.setLoaded(json);

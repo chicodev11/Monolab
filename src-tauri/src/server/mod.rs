@@ -4,6 +4,7 @@ pub mod cores;
 pub mod crash;
 pub mod databases;
 pub mod db_tls;
+pub mod deaths;
 pub mod doctor;
 pub mod events;
 pub mod java;

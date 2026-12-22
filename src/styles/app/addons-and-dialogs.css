@@ -804,23 +804,39 @@ body.drag-scrolling * {
 }
 
 .map-pin.death {
-  opacity: 0.72;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
 }
+.map-pin.death:is(:hover, :focus-visible) { z-index: 2; }
 .map-death {
-  display: block;
-  width: 14px;
-  height: 14px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: var(--r-xs);
+  background: rgb(0 0 0 / 75%);
   color: #fff;
-  filter: drop-shadow(0 0 2px rgb(0 0 0 / 90%));
 }
 .map-death svg {
-  width: 100%;
-  height: 100%;
+  width: 16px;
+  height: 16px;
+}
+.map-pin.death img {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  box-shadow: none;
+  filter: grayscale(0.7);
 }
 .map-pin.death b {
-  font-size: var(--fs-label);
   font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
 }
+.map-pin.death:is(:hover, :focus-visible) b { opacity: 1; }
 
 .map-face {
   position: relative;

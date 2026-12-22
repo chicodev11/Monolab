@@ -27,7 +27,7 @@ final class YarnWatch {
         this.feed = feed;
     }
 
-    private static String dimension(ServerWorld world) {
+    static String dimension(ServerWorld world) {
         return world.getRegistryKey().getValue().toString();
     }
 

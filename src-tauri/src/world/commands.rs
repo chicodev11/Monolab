@@ -753,6 +753,7 @@ pub(crate) async fn list_player_spots(app: AppHandle, id: String) -> Result<Vec<
                 y: snapshot.position[1],
                 z: snapshot.position[2],
                 saved_at: snapshot.modified_at,
+                last_death: snapshot.last_death,
             });
         }
         return Ok(found);
@@ -777,10 +778,23 @@ pub(crate) async fn list_player_spots(app: AppHandle, id: String) -> Result<Vec<
                 y: snapshot.position[1],
                 z: snapshot.position[2],
                 saved_at: snapshot.modified_at,
+                last_death: snapshot.last_death,
             });
         }
         Ok(found)
     })
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn list_deaths(app: AppHandle, id: String) -> Result<Vec<server::deaths::Death>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    let text = if is_far(&instance) {
+        far_read(&app, &instance, &format!("{}/{}", remote_addon_data_dir(&instance), server::deaths::FILE)).await.unwrap_or_default()
+    } else {
+        fs::read_to_string(server::events::event_folder(Path::new(&instance.path)).join(server::deaths::FILE)).unwrap_or_default()
+    };
+    Ok(server::deaths::read(&text))
 }
 
 #[tauri::command(async)]

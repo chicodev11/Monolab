@@ -1,0 +1,4 @@
+{"schema":1,"deaths":[
+{"player":"Steve","uuid":"00000000-0000-0001-0000-000000000002","world":"minecraft:the_nether","x":1.5,"y":64.0,"z":-2.2,"at":1700000000000,"text":"Steve tried to swim in lava"},
+{"player":"Alex","uuid":"00000000-0000-0003-0000-000000000004","world":"minecraft:overworld","x":-10.0,"y":70.0,"z":20.0,"at":1700000100000,"text":"Alex was \"slain\" by Zombie"}
+]}

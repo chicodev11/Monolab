@@ -409,6 +409,7 @@ export const commands = {
 	readPlayerNbt: (id: string, uuid: string) => __TAURI_INVOKE<PlayerSnapshot>("read_player_nbt", { id, uuid }),
 	editPlayerItem: (id: string, uuid: string, ender: boolean, slot: number, count: number) => __TAURI_INVOKE<null>("edit_player_item", { id, uuid, ender, slot, count }),
 	listPlayerSpots: (id: string) => __TAURI_INVOKE<PlayerSpot[]>("list_player_spots", { id }),
+	listDeaths: (id: string) => __TAURI_INVOKE<Death[]>("list_deaths", { id }),
 	readWorldSettings: (id: string, world: string) => __TAURI_INVOKE<WorldSettings>("read_world_settings", { id, world }),
 	saveWorldSettings: (input: WorldSettingsInput) => __TAURI_INVOKE<null>("save_world_settings", { input }),
 	lookupMojangProfile: (name: string) => __TAURI_INVOKE<MojangProfile>("lookup_mojang_profile", { name }),
@@ -1224,6 +1225,17 @@ export type DbLinkInput = {
 	sshHost: string,
 };
 
+export type Death = {
+	player: string,
+	uuid: string,
+	dimension: string,
+	x: number | null,
+	y: number | null,
+	z: number | null,
+	at: number,
+	text: string,
+};
+
 export type DependencyInfo = {
 	projectId: string,
 	title: string,
@@ -1601,6 +1613,13 @@ export type LagFinding = {
 	x: number | null,
 	z: number | null,
 	subject: string | null,
+};
+
+export type LastDeath = {
+	dimension: string,
+	x: number,
+	y: number,
+	z: number,
 };
 
 export type LaunchSettingsInput = {
@@ -2211,6 +2230,7 @@ export type PlayerSnapshot = {
 	enderItems: InventoryItem[],
 	modifiedAt: number,
 	live: boolean,
+	lastDeath: LastDeath | null,
 };
 
 export type PlayerSpot = {
@@ -2221,6 +2241,7 @@ export type PlayerSpot = {
 	y: number | null,
 	z: number | null,
 	savedAt: number,
+	lastDeath: LastDeath | null,
 };
 
 export type PlayerStat = {

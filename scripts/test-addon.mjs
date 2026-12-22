@@ -15,9 +15,11 @@ const run = (tool, args) => {
 try {
   const shared = join(root, "addon", "shared", "cc", "mnlab", "addon");
   const tests = join(root, "addon", "tests");
-  const files = [join(shared, "Json.java"), join(shared, "LiveFeed.java"), join(tests, "cc", "mnlab", "addon", "LiveFeedTest.java")];
+  const at = (folder, name) => join(folder, ...(folder === tests ? ["cc", "mnlab", "addon"] : []), `${name}.java`);
+  const files = [...["Json", "MiniJson", "LiveFeed", "DeathLog"].map((name) => at(shared, name)), ...["LiveFeedTest", "DeathLogTest"].map((name) => at(tests, name))];
   if (run("javac", ["-encoding", "UTF-8", "-d", out, ...files])) {
     run("java", ["-cp", out, "cc.mnlab.addon.LiveFeedTest", join(tests, "watch.json")]);
+    run("java", ["-cp", out, "cc.mnlab.addon.DeathLogTest", join(tests, "deaths.json")]);
   }
 } finally {
   rmSync(out, { recursive: true, force: true });

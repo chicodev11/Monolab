@@ -124,6 +124,7 @@ const READS: &[&str] = &[
     "list_addon_versions",
     "modrinth_project_detail",
     "list_player_spots",
+    "list_deaths",
     "lookup_mojang_profile",
     "plan_addon_install",
     "read_player_nbt",

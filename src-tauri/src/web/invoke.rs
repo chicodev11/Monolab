@@ -442,6 +442,7 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             ok(list_addon_versions(app.clone(), arg(body, "id")?, arg(body, "projectId")?, arg(body, "projectType")?)?)
         }
         "modrinth_project_detail" => ok(modrinth_project_detail(arg(body, "projectId")?)?),
+        "list_deaths" => ok(tauri::async_runtime::block_on(list_deaths(app.clone(), arg(body, "id")?))?),
         "list_player_spots" => ok(tauri::async_runtime::block_on(list_player_spots(app.clone(), arg(body, "id")?))?),
         "lookup_mojang_profile" => ok(lookup_mojang_profile(app.clone(), arg(body, "name")?)?),
         "plan_addon_install" => ok(plan_addon_install(app.clone(), arg(body, "id")?, arg(body, "projectId")?, arg(body, "installed")?)?),

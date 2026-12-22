@@ -7,6 +7,27 @@ use std::{
     path::Path,
 };
 
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LastDeath {
+    pub dimension: String,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+}
+
+fn last_death(value: Option<&fastnbt::Value>) -> Option<LastDeath> {
+    let spot = compound(value?)?;
+    let at: Vec<i64> = match spot.get("pos")? {
+        fastnbt::Value::IntArray(list) => list.iter().map(|one| i64::from(*one)).collect(),
+        fastnbt::Value::List(list) => list.iter().map(|one| as_i64(Some(one))).collect(),
+        _ => return None,
+    };
+    let [x, y, z] = at[..] else { return None };
+    let dimension = as_string(spot.get("dimension"));
+    (!dimension.is_empty()).then_some(LastDeath { dimension, x: x as i32, y: y as i32, z: z as i32 })
+}
+
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerSnapshot {
@@ -22,6 +43,7 @@ pub struct PlayerSnapshot {
     pub ender_items: Vec<InventoryItem>,
     pub modified_at: u64,
     pub live: bool,
+    pub last_death: Option<LastDeath>,
 }
 
 impl PlayerSnapshot {
@@ -39,6 +61,7 @@ impl PlayerSnapshot {
             ender_items: Vec::new(),
             modified_at: 0,
             live: false,
+            last_death: None,
         }
     }
 }
@@ -209,6 +232,7 @@ fn snapshot_of(value: fastnbt::Value, uuid: &str) -> Result<PlayerSnapshot, Stri
         ender_items,
         modified_at,
         live: false,
+        last_death: last_death(root.get("LastDeathLocation")),
     })
 }
 
@@ -628,6 +652,18 @@ fn compound_mut(value: &mut fastnbt::Value) -> Option<&mut std::collections::Has
 #[cfg(test)]
 mod tests {
     use super::game_mode_label;
+
+    #[test]
+    fn reads_where_a_player_last_died() {
+        let spot = fastnbt::nbt!({ "dimension": "minecraft:the_nether", "pos": [I; -120, 31, 45] });
+        let file = |death: fastnbt::Value| fastnbt::to_bytes(&fastnbt::nbt!({ "Health": 20.0f32, "LastDeathLocation": death })).unwrap();
+        let found = super::read_player_bytes(file(spot), "one").unwrap().last_death.unwrap();
+        assert_eq!((found.dimension.as_str(), found.x, found.y, found.z), ("minecraft:the_nether", -120, 31, 45));
+        let short = fastnbt::nbt!({ "dimension": "minecraft:overworld", "pos": [I; 1, 2] });
+        assert_eq!(super::read_player_bytes(file(short), "one").unwrap().last_death, None);
+        let never = fastnbt::to_bytes(&fastnbt::nbt!({ "Health": 20.0f32 })).unwrap();
+        assert_eq!(super::read_player_bytes(never, "one").unwrap().last_death, None);
+    }
 
     #[test]
     fn reads_armor_and_offhand_from_the_equipment_compound() {

@@ -5066,6 +5066,7 @@ struct PlayerSpot {
     y: f64,
     z: f64,
     saved_at: u64,
+    last_death: Option<world::nbt::LastDeath>,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -5793,6 +5794,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             read_player_nbt,
             edit_player_item,
             list_player_spots,
+            list_deaths,
             read_world_settings,
             save_world_settings,
             lookup_mojang_profile,

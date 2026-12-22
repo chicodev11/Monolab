@@ -5,7 +5,9 @@ import java.util.logging.Level;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.command.Command;
 import org.bukkit.command.SimpleCommandMap;
@@ -583,6 +585,19 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
             return plugin.getPlugin().getName();
         }
         return null;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDeath(PlayerDeathEvent event) {
+        EventLog now = log;
+        Player player = event.getEntity();
+        Location spot = player.getLocation();
+        if (now == null || spot.getWorld() == null) {
+            return;
+        }
+        var said = event.deathMessage();
+        now.death(player.getName(), player.getUniqueId(), spot.getWorld().getKey().toString(), spot.getX(), spot.getY(), spot.getZ(),
+                said == null ? "" : net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(said));
     }
 
     private void logPerf() {

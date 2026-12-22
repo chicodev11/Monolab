@@ -9,6 +9,7 @@ export type MapPin = {
   icon?: string | null;
   online?: boolean;
   savedAt?: number;
+  note?: string;
 };
 
 export function useSmoothPins(pins: MapPin[], on: boolean): MapPin[] {

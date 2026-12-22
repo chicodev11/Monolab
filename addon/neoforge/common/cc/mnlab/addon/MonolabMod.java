@@ -75,6 +75,15 @@ public final class MonolabMod {
         return java.util.List.of();
     }
 
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public void onDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
+        EventLog now = log;
+        if (now != null && event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+            now.death(player.getScoreboardName(), player.getUUID(), Bridge.dimensionId(Bridge.levelOf(player)),
+                    player.getX(), player.getY(), player.getZ(), event.getSource().getLocalizedDeathMessage(player).getString());
+        }
+    }
+
     @SubscribeEvent
     public void onStarted(ServerStartedEvent event) {
         Path folder = FMLPaths.CONFIGDIR.get().resolve("monolab");
