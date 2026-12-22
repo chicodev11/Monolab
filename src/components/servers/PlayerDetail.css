@@ -48,6 +48,9 @@
 .play-week > .level-3 { background: #acacac; }
 .play-week > .level-4 { background: var(--text); }
 
+.items-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 40px; }
+.items-when > .button { margin-left: auto; }
+
 .player-vitals { display: grid; grid-template-columns: repeat(3, minmax(120px, 1fr)); gap: 8px; }
 .player-vital { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel-2); }
 .player-vital > div { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-body); }

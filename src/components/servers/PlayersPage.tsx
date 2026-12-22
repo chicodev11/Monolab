@@ -18,6 +18,7 @@ import { SharedListDialog } from "../dialogs/SharedListDialog";
 import { PlayerAdvancements } from "./PlayerAdvancements";
 import { PlayerCalendar } from "./PlayerCalendar";
 import { PlayerRanks } from "./PlayerRanks";
+import { PlayerSaves } from "./PlayerSaves";
 import { Meter, PlayerStats } from "./PlayerStats";
 import { playTime } from "./playerText";
 
@@ -328,6 +329,7 @@ export function PlayersPage({
   async function openPlayerInfo(player: Player, keepTab = false) {
     const instance = server;
     if (!keepTab) setInfoTab("status");
+    setSavedView(null);
     setPlayerInfo((was) => ({ player, info: keepTab && was?.player.uuid === player.uuid ? was.info : null, failed: "" }));
     void loadPlayerSnapshot(player, true);
     try {
@@ -351,6 +353,7 @@ export function PlayersPage({
   function closePlayerInfo() {
     setPlayerInfo(null);
     setPlayerSnapshot(null);
+    setSavedView(null);
   }
   async function deletePlayerData(player: Player, info: PlayerInfo | null) {
     const instance = server;
@@ -375,15 +378,18 @@ export function PlayersPage({
     }, tr("Moved {0}'s data to the trash.", [player.name]));
     if (done) void openPlayerInfo(player, true);
   }
+  function loadSnapshotArt(snapshot: PlayerSnapshot) {
+    const items = [...snapshot.inventory, ...snapshot.enderItems];
+    const ids = items.map((one) => one.id);
+    void loadItemNames(server, ids);
+    void loadItemIcons(server, ids);
+    void loadEnchantNames(server, items.flatMap((one) => one.enchantments.map((e) => e.id)));
+  }
   async function loadPlayerSnapshot(player: Player, quiet = false) {
     try {
       const snapshot = await commands.readPlayerNbt(server.id, player.uuid);
       setPlayerSnapshot(snapshot);
-      const items = [...snapshot.inventory, ...snapshot.enderItems];
-      const ids = items.map((one) => one.id);
-      void loadItemNames(server, ids);
-      void loadItemIcons(server, ids);
-      void loadEnchantNames(server, items.flatMap((one) => one.enchantments.map((e) => e.id)));
+      loadSnapshotArt(snapshot);
     } catch (cause) {
       setPlayerSnapshot(null);
       if (!quiet) onError(String(cause));
@@ -446,6 +452,11 @@ export function PlayersPage({
     void loadItemIcons(server, ids);
   }
   const [rankTurn, setRankTurn] = useState(0);
+  const [savedView, setSavedView] = useState<PlayerSnapshot | null>(null);
+  function showSaved(snapshot: PlayerSnapshot | null) {
+    setSavedView(snapshot);
+    if (snapshot) loadSnapshotArt(snapshot);
+  }
 
   if (!loaded)
     return (
@@ -550,7 +561,10 @@ export function PlayersPage({
                   <Icon name="close" />
                 </button>
               </div>
-              <SegmentedControl value={infoTab} onChange={(next) => setInfoTab(next as typeof infoTab)} options={tabs.filter((one) => !onWeb || one.value === "status" || one.value === "data").map((one) => ({ value: one.value, label: one.label }))} />
+              <SegmentedControl value={infoTab} onChange={(next) => {
+                setInfoTab(next as typeof infoTab);
+                setSavedView(null);
+              }} options={tabs.filter((one) => !onWeb || one.value === "status" || one.value === "data").map((one) => ({ value: one.value, label: one.label }))} />
               <div className="player-detail-body">
               {playerInfo.failed && <p className="modal-error">{playerInfo.failed}</p>}
               {infoTab === "status" && (
@@ -629,10 +643,11 @@ export function PlayersPage({
               )}
               {infoTab === "data" && !snap && <p className="muted player-note">{tr("No saved data. The server creates the file after a player joins and leaves once.")}</p>}
               {infoTab === "data" && snap && playerSnapshot && (() => {
-                const shown = [...playerSnapshot.inventory, ...playerSnapshot.enderItems];
-                const editable = isOff(server.status) && !server.panelHost && !playerSnapshot.live;
-                const bagSlots = new Map(playerSnapshot.inventory.map((one) => [one.slot, one]));
-                const enderSlots = new Map(playerSnapshot.enderItems.map((one) => [one.slot, one]));
+                const view = savedView && savedView.uuid === who.uuid ? savedView : playerSnapshot;
+                const shown = [...view.inventory, ...view.enderItems];
+                const editable = isOff(server.status) && !server.panelHost && !playerSnapshot.live && view === playerSnapshot;
+                const bagSlots = new Map(view.inventory.map((one) => [one.slot, one]));
+                const enderSlots = new Map(view.enderItems.map((one) => [one.slot, one]));
                 const row = (from: number, count: number) =>
                   Array.from({ length: count }, (_, at) => from + at);
                 const slot = (at: number, mark?: string, ender = false) => {
@@ -692,6 +707,18 @@ export function PlayersPage({
                   );
                 return (
                   <>
+                  {!server.panelHost && !onWeb && (
+                    <PlayerSaves
+                      key={who.uuid}
+                      serverId={server.id}
+                      uuid={who.uuid}
+                      name={who.name}
+                      stopped={isOff(server.status)}
+                      shown={view === playerSnapshot ? null : view}
+                      onShow={showSaved}
+                      onRestored={() => loadPlayerSnapshot(who)}
+                    />
+                  )}
                   <div className="inv-pair">
                   <div className="inv-screen">
                     <span className="inv-title">{tr("Inventory")}</span>
@@ -714,7 +741,7 @@ export function PlayersPage({
                     </div>
                   </div>
                   <div className="inv-screen">
-                    <span className="inv-title">{`${tr("Ender chest")} ${playerSnapshot.enderItems.length}`}</span>
+                    <span className="inv-title">{tr("Ender chest")}</span>
                     <div className="inv-bag">
                       {row(0, 27).map((at) => slot(at, undefined, true))}
                     </div>

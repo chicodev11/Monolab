@@ -1809,6 +1809,28 @@ pub async fn backup_entry_text(
     Ok((!binary).then_some(text))
 }
 
+pub async fn backup_entry_bytes(
+    app: &AppHandle,
+    host_id: &str,
+    folder: &str,
+    file_name: &str,
+    inside: &[String],
+) -> Result<Option<Vec<u8>>, String> {
+    use base64::Engine;
+    let archive = backup_archive(folder, file_name)?;
+    let conn = connect(app, host_id).await?;
+    for name in inside {
+        let out = conn
+            .run_long(&format!("tar -xzOf {} {} 2>/dev/null | base64 | tr -d '\\n'", quote(&archive), quote(&format!("./{name}"))))
+            .await?;
+        let text = out.stdout.trim();
+        if !text.is_empty() {
+            return base64::engine::general_purpose::STANDARD.decode(text).map(Some).map_err(|_| "Could not read the backup.".to_string());
+        }
+    }
+    Ok(None)
+}
+
 pub async fn restore_backup_paths(
     app: &AppHandle,
     host_id: &str,

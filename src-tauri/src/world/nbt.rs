@@ -95,11 +95,14 @@ pub(crate) fn decode_nbt(raw: Vec<u8>) -> Result<fastnbt::Value, String> {
 }
 
 fn write_gzip_nbt(path: &Path, value: &fastnbt::Value) -> Result<(), String> {
+    fs::write(path, gzip_nbt(value)?).map_err(|error| format!("Could not save the file: {error}"))
+}
+
+fn gzip_nbt(value: &fastnbt::Value) -> Result<Vec<u8>, String> {
     let bytes = fastnbt::to_bytes(value).map_err(|error| format!("Could not write NBT: {error}"))?;
     let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(&bytes).map_err(|error| error.to_string())?;
-    let compressed = encoder.finish().map_err(|error| error.to_string())?;
-    fs::write(path, compressed).map_err(|error| format!("Could not save the file: {error}"))
+    encoder.finish().map_err(|error| error.to_string())
 }
 
 fn compound(value: &fastnbt::Value) -> Option<&std::collections::HashMap<String, fastnbt::Value>> {
@@ -574,10 +577,45 @@ pub fn edit_player_item(raw: Vec<u8>, ender: bool, slot: i64, count: i64) -> Res
     if !done {
         return Err("That slot is already empty.".into());
     }
-    let bytes = fastnbt::to_bytes(&value).map_err(|error| format!("Could not write NBT: {error}"))?;
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-    encoder.write_all(&bytes).map_err(|error| error.to_string())?;
-    encoder.finish().map_err(|error| error.to_string())
+    gzip_nbt(&value)
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerParts {
+    pub inventory: bool,
+    pub ender: bool,
+    pub experience: bool,
+}
+
+pub fn copy_player_parts(now: Vec<u8>, then: Vec<u8>, parts: PlayerParts) -> Result<Vec<u8>, String> {
+    let mut value = decode_nbt(now)?;
+    let mut old = decode_nbt(then)?;
+    let root = compound_mut(&mut value).ok_or("The player data is malformed.")?;
+    let from = compound_mut(&mut old).ok_or("The player data is malformed.")?;
+    if as_i64(root.get("DataVersion")) != as_i64(from.get("DataVersion")) {
+        return Err("That copy was saved by a different Minecraft version, so its items can't be put into the current data.".into());
+    }
+    let mut keys: Vec<&str> = Vec::new();
+    if parts.inventory {
+        keys.extend(["Inventory", "equipment"]);
+    }
+    if parts.ender {
+        keys.push("EnderItems");
+    }
+    if parts.experience {
+        keys.extend(["XpLevel", "XpP", "XpTotal"]);
+    }
+    if keys.is_empty() {
+        return Err("Choose at least one thing to restore.".into());
+    }
+    for key in keys {
+        match from.remove(key) {
+            Some(one) => root.insert(key.into(), one),
+            None => root.remove(key),
+        };
+    }
+    gzip_nbt(&value)
 }
 
 fn compound_mut(value: &mut fastnbt::Value) -> Option<&mut std::collections::HashMap<String, fastnbt::Value>> {
@@ -658,6 +696,47 @@ mod tests {
         assert_eq!(at(1), None);
         assert_eq!(at(103), None);
         assert_eq!(snapshot.ender_items[0].count, 1);
+    }
+
+    #[test]
+    fn puts_back_only_the_chosen_parts() {
+        use super::PlayerParts;
+        use fastnbt::Value;
+        use std::collections::HashMap;
+        let stack = |id: &str| {
+            Value::Compound(HashMap::from([
+                ("Slot".to_string(), Value::Byte(0)),
+                ("id".to_string(), Value::String(id.into())),
+                ("count".to_string(), Value::Int(1)),
+            ]))
+        };
+        let player = |item: &str, level: i32, version: i32, worn: bool| {
+            let mut root = HashMap::from([
+                ("DataVersion".to_string(), Value::Int(version)),
+                ("XpLevel".to_string(), Value::Int(level)),
+                ("Health".to_string(), Value::Float(level as f32)),
+                ("Inventory".to_string(), Value::List(vec![stack(item)])),
+                ("EnderItems".to_string(), Value::List(vec![stack(item)])),
+            ]);
+            if worn {
+                root.insert(
+                    "equipment".to_string(),
+                    Value::Compound(HashMap::from([("head".to_string(), stack("minecraft:iron_helmet"))])),
+                );
+            }
+            fastnbt::to_bytes(&Value::Compound(root)).unwrap()
+        };
+        let parts = |inventory, ender, experience| PlayerParts { inventory, ender, experience };
+        let read = |raw| super::read_player_bytes(raw, "u").unwrap();
+        let (now, then) = (player("minecraft:dirt", 1, 5, true), player("minecraft:diamond", 9, 5, false));
+        let one = read(super::copy_player_parts(now.clone(), then.clone(), parts(true, false, false)).unwrap());
+        assert_eq!((one.inventory.len(), one.inventory[0].id.as_str()), (1, "minecraft:diamond"));
+        assert_eq!((one.ender_items[0].id.as_str(), one.experience_level, one.health), ("minecraft:dirt", 1, 1.0));
+        let two = read(super::copy_player_parts(now.clone(), then.clone(), parts(false, true, true)).unwrap());
+        assert_eq!((two.ender_items[0].id.as_str(), two.experience_level, two.health), ("minecraft:diamond", 9, 1.0));
+        assert_eq!(two.inventory.len(), 2);
+        assert!(super::copy_player_parts(now.clone(), then, parts(false, false, false)).is_err());
+        assert!(super::copy_player_parts(now, player("minecraft:diamond", 9, 4, false), parts(true, true, true)).is_err());
     }
 
     #[test]

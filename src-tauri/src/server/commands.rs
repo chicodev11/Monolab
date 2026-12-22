@@ -3272,7 +3272,7 @@ async fn far_player_info(app: &AppHandle, instance: &ServerInstance, uuid: &str)
     info
 }
 
-async fn far_level_name(app: &AppHandle, instance: &ServerInstance) -> String {
+pub(crate) async fn far_level_name(app: &AppHandle, instance: &ServerInstance) -> String {
     far_read(app, instance, "server.properties")
         .await
         .ok()
@@ -3349,43 +3349,7 @@ pub(crate) async fn edit_player_item(
     if uuid.len() != 36 || !uuid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
         return Err("The UUID is malformed.".into());
     }
-    if !instance.panel_host.is_empty() {
-        return Err("Editing items isn't available for panel servers yet.".into());
-    }
-    let keep = restore_dir(&app, &id)?.join("players");
-    fs::create_dir_all(&keep).map_err(|error| error.to_string())?;
-    let kept = keep.join(format!("{}-{uuid}.dat", unix_now()));
-    if is_far(&instance) {
-        ensure_remote_stopped(&app, &state, &instance).await?;
-        let level = far_read(&app, &instance, "server.properties")
-            .await
-            .ok()
-            .and_then(|text| text.lines().find_map(|line| line.trim().strip_prefix("level-name=")).map(|value| value.trim().to_string()))
-            .filter(|value| !value.is_empty() && !value.contains(['/', '\\', ':']))
-            .unwrap_or_else(|| "world".into());
-        let mut found = None;
-        for folder in ["players/data", "playerdata"] {
-            let relative = format!("{level}/{folder}/{uuid}.dat");
-            if let Ok(raw) = far_read_bytes(&app, &instance, &relative, 8 * 1024 * 1024).await {
-                found = Some((relative, raw));
-                break;
-            }
-        }
-        let (relative, raw) = found.ok_or("No saved data. The server creates the file after a player joins and leaves once.")?;
-        fs::write(&kept, &raw).map_err(|error| error.to_string())?;
-        let changed = world::nbt::edit_player_item(raw, ender, slot as i64, count as i64)?;
-        far_upload(&app, &instance, &relative, &changed, &format!("{uuid}.dat")).await?;
-    } else {
-        ensure_stopped(&state, &id)?;
-        let path = player_file(Path::new(&instance.path), &level_name_of(&instance), "data", &format!("{uuid}.dat"))
-            .ok_or("No saved data. The server creates the file after a player joins and leaves once.")?;
-        let raw = fs::read(&path).map_err(|error| format!("Could not read the file: {error}"))?;
-        fs::write(&kept, &raw).map_err(|error| error.to_string())?;
-        let changed = world::nbt::edit_player_item(raw, ender, slot as i64, count as i64)?;
-        let temp = path.with_extension("dat.monolab");
-        fs::write(&temp, &changed).map_err(|error| format!("Could not save the file: {error}"))?;
-        fs::rename(&temp, &path).map_err(|error| format!("Could not save the file: {error}"))?;
-    }
+    change_player_file(&app, &state, &instance, &uuid, |raw| world::nbt::edit_player_item(raw, ender, slot as i64, count as i64)).await?;
     record_audit(&app, &id, "Player", "Edit saved item", &format!("{uuid} slot {slot} count {count}"));
     Ok(())
 }

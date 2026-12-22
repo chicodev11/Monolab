@@ -539,6 +539,20 @@ pub fn entry_text(vault: &Path, file_name: &str, inside: &str) -> Result<Option<
     Ok(as_text(bytes))
 }
 
+pub fn entry_bytes(vault: &Path, file_name: &str, inside: &[String], limit: u64) -> Result<Option<Vec<u8>>, String> {
+    let mut archive = open_archive(vault, file_name)?;
+    for name in inside {
+        let Ok(item) = archive.by_name(name) else { continue };
+        if item.size() > limit {
+            return Err("That file is too large.".into());
+        }
+        let mut bytes = Vec::new();
+        item.take(limit).read_to_end(&mut bytes).map_err(|error| format!("Could not read the backup: {error}"))?;
+        return Ok(Some(bytes));
+    }
+    Ok(None)
+}
+
 pub const TEXT_LIMIT: u64 = 1024 * 1024;
 
 pub fn as_text(bytes: Vec<u8>) -> Option<String> {
@@ -739,6 +753,11 @@ mod tests {
         let mut archive = ZipArchive::new(zip).unwrap();
         let names: Vec<String> = (0..archive.len()).map(|at| archive.by_index(at).unwrap().name().unwrap().to_string()).collect();
         assert!(!names.iter().any(|one| one.contains("garbage.zip")), "old backups were included: {names:?}");
+
+        let inside = ["world/gone.dat".to_string(), "world/level.dat".to_string()];
+        assert_eq!(entry_bytes(&vault, &made.file_name, &inside, 100).unwrap().as_deref(), Some(b"first".as_slice()));
+        assert_eq!(entry_bytes(&vault, &made.file_name, &inside[..1], 100).unwrap(), None);
+        assert!(entry_bytes(&vault, &made.file_name, &inside, 2).is_err());
 
         fs::write(world.join("level.dat"), b"second").unwrap();
         restore(&root, &made.file_name, &vault).unwrap();

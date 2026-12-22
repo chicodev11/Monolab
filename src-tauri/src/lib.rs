@@ -22,6 +22,7 @@ use monolink::commands::*;
 use network::commands::*;
 use remote::commands::*;
 use server::commands::*;
+use server::player_saves::*;
 use server::schedule::*;
 use studio::commands::*;
 use web::commands::*;
@@ -5558,6 +5559,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             player_info,
             player_advancements,
             player_ranks,
+            list_player_saves,
+            read_player_save,
+            restore_player_save,
             block_log,
             block_box,
             watch_world,

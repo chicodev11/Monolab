@@ -119,6 +119,9 @@ export const commands = {
 	playerInfo: (id: string, uuid: string, name: string) => __TAURI_INVOKE<PlayerInfo>("player_info", { id, uuid, name }),
 	playerAdvancements: (id: string) => __TAURI_INVOKE<GameAdvancement[]>("player_advancements", { id }),
 	playerRanks: (id: string) => __TAURI_INVOKE<PlayerRank[]>("player_ranks", { id }),
+	listPlayerSaves: (id: string, uuid: string) => __TAURI_INVOKE<PlayerSave[]>("list_player_saves", { id, uuid }),
+	readPlayerSave: (id: string, uuid: string, source: string, fileName: string) => __TAURI_INVOKE<PlayerSnapshot>("read_player_save", { id, uuid, source, fileName }),
+	restorePlayerSave: (id: string, uuid: string, source: string, fileName: string, parts: PlayerParts) => __TAURI_INVOKE<null>("restore_player_save", { id, uuid, source, fileName, parts }),
 	blockLog: (id: string, day: string, player: string, world: string) => __TAURI_INVOKE<BlockLogPage>("block_log", { id, day, player, world }),
 	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
 	watchWorld: (id: string) => __TAURI_INVOKE<{
@@ -2120,6 +2123,12 @@ export type PlayerMove = {
 	yaw: number | null,
 };
 
+export type PlayerParts = {
+	inventory: boolean,
+	ender: boolean,
+	experience: boolean,
+};
+
 export type PlayerRank = {
 	uuid: string,
 	playSeconds: number | null,
@@ -2128,6 +2137,14 @@ export type PlayerRank = {
 	playerKills: number | null,
 	mined: number | null,
 	distance: number | null,
+};
+
+export type PlayerSave = {
+	source: string,
+	fileName: string,
+	at: number,
+	note: string,
+	empty: boolean,
 };
 
 export type PlayerSession = {
