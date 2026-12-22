@@ -25,8 +25,8 @@ const CHECK_OFF = "gui/sprites/widget/checkbox.png";
 const FIELD = "gui/sprites/widget/text_field.png";
 const BUTTON = "gui/sprites/widget/button.png";
 
-function plain(text: string): string {
-  return text.replace(/<[^>]*>/g, "").trim();
+export function plain(text: string): string {
+  return text.replace(/<(?!(?:player|online|max|world|tps|(?:pvar|var|input|papi)[:|][^<>]*)>)[^>]*>/g, "").trim();
 }
 
 function rowsOf(data: StudioData): unknown[] {
@@ -207,7 +207,7 @@ export function StudioDialogEditor({ data, onChange, names, serverId }: { data: 
               <DropdownMenu
                 align="end"
                 trigger={<button type="button" className="icon-button sdlg-add" aria-label={tr("Add input")} data-tip={tr("Add input")}><Icon name="plus" /></button>}
-                items={INPUT_TYPES.map((type) => ({ label: type, hint: inputHint(type), onSelect: () => add("inputs", newInput(type, listOf(data.inputs))) }))}
+                items={INPUT_TYPES.map((type) => ({ label: inputHint(type), hint: type, onSelect: () => add("inputs", newInput(type, listOf(data.inputs))) }))}
               />
             </OutlineHead>
             <OutlineGroup group="inputs" rows={listOf(data.inputs)} tools={tools} empty={tr("No inputs.")} describe={(row) => {
@@ -607,7 +607,7 @@ function Inspector({ data, onChange, names, picked, problems, tools, setExit }: 
           <span>{tr("Kind")}</span>
           <Dropdown
             value={type}
-            options={INPUT_TYPES.map((one) => ({ value: one, label: one, hint: inputHint(one) }))}
+            options={INPUT_TYPES.map((one) => ({ value: one, label: inputHint(one), hint: one }))}
             onChange={(value) => {
               const next: StudioData = { ...input, type: value };
               delete next.initial;

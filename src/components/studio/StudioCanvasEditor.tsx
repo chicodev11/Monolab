@@ -40,6 +40,7 @@ import {
 } from "./canvasModel";
 import "./StudioCanvasEditor.css";
 import { NumberInput } from "./StudioInputs";
+import { valueOptions } from "./studioLabels";
 
 const MOST_ZOOM = 8;
 const MOST_HISTORY = 200;
@@ -1589,7 +1590,7 @@ function ScreenInspector({ dialog, canvas, names, problems, onDialog, onCanvas }
               delete out.close;
               onCanvas(out);
             }}
-            options={AFTERS.map((one) => ({ value: one, label: one }))}
+            options={valueOptions(AFTERS)}
           />
           <p className="scv-quiet">{afterHint(after)}</p>
         </Section>

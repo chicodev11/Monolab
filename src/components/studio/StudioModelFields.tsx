@@ -10,6 +10,7 @@ import type { StudioData } from "./StudioPreview";
 import { InSide, Studio3dStage } from "./StudioPack3d";
 import "./StudioModels.css";
 import { NumberInput } from "./StudioInputs";
+import { valueLabel, valueOptions } from "./studioLabels";
 
 const ROLES = ["idle", "walk", "run", "attack", "hurt", "death", "spawn", "interact"] as const;
 const VISIBILITY = ["everyone", "permission"] as const;
@@ -224,7 +225,7 @@ export function ModelFields({ id: given, data, onChange, serverId, names }: { id
         <div className="studio-fields-row">
           {ROLES.map((role) => (
             <label key={role} className="field studio-field">
-              <span>{role}</span>
+              <span data-tip={role}>{valueLabel(role)}</span>
               <Dropdown value={text(roles, role)} options={animationOptions} onChange={(value) => setRole(role, value)} disabled={animations.length === 0} why={tr("This model has no animations.")} />
             </label>
           ))}
@@ -250,7 +251,7 @@ export function ModelFields({ id: given, data, onChange, serverId, names }: { id
       <div className="studio-fields-row">
         <label className="field studio-field">
           <span>{tr("Who sees it")}</span>
-          <Dropdown value={visibility} options={VISIBILITY.map((one) => ({ value: one, label: one }))} onChange={(value) => set("visibility", value === "everyone" ? undefined : value)} />
+          <Dropdown value={visibility} options={valueOptions(VISIBILITY)} onChange={(value) => set("visibility", value === "everyone" ? undefined : value)} />
         </label>
         {visibility === "permission" && (
           <label className="field studio-field">

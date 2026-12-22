@@ -4,6 +4,7 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { linesOf, textOf, type StudioData } from "./StudioPreview";
 import { NumberInput } from "./StudioInputs";
+import { valueOptions } from "./studioLabels";
 
 const ANNOUNCEMENT_SCHEDULES = ["every", "daily", "after-start", "after-join"] as const;
 const ANNOUNCEMENT_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -59,7 +60,7 @@ export function AnnouncementSchedule({ data, onChange }: { data: StudioData; onC
         <Dropdown
           value={schedule}
           onChange={(value) => onChange({ ...data, schedule: value })}
-          options={ANNOUNCEMENT_SCHEDULES.map((one) => ({ value: one, label: one }))}
+          options={valueOptions(ANNOUNCEMENT_SCHEDULES)}
         />
         <small>{scheduleHint(schedule)}</small>
       </label>

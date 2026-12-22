@@ -8,6 +8,7 @@ import type { StudioData } from "./StudioPreview";
 import { NO_NAMES, type StudioNames } from "./studioKinds";
 import { DraftText, NumberInput } from "./StudioInputs";
 import { namesFrom, tidyNames } from "./studioDraft";
+import { valueOptions } from "./studioLabels";
 
 export const ACTION_TYPES = ["message", "broadcast", "title", "actionbar", "sound", "command", "teleport", "give", "menu", "close", "set", "wait", "dialog", "advancement", "loot", "animation", "damage", "heal", "potion", "launch", "particle", "projectile", "summon", "enchant", "cosmetic", "emote", "trade", "function", "quest", "structure", "shop", "money", "if", "repeat", "each_player", "cancel", "stop", "take", "xp", "gamemode", "kick", "block", "fill", "bossbar", "food", "health", "set_permission", "set_group", "manage_world", "region", "history"] as const;
 const GAMEMODES = ["survival", "creative", "adventure", "spectator"] as const;
@@ -871,7 +872,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
     case "launch":
       return (
         <div className="studio-step-fields">
-          {decimal("up", tr("Up"), 0.8, -10, 10)}
+          {decimal("up", tr("Up (blocks)"), 0.8, -10, 10)}
           {decimal("forward", tr("Forward"), 0, -10, 10)}
           <p className="studio-placeholders">{tr("In a mob skill, forward is away from the mob; elsewhere it's where the player looks.")}</p>
         </div>
@@ -946,7 +947,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
           </div>
         );
       }
-      return <div className="studio-step-fields">{choose("mode", tr("Game mode"), GAMEMODES.map((one) => ({ value: one, label: one })), "survival")}</div>;
+      return <div className="studio-step-fields">{choose("mode", tr("Game mode"), valueOptions(GAMEMODES), "survival")}</div>;
     case "kick":
       return <div className="studio-step-fields">{text("text", tr("Reason"), "<red>Bye!", true)}</div>;
     case "block":
@@ -1004,7 +1005,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
           {step.op !== "hide" && (
             <>
               {text("text", tr("Text"), "<gold>Boss fight", true)}
-              {choose("color", tr("Color"), ["white", "pink", "blue", "red", "green", "yellow", "purple"].map((one) => ({ value: one, label: one })), "white")}
+              {choose("color", tr("Color"), valueOptions(["white", "pink", "blue", "red", "green", "yellow", "purple"]), "white")}
               {decimal("progress", tr("Filled (0 to 1)"), 1, 0, 1)}
               {number("seconds", tr("Seconds (0 = until hidden)"), 10, 0)}
             </>
@@ -1042,7 +1043,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
     case "time":
       return <div className="studio-step-fields">{choose("is", tr("Is"), [{ value: "day", label: tr("Day") }, { value: "night", label: tr("Night") }], "day")}</div>;
     case "weather":
-      return <div className="studio-step-fields">{choose("is", tr("Is"), [{ value: "clear", label: tr("Clear") }, { value: "rain", label: tr("Rain") }, { value: "thunder", label: tr("Thunder") }], "clear")}</div>;
+      return <div className="studio-step-fields">{choose("is", tr("Is"), [{ value: "clear", label: tr("Clear sky") }, { value: "rain", label: tr("Rain") }, { value: "thunder", label: tr("Thunder") }], "clear")}</div>;
     case "group":
       return (
         <div className="studio-step-fields">
@@ -1090,13 +1091,13 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
             { value: "spawn", label: tr("Send the player to its spawn") },
           ], "time")}
           {text("world", tr("World"), tr("Player's world"))}
-          {op === "time" && choose("value", tr("Time"), ["day", "noon", "night", "midnight"].map((one) => ({ value: one, label: one })), "day")}
-          {op === "weather" && choose("value", tr("Weather"), ["clear", "rain", "thunder"].map((one) => ({ value: one, label: one })), "clear")}
+          {op === "time" && choose("value", tr("Time"), valueOptions(["day", "noon", "night", "midnight"]), "day")}
+          {op === "weather" && choose("value", tr("Weather"), valueOptions(["clear", "rain", "thunder"]), "clear")}
           {op === "rule" && text("rule", tr("Game rule"), "keepInventory")}
           {op === "rule" && text("value", tr("Value"), "true")}
-          {op === "difficulty" && choose("value", tr("Difficulty"), ["peaceful", "easy", "normal", "hard"].map((one) => ({ value: one, label: one })), "normal")}
+          {op === "difficulty" && choose("value", tr("Difficulty"), valueOptions(["peaceful", "easy", "normal", "hard"]), "normal")}
           {op === "border" && text("value", tr("Size (blocks)"), "1000")}
-          {op === "load" && choose("value", tr("Kind"), ["normal", "nether", "end"].map((one) => ({ value: one, label: one })), "normal")}
+          {op === "load" && choose("value", tr("Kind"), valueOptions(["normal", "nether", "end"], { normal: tr("Overworld") }), "normal")}
           {op === "load" && <p className="studio-placeholders">{tr("Makes the world when it doesn't exist yet. Not on Folia.")}</p>}
           {op === "unload" && <p className="studio-placeholders">{tr("Players in it go to the main world first. The main world can't be unloaded.")}</p>}
         </div>

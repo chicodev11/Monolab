@@ -282,7 +282,7 @@ export function MobFields({ data, onChange, names, serverId }: { data: StudioDat
       </div>
       <SwitchRow label={tr("Name always shows")} checked={data.showName === true} onChange={(on) => onChange(put(data, "showName", on || undefined))} />
 
-      <Section title={tr("Stats")} hint={tr("Empty = the base mob's own.")}>
+      <Section title={tr("Mob stats")} hint={tr("Empty = the base mob's own.")}>
         <div className="studio-fields-row four">
           <NumberField value={data.health} label={tr("Health")} step={0.5} least={1} most={1024} placeholder="20" onChange={(next) => onChange(put(data, "health", next))} />
           <NumberField value={data.damage} label={tr("Damage")} step={0.5} least={0} most={2048} placeholder="3" onChange={(next) => onChange(put(data, "damage", next))} />

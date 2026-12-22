@@ -22,6 +22,7 @@ import { recipeGrid, withRecipeGrid } from "./studioRecipe";
 import { eventLabel, NO_NAMES, objectOf, RECIPE_TYPES, recipeLabel, RULE_EVENTS, type StudioNames } from "./studioKinds";
 import { DraftText, NumberInput } from "./StudioInputs";
 import { enchantsFrom, layersFrom, layersText, namesFrom, pairsText, pipeLines, rulesFrom, tidyNames } from "./studioDraft";
+import { valueLabel, valueOptions } from "./studioLabels";
 
 function numberOf(data: StudioData, key: string, fallback: number): number {
   const value = data[key];
@@ -202,11 +203,11 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
           <div className="studio-fields-row">
             <label className="field studio-field">
               <span>{tr("Color")}</span>
-              <Dropdown value={choiceOf(data, "color", BOSSBAR_COLORS, "purple")} onChange={(value) => set("color", value)} options={BOSSBAR_COLORS.map((one) => ({ value: one, label: one }))} />
+              <Dropdown value={choiceOf(data, "color", BOSSBAR_COLORS, "purple")} onChange={(value) => set("color", value)} options={valueOptions(BOSSBAR_COLORS)} />
             </label>
             <label className="field studio-field">
               <span>{tr("Style")}</span>
-              <Dropdown value={choiceOf(data, "style", BOSSBAR_STYLES, "progress")} onChange={(value) => set("style", value)} options={BOSSBAR_STYLES.map((one) => ({ value: one, label: one }))} />
+              <Dropdown value={choiceOf(data, "style", BOSSBAR_STYLES, "progress")} onChange={(value) => set("style", value)} options={valueOptions(BOSSBAR_STYLES)} />
             </label>
           </div>
           <label className="field studio-field studio-number">
@@ -231,13 +232,13 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
           <PlayerSpot serverId={serverId} data={data} onChange={onChange} />
           <label className="field studio-field">
             <span>{tr("Facing")}</span>
-            <Dropdown value={choiceOf(data, "billboard", HOLOGRAM_BILLBOARDS, "center")} onChange={(value) => set("billboard", value)} options={HOLOGRAM_BILLBOARDS.map((one) => ({ value: one, label: one }))} />
+            <Dropdown value={choiceOf(data, "billboard", HOLOGRAM_BILLBOARDS, "center")} onChange={(value) => set("billboard", value)} options={valueOptions(HOLOGRAM_BILLBOARDS)} />
             <small>{tr("center faces the player; fixed doesn't turn.")}</small>
           </label>
           <div className="studio-fields-row">
             <label className="field studio-field">
               <span>{tr("Animation")}</span>
-              <Dropdown value={choiceOf(data, "animation", HOLOGRAM_ANIMATIONS, "none")} onChange={(value) => set("animation", value)} options={HOLOGRAM_ANIMATIONS.map((one) => ({ value: one, label: one }))} />
+              <Dropdown value={choiceOf(data, "animation", HOLOGRAM_ANIMATIONS, "none")} onChange={(value) => set("animation", value)} options={valueOptions(HOLOGRAM_ANIMATIONS)} />
               {choiceOf(data, "animation", HOLOGRAM_ANIMATIONS, "none") === "spin" && choiceOf(data, "billboard", HOLOGRAM_BILLBOARDS, "center") === "center" && <small>{tr("Spinning shows with Facing set to fixed or horizontal.")}</small>}
             </label>
             {choiceOf(data, "animation", HOLOGRAM_ANIMATIONS, "none") !== "none" && number("animationSeconds", tr("One loop (seconds)"), 4, 2)}
@@ -710,11 +711,11 @@ function Decimal({ data, name, label, fallback, onChange }: Omit<FieldProps, "hi
   );
 }
 
-function Pick({ data, name, label, options, fallback, hint, onChange }: Omit<FieldProps, "placeholder"> & { options: string[]; fallback: string }) {
+function Pick({ data, name, label, options, own, fallback, hint, onChange }: Omit<FieldProps, "placeholder"> & { options: string[]; own?: Record<string, string>; fallback: string }) {
   return (
     <label className="field studio-field">
       <span>{label}</span>
-      <Dropdown value={choiceOf(data, name, options, fallback)} onChange={(value) => onChange({ ...data, [name]: value })} options={options.map((one) => ({ value: one, label: one }))} />
+      <Dropdown value={choiceOf(data, name, options, fallback)} onChange={(value) => onChange({ ...data, [name]: value })} options={valueOptions(options, own)} />
       {hint && <small>{hint}</small>}
     </label>
   );
@@ -826,7 +827,7 @@ function LootFields({ data, onChange }: KindProps) {
 
 const ENCHANT_GROUPS = ["any", "weapon", "tool", "armor", "sword", "axe", "pickaxe", "shovel", "hoe", "bow", "crossbow", "trident", "mace", "fishing_rod", "helmet", "chestplate", "leggings", "boots", "elytra"];
 const enchantGroupLabel = (one: string) =>
-  (({ any: tr("Any item"), weapon: tr("Weapons"), tool: tr("Tools"), armor: tr("Armor") }) as Record<string, string>)[one] ?? one.replace(/_/g, " ");
+  (({ any: tr("Any item"), weapon: tr("Weapons"), tool: tr("Tools"), armor: tr("Armor") }) as Record<string, string>)[one] ?? valueLabel(one);
 
 function EnchantFields({ data, onChange, names }: KindProps) {
   const groups = linesOf(data, "items");
@@ -1237,7 +1238,7 @@ function WorldFields({ data, onChange, names }: KindProps) {
       <Text data={data} name="name" label={tr("World folder")} hint={tr("Teleport players here with the world name {0}.", [textOf(data, "name") || "…"])} onChange={onChange} />
       <div className="studio-fields-row">
         <Pick data={data} name="type" label={tr("Kind")} options={WORLD_TYPES} fallback="normal" onChange={(next) => onChange(next.type === "custom" && !next.generator ? { ...next, generator: defaultGenerator(), structures: undefined } : next)} />
-        <Pick data={data} name="environment" label={tr("Dimension")} options={WORLD_ENVIRONMENTS} fallback="normal" onChange={onChange} />
+        <Pick data={data} name="environment" label={tr("Dimension")} options={WORLD_ENVIRONMENTS} own={{ normal: tr("Overworld") }} fallback="normal" onChange={onChange} />
       </div>
       <Text data={data} name="seed" label={tr("Seed")} placeholder={tr("Random")} onChange={onChange} />
       {type === "custom" && (
