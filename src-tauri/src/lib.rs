@@ -28,6 +28,7 @@ use studio::commands::*;
 use web::commands::*;
 use web::invoke::*;
 use world::commands::*;
+use world::surface::*;
 use world::tiles::*;
 
 use crate::app::data_root::MonolabDirs;
@@ -5701,6 +5702,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             remove_addon,
             render_map_tile,
             world_map_bounds,
+            surface_regions,
+            surface_tile,
             map_changes,
             list_event_days,
             perf_history,

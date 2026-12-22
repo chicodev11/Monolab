@@ -301,6 +301,12 @@ export const commands = {
 	removeAddon: (id: string) => __TAURI_INVOKE<AddonStatus>("remove_addon", { id }),
 	renderMapTile: (id: string, realm: string | null, z: number, tx: number, ty: number, night: boolean | null) => __TAURI_INVOKE<string>("render_map_tile", { id, realm, z, tx, ty, night }),
 	worldMapBounds: (id: string, realm: string | null) => __TAURI_INVOKE<[number, number, number, number]>("world_map_bounds", { id, realm }),
+	surfaceRegions: (id: string, world: string) => __TAURI_INVOKE<([number, number])[]>("surface_regions", { id, world }),
+	surfaceTile: (id: string, world: string, rx: number, rz: number, step: number) => __TAURI_INVOKE<{
+	step: number,
+	heights: string,
+	colors: string,
+} | null>("surface_tile", { id, world, rx, rz, step }),
 	mapChanges: (id: string, realm: string | null) => __TAURI_INVOKE<([number, number])[]>("map_changes", { id, realm }),
 	listEventDays: (id: string) => __TAURI_INVOKE<string[]>("list_event_days", { id }),
 	perfHistory: (id: string, day: string) => __TAURI_INVOKE<GameEvent_Serialize[]>("perf_history", { id, day }),
@@ -854,6 +860,7 @@ export type BlockArea = {
 	x1: number,
 	y1: number,
 	z1: number,
+	deep?: boolean,
 };
 
 export type BlockBox = {
@@ -870,6 +877,7 @@ export type BlockBox = {
 	missing: boolean,
 	tints: number[],
 	biomes: string,
+	floor: number,
 };
 
 export type BlockChange = {
@@ -2713,6 +2721,12 @@ export type StudioSyncTarget = {
 	name: string,
 	core: string,
 	network: boolean,
+};
+
+export type SurfaceTile = {
+	step: number,
+	heights: string,
+	colors: string,
 };
 
 export type SyncLink = {

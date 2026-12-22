@@ -8,6 +8,7 @@ use super::worldmap::Palette;
 pub const MAX_SIDE: i32 = 256;
 pub const MAX_HEIGHT: i32 = 96;
 pub const MAX_SCAN: i32 = 384;
+const MAX_DEEP: i32 = 1024;
 const DIG: i32 = 12;
 const MAX_EXTRA: usize = 512;
 const MAX_CELLS: i32 = 4_000_000;
@@ -67,6 +68,8 @@ pub struct BlockArea {
     pub x1: i32,
     pub y1: i32,
     pub z1: i32,
+    #[serde(default)]
+    pub deep: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, specta::Type)]
@@ -85,18 +88,19 @@ pub struct BlockBox {
     pub missing: bool,
     pub tints: Vec<u32>,
     pub biomes: String,
+    pub floor: i32,
 }
 
 #[derive(Deserialize)]
-struct Chunk {
+pub(super) struct Chunk {
     #[serde(default)]
-    sections: Vec<Section>,
+    pub(super) sections: Vec<Section>,
 }
 
 #[derive(Deserialize)]
-struct Section {
+pub(super) struct Section {
     #[serde(rename = "Y")]
-    y: i8,
+    pub(super) y: i8,
     block_states: Option<States>,
     biomes: Option<BiomeStates>,
     #[serde(rename = "BlockLight")]
@@ -117,6 +121,80 @@ struct States {
     #[serde(default)]
     palette: Vec<fastnbt::Value>,
     data: Option<fastnbt::LongArray>,
+}
+
+impl Section {
+    fn solid(&self) -> bool {
+        self.block_states.as_ref().is_some_and(|one| one.palette.iter().any(|entry| !AIR.contains(&bare(entry_name(entry)).as_str())))
+    }
+
+    pub(super) fn names(&self) -> Vec<String> {
+        self.block_states.as_ref().map(|one| one.palette.iter().map(|entry| bare(entry_name(entry))).collect()).unwrap_or_default()
+    }
+
+    pub(super) fn biome(&self) -> Option<&str> {
+        self.biomes.as_ref()?.palette.first().map(String::as_str)
+    }
+
+    pub(super) fn pick(&self, local: usize) -> usize {
+        let Some(states) = &self.block_states else { return 0 };
+        match block_bits(states.palette.len()) {
+            0 => 0,
+            bits => state_at(states.data.as_deref().unwrap_or(&[]), bits, local),
+        }
+    }
+}
+
+fn block_bits(names: usize) -> usize {
+    if names > 1 {
+        ((usize::BITS - (names - 1).leading_zeros()) as usize).max(4)
+    } else {
+        0
+    }
+}
+
+pub(super) fn chunk_at(bytes: &[u8], cx: i32, cz: i32) -> Option<Chunk> {
+    let index = (cx.rem_euclid(32) + cz.rem_euclid(32) * 32) as usize;
+    let (offset, _) = location(bytes, index)?;
+    fastnbt::from_bytes::<Chunk>(&payload(bytes, offset)?).ok()
+}
+
+fn chunks_in(b: &Bounds, rx: i32, rz: i32, bytes: Option<&[u8]>) -> Vec<(i32, i32, Option<Chunk>)> {
+    let (cx0, cx1) = ((b.x0.max(rx * 512)) >> 4, (b.x1.min(rx * 512 + 511)) >> 4);
+    let (cz0, cz1) = ((b.z0.max(rz * 512)) >> 4, (b.z1.min(rz * 512 + 511)) >> 4);
+    let mut out = Vec::new();
+    for cz in cz0..=cz1 {
+        for cx in cx0..=cx1 {
+            out.push((cx, cz, bytes.and_then(|bytes| chunk_at(bytes, cx, cz))));
+        }
+    }
+    out
+}
+
+pub fn read_box(bounds: Bounds, regions: &[RegionBytes], deep: bool) -> Reader {
+    if !deep {
+        let mut reader = Reader::new(bounds);
+        for ((rx, rz), bytes) in regions {
+            reader.region(*rx, *rz, bytes.as_deref());
+        }
+        return reader;
+    }
+    let chunks: Vec<_> = regions.iter().flat_map(|((rx, rz), bytes)| chunks_in(&bounds, *rx, *rz, bytes.as_deref())).collect();
+    let filled = || chunks.iter().filter_map(|(_, _, chunk)| chunk.as_ref()).flat_map(|chunk| &chunk.sections);
+    let low = filled().filter(|one| one.block_states.is_some()).map(|one| i32::from(one.y) * 16).min();
+    let high = filled().filter(|one| one.solid()).map(|one| i32::from(one.y) * 16 + 15).max();
+    let mut b = bounds;
+    if let (Some(low), Some(high)) = (low, high) {
+        (b.y0, b.y1) = (low, high.min(low + MAX_DEEP - 1).max(low));
+    } else {
+        b.y1 = b.y0 + 15;
+    }
+    let mut reader = Reader::new(b);
+    reader.deep = true;
+    for (cx, cz, chunk) in chunks {
+        reader.take(cx, cz, chunk);
+    }
+    reader
 }
 
 const IGNORED: [&str; 4] = ["waterlogged", "distance", "persistent", "power"];
@@ -244,6 +322,8 @@ pub struct Reader {
     biome_names: Vec<String>,
     column_biome: Vec<u8>,
     column_top: Vec<i32>,
+    floor: Option<i32>,
+    deep: bool,
 }
 
 impl Reader {
@@ -261,6 +341,8 @@ impl Reader {
             biome_names: Vec::new(),
             column_biome: vec![0; columns],
             column_top: vec![i32::MIN; columns],
+            floor: None,
+            deep: false,
         }
     }
 
@@ -290,27 +372,15 @@ impl Reader {
     }
 
     pub fn region(&mut self, rx: i32, rz: i32, bytes: Option<&[u8]>) {
-        let b = self.bounds;
-        let (cx0, cx1) = ((b.x0.max(rx * 512)) >> 4, (b.x1.min(rx * 512 + 511)) >> 4);
-        let (cz0, cz1) = ((b.z0.max(rz * 512)) >> 4, (b.z1.min(rz * 512 + 511)) >> 4);
-        if cx0 > cx1 || cz0 > cz1 {
-            return;
+        for (cx, cz, chunk) in chunks_in(&self.bounds, rx, rz, bytes) {
+            self.take(cx, cz, chunk);
         }
-        let Some(bytes) = bytes else {
-            self.missing = true;
-            return;
-        };
-        for cz in cz0..=cz1 {
-            for cx in cx0..=cx1 {
-                let index = (cx.rem_euclid(32) + cz.rem_euclid(32) * 32) as usize;
-                let chunk = location(bytes, index)
-                    .and_then(|(offset, _)| payload(bytes, offset))
-                    .and_then(|raw| fastnbt::from_bytes::<Chunk>(&raw).ok());
-                match chunk {
-                    Some(chunk) => self.chunk(cx, cz, chunk),
-                    None => self.missing = true,
-                }
-            }
+    }
+
+    fn take(&mut self, cx: i32, cz: i32, chunk: Option<Chunk>) {
+        match chunk {
+            Some(chunk) => self.chunk(cx, cz, chunk),
+            None => self.missing = true,
         }
     }
 
@@ -349,12 +419,13 @@ impl Reader {
         for section in sections {
             let Some(states) = section.block_states else { continue };
             let base = i32::from(section.y) * 16;
+            self.floor = Some(self.floor.map_or(base, |low| low.min(base)));
             let (y0, y1) = (b.y0.max(base), b.y1.min(base + 15));
             if y0 > y1 || states.palette.is_empty() {
                 continue;
             }
             let ids: Vec<u16> = states.palette.iter().map(|one| self.id(&entry_state(one))).collect();
-            let bits = if ids.len() > 1 { ((usize::BITS - (ids.len() - 1).leading_zeros()) as usize).max(4) } else { 0 };
+            let bits = block_bits(ids.len());
             let data: &[i64] = states.data.as_deref().unwrap_or(&[]);
             let biomes = section.biomes.as_ref();
             let biome_ids: Vec<u8> = biomes.map(|one| one.palette.iter().map(|name| self.biome_id(name)).collect()).unwrap_or_default();
@@ -395,11 +466,17 @@ impl Reader {
             .collect();
         let mut b = self.bounds;
         let layer = (b.width() * b.depth()) as usize;
+        let floor = self.floor.unwrap_or(b.y0);
+        let filled = |y: i32| self.cells[(y - b.y0) as usize * layer..(y - b.y0 + 1) as usize * layer].iter().any(|one| *one != 0);
         let most = MAX_HEIGHT.min((MAX_CELLS / (b.width() * b.depth())).max(32));
         let mut cells = &self.cells[..];
         let mut light = &self.light[..];
-        if b.height() > most {
-            let filled = |y: i32| cells[(y - b.y0) as usize * layer..(y - b.y0 + 1) as usize * layer].iter().any(|one| *one != 0);
+        if self.deep {
+            let top = (b.y0..=b.y1).rev().find(|y| filled(*y)).unwrap_or(b.y0);
+            cells = &cells[..(top - b.y0 + 1) as usize * layer];
+            light = &light[..(top - b.y0 + 1) as usize * layer];
+            b.y1 = top;
+        } else if b.height() > most {
             let top = (b.y0..=b.y1).rev().find(|y| filled(*y)).unwrap_or(b.y0 + most - 1).max(b.y0 + most - 1);
             let mut ground = top;
             for column in 0..layer {
@@ -429,6 +506,7 @@ impl Reader {
             cells: base64::engine::general_purpose::STANDARD.encode(raw),
             light: base64::engine::general_purpose::STANDARD.encode(light),
             missing: self.missing,
+            floor,
             tints: self.biome_names.iter().flat_map(|name| palette.tints(palette.biomes.get(name))).collect(),
             biomes: if self.biome_names.is_empty() {
                 String::new()
@@ -552,6 +630,38 @@ mod tests {
         let biomes = base64::engine::general_purpose::STANDARD.decode(view.biomes).unwrap();
         assert_eq!(biomes.len(), 16);
         assert_eq!(biomes[2 * 4 + 1], 1);
+    }
+
+    #[test]
+    fn reads_whole_columns_of_any_height() {
+        let layer = |y: i8, name: &str| OutSection {
+            y,
+            block_states: OutStates { palette: vec![name.into()], data: fastnbt::LongArray::new(Vec::new()) },
+            biomes: None,
+            sky_light: None,
+            block_light: None,
+        };
+        let chunk = OutChunk {
+            sections: vec![
+                layer(-8, "minecraft:deepslate"),
+                layer(-7, "minecraft:stone"),
+                layer(20, "minecraft:dirt"),
+                layer(21, "minecraft:air"),
+            ],
+        };
+        let regions = [((0, 0), Some(region_with(0, 0, &chunk)))];
+        let bounds = Bounds::fit(0, -64, 0, 1, 319, 1);
+        let view = read_box(bounds, &regions, true).finish(&Palette::empty(), &[]);
+        assert_eq!((view.y, view.height, view.floor), (-128, 128 + 336, -128));
+        assert_eq!(view.names, ["minecraft:air", "minecraft:dirt", "minecraft:stone", "minecraft:deepslate"].map(String::from));
+        let raw = base64::engine::general_purpose::STANDARD.decode(view.cells).unwrap();
+        assert_eq!([raw[0], raw[16 * 8], raw[40 * 8], raw[raw.len() - 2]], [3, 2, 0, 1]);
+        let flat = read_box(bounds, &regions, false).finish(&Palette::empty(), &[]);
+        assert!(flat.height <= MAX_HEIGHT);
+        assert_eq!(flat.floor, -128);
+        let empty = read_box(bounds, &[((0, 0), None)], true).finish(&Palette::empty(), &[]);
+        assert!(empty.missing);
+        assert_eq!(empty.height, 1);
     }
 
     #[test]

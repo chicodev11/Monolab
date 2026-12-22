@@ -5,23 +5,26 @@ import type { SkyLook } from "./skyLook";
 import type { TileDone, TileJob } from "./tileWorker";
 
 const SIZE = 64;
-const HAZE_FROM = 250;
-const HAZE_TO = 330;
+const HAZE = [250, 330];
+const NO_CUT = 1e9;
 const LEAF_HOLE = 0.68;
 
-type Air = { light: { value: THREE.Vector3 }; shade: { value: number }; haze: { value: THREE.Color }; focus: { value: THREE.Vector2 } };
+export type Air = { cut: { value: number }; range: { value: THREE.Vector2 }; light: { value: THREE.Vector3 }; shade: { value: number }; haze: { value: THREE.Color }; focus: { value: THREE.Vector2 } };
 
 const OUTGOING = "vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;";
-const LIT = `float skyPart = vLit.y / (4.0 - 3.0 * vLit.y);
+const LIT = `bool cutOpen = airCut < 1e8;
+	if (cutOpen && vHigh > airCut - 0.001) discard;
+	float skyLit = cutOpen ? max(vLit.y, mix(0.42, 1.0, exp((vHigh - airCut) / 10.0))) : vLit.y;
+	float skyPart = skyLit / (4.0 - 3.0 * skyLit);
 	float glowPart = vLit.z / (4.0 - 3.0 * vLit.z);
 	vec3 warm = vec3(glowPart, glowPart * ((glowPart * 0.6 + 0.4) * 0.6 + 0.4), glowPart * (glowPart * glowPart * 0.6 + 0.4));
-	vec3 shine = airLight * skyPart * mix(1.0 - airShade, 1.0, getShadowMask()) + warm * 1.25;
+	vec3 shine = airLight * skyPart * (cutOpen ? 1.0 : mix(1.0 - airShade, 1.0, getShadowMask())) + warm * 1.25;
 	shine = clamp(mix(shine, vec3(0.75), 0.04), 0.0, 1.0);
 	vec3 dim = 1.0 - shine;
 	shine = mix(shine, 1.0 - dim * dim * dim * dim, 0.6);
 	vec3 outgoingLight = diffuseColor.rgb * pow(shine * vLit.x * 1.1, vec3(2.2));
 	outgoingLight = max(mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, 1.12), 0.0);
-	outgoingLight = mix(outgoingLight, airHaze, smoothstep(${HAZE_FROM.toFixed(1)}, ${HAZE_TO.toFixed(1)}, min(distance(vFar, airFocus), distance(vFar, cameraPosition.xz))));`;
+	outgoingLight = mix(outgoingLight, airHaze, smoothstep(airRange.x, airRange.y, min(distance(vFar, airFocus), distance(vFar, cameraPosition.xz))));`;
 
 function patch<T extends THREE.Material>(material: T, atlas: { value: THREE.Texture }, air: Air | null = null): T {
   material.onBeforeCompile = (shader) => {
@@ -33,12 +36,12 @@ function patch<T extends THREE.Material>(material: T, atlas: { value: THREE.Text
       "uniform highp sampler2DArray atlas;\nvarying float vLayer;\nvarying vec2 vTuv;\n" +
       shader.fragmentShader.replace("#include <map_fragment>", "diffuseColor *= texture(atlas, vec3(vTuv, floor(vLayer + 0.5)));");
     if (!air) return;
-    Object.assign(shader.uniforms, { airLight: air.light, airShade: air.shade, airHaze: air.haze, airFocus: air.focus });
+    Object.assign(shader.uniforms, { airLight: air.light, airShade: air.shade, airHaze: air.haze, airFocus: air.focus, airCut: air.cut, airRange: air.range });
     shader.vertexShader =
-      "attribute vec4 lit;\nvarying vec4 vLit;\nvarying vec2 vFar;\n" +
-      shader.vertexShader.replace("vTuv = tuv;", "vTuv = tuv;\nvLit = lit;\nvFar = (modelMatrix * vec4(transformed, 1.0)).xz;");
+      "attribute vec4 lit;\nvarying vec4 vLit;\nvarying vec2 vFar;\nvarying float vHigh;\n" +
+      shader.vertexShader.replace("vTuv = tuv;", "vTuv = tuv;\nvLit = lit;\nvec4 airSpot = modelMatrix * vec4(transformed, 1.0);\nvFar = airSpot.xz;\nvHigh = airSpot.y;");
     shader.fragmentShader =
-      "uniform vec3 airLight;\nuniform float airShade;\nuniform vec3 airHaze;\nuniform vec2 airFocus;\nvarying vec4 vLit;\nvarying vec2 vFar;\n" +
+      "uniform vec3 airLight;\nuniform float airShade;\nuniform vec3 airHaze;\nuniform vec2 airFocus;\nuniform float airCut;\nuniform vec2 airRange;\nvarying vec4 vLit;\nvarying vec2 vFar;\nvarying float vHigh;\n" +
       shader.fragmentShader.replace("#include <shadowmap_pars_fragment>", "#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>").replace(OUTGOING, LIT);
   };
   material.customProgramCacheKey = () => (air ? "atlas-lit" : "atlas");
@@ -68,7 +71,7 @@ function fillHoles(data: Uint8ClampedArray, solid: boolean) {
 }
 
 export class Bank {
-  private air: Air = { light: { value: new THREE.Vector3(1, 1, 1) }, shade: { value: 0.3 }, haze: { value: new THREE.Color(0xb8d2ff) }, focus: { value: new THREE.Vector2() } };
+  readonly air: Air = { cut: { value: NO_CUT }, range: { value: new THREE.Vector2(...HAZE) }, light: { value: new THREE.Vector3(1, 1, 1) }, shade: { value: 0.3 }, haze: { value: new THREE.Color(0xb8d2ff) }, focus: { value: new THREE.Vector2() } };
   private layers = new Map<string, number>();
   private data: Uint8Array;
   private capacity: number;
@@ -108,6 +111,14 @@ export class Bank {
 
   focus(x: number, z: number) {
     this.air.focus.value.set(x, z);
+  }
+
+  cut(height: number | null) {
+    this.air.cut.value = height ?? NO_CUT;
+  }
+
+  haze(from = HAZE[0], to = HAZE[1]) {
+    this.air.range.value.set(from, to);
   }
 
   layer(path: string, leaf = false) {

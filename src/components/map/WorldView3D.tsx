@@ -6,6 +6,9 @@ import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { PX, dispose, makePerson, reducedMotion, shaded, type Dress } from "./BlockView3D";
+import { putCell } from "./deepSlices";
+import { DeepView } from "./deepView";
+import { FarView } from "./farView";
 import type { Built } from "./tileBuild";
 import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
 import { LiveThings } from "./liveThings";
@@ -23,6 +26,9 @@ const MODS_MS = 3000;
 const FOV = 45;
 const DEEP_SPAN = 512;
 const LEAVE_SPAN = DEEP_SPAN * 1.7;
+const MOST_SPAN = 120_000;
+const DETAIL_HIGH = 1600;
+const LOWEST: Record<string, number> = { "minecraft:the_nether": 0, "minecraft:the_end": 0 };
 
 type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; light: Uint8Array | null; made: number };
 type Pose = { x: number; y: number; z: number; yaw: number; body: number; pitch: number };
@@ -55,7 +61,16 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
   const [error, setError] = useState("");
   const [modsWait, setModsWait] = useState(false);
   const [where, setWhere] = useState({ x: Math.round(center.x), z: Math.round(center.z) });
+  const [range, setRange] = useState({ low: LOWEST[world] ?? -64, high: LOWEST[world] ?? -64 });
+  const [cut, setCut] = useState<number | null>(null);
+  const [digging, setDigging] = useState(false);
+  const slice = useRef<(next: number | null) => void>(() => {});
+  const back = useRef<() => void>(() => {});
   const zoom = useRef<(by: number) => void>(() => {});
+  const cutTo = (next: number | null) => {
+    setCut(next);
+    slice.current(next);
+  };
   const [names, setNames] = useState<string[]>([]);
   const [watching, setWatching] = useState<Watching | null>(null);
   const watchingRef = useRef<Watching | null>(null);
@@ -97,7 +112,8 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     const width = element.clientWidth || 1;
     const height = element.clientHeight || 1;
     const camera = new THREE.PerspectiveCamera(FOV, width / height, 0.5, 8000);
-    const leaveAt = distanceFor(LEAVE_SPAN, width / height);
+    let leaveSpan = LEAVE_SPAN;
+    let leaveAt = distanceFor(LEAVE_SPAN, width / height);
     const ground = { y: 64, known: false };
     camera.position.set(0, ground.y + distanceFor(span, width / height), 0.01);
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -134,6 +150,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         merge(found);
         redraw(tile);
       }
+      await deep.dress();
     };
     const merge = (found: BlockSkins) => {
       if (found.waiting) waitMods();
@@ -143,6 +160,73 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     };
     const bank = new Bank(() => skins.files, () => draw());
     const mesher = new Mesher();
+    const readBox = (tx: number, tz: number, whole: boolean) =>
+      commands.blockBox(serverId, { world, x0: tx * TILE - EDGE, y0: -64, z0: tz * TILE - EDGE, x1: tx * TILE + TILE - 1 + EDGE, y1: 319, z1: tz * TILE + TILE - 1 + EDGE, deep: whole }, []);
+    let sunk = 0;
+    const sink = () => {
+      const drop = deep.shown === null ? 0 : Math.min(0, deep.shown - ground.y);
+      if (drop === sunk || watchingRef.current) return;
+      controls.target.y += drop - sunk;
+      camera.position.y += drop - sunk;
+      sunk = drop;
+    };
+    const covered = () => {
+      sink();
+      const keys: string[] = [];
+      for (const [key, tile] of tiles) {
+        const under = deep.has(key);
+        const open = !deep.group.visible || (!under && !!tile.box && tile.box.y + tile.box.height <= (deep.shown ?? Infinity));
+        if (tile.group) tile.group.visible = open;
+        if (under || (open && tile.group)) keys.push(key);
+      }
+      far.covers(keys, controls.target.x + origin.x, controls.target.z + origin.z);
+      setDigging(deep.waiting);
+      renderer.shadowMap.needsUpdate = true;
+      draw();
+    };
+    const deep = new DeepView({
+      tile: TILE,
+      origin,
+      bank,
+      read: (tx, tz) => readBox(tx, tz, true),
+      dress: async (box) => {
+        const found = await commands.blockSkins(serverId, box.names).catch(() => null);
+        if (found && !closed) merge(found);
+        return inputOf(box, skins, bank);
+      },
+      changed: () => covered(),
+    });
+    scene.add(deep.group);
+    const far = new FarView((rx, rz, step) => commands.surfaceTile(serverId, world, rx, rz, step), origin, TILE, bank.air, () => draw());
+    scene.add(far.group);
+    void commands
+      .surfaceRegions(serverId, world)
+      .then((spots) => {
+        if (closed || !spots.length) return;
+        far.know(spots);
+        leaveSpan = Math.min(MOST_SPAN, Math.max(LEAVE_SPAN, far.span * 1.25));
+        leaveAt = distanceFor(leaveSpan, camera.aspect);
+        controls.maxDistance = leaveAt * 1.05;
+        spread();
+        draw();
+      })
+      .catch(() => {});
+    const spread = () => {
+      const away = camera.position.distanceTo(controls.target);
+      far.move(controls.target.x + origin.x, controls.target.z + origin.z, Math.max(2048, away * 3), away);
+    };
+    const seeFar = () => {
+      if (watchingRef.current?.eyes) return;
+      const away = camera.position.distanceTo(controls.target);
+      const near = THREE.MathUtils.clamp(away / 400, 0.5, 40);
+      const reach = Math.max(8000, away * 5);
+      if (Math.abs(camera.near - near) > near * 0.1 || Math.abs(camera.far - reach) > reach * 0.1) {
+        camera.near = near;
+        camera.far = reach;
+        camera.updateProjectionMatrix();
+      }
+      if (far.span) bank.haze(Math.max(900, away * 2), Math.max(2000, away * 4.5));
+    };
     const people = new THREE.Group();
     scene.add(people);
     const walkers = new Map<string, Walker>();
@@ -165,6 +249,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     let left = false;
     let frame = 0;
     let lastPlace = "";
+    let lastWide = "";
 
     const keep = () => {
       const x = controls.target.x + origin.x;
@@ -200,6 +285,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       return true;
     };
     const follow = () => {
+      seeFar();
       dome.mesh.position.copy(camera.position);
       bank.focus(controls.target.x, controls.target.z);
       const x = Math.round(controls.target.x / 32) * 32;
@@ -231,7 +317,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       group.position.set(tile.box.x - origin.x, tile.box.y, tile.box.z - origin.z);
       tile.group = group;
       scene.add(group);
-      renderer.shadowMap.needsUpdate = true;
+      covered();
     };
     const redraw = (tile: Tile) => {
       if (!tile.box || !tile.cells) return;
@@ -245,7 +331,9 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     const glide = () => {
       const now = performance.now();
       let moving = false;
-      for (const walker of walkers.values()) {
+      const eyesOf = watchingRef.current?.eyes ? watchingRef.current.name : null;
+      for (const [name, walker] of walkers) {
+        walker.body.visible = name !== eyesOf && (deep.shown === null || walker.to.y < deep.shown);
         const t = Math.min(1, (now - walker.since) / GLIDE_MS);
         const { from, to } = walker;
         const between = (a: number, b: number) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
@@ -357,6 +445,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     const changed = new Set<Tile>();
     const setBlock = async (x: number, y: number, z: number, state: string, place: boolean) => {
       for (const tile of [...tiles.values()]) await setIn(tile, x, y, z, state, place);
+      await deep.put(x, y, z, state, place);
       const mark = new THREE.LineSegments(
         new THREE.EdgesGeometry(new THREE.BoxGeometry(1.06, 1.06, 1.06)),
         new THREE.LineBasicMaterial({ color: place ? 0x46a758 : 0xe5484d }),
@@ -383,21 +472,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         }
       }
       const spot = (ly * box.depth + lz) * box.width + lx;
-      tile.cells[spot] = id;
-      if (!id && tile.light) {
-        const layer = box.width * box.depth;
-        const near = [
-          lx > 0 ? spot - 1 : -1,
-          lx < box.width - 1 ? spot + 1 : -1,
-          lz > 0 ? spot - box.width : -1,
-          lz < box.depth - 1 ? spot + box.width : -1,
-          spot - layer,
-        ].map((one) => (one < 0 ? 0 : tile.light![one]));
-        const above = ly + 1 < box.height ? tile.light[spot + layer] : 0xf0;
-        const sky = above >> 4 === 15 ? 15 : Math.max(0, Math.max(above >> 4, ...near.map((one) => one >> 4)) - 1);
-        const glow = Math.max(0, Math.max(above & 15, ...near.map((one) => one & 15)) - 1);
-        tile.light[spot] = (sky << 4) | glow;
-      }
+      putCell(box, tile.cells, tile.light, spot, id);
       changed.add(tile);
     };
     let lastSeq = -1;
@@ -484,9 +559,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0 };
       tiles.set(key, tile);
       busy++;
-      const area = { world, x0: tx * TILE - EDGE, y0: -64, z0: tz * TILE - EDGE, x1: tx * TILE + TILE - 1 + EDGE, y1: 319, z1: tz * TILE + TILE - 1 + EDGE };
-      void commands
-        .blockBox(serverId, area, [])
+      void readBox(tx, tz, false)
         .then(async (box) => {
           if (tile.gone || closed) return;
           const found = await commands.blockSkins(serverId, box.names).catch(() => null);
@@ -501,12 +574,17 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
             const found = done.ground === null ? null : box.y + done.ground;
             if (found !== null && Math.abs(controls.target.x + origin.x - (tx + 0.5) * TILE) <= TILE && Math.abs(controls.target.z + origin.z - (tz + 0.5) * TILE) <= TILE) {
               ground.known = true;
+              ground.y = found;
               const shift = found - controls.target.y;
               controls.target.y += shift;
               camera.position.y += shift;
             }
           }
           tile.box = box;
+          setRange((was) => {
+            const next = { low: Math.min(was.low, box.floor), high: Math.max(was.high, box.y + box.height) };
+            return next.low === was.low && next.high === was.high ? was : next;
+          });
           tile.cells = done.cells;
           tile.light = done.light;
           place(tile, done.built);
@@ -539,6 +617,8 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         }
         tiles.delete(key);
       }
+      covered();
+      if (camera.position.distanceTo(controls.target) > DETAIL_HIGH) return;
       wanted.sort((a, b) => a.far - b.far);
       for (const one of wanted) {
         if (busy >= AT_ONCE) break;
@@ -547,10 +627,17 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     };
     const settle = () => {
       const { x, z, tx, tz } = keep();
-      const place = `${tx},${tz}`;
+      const away = camera.position.distanceTo(controls.target);
+      const place = `${tx},${tz},${away > DETAIL_HIGH}`;
       if (place !== lastPlace) {
         lastPlace = place;
+        deep.move(x, z);
         pump();
+      }
+      const wide = `${Math.floor(x / 128)},${Math.floor(z / 128)},${Math.round(Math.log2(Math.max(1, away)) * 4)}`;
+      if (wide !== lastWide) {
+        lastWide = wide;
+        spread();
       }
       const spot = { x: Math.round(x), z: Math.round(z) };
       setWhere((was) => (was.x === spot.x && was.z === spot.z ? was : spot));
@@ -561,7 +648,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       const { x, z } = settle();
       if (!left && !watchingRef.current?.eyes && camera.position.distanceTo(controls.target) >= leaveAt) {
         left = true;
-        exit.current(x, z, LEAVE_SPAN);
+        exit.current(x, z, leaveSpan);
       }
     };
     controls.addEventListener("change", moved);
@@ -575,6 +662,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       for (const [name, walker] of walkers) walker.body.visible = !(next?.eyes && next.name === name);
       controls.enabled = !next?.eyes;
       camera.near = next?.eyes ? 0.05 : 0.5;
+      camera.far = 8000;
       camera.updateProjectionMatrix();
       const target = next && walkers.get(next.name);
       if (target && !next.eyes) {
@@ -586,6 +674,15 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       }
       if (!next) controls.update();
       draw();
+    };
+    slice.current = (next) => {
+      deep.set(next);
+      covered();
+    };
+    back.current = () => {
+      const { x, z } = keep();
+      const away = camera.position.distanceTo(controls.target);
+      exit.current(x, z, Math.min(leaveSpan, Math.max(LEAVE_SPAN, (away / leaveAt) * leaveSpan)));
     };
     zoom.current = (by: number) => {
       const away = camera.position.clone().sub(controls.target).multiplyScalar(by);
@@ -599,6 +696,8 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       const h = element.clientHeight || 1;
       renderer.setSize(w, h);
       camera.aspect = w / h;
+      leaveAt = distanceFor(leaveSpan, w / h);
+      controls.maxDistance = leaveAt * 1.05;
       camera.updateProjectionMatrix();
       draw();
     };
@@ -609,6 +708,11 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     return () => {
       closed = true;
       look.current = () => {};
+      slice.current = () => {};
+      back.current = () => {};
+      setCut(null);
+      deep.dispose();
+      far.dispose();
       window.clearInterval(poll);
       window.clearInterval(modsTimer);
       setModsWait(false);
@@ -641,10 +745,34 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       <div ref={host} className="block-view-canvas" />
       {error ? <p className="block-view-note">{error}</p> : loading ? <p className="block-view-note">{tr("Reading world files…")}</p> : null}
       <div className="map-float map-float-layers map-float-box">
-        <button className="map-tool" data-tip={tr("Back to the map")} aria-label={tr("Back to the map")} onClick={() => onExit(where.x, where.z, LEAVE_SPAN)}>
+        <button className="map-tool" data-tip={tr("Back to the map")} aria-label={tr("Back to the map")} onClick={() => back.current()}>
           <Icon name="map" />
         </button>
       </div>
+      {range.high > range.low + 1 && (
+        <div className="map-float map-float-depth map-float-box">
+          <button className="map-tool" data-tip={tr("Back to the surface")} aria-label={tr("Back to the surface")} disabled={cut === null} onClick={() => cutTo(null)}>
+            <Icon name="arrow-up" />
+          </button>
+          <input
+            className="deep-height"
+            type="range"
+            min={range.low + 1}
+            max={range.high}
+            step={1}
+            value={cut ?? range.high}
+            aria-orientation="vertical"
+            aria-label={tr("Visible height")}
+            aria-valuetext={cut === null ? tr("Surface") : `Y ${cut}`}
+            aria-busy={digging}
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              cutTo(next >= range.high ? null : next);
+            }}
+          />
+          <span className="map-where">{cut === null ? tr("Surface") : `Y ${cut}`}</span>
+        </div>
+      )}
       {names.length > 0 && (
         <div className="map-float map-float-people map-float-box">
           {names.map((name) => {
@@ -667,7 +795,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       <div className="map-float map-float-where map-float-box">
         <span className="map-where">{`X ${where.x}   Z ${where.z}`}</span>
         {live && <span className="block-view-live">{tr("Live")}</span>}
-        <span className="map-note">{modsWait ? tr("Reading mod files…") : tr("Right-drag to turn")}</span>
+        <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : tr("Right-drag to turn")}</span>
       </div>
       <div className="map-float map-float-zoom map-float-box">
         <button className="map-tool" data-tip={tr("Zoom in")} aria-label={tr("Zoom in")} onClick={() => zoom.current(0.6)}>

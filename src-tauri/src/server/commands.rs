@@ -3103,30 +3103,18 @@ pub(crate) async fn block_box(
         return Err("This world name can't be read.".into());
     }
     let mut regions: Vec<world::blockview::RegionBytes> = Vec::new();
+    let (folder, stamps) = world::keep::regions(&app, &instance, &folders).await;
     for (rx, rz) in bounds.regions() {
         let mut found = None;
-        for folder in &folders {
-            let relative = format!("{folder}/r.{rx}.{rz}.mca");
-            if is_far(&instance) {
-                match far_read_bytes(&app, &instance, &relative, 96 * 1024 * 1024).await {
-                    Ok(bytes) => {
-                        found = Some(bytes);
-                        break;
-                    }
-                    Err(error) if remote::is_missing(&error) => continue,
-                    Err(error) => return Err(error),
-                }
-            } else {
-                let full = Path::new(&instance.path).join(&relative);
-                match fs::read(&full) {
-                    Ok(bytes) => {
-                        found = Some(bytes);
-                        break;
-                    }
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                    Err(error) => return Err(format!("Could not read the world file: {error}")),
+        if folder.is_empty() {
+            for folder in &folders {
+                found = world::keep::region_file(&app, &instance, folder, rx, rz, None).await?;
+                if found.is_some() {
+                    break;
                 }
             }
+        } else if let Some(stamp) = stamps.get(&(rx, rz)) {
+            found = world::keep::region_file(&app, &instance, &folder, rx, rz, Some(*stamp)).await?;
         }
         regions.push(((rx, rz), found));
     }
@@ -3134,11 +3122,7 @@ pub(crate) async fn block_box(
     tauri::async_runtime::spawn_blocking(move || {
         off_runtime(move || {
             let (palette, _) = world::tiles::instance_palette(&app, &instance, &palettes);
-            let mut reader = world::blockview::Reader::new(bounds);
-            for ((rx, rz), bytes) in &regions {
-                reader.region(*rx, *rz, bytes.as_deref());
-            }
-            reader.finish(&palette, &extra)
+            world::blockview::read_box(bounds, &regions, area.deep).finish(&palette, &extra)
         })
     })
     .await

@@ -83,6 +83,12 @@ pub fn write(path: &Path, text: &str) -> std::io::Result<()> {
     fs::rename(&temp, path)
 }
 
+pub fn write_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let temp = beside(path, ".tmp");
+    fs::write(&temp, bytes)?;
+    fs::rename(&temp, path)
+}
+
 pub fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
     let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
     if let Some(doc) = db::doc_name(path) {

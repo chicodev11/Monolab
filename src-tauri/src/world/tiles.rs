@@ -313,23 +313,16 @@ pub(crate) fn map_region_bytes(
     let (Some((at, size)), true) = (stamp, is_far(instance)) else {
         return map_file_bytes(app, instance, &name);
     };
-    let folder = instance_data_dir(app, &instance.id)?.join("map-cache").join(realm);
-    let prefix = format!("r.{rx}.{rz}.");
-    let kept = folder.join(format!("{prefix}{at}-{size}.mnm"));
-    if let Ok(bytes) = fs::read(&kept) {
+    let root = instance_data_dir(app, &instance.id)?.join("map-cache");
+    let folder = root.join(realm);
+    let kept = world::keep::file_name(rx, rz, (at, size), "mnm");
+    if let Some(bytes) = world::keep::read(&folder.join(&kept)) {
         return Ok(Some(bytes));
     }
     let found = map_file_bytes(app, instance, &name)?;
     if let Some(bytes) = &found {
-        let _ = fs::create_dir_all(&folder);
-        if let Ok(entries) = fs::read_dir(&folder) {
-            for one in entries.flatten() {
-                if one.file_name().to_string_lossy().starts_with(&prefix) {
-                    let _ = fs::remove_file(one.path());
-                }
-            }
-        }
-        let _ = fs::write(&kept, bytes);
+        world::keep::save(&folder, &world::keep::prefix(rx, rz), &kept, bytes);
+        world::keep::trim(&root, world::keep::MOST_MAP);
     }
     Ok(found)
 }

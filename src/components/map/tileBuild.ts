@@ -9,6 +9,7 @@ const SHADE = [0.6, 0.6, 1, 0.5, 0.8, 0.8];
 const COVERED = 0.4;
 const DEEP_WATER = 0x1d3f86;
 const DEEP_CAVE = 0x17171b;
+const OPEN = [1, 15, 0, 1, 15, 0, 1, 15, 0, 1, 15, 0];
 const NORMALS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const CUBE = [
   [[1, 1, 1], [1, 1, 0], [1, 0, 1], [1, 0, 0]],
@@ -261,7 +262,9 @@ function kindOf(name: string, color: number, look: BlockLook | null, layers: Rec
   return kind;
 }
 
-export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Array | null = null): Built {
+export type Cut = { from: number; to: number; cap?: boolean };
+
+export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Array | null = null, cut: Cut | null = null): Built {
   const { width: w, height: h, depth: d, edge = 0 } = input;
   const inside = (x: number, z: number) => x >= edge && z >= edge && x < w - edge && z < d - edge;
   const columns = input.biomes && input.tints.length ? Uint8Array.from(atob(input.biomes), (one) => one.charCodeAt(0)) : null;
@@ -376,17 +379,20 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
   };
   const faces = (kind: Kind, x: number, y: number, z: number, column: number) => {
     const into = kind.clear ? clear : solid;
-    const low = kind.water && !(y + 1 < h && kinds[cells[(y + 1) * layerSize + column]]?.wet);
+    const low = kind.water && !cut?.cap && !(y + 1 < h && kinds[cells[(y + 1) * layerSize + column]]?.wet);
     for (const face of kind.faces) {
-      if (face.cull >= 0 && hides(x, y, z, face.cull, kind)) continue;
+      if (cut?.cap ? face.cull !== 2 : face.cull >= 0 && hides(x, y, z, face.cull, kind)) continue;
       const [r, g, b] = paint(face, column);
-      if (face.cull >= 0) smooth(x, y, z, face);
+      if (cut?.cap) lit.set(OPEN);
+      else if (face.cull >= 0) smooth(x, y, z, face);
       else flat(x, y, z, face.normal, shadeOf(face.normal));
       const points = low ? face.points.map((one, at) => (at % 3 === 1 ? Math.min(one, WATER_TOP) : one)) : face.points;
       into.quad(points, x, y, z, face.normal, face.uv, layerAt(face, x, y, z, kind), r, g, b, kind.alpha, lit);
     }
   };
-  for (let column = 0; column < layerSize; column++) {
+  const lowest = Math.max(0, cut?.from ?? 0);
+  const highest = Math.min(h, cut?.to ?? h);
+  for (let column = lowest || cut?.cap ? layerSize : 0; column < layerSize; column++) {
     const kind = kinds[cells[column]];
     if (!inside(column % w, Math.floor(column / w))) continue;
     if (kind?.opaque || (light && light[column] >> 4 === 15)) continue;
@@ -396,7 +402,7 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
     for (let at = 0; at < 4; at++) lit[at * 3 + 1] = 15;
     solid.quad([0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1], column % w, 0, Math.floor(column / w), NORMALS[2], [0, 1, 1, 1, 0, 0, 1, 0], 0, r, g, b, 1, lit);
   }
-  for (let y = 0; y < h; y++)
+  for (let y = lowest; y < highest; y++)
     for (let z = 0; z < d; z++)
       for (let x = 0; x < w; x++) {
         const id = cells[y * layerSize + z * w + x];
@@ -405,7 +411,7 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
         if (!kind || kind.empty) continue;
         const column = z * w + x;
         if (kind.plant.length) flat(x, y, z, NORMALS[2], 1);
-        for (const face of kind.plant) {
+        if (!cut?.cap) for (const face of kind.plant) {
           const [r, g, b] = paint(face, column);
           plants.quad(face.points, x, y, z, face.normal, face.uv, face.layer, r, g, b, 1, lit);
         }

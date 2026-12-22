@@ -585,6 +585,10 @@ fn shade(
     pack(color)
 }
 
+pub fn plain_color(palette: &Palette, tile: &Tile, at: usize) -> Option<[f32; 3]> {
+    ((tile.block[at] as usize) < tile.blocks.len()).then(|| channels(shade(palette, tile, at, None, None, 1, false, None)))
+}
+
 pub fn void_color(realm: &str) -> Option<[u8; 3]> {
     match realm {
         "overworld" | "nether" => None,
