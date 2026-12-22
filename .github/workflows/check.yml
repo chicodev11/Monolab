@@ -72,6 +72,7 @@ jobs:
           path: |
             e2e/.app.log
             test-results/
+          include-hidden-files: true
           if-no-files-found: ignore
 
   fmt:

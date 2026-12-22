@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,6 +87,15 @@ export function stopApp() {
   while (appRunning() && Date.now() < deadline) {
     execFileSync("powershell", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 300"], { stdio: "ignore" });
   }
+}
+
+export function javaState(): string {
+  const bin = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", "jcmd.exe") : "jcmd";
+  const ask = (program: string, args: string[]) => {
+    const done = spawnSync(program, args, { encoding: "utf8", timeout: 20_000 });
+    return [`> ${program} ${args.join(" ")}`, done.stdout, done.stderr, done.error?.message].filter(Boolean).join("\n");
+  };
+  return [ask("tasklist", ["/FI", "IMAGENAME eq java.exe", "/V"]), ask(bin, ["0", "Thread.print", "-l"])].join("\n\n");
 }
 
 export async function webApi() {

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ACCOUNT } from "./app";
+import { writeFileSync } from "node:fs";
+import { ACCOUNT, javaState } from "./app";
 
 test.describe.configure({ mode: "serial" });
 
@@ -14,6 +15,12 @@ function card() {
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage();
   await page.addInitScript(() => localStorage.setItem("monolab-language", "en"));
+});
+
+test.afterEach(() => {
+  const testInfo = test.info();
+  if (!process.env.CI || testInfo.status === testInfo.expectedStatus) return;
+  writeFileSync(testInfo.outputPath("java-state.txt"), javaState(), "utf8");
 });
 
 test.afterAll(async () => {
