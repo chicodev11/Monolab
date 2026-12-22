@@ -1,24 +1,24 @@
 import * as THREE from "three";
 import type { WatchChat, WatchState, WatchThing } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
-import { PX, dispose, dressed, shaded, type Dress } from "./BlockView3D";
+import { PX, dispose } from "./BlockView3D";
+import type { MobBook } from "./mobBook";
+import { boundsOf, figureOf } from "./mobModels";
 
 const BUBBLE_MS = 6000;
 const DROPS = 700;
+const MOST_THINGS = 200;
 const RAIN_BOX = 48;
 const RAIN_HIGH = 30;
-const HUMANOIDS = ["minecraft:zombie", "minecraft:husk", "minecraft:drowned", "minecraft:skeleton", "minecraft:stray", "minecraft:wither_skeleton", "minecraft:bogged", "minecraft:parched"];
-const REACHING = ["minecraft:zombie", "minecraft:husk", "minecraft:drowned"];
-const THIN = ["minecraft:skeleton", "minecraft:stray", "minecraft:wither_skeleton", "minecraft:bogged", "minecraft:parched"];
 const GROUP_COLORS: Record<string, number> = { h: 0x9c4f4a, p: 0x7d9a5c, i: 0xa08a64, o: 0x8a8a8a };
 
 type Spot = { x: number; y: number; z: number; yaw: number };
-type Thing = { root: THREE.Object3D; from: Spot; to: Spot; since: number; key: string; item: boolean; kind: string; height: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number };
+type Thing = { root: THREE.Object3D; from: Spot; to: Spot; since: number; key: string; item: boolean; kind: string; size: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number };
 type Held = { item: string; mesh: THREE.Mesh };
 type Bubble = { sprite: THREE.Sprite; until: number };
 type Body = { body: THREE.Object3D };
 
-function freeSprite(sprite: THREE.Sprite) {
+export function freeSprite(sprite: THREE.Sprite) {
   sprite.removeFromParent();
   sprite.material.map?.dispose();
   sprite.material.dispose();
@@ -67,7 +67,7 @@ function bubbleOf(text: string) {
   return sprite;
 }
 
-function labelOf(text: string) {
+export function labelOf(text: string) {
   const font = "600 24px sans-serif";
   const canvas = document.createElement("canvas");
   const paint = canvas.getContext("2d");
@@ -97,7 +97,6 @@ export class LiveThings {
   private held = new Map<string, Held>();
   private bubbles = new Map<string, Bubble>();
   private icons = new Map<string, THREE.Texture | null>();
-  private outfits = new Map<string, Dress | null>();
   private asked = new Set<string>();
   private chatSeq = -1;
   private rain: THREE.LineSegments | null = null;
@@ -107,11 +106,12 @@ export class LiveThings {
   private loader = new THREE.TextureLoader();
 
   constructor(
-    private serverId: string,
     private origin: { x: number; z: number },
     private version: () => string,
     private redraw: () => void,
     private still: () => boolean,
+    private book: MobBook,
+    private glide: number,
   ) {}
 
   private icon(id: string) {
@@ -140,43 +140,21 @@ export class LiveThings {
     return null;
   }
 
-  private outfit(kind: string) {
-    if (!HUMANOIDS.includes(kind)) return null;
-    if (this.outfits.has(kind)) return this.outfits.get(kind) ?? null;
-    this.outfits.set(kind, null);
-    void commands
-      .mobSkins(this.serverId, [kind])
-      .then((found) => {
-        const url = found[kind];
-        if (!url) return;
-        const image = new Image();
-        image.onload = () => {
-          this.outfits.set(kind, { image, slim: THIN.includes(kind) });
-          for (const thing of this.things.values()) if (thing.kind === kind && !thing.dressed) this.dress(thing);
-          this.redraw();
-        };
-        image.src = url;
-      })
-      .catch(() => {});
-    return null;
+  dressAll(kinds: string[]) {
+    for (const thing of this.things.values()) if (!thing.dressed && kinds.includes(thing.kind)) this.dress(thing);
   }
 
   private dress(thing: Thing) {
-    const outfit = this.outfits.get(thing.kind);
-    if (!outfit) return;
+    const layers = thing.item ? null : this.book.layers(thing.kind, false);
+    if (!layers) return;
     for (const one of [...thing.root.children]) {
       if (one instanceof THREE.Sprite) continue;
       thing.root.remove(one);
       this.free(one);
     }
-    const figure = shaded(dressed(outfit));
-    figure.scale.setScalar(thing.height / 1.8);
+    const figure = figureOf(layers, true);
+    figure.scale.setScalar(thing.size);
     figure.userData.figure = true;
-    const limbs = figure.userData.limbs as Record<string, THREE.Object3D> | undefined;
-    if (limbs && REACHING.includes(thing.kind)) {
-      limbs.rightArm.rotation.x = -Math.PI / 2;
-      limbs.leftArm.rotation.x = -Math.PI / 2;
-    }
     thing.root.add(figure);
     thing.dressed = true;
   }
@@ -243,8 +221,8 @@ export class LiveThings {
     }
     const spot = spotOf(one);
     const now = performance.now();
-    const thing: Thing = { root, from: spot, to: spot, since: now, key: one.item ?? one.kind, item, kind: one.kind, height: Math.min(Math.max(one.height || 1.8, 0.4), 4), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now };
-    if (!item && this.outfit(one.kind)) this.dress(thing);
+    const thing: Thing = { root, from: spot, to: spot, since: now, key: one.item ?? one.kind, item, kind: one.kind, size: THREE.MathUtils.clamp((one.height || boundsOf(one.kind, 1).height) / boundsOf(one.kind, 1).height, 0.2, 16), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now };
+    this.dress(thing);
     return thing;
   }
 
@@ -261,10 +239,10 @@ export class LiveThings {
     dispose(root);
   }
 
-  update(state: WatchState | null, world: string, walkers: Map<string, Body>) {
+  update(state: WatchState | null, world: string, walkers: Map<string, Body>, showing: boolean) {
     const now = performance.now();
     let dirty = false;
-    const here = state?.things.filter((one) => one.world === world) ?? [];
+    const here = showing && state ? state.things.filter((one) => one.world === world).slice(0, MOST_THINGS) : [];
     const seen = new Set<number>();
     for (const one of here) {
       const id = one.id ?? 0;
@@ -278,7 +256,7 @@ export class LiveThings {
         dirty = true;
         continue;
       }
-      const t = Math.min(1, (now - thing.since) / 130);
+      const t = Math.min(1, (now - thing.since) / this.glide);
       thing.from = this.mix(thing.from, thing.to, t);
       const next = spotOf(one);
       if (next.x !== thing.to.x || next.y !== thing.to.y || next.z !== thing.to.z || next.yaw !== thing.to.yaw) dirty = true;
@@ -382,25 +360,18 @@ export class LiveThings {
     thing.amount += (want - thing.amount) * Math.min(1, step / 90);
     thing.stride += travelled * 2.6;
     const figure = thing.root.children.find((one) => one.userData.figure);
-    const limbs = figure?.userData.limbs as Record<string, THREE.Object3D> | undefined;
-    if (limbs) {
-      const swing = Math.sin(thing.stride) * 0.9 * thing.amount;
-      limbs.rightLeg.rotation.x = swing;
-      limbs.leftLeg.rotation.x = -swing;
-      if (!REACHING.includes(thing.kind)) {
-        limbs.rightArm.rotation.x = -swing;
-        limbs.leftArm.rotation.x = swing;
-      }
-    }
+    const swing = Math.sin(thing.stride) * 0.9 * thing.amount;
+    for (const { mesh, way } of (figure?.userData.swings ?? []) as { mesh: THREE.Mesh; way: number }[]) mesh.rotation.x = swing * way;
     return thing.amount > 0.01;
   }
 
-  step(target: THREE.Vector3) {
+  step(target: THREE.Vector3, cut: number | null) {
     const now = performance.now();
     let moving = false;
     for (const thing of this.things.values()) {
-      const t = Math.min(1, (now - thing.since) / 130);
+      const t = Math.min(1, (now - thing.since) / this.glide);
       if (this.place(thing, t, now)) moving = true;
+      thing.root.visible = cut === null || thing.to.y < cut;
       if (t < 1 || (thing.item && !this.still())) moving = true;
     }
     for (const [name, bubble] of this.bubbles) {

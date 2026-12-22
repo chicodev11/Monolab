@@ -750,6 +750,7 @@ pub(crate) async fn list_player_spots(app: AppHandle, id: String) -> Result<Vec<
                 uuid: player.uuid,
                 dimension: snapshot.dimension,
                 x: snapshot.position[0],
+                y: snapshot.position[1],
                 z: snapshot.position[2],
                 saved_at: snapshot.modified_at,
             });
@@ -773,6 +774,7 @@ pub(crate) async fn list_player_spots(app: AppHandle, id: String) -> Result<Vec<
                 uuid: player.uuid,
                 dimension: snapshot.dimension,
                 x: snapshot.position[0],
+                y: snapshot.position[1],
                 z: snapshot.position[2],
                 saved_at: snapshot.modified_at,
             });

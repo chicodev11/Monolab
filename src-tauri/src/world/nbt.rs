@@ -105,14 +105,14 @@ fn gzip_nbt(value: &fastnbt::Value) -> Result<Vec<u8>, String> {
     encoder.finish().map_err(|error| error.to_string())
 }
 
-fn compound(value: &fastnbt::Value) -> Option<&std::collections::HashMap<String, fastnbt::Value>> {
+pub(super) fn compound(value: &fastnbt::Value) -> Option<&std::collections::HashMap<String, fastnbt::Value>> {
     match value {
         fastnbt::Value::Compound(map) => Some(map),
         _ => None,
     }
 }
 
-fn as_f64(value: Option<&fastnbt::Value>) -> f64 {
+pub(super) fn as_f64(value: Option<&fastnbt::Value>) -> f64 {
     match value {
         Some(fastnbt::Value::Double(number)) => *number,
         Some(fastnbt::Value::Float(number)) => f64::from(*number),
@@ -122,7 +122,7 @@ fn as_f64(value: Option<&fastnbt::Value>) -> f64 {
     }
 }
 
-fn as_i64(value: Option<&fastnbt::Value>) -> i64 {
+pub(super) fn as_i64(value: Option<&fastnbt::Value>) -> i64 {
     match value {
         Some(fastnbt::Value::Byte(number)) => i64::from(*number),
         Some(fastnbt::Value::Short(number)) => i64::from(*number),
@@ -281,7 +281,7 @@ fn enchantments_of(value: Option<&fastnbt::Value>) -> Vec<Enchantment> {
     found
 }
 
-fn text_of(value: &fastnbt::Value) -> String {
+pub(super) fn text_of(value: &fastnbt::Value) -> String {
     match value {
         fastnbt::Value::String(text) => {
             let trimmed = text.trim_start();

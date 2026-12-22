@@ -29,6 +29,7 @@ use web::commands::*;
 use web::invoke::*;
 use world::commands::*;
 use world::surface::*;
+use world::things::*;
 use world::tiles::*;
 
 use crate::app::data_root::MonolabDirs;
@@ -5061,6 +5062,7 @@ struct PlayerSpot {
     uuid: String,
     dimension: String,
     x: f64,
+    y: f64,
     z: f64,
     saved_at: u64,
 }
@@ -5704,6 +5706,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             world_map_bounds,
             surface_regions,
             surface_tile,
+            saved_things,
             map_changes,
             list_event_days,
             perf_history,

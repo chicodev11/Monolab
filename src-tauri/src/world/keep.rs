@@ -82,7 +82,7 @@ type Turns = HashMap<String, Arc<tokio::sync::Mutex<()>>>;
 static LISTS: Mutex<Option<HashMap<String, Listed>>> = Mutex::new(None);
 static TURNS: Mutex<Option<Turns>> = Mutex::new(None);
 
-fn turn(key: &str) -> Arc<tokio::sync::Mutex<()>> {
+pub fn turn(key: &str) -> Arc<tokio::sync::Mutex<()>> {
     let mut held = TURNS.locked();
     let all = held.get_or_insert_with(HashMap::new);
     all.retain(|_, one| Arc::strong_count(one) > 1);

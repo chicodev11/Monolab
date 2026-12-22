@@ -481,6 +481,7 @@ fn read_flat(value: &serde_json::Value) -> Vec<ServerCommand> {
 #[serde(rename_all = "camelCase")]
 pub struct WatchPlayer {
     pub name: String,
+    pub uuid: String,
     pub world: String,
     pub x: f64,
     pub y: f64,
@@ -497,6 +498,7 @@ pub struct WatchPlayer {
 #[serde(rename_all = "camelCase")]
 pub struct WatchThing {
     pub id: f64,
+    pub uuid: String,
     pub kind: String,
     pub group: String,
     pub world: String,
@@ -547,12 +549,32 @@ pub struct WatchState {
 
 const WATCH_STALE_MS: u64 = 3_000;
 
+const FAR_STALE_SECS: u64 = 10;
+
+pub fn far_watch_command(folder: &str, data: &str) -> String {
+    let at = crate::remote::quote(&format!("{}/{data}", folder.trim_end_matches('/')));
+    format!("cd {at} 2>/dev/null && touch watch.on && date +%s && cat watch.json 2>/dev/null")
+}
+
+pub fn far_watch_state(answer: &str) -> Option<WatchState> {
+    let (clock, text) = answer.trim_start().split_once('\n')?;
+    let clock: u64 = clock.trim().parse().ok()?;
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let at = value.get("at").and_then(|found| found.as_u64())? / 1000;
+    (clock.saturating_sub(at) <= FAR_STALE_SECS).then(|| watch_of(&value)).flatten()
+}
+
 pub fn watch_from_text(text: &str) -> Option<WatchState> {
     let value: serde_json::Value = serde_json::from_str(text).ok()?;
     let at = value.get("at").and_then(|found| found.as_u64())?;
     if stale(at, WATCH_STALE_MS) {
         return None;
     }
+    watch_of(&value)
+}
+
+fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
+    let at = value.get("at").and_then(|found| found.as_u64())?;
     let text_of = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_str()).unwrap_or_default().to_string();
     let number = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_f64()).unwrap_or(0.0);
     let list = |key: &str| value.get(key).and_then(|found| found.as_array()).cloned().unwrap_or_default();
@@ -564,6 +586,7 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
         .filter(|one| one.get("n").is_some())
         .map(|one| WatchPlayer {
             name: text_of(one, "n"),
+            uuid: text_of(one, "u"),
             world: text_of(one, "w"),
             x: number(one, "x"),
             y: number(one, "y"),
@@ -600,6 +623,7 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
         .filter(|one| one.get("t").is_some())
         .map(|one| WatchThing {
             id: number(one, "i"),
+            uuid: text_of(one, "u"),
             kind: text_of(one, "t"),
             group: text_of(one, "k"),
             world: text_of(one, "w"),
@@ -804,7 +828,7 @@ mod tests {
     fn reads_the_watch_file() {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
         let text = format!(
-            r#"{{"at":{now},"seq":2,"players":[{{"n":"Steve","u":"x","w":"minecraft:overworld","x":1.5,"y":64,"z":-2.25,"yaw":90,"pitch":-10,"sneak":true,"hand":"minecraft:diamond_sword"}}],"things":[{{"i":7,"t":"minecraft:item","k":"i","w":"minecraft:overworld","x":2,"y":64,"z":0,"yaw":0,"wd":0.3,"ht":0.3,"it":"minecraft:dirt"}},{{"i":8,"t":"minecraft:zombie","k":"h","w":"minecraft:overworld","x":4,"y":64,"z":1,"yaw":30,"wd":0.6,"ht":1.95}}],"chats":[{{"s":1,"at":{now},"p":"Steve","m":"hi"}}],"storms":["minecraft:overworld"],"blocks":[{{"s":2,"at":{now},"p":"Steve","w":"minecraft:overworld","x":3,"y":64,"z":-4,"a":"place","to":"minecraft:oak_stairs[waterlogged=false,facing=east,half=bottom,shape=straight]"}}],"times":{{"minecraft:overworld":6000}}}}"#
+            r#"{{"at":{now},"seq":2,"players":[{{"n":"Steve","u":"x","w":"minecraft:overworld","x":1.5,"y":64,"z":-2.25,"yaw":90,"pitch":-10,"sneak":true,"hand":"minecraft:diamond_sword"}}],"things":[{{"i":7,"t":"minecraft:item","k":"i","w":"minecraft:overworld","x":2,"y":64,"z":0,"yaw":0,"wd":0.3,"ht":0.3,"it":"minecraft:dirt"}},{{"i":8,"u":"00000001-ffff-ffff-1234-567800000005","t":"minecraft:zombie","k":"h","w":"minecraft:overworld","x":4,"y":64,"z":1,"yaw":30,"wd":0.6,"ht":1.95}}],"chats":[{{"s":1,"at":{now},"p":"Steve","m":"hi"}}],"storms":["minecraft:overworld"],"blocks":[{{"s":2,"at":{now},"p":"Steve","w":"minecraft:overworld","x":3,"y":64,"z":-4,"a":"place","to":"minecraft:oak_stairs[waterlogged=false,facing=east,half=bottom,shape=straight]"}}],"times":{{"minecraft:overworld":6000}}}}"#
         );
         let watch = watch_from_text(&text).unwrap();
         assert_eq!(watch.players[0].name, "Steve");
@@ -817,10 +841,38 @@ mod tests {
         assert_eq!(watch.things.len(), 2);
         assert_eq!(watch.things[0].item.as_deref(), Some("minecraft:dirt"));
         assert_eq!(watch.things[1].group, "h");
+        assert_eq!(watch.things[1].uuid, "00000001-ffff-ffff-1234-567800000005");
         assert_eq!(watch.things[1].height, 1.95);
         assert_eq!(watch.chats[0].text, "hi");
         assert_eq!(watch.storms, vec!["minecraft:overworld".to_string()]);
         assert!(watch_from_text(r#"{"at":1,"players":[],"blocks":[]}"#).is_none());
+    }
+
+    #[test]
+    fn reads_what_the_shared_add_on_code_writes() {
+        let watch = far_watch_state(&format!("0\n{}", include_str!("../../../addon/tests/watch.json"))).unwrap();
+        assert_eq!(watch.players[0].uuid, "00000000-0000-0001-0000-000000000002");
+        assert_eq!((watch.players[0].swing, watch.players[0].hand.as_deref()), (3.0, Some("minecraft:diamond_sword")));
+        assert_eq!(watch.players[1].hand, None);
+        assert_eq!((watch.things[0].name.as_deref(), watch.things[0].height), (Some("Bess \"B\""), 1.4));
+        assert_eq!(watch.things[1].item.as_deref(), Some("minecraft:dirt"));
+        assert_eq!((watch.blocks[0].place, watch.blocks[1].place), (true, false));
+        assert_eq!(watch.blocks[0].to, "minecraft:oak_stairs[facing=east,half=bottom]");
+        assert_eq!(watch.storms, ["minecraft:overworld"]);
+        assert_eq!(watch.times.len(), 2);
+    }
+
+    #[test]
+    fn reads_a_watch_answer_from_another_computer() {
+        let text = r#"{"at":1700000000500,"players":[{"n":"Alex","u":"y","w":"minecraft:overworld","x":1}],"blocks":[]}"#;
+        assert_eq!(far_watch_state(&format!("1700000004\n{text}\n")).unwrap().players[0].name, "Alex");
+        assert!(far_watch_state(&format!("1699999990\n{text}")).is_some());
+        assert!(far_watch_state(&format!("1700000060\n{text}")).is_none());
+        assert!(far_watch_state("1700000004\n").is_none());
+        assert!(far_watch_state("").is_none());
+        assert!(far_watch_state("sh: cd: no such folder\n").is_none());
+        let command = far_watch_command("/srv/it's/", "config/monolab");
+        assert!(command.starts_with("cd '/srv/it'\\''s/config/monolab' "));
     }
 
     #[test]

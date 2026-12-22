@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { BlockBox, BlockSkins, WatchState } from "../../lib/bindings";
+import type { BlockBox, BlockSkins, PlayerSpot, WatchState } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
@@ -12,6 +12,8 @@ import { FarView } from "./farView";
 import type { Built } from "./tileBuild";
 import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
 import { LiveThings } from "./liveThings";
+import { MobBook } from "./mobBook";
+import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import "./BlockView3D.css";
 
@@ -20,6 +22,10 @@ const SPAN = 5;
 const AT_ONCE = 3;
 const WATCH_MS = 100;
 const GLIDE_MS = 130;
+const FAR_WATCH_MS = 1000;
+const FAR_IDLE_MS = 5000;
+const FAR_GLIDE_MS = 1200;
+const SAVED_MS = 60_000;
 const SWING_MS = 300;
 const FLASH_MS = 1500;
 const MODS_MS = 3000;
@@ -39,19 +45,36 @@ function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
 }
 
-export function WorldView3D({ serverId, world, center, span, running, onExit }: {
+export function WorldView3D({ serverId, world, center, span, running, far: remote, spots, onExit }: {
   serverId: string;
   world: string;
   center: { x: number; z: number };
   span: number;
   running: boolean;
+  far: boolean;
+  spots: PlayerSpot[];
   onExit: (x: number, z: number, span: number) => void;
 }) {
   const runningRef = useRef(running);
   useEffect(() => {
     runningRef.current = running;
   }, [running]);
+  const spotsRef = useRef(spots);
+  const putSpots = useRef<(next: PlayerSpot[]) => void>(() => {});
+  useEffect(() => {
+    spotsRef.current = spots;
+    putSpots.current(spots);
+  }, [spots]);
   const [live, setLive] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [entities, setEntities] = useState(true);
+  const entitiesRef = useRef(true);
+  const showEntities = useRef<() => void>(() => {});
+  const toggleEntities = () => {
+    entitiesRef.current = !entitiesRef.current;
+    setEntities(entitiesRef.current);
+    showEntities.current();
+  };
   const host = useRef<HTMLDivElement>(null);
   const exit = useRef(onExit);
   useEffect(() => {
@@ -172,6 +195,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     };
     const covered = () => {
       sink();
+      if (kept.update(latest, deep.shown)) draw();
       const keys: string[] = [];
       for (const [key, tile] of tiles) {
         const under = deep.has(key);
@@ -233,8 +257,24 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     const dresses = new Map<string, Dress | null>();
     const flashes = new THREE.Group();
     scene.add(flashes);
-    const extras = new LiveThings(serverId, origin, () => skins.version, () => draw(), reducedMotion);
+    const glideMs = remote ? FAR_GLIDE_MS : GLIDE_MS;
+    const book = new MobBook(serverId, (kinds) => {
+      extras.dressAll(kinds);
+      kept.forget();
+      showSaved();
+      draw();
+    });
+    const extras = new LiveThings(origin, () => skins.version, () => draw(), reducedMotion, book, glideMs);
     scene.add(extras.group);
+    const kept = new SavedThings(world, origin, book, (name) => {
+      dress(name);
+      return dresses.get(name) ?? null;
+    });
+    scene.add(kept.group);
+    let latest: WatchState | null = null;
+    let savedAt = 0;
+    let savedArea = "";
+    let savedTurn = 0;
     const dome = new SkyDome();
     scene.add(dome.mesh);
     const showSky = (ticks: number, rain: boolean) => {
@@ -334,7 +374,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       const eyesOf = watchingRef.current?.eyes ? watchingRef.current.name : null;
       for (const [name, walker] of walkers) {
         walker.body.visible = name !== eyesOf && (deep.shown === null || walker.to.y < deep.shown);
-        const t = Math.min(1, (now - walker.since) / GLIDE_MS);
+        const t = Math.min(1, (now - walker.since) / glideMs);
         const { from, to } = walker;
         const between = (a: number, b: number) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
         walker.body.position.set(from.x + (to.x - from.x) * t - origin.x, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t - origin.z);
@@ -398,7 +438,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         }
         settle();
       }
-      if (extras.step(controls.target)) moving = true;
+      if (extras.step(controls.target, deep.shown)) moving = true;
       for (const one of [...flashes.children]) {
         const age = now - (one.userData.born as number);
         if (age > FLASH_MS) {
@@ -421,6 +461,11 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
               const image = new Image();
               image.onload = () => {
                 dresses.set(name, { image, slim: one.slim });
+                if (!closed) {
+                  kept.forget();
+                  showSaved();
+                  draw();
+                }
                 const walker = walkers.get(name);
                 if (walker && !closed) {
                   people.remove(walker.body);
@@ -479,6 +524,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
     let asking = false;
     const apply = async (state: WatchState | null) => {
       setLive(!!state);
+      latest = state;
       const now = performance.now();
       const here = state?.players.filter((one) => one.world === world) ?? [];
       const seen = new Set(here.map((one) => one.name));
@@ -507,7 +553,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
           walker = { body, from: pose, to: pose, since: now, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(pose.x - origin.x, pose.y, pose.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: 0, sneak: one.sneak, crouch: one.sneak ? 1 : 0, head: pose.yaw, pitch: pose.pitch };
           walkers.set(one.name, walker);
         } else {
-          const t = Math.min(1, (now - walker.since) / GLIDE_MS);
+          const t = Math.min(1, (now - walker.since) / glideMs);
           const mix = (a: number, b: number) => a + (b - a) * t;
           const turn = (a: number, b: number) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
           walker.from = { x: mix(walker.from.x, walker.to.x), y: mix(walker.from.y, walker.to.y), z: mix(walker.from.z, walker.to.z), yaw: turn(walker.from.yaw, walker.to.yaw), body: turn(walker.from.body, walker.to.body), pitch: mix(walker.from.pitch, walker.to.pitch) };
@@ -518,7 +564,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
           walker.swings = one.swing ?? 0;
         }
       }
-      if (extras.update(state, world, walkers)) dirty = true;
+      if (extras.update(state, world, walkers, entitiesRef.current)) dirty = true;
       if (extras.storm !== storm) {
         storm = extras.storm;
         sunAngle = Infinity;
@@ -538,18 +584,70 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         for (const tile of changed) redraw(tile);
         changed.clear();
       }
+      if (showSaved()) dirty = true;
       if (dirty) draw();
     };
+    const showSaved = () => {
+      const dirty = kept.update(latest, deep.shown);
+      setSaved(kept.shown > 0);
+      return dirty;
+    };
+    const readSaved = (again: boolean) => {
+      const now = performance.now();
+      const { tx, tz } = keep();
+      const area = `${tx},${tz}`;
+      if (closed || camera.position.distanceTo(controls.target) > DETAIL_HIGH) return;
+      if (area === savedArea && !(again && now - savedAt > SAVED_MS)) return;
+      savedAt = now;
+      savedArea = area;
+      const turn = ++savedTurn;
+      if (again && !remote)
+        void commands
+          .listPlayerSpots(serverId)
+          .then((found) => !closed && kept.setPeople(found))
+          .catch(() => {});
+      if (!entitiesRef.current) return;
+      void commands
+        .savedThings(serverId, { world, x0: tx * TILE, z0: tz * TILE, x1: (tx + SPAN) * TILE - 1, z1: (tz + SPAN) * TILE - 1 })
+        .then((found) => {
+          if (closed || turn !== savedTurn || !entitiesRef.current) return;
+          kept.setThings(found);
+          if (showSaved()) draw();
+        })
+        .catch(() => {});
+    };
+    putSpots.current = (next) => {
+      kept.setPeople(next);
+      if (showSaved()) draw();
+    };
+    putSpots.current(spotsRef.current);
+    showEntities.current = () => {
+      savedArea = "";
+      if (entitiesRef.current) readSaved(false);
+      else {
+        savedTurn++;
+        kept.setThings([]);
+      }
+      extras.update(latest, world, walkers, entitiesRef.current);
+      showSaved();
+      draw();
+    };
+    let nextAsk = 0;
     const poll = window.setInterval(() => {
       if (asking || closed) return;
+      readSaved(true);
       if (!runningRef.current) {
-        if (walkers.size) void apply(null);
+        if (walkers.size || latest) void apply(null);
         return;
       }
+      if (performance.now() < nextAsk) return;
       asking = true;
       void commands
         .watchWorld(serverId)
-        .then((state) => (closed ? undefined : apply(state)))
+        .then((state) => {
+          if (remote) nextAsk = performance.now() + (state ? FAR_WATCH_MS : FAR_IDLE_MS);
+          return closed ? undefined : apply(state);
+        })
         .catch(() => {})
         .finally(() => {
           asking = false;
@@ -724,12 +822,16 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       dispose(people);
       dispose(flashes);
       extras.dispose();
+      kept.dispose();
+      book.dispose();
+      putSpots.current = () => {};
+      showEntities.current = () => {};
       bank.dispose();
       mesher.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [serverId, world, center, span]);
+  }, [serverId, world, center, span, remote]);
 
   useEffect(() => {
     if (!watching) return;
@@ -747,6 +849,9 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       <div className="map-float map-float-layers map-float-box">
         <button className="map-tool" data-tip={tr("Back to the map")} aria-label={tr("Back to the map")} onClick={() => back.current()}>
           <Icon name="map" />
+        </button>
+        <button className={`map-tool ${entities ? "on" : ""}`} aria-pressed={entities} data-tip={tr("Entities")} aria-label={tr("Entities")} onClick={toggleEntities}>
+          <Icon name="paw" />
         </button>
       </div>
       {range.high > range.low + 1 && (
@@ -795,6 +900,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       <div className="map-float map-float-where map-float-box">
         <span className="map-where">{`X ${where.x}   Z ${where.z}`}</span>
         {live && <span className="block-view-live">{tr("Live")}</span>}
+        {saved && <span className="map-note" data-tip={tr("Faded players and entities stand where the world was last saved.")}>{tr("Faded: last save")}</span>}
         <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : tr("Right-drag to turn")}</span>
       </div>
       <div className="map-float map-float-zoom map-float-box">

@@ -698,6 +698,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   center={deep.center}
                   span={deep.span}
                   running={server.status === "running"}
+                  far={!!server.remoteHost || !!server.panelHost}
+                  spots={playerSpots}
                   onExit={leaveDeep}
                 />
               </Suspense>

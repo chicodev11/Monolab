@@ -5341,5 +5341,8 @@
   "Write the version like 1.2.0.": "버전은 1.2.0처럼 써 주세요.",
   "You can't suspend your own account.": "내 계정은 정지할 수 없어요.",
   "mnlab.cc addresses": "mnlab.cc 주소",
-  "The highest memory a server's memory slider goes to.": "서버 메모리 슬라이더가 갈 수 있는 최대값이에요."
+  "The highest memory a server's memory slider goes to.": "서버 메모리 슬라이더가 갈 수 있는 최대값이에요.",
+  "{0} · saved": "{0} · 저장된 위치",
+  "Faded: last save": "흐림: 마지막 저장",
+  "Faded players and entities stand where the world was last saved.": "흐리게 보이는 플레이어와 엔티티는 월드가 마지막으로 저장된 때의 위치예요."
 }

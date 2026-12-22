@@ -307,6 +307,7 @@ export const commands = {
 	heights: string,
 	colors: string,
 } | null>("surface_tile", { id, world, rx, rz, step }),
+	savedThings: (id: string, area: ThingArea) => __TAURI_INVOKE<SavedThing[]>("saved_things", { id, area }),
 	mapChanges: (id: string, realm: string | null) => __TAURI_INVOKE<([number, number])[]>("map_changes", { id, realm }),
 	listEventDays: (id: string) => __TAURI_INVOKE<string[]>("list_event_days", { id }),
 	perfHistory: (id: string, day: string) => __TAURI_INVOKE<GameEvent_Serialize[]>("perf_history", { id, day }),
@@ -2215,6 +2216,7 @@ export type PlayerSpot = {
 	uuid: string,
 	dimension: string,
 	x: number | null,
+	y: number | null,
 	z: number | null,
 	savedAt: number,
 };
@@ -2403,6 +2405,18 @@ export type RunEntry = {
 	at: number,
 	kind: string,
 	detail: string,
+};
+
+export type SavedThing = {
+	uuid: string,
+	kind: string,
+	x: number | null,
+	y: number | null,
+	z: number | null,
+	yaw: number | null,
+	size: number | null,
+	item: string | null,
+	name: string | null,
 };
 
 export type Sending = {
@@ -2826,6 +2840,14 @@ export type TextureFrame = {
 	time: number,
 };
 
+export type ThingArea = {
+	world: string,
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+};
+
 export type TickSpread = {
 	p50: number | null,
 	p95: number | null,
@@ -2955,6 +2977,7 @@ export type WatchChat = {
 
 export type WatchPlayer = {
 	name: string,
+	uuid: string,
 	world: string,
 	x: number | null,
 	y: number | null,
@@ -2979,6 +3002,7 @@ export type WatchState = {
 
 export type WatchThing = {
 	id: number | null,
+	uuid: string,
 	kind: string,
 	group: string,
 	world: string,
