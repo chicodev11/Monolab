@@ -18,10 +18,12 @@ import { StudioSideSlot } from "./StudioPack3d";
 import { StudioFormToc } from "./StudioFormToc";
 import { StudioSync } from "./StudioSync";
 import { EditingChip } from "../servers/EditingChip";
+import { afterSave, edited, isDirty, type Open } from "./studioOpen";
 import { FONT_ICON, fontKindHint, fontKindLabel } from "./studioKinds";
 import { reloadGlyphs } from "./studioGlyphs";
 import "./Studio.css";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
+import { holdPage } from "../../lib/leaveGuard";
 import { onWantedPlace, placeDone, reportPlace } from "../../lib/navPlace";
 
 const CodeEditor = lazy(() => import("../files/CodeEditor").then((module) => ({ default: module.CodeEditor })));
@@ -283,7 +285,6 @@ function studioName(input: string): string | null {
 
 const POLL_MS = 3000;
 
-type Open = { kind: string; id: string; text: string; hash: string; edited: string | null };
 type Heard = { key: number; at: number; type: "player" | "trace"; text: string; rule?: string; passed?: boolean };
 const MOST_HEARD = 60;
 
@@ -314,11 +315,14 @@ export function StudioPage({
   const previewPane = usePaneWidth("studio-preview", 460, 260, 900);
   const [sideSlot, setSideSlot] = useState<HTMLElement | null>(null);
   const [overview, setOverview] = useState<StudioOverview | null>(null);
+  const [unread, setUnread] = useState("");
   const [assets, setAssets] = useState<StudioAssets | null>(null);
   const [assetsProblem, setAssetsProblem] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [assetsTry, setAssetsTry] = useState(0);
   useEffect(() => {
     let alive = true;
+    setAssetsProblem(null);
     commands.studioAssets(serverId).then(
       (found) => {
         if (alive) setAssets(found);
@@ -330,7 +334,7 @@ export function StudioPage({
     return () => {
       alive = false;
     };
-  }, [serverId]);
+  }, [serverId, assetsTry]);
   async function downloadAssets() {
     setDownloading(true);
     setAssetsProblem(null);
@@ -394,10 +398,11 @@ export function StudioPage({
       if (fonts.current && fonts.current !== seen) reloadGlyphs(serverId);
       fonts.current = seen;
       setOverview(next);
+      setUnread("");
     } catch (cause) {
-      onError(String(cause));
+      setUnread(String(cause));
     }
-  }, [serverId, onError]);
+  }, [serverId]);
 
   useEffect(() => {
     void load();
@@ -475,6 +480,7 @@ export function StudioPage({
   async function showHistory() {
     if (!open || !openHistory) return;
     if (dirty && !(await confirm(tr("Leave without saving?"), tr("Your changes to {0} aren't saved yet.", [open.id]), tr("Leave"), true))) return;
+    leaving.current = true;
     openHistory(fileOf(open.kind, open.id));
   }
 
@@ -504,7 +510,19 @@ export function StudioPage({
   const shownMode = mode === "nodes" && !hasNodes ? "form" : mode;
   const views: [typeof mode, string][] = hasNodes ? [["form", tr("Fields")], ["nodes", tr("Nodes")], ["text", tr("Editor")]] : [["form", tr("Fields")], ["text", tr("Editor")]];
   const ruleRuns = open?.kind === "rule" ? heard.filter((one) => one.type === "trace" && one.rule === open.id) : [];
-  const dirty = open?.edited != null && open.edited !== open.text;
+  const dirty = isDirty(open);
+  const [held, setHeld] = useState(false);
+  const leaving = useRef(false);
+  useEffect(() => {
+    setHeld(false);
+    leaving.current = false;
+    if (!dirty) return;
+    return holdPage(() => {
+      if (leaving.current) return true;
+      setHeld(true);
+      return false;
+    });
+  }, [dirty]);
   const shownText = open ? (open.edited ?? open.text) : "";
   const parsed = useMemo<StudioData | null>(() => {
     try {
@@ -516,11 +534,15 @@ export function StudioPage({
   }, [shownText]);
 
   function edit(next: string) {
-    setOpen((now) => (now ? { ...now, edited: next === now.text ? null : next } : now));
+    setOpen((now) => edited(now, next));
+  }
+
+  async function mayDrop() {
+    return !dirty || confirm(tr("Discard changes?"), tr("Your edits to this file haven't been saved."), tr("Discard"), true);
   }
 
   async function pick(one: StudioResource) {
-    if (dirty && !(await confirm(tr("Discard changes?"), tr("Your edits to this file haven't been saved."), tr("Discard"), true))) return;
+    if (!(await mayDrop())) return;
     try {
       const file = await commands.studioRead(serverId, one.kind, one.id);
       setOpen({ kind: one.kind, id: one.id, text: file.text, hash: file.hash, edited: null });
@@ -535,7 +557,7 @@ export function StudioPage({
   pickRef.current = pick;
   const closeRef = useRef<() => Promise<void>>(async () => {});
   closeRef.current = async () => {
-    if (dirty && !(await confirm(tr("Discard changes?"), tr("Your edits to this file haven't been saved."), tr("Discard"), true))) return;
+    if (!(await mayDrop())) return;
     setOpen(null);
   };
   const openKey = open ? `${open.kind}/${open.id}` : "";
@@ -563,6 +585,7 @@ export function StudioPage({
   }, [serverId, trackPlace]);
 
   async function create(kind: StudioKind) {
+    if (!(await mayDrop())) return;
     const typed = await askText(tr("New {0}", [kindLabel(kind)]), tr("Name (a-z, 0-9, - and _)"), "default", tr("Create"));
     if (typed === null) return;
     const name = studioName(typed);
@@ -582,11 +605,13 @@ export function StudioPage({
   }
 
   async function save() {
-    if (!open || open.edited === null) return;
+    if (!open || open.edited === null || busy) return;
+    const sent = open;
+    const text = open.edited;
     setBusy(true);
     try {
-      const { hash, applied } = await commands.studioSave(serverId, open.kind, open.id, open.edited, open.hash);
-      setOpen({ ...open, text: open.edited, hash, edited: null });
+      const { hash, applied } = await commands.studioSave(serverId, sent.kind, sent.id, text, sent.hash);
+      setOpen((now) => afterSave(now, sent, hash));
       setProblem("");
       onNotice(
         applied
@@ -602,8 +627,23 @@ export function StudioPage({
     setBusy(false);
   }
 
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey) || event.code !== "KeyS") return;
+      const from = event.target instanceof Element ? event.target : null;
+      if (!page.current || (from && from !== document.body && !page.current.contains(from))) return;
+      event.preventDefault();
+      void saveRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   async function reload() {
-    if (!open) return;
+    if (!open || !(await mayDrop())) return;
     try {
       const file = await commands.studioRead(serverId, open.kind, open.id);
       setOpen({ ...open, text: file.text, hash: file.hash, edited: null });
@@ -654,6 +694,24 @@ export function StudioPage({
 
   const section = showAssets ? "settings" : "files";
   const goSection = (next: "files" | "settings") => setShowAssets(next === "settings");
+  if (!overview && unread) {
+    return (
+      <div className="studio-page">
+        {top}
+        <EmptyState
+          icon="alert"
+          title={tr("Couldn't open the studio")}
+          hint={unread}
+          action={
+            <button type="button" className="button secondary" onClick={() => { setUnread(""); void load(); }}>
+              <Icon name="refresh" />
+              {tr("Try again")}
+            </button>
+          }
+        />
+      </div>
+    );
+  }
   if (!overview) return <div className="studio-page">{top}<p className="muted">{tr("Loading…")}</p></div>;
   if (!overview.supported) {
     return (
@@ -677,7 +735,12 @@ export function StudioPage({
             : undefined)
         }
         action={
-          assets && (
+          !assets && assetsProblem ? (
+            <button type="button" className="button secondary" onClick={() => setAssetsTry((now) => now + 1)}>
+              <Icon name="refresh" />
+              {tr("Try again")}
+            </button>
+          ) : assets && (
             <button type="button" className="button primary" disabled={downloading} data-tip={(downloading) ? tr("Wait until it finishes.") : undefined} onClick={() => void downloadAssets()}>
               <Icon name="import" />
               {downloading ? tr("Downloading…") : tr("Download and open the studio")}
@@ -722,7 +785,7 @@ export function StudioPage({
     kinds: group.kinds.filter((kind) => runs.includes(kind as StudioKind) && (!startNeedle || `${kindLabel(kind)} ${kindHint(kind)}`.toLowerCase().includes(startNeedle))),
   })).filter((group) => group.kinds.length > 0);
   return (
-    <div className="git-page studio-page">
+    <div ref={page} className="git-page studio-page">
       <div className="wb-head studio-bar">
         <FilterTabs
           value={section}
@@ -755,6 +818,24 @@ export function StudioPage({
         />
       </div>
       {top}
+      {unread && (
+        <div className="git-note" role="alert">
+          <Icon name="alert" />
+          <span>{tr("Couldn't refresh the file list: {0}", [unread])}</span>
+          <button type="button" className="button small secondary" onClick={() => void load()}>
+            {tr("Try again")}
+          </button>
+        </div>
+      )}
+      {held && dirty && (
+        <div className="git-note" role="alert">
+          <Icon name="alert" />
+          <span>{tr("Save or undo your changes first.")}</span>
+          <button type="button" className="button small secondary" onClick={() => setOpen((now) => now && { ...now, edited: null })}>
+            {tr("Undo changes")}
+          </button>
+        </div>
+      )}
       {syncing && <StudioSync serverId={serverId} onClose={() => setSyncing(false)} onNotice={onNotice} />}
       {bundles && (
         <StudioBundles
