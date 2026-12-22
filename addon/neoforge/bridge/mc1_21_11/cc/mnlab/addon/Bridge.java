@@ -13,4 +13,8 @@ final class Bridge {
     static String dimensionId(ServerLevel level) {
         return level.dimension().identifier().toString();
     }
+
+    static long timeOf(ServerLevel level) {
+        return level.getDayTime();
+    }
 }

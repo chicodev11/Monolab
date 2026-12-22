@@ -29,9 +29,13 @@ public final class MonolabMod {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Monolab");
     private boolean inventoriesBroken;
+    private LiveFeed feed;
+    private MojangWatch watch;
+    private boolean watchBroken;
 
     public MonolabMod() {
         NeoForge.EVENT_BUS.register(this);
+        WatchEvents.listen(() -> feed, () -> watch);
     }
 
     private EventLog log;
@@ -85,6 +89,9 @@ public final class MonolabMod {
         LOGGER.info("Starting the Monolab monitor: {}", folder);
         MonolabApi.serverThread(event.getServer()::execute);
         dumpCommands(event.getServer(), folder);
+        feed = new LiveFeed(folder, (message, error) -> LOGGER.warn(message, error));
+        watch = new MojangWatch(feed, Bridge::dimensionId, Bridge::timeOf);
+        watchBroken = false;
         try {
             map = startMap(folder);
             liveChunks = new MojangChunks(event.getServer(), Bridge::dimensionId);
@@ -129,6 +136,11 @@ public final class MonolabMod {
 
     @SubscribeEvent
     public void onStopping(ServerStoppingEvent event) {
+        if (feed != null) {
+            feed.stop();
+            feed = null;
+            watch = null;
+        }
         if (map != null) {
             map.stop();
             map = null;
@@ -157,6 +169,14 @@ public final class MonolabMod {
     @SubscribeEvent
     public void onTick(ServerTickEvent.Post event) {
         JvmStats.tickEnd();
+        if (watch != null && !watchBroken) {
+            try {
+                watch.tick(event.getServer());
+            } catch (Throwable trouble) {
+                watchBroken = true;
+                LOGGER.warn("Couldn't read players and entities for the live view; skipping them.", trouble);
+            }
+        }
         if (log == null) {
             return;
         }

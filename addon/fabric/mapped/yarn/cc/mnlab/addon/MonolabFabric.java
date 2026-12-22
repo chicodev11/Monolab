@@ -21,12 +21,20 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
     private YarnChunks liveChunks;
     private final ChunkWatch chunks = new ChunkWatch();
     private boolean inventoriesBroken;
+    private LiveFeed feed;
+    private YarnWatch watch;
+    private boolean watchBroken;
 
     @Override
     public void onInitializeServer() {
         ServerLifecycleEvents.SERVER_STARTED.register(this::onStarted);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             sink.stop();
+            if (feed != null) {
+                feed.stop();
+                feed = null;
+                watch = null;
+            }
             if (map != null) {
                 map.stop();
                 map = null;
@@ -39,6 +47,22 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
                 chunks.load(Bridge.worldIdOf(world), chunk.getPos().getStartX() >> 4, chunk.getPos().getStartZ() >> 4));
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents.CHUNK_UNLOAD.register((world, chunk) ->
                 chunks.unload(Bridge.worldIdOf(world), chunk.getPos().getStartX() >> 4, chunk.getPos().getStartZ() >> 4));
+        net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents.AFTER.register((world, player, at, state, extra) -> {
+            if (watch != null && player instanceof ServerPlayerEntity who && world instanceof ServerWorld level) {
+                watch.broke(who, level, at);
+            }
+        });
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+            if (watch != null && player instanceof ServerPlayerEntity who && world instanceof ServerWorld level) {
+                watch.used(who, level, hit.getBlockPos(), hit.getSide());
+            }
+            return net.minecraft.util.ActionResult.PASS;
+        });
+        net.fabricmc.fabric.api.message.v1.ServerMessageEvents.CHAT_MESSAGE.register((message, sender, kind) -> {
+            if (feed != null) {
+                feed.chat(Bridge.nameOf(sender), message.getContent().getString());
+            }
+        });
     }
 
     private void onStarted(MinecraftServer server) {
@@ -47,6 +71,9 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
         LOGGER.info("Starting the Monolab monitor: {}", folder);
         MonolabApi.serverThread(server::execute);
         dumpCommands(server, folder);
+        feed = new LiveFeed(folder, LOGGER::warn);
+        watch = new YarnWatch(feed);
+        watchBroken = false;
         try {
             map = startMap(folder);
             liveChunks = new YarnChunks(server);
@@ -93,6 +120,14 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
         JvmStats.tickEnd();
         if (map != null && liveChunks != null) {
             map.live().tick(liveChunks);
+        }
+        if (watch != null && !watchBroken) {
+            try {
+                watch.tick(server);
+            } catch (Throwable trouble) {
+                watchBroken = true;
+                LOGGER.warn("Couldn't read players and entities for the live view; skipping them.", trouble);
+            }
         }
         if (sink.off()) {
             return;

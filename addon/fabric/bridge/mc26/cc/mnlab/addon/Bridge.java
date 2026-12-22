@@ -24,6 +24,10 @@ public final class Bridge {
         return EventSink.worldName(name, level.dimension().identifier().toString());
     }
 
+    public static long timeOf(ServerLevel level) {
+        return level.getDefaultClockTime();
+    }
+
     public static boolean placedNow(BlockPlaceContext context, Block block) {
         return context.getLevel().getBlockState(context.getClickedPos()).is(block);
     }
