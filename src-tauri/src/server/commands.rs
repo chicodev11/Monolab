@@ -3209,7 +3209,7 @@ fn local_player_info(root: &Path, level: &str, uuid: &str, name: &str) -> server
     }
     if let Some(path) = player_file(root, level, "advancements", &format!("{uuid}.json")) {
         add(&path, "advancements");
-        info.advancements = server::player_info::count_advancements(&fs::read_to_string(&path).unwrap_or_default());
+        info.advancements = server::player_info::read_advancements(&fs::read_to_string(&path).unwrap_or_default());
     }
     let mut seen = 0;
     let mut found = Vec::new();
@@ -3245,12 +3245,7 @@ fn local_player_info(root: &Path, level: &str, uuid: &str, name: &str) -> server
 
 async fn far_player_info(app: &AppHandle, instance: &ServerInstance, uuid: &str) -> server::player_info::PlayerInfo {
     let mut info = server::player_info::PlayerInfo::default();
-    let level = far_read(app, instance, "server.properties")
-        .await
-        .ok()
-        .and_then(|text| text.lines().find_map(|line| line.trim().strip_prefix("level-name=")).map(|value| value.trim().to_string()))
-        .filter(|value| !value.is_empty() && !value.contains(['/', '\\', ':']))
-        .unwrap_or_else(|| "world".into());
+    let level = far_level_name(app, instance).await;
     for (modern, old, kind) in [
         ("players/data", "playerdata", "data"),
         ("players/stats", "stats", "stats"),
@@ -3267,7 +3262,7 @@ async fn far_player_info(app: &AppHandle, instance: &ServerInstance, uuid: &str)
                     info.play_seconds = play;
                     info.stats = stats;
                 }
-                "advancements" => info.advancements = server::player_info::count_advancements(&text),
+                "advancements" => info.advancements = server::player_info::read_advancements(&text),
                 _ => {}
             }
             info.files.push(server::player_info::PlayerDataFile { path, kind: kind.into(), size: bytes.len() as u64, modified_at: 0 });
@@ -3275,6 +3270,67 @@ async fn far_player_info(app: &AppHandle, instance: &ServerInstance, uuid: &str)
         }
     }
     info
+}
+
+async fn far_level_name(app: &AppHandle, instance: &ServerInstance) -> String {
+    far_read(app, instance, "server.properties")
+        .await
+        .ok()
+        .and_then(|text| text.lines().find_map(|line| line.trim().strip_prefix("level-name=")).map(|value| value.trim().to_string()))
+        .filter(|value| !value.is_empty() && !value.contains(['/', '\\', ':']))
+        .unwrap_or_else(|| "world".into())
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn player_advancements(app: AppHandle, id: String) -> Result<Vec<world::advancements::GameAdvancement>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    let world = (!is_far(&instance)).then(|| Path::new(&instance.path).join(level_name_of(&instance)));
+    off_runtime(|| {
+        let version = world::textures::art_version(&app, &instance.version)?;
+        world::advancements::list(&app, &version, world.as_deref())
+    })
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn player_ranks(app: AppHandle, id: String) -> Result<Vec<server::player_info::PlayerRank>, String> {
+    const MOST_HERE: usize = 2_000;
+    const MOST_FAR: usize = 60;
+    let instance = instance_by_id(&app, &id)?;
+    let mut ranks: HashMap<String, server::player_info::PlayerRank> = HashMap::new();
+    if is_far(&instance) {
+        let level = far_level_name(&app, &instance).await;
+        for folder in ["players/stats", "stats"] {
+            let dir = format!("{level}/{folder}");
+            let mut files = far_list(&app, &instance, &dir).await.unwrap_or_default();
+            files.sort_by_key(|one| std::cmp::Reverse(one.modified_at));
+            for one in files.into_iter().take(MOST_FAR) {
+                let Some(uuid) = server::player_info::uuid_of_file(&one.name).filter(|uuid| !ranks.contains_key(uuid)) else { continue };
+                let Ok(bytes) = far_read_bytes(&app, &instance, &format!("{dir}/{}", one.name), 8 * 1024 * 1024).await else { continue };
+                if let Some(rank) = server::player_info::rank_of(&uuid, &String::from_utf8_lossy(&bytes)) {
+                    ranks.insert(uuid, rank);
+                }
+            }
+        }
+    } else {
+        let world = Path::new(&instance.path).join(level_name_of(&instance));
+        ranks = off_runtime(move || {
+            let mut ranks = HashMap::new();
+            for folder in ["players/stats", "stats"] {
+                for entry in fs::read_dir(world.join(folder)).into_iter().flatten().flatten().take(MOST_HERE) {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    let Some(uuid) = server::player_info::uuid_of_file(&name).filter(|uuid| !ranks.contains_key(uuid)) else { continue };
+                    let text = fs::read_to_string(entry.path()).unwrap_or_default();
+                    if let Some(rank) = server::player_info::rank_of(&uuid, &text) {
+                        ranks.insert(uuid, rank);
+                    }
+                }
+            }
+            ranks
+        });
+    }
+    Ok(ranks.into_values().collect())
 }
 
 #[tauri::command(async)]

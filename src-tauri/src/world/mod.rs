@@ -1,3 +1,4 @@
+pub mod advancements;
 pub mod blockview;
 pub mod chunkstats;
 pub mod chunky;

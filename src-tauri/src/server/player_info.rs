@@ -9,6 +9,34 @@ pub struct PlayerStat {
 
 #[derive(Clone, Debug, Serialize, specta::Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct PlayerStatGroup {
+    pub id: String,
+    pub entries: Vec<PlayerStat>,
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerAdvancement {
+    pub id: String,
+    pub done: bool,
+    pub at: String,
+    pub got: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerRank {
+    pub uuid: String,
+    pub play_seconds: f64,
+    pub deaths: f64,
+    pub mob_kills: f64,
+    pub player_kills: f64,
+    pub mined: f64,
+    pub distance: f64,
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct PlayerSession {
     pub joined: String,
     pub left: String,
@@ -28,8 +56,8 @@ pub struct PlayerDataFile {
 pub struct PlayerInfo {
     pub uuid: String,
     pub play_seconds: Option<f64>,
-    pub stats: Vec<PlayerStat>,
-    pub advancements: Option<u32>,
+    pub stats: Vec<PlayerStatGroup>,
+    pub advancements: Option<Vec<PlayerAdvancement>>,
     pub sessions: Vec<PlayerSession>,
     pub chats: u32,
     pub commands: u32,
@@ -86,48 +114,84 @@ pub fn read_history(text: &str) -> Option<PlayerHistory> {
     })
 }
 
-const SHOWN: [&str; 10] = [
-    "deaths",
-    "mob_kills",
-    "player_kills",
-    "damage_dealt",
-    "damage_taken",
-    "jump",
-    "walk_one_cm",
-    "sprint_one_cm",
-    "fly_one_cm",
-    "leave_game",
-];
-
-pub fn read_stats(text: &str) -> (Option<f64>, Vec<PlayerStat>) {
+pub fn read_stats(text: &str) -> (Option<f64>, Vec<PlayerStatGroup>) {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else { return (None, Vec::new()) };
-    let stats = &value["stats"];
-    let custom = &stats["minecraft:custom"];
-    let number = |key: &str| custom.get(format!("minecraft:{key}")).and_then(|one| one.as_f64());
-    let play = number("play_time").or_else(|| number("play_one_minute")).map(|ticks| ticks / 20.0);
-    let mut out: Vec<PlayerStat> =
-        SHOWN.iter().filter_map(|key| number(key).map(|value| PlayerStat { key: (*key).into(), value })).collect();
-    let total = |group: &str| {
-        stats
-            .get(format!("minecraft:{group}"))
-            .and_then(|one| one.as_object())
-            .map(|all| all.values().filter_map(|one| one.as_f64()).sum::<f64>())
-    };
-    if let Some(value) = total("mined").filter(|one| *one > 0.0) {
-        out.push(PlayerStat { key: "mined".into(), value });
-    }
-    if let Some(value) = total("crafted").filter(|one| *one > 0.0) {
-        out.push(PlayerStat { key: "crafted".into(), value });
-    }
-    (play, out)
+    let mut groups: Vec<PlayerStatGroup> = value
+        .get("stats")
+        .and_then(serde_json::Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(id, all)| {
+            let mut entries: Vec<PlayerStat> = all
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(key, value)| Some(PlayerStat { key: key.clone(), value: value.as_f64()? }))
+                .filter(|one| one.value > 0.0)
+                .collect();
+            entries.sort_by(|a, b| b.value.total_cmp(&a.value).then_with(|| a.key.cmp(&b.key)));
+            PlayerStatGroup { id: id.trim_start_matches("minecraft:").into(), entries }
+        })
+        .filter(|group| !group.entries.is_empty())
+        .collect();
+    groups.sort_by(|a, b| a.id.cmp(&b.id));
+    let ticks = custom_stat(&groups, "play_time").or_else(|| custom_stat(&groups, "play_one_minute"));
+    (ticks.map(|ticks| ticks / 20.0), groups)
 }
 
-pub fn count_advancements(text: &str) -> Option<u32> {
+fn custom_stat(groups: &[PlayerStatGroup], key: &str) -> Option<f64> {
+    let custom = groups.iter().find(|group| group.id == "custom")?;
+    custom.entries.iter().find(|one| one.key.strip_prefix("minecraft:") == Some(key)).map(|one| one.value)
+}
+
+pub fn rank_of(uuid: &str, text: &str) -> Option<PlayerRank> {
+    let (play, groups) = read_stats(text);
+    if groups.is_empty() {
+        return None;
+    }
+    let custom = |key: &str| custom_stat(&groups, key).unwrap_or(0.0);
+    let sum = |id: &str, keep: &dyn Fn(&str) -> bool| -> f64 {
+        groups
+            .iter()
+            .filter(|group| group.id == id)
+            .flat_map(|group| &group.entries)
+            .filter(|one| keep(&one.key))
+            .map(|one| one.value)
+            .sum()
+    };
+    Some(PlayerRank {
+        uuid: uuid.to_string(),
+        play_seconds: play.unwrap_or(0.0),
+        deaths: custom("deaths"),
+        mob_kills: custom("mob_kills"),
+        player_kills: custom("player_kills"),
+        mined: sum("mined", &|_| true),
+        distance: sum("custom", &|key| key.ends_with("_one_cm") && key != "minecraft:fall_one_cm"),
+    })
+}
+
+pub fn uuid_of_file(name: &str) -> Option<String> {
+    let stem = name.strip_suffix(".json")?.to_ascii_lowercase();
+    (stem.len() == 36 && stem.chars().all(|one| one.is_ascii_hexdigit() || one == '-')).then_some(stem)
+}
+
+pub fn read_advancements(text: &str) -> Option<Vec<PlayerAdvancement>> {
     let value = serde_json::from_str::<serde_json::Value>(text).ok()?;
-    let all = value.as_object()?;
     Some(
-        all.iter().filter(|(key, one)| !key.contains(":recipes/") && one.get("done").and_then(|done| done.as_bool()) == Some(true)).count()
-            as u32,
+        value
+            .as_object()?
+            .iter()
+            .filter(|(id, one)| !id.contains(":recipes/") && one.is_object())
+            .map(|(id, one)| {
+                let criteria = one.get("criteria").and_then(serde_json::Value::as_object);
+                PlayerAdvancement {
+                    id: id.clone(),
+                    done: one.get("done").and_then(serde_json::Value::as_bool) == Some(true),
+                    at: criteria.into_iter().flatten().filter_map(|(_, at)| at.as_str()).max().unwrap_or_default().to_string(),
+                    got: criteria.into_iter().flatten().map(|(name, _)| name.clone()).collect(),
+                }
+            })
+            .collect(),
     )
 }
 
@@ -184,22 +248,44 @@ mod tests {
     }
 
     #[test]
-    fn reads_play_time_and_numbers() {
-        let text = r#"{"stats":{"minecraft:custom":{"minecraft:play_time":72000,"minecraft:deaths":3,"minecraft:jump":10},
-            "minecraft:mined":{"minecraft:stone":5,"minecraft:dirt":2}},"DataVersion":4000}"#;
-        let (play, stats) = read_stats(text);
+    fn reads_play_time_and_groups() {
+        let text = r#"{"stats":{"minecraft:custom":{"minecraft:play_time":72000,"minecraft:deaths":3,"minecraft:jump":0},
+            "minecraft:mined":{"minecraft:dirt":2,"minecraft:stone":5}},"DataVersion":4000}"#;
+        let (play, groups) = read_stats(text);
         assert_eq!(play, Some(3600.0));
-        assert_eq!(stats[0], PlayerStat { key: "deaths".into(), value: 3.0 });
-        assert!(stats.contains(&PlayerStat { key: "mined".into(), value: 7.0 }));
+        assert_eq!(groups.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["custom", "mined"]);
+        assert_eq!(groups[0].entries.len(), 2);
+        assert_eq!(groups[1].entries[0], PlayerStat { key: "minecraft:stone".into(), value: 5.0 });
         let old = r#"{"stats":{"minecraft:custom":{"minecraft:play_one_minute":40}}}"#;
         assert_eq!(read_stats(old).0, Some(2.0));
         assert_eq!(read_stats("not json").0, None);
     }
 
     #[test]
-    fn counts_advancements_without_recipes() {
-        let text = r#"{"minecraft:story/root":{"done":true},"minecraft:recipes/misc/x":{"done":true},"minecraft:story/mine_stone":{"done":false}}"#;
-        assert_eq!(count_advancements(text), Some(1));
+    fn sums_a_rank_without_falls() {
+        let text = r#"{"stats":{"minecraft:custom":{"minecraft:walk_one_cm":100,"minecraft:fly_one_cm":50,"minecraft:fall_one_cm":900,"minecraft:deaths":2},
+            "minecraft:mined":{"minecraft:stone":5,"minecraft:dirt":2}}}"#;
+        let rank = rank_of("u", text).unwrap();
+        assert_eq!((rank.distance, rank.mined, rank.deaths, rank.mob_kills), (150.0, 7.0, 2.0, 0.0));
+        assert!(rank_of("u", "{}").is_none());
+    }
+
+    #[test]
+    fn takes_uuids_only_from_stats_files() {
+        assert_eq!(uuid_of_file("069A79F4-44e9-4726-a5be-fca90e38aaf5.json").as_deref(), Some("069a79f4-44e9-4726-a5be-fca90e38aaf5"));
+        assert_eq!(uuid_of_file("notes.json"), None);
+        assert_eq!(uuid_of_file("069a79f4-44e9-4726-a5be-fca90e38aaf5.dat"), None);
+    }
+
+    #[test]
+    fn reads_advancements_without_recipes() {
+        let text = r#"{"minecraft:story/root":{"criteria":{"a":"2026-12-18 10:00:00 +0900","b":"2026-12-19 10:00:00 +0900"},"done":true},
+            "minecraft:recipes/misc/x":{"done":true},"minecraft:story/mine_stone":{"done":false},"DataVersion":4000}"#;
+        let mut all = read_advancements(text).unwrap();
+        all.sort_by(|a, b| b.id.cmp(&a.id));
+        assert_eq!(all.len(), 2);
+        assert_eq!((all[0].done, all[0].at.as_str(), all[0].got.len()), (true, "2026-12-19 10:00:00 +0900", 2));
+        assert_eq!((all[1].done, all[1].at.as_str()), (false, ""));
     }
 
     #[test]

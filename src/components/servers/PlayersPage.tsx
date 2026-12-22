@@ -4,6 +4,7 @@ import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
 import type { LiveState_Serialize, PlayerEntry as GenPlayer, PlayerActivityEntry as GenPlayerActivity, PlayerSnapshot as GenPlayerSnapshot } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
+import { onWeb } from "../../lib/bridge";
 import { keepSameLive } from "../../lib/same";
 import { period, useAttention } from "../../lib/polling";
 import { useServices } from "../../lib/services";
@@ -14,51 +15,11 @@ import { Icon } from "../ui/Icon";
 import { enchantLevel, maxDurability } from "../../lib/items";
 import { PlayerPermissions } from "../panels/PlayerPermissions";
 import { SharedListDialog } from "../dialogs/SharedListDialog";
-
-function playTime(seconds: number): string {
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  if (hours >= 24) return tr("{0}d {1}h", [Math.floor(hours / 24), hours % 24]);
-  if (hours > 0) return tr("{0}h {1}m", [hours, minutes % 60]);
-  return tr("{0}m", [minutes]);
-}
-
-function statLabel(key: string): string {
-  switch (key) {
-    case "deaths":
-      return tr("Deaths");
-    case "mob_kills":
-      return tr("Mobs killed");
-    case "player_kills":
-      return tr("Players killed");
-    case "damage_dealt":
-      return tr("Damage dealt");
-    case "damage_taken":
-      return tr("Damage taken");
-    case "jump":
-      return tr("Jumps");
-    case "walk_one_cm":
-      return tr("Walked");
-    case "sprint_one_cm":
-      return tr("Sprinted");
-    case "fly_one_cm":
-      return tr("Flown");
-    case "leave_game":
-      return tr("Times left");
-    case "mined":
-      return tr("Blocks mined");
-    case "crafted":
-      return tr("Items crafted");
-    default:
-      return key;
-  }
-}
-
-function statValue(key: string, value: number): string {
-  if (key.endsWith("_one_cm")) return value >= 100_000 ? `${(value / 100_000).toFixed(1)} km` : `${Math.round(value / 100)} m`;
-  if (key.startsWith("damage_")) return (value / 10).toLocaleString(undefined, { maximumFractionDigits: 1 });
-  return Math.round(value).toLocaleString();
-}
+import { PlayerAdvancements } from "./PlayerAdvancements";
+import { PlayerCalendar } from "./PlayerCalendar";
+import { PlayerRanks } from "./PlayerRanks";
+import { Meter, PlayerStats } from "./PlayerStats";
+import { playTime } from "./playerText";
 
 function playerFileKind(kind: string): string {
   if (kind === "data") return tr("Player data");
@@ -100,7 +61,7 @@ function PlayerHistoryView({ history, online }: { history: PlayerHistory; online
       <div className="monitor-grid">
         <div>
           <span>{tr("First seen")}</span>
-          <strong className="text-value">{history.firstSeen ? when(history.firstSeen) : "—"}</strong>
+          <strong className="text-value">{history.firstSeen ? new Date(history.firstSeen * 1000).toLocaleDateString() : "—"}</strong>
         </div>
         <div>
           <span>{tr("Last seen")}</span>
@@ -115,6 +76,7 @@ function PlayerHistoryView({ history, online }: { history: PlayerHistory; online
           <strong>{history.sessions.length}</strong>
         </div>
       </div>
+      {history.sessions.length > 0 && <PlayerCalendar history={history} online={online} />}
       {rows.length ? (
         <List variant="box" density="compact" className="player-sessions">
           {rows.map((row) =>
@@ -146,7 +108,7 @@ type Player = Sent<GenPlayer>;
 type PlayerActivity = Sent<GenPlayerActivity>;
 type PlayerSnapshot = Sent<GenPlayerSnapshot>;
 type PlayerAction = "whitelist" | "operator" | "ban" | "kick";
-type PlayerTab = "online" | "all" | "whitelist" | "operator" | "ban" | "permissions";
+type PlayerTab = "online" | "all" | "whitelist" | "operator" | "ban" | "ranks" | "permissions";
 type PlayersServer = { id: string; name: string; core: string; version: string; status: string; panelHost?: string; remoteHost?: string };
 
 export function PlayersPage({
@@ -232,7 +194,7 @@ export function PlayersPage({
     whitelist: tr("Whitelist"),
     operator: "OP",
     ban: tr("Ban"),
-    kick: tr("Export"),
+    kick: tr("Kick"),
   };
   function askAbout(name: string, action: PlayerAction, off: boolean) {
     if (action === "kick") return tr("Kick {0} from the server?", [name]);
@@ -263,7 +225,7 @@ export function PlayersPage({
         askAbout(name, action, turningOff),
         body,
         action === "kick"
-          ? tr("Export")
+          ? tr("Kick")
           : action === "ban"
             ? turningOff
               ? tr("Unban")
@@ -362,7 +324,7 @@ export function PlayersPage({
     if (ok) setPlayerName("");
   }
   const [playerInfo, setPlayerInfo] = useState<{ player: Player; info: PlayerInfo | null; failed: string } | null>(null);
-  const [infoTab, setInfoTab] = useState<"status" | "data" | "activity" | "sessions" | "modules">("status");
+  const [infoTab, setInfoTab] = useState<"status" | "data" | "stats" | "advancements" | "sessions" | "files">("status");
   async function openPlayerInfo(player: Player, keepTab = false) {
     const instance = server;
     if (!keepTab) setInfoTab("status");
@@ -479,6 +441,12 @@ export function PlayersPage({
     });
   }
 
+  function needItems(ids: string[]) {
+    void loadItemNames(server, ids);
+    void loadItemIcons(server, ids);
+  }
+  const [rankTurn, setRankTurn] = useState(0);
+
   if (!loaded)
     return (
       <div className="tool-loading">
@@ -500,9 +468,10 @@ export function PlayersPage({
             const tabs = [
               { value: "status", label: tr("Status") },
               { value: "data", label: tr("Inventory") },
-              { value: "activity", label: tr("Activity") },
+              { value: "stats", label: tr("Statistics") },
+              { value: "advancements", label: tr("Advancements") },
               { value: "sessions", label: tr("History") },
-              { value: "modules", label: tr("Modules") },
+              { value: "files", label: tr("Files") },
             ] as const;
             const fileRow = (one: PlayerDataFile) => (
               <ListRow
@@ -581,7 +550,7 @@ export function PlayersPage({
                   <Icon name="close" />
                 </button>
               </div>
-              <SegmentedControl value={infoTab} onChange={(next) => setInfoTab(next as typeof infoTab)} options={tabs.map((one) => ({ value: one.value, label: one.label }))} />
+              <SegmentedControl value={infoTab} onChange={(next) => setInfoTab(next as typeof infoTab)} options={tabs.filter((one) => !onWeb || one.value === "status" || one.value === "data").map((one) => ({ value: one.value, label: one.label }))} />
               <div className="player-detail-body">
               {playerInfo.failed && <p className="modal-error">{playerInfo.failed}</p>}
               {infoTab === "status" && (
@@ -603,60 +572,60 @@ export function PlayersPage({
                       {who.uuid}
                     </button>
                   </div>
+                  {snap && (
+                    <div className="player-vitals">
+                      {([
+                        ["heart", tr("Health"), (snap.health ?? 0) / Math.max(20, snap.health ?? 0), String(Math.round((snap.health ?? 0) * 10) / 10)],
+                        ["utensils", tr("Hunger"), snap.food / 20, String(snap.food)],
+                        ["sparkles", tr("XP level"), snap.experienceProgress ?? 0, String(snap.experienceLevel)],
+                      ] as const).map(([icon, label, part, value]) => (
+                        <div className="player-vital" key={icon}>
+                          <div>
+                            <Icon name={icon} />
+                            <span>{label}</span>
+                            <b>{value}</b>
+                          </div>
+                          <Meter part={part} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="monitor-grid">
-                    <div>
-                      <span>{tr("Play time")}</span>
-                      <strong>{info?.playSeconds != null ? playTime(info.playSeconds) : "—"}</strong>
-                    </div>
-                    <div>
-                      <span>{tr("Advancements")}</span>
-                      <strong>{info?.advancements ?? "—"}</strong>
-                    </div>
-                    <div>
-                      <span>{tr("Joins in today's log")}</span>
-                      <strong>{recent?.sessions ?? info?.sessions.filter((one) => one.joined).length ?? 0}</strong>
-                    </div>
+                    {snap && (
+                      <>
+                        <div className="player-world">
+                          <span>{tr("World")}</span>
+                          <strong className="text-value" data-tip={snap.dimension || undefined}>{snap.dimension || "—"}</strong>
+                        </div>
+                        <div>
+                          <span>{tr("Coordinates")}</span>
+                          <strong className="text-value">{snap.position.map((value) => Math.round(value ?? 0)).join(", ")}</strong>
+                        </div>
+                        <div>
+                          <span>{tr("Game mode")}</span>
+                          <strong className="text-value">{snap.gameMode}</strong>
+                        </div>
+                      </>
+                    )}
                     <div>
                       <span>{tr("Last saved")}</span>
                       <strong className="text-value">{info?.lastSavedAt ? relativeTime(info.lastSavedAt) : "—"}</strong>
                     </div>
+                    <div>
+                      <span>{tr("Joins in today's log")}</span>
+                      <strong className="text-value">{recent?.sessions ?? info?.sessions.filter((one) => one.joined).length ?? 0}</strong>
+                    </div>
+                    <div>
+                      <span>{tr("Chat messages today")}</span>
+                      <strong className="text-value">{info?.chats ?? "—"}</strong>
+                    </div>
+                    <div>
+                      <span>{tr("Commands today")}</span>
+                      <strong className="text-value">{info?.commands ?? "—"}</strong>
+                    </div>
                   </div>
                   {!snap && info && <p className="muted player-note">{tr("No saved data. The server creates the file after a player joins and leaves once.")}</p>}
                 </>
-              )}
-              {infoTab === "status" && snap && playerSnapshot && (
-              <div className="monitor-grid">
-                <div className="player-world">
-                  <span>{tr("World")}</span>
-                  <strong className="text-value" data-tip={snap.dimension || undefined}>{snap.dimension || "—"}</strong>
-                </div>
-                <div>
-                  <span>{tr("Coordinates")}</span>
-                  <strong>
-                    {playerSnapshot.position
-                      .map((value) => Math.round(value ?? 0))
-                      .join(", ")}
-                  </strong>
-                </div>
-                <div>
-                  <span>{tr("Health")}</span>
-                  <strong>{(playerSnapshot.health ?? 0).toFixed(1)}</strong>
-                </div>
-                <div>
-                  <span>{tr("Hunger")}</span>
-                  <strong>{playerSnapshot.food}</strong>
-                </div>
-                <div>
-                  <span>{tr("XP level")}</span>
-                  <strong>{playerSnapshot.experienceLevel}</strong>
-                </div>
-                <div>
-                  <span>{tr("Game mode")}</span>
-                  <strong className="text-value">
-                    {playerSnapshot.gameMode}
-                  </strong>
-                </div>
-              </div>
               )}
               {infoTab === "data" && !snap && <p className="muted player-note">{tr("No saved data. The server creates the file after a player joins and leaves once.")}</p>}
               {infoTab === "data" && snap && playerSnapshot && (() => {
@@ -759,35 +728,8 @@ export function PlayersPage({
                   </>
                 );
               })()}
-              {infoTab === "activity" && (
-                info ? (
-                  <>
-                    <div className="monitor-grid">
-                      <div>
-                        <span>{tr("Play time")}</span>
-                        <strong>{info.playSeconds != null ? playTime(info.playSeconds) : "—"}</strong>
-                      </div>
-                      <div>
-                        <span>{tr("Chat messages today")}</span>
-                        <strong>{info.chats}</strong>
-                      </div>
-                      <div>
-                        <span>{tr("Commands today")}</span>
-                        <strong>{info.commands}</strong>
-                      </div>
-                      {info.stats.map((one) => (
-                        <div key={one.key}>
-                          <span>{statLabel(one.key)}</span>
-                          <strong>{statValue(one.key, one.value ?? 0)}</strong>
-                        </div>
-                      ))}
-                    </div>
-                    {info.stats.length === 0 && <p className="muted player-note">{tr("No statistics yet. The server writes them when the player leaves or the world saves.")}</p>}
-                  </>
-                ) : (
-                  <p className="muted player-note">{tr("Loading…")}</p>
-                )
-              )}
+              {infoTab === "stats" && (info ? <PlayerStats info={info} names={itemNames} icons={itemIcons} need={needItems} /> : <p className="muted player-note">{tr("Loading…")}</p>)}
+              {infoTab === "advancements" && (info ? <PlayerAdvancements key={who.uuid} serverId={server.id} info={info} icons={itemIcons} need={(ids) => void loadItemIcons(server, ids)} /> : <p className="muted player-note">{tr("Loading…")}</p>)}
               {infoTab === "sessions" && (
                 info ? (
                   info.history ? (
@@ -813,7 +755,7 @@ export function PlayersPage({
                   <p className="muted player-note">{tr("Loading…")}</p>
                 )
               )}
-              {infoTab === "modules" && (
+              {infoTab === "files" && (
                 info ? (
                   <>
                     <h4 className="player-files-title">{tr("World data")}</h4>
@@ -842,6 +784,7 @@ export function PlayersPage({
               { id: "whitelist" as const, label: tr("Whitelist"), count: players.filter((one) => one.whitelisted).length },
               { id: "operator" as const, label: tr("Admins (OP)"), count: players.filter((one) => one.operator).length },
               { id: "ban" as const, label: tr("Ban"), count: players.filter((one) => one.banned).length },
+              ...(onWeb ? [] : [{ id: "ranks" as const, label: tr("Rankings"), count: null }]),
               ...(hasLuckPerms ? [{ id: "permissions" as const, label: tr("Permissions"), count: null }] : []),
             ];
             const needle = playerQuery.trim().toLowerCase();
@@ -885,7 +828,10 @@ export function PlayersPage({
                     {tr("Share with other servers")}
                   </button>
                 )}
-                <button type="button" className="button ghost small" onClick={() => void reload()}>
+                <button type="button" className="button ghost small" onClick={() => {
+                  setRankTurn((now) => now + 1);
+                  void reload();
+                }}>
                   <Icon name="refresh" />
                   {tr("Refresh")}
                 </button>
@@ -946,6 +892,24 @@ export function PlayersPage({
                   askChoice={askChoice}
                   onError={onError}
                   onNotice={onNotice}
+                />
+              ) : playerTab === "ranks" ? (
+                <PlayerRanks
+                  serverId={server.id}
+                  players={players}
+                  heads={heads}
+                  query={playerQuery}
+                  turn={rankTurn}
+                  onOpen={(uuid) => {
+                    const player = players.find((one) => one.uuid.toLowerCase() === uuid);
+                    if (player) void openPlayerInfo(player);
+                  }}
+                  onNeedHeads={(uuids) =>
+                    void commands.getPlayerHeads(uuids).then(
+                      (found) => setHeads((current) => ({ ...current, ...found })),
+                      () => undefined,
+                    )
+                  }
                 />
               ) : shown.length ? (
                 <List className="players-list" label={tr("Players")}>

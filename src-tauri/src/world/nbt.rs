@@ -16,6 +16,7 @@ pub struct PlayerSnapshot {
     pub health: f32,
     pub food: i32,
     pub experience_level: i32,
+    pub experience_progress: f32,
     pub game_mode: String,
     pub inventory: Vec<InventoryItem>,
     pub ender_items: Vec<InventoryItem>,
@@ -32,6 +33,7 @@ impl PlayerSnapshot {
             health: 0.0,
             food: 0,
             experience_level: 0,
+            experience_progress: 0.0,
             game_mode: String::new(),
             inventory: Vec::new(),
             ender_items: Vec::new(),
@@ -173,6 +175,10 @@ fn snapshot_of(value: fastnbt::Value, uuid: &str) -> Result<PlayerSnapshot, Stri
         Some(fastnbt::Value::Float(number)) => *number,
         other => as_f64(other) as f32,
     };
+    let experience_progress = match root.get("XpP") {
+        Some(fastnbt::Value::Float(number)) => *number,
+        other => as_f64(other) as f32,
+    };
     let mut inventory = items_in(root.get("Inventory"));
     if let Some(equipment) = root.get("equipment").and_then(compound) {
         for (key, slot) in [("head", 103), ("chest", 102), ("legs", 101), ("feet", 100), ("offhand", -106)] {
@@ -194,6 +200,7 @@ fn snapshot_of(value: fastnbt::Value, uuid: &str) -> Result<PlayerSnapshot, Stri
         health,
         food: as_i64(root.get("foodLevel")) as i32,
         experience_level: as_i64(root.get("XpLevel")) as i32,
+        experience_progress,
         game_mode: game_mode_label(as_i64(root.get("playerGameType"))),
         inventory,
         ender_items,

@@ -117,6 +117,8 @@ export const commands = {
 	backupContents: (id: string, fileName: string) => __TAURI_INVOKE<BackupContents>("backup_contents", { id, fileName }),
 	cancelTask: (kind: string, serverId: string) => __TAURI_INVOKE<boolean>("cancel_task", { kind, serverId }),
 	playerInfo: (id: string, uuid: string, name: string) => __TAURI_INVOKE<PlayerInfo>("player_info", { id, uuid, name }),
+	playerAdvancements: (id: string) => __TAURI_INVOKE<GameAdvancement[]>("player_advancements", { id }),
+	playerRanks: (id: string) => __TAURI_INVOKE<PlayerRank[]>("player_ranks", { id }),
 	blockLog: (id: string, day: string, player: string, world: string) => __TAURI_INVOKE<BlockLogPage>("block_log", { id, day, player, world }),
 	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
 	watchWorld: (id: string) => __TAURI_INVOKE<{
@@ -1314,6 +1316,16 @@ export type GalleryItem = {
 	featured: boolean,
 };
 
+export type GameAdvancement = {
+	id: string,
+	parent: string,
+	title: string,
+	description: string,
+	icon: string,
+	frame: string,
+	needs: string[][],
+};
+
 export type GameEvent = GameEvent_Serialize | GameEvent_Deserialize;
 
 export type GameEvent_Deserialize = {
@@ -2055,6 +2067,13 @@ export type PlayerActivityEntry = {
 	lastSeenAt: number,
 };
 
+export type PlayerAdvancement = {
+	id: string,
+	done: boolean,
+	at: string,
+	got: string[],
+};
+
 export type PlayerDataFile = {
 	path: string,
 	kind: string,
@@ -2082,8 +2101,8 @@ export type PlayerHistory = {
 export type PlayerInfo = {
 	uuid: string,
 	playSeconds: number | null,
-	stats: PlayerStat[],
-	advancements: number | null,
+	stats: PlayerStatGroup[],
+	advancements: PlayerAdvancement[] | null,
 	sessions: PlayerSession[],
 	chats: number,
 	commands: number,
@@ -2099,6 +2118,16 @@ export type PlayerMove = {
 	y: number | null,
 	z: number | null,
 	yaw: number | null,
+};
+
+export type PlayerRank = {
+	uuid: string,
+	playSeconds: number | null,
+	deaths: number | null,
+	mobKills: number | null,
+	playerKills: number | null,
+	mined: number | null,
+	distance: number | null,
 };
 
 export type PlayerSession = {
@@ -2120,6 +2149,7 @@ export type PlayerSnapshot = {
 	health: number | null,
 	food: number,
 	experienceLevel: number,
+	experienceProgress: number | null,
 	gameMode: string,
 	inventory: InventoryItem[],
 	enderItems: InventoryItem[],
@@ -2139,6 +2169,11 @@ export type PlayerSpot = {
 export type PlayerStat = {
 	key: string,
 	value: number | null,
+};
+
+export type PlayerStatGroup = {
+	id: string,
+	entries: PlayerStat[],
 };
 
 export type ProcessDetails = {

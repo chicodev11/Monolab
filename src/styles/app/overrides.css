@@ -859,7 +859,7 @@ html[data-turning] .instance-body .tool-content { animation: none; }
 .modal-backdrop.roomy .add-modal.player-detail:has(.inv-pair) { display: flex; flex-direction: column; width: min(960px, calc(100vw - 48px)); height: min(720px, calc(100vh - 48px)); max-height: none; overflow: hidden; }
 .add-modal.player-detail > .player-detail-head,
 .add-modal.player-detail > .segmented { flex: none; }
-.player-detail-body { display: grid; flex: 1; align-content: start; gap: 16px; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.player-detail-body { display: grid; grid-auto-rows: max-content; flex: 1; align-content: start; gap: 16px; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 
 .players-list > .list-row { min-height: 64px; }
 

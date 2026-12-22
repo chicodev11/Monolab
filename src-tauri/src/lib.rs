@@ -5556,6 +5556,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             backup_contents,
             cancel_task,
             player_info,
+            player_advancements,
+            player_ranks,
             block_log,
             block_box,
             watch_world,
