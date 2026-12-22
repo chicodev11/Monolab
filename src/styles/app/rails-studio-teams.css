@@ -76,7 +76,8 @@
 .mc-chat-line { padding: 1px 4px; background: rgba(0, 0, 0, 0.45); }
 .mc-hidden { color: #777; font-style: italic; }
 @media (max-width: 1100px) {
-  .studio-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .studio-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) fit-content(42%); }
+  .studio-body.nodes { grid-template-rows: minmax(0, 1fr); }
   .studio-preview, .studio-preview-none { margin: 0 8px 8px; }
 }
 .task-x { flex: none; width: 28px; height: 28px; }

@@ -50,6 +50,13 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
   .studio-body.with-split { grid-template-columns: minmax(0, 1fr); }
   .studio-preview-splitter { display: none; }
 }
+@media (max-width: 900px) {
+  .app-shell.wb .studio-page .git-layout { flex: none; grid-template-rows: auto auto; }
+  .app-shell.wb .studio-page .studio-list { max-height: 260px; }
+  .studio-page { min-height: 0; overflow-y: auto; }
+  .studio-page > * { flex: none; }
+  .studio-page .git-main { height: max(560px, 76vh); }
+}
 
 .app-shell.wb .reach-page .setting-card { border: 0; border-radius: var(--r-lg); background: var(--bg); gap: 16px; padding: 16px 20px; display: grid; }
 .app-shell.wb .reach-page .setting-card > .setting-row { min-height: 0; margin: 0; padding: 0; border: 0; }
@@ -325,6 +332,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .app-shell.wb .rewind-rows .git-state { font-size: var(--fs-label); }
 
 .studio-side { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 12px; padding: 12px 12px 12px 0; overflow-y: auto; }
+@media (max-width: 1100px) { .studio-side { padding: 0 12px 12px; } }
 .studio-side-3d { display: flex; flex-direction: column; gap: 12px; }
 .studio-side-3d:empty { display: none; }
 .studio-side-3d:not(:empty) + .studio-side-hint { display: none; }
