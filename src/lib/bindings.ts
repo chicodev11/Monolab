@@ -1697,12 +1697,19 @@ export type LookBox = {
 };
 
 export type LookFace = {
+	join: LookJoin | null,
 	dir: number,
 	texture: string,
 	tint: number,
 	uv: (number | null)[],
 	turn: number,
 	biome: number,
+};
+
+export type LookJoin = {
+	up: number,
+	right: number,
+	sheets: string[],
 };
 
 export type LookQuad = {

@@ -3,6 +3,7 @@ pub mod blockview;
 pub mod chunkstats;
 pub mod chunky;
 pub mod commands;
+mod createparts;
 pub mod mapshare;
 pub mod modjars;
 pub mod nbt;

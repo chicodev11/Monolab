@@ -29,6 +29,7 @@ export type TileInput = {
   biomes: string;
   looks: (BlockLook | null)[];
   layers: Record<string, number>;
+  edge?: number;
 };
 
 export type Part = { position: Float32Array; normal: Float32Array; tuv: Float32Array; layer: Float32Array; color: Float32Array; lit: Uint8Array; index: Uint32Array };
@@ -44,7 +45,7 @@ export function kindFlags(state: string) {
 
 export type Built = { solid: Part | null; plants: Part | null; clear: Part | null };
 
-type Face = { points: number[]; normal: number[]; uv: number[]; layer: number; tint: number; biome: number; cull: number };
+type Face = { points: number[]; normal: number[]; uv: number[]; layer: number; tint: number; biome: number; cull: number; join?: { up: number; right: number; layers: number[] } };
 type Kind = { faces: Face[]; plant: Face[]; opaque: boolean; dark: boolean; water: boolean; wet: boolean; through: boolean; clear: boolean; alpha: number; name: string; color: number; empty: boolean };
 
 function toLinear(channel: number) {
@@ -237,6 +238,7 @@ function kindOf(name: string, color: number, look: BlockLook | null, layers: Rec
         normal,
         uv: [...tl, ...tr, ...bl, ...br],
         layer: layerOf(face.texture),
+        join: face.join ? { up: face.join.up, right: face.join.right, layers: face.join.sheets.map((one) => (one ? layerOf(one) : 0) || layerOf(face.texture)) } : undefined,
         tint: face.tint,
         biome: face.biome,
         cull: !spin && edge[face.dir] ? face.dir : -1,
@@ -260,7 +262,8 @@ function kindOf(name: string, color: number, look: BlockLook | null, layers: Rec
 }
 
 export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Array | null = null): Built {
-  const { width: w, height: h, depth: d } = input;
+  const { width: w, height: h, depth: d, edge = 0 } = input;
+  const inside = (x: number, z: number) => x >= edge && z >= edge && x < w - edge && z < d - edge;
   const columns = input.biomes && input.tints.length ? Uint8Array.from(atob(input.biomes), (one) => one.charCodeAt(0)) : null;
   const kinds = input.names.map((name, id) => kindOf(name, input.colors[id] ?? 0x8a8a8a, input.looks[id] ?? null, input.layers));
   const opaque = new Uint8Array(kinds.length);
@@ -352,12 +355,25 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
       add(sideB, fx + b[0], fy + b[1], fz + b[2]);
       add(corner, fx + a[0] + b[0], fy + a[1] + b[1], fz + a[2] + b[2]);
       lit[at * 3] = (shade * (1 + (sideA ? COVERED : 1) + (sideB ? COVERED : 1) + (corner ? COVERED : 1))) / 4;
-      const spare = count ? 0 : Math.max(0, lightAt(x, y + 1, z));
+      const out = lightAt(fx, fy, fz) < 0;
+      const spare = count ? 0 : out ? FULL_SKY : Math.max(0, lightAt(x, y + 1, z));
       lit[at * 3 + 1] = count ? sky / count : spare >> 4;
       lit[at * 3 + 2] = count ? glow / count : spare & 15;
     }
   };
   const sea = kinds.find((kind) => kind.water && kind.faces.length) ?? null;
+  const joins = (x: number, y: number, z: number, dir: number, kind: Kind) => {
+    const [dx, dy, dz] = NORMALS[dir];
+    const [nx, ny, nz] = [x + dx, y + dy, z + dz];
+    if (nx < 0 || ny < 0 || nz < 0 || nx >= w || ny >= h || nz >= d) return false;
+    return kinds[cells[ny * layerSize + nz * w + nx]]?.name === kind.name;
+  };
+  const layerAt = (face: Face, x: number, y: number, z: number, kind: Kind) => {
+    if (!face.join) return face.layer;
+    const { up, right, layers } = face.join;
+    const mask = [up, up ^ 1, right ^ 1, right].reduce((sum, dir, at) => sum + (joins(x, y, z, dir, kind) ? 1 << at : 0), 0);
+    return layers[mask];
+  };
   const faces = (kind: Kind, x: number, y: number, z: number, column: number) => {
     const into = kind.clear ? clear : solid;
     const low = kind.water && !(y + 1 < h && kinds[cells[(y + 1) * layerSize + column]]?.wet);
@@ -367,11 +383,12 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
       if (face.cull >= 0) smooth(x, y, z, face);
       else flat(x, y, z, face.normal, shadeOf(face.normal));
       const points = low ? face.points.map((one, at) => (at % 3 === 1 ? Math.min(one, WATER_TOP) : one)) : face.points;
-      into.quad(points, x, y, z, face.normal, face.uv, face.layer, r, g, b, kind.alpha, lit);
+      into.quad(points, x, y, z, face.normal, face.uv, layerAt(face, x, y, z, kind), r, g, b, kind.alpha, lit);
     }
   };
   for (let column = 0; column < layerSize; column++) {
     const kind = kinds[cells[column]];
+    if (!inside(column % w, Math.floor(column / w))) continue;
     if (kind?.opaque || (light && light[column] >> 4 === 15)) continue;
     if (!kind?.water && !light) continue;
     const [r, g, b] = colorOf(kind?.water ? DEEP_WATER : DEEP_CAVE);
@@ -383,7 +400,7 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
     for (let z = 0; z < d; z++)
       for (let x = 0; x < w; x++) {
         const id = cells[y * layerSize + z * w + x];
-        if (!id) continue;
+        if (!id || !inside(x, z)) continue;
         const kind = kinds[id];
         if (!kind || kind.empty) continue;
         const column = z * w + x;

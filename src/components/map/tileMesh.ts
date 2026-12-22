@@ -164,6 +164,8 @@ export class Bank {
   }
 }
 
+export const EDGE = 1;
+
 export function inputOf(box: BlockBox, skins: BlockSkins, bank: Bank): TileInput {
   const layers: Record<string, number> = {};
   const looks = box.names.map((name) => {
@@ -172,12 +174,15 @@ export function inputOf(box: BlockBox, skins: BlockSkins, bank: Bank): TileInput
       const leaf = look.full && kindFlags(name).leaf;
       const add = (texture: string) => (layers[leaf ? leafKey(texture) : texture] = bank.layer(texture, leaf));
       if (look.cross) layers[look.cross] = bank.layer(look.cross);
-      for (const part of look.boxes) for (const face of part.faces) add(face.texture);
+      for (const part of look.boxes) for (const face of part.faces) {
+        add(face.texture);
+        for (const sheet of face.join?.sheets ?? []) if (sheet) add(sheet);
+      }
       for (const quad of look.quads) add(quad.texture);
     }
     return look;
   });
-  return { width: box.width, height: box.height, depth: box.depth, names: box.names, colors: box.colors, tints: box.tints, biomes: box.biomes, looks, layers };
+  return { width: box.width, height: box.height, depth: box.depth, names: box.names, colors: box.colors, tints: box.tints, biomes: box.biomes, looks, layers, edge: EDGE };
 }
 
 function meshOf(part: Part, material: THREE.Material, alpha: boolean) {

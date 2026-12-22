@@ -7,7 +7,7 @@ import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { PX, dispose, makePerson, reducedMotion, shaded, type Dress } from "./BlockView3D";
 import type { Built } from "./tileBuild";
-import { Bank, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
+import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
 import { LiveThings } from "./liveThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import "./BlockView3D.css";
@@ -354,12 +354,20 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         )
         .catch(() => {});
     };
-    const tileAt = (x: number, z: number) => tiles.get(`${Math.floor(x / TILE)},${Math.floor(z / TILE)}`);
     const changed = new Set<Tile>();
     const setBlock = async (x: number, y: number, z: number, state: string, place: boolean) => {
-      const tile = tileAt(x, z);
-      const box = tile?.box;
-      if (!tile || !box || !tile.cells) return;
+      for (const tile of [...tiles.values()]) await setIn(tile, x, y, z, state, place);
+      const mark = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.06, 1.06, 1.06)),
+        new THREE.LineBasicMaterial({ color: place ? 0x46a758 : 0xe5484d }),
+      );
+      mark.position.set(x + 0.5 - origin.x, y + 0.5, z + 0.5 - origin.z);
+      mark.userData.born = performance.now();
+      flashes.add(mark);
+    };
+    const setIn = async (tile: Tile, x: number, y: number, z: number, state: string, place: boolean) => {
+      const box = tile.box;
+      if (!box || !tile.cells) return;
       const lx = x - box.x, ly = y - box.y, lz = z - box.z;
       if (lx < 0 || lz < 0 || ly < 0 || lx >= box.width || lz >= box.depth || ly >= box.height) return;
       let id = 0;
@@ -391,13 +399,6 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
         tile.light[spot] = (sky << 4) | glow;
       }
       changed.add(tile);
-      const mark = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.06, 1.06, 1.06)),
-        new THREE.LineBasicMaterial({ color: place ? 0x46a758 : 0xe5484d }),
-      );
-      mark.position.set(x + 0.5 - origin.x, y + 0.5, z + 0.5 - origin.z);
-      mark.userData.born = performance.now();
-      flashes.add(mark);
     };
     let lastSeq = -1;
     let asking = false;
@@ -483,7 +484,7 @@ export function WorldView3D({ serverId, world, center, span, running, onExit }: 
       const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0 };
       tiles.set(key, tile);
       busy++;
-      const area = { world, x0: tx * TILE, y0: -64, z0: tz * TILE, x1: tx * TILE + TILE - 1, y1: 319, z1: tz * TILE + TILE - 1 };
+      const area = { world, x0: tx * TILE - EDGE, y0: -64, z0: tz * TILE - EDGE, x1: tx * TILE + TILE - 1 + EDGE, y1: 319, z1: tz * TILE + TILE - 1 + EDGE };
       void commands
         .blockBox(serverId, area, [])
         .then(async (box) => {

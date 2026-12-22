@@ -10,6 +10,7 @@ use image::{ImageFormat, RgbaImage};
 use tauri::{AppHandle, Manager};
 use zip::ZipArchive;
 
+use super::createparts;
 use super::modjars::{Assets, ModJars, Pack};
 use super::obj;
 
@@ -627,7 +628,16 @@ fn tint_color(kind: &str) -> u32 {
 
 #[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
+pub struct LookJoin {
+    pub up: u8,
+    pub right: u8,
+    pub sheets: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct LookFace {
+    pub join: Option<LookJoin>,
     pub dir: u8,
     pub texture: String,
     pub tint: u32,
@@ -971,6 +981,7 @@ fn place_box(
             }
         }
         out.push(LookFace {
+            join: None,
             dir: dir as u8,
             texture: face.texture,
             tint: face.tint,
@@ -1342,14 +1353,82 @@ fn spare_placing(block: &str, props: &HashMap<String, String>) -> Placing {
     let axis = props.get("axis").map(String::as_str);
     let facing = props.get("facing").or_else(|| props.get("horizontal_facing")).map(String::as_str);
     let (x_steps, y_steps) = match (axis, facing) {
-        (Some("x"), _) if block.ends_with("shaft") => (1, 1),
-        (Some("z"), _) if block.ends_with("shaft") => (1, 0),
+        (Some(axis), _) if ["shaft", "flywheel", "crushing_wheel"].iter().any(|one| block.ends_with(one)) => createparts::along(axis),
         (Some("x"), _) | (_, Some("east")) => (0, 1),
         (_, Some("south")) => (0, 2),
         (_, Some("west")) => (0, 3),
         _ => (0, 0),
     };
     Placing { x_steps, y_steps, uvlock: false }
+}
+
+fn element_boxes(
+    elements: &[serde_json::Value],
+    textures: &HashMap<String, serde_json::Value>,
+    placing: &Placing,
+    (tint, biome): (u32, u8),
+    by: [f32; 3],
+) -> Vec<LookBox> {
+    let mut out = Vec::new();
+    for element in elements {
+        let (Some(from), Some(to)) = (point_of(element, "from"), point_of(element, "to")) else { continue };
+        let mut faces = Vec::new();
+        for (start, key) in FACE_KEYS.iter().enumerate() {
+            let Some(face) = element.get("faces").and_then(|one| one.get(*key)) else { continue };
+            let Some(texture) = follow(textures, face.get("texture")) else { continue };
+            let uv = face.get("uv").and_then(|one| one.as_array()).filter(|one| one.len() == 4).map(|one| {
+                let at = |n: usize| one[n].as_f64().unwrap_or(0.0) as f32;
+                [at(0), at(1), at(2), at(3)]
+            });
+            let tinted = face.get("tintindex").is_some_and(|one| !one.is_null());
+            faces.push(RawFace {
+                start,
+                texture,
+                tint: if tinted { tint } else { 0xff_ff_ff },
+                uv,
+                turn: face.get("rotation").and_then(|one| one.as_i64()).unwrap_or(0).rem_euclid(360) / 90,
+                biome: if tinted { biome } else { 0 },
+            });
+        }
+        let spin = element.get("rotation").and_then(|turn| {
+            let axis = ["x", "y", "z"].iter().position(|one| turn.get("axis").and_then(|value| value.as_str()) == Some(*one))?;
+            let angle = turn.get("angle").and_then(|one| one.as_f64())? as f32;
+            Some((axis, angle, shift(point_of(turn, "origin").unwrap_or([8.0, 8.0, 8.0]), by)))
+        });
+        if let Some(found) = place_box(shift(from, by), shift(to, by), faces, placing, spin) {
+            out.push(found);
+        }
+    }
+    out
+}
+
+fn turn_free(point: [f32; 3], degrees: [f32; 3]) -> [f32; 3] {
+    let [x, y, z] = point.map(|one| one - 8.0);
+    let [(sx, cx), (sy, cy), (sz, cz)] = degrees.map(|one| one.to_radians().sin_cos());
+    let (y, z) = (y * cx - z * sx, y * sx + z * cx);
+    let (x, y) = (x * cz - y * sz, x * sz + y * cz);
+    let (x, z) = (x * cy + z * sy, z * cy - x * sy);
+    [x + 8.0, y + 8.0, z + 8.0]
+}
+
+fn add_part<A: Assets>(zip: &mut A, look: &mut BlockLook, part: &createparts::Part) {
+    let mut textures = HashMap::new();
+    let mut elements = None;
+    let mut cross = false;
+    let mut solid = None;
+    whole_model(zip, &part.model, &mut textures, &mut elements, &mut cross, &mut solid, 0);
+    let placing = Placing { x_steps: part.steps.0, y_steps: part.steps.1, uvlock: false };
+    if let Some(solid) = &solid {
+        let mut quads = obj_quads(zip, solid, &textures, &placing);
+        if let Some(turn) = part.turn {
+            for quad in &mut quads {
+                quad.points = quad.points.as_chunks::<3>().0.iter().flat_map(|one| turn_free(*one, turn)).collect();
+            }
+        }
+        look.quads.extend(quads);
+        return;
+    }
+    look.boxes.extend(element_boxes(&elements.unwrap_or_default(), &textures, &placing, (0xff_ff_ff, 0), part.shift));
 }
 
 fn block_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
@@ -1428,6 +1507,7 @@ fn block_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
             let Some(texture) = follow(&textures, textures.get("particle")) else { continue };
             let faces = (0..6)
                 .map(|dir| LookFace {
+                    join: None,
                     dir: dir as u8,
                     texture: texture.clone(),
                     tint: if kind == "none" { 0xff_ff_ff } else { tint },
@@ -1439,34 +1519,23 @@ fn block_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
             look.boxes.push(LookBox { from: vec![0.0; 3], to: vec![16.0; 3], faces, spin: None });
             continue;
         }
-        for element in &elements {
-            let (Some(from), Some(to)) = (point_of(element, "from"), point_of(element, "to")) else { continue };
-            let mut faces = Vec::new();
-            for (start, key) in FACE_KEYS.iter().enumerate() {
-                let Some(face) = element.get("faces").and_then(|one| one.get(*key)) else { continue };
-                let Some(texture) = follow(&textures, face.get("texture")) else { continue };
-                let uv = face.get("uv").and_then(|one| one.as_array()).filter(|one| one.len() == 4).map(|one| {
-                    let at = |n: usize| one[n].as_f64().unwrap_or(0.0) as f32;
-                    [at(0), at(1), at(2), at(3)]
-                });
-                let tinted = face.get("tintindex").is_some_and(|one| !one.is_null());
-                faces.push(RawFace {
-                    start,
-                    texture,
-                    tint: if tinted { tint } else { 0xff_ff_ff },
-                    uv,
-                    turn: face.get("rotation").and_then(|one| one.as_i64()).unwrap_or(0).rem_euclid(360) / 90,
-                    biome: if tinted { biome } else { 0 },
-                });
-            }
-            let spin = element.get("rotation").and_then(|turn| {
-                let axis = ["x", "y", "z"].iter().position(|one| turn.get("axis").and_then(|value| value.as_str()) == Some(*one))?;
-                let angle = turn.get("angle").and_then(|one| one.as_f64())? as f32;
-                Some((axis, angle, point_of(turn, "origin").unwrap_or([8.0, 8.0, 8.0])))
+        look.boxes.extend(element_boxes(&elements, &textures, &placing, (tint, biome), [0.0; 3]));
+    }
+    if let Some(extra) = createparts::parts(&bare_name, &props) {
+        if createparts::alone(&bare_name) {
+            look = BlockLook { cross_tint: 0xff_ff_ff, ..BlockLook::default() };
+        }
+        for part in &extra {
+            add_part(zip, &mut look, part);
+        }
+    }
+    for part in &mut look.boxes {
+        for face in &mut part.faces {
+            face.join = createparts::joined(&bare_name, &props, face.dir as usize, &face.texture).map(|one| LookJoin {
+                up: one.up as u8,
+                right: one.right as u8,
+                sheets: one.sheets,
             });
-            if let Some(found) = place_box(from, to, faces, &placing, spin) {
-                look.boxes.push(found);
-            }
         }
     }
     if look.boxes.is_empty() && look.cross.is_empty() && look.quads.is_empty() {
@@ -1597,6 +1666,8 @@ pub fn block_skins(app: &AppHandle, version: &str, mods: &ModJars, names: &[Stri
 
 fn look_textures(look: &BlockLook) -> Vec<String> {
     let mut out: Vec<String> = look.boxes.iter().flat_map(|one| one.faces.iter().map(|face| face.texture.clone())).collect();
+    let joins = look.boxes.iter().flat_map(|one| one.faces.iter().filter_map(|face| face.join.as_ref()));
+    out.extend(joins.flat_map(|one| one.sheets.iter().filter(|sheet| !sheet.is_empty()).cloned()));
     out.extend(look.quads.iter().map(|one| one.texture.clone()));
     if !look.cross.is_empty() {
         out.push(look.cross.clone());
@@ -1844,6 +1915,42 @@ mod tests {
         assert!(!block_look(&mut pack, "create:belt[casing=false,facing=east,part=middle,slope=horizontal]").unwrap().full);
         assert!(!block_look(&mut pack, "create:copycat_panel[facing=up]").unwrap().boxes.is_empty());
         assert!(block_look(&mut pack, "create:water_wheel_structure[facing=up]").unwrap().hidden);
+        let size = |look: &BlockLook| {
+            let spots = || look.quads.iter().flat_map(|one| one.points.as_chunks::<3>().0);
+            [0, 1, 2].map(|at| {
+                (spots().map(|one| one[at]).fold(99.0, f32::min).round(), spots().map(|one| one[at]).fold(-99.0, f32::max).round())
+            })
+        };
+        for name in [
+            "create:large_water_wheel[axis=x,extension=false]",
+            "create:large_water_wheel[axis=z,extension=false]",
+            "create:water_wheel[facing=east]",
+            "create:flywheel[axis=x]",
+            "create:belt[facing=east,part=middle,slope=upward]",
+            "create:belt[facing=east,part=middle,slope=sideways]",
+            "create:belt[facing=east,part=middle,slope=vertical]",
+            "create:belt[facing=east,part=start,slope=horizontal]",
+        ] {
+            println!("{name} {:?}", size(&block_look(&mut pack, name).unwrap()));
+        }
+        for name in [
+            "encased_fan",
+            "mechanical_mixer",
+            "mechanical_press",
+            "andesite_funnel[facing=north]",
+            "packager",
+            "brown_toolbox",
+            "mechanical_drill",
+            "mechanical_pump",
+            "package_frogport",
+        ] {
+            let look = block_look(&mut pack, &format!("create:{name}")).unwrap();
+            println!("{name} boxes {} quads {}", look.boxes.len(), look.quads.len());
+        }
+        let vault = block_look(&mut pack, "create:item_vault[axis=z,large=true]").unwrap();
+        for sheet in vault.boxes[0].faces.iter().flat_map(|one| &one.join.as_ref().unwrap().sheets).filter(|one| !one.is_empty()) {
+            assert!(face_image(&mut pack, sheet).is_some(), "{sheet}");
+        }
         let casing = block_look(&mut pack, "create:andesite_casing").unwrap();
         assert!(casing.full);
         assert!(casing.boxes[0].faces[0].texture.starts_with("create:"));
