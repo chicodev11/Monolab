@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const resources = join(root, "src-tauri", "resources");
+const resources = join(root, "src-tauri", "resources");
 
 export function addonVersion() {
   const text = readFileSync(join(root, "gradle.properties"), "utf8");

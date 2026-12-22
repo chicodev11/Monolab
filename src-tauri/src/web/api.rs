@@ -77,8 +77,6 @@ const READS: &[&str] = &[
     "bundled_forks",
     "read_server_image",
     "plugin_integrations",
-    "essentials_data",
-    "extension_data",
     "addon_config",
     "view_server_file",
     "read_texture_animation",
@@ -121,7 +119,6 @@ const READS: &[&str] = &[
     "get_tps_snapshot",
     "list_core_builds",
     "check_core_build",
-    "get_rcon_status",
     "get_server_ping",
     "list_addon_versions",
     "modrinth_project_detail",
@@ -152,7 +149,6 @@ const READS: &[&str] = &[
     "msmp_state",
     "msmp_settings",
     "msmp_rules",
-    "web_online",
 ];
 
 pub fn is_read(command: &str) -> bool {
@@ -217,10 +213,7 @@ const WRITES: &[&str] = &[
     "stop_instance",
     "restart_instance",
     "send_console_command",
-    "essentials_set_setting",
     "luckperms_data",
-    "extension_set",
-    "run_extension_action",
     "set_addon_config",
     "save_server_properties",
     "save_editable_file",
@@ -377,12 +370,7 @@ pub fn needs(command: &str) -> &'static [&'static str] {
         | "studio_pack_build"
         | "studio_bundle_peek_upload"
         | "studio_bundle_import_upload" => &["studio.write"],
-        "toggle_player_access"
-        | "edit_player_item"
-        | "essentials_set_setting"
-        | "luckperms_data"
-        | "extension_set"
-        | "run_extension_action" => &["players"],
+        "toggle_player_access" | "edit_player_item" | "luckperms_data" => &["players"],
         "update_launch_settings"
         | "save_task"
         | "delete_task"
@@ -545,7 +533,6 @@ const ANY_SERVER: &[&str] = &[
     "item_ids",
     "game_files",
     "lan_ip",
-    "web_online",
     "list_java_runtimes",
     "bundled_forks",
     "nbt_open_chunk",
@@ -572,11 +559,6 @@ fn hide_other_servers(command: &str, value: &mut serde_json::Value, who: &Accoun
         "list_tasks" => {
             if let Some(list) = value.as_array_mut() {
                 list.retain(|item| keep(item, "serverId"));
-            }
-        }
-        "web_online" => {
-            if let Some(list) = value.as_array_mut() {
-                list.retain(|item| item.get("server").and_then(|one| one.as_str()).is_some_and(|id| id.is_empty() || who.may(id)));
             }
         }
         "get_app_settings" => {

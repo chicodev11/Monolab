@@ -1,5 +1,5 @@
 
-export type AnsiStyle = {
+type AnsiStyle = {
   color?: string;
   background?: string;
   bold?: boolean;

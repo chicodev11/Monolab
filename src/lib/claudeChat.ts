@@ -20,10 +20,10 @@ export type ChatItem =
 
 export type ChatTodo = { content: string; activeForm: string; status: "pending" | "in_progress" | "completed" };
 
-export type ChatLimit = { used: number; resetsAt: number };
+type ChatLimit = { used: number; resetsAt: number };
 export type ChatUsage = { fiveHour?: ChatLimit; sevenDay?: ChatLimit; status?: string };
 
-export type ChatContextPart = { name: string; tokens: number; deferred: boolean; kind: string };
+type ChatContextPart = { name: string; tokens: number; deferred: boolean; kind: string };
 export type ChatContext = { categories: ChatContextPart[]; total: number; max: number };
 
 export type ChatModel = {

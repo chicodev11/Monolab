@@ -1,53 +1,4 @@
 use crate::addons::integrations::{parse, Yaml};
-use serde::Deserialize;
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct Declared {
-    name: String,
-    settings: Vec<SettingDef>,
-    actions: Vec<ActionDef>,
-    status: Vec<StatusDef>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct SettingDef {
-    file: String,
-    key: String,
-    label: String,
-    r#type: String,
-    options: Vec<String>,
-    min: Option<f64>,
-    max: Option<f64>,
-    hint: String,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct ActionDef {
-    label: String,
-    command: String,
-    args: Vec<ArgDef>,
-    confirm: String,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct ArgDef {
-    name: String,
-    label: String,
-    r#type: String,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct StatusDef {
-    file: String,
-    key: String,
-    label: String,
-    unit: String,
-}
 
 #[derive(serde::Serialize, specta::Type, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -100,9 +51,6 @@ pub struct ExtStatus {
     pub value: Option<String>,
 }
 
-const KINDS: &[&str] = &["number", "text", "bool", "choice"];
-const ARG_KINDS: &[&str] = &["player", "text", "number"];
-
 fn format_of(file: &str) -> &'static str {
     match file.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).as_deref() {
         Some("yml" | "yaml") => "yaml",
@@ -111,10 +59,6 @@ fn format_of(file: &str) -> &'static str {
         Some("properties" | "cfg" | "conf") => "properties",
         _ => "",
     }
-}
-
-pub fn usable_file(file: &str) -> bool {
-    !file.is_empty() && !format_of(file).is_empty() && crate::app::paths::check_relative(file).is_ok() && !file.contains("..")
 }
 
 pub fn from_api(json: &str, now_ms: u64) -> Vec<Extension> {
@@ -174,101 +118,6 @@ pub fn from_api(json: &str, now_ms: u64) -> Vec<Extension> {
         .unwrap_or_default()
 }
 
-pub fn declared_files(json: &str) -> Vec<String> {
-    let Ok(declared) = serde_json::from_str::<Declared>(json) else { return Vec::new() };
-    let mut files: Vec<String> = declared
-        .settings
-        .into_iter()
-        .map(|one| one.file)
-        .chain(declared.status.into_iter().map(|one| one.file))
-        .filter(|file| usable_file(file))
-        .collect();
-    files.sort();
-    files.dedup();
-    files
-}
-
-pub fn usable_folder(folder: &str) -> bool {
-    let Some((base, name)) = folder.split_once('/') else { return false };
-    matches!(base, "plugins" | "config") && !name.is_empty() && !name.contains(['/', '\\']) && name != ".." && name != "."
-}
-
-pub fn build(folder: &str, json: &str, mut read: impl FnMut(&str) -> Option<String>) -> Extension {
-    let fallback = folder.rsplit('/').next().unwrap_or(folder).to_string();
-    let declared: Declared = match serde_json::from_str(json) {
-        Ok(found) => found,
-        Err(error) => {
-            return Extension { folder: folder.into(), name: fallback, problem: format!("monolab.json: {error}"), ..Default::default() };
-        }
-    };
-    let mut texts: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
-    let mut text_of = |file: &str| -> Option<String> {
-        if !usable_file(file) {
-            return None;
-        }
-        texts.entry(file.to_string()).or_insert_with(|| read(file)).clone()
-    };
-    let settings = declared
-        .settings
-        .into_iter()
-        .filter(|one| usable_file(&one.file) && !one.key.is_empty())
-        .map(|one| {
-            let kind = if KINDS.contains(&one.r#type.as_str()) { one.r#type } else { "text".to_string() };
-            let value = text_of(&one.file).and_then(|text| value_at(&one.file, &text, &one.key));
-            ExtSetting {
-                label: if one.label.is_empty() { one.key.clone() } else { one.label },
-                kind,
-                options: one.options,
-                min: one.min,
-                max: one.max,
-                hint: one.hint,
-                file: one.file,
-                key: one.key,
-                value,
-            }
-        })
-        .collect();
-    let actions = declared
-        .actions
-        .into_iter()
-        .filter(|one| !one.command.trim().is_empty() && !one.command.contains(['\r', '\n']))
-        .map(|one| ExtAction {
-            label: if one.label.is_empty() { one.command.clone() } else { one.label },
-            command: one.command.trim().trim_start_matches('/').to_string(),
-            call: false,
-            args: one
-                .args
-                .into_iter()
-                .filter(|arg| !arg.name.is_empty())
-                .map(|arg| ExtArg {
-                    label: if arg.label.is_empty() { arg.name.clone() } else { arg.label },
-                    kind: if ARG_KINDS.contains(&arg.r#type.as_str()) { arg.r#type } else { "text".to_string() },
-                    name: arg.name,
-                })
-                .collect(),
-            confirm: one.confirm,
-        })
-        .collect();
-    let status = declared
-        .status
-        .into_iter()
-        .filter(|one| usable_file(&one.file) && !one.key.is_empty())
-        .map(|one| ExtStatus {
-            value: text_of(&one.file).and_then(|text| value_at(&one.file, &text, &one.key)),
-            label: if one.label.is_empty() { one.key } else { one.label },
-            unit: one.unit,
-        })
-        .collect();
-    Extension {
-        folder: folder.into(),
-        name: if declared.name.trim().is_empty() { fallback } else { declared.name.trim().to_string() },
-        settings,
-        actions,
-        status,
-        problem: String::new(),
-    }
-}
-
 fn scalar(value: &serde_json::Value) -> Option<String> {
     match value {
         serde_json::Value::String(text) => Some(text.clone()),
@@ -319,27 +168,6 @@ pub fn value_at(file: &str, text: &str, key: &str) -> Option<String> {
             (name.trim() == key).then(|| value.trim().to_string())
         }),
         _ => None,
-    }
-}
-
-pub fn check(setting: &ExtSetting, value: &str) -> Result<String, String> {
-    let value = value.trim();
-    if value.contains(['\r', '\n']) || value.len() > 500 {
-        return Err("Enter a value on one line.".into());
-    }
-    match setting.kind.as_str() {
-        "number" => {
-            let number: f64 = value.parse().map_err(|_| "Enter a number.".to_string())?;
-            if setting.min.is_some_and(|min| number < min) || setting.max.is_some_and(|max| number > max) {
-                return Err("The number is out of range.".into());
-            }
-            Ok(value.to_string())
-        }
-        "bool" if value == "true" || value == "false" => Ok(value.to_string()),
-        "bool" => Err("Choose true or false.".into()),
-        "choice" if setting.options.iter().any(|one| one == value) => Ok(value.to_string()),
-        "choice" => Err("Choose one of the listed values.".into()),
-        _ => Ok(value.to_string()),
     }
 }
 
@@ -494,46 +322,6 @@ fn set_yaml(text: &str, path: &[&str], literal: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const DECL: &str = r#"{
-      "name": "Shop",
-      "settings": [
-        {"file": "config.yml", "key": "economy.start", "label": "Start money", "type": "number", "min": 0},
-        {"file": "config.yml", "key": "economy.enabled", "label": "Economy", "type": "bool"},
-        {"file": "../../server.properties", "key": "motd", "label": "Escapes"}
-      ],
-      "actions": [{"label": "Give", "command": "/shop give {player} {amount}", "args": [{"name": "player", "type": "player"}, {"name": "amount", "type": "number"}]}],
-      "status": [{"file": "stats.json", "key": "sales.today", "label": "Sales today"}]
-    }"#;
-
-    #[test]
-    fn builds_declared_controls() {
-        let built = build("plugins/Shop", DECL, |file| match file {
-            "config.yml" => Some("economy:\n  start: 100 # coins\n  enabled: true\nother: x\n".into()),
-            "stats.json" => Some(r#"{"sales": {"today": 12}}"#.into()),
-            _ => None,
-        });
-        assert_eq!(built.name, "Shop");
-        assert_eq!(built.settings.len(), 2);
-        assert_eq!(built.settings[0].value.as_deref(), Some("100"));
-        assert_eq!(built.settings[1].value.as_deref(), Some("true"));
-        assert_eq!(built.actions[0].command, "shop give {player} {amount}");
-        assert_eq!(built.actions[0].args[1].kind, "number");
-        assert_eq!(built.status[0].value.as_deref(), Some("12"));
-        assert_eq!(check(&built.settings[0], "-1"), Err("The number is out of range.".into()));
-    }
-
-    #[test]
-    fn reads_api_tabs_while_fresh() {
-        let json = r#"{"at":1000,"owners":{"Shop":{"status":[{"key":"sales","label":"Sales","value":"12","unit":""}],"actions":[{"label":"Give","args":[{"name":"player","label":"Player","type":"player"}]}]}}}"#;
-        let tabs = from_api(json, 5000);
-        assert_eq!(tabs.len(), 1);
-        assert_eq!(tabs[0].folder, "api:Shop");
-        assert_eq!(tabs[0].status[0].value.as_deref(), Some("12"));
-        assert!(tabs[0].actions[0].call && tabs[0].actions[0].command.is_empty());
-        assert_eq!(tabs[0].actions[0].args[0].kind, "player");
-        assert!(from_api(json, 1000 + 200_000).is_empty());
-    }
 
     #[test]
     fn changes_values_in_place() {

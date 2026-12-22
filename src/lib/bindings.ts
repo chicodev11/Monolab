@@ -199,14 +199,9 @@ export const commands = {
 	setServerGroup: (id: string, group: string) => __TAURI_INVOKE<InstanceView>("set_server_group", { id, group }),
 	renameServerGroup: (from: string, to: string) => __TAURI_INVOKE<number>("rename_server_group", { from, to }),
 	pluginIntegrations: (id: string) => __TAURI_INVOKE<Integrations>("plugin_integrations", { id }),
-	essentialsData: (id: string) => __TAURI_INVOKE<EssentialsData>("essentials_data", { id }),
-	essentialsSetSetting: (id: string, key: string, value: string) => __TAURI_INVOKE<null>("essentials_set_setting", { id, key, value }),
 	luckpermsData: (id: string) => __TAURI_INVOKE<LuckPermsData>("luckperms_data", { id }),
 	addonConfig: (id: string) => __TAURI_INVOKE<AddonSwitch[]>("addon_config", { id }),
 	setAddonConfig: (id: string, key: string, on: boolean) => __TAURI_INVOKE<null>("set_addon_config", { id, key, on }),
-	extensionData: (id: string) => __TAURI_INVOKE<Extension[]>("extension_data", { id }),
-	extensionSet: (id: string, folder: string, index: number, value: string) => __TAURI_INVOKE<null>("extension_set", { id, folder, index, value }),
-	runExtensionAction: (id: string, folder: string, label: string, argsJson: string) => __TAURI_INVOKE<string>("run_extension_action", { id, folder, label, argsJson }),
 	processDetails: (id: string) => __TAURI_INVOKE<{
 	cores: (number | null)[],
 	diskReadKib: number | null,
@@ -346,7 +341,6 @@ export const commands = {
 	revokeWebInvite: (invite: string) => __TAURI_INVOKE<null>("revoke_web_invite", { invite }),
 	serverPeople: (id: string) => __TAURI_INVOKE<ServerPerson[]>("server_people", { id }),
 	removeServerAccess: (id: string, name: string) => __TAURI_INVOKE<null>("remove_server_access", { id, name }),
-	webOnline: () => __TAURI_INVOKE<Online[]>("web_online"),
 	addMemoImage: (id: string, extension: string, data: string) => __TAURI_INVOKE<string>("add_memo_image", { id, extension, data }),
 	memoImage: (id: string, name: string) => __TAURI_INVOKE<string>("memo_image", { id, name }),
 	deleteMemoImage: (id: string, name: string) => __TAURI_INVOKE<null>("delete_memo_image", { id, name }),
@@ -398,7 +392,6 @@ export const commands = {
 	listAutomationHistory: (id: string) => __TAURI_INVOKE<AutomationHistoryEntry[]>("list_automation_history", { id }),
 	getResourceHistory: (id: string) => __TAURI_INVOKE<ResourceSample[]>("get_resource_history", { id }),
 	sendRconCommand: (id: string, command: string) => __TAURI_INVOKE<string>("send_rcon_command", { id, command }),
-	getRconStatus: (id: string) => __TAURI_INVOKE<RconStatus>("get_rcon_status", { id }),
 	readPlayerNbt: (id: string, uuid: string) => __TAURI_INVOKE<PlayerSnapshot>("read_player_nbt", { id, uuid }),
 	editPlayerItem: (id: string, uuid: string, ender: boolean, slot: number, count: number) => __TAURI_INVOKE<null>("edit_player_item", { id, uuid, ender, slot, count }),
 	listPlayerSpots: (id: string) => __TAURI_INVOKE<PlayerSpot[]>("list_player_spots", { id }),
@@ -467,7 +460,6 @@ export const commands = {
 	copyAgentSkill: (server: string, name: string, to: string) => __TAURI_INVOKE<null>("copy_agent_skill", { server, name, to }),
 	claudeChatRename: (session: string, title: string) => __TAURI_INVOKE<null>("claude_chat_rename", { session, title }),
 	claudeChatDelete: (server: string, session: string) => __TAURI_INVOKE<null>("claude_chat_delete", { server, session }),
-	claudeChatClose: (id: string) => __TAURI_INVOKE<void>("claude_chat_close", { id }),
 	acpAgents: (refresh: boolean) => __TAURI_INVOKE<AcpAgent[]>("acp_agents", { refresh }),
 	acpInstall: (agent: string) => __TAURI_INVOKE<null>("acp_install", { agent }),
 	acpUninstall: (agent: string) => __TAURI_INVOKE<null>("acp_uninstall", { agent }),
@@ -478,7 +470,6 @@ export const commands = {
 	acpAnswer: (id: string, requestId: string, option: string | null) => __TAURI_INVOKE<null>("acp_answer", { id, requestId, option }),
 	acpSetMode: (id: string, mode: string) => __TAURI_INVOKE<null>("acp_set_mode", { id, mode }),
 	acpSetConfig: (id: string, config: string, value: string) => __TAURI_INVOKE<string>("acp_set_config", { id, config, value }),
-	acpState: (server: string) => __TAURI_INVOKE<AcpLive[]>("acp_state", { server }),
 	acpClose: (id: string) => __TAURI_INVOKE<void>("acp_close", { id }),
 	acpChats: (server: string) => __TAURI_INVOKE<AcpChatMeta[]>("acp_chats", { server }),
 	acpChatRead: (server: string, id: string) => __TAURI_INVOKE<AcpChat>("acp_chat_read", { server, id }),
@@ -633,14 +624,6 @@ export type AcpChatMeta = {
 	agent: string,
 	title: string,
 	updated: number | null,
-};
-
-export type AcpLive = {
-	id: string,
-	agent: string,
-	sessionId: string,
-	busy: boolean,
-	pending: string[],
 };
 
 export type AcpOpened = {
@@ -1275,74 +1258,6 @@ export type EntityKind = {
 	count: number,
 };
 
-export type EssKit = {
-	name: string,
-	delay: string,
-	items: number,
-};
-
-export type EssSetting = {
-	key: string,
-	value: string,
-};
-
-export type EssUser = {
-	uuid: string,
-	name: string,
-	money: string,
-	homes: Spot[],
-	lastSeen: number | null,
-};
-
-export type EssentialsData = {
-	warps: Spot[],
-	kits: EssKit[],
-	users: EssUser[],
-	usersTotal: number,
-	settings: EssSetting[],
-};
-
-export type ExtAction = {
-	label: string,
-	command: string,
-	call: boolean,
-	args: ExtArg[],
-	confirm: string,
-};
-
-export type ExtArg = {
-	name: string,
-	label: string,
-	kind: string,
-};
-
-export type ExtSetting = {
-	label: string,
-	kind: string,
-	options: string[],
-	min: number | null,
-	max: number | null,
-	hint: string,
-	file: string,
-	key: string,
-	value: string | null,
-};
-
-export type ExtStatus = {
-	label: string,
-	unit: string,
-	value: string | null,
-};
-
-export type Extension = {
-	folder: string,
-	name: string,
-	settings: ExtSetting[],
-	actions: ExtAction[],
-	status: ExtStatus[],
-	problem: string,
-};
-
 export type FetchedMods = {
 	fetched: number,
 	left: number,
@@ -1941,13 +1856,6 @@ export type NbtView = {
 	focus: NbtStep[] | null,
 };
 
-export type Online = {
-	name: string,
-	role: string,
-	server: string,
-	secondsAgo: number,
-};
-
 export type OpenFile = {
 	path: string,
 	people: string[],
@@ -2321,12 +2229,6 @@ export type ProxyNetwork = {
 	backends: ProxyBackend[],
 };
 
-export type RconStatus = {
-	enabled: boolean,
-	port: number,
-	hasPassword: boolean,
-};
-
 export type RelayState = {
 	connected: boolean,
 	players: { [key in string]: number },
@@ -2545,14 +2447,6 @@ export type SparkInfo = {
 export type SparkReport = {
 	url: string,
 	at: number,
-};
-
-export type Spot = {
-	name: string,
-	world: string,
-	x: number | null,
-	y: number | null,
-	z: number | null,
 };
 
 export type SqliteFile = {

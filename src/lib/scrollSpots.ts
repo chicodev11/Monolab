@@ -10,7 +10,7 @@ export function spotOf(target: EventTarget | null): string | null {
   return target.classList[0] ?? null;
 }
 
-export function dropSpots() {
+function dropSpots() {
   turn += 1;
 }
 

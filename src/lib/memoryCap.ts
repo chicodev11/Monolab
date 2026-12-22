@@ -4,7 +4,7 @@ const KEY = "monolab-memory-cap";
 const EVENT = "monolab-memory-cap";
 export const MEMORY_CAPS = [8, 16, 24, 32, 48, 64, 96, 128].map((gb) => gb * 1024);
 
-export function readMemoryCap(): number {
+function readMemoryCap(): number {
   try {
     const saved = Number(localStorage.getItem(KEY));
     return MEMORY_CAPS.includes(saved) ? saved : 16384;

@@ -350,16 +350,6 @@ pub(crate) fn claude_chat_history(app: AppHandle, server: String, engine: String
     }
 }
 
-#[tauri::command(async)]
-#[specta::specta]
-pub(crate) fn claude_chat_close(id: String) {
-    if agent::codex_chat::is_codex(&id) {
-        agent::codex_chat::close(&id)
-    } else {
-        agent::claude_chat::close(&id)
-    }
-}
-
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn acp_agents(app: AppHandle, refresh: bool) -> Result<Vec<agent::acp::AcpAgent>, String> {
@@ -420,12 +410,6 @@ pub(crate) async fn acp_set_mode(id: String, mode: String) -> Result<(), String>
 #[specta::specta]
 pub(crate) async fn acp_set_config(id: String, config: String, value: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || agent::acp::set_config(&id, &config, &value)).await.map_err(|error| error.to_string())?
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub(crate) fn acp_state(server: String) -> Vec<agent::acp::AcpLive> {
-    agent::acp::state(&server)
 }
 
 #[tauri::command(async)]

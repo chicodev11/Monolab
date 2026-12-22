@@ -295,12 +295,6 @@ pub(crate) fn remove_server_access(app: AppHandle, running: State<'_, web::Runni
     save_web_accounts(&app, &running, settings)
 }
 
-#[tauri::command(async)]
-#[specta::specta]
-pub(crate) fn web_online(running: State<'_, web::Running>) -> Vec<web::auth::Online> {
-    running.locked().as_ref().map(|one| one.online()).unwrap_or_default()
-}
-
 fn save_web_accounts(app: &AppHandle, running: &State<'_, web::Running>, settings: AppSettings) -> Result<(), String> {
     app::store::write(&app_settings_path(app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save settings: {error}"))?;

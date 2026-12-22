@@ -52,7 +52,7 @@ function decode(cells: string) {
   return out;
 }
 
-export function makeGrid(box: BlockBox, changes: BlockChange[]): Grid {
+function makeGrid(box: BlockBox, changes: BlockChange[]): Grid {
   const now = decode(box.cells);
   const index = new Map(box.names.map((name, at) => [name, at]));
   const loose = new Map<string, number>();
@@ -136,7 +136,7 @@ function cubes(box: BlockBox, list: number[], material: THREE.Material, paint: (
   return mesh;
 }
 
-export function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void, shared?: Map<string, THREE.Texture>): Painter {
+function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void, shared?: Map<string, THREE.Texture>): Painter {
   const loader = new THREE.TextureLoader();
   const textures = shared ?? new Map<string, THREE.Texture>();
   const materials = new Map<string, THREE.Material>();
@@ -341,7 +341,7 @@ export function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void, 
   };
 }
 
-export function build(grid: Grid, mode: Mode, painter: Painter | null): THREE.Group {
+function build(grid: Grid, mode: Mode, painter: Painter | null): THREE.Group {
   const { box } = grid;
   const replay = mode === "replay";
   const cells = mode === "before" || replay ? grid.before : grid.after;

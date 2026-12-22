@@ -1,6 +1,6 @@
 import type { StudioData } from "./StudioPreview";
 
-export type RootValue = { steps: StudioData[]; conditions?: StudioData[]; otherwise?: StudioData[] };
+type RootValue = { steps: StudioData[]; conditions?: StudioData[]; otherwise?: StudioData[] };
 
 export type RootDef = {
   key: string;
@@ -13,7 +13,7 @@ export type RootDef = {
 };
 
 export type GNode = { id: string; step: StudioData; kids: Record<string, GNode[]>; x: number; y: number };
-export type GRoot = { key: string; chain: GNode[]; x: number; y: number };
+type GRoot = { key: string; chain: GNode[]; x: number; y: number };
 export type Graph = { roots: GRoot[]; spares: GNode[][] };
 type Edge = { from: string; pin: string; to: string };
 export type From = { id: string; pin: string };

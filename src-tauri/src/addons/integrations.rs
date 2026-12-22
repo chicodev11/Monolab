@@ -19,17 +19,6 @@ impl Yaml {
             _ => None,
         }
     }
-
-    pub fn number(&self, key: &str) -> Option<f64> {
-        self.text(key)?.parse().ok()
-    }
-
-    pub fn entries(&self) -> &[(String, Yaml)] {
-        match self {
-            Yaml::Map(items) => items,
-            _ => &[],
-        }
-    }
 }
 
 fn unquote(raw: &str) -> String {
@@ -141,118 +130,6 @@ pub struct Integrations {
     pub essentials: bool,
     pub luckperms: String,
     pub extensions: Vec<String>,
-}
-
-#[derive(serde::Serialize, specta::Type, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Spot {
-    pub name: String,
-    pub world: String,
-    pub x: f64,
-    pub y: f64,
-    pub z: f64,
-}
-
-#[derive(serde::Serialize, specta::Type, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct EssKit {
-    pub name: String,
-    pub delay: String,
-    pub items: u32,
-}
-
-#[derive(serde::Serialize, specta::Type, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct EssUser {
-    pub uuid: String,
-    pub name: String,
-    pub money: String,
-    pub homes: Vec<Spot>,
-    pub last_seen: f64,
-}
-
-#[derive(serde::Serialize, specta::Type, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct EssSetting {
-    pub key: String,
-    pub value: String,
-}
-
-#[derive(serde::Serialize, specta::Type, Debug, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct EssentialsData {
-    pub warps: Vec<Spot>,
-    pub kits: Vec<EssKit>,
-    pub users: Vec<EssUser>,
-    pub users_total: u32,
-    pub settings: Vec<EssSetting>,
-}
-
-pub const ESS_SETTINGS: &[&str] = &[
-    "teleport-cooldown",
-    "teleport-delay",
-    "heal-cooldown",
-    "starting-balance",
-    "currency-symbol",
-    "min-money",
-    "max-money",
-    "auto-afk",
-    "auto-afk-kick",
-    "change-displayname",
-];
-
-fn spot(name: &str, node: &Yaml) -> Option<Spot> {
-    Some(Spot {
-        name: name.to_string(),
-        world: node.text("world-name").or_else(|| node.text("world")).unwrap_or_default(),
-        x: node.number("x")?,
-        y: node.number("y")?,
-        z: node.number("z")?,
-    })
-}
-
-pub fn warp(file_stem: &str, text: &str) -> Option<Spot> {
-    let node = parse(text);
-    let name = node.text("name").unwrap_or_else(|| file_stem.to_string());
-    spot(&name, &node)
-}
-
-pub fn user(uuid: &str, text: &str) -> EssUser {
-    let node = parse(text);
-    let homes =
-        node.get("homes").map(|homes| homes.entries().iter().filter_map(|(name, one)| spot(name, one)).collect()).unwrap_or_default();
-    let last_seen = node.get("timestamps").and_then(|times| times.number("logout").or_else(|| times.number("login"))).unwrap_or(0.0);
-    EssUser {
-        uuid: uuid.to_string(),
-        name: node.text("last-account-name").or_else(|| node.text("lastAccountName")).unwrap_or_else(|| uuid.to_string()),
-        money: node.text("money").unwrap_or_default(),
-        homes,
-        last_seen,
-    }
-}
-
-pub fn kits(text: &str) -> Vec<EssKit> {
-    let node = parse(text);
-    node.get("kits")
-        .map(|kits| {
-            kits.entries()
-                .iter()
-                .map(|(name, kit)| EssKit {
-                    name: name.clone(),
-                    delay: kit.text("delay").unwrap_or_default(),
-                    items: match kit.get("items") {
-                        Some(Yaml::List(items)) => items.len() as u32,
-                        _ => 0,
-                    },
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-pub fn settings(config: &str) -> Vec<EssSetting> {
-    let node = parse(config);
-    ESS_SETTINGS.iter().filter_map(|key| node.text(key).map(|value| EssSetting { key: key.to_string(), value })).collect()
 }
 
 #[derive(serde::Serialize, specta::Type, Debug, PartialEq)]
@@ -426,47 +303,12 @@ pub fn luckperms(json: &str, command: &str) -> Result<LuckPermsData, String> {
     Ok(LuckPermsData { command: command.to_string(), groups, users, tracks })
 }
 
-pub fn newest_first(mut files: Vec<(String, u64)>) -> Vec<String> {
-    files.sort_by_key(|one| std::cmp::Reverse(one.1));
-    files.into_iter().map(|(name, _)| name).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn reads_essentials_user_with_homes() {
-        let text = "timestamps:\n  login: 1700000000000\n  logout: 1700000500000\nmoney: '125.5'\nhomes:\n  base:\n    world: 1b2c\n    world-name: world\n    x: 10.5\n    y: 64.0\n    z: -3.25\n    yaw: 0.0\n  nether:\n    world: world_nether\n    x: 1\n    y: 2\n    z: 3\nlast-account-name: Steve\n";
-        let read = user("abc", text);
-        assert_eq!(read.name, "Steve");
-        assert_eq!(read.money, "125.5");
-        assert_eq!(read.last_seen, 1700000500000.0);
-        assert_eq!(read.homes.len(), 2);
-        assert_eq!(read.homes[0], Spot { name: "base".into(), world: "world".into(), x: 10.5, y: 64.0, z: -3.25 });
-        assert_eq!(read.homes[1].world, "world_nether");
-    }
-
-    #[test]
-    fn reads_kits_and_settings() {
-        let kits_text = "# comment\nkits:\n  tools:\n    delay: 10\n    items:\n    - stone_pickaxe 1\n    - stone_shovel 1\n  food:\n    delay: 0\n    items: []\n";
-        let read = kits(kits_text);
-        assert_eq!(
-            read,
-            vec![
-                EssKit { name: "tools".into(), delay: "10".into(), items: 2 },
-                EssKit { name: "food".into(), delay: "0".into(), items: 0 },
-            ]
-        );
-        let config = "teleport-cooldown: 0 # seconds\nteleport-delay: 3\ncurrency-symbol: '$'\nnested:\n  teleport-delay: 9\n";
-        assert_eq!(
-            settings(config),
-            vec![
-                EssSetting { key: "teleport-cooldown".into(), value: "0".into() },
-                EssSetting { key: "teleport-delay".into(), value: "3".into() },
-                EssSetting { key: "currency-symbol".into(), value: "$".into() },
-            ]
-        );
+    fn sets_only_the_top_level_key() {
         let changed = set_top_level("a: 1\r\nteleport-delay: 3\r\nnested:\r\n  teleport-delay: 9\r\n", "teleport-delay", "5").unwrap();
         assert_eq!(changed, "a: 1\r\nteleport-delay: 5\r\nnested:\r\n  teleport-delay: 9\r\n");
     }

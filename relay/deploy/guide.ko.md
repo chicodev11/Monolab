@@ -40,28 +40,13 @@ curl https://mnlab.cc/v2/keys
 
 ## 2. 데이터 옮기기
 
-여기부터 4번이 끝날 때까지 로그인과 팀 기능이 멈춰요.
-
-PC의 `worker` 폴더에서 새 `ADMIN_TOKEN`(32자 이상)을 넣고 Worker를 멈춤 상태로 올려요.
-
-```
-npx wrangler secret put ADMIN_TOKEN
-npx wrangler deploy --var PAUSED:1
-```
-
-서버에서 데이터를 받아요. 물어보면 방금 넣은 `ADMIN_TOKEN`을 붙여 넣어요.
-
-```
-bash /root/vps/relay/deploy/from-worker.sh https://mnlab.cc
-```
-
-표마다 옮긴 줄 수가 나오면 된 거예요. 도중에 실패하면 서버 데이터는 그대로예요.
+예전 서버가 있으면 `/var/lib/monolab-relay/accounts.db`를 새 서버의 같은 자리로 옮겨요. 옮기는 동안에는 두 서버의 `monolab-relay`를 멈춰요.
+새로 시작하면 건너뛰어요.
 
 ## 3. 주소 돌리기
 
-1. Cloudflare → Workers → `monolab-accounts` → 도메인에서 `mnlab.cc`와 `www.mnlab.cc`를 빼요.
-2. DNS에 `A` 레코드를 `mnlab.cc`, `www`, `*` 세 개 만들어요. 값은 서버 IPv4, 프록시는 끔(회색 구름).
-3. 서버에서 `systemctl restart caddy`.
+1. DNS에 `A` 레코드를 `mnlab.cc`, `www`, `*` 세 개 만들어요. 값은 서버 IPv4, 프록시는 끔(회색 구름).
+2. 서버에서 `systemctl restart caddy`.
 
 업체 방화벽이 있으면 80/tcp, 443/tcp, 25565/tcp, 7843/udp를 열어요.
 
@@ -69,14 +54,3 @@ bash /root/vps/relay/deploy/from-worker.sh https://mnlab.cc
 
 - `https://mnlab.cc`와 `https://mnlab.cc/v2/keys`가 열리는지
 - 앱에서 로그인이 남아 있고 팀이 보이는지
-
-문제가 있으면 3번의 `A` 레코드를 지우고 `worker` 폴더에서 `npx wrangler deploy`를 실행하면 돌아가요.
-그사이 VPS에서 바뀐 내용은 돌아오지 않아요.
-
-## 중계를 다시 켤 때
-
-서버 쪽은 1번에서 같이 설치돼요. 앱은 따로 고쳐서 새 버전을 내야 해요.
-
-- `src-tauri/src/network/names.rs`: `PROXY_ADDR`를 새 서버 IP로
-- `src/components/servers/NamesCard.tsx`: 중계 고르기 되살리기(`e65c0c85`에서 지움)
-- `src-tauri/src/monolink/direct.rs`, `node/src/main.rs`: iroh 중계를 `https://mnlab.cc`로 돌릴지 정하기

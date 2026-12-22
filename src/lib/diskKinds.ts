@@ -8,7 +8,7 @@ const ADDONS = new Set(["plugins", "mods", "config", "datapacks", "resourcepacks
 const LOGS = new Set(["logs", "crash-reports", "debug", "dumps"]);
 const WORLD = ["region", "level.dat", "dimensions", "playerdata", "DIM-1", "DIM1"];
 
-export const DISK_KINDS: DiskKind[] = ["worlds", "addons", "backups", "core", "logs", "trash", "other"];
+const DISK_KINDS: DiskKind[] = ["worlds", "addons", "backups", "core", "logs", "trash", "other"];
 
 export function diskKindLabel(kind: DiskKind): string {
   switch (kind) {

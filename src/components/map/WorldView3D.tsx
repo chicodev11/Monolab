@@ -19,7 +19,7 @@ const GLIDE_MS = 130;
 const SWING_MS = 300;
 const FLASH_MS = 1500;
 const FOV = 45;
-export const DEEP_SPAN = 512;
+const DEEP_SPAN = 512;
 const LEAVE_SPAN = DEEP_SPAN * 1.7;
 
 type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; made: number };

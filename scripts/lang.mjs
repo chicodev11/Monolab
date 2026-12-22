@@ -19,7 +19,6 @@ function open(name) {
 }
 
 export const uiFile = (lang) => open(`${lang}.json`);
-export const rustFile = (lang) => open(`rust.${lang}.json`);
 
 export function flat(doc) {
   const out = {};

@@ -294,7 +294,6 @@ struct Setup {
 
 struct Agent {
     server: String,
-    agent: String,
     session: String,
     stdin: Arc<Mutex<ChildStdin>>,
     child: Child,
@@ -426,7 +425,7 @@ fn handle_line(sink: &Sink, key: &str, line: &str) {
     }
 }
 
-fn spawn(sink: Sink, setup: Setup, server: &str, agent: &str, launch: &Launch, claude_config: Option<PathBuf>) -> Result<String, String> {
+fn spawn(sink: Sink, setup: Setup, server: &str, launch: &Launch, claude_config: Option<PathBuf>) -> Result<String, String> {
     let dir = setup.dir.clone();
     let is_cmd = launch.program.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"));
     let mut command = if is_cmd {
@@ -458,7 +457,6 @@ fn spawn(sink: Sink, setup: Setup, server: &str, agent: &str, launch: &Launch, c
         id.clone(),
         Agent {
             server: server.to_string(),
-            agent: agent.to_string(),
             session: String::new(),
             stdin: Arc::new(Mutex::new(stdin)),
             child,
@@ -511,16 +509,6 @@ pub struct AcpOpened {
     pub config_options: String,
     pub auth_methods: String,
     pub can_load: bool,
-}
-
-#[derive(Serialize, Clone, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct AcpLive {
-    pub id: String,
-    pub agent: String,
-    pub session_id: String,
-    pub busy: bool,
-    pub pending: Vec<String>,
 }
 
 fn mcp_servers(url: &str, token: &str, exe: &Path, capabilities: &Value) -> Value {
@@ -577,7 +565,7 @@ pub fn open(app: &AppHandle, server: &str, agent: &str, session: &str) -> Result
     };
     make_room(server);
     let claude_config = crate::agent::claude_accounts::config_for_server(app, server);
-    let id = spawn(app_sink(app), setup, server, agent, &launch, claude_config)?;
+    let id = spawn(app_sink(app), setup, server, &launch, claude_config)?;
     match start_session(&id, session.trim()) {
         Ok(opened) => Ok(opened),
         Err(error) => {
@@ -764,23 +752,6 @@ pub fn set_config(id: &str, config: &str, value: &str) -> Result<String, String>
     Ok(answer.get("configOptions").cloned().unwrap_or(Value::Null).to_string())
 }
 
-pub fn state(server: &str) -> Vec<AcpLive> {
-    let all = live().locked();
-    let mut list: Vec<AcpLive> = all
-        .iter()
-        .filter(|(_, one)| one.server == server && one.alive)
-        .map(|(id, one)| AcpLive {
-            id: id.clone(),
-            agent: one.agent.clone(),
-            session_id: one.session.clone(),
-            busy: one.busy,
-            pending: one.pending.iter().map(|(_, _, line)| line.clone()).collect(),
-        })
-        .collect();
-    list.sort_by(|a, b| a.id.cmp(&b.id));
-    list
-}
-
 pub fn close(id: &str) {
     crate::agent::acp_host::release_all(id);
     if let Some(mut one) = live().locked().remove(id) {
@@ -949,7 +920,7 @@ mod tests {
             briefing: "You are being tested. Keep answers short.".into(),
             mcp: Box::new(|_| Ok(json!([]))),
         };
-        let id = spawn(sink, setup, "test", &agent, &launch, None).expect("spawn");
+        let id = spawn(sink, setup, "test", &launch, None).expect("spawn");
         let mut opened = start_session(&id, "").expect("start");
         eprintln!("agentInfo {} | authMethods {} | session {:?}", opened.agent_info, opened.auth_methods, opened.session_id);
         eprintln!("modes {} | configOptions {}", opened.modes, opened.config_options);

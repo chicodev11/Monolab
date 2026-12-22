@@ -2948,19 +2948,6 @@ fn instance_rcon(instance: &ServerInstance) -> Option<(u16, String)> {
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn get_rcon_status(app: AppHandle, id: String) -> Result<RconStatus, String> {
-    let instance = instance_by_id(&app, &id)?;
-    if is_far(&instance) {
-        return Ok(RconStatus { enabled: false, port: 25575, has_password: false });
-    }
-    Ok(match instance_rcon(&instance) {
-        Some((port, password)) => RconStatus { enabled: true, port, has_password: !password.is_empty() },
-        None => RconStatus { enabled: false, port: 25575, has_password: false },
-    })
-}
-
-#[tauri::command(async)]
-#[specta::specta]
 pub(crate) fn send_rcon_command(app: AppHandle, id: String, command: String) -> Result<String, String> {
     only_local(&app, &id, "RCON command")?;
     let command = command.trim();

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { tr } from "../../lib/i18n";
 import paperLogo from "../../assets/cores/papermc_logo.min.svg";
 import velocityLogoWhite from "../../assets/cores/velocity_logo_white.min.svg";
 import velocityLogoBlue from "../../assets/cores/velocity_logo_blue.min.svg";
@@ -8,50 +7,6 @@ import forgeLogo from "../../assets/cores/forge_logo.svg";
 import neoforgeLogo from "../../assets/cores/neoforge_logo.png";
 import purpurLogo from "../../assets/cores/purpur_logo.svg";
 import pumpkinLogo from "../../assets/cores/pumpkin_logo.png";
-
-type CoreInfo = { icon: string; kind: string };
-export const coreInfo: Record<string, CoreInfo> = {
-  Vanilla: {
-    icon: "vanilla",
-    kind: tr("Default"),
-  },
-  Paper: {
-    icon: "paper",
-    kind: tr("Plugins"),
-  },
-  Purpur: {
-    icon: "purpur",
-    kind: tr("Plugins"),
-  },
-  Leaf: {
-    icon: "leaf",
-    kind: tr("Plugins"),
-  },
-  Folia: {
-    icon: "folia",
-    kind: tr("Plugins"),
-  },
-  Fabric: {
-    icon: "fabric",
-    kind: tr("Mods"),
-  },
-  Forge: {
-    icon: "forge",
-    kind: tr("Mods"),
-  },
-  NeoForge: {
-    icon: "neoforge",
-    kind: tr("Mods"),
-  },
-  Velocity: {
-    icon: "velocity",
-    kind: tr("Proxy"),
-  },
-  Pumpkin: {
-    icon: "pumpkin",
-    kind: tr("Beta"),
-  },
-};
 
 const coreLogos: Record<string, { src: string; darkSrc?: string; pixel?: boolean }> = {
   Paper: { src: paperLogo },

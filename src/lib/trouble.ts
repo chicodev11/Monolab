@@ -1,6 +1,6 @@
 import { tr } from "./i18n";
 
-export type TroubleKind =
+type TroubleKind =
   | "port"
   | "eula"
   | "java-old"
@@ -57,7 +57,7 @@ const NEEDS = /(?:Unknown|Unknown\/missing) dependency plugins?:? \[([^\]]+)\]|U
 const NO_LOAD = /Could not load (?:plugin )?'([^']+\.jar)'/i;
 const NO_ENABLE = /Error occurred while enabling (\S+)/i;
 
-export function lastRun(lines: readonly string[]): string[] {
+function lastRun(lines: readonly string[]): string[] {
   const recent = lines.slice(-RECENT).filter((line) => !CHATTER.test(line));
   const ready = recent.map((line) => READY.test(line)).lastIndexOf(true);
   return recent.slice(ready + 1);

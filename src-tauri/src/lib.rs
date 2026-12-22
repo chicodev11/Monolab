@@ -5074,14 +5074,6 @@ async fn ensure_remote_stopped(app: &AppHandle, state: &AppState, instance: &Ser
     Ok(())
 }
 
-#[derive(Clone, Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-struct RconStatus {
-    enabled: bool,
-    port: u16,
-    has_password: bool,
-}
-
 fn player_file(server: &Path, level: &str, kind: &str, name: &str) -> Option<PathBuf> {
     let world = server.join(level);
     let modern = world.join("players").join(kind).join(name);
@@ -5664,14 +5656,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_server_group,
             rename_server_group,
             plugin_integrations,
-            essentials_data,
-            essentials_set_setting,
             luckperms_data,
             addon_config,
             set_addon_config,
-            extension_data,
-            extension_set,
-            run_extension_action,
             process_details,
             view_server_file,
             browse_trash_files,
@@ -5774,7 +5761,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             revoke_web_invite,
             server_people,
             remove_server_access,
-            web_online,
             add_memo_image,
             memo_image,
             delete_memo_image,
@@ -5826,7 +5812,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             list_automation_history,
             get_resource_history,
             send_rcon_command,
-            get_rcon_status,
             read_player_nbt,
             edit_player_item,
             list_player_spots,
@@ -5888,7 +5873,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             copy_agent_skill,
             claude_chat_rename,
             claude_chat_delete,
-            claude_chat_close,
             acp_agents,
             acp_install,
             acp_uninstall,
@@ -5899,7 +5883,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             acp_answer,
             acp_set_mode,
             acp_set_config,
-            acp_state,
             acp_close,
             acp_chats,
             acp_chat_read,

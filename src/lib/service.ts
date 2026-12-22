@@ -13,7 +13,7 @@ export type ServiceState = {
 
 export const NO_SERVICE: ServiceState = { maintenance: false, message: "", relay_paused: false, min_app: "", notice: "" };
 
-export function readService(text: string | null | undefined): ServiceState {
+function readService(text: string | null | undefined): ServiceState {
   if (!text) return NO_SERVICE;
   try {
     const value = JSON.parse(text) as Partial<ServiceState>;

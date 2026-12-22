@@ -30,10 +30,8 @@
     "suffix.page": "",
     "suffix.people": "",
     "suffix.runs": "",
-    "suffix.runsDot": " ·",
     "suffix.times": "",
     "top.create": "Create a new server",
-    "top.import": "Add an existing server folder",
     "top.search": "Find a server"
   }
 }

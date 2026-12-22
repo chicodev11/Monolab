@@ -7,7 +7,7 @@ import { List, ListRow } from "../primitives";
 
 const SHOWN = 300;
 
-export function blockName(state: string) {
+function blockName(state: string) {
   const bare = state.split("[")[0];
   return bare.startsWith("minecraft:") ? bare.slice("minecraft:".length) : bare;
 }

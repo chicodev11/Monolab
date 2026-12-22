@@ -465,7 +465,7 @@ type ExpansionFieldType = "text" | "number" | "bool" | "choice" | "player";
 type ExpansionField = { key: string; label: string; type: ExpansionFieldType; default?: unknown; choices: string[] };
 export type ExpansionStep = { type: string; label: string; fields: ExpansionField[] };
 export type ExpansionTrigger = { event: string; label: string; vars: string[] };
-export type ExpansionPlaceholder = { key: string; label: string };
+type ExpansionPlaceholder = { key: string; label: string };
 export type Expansion = { folder: string; owner: string; actions: ExpansionStep[]; conditions: ExpansionStep[]; triggers: ExpansionTrigger[]; placeholders: ExpansionPlaceholder[]; problems: string[] };
 
 const FIELD_TYPES: readonly string[] = ["text", "number", "bool", "choice", "player"];

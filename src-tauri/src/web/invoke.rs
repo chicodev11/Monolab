@@ -66,7 +66,6 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
         "revoke_web_invite" => ok(revoke_web_invite(app.clone(), arg(body, "invite")?)?),
         "server_people" => ok(server_people(app.clone(), app.state(), arg(body, "id")?)?),
         "remove_server_access" => ok(remove_server_access(app.clone(), app.state(), arg(body, "id")?, arg(body, "name")?)?),
-        "web_online" => ok(web_online(app.state())),
         "add_memo_image" => ok(add_memo_image(app.clone(), arg(body, "id")?, arg(body, "extension")?, arg(body, "data")?)?),
         "memo_image" => ok(memo_image(app.clone(), arg(body, "id")?, arg(body, "name")?)?),
         "delete_memo_image" => ok(delete_memo_image(app.clone(), arg(body, "id")?, arg(body, "name")?)?),
@@ -238,33 +237,11 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             ok(tauri::async_runtime::block_on(send_console_command(app.clone(), app.state(), arg(body, "id")?, arg(body, "command")?))?)
         }
         "plugin_integrations" => ok(tauri::async_runtime::block_on(plugin_integrations(app.clone(), arg(body, "id")?))?),
-        "essentials_data" => ok(tauri::async_runtime::block_on(essentials_data(app.clone(), arg(body, "id")?))?),
-        "essentials_set_setting" => ok(tauri::async_runtime::block_on(essentials_set_setting(
-            app.clone(),
-            arg(body, "id")?,
-            arg(body, "key")?,
-            arg(body, "value")?,
-        ))?),
         "luckperms_data" => ok(tauri::async_runtime::block_on(luckperms_data(app.clone(), app.state(), arg(body, "id")?))?),
         "addon_config" => ok(tauri::async_runtime::block_on(addon_config(app.clone(), arg(body, "id")?))?),
         "set_addon_config" => {
             ok(tauri::async_runtime::block_on(set_addon_config(app.clone(), arg(body, "id")?, arg(body, "key")?, arg(body, "on")?))?)
         }
-        "extension_data" => ok(tauri::async_runtime::block_on(extension_data(app.clone(), arg(body, "id")?))?),
-        "run_extension_action" => ok(tauri::async_runtime::block_on(run_extension_action(
-            app.clone(),
-            arg(body, "id")?,
-            arg(body, "folder")?,
-            arg(body, "label")?,
-            arg(body, "argsJson")?,
-        ))?),
-        "extension_set" => ok(tauri::async_runtime::block_on(extension_set(
-            app.clone(),
-            arg(body, "id")?,
-            arg(body, "folder")?,
-            arg(body, "index")?,
-            arg(body, "value")?,
-        ))?),
         "save_server_properties" => ok(tauri::async_runtime::block_on(save_server_properties(
             app.clone(),
             app.state(),
@@ -459,7 +436,6 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             }
             ok(done?)
         }
-        "get_rcon_status" => ok(get_rcon_status(app.clone(), arg(body, "id")?)?),
         "get_server_ping" => ok(get_server_ping(app.clone(), app.state(), arg(body, "id")?)?),
         "list_addon_versions" => {
             ok(list_addon_versions(app.clone(), arg(body, "id")?, arg(body, "projectId")?, arg(body, "projectType")?)?)
