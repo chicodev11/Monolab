@@ -15,7 +15,7 @@
 
 .adv-tabs { justify-self: start; max-width: 100%; }
 .adv-progress { display: flex; align-items: center; gap: 12px; font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
-.adv-board { height: clamp(200px, calc(100vh - 480px), 340px); border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--inset); overflow: auto; }
+.adv-board { height: clamp(200px, calc(100vh - 520px), 300px); border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--inset); overflow: auto; }
 .adv-tree { position: relative; }
 .adv-tree > svg { position: absolute; inset: 0; }
 .adv-tree path { fill: none; stroke: var(--line); stroke-width: 2; }
@@ -35,6 +35,8 @@
 .adv-detail-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .adv-detail-head > strong { font-size: var(--fs-card); }
 .adv-detail-head > span { color: var(--text-3); }
+.adv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.adv-actions > span { flex: 1 1 200px; color: var(--text-3); }
 .adv-detail .adv-left { color: var(--text-3); overflow-wrap: anywhere; }
 .adv-left > b { color: var(--text-2); font-weight: 600; }
 

@@ -3,6 +3,7 @@ use crate::*;
 const NO_FILE: &str = "No saved data. The server creates the file after a player joins and leaves once.";
 const LARGEST_PLAYER: u64 = 8 * 1024 * 1024;
 const MOST_KEPT: usize = 50;
+const MOST_ADVANCEMENTS: usize = 200;
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -14,6 +15,16 @@ pub struct PlayerSave {
     pub empty: bool,
 }
 
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AdvancementChange {
+    pub uuid: String,
+    pub name: String,
+    pub advancements: Vec<String>,
+    pub grant: bool,
+    pub online: bool,
+}
+
 fn checked_uuid(uuid: &str) -> Result<String, String> {
     let uuid = uuid.trim().to_ascii_lowercase();
     if uuid.len() != 36 || !uuid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
@@ -22,8 +33,34 @@ fn checked_uuid(uuid: &str) -> Result<String, String> {
     Ok(uuid)
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum PlayerFile {
+    Data,
+    Advancements,
+}
+
+impl PlayerFile {
+    fn kind(self) -> &'static str {
+        if self == Self::Data {
+            "data"
+        } else {
+            "advancements"
+        }
+    }
+
+    fn name(self, uuid: &str) -> String {
+        format!("{uuid}.{}", if self == Self::Data { "dat" } else { "json" })
+    }
+
+    fn places(self, level: &str, uuid: &str) -> [String; 2] {
+        let (kind, name) = (self.kind(), self.name(uuid));
+        let old = if self == Self::Data { "playerdata" } else { kind };
+        [format!("{level}/players/{kind}/{name}"), format!("{level}/{old}/{name}")]
+    }
+}
+
 fn places(level: &str, uuid: &str) -> [String; 2] {
-    [format!("{level}/players/data/{uuid}.dat"), format!("{level}/playerdata/{uuid}.dat")]
+    PlayerFile::Data.places(level, uuid)
 }
 
 fn kept_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
@@ -139,22 +176,27 @@ pub(crate) async fn change_player_file(
     state: &AppState,
     instance: &ServerInstance,
     uuid: &str,
+    file: PlayerFile,
     change: impl FnOnce(Vec<u8>) -> Result<Vec<u8>, String> + Send,
 ) -> Result<(), String> {
     if !instance.panel_host.is_empty() {
-        return Err("Editing items isn't available for panel servers yet.".into());
+        return Err(match file {
+            PlayerFile::Data => "Editing items isn't available for panel servers yet.".into(),
+            PlayerFile::Advancements => "On panel servers this only works while the player is online.".into(),
+        });
     }
+    let name = file.name(uuid);
     let dir = kept_dir(app, &instance.id)?;
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
     let mut at = unix_now();
-    while dir.join(format!("{at}-{uuid}.dat")).exists() {
+    while dir.join(format!("{at}-{name}")).exists() {
         at += 1;
     }
-    let kept = dir.join(format!("{at}-{uuid}.dat"));
+    let kept = dir.join(format!("{at}-{name}"));
     if is_far(instance) {
         ensure_remote_stopped(app, state, instance).await?;
         let mut found = None;
-        for relative in places(&far_level_name(app, instance).await, uuid) {
+        for relative in file.places(&far_level_name(app, instance).await, uuid) {
             if let Ok(raw) = far_read_bytes(app, instance, &relative, LARGEST_PLAYER).await {
                 found = Some((relative, raw));
                 break;
@@ -163,14 +205,14 @@ pub(crate) async fn change_player_file(
         let (relative, raw) = found.ok_or(NO_FILE)?;
         let changed = change(raw.clone())?;
         fs::write(&kept, &raw).map_err(|error| error.to_string())?;
-        return far_upload(app, instance, &relative, &changed, &format!("{uuid}.dat")).await;
+        return far_upload(app, instance, &relative, &changed, &name).await;
     }
     ensure_stopped(state, &instance.id)?;
-    let path = player_file(Path::new(&instance.path), &level_name_of(instance), "data", &format!("{uuid}.dat")).ok_or(NO_FILE)?;
+    let path = player_file(Path::new(&instance.path), &level_name_of(instance), file.kind(), &name).ok_or(NO_FILE)?;
     let raw = fs::read(&path).map_err(|error| format!("Could not read the file: {error}"))?;
     let changed = change(raw.clone())?;
     fs::write(&kept, &raw).map_err(|error| error.to_string())?;
-    let temp = path.with_extension("dat.monolab");
+    let temp = path.with_extension("monolab");
     fs::write(&temp, &changed).map_err(|error| format!("Could not save the file: {error}"))?;
     fs::rename(&temp, &path).map_err(|error| format!("Could not save the file: {error}"))
 }
@@ -189,9 +231,62 @@ pub(crate) async fn restore_player_save(
     let instance = instance_by_id(&app, &id)?;
     let uuid = checked_uuid(&uuid)?;
     let then = save_bytes(&app, &instance, &uuid, &source, &file_name).await?;
-    change_player_file(&app, &state, &instance, &uuid, |now| world::nbt::copy_player_parts(now, then, parts)).await?;
+    change_player_file(&app, &state, &instance, &uuid, PlayerFile::Data, |now| world::nbt::copy_player_parts(now, then, parts)).await?;
     record_audit(&app, &id, "Player", "Restore saved items", &format!("{uuid} from {file_name}"));
     Ok(())
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn change_player_advancements(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    change: AdvancementChange,
+) -> Result<(), String> {
+    let AdvancementChange { uuid, name, advancements, grant, online } = change;
+    let instance = instance_by_id(&app, &id)?;
+    let uuid = checked_uuid(&uuid)?;
+    if advancements.is_empty() || advancements.len() > MOST_ADVANCEMENTS || !advancements.iter().all(|one| plain_id(one)) {
+        return Err("That advancement was not found.".into());
+    }
+    if online {
+        if !plain_name(&name) {
+            return Err("That player name can't be used in a command.".into());
+        }
+        let verb = if grant { "grant" } else { "revoke" };
+        for one in &advancements {
+            send_console_command_inner(&app, &state, &id, &format!("advancement {verb} {name} only {one}")).await?;
+        }
+    } else {
+        let known = if grant { player_advancements(app.clone(), id.clone())? } else { Vec::new() };
+        let mut picks = Vec::new();
+        for one in &advancements {
+            let needs = match known.iter().find(|each| each.id == *one) {
+                Some(found) => found.needs.concat(),
+                None if grant => return Err("That advancement was not found.".into()),
+                None => Vec::new(),
+            };
+            picks.push((one.clone(), needs));
+        }
+        let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S %z").to_string();
+        change_player_file(&app, &state, &instance, &uuid, PlayerFile::Advancements, |raw| {
+            server::player_info::change_advancements(&raw, &picks, grant, &now)
+        })
+        .await?;
+    }
+    let action = if grant { "Give advancements" } else { "Take away advancements" };
+    record_audit(&app, &id, "Player", action, &format!("{uuid}: {}", advancements.join(", ")));
+    Ok(())
+}
+
+fn plain_name(name: &str) -> bool {
+    (1..=40).contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
+}
+
+fn plain_id(id: &str) -> bool {
+    let part = |text: &str| !text.is_empty() && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_-./".contains(c));
+    id.split_once(':').is_some_and(|(space, name)| part(space) && part(name))
 }
 
 #[cfg(test)]
@@ -206,6 +301,31 @@ mod tests {
         assert_eq!(kept_at(&format!("1700000000-{UUID}.dat"), "853c80ef-3c37-49fd-aa49-938b674adae6"), None);
         assert_eq!(kept_at(&format!("../1-{UUID}.dat"), UUID), None);
         assert_eq!(kept_at(&format!("x-{UUID}.dat"), UUID), None);
+    }
+
+    #[test]
+    fn lets_only_plain_advancement_ids_reach_the_console() {
+        assert!(plain_id("minecraft:story/mine_stone"));
+        for bad in ["story/root", "minecraft:", "minecraft:a b", "minecraft:a\nstop", "a:b:c"] {
+            assert!(!plain_id(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn lets_only_plain_names_reach_the_console() {
+        assert!(plain_name("Alex_1") && plain_name(".Bedrock"));
+        for bad in ["", "@a", "a b", "a\nstop"] {
+            assert!(!plain_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn finds_both_folder_layouts() {
+        assert_eq!(
+            PlayerFile::Advancements.places("world", "u"),
+            ["world/players/advancements/u.json".to_string(), "world/advancements/u.json".to_string()]
+        );
+        assert_eq!(places("world", "u"), ["world/players/data/u.dat".to_string(), "world/playerdata/u.dat".to_string()]);
     }
 
     #[test]

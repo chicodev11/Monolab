@@ -3,7 +3,8 @@ import { commands } from "../../lib/ipc";
 import type { GameAdvancement, PlayerInfo } from "../../lib/bindings";
 import type { Sent } from "../../lib/sent";
 import { tr } from "../../lib/i18n";
-import { gameTime, plainName, rootOf, treeSpots } from "../../lib/playerData";
+import { gameTime, linked, plainName, rootOf, treeSpots } from "../../lib/playerData";
+import { useServices } from "../../lib/services";
 import { EmptyState, ErrorState, FilterTabs, List, ListRow, Skeleton } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { Meter } from "./PlayerStats";
@@ -16,12 +17,17 @@ const SIZE = 44;
 const EDGE = 20;
 const OTHER = "other";
 
-export function PlayerAdvancements({ serverId, info, icons, need }: {
+export function PlayerAdvancements({ serverId, name: playerName, mode, info, icons, need, onChanged }: {
   serverId: string;
+  name: string;
+  mode: "online" | "saved" | "blocked";
   info: Sent<PlayerInfo>;
   icons: Record<string, string>;
   need: (ids: string[]) => void;
+  onChanged: (ids: string[], grant: boolean) => Promise<void>;
 }) {
+  const { onError, onNotice, confirm } = useServices();
+  const [busy, setBusy] = useState(false);
   const [known, setKnown] = useState<Known[] | null>(null);
   const [failed, setFailed] = useState("");
   const [turn, setTurn] = useState(0);
@@ -60,6 +66,35 @@ export function PlayerAdvancements({ serverId, info, icons, need }: {
   const strays = [...states.values()].filter((one) => one.done && !board.byId.has(one.id));
   const doneAt = (id: string) => gameTime(states.get(id)?.at ?? "");
 
+  const change = async (ids: string[], grant: boolean, title: string) => {
+    if (!grant || ids.length > 1) {
+      const names = ids.map((id) => board.byId.get(id)?.title || plainName(id)).join(", ");
+      const ok = await confirm(
+        grant ? tr("Give {0} these advancements?", [playerName]) : ids.length > 1 ? tr("Take these advancements from {0}?", [playerName]) : tr("Take {1} from {0}?", [playerName, title]),
+        grant ? names : [tr("The progress and completion time are erased."), ids.length > 1 ? names : ""].filter(Boolean).join(" "),
+        grant ? tr("Give") : tr("Take away"),
+        !grant,
+      );
+      if (!ok) return;
+    }
+    setBusy(true);
+    try {
+      await commands.changePlayerAdvancements(serverId, { uuid: info.uuid, name: playerName, advancements: ids, grant, online: mode === "online" });
+      await onChanged(ids, grant);
+      onNotice(
+        mode === "online"
+          ? tr("Sent the command to the server.")
+          : grant
+            ? tr("Gave the advancement to {0}.", [playerName])
+            : tr("Took the advancement from {0}.", [playerName]),
+      );
+    } catch (cause) {
+      onError(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (failed) return <ErrorState title={tr("Couldn't read the game's advancements.")} detail={failed} retry={() => setTurn((now) => now + 1)} />;
   if (!known) return <Skeleton height={320} />;
   const tabs = [
@@ -83,10 +118,12 @@ export function PlayerAdvancements({ serverId, info, icons, need }: {
     const got = new Set(state?.got ?? []);
     const missing = state?.done ? [] : chosen.needs.filter((group) => !group.some((one) => got.has(one)));
     const when = doneAt(chosen.id);
+    const title = chosen.title || plainName(chosen.id);
+    const others = linked(chosen.id, board.byId, state?.done ? "after" : "before").filter((id) => Boolean(states.get(id)?.done) === Boolean(state?.done));
     return (
       <div className="adv-detail">
         <div className="adv-detail-head">
-          <strong>{chosen.title || plainName(chosen.id)}</strong>
+          <strong>{title}</strong>
           <span>{state?.done ? (when ? tr("Completed {0}", [new Date(when).toLocaleString()]) : tr("Completed")) : tr("Not completed")}</span>
         </div>
         {chosen.description && <p>{chosen.description}</p>}
@@ -96,6 +133,24 @@ export function PlayerAdvancements({ serverId, info, icons, need }: {
             <b>{tr("Still needed")}</b> {missing.map((group) => group.map(plainName).join(" / ")).join(", ")}
           </p>
         )}
+        <div className="adv-actions">
+          <button type="button" className="button" disabled={busy || mode === "blocked"} onClick={() => void change([chosen.id], !state?.done, title)}>
+            <Icon name={state?.done ? "minus" : "plus"} />
+            {state?.done ? tr("Take away") : tr("Give")}
+          </button>
+          {others.length > 0 && (
+            <button type="button" className="button" disabled={busy || mode === "blocked"} onClick={() => void change(state?.done ? [chosen.id, ...others] : [...others, chosen.id], !state?.done, title)}>
+              {state?.done ? tr("Take away with later steps") : tr("Give with earlier steps")}
+            </button>
+          )}
+          <span>
+            {mode === "online"
+              ? tr("Sends a command to the running server. Giving also gives the reward.")
+              : mode === "saved"
+                ? tr("Changes the save file. No reward is given.")
+                : tr("Available when the player is online, or when the server is stopped and has saved data.")}
+          </span>
+        </div>
       </div>
     );
   };

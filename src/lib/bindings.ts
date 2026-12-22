@@ -122,6 +122,7 @@ export const commands = {
 	listPlayerSaves: (id: string, uuid: string) => __TAURI_INVOKE<PlayerSave[]>("list_player_saves", { id, uuid }),
 	readPlayerSave: (id: string, uuid: string, source: string, fileName: string) => __TAURI_INVOKE<PlayerSnapshot>("read_player_save", { id, uuid, source, fileName }),
 	restorePlayerSave: (id: string, uuid: string, source: string, fileName: string, parts: PlayerParts) => __TAURI_INVOKE<null>("restore_player_save", { id, uuid, source, fileName, parts }),
+	changePlayerAdvancements: (id: string, change: AdvancementChange) => __TAURI_INVOKE<null>("change_player_advancements", { id, change }),
 	blockLog: (id: string, day: string, player: string, world: string) => __TAURI_INVOKE<BlockLogPage>("block_log", { id, day, player, world }),
 	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
 	watchWorld: (id: string) => __TAURI_INVOKE<{
@@ -733,6 +734,14 @@ export type AddonVersion = {
 	changelogHtml: string | null,
 	published: string,
 	downloads: number,
+};
+
+export type AdvancementChange = {
+	uuid: string,
+	name: string,
+	advancements: string[],
+	grant: boolean,
+	online: boolean,
 };
 
 export type AgentAsk = {

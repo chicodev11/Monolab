@@ -3349,7 +3349,10 @@ pub(crate) async fn edit_player_item(
     if uuid.len() != 36 || !uuid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
         return Err("The UUID is malformed.".into());
     }
-    change_player_file(&app, &state, &instance, &uuid, |raw| world::nbt::edit_player_item(raw, ender, slot as i64, count as i64)).await?;
+    change_player_file(&app, &state, &instance, &uuid, server::player_saves::PlayerFile::Data, |raw| {
+        world::nbt::edit_player_item(raw, ender, slot as i64, count as i64)
+    })
+    .await?;
     record_audit(&app, &id, "Player", "Edit saved item", &format!("{uuid} slot {slot} count {count}"));
     Ok(())
 }

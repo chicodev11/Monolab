@@ -5562,6 +5562,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             list_player_saves,
             read_player_save,
             restore_player_save,
+            change_player_advancements,
             block_log,
             block_box,
             watch_world,

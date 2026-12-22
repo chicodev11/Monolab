@@ -27,6 +27,19 @@ export function rootOf(id: string, byId: Map<string, AdvancementNode>): string {
   return id;
 }
 
+export function linked(id: string, byId: Map<string, AdvancementNode>, way: "before" | "after"): string[] {
+  const above = (from: string) => {
+    const path: string[] = [];
+    let at = byId.get(from)?.parent;
+    while (at && at !== from && byId.has(at) && !path.includes(at)) {
+      path.push(at);
+      at = byId.get(at)?.parent;
+    }
+    return path;
+  };
+  return way === "before" ? above(id).reverse() : [...byId.keys()].filter((one) => one !== id && above(one).includes(id));
+}
+
 type Branch = { id: string; y: number; low: number[]; high: number[]; kids: { branch: Branch; shift: number }[] };
 
 export function treeSpots(root: string, nodes: AdvancementNode[]): { spots: Map<string, Spot>; columns: number; rows: number } {

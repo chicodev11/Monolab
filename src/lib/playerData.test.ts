@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bareId, gameTime, plainName, playCalendar, playLevel, rootOf, treeSpots } from "./playerData";
+import { bareId, gameTime, linked, plainName, playCalendar, playLevel, rootOf, treeSpots } from "./playerData";
 
 describe("names", () => {
   it("turns ids into words", () => {
@@ -54,5 +54,18 @@ describe("times", () => {
   });
   it("grades the time", () => {
     expect([0, 60, 3600, 9000, 90000].map(playLevel)).toEqual([0, 1, 2, 3, 4]);
+  });
+});
+
+describe("linked", () => {
+  it("finds the steps before and after one", () => {
+    const byId = new Map([["r", ""], ["a", "r"], ["b", "a"], ["c", "r"]].map(([id, parent]) => [id, { id, parent }]));
+    expect(linked("b", byId, "before")).toEqual(["r", "a"]);
+    expect(linked("a", byId, "after")).toEqual(["b"]);
+    expect(linked("r", byId, "after")).toEqual(["a", "b", "c"]);
+  });
+  it("stops on a loop", () => {
+    const byId = new Map([["x", "y"], ["y", "x"]].map(([id, parent]) => [id, { id, parent }]));
+    expect(linked("x", byId, "before")).toEqual(["y"]);
   });
 });

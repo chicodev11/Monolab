@@ -195,6 +195,26 @@ pub fn read_advancements(text: &str) -> Option<Vec<PlayerAdvancement>> {
     )
 }
 
+pub fn change_advancements(raw: &[u8], picks: &[(String, Vec<String>)], grant: bool, now: &str) -> Result<Vec<u8>, String> {
+    use serde_json::{json, Value};
+    const BROKEN: &str = "The player's advancement file is malformed.";
+    let mut value: Value = serde_json::from_slice(raw).map_err(|_| BROKEN)?;
+    let all = value.as_object_mut().ok_or(BROKEN)?;
+    for (id, needs) in picks {
+        if !grant {
+            all.remove(id);
+            continue;
+        }
+        let one = all.entry(id.clone()).or_insert_with(|| json!({ "criteria": {} })).as_object_mut().ok_or(BROKEN)?;
+        let criteria = one.entry("criteria").or_insert_with(|| json!({})).as_object_mut().ok_or(BROKEN)?;
+        for need in needs {
+            criteria.entry(need.clone()).or_insert_with(|| json!(now));
+        }
+        one.insert("done".into(), json!(true));
+    }
+    serde_json::to_vec(&value).map_err(|error| error.to_string())
+}
+
 fn time_of(line: &str) -> String {
     line.strip_prefix('[').and_then(|rest| rest.get(..8)).filter(|time| time.as_bytes().get(2) == Some(&b':')).unwrap_or("").to_string()
 }
@@ -233,6 +253,26 @@ pub fn names_player(file_name: &str, uuid: &str, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gives_and_takes_away_advancements() {
+        let raw = br#"{"minecraft:a":{"criteria":{"x":"2026-01-01 00:00:00 +0900"},"done":false},"minecraft:b":{"criteria":{"y":"t"},"done":true},"DataVersion":5}"#;
+        let picks =
+            [("minecraft:a".to_string(), vec!["x".to_string(), "z".to_string()]), ("minecraft:c".to_string(), vec!["w".to_string()])];
+        let given = super::change_advancements(raw, &picks, true, "2026-12-22 10:00:00 +0900").unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&given).unwrap();
+        assert_eq!(value["minecraft:a"]["criteria"]["x"], "2026-01-01 00:00:00 +0900");
+        assert_eq!(value["minecraft:a"]["criteria"]["z"], "2026-12-22 10:00:00 +0900");
+        assert_eq!(
+            (&value["minecraft:a"]["done"], &value["minecraft:c"]["done"], &value["DataVersion"]),
+            (&true.into(), &true.into(), &5.into())
+        );
+        let taken = super::change_advancements(&given, &picks, false, "").unwrap();
+        let left: serde_json::Value = serde_json::from_slice(&taken).unwrap();
+        assert_eq!(left.as_object().unwrap().len(), 2);
+        assert_eq!(left["minecraft:b"]["done"], true);
+        assert!(super::change_advancements(b"[]", &picks, true, "").is_err());
+    }
 
     #[test]
     fn reads_the_addons_history() {

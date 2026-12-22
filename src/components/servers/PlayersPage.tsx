@@ -22,6 +22,8 @@ import { PlayerSaves } from "./PlayerSaves";
 import { Meter, PlayerStats } from "./PlayerStats";
 import { playTime } from "./playerText";
 
+const inSession = (info: PlayerInfo) => info.sessions.length > 0 && !info.sessions[info.sessions.length - 1].left;
+
 function playerFileKind(kind: string): string {
   if (kind === "data") return tr("Player data");
   if (kind === "stats") return tr("Statistics");
@@ -338,6 +340,21 @@ export function PlayersPage({
     } catch (cause) {
       setPlayerInfo((was) => (was && was.player.uuid === player.uuid ? { ...was, failed: String(cause) } : was));
     }
+  }
+  async function advancementsChanged(player: Player, ids: string[], grant: boolean, sent: boolean) {
+    if (!sent) {
+      const info = await commands.playerInfo(server.id, player.uuid, player.name);
+      setPlayerInfo((was) => (was && was.player.uuid === player.uuid ? { ...was, info } : was));
+      return;
+    }
+    if (!live && !inSession(await commands.playerInfo(server.id, player.uuid, player.name)))
+      throw tr("{0} is no longer online.", [player.name]);
+    setPlayerInfo((was) => {
+      if (!was?.info || was.player.uuid !== player.uuid) return was;
+      const rest = (was.info.advancements ?? []).filter((one) => !ids.includes(one.id));
+      const given = grant ? ids.map((id) => ({ id, done: true, at: "", got: [] })) : [];
+      return { ...was, info: { ...was.info, advancements: [...rest, ...given] } };
+    });
   }
   async function refreshPlayer(player: Player) {
     const instance = server;
@@ -756,7 +773,13 @@ export function PlayersPage({
                 );
               })()}
               {infoTab === "stats" && (info ? <PlayerStats info={info} names={itemNames} icons={itemIcons} need={needItems} /> : <p className="muted player-note">{tr("Loading…")}</p>)}
-              {infoTab === "advancements" && (info ? <PlayerAdvancements key={who.uuid} serverId={server.id} info={info} icons={itemIcons} need={(ids) => void loadItemIcons(server, ids)} /> : <p className="muted player-note">{tr("Loading…")}</p>)}
+              {infoTab === "advancements" && (info ? <PlayerAdvancements
+                key={who.uuid}
+                serverId={server.id}
+                name={who.name}
+                mode={server.status === "running" && (live ? here : inSession(info)) ? "online" : isOff(server.status) && !server.panelHost && info.advancements ? "saved" : "blocked"}
+                onChanged={(ids, grant) => advancementsChanged(who, ids, grant, server.status === "running")}
+                info={info} icons={itemIcons} need={(ids) => void loadItemIcons(server, ids)} /> : <p className="muted player-note">{tr("Loading…")}</p>)}
               {infoTab === "sessions" && (
                 info ? (
                   info.history ? (
