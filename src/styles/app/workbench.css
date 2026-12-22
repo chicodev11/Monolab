@@ -47,6 +47,7 @@
 .world-side-icon svg { width: 15px; height: 15px; }
 .world-side-empty { margin: 2px 8px 4px; color: var(--text-3); font-size: var(--fs-label); line-height: 1.5; }
 .block-log-filters { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 6px; margin: 0 0 4px; }
+.block-log-filters > :only-child { grid-column: 1 / -1; }
 .block-log-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-xs); background: var(--raise); }
 .block-log-mark svg { width: 13px; height: 13px; }
 .block-log-mark.break svg { color: var(--danger); }
@@ -56,8 +57,9 @@
 .world-dim-dot.realm-end { border-radius: var(--r-xs); transform: rotate(45deg) scale(0.85); }
 .world-dim-dot.realm-mod { border-radius: var(--r-xs); background: var(--text-3); }
 .world-spot-face { position: relative; display: grid; flex: none; width: 26px; height: 26px; place-items: center; overflow: hidden; border-radius: var(--r-sm); background: var(--raise); }
+.world-spot-face.plain svg { width: 16px; height: 16px; }
 .world-spot-face img { width: 100%; height: 100%; image-rendering: pixelated; }
-.world-spot-face:not(.on) img { opacity: 0.55; filter: grayscale(1); }
+.world-spot-face:not(.on, .plain) img { opacity: 0.55; filter: grayscale(1); }
 .world-spot-face.on { box-shadow: 0 0 0 2px var(--ok); }
 .world-spot-mark { flex: none; width: 10px; height: 10px; margin: 0 8px; border-radius: var(--r-xs); background: var(--text-2); transform: rotate(45deg); }
 .world-spot-mark.spawn { border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 2px var(--text); transform: none; }
@@ -130,7 +132,7 @@
 .share-step > svg { flex: none; width: 22px; height: 22px; color: var(--text-2); }
 .share-step > span { display: grid; flex: 1; gap: 4px; }
 .share-step small { color: var(--text-3); font-size: var(--fs-label); line-height: 1.5; }
-.world-spot-face:not(.on) { box-shadow: 0 0 0 2px var(--danger); }
+.world-spot-face:not(.on, .plain) { box-shadow: 0 0 0 2px var(--danger); }
 .map-area-action.danger { color: var(--danger); }
 .map-area-action.danger svg { color: var(--danger); }
 .map-area-action.danger:hover { background: var(--danger-soft); }

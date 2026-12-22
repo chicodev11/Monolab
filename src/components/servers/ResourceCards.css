@@ -17,6 +17,6 @@
 .res-fill i { display: block; height: 100%; border-radius: inherit; background: var(--text-3); }
 .res-fill.high i { background: var(--warn); }
 .overview-console > .res-cards { flex: none; }
-@media (max-width: 1100px) { .res-cards { gap: 8px; } .res-card { gap: 8px; padding: 8px 12px; } .res-head svg, .res-value small { display: none; } }
-@media (max-width: 560px) { .res-trace, .res-fill { display: none; } }
+@media (max-width: 1100px) { .res-cards { gap: 8px; } .res-card { gap: 8px; padding: 8px 12px; } .res-head svg { display: none; } }
+@media (max-width: 900px) { .res-trace, .res-fill { display: none; } }
 @media (prefers-reduced-motion: no-preference) { .res-trace { animation: mx-fade 300ms ease-out backwards; } .res-fill i { transition: width 300ms var(--glide); } }

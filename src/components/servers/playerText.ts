@@ -12,7 +12,7 @@ export function playTime(seconds: number): string {
 
 export function awayText(times: { lastSeen?: number; playSeconds?: number | null } | undefined): string {
   const seen = times?.lastSeen ? tr("Last seen {0}", [relativeTime(times.lastSeen)]) : tr("Offline");
-  return times?.playSeconds ? `${seen} · ${tr("Played {0}", [playTime(times.playSeconds)])}` : seen;
+  return times?.playSeconds && times.playSeconds >= 60 ? `${seen} · ${tr("Played {0}", [playTime(times.playSeconds)])}` : seen;
 }
 
 export function statLabel(id: string): string {

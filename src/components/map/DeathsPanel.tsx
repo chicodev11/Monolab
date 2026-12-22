@@ -41,7 +41,7 @@ export function DeathsPanel({ on, marks, players, player, heads, onToggle, onPla
             <ListRow
               key={one.key}
               onClick={() => onFocus(one)}
-              leading={<span className="world-spot-face">{heads[one.uuid] ? <img src={heads[one.uuid]} alt="" /> : <Icon name="skull" />}</span>}
+              leading={<span className="world-spot-face plain">{heads[one.uuid] ? <img src={heads[one.uuid]} alt="" /> : <Icon name="skull" />}</span>}
               title={one.name}
               subtitle={
                 <span data-tip={one.text || undefined}>
