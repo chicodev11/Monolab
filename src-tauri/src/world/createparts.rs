@@ -5,11 +5,19 @@ pub struct Part {
     pub steps: (usize, usize),
     pub shift: [f32; 3],
     pub turn: Option<[f32; 3]>,
+    pub moves: Vec<Move>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Move {
+    Shift([f32; 3]),
+    Spin(usize, f32, [f32; 3]),
 }
 
 pub struct Joined {
     pub up: usize,
     pub right: usize,
+    pub open: bool,
     pub sheets: Vec<String>,
 }
 
@@ -23,6 +31,13 @@ const NO_SINGLE: [usize; 9] = [10, 14, 6, 11, 15, 7, 9, 13, 5];
 const NO_FLAT_SINGLE: [usize; 12] = [10, 14, 6, 11, 15, 7, 9, 13, 5, 8, 12, 4];
 const NO_MIDDLE: [usize; 11] = [2, 10, 6, 3, 11, 7, 1, 9, 5, 8, 4];
 const SQUARE: [usize; 4] = [10, 6, 9, 5];
+const WIDE: [usize; 46] = [
+    1, 2, 3, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21, 24, 25, 26, 27, 28, 29, 30, 32, 33, 34, 35, 36, 37, 38, 40, 41, 42, 43, 44, 45,
+    46, 48, 49, 50, 51, 52, 53, 54, 56, 57, 58,
+];
+const WIDE_ROOM: usize = 64;
+const MIDDLE: [f32; 3] = [8.0; 3];
+const START: [f32; 3] = [0.0; 3];
 
 fn dir_named(name: &str) -> usize {
     ["east", "west", "up", "down", "south", "north"].iter().position(|one| *one == name).unwrap_or(NORTH)
@@ -53,7 +68,128 @@ fn part(model: &str, steps: (usize, usize)) -> Part {
 }
 
 fn moved(model: &str, steps: (usize, usize), shift: [f32; 3]) -> Part {
-    Part { model: format!("create:block/{model}"), steps, shift, turn: None }
+    Part { model: format!("create:block/{model}"), steps, shift, turn: None, moves: Vec::new() }
+}
+
+fn posed(model: &str, moves: Vec<Move>) -> Part {
+    Part { moves, ..part(model, (0, 0)) }
+}
+
+fn heading(dir: usize) -> f32 {
+    [90.0, -90.0, 0.0, 0.0, 0.0, 180.0][dir]
+}
+
+fn beside(dir: usize) -> usize {
+    [SOUTH, NORTH, UP, DOWN, EAST ^ 1, EAST][dir]
+}
+
+fn turning_axis(facing: usize, first: bool) -> &'static str {
+    match (axis_of(facing), first) {
+        ("x", true) | ("z", false) => "y",
+        ("x", false) => "z",
+        ("y", false) => "z",
+        _ => "x",
+    }
+}
+
+fn gauge(kind: &str, facing: usize, first: bool) -> Vec<Part> {
+    let axis = turning_axis(facing, first);
+    let shows = |dir: usize| axis_of(dir) != "y" && dir != facing ^ 1 && axis_of(dir) != axis && (axis != "y" || dir == facing);
+    let mut out = vec![part("shaft", along(axis))];
+    for dir in (0..6).filter(|dir| shows(*dir)) {
+        let turn = vec![Move::Spin(1, heading(dir) - 90.0, MIDDLE)];
+        out.push(posed("gauge/dial", turn.clone()));
+        out.push(posed(&format!("gauge/{kind}/head"), turn));
+    }
+    out
+}
+
+fn deployer(facing: usize, first: bool) -> Vec<Part> {
+    let tilt = [0.0, 0.0, 270.0, 90.0, 0.0, 0.0][facing];
+    let towards = vec![Move::Spin(1, heading(facing), MIDDLE), Move::Spin(0, tilt, MIDDLE)];
+    let mut pole = towards.clone();
+    if first != (axis_of(facing) == "z") {
+        pole.push(Move::Spin(2, 90.0, MIDDLE));
+    }
+    vec![part("shaft", along(turning_axis(facing, first))), posed("deployer/pole", pole), posed("deployer/hand_pointing", towards)]
+}
+
+fn arm(ceiling: bool) -> Vec<Part> {
+    let mut at = vec![Move::Shift(MIDDLE)];
+    if ceiling {
+        at.push(Move::Spin(0, 180.0, START));
+    }
+    let mut out = vec![part("mechanical_arm/cog", (0, 0))];
+    let joints: [(&str, [f32; 3], f32); 4] = [
+        ("base", [0.0, 4.0, 0.0], 0.0),
+        ("lower_body", [0.0, 2.0, 0.0], 135.0),
+        ("upper_body", [0.0, 0.0, -14.0], -135.0),
+        ("claw_base", [0.0, 0.0, -15.0], -45.0),
+    ];
+    for (name, reach, bend) in joints {
+        at.push(Move::Shift(reach));
+        if bend != 0.0 {
+            at.push(Move::Spin(0, bend, START));
+        }
+        out.push(posed(&format!("mechanical_arm/{name}"), at.clone()));
+    }
+    for (name, side) in [("lower_claw_grip", -1.0), ("upper_claw_grip", 1.0)] {
+        let mut grip = at.clone();
+        grip.push(Move::Shift([0.0, side, -6.0]));
+        out.push(posed(&format!("mechanical_arm/{name}"), grip));
+    }
+    out
+}
+
+fn engine(props: &HashMap<String, String>) -> Vec<Part> {
+    let facing = match props.get("face").map(String::as_str) {
+        Some("ceiling") => DOWN,
+        Some("floor") => UP,
+        _ => dir_named(props.get("facing").map_or("north", String::as_str)),
+    };
+    let tilt = [90.0, 90.0, 0.0, 180.0, 90.0, 90.0][facing];
+    let towards = vec![Move::Spin(1, heading(facing), MIDDLE), Move::Spin(0, tilt, MIDDLE)];
+    let mut rod = towards.clone();
+    rod.push(Move::Shift([0.0, 16.0, 0.0]));
+    vec![posed("steam_engine/piston", towards), posed("steam_engine/linkage", rod)]
+}
+
+fn blaze(props: &HashMap<String, String>, facing: usize) -> Vec<Part> {
+    let heat = props.get("blaze").map_or("none", String::as_str);
+    let (body, rods) = match heat {
+        "none" => return Vec::new(),
+        "seething" => ("super", "superheated_rods"),
+        "fading" | "kindled" => ("idle", "rods"),
+        _ => ("inert", ""),
+    };
+    let mut out = vec![part(&format!("blaze_burner/blaze/{body}"), from_south(facing ^ 1))];
+    if !rods.is_empty() {
+        out.push(moved(&format!("blaze_burner/{rods}_small"), (0, 0), [0.0, 2.0, 0.0]));
+        out.push(moved(&format!("blaze_burner/{rods}_large"), (0, 0), [0.0, -3.0, 0.0]));
+    }
+    out
+}
+
+fn flaps(model: &str, dir: usize) -> impl Iterator<Item = Part> + '_ {
+    (0..4).map(move |at| moved(model, from_south(dir ^ 1), [-3.0 * at as f32, 0.0, 0.0]))
+}
+
+fn tunnel(props: &HashMap<String, String>) -> Vec<Part> {
+    let axis = props.get("axis").map_or("x", String::as_str);
+    let shape = props.get("shape").map_or("straight", String::as_str);
+    let open = |dir: usize| {
+        if axis_of(dir) == axis {
+            return true;
+        }
+        let positive = dir.is_multiple_of(2) != (axis_of(dir) == "z");
+        match shape {
+            "cross" => true,
+            "t_left" => !positive,
+            "t_right" => positive,
+            _ => false,
+        }
+    };
+    [EAST, EAST ^ 1, SOUTH, NORTH].into_iter().filter(|dir| open(*dir)).flat_map(|dir| flaps("belt_tunnel/flap", dir)).collect()
 }
 
 fn belt(props: &HashMap<String, String>) -> Vec<Part> {
@@ -70,10 +206,9 @@ fn belt(props: &HashMap<String, String>) -> Vec<Part> {
         "end" => "end",
         _ => "middle",
     };
-    let heading = [90.0, -90.0, 0.0, 0.0, 0.0, 180.0][facing];
     let turn = [
         if !diagonal && slope != "horizontal" { 90.0 } else { 0.0 },
-        heading + if slope == "upward" { 180.0 } else { 0.0 } + if sideways { 270.0 } else { 0.0 },
+        heading(facing) + if slope == "upward" { 180.0 } else { 0.0 } + if sideways { 270.0 } else { 0.0 },
         if sideways { 90.0 } else { 0.0 },
     ];
     let mut strip = part(&format!("belt/{}{shape}", if diagonal { "diagonal_" } else { "" }), (0, 0));
@@ -95,6 +230,7 @@ pub fn parts(block: &str, props: &HashMap<String, String>) -> Option<Vec<Part>> 
     let facing = dir_named(props.get("facing").map_or("north", String::as_str));
     let axis = props.get("axis").map_or("y", String::as_str);
     let yes = |key: &str| props.get(key).is_some_and(|one| one == "true");
+    let first = props.get("axis_along_first").is_none_or(|one| one == "true");
     let half = |dir: usize| part("shaft_half", from_south(dir));
     let plain = name.strip_prefix("andesite_").or_else(|| name.strip_prefix("brass_")).unwrap_or(name);
     Some(match plain {
@@ -131,8 +267,39 @@ pub fn parts(block: &str, props: &HashMap<String, String>) -> Option<Vec<Part>> 
             vec![part(&format!("mechanical_saw/blade_{blade}_inactive"), from_south(facing))]
         }
         "funnel" | "belt_funnel" if axis_of(facing) != "y" && props.get("shape").is_none_or(|one| one != "retracted") => {
-            (0..4).map(|at| moved(&format!("{plain}/flap"), from_south(facing ^ 1), [-3.0 * at as f32, 0.0, 0.0])).collect()
+            flaps(&format!("{plain}/flap"), facing).collect()
         }
+        "tunnel" => tunnel(props),
+        "speedometer" | "stressometer" => gauge(plain, facing, first),
+        "deployer" => deployer(facing, first),
+        "mechanical_piston" | "sticky_mechanical_piston" => vec![part("shaft", along(turning_axis(facing, first)))],
+        "mechanical_arm" => arm(yes("ceiling")),
+        "steam_engine" => engine(props),
+        "blaze_burner" => blaze(props, facing),
+        "rope_pulley" => {
+            let across = props.get("axis").map_or("x", String::as_str);
+            let coil = if across == "z" { SOUTH } else { EAST };
+            vec![
+                part("shaft", along(across)),
+                part("rope_pulley/rope_coil", from_south(coil)),
+                part("rope_pulley/rope_half_magnet", (0, 0)),
+            ]
+        }
+        "hose_pulley" => {
+            let side = beside(facing);
+            vec![half(side), part("hose_pulley/rope_coil", from_south(side & !1)), part("hose_pulley/rope_half_magnet", (0, 0))]
+        }
+        "elevator_pulley" => vec![
+            part("shaft", along(axis_of(beside(facing)))),
+            part("elevator_pulley/rope_coil", from_south(facing)),
+            part("elevator_pulley/pulley_magnet", from_south(facing ^ 1)),
+        ],
+        "mechanical_harvester" => vec![part("mechanical_harvester/blade", from_south(facing))],
+        "hand_crank" => vec![part("hand_crank/handle", from_south(facing ^ 1))],
+        "weighted_ejector" => {
+            vec![part("shaft", along(axis_of(beside(facing)))), part("weighted_ejector/top", from_south(facing ^ 1))]
+        }
+        "spout" => ["top", "middle", "bottom"].map(|one| part(&format!("spout/{one}"), (0, 0))).into(),
         _ => {
             let color = name.strip_suffix("_toolbox")?;
             let steps = from_south(facing ^ 1);
@@ -149,13 +316,64 @@ pub fn alone(block: &str) -> bool {
     block == "create:belt"
 }
 
+fn rows(masks: &[usize], room: usize, folder: &str) -> Vec<String> {
+    let mut sheets = vec![String::new(); room];
+    for (at, mask) in masks.iter().enumerate() {
+        sheets[*mask] = format!("create:block/{folder}/{}", at + 1);
+    }
+    sheets
+}
+
+fn pairs(folder: &str, first: usize, second: usize, order: [usize; 4]) -> Vec<String> {
+    let name = |mask: usize| match order[usize::from(mask & first != 0) + 2 * usize::from(mask & second != 0)] {
+        0 => String::new(),
+        at => format!("create:block/{folder}/{at}"),
+    };
+    (0..16).map(name).collect()
+}
+
+fn family(name: &str, short: &str) -> Option<Vec<String>> {
+    let folder = format!("{short}_connected");
+    let glass = name.strip_suffix("_pane").unwrap_or(name);
+    let file = short.rsplit('/').next().unwrap_or(short);
+    if short.starts_with("scaffold/") && name.ends_with("_scaffolding") {
+        return Some(pairs(&folder, 8, 4, [0, 1, 2, 3]));
+    }
+    if name == "creative_casing" {
+        let order: Vec<usize> = (1..16).collect();
+        return Some(rows(&order, 16, &folder));
+    }
+    if name.ends_with("_casing") || (name.ends_with("_scaffolding") && file.ends_with("_casing")) {
+        return Some(rows(&WIDE, WIDE_ROOM, &folder));
+    }
+    if short.starts_with("palettes/stone_types/") {
+        if short.contains("/cap/") {
+            return Some(rows(&WIDE, WIDE_ROOM, &folder));
+        }
+        if short.contains("/layered/") {
+            return Some(pairs(&folder, 8, 4, [0, 2, 3, 1]));
+        }
+        return short.contains("/pillar/").then(|| rows(&WHOLE, 16, &folder));
+    }
+    if short == "palettes/framed_glass" {
+        return Some(match glass {
+            "framed_glass" => rows(&WIDE, WIDE_ROOM, &folder),
+            "horizontal_framed_glass" => pairs("palettes/horizontal_framed_glass_connected", 8, 4, [0, 2, 3, 1]),
+            "vertical_framed_glass" => pairs("palettes/vertical_framed_glass_connected", 1, 2, [0, 1, 2, 3]),
+            _ => return None,
+        });
+    }
+    (glass.ends_with("_window") && file == glass).then(|| pairs(&folder, 1, 2, [0, 1, 2, 3]))
+}
+
 pub fn joined(block: &str, props: &HashMap<String, String>, dir: usize, texture: &str) -> Option<Joined> {
     let name = block.strip_prefix("create:")?;
     let short = texture.strip_prefix("create:block/")?;
     let positive = dir.is_multiple_of(2);
     let mut up = if dir / 2 == 1 { NORTH } else { UP };
     let mut right = if dir / 2 == 0 { SOUTH } else { EAST ^ 1 };
-    let (folder, masks): (String, &[usize]) = match name {
+    let mut open = false;
+    let sheets = match name {
         "item_vault" => {
             let axis = props.get("axis").map_or("x", String::as_str);
             let large = props.get("large").is_some_and(|one| one == "true");
@@ -172,14 +390,26 @@ pub fn joined(block: &str, props: &HashMap<String, String>, dir: usize, texture:
                 (false, true) => &NO_FLAT_SINGLE,
                 (false, false) => &NO_MIDDLE,
             };
-            (format!("{}_{}", short.strip_suffix("_small")?, if large { "large" } else { "medium" }), masks)
+            rows(masks, 16, &format!("{}_{}", short.strip_suffix("_small")?, if large { "large" } else { "medium" }))
         }
         "fluid_tank" | "creative_fluid_tank" => match short {
-            "fluid_tank" | "creative_fluid_tank" => (format!("{short}_connected"), &WHOLE),
-            "fluid_tank_top" | "fluid_tank_inner" => (format!("{short}_connected"), &NO_SINGLE),
+            "fluid_tank" | "creative_fluid_tank" => rows(&WHOLE, 16, &format!("{short}_connected")),
+            "fluid_tank_top" | "fluid_tank_inner" => rows(&NO_SINGLE, 16, &format!("{short}_connected")),
             _ => return None,
         },
-        _ => return None,
+        _ => {
+            let axis = props.get("axis").map_or("y", String::as_str);
+            if short.contains("/pillar/") && axis != "y" {
+                if dir / 2 == 1 && axis == "x" {
+                    (up, right) = (EAST, NORTH);
+                } else if dir / 2 != 1 && axis_of(dir) != axis {
+                    up = if axis == "x" { EAST } else { NORTH };
+                    right = if positive { UP } else { DOWN };
+                }
+            }
+            open = true;
+            family(name, short)?
+        }
     };
     if positive {
         right ^= 1;
@@ -188,11 +418,7 @@ pub fn joined(block: &str, props: &HashMap<String, String>, dir: usize, texture:
         up ^= 1;
         right ^= 1;
     }
-    let mut sheets = vec![String::new(); 16];
-    for (at, mask) in masks.iter().enumerate() {
-        sheets[*mask] = format!("create:block/{folder}/{}", at + 1);
-    }
-    Some(Joined { up, right, sheets })
+    Some(Joined { up, right, open, sheets })
 }
 
 #[cfg(test)]
@@ -231,5 +457,90 @@ mod tests {
         assert_eq!(front.sheets[0], "");
         let side = joined("create:item_vault", &vault, EAST, "create:block/vault/vault_side_small").unwrap();
         assert_eq!((side.up, side.right), (NORTH, DOWN));
+    }
+
+    fn models(block: &str, list: &[(&str, &str)]) -> Vec<String> {
+        let found = parts(block, &props(list)).unwrap();
+        found.into_iter().map(|one| one.model.trim_start_matches("create:block/").to_string()).collect()
+    }
+
+    #[test]
+    fn gauges_show_a_dial_on_the_open_sides() {
+        let flat = [("facing", "up"), ("axis_along_first", "true")];
+        assert_eq!(models("create:speedometer", &flat).iter().filter(|one| *one == "gauge/dial").count(), 2);
+        assert!(models("create:stressometer", &flat).contains(&"gauge/stressometer/head".to_string()));
+        let wall = parts("create:speedometer", &props(&[("facing", "east"), ("axis_along_first", "true")])).unwrap();
+        assert_eq!(wall.len(), 3);
+        assert_eq!(wall[1].moves, [Move::Spin(1, 0.0, MIDDLE)]);
+        let side = parts("create:speedometer", &props(&[("facing", "north"), ("axis_along_first", "true")])).unwrap();
+        assert_eq!(side.len(), 3);
+    }
+
+    #[test]
+    fn blazes_follow_the_heat() {
+        assert!(models("create:blaze_burner", &[("blaze", "none")]).is_empty());
+        assert_eq!(models("create:blaze_burner", &[("blaze", "smouldering")]), ["blaze_burner/blaze/inert"]);
+        assert_eq!(models("create:blaze_burner", &[("blaze", "seething")])[1], "blaze_burner/superheated_rods_small");
+        let north = parts("create:blaze_burner", &props(&[("blaze", "kindled"), ("facing", "north")])).unwrap();
+        assert_eq!(north[0].steps, (0, 0));
+    }
+
+    #[test]
+    fn tunnels_hang_flaps_where_belts_pass() {
+        assert_eq!(models("create:andesite_tunnel", &[("axis", "x"), ("shape", "straight")]).len(), 8);
+        assert_eq!(models("create:brass_tunnel", &[("axis", "z"), ("shape", "cross")]).len(), 16);
+        let left = parts("create:brass_tunnel", &props(&[("axis", "z"), ("shape", "t_left")])).unwrap();
+        assert_eq!(left.len(), 12);
+        assert_eq!(left[0].steps, from_south(EAST));
+    }
+
+    #[test]
+    fn arms_hang_from_ceilings() {
+        let stands = arm(false);
+        assert_eq!(stands.len(), 7);
+        assert_eq!(stands[1].moves, [Move::Shift(MIDDLE), Move::Shift([0.0, 4.0, 0.0])]);
+        assert_eq!(arm(true)[1].moves[1], Move::Spin(0, 180.0, START));
+    }
+
+    #[test]
+    fn engines_deployers_and_pulleys_have_their_parts() {
+        let engine = parts("create:steam_engine", &props(&[("face", "floor"), ("facing", "north")])).unwrap();
+        assert_eq!(engine[0].moves, [Move::Spin(1, 0.0, MIDDLE), Move::Spin(0, 0.0, MIDDLE)]);
+        assert_eq!(engine[1].model, "create:block/steam_engine/linkage");
+        let deployer = parts("create:deployer", &props(&[("facing", "south"), ("axis_along_first", "false")])).unwrap();
+        assert_eq!(deployer[1].moves.len(), 3);
+        assert_eq!(deployer[2].moves.len(), 2);
+        assert_eq!(models("create:rope_pulley", &[("axis", "z")]).len(), 3);
+        assert_eq!(parts("create:hose_pulley", &props(&[("facing", "north")])).unwrap()[0].steps, from_south(EAST));
+        assert_eq!(models("create:elevator_pulley", &[("facing", "east")])[1], "elevator_pulley/rope_coil");
+    }
+
+    #[test]
+    fn casings_look_at_eight_neighbours() {
+        let casing = joined("create:andesite_casing", &props(&[]), EAST, "create:block/andesite_casing").unwrap();
+        assert!(casing.open);
+        assert_eq!(casing.sheets.len(), WIDE_ROOM);
+        assert_eq!(casing.sheets[1], "create:block/andesite_casing_connected/1");
+        assert_eq!(casing.sheets[58], "create:block/andesite_casing_connected/46");
+        assert_eq!(casing.sheets.iter().filter(|one| !one.is_empty()).count(), 46);
+        assert!(joined("create:andesite_encased_shaft", &props(&[]), EAST, "create:block/andesite_casing").is_none());
+    }
+
+    #[test]
+    fn windows_scaffolds_and_stone_join_one_way() {
+        let sheet = |block: &str, texture: &str, mask: usize| {
+            let found = joined(block, &props(&[]), SOUTH, &format!("create:block/{texture}")).unwrap();
+            found.sheets[mask].trim_start_matches("create:block/").to_string()
+        };
+        assert_eq!(sheet("create:oak_window", "palettes/oak_window", 3 | 8), "palettes/oak_window_connected/3");
+        assert_eq!(sheet("create:oak_window_pane", "palettes/oak_window", 4 | 8), "");
+        assert_eq!(sheet("create:andesite_scaffolding", "scaffold/andesite_scaffold", 8), "scaffold/andesite_scaffold_connected/1");
+        let layered = "palettes/stone_types/layered/calcite_cut_layered";
+        assert_eq!(sheet("create:layered_calcite", layered, 12), format!("{layered}_connected/1"));
+        assert_eq!(sheet("create:layered_calcite", layered, 8), format!("{layered}_connected/2"));
+        assert_eq!(sheet("create:vertical_framed_glass", "palettes/framed_glass", 1), "palettes/vertical_framed_glass_connected/1");
+        let lying =
+            joined("create:calcite_pillar", &props(&[("axis", "x")]), UP, "create:block/palettes/stone_types/pillar/calcite_cut_pillar");
+        assert_eq!(lying.map(|one| (one.up, one.right, one.sheets.len())), Some((EAST, SOUTH, 16)));
     }
 }

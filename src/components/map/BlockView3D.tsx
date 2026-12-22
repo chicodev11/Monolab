@@ -4,7 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { BlockArea, BlockBox, BlockChange, BlockSkins } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
-import { kindFlags } from "./tileBuild";
+import { dryOf, kindFlags } from "./tileBuild";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { SegmentedControl } from "../primitives";
@@ -54,7 +54,7 @@ function decode(cells: string) {
 
 function makeGrid(box: BlockBox, changes: BlockChange[]): Grid {
   const now = decode(box.cells);
-  const index = new Map(box.names.map((name, at) => [name, at]));
+  const index = new Map(box.names.map((name, at) => [name, at] as const).reverse());
   const loose = new Map<string, number>();
   box.names.forEach((name, at) => {
     if (!loose.has(bare(name))) loose.set(bare(name), at);
@@ -606,7 +606,7 @@ export function BlockView3D({
     setError("");
     commands
       .blockBox(serverId, area, extra)
-      .then((found) => !gone && setBox(found))
+      .then((found) => !gone && setBox({ ...found, names: found.names.map(dryOf) }))
       .catch((failure) => !gone && setError(String(failure)));
     return () => {
       gone = true;

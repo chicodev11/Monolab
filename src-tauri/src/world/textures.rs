@@ -631,6 +631,7 @@ fn tint_color(kind: &str) -> u32 {
 pub struct LookJoin {
     pub up: u8,
     pub right: u8,
+    pub open: bool,
     pub sheets: Vec<String>,
 }
 
@@ -736,6 +737,7 @@ fn whole_model<A: Assets>(
     if let Some(parent) = model.get("parent").and_then(|one| one.as_str()) {
         whole_model(zip, parent, textures, elements, cross, solid, depth + 1);
     }
+    inner_model(zip, &model, textures, elements, solid, depth);
     if let Some(own) = model.get("textures").and_then(|one| one.as_object()) {
         for (key, value) in own {
             textures.insert(key.clone(), value.clone());
@@ -1411,6 +1413,58 @@ fn turn_free(point: [f32; 3], degrees: [f32; 3]) -> [f32; 3] {
     [x + 8.0, y + 8.0, z + 8.0]
 }
 
+fn moved_by(mut point: [f32; 3], moves: &[createparts::Move]) -> [f32; 3] {
+    for one in moves.iter().rev() {
+        point = match one {
+            createparts::Move::Shift(by) => shift(point, *by),
+            createparts::Move::Spin(axis, degrees, pivot) => spin_about(point, *axis, *degrees, *pivot),
+        };
+    }
+    point
+}
+
+fn spin_about(point: [f32; 3], axis: usize, degrees: f32, pivot: [f32; 3]) -> [f32; 3] {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+    let (first, second) = (point[a] - pivot[a], point[b] - pivot[b]);
+    let mut out = point;
+    out[a] = first * cos - second * sin + pivot[a];
+    out[b] = first * sin + second * cos + pivot[b];
+    out
+}
+
+fn box_quads(part: &LookBox) -> Vec<LookQuad> {
+    let ends = [&part.from, &part.to];
+    let corners: [[[usize; 3]; 4]; 6] = [
+        [[1, 1, 1], [1, 1, 0], [1, 0, 1], [1, 0, 0]],
+        [[0, 1, 0], [0, 1, 1], [0, 0, 0], [0, 0, 1]],
+        [[0, 1, 0], [1, 1, 0], [0, 1, 1], [1, 1, 1]],
+        [[0, 0, 1], [1, 0, 1], [0, 0, 0], [1, 0, 0]],
+        [[0, 1, 1], [1, 1, 1], [0, 0, 1], [1, 0, 1]],
+        [[1, 1, 0], [0, 1, 0], [1, 0, 0], [0, 0, 0]],
+    ];
+    let place = |corner: &[usize; 3]| {
+        let point = [0, 1, 2].map(|at| ends[corner[at]][at]);
+        match &part.spin {
+            Some(spin) => spin_about(point, spin.axis as usize, spin.angle, [spin.origin[0], spin.origin[1], spin.origin[2]]),
+            None => point,
+        }
+    };
+    let quad = |face: &LookFace| {
+        let [u0, v0, u1, v1] = [0, 1, 2, 3].map(|at| face.uv[at] / 16.0);
+        let round = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+        let turned = |at: usize| round[(at + face.turn as usize) % 4];
+        LookQuad {
+            texture: face.texture.clone(),
+            tint: face.tint,
+            biome: face.biome,
+            points: corners[face.dir as usize].iter().flat_map(place).collect(),
+            uvs: [turned(0), turned(1), turned(3), turned(2)].concat(),
+        }
+    };
+    part.faces.iter().map(quad).collect()
+}
+
 fn add_part<A: Assets>(zip: &mut A, look: &mut BlockLook, part: &createparts::Part) {
     let mut textures = HashMap::new();
     let mut elements = None;
@@ -1425,10 +1479,105 @@ fn add_part<A: Assets>(zip: &mut A, look: &mut BlockLook, part: &createparts::Pa
                 quad.points = quad.points.as_chunks::<3>().0.iter().flat_map(|one| turn_free(*one, turn)).collect();
             }
         }
-        look.quads.extend(quads);
+        look.quads.extend(posed(quads, &part.moves));
         return;
     }
-    look.boxes.extend(element_boxes(&elements.unwrap_or_default(), &textures, &placing, (0xff_ff_ff, 0), part.shift));
+    let boxes = element_boxes(&elements.unwrap_or_default(), &textures, &placing, (0xff_ff_ff, 0), part.shift);
+    if part.moves.is_empty() {
+        look.boxes.extend(boxes);
+    } else {
+        look.quads.extend(posed(boxes.iter().flat_map(box_quads).collect(), &part.moves));
+    }
+}
+
+fn posed(mut quads: Vec<LookQuad>, moves: &[createparts::Move]) -> Vec<LookQuad> {
+    for quad in &mut quads {
+        quad.points = quad.points.as_chunks::<3>().0.iter().flat_map(|one| moved_by(*one, moves)).collect();
+    }
+    quads
+}
+
+fn join_of<A: Assets>(zip: &mut A, block: &str, props: &HashMap<String, String>, face: &LookFace) -> Option<LookJoin> {
+    let found = createparts::joined(block, props, face.dir as usize, &face.texture)?;
+    let known = |zip: &mut A, sheet: &str| {
+        let (namespace, path) = split_id(sheet);
+        zip.has(&format!("assets/{namespace}/textures/{path}.png"))
+    };
+    if found.open && !found.sheets.iter().filter(|one| !one.is_empty()).all(|one| known(zip, one)) {
+        return None;
+    }
+    Some(LookJoin { up: found.up as u8, right: found.right as u8, open: found.open, sheets: found.sheets })
+}
+
+fn sheet_size<A: Assets>(zip: &mut A, texture: &str) -> Option<(f32, f32)> {
+    let (namespace, path) = split_id(texture);
+    let image = image::load_from_memory(&read(zip, &format!("assets/{namespace}/textures/{path}.png"))?).ok()?;
+    Some((image.width() as f32, image.height() as f32))
+}
+
+fn backpack_look<A: Assets>(zip: &mut A, name: &str, props: &HashMap<String, String>) -> Option<BlockLook> {
+    let known = |zip: &mut A, one: &String| zip.has(&format!("assets/travelersbackpack/textures/{one}.png"));
+    let folders = ["model", "model/travelers_backpack", "models", "entity", "block"];
+    let kinds = [name, "standard"];
+    let path = kinds.iter().flat_map(|kind| folders.map(|folder| format!("{folder}/{kind}"))).find(|one| known(zip, one))?;
+    let texture = format!("travelersbackpack:{path}");
+    let sheet = sheet_size(zip, &texture)?;
+    let placing = Placing { x_steps: 0, y_steps: facing_steps(props), uvlock: false };
+    let small = sheet.0 < 64.0 || sheet.1 < 32.0;
+    let part = |from: [f32; 3], to: [f32; 3], at: (f32, f32)| {
+        let size = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+        let faces = if small { plain_faces(&texture, [0.0, 0.0, 16.0, 16.0]) } else { skin_faces(&texture, at, size, sheet, 0xff_ff_ff) };
+        place_box(from, to, faces, &placing, None)
+    };
+    made(vec![
+        part([3.0, 1.0, 5.0], [13.0, 10.0, 10.0], (0.0, 9.0)),
+        part([3.0, 10.0, 5.0], [13.0, 11.0, 10.0], (0.0, 3.0)),
+        part([3.0, 0.0, 6.0], [13.0, 1.0, 10.0], (0.0, 34.0)),
+        part([4.0, 1.5, 10.0], [12.0, 7.5, 12.0], (0.0, 24.0)),
+    ])
+}
+
+fn code_drawn<A: Assets>(zip: &mut A, block: &str, state: &str, props: &HashMap<String, String>) -> Option<BlockLook> {
+    let (space, name) = split_id(block);
+    if space == "travelersbackpack" {
+        return backpack_look(zip, name, props);
+    }
+    if space != "lootr" {
+        return None;
+    }
+    let plain = name.strip_prefix("lootr_").unwrap_or(name);
+    let twin = match plain {
+        "barrel" | "chest" | "trapped_chest" | "shulker_box" | "decorated_pot" => plain,
+        "shulker" => "shulker_box",
+        "inventory" => "chest",
+        _ => return None,
+    };
+    let rest = state.find('[').map_or("", |at| &state[at..]);
+    block_look(zip, &format!("minecraft:{twin}{rest}"))
+}
+
+fn inner_model<A: Assets>(
+    zip: &mut A,
+    model: &serde_json::Value,
+    textures: &mut HashMap<String, serde_json::Value>,
+    elements: &mut Option<Vec<serde_json::Value>>,
+    solid: &mut Option<(String, bool)>,
+    depth: u32,
+) {
+    let custom = model.get("loader").is_some() && model.get("elements").is_none() && model.get("parent").is_none();
+    let Some(map) = model.as_object().filter(|_| custom) else { return };
+    let first = ["unopened", "closed", "base", "default", "vanilla", "model"].iter().filter_map(|key| map.get(*key));
+    for one in first {
+        let parent = one.as_str().or_else(|| one.get("parent").and_then(|value| value.as_str()));
+        let Some(parent) = parent.filter(|id| !id.ends_with(".obj")) else { continue };
+        whole_model(zip, parent, textures, elements, &mut false, solid, depth + 1);
+        if let Some(own) = one.get("textures").and_then(|value| value.as_object()) {
+            textures.extend(own.iter().map(|(key, value)| (key.clone(), value.clone())));
+        }
+        if elements.is_some() || solid.is_some() {
+            return;
+        }
+    }
 }
 
 fn block_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
@@ -1504,6 +1653,9 @@ fn block_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
             continue;
         }
         if elements.is_empty() {
+            if let Some(found) = code_drawn(zip, &bare_name, block, &props) {
+                return Some(found);
+            }
             let Some(texture) = follow(&textures, textures.get("particle")) else { continue };
             let faces = (0..6)
                 .map(|dir| LookFace {
@@ -1531,18 +1683,11 @@ fn block_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
     }
     for part in &mut look.boxes {
         for face in &mut part.faces {
-            face.join = createparts::joined(&bare_name, &props, face.dir as usize, &face.texture).map(|one| LookJoin {
-                up: one.up as u8,
-                right: one.right as u8,
-                sheets: one.sheets,
-            });
+            face.join = join_of(zip, &bare_name, &props, face);
         }
     }
     if look.boxes.is_empty() && look.cross.is_empty() && look.quads.is_empty() {
-        if look.hidden {
-            return Some(look);
-        }
-        return None;
+        return code_drawn(zip, &bare_name, block, &props).or_else(|| look.hidden.then_some(look));
     }
     look.hidden = false;
     look.full = look.cross.is_empty()
@@ -1890,6 +2035,109 @@ mod tests {
         assert_eq!(value, serde_json::json!({"a": [1, 2], "b": "http://x,]"}));
     }
 
+    #[derive(Default)]
+    struct Made(HashMap<String, Vec<u8>>);
+
+    impl Made {
+        fn text(&mut self, path: &str, value: serde_json::Value) {
+            self.0.insert(format!("assets/{path}.json"), value.to_string().into_bytes());
+        }
+
+        fn picture(&mut self, path: &str, size: (u32, u32)) {
+            let mut out = Vec::new();
+            RgbaImage::new(size.0, size.1).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+            self.0.insert(format!("assets/{path}.png"), out);
+        }
+    }
+
+    impl Assets for Made {
+        fn bytes(&mut self, path: &str) -> Option<Vec<u8>> {
+            self.0.get(path).cloned()
+        }
+
+        fn has(&mut self, path: &str) -> bool {
+            self.0.contains_key(path)
+        }
+    }
+
+    fn cube_model(texture: &str, to: [f32; 3]) -> serde_json::Value {
+        let faces: serde_json::Map<String, serde_json::Value> =
+            FACE_KEYS.iter().map(|key| (key.to_string(), serde_json::json!({"texture": "#all", "uv": [0, 0, 8, 16]}))).collect();
+        serde_json::json!({"textures": {"all": texture}, "elements": [{"from": [0, 0, 0], "to": to, "faces": faces}]})
+    }
+
+    fn middle_of(quad: &LookQuad) -> [f32; 3] {
+        [0, 1, 2].map(|axis| (quad.points.iter().skip(axis).step_by(3).sum::<f32>() / 4.0 * 100.0).round() / 100.0)
+    }
+
+    #[test]
+    fn puts_free_parts_where_their_moves_say() {
+        let mut zip = Made::default();
+        zip.text("create/models/block/deployer/pole", cube_model("create:block/pole", [16.0, 16.0, 4.0]));
+        let mut look = BlockLook::default();
+        let spin = |axis, degrees| createparts::Move::Spin(axis, degrees, [8.0; 3]);
+        let part =
+            |moves| createparts::Part { model: "create:block/deployer/pole".into(), steps: (0, 0), shift: [0.0; 3], turn: None, moves };
+        add_part(&mut zip, &mut look, &part(vec![spin(1, 90.0)]));
+        assert!(look.boxes.is_empty());
+        assert_eq!(look.quads.len(), 6);
+        assert_eq!(middle_of(&look.quads[5]), [0.0, 8.0, 8.0]);
+        assert_eq!(look.quads[4].uvs, [0.0, 0.0, 0.5, 0.0, 0.0, 1.0, 0.5, 1.0]);
+        let mut look = BlockLook::default();
+        add_part(&mut zip, &mut look, &part(vec![createparts::Move::Shift([0.0, 16.0, 0.0]), spin(0, 90.0)]));
+        assert_eq!(middle_of(&look.quads[5]), [8.0, 32.0, 8.0]);
+    }
+
+    #[test]
+    fn joins_casings_only_when_every_sheet_is_there() {
+        let mut zip = Made::default();
+        zip.text("create/blockstates/andesite_casing", serde_json::json!({"variants": {"": {"model": "create:block/andesite_casing"}}}));
+        zip.text("create/models/block/andesite_casing", cube_model("create:block/andesite_casing", [16.0; 3]));
+        let join = |zip: &mut Made| block_look(zip, "create:andesite_casing").unwrap().boxes[0].faces[0].join.clone();
+        assert!(join(&mut zip).is_none());
+        for at in 1..=46 {
+            zip.picture(&format!("create/textures/block/andesite_casing_connected/{at}"), (16, 16));
+        }
+        let found = join(&mut zip).unwrap();
+        assert!(found.open);
+        assert_eq!(found.sheets.len(), 64);
+    }
+
+    #[test]
+    fn gives_backpacks_a_body() {
+        let mut zip = Made::default();
+        zip.text("travelersbackpack/blockstates/blaze", serde_json::json!({"variants": {"": {"model": "travelersbackpack:block/blaze"}}}));
+        zip.text("travelersbackpack/models/block/blaze", serde_json::json!({"textures": {"particle": "minecraft:block/stone"}}));
+        assert!(block_look(&mut zip, "travelersbackpack:blaze[facing=east]").unwrap().full);
+        zip.picture("travelersbackpack/textures/model/blaze", (64, 64));
+        let look = block_look(&mut zip, "travelersbackpack:blaze[facing=east]").unwrap();
+        assert_eq!(look.boxes.len(), 4);
+        assert!(!look.full);
+        assert_eq!(look.boxes[0].faces[0].texture, "travelersbackpack:model/blaze");
+        assert_eq!(look.boxes[3].to[0], 12.0);
+        zip.picture("travelersbackpack/textures/model/standard", (64, 64));
+        assert_eq!(block_look(&mut zip, "travelersbackpack:cow").unwrap().boxes[0].faces[0].texture, "travelersbackpack:model/standard");
+    }
+
+    #[test]
+    fn borrows_the_barrel_for_loot_barrels() {
+        let mut zip = Made::default();
+        zip.text(
+            "minecraft/blockstates/barrel",
+            serde_json::json!({"variants": {"facing=up,open=false": {"model": "minecraft:block/barrel"}, "facing=east,open=false": {"model": "minecraft:block/barrel", "x": 90, "y": 90}}}),
+        );
+        zip.text("minecraft/models/block/barrel", cube_model("minecraft:block/barrel_side", [16.0; 3]));
+        assert_eq!(block_look(&mut zip, "lootr:barrel[facing=east,open=false]").unwrap().boxes[0].faces[0].texture, "block/barrel_side");
+        zip.text("lootr/blockstates/barrel", serde_json::json!({"variants": {"": {"model": "lootr:block/barrel"}}}));
+        zip.text(
+            "lootr/models/block/barrel",
+            serde_json::json!({"loader": "lootr:custom_barrel", "opened": {"parent": "lootr:block/open"}, "unopened": {"parent": "lootr:block/shut"}}),
+        );
+        zip.text("lootr/models/block/shut", cube_model("lootr:block/shut", [16.0; 3]));
+        assert_eq!(block_look(&mut zip, "lootr:barrel[facing=up,open=false]").unwrap().boxes[0].faces[0].texture, "lootr:block/shut");
+        assert!(block_look(&mut zip, "lootr:trophy").is_none());
+    }
+
     #[test]
     #[ignore]
     fn draws_blocks_from_real_mods() {
@@ -1955,6 +2203,46 @@ mod tests {
         assert!(casing.full);
         assert!(casing.boxes[0].faces[0].texture.starts_with("create:"));
         assert!(face_image(&mut pack, &casing.boxes[0].faces[0].texture).is_some());
+        assert!(casing.boxes[0].faces[0].join.is_some());
+        for name in [
+            "create:steam_engine[face=floor,facing=north]",
+            "create:mechanical_arm[ceiling=false]",
+            "create:speedometer[axis_along_first=true,facing=up]",
+            "create:stressometer[axis_along_first=true,facing=up]",
+            "create:blaze_burner[blaze=kindled,facing=north]",
+            "create:andesite_tunnel[axis=x,shape=straight]",
+            "create:rope_pulley[axis=x]",
+            "create:hose_pulley[facing=north]",
+            "create:elevator_pulley[facing=north]",
+            "create:deployer[axis_along_first=true,facing=north]",
+            "create:mechanical_harvester[facing=north]",
+            "create:hand_crank[facing=up]",
+            "create:weighted_ejector[facing=north]",
+            "create:spout",
+        ] {
+            let (block, props) = state_props(name);
+            for part in createparts::parts(&block, &props).unwrap() {
+                let mut look = BlockLook::default();
+                add_part(&mut pack, &mut look, &part);
+                assert!(look.boxes.len() + look.quads.len() > 0, "{name} has no {}", part.model);
+            }
+            println!("{name} {:?}", size(&block_look(&mut pack, name).unwrap()));
+        }
+        for name in [
+            "create:oak_window",
+            "create:framed_glass",
+            "create:layered_calcite",
+            "create:calcite_pillar[axis=y]",
+            "create:andesite_scaffolding",
+        ] {
+            let look = block_look(&mut pack, name).unwrap();
+            assert!(look.boxes.iter().flat_map(|one| &one.faces).any(|face| face.join.is_some()), "{name}");
+        }
+        for name in ["standard", "blaze", "bookshelf"] {
+            let look = block_look(&mut pack, &format!("travelersbackpack:{name}[facing=north]")).unwrap();
+            assert!(!look.full, "{name}");
+        }
+        assert!(block_look(&mut pack, "lootr:barrel[facing=up,open=false]").is_some());
     }
 
     #[test]

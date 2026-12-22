@@ -9,7 +9,7 @@ import { PX, dispose, makePerson, reducedMotion, shaded, type Dress } from "./Bl
 import { putCell } from "./deepSlices";
 import { DeepView } from "./deepView";
 import { FarView } from "./farView";
-import type { Built } from "./tileBuild";
+import { looksWanted, type Built } from "./tileBuild";
 import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
 import { LiveThings } from "./liveThings";
 import { MobBook } from "./mobBook";
@@ -168,7 +168,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       for (const tile of [...tiles.values()]) {
         if (closed) return;
         if (tile.gone || !tile.box) continue;
-        const found = await commands.blockSkins(serverId, tile.box.names).catch(() => null);
+        const found = await commands.blockSkins(serverId, looksWanted(tile.box.names)).catch(() => null);
         if (!found || closed) continue;
         merge(found);
         redraw(tile);
@@ -214,7 +214,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       bank,
       read: (tx, tz) => readBox(tx, tz, true),
       dress: async (box) => {
-        const found = await commands.blockSkins(serverId, box.names).catch(() => null);
+        const found = await commands.blockSkins(serverId, looksWanted(box.names)).catch(() => null);
         if (found && !closed) merge(found);
         return inputOf(box, skins, bank);
       },
@@ -508,7 +508,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       if (place) {
         id = box.names.indexOf(state);
         if (id < 0) {
-          const found = await commands.blockSkins(serverId, [state]).catch(() => null);
+          const found = await commands.blockSkins(serverId, looksWanted([state])).catch(() => null);
           if (closed || tile.gone) return;
           if (found) merge(found);
           id = box.names.length;
@@ -660,7 +660,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       void readBox(tx, tz, false)
         .then(async (box) => {
           if (tile.gone || closed) return;
-          const found = await commands.blockSkins(serverId, box.names).catch(() => null);
+          const found = await commands.blockSkins(serverId, looksWanted(box.names)).catch(() => null);
           if (tile.gone || closed) return;
           if (found) merge(found);
           const made = ++tile.made;

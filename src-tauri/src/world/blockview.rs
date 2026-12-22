@@ -197,7 +197,12 @@ pub fn read_box(bounds: Bounds, regions: &[RegionBytes], deep: bool) -> Reader {
     reader
 }
 
-const IGNORED: [&str; 4] = ["waterlogged", "distance", "persistent", "power"];
+const IGNORED: [&str; 3] = ["distance", "persistent", "power"];
+
+fn wet_by_itself(name: &str) -> bool {
+    let plain = name.strip_prefix("minecraft:").unwrap_or_default();
+    matches!(plain, "conduit" | "sea_pickle") || ["_coral", "_coral_fan", "_coral_wall_fan"].iter().any(|end| plain.ends_with(end))
+}
 
 fn prop_text(value: &fastnbt::Value) -> Option<String> {
     match value {
@@ -222,7 +227,11 @@ fn entry_state(entry: &fastnbt::Value) -> String {
 
 fn join_state(name: &str, mut props: Vec<(String, String)>) -> String {
     let name = bare(name);
-    props.retain(|(key, _)| !IGNORED.contains(&key.as_str()));
+    let usual = wet_by_itself(&name);
+    if usual && !props.iter().any(|(key, _)| key == "waterlogged") {
+        props.push(("waterlogged".to_string(), "true".to_string()));
+    }
+    props.retain(|(key, value)| !IGNORED.contains(&key.as_str()) && (key != "waterlogged" || usual || value == "true"));
     if props.is_empty() {
         return name;
     }
@@ -535,6 +544,18 @@ mod tests {
         );
         assert_eq!(normal_state("minecraft:oak_leaves[distance=3,persistent=false,waterlogged=false]"), "minecraft:oak_leaves");
         assert_eq!(normal_state("minecraft:stone"), "minecraft:stone");
+    }
+
+    #[test]
+    fn remembers_the_water_inside_a_block() {
+        let wet = "minecraft:oak_slab[type=bottom,waterlogged=true]";
+        assert_eq!(normal_state("oak_slab[waterlogged=true,type=bottom]"), wet);
+        assert_eq!(normal_state(wet), wet);
+        assert_eq!(normal_state("oak_slab[type=bottom]"), "minecraft:oak_slab[type=bottom]");
+        assert_eq!(normal_state("minecraft:conduit"), "minecraft:conduit[waterlogged=true]");
+        let dry = "minecraft:tube_coral_fan[waterlogged=false]";
+        assert_eq!(normal_state(&normal_state(dry)), dry);
+        assert_eq!(normal_state("minecraft:tube_coral_block"), "minecraft:tube_coral_block");
     }
 
     #[test]

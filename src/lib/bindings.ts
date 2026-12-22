@@ -1718,6 +1718,7 @@ export type LookFace = {
 export type LookJoin = {
 	up: number,
 	right: number,
+	open: boolean,
 	sheets: string[],
 };
 

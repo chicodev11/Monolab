@@ -3,6 +3,9 @@ import type { BlockLook } from "../../lib/bindings";
 const WATER = ["water", "bubble_column"];
 const WET = ["kelp", "kelp_plant", "seagrass", "tall_seagrass"];
 const JELLY = ["ice", "frosted_ice", "slime_block", "honey_block"];
+const SEA = "minecraft:water[level=0]";
+const SEA_COLOR = 0x3f76e4;
+const INSET = 0.002;
 const FULL_SKY = 0xf0;
 const WATER_TOP = 0.89;
 const SHADE = [0.6, 0.6, 1, 0.5, 0.8, 0.8];
@@ -34,6 +37,43 @@ export type TileInput = {
 };
 
 export type Part = { position: Float32Array; normal: Float32Array; tuv: Float32Array; layer: Float32Array; color: Float32Array; lit: Uint8Array; index: Uint32Array };
+const isWet = (state: string) => state.includes("waterlogged=true");
+
+export function dryOf(state: string) {
+  if (!state.includes("waterlogged=")) return state;
+  const [name, inner = ""] = state.replace(/\]$/, "").split("[");
+  const rest = inner.split(",").filter((one) => one && !one.startsWith("waterlogged="));
+  return rest.length ? `${name}[${rest.join(",")}]` : name;
+}
+
+export function looksWanted(names: string[]) {
+  const out = new Set(names.map(dryOf));
+  if (names.some(isWet)) out.add(SEA);
+  return [...out];
+}
+
+export function withSea(names: string[], colors: number[]) {
+  if (!names.some(isWet) || names.some((name) => kindFlags(name).water)) return { names, colors };
+  return { names: [...names, SEA], colors: [...names.map((_, at) => colors[at] ?? SEA_COLOR), SEA_COLOR] };
+}
+
+const TILES = 8;
+
+export function wideTile(mask: number) {
+  const [up, down, left, right, upLeft, upRight, downLeft, downRight] = [0, 1, 2, 3, 4, 5, 6, 7].map((at) => (mask >> at) & 1);
+  const open = 4 - up - down - left - right;
+  let x = up + down * 2;
+  let y = left + right * 2;
+  if (open === 0) {
+    x += upRight + upLeft * 2;
+    y += downLeft + downRight * 2;
+  } else if (open === 1) {
+    const [row, first, second] = !right ? [4, downLeft, upLeft] : !left ? [5, downRight, upRight] : !down ? [6, upLeft, upRight] : [7, downLeft, downRight];
+    if (first || second) [x, y] = [first + second * 2 - 1, row];
+  } else if (open === 2 && ((up && left && upLeft) || (down && left && downLeft) || (up && right && upRight) || (down && right && downRight))) x += 3;
+  return x + y * TILES;
+}
+
 export function kindFlags(state: string) {
   const plain = state.split("[")[0];
   const base = plain.slice(plain.indexOf(":") + 1);
@@ -41,13 +81,13 @@ export function kindFlags(state: string) {
   const water = WATER.includes(base);
   const leaf = words.includes("leaves");
   const clear = water || JELLY.includes(base) || words.includes("glass");
-  return { water, wet: water || WET.includes(base), leaf, clear, thin: water || base === "ice" || base === "frosted_ice", lava: base === "lava" };
+  return { water, wet: water || WET.includes(base) || isWet(state), leaf, clear, thin: water || base === "ice" || base === "frosted_ice", lava: base === "lava" };
 }
 
 export type Built = { solid: Part | null; plants: Part | null; clear: Part | null };
 
-type Face = { points: number[]; normal: number[]; uv: number[]; layer: number; tint: number; biome: number; cull: number; join?: { up: number; right: number; layers: number[] } };
-type Kind = { faces: Face[]; plant: Face[]; opaque: boolean; dark: boolean; water: boolean; wet: boolean; through: boolean; clear: boolean; alpha: number; name: string; color: number; empty: boolean };
+type Face = { points: number[]; normal: number[]; uv: number[]; layer: number; tint: number; biome: number; cull: number; join?: { up: number; right: number; open: boolean; layers: number[] } };
+type Kind = { faces: Face[]; plant: Face[]; opaque: boolean; dark: boolean; water: boolean; wet: boolean; through: boolean; clear: boolean; alpha: number; name: string; color: number; empty: boolean; covers: number[] };
 
 function toLinear(channel: number) {
   const c = channel / 255;
@@ -194,6 +234,7 @@ function kindOf(name: string, color: number, look: BlockLook | null, layers: Rec
     name: name.split("[")[0],
     color,
     empty: !!look?.hidden,
+    covers: [0, 0, 0, 0, 0, 0],
   };
   if (!look) {
     for (let dir = 0; dir < 6; dir++) kind.faces.push({ points: CUBE[dir].flat(), normal: NORMALS[dir], uv: [0, 1, 1, 1, 0, 0, 1, 0], layer: 0, tint: color, biome: 0, cull: dir });
@@ -239,11 +280,12 @@ function kindOf(name: string, color: number, look: BlockLook | null, layers: Rec
         normal,
         uv: [...tl, ...tr, ...bl, ...br],
         layer: layerOf(face.texture),
-        join: face.join ? { up: face.join.up, right: face.join.right, layers: face.join.sheets.map((one) => (one ? layerOf(one) : 0) || layerOf(face.texture)) } : undefined,
+        join: face.join ? { up: face.join.up, right: face.join.right, open: face.join.open, layers: face.join.sheets.map((one) => (one ? layerOf(one) : 0) || layerOf(face.texture)) } : undefined,
         tint: face.tint,
         biome: face.biome,
         cull: !spin && edge[face.dir] ? face.dir : -1,
       });
+      if (!spin && edge[face.dir]) kind.covers[face.dir] += [(y1 - y0) * (z1 - z0), (x1 - x0) * (z1 - z0), (x1 - x0) * (y1 - y0)][face.dir >> 1];
     }
   }
   for (const quad of look.quads) {
@@ -365,28 +407,40 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
     }
   };
   const sea = kinds.find((kind) => kind.water && kind.faces.length) ?? null;
-  const joins = (x: number, y: number, z: number, dir: number, kind: Kind) => {
-    const [dx, dy, dz] = NORMALS[dir];
-    const [nx, ny, nz] = [x + dx, y + dy, z + dz];
-    if (nx < 0 || ny < 0 || nz < 0 || nx >= w || ny >= h || nz >= d) return false;
-    return kinds[cells[ny * layerSize + nz * w + nx]]?.name === kind.name;
+  const same = (x: number, y: number, z: number, kind: Kind) => {
+    if (x < 0 || y < 0 || z < 0 || x >= w || y >= h || z >= d) return false;
+    return kinds[cells[y * layerSize + z * w + x]]?.name === kind.name;
+  };
+  const joins = (x: number, y: number, z: number, steps: number[], front: number, kind: Kind) => {
+    const spot = [x, y, z];
+    for (const dir of steps) for (let axis = 0; axis < 3; axis++) spot[axis] += NORMALS[dir][axis];
+    if (!same(spot[0], spot[1], spot[2], kind)) return false;
+    if (front < 0) return true;
+    const [dx, dy, dz] = NORMALS[front];
+    return !same(spot[0] + dx, spot[1] + dy, spot[2] + dz, kind);
   };
   const layerAt = (face: Face, x: number, y: number, z: number, kind: Kind) => {
     if (!face.join) return face.layer;
-    const { up, right, layers } = face.join;
-    const mask = [up, up ^ 1, right ^ 1, right].reduce((sum, dir, at) => sum + (joins(x, y, z, dir, kind) ? 1 << at : 0), 0);
-    return layers[mask];
+    const { up, right, open, layers } = face.join;
+    const [down, left] = [up ^ 1, right ^ 1];
+    const around = [[up], [down], [left], [right]];
+    const wide = layers.length > 16;
+    if (wide) around.push([up, left], [up, right], [down, left], [down, right]);
+    const mask = around.reduce((sum, steps, at) => sum + (joins(x, y, z, steps, open ? face.cull : -1, kind) ? 1 << at : 0), 0);
+    return layers[wide ? wideTile(mask) : mask] ?? face.layer;
   };
-  const faces = (kind: Kind, x: number, y: number, z: number, column: number) => {
+  const faces = (kind: Kind, x: number, y: number, z: number, column: number, within: Kind | null = null) => {
     const into = kind.clear ? clear : solid;
     const low = kind.water && !cut?.cap && !(y + 1 < h && kinds[cells[(y + 1) * layerSize + column]]?.wet);
     for (const face of kind.faces) {
       if (cut?.cap ? face.cull !== 2 : face.cull >= 0 && hides(x, y, z, face.cull, kind)) continue;
+      if (within && face.cull >= 0 && within.covers[face.cull] > 0.99) continue;
       const [r, g, b] = paint(face, column);
       if (cut?.cap) lit.set(OPEN);
       else if (face.cull >= 0) smooth(x, y, z, face);
       else flat(x, y, z, face.normal, shadeOf(face.normal));
-      const points = low ? face.points.map((one, at) => (at % 3 === 1 ? Math.min(one, WATER_TOP) : one)) : face.points;
+      let points = low ? face.points.map((one, at) => (at % 3 === 1 ? Math.min(one, WATER_TOP) : one)) : face.points;
+      if (within) points = points.map((one) => Math.min(1 - INSET, Math.max(INSET, one)));
       into.quad(points, x, y, z, face.normal, face.uv, layerAt(face, x, y, z, kind), r, g, b, kind.alpha, lit);
     }
   };
@@ -416,7 +470,7 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
           plants.quad(face.points, x, y, z, face.normal, face.uv, face.layer, r, g, b, 1, lit);
         }
         faces(kind, x, y, z, column);
-        if (kind.wet && !kind.water && sea) faces(sea, x, y, z, column);
+        if (kind.wet && !kind.water && sea) faces(sea, x, y, z, column, kind);
       }
   return { solid: solid.part(), plants: plants.part(), clear: clear.part() };
 }

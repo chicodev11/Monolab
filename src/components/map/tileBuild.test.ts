@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BlockLook } from "../../lib/bindings";
-import { buildTile, kindFlags, type TileInput } from "./tileBuild";
+import { buildTile, dryOf, kindFlags, looksWanted, wideTile, withSea, type TileInput } from "./tileBuild";
 
 const cube: BlockLook = {
   boxes: [{ from: [0, 0, 0], to: [16, 16, 16], spin: null, faces: [0, 1, 2, 3, 4, 5].map((dir) => ({ join: null, dir, texture: "block/stone", tint: 0xffffff, uv: [0, 0, 16, 16], turn: 0, biome: 0 })) }],
@@ -69,7 +69,7 @@ describe("buildTile", () => {
 
   it("joins the sheets of neighbours", () => {
     const sheets = Array.from({ length: 16 }, (_, mask) => (mask === 8 ? "block/joined" : ""));
-    const faces = cube.boxes[0].faces.map((one) => ({ ...one, join: { up: 2, right: 0, sheets } }));
+    const faces = cube.boxes[0].faces.map((one) => ({ ...one, join: { up: 2, right: 0, open: false, sheets } }));
     const look: BlockLook = { ...cube, boxes: [{ ...cube.boxes[0], faces }] };
     const cells = new Uint16Array(27);
     cells[at(0, 0, 1)] = cells[at(1, 0, 1)] = 1;
@@ -94,5 +94,71 @@ describe("kindFlags", () => {
     expect(kindFlags("minecraft:ice").thin).toBe(true);
     expect(kindFlags("minecraft:red_stained_glass").clear).toBe(true);
     expect(kindFlags("minecraft:water[level=0]").water).toBe(true);
+  });
+
+  it("gives every casing corner its own picture", () => {
+    const corners = [[0, 2, 4], [0, 3, 5], [1, 2, 6], [1, 3, 7]];
+    const seen = new Map<number, number>();
+    for (let mask = 0; mask < 256; mask++) {
+      let plain = mask & 15;
+      for (const [first, second, corner] of corners) if (mask & (1 << first) && mask & (1 << second)) plain |= mask & (1 << corner);
+      const tile = wideTile(mask);
+      expect(seen.get(tile) ?? plain).toBe(plain);
+      seen.set(tile, plain);
+    }
+    expect(seen.size).toBe(47);
+    expect([wideTile(0), wideTile(255), wideTile(15), wideTile(1), wideTile(2 | 8)]).toEqual([0, 54, 27, 1, 18]);
+  });
+
+  const joinedCube = (open: boolean): BlockLook => {
+    const sheets = Array.from({ length: 64 }, (_, tile) => (tile ? `t${tile}` : ""));
+    return { ...cube, boxes: [{ ...cube.boxes[0], faces: cube.boxes[0].faces.map((face) => ({ ...face, join: { up: face.dir >> 1 === 1 ? 5 : 2, right: face.dir >> 1 === 1 ? 0 : 4, open, sheets } })) }] };
+  };
+  const layersOf = (cells: Uint16Array, open: boolean) => {
+    const base = input(["minecraft:air", "create:andesite_casing"], [null, joinedCube(open)]);
+    const layers = Object.fromEntries(Array.from({ length: 64 }, (_, tile) => [`t${tile}`, 100 + tile]));
+    const solid = buildTile({ ...base, layers: { ...base.layers, ...layers } }, cells).solid!;
+    const out = new Map<string, number>();
+    for (let quad = 0; quad < solid.layer.length / 4; quad++) {
+      const spot = [0, 1, 2].map((axis) => Math.min(...[0, 1, 2, 3].map((corner) => solid.position[quad * 12 + corner * 3 + axis])));
+      out.set(`${[...solid.normal.slice(quad * 12, quad * 12 + 3)].map((one) => one || 0)}|${spot}`, solid.layer[quad * 4]);
+    }
+    return out;
+  };
+
+  it("joins casings over corners, but not under a covered neighbour", () => {
+    const cells = new Uint16Array(27);
+    for (let x = 0; x < 3; x++) for (let z = 0; z < 3; z++) cells[at(x, 0, z)] = 1;
+    expect(layersOf(cells, true).get("0,1,0|1,1,1")).toBe(100 + wideTile(255));
+    cells[at(1, 1, 0)] = 1;
+    expect(layersOf(cells, true).get("0,1,0|1,1,1")).toBe(100 + wideTile(255 & ~1));
+    expect(layersOf(cells, false).get("0,1,0|1,1,1")).toBe(100 + wideTile(255));
+  });
+
+  it("keeps one look for the wet and the dry block", () => {
+    expect(dryOf("minecraft:oak_slab[type=bottom,waterlogged=true]")).toBe("minecraft:oak_slab[type=bottom]");
+    expect(dryOf("minecraft:conduit[waterlogged=false]")).toBe("minecraft:conduit");
+    expect(looksWanted(["a:b[waterlogged=true]", "a:b"])).toEqual(["a:b", "minecraft:water[level=0]"]);
+    expect(looksWanted(["a:b"])).toEqual(["a:b"]);
+    expect(withSea(["a:b[waterlogged=true]"], [1]).names.length).toBe(2);
+    expect(withSea(["a:b[waterlogged=true]", "minecraft:water[level=3]"], [1, 2]).names.length).toBe(2);
+    expect(kindFlags("a:b[waterlogged=true]")).toMatchObject({ wet: true, water: false });
+  });
+
+  it("fills a wet slab with water, but not where the slab itself closes the cell", () => {
+    const slab: BlockLook = { ...cube, full: false, boxes: [{ ...cube.boxes[0], to: [16, 8, 16] }] };
+    const names = ["minecraft:air", "minecraft:oak_slab[type=bottom,waterlogged=true]", "minecraft:oak_slab[type=bottom]", "minecraft:water[level=0]"];
+    const cells = new Uint16Array(27);
+    cells[at(1, 1, 1)] = 1;
+    const wet = buildTile(input(names, [null, slab, slab, cube]), cells);
+    expect(wet.clear!.layer.length / 4).toBe(5);
+    expect(wet.solid!.layer.length / 4).toBe(6);
+    expect(Math.max(...wet.clear!.position.filter((_, spot) => spot % 3 === 1))).toBeCloseTo(1.89, 4);
+    cells[at(1, 1, 1)] = 2;
+    expect(buildTile(input(names, [null, slab, slab, cube]), cells).clear).toBeNull();
+    cells[at(1, 1, 1)] = 1;
+    cells[at(0, 1, 1)] = 3;
+    const beside = buildTile(input(names, [null, slab, slab, cube]), cells).clear!;
+    expect([...beside.position].filter((_, spot) => spot % 3 === 0).every((_, at, all) => !(at % 4 === 0 && all.slice(at, at + 4).every((x) => Math.abs(x - 1) < 0.01)))).toBe(true);
   });
 });

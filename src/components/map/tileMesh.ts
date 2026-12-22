@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { BlockBox, BlockSkins } from "../../lib/bindings";
-import { kindFlags, leafKey, type Built, type Part, type TileInput } from "./tileBuild";
+import { dryOf, kindFlags, leafKey, withSea, type Built, type Part, type TileInput } from "./tileBuild";
 import type { SkyLook } from "./skyLook";
 import type { TileDone, TileJob } from "./tileWorker";
 
@@ -179,8 +179,9 @@ export const EDGE = 1;
 
 export function inputOf(box: BlockBox, skins: BlockSkins, bank: Bank): TileInput {
   const layers: Record<string, number> = {};
-  const looks = box.names.map((name) => {
-    const look = skins.looks[name] ?? null;
+  const { names, colors } = withSea(box.names, box.colors);
+  const looks = names.map((name) => {
+    const look = skins.looks[dryOf(name)] ?? null;
     if (look) {
       const leaf = look.full && kindFlags(name).leaf;
       const add = (texture: string) => (layers[leaf ? leafKey(texture) : texture] = bank.layer(texture, leaf));
@@ -193,7 +194,7 @@ export function inputOf(box: BlockBox, skins: BlockSkins, bank: Bank): TileInput
     }
     return look;
   });
-  return { width: box.width, height: box.height, depth: box.depth, names: box.names, colors: box.colors, tints: box.tints, biomes: box.biomes, looks, layers, edge: EDGE };
+  return { width: box.width, height: box.height, depth: box.depth, names, colors, tints: box.tints, biomes: box.biomes, looks, layers, edge: EDGE };
 }
 
 function meshOf(part: Part, material: THREE.Material, alpha: boolean) {
