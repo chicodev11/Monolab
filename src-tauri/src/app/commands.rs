@@ -142,7 +142,7 @@ pub(crate) fn set_servers_root(app: AppHandle, folder: String) -> Result<String,
     let probe = path.join(".monolab-write-test");
     fs::write(&probe, b"ok").map_err(|error| format!("Cannot write to that folder: {error}"))?;
     let _ = fs::remove_file(&probe);
-    fs::write(servers_root_setting_path(&app)?, path.to_string_lossy().as_bytes())
+    app::store::write(&servers_root_setting_path(&app)?, &path.to_string_lossy())
         .map_err(|error| format!("Could not remember the storage location: {error}"))?;
     Ok(path.to_string_lossy().to_string())
 }
@@ -150,10 +150,7 @@ pub(crate) fn set_servers_root(app: AppHandle, folder: String) -> Result<String,
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn reset_servers_root(app: AppHandle) -> Result<String, String> {
-    let path = servers_root_setting_path(&app)?;
-    if path.is_file() {
-        fs::remove_file(&path).map_err(|error| format!("Could not reset the storage location: {error}"))?;
-    }
+    app::store::remove(&servers_root_setting_path(&app)?).map_err(|error| format!("Could not reset the storage location: {error}"))?;
     Ok(managed_servers_root(&app)?.to_string_lossy().to_string())
 }
 
@@ -383,7 +380,7 @@ pub(crate) fn import_settings(app: AppHandle, source: String) -> Result<ImportSu
     if let Ok(path) = bookmarks_path(&app) {
         let _ = serde_json::to_string_pretty(&marks)
             .map_err(|error| error.to_string())
-            .and_then(|text| fs::write(path, text).map_err(|error| error.to_string()));
+            .and_then(|text| app::store::write(&path, &text).map_err(|error| error.to_string()));
     }
 
     Ok(ImportSummary { instances: added, bookmarks: mark_count, skipped })

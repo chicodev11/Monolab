@@ -183,11 +183,7 @@ fn store_file(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
 }
 
 fn threads(app: &AppHandle) -> HashMap<String, String> {
-    store_file(app, "codex-threads-app.json")
-        .ok()
-        .and_then(|file| std::fs::read_to_string(file).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    store_file(app, "codex-threads-app.json").map(|file| crate::app::store::read_or_default(&file)).unwrap_or_default()
 }
 
 fn set_thread(app: &AppHandle, server: &str, thread: Option<&str>) {
@@ -197,7 +193,7 @@ fn set_thread(app: &AppHandle, server: &str, thread: Option<&str>) {
         None => all.remove(server),
     };
     if let (Ok(file), Ok(text)) = (store_file(app, "codex-threads-app.json"), serde_json::to_string_pretty(&all)) {
-        let _ = std::fs::write(file, text);
+        let _ = crate::app::store::write(&file, &text);
     }
 }
 

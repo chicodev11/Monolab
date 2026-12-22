@@ -38,8 +38,7 @@ pub fn set_key(app: &AppHandle, key: &str) -> Result<(), String> {
     }
     let path = path(app)?;
     if key.is_empty() {
-        let _ = fs::remove_file(&path);
-        return Ok(());
+        return crate::app::store::remove(&path).map_err(|error| format!("Could not remove the key: {error}"));
     }
     let text = serde_json::to_string(&Saved { key: key.into() }).map_err(|error| error.to_string())?;
     crate::app::store::write_secret(&path, &text).map_err(|error| format!("Could not save the key: {error}"))

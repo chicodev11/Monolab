@@ -41,13 +41,13 @@ fn file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 }
 
 fn load(app: &AppHandle) -> HashMap<String, Saved> {
-    file(app).ok().and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+    file(app).map(|path| crate::app::store::read_or_default(&path)).unwrap_or_default()
 }
 
 fn store(app: &AppHandle, all: &HashMap<String, Saved>) -> Result<(), String> {
     let path = file(app)?;
     let text = serde_json::to_string_pretty(all).map_err(|error| error.to_string())?;
-    std::fs::write(path, text).map_err(|error| format!("Could not save the tunnel settings: {error}"))
+    crate::app::store::write(&path, &text).map_err(|error| format!("Could not save the tunnel settings: {error}"))
 }
 
 pub fn state(app: &AppHandle, server: &str) -> VpsTunnel {

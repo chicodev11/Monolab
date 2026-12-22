@@ -616,36 +616,12 @@ fn announce(app: &AppHandle, server_id: &str, kind: &str, message: &str) -> Resu
     Ok(())
 }
 
-fn automation_history_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let data_dir = app.path().monolab_data_dir().map_err(|error| error.to_string())?;
-    fs::create_dir_all(&data_dir).map_err(|error| format!("Could not create the app data folder: {error}"))?;
-    Ok(data_dir.join("automation-history.json"))
-}
-
-fn audit_log_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let data_dir = app.path().monolab_data_dir().map_err(|error| error.to_string())?;
-    fs::create_dir_all(&data_dir).map_err(|error| format!("Could not create the app data folder: {error}"))?;
-    Ok(data_dir.join("audit-log.json"))
-}
-
-fn record_automation(app: &AppHandle, server_id: &str, action: &str, detail: &str) {
-    let Ok(path) = automation_history_path(app) else {
-        return;
-    };
-    let mut entries =
-        fs::read_to_string(&path).ok().and_then(|text| serde_json::from_str::<Vec<AutomationHistoryEntry>>(&text).ok()).unwrap_or_default();
-    entries.push(AutomationHistoryEntry {
-        server_id: server_id.into(),
-        action: action.into(),
-        detail: detail.into(),
-        created_at: unix_now(),
-    });
-    if entries.len() > 500 {
-        entries.drain(..entries.len() - 500);
+fn record_automation(server_id: &str, action: &str, detail: &str) {
+    let entry =
+        AutomationHistoryEntry { server_id: server_id.into(), action: action.into(), detail: detail.into(), created_at: unix_now() };
+    if let Err(error) = app::db::with(|db| db.add_automation(&entry)) {
+        eprintln!("Monolab: could not record automation: {error}");
     }
-    let _ = serde_json::to_string_pretty(&entries)
-        .map_err(|error| error.to_string())
-        .and_then(|text| fs::write(path, text).map_err(|error| error.to_string()));
 }
 
 fn saved_since(now: Option<&str>, opened: Option<&str>) -> bool {
@@ -671,26 +647,18 @@ fn record_audit(app: &AppHandle, server_id: &str, category: &str, action: &str, 
     for name in monolink::team::added_plugins(category, action, detail) {
         monolink::team::report(app, server_id, "plugin_added", serde_json::json!({ "name": name }));
     }
-    let Ok(path) = audit_log_path(app) else {
-        return;
-    };
-    let mut entries =
-        fs::read_to_string(&path).ok().and_then(|text| serde_json::from_str::<Vec<AuditEntry>>(&text).ok()).unwrap_or_default();
     let millis = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-    entries.push(AuditEntry {
+    let entry = AuditEntry {
         id: format!("audit-{millis}"),
         server_id: server_id.into(),
         category: category.into(),
         action: action.into(),
         detail: detail.chars().take(500).collect(),
         created_at: unix_now(),
-    });
-    if entries.len() > 1_000 {
-        entries.drain(..entries.len() - 1_000);
+    };
+    if let Err(error) = app::db::with(|db| db.add_audit(&entry)) {
+        eprintln!("Monolab: could not record activity: {error}");
     }
-    let _ = serde_json::to_string_pretty(&entries)
-        .map_err(|error| error.to_string())
-        .and_then(|text| fs::write(path, text).map_err(|error| error.to_string()));
 }
 
 fn load_instances(app: &AppHandle) -> Result<Vec<ServerInstance>, String> {
@@ -791,8 +759,7 @@ fn default_servers_root(app: &AppHandle) -> Result<PathBuf, String> {
 fn managed_servers_root(app: &AppHandle) -> Result<PathBuf, String> {
     let chosen = servers_root_setting_path(app)
         .ok()
-        .filter(|path| path.is_file())
-        .and_then(|path| fs::read_to_string(path).ok())
+        .and_then(|path| app::store::read_text(&path).ok().flatten())
         .map(|text| PathBuf::from(text.trim()))
         .filter(|path| !path.as_os_str().is_empty() && path.is_dir());
     let root = match chosen {
@@ -5277,11 +5244,7 @@ fn bookmarks_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn load_bookmarks(app: &AppHandle) -> Vec<Bookmark> {
-    bookmarks_path(app)
-        .ok()
-        .and_then(|path| fs::read_to_string(path).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    bookmarks_path(app).map(|path| app::store::read_or_default(&path)).unwrap_or_default()
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -6157,6 +6120,9 @@ pub fn run() {
         .manage(WebEvents::default())
         .setup(|app| {
             app::data_root::init(app.handle());
+            if let Ok(root) = app.path().monolab_data_dir() {
+                app::db::open(&root);
+            }
             app::tray::build(app.handle())?;
             fit_main_to_screen(app.handle());
             if !std::env::args().any(|one| one == app::tray::HIDDEN_ARG) {
@@ -6165,7 +6131,6 @@ pub fn run() {
             addons::forks::init(app.handle());
             app::updates::init(app.handle());
             if let Ok(root) = app.path().monolab_data_dir() {
-                app::store::set_root(root.clone());
                 let ids: Vec<String> = load_instances(app.handle()).unwrap_or_default().into_iter().map(|one| one.id).collect();
                 agent::tidy::tidy(&root, &ids);
             }
@@ -6241,6 +6206,7 @@ pub fn run() {
                 agent::codex_chat::close_all();
                 agent::acp::close_all();
                 shutdown_managed_servers(handle);
+                app::db::close();
             }
         });
 }
@@ -6249,8 +6215,12 @@ pub(crate) fn dev_profile() -> Option<String> {
     if !cfg!(debug_assertions) {
         return None;
     }
-    let name = std::env::var("MONOLAB_PROFILE").ok()?.trim().to_ascii_lowercase();
-    (!name.is_empty() && name.len() <= 16 && name.chars().all(|letter| letter.is_ascii_alphanumeric())).then_some(name)
+    let name = std::env::var("MONOLAB_PROFILE").unwrap_or_default().trim().to_ascii_lowercase();
+    match name.as_str() {
+        "main" => None,
+        one if !one.is_empty() && one.len() <= 16 && one.chars().all(|letter| letter.is_ascii_alphanumeric()) => Some(name),
+        _ => Some("dev".into()),
+    }
 }
 
 fn app_context() -> tauri::Context<tauri::Wry> {

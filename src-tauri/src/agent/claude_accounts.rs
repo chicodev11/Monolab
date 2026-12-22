@@ -73,17 +73,13 @@ fn store_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn read(app: &AppHandle) -> Store {
-    store_path(app)
-        .ok()
-        .and_then(|path| fs::read_to_string(path).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    store_path(app).map(|path| crate::app::store::read_or_default(&path)).unwrap_or_default()
 }
 
 fn write(app: &AppHandle, store: &Store) -> Result<(), String> {
     let path = store_path(app)?;
     let text = serde_json::to_string_pretty(store).map_err(|error| error.to_string())?;
-    fs::write(path, text).map_err(|error| format!("Could not save the account list: {error}"))
+    crate::app::store::write(&path, &text).map_err(|error| format!("Could not save the account list: {error}"))
 }
 
 fn home_claude(app: &AppHandle) -> Result<PathBuf, String> {

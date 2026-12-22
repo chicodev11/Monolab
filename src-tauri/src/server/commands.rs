@@ -13,11 +13,7 @@ fn upgrade_history_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn read_upgrade_history(app: &AppHandle) -> Vec<UpgradeHistoryEntry> {
-    upgrade_history_path(app)
-        .ok()
-        .and_then(|path| fs::read_to_string(path).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    upgrade_history_path(app).map(|path| app::store::read_or_default(&path)).unwrap_or_default()
 }
 
 fn write_upgrade_history(app: &AppHandle, mut entries: Vec<UpgradeHistoryEntry>) {
@@ -29,7 +25,7 @@ fn write_upgrade_history(app: &AppHandle, mut entries: Vec<UpgradeHistoryEntry>)
     };
     let _ = serde_json::to_string_pretty(&entries)
         .map_err(|error| error.to_string())
-        .and_then(|text| fs::write(path, text).map_err(|error| error.to_string()));
+        .and_then(|text| app::store::write(&path, &text).map_err(|error| error.to_string()));
 }
 
 fn peek_next_server_name(app: &AppHandle) -> String {
@@ -1583,17 +1579,7 @@ pub(crate) async fn list_log_entries(
 #[specta::specta]
 pub(crate) fn list_audit_entries(app: AppHandle, id: String) -> Result<Vec<AuditEntry>, String> {
     instance_by_id(&app, &id)?;
-    let path = audit_log_path(&app)?;
-    let mut entries = fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Vec<AuditEntry>>(&text).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|entry| entry.server_id == id)
-        .collect::<Vec<_>>();
-    entries.sort_by_key(|left| std::cmp::Reverse(left.created_at));
-    entries.truncate(100);
-    Ok(entries)
+    app::db::with(|db| db.audit(&id))
 }
 
 #[tauri::command(async)]
@@ -2903,17 +2889,8 @@ pub(crate) async fn rollback_last_upgrade(app: AppHandle, state: State<'_, AppSt
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn list_automation_history(app: AppHandle, id: String) -> Result<Vec<AutomationHistoryEntry>, String> {
-    let path = automation_history_path(&app)?;
-    let mut entries = fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Vec<AutomationHistoryEntry>>(&text).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|entry| entry.server_id == id)
-        .collect::<Vec<_>>();
-    entries.sort_by_key(|a| std::cmp::Reverse(a.created_at));
-    Ok(entries)
+pub(crate) fn list_automation_history(id: String) -> Result<Vec<AutomationHistoryEntry>, String> {
+    app::db::with(|db| db.automation(&id))
 }
 
 fn record_far_sample(state: &AppState, id: &str, cpu: f32, memory: u64) {

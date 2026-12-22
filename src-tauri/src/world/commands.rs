@@ -1204,7 +1204,7 @@ pub(crate) fn save_bookmark(app: AppHandle, input: BookmarkInput) -> Result<Book
         None => all.push(entry.clone()),
     }
     let text = serde_json::to_string_pretty(&all).map_err(|error| error.to_string())?;
-    fs::write(bookmarks_path(&app)?, text).map_err(|error| format!("Could not save the bookmark: {error}"))?;
+    app::store::write(&bookmarks_path(&app)?, &text).map_err(|error| format!("Could not save the bookmark: {error}"))?;
     Ok(entry)
 }
 
@@ -1218,7 +1218,7 @@ pub(crate) fn delete_bookmark(app: AppHandle, id: String) -> Result<(), String> 
         return Err("Bookmark not found.".into());
     }
     let text = serde_json::to_string_pretty(&all).map_err(|error| error.to_string())?;
-    fs::write(bookmarks_path(&app)?, text).map_err(|error| error.to_string())
+    app::store::write(&bookmarks_path(&app)?, &text).map_err(|error| error.to_string())
 }
 
 #[tauri::command(async)]

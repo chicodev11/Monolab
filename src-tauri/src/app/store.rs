@@ -1,3 +1,4 @@
+use crate::app::db;
 use serde::de::DeserializeOwned;
 use std::fs;
 use std::io::Write;
@@ -9,14 +10,8 @@ fn beside(path: &Path, tail: &str) -> PathBuf {
     path.with_file_name(name)
 }
 
-static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-
-pub fn set_root(root: PathBuf) {
-    let _ = ROOT.set(root);
-}
-
 fn backup_of(path: &Path) -> PathBuf {
-    match (ROOT.get(), path.parent()) {
+    match (db::root(), path.parent()) {
         (Some(root), Some(parent)) if parent == root => {
             let mut name = path.file_name().unwrap_or_default().to_os_string();
             name.push(".bak");
@@ -35,11 +30,43 @@ fn backup_to_read(path: &Path) -> PathBuf {
     }
 }
 
-fn is_json(text: &str) -> bool {
+pub(crate) fn is_json(text: &str) -> bool {
     serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok()
 }
 
+pub fn read_text(path: &Path) -> Result<Option<String>, String> {
+    if let Some(name) = db::doc_name(path) {
+        if let Some(text) = db::with(|db| db.doc(name))? {
+            return Ok(Some(text));
+        }
+    }
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("Could not read {}: {error}", path.file_name().unwrap_or_default().to_string_lossy())),
+    }
+}
+
+pub fn read_or_default<T: DeserializeOwned + Default>(path: &Path) -> T {
+    read_text(path).ok().flatten().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+pub fn remove(path: &Path) -> Result<(), String> {
+    if let Some(name) = db::doc_name(path) {
+        db::with(|db| db.remove_doc(name))?;
+    }
+    for one in [path.to_path_buf(), backup_of(path)] {
+        if one.exists() {
+            fs::remove_file(&one).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 pub fn write(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(name) = db::doc_name(path) {
+        return db::with(|db| db.set_doc(name, text)).map_err(std::io::Error::other);
+    }
     let temp = beside(path, ".tmp");
     {
         let mut file = fs::File::create(&temp)?;
@@ -58,6 +85,14 @@ pub fn write(path: &Path, text: &str) -> std::io::Result<()> {
 
 pub fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
     let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+    if let Some(doc) = db::doc_name(path) {
+        if let Some(text) = db::with(|db| db.doc(doc))? {
+            return serde_json::from_str(&text).map(Some).map_err(|error| format!("{name} is damaged ({error}). It was left as it is."));
+        }
+        if !path.exists() {
+            return Ok(None);
+        }
+    }
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return restore_backup(path, &name),
@@ -70,7 +105,7 @@ pub fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
             let saved = fs::read_to_string(&backup).ok().and_then(|old| serde_json::from_str::<T>(&old).ok());
             match saved {
                 Some(value) => {
-                    set_aside(path);
+                    set_aside_file(path);
                     let _ = fs::copy(&backup, path);
                     Ok(Some(value))
                 }
@@ -80,16 +115,12 @@ pub fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
     }
 }
 
-const SEALED: &str = "monolab-sealed-1:";
+pub(crate) const SEALED: &str = "monolab-sealed-1:";
 
 pub fn read_secret<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
     use base64::Engine;
     let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("Could not read {name}: {error}")),
-    };
+    let Some(text) = read_text(path)? else { return Ok(None) };
     if let Some(rest) = text.trim().strip_prefix(SEALED) {
         let sealed = base64::engine::general_purpose::STANDARD.decode(rest).map_err(|_| format!("{name} is damaged."))?;
         let plain =
@@ -101,10 +132,21 @@ pub fn read_secret<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String
     Ok(Some(value))
 }
 
-pub fn write_secret(path: &Path, json: &str) -> std::io::Result<()> {
+pub(crate) fn seal(json: &str) -> Option<String> {
     use base64::Engine;
-    let sealed = crate::app::device::seal(json.as_bytes()).ok_or_else(|| std::io::Error::other("Windows could not seal the passwords."))?;
-    let text = format!("{SEALED}{}", base64::engine::general_purpose::STANDARD.encode(sealed));
+    let sealed = crate::app::device::seal(json.as_bytes())?;
+    Some(format!("{SEALED}{}", base64::engine::general_purpose::STANDARD.encode(sealed)))
+}
+
+pub fn write_secret(path: &Path, json: &str) -> std::io::Result<()> {
+    let text = seal(json).ok_or_else(|| std::io::Error::other("Windows could not seal the passwords."))?;
+    if let Some(name) = db::doc_name(path) {
+        db::with(|db| db.set_doc(name, &text)).map_err(std::io::Error::other)?;
+        for old in [path.to_path_buf(), backup_of(path), beside(path, ".bak")] {
+            let _ = fs::remove_file(old);
+        }
+        return Ok(());
+    }
     let temp = beside(path, ".tmp");
     {
         let mut file = fs::File::create(&temp)?;
@@ -128,7 +170,14 @@ fn restore_backup<T: DeserializeOwned>(path: &Path, name: &str) -> Result<Option
     Ok(Some(value))
 }
 
-pub fn set_aside(path: &Path) -> Option<PathBuf> {
+pub fn set_aside(path: &Path) {
+    if let Some(name) = db::doc_name(path) {
+        let _ = db::with(|db| db.set_doc_aside(name));
+    }
+    set_aside_file(path);
+}
+
+pub(crate) fn set_aside_file(path: &Path) -> Option<PathBuf> {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or_default();
     let target = beside(path, &format!(".broken-{stamp}"));
     fs::rename(path, &target).ok().map(|_| target)

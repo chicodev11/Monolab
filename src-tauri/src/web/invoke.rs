@@ -343,7 +343,7 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
         "toggle_player_access" => ok(tauri::async_runtime::block_on(toggle_player_access(app.clone(), app.state(), arg(body, "input")?))?),
         "scan_addons" => ok(tauri::async_runtime::block_on(scan_addons(app.clone(), arg(body, "id")?))?),
         "list_addon_rollbacks" => ok(list_addon_rollbacks(app.clone(), arg(body, "id")?)?),
-        "list_automation_history" => ok(list_automation_history(app.clone(), arg(body, "id")?)?),
+        "list_automation_history" => ok(list_automation_history(arg(body, "id")?)?),
         "list_upgrade_history" => ok(list_upgrade_history(app.clone(), arg(body, "id")?)),
         "get_resource_history" => ok(get_resource_history(app.state(), arg(body, "id")?)),
         "get_tps_snapshot" => ok(get_tps_snapshot(app.clone(), app.state(), arg(body, "id")?)?),

@@ -46,7 +46,7 @@ fn folder_name(old: &Path) -> String {
     }
 }
 
-const MARKERS: [&str; 3] = [".monolab-data", "settings.json", "instances.json"];
+const MARKERS: [&str; 4] = [".monolab-data", "settings.json", "instances.json", crate::app::db::FILE];
 
 fn holds_data(dir: &Path) -> bool {
     MARKERS.iter().any(|name| dir.join(name).exists())
@@ -241,12 +241,7 @@ fn env_old_dir() -> Option<PathBuf> {
 }
 
 fn identifier() -> String {
-    let profile = cfg!(debug_assertions)
-        .then(|| std::env::var("MONOLAB_PROFILE").ok())
-        .flatten()
-        .map(|name| name.trim().to_ascii_lowercase())
-        .filter(|name| !name.is_empty() && name.len() <= 16 && name.chars().all(|letter| letter.is_ascii_alphanumeric()));
-    match profile {
+    match crate::dev_profile() {
         Some(name) => format!("{IDENTIFIER}.{name}"),
         None => IDENTIFIER.to_string(),
     }

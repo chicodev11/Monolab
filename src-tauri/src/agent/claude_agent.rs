@@ -84,8 +84,7 @@ pub(crate) fn workspace(app: &AppHandle, server: &str) -> Result<PathBuf, String
         None => documents.join("Monolab"),
     };
     let map_file = folder_map_file(app)?;
-    let mut map: HashMap<String, String> =
-        std::fs::read_to_string(&map_file).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+    let mut map: HashMap<String, String> = crate::app::store::read_or_default(&map_file);
     let base = folder_name(&instance.name, server);
     let taken = |candidate: &Path, map: &HashMap<String, String>| {
         candidate.exists() || map.iter().any(|(id, path)| id != server && Path::new(path) == candidate)
@@ -143,7 +142,7 @@ pub(crate) fn workspace(app: &AppHandle, server: &str) -> Result<PathBuf, String
     if map.get(server).map(String::as_str) != Some(&*dir.to_string_lossy()) {
         map.insert(server.to_string(), dir.to_string_lossy().into_owned());
         if let Ok(text) = serde_json::to_string_pretty(&map) {
-            let _ = std::fs::write(&map_file, text);
+            let _ = crate::app::store::write(&map_file, &text);
         }
     }
     write_memos(&dir, if free { FREE_MEMO } else { MEMO });

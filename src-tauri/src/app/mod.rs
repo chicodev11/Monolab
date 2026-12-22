@@ -2,6 +2,7 @@ pub mod app_crash;
 pub mod child_job;
 pub mod commands;
 pub mod data_root;
+pub mod db;
 pub mod device;
 pub mod discord;
 pub mod hashes;

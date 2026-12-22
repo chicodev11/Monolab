@@ -39,7 +39,7 @@ fn path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 pub fn load(app: &AppHandle) -> SharedLists {
-    path(app).and_then(|file| fs::read_to_string(file).ok()).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+    path(app).map(|file| crate::app::store::read_or_default(&file)).unwrap_or_default()
 }
 
 pub fn set(app: &AppHandle, kind: &str, ids: Vec<String>) -> Result<SharedLists, String> {

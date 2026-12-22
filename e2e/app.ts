@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,45 +10,35 @@ const HASH =
   "$argon2id$v=19$m=19456,t=2,p=1$jAY3KZxbc2chhi0relMV9A$SfZqMCtHgTHjHN2XCCo/PZklRp/kuDTfRWaq054M9es";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const dataDir = join(process.env.USERPROFILE ?? process.env.HOME ?? "", ".monolab");
-const settingsPath = join(dataDir, "settings.json");
-const backupPath = join(dataDir, "settings.json.e2e-backup");
+export const dataDir = join(process.env.USERPROFILE ?? process.env.HOME ?? "", ".monolab-e2e");
 const pidPath = join(root, "e2e", ".app.pid");
 export const exe = join(root, "src-tauri", "target", "debug", "monolab.exe");
 
-export function appRunning(): boolean {
-  const out = execFileSync("tasklist", ["/FI", "IMAGENAME eq monolab.exe", "/NH"], {
-    encoding: "utf8",
-  });
+function appRunning(pid: string): boolean {
+  const out = execFileSync("tasklist", ["/FI", `PID eq ${pid}`, "/NH"], { encoding: "utf8" });
   return /monolab\.exe/i.test(out);
 }
 
-export function installTestSettings() {
-  if (!existsSync(dataDir)) {
-    if (!process.env.CI) throw new Error(`No app data folder: ${dataDir}`);
-    mkdirSync(dataDir, { recursive: true });
+export async function panelAnswers(): Promise<boolean> {
+  try {
+    await fetch(BASE);
+    return true;
+  } catch {
+    return false;
   }
-  if (existsSync(backupPath)) restoreSettings();
-  if (existsSync(settingsPath)) renameSync(settingsPath, backupPath);
-  const previous = existsSync(backupPath)
-    ? (JSON.parse(readFileSync(backupPath, "utf8")) as Record<string, unknown>)
-    : {};
+}
+
+export function makeTestProfile() {
+  rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  const servers = join(dataDir, "servers");
+  mkdirSync(servers, { recursive: true });
   const settings = {
-    ...previous,
     webPanel: true,
     webPanelPort: PORT,
     webAccounts: [{ name: ACCOUNT.name, hash: HASH, role: "Admin", servers: [] }],
   };
-  writeFileSync(settingsPath, JSON.stringify(settings, null, 2), "utf8");
-}
-
-export function restoreSettings() {
-  if (existsSync(backupPath)) {
-    rmSync(settingsPath, { force: true });
-    renameSync(backupPath, settingsPath);
-  } else {
-    rmSync(settingsPath, { force: true });
-  }
+  writeFileSync(join(dataDir, "settings.json"), JSON.stringify(settings, null, 2), "utf8");
+  writeFileSync(join(dataDir, "servers-root.txt"), servers, "utf8");
 }
 
 export async function startApp() {
@@ -56,7 +46,12 @@ export async function startApp() {
     throw new Error(`${exe} not found. Run \`cd src-tauri && cargo build\` once first.`);
   }
   const log = openSync(join(root, "e2e", ".app.log"), "w");
-  const child = spawn(exe, [], { detached: true, stdio: ["ignore", log, log], windowsHide: true });
+  const child = spawn(exe, [], {
+    detached: true,
+    stdio: ["ignore", log, log],
+    windowsHide: true,
+    env: { ...process.env, MONOLAB_PROFILE: "e2e" },
+  });
   child.unref();
   writeFileSync(pidPath, String(child.pid), "utf8");
   const started = Date.now();
@@ -70,7 +65,6 @@ export async function startApp() {
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   stopApp();
-  restoreSettings();
   throw new Error("The web panel didn't answer within 120 seconds.");
 }
 
@@ -84,7 +78,7 @@ export function stopApp() {
   } catch {
   }
   const deadline = Date.now() + 10_000;
-  while (appRunning() && Date.now() < deadline) {
+  while (appRunning(pid) && Date.now() < deadline) {
     execFileSync("powershell", ["-NoProfile", "-Command", "Start-Sleep -Milliseconds 300"], { stdio: "ignore" });
   }
 }
@@ -120,9 +114,6 @@ export async function ensureTestServer() {
   const call = await webApi();
   const list = ((await call("list_instances")) ?? []) as unknown[];
   if (list.length > 0) return;
-  if (!process.env.CI && !process.env.SE_E2E_CREATE) {
-    throw new Error("This app has no servers. Make one first, or set SE_E2E_CREATE=1 to let the tests make one.");
-  }
   await call("create_instance", {
     input: { name: "e2e", core: "Paper", version: "1.21.4", maxMemoryMib: 1024, minMemoryMib: 1024, eulaAccepted: true },
   });

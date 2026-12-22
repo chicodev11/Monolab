@@ -37,7 +37,7 @@ pub(crate) fn finish_task(app: &AppHandle, task: &server::tasks::Task, result: &
         Ok(message) => (true, message.clone()),
         Err(error) => (false, format!("Failed: {error}")),
     };
-    record_automation(app, &task.server_id, &task.name, &detail);
+    record_automation(&task.server_id, &task.name, &detail);
     let mut list = read_tasks(app);
     if let Some(saved) = list.iter_mut().find(|one| one.id == task.id) {
         saved.last_ok = ok;
@@ -59,12 +59,7 @@ pub(crate) fn tasks_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 pub(crate) fn read_tasks(app: &AppHandle) -> Vec<server::tasks::Task> {
-    tasks_path(app)
-        .ok()
-        .filter(|path| path.is_file())
-        .and_then(|path| fs::read_to_string(path).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    tasks_path(app).map(|path| app::store::read_or_default(&path)).unwrap_or_default()
 }
 
 pub(crate) fn write_tasks(app: &AppHandle, list: &[server::tasks::Task]) -> Result<(), String> {

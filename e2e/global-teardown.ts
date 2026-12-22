@@ -1,4 +1,4 @@
-import { ACCOUNT, BASE, restoreSettings, stopApp } from "./app";
+import { ACCOUNT, BASE, stopApp } from "./app";
 
 async function stopRunningServers() {
   try {
@@ -31,5 +31,4 @@ async function stopRunningServers() {
 export default async function globalTeardown() {
   await stopRunningServers();
   stopApp();
-  restoreSettings();
 }
