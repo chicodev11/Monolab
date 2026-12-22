@@ -10,6 +10,8 @@ import { objectOf } from "./studioKinds";
 import { shapeFromLayers, WorldgenNodes } from "./StudioWorldgenNodes";
 import "./StudioWorldgen.css";
 import { LongText } from "../primitives";
+import { DraftText } from "./StudioInputs";
+import { namesFrom, tidyNames } from "./studioDraft";
 
 const WORLDGEN_NOISES = ["perlin", "ridged", "billow", "cellular"];
 const WORLDGEN_WARPS = ["none", "spiral", "domain"];
@@ -37,10 +39,7 @@ function wordsOf(data: StudioData, key: string): string {
 }
 
 function words(text: string): string[] | undefined {
-  const list = text
-    .split(",")
-    .map((one) => one.trim())
-    .filter(Boolean);
+  const list = namesFrom(text);
   return list.length ? list : undefined;
 }
 
@@ -603,7 +602,7 @@ export function WorldgenFields({ data, onChange, structures = [], biomes = [] }:
                 <NumberField value={row.per_chunk} label={tr("Per chunk")} step={0.05} least={0} most={64} placeholder="1" onChange={(next) => setRow("per_chunk", next)} />
                 <label className="field studio-field wide">
                   <span>{tr("Only in biomes")}</span>
-                  <input value={wordsOf(row, "biomes")} placeholder={tr("Every biome")} onChange={(event) => setRow("biomes", words(event.target.value))} spellCheck={false} />
+                  <DraftText text={wordsOf(row, "biomes")} tidy={tidyNames} placeholder={tr("Every biome")} onText={(typed) => setRow("biomes", words(typed))} />
                 </label>
               </>
             );

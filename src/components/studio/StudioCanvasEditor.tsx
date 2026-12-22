@@ -39,6 +39,7 @@ import {
   useVanillaWidths,
 } from "./canvasModel";
 import "./StudioCanvasEditor.css";
+import { NumberInput } from "./StudioInputs";
 
 const MOST_ZOOM = 8;
 const MOST_HISTORY = 200;
@@ -1260,16 +1261,7 @@ function Num({ label, value, onChange, least = -2048, most = 2048, hint }: { lab
   return (
     <label className="scv-num">
       <span>{label}</span>
-      <input
-        type="number"
-        min={least}
-        max={most}
-        value={value}
-        onChange={(event) => {
-          const next = Number(event.target.value);
-          if (event.target.value !== "" && Number.isFinite(next)) onChange(clamp(Math.round(next), least, most));
-        }}
-      />
+      <NumberInput value={value} least={least} most={most} whole onChange={onChange} />
       {hint && <small>{hint}</small>}
     </label>
   );

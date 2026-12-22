@@ -12,6 +12,8 @@ import "./StudioModels.css";
 import "./StudioMobs.css";
 import { InSide, Studio3dStage } from "./StudioPack3d";
 import { LongText } from "../primitives";
+import { DraftText } from "./StudioInputs";
+import { namesFrom, tidyNames } from "./studioDraft";
 
 const MOB_BASES = [
   "zombie", "husk", "drowned", "zombie_villager", "skeleton", "stray", "bogged", "wither_skeleton", "creeper", "spider", "cave_spider",
@@ -124,7 +126,6 @@ function move<T>(list: T[], from: number, to: number): T[] {
 }
 
 const listText = (data: StudioData, key: string) => (Array.isArray(data[key]) ? (data[key] as unknown[]).filter((one) => typeof one === "string").join(", ") : "");
-const listFrom = (value: string) => value.split(",").map((one) => one.trim()).filter(Boolean);
 
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -354,11 +355,11 @@ export function MobFields({ data, onChange, names, serverId }: { data: StudioDat
             <div className="studio-fields-row">
               <label className="field studio-field">
                 <span>{tr("Worlds")}</span>
-                <input value={listText(spawn, "worlds")} placeholder={tr("Every world")} onChange={(event) => setSpawn("worlds", listFrom(event.target.value))} spellCheck={false} />
+                <DraftText text={listText(spawn, "worlds")} tidy={tidyNames} placeholder={tr("Every world")} onText={(typed) => setSpawn("worlds", namesFrom(typed))} />
               </label>
               <label className="field studio-field">
                 <span>{tr("Biomes")}</span>
-                <input value={listText(spawn, "biomes")} placeholder={tr("Every biome")} onChange={(event) => setSpawn("biomes", listFrom(event.target.value))} spellCheck={false} />
+                <DraftText text={listText(spawn, "biomes")} tidy={tidyNames} placeholder={tr("Every biome")} onText={(typed) => setSpawn("biomes", namesFrom(typed))} />
               </label>
             </div>
             <div className="studio-fields-row four">

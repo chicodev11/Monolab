@@ -9,6 +9,7 @@ import type { StudioNames } from "./studioKinds";
 import type { StudioData } from "./StudioPreview";
 import { InSide, Studio3dStage } from "./StudioPack3d";
 import "./StudioModels.css";
+import { NumberInput } from "./StudioInputs";
 
 const ROLES = ["idle", "walk", "run", "attack", "hurt", "death", "spawn", "interact"] as const;
 const VISIBILITY = ["everyone", "permission"] as const;
@@ -56,17 +57,7 @@ function Decimal({ data, name, label, fallback, least, most, step = 0.1, hint, o
   return (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input
-        type="number"
-        min={least}
-        max={most}
-        step={step}
-        value={typeof data[name] === "number" ? (data[name] as number) : fallback}
-        onChange={(event) => {
-          const value = Number(event.target.value);
-          if (event.target.value !== "" && Number.isFinite(value)) onChange({ ...data, [name]: Math.min(most, Math.max(least, value)) });
-        }}
-      />
+      <NumberInput value={typeof data[name] === "number" ? (data[name] as number) : fallback} step={step} least={least} most={most} onChange={(value) => onChange({ ...data, [name]: value })} />
       {hint && <small>{hint}</small>}
     </label>
   );

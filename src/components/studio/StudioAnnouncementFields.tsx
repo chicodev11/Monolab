@@ -3,6 +3,7 @@ import { Checkbox } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { linesOf, textOf, type StudioData } from "./StudioPreview";
+import { NumberInput } from "./StudioInputs";
 
 const ANNOUNCEMENT_SCHEDULES = ["every", "daily", "after-start", "after-join"] as const;
 const ANNOUNCEMENT_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -30,15 +31,7 @@ function Seconds({ data, name, label, fallback, least, hint, onChange }: { data:
   return (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input
-        type="number"
-        min={least}
-        value={typeof value === "number" && Number.isFinite(value) ? value : fallback}
-        onChange={(event) => {
-          const read = Number(event.target.value);
-          if (Number.isFinite(read)) onChange({ ...data, [name]: Math.max(least, Math.round(read)) });
-        }}
-      />
+      <NumberInput value={typeof value === "number" && Number.isFinite(value) ? value : fallback} least={least} whole onChange={(read) => onChange({ ...data, [name]: read })} />
       {hint && <small>{hint}</small>}
     </label>
   );

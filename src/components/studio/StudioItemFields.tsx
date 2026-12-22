@@ -9,6 +9,8 @@ import { linesOf, textOf, type StudioData } from "./StudioPreview";
 import { objectOf } from "./studioKinds";
 import { StudioPack3d } from "./StudioPack3d";
 import "./StudioItems.css";
+import { DraftText, NumberInput } from "./StudioInputs";
+import { namesFrom, tidyNames } from "./studioDraft";
 
 const RARITIES = ["common", "uncommon", "rare", "epic"];
 const EQUIP_SLOTS = ["head", "chest", "legs", "feet"];
@@ -36,12 +38,7 @@ function ToolRules({ tool, set }: { tool: StudioData; set: (key: string, value: 
           <div className="studio-fields-row">
             <label className="field studio-field">
               <span>{tr("Blocks")}</span>
-              <input
-                value={linesOf(one, "blocks").join(", ")}
-                placeholder="obsidian, studio:ruby_ore"
-                onChange={(event) => change(at, "blocks", event.target.value.split(",").map((name) => name.trim()).filter(Boolean))}
-                spellCheck={false}
-              />
+              <DraftText text={linesOf(one, "blocks").join(", ")} tidy={tidyNames} placeholder="obsidian, studio:ruby_ore" onText={(typed) => change(at, "blocks", namesFrom(typed))} />
             </label>
             <NumberField value={one.speed} label={tr("Mining speed")} step={0.5} least={0} most={1000} placeholder="6" onChange={(next) => change(at, "speed", next)} />
             <button type="button" className="icon-button" aria-label={tr("Remove")} data-tip={tr("Remove")} onClick={() => setRules(rules.filter((_, index) => index !== at))}>
@@ -215,21 +212,7 @@ export function NumberField({ value, label, hint, step = 1, least = 0, most, pla
   return (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input
-        type="number"
-        step={step}
-        min={least}
-        max={most}
-        placeholder={placeholder}
-        value={typeof value === "number" ? value : ""}
-        onChange={(event) => {
-          if (event.target.value === "") return onChange(undefined);
-          const next = Number(event.target.value);
-          if (!Number.isFinite(next)) return;
-          const kept = Math.min(most ?? Number.MAX_SAFE_INTEGER, Math.max(least, step >= 1 ? Math.round(next) : next));
-          onChange(kept);
-        }}
-      />
+      <NumberInput value={typeof value === "number" ? value : undefined} step={step} least={least} most={most} whole={step >= 1} placeholder={placeholder} onChange={onChange} onEmpty={() => onChange(undefined)} />
       {hint && <small>{hint}</small>}
     </label>
   );

@@ -13,6 +13,7 @@ import { SCALE, useArt } from "./gameArt";
 import { useStudioGlyphs } from "./studioGlyphs";
 import { objectOf, type StudioNames } from "./studioKinds";
 import "./StudioDialog.css";
+import { NumberInput } from "./StudioInputs";
 
 type Group = "body" | "inputs" | "buttons";
 type Picked = { part: "dialog" } | { part: "title" } | { part: "canvas" } | { part: "exit" } | { part: Group; at: number };
@@ -500,35 +501,16 @@ function TextField({ label, value, onChange, placeholder, hint, many = false }: 
 }
 
 function NumberField({ label, data, name, fallback, least, most, whole = false, optional = false, onChange }: { label: string; data: StudioData; name: string; fallback: number; least?: number; most?: number; whole?: boolean; optional?: boolean; onChange: (next: StudioData) => void }) {
-  const value = typeof data[name] === "number" ? (data[name] as number) : optional ? "" : fallback;
+  const value = typeof data[name] === "number" ? (data[name] as number) : optional ? undefined : fallback;
+  const clear = () => {
+    const next = { ...data };
+    delete next[name];
+    onChange(next);
+  };
   return (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input
-        type="number"
-        min={least}
-        max={most}
-        step={whole ? 1 : "any"}
-        value={value}
-        placeholder={optional ? String(fallback) : undefined}
-        onChange={(event) => {
-          const raw = event.target.value.trim();
-          if (raw === "") {
-            if (optional) {
-              const next = { ...data };
-              delete next[name];
-              onChange(next);
-            }
-            return;
-          }
-          let next = Number(raw);
-          if (!Number.isFinite(next)) return;
-          if (whole) next = Math.round(next);
-          if (least !== undefined) next = Math.max(least, next);
-          if (most !== undefined) next = Math.min(most, next);
-          onChange({ ...data, [name]: next });
-        }}
-      />
+      <NumberInput value={value} least={least} most={most} whole={whole} placeholder={optional ? String(fallback) : undefined} onChange={(next) => onChange({ ...data, [name]: next })} onEmpty={optional ? clear : undefined} />
     </label>
   );
 }

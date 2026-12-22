@@ -6,6 +6,8 @@ import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import type { StudioData } from "./StudioPreview";
 import { NO_NAMES, type StudioNames } from "./studioKinds";
+import { DraftText, NumberInput } from "./StudioInputs";
+import { namesFrom, tidyNames } from "./studioDraft";
 
 export const ACTION_TYPES = ["message", "broadcast", "title", "actionbar", "sound", "command", "teleport", "give", "menu", "close", "set", "wait", "dialog", "advancement", "loot", "animation", "damage", "heal", "potion", "launch", "particle", "projectile", "summon", "enchant", "cosmetic", "emote", "trade", "function", "quest", "structure", "shop", "money", "if", "repeat", "each_player", "cancel", "stop", "take", "xp", "gamemode", "kick", "block", "fill", "bossbar", "food", "health", "set_permission", "set_group", "manage_world", "region", "history"] as const;
 const GAMEMODES = ["survival", "creative", "adventure", "spectator"] as const;
@@ -617,17 +619,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
   const decimal = (key: string, label: string, fallback: number, least?: number, most?: number) => (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input
-        type="number"
-        step={0.1}
-        min={least}
-        max={most}
-        value={typeof step[key] === "number" ? (step[key] as number) : fallback}
-        onChange={(event) => {
-          const value = Number(event.target.value);
-          if (event.target.value !== "" && Number.isFinite(value)) set(key, Math.min(most ?? Number.MAX_SAFE_INTEGER, Math.max(least ?? -Number.MAX_SAFE_INTEGER, value)));
-        }}
-      />
+      <NumberInput value={typeof step[key] === "number" ? (step[key] as number) : fallback} step={0.1} least={least} most={most} onChange={(value) => set(key, value)} />
     </label>
   );
   const suggest = (key: string, label: string, options: readonly string[], placeholder: string) => (
@@ -650,15 +642,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
   const number = (key: string, label: string, fallback: number, least?: number) => (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input
-        type="number"
-        min={least}
-        value={typeof step[key] === "number" ? (step[key] as number) : fallback}
-        onChange={(event) => {
-          const value = Number(event.target.value);
-          if (Number.isFinite(value)) set(key, least === undefined ? value : Math.max(least, value));
-        }}
-      />
+      <NumberInput value={typeof step[key] === "number" ? (step[key] as number) : fallback} least={least} onChange={(value) => set(key, value)} />
     </label>
   );
   const choose = (key: string, label: string, options: { value: string; label: string }[], fallback: string) => (
@@ -849,12 +833,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
         <div className="studio-step-fields">
           <label className="field studio-field wide">
             <span>{tr("Worlds")}</span>
-            <input
-              value={Array.isArray(step.worlds) ? (step.worlds as string[]).join(", ") : ""}
-              placeholder="world, world_nether"
-              onChange={(event) => set("worlds", event.target.value.split(",").map((one) => one.trim()).filter(Boolean))}
-              spellCheck={false}
-            />
+            <DraftText text={Array.isArray(step.worlds) ? (step.worlds as string[]).join(", ") : ""} tidy={tidyNames} placeholder="world, world_nether" onText={(typed) => set("worlds", namesFrom(typed))} />
           </label>
         </div>
       );
@@ -962,12 +941,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
           <div className="studio-step-fields">
             <label className="field studio-field wide">
               <span>{tr("Game modes")}</span>
-              <input
-                value={Array.isArray(step.modes) ? (step.modes as string[]).join(", ") : ""}
-                placeholder="survival, adventure"
-                onChange={(event) => set("modes", event.target.value.split(",").map((one) => one.trim()).filter(Boolean))}
-                spellCheck={false}
-              />
+              <DraftText text={Array.isArray(step.modes) ? (step.modes as string[]).join(", ") : ""} tidy={tidyNames} placeholder="survival, adventure" onText={(typed) => set("modes", namesFrom(typed))} />
             </label>
           </div>
         );
@@ -1185,15 +1159,7 @@ function ExpansionStepFields({ step, onChange, definition }: { step: StudioData;
             return (
               <label key={field.key} className="field studio-field studio-number">
                 <span>{field.label}</span>
-                <input
-                  type="number"
-                  step="any"
-                  value={typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : ""}
-                  onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (event.target.value !== "" && Number.isFinite(next)) set(field.key, next);
-                  }}
-                />
+                <NumberInput value={typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : undefined} onChange={(next) => set(field.key, next)} />
               </label>
             );
           case "bool":

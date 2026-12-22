@@ -20,6 +20,8 @@ import { defaultGenerator, WorldgenFields } from "./StudioWorldgenFields";
 import { ItemField, ItemPickerSource, ItemSlot } from "./StudioItemPicker";
 import { recipeGrid, withRecipeGrid } from "./studioRecipe";
 import { eventLabel, NO_NAMES, objectOf, RECIPE_TYPES, recipeLabel, RULE_EVENTS, type StudioNames } from "./studioKinds";
+import { DraftText, NumberInput } from "./StudioInputs";
+import { enchantsFrom, layersFrom, layersText, namesFrom, pairsText, pipeLines, rulesFrom, tidyNames } from "./studioDraft";
 
 function numberOf(data: StudioData, key: string, fallback: number): number {
   const value = data[key];
@@ -112,30 +114,14 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
   const number = (key: string, label: string, fallback: number, least: number, hint?: string) => (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input
-        type="number"
-        min={least}
-        value={numberOf(data, key, fallback)}
-        onChange={(event) => {
-          const value = Number(event.target.value);
-          if (Number.isFinite(value)) set(key, Math.max(least, Math.round(value)));
-        }}
-      />
+      <NumberInput value={numberOf(data, key, fallback)} least={least} whole onChange={(value) => set(key, value)} />
       {hint && <small>{hint}</small>}
     </label>
   );
   const decimal = (key: string, label: string, fallback: number) => (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input
-        type="number"
-        step="any"
-        value={numberOf(data, key, fallback)}
-        onChange={(event) => {
-          const value = Number(event.target.value);
-          if (event.target.value.trim() && Number.isFinite(value)) set(key, value);
-        }}
-      />
+      <NumberInput value={numberOf(data, key, fallback)} onChange={(value) => set(key, value)} />
     </label>
   );
   const toggle = (key: string, label: string, fallback: boolean) => (
@@ -148,20 +134,7 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
     <div className="studio-fields-row">
       <label className="field studio-field">
         <span>{tr("Worlds")}</span>
-        <input
-          value={linesOf(showOf(data), "worlds").join(", ")}
-          placeholder={tr("Every world")}
-          onChange={(event) =>
-            setShow(
-              "worlds",
-              event.target.value
-                .split(",")
-                .map((one) => one.trim())
-                .filter(Boolean),
-            )
-          }
-          spellCheck={false}
-        />
+        <DraftText text={linesOf(showOf(data), "worlds").join(", ")} tidy={tidyNames} placeholder={tr("Every world")} onText={(typed) => setShow("worlds", namesFrom(typed))} />
       </label>
       <label className="field studio-field">
         <span>{tr("Permission")}</span>
@@ -238,16 +211,7 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
           </div>
           <label className="field studio-field studio-number">
             <span>{tr("Filled (%)")}</span>
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={Math.round(Math.min(Math.max(numberOf(data, "progress", 1), 0), 1) * 100)}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                if (Number.isFinite(value)) set("progress", Math.min(Math.max(value, 0), 100) / 100);
-              }}
-            />
+            <NumberInput value={Math.round(Math.min(Math.max(numberOf(data, "progress", 1), 0), 1) * 100)} least={0} most={100} whole onChange={(value) => set("progress", value / 100)} />
             <small>{tr("Saved as progress from 0 to 1.")}</small>
           </label>
           {number("refreshTicks", tr("Refresh every (ticks)"), 20, 10, tr("20 ticks = 1 second."))}
@@ -417,20 +381,7 @@ function List({ data, name, label, hint, placeholder, onChange }: FieldProps) {
   return (
     <label className="field studio-field">
       <span>{label}</span>
-      <input
-        value={linesOf(data, name).join(", ")}
-        placeholder={placeholder}
-        onChange={(event) =>
-          onChange({
-            ...data,
-            [name]: event.target.value
-              .split(",")
-              .map((one) => one.trim())
-              .filter(Boolean),
-          })
-        }
-        spellCheck={false}
-      />
+      <DraftText text={linesOf(data, name).join(", ")} tidy={tidyNames} placeholder={placeholder} onText={(typed) => onChange({ ...data, [name]: namesFrom(typed) })} />
       {hint && <small>{hint}</small>}
     </label>
   );
@@ -441,16 +392,7 @@ function Whole({ data, name, label, fallback, least, most, hint, onChange }: Fie
   return (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input
-        type="number"
-        min={least}
-        max={most}
-        value={value}
-        onChange={(event) => {
-          const next = Number(event.target.value);
-          if (Number.isFinite(next)) onChange({ ...data, [name]: Math.min(most ?? Number.MAX_SAFE_INTEGER, Math.max(least, Math.round(next))) });
-        }}
-      />
+      <NumberInput value={value} least={least} most={most} whole onChange={(next) => onChange({ ...data, [name]: next })} />
       {hint && <small>{hint}</small>}
     </label>
   );
@@ -590,13 +532,7 @@ function MenuSlotFields({ slot, rows, names, onChange, onRemove }: { slot: Studi
       <div className="studio-step-fields">
         <label className="field studio-field studio-number">
           <span>{tr("Slot")}</span>
-          <input
-            type="number"
-            min={0}
-            max={rows * 9 - 1}
-            value={typeof slot.slot === "number" ? slot.slot : 0}
-            onChange={(event) => onChange({ ...slot, slot: Math.max(0, Math.min(rows * 9 - 1, Math.round(Number(event.target.value) || 0))) })}
-          />
+          <NumberInput value={typeof slot.slot === "number" ? slot.slot : 0} least={0} most={rows * 9 - 1} whole onChange={(next) => onChange({ ...slot, slot: next })} />
         </label>
         {!studioItem && (
           <>
@@ -606,12 +542,7 @@ function MenuSlotFields({ slot, rows, names, onChange, onRemove }: { slot: Studi
             </label>
             <label className="field studio-field wide">
               <span>{tr("Description lines")}</span>
-              <input
-                value={linesOf(fields, "lore").join(" | ")}
-                placeholder={tr("Split lines with |")}
-                onChange={(event) => onChange({ ...slot, item: { ...fields, lore: event.target.value.split("|").map((one) => one.trim()) } })}
-                spellCheck={false}
-              />
+              <DraftText text={linesOf(fields, "lore").join(" | ")} tidy={(typed) => pipeLines(typed).join(" | ")} placeholder={tr("Split lines with |")} onText={(typed) => onChange({ ...slot, item: { ...fields, lore: pipeLines(typed) } })} />
             </label>
           </>
         )}
@@ -649,26 +580,7 @@ function ItemFields({ data, onChange, names, serverId }: KindProps & { serverId?
       <Lines data={data} name="lore" label={tr("Description lines")} onChange={onChange} />
       <label className="field studio-field">
         <span>{tr("Enchantments")}</span>
-        <textarea
-          rows={Math.max(2, Object.keys(enchantments).length)}
-          value={Object.entries(enchantments)
-            .map(([name, level]) => `${name} ${String(level)}`)
-            .join("\n")}
-          placeholder="sharpness 5"
-          onChange={(event) =>
-            onChange({
-              ...data,
-              enchantments: Object.fromEntries(
-                event.target.value
-                  .split("\n")
-                  .map((line) => line.trim().split(/\s+/))
-                  .filter((parts) => parts[0])
-                  .map((parts) => [parts[0].toLowerCase(), Math.max(1, Math.round(Number(parts[1]) || 1))]),
-              ),
-            })
-          }
-          spellCheck={false}
-        />
+        <DraftText rows={Math.max(2, Object.keys(enchantments).length)} text={pairsText(enchantments)} tidy={(typed) => pairsText(enchantsFrom(typed))} placeholder="sharpness 5" onText={(typed) => onChange({ ...data, enchantments: enchantsFrom(typed) })} />
         <small>{tr("One per row: name and level.")}</small>
       </label>
       <Toggle data={data} name="unbreakable" label={tr("Unbreakable")} onChange={onChange} />
@@ -725,14 +637,7 @@ function RecipeFields({ data, onChange }: KindProps) {
           <ItemSlot value={textOf(result, "item")} amount={amount} big empty={false} onChange={(item) => setResult({ item })} label={tr("Makes")} />
           <label className="studio-bench-amount">
             <span>×</span>
-            <input
-              type="number"
-              min={1}
-              max={64}
-              aria-label={tr("Amount")}
-              value={amount}
-              onChange={(event) => setResult({ amount: Math.max(1, Math.min(64, Math.round(Number(event.target.value) || 1))) })}
-            />
+            <NumberInput value={amount} least={1} most={64} whole label={tr("Amount")} onChange={(next) => setResult({ amount: next })} />
           </label>
         </div>
       </div>
@@ -800,15 +705,7 @@ function Decimal({ data, name, label, fallback, onChange }: Omit<FieldProps, "hi
   return (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input
-        type="number"
-        step="any"
-        value={numberOf(data, name, fallback)}
-        onChange={(event) => {
-          const value = Number(event.target.value);
-          if (event.target.value.trim() && Number.isFinite(value)) onChange({ ...data, [name]: value });
-        }}
-      />
+      <NumberInput value={numberOf(data, name, fallback)} onChange={(value) => onChange({ ...data, [name]: value })} />
     </label>
   );
 }
@@ -983,7 +880,7 @@ function TradeFields({ data, onChange }: KindProps) {
   const amount = (one: StudioData, at: number, key: string, label: string) => (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input type="number" min={1} max={64} value={numberOf(one, key, 1)} onChange={(event) => change(at, key, Math.min(64, Math.max(1, Math.round(Number(event.target.value) || 1))))} />
+      <NumberInput value={numberOf(one, key, 1)} least={1} most={64} whole onChange={(value) => change(at, key, value)} />
     </label>
   );
   return (
@@ -1021,7 +918,7 @@ function TradeFields({ data, onChange }: KindProps) {
             </div>
             <label className="field studio-field studio-number">
               <span>{tr("Times each player may take it")}</span>
-              <input type="number" min={0} max={100000} value={numberOf(one, "uses", 0)} onChange={(event) => change(at, "uses", Math.max(0, Math.round(Number(event.target.value) || 0)))} />
+              <NumberInput value={numberOf(one, "uses", 0)} least={0} most={100000} whole onChange={(value) => change(at, "uses", value)} />
               <small>{tr("0 = no limit.")}</small>
             </label>
           </div>
@@ -1040,7 +937,7 @@ function ShopFields({ data, onChange }: KindProps) {
   const price = (one: StudioData, at: number, key: string, label: string) => (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input type="number" min={0} step="any" value={numberOf(one, key, 0)} onChange={(event) => change(at, key, Math.max(0, Number(event.target.value) || 0))} />
+      <NumberInput value={numberOf(one, key, 0)} least={0} onChange={(value) => change(at, key, value)} />
     </label>
   );
   return (
@@ -1083,7 +980,7 @@ function ShopFields({ data, onChange }: KindProps) {
               <ItemField label={tr("Item")} value={textOf(one, "item")} placeholder="diamond" empty={false} onChange={(item) => change(at, "item", item)} />
               <label className="field studio-field studio-number">
                 <span>{tr("Amount")}</span>
-                <input type="number" min={1} max={64} value={numberOf(one, "amount", 1)} onChange={(event) => change(at, "amount", Math.min(64, Math.max(1, Math.round(Number(event.target.value) || 1))))} />
+                <NumberInput value={numberOf(one, "amount", 1)} least={1} most={64} whole onChange={(value) => change(at, "amount", value)} />
               </label>
             </div>
             <div className="studio-fields-row">
@@ -1331,16 +1228,6 @@ function AdvancementFields({ data, onChange, names }: KindProps) {
   );
 }
 
-function rulesFrom(text: string): StudioData {
-  return Object.fromEntries(
-    text
-      .split("\n")
-      .map((line) => line.trim().split(/\s+/))
-      .filter(([name]) => name)
-      .map(([name, value = ""]) => [name, value === "true" ? true : value === "false" ? false : value !== "" && Number.isFinite(Number(value)) ? Number(value) : value]),
-  );
-}
-
 function WorldFields({ data, onChange, names }: KindProps) {
   const type = choiceOf(data, "type", WORLD_TYPES, "normal");
   const layers = listOf(data.layers);
@@ -1377,22 +1264,7 @@ function WorldFields({ data, onChange, names }: KindProps) {
         <>
           <label className="field studio-field">
             <span>{tr("Layers (bottom first)")}</span>
-            <textarea
-              rows={Math.max(3, layers.length)}
-              value={layers.map((one) => `${textOf(one, "block")} ${numberOf(one, "height", 1)}`).join("\n")}
-              placeholder={"bedrock 1\ndirt 2\ngrass_block 1"}
-              onChange={(event) =>
-                onChange({
-                  ...data,
-                  layers: event.target.value
-                    .split("\n")
-                    .map((line) => line.trim().split(/\s+/))
-                    .filter(([block]) => block)
-                    .map(([block, height]) => ({ block, height: Math.max(1, Math.round(Number(height) || 1)) })),
-                })
-              }
-              spellCheck={false}
-            />
+            <DraftText rows={Math.max(3, layers.length)} text={layersText(layers.map((one) => ({ block: textOf(one, "block"), height: numberOf(one, "height", 1) })))} tidy={(typed) => layersText(layersFrom(typed))} placeholder={"bedrock 1\ndirt 2\ngrass_block 1"} onText={(typed) => onChange({ ...data, layers: layersFrom(typed) })} />
             <small>{tr("One block and its height per row.")}</small>
           </label>
           <Text data={data} name="biome" label={tr("Biome")} placeholder="plains" onChange={onChange} />
@@ -1404,15 +1276,7 @@ function WorldFields({ data, onChange, names }: KindProps) {
       </label>
       <label className="field studio-field">
         <span>{tr("Game rules")}</span>
-        <textarea
-          rows={Math.max(2, Object.keys(rules).length)}
-          value={Object.entries(rules)
-            .map(([name, value]) => `${name} ${String(value)}`)
-            .join("\n")}
-          placeholder="doDaylightCycle false"
-          onChange={(event) => onChange({ ...data, gamerules: rulesFrom(event.target.value) })}
-          spellCheck={false}
-        />
+        <DraftText rows={Math.max(2, Object.keys(rules).length)} text={pairsText(rules)} tidy={(typed) => pairsText(rulesFrom(typed))} placeholder="doDaylightCycle false" onText={(typed) => onChange({ ...data, gamerules: rulesFrom(typed) })} />
         <small>{tr("One rule and its value per row.")}</small>
       </label>
       <p className="studio-placeholders"><LongText>{tr("The kind, dimension, seed and layers only count when the world is first made. Removing this file doesn't delete the world.")}</LongText></p>
@@ -1427,20 +1291,7 @@ function ShowFields({ data, onChange }: { data: StudioData; onChange: (next: Stu
     <div className="studio-fields-row">
       <label className="field studio-field">
         <span>{tr("Worlds")}</span>
-        <input
-          value={linesOf(show, "worlds").join(", ")}
-          placeholder={tr("Every world")}
-          onChange={(event) =>
-            set(
-              "worlds",
-              event.target.value
-                .split(",")
-                .map((one) => one.trim())
-                .filter(Boolean),
-            )
-          }
-          spellCheck={false}
-        />
+        <DraftText text={linesOf(show, "worlds").join(", ")} tidy={tidyNames} placeholder={tr("Every world")} onText={(typed) => set("worlds", namesFrom(typed))} />
       </label>
       <label className="field studio-field">
         <span>{tr("Permission")}</span>

@@ -6,6 +6,7 @@ import { Dropdown } from "../ui/Dropdown";
 import { glyphSize, nameOf, reloadGlyphs, usePicture, validGlyphName } from "./studioGlyphs";
 import type { StudioData } from "./StudioPreview";
 import "./StudioCanvas.css";
+import { NumberInput } from "./StudioInputs";
 
 function pictureOf(data: StudioData): string {
   return (typeof data.image === "string" ? data.image : "").trim().replace(/\.png$/, "");
@@ -42,16 +43,7 @@ export function FontFields({ id: given, data, onChange, serverId }: { id?: strin
   const whole = (key: string, label: string, fallback: number, least: number, most: number, hint: string) => (
     <label className="field studio-field studio-number">
       <span>{label}</span>
-      <input
-        type="number"
-        min={least}
-        max={most}
-        value={typeof data[key] === "number" ? (data[key] as number) : fallback}
-        onChange={(event) => {
-          const value = Number(event.target.value);
-          if (Number.isFinite(value)) set(key, Math.min(most, Math.max(least, Math.round(value))));
-        }}
-      />
+      <NumberInput value={typeof data[key] === "number" ? (data[key] as number) : fallback} least={least} most={most} whole onChange={(value) => set(key, value)} />
       <small>{hint}</small>
     </label>
   );
