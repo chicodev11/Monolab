@@ -332,7 +332,6 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .app-shell.wb .rewind-rows .git-state { font-size: var(--fs-label); }
 
 .studio-side { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 12px; padding: 12px 12px 12px 0; overflow-y: auto; }
-@media (max-width: 1100px) { .studio-side { padding: 0 12px 12px; } }
 .studio-side-3d { display: flex; flex-direction: column; gap: 12px; }
 .studio-side-3d:empty { display: none; }
 .studio-side-3d:not(:empty) + .studio-side-hint { display: none; }
@@ -346,7 +345,7 @@ body:has(.pane-splitter.dragging) { cursor: col-resize; user-select: none; }
 .studio-side-card .studio-pack3d-stage,
 .studio-side-card .studio-mob-stage { height: 320px; }
 @media (max-width: 1100px) {
-  .studio-side { padding: 0 12px 12px; overflow: visible; }
+  .studio-side { padding: 0 12px 12px; }
 }
 
 .app-shell.wb .addon-list .addon-row { min-height: 74px; padding-block: 12px; }

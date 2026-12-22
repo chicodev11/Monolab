@@ -31,6 +31,7 @@ import {
   type Graph,
   type RootDef,
 } from "./studioGraphModel";
+import { EmptyState } from "../primitives";
 
 function rootsOf(kind: string, data: StudioData): RootDef[] {
   const list = (key: string, label: string): RootDef => ({
@@ -365,7 +366,7 @@ export function StudioGraph({ kind, data, onChange, names }: { kind: string; dat
   };
 
   if (defs.length === 0) {
-    return <p className="muted studio-nodes-hint">{tr("Add a skill in the Fields view first.")}</p>;
+    return <EmptyState icon="workflow" title={tr("No skills yet")} hint={tr("Add a skill in the Fields view first.")} />;
   }
 
   const wirePath = (x1: number, y1: number, x2: number, y2: number, side: boolean) => {
