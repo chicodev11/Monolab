@@ -117,6 +117,7 @@
 .map-float-where .map-where { min-width: 0; }
 .map-tool { display: grid; width: 34px; height: 34px; place-items: center; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); cursor: pointer; transition: background 160ms var(--ease), color 160ms var(--ease); }
 .map-tool:hover { background: var(--raise); color: var(--text); }
+.map-tool:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .map-tool:disabled { opacity: 0.45; cursor: default; }
 .map-tool svg { width: 17px; height: 17px; }
 .marks-dialog { width: min(820px, 100%); }

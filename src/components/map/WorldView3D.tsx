@@ -1018,6 +1018,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         bank.haze(900, 2000);
         face();
         covered();
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         lock();
       } else if (flyer) {
         const ahead = facing(flyer.yaw, Math.max(20, flyer.pitch));
