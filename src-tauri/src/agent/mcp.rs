@@ -2,7 +2,7 @@ use crate::app::locks::LockExt;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter};
 use crate::agent::world_tools;
 
 pub const PORT: u16 = 25570;
+static BOUND: AtomicU16 = AtomicU16::new(PORT);
 
 fn stop_flag() -> &'static Mutex<Option<Arc<AtomicBool>>> {
     static FLAG: OnceLock<Mutex<Option<Arc<AtomicBool>>>> = OnceLock::new();
@@ -33,21 +34,26 @@ pub fn ensure_running(app: &AppHandle) -> Result<(String, String), String> {
     if stop_flag().locked().is_none() {
         return Err(last_error().locked().clone().unwrap_or_else(|| "Could not start the server tools.".into()));
     }
-    Ok((format!("http://127.0.0.1:{PORT}/mcp"), token().to_string()))
+    Ok((format!("http://127.0.0.1:{}/mcp", BOUND.load(Ordering::Relaxed)), token().to_string()))
+}
+
+fn open_port(first: u16) -> std::io::Result<TcpListener> {
+    TcpListener::bind(("127.0.0.1", first)).or_else(|_| TcpListener::bind(("127.0.0.1", 0)))
 }
 
 fn start(app: &AppHandle, token: &str) {
     if stop_flag().locked().is_some() {
         return;
     }
-    let listener = match TcpListener::bind(("127.0.0.1", PORT)) {
+    let listener = match open_port(PORT) {
         Ok(listener) => listener,
         Err(error) => {
-            *last_error().locked() = Some(format!("Could not open port {PORT} — check whether another program is using it. ({error})"));
+            *last_error().locked() = Some(format!("Could not open a port for the server tools. ({error})"));
             return;
         }
     };
     *last_error().locked() = None;
+    BOUND.store(listener.local_addr().map(|one| one.port()).unwrap_or(PORT), Ordering::Relaxed);
     let flag = Arc::new(AtomicBool::new(false));
     *stop_flag().locked() = Some(flag.clone());
     let app = app.clone();
@@ -1489,6 +1495,14 @@ mod tests {
             let tool = super::TOOLS.iter().find(|tool| tool.name == name).unwrap_or_else(|| panic!("{name}"));
             assert!(tool.read_only && !tool.destructive, "{name}");
         }
+    }
+
+    #[test]
+    fn takes_another_port_when_the_usual_one_is_busy() {
+        let held = super::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let usual = held.local_addr().unwrap().port();
+        let other = super::open_port(usual).unwrap();
+        assert_ne!(other.local_addr().unwrap().port(), usual);
     }
 
     #[test]

@@ -6,7 +6,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { BlockArea, BlockBox, BlockChange, BlockSkins } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { arrangeLabels, nameLabel } from "./nameLabel";
-import { dressed, posePlayer, type Dress, type Limbs } from "./playerModel";
+import { bodyTurn, turn } from "./motion";
+import { FASTEST, STRIDE, dressed, posePlayer, type Dress, type Limbs } from "./playerModel";
 import { dryOf, kindFlags } from "./tileBuild";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
@@ -25,6 +26,15 @@ const SPEEDS = ["1", "4", "16", "64"] as const;
 const LEAD = 2000;
 const GAP = 4000;
 const STALE = 60_000;
+const LEAST_AWAY = 14;
+const SWING_MS = 300;
+const SKIP_MS = 1500;
+type Gait = { at: number; x: number; z: number; facing: number; stride: number };
+
+function hitOf(steps: Step[], count: number, name: string, time: number) {
+  for (let at = count - 1; at >= 0 && time - steps[at].change.at < SWING_MS; at--) if (steps[at].change.player === name) return (time - steps[at].change.at) / SWING_MS;
+  return 0;
+}
 
 const THROUGH = ["water", "glass", "ice", "leaves", "lava", "bubble_column", "barrier", "light"];
 export const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -136,6 +146,40 @@ function cubes(box: BlockBox, list: number[], material: THREE.Material, paint: (
     mesh.setColorAt(n, paint(cell));
   });
   return mesh;
+}
+
+function clearView(box: BlockBox, cells: Uint16Array, focus: THREE.Vector3, away: number) {
+  const { width, height, depth } = box;
+  let best = new THREE.Vector3(-1, 1.15, -1.25).normalize();
+  let least = Infinity;
+  for (const up of [1.15, 2, 3.5, 8])
+    for (const [x, z] of [[-1, -1.25], [1, -1.25], [1, 1.25], [-1, 1.25]]) {
+      const way = new THREE.Vector3(x, up, z).normalize();
+      let blocked = 0;
+      for (let step = 2; step <= away + 1; step += 0.5) {
+        const [cx, cy, cz] = [focus.x + way.x * step, focus.y + way.y * step, focus.z + way.z * step].map(Math.floor);
+        if (cx < 0 || cy < 0 || cz < 0 || cx >= width || cy >= height || cz >= depth) break;
+        if (cells[(cy * depth + cz) * width + cx]) blocked++;
+      }
+      if (blocked < least) {
+        least = blocked;
+        best = way;
+      }
+      if (!least) return best;
+    }
+  return best;
+}
+
+function outlines(box: BlockBox, list: number[], tone: THREE.Color) {
+  const cube = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.03, 1.03, 1.03)).getAttribute("position").array;
+  const spots = new Float32Array(cube.length * list.length);
+  list.forEach((cell, n) => {
+    const { x, y, z } = where(box, cell);
+    for (let at = 0; at < cube.length; at += 3) spots.set([cube[at] + x + 0.5, cube[at + 1] + y + 0.5, cube[at + 2] + z + 0.5], n * cube.length + at);
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(spots, 3));
+  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: tone }));
 }
 
 function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void, shared?: Map<string, THREE.Texture>): Painter {
@@ -395,6 +439,14 @@ function build(grid: Grid, mode: Mode, painter: Painter | null): THREE.Group {
     const made = cssColor("--ok", "#46a758");
     const ghost = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, depthWrite: false });
     const still = new Set(grid.moved.keys());
+    if (painter) {
+      group.add(painter.paint(solid.concat(clear).filter((cell) => !still.has(cell)).concat([...still]), (cell) => (grid.moved.get(cell) === "break" ? grid.before[cell] : cells[cell])));
+      for (const [kind, tone] of [["break", broke], ["place", made]] as const) {
+        const list = [...still].filter((cell) => grid.moved.get(cell) === kind);
+        if (list.length) group.add(cubes(box, list, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, depthWrite: false }), () => tone, 1.02), outlines(box, list, tone));
+      }
+      return group;
+    }
     const rest = solid.concat(clear).filter((cell) => !still.has(cell));
     if (rest.length) group.add(cubes(box, rest, ghost, () => new THREE.Color(0x9aa0a8)));
     if (still.size) group.add(cubes(box, [...still], new THREE.MeshLambertMaterial({ color: 0xffffff }), (cell) => (grid.moved.get(cell) === "break" ? broke : made), 1.02));
@@ -462,7 +514,7 @@ export function makePerson(name: string, grow: number, dress?: Dress, named = tr
   return person;
 }
 
-function placeAt(moves: PlayerMove[], time: number): { spot: PlayerMove; moving: boolean } | null {
+function placeAt(moves: PlayerMove[], time: number): { spot: PlayerMove; moving: boolean; pace: number } | null {
   let low = 0;
   let high = moves.length - 1;
   if (high < 0 || moves[0].at > time) return null;
@@ -474,11 +526,13 @@ function placeAt(moves: PlayerMove[], time: number): { spot: PlayerMove; moving:
   const was = moves[low];
   if (time - was.at > STALE) return null;
   const next = moves[low + 1];
-  if (!next || next.at - was.at > GAP) return { spot: was, moving: false };
+  if (!next || next.at - was.at > GAP) return { spot: was, moving: false, pace: 0 };
   const t = (time - was.at) / (next.at - was.at);
-  const turn = ((((next.yaw - was.yaw) % 360) + 540) % 360) - 180;
-  const moving = Math.hypot(next.x - was.x, next.z - was.z) > 0.05;
-  return { spot: { ...was, x: was.x + (next.x - was.x) * t, y: was.y + (next.y - was.y) * t, z: was.z + (next.z - was.z) * t, yaw: was.yaw + turn * t }, moving };
+  const spin = turn(was.yaw, next.yaw);
+  const far = Math.hypot(next.x - was.x, next.z - was.z);
+  const moving = far > 0.05;
+  const pace = (far * 1000) / Math.max(1, next.at - was.at);
+  return { spot: { ...was, x: was.x + (next.x - was.x) * t, y: was.y + (next.y - was.y) * t, z: was.z + (next.z - was.z) * t, yaw: was.yaw + spin * t }, moving, pace };
 }
 
 function clock(at: number) {
@@ -700,17 +754,20 @@ export function BlockView3D({
             break;
           }
     let focus = new THREE.Vector3(width / 2, columns ? ground / columns : height / 2, depth / 2);
-    if (grid.moved.size) {
-      const sum = new THREE.Vector3();
-      for (const cell of grid.moved.keys()) {
-        const spot = where(grid.box, cell);
-        sum.add(new THREE.Vector3(spot.x + 0.5, spot.y + 0.5, spot.z + 0.5));
-      }
-      focus = sum.divideScalar(grid.moved.size);
-    }
     const size = Math.max(width, depth);
+    let away = size * (size > 96 ? 1.1 : 1.8);
+    const marked = grid.moved.size ? [...grid.moved.keys()] : [...grid.touched];
+    if (marked.length) {
+      const bounds = new THREE.Box3();
+      for (const cell of marked) {
+        const spot = where(grid.box, cell);
+        bounds.expandByPoint(new THREE.Vector3(spot.x, spot.y, spot.z)).expandByPoint(new THREE.Vector3(spot.x + 1, spot.y + 1, spot.z + 1));
+      }
+      focus = bounds.getCenter(new THREE.Vector3());
+      away = Math.min(away, Math.max(LEAST_AWAY, bounds.getSize(new THREE.Vector3()).length() * 1.5));
+    }
     const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 8000);
-    camera.position.copy(focus).add(new THREE.Vector3(-1, 1.15, -1.25).normalize().multiplyScalar(size * (size > 96 ? 1.1 : 1.8)));
+    camera.position.copy(focus).add(clearView(grid.box, cells, focus, away).multiplyScalar(away));
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !reducedMotion();
     controls.target.copy(focus);
@@ -808,19 +865,29 @@ export function BlockView3D({
         continue;
       }
       if (!body) {
-        body = makePerson(name, Math.max(1, Math.max(grid.box.width, grid.box.depth) / 64), dresses?.get(name));
+        body = makePerson(name, 1, dresses?.get(name));
         body.name = name;
         now.people.add(shaded(body));
       }
       body.visible = true;
       body.position.set(spot.x - grid.box.x, spot.y - grid.box.y, spot.z - grid.box.z);
-      body.rotation.y = (-spot.yaw * Math.PI) / 180;
+      const was = body.userData.gait as Gait | undefined;
+      const passed = was ? time - was.at : 0;
+      const flows = !!was && passed >= 0 && passed < SKIP_MS;
+      const dx = flows ? spot.x - was.x : 0;
+      const dz = flows ? spot.z - was.z : 0;
+      const still = reducedMotion();
+      const hit = still ? 0 : hitOf(grid.steps, count, name, time);
+      const facing = !flows ? spot.yaw : passed > 0 ? bodyTurn(was.facing, spot.yaw, dx, dz, passed, hit > 0) : was.facing;
+      const stride = (flows ? was.stride : 0) + Math.hypot(dx, dz) * STRIDE;
+      body.userData.gait = { at: time, x: spot.x, z: spot.z, facing, stride } satisfies Gait;
+      body.rotation.y = (-facing * Math.PI) / 180;
       const limbs = body.userData.limbs as Limbs | undefined;
-      if (limbs) posePlayer(limbs, { stride: time / 87, amount: found?.moving && !reducedMotion() ? 0.86 : 0 });
+      if (limbs) posePlayer(limbs, { stride, amount: found?.moving && !still ? Math.min(1, found.pace / FASTEST) : 0, look: THREE.MathUtils.degToRad(turn(facing, spot.yaw)), hit });
     }
     for (const [name, body] of bodies) if (!paths.has(name)) body.visible = false;
     now.draw();
-  }, [grid, mode, time, paths, dresses]);
+  }, [grid, mode, time, count, paths, dresses]);
 
   useEffect(() => {
     if (inline) return;

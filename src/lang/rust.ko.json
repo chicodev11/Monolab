@@ -995,7 +995,7 @@
   },
   "mcp.rs": {
     "Could not start the server tools.": "서버 도구를 켜지 못했어요.",
-    "Could not open port {PORT} — check whether another program is using it. ({error})": "$1 포트를 열 수 없어요. 다른 프로그램에서 사용 중인지 확인해주세요. ($2)",
+    "Could not open a port for the server tools. ({error})": "서버 도구용 포트를 열지 못했어요. ($1)",
     "{}\n… (truncated: {} characters total)": "$1\n… (잘림: 전체 $2자)"
   },
   "mojang.rs": {

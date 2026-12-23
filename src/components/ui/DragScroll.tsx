@@ -22,7 +22,11 @@ export function DragScroll() {
     let fromX = 0;
     let fromY = 0;
     let moved = false;
+    let pressed: Element | null = null;
 
+    const press = (event: PointerEvent) => {
+      pressed = event.button === 2 && event.target instanceof Element ? event.target.closest(".map-wrap, canvas") : null;
+    };
     const down = (event: MouseEvent) => {
       if (event.button !== 2) return;
       box = scrollerAt(event.target as HTMLElement | null);
@@ -49,16 +53,20 @@ export function DragScroll() {
       document.body.classList.remove("drag-scrolling");
     };
     const menu = (event: MouseEvent) => {
-      if (!moved) return;
+      const left = pressed !== null && !(event.target instanceof Node && pressed.contains(event.target));
+      pressed = null;
+      if (!moved && !left) return;
       moved = false;
       event.preventDefault();
     };
 
+    document.addEventListener("pointerdown", press, true);
     document.addEventListener("mousedown", down);
     document.addEventListener("mousemove", move);
     document.addEventListener("mouseup", up);
     document.addEventListener("contextmenu", menu);
     return () => {
+      document.removeEventListener("pointerdown", press, true);
       document.removeEventListener("mousedown", down);
       document.removeEventListener("mousemove", move);
       document.removeEventListener("mouseup", up);

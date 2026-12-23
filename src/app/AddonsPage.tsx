@@ -1271,6 +1271,12 @@ export function AddonsPage({ app }: { app: AppController }) {
                 <strong>{tr("Applied on restart")}</strong>
                 <span className="muted">
                   {waiting.length}{tr(" downloaded and waiting")}</span>
+                {selected.status === "running" && (
+                  <button className="button small" onClick={() => void app.restartInstance(selected)}>
+                    <Icon name="restart" />
+                    {tr("Restart now")}
+                  </button>
+                )}
               </div>
               <List variant="plain" density="compact">
               {waiting.map((one) => (

@@ -1404,6 +1404,7 @@
     "Required": "필수",
     "Resets {0}": "{0}에 초기화",
     "Restart": "다시 시작",
+    "Restart now": "지금 다시 시작",
     "Restart on crash": "크래시 시 다시 시작",
     "Restart {0}": "{0} 다시 시작",
     "Restart {0} · warns {1} before": "{0} 다시 시작 · {1} 전에 알림",

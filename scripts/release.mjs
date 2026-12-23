@@ -41,6 +41,7 @@ const tree = join(folder, "tree");
 let commit;
 try {
   git(["worktree", "add", "--quiet", "--detach", tree, from]);
+  run("node", [join(tree, "scripts/fmt-check.mjs"), tree]);
   const old = JSON.parse(readFileSync(join(tree, "package.json"), "utf8")).version;
   const order = (text) => text.split(".").reduce((sum, part) => sum * 1000 + Number(part), 0);
   if (order(version) <= order(old)) fail(`${version} is not newer than ${old}.`);
