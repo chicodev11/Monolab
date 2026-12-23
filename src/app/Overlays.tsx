@@ -7,7 +7,7 @@ import { AskDialog } from "../components/dialogs/AskDialog";
 import { PanelHosts } from "../components/remote/PanelHosts";
 import { SshHosts } from "../components/remote/SshHosts";
 import { tr, trBack } from "../lib/i18n";
-import { List, ListRow, EmptyState, IconButton } from "../components/primitives";
+import { List, ListRow, EmptyState, IconButton, SegmentedControl } from "../components/primitives";
 import { DbHosts } from "../components/databases/DbHosts";
 import { TeamAgentAsks, askWords } from "../components/dialogs/TeamAgentAsks";
 import { statusInfo, shownStatus, date, fileSize, relativeTime } from "../lib/format";
@@ -16,6 +16,16 @@ import type { AppController } from "./useAppController";
 
 export function Overlays({ app }: { app: AppController }) {
   const { answerInvite, ask, browsePath, browseTo, call, closeBlockedBy, closeContextMenu, confirmAction, contextMenu, dbHostsOpen, desktopAlertsEnabled, dismissError, dismissNotice, error, errorLeaving, installUpdate, invitePops, notice, noticeAct, noticeKey, noticeLeaving, noticeMorph, noticePending, openExternal, refresh, reloadPanelHosts, reloadSshHosts, reloadTrash, selected, sessionOpen, setAsk, setCloseBlockedBy, setDbHostsOpen, setDbHostsSeen, setError, setInvitePops, setNotice, setSessionOpen, setShotView, setTrashList, setUpdateSnoozed, shotView, trashBusy, trashList, updateSnoozed, updateState } = app;
+  const sessionTabs = sessionOpen && (
+    <SegmentedControl
+      value={sessionOpen.tab}
+      onChange={(tab) => setSessionOpen({ ...sessionOpen, tab })}
+      options={[
+        { value: "ssh", label: <><Icon name="plug" />SSH</> },
+        { value: "panel", label: <><Icon name="cloud" />{tr("Panel")}</> },
+      ]}
+    />
+  );
   return (
 <>
 {contextMenu && (
@@ -74,30 +84,10 @@ export function Overlays({ app }: { app: AppController }) {
             </button>
             <div className="session-wrap">
               <h1 className="wb-create-title">{sessionOpen.adding ? tr("New connection") : tr("SSH and panel connections")}</h1>
-              <div className="session-kinds" role="tablist">
-                {([
-                  { value: "ssh", icon: "plug", label: "SSH", hint: tr("Another computer over SSH") },
-                  { value: "panel", icon: "cloud", label: tr("Panel"), hint: "Pterodactyl · Pelican · Hydrodactyl" },
-                ] as const).map((one) => (
-                  <button
-                    key={one.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={sessionOpen.tab === one.value}
-                    className={sessionOpen.tab === one.value ? "on" : ""}
-                    onClick={() => setSessionOpen({ ...sessionOpen, tab: one.value })}
-                  >
-                    <span className="session-kind-mark"><Icon name={one.icon} /></span>
-                    <span className="session-kind-text">
-                      <strong>{one.label}</strong>
-                      <small>{one.hint}</small>
-                    </span>
-                  </button>
-                ))}
-              </div>
               <div className="ssh-dialog-body session-body" key={sessionOpen.tab}>
                 {sessionOpen.tab === "ssh" ? (
                   <SshHosts
+                    tabs={sessionTabs}
                     startAdding={sessionOpen.adding}
                     confirm={confirmAction}
                     onError={(message) => setError(message)}
@@ -107,6 +97,7 @@ export function Overlays({ app }: { app: AppController }) {
                   />
                 ) : (
                   <PanelHosts
+                    tabs={sessionTabs}
                     startAdding={sessionOpen.adding}
                     confirm={confirmAction}
                     onError={(message) => setError(message)}

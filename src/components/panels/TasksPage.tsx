@@ -161,6 +161,7 @@ function TaskForm({
   const kind = draft.kind as Kind;
   return (
     <div className="task-form">
+      <section className="task-part">
       <label className="field-block">
         <span className="field-label">{tr("Name")}</span>
         <input autoFocus value={draft.name} placeholder={tr("e.g. Nightly autosave")} onChange={(event) => set({ name: event.target.value })} />
@@ -202,6 +203,57 @@ function TaskForm({
       )}
       {kind === "update" && <p className="field-help"><LongText>{tr("Updates every plugin and mod that has a newer version. Ones that may not work with this server are skipped. If it's running, the new files apply on the next start.")}</LongText></p>}
       {kind === "backup" && <p className="field-help">{tr("If it's running, saving pauses while it packs. Old backups are removed after the retention period in Settings.")}</p>}
+      {kind === "start" && <p className="field-help">{tr("Skipped if it's already running.")}</p>}
+      {kind === "notify" && (
+        <label className="field-block">
+          <span className="field-label">{tr("Message")}</span>
+          <input value={draft.message} placeholder={tr("e.g. Time to check the backups")} onChange={(event) => set({ message: event.target.value })} />
+        </label>
+      )}
+      </section>
+      <section className="task-part">
+      <div className="field-block">
+        <span className="field-label">{tr("When")}</span>
+        <SegmentedControl
+          value={draft.schedule as "interval" | "daily" | "weekly"}
+          onChange={(schedule) => set({ schedule, weekdays: schedule === "weekly" && !draft.weekdays.length ? [0, 1, 2, 3, 4, 5, 6] : draft.weekdays })}
+          options={[
+            { value: "daily", label: tr("Daily") },
+            { value: "weekly", label: tr("On days") },
+            { value: "interval", label: tr("Every few minutes") },
+          ]}
+        />
+      </div>
+      {draft.schedule === "weekly" && (
+        <div className="task-days" role="group">
+          {DAYS.map((day, index) => {
+            const on = draft.weekdays.includes(index);
+            return (
+              <button
+                type="button"
+                key={day}
+                className={`task-day ${on ? "on" : ""}`}
+                aria-pressed={on}
+                onClick={() => set({ weekdays: on ? draft.weekdays.filter((one) => one !== index) : [...draft.weekdays, index].sort() })}
+              >
+                {tr(day)}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {draft.schedule === "interval" ? (
+        <label className="field-inline">
+          <span>{tr("Interval")}</span>
+          <input type="number" min="1" max="43200" value={draft.intervalMinutes} onChange={(event) => set({ intervalMinutes: Number(event.target.value) || 1 })} />
+          {tr(" min")}
+        </label>
+      ) : (
+        <label className="field-inline">
+          <span>{tr("Time")}</span>
+          <TimePicker value={draft.dailyTime} onChange={(dailyTime) => set({ dailyTime })} />
+        </label>
+      )}
       {(kind === "restart" || kind === "stop") && (() => {
         const marks = warnMarks(draft);
         const on = marks.length > 0;
@@ -284,55 +336,7 @@ function TaskForm({
           </div>
         );
       })()}
-      {kind === "start" && <p className="field-help">{tr("Skipped if it's already running.")}</p>}
-      {kind === "notify" && (
-        <label className="field-block">
-          <span className="field-label">{tr("Message")}</span>
-          <input value={draft.message} placeholder={tr("e.g. Time to check the backups")} onChange={(event) => set({ message: event.target.value })} />
-        </label>
-      )}
-      <div className="field-block">
-        <span className="field-label">{tr("When")}</span>
-        <SegmentedControl
-          value={draft.schedule as "interval" | "daily" | "weekly"}
-          onChange={(schedule) => set({ schedule, weekdays: schedule === "weekly" && !draft.weekdays.length ? [0, 1, 2, 3, 4, 5, 6] : draft.weekdays })}
-          options={[
-            { value: "daily", label: tr("Daily") },
-            { value: "weekly", label: tr("On days") },
-            { value: "interval", label: tr("Every few minutes") },
-          ]}
-        />
-      </div>
-      {draft.schedule === "weekly" && (
-        <div className="task-days" role="group">
-          {DAYS.map((day, index) => {
-            const on = draft.weekdays.includes(index);
-            return (
-              <button
-                type="button"
-                key={day}
-                className={`task-day ${on ? "on" : ""}`}
-                aria-pressed={on}
-                onClick={() => set({ weekdays: on ? draft.weekdays.filter((one) => one !== index) : [...draft.weekdays, index].sort() })}
-              >
-                {tr(day)}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {draft.schedule === "interval" ? (
-        <label className="field-inline">
-          <span>{tr("Interval")}</span>
-          <input type="number" min="1" max="43200" value={draft.intervalMinutes} onChange={(event) => set({ intervalMinutes: Number(event.target.value) || 1 })} />
-          {tr(" min")}
-        </label>
-      ) : (
-        <label className="field-inline">
-          <span>{tr("Time")}</span>
-          <TimePicker value={draft.dailyTime} onChange={(dailyTime) => set({ dailyTime })} />
-        </label>
-      )}
+      </section>
       <div className="modal-actions">
         <button className="button ghost" onClick={onCancel}>
           {tr("Cancel")}
@@ -409,18 +413,15 @@ export function TasksPage({
 
   return (
     <div className="tasks-page">
-      <div className="panel-head">
-        <div>
-          <h2>{tr("Tasks")}</h2>
+      {!draft && (
+        <div className="tasks-bar">
           <p className="modal-copy">{tr("The app does these on schedule. It needs to be running.")}</p>
-        </div>
-        {!draft && (
           <button className="button primary" onClick={() => onDraft(blankTask())}>
             <Icon name="plus" />
             {tr("Add task")}
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {draft ? (
         <>
           {!tasks.some((one) => one.id === draft.id) && (
@@ -443,12 +444,6 @@ export function TasksPage({
               <ListRow
                 className={`task-row ${task.enabled ? "" : "off"}`}
                 key={task.id}
-                leading={
-                  <label className="switch" aria-label={tr("Enable")}>
-                    <input type="checkbox" checked={task.enabled} onChange={(event) => void toggle(task, event.target.checked)} />
-                    <span />
-                  </label>
-                }
                 title={task.name}
                 subtitle={
                   <>
@@ -473,6 +468,10 @@ export function TasksPage({
                 <button className="icon-button danger" aria-label={tr("Delete")} data-tip={tr("Delete")} onClick={() => void remove(task)}>
                   <Icon name="trash" />
                 </button>
+                  <label className="switch" aria-label={tr("Enable")}>
+                    <input type="checkbox" checked={task.enabled} onChange={(event) => void toggle(task, event.target.checked)} />
+                    <span />
+                  </label>
                 </>
                 }
               />

@@ -78,6 +78,18 @@ export function HomeRail({ app }: { app: AppController }) {
                 <span>Monolink</span>
               </button>
             )}
+            {!onWeb && webAdmin && (
+              <button
+                data-tip={tr("Scheduled tasks")}
+                data-tip-side="right"
+                type="button"
+                className={modal === "tasks" ? "on" : ""}
+                onClick={() => setModal("tasks")}
+              >
+                <Icon name="schedule" />
+                <span>{tr("Scheduled tasks")}</span>
+              </button>
+            )}
             {!onWeb && (sshHostViews.length > 0 || panelHostViews.length > 0) && (
               <button
                 data-tip={"SFTP"}

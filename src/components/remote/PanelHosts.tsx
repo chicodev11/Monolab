@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { PanelHost, PanelHostView, PanelKind, PanelProbe, PanelRole } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { panelKindName } from "../../lib/panelKind";
-import { SegmentedControl, LongText } from "../primitives";
+import { EmptyState, SegmentedControl } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { PanelCreate } from "./PanelCreate";
 
@@ -25,12 +25,14 @@ function blank(): Draft {
 const KINDS: PanelKind[] = ["pterodactyl", "pelican", "hydrodactyl"];
 
 export function PanelHosts({
+  tabs,
   startAdding,
   confirm,
   onError,
   onNotice,
   onChanged,
 }: {
+  tabs: ReactNode;
   startAdding: boolean;
   confirm: (title: string, body: string, ok: string, danger?: boolean) => Promise<boolean>;
   onError: (message: string) => void;
@@ -134,7 +136,10 @@ export function PanelHosts({
     !!draft.id || (draft.role === "admin" ? !!draft.appKey.trim() : !!draft.key.trim());
 
   const form = (
-    <div className="panel-form">
+    <div className="ssh-form">
+      <div className="ssh-form-title">
+        <strong>{draft.id ? tr("Edit {0}", [draft.name || draft.url]) : tr("New panel connection")}</strong>
+      </div>
       <label className="field-block">
         <span>{tr("Name")}</span>
         <input
@@ -215,21 +220,21 @@ export function PanelHosts({
       </p>
       <div className="panel-form-actions">
         <button
-          className="button secondary small"
+          className="button secondary"
           disabled={!!busy || !draft.url.trim() || !hasNeededKey} data-tip={busy ? tr("Wait until it finishes.") : !draft.url.trim() ? tr("Fill this in first.") : !hasNeededKey ? tr("Fill this in first.") : undefined}
           onClick={() => void test()}
         >
           {busy === "test" ? tr("Checking connection…") : tr("Test connection")}
         </button>
+        <button className="button ghost" disabled={!!busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => setEditing(null)}>
+          {tr("Cancel")}
+        </button>
         <button
-          className="button primary small"
+          className="button primary"
           disabled={!!busy || !draft.url.trim() || !hasNeededKey} data-tip={busy ? tr("Wait until it finishes.") : !draft.url.trim() ? tr("Fill this in first.") : !hasNeededKey ? tr("Fill this in first.") : undefined}
           onClick={() => void save()}
         >
           {busy === "save" ? tr("Saving…") : tr("Save")}
-        </button>
-        <button className="button ghost small" disabled={!!busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => setEditing(null)}>
-          {tr("Cancel")}
         </button>
       </div>
       {probe && (
@@ -276,7 +281,26 @@ export function PanelHosts({
     </div>
   );
 
+  if (editing !== null)
+    return (
+      <>
+        <div className="session-bar">{tabs}</div>
+        {form}
+      </>
+    );
+
   return (
+    <>
+    <div className="session-bar">
+      {tabs}
+      <button className="button primary" type="button" onClick={startNew}>
+        <Icon name="plus" />
+        {tr("Add panel")}
+      </button>
+    </div>
+    {!hosts.length && (
+      <EmptyState icon="cloud" title={tr("No panels registered")} hint={tr("Add a Pterodactyl-compatible panel (Pterodactyl, Pelican or Hydrodactyl) to start and stop its servers and view their consoles here.")} />
+    )}
     <div className="panel-hosts">
       {hosts.map((one) => (
         <div key={one.id} className="panel-card glow-card">
@@ -317,7 +341,6 @@ export function PanelHosts({
               </button>
             </div>
           </div>
-          {editing === one.id && form}
           {creating === one.id && (
             <PanelCreate
               hostId={one.id}
@@ -329,17 +352,7 @@ export function PanelHosts({
           )}
         </div>
       ))}
-      {editing === "new" ? (
-        <div className="panel-card glow-card">{form}</div>
-      ) : (
-        <button className="ssh-add-card" type="button" onClick={startNew}>
-          <Icon name="plus" />
-          <span>
-            <strong>{tr("Add panel")}</strong>
-            <small><LongText>{tr("Add a Pterodactyl-compatible panel (Pterodactyl, Pelican or Hydrodactyl) to start and stop its servers and view their consoles here.")}</LongText></small>
-          </span>
-        </button>
-      )}
     </div>
+    </>
   );
 }

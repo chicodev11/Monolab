@@ -661,9 +661,6 @@ const Pane = forwardRef<
   return (
     <section className={`sftp-pane ${highlight ? "dropping" : ""}`} data-sftp-pane={paneKey}>
       <header className="sftp-pane-head">
-        <span className="sftp-kind" aria-hidden>
-          <Icon name={side.kind === "local" ? "monitor" : side.kind === "ssh" ? "plug" : "cloud"} />
-        </span>
         <div className="sftp-title">{typeof title === "string" ? <strong>{title}</strong> : title}</div>
         <label className="sftp-search">
           <Icon name="search" />
@@ -684,8 +681,7 @@ const Pane = forwardRef<
             aria-pressed={hidden}
             onClick={flipHidden}
           />
-          <IconButton label={tr("Refresh")} icon="refresh" onClick={() => void open(dir)} />
-          <IconButton label={tr("New folder")} icon="plus" disabled={!canWrite} onClick={() => void makeFolder()} />
+          <IconButton label={tr("New folder")} icon="folder-plus" disabled={!canWrite} onClick={() => void makeFolder()} />
         </div>
       </header>
       <div className="sftp-path">
@@ -728,6 +724,7 @@ const Pane = forwardRef<
             <IconButton label={tr("Click to enter a path")} icon="pencil" onClick={() => setTyping(dir)} />
           </div>
         )}
+        <IconButton label={tr("Refresh")} icon="refresh" onClick={() => void open(dir)} />
       </div>
       <div className="sftp-list" tabIndex={0} onKeyDown={onKey} onClick={(event) => event.target === event.currentTarget && setPicked(new Set())}>
         {rows.length > 0 && (
@@ -776,14 +773,14 @@ const Pane = forwardRef<
       </div>
       {picked.size ? (
         <footer className="sftp-foot picking">
+          <IconButton label={tr("Clear selection (Esc)")} icon="close" onClick={() => setPicked(new Set())} />
           <span className="sftp-foot-count">
             <b>{picked.size === 1 ? [...picked][0] : tr("{0} selected", [picked.size])}</b>
             {pickedBytes > 0 && <span className="muted"> · {fileSize(pickedBytes)}</span>}
           </span>
-          <IconButton label={tr("Clear selection (Esc)")} icon="close" onClick={() => setPicked(new Set())} />
           <IconButton label={tr("Rename (F2)")} icon="pencil" disabled={!one} onClick={() => void renameOne()} />
           <IconButton label={tr("Delete (Delete)")} icon="trash" className="danger" disabled={!canWrite} onClick={() => void removePicked()} />
-          <Button variant="primary" size="sm" icon="arrow" className="sftp-send" onClick={onSend}>
+          <Button variant="primary" size="sm" icon={paneKey === "left" ? "arrow" : "arrow-left"} className="sftp-send" onClick={onSend}>
             {tr("Send to {0}", [sendTo])}
           </Button>
         </footer>

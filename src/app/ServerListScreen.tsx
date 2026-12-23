@@ -72,12 +72,12 @@ export function ServerListScreen({ app }: { app: AppController }) {
           {!onWeb && (
             <button
               type="button"
-              className="icon-button place-link"
-              aria-label={tr("SSH and panel connections")}
+              className="button secondary place-link"
               data-tip={tr("SSH and panel connections")}
               onClick={() => setSessionOpen({ tab: remotePlaces.length || !Object.keys(panelHosts).length ? "ssh" : "panel", adding: false })}
             >
               <Icon name="plug" />
+              {tr("Manage connections")}
             </button>
           )}
           </div>

@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { commands, type Sent } from "../../lib/ipc";
 import type { BoxInfo, FoundFolder, HostKey, RemoteEntry, SshHost, SshHostView } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
-import { List, ListRow, Term } from "../primitives";
+import { EmptyState, List, ListRow } from "../primitives";
 
 type Host = Sent<SshHostView>;
 
@@ -51,6 +51,7 @@ function stored(one: Host | Draft): SshHost {
 }
 
 export function SshHosts({
+  tabs,
   confirm,
   onError,
   onNotice,
@@ -58,6 +59,7 @@ export function SshHosts({
   onChanged,
   startAdding = false,
 }: {
+  tabs: ReactNode;
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
@@ -224,6 +226,8 @@ export function SshHosts({
 
   if (draft) {
     return (
+      <>
+      <div className="session-bar">{tabs}</div>
       <HostForm
         draft={draft}
         setDraft={setDraft}
@@ -236,10 +240,22 @@ export function SshHosts({
           setKey(null);
         }}
       />
+      </>
     );
   }
 
   return (
+    <>
+    <div className="session-bar">
+      {tabs}
+      <button className="button primary" type="button" onClick={() => setDraft(blank())}>
+        <Icon name="plus" />
+        {tr("Add SSH server")}
+      </button>
+    </div>
+    {!hosts.length && (
+      <EmptyState icon="plug" title={tr("No SSH servers added yet.")} hint={tr("Connect to servers on another computer, such as an Ubuntu machine, over SSH. Nothing is installed on that computer.")} />
+    )}
     <div className="ssh-cards">
       {hosts.map((one) => (
         <section className="ssh-card" key={one.id}>
@@ -256,6 +272,15 @@ export function SshHosts({
               </small>
             </div>
             <div className="ssh-card-actions">
+              <button
+                className="button secondary small"
+                type="button"
+                disabled={busy === `scan-${one.id}`} data-tip={(busy === `scan-${one.id}`) ? tr("Wait until it finishes.") : undefined}
+                onClick={() => void sweep(one.id)}
+              >
+                <Icon name="search" />
+                {busy === `scan-${one.id}` ? tr("Searching…") : tr("Find servers")}
+              </button>
               <button
                 className="button secondary small"
                 type="button"
@@ -303,15 +328,6 @@ export function SshHosts({
             >
               {picking === one.id ? tr("Close") : one.root ? tr("Change") : tr("Choose folder")}
             </button>
-            <button
-              className="button primary small"
-              type="button"
-              disabled={busy === `scan-${one.id}`} data-tip={(busy === `scan-${one.id}`) ? tr("Wait until it finishes.") : undefined}
-              onClick={() => void sweep(one.id)}
-            >
-              <Icon name="search" />
-              {busy === `scan-${one.id}` ? tr("Searching…") : tr("Find servers")}
-            </button>
           </div>
 
           {picking === one.id && (
@@ -342,15 +358,8 @@ export function SshHosts({
           {seen[one.id] && <BoxSummary info={seen[one.id]} />}
         </section>
       ))}
-
-      <button className="ssh-add-card" type="button" onClick={() => setDraft(blank())}>
-        <Icon name="plus" />
-        <span>
-          <strong><Term hint={tr("SSH: a safe way to control another computer over the network. Most Linux servers have it on.")}>{tr("Add SSH server")}</Term></strong>
-          <small>{tr("Connect to servers on another computer, such as an Ubuntu machine, over SSH. Nothing is installed on that computer.")}</small>
-        </span>
-      </button>
     </div>
+    </>
   );
 }
 
@@ -511,11 +520,11 @@ function HostForm({
       </section>
 
       <div className="ssh-form-buttons">
-        <button className="button ghost small" type="button" onClick={onCancel}>
+        <button className="button ghost" type="button" onClick={onCancel}>
           {tr("Cancel")}
         </button>
         <button
-          className="button primary small"
+          className="button primary"
           type="button"
           disabled={!addressDone || !keyDone || busy === "save"}
           data-tip={!keyDone ? tr("Check the host key first") : undefined}
@@ -607,7 +616,7 @@ function FolderPicker({
             : tr("Open the folder containing your server folders, then select it.")}
         </small>
         <button
-          className="button primary small"
+          className="button secondary small"
           type="button"
           disabled={busy || !path} data-tip={busy ? tr("Wait until it finishes.") : !path ? tr("Fill this in first.") : undefined}
           onClick={() => onPick(path)}

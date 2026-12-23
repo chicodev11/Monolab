@@ -15,7 +15,7 @@ import { ChevronsLeft, ChevronsRight,
   Bell, Settings2, ListOrdered, ArchiveRestore, StickyNote, Globe, FolderSync, Coffee, OctagonX, LayoutDashboard,
   Link as LinkIcon,
   Hand, FilePenLine, ShieldAlert,
-  Scissors, ClipboardPaste, ExternalLink, ArrowLeft, TextSelect, Pickaxe, Axe, PawPrint, ArrowDownAZ, ArrowRightLeft, ChevronsUpDown, CircleStop, EllipsisVertical, ListTree, Timer, Hammer, Factory, Biohazard, Bone, Car, Disc3, Leaf,
+  Scissors, ClipboardPaste, ExternalLink, ArrowLeft, TextSelect, Pickaxe, Axe, PawPrint, ArrowDownAZ, ArrowRightLeft, ChevronsUpDown, CircleStop, EllipsisVertical, ListTree, Timer, Hammer, Factory, Biohazard, Bone, Car, Disc3, Leaf, FolderPlus,
 } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -59,6 +59,7 @@ const ICONS: Record<string, LucideIcon> = {
   check: Check,
   filter: ListFilter,
   folder: Folder,
+  "folder-plus": FolderPlus,
   archive: Archive,
   settings: Settings,
   file: FileText,

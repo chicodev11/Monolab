@@ -19,6 +19,7 @@ export function TitleCrumbs({ app }: { app: AppController }) {
   const here: Record<string, [string, string]> = {
     web: ["globe", tr("Web panel")],
     monolink: ["users", "Monolink"],
+    tasks: ["schedule", tr("Scheduled tasks")],
     sftp: ["sftp", "SFTP"],
     trash: ["trash", tr("Trash")],
   };

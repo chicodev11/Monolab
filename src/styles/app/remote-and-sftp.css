@@ -96,7 +96,7 @@
 .ssh-card-title { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .ssh-card-title strong { font-size: var(--fs-card); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ssh-card-title small { color: var(--text-3); font-size: var(--fs-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ssh-card-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.ssh-card-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .ssh-root-row {
   display: flex;
   align-items: center;
@@ -153,25 +153,6 @@
 .ssh-seen-grid span { color: var(--text-4); }
 .ssh-seen-grid b { font-weight: 500; color: var(--text-2); overflow-wrap: anywhere; }
 .ssh-seen-grid b.warn { color: var(--warn); }
-.ssh-add-card {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-  padding: 16px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-lg);
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--fast), border-color var(--fast), color var(--fast);
-}
-.ssh-add-card:hover { background: var(--raise); border-color: var(--text-4); color: var(--text); }
-.ssh-add-card > svg { width: 22px; height: 22px; flex: none; }
-.ssh-add-card > span { display: grid; gap: 2px; }
-.ssh-add-card small { color: var(--text-3); font-size: var(--fs-label); }
 .ssh-form-title strong { font-size: var(--fs-card); }
 .ssh-step { display: grid; gap: 8px; border-top: 1px solid var(--line-soft); border-top-color: transparent; padding-top: 20px; }
 .ssh-step-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
@@ -377,7 +358,8 @@
 .panel-card-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .panel-nokey { font-size: var(--fs-label); color: var(--warn); font-style: normal; margin-right: 4px; }
 .panel-form { display: grid; gap: 8px; }
-.panel-form-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.panel-form-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.panel-form-actions > .secondary { margin-right: auto; }
 .panel-hint {
   display: flex;
   align-items: flex-start;
@@ -644,7 +626,7 @@
   background: var(--panel);
   border-radius: var(--r-lg);
 }
-.sftp-pane-head { display: flex; align-items: center; height: auto; padding: 16px 12px 12px 16px; gap: 8px; }
+.sftp-pane-head { display: flex; align-items: center; height: auto; padding: 16px 16px 8px; gap: 8px; }
 .sftp-title .dropdown-trigger, .sftp-title button { max-height: 38px; }
 .sftp-title { min-width: 0; flex: 1; }
 .sftp-title strong { font-size: var(--fs-card); font-weight: 600; }
