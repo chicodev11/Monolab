@@ -155,7 +155,7 @@ export function WorldMap({
 }) {
   const drawn = useSmoothPins(pins, true);
   const box = useRef<HTMLDivElement>(null);
-  const [view, setViewState] = useState({ zoom: start.level, x: start.x, z: start.z });
+  const [view, setViewState] = useState({ zoom: start.level, x: start.x - 450 * 2 ** start.level, z: start.z - 300 * 2 ** start.level });
   const viewRef = useRef(view);
   const setView = (next: { zoom: number; x: number; z: number }) => {
     viewRef.current = next;
@@ -361,6 +361,15 @@ export function WorldMap({
   }, [view, size, onDeep]);
 
   const sized = size.w >= 16;
+  const centered = useRef(false);
+  useEffect(() => {
+    if (!sized || centered.current) return;
+    centered.current = true;
+    if (focus) return;
+    const step = 2 ** start.level;
+    setView({ zoom: start.level, x: start.x - (size.w * step) / 2, z: start.z - (size.h * step) / 2 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sized]);
   useEffect(() => {
     if (!focus || !sized) return;
     const zoomTo = focus.span ? Math.max(MIN_ZOOM, Math.min(MAX_VIEW, Math.log2(focus.span / size.w))) : Math.min(viewRef.current.zoom, 0);

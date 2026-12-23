@@ -260,18 +260,14 @@ pub(crate) async fn world_map_bounds(
             }
         }
     }
-    let found: Vec<(i32, i32)> = fresh.map(|fresh| fresh.into_keys().collect()).unwrap_or_default();
-    if found.is_empty() {
+    let spots = fresh.map(|fresh| fresh.into_iter().map(|(spot, (_, size))| (spot, size)).collect()).unwrap_or_default();
+    let Some((min_x, min_z, max_x, max_z)) = world::worldmap::main_area(&spots) else {
         return Err(
             "No map drawn yet. Keep the server running with the Monolab mod/plugin installed and it starts drawing within 1–2 minutes."
                 .into(),
         );
-    }
-    let min_x = found.iter().map(|(x, _)| *x).min().unwrap_or(0) * 512;
-    let max_x = (found.iter().map(|(x, _)| *x).max().unwrap_or(0) + 1) * 512;
-    let min_z = found.iter().map(|(_, z)| *z).min().unwrap_or(0) * 512;
-    let max_z = (found.iter().map(|(_, z)| *z).max().unwrap_or(0) + 1) * 512;
-    Ok((min_x, min_z, max_x, max_z))
+    };
+    Ok((min_x * 512, min_z * 512, (max_x + 1) * 512, (max_z + 1) * 512))
 }
 
 fn loaded_from_text(text: &str) -> Option<LoadedChunks> {

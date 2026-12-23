@@ -79,6 +79,40 @@ pub fn tile_name(rx: i32, rz: i32) -> String {
     format!("r.{rx}.{rz}.mnm")
 }
 
+pub fn main_area(spots: &std::collections::HashMap<(i32, i32), u64>) -> Option<(i32, i32, i32, i32)> {
+    let mut left: std::collections::HashSet<(i32, i32)> = spots.keys().copied().collect();
+    let mut best: Option<(u64, Vec<(i32, i32)>)> = None;
+    while let Some(first) = left.iter().min().copied() {
+        left.remove(&first);
+        let mut group = vec![first];
+        let mut at = 0;
+        while at < group.len() {
+            let (x, z) = group[at];
+            at += 1;
+            for dx in -1..=1 {
+                for dz in -1..=1 {
+                    if left.remove(&(x + dx, z + dz)) {
+                        group.push((x + dx, z + dz));
+                    }
+                }
+            }
+        }
+        let weight = group.iter().map(|one| spots[one]).sum();
+        if best.as_ref().is_none_or(|(most, _)| weight > *most) {
+            best = Some((weight, group));
+        }
+    }
+    let (_, group) = best?;
+    let heaviest = group.iter().map(|one| spots[one]).max().unwrap_or(0);
+    let solid = || group.iter().filter(|one| spots[one] >= heaviest / 8);
+    Some((
+        solid().map(|one| one.0).min()?,
+        solid().map(|one| one.1).min()?,
+        solid().map(|one| one.0).max()?,
+        solid().map(|one| one.1).max()?,
+    ))
+}
+
 pub fn tile_coords(name: &str) -> Option<(i32, i32)> {
     let rest = name.strip_prefix("r.")?.strip_suffix(".mnm")?;
     let (x, z) = rest.split_once('.')?;
@@ -748,6 +782,17 @@ mod tests {
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
         gz.write_all(&raw).unwrap();
         gz.finish().unwrap()
+    }
+
+    #[test]
+    fn opens_on_the_biggest_land_not_between_far_pieces() {
+        let land = |list: &[((i32, i32), u64)]| list.iter().copied().collect::<std::collections::HashMap<_, _>>();
+        assert_eq!(main_area(&land(&[])), None);
+        assert_eq!(main_area(&land(&[((0, 0), 10)])), Some((0, 0, 0, 0)));
+        let far = land(&[((-1, -1), 60_000), ((0, -1), 70_000), ((0, 0), 50_000), ((40, 40), 5_000)]);
+        assert_eq!(main_area(&far), Some((-1, -1, 0, 0)));
+        let thin = land(&[((0, 0), 80_000), ((1, 0), 60_000), ((2, 1), 4_000)]);
+        assert_eq!(main_area(&thin), Some((0, 0, 1, 0)));
     }
 
     #[test]

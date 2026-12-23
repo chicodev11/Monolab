@@ -467,8 +467,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
         Math.ceil(Math.log2(Math.max(maxX - minX, maxZ - minZ) / box)),
       );
       setMapStart({
-        x: Math.round((minX + maxX) / 2 - (box * 2 ** level) / 2),
-        z: Math.round((minZ + maxZ) / 2 - (600 * 2 ** level) / 2),
+        x: Math.round((minX + maxX) / 2),
+        z: Math.round((minZ + maxZ) / 2),
         level,
       });
     } catch (cause) {
