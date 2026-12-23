@@ -5,7 +5,9 @@ import { tr } from "../../lib/i18n";
 import { NO_SERVER } from "../../lib/teamServers";
 import { commands } from "../../lib/ipc";
 import { Icon } from "../ui/Icon";
-import { changeOf, ChangePreview, type AgentChange } from "./ChangePreview";
+import { countChange } from "../../lib/turnChanges";
+import { ChangePreview, type AgentChange } from "./ChangePreview";
+import { changeOfItem, ChangeStat } from "./TurnChanges";
 import "./AgentSidePanel.css";
 
 type Tab = "changes" | "files" | "work";
@@ -53,11 +55,11 @@ export function AgentSidePanel({ server }: { server: string }) {
 function Changes({ server }: { server: string }) {
   const { model } = useChatEntry(server);
   const changes = useMemo(() => {
-    const out: (AgentChange & { key: string; failed?: boolean })[] = [];
+    const out: (AgentChange & { key: string; failed?: boolean; added: number; removed: number; exact: boolean })[] = [];
     for (const one of model.items) {
       if (one.kind !== "tool") continue;
-      const change = changeOf(one.name, one.input);
-      if (change) out.push({ ...change, key: one.key, failed: one.failed });
+      const change = changeOfItem(one);
+      if (change) out.push({ ...change, ...countChange(change), key: one.key, failed: one.failed });
     }
     return out;
   }, [model.items]);
@@ -88,9 +90,7 @@ function Changes({ server }: { server: string }) {
             <span className="agent-change-name">
               {one.path.split(/[\\/]/).pop() || one.path}
             </span>
-            <span className="agent-change-stat muted">
-              {one.before === null ? tr("New") : tr("Edit")}
-            </span>
+            <ChangeStat added={one.added} removed={one.removed} exact={one.exact} />
           </button>
           {open === one.key && <ChangePreview change={one} />}
         </div>

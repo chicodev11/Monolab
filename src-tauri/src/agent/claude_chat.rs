@@ -19,6 +19,7 @@ struct Launch {
     model: String,
     code_mode: bool,
     effort: &'static str,
+    compact: u32,
 }
 
 struct Pipe {
@@ -50,6 +51,7 @@ struct Chat {
     pipe: Option<Pipe>,
     alive: bool,
     busy: bool,
+    compact: u32,
     pending: Vec<(String, String)>,
 }
 
@@ -130,6 +132,7 @@ fn newest_session(app: &AppHandle, dir: &std::path::Path) -> Option<String> {
         .map(|(_, id)| id)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn open(
     app: &AppHandle,
     server: &str,
@@ -138,6 +141,7 @@ pub fn open(
     model: &str,
     effort: &str,
     code_mode: bool,
+    compact: u32,
 ) -> Result<String, String> {
     let _ = app_handle().set(app.clone());
     let mode = permission_mode(mode)?;
@@ -160,19 +164,35 @@ pub fn open(
         crate::agent::team_agent::new_chat(server);
         new_session()?
     };
-    {
+    let open = {
         let all = chats().locked();
-        if let Some((id, _)) = all.iter().find(|(_, one)| one.server == server && one.alive && one.session == session) {
-            return Ok(id.clone());
-        }
+        all.iter()
+            .find(|(_, one)| one.server == server && one.alive && one.session == session)
+            .map(|(id, one)| (id.clone(), one.busy || one.compact == compact))
+    };
+    match open {
+        Some((id, true)) => return Ok(id),
+        Some((id, false)) => close(&id),
+        None => {}
     }
     let resume = claude_agent::history_dir(app, &dir).ok_or("Could not find the chat history.")?.join(format!("{session}.jsonl")).exists();
 
     make_room(server);
 
     let id = format!("chat{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis()).unwrap_or(0));
-    start(app, &id, server, &session, &Launch { mode, model, code_mode, effort }, resume)?;
+    start(app, &id, server, &session, &Launch { mode, model, code_mode, effort, compact }, resume)?;
     Ok(id)
+}
+
+const SMALLEST_WINDOW: u32 = 100_000;
+const KEPT_FOR_REPLY: u32 = 20_000;
+
+fn compact_window(at: u32) -> Option<(u32, u32)> {
+    if at == 0 {
+        return None;
+    }
+    let window = SMALLEST_WINDOW.max(at.saturating_mul(2));
+    Some((window, at.saturating_mul(100).div_ceil(window - KEPT_FOR_REPLY).clamp(1, 100)))
 }
 
 fn pipe_command(
@@ -236,7 +256,10 @@ fn pipe_command(
         command.env("CLAUDE_CONFIG_DIR", account);
     }
     if std::env::var_os("CLAUDE_CODE_AUTO_COMPACT_WINDOW").is_none() {
-        command.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "80000");
+        if let Some((window, percent)) = compact_window(launch.compact) {
+            command.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", window.to_string());
+            command.env("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", percent.to_string());
+        }
     }
     command.env("DISABLE_NON_ESSENTIAL_MODEL_CALLS", "1");
     command.env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
@@ -261,6 +284,7 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
             pipe: Some(Pipe { stdin, child }),
             alive: true,
             busy: false,
+            compact: launch.compact,
             pending: Vec::new(),
         },
     );
@@ -606,7 +630,8 @@ fn first_words(path: &std::path::Path) -> String {
                 .join(" "),
             _ => String::new(),
         };
-        let text = text.split("Attached files (relative").next().unwrap_or("").trim().to_string();
+        let text = text.split("Attached files (relative").next().unwrap_or("");
+        let text = text.split("<monolab-screen>").next().unwrap_or("").trim().to_string();
         if text.is_empty() || text.starts_with('<') || text.starts_with("This session is being continued") {
             continue;
         }
@@ -819,6 +844,14 @@ mod tests {
         assert!(code_mode_note(&init("")).is_none());
         let refused = json!({ "type": "system", "subtype": "notification", "code_mode_refusal": "entrypoint", "text": "no" });
         assert_eq!(code_mode_note(&refused).unwrap()["reason"], "no");
+    }
+
+    #[test]
+    fn asks_for_a_window_claude_accepts() {
+        assert_eq!(compact_window(40_000), Some((100_000, 50)));
+        assert_eq!(compact_window(60_000), Some((120_000, 60)));
+        assert_eq!(compact_window(100_000), Some((200_000, 56)));
+        assert_eq!(compact_window(0), None);
     }
 
     #[test]

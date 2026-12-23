@@ -682,7 +682,7 @@ export function AgentHome({
                   onError={onError}
                   confirm={confirm}
                   webAdmin={webAdmin}
-                  head={
+                  head={compact ? undefined : (
                     <span
                       className="agent-main-name"
                       data-tip={current.detail || undefined}
@@ -692,18 +692,27 @@ export function AgentHome({
                       />
                       <strong>{current.name}</strong>
                     </span>
-                  }
+                  )}
                   tools={
                     compact ? (
                       <span className="agent-main-tools">
                         <button
                           type="button"
-                          className="button ghost small"
+                          className="wb-icon ghost"
+                          aria-label={tr("New chat")}
+                          data-tip={tr("New chat")}
+                          onClick={() => setAsking(current.id)}
+                        >
+                          <Icon name="plus" />
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-icon ghost"
                           aria-label={tr("Conversations")}
+                          data-tip={tr("Conversations")}
                           onClick={() => setListOpen(true)}
                         >
                           <Icon name="list" />
-                          {tr("Conversations")}
                         </button>
                         {onClose && (
                           <button

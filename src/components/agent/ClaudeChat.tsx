@@ -1,15 +1,20 @@
-import { memo, useCallback, useContext, useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import { tk, tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatContext, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
-import { chatEntry, lastUsage, savedCodeMode, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
+import { chatEntry, lastUsage, savedCodeMode, savedCompactAt, useCompactAt, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
 import { NO_SERVER } from "../../lib/teamServers";
 import { jumpToMap, spotOfLink } from "../../lib/mapJump";
+import { useAgentScreen, withScreen } from "../../lib/agentScreen";
+import { turnChanges } from "../../lib/turnChanges";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
 import { DropdownMenu } from "../primitives";
 import { ChangePreview, changeOf } from "./ChangePreview";
+import { ChatPictures } from "./ChatPictures";
+import { ScreenChip } from "./ScreenChip";
+import { changeOfItem, TurnChanges } from "./TurnChanges";
 import { ServicesContext } from "../../lib/services";
 
 const MODE_KEY = "monolab-claude-permission-2";
@@ -327,7 +332,7 @@ export const Markdown = memo(MarkdownBody);
 function ToolRowBody({ item, live }: { item: Extract<ChatItem, { kind: "tool" }>; live: boolean }) {
   const summary = toolSummary(item.name, item.input);
   const state = item.result === undefined ? (live ? "run" : "cut") : item.failed ? "bad" : "ok";
-  return (
+  const row = (
     <details className={`chat-tool ${state}`}>
       <summary>
         <span className="chat-tool-mark">{state === "run" ? <span className="chat-spin" /> : <Icon name={state === "bad" ? "alert" : state === "cut" ? "stop" : "check"} />}</span>
@@ -340,6 +345,13 @@ function ToolRowBody({ item, live }: { item: Extract<ChatItem, { kind: "tool" }>
         {item.result !== undefined && <pre className="chat-tool-result">{item.result.length > 6000 ? `${item.result.slice(0, 6000)}\n…` : item.result || tr("(no results)")}</pre>}
       </div>
     </details>
+  );
+  if (!item.pictures?.length) return row;
+  return (
+    <>
+      {row}
+      <ChatPictures urls={item.pictures} />
+    </>
   );
 }
 
@@ -527,6 +539,11 @@ export function ClaudeChat({
     [server.id],
   );
   const who = engine === "codex" ? "Codex" : "Claude";
+  const screen = useAgentScreen(server.id);
+  const changes = useMemo(
+    () => turnChanges(model.items.map((item) => ({ starts: item.kind === "user", owner: item, change: () => (item.kind === "tool" && item.result !== undefined && !item.failed ? changeOfItem(item) : null) })), model.busy),
+    [model.items, model.busy],
+  );
   const [opening, setOpening] = useState(true);
   const [draft, setDraft] = useState(() => savedDraft(server.id).text);
   const [pictures, setPictures] = useState<Picture[]>(() => draftPictures.get(server.id) ?? []);
@@ -621,7 +638,7 @@ export function ClaudeChat({
         let start = emptyChat;
         if (target) for (const line of await commands.claudeChatHistory(server.id, engine, target === "last" ? "" : target)) start = applyLine(start, line);
         setModel(settle(start));
-        const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, effortRef.current, engine, savedCodeMode());
+        const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, effortRef.current, engine, savedCodeMode(), savedCompactAt());
         chatRef.current = id;
         setChatEntry(server.id, { chatId: id, ended: false });
         stick.current = true;
@@ -672,6 +689,14 @@ export function ClaudeChat({
     };
   }, [engine, onError, open, server.id, session]);
 
+  const compactAt = useCompactAt();
+  const compactNow = useRef(compactAt);
+  useEffect(() => {
+    if (compactNow.current === compactAt || model.busy || opening) return;
+    compactNow.current = compactAt;
+    if (engine === "claude" && chatRef.current && !ended && model.session) void open(model.session);
+  }, [compactAt, ended, engine, model.busy, model.session, open, opening]);
+
   const services = useContext(ServicesContext);
   const changeMode = async (next: string) => {
     const value = next as Mode;
@@ -714,9 +739,10 @@ export function ClaudeChat({
   const send = async (text?: string) => {
     const typed = (text ?? draft).trim();
     if ((!typed && !pictures.length && !attached.length) || !chatRef.current) return;
-    const words = attached.length
+    const said = attached.length
       ? `${typed}${typed ? "\n\n" : ""}Attached files (relative to the workspace):\n${attached.map((one) => `- ${one}`).join("\n")}`
       : typed;
+    const words = text === undefined ? withScreen(said, screen) : said;
     const content =
       pictures.length === 0
         ? words
@@ -837,6 +863,57 @@ export function ClaudeChat({
           { value: "bypassPermissions", label: tr("Full access"), icon: "shield-alert" },
         ];
   const empty = model.items.length === 0;
+  const drawItem = (item: ChatItem) => {
+    switch (item.kind) {
+      case "user":
+        return (
+          <div className="chat-user">
+            <div className="chat-bubble">
+            {item.pictures && <ChatPictures urls={item.pictures} />}
+            {item.images > (item.pictures?.length ?? 0) && <span className="chat-pictures"><Icon name="image" />{tr("{0, plural, one {# image} other {# images}}", [item.images])}</span>}
+            {item.text && <span>{item.text}</span>}
+            {item.screen && <span className="chat-seen" data-tip={tr("What you were looking at")}><Icon name="eye" />{item.screen}</span>}
+            </div>
+          </div>
+        );
+      case "assistant":
+        return (
+          <div className={`chat-assistant ${item.streaming ? "streaming" : ""}`}>
+            {item.text.trim() === NEW_CHAT ? <p className="muted">{tr("Moved to a new chat.")}</p> : <Markdown text={item.text} />}
+          </div>
+        );
+      case "tool":
+        return TODO_TOOLS.has(item.name) ? null : <ToolRow item={item} live={model.busy} />;
+      case "summary":
+        return (
+          <details className="chat-summary">
+            <summary>
+              <Icon name="history" />
+              <span>{tr("Earlier conversation summarized")}</span>
+              <small>{tr("The chat got long, so Claude summarized the earlier part to keep going.")}</small>
+              <Icon name="chevron" />
+            </summary>
+            <div className="chat-summary-body">
+              <Markdown text={item.text} />
+            </div>
+          </details>
+        );
+      case "permission":
+        return <PermissionCard item={item} onAnswer={(choice, changed) => void answer(item, choice, changed)} />;
+      case "note":
+        return (
+          <div className={`chat-note ${item.tone}`}>
+            <span>{item.text}</span>
+            {item.login && (
+              <button className="button secondary small" onClick={onLogin}>
+                <Icon name="users" />
+                {tr("Sign in")}
+              </button>
+            )}
+          </div>
+        );
+    }
+  };
 
   return (
     <div className="chat">
@@ -855,54 +932,14 @@ export function ClaudeChat({
             {server.id !== NO_SERVER && <ChatStarters onPick={(prompt) => void send(prompt)} />}
           </div>
         )}
-        {model.items.map((item) => {
-          switch (item.kind) {
-            case "user":
-              return (
-                <div key={item.key} className="chat-user">
-                  <div className="chat-bubble">
-                  {item.images > 0 && <span className="chat-pictures"><Icon name="image" />{tr("{0, plural, one {# image} other {# images}}", [item.images])}</span>}
-                  {item.text && <span>{item.text}</span>}
-                  </div>
-                </div>
-              );
-            case "assistant":
-              return (
-                <div key={item.key} className={`chat-assistant ${item.streaming ? "streaming" : ""}`}>
-                  {item.text.trim() === NEW_CHAT ? <p className="muted">{tr("Moved to a new chat.")}</p> : <Markdown text={item.text} />}
-                </div>
-              );
-            case "tool":
-              return TODO_TOOLS.has(item.name) ? null : <ToolRow key={item.key} item={item} live={model.busy} />;
-            case "summary":
-              return (
-                <details key={item.key} className="chat-summary">
-                  <summary>
-                    <Icon name="history" />
-                    <span>{tr("Earlier conversation summarized")}</span>
-                    <small>{tr("The chat got long, so Claude summarized the earlier part to keep going.")}</small>
-                    <Icon name="chevron" />
-                  </summary>
-                  <div className="chat-summary-body">
-                    <Markdown text={item.text} />
-                  </div>
-                </details>
-              );
-            case "permission":
-              return <PermissionCard key={item.key} item={item} onAnswer={(choice, changed) => void answer(item, choice, changed)} />;
-            case "note":
-              return (
-                <div key={item.key} className={`chat-note ${item.tone}`}>
-                  <span>{item.text}</span>
-                  {item.login && (
-                    <button className="button secondary small" onClick={onLogin}>
-                      <Icon name="users" />
-                      {tr("Sign in")}
-                    </button>
-                  )}
-                </div>
-              );
-          }
+        {model.items.map((item, at) => {
+          const files = changes.get(at);
+          return (
+            <Fragment key={item.key}>
+              {drawItem(item)}
+              {files && <TurnChanges files={files} />}
+            </Fragment>
+          );
         })}
         {model.busy && !waiting && (
           <div className="chat-thinking">
@@ -920,8 +957,9 @@ export function ClaudeChat({
         <div className="chat-compose">
           {model.todos && model.todos.some((one) => one.status !== "completed") && <TodoPanel todos={model.todos} live={model.busy} />}
           {dropping && <div className="chat-drop">{tr("Drop here to send files to {0}", [who])}</div>}
-          {(pictures.length > 0 || attached.length > 0) && (
+          {(screen || pictures.length > 0 || attached.length > 0) && (
             <div className="chat-attached">
+              {screen && <ScreenChip screen={screen} />}
               {attached.map((one, index) => (
                 <span key={one} className="chat-file" data-tip={one}>
                   <Icon name="file" />

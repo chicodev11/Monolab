@@ -47,6 +47,32 @@ function rememberServerChat(server: string, session: string) {
   }
 }
 
+const COMPACT_KEY = "monolab-claude-compact-at";
+export const COMPACT_CHOICES = [40_000, 60_000, 100_000, 0];
+const compactListeners = new Set<() => void>();
+export function savedCompactAt(): number {
+  try {
+    const saved = localStorage.getItem(COMPACT_KEY);
+    const value = saved === null ? NaN : Number(saved);
+    return COMPACT_CHOICES.includes(value) ? value : COMPACT_CHOICES[0];
+  } catch {
+    return COMPACT_CHOICES[0];
+  }
+}
+export function saveCompactAt(tokens: number) {
+  try {
+    localStorage.setItem(COMPACT_KEY, String(tokens));
+  } catch {
+  }
+  for (const one of compactListeners) one();
+}
+export function useCompactAt(): number {
+  return useSyncExternalStore((listener) => {
+    compactListeners.add(listener);
+    return () => compactListeners.delete(listener);
+  }, savedCompactAt);
+}
+
 const CODE_MODE_KEY = "monolab-claude-code-mode-v2";
 export function savedCodeMode(): boolean {
   try {

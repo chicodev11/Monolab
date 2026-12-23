@@ -11,15 +11,24 @@ import { showInRow } from "../lib/wheelRows";
 import { dragOut } from "../components/ui/SplitRow";
 import { MAIN_ONLY_TOOLS } from "../lib/split";
 import { statusInfo, shownStatus, used, bytes } from "../lib/format";
+import { onWeb } from "../lib/bridge";
+import { setAgentScreen } from "../lib/agentScreen";
 import type { AppController } from "./useAppController";
 
 export function ServerScreen({ app }: { app: AppController }) {
-  const { browseOpen, depAsk, dialogBusy, hostChip, loadTool, pings, railOn, railSlots, resources, runControls, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, split, tool } = app;
+  const { activeFile, agentBeside, toggleAgentBeside, webAdmin, browseOpen, depAsk, dialogBusy, hostChip, loadTool, pings, railOn, railSlots, resources, runControls, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, split, tool } = app;
   const tabs = useRef<HTMLElement>(null);
   const [turn, setTurn] = useState({ tool, way: "", order: [] as string[] });
   useEffect(() => {
     showInRow(tabs.current);
   }, [tool, selected?.id]);
+  const here = selected?.id ?? "";
+  const label = selected ? (railSlots(selected).find(({ slot }) => slot.id === tool)?.label ?? tool) : "";
+  const openFile = tool === "files" && activeFile ? activeFile : undefined;
+  useEffect(() => {
+    setAgentScreen(here ? { server: here, tab: tool, label, file: openFile } : null);
+  }, [here, tool, label, openFile]);
+  useEffect(() => () => setAgentScreen(null), []);
   if (!selected) return null;
   const live = selected.status === "running" || selected.status === "stopping";
   const res = resources[selected.id];
@@ -85,6 +94,18 @@ export function ServerScreen({ app }: { app: AppController }) {
               </div>
               <div className="srv-hero-actions">
                 {runControls}
+                {!onWeb && webAdmin && !selected.panelHost && (
+                  <button
+                    type="button"
+                    className={`wb-icon ghost srv-agent${agentBeside ? " on" : ""}`}
+                    aria-label={tr("Agent")}
+                    aria-pressed={agentBeside}
+                    data-tip={agentBeside ? tr("Close the agent") : tr("Open the agent beside this server")}
+                    onClick={() => toggleAgentBeside(!agentBeside)}
+                  >
+                    <Icon name="sparkles" />
+                  </button>
+                )}
               </div>
             </header>
             <nav ref={tabs} className="srv-tabs" aria-label={tr("Server tools")}>

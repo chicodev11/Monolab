@@ -564,3 +564,5 @@ button.list-main:disabled { cursor: default; opacity: 1; color: inherit; }
 .ov-mark svg { width: 17px; height: 17px; }
 .ov-row.off .ov-name { opacity: 0.6; }
 .ov-name small.bad { color: var(--danger); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

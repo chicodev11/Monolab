@@ -1,9 +1,10 @@
+import { splitScreen } from "./agentScreen";
 import { tr } from "./i18n";
 
 export type ChatItem =
-  | { kind: "user"; key: string; text: string; images: number }
+  | { kind: "user"; key: string; text: string; images: number; pictures?: string[]; screen?: string }
   | { kind: "assistant"; key: string; text: string; streaming: boolean }
-  | { kind: "tool"; key: string; id: string; name: string; input: Record<string, unknown>; result?: string; failed?: boolean }
+  | { kind: "tool"; key: string; id: string; name: string; input: Record<string, unknown>; result?: string; failed?: boolean; pictures?: string[]; original?: string }
   | {
       kind: "permission";
       key: string;
@@ -102,6 +103,24 @@ function resultText(content: unknown): string {
     .join("\n");
 }
 
+const PICTURE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
+function pictureOf(block: Json): string {
+  const source = isObject(block.source) ? block.source : {};
+  const kind = text(source.media_type);
+  const data = text(source.data);
+  return data && PICTURE_TYPES.has(kind) ? `data:${kind};base64,${data}` : "";
+}
+
+function picturesOf(content: unknown): string[] {
+  return Array.isArray(content) ? content.filter(isObject).filter((one) => one.type === "image").map(pictureOf).filter(Boolean) : [];
+}
+
+function userItem(key: string, said: string, images: number, pictures: string[]): ChatItem {
+  const { text: words, screen } = splitScreen(said);
+  return { kind: "user", key, text: words, images, ...(pictures.length ? { pictures } : {}), ...(screen ? { screen } : {}) };
+}
+
 function looksLikeLogin(message: string) {
   return /\/login|log ?in|not logged|api key|authenticat|OAuth/i.test(message);
 }
@@ -149,7 +168,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
         break;
       }
       if (typeof content === "string") {
-        if (content.trim()) items.push({ kind: "user", key: key(), text: content, images: 0 });
+        if (content.trim()) items.push(userItem(key(), content, 0, []));
         busy = true;
         break;
       }
@@ -157,6 +176,8 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       const words: string[] = [];
       let images = 0;
       let said = false;
+      const outcome = message.tool_use_result ?? message.toolUseResult;
+      const original = isObject(outcome) && typeof outcome.originalFile === "string" ? outcome.originalFile : undefined;
       for (const block of content) {
         if (!isObject(block)) continue;
         if (block.type === "tool_result") {
@@ -168,7 +189,14 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
           }
           if (at >= 0) {
             const tool = items[at] as Extract<ChatItem, { kind: "tool" }>;
-            items[at] = { ...tool, result: resultText(block.content), failed: block.is_error === true };
+            const pictures = picturesOf(block.content);
+            items[at] = {
+              ...tool,
+              result: resultText(block.content),
+              failed: block.is_error === true,
+              ...(pictures.length ? { pictures } : {}),
+              ...(original !== undefined && tool.name === "Write" ? { original } : {}),
+            };
           }
         } else if (block.type === "text") {
           words.push(text(block.text));
@@ -181,7 +209,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       if (said) {
         const joined = words.join("\n").trim();
         if (!/^<[a-z-]+>/.test(joined) || images) {
-          items.push({ kind: "user", key: key(), text: joined, images });
+          items.push(userItem(key(), joined, images, picturesOf(content)));
           busy = true;
         }
       }

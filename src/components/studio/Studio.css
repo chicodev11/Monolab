@@ -195,7 +195,6 @@
 .mc-art-line { display: block; line-height: 0; }
 .mc-art-line canvas { display: inline-block; image-rendering: pixelated; }
 .mc-inline .mc-art-line, .mc-tab-player .mc-art-line { display: inline-block; vertical-align: middle; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .mc-slot img { width: 100%; height: 100%; image-rendering: pixelated; }
 .mc-slot.pictured { background: #8b8b8b; }
 .mc-slot.bare { width: 100%; height: 100%; background: none; }

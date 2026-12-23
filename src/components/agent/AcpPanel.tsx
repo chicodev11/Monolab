@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AcpAgent, AcpOpened } from "../../lib/bindings";
 import type { ChatTodo } from "../../lib/claudeChat";
 import { listenTo } from "../../lib/bridge";
@@ -7,15 +7,19 @@ import { commands } from "../../lib/ipc";
 import { EmptyState } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
+import { screenName, useAgentScreen, withScreen } from "../../lib/agentScreen";
+import { turnChanges } from "../../lib/turnChanges";
 import { ChangePreview, changeOf, type AgentChange } from "./ChangePreview";
+import { ScreenChip } from "./ScreenChip";
+import { TurnChanges } from "./TurnChanges";
 import { NO_SERVER } from "../../lib/teamServers";
 import { ChatStarters, Markdown, TodoPanel } from "./ClaudeChat";
 
 type Line =
-  | { kind: "user"; text: string }
+  | { kind: "user"; text: string; screen?: string }
   | { kind: "agent"; text: string }
   | { kind: "thought"; text: string }
-  | { kind: "tool"; id: string; title: string; status: string; tool: string; input?: string; output?: string }
+  | { kind: "tool"; id: string; title: string; status: string; tool: string; input?: string; output?: string; change?: AgentChange }
   | { kind: "plan"; entries: { content: string; status: string }[] }
   | { kind: "note"; text: string };
 
@@ -81,6 +85,7 @@ function fold(lines: Line[], update: Record<string, unknown>): Line[] {
       tool: typeof update.kind === "string" ? update.kind : (was?.tool ?? "other"),
       input: update.rawInput !== undefined && update.rawInput !== null ? JSON.stringify(update.rawInput, null, 2) : was?.input,
       output: outputOf(update) ?? was?.output,
+      change: changeOf(typeof update.title === "string" ? update.title : (was?.title ?? ""), update.rawInput && typeof update.rawInput === "object" ? (update.rawInput as Record<string, unknown>) : {}, update.content) ?? was?.change,
     };
     if (at < 0) return [...lines, next];
     return lines.map((one, index) => (index === at ? next : one));
@@ -378,15 +383,20 @@ export function AcpPanel({
     setStarting(false);
   };
 
+  const screen = useAgentScreen(server.id);
+  const changes = useMemo(
+    () => turnChanges(lines.map((line) => ({ starts: line.kind === "user", owner: line, change: () => (line.kind === "tool" && line.status === "completed" ? (line.change ?? null) : null) })), busy),
+    [lines, busy],
+  );
   const send = async (typed?: string) => {
     const text = (typed ?? draft).trim();
     if (!opened || !text || busy) return;
     if (typed === undefined) setDraft("");
     stick.current = true;
-    setLines((was) => [...was, { kind: "user", text }]);
+    setLines((was) => [...was, { kind: "user", text, ...(typed === undefined && screen ? { screen: screenName(screen) } : {}) }]);
     setBusy(true);
     try {
-      await commands.acpPrompt(opened.id, JSON.stringify([{ type: "text", text }]));
+      await commands.acpPrompt(opened.id, JSON.stringify([{ type: "text", text: typed === undefined ? withScreen(text, screen) : text }]));
     } catch (cause) {
       setBusy(false);
       onError(String(cause));
@@ -540,19 +550,21 @@ export function AcpPanel({
                 {server.id !== NO_SERVER && <ChatStarters onPick={(prompt) => void send(prompt)} />}
               </div>
             )}
-            {lines.map((line, at) =>
-              line.kind === "user" ? (
-                <div key={at} className="chat-user">
+            {lines.map((line, at) => (
+              <Fragment key={at}>
+              {line.kind === "user" ? (
+                <div className="chat-user">
                   <div className="chat-bubble">
                     <span>{line.text}</span>
+                    {line.screen && <span className="chat-seen" data-tip={tr("What you were looking at")}><Icon name="eye" />{line.screen}</span>}
                   </div>
                 </div>
               ) : line.kind === "agent" ? (
-                <div key={at} className={`chat-assistant ${busy && at === lines.length - 1 ? "streaming" : ""}`}>
+                <div className={`chat-assistant ${busy && at === lines.length - 1 ? "streaming" : ""}`}>
                   <Markdown text={line.text} />
                 </div>
               ) : line.kind === "thought" ? (
-                <details key={at} className="chat-summary">
+                <details className="chat-summary">
                   <summary>
                     <Icon name="sparkles" />
                     <span>{tr("Thinking")}</span>
@@ -563,7 +575,7 @@ export function AcpPanel({
                   </div>
                 </details>
               ) : line.kind === "tool" ? (
-                <details key={at} className={`chat-tool ${toolState(line.status, busy)}`}>
+                <details className={`chat-tool ${toolState(line.status, busy)}`}>
                   <summary>
                     <span className="chat-tool-mark">
                       {toolState(line.status, busy) === "run" ? <span className="chat-spin" /> : <Icon name={line.status === "failed" ? "alert" : line.status === "completed" ? "check" : "stop"} />}
@@ -577,11 +589,13 @@ export function AcpPanel({
                   </div>
                 </details>
               ) : line.kind === "plan" ? null : (
-                <div key={at} className="chat-note">
+                <div className="chat-note">
                   <span>{line.text}</span>
                 </div>
-              ),
-            )}
+              )}
+              {changes.has(at) && <TurnChanges files={changes.get(at)!} />}
+              </Fragment>
+            ))}
             {asks.map((ask) => (
               <div key={ask.requestId} className="chat-ask" role="alertdialog" aria-label={ask.title}>
                 <div className="chat-ask-head">
@@ -619,6 +633,11 @@ export function AcpPanel({
           </div>
           <div className="chat-compose">
             {todos.some((one) => one.status !== "completed") && <TodoPanel todos={todos} live={busy} />}
+            {screen && (
+              <div className="chat-attached">
+                <ScreenChip screen={screen} />
+              </div>
+            )}
             <div className="chat-input">
               <textarea
                 rows={1}

@@ -5,6 +5,7 @@ import type { Sent } from "../../lib/sent";
 import type { LiveState_Serialize, PlayerEntry as GenPlayer, PlayerActivityEntry as GenPlayerActivity, PlayerSnapshot as GenPlayerSnapshot } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { onWeb } from "../../lib/bridge";
+import { setAgentPlayer } from "../../lib/agentScreen";
 import { keepSameLive } from "../../lib/same";
 import { period, useAttention } from "../../lib/polling";
 import { useServices } from "../../lib/services";
@@ -332,6 +333,11 @@ export function PlayersPage({
     if (ok) setPlayerName("");
   }
   const [playerInfo, setPlayerInfo] = useState<{ player: Player; info: PlayerInfo | null; failed: string } | null>(null);
+  const shownPlayer = playerInfo?.player.name ?? "";
+  useEffect(() => {
+    setAgentPlayer(shownPlayer);
+    return () => setAgentPlayer("");
+  }, [shownPlayer]);
   const [infoTab, setInfoTab] = useState<"status" | "data" | "stats" | "advancements" | "sessions" | "files">("status");
   async function openPlayerInfo(player: Player, keepTab = false) {
     const instance = server;

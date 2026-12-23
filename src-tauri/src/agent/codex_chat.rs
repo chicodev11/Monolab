@@ -541,7 +541,7 @@ fn first_words(text: &str) -> String {
                     .filter(|one| one.get("type").and_then(Value::as_str) == Some("text"))
                     .find_map(|one| one.get("text").and_then(Value::as_str))?,
             };
-            let line = said.trim().lines().next()?.trim();
+            let line = said.split("<monolab-screen>").next()?.trim().lines().next()?.trim();
             (!line.is_empty()).then(|| line.chars().take(80).collect())
         })
         .unwrap_or_default()

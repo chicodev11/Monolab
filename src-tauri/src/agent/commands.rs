@@ -245,12 +245,13 @@ pub(crate) fn claude_chat_open(
     effort: String,
     engine: String,
     code_mode: bool,
+    compact: u32,
 ) -> Result<String, String> {
     if engine == "codex" {
         agent::codex_chat::open(&app, &server, session.is_empty(), &mode, &model)
     } else {
         agent::codex_chat::close_server(&server);
-        agent::claude_chat::open(&app, &server, &session, &mode, &model, &effort, code_mode)
+        agent::claude_chat::open(&app, &server, &session, &mode, &model, &effort, code_mode, compact)
     }
 }
 

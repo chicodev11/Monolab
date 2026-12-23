@@ -5473,5 +5473,19 @@
   "Rolling back blocks needs a Paper, Purpur, Leaf or Folia server.": "블록 되돌리기는 Paper·Purpur·Leaf·Folia 서버에서만 돼요.",
   "Period": "기간",
   "Undo rollback": "되돌리기 취소",
-  "Undone. The blocks are back to how they were before the rollback.": "취소했어요. 블록이 되돌리기 전 모습으로 돌아왔어요."
+  "Undone. The blocks are back to how they were before the rollback.": "취소했어요. 블록이 되돌리기 전 모습으로 돌아왔어요.",
+  "Open the image": "이미지 크게 보기",
+  "Image": "이미지",
+  "The agent is told what you're looking at: {0}": "지금 보는 화면을 에이전트에게 같이 알려줘요: {0}",
+  "Don't send this": "보내지 않기",
+  "What you were looking at": "보낼 때 보고 있던 화면",
+  "{0} lines added, {1} lines removed": "{0}줄 추가, {1}줄 삭제",
+  "Changed files": "바뀐 파일",
+  "Edit": "수정",
+  "Summarize the chat at": "대화 요약 시점",
+  "{0}k tokens": "{0}k 토큰",
+  "Claude's own default": "Claude 기본값",
+  "Uses the least, but pauses to summarize more often": "사용량이 가장 적지만, 요약하느라 더 자주 멈춰요",
+  "Close the agent": "에이전트 닫기",
+  "Open the agent beside this server": "서버 옆에 에이전트 열기"
 }

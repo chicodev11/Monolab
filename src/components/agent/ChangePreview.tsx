@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import { foldDiff, lineDiff } from "../../lib/lineDiff";
 import { tr } from "../../lib/i18n";
+import type { AgentChange } from "../../lib/turnChanges";
 
-export type AgentChange = { path: string; before: string | null; after: string };
+export type { AgentChange };
 
 const str = (value: unknown) => (typeof value === "string" ? value : null);
 
