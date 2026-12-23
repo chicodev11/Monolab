@@ -9,7 +9,7 @@ import type { AppController } from "./useAppController";
 import { CLIENT_ON } from "./shared";
 
 export function HomeRail({ app }: { app: AppController }) {
-  const { goAgent, goClient, goHome, homeView, modal, openManage, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setModal, split, sshHostViews, webAdmin, webPanel } = app;
+  const { goAgent, goClient, goHome, homeView, modal, openManage, pageModal, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setModal, split, sshHostViews, webAdmin, webPanel } = app;
   const inServer = page === "instance" && !!selected;
   return (
           <nav className="wb-homerail" aria-label={tr("Menu")}>
@@ -18,7 +18,7 @@ export function HomeRail({ app }: { app: AppController }) {
               data-tip={tr("Home")}
               data-tip-side="right"
               type="button"
-              className={!inServer && modal === "none" && homeView === "client" ? "on" : ""}
+              className={!inServer && pageModal === "none" && homeView === "client" ? "on" : ""}
               onClick={goClient}
             >
               <Icon name="play" />
@@ -29,7 +29,7 @@ export function HomeRail({ app }: { app: AppController }) {
               data-tip={t("nav.servers")}
               data-tip-side="right"
               type="button"
-              className={!inServer && (modal === "none" || modal === "create") && homeView === "servers" ? "on" : ""}
+              className={!inServer && (pageModal === "none" || modal === "create") && homeView === "servers" ? "on" : ""}
               onClick={goHome}
             >
               <Icon name="server" />
@@ -40,7 +40,7 @@ export function HomeRail({ app }: { app: AppController }) {
                 data-tip={tr("Agent")}
                 data-tip-side="right"
                 type="button"
-                className={!inServer && modal === "none" && homeView === "agent" ? "on" : ""}
+                className={!inServer && pageModal === "none" && homeView === "agent" ? "on" : ""}
                 onPointerDown={(event) => dragOut(event, split, { kind: "agent" }, tr("Agent"))}
                 onClick={goAgent}
               >
@@ -53,7 +53,7 @@ export function HomeRail({ app }: { app: AppController }) {
                 data-tip={tr("Web panel")}
                 data-tip-side="right"
                 type="button"
-                className={modal === "web" ? "on" : ""}
+                className={pageModal === "web" ? "on" : ""}
                 onClick={() => {
                   setModal("web");
                   setAccountDraft(null);
@@ -71,7 +71,7 @@ export function HomeRail({ app }: { app: AppController }) {
                 data-tip="Monolink"
                 data-tip-side="right"
                 type="button"
-                className={modal === "monolink" ? "on" : ""}
+                className={pageModal === "monolink" ? "on" : ""}
                 onClick={() => setModal("monolink")}
               >
                 <Icon name="users" />
@@ -83,7 +83,7 @@ export function HomeRail({ app }: { app: AppController }) {
                 data-tip={tr("Scheduled tasks")}
                 data-tip-side="right"
                 type="button"
-                className={modal === "tasks" ? "on" : ""}
+                className={pageModal === "tasks" ? "on" : ""}
                 onClick={() => setModal("tasks")}
               >
                 <Icon name="schedule" />
@@ -95,7 +95,7 @@ export function HomeRail({ app }: { app: AppController }) {
                 data-tip={"SFTP"}
                 data-tip-side="right"
                 type="button"
-                className={modal === "sftp" ? "on" : ""}
+                className={pageModal === "sftp" ? "on" : ""}
                 onClick={() => {
                   reloadSshHosts();
                   setModal("sftp");
@@ -110,7 +110,7 @@ export function HomeRail({ app }: { app: AppController }) {
                 data-tip={panelsName(panelHostViews)}
                 data-tip-side="right"
                 type="button"
-                className={modal === "hydro" ? "on" : ""}
+                className={pageModal === "hydro" ? "on" : ""}
                 onClick={() => {
                   reloadPanelHosts();
                   setModal("hydro");

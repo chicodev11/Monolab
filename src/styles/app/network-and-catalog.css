@@ -814,9 +814,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, text
 .reach-share { display: flex; align-items: center; gap: 24px; padding: 20px 24px; border-radius: var(--r-lg); background: var(--bg); }
 .reach-share-main { display: grid; flex: 1 1 auto; gap: 8px; min-width: 0; }
 .reach-share-address { justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.reach-share .names-status { flex-wrap: wrap; color: var(--text-2); font-size: var(--fs-body); }
+.reach-share .names-status { flex-wrap: wrap; gap: 4px 7px; color: var(--text-2); font-size: var(--fs-body); }
 .reach-share-how { color: var(--text-3); }
-.reach-share-how::before { content: "·"; margin-right: 7px; }
 @media (max-width: 760px) { .reach-share { flex-wrap: wrap; } }
 .names-address { display: inline-flex; align-items: center; gap: 8px; justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
 .names-address code { overflow: hidden; font-size: var(--fs-card); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

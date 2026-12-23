@@ -68,7 +68,7 @@ import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime, isOff } from "../lib/format";
-import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
+import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, ModalStack, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, nextModal, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 import { useFlag } from "../lib/alpha";
 import { dropMapJump, useMapJump } from "../lib/mapJump";
 import { turnPage } from "../lib/motion";
@@ -416,12 +416,14 @@ export function useAppController() {
   const [draggedInstanceId, setDraggedInstanceId] = useState<string | null>(
     null,
   );
-  const [modal, setModal] = useState<Modal>("none");
+  const [{ modal, under: underModal }, setModalStack] = useState<ModalStack>({ modal: "none", under: "none" });
+  const setModal = useCallback((next: Modal) => setModalStack((old) => nextModal(old, next)), []);
+  const pageModal = underModal === "none" ? modal : underModal;
   const [settingsTab, setSettingsTab] = useState<"account" | "general" | "server" | "notify" | "trash" | "about" | "staff">("general");
   const openAccount = useCallback(() => {
     setSettingsTab("account");
     setModal("settings");
-  }, []);
+  }, [setModal]);
   const [createStep, setCreateStep] = useState<"pick" | "core" | "modpack" | "import">("pick");
   const [createSnapshots, setCreateSnapshots] = useState(false);
   const [upgradeSnapshots, setUpgradeSnapshots] = useState(false);
@@ -921,17 +923,17 @@ export function useAppController() {
     saveWebAccount,
     deleteWebAccount,
     confirmInternet,
-  } = useWebPanel({ modal, confirmAction, setNotice, setError });
+  } = useWebPanel({ modal: pageModal, confirmAction, setNotice, setError });
   const { roles: roleList } = useRoles();
   useEffect(() => {
-    if (modal !== "tasks") setTaskDraft(null);
-    if (modal !== "web") setAccountDraft(null);
+    if (pageModal !== "tasks") setTaskDraft(null);
+    if (pageModal !== "web") setAccountDraft(null);
     setSessionOpen(null);
-    if (modalShell[modal] === "as-panel" && modal !== "create" && page === "instance") {
+    if (modalShell[pageModal] === "as-panel" && page === "instance") {
       setPage("home");
       setSelectedId(null);
     }
-  }, [modal, setAccountDraft]);
+  }, [pageModal, setAccountDraft]);
   const [monolinkInvite, setMonolinkInvite] = useState<string | null>(null);
   useEffect(() => {
     if (onWeb) return;
@@ -948,7 +950,7 @@ export function useAppController() {
       show(code);
     });
     return () => void off.then((stop) => stop());
-  }, []);
+  }, [setModal]);
   const seenMonolinkInvite = useCallback(() => setMonolinkInvite(null), []);
   const [versions, setVersions] = useState(fallbackVersions);
   const [versionsBusy, setVersionsBusy] = useState(false);
@@ -3372,7 +3374,7 @@ ${payload.plugin}`;
     }
   }
   useEffect(() => {
-    if (onWeb || !selected || (tool !== "addons" && tool !== "files") || modal === "sftp") {
+    if (onWeb || !selected || (tool !== "addons" && tool !== "files") || pageModal === "sftp") {
       setDropping(false);
       return;
     }
@@ -3399,7 +3401,7 @@ ${payload.plugin}`;
       stop?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id, tool, modal]);
+  }, [selected?.id, tool, pageModal]);
   async function enableDesktopAlerts() {
     try {
       setError(null);
@@ -4906,7 +4908,7 @@ ${payload.plugin}`;
     });
   }
   useEffect(() => {
-    if (modalShell[modal] === "as-panel" && modal !== "create" && page === "instance") return;
+    if (modalShell[pageModal] === "as-panel" && page === "instance") return;
     const point: NavPoint = {
       page,
       instanceId: selected?.id ?? null,
@@ -4915,10 +4917,10 @@ ${payload.plugin}`;
       ...(page === "instance" && tool === "addons"
         ? { browse: browseOpen, project: projectView?.hit ?? null }
         : {}),
-      ...(modalShell[modal] === "as-panel" ? { panel: modal } : {}),
+      ...(modalShell[pageModal] === "as-panel" ? { panel: pageModal } : {}),
       ...(page === "instance" ? innerPlace() : { home: homeView }),
       ...(subPlace() ? { sub: subPlace() } : {}),
-      ...(modal === "monolink" ? { pv: monolinkView } : {}),
+      ...(pageModal === "monolink" ? { pv: monolinkView } : {}),
     };
     if (point.page === "instance" && point.instanceId) lastPlace.current.set(point.instanceId, { ...point, panel: undefined });
     const current = historyRef.current[historyAt.current];
@@ -4962,11 +4964,11 @@ ${payload.plugin}`;
     }
     syncNavState();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, modal, logView, openCrash, propsTab, addonView, playerTab, backupOpen, homeView, innerSub, monolinkView]);
+  }, [page, selected, tool, browsePath, activeFile, browseOpen, projectView?.hit, pageModal, logView, openCrash, propsTab, addonView, playerTab, backupOpen, homeView, innerSub, monolinkView]);
   function subPlace() {
     if (page === "instance" && tool === "studio" && innerSub.startsWith("studio:")) return innerSub;
     if (page === "home" && homeView === "agent" && innerSub.startsWith("agent:")) return innerSub;
-    if (modal === "monolink" && innerSub.startsWith("team:")) return innerSub;
+    if (pageModal === "monolink" && innerSub.startsWith("team:")) return innerSub;
     return "";
   }
   function innerPlace(): Pick<NavPoint, "view" | "item"> {
@@ -5897,6 +5899,8 @@ ${payload.plugin}`;
     marketUpdating,
     mayLeaveFile,
     modal,
+    pageModal,
+    underModal,
     modelShown,
     monolinkInvite,
     monolinkRoute,

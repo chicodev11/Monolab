@@ -901,6 +901,7 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .backup-actions { display: flex; align-items: center; gap: 8px; order: 2; flex: none; }
 @media (max-width: 1180px) { .backup-top { flex-direction: column; } .backup-actions { order: 0; justify-content: flex-end; } }
 .log-head { flex-wrap: wrap; row-gap: 8px; }
+.app-shell.wb .log-page > .log-head > .console-search { flex: 1 1 140px; width: auto; min-width: 0; max-width: 260px; }
 .claude-main > .chat-sessions { margin: 0; }
 
 .props-note { display: inline-flex; align-items: center; gap: 8px; height: 36px; color: var(--text-3); font-size: var(--fs-body); white-space: nowrap; }
@@ -1014,10 +1015,10 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .srv-hero-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .srv-hero-text h1 { margin: 0; overflow: hidden; font-size: 24px; font-weight: 600; line-height: 30px; text-overflow: ellipsis; white-space: nowrap; }
 .srv-hero-state { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--raise); color: var(--text); font-size: var(--fs-body); font-weight: 500; }
-.srv-hero-text p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0; color: var(--text-3); font-size: var(--fs-card); font-weight: 500; }
+.srv-hero-text p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0 0 0 -29px; clip-path: inset(-4px -4px -4px 25px); color: var(--text-3); font-size: var(--fs-card); font-weight: 500; }
 .srv-hero-fact { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .srv-hero-fact > svg { flex: none; width: 18px; height: 18px; }
-.srv-hero-fact + .srv-hero-fact::before { width: 5px; height: 5px; margin: 0 4px 0 12px; border-radius: 50%; background: var(--line-strong); content: ""; }
+.srv-hero-fact::before { width: 5px; height: 5px; margin: 0 4px 0 12px; border-radius: 50%; background: var(--line-strong); content: ""; }
 button.srv-hero-fact { cursor: pointer; }
 button.srv-hero-fact:hover { color: var(--text); }
 .srv-hero-fact:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-xs); }

@@ -1092,8 +1092,8 @@ export function PlayersPage({
                   title={emptyTitle}
                   hint={
                     playerTab === "all"
-                      ? tr("Players appear here when they join. You can also enter a name above to add them in advance.")
-                      : tr("Enter a name above to add a player.")
+                      ? tr("Players appear here when they join. You can also add them in advance with Add player.")
+                      : tr("Use Add player to put someone on this list.")
                   }
                 />
               )}

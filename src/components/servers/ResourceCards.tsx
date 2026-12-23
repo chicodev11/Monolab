@@ -62,12 +62,13 @@ export function ResourceCards({ server, onMonitor }: { server: { id: string; cor
   const numbers = (key: "cpuPercent" | "memoryMib") => recent.map((one) => one[key]).filter((one): one is number => one != null);
   const cpu = numbers("cpuPercent");
   const memory = numbers("memoryMib");
+  const held = now && now.memoryMib > 0 ? memory.at(-1) ?? now.memoryMib : 0;
   const capped = has(server.core, "java") && server.maxMemoryMib > 0;
   const memoryTop = capped ? server.maxMemoryMib : Math.max(1, ...memory) * 1.25;
   const disk = now && now.diskTotalMib > 0 ? { used: now.diskTotalMib - now.diskFreeMib, total: now.diskTotalMib } : null;
   const cards = [
     { id: "cpu", icon: "cpu", title: "CPU", value: now?.cpuPercent == null ? "—" : `${Math.round(now.cpuPercent)}%`, side: "", back: <Trace values={cpu} top={100} /> },
-    { id: "memory", icon: "memory", title: tr("Memory"), value: now && now.memoryMib > 0 ? used(now.memoryMib) : "—", side: capped ? `/ ${bytes(server.maxMemoryMib)}` : "", back: <Trace values={memory} top={memoryTop} /> },
+    { id: "memory", icon: "memory", title: tr("Memory"), value: held > 0 ? used(held) : "—", side: capped ? `/ ${bytes(server.maxMemoryMib)}` : "", back: <Trace values={memory} top={memoryTop} /> },
     {
       id: "disk",
       icon: "disk",

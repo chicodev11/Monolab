@@ -191,10 +191,7 @@ fn tracked_name(name: &str) -> bool {
     if lower == "eula.txt" || lower.ends_with(".lock") {
         return false;
     }
-    if matches!(
-        lower.as_str(),
-        "ops.json" | "whitelist.json" | "banned-players.json" | "banned-ips.json" | "usercache.json" | "usernamecache.json"
-    ) {
+    if matches!(lower.as_str(), "ops.json" | "whitelist.json" | "banned-players.json" | "banned-ips.json") {
         return true;
     }
     lower.rsplit_once('.').is_some_and(|(_, ext)| TEXT_EXTENSIONS.contains(&ext))
@@ -209,6 +206,7 @@ fn skip_dir(dir: &Path, name: &str) -> bool {
 const APP_STATE: &[&str] = &[
     "live.json",
     "watch.json",
+    "watch-live.json",
     "watch.on",
     "loaded.json",
     "inventories.json",
@@ -221,6 +219,9 @@ const APP_STATE: &[&str] = &[
 ];
 
 fn app_state(path: &str) -> bool {
+    if matches!(path, "usercache.json" | "usernamecache.json") {
+        return true;
+    }
     ["plugins/Monolab/", "plugins/data/monolab/", "config/monolab/"]
         .iter()
         .find_map(|home| path.strip_prefix(home))
@@ -705,6 +706,7 @@ mod tests {
         assert_eq!(paths, ["plugins/Monolab/studio/recipe/sword.yml"]);
         assert!(app_state("plugins/Monolab/map/status.json") && app_state("plugins/data/monolab/live.json"));
         assert!(app_state("plugins/Monolab/watch.json") && app_state("plugins/Monolab/watch.json.tmp"));
+        assert!(app_state("plugins/Monolab/watch-live.json") && app_state("usercache.json"));
         assert!(!app_state("plugins/Monolab/config.yml"));
         assert!(!app_state("plugins/Other/live.json"));
     }

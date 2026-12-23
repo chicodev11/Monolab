@@ -78,6 +78,12 @@ export const modalShell: Record<Modal, string> = {
   sftp: "as-panel",
   trash: "as-panel",
 };
+export type ModalStack = { modal: Modal; under: Modal };
+export function nextModal(old: ModalStack, next: Modal): ModalStack {
+  if (next === "settings") return { modal: next, under: modalShell[old.modal] === "as-panel" ? old.modal : old.under };
+  if (next === "none" && old.modal === "settings") return { modal: old.under, under: "none" };
+  return { modal: next, under: "none" };
+}
 export type Tool =
   | "overview"
   | "console"

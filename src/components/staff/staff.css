@@ -24,14 +24,14 @@
 .staff-small > div { display: flex; align-items: baseline; gap: 6px; }
 .staff-small dd { order: 2; margin: 0; font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-.staff-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: end; gap: 10px; }
+.staff-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: start; gap: 10px; }
 .staff-day { display: grid; justify-items: center; gap: 6px; min-width: 0; }
 .staff-day-bar { display: flex; align-items: flex-end; width: 100%; max-width: 40px; height: 96px; border-bottom: 1px solid var(--line); }
 .staff-day-bar > span { display: block; width: 100%; border-radius: var(--r-sm) var(--r-sm) 0 0; background: var(--text-2); }
 .staff-day small { color: var(--text-3); font-size: var(--fs-label); white-space: nowrap; }
-.staff-day strong { font-size: var(--fs-label); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.staff-day strong { font-size: var(--fs-label); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
 
-.staff-quad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.staff-quad { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .staff-bars { display: grid; grid-template-columns: minmax(0, max-content) minmax(40px, 1fr) auto; align-content: start; gap: 8px 12px; }
 .staff-bars > .staff-none { grid-column: 1 / -1; }
 .staff-bar { display: grid; grid-column: span 3; grid-template-columns: subgrid; align-items: center; font-size: var(--fs-body); }
@@ -60,9 +60,6 @@
 .staff-version { width: 140px; }
 .staff-save { justify-content: flex-end; min-height: 64px; }
 
-@media (max-width: 1100px) {
-  .staff-quad { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 760px) {
   .staff-pair, .staff-quad { grid-template-columns: minmax(0, 1fr); }
   .staff-page > .settings-group > .staff-bars { grid-template-columns: minmax(0, max-content) minmax(40px, 1fr) auto; }

@@ -93,7 +93,7 @@ function App() {
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   if (app.webReady === false) return <WebLogin onDone={() => void app.askWhoAmI()} />;
   if (app.webReady === null) return null;
-  const { agentBeside, agentPane, confirmAction, creating, goBack, goForward, homeView, instances, leaveMonolink, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, split, toggleAgentBeside, updateSettings, webAdmin } = app;
+  const { agentBeside, agentPane, confirmAction, creating, goBack, goForward, homeView, instances, leaveMonolink, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, split, toggleAgentBeside, underModal, updateSettings, webAdmin } = app;
   return (
     <ServicesContext.Provider value={services}>
     <main className="app-frame">
@@ -218,9 +218,10 @@ function App() {
       </div>
       </div>
       } />
-      {modal !== "none" && (
+      {[underModal, modal].filter((one) => one !== "none").map((layer) => (
         <div
-          className={`modal-backdrop ${modalShell[modal]}`}
+          key={layer}
+          className={`modal-backdrop ${modalShell[layer]}`}
           onClick={() => {
             if (creating) return;
             setModal("none");
@@ -228,13 +229,12 @@ function App() {
           }}
         >
           <section
-            key={modal}
-            className={`add-modal modal-${modal}`}
+            className={`add-modal modal-${layer}`}
             role="dialog"
-            aria-modal={modalShell[modal] === "as-panel" ? undefined : "true"}
+            aria-modal={modalShell[layer] === "as-panel" ? undefined : "true"}
             onClick={(event) => event.stopPropagation()}
           >
-            {modalShell[modal] !== "as-panel" && (
+            {modalShell[layer] !== "as-panel" && (
               <button aria-label={tr("Close")}
                 className="close"
                 data-tip={tr("Close")}
@@ -247,21 +247,21 @@ function App() {
                 <Icon name="close" />
               </button>
             )}
-            <PanelTitle app={app} />
-            <PrecheckModal app={app} />
-            <JavaModal app={app} />
-            <WebAccountModal app={app} />
-            <WebPanelModal app={app} />
-            <HydroModal app={app} />
-            <SftpModal app={app} />
-            <MonolinkModal app={app} />
-            <TasksModal app={app} />
-            <AppSettingsModal app={app} />
-            <ModpackModal app={app} />
-            <CreateWizard app={app} />
+            <PanelTitle app={layer === modal ? app : { ...app, modal: layer }} />
+            <PrecheckModal app={layer === modal ? app : { ...app, modal: layer }} />
+            <JavaModal app={layer === modal ? app : { ...app, modal: layer }} />
+            <WebAccountModal app={layer === modal ? app : { ...app, modal: layer }} />
+            <WebPanelModal app={layer === modal ? app : { ...app, modal: layer }} />
+            <HydroModal app={layer === modal ? app : { ...app, modal: layer }} />
+            <SftpModal app={layer === modal ? app : { ...app, modal: layer }} />
+            <MonolinkModal app={layer === modal ? app : { ...app, modal: layer }} />
+            <TasksModal app={layer === modal ? app : { ...app, modal: layer }} />
+            <AppSettingsModal app={layer === modal ? app : { ...app, modal: layer }} />
+            <ModpackModal app={layer === modal ? app : { ...app, modal: layer }} />
+            <CreateWizard app={layer === modal ? app : { ...app, modal: layer }} />
           </section>
         </div>
-      )}
+      ))}
       <Overlays app={app} />
     </main>
     </ServicesContext.Provider>

@@ -3,7 +3,7 @@ import { Icon } from "../components/ui/Icon";
 import { t, tr } from "../lib/i18n";
 import type { AppController } from "./useAppController";
 
-function placeName({ homeView, modal }: AppController): [string, string] {
+function placeName({ homeView, modal, pageModal }: AppController): [string, string] {
   const here: Record<string, [string, string]> = {
     web: ["globe", tr("Web panel")],
     monolink: ["users", "Monolink"],
@@ -11,7 +11,7 @@ function placeName({ homeView, modal }: AppController): [string, string] {
     sftp: ["sftp", "SFTP"],
     trash: ["trash", tr("Trash")],
   };
-  return here[modal] ?? (homeView === "agent" ? ["agent", tr("Agent")] : homeView === "client" ? ["play", tr("Home")] : ["server", t("nav.servers")]);
+  return here[modal] ?? here[pageModal] ?? (homeView === "agent" ? ["agent", tr("Agent")] : homeView === "client" ? ["play", tr("Home")] : ["server", t("nav.servers")]);
 }
 
 export function PanelTitle({ app }: { app: AppController }) {

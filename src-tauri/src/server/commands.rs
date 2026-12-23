@@ -1557,7 +1557,7 @@ pub(crate) async fn list_log_entries(
             lines.push_back((line.to_string(), "File".to_string()));
         }
     }
-    if wanted == "latest.log" {
+    if wanted == "latest.log" && lines.is_empty() {
         for event in state.logs.locked().get(&id).cloned().unwrap_or_default() {
             lines.push_back((event.line, "Live".to_string()));
             if lines.len() > 2_000 {
