@@ -324,6 +324,10 @@ export const commands = {
 } | null>("surface_tile", { id, world, rx, rz, step }),
 	savedThings: (id: string, area: ThingArea) => __TAURI_INVOKE<SavedThing[]>("saved_things", { id, area }),
 	findBlocks: (id: string, area: ThingArea, high: number, names: string[]) => __TAURI_INVOKE<FoundBlocks>("find_blocks", { id, area, high, names }),
+	clips: (id: string) => __TAURI_INVOKE<ClipList_Serialize>("clips", { id }),
+	clip: (id: string, clip: string) => __TAURI_INVOKE<Clip>("clip", { id, clip }),
+	setClipsOn: (id: string, on: boolean) => __TAURI_INVOKE<ClipList_Serialize>("set_clips_on", { id, on }),
+	removeClip: (id: string, clip: string) => __TAURI_INVOKE<ClipList_Serialize>("remove_clip", { id, clip }),
 	mapChanges: (id: string, realm: string | null) => __TAURI_INVOKE<([number, number])[]>("map_changes", { id, realm }),
 	listEventDays: (id: string) => __TAURI_INVOKE<string[]>("list_event_days", { id }),
 	perfHistory: (id: string, day: string) => __TAURI_INVOKE<GameEvent_Serialize[]>("perf_history", { id, day }),
@@ -1138,6 +1142,29 @@ export type ClientRun = {
 	error: string,
 };
 
+export type Clip = {
+	from: number,
+	to: number,
+	area: BlockArea,
+	terrain: BlockBox,
+	changes: BlockChange[],
+	moves: PlayerMove[],
+};
+
+export type ClipList = ClipList_Serialize | ClipList_Deserialize;
+
+export type ClipList_Deserialize = {
+	on?: boolean,
+	clips?: Incident[],
+	removed?: string[],
+};
+
+export type ClipList_Serialize = {
+	on: boolean,
+	clips: Incident[],
+	removed?: string[],
+};
+
 export type CloudInfo = {
 	endpoint: string,
 	region: string,
@@ -1528,6 +1555,20 @@ export type ImportSummary = {
 	instances: number,
 	bookmarks: number,
 	skipped: number,
+};
+
+export type Incident = {
+	id: string,
+	kind: string,
+	at: number,
+	until: number,
+	player: string,
+	uuid: string,
+	world: string,
+	x: number,
+	y: number,
+	z: number,
+	text: string,
 };
 
 export type InstallPlan = {

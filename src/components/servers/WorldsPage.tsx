@@ -3,7 +3,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
-import type { BlockArea, BlockChange, BlockLogPage, Death, AddonStatus as GenAddonStatus, Bookmark as GenBookmark, LiveState_Serialize, LoadedChunks, PlayerSpot as GenPlayerSpot, WorldEntry as GenWorld, WorldSettings as GenWorldSettings } from "../../lib/bindings";
+import type { BlockArea, BlockChange, BlockLogPage, Clip, Death, AddonStatus as GenAddonStatus, Bookmark as GenBookmark, LiveState_Serialize, LoadedChunks, PlayerSpot as GenPlayerSpot, WorldEntry as GenWorld, WorldSettings as GenWorldSettings } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { date, isOff } from "../../lib/format";
 import { has } from "../../lib/kinds";
@@ -17,6 +17,7 @@ import { Banner, EmptyState, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { type MapPin } from "../map/pins";
+import { ClipsPanel } from "../map/ClipsPanel";
 import { DeathsPanel } from "../map/DeathsPanel";
 import { deathsIn, deathsShown, keepDeathsShown, mergeDeaths, whenDied, type DeathMark } from "../map/deaths";
 import { BlockLogPanel } from "../map/BlockLogPanel";
@@ -100,7 +101,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
       setBlockBusy(false);
     }
   }
-  const [view3d, setView3d] = useState<{ area: BlockArea; changes: BlockChange[]; inline?: boolean } | null>(null);
+  const [view3d, setView3d] = useState<{ area: BlockArea; changes: BlockChange[]; inline?: boolean; clip?: Clip } | null>(null);
   function changesIn(list: BlockChange[], area: BlockArea) {
     return list.filter((one) => one.world === area.world && one.x >= area.x0 && one.x <= area.x1 && one.z >= area.z0 && one.z <= area.z1 && one.y >= area.y0 && one.y <= area.y1);
   }
@@ -720,6 +721,12 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                           />
                         ),
                       }] : []),
+                      ...(blockLogOn && !server.remoteHost && !server.panelHost ? [{
+                        id: "clips",
+                        icon: "play",
+                        label: tr("Recordings"),
+                        body: <ClipsPanel key={server.id} serverId={server.id} onOpen={(clip) => setView3d({ area: clip.area, changes: clip.changes, clip })} />,
+                      }] : []),
                     ]
                   : undefined
               }
@@ -898,7 +905,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
       )}
       {alpha && view3d && !view3d.inline && (
         <Suspense fallback={null}>
-          <BlockView3D serverId={server.id} area={view3d.area} changes={view3d.changes} onClose={() => setView3d(null)} />
+          <BlockView3D serverId={server.id} area={view3d.area} changes={view3d.changes} clip={view3d.clip} onClose={() => setView3d(null)} />
         </Suspense>
       )}
       {pregenOpen && (

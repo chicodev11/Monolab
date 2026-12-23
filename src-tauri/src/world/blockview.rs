@@ -58,7 +58,7 @@ impl Bounds {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BlockArea {
     pub world: String,
@@ -72,7 +72,7 @@ pub struct BlockArea {
     pub deep: bool,
 }
 
-#[derive(Clone, Debug, Default, Serialize, specta::Type)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BlockBox {
     pub x: i32,

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { endView } from "../../lib/endView";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { BlockArea, BlockBox, BlockChange, BlockSkins } from "../../lib/bindings";
+import type { BlockArea, BlockBox, BlockChange, BlockSkins, Clip } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { arrangeLabels, nameLabel } from "./nameLabel";
 import { bodyTurn, turn } from "./motion";
@@ -550,12 +550,14 @@ export function BlockView3D({
   changes: all,
   onClose,
   inline = false,
+  clip = null,
 }: {
   serverId: string;
   area: BlockArea;
   changes: BlockChange[];
   onClose: () => void;
   inline?: boolean;
+  clip?: Clip | null;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<BlockBox | null>(null);
@@ -564,7 +566,7 @@ export function BlockView3D({
   const [moves, setMoves] = useState<PlayerMove[]>([]);
   const players = useMemo(() => [...new Set(all.map((one) => one.player).concat(moves.map((one) => one.player)).filter(Boolean))].sort(), [all, moves]);
   const changes = useMemo(() => (player ? all.filter((one) => one.player === player) : all), [all, player]);
-  const [mode, setMode] = useState<Mode>(all.length && !inline ? "changes" : "after");
+  const [mode, setMode] = useState<Mode>(clip ? "replay" : all.length && !inline ? "changes" : "after");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>("4");
@@ -575,8 +577,12 @@ export function BlockView3D({
   useEffect(() => {
     let gone = false;
     const extra = [...new Set(all.flatMap((one) => [normal(one.from), normal(one.to)]))];
-    setBox(null);
     setError("");
+    if (clip) {
+      setBox({ ...clip.terrain, names: clip.terrain.names.map(dryOf) });
+      return;
+    }
+    setBox(null);
     commands
       .blockBox(serverId, area, extra)
       .then((found) => !gone && setBox({ ...found, names: found.names.map(dryOf) }))
@@ -584,15 +590,20 @@ export function BlockView3D({
     return () => {
       gone = true;
     };
-  }, [serverId, area, all]);
+  }, [serverId, area, all, clip]);
 
   const span = useMemo(() => {
+    if (clip) return { from: clip.from, to: clip.to };
     if (!all.length) return null;
     const times = all.map((one) => one.at);
     return { from: Math.min(...times) - LEAD, to: Math.max(...times) + LEAD };
-  }, [all]);
+  }, [all, clip]);
 
   useEffect(() => {
+    if (clip) {
+      setMoves(clip.moves.map((one) => ({ at: one.at, player: one.player, x: one.x ?? 0, y: one.y ?? 0, z: one.z ?? 0, yaw: one.yaw ?? 0 })));
+      return;
+    }
     if (!span || !box) {
       setMoves([]);
       return;
@@ -606,7 +617,7 @@ export function BlockView3D({
     return () => {
       gone = true;
     };
-  }, [serverId, area.world, span, box]);
+  }, [serverId, area.world, span, box, clip]);
 
   useEffect(() => {
     if (!box) return;

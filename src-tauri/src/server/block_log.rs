@@ -5,7 +5,7 @@ use super::history::Found;
 
 pub const MOST: usize = 5_000;
 
-#[derive(Clone, Debug, Serialize, specta::Type)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BlockChange {
     pub at: u64,
@@ -66,7 +66,7 @@ impl Search {
 
 pub const MOST_MOVES: usize = 200_000;
 
-#[derive(Clone, Debug, Serialize, specta::Type)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerMove {
     pub at: u64,

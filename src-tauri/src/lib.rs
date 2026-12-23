@@ -21,6 +21,7 @@ use files::proposing::*;
 use monolink::commands::*;
 use network::commands::*;
 use remote::commands::*;
+use server::clips::*;
 use server::commands::*;
 use server::player_saves::*;
 use server::player_times::*;
@@ -5717,6 +5718,10 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             surface_tile,
             saved_things,
             find_blocks,
+            clips,
+            clip,
+            set_clips_on,
+            remove_clip,
             map_changes,
             list_event_days,
             perf_history,
@@ -6172,6 +6177,7 @@ pub fn run() {
             start_lag_watcher(app.handle().clone());
             start_rewind_watcher(app.handle().clone());
             start_far_rewind_watcher(app.handle().clone());
+            server::clips::start(app.handle().clone());
             start_content_sync(app.handle().clone());
             start_remote_watcher(app.handle().clone());
             remote::panel_live::start_watcher(app.handle().clone());

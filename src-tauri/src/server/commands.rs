@@ -3186,28 +3186,38 @@ pub(crate) async fn block_box(
     extra: Vec<String>,
 ) -> Result<world::blockview::BlockBox, String> {
     let instance = instance_by_id(&app, &id)?;
+    read_area(&app, &instance, area, extra).await
+}
+
+pub(crate) async fn read_area(
+    app: &AppHandle,
+    instance: &ServerInstance,
+    area: world::blockview::BlockArea,
+    extra: Vec<String>,
+) -> Result<world::blockview::BlockBox, String> {
     let bounds = world::blockview::Bounds::fit(area.x0, area.y0, area.z0, area.x1, area.y1, area.z1);
-    let level = level_name_any(&app, &instance).await;
+    let level = level_name_any(app, instance).await;
     let folders = world::blockview::region_candidates(&level, &area.world);
     if folders.is_empty() {
         return Err("This world name can't be read.".into());
     }
     let mut regions: Vec<world::blockview::RegionBytes> = Vec::new();
-    let (folder, stamps) = world::keep::regions(&app, &instance, &folders).await;
+    let (folder, stamps) = world::keep::regions(app, instance, &folders).await;
     for (rx, rz) in bounds.regions() {
         let mut found = None;
         if folder.is_empty() {
             for folder in &folders {
-                found = world::keep::region_file(&app, &instance, folder, rx, rz, None).await?;
+                found = world::keep::region_file(app, instance, folder, rx, rz, None).await?;
                 if found.is_some() {
                     break;
                 }
             }
         } else if let Some(stamp) = stamps.get(&(rx, rz)) {
-            found = world::keep::region_file(&app, &instance, &folder, rx, rz, Some(*stamp)).await?;
+            found = world::keep::region_file(app, instance, &folder, rx, rz, Some(*stamp)).await?;
         }
         regions.push(((rx, rz), found));
     }
+    let (app, instance) = (app.clone(), instance.clone());
     let palettes = app.state::<AppState>().map_palettes.clone();
     tauri::async_runtime::spawn_blocking(move || {
         off_runtime(move || {
