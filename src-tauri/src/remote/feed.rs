@@ -30,7 +30,8 @@ const FILE_TRIES: usize = 4;
 const SCRIPT: &str = r#"cd @FOLDER@ 2>/dev/null || exit 3
 line() { stat -c '%i %y' watch-live.json 2>/dev/null || stat -f '%i %Fm' watch-live.json 2>/dev/null; }
 n=0; same=0; was=; line=$(line)
-while read -r _; do
+while read -r who; do
+[ -z "$who" ] || printf '%s' "$who" > watch.on
 while :; do
 if [ $((n % 16)) -eq 0 ] || [ $same -gt 100 ]; then touch watch.on; printf 'T%s\n' "$(date +%s)" || exit 0; [ "$(line)" = "$line" ] || [ ! -f watch-live.json ] || exit 0; fi
 n=$((n + 1))
@@ -47,6 +48,7 @@ struct Held {
     clock: u64,
     beat: Option<Instant>,
     asked: Option<Instant>,
+    eyes: Option<String>,
     running: bool,
     seq: u64,
     given: u64,
@@ -140,15 +142,30 @@ fn line_stamp(server: &Path) -> Option<SystemTime> {
     std::fs::metadata(line_file(server)).and_then(|meta| meta.modified()).ok()
 }
 
-async fn from_file(server: &Path) -> Option<WatchState> {
+const NOBODY: &str = "none";
+
+fn player_id(text: &str) -> Option<String> {
+    (text.len() == 36 && text.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-')).then(|| text.to_string())
+}
+
+fn news_for(feed: &Feed, told: &mut Option<String>) -> Option<String> {
+    let eyes = feed.held.locked().eyes.clone();
+    if eyes == *told {
+        return None;
+    }
+    told.clone_from(&eyes);
+    Some(eyes.unwrap_or_else(|| NOBODY.into()))
+}
+
+async fn from_file(server: &Path, eyes: Option<&str>) -> Option<WatchState> {
     for _ in 1..FILE_TRIES {
-        let state = watch_world(server);
+        let state = watch_world(server, eyes);
         if state.is_some() || !crate::server::events::event_folder(server).join("watch.json").exists() {
             return state;
         }
         tokio::time::sleep(FILE_AGAIN).await;
     }
-    watch_world(server)
+    watch_world(server, eyes)
 }
 
 pub fn command(folder: &str, data: &str) -> String {
@@ -156,15 +173,18 @@ pub fn command(folder: &str, data: &str) -> String {
     format!("sh -c {}", quote(&SCRIPT.replace("@FOLDER@", &at)))
 }
 
-pub async fn watch(app: &AppHandle, id: &str, place: Place<'_>) -> Result<Option<WatchState>, String> {
+pub async fn watch(app: &AppHandle, id: &str, place: Place<'_>, eyes: &str) -> Result<Option<WatchState>, String> {
     let feed = feed(id);
+    let eyes = player_id(eyes);
+    feed.held.locked().eyes.clone_from(&eyes);
+    let eyes = eyes.as_deref();
     let here = match &place {
         Place::Here(server) => Some(server.clone()),
         Place::There { .. } => None,
     };
     if let Some(server) = here.as_ref().filter(|server| feed.held.locked().reads_file(server)) {
         tokio::time::sleep(FILE_PACE).await;
-        return Ok(from_file(server).await);
+        return Ok(from_file(server, eyes).await);
     }
     let news = feed.fresh.notified();
     tokio::pin!(news);
@@ -204,7 +224,7 @@ pub async fn watch(app: &AppHandle, id: &str, place: Place<'_>) -> Result<Option
         let _ = tokio::time::timeout(WAIT, news).await;
     }
     if let Some(server) = here.filter(|server| feed.held.locked().reads_file(server)) {
-        return Ok(from_file(&server).await);
+        return Ok(from_file(&server, eyes).await);
     }
     let mut held = feed.held.locked();
     held.given = held.seq;
@@ -257,6 +277,7 @@ async fn follow<S: AsyncRead + AsyncWrite>(stream: S, token: &str, feed: &Feed) 
     let started = Instant::now();
     let (mut heard, mut said) = (started, started);
     let mut welcomed = false;
+    let mut told = None;
     let mut rest: Vec<u8> = Vec::new();
     let mut piece = vec![0u8; 32 * 1024];
     while feed.held.locked().wanted() && heard.elapsed() < SILENT {
@@ -266,6 +287,11 @@ async fn follow<S: AsyncRead + AsyncWrite>(stream: S, token: &str, feed: &Feed) 
         if said.elapsed() >= LINE_PING {
             said = Instant::now();
             if writer.write_all(b"ping\n").await.is_err() || writer.flush().await.is_err() {
+                break;
+            }
+        }
+        if let Some(who) = welcomed.then(|| news_for(feed, &mut told)).flatten() {
+            if writer.write_all(format!("eyes {who}\n").as_bytes()).await.is_err() || writer.flush().await.is_err() {
                 break;
             }
         }
@@ -325,6 +351,7 @@ async fn listen(app: &AppHandle, host_id: &str, line: &str, feed: &Feed) -> Resu
     channel.data(AHEAD).await.map_err(|error| format!("Could not send the command: {error}"))?;
     let mut rest: Vec<u8> = Vec::new();
     let mut heard = Instant::now();
+    let mut told = None;
     while feed.held.locked().wanted() && heard.elapsed() < SILENT {
         let message = match tokio::time::timeout(Duration::from_secs(1), channel.wait()).await {
             Ok(Some(message)) => message,
@@ -343,7 +370,9 @@ async fn listen(app: &AppHandle, host_id: &str, line: &str, feed: &Feed) -> Resu
         }
         if got > 0 {
             feed.fresh.notify_waiters();
-            if channel.data(&vec![b'\n'; got][..]).await.is_err() {
+            let mut reply = news_for(feed, &mut told).unwrap_or_default().into_bytes();
+            reply.extend(vec![b'\n'; got]);
+            if channel.data(&reply[..]).await.is_err() {
                 break;
             }
         }
@@ -417,6 +446,18 @@ mod tests {
         assert!(held.now().is_none());
         assert_eq!(held.hear_line(r#"{"type":"beat","age":40}"#), Ok(false));
         assert!(held.now().is_some());
+    }
+
+    #[test]
+    fn tells_whose_eyes_only_when_they_change() {
+        let feed = Feed::default();
+        let mut told = None;
+        assert_eq!(news_for(&feed, &mut told), None);
+        feed.held.locked().eyes = player_id("069a79f4-44e9-4726-a5be-fca90e38aaf5");
+        assert_eq!(news_for(&feed, &mut told).as_deref(), Some("069a79f4-44e9-4726-a5be-fca90e38aaf5"));
+        assert_eq!(news_for(&feed, &mut told), None);
+        feed.held.locked().eyes = player_id("x; rm -rf /");
+        assert_eq!(news_for(&feed, &mut told).as_deref(), Some(NOBODY));
     }
 
     #[test]

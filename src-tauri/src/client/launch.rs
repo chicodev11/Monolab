@@ -512,6 +512,113 @@ fn fill(text: &str, values: &HashMap<&str, String>) -> String {
     out
 }
 
+fn version_info(client: &reqwest::blocking::Client, root: &Path, mc: &str) -> Result<Value, String> {
+    let version_file = root.join("versions").join(mc).join(format!("{mc}.json"));
+    Ok(match fs::read_to_string(&version_file).ok().and_then(|t| serde_json::from_str(&t).ok()) {
+        Some(found) => found,
+        None => {
+            let manifest = get_json(client, MANIFEST)?;
+            let entry = manifest
+                .get("versions")
+                .and_then(Value::as_array)
+                .and_then(|all| all.iter().find(|one| one.get("id").and_then(Value::as_str) == Some(mc)))
+                .ok_or_else(|| format!("Minecraft {mc} was not found."))?;
+            let url = entry.get("url").and_then(Value::as_str).ok_or("The version list is malformed.")?;
+            fetch_one(client,
+                &Fetch { url: url.into(), to: version_file.clone(), sha1: entry.get("sha1").and_then(Value::as_str).map(String::from) },
+            )?;
+            let text = fs::read_to_string(&version_file).map_err(|e| e.to_string())?;
+            serde_json::from_str(&text).map_err(|e| format!("The version file is damaged: {e}"))?
+        }
+    })
+}
+
+fn asset_index(client: &reqwest::blocking::Client, root: &Path, about: &Value) -> Result<(String, Value), String> {
+    let id = about.get("id").and_then(Value::as_str).unwrap_or("legacy").to_string();
+    let file = root.join("assets").join("indexes").join(format!("{id}.json"));
+    let fetch = Fetch {
+        url: about.get("url").and_then(Value::as_str).ok_or("The asset index has no address.")?.into(),
+        to: file.clone(),
+        sha1: about.get("sha1").and_then(Value::as_str).map(String::from),
+    };
+    if !fetch.present() {
+        fetch_one(client, &fetch)?;
+    }
+    let index = serde_json::from_str(&fs::read_to_string(&file).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("The asset index is damaged: {e}"))?;
+    Ok((id, index))
+}
+
+const MOST_TAKES: usize = 3;
+const LONGEST_SOUND: u64 = 400_000;
+
+#[derive(Clone, Debug, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GameSound {
+    pub data: String,
+    pub volume: f64,
+    pub pitch: f64,
+}
+
+fn takes_of(book: &Value, key: &str, deep: bool) -> Vec<(String, f64, f64)> {
+    let mut found = Vec::new();
+    for one in book.get(key).and_then(|event| event.get("sounds")).and_then(Value::as_array).into_iter().flatten() {
+        let number = |key: &str| one.get(key).and_then(Value::as_f64).unwrap_or(1.0);
+        let Some(name) = one.as_str().or_else(|| one.get("name").and_then(Value::as_str)) else { continue };
+        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        if one.get("type").and_then(Value::as_str) == Some("event") {
+            if deep {
+                found.extend(takes_of(book, name, false));
+            }
+        } else {
+            found.push((name.to_string(), number("volume"), number("pitch")));
+        }
+    }
+    found.truncate(MOST_TAKES);
+    found
+}
+
+pub fn game_sounds(app: &AppHandle, version: &str, ids: &[String]) -> Result<HashMap<String, Vec<GameSound>>, String> {
+    use base64::Engine;
+    if version.is_empty() || !version.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '.' | '-' | '_')) || version.contains("..") {
+        return Err("Unknown game version.".into());
+    }
+    let root = app.path().monolab_data_dir().map_err(|e| e.to_string())?.join("minecraft");
+    let client = http()?;
+    let vanilla = version_info(&client, &root, version)?;
+    let (_, index) = asset_index(&client, &root, vanilla.get("assetIndex").ok_or("This version has no sounds.")?)?;
+    let object = |name: &str, most: u64| -> Option<Vec<u8>> {
+        let one = index.get("objects")?.get(name)?;
+        let hash = one.get("hash")?.as_str().filter(|hash| hash.len() == 40 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))?;
+        if one.get("size")?.as_u64()? > most {
+            return None;
+        }
+        let to = root.join("assets").join("objects").join(&hash[..2]).join(hash);
+        if !to.is_file() {
+            fetch_one(&client, &Fetch { url: format!("{ASSETS}/{}/{hash}", &hash[..2]), to: to.clone(), sha1: Some(hash.into()) }).ok()?;
+        }
+        fs::read(to).ok()
+    };
+    let book: Value = object("minecraft/sounds.json", 16_000_000)
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .ok_or("The game's sound list could not be read.")?;
+    Ok(ids
+        .iter()
+        .take(64)
+        .map(|id| {
+            let takes = takes_of(&book, id.strip_prefix("minecraft:").unwrap_or(id), true);
+            let sounds = takes
+                .into_iter()
+                .filter_map(|(name, volume, pitch)| {
+                    let bytes = object(&format!("minecraft/sounds/{name}.ogg"), LONGEST_SOUND)?;
+                    Some(GameSound { data: base64::engine::general_purpose::STANDARD.encode(bytes), volume, pitch })
+                })
+                .collect();
+            (id.clone(), sounds)
+        })
+        .collect())
+}
+
 fn install_and_start(app: &AppHandle, instance: &crate::client::clients::ClientInstance, name: &str) -> Result<(), String> {
     let id = instance.id.as_str();
     let data = app.path().monolab_data_dir().map_err(|e| e.to_string())?;
@@ -522,25 +629,7 @@ fn install_and_start(app: &AppHandle, instance: &crate::client::clients::ClientI
 
     set_stage(id, "preparing", 0, 0);
     let mc = &instance.version;
-    let version_file = root.join("versions").join(mc).join(format!("{mc}.json"));
-    let vanilla: Value = match fs::read_to_string(&version_file).ok().and_then(|t| serde_json::from_str(&t).ok()) {
-        Some(found) => found,
-        None => {
-            let manifest = get_json(&client, MANIFEST)?;
-            let entry = manifest
-                .get("versions")
-                .and_then(Value::as_array)
-                .and_then(|all| all.iter().find(|one| one.get("id").and_then(Value::as_str) == Some(mc)))
-                .ok_or_else(|| format!("Minecraft {mc} was not found."))?;
-            let url = entry.get("url").and_then(Value::as_str).ok_or("The version list is malformed.")?;
-            fetch_one(
-                &client,
-                &Fetch { url: url.into(), to: version_file.clone(), sha1: entry.get("sha1").and_then(Value::as_str).map(String::from) },
-            )?;
-            let text = fs::read_to_string(&version_file).map_err(|e| e.to_string())?;
-            serde_json::from_str(&text).map_err(|e| format!("The version file is damaged: {e}"))?
-        }
-    };
+    let vanilla = version_info(&client, &root, mc)?;
     let loader = loader_profile(&client, &instance.loader, mc)?;
     let plan = plan(&root, &vanilla, loader.as_ref())?;
 
@@ -549,19 +638,8 @@ fn install_and_start(app: &AppHandle, instance: &crate::client::clients::ClientI
 
     fetch_all(&client, id, "libraries", plan.fetch.clone())?;
 
-    let index_id = plan.asset_index.get("id").and_then(Value::as_str).unwrap_or("legacy").to_string();
+    let (index_id, index) = asset_index(&client, &root, &plan.asset_index)?;
     let assets_dir = root.join("assets");
-    let index_file = assets_dir.join("indexes").join(format!("{index_id}.json"));
-    let index_fetch = Fetch {
-        url: plan.asset_index.get("url").and_then(Value::as_str).ok_or("The asset index has no address.")?.into(),
-        to: index_file.clone(),
-        sha1: plan.asset_index.get("sha1").and_then(Value::as_str).map(String::from),
-    };
-    if !index_fetch.present() {
-        fetch_one(&client, &index_fetch)?;
-    }
-    let index: Value = serde_json::from_str(&fs::read_to_string(&index_file).map_err(|e| e.to_string())?)
-        .map_err(|e| format!("The asset index is damaged: {e}"))?;
     let objects = index.get("objects").and_then(Value::as_object).cloned().unwrap_or_default();
     let mut asset_fetch = Vec::new();
     for object in objects.values() {

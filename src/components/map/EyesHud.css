@@ -1,0 +1,30 @@
+.eyes-hud { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; user-select: none; }
+.eyes-at { position: absolute; display: block; }
+.eyes-over { position: absolute; inset: 0 auto auto 0; }
+.eyes-plain { font: 14px var(--code); text-shadow: 1px 1px #000; }
+.eyes-cross { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); mix-blend-mode: difference; }
+.eyes-bars { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); }
+.eyes-xp { position: absolute; inset: 0 auto auto 0; overflow: hidden; }
+.eyes-level { position: absolute; top: 8px; left: 0; right: 0; text-align: center; }
+.eyes-item { position: relative; display: block; width: 32px; height: 32px; }
+.eyes-item > img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.eyes-item.glint > img { filter: drop-shadow(0 0 3px #b48cff) saturate(1.2); }
+.eyes-unknown { display: grid; place-items: center; width: 100%; height: 100%; color: #fff; font-size: 12px; }
+.eyes-wear { position: absolute; bottom: 2px; left: 4px; width: 26px; height: 4px; background: #000; }
+.eyes-wear > span { display: block; height: 2px; }
+.eyes-count { position: absolute; right: -2px; bottom: -2px; }
+.eyes-bosses { position: absolute; top: 12px; left: 0; right: 0; display: grid; justify-items: center; gap: 6px; }
+.eyes-boss { display: grid; justify-items: center; gap: 2px; }
+.eyes-boss-bar { position: relative; display: block; }
+.eyes-effects { position: absolute; top: 12px; right: 64px; display: flex; flex-direction: row-reverse; gap: 12px; }
+.eyes-effect { position: relative; display: grid; justify-items: center; gap: 4px; min-width: 48px; }
+.eyes-titles { position: absolute; top: 34%; left: 0; right: 0; display: grid; justify-items: center; gap: 28px; }
+.eyes-title { transform: scale(2); }
+.eyes-action { position: absolute; bottom: 118px; left: 0; right: 0; text-align: center; }
+.eyes-window { position: absolute; top: 46%; left: 50%; display: grid; gap: 6px; padding: 12px 14px 14px; transform: translate(-50%, -50%); border: 2px solid #000; border-radius: 6px; background: #c6c6c6; box-shadow: inset 4px 4px #fff, inset -4px -4px #555; }
+.eyes-grid { display: grid; justify-content: center; }
+.eyes-own { display: grid; gap: 8px; margin-top: 8px; }
+.eyes-slot { display: grid; place-items: center; width: 36px; height: 36px; background-size: 100% 100%; image-rendering: pixelated; }
+.eyes-slot.bare { border: 2px solid #555; background: #8b8b8b; }
+.eyes-cursor { position: absolute; right: -40px; bottom: 0; }
+.eyes-note { position: absolute; bottom: 16px; left: 50%; z-index: 1; max-width: min(460px, calc(100% - 160px)); margin: 0; padding: 8px 14px; transform: translateX(-50%); border-radius: var(--r-md); background: var(--panel); color: var(--text-2); font-size: var(--fs-body); text-align: center; }

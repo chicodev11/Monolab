@@ -159,6 +159,21 @@ final class LiveFeedTest {
         same(Files.readString(Path.of(args[1])).replace("\r\n", "\n").trim(), told.toString().replaceAll("\"at\":\\d+", "\"at\":0"));
         line(steve, cow);
 
+        Files.writeString(flag, steve.toString());
+        LiveFeed eyed = new LiveFeed(folder, (message, error) -> {});
+        eyed.check();
+        same(java.util.Set.of(steve), eyed.eyes());
+        WatchLine.Mirror watcher = new WatchLine.Mirror();
+        watcher.next(filled(eyed, steve, cow).end());
+        eyed.sound(cow, "minecraft:block.stone.step", 0.15, 1, null, 7);
+        eyed.sound(steve, "minecraft:block.stone.step", 0.15, 1, new double[] {1, 2, 3}, null);
+        LiveFeed.Sheet seen = filled(eyed, steve, cow);
+        seen.view(steve, "{\"uuid\":\"a\"}");
+        String heard = watcher.next(seen.end()).replaceAll("\"at\":\\d+", "\"at\":0");
+        same("{\"type\":\"diff\",\"at\":0,\"sounds\":[{\"seq\":1,\"uuid\":\"" + steve
+                + "\",\"id\":\"minecraft:block.stone.step\",\"volume\":15,\"pitch\":100,\"x\":1.0,\"y\":2.0,\"z\":3.0}],\"views\":[{\"uuid\":\"a\"}]}", heard);
+        same(true, watcher.next(filled(eyed, steve, cow).end()).endsWith("\"views\":[]}"));
+
         LiveFeed.Sheet crowd = feed.sheet();
         int added = 0;
         while (!crowd.full()) {

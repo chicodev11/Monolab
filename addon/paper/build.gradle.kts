@@ -18,6 +18,7 @@ repositories {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:$paperApi")
+    compileOnly("io.netty:netty-transport:4.1.118.Final")
 }
 
 configurations.compileClasspath {

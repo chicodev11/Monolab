@@ -137,7 +137,7 @@ export const commands = {
 } | null>("block_rollback_state", { id, nonce }),
 	blockRollbacks: (id: string) => __TAURI_INVOKE<RollbackJob[]>("block_rollbacks", { id }),
 	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
-	watchWorld: (id: string) => __TAURI_INVOKE<{
+	watchWorld: (id: string, eyes: string) => __TAURI_INVOKE<{
 	at: number | null,
 	players: WatchPlayer[],
 	blocks: WatchBlock[],
@@ -145,7 +145,9 @@ export const commands = {
 	things: WatchThing[],
 	chats: WatchChat[],
 	storms: string[],
-} | null>("watch_world", { id }),
+	views: WatchView[],
+	sounds: WatchSound[],
+} | null>("watch_world", { id, eyes }),
 	playerMoves: (id: string, world: string, days: string[], window: MoveWindow) => __TAURI_INVOKE<PlayerMove[]>("player_moves", { id, world, days, window }),
 	blockSkins: (id: string, names: string[]) => __TAURI_INVOKE<BlockSkins>("block_skins", { id, names }),
 	playerSkins: (id: string, names: string[]) => __TAURI_INVOKE<PlayerSkin[]>("player_skins", { id, names }),
@@ -161,6 +163,7 @@ export const commands = {
 	itemIcons: (version: string, ids: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("item_icons", { version, ids }),
 	itemIds: (version: string) => __TAURI_INVOKE<string[]>("item_ids", { version }),
 	gameFiles: (version: string, paths: string[]) => __TAURI_INVOKE<GameFiles>("game_files", { version, paths }),
+	gameSounds: (version: string, ids: string[]) => __TAURI_INVOKE<{ [key in string]: GameSound[] }>("game_sounds", { version, ids }),
 	studioAssets: (id: string) => __TAURI_INVOKE<StudioAssets>("studio_assets", { id }),
 	downloadStudioAssets: (id: string) => __TAURI_INVOKE<StudioAssets>("download_studio_assets", { id }),
 	listTasks: () => __TAURI_INVOKE<Task[]>("list_tasks"),
@@ -1425,6 +1428,12 @@ export type GameFiles = {
 export type GameRule = {
 	name: string,
 	value: string,
+};
+
+export type GameSound = {
+	data: string,
+	volume: number | null,
+	pitch: number | null,
 };
 
 export type GitChange = {
@@ -3082,11 +3091,31 @@ export type WatchBlock = {
 	to: string,
 };
 
+export type WatchBoss = {
+	name: string,
+	color: string,
+	progress: number | null,
+};
+
 export type WatchChat = {
 	seq: number | null,
 	at: number | null,
 	player: string,
 	text: string,
+};
+
+export type WatchEffect = {
+	id: string,
+	level: number | null,
+	seconds: number | null,
+};
+
+export type WatchItem = {
+	id: string,
+	count: number | null,
+	left: number | null,
+	glint: boolean,
+	name: string,
 };
 
 export type WatchPlayer = {
@@ -3104,6 +3133,30 @@ export type WatchPlayer = {
 	hand: string | null,
 };
 
+export type WatchScreen = {
+	title: string,
+	kind: string,
+	slots: (WatchItem | null)[],
+	own: (WatchItem | null)[],
+	cursor: WatchItem | null,
+};
+
+export type WatchSound = {
+	seq: number | null,
+	uuid: string,
+	id: string,
+	volume: number | null,
+	pitch: number | null,
+	spot: WatchSpot | null,
+	entity: number | null,
+};
+
+export type WatchSpot = {
+	x: number | null,
+	y: number | null,
+	z: number | null,
+};
+
 export type WatchState = {
 	at: number | null,
 	players: WatchPlayer[],
@@ -3112,6 +3165,8 @@ export type WatchState = {
 	things: WatchThing[],
 	chats: WatchChat[],
 	storms: string[],
+	views: WatchView[],
+	sounds: WatchSound[],
 };
 
 export type WatchThing = {
@@ -3128,6 +3183,29 @@ export type WatchThing = {
 	height: number | null,
 	item: string | null,
 	name: string | null,
+};
+
+export type WatchView = {
+	uuid: string,
+	mode: string,
+	health: number | null,
+	maxHealth: number | null,
+	absorption: number | null,
+	food: number | null,
+	armor: number | null,
+	air: number | null,
+	maxAir: number | null,
+	level: number | null,
+	xp: number | null,
+	selected: number | null,
+	slots: (WatchItem | null)[],
+	offhand: WatchItem | null,
+	effects: WatchEffect[],
+	bosses: WatchBoss[],
+	action: string,
+	title: string,
+	subtitle: string,
+	screen: WatchScreen | null,
 };
 
 export type WebAccountView = {

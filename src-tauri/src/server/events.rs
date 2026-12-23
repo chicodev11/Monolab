@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const ADDON_VERSION: u32 = 46;
+pub const ADDON_VERSION: u32 = 47;
 
 #[cfg(test)]
 const GRADLE_PROPERTIES: &str = include_str!("../../../gradle.properties");
@@ -545,6 +545,162 @@ pub struct WatchState {
     pub things: Vec<WatchThing>,
     pub chats: Vec<WatchChat>,
     pub storms: Vec<String>,
+    pub views: Vec<WatchView>,
+    pub sounds: Vec<WatchSound>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchItem {
+    pub id: String,
+    pub count: f64,
+    pub left: Option<f64>,
+    pub glint: bool,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchEffect {
+    pub id: String,
+    pub level: f64,
+    pub seconds: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchBoss {
+    pub name: String,
+    pub color: String,
+    pub progress: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchScreen {
+    pub title: String,
+    pub kind: String,
+    pub slots: Vec<Option<WatchItem>>,
+    pub own: Vec<Option<WatchItem>>,
+    pub cursor: Option<WatchItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchView {
+    pub uuid: String,
+    pub mode: String,
+    pub health: f64,
+    pub max_health: f64,
+    pub absorption: f64,
+    pub food: f64,
+    pub armor: f64,
+    pub air: f64,
+    pub max_air: f64,
+    pub level: f64,
+    pub xp: f64,
+    pub selected: f64,
+    pub slots: Vec<Option<WatchItem>>,
+    pub offhand: Option<WatchItem>,
+    pub effects: Vec<WatchEffect>,
+    pub bosses: Vec<WatchBoss>,
+    pub action: String,
+    pub title: String,
+    pub subtitle: String,
+    pub screen: Option<WatchScreen>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchSpot {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchSound {
+    pub seq: f64,
+    pub uuid: String,
+    pub id: String,
+    pub volume: f64,
+    pub pitch: f64,
+    pub spot: Option<WatchSpot>,
+    pub entity: Option<f64>,
+}
+
+fn json_text(one: &serde_json::Value, key: &str) -> String {
+    one.get(key).and_then(|found| found.as_str()).unwrap_or_default().to_string()
+}
+
+fn json_number(one: &serde_json::Value, key: &str) -> f64 {
+    one.get(key).and_then(|found| found.as_f64()).unwrap_or(0.0)
+}
+
+fn json_list<'a>(one: &'a serde_json::Value, key: &str) -> &'a [serde_json::Value] {
+    one.get(key).and_then(|found| found.as_array()).map(Vec::as_slice).unwrap_or_default()
+}
+
+fn item_of(one: &serde_json::Value) -> Option<WatchItem> {
+    Some(WatchItem {
+        id: one.get("id")?.as_str()?.to_string(),
+        count: json_number(one, "count"),
+        left: one.get("left").and_then(|found| found.as_f64()),
+        glint: one.get("glint").and_then(|found| found.as_bool()).unwrap_or(false),
+        name: json_text(one, "name"),
+    })
+}
+
+fn view_of(one: &serde_json::Value) -> Option<WatchView> {
+    let items = |from: &serde_json::Value, key: &str| json_list(from, key).iter().map(item_of).collect::<Vec<_>>();
+    Some(WatchView {
+        uuid: one.get("uuid")?.as_str()?.to_string(),
+        mode: json_text(one, "mode"),
+        health: json_number(one, "health"),
+        max_health: json_number(one, "maxHealth"),
+        absorption: json_number(one, "absorption"),
+        food: json_number(one, "food"),
+        armor: json_number(one, "armor"),
+        air: json_number(one, "air"),
+        max_air: json_number(one, "maxAir"),
+        level: json_number(one, "level"),
+        xp: json_number(one, "xp"),
+        selected: json_number(one, "selected"),
+        slots: items(one, "slots"),
+        offhand: one.get("offhand").and_then(item_of),
+        effects: json_list(one, "effects")
+            .iter()
+            .map(|one| WatchEffect { id: json_text(one, "id"), level: json_number(one, "level"), seconds: json_number(one, "seconds") })
+            .collect(),
+        bosses: json_list(one, "bosses")
+            .iter()
+            .map(|one| WatchBoss { name: json_text(one, "name"), color: json_text(one, "color"), progress: json_number(one, "progress") })
+            .collect(),
+        action: json_text(one, "action"),
+        title: json_text(one, "title"),
+        subtitle: json_text(one, "subtitle"),
+        screen: one.get("screen").filter(|screen| screen.is_object()).map(|screen| WatchScreen {
+            title: json_text(screen, "title"),
+            kind: json_text(screen, "kind"),
+            slots: items(screen, "slots"),
+            own: items(screen, "own"),
+            cursor: screen.get("cursor").and_then(item_of),
+        }),
+    })
+}
+
+fn sound_of(one: &serde_json::Value) -> WatchSound {
+    let at = |key: &str| one.get(key).and_then(|found| found.as_f64());
+    WatchSound {
+        seq: json_number(one, "seq"),
+        uuid: json_text(one, "uuid"),
+        id: json_text(one, "id"),
+        volume: json_number(one, "volume") / 100.0,
+        pitch: json_number(one, "pitch") / 100.0,
+        spot: at("x").zip(at("y")).zip(at("z")).map(|((x, y), z)| WatchSpot { x, y, z }),
+        entity: at("entity"),
+    }
 }
 
 const WATCH_STALE_MS: u64 = 3_000;
@@ -566,6 +722,7 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
 
 const WATCH_BLOCKS: usize = 256;
 const WATCH_CHATS: usize = 32;
+const WATCH_SOUNDS: usize = 64;
 
 fn upsert<T, K: PartialEq>(all: &mut Vec<T>, news: Vec<T>, key: impl Fn(&T) -> K) {
     for one in news {
@@ -605,6 +762,10 @@ pub fn watch_diff(state: &mut WatchState, value: &serde_json::Value) {
     }
     append(&mut state.blocks, news.blocks, WATCH_BLOCKS, |one| one.seq);
     append(&mut state.chats, news.chats, WATCH_CHATS, |one| one.seq);
+    append(&mut state.sounds, news.sounds, WATCH_SOUNDS, |one| one.seq);
+    if value.get("views").is_some() {
+        state.views = news.views;
+    }
     if value.get("times").is_some() {
         state.times = news.times;
     }
@@ -682,16 +843,19 @@ pub fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
         .map(|one| WatchChat { seq: number(one, "s"), at: number(one, "at"), player: text_of(one, "p"), text: text_of(one, "m") })
         .collect();
     let storms = list("storms").iter().filter_map(|one| one.as_str().map(str::to_owned)).collect();
-    Some(WatchState { at: at as f64, players, blocks, times, things, chats, storms })
+    let views = json_list(value, "views").iter().filter_map(view_of).collect();
+    let sounds = json_list(value, "sounds").iter().map(sound_of).collect();
+    Some(WatchState { at: at as f64, players, blocks, times, things, chats, storms, views, sounds })
 }
 
-pub fn watch_world(server: &Path) -> Option<WatchState> {
+pub fn watch_world(server: &Path, eyes: Option<&str>) -> Option<WatchState> {
     let folder = event_folder(server);
     let flag = folder.join("watch.on");
     let old =
         fs::metadata(&flag).and_then(|meta| meta.modified()).ok().and_then(|at| at.elapsed().ok()).is_none_or(|age| age.as_secs() >= 2);
-    if folder.is_dir() && old {
-        let _ = fs::write(&flag, b"1");
+    let wanted = eyes.unwrap_or("1");
+    if folder.is_dir() && (old || (eyes.is_some() && fs::read_to_string(&flag).ok().as_deref() != Some(wanted))) {
+        let _ = fs::write(&flag, wanted);
     }
     watch_from_text(&fs::read_to_string(folder.join("watch.json")).ok()?)
 }
@@ -1126,5 +1290,23 @@ mod tests {
         let expected = chrono::Local::now().offset().local_minus_utc() / 60;
         assert_eq!(text.trim(), format!("{{\"utcOffsetMinutes\":{expected}}}"));
         let _ = fs::remove_dir_all(&server);
+    }
+
+    #[test]
+    fn keeps_the_first_person_view_until_it_changes() {
+        let mut state = watch_of(&serde_json::json!({ "at": 1, "views": [
+            { "uuid": "a", "mode": "survival", "health": 19.5, "maxHealth": 20, "xp": 40, "slots": [null, { "id": "minecraft:stone", "count": 3 }],
+              "screen": { "title": "Chest", "kind": "chest", "slots": [null], "own": [], "cursor": null } }
+        ] }))
+        .unwrap();
+        assert_eq!(state.views[0].slots[1].as_ref().unwrap().count, 3.0);
+        assert!(state.views[0].slots[0].is_none() && state.views[0].offhand.is_none());
+        assert_eq!(state.views[0].screen.as_ref().unwrap().slots.len(), 1);
+        watch_diff(&mut state, &serde_json::json!({ "at": 2, "sounds": [{ "seq": 4, "uuid": "a", "id": "minecraft:x", "volume": 15, "pitch": 100, "x": 1, "y": 2, "z": 3 }] }));
+        assert_eq!(state.views.len(), 1);
+        assert_eq!((state.sounds[0].volume, state.sounds[0].spot.clone()), (0.15, Some(WatchSpot { x: 1.0, y: 2.0, z: 3.0 })));
+        watch_diff(&mut state, &serde_json::json!({ "at": 3, "views": [] }));
+        assert!(state.views.is_empty());
+        assert_eq!(state.sounds.len(), 1);
     }
 }

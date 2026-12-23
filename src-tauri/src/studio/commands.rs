@@ -28,6 +28,12 @@ pub(crate) fn game_files(app: AppHandle, version: String, paths: Vec<String>) ->
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn game_sounds(app: AppHandle, version: String, ids: Vec<String>) -> Result<HashMap<String, Vec<client::launch::GameSound>>, String> {
+    off_runtime(|| client::launch::game_sounds(&app, version.trim(), &ids))
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) fn studio_assets(app: AppHandle, id: String) -> Result<StudioAssets, String> {
     let instance = instance_by_id(&app, &id)?;
     off_runtime(|| {

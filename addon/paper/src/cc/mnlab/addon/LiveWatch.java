@@ -2,9 +2,14 @@ package cc.mnlab.addon;
 
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Sound;
+import org.bukkit.SoundGroup;
 import org.bukkit.World;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -27,7 +32,17 @@ import org.bukkit.event.player.PlayerAnimationType;
 final class LiveWatch implements Listener {
     static final long TICKS = LiveFeed.TICKS;
 
+    private static final double STEP = 1.67;
+    private static final double HEARD = 16;
+
+    private static final class Watched {
+        private PacketEar ear;
+        private Location last;
+        private double walked;
+    }
+
     private final LiveFeed feed;
+    private final Map<UUID, Watched> watched = new HashMap<>();
 
     LiveWatch(Path folder, BiConsumer<String, Throwable> onTrouble) {
         this.feed = new LiveFeed(folder, onTrouble);
@@ -35,6 +50,13 @@ final class LiveWatch implements Listener {
 
     void check() {
         feed.check();
+        watched.entrySet().removeIf(one -> {
+            boolean gone = !feed.eyes().contains(one.getKey()) || Bukkit.getPlayer(one.getKey()) == null;
+            if (gone && one.getValue().ear != null) {
+                one.getValue().ear.off();
+            }
+            return gone;
+        });
     }
 
     boolean on() {
@@ -46,6 +68,8 @@ final class LiveWatch implements Listener {
     }
 
     void stop() {
+        watched.values().stream().filter(one -> one.ear != null).forEach(one -> one.ear.off());
+        watched.clear();
         feed.stop();
     }
 
@@ -73,6 +97,12 @@ final class LiveWatch implements Listener {
                     player.getBodyYaw(),
                     player.isSneaking(),
                     held.isAir() ? null : held.getKey().toString());
+        }
+        for (UUID uuid : feed.eyes()) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) {
+                sheet.view(uuid, EyesView.of(player, listenTo(player)));
+            }
         }
         for (Player player : players) {
             if (sheet.full()) {
@@ -112,6 +142,45 @@ final class LiveWatch implements Listener {
         return sheet.end();
     }
 
+    private PacketEar listenTo(Player player) {
+        Watched one = watched.computeIfAbsent(player.getUniqueId(), key -> new Watched());
+        if (one.ear == null || !one.ear.open()) {
+            try {
+                one.ear = PacketEar.on(feed, player);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unknown) {
+                feed.trouble("Sounds and titles can't be shown in the first-person view on this server version.", unknown);
+            }
+        }
+        steps(player, one);
+        return one.ear;
+    }
+
+    @SuppressWarnings("deprecation")
+    private void steps(Player player, Watched one) {
+        Location now = player.getLocation();
+        Location last = one.last;
+        one.last = now;
+        if (last == null || last.getWorld() != now.getWorld() || player.isSneaking() || player.isFlying() || !player.isOnGround()) {
+            return;
+        }
+        double moved = Math.hypot(now.getX() - last.getX(), now.getZ() - last.getZ());
+        one.walked += moved > 4 ? 0 : moved;
+        if (one.walked < STEP) {
+            return;
+        }
+        one.walked %= STEP;
+        Block under = now.clone().subtract(0, 0.2, 0).getBlock();
+        if (!under.getType().isAir()) {
+            SoundGroup group = under.getBlockData().getSoundGroup();
+            hear(player, group.getStepSound(), group.getVolume() * 0.15, group.getPitch(), now);
+        }
+    }
+
+    private void hear(Player player, Sound sound, double volume, double pitch, Location at) {
+        String id = ((net.kyori.adventure.sound.Sound.Type) sound).key().asString();
+        feed.sound(player.getUniqueId(), id, volume, pitch, new double[] {at.getX(), at.getY(), at.getZ()}, null);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSwing(PlayerAnimationEvent event) {
         if (event.getAnimationType() == PlayerAnimationType.ARM_SWING) {
@@ -129,11 +198,21 @@ final class LiveWatch implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         add(event.getPlayer(), event.getBlock(), false);
+        SoundGroup group = event.getBlock().getBlockData().getSoundGroup();
+        Location at = event.getBlock().getLocation().add(0.5, 0.5, 0.5);
+        for (UUID uuid : feed.eyes()) {
+            Player near = Bukkit.getPlayer(uuid);
+            if (near != null && near.getWorld() == at.getWorld() && near.getLocation().distanceSquared(at) < HEARD * HEARD) {
+                hear(near, group.getBreakSound(), (group.getVolume() + 1) / 2, group.getPitch() * 0.8, at);
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
         add(event.getPlayer(), event.getBlockPlaced(), true);
+        SoundGroup group = event.getBlockPlaced().getBlockData().getSoundGroup();
+        hear(event.getPlayer(), group.getPlaceSound(), (group.getVolume() + 1) / 2, group.getPitch() * 0.8, event.getBlockPlaced().getLocation().add(0.5, 0.5, 0.5));
     }
 
     private void add(Player player, Block block, boolean place) {

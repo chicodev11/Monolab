@@ -27,6 +27,7 @@ final class LiveFeed {
     private static final int KEEP = 256;
     private static final int KEEP_CHAT = 32;
     private static final int LONGEST_CHAT = 200;
+    private static final int KEEP_SOUNDS = 64;
 
     private final Path flag;
     private final Path out;
@@ -37,6 +38,11 @@ final class LiveFeed {
     private final ArrayDeque<WatchLine.Note> chats = new ArrayDeque<>();
     private final Map<UUID, Integer> swings = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> swinging = new ConcurrentHashMap<>();
+    private final ArrayDeque<WatchLine.Note> sounds = new ArrayDeque<>();
+    private volatile Set<UUID> eyes = Set.of();
+    private volatile boolean deaf;
+    private UUID filed;
+    private long soundSeq;
     private volatile boolean on;
     private boolean flagged;
     private long checkedAt;
@@ -66,8 +72,17 @@ final class LiveFeed {
             } catch (IOException missing) {
                 flagged = false;
             }
+            filed = flagged ? filedEyes() : null;
         }
         on = flagged || line.busy();
+        Set<UUID> wanted = new HashSet<>();
+        if (on) {
+            line.eyes(wanted);
+            if (filed != null) {
+                wanted.add(filed);
+            }
+        }
+        eyes = Set.copyOf(wanted);
         if (!on) {
             synchronized (recent) {
                 recent.clear();
@@ -75,8 +90,55 @@ final class LiveFeed {
             synchronized (chats) {
                 chats.clear();
             }
+            synchronized (sounds) {
+                sounds.clear();
+            }
             swings.clear();
             swinging.clear();
+        }
+    }
+
+    private UUID filedEyes() {
+        try {
+            return Files.size(flag) > 64 ? null : WatchLine.who(Files.readString(flag, StandardCharsets.UTF_8));
+        } catch (IOException unreadable) {
+            return null;
+        }
+    }
+
+    void trouble(String message, Throwable error) {
+        if (!deaf) {
+            deaf = true;
+            onTrouble.accept(message, error);
+        }
+    }
+
+    Set<UUID> eyes() {
+        return eyes;
+    }
+
+    void sound(UUID listener, String id, double volume, double pitch, double[] spot, Integer entity) {
+        if (!eyes.contains(listener)) {
+            return;
+        }
+        synchronized (sounds) {
+            soundSeq++;
+            Json out = new Json()
+                    .put("seq", soundSeq)
+                    .put("uuid", listener.toString())
+                    .put("id", id)
+                    .put("volume", Math.round(volume * 100))
+                    .put("pitch", Math.round(pitch * 100));
+            if (spot != null) {
+                out.put("x", spot[0]).put("y", spot[1]).put("z", spot[2]);
+            }
+            if (entity != null) {
+                out.put("entity", entity.longValue());
+            }
+            sounds.addLast(new WatchLine.Note(soundSeq, out.end()));
+            while (sounds.size() > KEEP_SOUNDS) {
+                sounds.removeFirst();
+            }
         }
     }
 
@@ -202,6 +264,7 @@ final class LiveFeed {
         private final Map<String, String> people = new LinkedHashMap<>();
         private final Map<Integer, WatchLine.Thing> things = new LinkedHashMap<>();
         private final Set<Integer> seen = new HashSet<>();
+        private final Map<String, String> views = new LinkedHashMap<>();
         private final List<String> storms = new ArrayList<>();
         private final Map<String, Long> times = new LinkedHashMap<>();
 
@@ -231,6 +294,10 @@ final class LiveFeed {
                     .put("sneak", sneak)
                     .put("hand", hand)
                     .end());
+        }
+
+        void view(UUID uuid, String json) {
+            views.put(uuid.toString(), json);
         }
 
         boolean full() {
@@ -294,7 +361,11 @@ final class LiveFeed {
             synchronized (chats) {
                 talk = List.copyOf(chats);
             }
-            return new WatchLine.Frame(System.currentTimeMillis(), last, people, things, times, storms, blocks, talk);
+            List<WatchLine.Note> heard;
+            synchronized (sounds) {
+                heard = List.copyOf(sounds);
+            }
+            return new WatchLine.Frame(System.currentTimeMillis(), last, people, things, times, storms, blocks, talk, views, heard);
         }
     }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { BlockBox, BlockSkins, PlayerSpot, WatchState } from "../../lib/bindings";
+import type { BlockBox, BlockSkins, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
@@ -21,6 +21,8 @@ import { layoutPins, type PlacedPin } from "./pinLayout";
 import type { MapPin } from "./pins";
 import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
+import { EyesHud } from "./EyesHud";
+import { EyesSound } from "./eyesSound";
 import "./BlockView3D.css";
 
 const TILE = 128;
@@ -36,6 +38,9 @@ const SWING_MS = 300;
 const FLASH_MS = 1500;
 const MODS_MS = 3000;
 const FOV = 45;
+const EYES_FOV = 70;
+const NO_VIEW_MS = 4000;
+const MUTE_KEY = "monolab-eyes-mute";
 const WHEEL_ZOOM = 0.0022;
 const PAN_REACH = 24;
 const DEEP_SPAN = 512;
@@ -126,7 +131,37 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   const [watching, setWatching] = useState<Watching | null>(null);
   const watchingRef = useRef<Watching | null>(null);
   const look = useRef<(next: Watching | null) => void>(() => {});
+  const [view, setView] = useState<WatchView | null>(null);
+  const [artVersion, setArtVersion] = useState("");
+  const [silent, setSilent] = useState(false);
+  const [muted, setMuted] = useState(() => {
+    try {
+      return localStorage.getItem(MUTE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const mutedRef = useRef(muted);
+  const mute = useRef<(on: boolean) => void>(() => {});
+  const toggleMute = () => {
+    mutedRef.current = !muted;
+    setMuted(!muted);
+    mute.current(!muted);
+    try {
+      localStorage.setItem(MUTE_KEY, muted ? "0" : "1");
+    } catch {
+    }
+  };
+  const eyesOn = watching?.eyes ? watching.name : "";
+  const viewed = view !== null;
+  useEffect(() => {
+    setSilent(false);
+    if (!eyesOn || viewed) return;
+    const timer = window.setTimeout(() => setSilent(true), NO_VIEW_MS);
+    return () => window.clearTimeout(timer);
+  }, [eyesOn, viewed]);
   const choose = (next: Watching | null) => {
+    if (next?.name !== watchingRef.current?.name || !next?.eyes) setView(null);
     watchingRef.current = next;
     setWatching(next);
     look.current(next);
@@ -206,6 +241,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     const merge = (found: BlockSkins) => {
       if (found.waiting) waitMods();
       skins.version = found.version;
+      setArtVersion(found.version);
       Object.assign(skins.looks, found.looks);
       Object.assign(skins.files, found.files);
     };
@@ -300,6 +336,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     });
     scene.add(kept.group);
     let latest: WatchState | null = null;
+    let watchEyes: (state: WatchState | null) => void = () => {};
     let savedAt = 0;
     let savedArea = "";
     let savedTurn = 0;
@@ -641,6 +678,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     const apply = async (state: WatchState | null) => {
       setLive(!!state);
       latest = state;
+      watchEyes(state);
       const now = performance.now();
       const here = state?.players.filter((one) => one.world === world) ?? [];
       const seen = new Set(here.map((one) => one.name));
@@ -760,8 +798,9 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       }
       if (performance.now() < nextAsk) return;
       asking = true;
+      const mine = watchingRef.current?.eyes ? latest?.players.find((one) => one.name === watchingRef.current?.name)?.uuid : undefined;
       void commands
-        .watchWorld(serverId)
+        .watchWorld(serverId, mine ?? "")
         .then((state) => {
           if (!state) nextAsk = performance.now() + FAR_WAIT_MS;
           return closed || (state && state.at === latest?.at) ? undefined : apply(state);
@@ -900,8 +939,40 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       pushZoom(THREE.MathUtils.clamp(-event.deltaY * lines, -240, 240) * WHEEL_ZOOM);
     };
     renderer.domElement.addEventListener("wheel", wheeled, { passive: false });
+    const sound = new EyesSound(() => skins.version);
+    sound.muted = mutedRef.current;
+    mute.current = (on) => {
+      sound.muted = on;
+    };
+    let viewText = "";
+    watchEyes = (state) => {
+      const chosen = watchingRef.current;
+      const uuid = chosen?.eyes ? state?.players.find((one) => one.name === chosen.name)?.uuid : undefined;
+      const next = (uuid && state?.views.find((one) => one.uuid === uuid)) || null;
+      const text = next ? JSON.stringify(next) : "";
+      if (text !== viewText) {
+        viewText = text;
+        setView(next);
+      }
+      if (!state || !uuid) return;
+      sound.hear(
+        state.sounds,
+        uuid,
+        () => {
+          const walker = watchingRef.current?.eyes ? walkers.get(watchingRef.current.name) : undefined;
+          return walker ? { x: walker.to.x, y: walker.to.y + 1.62, z: walker.to.z, yaw: walker.to.yaw } : null;
+        },
+        (id) => {
+          const thing = latest?.things.find((one) => one.id === id);
+          return thing ? [thing.x ?? 0, thing.y ?? 0, thing.z ?? 0] : null;
+        },
+      );
+    };
     let eyesBefore = false;
     look.current = (next) => {
+      if (next?.eyes) sound.start();
+      else sound.stop();
+      viewText = "";
       if (eyesBefore && !next?.eyes) {
         camera.position.copy(controls.target).add(new THREE.Vector3(0, 16, 16));
         controls.update();
@@ -911,6 +982,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       for (const [name, walker] of walkers) walker.body.visible = !(next?.eyes && next.name === name);
       controls.enabled = !next?.eyes;
       camera.near = next?.eyes ? 0.05 : 0.5;
+      camera.fov = next?.eyes ? EYES_FOV : FOV;
       camera.far = 8000;
       camera.updateProjectionMatrix();
       const target = next && walkers.get(next.name);
@@ -956,6 +1028,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       look.current = () => {};
       slice.current = () => {};
       back.current = () => {};
+      mute.current = () => {};
+      sound.close();
       setCut(null);
       deep.dispose();
       far.dispose();
@@ -1016,6 +1090,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         )}
       </div>
       {error ? <p className="block-view-note">{error}</p> : loading ? <p className="block-view-note">{tr("Reading world files…")}</p> : null}
+      {eyesOn && view && <EyesHud view={view} version={artVersion} />}
+      {eyesOn && !view && silent && <p className="eyes-note">{tr("Health, hotbar and sounds need Monolab add-on 47 or later on a Paper server.")}</p>}
       <div className="map-float map-float-layers map-float-box">
         <button className="map-tool" data-tip={tr("Back to the map")} aria-label={tr("Back to the map")} onClick={() => back.current()}>
           <Icon name="map" />
@@ -1026,6 +1102,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         <button className={`map-tool ${showPins ? "on" : ""}`} aria-pressed={showPins} data-tip={tr("Players and bookmarks")} aria-label={tr("Players and bookmarks")} onClick={() => onShowPins(!showPins)}>
           <Icon name="users" />
         </button>
+        {eyesOn && (
+          <button className={`map-tool ${muted ? "" : "on"}`} aria-pressed={!muted} data-tip={muted ? tr("Turn sound on") : tr("Turn sound off")} aria-label={tr("Sound")} onClick={toggleMute}>
+            <Icon name={muted ? "volume-off" : "volume"} />
+          </button>
+        )}
       </div>
       {range.high > range.low + 1 && (
         <div className="map-float map-float-depth map-float-box">

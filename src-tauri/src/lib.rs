@@ -5591,6 +5591,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             item_icons,
             item_ids,
             game_files,
+            game_sounds,
             studio_assets,
             download_studio_assets,
             list_tasks,

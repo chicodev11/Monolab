@@ -10,7 +10,7 @@ type GameArt = {
 };
 
 type Glyph = { sheet: HTMLImageElement; x: number; y: number; wide: number; high: number; ascent: number; width: number };
-type Font = Map<string, Glyph>;
+export type Font = Map<string, Glyph>;
 
 const NONE: GameArt = { files: {}, icons: {}, font: null };
 const ArtContext = createContext<GameArt>(NONE);

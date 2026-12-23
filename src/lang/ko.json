@@ -5487,5 +5487,9 @@
   "Claude's own default": "Claude 기본값",
   "Uses the least, but pauses to summarize more often": "사용량이 가장 적지만, 요약하느라 더 자주 멈춰요",
   "Close the agent": "에이전트 닫기",
-  "Open the agent beside this server": "서버 옆에 에이전트 열기"
+  "Open the agent beside this server": "서버 옆에 에이전트 열기",
+  "Health, hotbar and sounds need Monolab add-on 47 or later on a Paper server.": "체력·핫바·소리는 Paper 서버에 Monolab 애드온 47 이상이 있어야 보여요.",
+  "Turn sound on": "소리 켜기",
+  "Turn sound off": "소리 끄기",
+  "Sound": "소리"
 }

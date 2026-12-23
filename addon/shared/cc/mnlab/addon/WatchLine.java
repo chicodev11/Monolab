@@ -17,11 +17,14 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 
 final class WatchLine {
     static final int AHEAD = 6;
+    static final String EYES = "eyes ";
     static final long BEAT_MS = 1_000;
     private static final long TIMES_MS = 1_000;
     private static final long TIMES_JUMP = 100;
@@ -41,7 +44,9 @@ final class WatchLine {
             Map<String, Long> times,
             List<String> storms,
             List<Note> blocks,
-            List<Note> chats) {
+            List<Note> chats,
+            Map<String, String> views,
+            List<Note> sounds) {
         String text() {
             return body(new Json());
         }
@@ -49,15 +54,21 @@ final class WatchLine {
         private String body(Json out) {
             Json clock = new Json();
             times.forEach((world, time) -> clock.put(world, time.longValue()));
-            return out.put("at", at)
+            out.put("at", at)
                     .put("seq", seq)
                     .raw("players", list(players.values()))
                     .raw("blocks", list(blocks.stream().map(Note::json).toList()))
                     .raw("times", clock.end())
                     .raw("things", list(things.values().stream().map(Thing::json).toList()))
                     .raw("chats", list(chats.stream().map(Note::json).toList()))
-                    .put("storms", storms)
-                    .end();
+                    .put("storms", storms);
+            if (!views.isEmpty()) {
+                out.raw("views", list(views.values()));
+            }
+            if (!sounds.isEmpty()) {
+                out.raw("sounds", list(sounds.stream().map(Note::json).toList()));
+            }
+            return out.end();
         }
     }
 
@@ -96,6 +107,11 @@ final class WatchLine {
             List<String> lost = before.things().keySet().stream().filter(id -> !now.things().containsKey(id)).map(String::valueOf).toList();
             news |= add(out, "players", players) | add(out, "things", things) | add(out, "moves", moves) | add(out, "lost", lost);
             news |= add(out, "blocks", newer(now.blocks(), before.blocks())) | add(out, "chats", newer(now.chats(), before.chats()));
+            news |= add(out, "sounds", newer(now.sounds(), before.sounds()));
+            if (!now.views().equals(before.views())) {
+                out.raw("views", list(now.views().values()));
+                news = true;
+            }
             if (!gone.isEmpty()) {
                 out.put("gone", gone);
                 news = true;
@@ -152,6 +168,7 @@ final class WatchLine {
         private final Socket socket;
         private final Mirror mirror = new Mirror();
         private Frame seen;
+        private volatile UUID eyes;
         private int ahead;
         private boolean closed;
 
@@ -254,6 +271,23 @@ final class WatchLine {
         run("Monolab-watch-line", () -> accept(open));
     }
 
+    static UUID who(String text) {
+        try {
+            return UUID.fromString(text.trim());
+        } catch (IllegalArgumentException nobody) {
+            return null;
+        }
+    }
+
+    void eyes(Set<UUID> into) {
+        for (Client client : clients) {
+            UUID one = client.eyes;
+            if (one != null) {
+                into.add(one);
+            }
+        }
+    }
+
     boolean busy() {
         return !clients.isEmpty();
     }
@@ -322,6 +356,8 @@ final class WatchLine {
             while ((text = line(in)) != null) {
                 if (text.isEmpty()) {
                     client.heard();
+                } else if (text.startsWith(EYES)) {
+                    client.eyes = who(text.substring(EYES.length()));
                 }
             }
         } catch (IOException gone) {
