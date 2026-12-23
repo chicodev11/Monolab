@@ -1,5 +1,7 @@
 use crate::app::locks::LockExt;
+use crate::network::visitors;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -132,9 +134,16 @@ fn local_port(app: &AppHandle, id: &str) -> Option<u16> {
     (one.remote_host.is_empty() && one.panel_host.is_empty()).then_some(one.port)
 }
 
-fn tunnel_end(app: &AppHandle, id: &str) -> Option<(String, u16)> {
+struct End {
+    host: String,
+    port: u16,
+    folder: PathBuf,
+}
+
+fn tunnel_end(app: &AppHandle, id: &str) -> Option<End> {
     let one = crate::instance_by_id(app, id).ok()?;
-    one.panel_host.is_empty().then_some((one.remote_host, one.port))
+    let folder = crate::server::events::event_folder(Path::new(&one.path));
+    one.panel_host.is_empty().then_some(End { host: one.remote_host, port: one.port, folder })
 }
 
 fn running(app: &AppHandle, id: &str) -> bool {
@@ -306,14 +315,15 @@ async fn connect(app: &AppHandle) -> Result<(), String> {
                 if !relayed || !running(&app, &id) {
                     return;
                 }
-                let Some((host, port)) = tunnel_end(&app, &id) else { return };
-                if !host.is_empty() {
-                    let Ok(conn) = crate::remote::connect(&app, &host).await else { return };
-                    let Ok(stream) = conn.forward("127.0.0.1", port).await else { return };
+                let Some(end) = tunnel_end(&app, &id) else { return };
+                if !end.host.is_empty() {
+                    let Ok(conn) = crate::remote::connect(&app, &end.host).await else { return };
+                    let Ok(stream) = conn.forward("127.0.0.1", end.port).await else { return };
                     pipe(stream, send, recv).await;
                     return;
                 }
-                let Ok(stream) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await else { return };
+                let ip = visitors::header_ip(&line);
+                let Ok(stream) = visitors::connect(&id, &end.folder, ip, end.port).await else { return };
                 let _ = stream.set_nodelay(true);
                 pipe(stream, send, recv).await;
             });

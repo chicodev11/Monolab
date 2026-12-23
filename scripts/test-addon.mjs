@@ -16,11 +16,12 @@ try {
   const shared = join(root, "addon", "shared", "cc", "mnlab", "addon");
   const tests = join(root, "addon", "tests");
   const at = (folder, name) => join(folder, ...(folder === tests ? ["cc", "mnlab", "addon"] : []), `${name}.java`);
-  const files = [...["Json", "MiniJson", "WatchLine", "LiveFeed", "DeathLog", "RollbackPlan"].map((name) => at(shared, name)), ...["LiveFeedTest", "DeathLogTest", "RollbackPlanTest"].map((name) => at(tests, name))];
+  const files = [...["Json", "MiniJson", "WatchLine", "LiveFeed", "DeathLog", "RollbackPlan", "RelayPeers"].map((name) => at(shared, name)), ...["LiveFeedTest", "DeathLogTest", "RollbackPlanTest", "RelayPeersTest"].map((name) => at(tests, name))];
   if (run("javac", ["-encoding", "UTF-8", "-d", out, ...files])) {
     run("java", ["-cp", out, "cc.mnlab.addon.LiveFeedTest", join(tests, "watch.json"), join(tests, "watch-line.txt")]);
     run("java", ["-cp", out, "cc.mnlab.addon.DeathLogTest", join(tests, "deaths.json")]);
     run("java", ["-cp", out, "cc.mnlab.addon.RollbackPlanTest"]);
+    run("java", ["-cp", out, "cc.mnlab.addon.RelayPeersTest"]);
   }
 } finally {
   rmSync(out, { recursive: true, force: true });

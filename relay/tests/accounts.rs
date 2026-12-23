@@ -913,6 +913,7 @@ async fn proxy_routes_names_to_the_app() {
     }
     let header: serde_json::Value = serde_json::from_slice(&header).unwrap();
     assert_eq!((header["name"].as_str(), header["serverId"].as_str()), (Some("demo"), Some("srv1")));
+    assert_eq!(header["ip"].as_str(), Some("127.0.0.1"));
     let mut back = vec![0u8; shake.len() + 17];
     player.read_exact(&mut back).await.unwrap();
     assert_eq!(&back[..shake.len()], &shake[..]);

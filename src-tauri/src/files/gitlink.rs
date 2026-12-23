@@ -34,6 +34,7 @@ plugins/*/web/
 plugins/Monolab/live.json
 plugins/Monolab/watch.json
 plugins/Monolab/watch.on
+plugins/Monolab/relay-ips.json
 ";
 
 #[derive(Clone, Serialize, specta::Type)]

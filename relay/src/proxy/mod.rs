@@ -379,7 +379,7 @@ async fn serve_player(shared: Arc<Shared>, mut stream: TcpStream, peer: SocketAd
     let Ok((mut send, recv)) = link.open_bi().await else {
         return mc::refuse(&mut stream, &shake, "Offline", "This server is offline right now.").await;
     };
-    if !write_line(&mut send, &json!({ "name": name, "serverId": owned.server_id })).await || send.write_all(&raw).await.is_err() {
+    if !write_line(&mut send, &json!({ "name": name, "serverId": owned.server_id, "ip": peer.ip().to_canonical().to_string() })).await || send.write_all(&raw).await.is_err() {
         return;
     }
     let (reader, writer) = stream.into_split();

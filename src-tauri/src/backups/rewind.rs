@@ -215,6 +215,7 @@ const APP_STATE: &[&str] = &[
     "integrations.json",
     "commands.json",
     "web-status.json",
+    "relay-ips.json",
     "studio/live.json",
     "studio/status.json",
 ];

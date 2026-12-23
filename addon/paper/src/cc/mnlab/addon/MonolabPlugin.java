@@ -107,6 +107,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                 eventFolder(),
                 (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(this, this);
+        getServer().getPluginManager().registerEvents(new RelayAddress(new RelayPeers(eventFolder())), this);
         history = new HistoryStore(eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
         history.open();
         blocks = new BlockLog(this, history, eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
