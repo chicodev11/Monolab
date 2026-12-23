@@ -1,7 +1,10 @@
 use crate::app::data_root::MonolabDirs;
+use crate::app::locks::LockExt;
 use serde::Serialize;
 use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -93,8 +96,83 @@ fn folder_name(name: &str, id: &str) -> String {
 
 pub(crate) fn history_dir(app: &AppHandle, dir: &Path) -> Option<PathBuf> {
     let shared = crate::agent::claude_accounts::shared_root(app).ok()?;
-    let slug: String = dir.to_string_lossy().chars().map(|letter| if letter.is_ascii_alphanumeric() { letter } else { '-' }).collect();
-    Some(shared.join("projects").join(slug))
+    Some(shared.join("projects").join(history_slug(dir)))
+}
+
+fn history_slug(dir: &Path) -> String {
+    dir.to_string_lossy().chars().map(|letter| if letter.is_ascii_alphanumeric() { letter } else { '-' }).collect()
+}
+
+fn started_in(file: &Path) -> Option<PathBuf> {
+    static SEEN: OnceLock<Mutex<HashMap<PathBuf, PathBuf>>> = OnceLock::new();
+    let seen = SEEN.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(one) = seen.locked().get(file) {
+        return Some(one.clone());
+    }
+    let lines = BufReader::new(std::fs::File::open(file).ok()?).lines().map_while(Result::ok).take(400);
+    let found = lines
+        .filter(|line| line.contains("\"cwd\""))
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(&line).ok())
+        .find_map(|value| value.get("cwd").and_then(|one| one.as_str()).map(PathBuf::from))?;
+    seen.locked().insert(file.to_path_buf(), found.clone());
+    Some(found)
+}
+
+fn same_folder(a: &Path, b: &Path) -> bool {
+    let plain = |one: &Path| {
+        let text = one.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_string();
+        if cfg!(windows) {
+            text.to_lowercase()
+        } else {
+            text
+        }
+    };
+    plain(a) == plain(b)
+}
+
+fn from_another_folder(file: &Path, dir: &Path) -> bool {
+    started_in(file).is_some_and(|home| !same_folder(&home, dir) && history_slug(&home) == history_slug(dir) && home.is_dir())
+}
+
+fn own_files(place: &Path, dir: &Path) -> Vec<std::fs::DirEntry> {
+    let Ok(entries) = std::fs::read_dir(place) else { return Vec::new() };
+    entries
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "jsonl"))
+        .filter(|entry| !from_another_folder(&entry.path(), dir))
+        .collect()
+}
+
+pub(crate) fn history_files(app: &AppHandle, dir: &Path) -> Vec<std::fs::DirEntry> {
+    history_dir(app, dir).map(|place| own_files(&place, dir)).unwrap_or_default()
+}
+
+fn move_history(old: &Path, new: &Path, from: &Path) {
+    if old == new || !old.is_dir() {
+        return;
+    }
+    let own = own_files(old, from);
+    let all = std::fs::read_dir(old)
+        .map(|entries| entries.flatten().filter(|entry| entry.path().extension().is_some_and(|ext| ext == "jsonl")).count())
+        .unwrap_or(0);
+    if !new.exists() && own.len() == all {
+        let _ = std::fs::rename(old, new);
+        return;
+    }
+    if own.is_empty() || std::fs::create_dir_all(new).is_err() {
+        return;
+    }
+    for entry in own {
+        let path = entry.path();
+        let target = new.join(entry.file_name());
+        if target.exists() || std::fs::rename(&path, target).is_err() {
+            continue;
+        }
+        let extra = path.with_extension("");
+        if let (true, Some(name)) = (extra.is_dir(), extra.file_name()) {
+            let _ = std::fs::rename(&extra, new.join(name));
+        }
+    }
 }
 
 fn move_agent_folder(app: &AppHandle, from: &Path, to: &Path) -> Result<(), String> {
@@ -103,9 +181,7 @@ fn move_agent_folder(app: &AppHandle, from: &Path, to: &Path) -> Result<(), Stri
     }
     std::fs::rename(from, to).map_err(|error| format!("Could not move the agent folder: {error}"))?;
     if let (Some(old), Some(new)) = (history_dir(app, from), history_dir(app, to)) {
-        if old.is_dir() && !new.exists() {
-            let _ = std::fs::rename(old, new);
-        }
+        move_history(&old, &new, from);
     }
     Ok(())
 }
@@ -259,10 +335,7 @@ Agents (Claude or Codex) keep what they learn here: your rules and preferences, 
 ";
 
 pub(crate) fn has_history(app: &AppHandle, dir: &Path) -> bool {
-    let Some(place) = history_dir(app, dir) else { return false };
-    std::fs::read_dir(place)
-        .map(|entries| entries.flatten().any(|entry| entry.path().extension().is_some_and(|ext| ext == "jsonl")))
-        .unwrap_or(false)
+    !history_files(app, dir).is_empty()
 }
 
 pub(crate) fn mcp_config(app: &AppHandle, server: &str) -> Result<PathBuf, String> {
@@ -412,6 +485,44 @@ pub fn attach(app: &AppHandle, server: &str, name: &str, bytes: &[u8]) -> Result
 
 #[cfg(test)]
 mod tests {
+    fn chat(place: &std::path::Path, name: &str, cwd: &std::path::Path) {
+        let line = serde_json::json!({ "type": "user", "cwd": cwd.to_string_lossy() });
+        std::fs::write(place.join(name), format!("{{\"type\":\"summary\"}}\n{line}\n")).unwrap();
+    }
+
+    fn names(place: &std::path::Path, dir: &std::path::Path) -> Vec<String> {
+        let mut list: Vec<String> = super::own_files(place, dir).iter().map(|one| one.file_name().to_string_lossy().into_owned()).collect();
+        list.sort();
+        list
+    }
+
+    #[test]
+    fn keeps_chats_with_the_server_they_started_in() {
+        let root = std::env::temp_dir().join(format!("monolab-chats-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (one, two, gone) = (root.join("가나다라"), root.join("마바사아"), root.join("자차카타"));
+        let (old, new) = (root.join("old"), root.join("new"));
+        for dir in [&one, &two, &old] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        assert_eq!(super::history_slug(&one), super::history_slug(&two));
+        chat(&old, "a.jsonl", &one);
+        chat(&old, "b.jsonl", &two);
+        chat(&old, "c.jsonl", &gone);
+        std::fs::write(old.join("d.jsonl"), "").unwrap();
+        assert_eq!(names(&old, &one), ["a.jsonl", "c.jsonl", "d.jsonl"]);
+        assert_eq!(names(&old, &two), ["b.jsonl", "c.jsonl", "d.jsonl"]);
+
+        std::fs::create_dir_all(old.join("b")).unwrap();
+        std::fs::remove_dir(&two).unwrap();
+        std::fs::remove_file(old.join("c.jsonl")).unwrap();
+        std::fs::remove_file(old.join("d.jsonl")).unwrap();
+        super::move_history(&old, &new, &two);
+        assert!(old.join("a.jsonl").is_file() && !old.join("b.jsonl").exists());
+        assert!(new.join("b.jsonl").is_file() && new.join("b").is_dir());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn reads_the_claude_version() {
         assert_eq!(super::version_in("2.1.354 (Claude Code)\n").as_deref(), Some("2.1.354"));

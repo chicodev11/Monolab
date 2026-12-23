@@ -136,11 +136,8 @@ fn new_session() -> Result<String, String> {
 }
 
 fn newest_session(app: &AppHandle, dir: &std::path::Path) -> Option<String> {
-    let place = claude_agent::history_dir(app, dir)?;
-    std::fs::read_dir(place)
-        .ok()?
-        .flatten()
-        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "jsonl"))
+    claude_agent::history_files(app, dir)
+        .into_iter()
         .filter_map(|entry| {
             let id = entry.path().file_stem()?.to_string_lossy().into_owned();
             let at = entry.metadata().and_then(|meta| meta.modified()).ok()?;
@@ -724,7 +721,6 @@ fn first_words(path: &std::path::Path) -> String {
 
 pub fn sessions(app: &AppHandle, server: &str) -> Result<Vec<ChatSession>, String> {
     let dir = claude_agent::workspace(app, server)?;
-    let Some(place) = claude_agent::history_dir(app, &dir) else { return Ok(Vec::new()) };
     let names = titles(app);
     let live: HashMap<String, (String, bool)> = chats()
         .locked()
@@ -732,15 +728,10 @@ pub fn sessions(app: &AppHandle, server: &str) -> Result<Vec<ChatSession>, Strin
         .filter(|(_, one)| one.server == server && one.alive && !one.session.is_empty())
         .map(|(id, one)| (one.session.clone(), (id.clone(), one.busy)))
         .collect();
-    let mut list: Vec<ChatSession> = std::fs::read_dir(place)
-        .map(|entries| entries.flatten().collect::<Vec<_>>())
-        .unwrap_or_default()
+    let mut list: Vec<ChatSession> = claude_agent::history_files(app, &dir)
         .into_iter()
         .filter_map(|entry| {
             let path = entry.path();
-            if path.extension().is_none_or(|ext| ext != "jsonl") {
-                return None;
-            }
             let id = path.file_stem()?.to_string_lossy().into_owned();
             if !is_session(&id) {
                 return None;
@@ -811,15 +802,8 @@ pub fn history(app: &AppHandle, server: &str, session: &str) -> Result<Vec<Strin
         let text = std::fs::read_to_string(place.join(format!("{session}.jsonl"))).unwrap_or_default();
         return Ok(conversation_lines(&text));
     }
-    let newest = std::fs::read_dir(place)
-        .map(|entries| {
-            entries
-                .flatten()
-                .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "jsonl"))
-                .max_by_key(|entry| entry.metadata().and_then(|meta| meta.modified()).ok())
-        })
-        .ok()
-        .flatten();
+    let newest =
+        claude_agent::history_files(app, &dir).into_iter().max_by_key(|entry| entry.metadata().and_then(|meta| meta.modified()).ok());
     let Some(file) = newest else { return Ok(Vec::new()) };
     let text = std::fs::read_to_string(file.path()).map_err(|error| error.to_string())?;
     Ok(conversation_lines(&text))
