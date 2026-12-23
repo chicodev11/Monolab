@@ -2,7 +2,9 @@ import { useSyncExternalStore } from "react";
 import { stillMotion } from "./motion";
 
 const KEY = "monolab-snow";
-const WINTER = [11, 0, 1];
+const FIRST = 1220;
+const LAST = 101;
+const LOOK_MS = 60_000;
 const watchers = new Set<() => void>();
 let on = read();
 
@@ -15,11 +17,19 @@ function read() {
 }
 
 export function snowSeason(now = new Date()) {
-  return WINTER.includes(now.getMonth());
+  const day = (now.getMonth() + 1) * 100 + now.getDate();
+  return day >= FIRST || day <= LAST;
 }
 
-export function snowFits() {
-  return snowSeason() && !stillMotion();
+export function useSnowFits() {
+  const season = useSyncExternalStore(
+    (tell) => {
+      const timer = window.setInterval(tell, LOOK_MS);
+      return () => window.clearInterval(timer);
+    },
+    () => snowSeason(),
+  );
+  return season && !stillMotion();
 }
 
 export function toggleSnow() {

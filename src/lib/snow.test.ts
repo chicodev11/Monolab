@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { blow, fall, makeFlake, pushAt, snowSeason } from "./snow";
 
 describe("snow", () => {
-  it("only falls in winter", () => {
-    expect(snowSeason(new Date(2026, 11, 23))).toBe(true);
-    expect(snowSeason(new Date(2027, 1, 28))).toBe(true);
+  it("only falls from December 20 to January 1", () => {
+    expect(snowSeason(new Date(2026, 11, 19, 23, 59))).toBe(false);
+    expect(snowSeason(new Date(2026, 11, 20))).toBe(true);
+    expect(snowSeason(new Date(2027, 0, 1, 23, 59))).toBe(true);
+    expect(snowSeason(new Date(2027, 0, 2))).toBe(false);
     expect(snowSeason(new Date(2027, 6, 1))).toBe(false);
   });
   it("starts again from the top", () => {

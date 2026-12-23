@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { tr } from "../../lib/i18n";
-import { blow, fall, makeFlake, snowFits, toggleSnow, useSnow, type Flake } from "../../lib/snow";
+import { blow, fall, makeFlake, toggleSnow, useSnow, useSnowFits, type Flake } from "../../lib/snow";
 import { Icon } from "./Icon";
 import "./Snow.css";
 
@@ -100,12 +100,15 @@ function Flakes() {
 }
 
 export function Snow() {
-  return useSnow() && snowFits() ? <Flakes /> : null;
+  const on = useSnow();
+  const fits = useSnowFits();
+  return on && fits ? <Flakes /> : null;
 }
 
 export function SnowButton() {
   const on = useSnow();
-  if (!snowFits()) return null;
+  const fits = useSnowFits();
+  if (!fits) return null;
   return (
     <button type="button" className={`icon-button snow-button${on ? " on" : ""}`} aria-label={tr("Snow")} aria-pressed={on} data-tip={on ? tr("Stop the snow") : tr("Let it snow")} onClick={toggleSnow}>
       <Icon name="snowflake" />
