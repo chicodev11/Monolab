@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { endView } from "../../lib/endView";
 import { tr } from "../../lib/i18n";
 
 type Face = { uv?: number[]; texture?: number | null; rotation?: number };
@@ -328,13 +329,11 @@ export function ModelView({ source, animation = null, time = null }: { source: s
       live.current = null;
       watch.disconnect();
       cancelAnimationFrame(frame);
-      controls.dispose();
       scene.traverse((one) => {
         if (one instanceof THREE.Mesh) one.geometry.dispose();
       });
       textures.forEach((one) => one.dispose());
-      renderer.dispose();
-      renderer.domElement.remove();
+      endView(controls, renderer);
     };
   }, [source]);
 

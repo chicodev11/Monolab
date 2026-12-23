@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { endView } from "../../lib/endView";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { BlockArea, BlockBox, BlockChange, BlockSkins } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
@@ -740,10 +741,8 @@ export function BlockView3D({
       stage.current = null;
       watch.disconnect();
       cancelAnimationFrame(frame);
-      controls.dispose();
       dispose(scene);
-      renderer.dispose();
-      renderer.domElement.remove();
+      endView(controls, renderer);
     };
   }, [grid]);
 

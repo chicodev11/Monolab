@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { endView } from "../../lib/endView";
 import type { BlockBox, BlockSkins, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
@@ -98,6 +99,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   }, [onExit]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [revived, setRevived] = useState(0);
   const [modsWait, setModsWait] = useState(false);
   const [where, setWhere] = useState({ x: Math.round(center.x), z: Math.round(center.z) });
   const [range, setRange] = useState({ low: LOWEST[world] ?? -64, high: LOWEST[world] ?? -64 });
@@ -172,6 +174,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     if (!element) return;
     const origin = { x: Math.round(center.x), z: Math.round(center.z) };
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const revive = () => setRevived((was) => was + 1);
+    renderer.domElement.addEventListener("webglcontextrestored", revive);
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1040,8 +1044,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       watch.disconnect();
       cancelAnimationFrame(frame);
       renderer.domElement.removeEventListener("wheel", wheeled);
-      controls.dispose();
       for (const tile of tiles.values()) if (tile.group) disposeTile(tile.group);
+      tiles.clear();
       dispose(people);
       dispose(flashes);
       extras.dispose();
@@ -1052,10 +1056,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       showEntities.current = () => {};
       bank.dispose();
       mesher.dispose();
-      renderer.dispose();
-      renderer.domElement.remove();
+      renderer.domElement.removeEventListener("webglcontextrestored", revive);
+      endView(controls, renderer);
     };
-  }, [serverId, world, center, span, remote]);
+  }, [serverId, world, center, span, remote, revived]);
 
   useEffect(() => {
     if (!watching) return;

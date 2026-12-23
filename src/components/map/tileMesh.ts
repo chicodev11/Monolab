@@ -197,6 +197,12 @@ export function inputOf(box: BlockBox, skins: BlockSkins, bank: Bank): TileInput
   return { width: box.width, height: box.height, depth: box.depth, names, colors, tints: box.tints, biomes: box.biomes, looks, layers, edge: EDGE };
 }
 
+function freeOnUpload(attribute: THREE.BufferAttribute, empty: THREE.TypedArray) {
+  attribute.onUpload(() => {
+    attribute.array = empty;
+  });
+}
+
 function meshOf(part: Part, material: THREE.Material, alpha: boolean) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(part.position, 3));
@@ -207,6 +213,8 @@ function meshOf(part: Part, material: THREE.Material, alpha: boolean) {
   geometry.setAttribute("lit", new THREE.BufferAttribute(part.lit, 4, true));
   geometry.setIndex(new THREE.BufferAttribute(part.index, 1));
   geometry.computeBoundingSphere();
+  for (const one of Object.values(geometry.attributes)) if (one instanceof THREE.BufferAttribute) freeOnUpload(one, one.array instanceof Uint8Array ? new Uint8Array(0) : new Float32Array(0));
+  if (geometry.index) freeOnUpload(geometry.index, new Uint32Array(0));
   return new THREE.Mesh(geometry, material);
 }
 
