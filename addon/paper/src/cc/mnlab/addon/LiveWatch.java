@@ -41,11 +41,19 @@ final class LiveWatch implements Listener {
         return feed.on();
     }
 
-    void write(String text) {
-        feed.write(text);
+    void listen() {
+        feed.listen();
     }
 
-    String snapshot(Collection<? extends Player> players) {
+    void stop() {
+        feed.stop();
+    }
+
+    void publish(WatchLine.Frame frame) {
+        feed.publish(frame);
+    }
+
+    WatchLine.Frame snapshot(Collection<? extends Player> players) {
         LiveFeed.Sheet sheet = feed.sheet();
         for (Player player : players) {
             Location spot = player.getLocation();

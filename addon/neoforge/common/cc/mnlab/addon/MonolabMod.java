@@ -99,6 +99,7 @@ public final class MonolabMod {
         MonolabApi.serverThread(event.getServer()::execute);
         dumpCommands(event.getServer(), folder);
         feed = new LiveFeed(folder, (message, error) -> LOGGER.warn(message, error));
+        feed.listen();
         watch = new MojangWatch(feed, Bridge::dimensionId, Bridge::timeOf);
         watchBroken = false;
         try {

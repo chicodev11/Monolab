@@ -45,7 +45,7 @@ final class MojangWatch {
         }
         feed.check();
         if (feed.on()) {
-            feed.writeSoon(snapshot(server));
+            feed.publish(snapshot(server));
         }
     }
 
@@ -79,7 +79,7 @@ final class MojangWatch {
         used.clear();
     }
 
-    private String snapshot(MinecraftServer server) {
+    private WatchLine.Frame snapshot(MinecraftServer server) {
         LiveFeed.Sheet sheet = feed.sheet();
         for (ServerLevel level : server.getAllLevels()) {
             String world = dimensionOf.apply(level);

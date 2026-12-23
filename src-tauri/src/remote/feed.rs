@@ -1,11 +1,14 @@
-use super::{connect, quote};
+use super::{connect, quote, Conn};
 use crate::app::locks::LockExt;
-use crate::server::events::{watch_parts, WatchState};
+use crate::server::events::{watch_diff, watch_of, watch_parts, watch_world, WatchState};
 use russh::ChannelMsg;
+use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use tauri::AppHandle;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::Notify;
 
 const UNUSED: Duration = Duration::from_secs(10);
@@ -14,12 +17,22 @@ const WAIT: Duration = Duration::from_millis(900);
 const STALE_SECS: u64 = 10;
 const LONGEST: usize = 8 * 1024 * 1024;
 const AHEAD: &[u8] = b"\n\n";
+const LINE_FILE: &str = "watch-live.json";
+const LINE_OPEN: Duration = Duration::from_secs(4);
+const LINE_ALIVE: Duration = Duration::from_secs(4);
+const LINE_PING: Duration = Duration::from_secs(5);
+const LINE_LATE_MS: i64 = 3_000;
+const FILE_FOR: Duration = Duration::from_secs(10);
+const FILE_PACE: Duration = Duration::from_millis(80);
+const FILE_AGAIN: Duration = Duration::from_millis(15);
+const FILE_TRIES: usize = 4;
 
 const SCRIPT: &str = r#"cd @FOLDER@ 2>/dev/null || exit 3
-n=0; same=0; was=
+line() { stat -c '%i %y' watch-live.json 2>/dev/null || stat -f '%i %Fm' watch-live.json 2>/dev/null; }
+n=0; same=0; was=; line=$(line)
 while read -r _; do
 while :; do
-if [ $((n % 16)) -eq 0 ] || [ $same -gt 100 ]; then touch watch.on; printf 'T%s\n' "$(date +%s)" || exit 0; fi
+if [ $((n % 16)) -eq 0 ] || [ $same -gt 100 ]; then touch watch.on; printf 'T%s\n' "$(date +%s)" || exit 0; [ "$(line)" = "$line" ] || [ ! -f watch-live.json ] || exit 0; fi
 n=$((n + 1))
 sign=$(stat -c '%i %y' watch.json 2>/dev/null || stat -f '%i %Fm' watch.json 2>/dev/null)
 if [ -n "$sign" ] && [ "$sign" != "$was" ]; then was=$sign; same=0; break; fi
@@ -39,6 +52,19 @@ struct Held {
     given: u64,
     state: Option<(u64, WatchState)>,
     trouble: Option<String>,
+    line: bool,
+    alive: Option<Instant>,
+    by_file: Option<(Instant, Option<SystemTime>)>,
+}
+
+pub enum Place<'a> {
+    Here(PathBuf),
+    There { host: &'a str, folder: &'a str, data: &'a str },
+}
+
+enum Spot {
+    Here(PathBuf),
+    There { host: String, file: String, script: String },
 }
 
 #[derive(Default)]
@@ -65,7 +91,37 @@ impl Held {
         true
     }
 
+    fn hear_line(&mut self, line: &str) -> Result<bool, String> {
+        let value: Value = serde_json::from_str(line).map_err(|_| "The add-on sent something unreadable.".to_string())?;
+        match value.get("type").and_then(Value::as_str).unwrap_or_default() {
+            "full" => self.state = watch_of(&value).map(|state| (0, state)),
+            "diff" => {
+                let (_, state) = self.state.as_mut().ok_or("The add-on sent a change before the whole state.")?;
+                watch_diff(state, &value);
+            }
+            "beat" => {
+                if value.get("age").and_then(Value::as_i64).is_some_and(|age| (0..LINE_LATE_MS).contains(&age)) {
+                    self.alive = Some(Instant::now());
+                }
+                return Ok(false);
+            }
+            "error" => return Err("The add-on said no.".into()),
+            _ => return Ok(false),
+        }
+        self.alive = Some(Instant::now());
+        self.seq += 1;
+        Ok(true)
+    }
+
+    fn reads_file(&self, server: &Path) -> bool {
+        self.by_file.is_some_and(|(at, seen)| at.elapsed() < FILE_FOR && line_stamp(server) == seen)
+    }
+
     fn now(&self) -> Option<WatchState> {
+        if self.line {
+            self.alive.filter(|at| at.elapsed() < LINE_ALIVE)?;
+            return self.state.as_ref().map(|(_, state)| state.clone());
+        }
         self.beat.filter(|at| at.elapsed() < SILENT)?;
         let (at, state) = self.state.as_ref()?;
         (self.clock.saturating_sub(*at) <= STALE_SECS).then(|| state.clone())
@@ -76,13 +132,40 @@ impl Held {
     }
 }
 
+fn line_file(server: &Path) -> PathBuf {
+    crate::server::events::event_folder(server).join(LINE_FILE)
+}
+
+fn line_stamp(server: &Path) -> Option<SystemTime> {
+    std::fs::metadata(line_file(server)).and_then(|meta| meta.modified()).ok()
+}
+
+async fn from_file(server: &Path) -> Option<WatchState> {
+    for _ in 1..FILE_TRIES {
+        let state = watch_world(server);
+        if state.is_some() || !crate::server::events::event_folder(server).join("watch.json").exists() {
+            return state;
+        }
+        tokio::time::sleep(FILE_AGAIN).await;
+    }
+    watch_world(server)
+}
+
 pub fn command(folder: &str, data: &str) -> String {
     let at = quote(&format!("{}/{data}", folder.trim_end_matches('/')));
     format!("sh -c {}", quote(&SCRIPT.replace("@FOLDER@", &at)))
 }
 
-pub async fn watch(app: &AppHandle, host_id: &str, id: &str, folder: &str, data: &str) -> Result<Option<WatchState>, String> {
+pub async fn watch(app: &AppHandle, id: &str, place: Place<'_>) -> Result<Option<WatchState>, String> {
     let feed = feed(id);
+    let here = match &place {
+        Place::Here(server) => Some(server.clone()),
+        Place::There { .. } => None,
+    };
+    if let Some(server) = here.as_ref().filter(|server| feed.held.locked().reads_file(server)) {
+        tokio::time::sleep(FILE_PACE).await;
+        return Ok(from_file(server).await);
+    }
     let news = feed.fresh.notified();
     tokio::pin!(news);
     news.as_mut().enable();
@@ -97,11 +180,21 @@ pub async fn watch(app: &AppHandle, host_id: &str, id: &str, folder: &str, data:
         (start, held.seq == held.given)
     };
     if start {
-        let (app, host, line, feed) = (app.clone(), host_id.to_string(), command(folder, data), feed.clone());
+        let spot = match place {
+            Place::Here(server) => Spot::Here(server),
+            Place::There { host, folder, data } => Spot::There {
+                host: host.to_string(),
+                file: format!("{}/{data}/{LINE_FILE}", folder.trim_end_matches('/')),
+                script: command(folder, data),
+            },
+        };
+        let (app, feed) = (app.clone(), feed.clone());
         tauri::async_runtime::spawn(async move {
-            let end = listen(&app, &host, &line, &feed).await;
+            let end = receive(&app, &spot, &feed).await;
             let mut held = feed.held.locked();
             held.running = false;
+            held.line = false;
+            held.state = None;
             held.trouble = end.err();
             drop(held);
             feed.fresh.notify_waiters();
@@ -110,12 +203,119 @@ pub async fn watch(app: &AppHandle, host_id: &str, id: &str, folder: &str, data:
     if waiting {
         let _ = tokio::time::timeout(WAIT, news).await;
     }
+    if let Some(server) = here.filter(|server| feed.held.locked().reads_file(server)) {
+        return Ok(from_file(&server).await);
+    }
     let mut held = feed.held.locked();
     held.given = held.seq;
     if let Some(trouble) = held.trouble.take() {
         return Err(trouble);
     }
     Ok(held.now())
+}
+
+async fn receive(app: &AppHandle, spot: &Spot, feed: &Feed) -> Result<(), String> {
+    match spot {
+        Spot::Here(server) => {
+            let stamp = line_stamp(server);
+            let opened = async {
+                let live = crate::studio::read_live(&std::fs::read_to_string(line_file(server)).map_err(|error| error.to_string())?)?;
+                follow(crate::studio::local_line(live.port).await?, &live.token, feed).await
+            };
+            if opened.await.is_err() {
+                feed.held.locked().by_file = Some((Instant::now(), stamp));
+            }
+            Ok(())
+        }
+        Spot::There { host, file, script } => {
+            let conn = connect(app, host).await?;
+            if let Ok(line) = far_line(&conn, file).await {
+                if follow(line.0, &line.1, feed).await.is_ok() {
+                    return Ok(());
+                }
+            }
+            drop(conn);
+            listen(app, host, script, feed).await
+        }
+    }
+}
+
+async fn far_line(conn: &Conn, file: &str) -> Result<(russh::ChannelStream<russh::client::Msg>, String), String> {
+    let open = async {
+        let text = conn.run(&format!("cat {} 2>/dev/null", quote(file))).await?.stdout;
+        let live = crate::studio::read_live(&text)?;
+        Ok((conn.forward("127.0.0.1", live.port).await?, live.token))
+    };
+    tokio::time::timeout(LINE_OPEN, open).await.map_err(|_| "The SSH server didn't open a tunnel.".to_string())?
+}
+
+async fn follow<S: AsyncRead + AsyncWrite>(stream: S, token: &str, feed: &Feed) -> Result<(), String> {
+    let (mut reader, mut writer) = tokio::io::split(stream);
+    let gone = |error: std::io::Error| error.to_string();
+    writer.write_all(format!("{}\n", json!({ "type": "hello", "token": token })).as_bytes()).await.map_err(gone)?;
+    writer.flush().await.map_err(gone)?;
+    let started = Instant::now();
+    let (mut heard, mut said) = (started, started);
+    let mut welcomed = false;
+    let mut rest: Vec<u8> = Vec::new();
+    let mut piece = vec![0u8; 32 * 1024];
+    while feed.held.locked().wanted() && heard.elapsed() < SILENT {
+        if !welcomed && started.elapsed() > LINE_OPEN {
+            return Err("The add-on didn't answer.".into());
+        }
+        if said.elapsed() >= LINE_PING {
+            said = Instant::now();
+            if writer.write_all(b"ping\n").await.is_err() || writer.flush().await.is_err() {
+                break;
+            }
+        }
+        let size = match tokio::time::timeout(Duration::from_secs(1), reader.read(&mut piece)).await {
+            Ok(Ok(0)) | Ok(Err(_)) => break,
+            Ok(Ok(size)) => size,
+            Err(_) => continue,
+        };
+        heard = Instant::now();
+        rest.extend_from_slice(&piece[..size]);
+        if rest.len() > LONGEST {
+            break;
+        }
+        let mut got = 0;
+        for line in whole_lines(&mut rest, size).lines() {
+            if !welcomed {
+                let value: Value = serde_json::from_str(line).map_err(|_| "That isn't the add-on.".to_string())?;
+                if value.get("type").and_then(Value::as_str) != Some("welcome") {
+                    return Err("The add-on said no.".into());
+                }
+                welcomed = true;
+                let mut held = feed.held.locked();
+                held.line = true;
+                held.state = None;
+                held.alive = None;
+                continue;
+            }
+            got += usize::from(feed.held.locked().hear_line(line)?);
+        }
+        if got > 0 {
+            feed.fresh.notify_waiters();
+            if writer.write_all(&vec![b'\n'; got]).await.is_err() || writer.flush().await.is_err() {
+                break;
+            }
+        }
+    }
+    let _ = writer.shutdown().await;
+    if welcomed {
+        Ok(())
+    } else {
+        Err("The add-on didn't answer.".into())
+    }
+}
+
+fn whole_lines(rest: &mut Vec<u8>, added: usize) -> String {
+    let seen = rest.len() - added;
+    match rest[seen..].iter().rposition(|byte| *byte == b'\n') {
+        Some(at) => String::from_utf8_lossy(&rest.drain(..=seen + at).collect::<Vec<u8>>()).into_owned(),
+        None => String::new(),
+    }
 }
 
 async fn listen(app: &AppHandle, host_id: &str, line: &str, feed: &Feed) -> Result<(), String> {
@@ -133,15 +333,12 @@ async fn listen(app: &AppHandle, host_id: &str, line: &str, feed: &Feed) -> Resu
         };
         let ChannelMsg::Data { data } = message else { continue };
         heard = Instant::now();
-        let seen = rest.len();
         rest.extend_from_slice(&data);
         if rest.len() > LONGEST {
             break;
         }
-        let Some(last) = rest[seen..].iter().rposition(|byte| *byte == b'\n').map(|at| seen + at) else { continue };
-        let whole: Vec<u8> = rest.drain(..=last).collect();
         let mut got = 0;
-        for line in String::from_utf8_lossy(&whole).lines() {
+        for line in whole_lines(&mut rest, data.len()).lines() {
             got += usize::from(feed.held.locked().hear(line));
         }
         if got > 0 {
@@ -173,6 +370,53 @@ mod tests {
         assert!(held.now().is_none());
         assert!(held.hear("Dbroken"));
         assert!(held.now().is_none());
+    }
+
+    #[test]
+    fn follows_the_line_and_answers_each_state() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let feed = Feed::default();
+            feed.held.locked().asked = Some(Instant::now());
+            let (ours, theirs) = tokio::io::duplex(64 * 1024);
+            let server = async {
+                let (reader, mut writer) = tokio::io::split(theirs);
+                let mut lines = tokio::io::AsyncBufReadExt::lines(tokio::io::BufReader::new(reader));
+                assert_eq!(lines.next_line().await.unwrap().unwrap(), r#"{"token":"secret","type":"hello"}"#);
+                writer.write_all(b"{\"type\":\"welcome\"}\n").await.unwrap();
+                for line in include_str!("../../../addon/tests/watch-line.txt").lines() {
+                    writer.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+                    assert_eq!(lines.next_line().await.unwrap().unwrap(), "");
+                }
+                let state = feed.held.locked().now().unwrap();
+                writer.shutdown().await.unwrap();
+                state
+            };
+            let (end, state) = tokio::join!(follow(ours, "secret", &feed), server);
+            end.unwrap();
+            assert_eq!(state.players.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["Steve"]);
+            assert_eq!(state.players[0].x, 2.5);
+            assert_eq!(state.things.iter().map(|one| (one.id, one.x, one.yaw)).collect::<Vec<_>>(), [(7.0, 5.0, 45.0), (9.0, 1.0, 0.0)]);
+            assert_eq!(state.things[0].name.as_deref(), Some("Bess \"B\""));
+            assert_eq!(state.blocks.iter().map(|one| one.seq).collect::<Vec<_>>(), [1.0, 2.0, 3.0]);
+            assert_eq!(state.chats.len(), 2);
+            assert!(state.storms.is_empty());
+            assert_eq!(state.times["minecraft:overworld"], 9000.0);
+        });
+    }
+
+    #[test]
+    fn a_quiet_server_is_not_live() {
+        let mut held = Held { line: true, ..Default::default() };
+        assert!(held.hear_line(r#"{"type":"diff","at":1}"#).is_err());
+        assert_eq!(held.hear_line(r#"{"type":"beat","age":-1}"#), Ok(false));
+        assert!(held.alive.is_none());
+        held.hear_line(r#"{"type":"full","at":1}"#).unwrap();
+        held.alive = None;
+        assert_eq!(held.hear_line(r#"{"type":"beat","age":9000}"#), Ok(false));
+        assert!(held.now().is_none());
+        assert_eq!(held.hear_line(r#"{"type":"beat","age":40}"#), Ok(false));
+        assert!(held.now().is_some());
     }
 
     #[test]

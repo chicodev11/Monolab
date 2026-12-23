@@ -30,7 +30,7 @@ const WATCH_MS = 100;
 const GLIDE_MS = 130;
 const FAR_WAIT_MS = 500;
 const FAR_RETRY_MS = 5000;
-const FAR_GLIDE_MS = 200;
+const FAR_GLIDE_MS = 150;
 const SAVED_MS = 60_000;
 const SWING_MS = 300;
 const FLASH_MS = 1500;
@@ -763,15 +763,15 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       void commands
         .watchWorld(serverId)
         .then((state) => {
-          if (remote && !state) nextAsk = performance.now() + FAR_WAIT_MS;
-          return closed || (remote && state && state.at === latest?.at) ? undefined : apply(state);
+          if (!state) nextAsk = performance.now() + FAR_WAIT_MS;
+          return closed || (state && state.at === latest?.at) ? undefined : apply(state);
         })
         .catch(() => {
-          if (remote) nextAsk = performance.now() + FAR_RETRY_MS;
+          nextAsk = performance.now() + (remote ? FAR_RETRY_MS : FAR_WAIT_MS);
         })
         .finally(() => {
           asking = false;
-          if (remote) tick();
+          tick();
         });
     };
     const poll = window.setInterval(tick, WATCH_MS);

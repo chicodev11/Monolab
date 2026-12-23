@@ -78,6 +78,7 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
         MonolabApi.serverThread(server::execute);
         dumpCommands(server, folder);
         feed = new LiveFeed(folder, LOGGER::warn);
+        feed.listen();
         watch = new MojangWatch(feed, level -> level.dimension().identifier().toString(), Bridge::timeOf);
         watchBroken = false;
         try {

@@ -38,7 +38,7 @@ final class YarnWatch {
         }
         feed.check();
         if (feed.on()) {
-            feed.writeSoon(snapshot(server));
+            feed.publish(snapshot(server));
         }
     }
 
@@ -67,7 +67,7 @@ final class YarnWatch {
         used.clear();
     }
 
-    private String snapshot(MinecraftServer server) {
+    private WatchLine.Frame snapshot(MinecraftServer server) {
         LiveFeed.Sheet sheet = feed.sheet();
         for (ServerWorld level : server.getWorlds()) {
             String world = dimension(level);

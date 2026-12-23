@@ -3071,12 +3071,13 @@ pub(crate) fn mob_skins(app: AppHandle, id: String, kinds: Vec<String>) -> Resul
 pub(crate) async fn watch_world(app: AppHandle, id: String) -> Result<Option<server::events::WatchState>, String> {
     let instance = instance_by_id(&app, &id)?;
     if !is_far(&instance) {
-        return Ok(server::events::watch_world(Path::new(&instance.path)));
+        return remote::feed::watch(&app, &id, remote::feed::Place::Here(instance.path.into())).await;
     }
     if instance.remote_host.is_empty() {
         return Ok(None);
     }
-    remote::feed::watch(&app, &instance.remote_host, &id, &instance.path, remote_addon_data_dir(&instance)).await
+    let place = remote::feed::Place::There { host: &instance.remote_host, folder: &instance.path, data: remote_addon_data_dir(&instance) };
+    remote::feed::watch(&app, &id, place).await
 }
 
 #[tauri::command(async)]

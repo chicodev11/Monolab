@@ -8,6 +8,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,11 +32,13 @@ final class LiveFeed {
     private final Path out;
     private final Path temp;
     private final BiConsumer<String, Throwable> onTrouble;
-    private final ArrayDeque<String> recent = new ArrayDeque<>();
-    private final ArrayDeque<String> chats = new ArrayDeque<>();
+    private final WatchLine line;
+    private final ArrayDeque<WatchLine.Note> recent = new ArrayDeque<>();
+    private final ArrayDeque<WatchLine.Note> chats = new ArrayDeque<>();
     private final Map<UUID, Integer> swings = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> swinging = new ConcurrentHashMap<>();
     private volatile boolean on;
+    private boolean flagged;
     private long checkedAt;
     private long chatSeq;
     private long seq;
@@ -47,19 +50,24 @@ final class LiveFeed {
         this.out = folder.resolve("watch.json");
         this.temp = folder.resolve("watch.json.tmp");
         this.onTrouble = onTrouble;
+        this.line = new WatchLine(folder.resolve("watch-live.json"), onTrouble);
+    }
+
+    void listen() {
+        line.start();
     }
 
     void check() {
         long now = System.currentTimeMillis();
-        if (now - checkedAt < CHECK_MS) {
-            return;
+        if (now - checkedAt >= CHECK_MS) {
+            checkedAt = now;
+            try {
+                flagged = Files.isRegularFile(flag) && now - Files.getLastModifiedTime(flag).toMillis() < FRESH_MS;
+            } catch (IOException missing) {
+                flagged = false;
+            }
         }
-        checkedAt = now;
-        try {
-            on = Files.isRegularFile(flag) && now - Files.getLastModifiedTime(flag).toMillis() < FRESH_MS;
-        } catch (IOException missing) {
-            on = false;
-        }
+        on = flagged || line.busy();
         if (!on) {
             synchronized (recent) {
                 recent.clear();
@@ -99,12 +107,12 @@ final class LiveFeed {
         }
         synchronized (chats) {
             chatSeq++;
-            chats.addLast(new Json()
+            chats.addLast(new WatchLine.Note(chatSeq, new Json()
                     .put("s", chatSeq)
                     .put("at", System.currentTimeMillis())
                     .put("p", player)
                     .put("m", text.length() > LONGEST_CHAT ? text.substring(0, LONGEST_CHAT) : text)
-                    .end());
+                    .end()));
             while (chats.size() > KEEP_CHAT) {
                 chats.removeFirst();
             }
@@ -117,7 +125,7 @@ final class LiveFeed {
         }
         synchronized (recent) {
             seq++;
-            recent.addLast(new Json()
+            recent.addLast(new WatchLine.Note(seq, new Json()
                     .put("s", seq)
                     .put("at", System.currentTimeMillis())
                     .put("p", player)
@@ -127,7 +135,7 @@ final class LiveFeed {
                     .put("z", z)
                     .put("a", place ? "place" : "break")
                     .put("to", place ? state(to) : "minecraft:air")
-                    .end());
+                    .end()));
             while (recent.size() > KEEP) {
                 recent.removeFirst();
             }
@@ -159,7 +167,14 @@ final class LiveFeed {
         }
     }
 
-    void writeSoon(String text) {
+    void publish(WatchLine.Frame frame) {
+        line.offer(frame);
+        if (flagged) {
+            writeSoon(frame);
+        }
+    }
+
+    private void writeSoon(WatchLine.Frame frame) {
         if (writer == null) {
             writer = Executors.newSingleThreadExecutor(work -> {
                 Thread thread = new Thread(work, "Monolab-watch");
@@ -167,11 +182,12 @@ final class LiveFeed {
                 return thread;
             });
         }
-        writer.execute(() -> write(text));
+        writer.execute(() -> write(frame.text()));
     }
 
     void stop() {
         on = false;
+        line.stop();
         if (writer != null) {
             writer.shutdown();
             writer = null;
@@ -183,12 +199,11 @@ final class LiveFeed {
     }
 
     final class Sheet {
-        private final StringBuilder people = new StringBuilder("[");
-        private final StringBuilder things = new StringBuilder("[");
+        private final Map<String, String> people = new LinkedHashMap<>();
+        private final Map<Integer, WatchLine.Thing> things = new LinkedHashMap<>();
         private final Set<Integer> seen = new HashSet<>();
         private final List<String> storms = new ArrayList<>();
-        private final Json times = new Json();
-        private int count;
+        private final Map<String, Long> times = new LinkedHashMap<>();
 
         void player(
                 String name,
@@ -202,8 +217,7 @@ final class LiveFeed {
                 float body,
                 boolean sneak,
                 String hand) {
-            comma(people);
-            people.append(new Json()
+            people.put(uuid.toString(), new Json()
                     .put("n", name)
                     .put("u", uuid.toString())
                     .put("w", world)
@@ -220,7 +234,7 @@ final class LiveFeed {
         }
 
         boolean full() {
-            return count >= MOST_THINGS;
+            return things.size() >= MOST_THINGS;
         }
 
         boolean fresh(int id) {
@@ -241,23 +255,17 @@ final class LiveFeed {
                 String group,
                 String item,
                 String name) {
-            comma(things);
-            things.append(new Json()
-                    .put("i", id)
-                    .put("u", uuid.toString())
-                    .put("t", type)
-                    .put("w", world)
-                    .put("x", x)
-                    .put("y", y)
-                    .put("z", z)
-                    .put("yaw", Math.round(yaw))
+            String head = new Json().put("i", id).put("u", uuid.toString()).put("t", type).put("w", world).end();
+            String tail = new Json()
                     .put("wd", width)
                     .put("ht", height)
                     .put("k", group)
                     .put("it", item)
                     .put("nm", name)
-                    .end());
-            count++;
+                    .end();
+            String spot = new Json().put("x", x).put("y", y).put("z", z).put("yaw", Math.round(yaw)).end();
+            String move = tenth(x) + "," + tenth(y) + "," + tenth(z) + "," + Math.round(yaw);
+            things.put(id, new WatchLine.Thing(head + tail, move, join(head, spot, tail)));
         }
 
         void world(String world, long time, boolean storm) {
@@ -267,33 +275,26 @@ final class LiveFeed {
             }
         }
 
-        private void comma(StringBuilder list) {
-            if (list.length() > 1) {
-                list.append(',');
-            }
+        private static double tenth(double value) {
+            return Math.round(value * 10.0) / 10.0;
         }
 
-        String end() {
+        private static String join(String head, String spot, String tail) {
+            return head.substring(0, head.length() - 1) + "," + spot.substring(1, spot.length() - 1) + "," + tail.substring(1);
+        }
+
+        WatchLine.Frame end() {
             long last;
-            String blocks;
+            List<WatchLine.Note> blocks;
             synchronized (recent) {
-                blocks = "[" + String.join(",", recent) + "]";
+                blocks = List.copyOf(recent);
                 last = seq;
             }
-            String talk;
+            List<WatchLine.Note> talk;
             synchronized (chats) {
-                talk = "[" + String.join(",", chats) + "]";
+                talk = List.copyOf(chats);
             }
-            return new Json()
-                    .put("at", System.currentTimeMillis())
-                    .put("seq", last)
-                    .raw("players", people.append(']').toString())
-                    .raw("blocks", blocks)
-                    .raw("times", times.end())
-                    .raw("things", things.append(']').toString())
-                    .raw("chats", talk)
-                    .put("storms", storms)
-                    .end();
+            return new WatchLine.Frame(System.currentTimeMillis(), last, people, things, times, storms, blocks, talk);
         }
     }
 }

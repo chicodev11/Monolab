@@ -1,15 +1,22 @@
 package cc.mnlab.addon;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 final class LiveFeedTest {
     private LiveFeedTest() {}
 
     private static void same(Object wanted, Object got) {
-        if (!wanted.equals(got)) {
+        if (!Objects.equals(wanted, got)) {
             throw new AssertionError("wanted\n" + wanted + "\ngot\n" + got);
         }
     }
@@ -30,6 +37,83 @@ final class LiveFeedTest {
         return sheet;
     }
 
+    private static Socket call(Path file, String token) throws Exception {
+        Map<?, ?> live = (Map<?, ?>) MiniJson.parse(Files.readString(file));
+        Socket socket = new Socket(InetAddress.getLoopbackAddress(), ((Number) live.get("port")).intValue());
+        socket.setSoTimeout(5_000);
+        say(socket, new Json().put("type", "hello").put("token", token == null ? (String) live.get("token") : token).end());
+        return socket;
+    }
+
+    private static void say(Socket socket, String text) throws Exception {
+        socket.getOutputStream().write((text + "\n").getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static BufferedReader read(Socket socket) throws Exception {
+        return new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+    }
+
+    private static String news(BufferedReader in) throws Exception {
+        String text = in.readLine();
+        while (text != null && text.contains("\"beat\"")) {
+            text = in.readLine();
+        }
+        return text;
+    }
+
+    private static WatchLine.Frame at(LiveFeed feed, UUID who, double x) {
+        LiveFeed.Sheet sheet = feed.sheet();
+        sheet.player("Steve", who, "minecraft:overworld", x, 64, 0, 0f, 0f, 0f, false, null);
+        return sheet.end();
+    }
+
+    private static void wait(LiveFeed feed, boolean on) throws Exception {
+        for (int tries = 0; tries < 100 && feed.on() != on; tries++) {
+            Thread.sleep(20);
+            feed.check();
+        }
+        same(on, feed.on());
+    }
+
+    private static void line(UUID steve, UUID cow) throws Exception {
+        Path folder = Files.createTempDirectory("monolab-line");
+        Path file = folder.resolve("watch-live.json");
+        LiveFeed feed = new LiveFeed(folder, (message, error) -> {
+            throw new AssertionError(message, error);
+        });
+        feed.listen();
+        try (Socket wrong = call(file, "nope")) {
+            same(true, read(wrong).readLine().contains("Wrong token."));
+        }
+        feed.check();
+        same(false, feed.on());
+        try (Socket socket = call(file, null)) {
+            BufferedReader in = read(socket);
+            same("{\"type\":\"welcome\"}", in.readLine());
+            wait(feed, true);
+            feed.publish(at(feed, steve, 0));
+            same(true, news(in).startsWith("{\"type\":\"full\""));
+            for (int step = 1; step <= 40; step++) {
+                feed.publish(at(feed, steve, step));
+                Thread.sleep(3);
+            }
+            int lines = 0;
+            String last = "";
+            while (!last.contains("\"x\":40.0")) {
+                last = news(in);
+                lines++;
+                say(socket, "");
+            }
+            if (lines > WatchLine.AHEAD + 1) {
+                throw new AssertionError("a slow reader got " + lines + " old states");
+            }
+            same(false, Files.exists(folder.resolve("watch.json")));
+        }
+        wait(feed, false);
+        feed.stop();
+        same(false, Files.exists(file));
+    }
+
     public static void main(String[] args) throws Exception {
         Path folder = Files.createTempDirectory("monolab-feed");
         Path flag = folder.resolve("watch.on");
@@ -45,7 +129,7 @@ final class LiveFeedTest {
         late.check();
         same(false, late.on());
         late.block("Steve", "minecraft:overworld", 1, 2, 3, false, null);
-        same(false, filled(late, steve, cow).end().contains("\"a\":\"break\""));
+        same(false, filled(late, steve, cow).end().text().contains("\"a\":\"break\""));
 
         Files.setLastModifiedTime(flag, FileTime.fromMillis(System.currentTimeMillis()));
         LiveFeed feed = new LiveFeed(folder, (message, error) -> {});
@@ -57,8 +141,23 @@ final class LiveFeedTest {
         feed.chat("Steve", "hi");
         feed.block("Steve", "minecraft:overworld", 3, 64, -4, true, "Block{minecraft:oak_stairs}[facing=east,half=bottom]");
         feed.block("Steve", "minecraft:overworld", 3, 65, -4, false, null);
-        String text = filled(feed, steve, cow).end().replaceAll("\"at\":\\d+", "\"at\":0");
+        String text = filled(feed, steve, cow).end().text().replaceAll("\"at\":\\d+", "\"at\":0");
         same(Files.readString(Path.of(args[0])).replace("\r\n", "\n").trim(), text);
+
+        WatchLine.Mirror mirror = new WatchLine.Mirror();
+        StringBuilder told = new StringBuilder(mirror.next(filled(feed, steve, cow).end())).append('\n');
+        same(null, mirror.next(filled(feed, steve, cow).end()));
+        feed.chat("Alex", "bye");
+        feed.block("Alex", "minecraft:overworld", 5, 64, 5, false, null);
+        LiveFeed.Sheet next = feed.sheet();
+        next.world("minecraft:overworld", 9000, false);
+        next.world("minecraft:the_nether", 9000, false);
+        next.player("Steve", steve, "minecraft:overworld", 2.5, 64, -2.25, 90.4f, -10f, 88f, false, null);
+        next.thing(7, cow, "minecraft:cow", "minecraft:overworld", 5, 64, 1, 45f, 0.9f, 1.4f, "p", null, "Bess \"B\"");
+        next.thing(9, cow, "minecraft:pig", "minecraft:overworld", 1, 64, 1, 0f, 0.9f, 0.9f, "p", null, null);
+        told.append(mirror.next(next.end()));
+        same(Files.readString(Path.of(args[1])).replace("\r\n", "\n").trim(), told.toString().replaceAll("\"at\":\\d+", "\"at\":0"));
+        line(steve, cow);
 
         LiveFeed.Sheet crowd = feed.sheet();
         int added = 0;

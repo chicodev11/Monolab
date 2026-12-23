@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const ADDON_VERSION: u32 = 44;
+pub const ADDON_VERSION: u32 = 45;
 
 #[cfg(test)]
 const GRADLE_PROPERTIES: &str = include_str!("../../../gradle.properties");
@@ -564,7 +564,56 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
     watch_of(&value)
 }
 
-fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
+const WATCH_BLOCKS: usize = 256;
+const WATCH_CHATS: usize = 32;
+
+fn upsert<T, K: PartialEq>(all: &mut Vec<T>, news: Vec<T>, key: impl Fn(&T) -> K) {
+    for one in news {
+        match all.iter_mut().find(|old| key(old) == key(&one)) {
+            Some(old) => *old = one,
+            None => all.push(one),
+        }
+    }
+}
+
+fn append<T>(all: &mut Vec<T>, news: Vec<T>, most: usize, seq: impl Fn(&T) -> f64) {
+    let last = all.last().map_or(0.0, &seq);
+    all.extend(news.into_iter().filter(|one| seq(one) > last));
+    all.drain(..all.len().saturating_sub(most));
+}
+
+pub fn watch_diff(state: &mut WatchState, value: &serde_json::Value) {
+    let Some(news) = watch_of(value) else { return };
+    let list = |key: &str| value.get(key).and_then(|found| found.as_array()).map(Vec::as_slice).unwrap_or_default();
+    state.at = news.at;
+    state.players.retain(|one| !list("gone").iter().any(|gone| gone.as_str() == Some(&one.uuid)));
+    let lost: std::collections::HashSet<u64> = list("lost").iter().filter_map(|one| one.as_u64()).collect();
+    state.things.retain(|one| !lost.contains(&(one.id as u64)));
+    upsert(&mut state.players, news.players, |one| one.uuid.clone());
+    upsert(&mut state.things, news.things, |one| one.id);
+    let moves: std::collections::HashMap<u64, [f64; 4]> = list("moves")
+        .iter()
+        .filter_map(|one| {
+            let at = |index: usize| one.get(index)?.as_f64();
+            Some((at(0)? as u64, [at(1)?, at(2)?, at(3)?, at(4)?]))
+        })
+        .collect();
+    for one in &mut state.things {
+        if let Some([x, y, z, yaw]) = moves.get(&(one.id as u64)) {
+            (one.x, one.y, one.z, one.yaw) = (*x, *y, *z, *yaw);
+        }
+    }
+    append(&mut state.blocks, news.blocks, WATCH_BLOCKS, |one| one.seq);
+    append(&mut state.chats, news.chats, WATCH_CHATS, |one| one.seq);
+    if value.get("times").is_some() {
+        state.times = news.times;
+    }
+    if value.get("storms").is_some() {
+        state.storms = news.storms;
+    }
+}
+
+pub fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
     let at = value.get("at").and_then(|found| found.as_u64())?;
     let text_of = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_str()).unwrap_or_default().to_string();
     let number = |one: &serde_json::Value, key: &str| one.get(key).and_then(|found| found.as_f64()).unwrap_or(0.0);

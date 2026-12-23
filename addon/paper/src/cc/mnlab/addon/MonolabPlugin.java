@@ -127,6 +127,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                         .getGlobalRegionScheduler()
                         .runAtFixedRate(this, task -> blocks.sample(getServer().getOnlinePlayers()), MOVE_TICKS, MOVE_TICKS);
         watch = new LiveWatch(eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        watch.listen();
         getServer().getPluginManager().registerEvents(watch, this);
         watchTask =
                 getServer()
@@ -150,6 +151,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         }
         if (watchTask != null) {
             watchTask.cancel();
+        }
+        if (watch != null) {
+            watch.stop();
         }
         if (perfTask != null) {
             perfTask.cancel();
@@ -623,8 +627,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         if (!watch.on()) {
             return;
         }
-        String text = watch.snapshot(getServer().getOnlinePlayers());
-        getServer().getAsyncScheduler().runNow(this, task -> watch.write(text));
+        watch.publish(watch.snapshot(getServer().getOnlinePlayers()));
     }
 
     private void snapshot() {
