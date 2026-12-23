@@ -1,4 +1,5 @@
 import { showInRow } from "../lib/wheelRows";
+import { downloadPercent } from "../lib/updateProgress";
 import { copyText } from "../lib/copy";
 import { CopyIcon } from "../components/ui/CopyIcon";
 import { isLive, atPlace, summarize } from "../lib/listSummary";
@@ -1985,14 +1986,10 @@ ${payload.plugin}`;
     );
     if (!ok) return;
     setError(null);
-    setUpdateState({ stage: "downloading", version, percent: 0 });
-    const stop = await listenTo<{ received: number; total: number | null }>("app-version-download", (payload) => {
-      setUpdateState((current) => ({
-        ...current,
-        stage: "downloading",
-        percent: payload.total ? Math.round((payload.received / payload.total) * 100) : 0,
-      }));
-    });
+    setUpdateState({ stage: "downloading", version });
+    const stop = await listenTo<{ received: number; total: number | null }>("app-version-download", (payload) =>
+      showDownloaded(payload.received, payload.total),
+    );
     try {
       await commands.installAppVersion(version);
     } catch (cause) {
@@ -2001,6 +1998,12 @@ ${payload.plugin}`;
     } finally {
       stop();
     }
+  }
+  function showDownloaded(received: number, total: number | null) {
+    const percent = downloadPercent(received, total);
+    setUpdateState((current) =>
+      current.stage === "downloading" && current.percent === percent ? current : { ...current, stage: "downloading", percent },
+    );
   }
   async function checkForUpdate(quiet = false) {
     setUpdateState({ stage: "checking" });
@@ -2046,14 +2049,10 @@ ${payload.plugin}`;
     try {
       setError(null);
       if (settingsRef.current.updateChannel === "beta") {
-        setUpdateState((current) => ({ ...current, stage: "downloading", percent: 0 }));
-        const stop = await listenTo<{ received: number; total: number | null }>("app-version-download", (payload) => {
-          setUpdateState((current) => ({
-            ...current,
-            stage: "downloading",
-            percent: payload.total ? Math.round((payload.received / payload.total) * 100) : 0,
-          }));
-        });
+        setUpdateState((current) => ({ ...current, stage: "downloading", percent: undefined }));
+        const stop = await listenTo<{ received: number; total: number | null }>("app-version-download", (payload) =>
+          showDownloaded(payload.received, payload.total),
+        );
         try {
           await commands.installBetaUpdate();
         } finally {
@@ -2069,24 +2068,18 @@ ${payload.plugin}`;
       }
       let total = 0;
       let done = 0;
-      setUpdateState((current) => ({ ...current, stage: "downloading", percent: 0 }));
+      setUpdateState((current) => ({ ...current, stage: "downloading", percent: undefined }));
       await found.download((event) => {
         if (event.event === "Started") {
           total = event.data.contentLength ?? 0;
         } else if (event.event === "Progress") {
           done += event.data.chunkLength;
-          setUpdateState((current) => ({
-            ...current,
-            stage: "downloading",
-            percent: total ? Math.round((done / total) * 100) : 0,
-          }));
-        } else if (event.event === "Finished") {
-          setUpdateState((current) => ({ ...current, stage: "ready" }));
+          showDownloaded(done, total);
         }
       });
-      if (running.length) setUpdateState((current) => ({ ...current, stage: "stopping" }));
+      if (running.length) setUpdateState((current) => ({ ...current, stage: "stopping", percent: undefined }));
       await commands.stopServersForUpdate();
-      setUpdateState((current) => ({ ...current, stage: "ready" }));
+      setUpdateState((current) => ({ ...current, stage: "ready", percent: 100 }));
       await found.install();
       const { relaunch } = await import("@tauri-apps/plugin-process");
       await relaunch();

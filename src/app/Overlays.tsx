@@ -350,7 +350,7 @@ export function Overlays({ app }: { app: AppController }) {
                 <strong>{tr("New version")}{" "}{updateState.version} {tr("is available")}</strong>
                 <small>
                   {updateState.stage === "downloading"
-                    ? tr("Downloading… {0}%", [updateState.percent ?? 0])
+                    ? updateState.percent === undefined ? tr("Downloading…") : tr("Downloading… {0}%", [updateState.percent])
                     : updateState.stage === "stopping"
                       ? tr("Stopping running servers…")
                       : updateState.stage === "ready"
@@ -380,13 +380,11 @@ export function Overlays({ app }: { app: AppController }) {
               </div>
             ) : (
               <div
-                className={`task-bar ${updateState.stage === "ready" ? "" : "waiting"} ${updateState.percent === 100 ? "full" : ""}`}
+                className={`task-bar ${updateState.percent === undefined ? "waiting" : ""}`}
               >
                 <i
                   style={
-                    updateState.percent != null
-                      ? { width: `${updateState.percent}%` }
-                      : undefined
+                    updateState.percent === undefined ? undefined : { width: `${updateState.percent}%` }
                   }
                 />
               </div>

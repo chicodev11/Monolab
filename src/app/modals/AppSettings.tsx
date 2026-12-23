@@ -435,7 +435,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                         {updateState.stage === "found"
                           ? tr("Version {0} is available.", [updateState.version])
                           : updateState.stage === "downloading"
-                            ? tr("Downloading… {0}%", [updateState.percent ?? 0])
+                            ? updateState.percent === undefined ? tr("Downloading…") : tr("Downloading… {0}%", [updateState.percent])
                             : updateState.stage === "ready"
                               ? tr("Download complete. Restarting the app.")
                               : updateState.stage === "checking"
