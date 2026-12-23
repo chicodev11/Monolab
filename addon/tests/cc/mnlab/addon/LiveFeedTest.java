@@ -58,7 +58,7 @@ final class LiveFeedTest {
         feed.block("Steve", "minecraft:overworld", 3, 64, -4, true, "Block{minecraft:oak_stairs}[facing=east,half=bottom]");
         feed.block("Steve", "minecraft:overworld", 3, 65, -4, false, null);
         String text = filled(feed, steve, cow).end().replaceAll("\"at\":\\d+", "\"at\":0");
-        same(Files.readString(Path.of(args[0])).trim(), text);
+        same(Files.readString(Path.of(args[0])).replace("\r\n", "\n").trim(), text);
 
         LiveFeed.Sheet crowd = feed.sheet();
         int added = 0;
@@ -67,7 +67,7 @@ final class LiveFeedTest {
         }
         same(LiveFeed.MOST_THINGS, added);
         feed.write("{}");
-        same("{}", Files.readString(folder.resolve("watch.json")));
+        same("{}", Files.readString(folder.resolve("watch.json")).replace("\r\n", "\n"));
         System.out.println("LiveFeed: ok");
     }
 }

@@ -16,7 +16,7 @@ final class DeathLogTest {
     }
 
     private static List<?> read(Path file) throws Exception {
-        return (List<?>) ((Map<?, ?>) MiniJson.parse(Files.readString(file))).get("deaths");
+        return (List<?>) ((Map<?, ?>) MiniJson.parse(Files.readString(file).replace("\r\n", "\n"))).get("deaths");
     }
 
     public static void main(String[] args) throws Exception {
@@ -32,7 +32,7 @@ final class DeathLogTest {
         log.add("Steve", steve, "minecraft:the_nether", 1.52, 64, -2.25, 1_700_000_000_000L, "Steve tried to swim in lava");
         log.add("Alex", alex, "minecraft:overworld", -10, 70, 20, 1_700_000_100_000L, "Alex was \"slain\" by Zombie");
         log.flush();
-        same(Files.readString(Path.of(args[0])).trim(), Files.readString(file).trim());
+        same(Files.readString(Path.of(args[0])).replace("\r\n", "\n").trim(), Files.readString(file).replace("\r\n", "\n").trim());
 
         DeathLog again = new DeathLog(folder, (message, error) -> troubles[0]++);
         for (int at = 0; at < DeathLog.MOST_EACH + 5; at++) {
