@@ -21,6 +21,7 @@ import { DeathsPanel } from "../map/DeathsPanel";
 import { deathsIn, deathsShown, keepDeathsShown, mergeDeaths, whenDied, type DeathMark } from "../map/deaths";
 import { BlockLogPanel } from "../map/BlockLogPanel";
 import { useAlpha, useFlag } from "../../lib/alpha";
+import { dropMapJump, isFresh, useMapJump } from "../../lib/mapJump";
 import { areaAround, areaOfRect, worldOfRealm } from "../map/blockArea";
 import type { MapArea } from "../map/WorldMap";
 import { WorldSide } from "../map/WorldSide";
@@ -43,6 +44,7 @@ type WorldsServer = { id: string; name: string; core: string; status: string; pa
 
 const isNative = (core: string) => !has(core, "java");
 let mapTileSerial = 0;
+let focusSerial = 0;
 
 function blockRealm(world: string) {
   if (world === "minecraft:overworld") return "overworld";
@@ -76,7 +78,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   );
   const leaveDeep = useCallback((x: number, z: number, span: number) => {
     setDeep(null);
-    setMapFocus((was) => ({ x, z, span, n: (was?.n ?? 0) + 1 }));
+    setMapFocus({ x, z, span, n: ++focusSerial });
   }, []);
   const blockLogOn = alpha && ["Paper", "Purpur", "Leaf", "Folia"].includes(server.core);
   const [blockPage, setBlockPage] = useState<BlockLogPage | null>(null);
@@ -107,7 +109,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   }
   const blockDots = useMemo(() => {
     if (!blockShown || !blockPage) return null;
-    return blockPage.changes.filter((one) => inRealm(blockRealm(one.world), mapRealm)).map((one) => ({ x: one.x, z: one.z, place: one.action === "place" }));
+    return blockPage.changes.filter((one) => blockRealm(one.world) === mapRealm).map((one) => ({ x: one.x, z: one.z, place: one.action === "place" }));
   }, [blockShown, blockPage, mapRealm]);
   const [mapChunksOn, setMapChunksOn] = useState(false);
   const [loadedChunks, setLoadedChunks] = useState<LoadedChunks | null>(null);
@@ -253,7 +255,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   );
   function goToDeath(mark: Pick<DeathMark, "x" | "z">) {
     const [x, z] = [Math.floor(mark.x), Math.floor(mark.z)];
-    setMapFocus((was) => ({ x, z, n: (was?.n ?? 0) + 1 }));
+    setMapFocus({ x, z, n: ++focusSerial });
     setDeep((was) => was && { ...was, center: { x, z } });
   }
 
@@ -449,6 +451,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     if (!inst) return;
     setMapRealm(realm);
     setDeep(null);
+    setMapFocus(null);
     setMapBusy(true);
     void commands.listBookmarks(inst.id)
       .then(setBookmarks)
@@ -471,6 +474,29 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
       setMapBusy(false);
     }
   }
+  const jump = useMapJump();
+  const jumpReady = !!jump && jump.server === server.id && loaded && !!addon?.installed && mapOpen && !mapBusy;
+  useEffect(() => {
+    if (!jumpReady || !jump) return;
+    dropMapJump();
+    if (!isFresh(jump)) return;
+    const wanted = blockRealm(jump.world);
+    const realm = worlds.map((one) => one.realm || "overworld").find((one) => one === wanted);
+    if (!realm) {
+      onError(tr("This world isn't on the server anymore."));
+      return;
+    }
+    void (async () => {
+      setView3d(null);
+      if (realm !== mapRealm) await drawMap(realm);
+      setMapFocus({ x: jump.x, z: jump.z, span: 96, n: ++focusSerial });
+      if (!alpha || deepFlag) return;
+      const area = areaOfRect(jump.world, jump.x - 24, jump.z - 24, jump.x + 24, jump.z + 24, 128);
+      const page = blockLogOn ? await commands.blockLog(server.id, "", "", "").catch(() => null) : null;
+      setView3d({ area, changes: changesIn(page?.changes ?? [], area) });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpReady, jump]);
   async function fetchMapTile(z: number, tx: number, ty: number, night: boolean) {
     if (onWeb) return await commands.renderMapTile(server.id, mapLayer, z, tx, ty, night);
     const path = [server.id, mapLayer, z, tx, ty, night ? "n" : "d"].map((one) => encodeURIComponent(String(one))).join("/");
@@ -622,7 +648,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                 icon: pin.icon,
                 id: pin.kind === "mark" ? pin.key.slice("mark-".length) : undefined,
               }))}
-              onFocus={(x, z) => setMapFocus((was) => ({ x, z, n: (was?.n ?? 0) + 1 }))}
+              onFocus={(x, z) => setMapFocus({ x, z, n: ++focusSerial })}
               onRemoveMark={(id) => {
                 const mark = bookmarks.find((one) => one.id === id);
                 if (mark) void removeBookmark(mark);
@@ -676,7 +702,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                             onFocus={(change) => {
                               const realm = blockRealm(change.world);
                               if (realm !== mapRealm) void openMap(realm);
-                              setMapFocus((was) => ({ x: change.x, z: change.z, n: (was?.n ?? 0) + 1 }));
+                              setMapFocus({ x: change.x, z: change.z, n: ++focusSerial });
                             }}
                             onView3d={(change) => {
                               const area = areaAround(blockPage?.changes ?? [change], change);

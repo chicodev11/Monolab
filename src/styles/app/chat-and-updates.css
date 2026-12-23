@@ -92,6 +92,11 @@
 .chat-tool-result { color: var(--text-2); }
 .chat-spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--text-2); border-radius: 50%; animation: toast-spin 800ms linear infinite; }
 .chat-thinking { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-body); }
+.chat-thinking .chat-spin { flex: none; }
+.chat-thought { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-place { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 0; border-radius: var(--r-xs); background: var(--raise); color: var(--text); font: inherit; vertical-align: baseline; cursor: pointer; }
+.chat-place:hover { background: var(--raise-hover); }
+.chat-place svg { width: 14px; height: 14px; color: var(--text-3); }
 .chat-answered { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-label); }
 .chat-answered svg { width: 14px; height: 14px; color: var(--text); }
 .chat-answered.denied svg { color: var(--text-4); }
@@ -545,8 +550,6 @@
 .console-cmd-mark svg { width: 13px; height: 13px; }
 .console-cmd.mine code { background: var(--raise); }
 .sftp-pane.dropping { border-color: transparent; background: var(--panel-2); box-shadow: inset 0 0 0 2px var(--accent-line); }
-.sftp-kind { display: grid; place-items: center; flex: none; background: var(--raise); color: var(--text-2); height: 36px; border-radius: var(--r-sm); width: 36px; }
-.sftp-kind svg { width: 18px; height: 18px; }
 .sftp-title .dropdown-trigger {
   height: 38px;
   padding-left: 12px;
@@ -560,7 +563,7 @@
   gap: 8px;
   padding: 0;
   background: transparent;
-  margin: 0 12px 8px;
+  margin: 0 16px 8px;
   border: 0;
 }
 .sftp-path > .icon-button { width: 36px; height: 36px; flex: none; border-radius: var(--r-sm); background: var(--raise); }
@@ -595,7 +598,7 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
   display: flex;
   gap: 4px;
   margin: 0 8px 8px;
-  padding: 8px 8px 8px 16px;
+  padding: 8px;
   border-radius: var(--r-md);
   background: var(--raise);
   font-size: var(--fs-body);

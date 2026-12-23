@@ -11,3 +11,4 @@ pub mod mcp;
 pub mod skills;
 pub mod team_agent;
 pub mod tidy;
+pub mod world_tools;

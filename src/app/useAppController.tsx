@@ -70,6 +70,7 @@ import { readCompact, applyCompact } from "../lib/density";
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime, isOff } from "../lib/format";
 import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 import { useFlag } from "../lib/alpha";
+import { dropMapJump, useMapJump } from "../lib/mapJump";
 import { turnPage } from "../lib/motion";
 import { mayLeave } from "../lib/leaveGuard";
 
@@ -2708,6 +2709,18 @@ ${payload.plugin}`;
     }
     void loadTool(tool ?? "console", instance);
   }
+  const mapJump = useMapJump();
+  useEffect(() => {
+    if (!mapJump) return;
+    const target = instances.find((one) => one.id === mapJump.server);
+    if (target && toolAllowed(target.core, "worlds")) {
+      openManage(target, "worlds");
+      return;
+    }
+    dropMapJump();
+    setError(tr("This server can't be found."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapJump]);
   async function loadConsoleLogs(instance: Instance) {
     try {
       const stored = await commands.getConsoleLogs(instance.id);

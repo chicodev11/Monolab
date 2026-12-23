@@ -18,6 +18,7 @@ struct Launch {
     mode: &'static str,
     model: String,
     code_mode: bool,
+    effort: &'static str,
 }
 
 struct Pipe {
@@ -129,10 +130,19 @@ fn newest_session(app: &AppHandle, dir: &std::path::Path) -> Option<String> {
         .map(|(_, id)| id)
 }
 
-pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &str, code_mode: bool) -> Result<String, String> {
+pub fn open(
+    app: &AppHandle,
+    server: &str,
+    session: &str,
+    mode: &str,
+    model: &str,
+    effort: &str,
+    code_mode: bool,
+) -> Result<String, String> {
     let _ = app_handle().set(app.clone());
     let mode = permission_mode(mode)?;
     let model = model_name(model)?.to_string();
+    let effort = effort_name(effort)?;
     let session = session.trim();
     let named = is_session(session);
     if !session.is_empty() && session != "last" && !named {
@@ -161,7 +171,7 @@ pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &st
     make_room(server);
 
     let id = format!("chat{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis()).unwrap_or(0));
-    start(app, &id, server, &session, &Launch { mode, model, code_mode }, resume)?;
+    start(app, &id, server, &session, &Launch { mode, model, code_mode, effort }, resume)?;
     Ok(id)
 }
 
@@ -262,7 +272,7 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
         std::thread::spawn(move || {
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
                 let text = line.trim().to_string();
-                if text.is_empty() || !current(&key) {
+                if text.is_empty() || text.starts_with("[claude-code:") || !current(&key) {
                     continue;
                 }
                 emit(&app, &key, json!({ "type": "monolab_stderr", "text": text }).to_string(), false);
@@ -333,6 +343,10 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
         emit(&app, &key, String::new(), true);
     });
 
+    let _ = write_pipe(id, &show_thoughts());
+    if !launch.effort.is_empty() {
+        let _ = write_pipe(id, &effort_request(launch.effort));
+    }
     Ok(())
 }
 
@@ -439,6 +453,39 @@ fn model_name(model: &str) -> Result<&str, String> {
         return Err("Unknown model.".into());
     }
     Ok(if model == "default" { "" } else { model })
+}
+
+fn effort_name(effort: &str) -> Result<&'static str, String> {
+    match effort.trim() {
+        "" | "default" => Ok(""),
+        "low" => Ok("low"),
+        "medium" => Ok("medium"),
+        "high" => Ok("high"),
+        "xhigh" => Ok("xhigh"),
+        "max" => Ok("max"),
+        _ => Err("Unknown effort level.".into()),
+    }
+}
+
+fn effort_request(effort: &str) -> Value {
+    let level = if effort.is_empty() { Value::Null } else { json!(effort) };
+    json!({
+        "type": "control_request",
+        "request_id": request_id("effort"),
+        "request": { "subtype": "apply_flag_settings", "settings": { "effortLevel": level } },
+    })
+}
+
+fn show_thoughts() -> Value {
+    json!({
+        "type": "control_request",
+        "request_id": request_id("thoughts"),
+        "request": { "subtype": "set_max_thinking_tokens", "max_thinking_tokens": null, "thinking_display": "summarized" },
+    })
+}
+
+pub fn set_effort(id: &str, effort: &str) -> Result<(), String> {
+    write_pipe(id, &effort_request(effort_name(effort)?))
 }
 
 pub fn set_model(id: &str, model: &str) -> Result<(), String> {
@@ -736,6 +783,15 @@ pub fn close_all() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sets_the_effort_claude_takes() {
+        assert_eq!(effort_name("default"), Ok(""));
+        assert_eq!(effort_name(" xhigh "), Ok("xhigh"));
+        assert!(effort_name("ultra").is_err());
+        assert_eq!(effort_request("low")["request"]["settings"]["effortLevel"], "low");
+        assert!(effort_request("")["request"]["settings"]["effortLevel"].is_null());
+    }
 
     #[test]
     fn checks_session_ids() {

@@ -86,6 +86,15 @@ describe("usage", () => {
     const line = JSON.stringify({ type: "assistant", message: { model: "claude-haiku-5-5", content: [] } });
     expect(applyLine(emptyChat, line).model).toBe("claude-haiku-5-5");
   });
+
+  it("shows what Claude is thinking about until the turn ends", () => {
+    const thinking = JSON.stringify({ type: "assistant", message: { content: [{ type: "thinking", thinking: "Reading the logs.\n\nChecking which plugin **crashed**. Then the config." }] } });
+    const during = applyLine({ ...emptyChat, busy: true }, thinking);
+    expect(during.thought).toBe("Checking which plugin crashed.");
+    expect(during.items).toHaveLength(0);
+    expect(applyLine(during, JSON.stringify({ type: "result", subtype: "success" })).thought).toBeUndefined();
+    expect(applyLine(during, JSON.stringify({ type: "assistant", message: { content: [{ type: "thinking", thinking: "" }] } })).thought).toBe("Checking which plugin crashed.");
+  });
 });
 
 describe("summaries and todos", () => {
@@ -108,6 +117,26 @@ describe("summaries and todos", () => {
     );
     expect(model.session).toBe("abc-1");
     expect(model.todos?.map((one) => one.status)).toEqual(["in_progress", "pending"]);
+  });
+});
+
+describe("task tools", () => {
+  const use = (id: string, name: string, input: object) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
+  const done = (id: string, content: string, is_error = false) => JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error }] } });
+  it("builds the todo list from TaskCreate and TaskUpdate", () => {
+    const lines = [
+      use("a", "TaskCreate", { subject: "Read logs", activeForm: "Reading logs" }),
+      use("b", "TaskCreate", { subject: "Fix config" }),
+      done("a", "Task #1 created successfully: Read logs"),
+      done("b", "Task #2 created successfully: Fix config"),
+      use("c", "TaskUpdate", { taskId: "1", status: "completed" }),
+      use("d", "TaskUpdate", { taskId: "2", status: "in_progress" }),
+    ];
+    const model = lines.reduce((was, line) => applyLine(was, line), emptyChat);
+    expect(model.todos?.map((one) => [one.content, one.status])).toEqual([["Read logs", "completed"], ["Fix config", "in_progress"]]);
+    const next = [use("e", "TaskUpdate", { taskId: "2", status: "completed" }), use("f", "TaskCreate", { subject: "Back up" })].reduce((was, line) => applyLine(was, line), model);
+    expect(next.todos?.map((one) => one.content)).toEqual(["Back up"]);
+    expect(applyLine(next, done("f", "failed", true)).todos).toEqual([]);
   });
 });
 

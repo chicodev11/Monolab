@@ -5842,6 +5842,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             claude_chat_context,
             claude_chat_mode,
             claude_chat_model,
+            claude_chat_effort,
             claude_chat_history,
             claude_chat_sessions,
             codex_chat_session,

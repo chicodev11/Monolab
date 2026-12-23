@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
+use crate::agent::world_tools;
+
 pub const PORT: u16 = 25570;
 
 fn stop_flag() -> &'static Mutex<Option<Arc<AtomicBool>>> {
@@ -164,7 +166,7 @@ Paths are relative to the server folder and cannot leave it. \
 live_settings / set_gamerule change a running server without a restart; rewind_history / rewind_restore undo file changes. \
 Plugin servers (Paper/Purpur/Folia) take plugins, Fabric/NeoForge/Forge take mods.";
 
-const LOCAL_ONLY: &[&str] = &["read_memo", "update_todo", "list_core_versions", "create_server"];
+const LOCAL_ONLY: &[&str] = &["read_memo", "update_todo", "list_core_versions", "create_server", "block_history", "player_stats"];
 
 const APP_WIDE: &[&str] = &["list_servers", "list_core_versions", "create_server"];
 
@@ -618,6 +620,11 @@ const TOOLS: &[Tool] = &[
     Tool { name: "restart_server", description: "Restart a server and wait until it is ready again, then return a short startup summary with errors. Players get disconnected.", args: &[SERVER], read_only: false, destructive: true },
     Tool { name: "send_command", description: "Send a console command to a running server (without leading slash), e.g. \"list\" or \"say hello\".", args: &[SERVER, ("command", "string", "Console command.", true)], read_only: false, destructive: true },
     Tool { name: "list_players", description: "Whitelist, ops, bans and known players of a server.", args: &[SERVER], read_only: true, destructive: false },
+    Tool { name: "world_overview", description: "The server's worlds (dimension id, size, last change), the world spawn and the user's map bookmarks. Call it first when the user names a place like \"spawn\" or \"my base\" to get its coordinates.", args: &[SERVER], read_only: true, destructive: false },
+    Tool { name: "block_history", description: "Who broke or placed which blocks, from the Monolab add-on's block log (Paper, Purpur, Leaf, Folia). Reads one day at a time: for \"last night\" ask for both days. Returns totals per player and the newest changes with coordinates.", args: &[SERVER, ("day", "string", "Day as YYYY-MM-DD (default: the newest day kept).", false), ("from", "string", "Earliest time of day, HH:MM (optional).", false), ("to", "string", "Latest time of day, HH:MM (optional).", false), ("player", "string", "Only this player (optional).", false), ("world", "string", "Dimension id such as minecraft:overworld (optional).", false), ("x", "integer", "Centre X of the area (give z too).", false), ("z", "integer", "Centre Z of the area.", false), ("radius", "integer", "Blocks around x and z (default 32).", false), ("action", "string", "break or place (optional).", false), ("block", "string", "Part of a block id, e.g. chest (optional).", false), ("limit", "integer", "Most changes to list (default 40, max 200).", false)], read_only: true, destructive: false },
+    Tool { name: "list_deaths", description: "Where, when and how players died, newest first.", args: &[SERVER, ("player", "string", "Only this player (optional).", false), ("limit", "integer", "Most deaths to list (default 40, max 200).", false)], read_only: true, destructive: false },
+    Tool { name: "player_positions", description: "Where each player was when the server last saved them.", args: &[SERVER, ("player", "string", "Only this player (optional).", false)], read_only: true, destructive: false },
+    Tool { name: "player_stats", description: "Play time, last visit, deaths, kills, blocks mined and distance for every player, or the full game statistics of one player.", args: &[SERVER, ("player", "string", "Player name for the full statistics (optional).", false), ("limit", "integer", "Most players to list (default 40, max 200).", false)], read_only: true, destructive: false },
     Tool { name: "read_memo", description: "The user's Memo tab for this server: to-dos with ids and done state, and memos with their text. Attached pictures come as file paths you can open to look at. Read it when the user mentions their memo, notes or to-dos.", args: &[SERVER], read_only: true, destructive: false },
     Tool { name: "update_todo", description: "Change the to-do list (board) in the user's Memo tab: action 'add' with text (and assignee), 'done' / 'open' with a to-do id from read_memo, 'status' with status todo, doing or done, or 'assign' with assignee (@handle, or empty to free it). Move a to-do to doing when you start it and done when you have finished it.", args: &[SERVER, ("action", "string", "add, done, open, status or assign.", true), ("id", "string", "To-do id from read_memo (all but add).", false), ("text", "string", "To-do text (add).", false), ("status", "string", "todo, doing or done (status).", false), ("assignee", "string", "@handle of a teammate (assign, or add).", false)], read_only: false, destructive: false },
     Tool { name: "studio_overview", description: "The server's studio (custom items, mobs, models, menus… that the Monolab add-on runs): every file by kind, whether it is on, and its problems. Read studio/AGENTS.md in the server folder first: it lists every kind and action.", args: &[SERVER], read_only: true, destructive: false },
@@ -675,6 +682,13 @@ fn invoke(app: &AppHandle, command: &str, body: Value) -> Result<Value, String> 
     let value = crate::web_invoke(app, command, &body)?;
     crate::note_writes(app, body.get("id").and_then(Value::as_str).unwrap_or_default(), command, &body, "AI");
     Ok(value)
+}
+
+fn linked(server: &str, text: String) -> Value {
+    if ON_HOST.with(|one| one.borrow().is_some()) || !text.contains(" in ") {
+        return Value::String(text);
+    }
+    Value::String(format!("{text}\n\n{}", world_tools::link_note(server)))
 }
 
 fn text<'a>(args: &'a Value, name: &str) -> Option<&'a str> {
@@ -1190,6 +1204,30 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
             Ok(Value::String(format!("Sent `{command}`. New console lines:\n{}", pretty(tail))))
         }
         "list_players" => invoke(app, "list_players", with(json!({}))),
+        "world_overview" => {
+            let worlds = invoke(app, "list_worlds", with(json!({})))?;
+            let marks = invoke(app, "list_bookmarks", with(json!({}))).unwrap_or(Value::Null);
+            let spawn = world_tools::home_world(&worlds)
+                .and_then(|home| invoke(app, "read_world_settings", with(home)).ok())
+                .and_then(|settings| world_tools::spawn_of(&settings));
+            Ok(linked(&id, world_tools::worlds_text(&worlds, &marks, spawn)))
+        }
+        "block_history" => world_tools::block_history(app, &id, args).map(Value::String),
+        "list_deaths" => {
+            let deaths = invoke(app, "list_deaths", with(json!({})))?;
+            let none = deaths.as_array().is_none_or(|all| all.is_empty());
+            let spots = if none { invoke(app, "list_player_spots", with(json!({}))).unwrap_or(Value::Null) } else { Value::Null };
+            let most = args.get("limit").and_then(Value::as_u64).unwrap_or(40).clamp(1, 200) as usize;
+            Ok(linked(&id, world_tools::deaths_text(&deaths, &spots, text(args, "player").unwrap_or_default(), most)))
+        }
+        "player_positions" => {
+            let spots = invoke(app, "list_player_spots", with(json!({})))?;
+            Ok(linked(&id, world_tools::spots_text(&spots, text(args, "player").unwrap_or_default())))
+        }
+        "player_stats" => {
+            let people = invoke(app, "list_players", with(json!({})))?;
+            world_tools::player_stats(app, &id, &people, args).map(Value::String)
+        }
         "list_backups" => invoke(app, "list_backups", with(json!({}))),
         "studio_overview" => invoke(app, "studio_overview", with(json!({}))),
         "studio_read" => invoke(app, "studio_read", with(json!({ "kind": need(args, "kind")?, "name": need(args, "name")? }))),
@@ -1442,6 +1480,14 @@ mod tests {
         ] {
             let tool = super::TOOLS.iter().find(|tool| tool.name == name).unwrap_or_else(|| panic!("{name}"));
             assert_eq!(tool.read_only, read_only, "{name}");
+        }
+    }
+
+    #[test]
+    fn world_tools_only_read() {
+        for name in ["world_overview", "block_history", "list_deaths", "player_positions", "player_stats"] {
+            let tool = super::TOOLS.iter().find(|tool| tool.name == name).unwrap_or_else(|| panic!("{name}"));
+            assert!(tool.read_only && !tool.destructive, "{name}");
         }
     }
 

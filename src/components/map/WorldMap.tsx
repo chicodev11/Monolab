@@ -358,14 +358,15 @@ export function WorldMap({
     wasWide.current = wide;
   }, [view, size, onDeep]);
 
+  const sized = size.w >= 16;
   useEffect(() => {
-    if (!focus || size.w < 16) return;
+    if (!focus || !sized) return;
     const zoomTo = focus.span ? Math.max(MIN_ZOOM, Math.min(MAX_VIEW, Math.log2(focus.span / size.w))) : Math.min(viewRef.current.zoom, 0);
     wasWide.current = true;
     const step = 2 ** zoomTo;
     setView({ zoom: zoomTo, x: focus.x - (size.w * step) / 2, z: focus.z - (size.h * step) / 2 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus?.n]);
+  }, [focus?.n, sized]);
   const [metric, setMetric] = useState<Metric | null>(null);
   const grids = useRef(new Map<string, StatGrid | null>());
   const [gridTick, setGridTick] = useState(0);

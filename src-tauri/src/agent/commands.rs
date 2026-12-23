@@ -242,6 +242,7 @@ pub(crate) fn claude_chat_open(
     session: String,
     mode: String,
     model: String,
+    effort: String,
     engine: String,
     code_mode: bool,
 ) -> Result<String, String> {
@@ -249,7 +250,7 @@ pub(crate) fn claude_chat_open(
         agent::codex_chat::open(&app, &server, session.is_empty(), &mode, &model)
     } else {
         agent::codex_chat::close_server(&server);
-        agent::claude_chat::open(&app, &server, &session, &mode, &model, code_mode)
+        agent::claude_chat::open(&app, &server, &session, &mode, &model, &effort, code_mode)
     }
 }
 
@@ -261,6 +262,15 @@ pub(crate) fn claude_chat_model(id: String, model: String) -> Result<(), String>
     } else {
         agent::claude_chat::set_model(&id, &model)
     }
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_effort(id: String, effort: String) -> Result<(), String> {
+    if agent::codex_chat::is_codex(&id) {
+        return Ok(());
+    }
+    agent::claude_chat::set_effort(&id, &effort)
 }
 
 #[tauri::command(async)]

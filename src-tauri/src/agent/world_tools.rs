@@ -1,0 +1,375 @@
+use std::collections::BTreeMap;
+
+use chrono::{Local, NaiveTime, TimeZone};
+use serde_json::{json, Value};
+use tauri::AppHandle;
+
+use crate::server::block_log::{search, BlockChange, Search};
+
+const DEFAULT_RADIUS: i64 = 32;
+const DEFAULT_ROWS: u64 = 40;
+const MOST_ROWS: u64 = 200;
+
+fn word<'a>(args: &'a Value, name: &str) -> &'a str {
+    args.get(name).and_then(Value::as_str).map(str::trim).unwrap_or_default()
+}
+
+fn whole(args: &Value, name: &str) -> Option<i64> {
+    let value = args.get(name)?;
+    value.as_i64().or_else(|| value.as_f64().map(|one| one.floor() as i64)).or_else(|| value.as_str()?.trim().parse().ok())
+}
+
+fn rows(args: &Value) -> usize {
+    args.get("limit").and_then(Value::as_u64).unwrap_or(DEFAULT_ROWS).clamp(1, MOST_ROWS) as usize
+}
+
+pub fn world_id(name: &str) -> String {
+    match name.trim() {
+        "" => String::new(),
+        "overworld" | "world" => "minecraft:overworld".into(),
+        "nether" | "the_nether" | "world_nether" => "minecraft:the_nether".into(),
+        "end" | "the_end" | "world_the_end" => "minecraft:the_end".into(),
+        other if other.contains(':') => other.into(),
+        other => format!("minecraft:{other}"),
+    }
+}
+
+fn clock(args: &Value, name: &str) -> Result<Option<NaiveTime>, String> {
+    let text = word(args, name);
+    if text.is_empty() {
+        return Ok(None);
+    }
+    NaiveTime::parse_from_str(text, "%H:%M").map(Some).map_err(|_| format!("`{name}` must look like 21:30."))
+}
+
+fn time_of(millis: u64) -> Option<NaiveTime> {
+    Local.timestamp_millis_opt(i64::try_from(millis).ok()?).single().map(|one| one.time())
+}
+
+fn date_text(seconds: u64) -> String {
+    i64::try_from(seconds)
+        .ok()
+        .filter(|one| *one > 0)
+        .and_then(|one| Local.timestamp_opt(one, 0).single())
+        .map(|one| one.format("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_else(|| "unknown".into())
+}
+
+fn short(block: &str) -> &str {
+    let name = block.split('[').next().unwrap_or(block);
+    name.strip_prefix("minecraft:").unwrap_or(name)
+}
+
+fn touched(one: &BlockChange) -> &str {
+    short(if one.action == "break" { &one.from } else { &one.to })
+}
+
+fn totals(found: &[BlockChange]) -> Vec<String> {
+    let mut people: BTreeMap<(&str, &str), BTreeMap<&str, usize>> = BTreeMap::new();
+    for one in found {
+        *people.entry((&one.player, &one.action)).or_default().entry(touched(one)).or_default() += 1;
+    }
+    let mut lines: Vec<(usize, String)> = people
+        .into_iter()
+        .map(|((player, action), blocks)| {
+            let count: usize = blocks.values().sum();
+            let mut blocks: Vec<(&str, usize)> = blocks.into_iter().collect();
+            blocks.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+            let most: Vec<String> = blocks.iter().take(6).map(|(name, count)| format!("{name} x{count}")).collect();
+            let rest = if blocks.len() > 6 { format!(", {} more kinds", blocks.len() - 6) } else { String::new() };
+            let player = if player.is_empty() { "(no player)" } else { player };
+            (count, format!("{player} {} {count}: {}{rest}", if action == "break" { "broke" } else { "placed" }, most.join(", ")))
+        })
+        .collect();
+    lines.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    lines.into_iter().take(30).map(|(_, line)| line).collect()
+}
+
+pub fn link_note(server: &str) -> String {
+    format!("To let the user open a place on the map, write a Markdown link like [the spot](map:{server}/WORLD/X/Y/Z), with WORLD as printed here and whole numbers.")
+}
+
+fn block_text(days: &[String], day: &str, found: &[BlockChange], most: usize) -> String {
+    let kept = days.iter().take(14).map(String::as_str).collect::<Vec<_>>().join(", ");
+    if found.is_empty() {
+        return format!("Nothing matches in the block log of {day}. Days kept: {kept}.");
+    }
+    let lines: Vec<String> = found
+        .iter()
+        .take(most)
+        .map(|one| {
+            let at = time_of(one.at).map(|time| time.format("%H:%M:%S").to_string()).unwrap_or_default();
+            let did = if one.action == "break" { "broke" } else { "placed" };
+            format!("{at} {} {did} {} at {} {} {} in {}", one.player, touched(one), one.x, one.y, one.z, one.world)
+        })
+        .collect();
+    let cut = if found.len() > most { format!(" (newest {most} of {})", found.len()) } else { String::new() };
+    format!(
+        "Block log of {day}, {} matching changes. Days kept: {kept}. Times are this computer's local time.\n\nTotals:\n{}\n\nChanges, newest first{cut}:\n{}",
+        found.len(),
+        totals(found).join("\n"),
+        lines.join("\n")
+    )
+}
+
+pub fn block_history(app: &AppHandle, id: &str, args: &Value) -> Result<String, String> {
+    let instance = crate::instance_by_id(app, id)?;
+    if !crate::block_log_supported(&instance) {
+        return Err(format!("The block log works on Paper, Purpur, Leaf and Folia servers. This one is {}.", instance.core));
+    }
+    let near = match (whole(args, "x"), whole(args, "z")) {
+        (Some(x), Some(z)) => {
+            let radius = whole(args, "radius").unwrap_or(DEFAULT_RADIUS).clamp(0, 10_000);
+            let small = |one: i64| i32::try_from(one).map_err(|_| "x and z are outside the world.".to_string());
+            Some((small(x)?, small(z)?, small(radius)?))
+        }
+        (None, None) => None,
+        _ => return Err("Give both x and z, or neither.".into()),
+    };
+    let action = word(args, "action");
+    if !matches!(action, "" | "break" | "place") {
+        return Err("`action` must be break or place.".into());
+    }
+    let (from, to) = (clock(args, "from")?, clock(args, "to")?);
+    let wanted = Search {
+        player: word(args, "player").to_string(),
+        world: world_id(word(args, "world")),
+        action: action.to_string(),
+        block: word(args, "block").trim_start_matches("minecraft:").to_string(),
+        near,
+    };
+    let asked = word(args, "day");
+    let (days, day, text) = tauri::async_runtime::block_on(crate::server::commands::block_log_day(app, &instance, asked))?;
+    if day.is_empty() {
+        return Ok("The block log is empty. It is written by the Monolab add-on (monolab_addon) while the server runs, so changes from before it was installed can't be found.".into());
+    }
+    if !asked.is_empty() && asked != day {
+        return Ok(format!("No block log was kept for {asked}. Days kept: {}.", days.join(", ")));
+    }
+    let mut found = search(&text, &wanted);
+    if from.is_some() || to.is_some() {
+        found.retain(|one| time_of(one.at).is_some_and(|at| from.is_none_or(|from| at >= from) && to.is_none_or(|to| at <= to)));
+    }
+    let out = block_text(&days, &day, &found, rows(args));
+    Ok(if found.is_empty() { out } else { format!("{out}\n\n{}", link_note(id)) })
+}
+
+fn text_of<'a>(one: &'a Value, key: &str) -> &'a str {
+    one.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+fn place_of(one: &Value) -> String {
+    let number = |key: &str| one.get(key).and_then(Value::as_f64).unwrap_or_default().floor() as i64;
+    format!("{} {} {} in {}", number("x"), number("y"), number("z"), world_id(text_of(one, "dimension")))
+}
+
+fn seconds_of(one: &Value, key: &str) -> u64 {
+    one.get(key).and_then(Value::as_u64).unwrap_or_default()
+}
+
+pub fn deaths_text(deaths: &Value, spots: &Value, player: &str, most: usize) -> String {
+    let mine = |name: &str| player.is_empty() || name.eq_ignore_ascii_case(player);
+    let recorded: Vec<&Value> = deaths.as_array().into_iter().flatten().filter(|one| mine(text_of(one, "player"))).collect();
+    if !recorded.is_empty() {
+        let lines: Vec<String> = recorded
+            .iter()
+            .take(most)
+            .map(|one| {
+                let why = if text_of(one, "text").is_empty() { text_of(one, "player") } else { text_of(one, "text") };
+                format!("{} {why} at {}", date_text(seconds_of(one, "at")), place_of(one))
+            })
+            .collect();
+        return format!("Deaths, newest first (at most 20 kept per player):\n{}", lines.join("\n"));
+    }
+    let last: Vec<String> = spots
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|one| mine(text_of(one, "name")))
+        .filter_map(|one| Some(format!("{} last died at {}", text_of(one, "name"), place_of(one.get("lastDeath").filter(|at| at.is_object())?))))
+        .take(most)
+        .collect();
+    if last.is_empty() {
+        return "No deaths are recorded.".into();
+    }
+    format!("The add-on has no death log here, so these are the last deaths in the player files (no time or cause):\n{}", last.join("\n"))
+}
+
+pub fn spots_text(spots: &Value, player: &str) -> String {
+    let lines: Vec<String> = spots
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|one| player.is_empty() || text_of(one, "name").eq_ignore_ascii_case(player))
+        .take(100)
+        .map(|one| format!("{} at {}, saved {}", text_of(one, "name"), place_of(one), date_text(seconds_of(one, "savedAt"))))
+        .collect();
+    if lines.is_empty() {
+        return "No saved player positions.".into();
+    }
+    format!("Positions from the player files. Someone online may have moved since the save; server_status shows who is online.\n{}", lines.join("\n"))
+}
+
+pub fn worlds_text(worlds: &Value, marks: &Value, spawn: Option<[i64; 3]>) -> String {
+    let mut out: Vec<String> = worlds
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|one| {
+            let size = one.get("sizeMib").and_then(Value::as_f64).unwrap_or_default();
+            let realm = text_of(one, "realm").replacen('.', ":", 1);
+            format!("{} ({}), {size:.0} MiB, changed {}", text_of(one, "name"), world_id(&realm), date_text(seconds_of(one, "modifiedAt")))
+        })
+        .collect();
+    if out.is_empty() {
+        return "No worlds yet. Start the server once to create one.".into();
+    }
+    if let Some([x, y, z]) = spawn {
+        out.push(format!("\nWorld spawn: {x} {y} {z} in minecraft:overworld"));
+    }
+    let marks: Vec<String> = marks
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|one| {
+            let note = text_of(one, "note");
+            format!("{} at {}{}", text_of(one, "name"), place_of(one), if note.is_empty() { String::new() } else { format!(" ({note})") })
+        })
+        .collect();
+    if !marks.is_empty() {
+        out.push(format!("\nThe user's map bookmarks:\n{}", marks.join("\n")));
+    }
+    out.join("\n")
+}
+
+fn hours(seconds: f64) -> String {
+    format!("{:.1} h", seconds / 3600.0)
+}
+
+pub fn player_stats(app: &AppHandle, id: &str, people: &Value, args: &Value) -> Result<String, String> {
+    use tauri::async_runtime::block_on;
+    let names: Vec<(String, String)> = people
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|one| (text_of(one, "uuid").to_ascii_lowercase(), text_of(one, "name").to_string()))
+        .filter(|(uuid, _)| !uuid.is_empty())
+        .collect();
+    let player = word(args, "player");
+    if !player.is_empty() {
+        let (uuid, name) =
+            names.iter().find(|(_, name)| name.eq_ignore_ascii_case(player)).ok_or_else(|| format!("No known player `{player}`. Call list_players."))?;
+        let info = block_on(crate::server::commands::player_info(app.clone(), id.to_string(), uuid.clone(), name.clone()))?;
+        let mut out = vec![format!("{name}: played {}", info.play_seconds.map_or_else(|| "unknown".into(), hours))];
+        if let Some(history) = &info.history {
+            out.push(format!("First seen {}, last seen {}", date_text(history.first_seen), date_text(history.last_seen)));
+        }
+        for group in &info.stats {
+            let most: Vec<String> =
+                group.entries.iter().take(12).map(|one| format!("{} {}", one.key.trim_start_matches("minecraft:"), one.value)).collect();
+            out.push(format!("{}: {}", group.id, most.join(", ")));
+        }
+        if info.stats.is_empty() {
+            out.push("No statistics file yet. The server writes it when the player leaves.".into());
+        }
+        out.push("Distances end in _one_cm and are in centimetres; times are in ticks (20 per second).".into());
+        return Ok(out.join("\n"));
+    }
+    let name_of = |uuid: &str| names.iter().find(|(one, _)| one == uuid).map_or_else(|| uuid.to_string(), |(_, name)| name.clone());
+    let times = block_on(crate::server::player_times::player_times(app.clone(), id.to_string()))?;
+    let mut ranks = block_on(crate::server::commands::player_ranks(app.clone(), id.to_string()))?;
+    ranks.sort_by(|a, b| b.play_seconds.total_cmp(&a.play_seconds));
+    if ranks.is_empty() {
+        return Ok("No player statistics yet. The server writes them when a player leaves.".into());
+    }
+    let most = rows(args);
+    let lines: Vec<String> = ranks
+        .iter()
+        .take(most)
+        .map(|one| {
+            let seen = times.iter().find(|time| time.uuid == one.uuid).map_or(0, |time| time.last_seen);
+            format!(
+                "{}: played {}, last seen {}, deaths {}, mob kills {}, player kills {}, blocks mined {}, travelled {:.1} km",
+                name_of(&one.uuid),
+                hours(one.play_seconds),
+                date_text(seen),
+                one.deaths,
+                one.mob_kills,
+                one.player_kills,
+                one.mined,
+                one.distance / 100_000.0
+            )
+        })
+        .collect();
+    let cut = if ranks.len() > most { format!(" (first {most} of {})", ranks.len()) } else { String::new() };
+    Ok(format!("Players by play time{cut}:\n{}", lines.join("\n")))
+}
+
+pub fn spawn_of(settings: &Value) -> Option<[i64; 3]> {
+    let list = settings.get("spawn").and_then(Value::as_array)?;
+    Some([list.first()?.as_i64()?, list.get(1)?.as_i64()?, list.get(2)?.as_i64()?])
+}
+
+pub fn home_world(worlds: &Value) -> Option<Value> {
+    let all = worlds.as_array()?;
+    let level = |one: &&Value| one.get("hasLevelData").and_then(Value::as_bool).unwrap_or(false);
+    let home = all.iter().filter(level).find(|one| matches!(text_of(one, "realm"), "" | "overworld")).or_else(|| all.iter().find(level))?;
+    Some(json!({ "world": text_of(home, "name") }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOG: &str = concat!(
+        "{\"at\":1700000000000,\"p\":\"Alex\",\"u\":\"a\",\"w\":\"minecraft:overworld\",\"x\":1,\"y\":64,\"z\":2,\"a\":\"break\",\"from\":\"minecraft:oak_log[axis=y]\",\"to\":\"minecraft:air\"}\n",
+        "{\"at\":1700000001000,\"p\":\"Alex\",\"u\":\"a\",\"w\":\"minecraft:overworld\",\"x\":90,\"y\":64,\"z\":2,\"a\":\"break\",\"from\":\"minecraft:stone\",\"to\":\"minecraft:air\"}\n",
+        "{\"at\":1700000002000,\"p\":\"Steve\",\"u\":\"s\",\"w\":\"minecraft:the_nether\",\"x\":3,\"y\":65,\"z\":4,\"a\":\"place\",\"from\":\"minecraft:air\",\"to\":\"minecraft:dirt\"}\n",
+    );
+
+    #[test]
+    fn finds_changes_by_place_person_and_block() {
+        let near = Search { near: Some((0, 0, 8)), ..Search::default() };
+        assert_eq!(search(LOG, &near).len(), 2);
+        let over = Search { world: world_id("overworld"), ..near };
+        assert_eq!(search(LOG, &over).len(), 1);
+        assert_eq!(search(LOG, &Search { player: "alex".into(), block: "stone".into(), ..Search::default() }).len(), 1);
+        assert_eq!(search(LOG, &Search { action: "place".into(), ..Search::default() })[0].player, "Steve");
+        let far = Search { near: Some((i32::MIN, i32::MAX, 5)), ..Search::default() };
+        assert!(search(LOG, &far).is_empty());
+    }
+
+    #[test]
+    fn sums_up_the_block_log() {
+        let found = search(LOG, &Search::default());
+        let out = block_text(&["2026-12-17".into()], "2026-12-17", &found, 2);
+        assert!(out.contains("Alex broke 2: oak_log x1, stone x1"), "{out}");
+        assert!(out.contains("Steve placed dirt at 3 65 4 in minecraft:the_nether"), "{out}");
+        assert!(out.contains("newest 2 of 3"), "{out}");
+        assert!(block_text(&["2026-12-17".into()], "2026-12-17", &[], 2).starts_with("Nothing matches"));
+    }
+
+    #[test]
+    fn names_worlds_like_the_game() {
+        assert_eq!(world_id("nether"), "minecraft:the_nether");
+        assert_eq!(world_id("my:moon"), "my:moon");
+        assert_eq!(world_id(""), "");
+    }
+
+    #[test]
+    fn tells_deaths_and_falls_back_to_player_files() {
+        let deaths = json!([{ "player": "Alex", "text": "Alex fell", "dimension": "minecraft:overworld", "x": 1.5, "y": 64.0, "z": -2.2, "at": 1_700_000_000 }]);
+        let spots = json!([{ "name": "Steve", "dimension": "overworld", "x": 0.0, "y": 70.0, "z": 0.0, "savedAt": 0, "lastDeath": { "dimension": "minecraft:the_end", "x": 5, "y": 6, "z": 7 } }]);
+        assert!(deaths_text(&deaths, &spots, "", 5).contains("Alex fell at 1 64 -3 in minecraft:overworld"));
+        assert!(deaths_text(&json!([]), &spots, "steve", 5).contains("Steve last died at 5 6 7 in minecraft:the_end"));
+        assert_eq!(deaths_text(&json!([]), &json!([]), "", 5), "No deaths are recorded.");
+        assert!(spots_text(&spots, "").contains("Steve at 0 70 0 in minecraft:overworld, saved unknown"));
+    }
+
+    #[test]
+    fn reads_times_of_day() {
+        assert!(clock(&json!({ "from": "21:30" }), "from").unwrap().is_some());
+        assert!(clock(&json!({}), "from").unwrap().is_none());
+        assert!(clock(&json!({ "from": "late" }), "from").is_err());
+    }
+}

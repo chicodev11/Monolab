@@ -5,6 +5,7 @@ import { tk, tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatContext, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
 import { chatEntry, lastUsage, savedCodeMode, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
 import { NO_SERVER } from "../../lib/teamServers";
+import { jumpToMap, spotOfLink } from "../../lib/mapJump";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
 import { DropdownMenu } from "../primitives";
@@ -86,17 +87,27 @@ function savedMode(engine: Engine): Mode {
 const CLAUDE_MODELS = [
   { value: "default", label: tr("Auto") },
   { value: "opusplan", label: tr("Plan: Opus, work: Sonnet") },
-  { value: "claude-opus-5-5", label: "Opus 5.5" },
+  { value: "claude-opus-5-6", label: "Opus 5.6" },
   { value: "claude-fable-5-2", label: "Fable 5.2" },
-  { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+  { value: "claude-sonnet-5-6", label: "Sonnet 5.6" },
   { value: "claude-haiku-5-5", label: "Haiku 5.5" },
+  { value: "claude-opus-5-5", label: "Opus 5.5" },
+  { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },
   { value: "claude-opus-5", label: "Opus 5" },
   { value: "claude-opus-4-8", label: "Opus 4.8" },
   { value: "claude-sonnet-5", label: "Sonnet 5" },
   { value: "claude-sonnet-4-6", label: "Sonnet 4.6" },
   { value: "claude-haiku-4-5", label: "Haiku 4.5" },
 ];
-const OLD_MODELS: Record<string, string> = { fable: "claude-fable-5-2", opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
+const OLD_MODELS: Record<string, string> = { fable: "claude-fable-5-2", opus: "claude-opus-5-6", sonnet: "claude-sonnet-5-6", haiku: "claude-haiku-5-5" };
+const TODO_TOOLS = new Set(["TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"]);
+const EFFORT_KEY = "monolab-claude-effort";
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const NO_EFFORT = new Set(["claude-haiku-4-5"]);
+function savedEffort() {
+  const value = remembered(EFFORT_KEY);
+  return EFFORTS.includes(value) ? value : "default";
+}
 function savedModel(engine: Engine) {
   const value = remembered(keyFor(MODEL_KEY, engine));
   if (engine === "codex") return /^[\w.-]{1,63}$/.test(value) ? value : "default";
@@ -209,7 +220,7 @@ type Picture = { mediaType: string; data: string; url: string };
 
 function inline(source: string, base: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const pattern = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\[[^\]\n]+\]\((https?:\/\/[^)\s]+)\))/g;
+  const pattern = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\[[^\]\n]+\]\(((?:https?:\/\/|map:)[^)\s]+)\))/g;
   let last = 0;
   let match: RegExpExecArray | null;
   let n = 0;
@@ -221,7 +232,16 @@ function inline(source: string, base: string): ReactNode[] {
     else if (match[3]) {
       const label = match[3].slice(1, match[3].indexOf("]"));
       const url = match[4];
-      out.push(
+      const spot = spotOfLink(url);
+      if (spot) {
+        out.push(
+          <button key={key} type="button" className="chat-place" data-tip={tr("Open on the map")} onClick={() => jumpToMap(spot)}>
+            <Icon name="map" />
+            {label}
+          </button>,
+        );
+      } else if (url.startsWith("map:")) out.push(label);
+      else out.push(
         <a key={key} href={url} onClick={(event) => { event.preventDefault(); void openUrl(url).catch(() => undefined); }}>
           {label}
         </a>,
@@ -583,8 +603,10 @@ export function ClaudeChat({
     if (engine !== "codex") return;
     void commands.codexModels().then(setCodexModels, () => setCodexModels([]));
   }, [engine]);
+  const [effort, setEffort] = useState(savedEffort);
   const modeRef = useRef(mode);
   const modelRef = useRef(pickedModel);
+  const effortRef = useRef(effort);
   const chatRef = useRef<string | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);
@@ -599,7 +621,7 @@ export function ClaudeChat({
         let start = emptyChat;
         if (target) for (const line of await commands.claudeChatHistory(server.id, engine, target === "last" ? "" : target)) start = applyLine(start, line);
         setModel(settle(start));
-        const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, engine, savedCodeMode());
+        const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, effortRef.current, engine, savedCodeMode());
         chatRef.current = id;
         setChatEntry(server.id, { chatId: id, ended: false });
         stick.current = true;
@@ -675,6 +697,13 @@ export function ClaudeChat({
     modelRef.current = next;
     remember(keyFor(MODEL_KEY, engine), next);
     if (chatRef.current) void commands.claudeChatModel(chatRef.current, next).catch((cause) => onError(String(cause)));
+  };
+
+  const changeEffort = (next: string) => {
+    setEffort(next);
+    effortRef.current = next;
+    remember(EFFORT_KEY, next);
+    if (chatRef.current) void commands.claudeChatEffort(chatRef.current, next).catch((cause) => onError(String(cause)));
   };
 
   useEffect(() => {
@@ -844,7 +873,7 @@ export function ClaudeChat({
                 </div>
               );
             case "tool":
-              return item.name === "TodoWrite" ? null : <ToolRow key={item.key} item={item} live={model.busy} />;
+              return TODO_TOOLS.has(item.name) ? null : <ToolRow key={item.key} item={item} live={model.busy} />;
             case "summary":
               return (
                 <details key={item.key} className="chat-summary">
@@ -878,7 +907,7 @@ export function ClaudeChat({
         {model.busy && !waiting && (
           <div className="chat-thinking">
             <span className="chat-spin" />
-            {tr("Thinking…")}
+            <span className="chat-thought">{model.thought || tr("Thinking…")}</span>
           </div>
         )}
       </div>
@@ -953,6 +982,18 @@ export function ClaudeChat({
                     : CLAUDE_MODELS
                 }
               />
+              {engine === "claude" && !NO_EFFORT.has(pickedModel) && (
+                <Dropdown
+                  value={effort}
+                  onChange={changeEffort}
+                  className="chat-pick"
+                  label={tr("Effort")}
+                  options={[
+                    { value: "default", label: tr("Default"), hint: tr("What Claude Code picks for the model") },
+                    ...EFFORTS.map((one) => ({ value: one, label: one, hint: one === "low" ? tr("Quick answers, uses the least") : one === "max" ? tr("Thinks the longest, uses the most") : undefined })),
+                  ]}
+                />
+              )}
               <DropdownMenu
                 align="start"
                 side="top"

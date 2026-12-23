@@ -2953,9 +2953,17 @@ pub(crate) async fn block_log(
     if !block_log_supported(&instance) {
         return Ok(server::block_log::BlockLogPage::default());
     }
-    let folder = format!("{}/blocks", remote_addon_data_dir(&instance));
-    let mut days: Vec<String> = if is_far(&instance) {
-        far_list(&app, &instance, &folder)
+    let (days, day, text) = block_log_day(&app, &instance, &day).await?;
+    if day.is_empty() {
+        return Ok(server::block_log::BlockLogPage { days, ..Default::default() });
+    }
+    Ok(server::block_log::page(days, day, &text, player.trim(), world.trim()))
+}
+
+pub(crate) async fn block_log_day(app: &AppHandle, instance: &ServerInstance, day: &str) -> Result<(Vec<String>, String, String), String> {
+    let folder = format!("{}/blocks", remote_addon_data_dir(instance));
+    let mut days: Vec<String> = if is_far(instance) {
+        far_list(app, instance, &folder)
             .await
             .unwrap_or_default()
             .into_iter()
@@ -2969,18 +2977,18 @@ pub(crate) async fn block_log(
     };
     days.sort();
     days.reverse();
-    let day = if days.contains(&day) { day } else { days.first().cloned().unwrap_or_default() };
+    let day = days.iter().find(|one| *one == day).or(days.first()).cloned().unwrap_or_default();
     if day.is_empty() {
-        return Ok(server::block_log::BlockLogPage { days, ..Default::default() });
+        return Ok((days, day, String::new()));
     }
     let path = format!("{folder}/{day}.jsonl");
-    let text = if is_far(&instance) {
-        String::from_utf8_lossy(&far_read_bytes(&app, &instance, &path, 64 * 1024 * 1024).await?).into_owned()
+    let text = if is_far(instance) {
+        String::from_utf8_lossy(&far_read_bytes(app, instance, &path, 64 * 1024 * 1024).await?).into_owned()
     } else {
         let full = Path::new(&instance.path).join(&path);
         off_runtime(move || fs::read_to_string(full).map_err(|error| format!("Could not read the block log: {error}")))?
     };
-    Ok(server::block_log::page(days, day, &text, player.trim(), world.trim()))
+    Ok((days, day, text))
 }
 
 #[tauri::command(async)]

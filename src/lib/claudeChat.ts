@@ -18,7 +18,7 @@ export type ChatItem =
   | { kind: "note"; key: string; text: string; tone: "muted" | "danger"; login?: boolean }
   | { kind: "summary"; key: string; text: string };
 
-export type ChatTodo = { content: string; activeForm: string; status: "pending" | "in_progress" | "completed" };
+export type ChatTodo = { content: string; activeForm: string; status: "pending" | "in_progress" | "completed"; id?: string; call?: string };
 
 type ChatLimit = { used: number; resetsAt: number };
 export type ChatUsage = { fiveHour?: ChatLimit; sevenDay?: ChatLimit; status?: string };
@@ -35,6 +35,7 @@ export type ChatModel = {
   serial: number;
   session?: string;
   todos?: ChatTodo[];
+  thought?: string;
 };
 
 export const NEW_CHAT = "[new-chat]";
@@ -63,6 +64,28 @@ function todosOf(input: unknown): ChatTodo[] | undefined {
     activeForm: text(one.activeForm),
     status: one.status === "completed" || one.status === "in_progress" ? one.status : "pending",
   }));
+}
+
+function withTask(todos: ChatTodo[] | undefined, name: string, input: unknown, call: string): ChatTodo[] | undefined {
+  if (!isObject(input)) return todos;
+  if (name === "TaskCreate") {
+    const kept = todos?.some((one) => one.status !== "completed") ? todos : [];
+    return [...kept, { content: text(input.subject), activeForm: text(input.activeForm) || text(input.subject), status: "pending", call }];
+  }
+  const id = String(input.taskId ?? "");
+  if (input.status === "deleted") return todos?.filter((one) => one.id !== id);
+  const status = input.status === "completed" || input.status === "in_progress" || input.status === "pending" ? input.status : undefined;
+  return todos?.map((one) =>
+    one.id !== id ? one : { ...one, status: status ?? one.status, content: text(input.subject) || one.content, activeForm: text(input.activeForm) || one.activeForm },
+  );
+}
+
+const THOUGHT_MOST = 160;
+
+export function thoughtLine(summary: string): string {
+  const last = summary.split(/\n+/).map((one) => one.replace(/[*_`#]/g, "").trim()).filter(Boolean).at(-1) ?? "";
+  const first = /^.+?[.!?。](?=\s|$)/.exec(last)?.[0] ?? last;
+  return first.length > THOUGHT_MOST ? `${first.slice(0, THOUGHT_MOST)}…` : first;
 }
 
 type Json = Record<string, unknown>;
@@ -95,7 +118,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
   const items = [...model.items];
   let serial = model.serial;
   const key = () => `c${++serial}`;
-  let { busy, model: name, session, todos } = model;
+  let { busy, model: name, session, todos, thought } = model;
   let usage = model.usage;
   let context = model.context;
 
@@ -110,6 +133,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
     case "user": {
       const body = isObject(message.message) ? message.message : {};
       const content = body.content;
+      if (typeof content === "string" || (Array.isArray(content) && content.some((one) => isObject(one) && one.type === "text"))) thought = undefined;
       const whole = typeof content === "string" ? content : Array.isArray(content) ? content.map((one) => (isObject(one) && one.type === "text" ? text(one.text) : "")).join("\n") : "";
       if (message.isCompactSummary === true || whole.trimStart().startsWith(SUMMARY_START)) {
         items.push({ kind: "summary", key: key(), text: whole.trim() });
@@ -138,6 +162,10 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
         if (block.type === "tool_result") {
           const id = text(block.tool_use_id);
           const at = items.findIndex((one) => one.kind === "tool" && one.id === id);
+          if (todos?.some((one) => one.call === id)) {
+            const number = /#(\d+)/.exec(resultText(block.content))?.[1];
+            todos = number && block.is_error !== true ? todos.map((one) => (one.call === id ? { ...one, id: number } : one)) : todos.filter((one) => one.call !== id);
+          }
           if (at >= 0) {
             const tool = items[at] as Extract<ChatItem, { kind: "tool" }>;
             items[at] = { ...tool, result: resultText(block.content), failed: block.is_error === true };
@@ -175,7 +203,9 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       const content = Array.isArray(body.content) ? body.content : [];
       for (const block of content) {
         if (!isObject(block)) continue;
-        if (block.type === "text") {
+        if (block.type === "thinking") {
+          thought = thoughtLine(text(block.thinking)) || thought;
+        } else if (block.type === "text") {
           const full = text(block.text);
           const at = items.findIndex((one) => one.kind === "assistant" && one.streaming);
           if (at >= 0) items[at] = { ...(items[at] as Extract<ChatItem, { kind: "assistant" }>), text: full, streaming: false };
@@ -184,6 +214,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
           const id = text(block.id);
           if (block.name === "TodoWrite") todos = todosOf(block.input) ?? todos;
           if (!items.some((one) => one.kind === "tool" && one.id === id)) {
+            if (block.name === "TaskCreate" || block.name === "TaskUpdate") todos = withTask(todos, block.name, block.input, id);
             items.push({ kind: "tool", key: key(), id, name: text(block.name), input: isObject(block.input) ? block.input : {} });
           }
         }
@@ -209,6 +240,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
     }
     case "result": {
       busy = false;
+      thought = undefined;
       for (let at = 0; at < items.length; at += 1) {
         const one = items[at];
         if (one.kind === "assistant" && one.streaming) items[at] = { ...one, streaming: false };
@@ -263,7 +295,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
     default:
       return model;
   }
-  return { items, busy, model: name, serial, usage, context, session, todos };
+  return { items, busy, model: name, serial, usage, context, session, todos, thought };
 }
 
 export function markAnswered(model: ChatModel, requestId: string, answer: "allow" | "always" | "deny"): ChatModel {
@@ -277,6 +309,7 @@ export function settle(model: ChatModel): ChatModel {
   return {
     ...model,
     busy: false,
+    thought: undefined,
     items: model.items.map((one) =>
       one.kind === "assistant" && one.streaming
         ? { ...one, streaming: false }

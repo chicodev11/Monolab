@@ -74,6 +74,32 @@ pub fn page(days: Vec<String>, day: String, text: &str, player: &str, world: &st
     BlockLogPage { days, day, players, changes, more }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Search {
+    pub player: String,
+    pub world: String,
+    pub action: String,
+    pub block: String,
+    pub near: Option<(i32, i32, i32)>,
+}
+
+impl Search {
+    fn takes(&self, one: &BlockChange) -> bool {
+        let block = if one.action == "break" { &one.from } else { &one.to };
+        (self.player.is_empty() || one.player.eq_ignore_ascii_case(&self.player))
+            && (self.world.is_empty() || one.world == self.world)
+            && (self.action.is_empty() || one.action == self.action)
+            && (self.block.is_empty() || block.contains(&self.block))
+            && self.near.is_none_or(|(x, z, radius)| x.abs_diff(one.x).max(z.abs_diff(one.z)) <= radius.unsigned_abs())
+    }
+}
+
+pub fn search(text: &str, wanted: &Search) -> Vec<BlockChange> {
+    let mut found: Vec<BlockChange> = text.lines().filter_map(line_of).filter(|one| wanted.takes(one)).collect();
+    found.reverse();
+    found
+}
+
 pub const MOST_MOVES: usize = 200_000;
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
