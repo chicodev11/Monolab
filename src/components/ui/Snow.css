@@ -1,3 +1,4 @@
-.snow { position: fixed; z-index: -1; border-radius: inherit; background: var(--panel); pointer-events: none; }
+.snow { position: fixed; z-index: -1; border-radius: inherit; pointer-events: none; }
+.workspace > .snow { background: var(--panel); }
 .app-shell.wb .wb-body > .workspace:has(> .snow) { background: transparent; }
 .titlebar-extra .snow-button:not(.on) { color: var(--text-4); }
