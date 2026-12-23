@@ -82,7 +82,7 @@ import { AppSettingsModal } from "./app/modals/AppSettings";
 import { ModpackModal } from "./app/modals/Modpack";
 import { CreateWizard } from "./app/modals/CreateWizard";
 import { Overlays } from "./app/Overlays";
-import { TitleCrumbs, TitleLive } from "./app/TitleParts";
+import { PanelTitle, TitleCrumbs, TitleLive } from "./app/TitleParts";
 import { TaskTray } from "./app/TaskTray";
 import "./App.css";
 
@@ -104,6 +104,7 @@ function App() {
         </Suspense>
       )}
       <DragScroll />
+      <Snow />
       <TitleBar
         title={onMonolink ? `${monolinkHost || "Monolink"} · Monolink` : "Monolab"}
         nav={{
@@ -176,7 +177,6 @@ function App() {
       <div className="wb-body">
         <HomeRail app={app} />
       <section className="workspace" key={selected && page === "instance" ? `in-${selected.id}` : "home"}>
-        <Snow />
         {selected && page === "instance" ? (
           <ServerScreen app={app} />
         ) : homeView === "agent" && !onWeb ? (
@@ -247,6 +247,7 @@ function App() {
                 <Icon name="close" />
               </button>
             )}
+            <PanelTitle app={app} />
             <PrecheckModal app={app} />
             <JavaModal app={app} />
             <WebAccountModal app={app} />

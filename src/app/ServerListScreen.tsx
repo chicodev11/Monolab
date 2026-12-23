@@ -28,6 +28,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
   });
   return (
 <>
+        <h1 className="page-title">{t("nav.servers")}</h1>
         <header className="topbar">
           <div className="topbar-title home-title">
             <SearchField value={filter} onChange={setFilter} placeholder={t("top.search")} />

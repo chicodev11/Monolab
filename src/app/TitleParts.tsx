@@ -3,8 +3,24 @@ import { Icon } from "../components/ui/Icon";
 import { t, tr } from "../lib/i18n";
 import type { AppController } from "./useAppController";
 
+function placeName({ homeView, modal }: AppController): [string, string] {
+  const here: Record<string, [string, string]> = {
+    web: ["globe", tr("Web panel")],
+    monolink: ["users", "Monolink"],
+    tasks: ["schedule", tr("Scheduled tasks")],
+    sftp: ["sftp", "SFTP"],
+    trash: ["trash", tr("Trash")],
+  };
+  return here[modal] ?? (homeView === "agent" ? ["sparkles", tr("Agent")] : homeView === "client" ? ["play", tr("Home")] : ["server", t("nav.servers")]);
+}
+
+export function PanelTitle({ app }: { app: AppController }) {
+  if (!["web", "monolink", "tasks", "sftp"].includes(app.modal)) return null;
+  return <h1 className="page-title">{placeName(app)[1]}</h1>;
+}
+
 export function TitleCrumbs({ app }: { app: AppController }) {
-  const { goHome, homeView, modal, page, selected, serverIcons } = app;
+  const { goHome, page, selected, serverIcons } = app;
   if (page === "instance" && selected)
     return (
       <>
@@ -16,15 +32,7 @@ export function TitleCrumbs({ app }: { app: AppController }) {
         </strong>
       </>
     );
-  const here: Record<string, [string, string]> = {
-    web: ["globe", tr("Web panel")],
-    monolink: ["users", "Monolink"],
-    tasks: ["schedule", tr("Scheduled tasks")],
-    sftp: ["sftp", "SFTP"],
-    trash: ["trash", tr("Trash")],
-  };
-  const [icon, label] =
-    here[modal] ?? (homeView === "agent" ? ["sparkles", tr("Agent")] : homeView === "client" ? ["play", tr("Home")] : ["server", t("nav.servers")]);
+  const [icon, label] = placeName(app);
   return (
     <strong data-tauri-drag-region>
       <Icon name={icon} />

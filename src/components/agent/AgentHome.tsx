@@ -374,6 +374,7 @@ export function AgentHome({
   if (!servers.length) {
     return (
       <div className="agent-home empty">
+        {!compact && <h1 className="page-title">{tr("Agent")}</h1>}
         <EmptyState
           icon="sparkles"
           title={tr("No servers yet")}
@@ -387,6 +388,7 @@ export function AgentHome({
   const side = (
     <aside className="agent-side" aria-label={tr("Conversations")}>
       <div className="agent-side-top">
+        {!compact && <h1 className="page-title">{tr("Agent")}</h1>}
         {compact && (
           <button
             type="button"

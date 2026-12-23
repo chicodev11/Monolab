@@ -5,6 +5,10 @@
 .pack-count { display: inline-flex; align-items: center; gap: 4px; color: var(--text-4); font-size: var(--fs-label); }
 .pack-count svg { width: 13px; height: 13px; }
 
+.page-title { flex: none; margin: 0 0 16px; color: var(--text); font-size: 24px; font-weight: 600; line-height: 30px; }
+.workspace > .page-title { margin: 12px 24px 0; }
+.agent-side-top > .page-title { margin: -4px 8px 8px; }
+.agent-home.empty > .page-title { place-self: start; margin: 12px 24px 0; }
 .tasks-page { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .task-last svg { width: 13px; height: 13px; flex: none; }
 .task-last.ok { color: var(--text-3); }
