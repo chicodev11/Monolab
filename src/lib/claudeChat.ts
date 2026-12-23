@@ -35,6 +35,7 @@ export type ChatModel = {
   model: string;
   serial: number;
   session?: string;
+  version?: string;
   todos?: ChatTodo[];
   thought?: string;
 };
@@ -137,7 +138,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
   const items = [...model.items];
   let serial = model.serial;
   const key = () => `c${++serial}`;
-  let { busy, model: name, session, todos, thought } = model;
+  let { busy, model: name, session, version, todos, thought } = model;
   let usage = model.usage;
   let context = model.context;
 
@@ -146,6 +147,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       if (message.subtype === "init") {
         name = text(message.model) || name;
         session = text(message.session_id) || session;
+        version = text(message.claude_code_version) || version;
       }
       break;
     }
@@ -323,7 +325,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
     default:
       return model;
   }
-  return { items, busy, model: name, serial, usage, context, session, todos, thought };
+  return { items, busy, model: name, serial, usage, context, session, version, todos, thought };
 }
 
 export function markAnswered(model: ChatModel, requestId: string, answer: "allow" | "always" | "deny"): ChatModel {

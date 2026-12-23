@@ -5490,5 +5490,16 @@
   "Sound": "소리",
   "Snow": "눈",
   "Stop the snow": "눈 그치기",
-  "Let it snow": "눈 내리기"
+  "Let it snow": "눈 내리기",
+  "Low effort": "낮음",
+  "Medium effort": "중간",
+  "High effort": "높음",
+  "Extra high effort": "매우 높음",
+  "Maximum effort": "최대",
+  "Agent and model": "에이전트와 모델",
+  "Search all models and agents": "모든 모델 및 에이전트 검색",
+  "{0} opens in a new chat.": "{0}은(는) 새 대화에서 시작해요.",
+  "Needs Claude Code {0} or later": "Claude Code {0} 이상 필요",
+  "Copy {0} to run in a terminal": "터미널에서 실행할 {0} 명령 복사",
+  "Update command": "업데이트 명령"
 }

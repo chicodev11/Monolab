@@ -1,11 +1,11 @@
 import { tr } from "../../lib/i18n";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { stillMotion } from "../../lib/motion";
 import { stepFocus } from "../../lib/stepFocus";
 
-type DropdownOption = { value: string; label: string; hint?: string };
+type DropdownOption = { value: string; label: string; hint?: string; mark?: ReactNode };
 
 type Spot = {
   left?: number;
@@ -161,7 +161,7 @@ export function Dropdown({
           setOpenList((previous) => !previous);
         }}
       >
-        {icon && <Icon name={icon} />}
+        {current?.mark ?? (icon && <Icon name={icon} />)}
         {label && <span className="dropdown-label">{label}</span>}
         <span className={current ? "dropdown-value" : "placeholder"}>
           {current?.label ?? placeholder}
@@ -211,6 +211,7 @@ export function Dropdown({
                     if (!order) setOpenList(false);
                   }}
                 >
+                  {option.mark}
                   <span>{option.label}</span>
                   {option.hint && <small>{option.hint}</small>}
                   {option.value === value && <Icon name="check" />}

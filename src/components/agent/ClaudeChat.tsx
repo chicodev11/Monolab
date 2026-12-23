@@ -9,16 +9,16 @@ import { jumpToMap, spotOfLink } from "../../lib/mapJump";
 import { useAgentScreen, withScreen } from "../../lib/agentScreen";
 import { turnChanges } from "../../lib/turnChanges";
 import { Icon } from "../ui/Icon";
-import { Dropdown } from "../ui/Dropdown";
 import { DropdownMenu } from "../primitives";
 import { ChangePreview, changeOf } from "./ChangePreview";
 import { ChatPictures } from "./ChatPictures";
 import { ScreenChip } from "./ScreenChip";
 import { changeOfItem, TurnChanges } from "./TurnChanges";
+import { AgentPicker } from "./AgentPicker";
+import { EFFORTS, rememberClaudeVersion, rememberModel, savedModel } from "../../lib/agentModels";
 import { ServicesContext } from "../../lib/services";
 
 const MODE_KEY = "monolab-claude-permission-2";
-const MODEL_KEY = "monolab-claude-model-v2";
 const ALLOW_ALL_SEEN_KEY = "monolab-agent-allow-all-warned";
 type Mode = "default" | "acceptEdits" | "auto" | "bypassPermissions";
 function remembered(key: string) {
@@ -89,37 +89,12 @@ function savedMode(engine: Engine): Mode {
   const value = remembered(keyFor(MODE_KEY, engine));
   return value === "default" || value === "bypassPermissions" || (value === "auto" && engine === "claude") ? value : "acceptEdits";
 }
-const CLAUDE_MODELS = [
-  { value: "default", label: tr("Auto") },
-  { value: "opusplan", label: tr("Plan: Opus, work: Sonnet") },
-  { value: "claude-opus-5-6", label: "Opus 5.6" },
-  { value: "claude-fable-5-2", label: "Fable 5.2" },
-  { value: "claude-sonnet-5-6", label: "Sonnet 5.6" },
-  { value: "claude-haiku-5-5", label: "Haiku 5.5" },
-  { value: "claude-opus-5-5", label: "Opus 5.5" },
-  { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },
-  { value: "claude-opus-5", label: "Opus 5" },
-  { value: "claude-opus-4-8", label: "Opus 4.8" },
-  { value: "claude-sonnet-5", label: "Sonnet 5" },
-  { value: "claude-sonnet-4-6", label: "Sonnet 4.6" },
-  { value: "claude-haiku-4-5", label: "Haiku 4.5" },
-];
-const OLD_MODELS: Record<string, string> = { fable: "claude-fable-5-2", opus: "claude-opus-5-6", sonnet: "claude-sonnet-5-6", haiku: "claude-haiku-5-5" };
 const TODO_TOOLS = new Set(["TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"]);
 const EFFORT_KEY = "monolab-claude-effort";
-const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
-const NO_EFFORT = new Set(["claude-haiku-4-5"]);
 function savedEffort() {
   const value = remembered(EFFORT_KEY);
   return EFFORTS.includes(value) ? value : "default";
 }
-function savedModel(engine: Engine) {
-  const value = remembered(keyFor(MODEL_KEY, engine));
-  if (engine === "codex") return /^[\w.-]{1,63}$/.test(value) ? value : "default";
-  const named = OLD_MODELS[value] ?? value;
-  return CLAUDE_MODELS.some((one) => one.value === named) ? named : CLAUDE_MODELS[0].value;
-}
-
 function untilText(at: number) {
   const left = Math.max(0, at * 1000 - Date.now());
   const minutes = Math.round(left / 60000);
@@ -524,6 +499,7 @@ export function ClaudeChat({
   seed,
   onError,
   onLogin,
+  onAgent,
 }: {
   server: { id: string; name: string };
   engine: Engine;
@@ -531,6 +507,7 @@ export function ClaudeChat({
   seed?: { serial: number; text: string } | null;
   onError: (message: string) => void;
   onLogin: () => void;
+  onAgent: (agent: string, model?: string) => void;
 }) {
   const { model, chatId: chat, ended } = useChatEntry(server.id);
   const setModel = useCallback(
@@ -615,11 +592,6 @@ export function ClaudeChat({
   };
   const [mode, setMode] = useState<Mode>(() => savedMode(engine));
   const [pickedModel, setPickedModel] = useState(() => savedModel(engine));
-  const [codexModels, setCodexModels] = useState<{ slug: string; name: string; description: string }[]>([]);
-  useEffect(() => {
-    if (engine !== "codex") return;
-    void commands.codexModels().then(setCodexModels, () => setCodexModels([]));
-  }, [engine]);
   const [effort, setEffort] = useState(savedEffort);
   const modeRef = useRef(mode);
   const modelRef = useRef(pickedModel);
@@ -665,6 +637,7 @@ export function ClaudeChat({
         if (gone) return;
         if (state.id && chatEntry(server.id).chatId === state.id) {
           chatRef.current = state.id;
+          if (engine === "codex") void commands.claudeChatModel(state.id, modelRef.current).catch(() => undefined);
           setOpening(false);
           return;
         }
@@ -674,6 +647,7 @@ export function ClaudeChat({
           start = settle(start);
           for (const line of state.pending) start = applyLine(start, line);
           chatRef.current = state.id;
+          if (engine === "codex") void commands.claudeChatModel(state.id, modelRef.current).catch(() => undefined);
           setChatEntry(server.id, { chatId: state.id, model: start, ended: false });
           setOpening(false);
         } else {
@@ -688,6 +662,10 @@ export function ClaudeChat({
       gone = true;
     };
   }, [engine, onError, open, server.id, session]);
+
+  useEffect(() => {
+    if (model.version) rememberClaudeVersion(model.version);
+  }, [model.version]);
 
   const compactAt = useCompactAt();
   const compactNow = useRef(compactAt);
@@ -720,7 +698,7 @@ export function ClaudeChat({
   const changeModel = (next: string) => {
     setPickedModel(next);
     modelRef.current = next;
-    remember(keyFor(MODEL_KEY, engine), next);
+    rememberModel(engine, next);
     if (chatRef.current) void commands.claudeChatModel(chatRef.current, next).catch((cause) => onError(String(cause)));
   };
 
@@ -1006,32 +984,7 @@ export function ClaudeChat({
               >
                 <Icon name="plus" />
               </button>
-              <Dropdown
-                value={pickedModel}
-                onChange={changeModel}
-                className="chat-pick"
-                label={tr("Model")}
-                options={
-                  engine === "codex"
-                    ? [
-                        { value: "default", label: tr("Default model"), hint: tr("Your Codex setting, or the first model below if Codex can't use it here") },
-                        ...codexModels.map((one) => ({ value: one.slug, label: one.name, hint: one.description })),
-                      ]
-                    : CLAUDE_MODELS
-                }
-              />
-              {engine === "claude" && !NO_EFFORT.has(pickedModel) && (
-                <Dropdown
-                  value={effort}
-                  onChange={changeEffort}
-                  className="chat-pick"
-                  label={tr("Effort")}
-                  options={[
-                    { value: "default", label: tr("Default"), hint: tr("What Claude Code picks for the model") },
-                    ...EFFORTS.map((one) => ({ value: one, label: one, hint: one === "low" ? tr("Quick answers, uses the least") : one === "max" ? tr("Thinks the longest, uses the most") : undefined })),
-                  ]}
-                />
-              )}
+              <AgentPicker agent={engine} model={pickedModel} onModel={changeModel} effort={effort} onEffort={changeEffort} onAgent={onAgent} />
               <DropdownMenu
                 align="start"
                 side="top"

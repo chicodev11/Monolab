@@ -1,0 +1,35 @@
+.agent-mark { display: inline-grid; flex: none; place-items: center; }
+.agent-mark > :is(svg, img) { width: 18px; height: 18px; }
+.agent-mark > img { filter: brightness(0) invert(1); opacity: 0.85; }
+.agent-mark > .icon-claude { color: var(--claude); }
+.agent-pick { display: inline-flex; align-items: center; min-width: 0; height: 28px; gap: 6px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-3); font: inherit; font-size: var(--fs-label); white-space: nowrap; cursor: pointer; transition: background var(--fast); }
+.agent-pick:hover, .agent-pick.open { background: var(--raise); }
+.agent-pick strong { overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; }
+.agent-pick > svg { width: 14px; height: 14px; flex: none; }
+.agent-pick .agent-mark > :is(svg, img) { width: 15px; height: 15px; }
+.dropdown-menu.agent-picker { z-index: 320; max-width: none; padding: 0; overflow: hidden; }
+.agent-picker-search { display: flex; flex: none; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); color: var(--text-3); }
+.agent-picker-search svg { width: 16px; height: 16px; flex: none; }
+.agent-picker-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text); font: inherit; font-size: var(--fs-body); outline: none; }
+.agent-picker-body { display: grid; flex: 1; grid-template-columns: 52px minmax(0, 1fr); min-height: 0; }
+.agent-picker-rail { display: flex; flex-direction: column; min-height: 0; gap: 4px; padding: 8px; border-right: 1px solid var(--line); overflow-y: auto; scrollbar-width: none; }
+.dropdown-menu .agent-picker-rail > button { display: grid; flex: none; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; }
+.dropdown-menu .agent-picker-rail > button.on { background: var(--raise-hover); }
+.agent-picker-list { display: flex; flex-direction: column; min-height: 0; gap: 2px; padding: 8px; overflow-y: auto; }
+.agent-picker-list > button { flex: none; min-height: 36px; padding-block: 6px; }
+.agent-picker-list > button:disabled { background: transparent; color: var(--text-4); cursor: default; }
+.agent-picker-list > p { margin: 0; padding: 8px 12px; color: var(--text-3); font-size: var(--fs-label); }
+.agent-picker-list > hr { flex: none; width: 100%; height: 1px; margin: 6px 0; border: 0; background: var(--line); }
+.agent-picker-need { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 0 0 4px 12px; color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
+.dropdown-menu .agent-picker-need > button { flex: none; min-height: 28px; gap: 6px; padding: 0 10px; border: 1px solid var(--line); font-size: var(--fs-label); }
+.agent-picker-need svg { width: 13px; height: 13px; }
+.agent-picker-effort { display: flex; flex: none; align-items: center; gap: 12px; min-height: 48px; padding: 0 8px 0 14px; border-top: 1px solid var(--line); }
+.agent-picker-effort > strong { min-width: 62px; color: var(--text); font-size: var(--fs-body); font-weight: 600; }
+.agent-picker-track { position: relative; display: flex; flex: 1; align-items: center; justify-content: space-between; min-width: 0; height: 16px; padding: 0 9px; border-radius: 8px; background: linear-gradient(to right, var(--text) calc(11px + (100% - 22px) * var(--at)), var(--raise-hover) 0); }
+.agent-picker-track > i { width: 4px; height: 4px; border-radius: 50%; background: var(--text-3); }
+.agent-picker-track > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 8px; outline-offset: 4px; background: transparent; appearance: none; cursor: pointer; }
+.agent-picker-track > input::-webkit-slider-thumb { width: 22px; height: 22px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--panel); appearance: none; }
+.dropdown-menu .agent-picker-effort > button { min-height: 32px; padding: 0 10px; font-size: var(--fs-label); }
+.dropdown-menu .agent-picker-effort > button:disabled { visibility: hidden; }
+.dropdown-menu button.chosen .agent-mark > svg { margin-left: 0; }
+.dropdown-menu button.chosen .agent-mark > .icon-claude { color: var(--claude); }

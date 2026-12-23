@@ -11,6 +11,8 @@ import { tr } from "../../lib/i18n";
 import { NO_SERVER } from "../../lib/teamServers";
 import { DropdownMenu, EmptyState, List, ListRow, LongText } from "../primitives";
 import { ChatUsage, ClaudeChat, type Engine } from "./ClaudeChat";
+import { rememberModel, savedModel } from "../../lib/agentModels";
+import { AgentPicker } from "./AgentPicker";
 import { SkillsPanel } from "./SkillsPanel";
 import { ServerRules } from "../servers/ServerRules";
 import { AGENT_KEY, AcpPanel } from "./AcpPanel";
@@ -344,6 +346,7 @@ export function AgentPage({
   confirm,
   startSession = "",
   onNewChat,
+  onAgent,
   listHidden = false,
   onSessionsChanged,
   head,
@@ -356,6 +359,7 @@ export function AgentPage({
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
   startSession?: string;
   onNewChat: () => void;
+  onAgent: (agent: string, model?: string) => void;
   listHidden?: boolean;
   onSessionsChanged?: () => void;
   head?: ReactNode;
@@ -499,6 +503,7 @@ export function AgentPage({
     <div className="claude-page">
       <div className="claude-bar">
         {head}
+        {!more && (installed === false || codexOut) && <AgentPicker agent={engine} model={savedModel(engine)} onModel={(model) => rememberModel(engine, model)} onAgent={onAgent} />}
         <span className="claude-bar-gap" />
         {!more && <ChatUsage server={server.id} engine={engine} />}
         <DropdownMenu
@@ -582,7 +587,7 @@ export function AgentPage({
         />
       )}
       {more ? (
-        <AcpPanel server={server} onError={onError} chatId={acpChat} onChanged={onSessionsChanged} onNewChat={onNewChat} wanted={acpWanted} />
+        <AcpPanel server={server} onError={onError} chatId={acpChat} onChanged={onSessionsChanged} onNewChat={onNewChat} onAgent={onAgent} wanted={acpWanted} />
       ) : installed === false ? (
         <EmptyState
           icon="terminal"
@@ -675,6 +680,7 @@ export function AgentPage({
               seed={seed}
               onError={onError}
               onLogin={() => startLogin(engine, accounts?.current ?? "default")}
+              onAgent={onAgent}
             />
         </div>
         </>

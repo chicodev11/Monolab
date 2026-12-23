@@ -11,6 +11,7 @@ import {
   readLastChat,
   rememberLastChat,
   saveCodeMode,
+  savedCodeMode,
 } from "../../lib/claudeChatStore";
 import {
   isSharedRef,
@@ -21,7 +22,9 @@ import {
 import { EmptyState, List, ListRow } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { AGENT_KEY } from "./AcpPanel";
+import { AgentMark } from "./AgentMark";
 import { AgentPage } from "./AgentPage";
+import { rememberModel } from "../../lib/agentModels";
 import { NewChatDialog, type NewChatAgent } from "./NewChatDialog";
 import { AgentSidePanel } from "./AgentSidePanel";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
@@ -322,6 +325,11 @@ export function AgentHome({
     setAsking(null);
     go(server, engine === "codex" ? NEW_CODEX_CHAT : "");
   };
+  const switchAgent = (server: string, agent: string, model?: string) => {
+    if (model && !agent.startsWith("acp:")) rememberModel(agent, model);
+    if (agent === "codex" && codexChats[server]) go(server, CODEX_CHAT);
+    else create(server, agent, savedCodeMode());
+  };
   const needle = query.trim().toLowerCase();
   const current = servers.find((one) => one.id === shown?.server);
 
@@ -573,12 +581,12 @@ export function AgentHome({
                                     aria-label={tr("Working")}
                                   />
                                 ) : (
-                                  <Icon
-                                    name={
+                                  <AgentMark
+                                    agent={
                                       one.id === CODEX_CHAT
-                                        ? "terminal"
+                                        ? "codex"
                                         : one.agent
-                                          ? "workflow"
+                                          ? `acp:${one.agent}`
                                           : "claude"
                                     }
                                   />
@@ -679,6 +687,7 @@ export function AgentHome({
                   server={{ id: current.id, name: current.name }}
                   startSession={shown.session}
                   onNewChat={() => setAsking(current.id)}
+                  onAgent={(agent, model) => switchAgent(current.id, agent, model)}
                   listHidden
                   onSessionsChanged={load}
                   onError={onError}

@@ -8,6 +8,7 @@ import { commands } from "../../lib/ipc";
 import { Switch } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
+import { AgentMark } from "./AgentMark";
 import "./NewChatDialog.css";
 
 export type NewChatAgent = string;
@@ -55,12 +56,12 @@ export function NewChatDialog({
   }, [open]);
 
   const agents = [
-    { value: "claude", label: "Claude" },
-    { value: "codex", label: "Codex" },
+    { value: "claude", label: "Claude", mark: <AgentMark agent="claude" /> },
+    { value: "codex", label: "Codex", mark: <AgentMark agent="codex" /> },
     ...(acp ?? [])
       .filter((one) => one.ready || one.download)
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((one) => ({ value: `acp:${one.id}`, label: one.name, hint: one.ready ? "ACP" : tr("Download") })),
+      .map((one) => ({ value: `acp:${one.id}`, label: one.name, hint: one.ready ? "ACP" : tr("Download"), mark: <AgentMark agent={`acp:${one.id}`} /> })),
   ];
   const create = () => {
     if (!server) return;

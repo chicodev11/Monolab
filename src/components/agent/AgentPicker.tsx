@@ -1,0 +1,257 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+import { refreshAcpAgents, usableAgents, useAcpAgents } from "../../lib/acpAgents";
+import { claudeModels, claudeVersion, EFFORTS, effortName, effortStep, isOlder, takesEffort, type AgentModel } from "../../lib/agentModels";
+import type { CodexModel } from "../../lib/bindings";
+import { copyText } from "../../lib/copy";
+import { tr } from "../../lib/i18n";
+import { commands } from "../../lib/ipc";
+import { stepFocus } from "../../lib/stepFocus";
+import { CopyIcon } from "../ui/CopyIcon";
+import { Icon } from "../ui/Icon";
+import { AgentMark } from "./AgentMark";
+
+type Row = AgentModel & { agent: string; from?: string; off?: boolean };
+
+const WIDTH = 380;
+const HEIGHT = 380;
+const EDGE = 8;
+const UPDATE = "claude update";
+
+export function AgentPicker({
+  agent,
+  models,
+  model,
+  onModel,
+  effort,
+  onEffort,
+  onAgent,
+}: {
+  agent: string;
+  models?: AgentModel[];
+  model: string;
+  onModel: (model: string) => void;
+  effort?: string;
+  onEffort?: (effort: string) => void;
+  onAgent: (agent: string, model?: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState(agent);
+  const [query, setQuery] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [codex, setCodex] = useState<CodexModel[]>([]);
+  const [spot, setSpot] = useState<CSSProperties | null>(null);
+  const holder = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const acp = useAcpAgents();
+  const others = useMemo(() => usableAgents(acp), [acp]);
+
+  useEffect(() => {
+    if (!open && agent !== "codex") return;
+    void commands.codexModels().then(setCodex, () => setCodex([]));
+  }, [open, agent]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const box = holder.current?.getBoundingClientRect();
+      if (!box) return;
+      const width = Math.min(WIDTH, window.innerWidth - EDGE * 2);
+      const above = box.top - EDGE * 2;
+      const below = window.innerHeight - box.bottom - EDGE * 2;
+      setSpot({
+        left: Math.max(EDGE, Math.min(box.left, window.innerWidth - width - EDGE)),
+        ...(above >= Math.min(HEIGHT, below) ? { bottom: window.innerHeight - box.top + EDGE } : { top: box.bottom + EDGE }),
+        width,
+        height: Math.min(HEIGHT, Math.max(above, below)),
+      });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: MouseEvent) => {
+      const at = event.target as Node;
+      if (!menu.current?.contains(at) && !holder.current?.contains(at)) setOpen(false);
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        holder.current?.focus();
+        return;
+      }
+      const list = menu.current?.querySelector<HTMLElement>(".agent-picker-list");
+      if (list && !(event.target instanceof HTMLInputElement && event.target.type === "range") && menu.current?.contains(event.target as Node)) stepFocus(event, list);
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  const placed = spot !== null;
+  useLayoutEffect(() => {
+    if (open && placed) menu.current?.querySelector(".agent-picker-list > .chosen")?.scrollIntoView({ block: "nearest" });
+  }, [open, placed, tab]);
+
+  const version = open ? claudeVersion() : "";
+  const names = useMemo(
+    () => new Map([["claude", "Claude"], ["codex", "Codex"], ...others.map((one) => [`acp:${one.id}`, one.name] as [string, string])]),
+    [others],
+  );
+  const rowsOf = (one: string): Row[] => {
+    if (one === "claude") return claudeModels().map((row) => ({ ...row, agent: one, off: !!row.since && isOlder(version, row.since) }));
+    if (one === "codex")
+      return [
+        { value: "default", label: tr("Default model"), hint: tr("Your Codex setting, or the first model below if Codex can't use it here"), agent: one },
+        ...codex.map((row) => ({ value: row.slug, label: row.name, hint: row.description, agent: one })),
+      ];
+    if (one === agent && models?.length) return models.map((row) => ({ ...row, agent: one }));
+    return [{ value: "", label: names.get(one) ?? one.replace(/^acp:/, ""), agent: one, hint: acp.find((row) => `acp:${row.id}` === one)?.description }];
+  };
+  const needle = query.trim().toLowerCase();
+  const rail = [...new Set(["claude", "codex", ...(agent.startsWith("acp:") ? [agent] : []), ...others.map((one) => `acp:${one.id}`)])];
+  const rows = needle
+    ? rail.flatMap((one) => rowsOf(one).map((row) => ({ ...row, from: names.get(one) }))).filter((row) => `${row.label} ${row.from ?? ""}`.toLowerCase().includes(needle))
+    : rowsOf(tab);
+  const locked = rows.filter((row) => row.off);
+  const free = rows.filter((row) => !row.off);
+  const label = rowsOf(agent).find((row) => row.value === model)?.label ?? (model || names.get(agent) || "");
+  const thinks = agent === "claude" && effort !== undefined && takesEffort(model);
+  const step = effortStep(effort ?? "default", model);
+
+  const choose = (row: Row) => {
+    setOpen(false);
+    if (row.agent !== agent) onAgent(row.agent, row.value || undefined);
+    else if (row.value && row.value !== model) onModel(row.value);
+  };
+  const draw = (row: Row) => {
+    const on = row.agent === agent && (row.value === model || !row.value);
+    return (
+      <button key={`${row.agent}/${row.value}`} type="button" role="option" aria-selected={on} className={on ? "chosen" : ""} disabled={row.off} data-tip={row.hint || undefined} onClick={() => choose(row)}>
+        {needle && <AgentMark agent={row.agent} />}
+        <span>{row.label}</span>
+        {on && <Icon name="check" />}
+      </button>
+    );
+  };
+
+  return (
+    <>
+      <button
+        ref={holder}
+        type="button"
+        className={`agent-pick${open ? " open" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={tr("Agent and model")}
+        onClick={() => {
+          setTab(agent);
+          setQuery("");
+          setCopied(false);
+          setSpot(null);
+          if (!open) refreshAcpAgents();
+          setOpen(!open);
+        }}
+      >
+        <AgentMark agent={agent} />
+        <strong>{label}</strong>
+        {thinks && <span>{effortName(effort)}</span>}
+        <Icon name="chevron" />
+      </button>
+      {open &&
+        spot &&
+        createPortal(
+          <div ref={menu} className={`dropdown-menu agent-picker${spot.bottom === undefined ? "" : " up"}`} style={spot}>
+            <label className="agent-picker-search">
+              <Icon name="search" />
+              <input
+                autoFocus
+                value={query}
+                placeholder={tr("Search all models and agents")}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing || !free[0]) return;
+                  event.preventDefault();
+                  if (needle) choose(free[0]);
+                }}
+              />
+            </label>
+            <div className="agent-picker-body">
+              <div className="agent-picker-rail" role="tablist" aria-label={tr("Agent")} aria-orientation="vertical">
+                {rail.map((one) => (
+                  <button
+                    key={one}
+                    type="button"
+                    role="tab"
+                    aria-selected={!needle && tab === one}
+                    aria-label={names.get(one) ?? one}
+                    data-tip={names.get(one) ?? one}
+                    className={!needle && tab === one ? "on" : ""}
+                    onClick={() => {
+                      setQuery("");
+                      setTab(one);
+                    }}
+                  >
+                    <AgentMark agent={one} />
+                  </button>
+                ))}
+              </div>
+              <div className="agent-picker-list" role="listbox" aria-label={tr("Model")}>
+                {!needle && tab !== agent && <p>{tr("{0} opens in a new chat.", [names.get(tab) ?? tab])}</p>}
+                {locked.length > 0 && (
+                  <>
+                    <div className="agent-picker-need">
+                      <span>{tr("Needs Claude Code {0} or later", [locked[0].since ?? ""])}</span>
+                      <button
+                        type="button"
+                        data-tip={tr("Copy {0} to run in a terminal", [UPDATE])}
+                        onClick={() => {
+                          void copyText(UPDATE).then(() => setCopied(true));
+                        }}
+                      >
+                        <CopyIcon done={copied} />
+                        {copied ? tr("Copied") : tr("Update command")}
+                      </button>
+                    </div>
+                    {locked.map(draw)}
+                    <hr />
+                  </>
+                )}
+                {free.map(draw)}
+                {!rows.length && <p>{tr("No matches.")}</p>}
+              </div>
+            </div>
+            {thinks && onEffort && (
+              <div className="agent-picker-effort">
+                <strong>{effortName(effort)}</strong>
+                <span className="agent-picker-track" style={{ "--at": step / (EFFORTS.length - 1) } as CSSProperties}>
+                {EFFORTS.map((one) => <i key={one} />)}
+                <input
+                  type="range"
+                  min={0}
+                  max={EFFORTS.length - 1}
+                  step={1}
+                  value={step}
+                  aria-label={tr("Effort")}
+                  aria-valuetext={effortName(EFFORTS[step])}
+                  onChange={(event) => onEffort(EFFORTS[Number(event.target.value)])}
+                />
+                </span>
+                <button type="button" disabled={effort === "default"} data-tip={tr("What Claude Code picks for the model")} onClick={() => onEffort("default")}>
+                  {tr("Default")}
+                </button>
+              </div>
+            )}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

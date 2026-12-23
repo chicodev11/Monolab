@@ -10,6 +10,7 @@ import { Icon } from "../ui/Icon";
 import { screenName, useAgentScreen, withScreen } from "../../lib/agentScreen";
 import { turnChanges } from "../../lib/turnChanges";
 import { ChangePreview, changeOf, type AgentChange } from "./ChangePreview";
+import { AgentPicker } from "./AgentPicker";
 import { ScreenChip } from "./ScreenChip";
 import { TurnChanges } from "./TurnChanges";
 import { NO_SERVER } from "../../lib/teamServers";
@@ -24,7 +25,7 @@ type Line =
   | { kind: "note"; text: string };
 
 type Ask = { requestId: string; title: string; detail: string; change: AgentChange | null; options: { optionId: string; name: string; kind: string }[] };
-type Choice = { id: string; name: string; current: string; options: { value: string; name: string }[] };
+type Choice = { id: string; name: string; model?: boolean; current: string; options: { value: string; name: string }[] };
 type Install = { done: number; total: number; step: string };
 
 export const AGENT_KEY = "monolab-acp-agent";
@@ -101,8 +102,8 @@ function fold(lines: Line[], update: Record<string, unknown>): Line[] {
 
 function choicesOf(opened: AcpOpened): { modes: Choice | null; options: Choice[] } {
   const modes = parse<{ currentModeId?: string; availableModes?: { id: string; name: string }[] } | null>(opened.modes, null);
-  const options = parse<{ id: string; name: string; type?: string; currentValue?: string; options?: { value: string; name: string }[] }[]>(opened.configOptions, []);
-  const modeOption = (Array.isArray(options) ? options : []).some((one) => one.id === "mode" || (one as { category?: string }).category === "mode");
+  const options = parse<{ id: string; name: string; type?: string; category?: string; currentValue?: string; options?: { value: string; name: string }[] }[]>(opened.configOptions, []);
+  const modeOption = (Array.isArray(options) ? options : []).some((one) => one.id === "mode" || one.category === "mode");
   return {
     modes:
       !modeOption && modes?.availableModes?.length
@@ -110,7 +111,7 @@ function choicesOf(opened: AcpOpened): { modes: Choice | null; options: Choice[]
         : null,
     options: (Array.isArray(options) ? options : [])
       .filter((one) => one.type === "select" && one.options?.length)
-      .map((one) => ({ id: one.id, name: one.name, current: one.currentValue ?? "", options: one.options ?? [] })),
+      .map((one) => ({ id: one.id, name: one.name, model: one.id === "model" || one.category === "model", current: one.currentValue ?? "", options: one.options ?? [] })),
   };
 }
 
@@ -134,6 +135,7 @@ export function AcpPanel({
   chatId = "",
   onChanged,
   onNewChat,
+  onAgent,
   wanted = "",
 }: {
   server: { id: string; name: string };
@@ -142,6 +144,7 @@ export function AcpPanel({
   chatId?: string;
   onChanged?: () => void;
   onNewChat: () => void;
+  onAgent: (agent: string, model?: string) => void;
 }) {
   const [agents, setAgents] = useState<AcpAgent[] | null>(null);
   const [agent, setAgent] = useState(() => {
@@ -435,10 +438,16 @@ export function AcpPanel({
     activeForm: one.content,
     status: one.status === "completed" || one.status === "in_progress" ? one.status : "pending",
   }));
-  const picks = [choices.modes, ...choices.options].filter((one): one is Choice => !!one);
+  const modelChoice = choices.options.find((one) => one.model);
+  const picks = [choices.modes, ...choices.options].filter((one): one is Choice => !!one && one !== modelChoice);
 
   return (
     <div className="acp-page">
+      {agent && !opened?.sessionId && (
+        <div className="acp-bar">
+          <AgentPicker agent={`acp:${agent}`} model="" onModel={() => undefined} onAgent={onAgent} />
+        </div>
+      )}
       {((!wanted && !chatId) || (current && !starting && !needsDownload)) && (
         <div className="acp-bar">
           {!wanted && !chatId && (
@@ -653,6 +662,13 @@ export function AcpPanel({
                 }}
               />
               <div className="chat-bar">
+                <AgentPicker
+                  agent={`acp:${agent}`}
+                  models={modelChoice?.options.map((one) => ({ value: one.value, label: one.name }))}
+                  model={modelChoice?.current ?? ""}
+                  onModel={(value) => modelChoice && setChoice(modelChoice, value)}
+                  onAgent={onAgent}
+                />
                 {picks.map((choice) => (
                   <span key={choice.id} data-tip={choice.name}>
                     <Dropdown
