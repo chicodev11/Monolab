@@ -6,6 +6,8 @@ import { lastViews } from "./views";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MapPin } from "./pins";
 import { useSmoothPins } from "./pins";
+import { PinBody, deathName, pinClass } from "./MapPins";
+import { layoutPins } from "./pinLayout";
 import { Dropdown } from "../ui/Dropdown";
 import { METRICS, colorOf, formatValue, gradient, makeScale, metricHint, metricLabel, type Metric, type Scale, type StatFetch, type StatGrid } from "./chunkStats";
 
@@ -125,6 +127,8 @@ export function WorldMap({
   onView3d,
   onDeep,
   onPin,
+  showPins,
+  onShowPins,
 }: {
   pins: MapPin[];
   onPick?: (x: number, z: number) => void;
@@ -143,6 +147,8 @@ export function WorldMap({
   dots?: { x: number; z: number; place: boolean }[] | null;
   onView3d?: ((area: MapArea, whole?: boolean) => void) | null;
   onPin?: (pin: MapPin) => void;
+  showPins: boolean;
+  onShowPins: (on: boolean) => void;
   onDeep?: { span: number; go: (x: number, z: number, span: number) => void } | null;
 }) {
   const drawn = useSmoothPins(pins, true);
@@ -164,7 +170,6 @@ export function WorldMap({
   const [where, setWhere] = useState<{ x: number; z: number } | null>(null);
   const [tiles, setTiles] = useState<Record<string, string>>(() => (cacheKey ? { ...tileCache(cacheKey).tiles } : {}));
   const [night, setNight] = useState(false);
-  const [showPins, setShowPins] = useState(true);
   const [showGrid, setShowGrid] = useState(false);
   const gridCanvas = useRef<HTMLCanvasElement>(null);
   const [area, setArea] = useState<MapArea | null>(null);
@@ -621,6 +626,12 @@ export function WorldMap({
     top: (z - corner.z) / bpp,
   });
 
+  const placed = drawn.flatMap((pin) => {
+    const { left, top } = toScreen(pin.x, pin.z);
+    return left < -60 || top < -60 || left > size.w + 60 || top > size.h + 60 ? [] : [{ pin, x: left, y: top }];
+  });
+  const { lifts } = layoutPins(placed);
+
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const pointerFrame = useRef(0);
   const moveTo = useRef((clientX: number, clientY: number) => void [clientX, clientY]);
@@ -789,58 +800,31 @@ export function WorldMap({
           );
         })()}
         <div className="map-pins" hidden={!showPins}>
-          {drawn.map((pin) => {
-            const spot = toScreen(pin.x, pin.z);
-            if (spot.left < -60 || spot.top < -60 || spot.left > size.w + 60 || spot.top > size.h + 60) {
-              return null;
-            }
+          {placed.map(({ pin, x, y }) => {
+            const lift = lifts.get(pin.key);
             if (pin.kind === "death") {
               return (
                 <button
                   type="button"
                   className="map-pin death"
                   key={pin.key}
-                  aria-label={[tr("{0} died here", [pin.label]), pin.note].filter(Boolean).join(". ")}
-                  style={{ left: `${spot.left}px`, top: `${spot.top}px`, transform: "translate(-50%, -50%)" }}
+                  aria-label={deathName(pin)}
+                  style={{ left: `${x}px`, top: `${y}px`, transform: "translate(-50%, -50%)" }}
                   onPointerDown={(event) => event.button === 0 && event.stopPropagation()}
                   onClick={() => onPin?.(pin)}
                 >
-                  <span className="map-death">{pin.icon ? <img src={pin.icon} alt="" /> : <Icon name="skull" />}</span>
-                  <b>{pin.label}</b>
+                  <PinBody pin={pin} />
                 </button>
               );
             }
             return (
               <span
-                className={`map-pin ${pin.kind} ${pin.icon ? "has-face" : ""} ${
-                  pin.kind === "player" && !pin.online ? "away" : ""
-                }`}
+                className={`${pinClass(pin)} ${lift === null ? "bare" : ""}`}
                 key={pin.key}
-                title={
-                  pin.kind === "player" && !pin.online
-                    ? tr("{0} · offline. Last known location.", [pin.label])
-                    : undefined
-                }
-                style={{
-                  left: `${spot.left}px`,
-                  top: `${spot.top}px`,
-                  transform: "translate(-50%, -50%)",
-                }}
+                title={pin.kind === "player" && !pin.online ? tr("{0} · offline. Last known location.", [pin.label]) : undefined}
+                style={{ left: `${x}px`, top: `${y - (lift ?? 0)}px`, transform: "translate(-50%, -50%)" }}
               >
-                {pin.kind === "mark" ? (
-                  <span className="map-mark" aria-hidden />
-                ) : pin.kind === "player" ? (
-                  <span
-                    className={`map-face ${pin.online ? "on" : "off"}`}
-                    data-tip={pin.online ? tr("Online now") : tr("Offline")}
-                  >
-                    {pin.icon ? <img src={pin.icon} alt="" /> : <i />}
-                    <em />
-                  </span>
-                ) : (
-                  <i />
-                )}
-                <b>{pin.label}</b>
+                <PinBody pin={pin} />
               </span>
             );
           })}
@@ -959,7 +943,7 @@ export function WorldMap({
           aria-pressed={showPins}
           data-tip={tr("Players and bookmarks")}
           aria-label={tr("Players and bookmarks")}
-          onClick={() => setShowPins((was) => !was)}
+          onClick={() => onShowPins(!showPins)}
         >
           <Icon name="users" />
         </button>

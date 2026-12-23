@@ -10,7 +10,6 @@ import { nameLabel } from "./nameLabel";
 const MOST_LABELS = 40;
 const FADED = 0.6;
 const NAMES_WITHIN = 160;
-const PEOPLE_WITHIN = 900;
 
 function fade(root: THREE.Object3D) {
   root.traverse((one) => {
@@ -52,6 +51,10 @@ export class SavedThings {
     this.peopleSign = "";
   }
 
+  standing(name: string) {
+    return this.bodies.get(name)?.root.position ?? null;
+  }
+
   forget() {
     this.sign = "";
     this.peopleSign = "";
@@ -82,7 +85,6 @@ export class SavedThings {
   near(away: number) {
     this.away = away;
     for (const one of this.labels) one.visible = away < NAMES_WITHIN;
-    for (const had of this.bodies.values()) for (const one of had.root.children) if (one instanceof THREE.Sprite) one.visible = away < PEOPLE_WITHIN;
   }
 
   private clear() {
@@ -122,7 +124,7 @@ export class SavedThings {
       }
     }
     for (const one of things.filter((thing) => thing.name).slice(0, MOST_LABELS)) {
-      const label = nameLabel(one.name ?? "", "thing");
+      const label = nameLabel(one.name ?? "");
       label.position.set((one.x ?? 0) - this.origin.x, (one.y ?? 0) + boundsOf(one.kind, one.size ?? 1).height + 0.25, (one.z ?? 0) - this.origin.z);
       this.labels.push(label);
       this.group.add(label);
@@ -141,7 +143,7 @@ export class SavedThings {
       let had = this.bodies.get(one.name);
       if (!had) {
         const dress = this.dressOf(one.name);
-        const root = makePerson(one.name, 1, dress ?? undefined);
+        const root = makePerson(one.name, 1, dress ?? undefined, false);
         fade(root);
         had = { root, dress };
         this.bodies.set(one.name, had);

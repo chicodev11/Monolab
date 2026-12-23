@@ -63,7 +63,7 @@ function bubbleOf(text: string) {
   }
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false, sizeAttenuation: false }));
   sprite.scale.set((width / 40) * 0.032, (height / 40) * 0.032, 1);
-  sprite.center.set(0.5, 0);
+  sprite.center.set(0.5, -44 / height);
   sprite.renderOrder = 3;
   return sprite;
 }
@@ -192,7 +192,7 @@ export class LiveThings {
       face.position.set(0, height * 0.82, width / 2);
       root.add(mesh, face);
       if (one.name) {
-        const label = nameLabel(one.name, "thing");
+        const label = nameLabel(one.name);
         label.position.y = height + 0.25;
         root.add(label);
       }
@@ -314,7 +314,7 @@ export class LiveThings {
     if (was) freeSprite(was.sprite);
     const sprite = bubbleOf(text);
     sprite.userData.shared = true;
-    sprite.position.y = 2.32;
+    sprite.position.y = 2.1;
     body.add(sprite);
     this.bubbles.set(name, { sprite, until: now + BUBBLE_MS });
   }

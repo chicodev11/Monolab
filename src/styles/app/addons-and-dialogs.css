@@ -861,6 +861,7 @@ body.drag-scrolling * {
 .map-pin.away b {
   opacity: 0.7;
 }
+.map-pin.bare b { display: none; }
 
 .player-face {
   position: relative;

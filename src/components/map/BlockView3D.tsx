@@ -500,7 +500,7 @@ export function dressed(dress: Dress) {
   return figure;
 }
 
-export function makePerson(name: string, grow: number, dress?: Dress) {
+export function makePerson(name: string, grow: number, dress?: Dress, named = true) {
   const person = new THREE.Group();
   const body = dress ? dressed(dress) : new THREE.Group();
   body.scale.setScalar(grow);
@@ -515,9 +515,12 @@ export function makePerson(name: string, grow: number, dress?: Dress) {
     nose.position.set(0, 1.5, 0.3);
     body.add(legs, head, nose);
   }
-  const tag = nameLabel(name, "person");
-  tag.position.y = 2 * grow;
-  person.add(body, tag);
+  person.add(body);
+  if (named) {
+    const tag = nameLabel(name, true);
+    tag.position.y = 2 * grow;
+    person.add(tag);
+  }
   return person;
 }
 

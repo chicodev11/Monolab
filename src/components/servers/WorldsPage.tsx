@@ -66,6 +66,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [mapBusy, setMapBusy] = useState(false);
   const [mapSpawn, setMapSpawn] = useState<[number, number] | null>(null);
   const [mapFocus, setMapFocus] = useState<{ x: number; z: number; n: number; span?: number } | null>(null);
+  const [showPins, setShowPins] = useState(true);
   const [deep, setDeep] = useState<{ center: { x: number; z: number }; span: number } | null>(null);
   const alpha = useAlpha();
   const deepFlag = useFlag("deep3d");
@@ -572,6 +573,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const deathPins: MapPin[] = deaths.map((one) => ({
     key: `death-${one.key}`,
     x: one.x,
+    y: one.y,
     z: one.z,
     label: `${one.name} · ${whenDied(one)}`,
     kind: "death",
@@ -744,6 +746,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   changes={fetchMapChanges}
                   pins={[...deathPins, ...mapPins]}
                   onPin={goToDeath}
+                  showPins={showPins}
+                  onShowPins={setShowPins}
                   dots={blockDots}
                   focus={mapFocus}
                   onPick={(x, z) => void bookmarkSpot(x, z)}
@@ -783,7 +787,9 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   running={server.status === "running"}
                   far={far}
                   spots={playerSpots}
-                  deaths={deaths}
+                  pins={[...deathPins, ...mapPins]}
+                  showPins={showPins}
+                  onShowPins={setShowPins}
                   onExit={leaveDeep}
                 />
               </Suspense>

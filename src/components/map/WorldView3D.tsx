@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { BlockBox, BlockSkins, PlayerSpot, WatchState } from "../../lib/bindings";
@@ -11,11 +11,13 @@ import { DeepView } from "./deepView";
 import { FarView } from "./farView";
 import { looksWanted, type Built } from "./tileBuild";
 import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
-import { arrangeLabels } from "./nameLabel";
+import { arrangeLabels, onScreen } from "./nameLabel";
 import { liftFor, surfaceAt } from "./standing";
 import { LiveThings } from "./liveThings";
 import { MobBook } from "./mobBook";
-import { DeathMarks, type ShownDeath } from "./deathMarks";
+import { PinBody, deathName, pinClass } from "./MapPins";
+import { layoutPins, type PlacedPin } from "./pinLayout";
+import type { MapPin } from "./pins";
 import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import "./BlockView3D.css";
@@ -48,7 +50,7 @@ function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
 }
 
-export function WorldView3D({ serverId, world, center, span, running, far: remote, spots, deaths, onExit }: {
+export function WorldView3D({ serverId, world, center, span, running, far: remote, spots, pins, showPins, onShowPins, onExit }: {
   serverId: string;
   world: string;
   center: { x: number; z: number };
@@ -56,7 +58,9 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   running: boolean;
   far: boolean;
   spots: PlayerSpot[];
-  deaths: ShownDeath[];
+  pins: MapPin[];
+  showPins: boolean;
+  onShowPins: (on: boolean) => void;
   onExit: (x: number, z: number, span: number) => void;
 }) {
   const runningRef = useRef(running);
@@ -69,12 +73,6 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     spotsRef.current = spots;
     putSpots.current(spots);
   }, [spots]);
-  const deathsRef = useRef(deaths);
-  const putDeaths = useRef<() => void>(() => {});
-  useEffect(() => {
-    deathsRef.current = deaths;
-    putDeaths.current();
-  }, [deaths]);
   const [live, setLive] = useState(false);
   const [saved, setSaved] = useState(false);
   const [entities, setEntities] = useState(true);
@@ -105,6 +103,23 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     slice.current(next);
   };
   const [names, setNames] = useState<string[]>([]);
+  const shownPins = useMemo(() => {
+    if (!showPins) return [];
+    const known = new Set(pins.filter((one) => one.kind === "player").map((one) => one.label));
+    const here = names.filter((name) => !known.has(name)).map((name): MapPin => ({ key: `p-${name}`, x: 0, z: 0, label: name, kind: "player", online: true }));
+    return [...pins.map((one) => (one.kind === "player" && !one.online && names.includes(one.label) ? { ...one, online: true } : one)), ...here];
+  }, [pins, names, showPins]);
+  const pinsRef = useRef(shownPins);
+  const pinEls = useRef(new Map<string, HTMLElement>());
+  const putPins = useRef<() => void>(() => {});
+  useEffect(() => {
+    pinsRef.current = shownPins;
+    putPins.current();
+  }, [shownPins]);
+  const pinRef = (key: string) => (element: HTMLElement | null) => {
+    if (element) pinEls.current.set(key, element);
+    else pinEls.current.delete(key);
+  };
   const [watching, setWatching] = useState<Watching | null>(null);
   const watchingRef = useRef<Watching | null>(null);
   const look = useRef<(next: Watching | null) => void>(() => {});
@@ -205,8 +220,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     const covered = () => {
       sink();
-      const marked = graves.update(deep.shown);
-      if (kept.update(latest, deep.shown) || marked) draw();
+      if (kept.update(latest, deep.shown)) draw();
       const keys: string[] = [];
       for (const [key, tile] of tiles) {
         const under = deep.has(key);
@@ -282,8 +296,6 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       return dresses.get(name) ?? null;
     });
     scene.add(kept.group);
-    const graves = new DeathMarks(origin, renderer.domElement, camera, () => draw());
-    scene.add(graves.group);
     let latest: WatchState | null = null;
     let savedAt = 0;
     let savedArea = "";
@@ -363,6 +375,52 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       rise.camera -= high;
       return true;
     };
+    const heights = new Map<string, number>();
+    const pinSpot = new THREE.Vector3();
+    const findPin = (pin: MapPin) => {
+      const under = deep.shown;
+      if (pin.kind === "death") return under !== null && (pin.y ?? 0) >= under ? null : pinSpot.set(pin.x - origin.x, (pin.y ?? 0) + 1, pin.z - origin.z);
+      if (pin.kind === "player") {
+        if (watchingRef.current?.eyes && watchingRef.current.name === pin.label) return null;
+        const body = walkers.get(pin.label)?.body.position ?? kept.standing(pin.label);
+        if (body) return pinSpot.set(body.x, body.y + 2.1, body.z);
+        if (under !== null) return null;
+      }
+      const key = `${pin.x},${pin.z}`;
+      const top = heights.get(key) ?? topAt(pin.x - origin.x, pin.z - origin.z);
+      if (top !== null) heights.set(key, top);
+      return pinSpot.set(pin.x - origin.x, Math.min(top ?? ground.y, under ?? Infinity), pin.z - origin.z);
+    };
+    const placePins = () => {
+      const wide = renderer.domElement.clientWidth;
+      const high = renderer.domElement.clientHeight;
+      camera.updateMatrixWorld();
+      const placed: PlacedPin[] = [];
+      for (const pin of pinsRef.current) {
+        const at = findPin(pin);
+        const spot = at && onScreen(at, camera, wide, high);
+        const element = pinEls.current.get(pin.key);
+        if (spot && spot.x > -60 && spot.y > -60 && spot.x < wide + 60 && spot.y < high + 60) placed.push({ pin, x: spot.x, y: pin.kind === "player" ? spot.y - 13 : spot.y });
+        else if (element) element.style.display = "none";
+      }
+      const { lifts, tags } = layoutPins(placed);
+      for (const { pin, x, y } of placed) {
+        const element = pinEls.current.get(pin.key);
+        if (!element) continue;
+        const lift = lifts.get(pin.key);
+        element.style.display = "";
+        element.style.transform = `translate(${Math.round(x)}px, ${Math.round(y - (lift ?? 0))}px) translate(-50%, -50%)`;
+        element.classList.toggle("bare", lift === null);
+      }
+      arrangeLabels(scene, camera, wide, high, tags);
+    };
+    const topAt = (x: number, z: number) => {
+      for (const tile of tiles.values()) {
+        const top = tile.box && tile.cells ? surfaceAt(tile.box, tile.cells, x + origin.x, z + origin.z) : null;
+        if (top !== null) return top;
+      }
+      return null;
+    };
     const draw = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -372,7 +430,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         const turning = watchingRef.current?.eyes ? false : controls.update();
         if (turning || busyNow || climbing) draw();
         follow();
-        arrangeLabels(scene, camera, renderer.domElement.clientWidth, renderer.domElement.clientHeight);
+        placePins();
         renderer.render(scene, camera);
       });
     };
@@ -500,7 +558,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
                   people.remove(walker.body);
                   dispose(walker.body);
                   const was = walker.body;
-                  walker.body = shaded(makePerson(name, 1, dresses.get(name) ?? undefined));
+                  walker.body = shaded(makePerson(name, 1, dresses.get(name) ?? undefined, false));
                   walker.body.position.copy(was.position);
                   walker.body.rotation.copy(was.rotation);
                   walker.body.visible = was.visible;
@@ -576,7 +634,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         let walker = walkers.get(one.name);
         if (!walker) {
           dress(one.name);
-          const body = shaded(makePerson(one.name, 1, dresses.get(one.name) ?? undefined));
+          const body = shaded(makePerson(one.name, 1, dresses.get(one.name) ?? undefined, false));
           body.visible = !(watchingRef.current?.eyes && watchingRef.current.name === one.name);
           people.add(body);
           walker = { body, from: pose, to: pose, since: now, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(pose.x - origin.x, pose.y, pose.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: 0, sneak: one.sneak, crouch: one.sneak ? 1 : 0, head: pose.yaw, pitch: pose.pitch };
@@ -650,11 +708,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       if (showSaved()) draw();
     };
     putSpots.current(spotsRef.current);
-    putDeaths.current = () => {
-      graves.set(deathsRef.current);
-      if (graves.update(deep.shown)) draw();
-    };
-    putDeaths.current();
+    putPins.current = () => draw();
     showEntities.current = () => {
       savedArea = "";
       if (entitiesRef.current) readSaved(false);
@@ -785,13 +839,6 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       }
     };
     controls.addEventListener("change", moved);
-    const topAt = (x: number, z: number) => {
-      for (const tile of tiles.values()) {
-        const top = tile.box && tile.cells ? surfaceAt(tile.box, tile.cells, x + origin.x, z + origin.z) : null;
-        if (top !== null) return top;
-      }
-      return null;
-    };
     stand = () => {
       if (!ground.known || held || watchingRef.current || deep.shown !== null) return;
       const lift = liftFor(controls.target.y, topAt(controls.target.x, controls.target.z));
@@ -884,10 +931,9 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       dispose(flashes);
       extras.dispose();
       kept.dispose();
-      graves.dispose();
       book.dispose();
       putSpots.current = () => {};
-      putDeaths.current = () => {};
+      putPins.current = () => {};
       showEntities.current = () => {};
       bank.dispose();
       mesher.dispose();
@@ -908,6 +954,26 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   return (
     <div className="map-deep">
       <div ref={host} className="block-view-canvas" />
+      <div className="map-pins">
+        {shownPins.map((pin) =>
+          pin.kind === "death" ? (
+            <button
+              type="button"
+              className="map-pin death"
+              key={pin.key}
+              ref={pinRef(pin.key)}
+              aria-label={deathName(pin)}
+              onWheel={(event) => host.current?.querySelector("canvas")?.dispatchEvent(new WheelEvent("wheel", event.nativeEvent))}
+            >
+              <PinBody pin={pin} />
+            </button>
+          ) : (
+            <span className={pinClass(pin)} key={pin.key} ref={pinRef(pin.key)}>
+              <PinBody pin={pin} />
+            </span>
+          ),
+        )}
+      </div>
       {error ? <p className="block-view-note">{error}</p> : loading ? <p className="block-view-note">{tr("Reading world files…")}</p> : null}
       <div className="map-float map-float-layers map-float-box">
         <button className="map-tool" data-tip={tr("Back to the map")} aria-label={tr("Back to the map")} onClick={() => back.current()}>
@@ -915,6 +981,9 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         </button>
         <button className={`map-tool ${entities ? "on" : ""}`} aria-pressed={entities} data-tip={tr("Entities")} aria-label={tr("Entities")} onClick={toggleEntities}>
           <Icon name="paw" />
+        </button>
+        <button className={`map-tool ${showPins ? "on" : ""}`} aria-pressed={showPins} data-tip={tr("Players and bookmarks")} aria-label={tr("Players and bookmarks")} onClick={() => onShowPins(!showPins)}>
+          <Icon name="users" />
         </button>
       </div>
       {range.high > range.low + 1 && (

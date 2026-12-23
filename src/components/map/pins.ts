@@ -4,6 +4,7 @@ export type MapPin = {
   key: string;
   x: number;
   z: number;
+  y?: number;
   label: string;
   kind: "player" | "spawn" | "death" | "mark";
   icon?: string | null;
