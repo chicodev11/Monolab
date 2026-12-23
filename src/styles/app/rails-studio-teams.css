@@ -579,5 +579,5 @@
 .app-shell.wb .rewind-page .git-list { padding: 12px; }
 .app-shell.wb .studio-page .studio-group + .studio-group { margin-top: 0; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .agent-home.compact .agent-side { padding: 16px 16px 16px 16px; border-right: 0; }
-.agent-home.compact .agent-main { padding: 0 12px 12px; }
+.agent-home.compact .agent-main { padding: 10px 12px 12px; }
 .app-shell.wb.in-server:has(.wb-homerail) { --home-w: 64px; }
