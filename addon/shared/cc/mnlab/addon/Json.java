@@ -43,6 +43,12 @@ final class Json {
         return this;
     }
 
+    Json fine(String name, double value) {
+        key(name);
+        out.append(Math.round(value * 1000.0) / 1000.0);
+        return this;
+    }
+
     Json put(String name, java.util.List<String> values) {
         if (values == null || values.isEmpty()) {
             return this;

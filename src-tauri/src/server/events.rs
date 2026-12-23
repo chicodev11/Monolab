@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const ADDON_VERSION: u32 = 48;
+pub const ADDON_VERSION: u32 = 49;
 
 #[cfg(test)]
 const GRADLE_PROPERTIES: &str = include_str!("../../../gradle.properties");

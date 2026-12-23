@@ -4,6 +4,7 @@ import { commands } from "../../lib/ipc";
 import { dispose } from "./BlockView3D";
 import { gripOf } from "./playerModel";
 import type { MobBook } from "./mobBook";
+import { Track, type Playback, type Pose } from "./motion";
 import { nameLabel } from "./nameLabel";
 import { boundsOf, figureOf } from "./mobModels";
 
@@ -14,8 +15,8 @@ const RAIN_BOX = 48;
 const RAIN_HIGH = 30;
 const GROUP_COLORS: Record<string, number> = { h: 0x9c4f4a, p: 0x7d9a5c, i: 0xa08a64, o: 0x8a8a8a };
 
-type Spot = { x: number; y: number; z: number; yaw: number };
-type Thing = { root: THREE.Object3D; from: Spot; to: Spot; since: number; key: string; item: boolean; kind: string; size: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number };
+type Spot = Pose;
+type Thing = { root: THREE.Object3D; track: Track; key: string; item: boolean; kind: string; size: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number };
 type Held = { item: string; mesh: THREE.Mesh };
 type Bubble = { sprite: THREE.Sprite; until: number };
 type Body = { body: THREE.Object3D };
@@ -27,7 +28,7 @@ export function freeSprite(sprite: THREE.Sprite) {
 }
 
 function spotOf(one: WatchThing): Spot {
-  return { x: one.x ?? 0, y: one.y ?? 0, z: one.z ?? 0, yaw: one.yaw ?? 0 };
+  return { x: one.x ?? 0, y: one.y ?? 0, z: one.z ?? 0, yaw: one.yaw ?? 0, pitch: 0 };
 }
 
 function bubbleOf(text: string) {
@@ -91,7 +92,7 @@ export class LiveThings {
     private redraw: () => void,
     private still: () => boolean,
     private book: MobBook,
-    private glide: number,
+    private playback: Playback,
   ) {}
 
   private icon(id: string) {
@@ -181,7 +182,7 @@ export class LiveThings {
     return found;
   }
 
-  private make(one: WatchThing): Thing {
+  private make(one: WatchThing, at: number): Thing {
     const root = new THREE.Group();
     const item = one.group === "i" && !!one.item;
     if (item) {
@@ -211,7 +212,7 @@ export class LiveThings {
     }
     const spot = spotOf(one);
     const now = performance.now();
-    const thing: Thing = { root, from: spot, to: spot, since: now, key: one.item ?? one.kind, item, kind: one.kind, size: THREE.MathUtils.clamp((one.height || boundsOf(one.kind, 1).height) / boundsOf(one.kind, 1).height, 0.2, 16), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now };
+    const thing: Thing = { root, track: new Track({ ...spot, at }), key: one.item ?? one.kind, item, kind: one.kind, size: THREE.MathUtils.clamp((one.height || boundsOf(one.kind, 1).height) / boundsOf(one.kind, 1).height, 0.2, 16), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now };
     this.dress(thing);
     return thing;
   }
@@ -231,6 +232,7 @@ export class LiveThings {
 
   update(state: WatchState | null, world: string, walkers: Map<string, Body>, showing: boolean) {
     const now = performance.now();
+    const heardAt = state?.at ?? now;
     let dirty = false;
     const here = showing && state ? state.things.filter((one) => one.world === world).slice(0, MOST_THINGS) : [];
     const seen = new Set<number>();
@@ -239,19 +241,17 @@ export class LiveThings {
       seen.add(id);
       const thing = this.things.get(id);
       if (!thing) {
-        const made = this.make(one);
-        this.place(made, 1, now);
+        const made = this.make(one, heardAt);
+        this.place(made, heardAt, now);
         this.group.add(made.root);
         this.things.set(id, made);
         dirty = true;
         continue;
       }
-      const t = Math.min(1, (now - thing.since) / this.glide);
-      thing.from = this.mix(thing.from, thing.to, t);
       const next = spotOf(one);
-      if (next.x !== thing.to.x || next.y !== thing.to.y || next.z !== thing.to.z || next.yaw !== thing.to.yaw) dirty = true;
-      thing.to = next;
-      thing.since = now;
+      const was = thing.track.last;
+      if (next.x !== was.x || next.y !== was.y || next.z !== was.z || next.yaw !== was.yaw) dirty = true;
+      thing.track.push({ ...next, at: heardAt });
     }
     for (const [id, thing] of this.things) {
       if (seen.has(id)) continue;
@@ -329,14 +329,9 @@ export class LiveThings {
     this.bubbles.set(name, { sprite, until: now + BUBBLE_MS });
   }
 
-  private mix(a: Spot, b: Spot, t: number): Spot {
-    const turn = a.yaw + ((((b.yaw - a.yaw) % 360) + 540) % 360 - 180) * t;
-    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, yaw: turn };
-  }
-
-  private place(thing: Thing, t: number, now: number): boolean {
-    const at = this.mix(thing.from, thing.to, t);
-    const bob = thing.item && !this.still() ? Math.sin(now / 400 + thing.from.x) * 0.06 : 0;
+  private place(thing: Thing, playAt: number, now: number): boolean {
+    const at = thing.track.at(playAt);
+    const bob = thing.item && !this.still() ? Math.sin(now / 400 + thing.track.last.x) * 0.06 : 0;
     thing.root.position.set(at.x - this.origin.x, at.y + bob, at.z - this.origin.z);
     if (!thing.item) thing.root.rotation.y = (-at.yaw * Math.PI) / 180;
     if (!thing.dressed) return false;
@@ -355,12 +350,12 @@ export class LiveThings {
 
   step(target: THREE.Vector3, cut: number | null) {
     const now = performance.now();
+    const playAt = this.playback.time(now);
     let moving = false;
     for (const thing of this.things.values()) {
-      const t = Math.min(1, (now - thing.since) / this.glide);
-      if (this.place(thing, t, now)) moving = true;
-      thing.root.visible = cut === null || thing.to.y < cut;
-      if (t < 1 || (thing.item && !this.still())) moving = true;
+      if (this.place(thing, playAt, now)) moving = true;
+      thing.root.visible = cut === null || thing.root.position.y < cut;
+      if (playAt < thing.track.last.at || (thing.item && !this.still())) moving = true;
     }
     for (const [name, bubble] of this.bubbles) {
       if (now < bubble.until) {

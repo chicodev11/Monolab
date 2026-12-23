@@ -284,11 +284,11 @@ final class LiveFeed {
                     .put("n", name)
                     .put("u", uuid.toString())
                     .put("w", world)
-                    .put("x", x)
-                    .put("y", y)
-                    .put("z", z)
-                    .put("yaw", Math.round(yaw))
-                    .put("pitch", Math.round(pitch))
+                    .fine("x", x)
+                    .fine("y", y)
+                    .fine("z", z)
+                    .put("yaw", (double) yaw)
+                    .put("pitch", (double) pitch)
                     .put("body", Math.round(body))
                     .put("sw", swings.getOrDefault(uuid, 0))
                     .put("sneak", sneak)
@@ -330,8 +330,8 @@ final class LiveFeed {
                     .put("it", item)
                     .put("nm", name)
                     .end();
-            String spot = new Json().put("x", x).put("y", y).put("z", z).put("yaw", Math.round(yaw)).end();
-            String move = tenth(x) + "," + tenth(y) + "," + tenth(z) + "," + Math.round(yaw);
+            String spot = new Json().fine("x", x).fine("y", y).fine("z", z).put("yaw", Math.round(yaw)).end();
+            String move = fine(x) + "," + fine(y) + "," + fine(z) + "," + Math.round(yaw);
             things.put(id, new WatchLine.Thing(head + tail, move, join(head, spot, tail)));
         }
 
@@ -342,8 +342,8 @@ final class LiveFeed {
             }
         }
 
-        private static double tenth(double value) {
-            return Math.round(value * 10.0) / 10.0;
+        private static double fine(double value) {
+            return Math.round(value * 1000.0) / 1000.0;
         }
 
         private static String join(String head, String spot, String tail) {

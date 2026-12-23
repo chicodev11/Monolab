@@ -7,6 +7,7 @@ import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { dispose, makePerson, reducedMotion, shaded } from "./BlockView3D";
+import { Playback, Track, bodyTurn, turn, type Mark } from "./motion";
 import { FASTEST, STRIDE, posePlayer, type Dress, type Limbs } from "./playerModel";
 import { putCell } from "./deepSlices";
 import { DeepView } from "./deepView";
@@ -30,10 +31,10 @@ const TILE = 128;
 const SPAN = 5;
 const AT_ONCE = 3;
 const WATCH_MS = 100;
-const GLIDE_MS = 130;
+const PLAY_LAG_MS = 300;
 const FAR_WAIT_MS = 500;
 const FAR_RETRY_MS = 5000;
-const FAR_GLIDE_MS = 150;
+const FAR_PLAY_LAG_MS = 400;
 const SAVED_MS = 60_000;
 const SWING_MS = 300;
 const FLASH_MS = 1500;
@@ -51,8 +52,7 @@ const DETAIL_HIGH = 1600;
 const LOWEST: Record<string, number> = { "minecraft:the_nether": 0, "minecraft:the_end": 0 };
 
 type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; light: Uint8Array | null; made: number };
-type Pose = { x: number; y: number; z: number; yaw: number; body: number; pitch: number };
-type Walker = { body: THREE.Object3D; from: Pose; to: Pose; since: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; head: number; pitch: number; holding: boolean };
+type Walker = { body: THREE.Object3D; track: Track; facing: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; head: number; pitch: number; holding: boolean };
 type Watching = { name: string; eyes: boolean };
 
 function distanceFor(span: number, aspect: number) {
@@ -326,14 +326,14 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     const dresses = new Map<string, Dress | null>();
     const flashes = new THREE.Group();
     scene.add(flashes);
-    const glideMs = remote ? FAR_GLIDE_MS : GLIDE_MS;
+    const playback = new Playback(remote ? FAR_PLAY_LAG_MS : PLAY_LAG_MS);
     const book = new MobBook(serverId, (kinds) => {
       extras.dressAll(kinds);
       kept.forget();
       showSaved();
       draw();
     });
-    const extras = new LiveThings(origin, () => skins.version, () => draw(), reducedMotion, book, glideMs);
+    const extras = new LiveThings(origin, () => skins.version, () => draw(), reducedMotion, book, playback);
     scene.add(extras.group);
     const kept = new SavedThings(world, origin, book, (name) => {
       dress(name);
@@ -541,19 +541,25 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       const now = performance.now();
       let moving = false;
       const eyesOf = watchingRef.current?.eyes ? watchingRef.current.name : null;
+      const playAt = playback.time(now);
       for (const [name, walker] of walkers) {
-        walker.body.visible = name !== eyesOf && (deep.shown === null || walker.to.y < deep.shown);
-        const t = Math.min(1, (now - walker.since) / glideMs);
-        const { from, to } = walker;
-        const between = (a: number, b: number) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
-        walker.body.position.set(from.x + (to.x - from.x) * t - origin.x, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t - origin.z);
-        const bodyYaw = between(from.body, to.body);
-        const headYaw = between(from.yaw, to.yaw);
-        walker.body.rotation.y = (-bodyYaw * Math.PI) / 180;
+        const spot = walker.track.at(playAt);
+        walker.body.visible = name !== eyesOf && (deep.shown === null || spot.y < deep.shown);
+        walker.body.position.set(spot.x - origin.x, spot.y, spot.z - origin.z);
         const step = Math.max(1, now - walker.tick);
         walker.tick = now;
-        const travelled = Math.hypot(walker.body.position.x - walker.last.x, walker.body.position.z - walker.last.z);
+        const dx = walker.body.position.x - walker.last.x;
+        const dz = walker.body.position.z - walker.last.z;
+        const travelled = Math.hypot(dx, dz);
         walker.last.copy(walker.body.position);
+        walker.sneak = !!spot.sneak;
+        if ((spot.swing ?? 0) > walker.swings) walker.swingAt = now;
+        walker.swings = spot.swing ?? 0;
+        const bodyWas = walker.facing;
+        walker.facing = bodyTurn(walker.facing, spot.yaw, dx, dz, step, now - walker.swingAt < SWING_MS && now >= walker.swingAt);
+        const bodyYaw = walker.facing;
+        const headYaw = spot.yaw;
+        walker.body.rotation.y = (-bodyYaw * Math.PI) / 180;
         const speed = travelled / (step / 1000);
         const still = reducedMotion();
         const want = still ? 0 : Math.min(1, speed / FASTEST);
@@ -561,7 +567,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         walker.stride += Math.min(travelled, (FASTEST * step) / 1000) * STRIDE;
         walker.crouch += ((walker.sneak ? 1 : 0) - walker.crouch) * (still ? 1 : Math.min(1, step / 80));
         walker.head = headYaw;
-        walker.pitch = between(from.pitch, to.pitch);
+        walker.pitch = spot.pitch;
         const limbs = walker.body.userData.limbs as Limbs | undefined;
         const hit = still ? 0 : (now - walker.swingAt) / SWING_MS;
         if (limbs) {
@@ -571,12 +577,12 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
             crouch: walker.crouch,
             look: THREE.MathUtils.degToRad((((headYaw - bodyYaw) % 360) + 540) % 360 - 180),
             pitch: THREE.MathUtils.degToRad(walker.pitch),
-            hit: hit < 1 ? hit : 0,
+            hit: hit > 0 && hit < 1 ? hit : 0,
             holding: walker.holding,
           });
           if (hit < 1) moving = true;
         }
-        if (t < 1 || walker.amount > 0.01 || Math.abs(walker.crouch - (walker.sneak ? 1 : 0)) > 0.01) moving = true;
+        if (playAt < walker.track.last.at || Math.abs(turn(bodyWas, bodyYaw)) > 0.05 || walker.amount > 0.01 || Math.abs(walker.crouch - (walker.sneak ? 1 : 0)) > 0.01) moving = true;
       }
       const chosen = watchingRef.current;
       const target = chosen && walkers.get(chosen.name);
@@ -685,6 +691,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       latest = state;
       watchEyes(state);
       const now = performance.now();
+      const heardAt = state?.at ?? now;
+      if (state) playback.heard(heardAt, now);
       const here = state?.players.filter((one) => one.world === world) ?? [];
       const seen = new Set(here.map((one) => one.name));
       let dirty = here.length > 0;
@@ -702,26 +710,17 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         walkers.delete(name);
       }
       for (const one of here) {
-        const pose: Pose = { x: one.x ?? 0, y: (one.y ?? 0) - (one.sneak ? 0.125 : 0), z: one.z ?? 0, yaw: one.yaw ?? 0, body: one.body ?? one.yaw ?? 0, pitch: one.pitch ?? 0 };
-        let walker = walkers.get(one.name);
+        const mark: Mark = { at: heardAt, x: one.x ?? 0, y: (one.y ?? 0) - (one.sneak ? 0.125 : 0), z: one.z ?? 0, yaw: one.yaw ?? 0, pitch: one.pitch ?? 0, sneak: one.sneak, swing: one.swing ?? 0 };
+        const walker = walkers.get(one.name);
         if (!walker) {
           dress(one.name);
           const body = shaded(makePerson(one.name, 1, dresses.get(one.name) ?? undefined, false));
           body.visible = !(watchingRef.current?.eyes && watchingRef.current.name === one.name);
           people.add(body);
-          walker = { body, from: pose, to: pose, since: now, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(pose.x - origin.x, pose.y, pose.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: 0, sneak: one.sneak, crouch: one.sneak ? 1 : 0, head: pose.yaw, pitch: pose.pitch, holding: !!one.hand };
-          walkers.set(one.name, walker);
+          walkers.set(one.name, { body, track: new Track(mark), facing: one.body ?? mark.yaw, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(mark.x - origin.x, mark.y, mark.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: -SWING_MS, sneak: one.sneak, crouch: one.sneak ? 1 : 0, head: mark.yaw, pitch: mark.pitch, holding: !!one.hand });
         } else {
-          const t = Math.min(1, (now - walker.since) / glideMs);
-          const mix = (a: number, b: number) => a + (b - a) * t;
-          const turn = (a: number, b: number) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
-          walker.from = { x: mix(walker.from.x, walker.to.x), y: mix(walker.from.y, walker.to.y), z: mix(walker.from.z, walker.to.z), yaw: turn(walker.from.yaw, walker.to.yaw), body: turn(walker.from.body, walker.to.body), pitch: mix(walker.from.pitch, walker.to.pitch) };
-          walker.to = pose;
-          walker.since = now;
-          walker.sneak = one.sneak;
+          walker.track.push(mark);
           walker.holding = !!one.hand;
-          if ((one.swing ?? 0) > walker.swings) walker.swingAt = now;
-          walker.swings = one.swing ?? 0;
         }
       }
       if (extras.update(state, world, walkers, entitiesRef.current)) dirty = true;
@@ -735,7 +734,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         const fresh = state.blocks.filter((one) => (one.seq ?? 0) > lastSeq && one.world === world);
         for (const one of fresh) {
           const walker = walkers.get(one.player);
-          if (walker && lastSeq >= 0) walker.swingAt = now;
+          if (walker && lastSeq >= 0) walker.swingAt = now + playback.delay;
         }
         if (fresh.length && lastSeq >= 0) dirty = true;
         if (lastSeq >= 0) for (const one of fresh) await setBlock(one.x, one.y, one.z, one.to, one.place);
@@ -965,7 +964,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         uuid,
         () => {
           const walker = watchingRef.current?.eyes ? walkers.get(watchingRef.current.name) : undefined;
-          return walker ? { x: walker.to.x, y: walker.to.y + 1.62, z: walker.to.z, yaw: walker.to.yaw } : null;
+          const spot = walker?.track.last;
+          return spot ? { x: spot.x, y: spot.y + 1.62, z: spot.z, yaw: spot.yaw } : null;
         },
         (id) => {
           const thing = latest?.things.find((one) => one.id === id);
