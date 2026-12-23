@@ -280,7 +280,7 @@ export function MonitorPage({
               unit=""
               max={20}
               threshold={18}
-              empty={tpsEmpty(addon)}
+              empty={tpsEmpty(addon, live === null)}
               format={(value) => value.toFixed(1)}
               samples={recentHistory.map((sample) => ({
                 at: sample.at,

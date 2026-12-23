@@ -5371,7 +5371,7 @@ ${payload.plugin}`;
       aside={
         lagReport ? (
           !lagReport.hasLive ? (
-            <Badge tone="subtle">{tr("No add-on")}</Badge>
+            <Badge tone="subtle">{addon?.installed ? tr("Waiting for data") : tr("No add-on")}</Badge>
           ) : lagReport.lagging ? (
             <Badge tone="danger">{tr("Lagging")}{lagReport.tps != null ? ` · ${lagReport.tps.toFixed(1)} TPS` : ""}</Badge>
           ) : (
@@ -5388,7 +5388,7 @@ ${payload.plugin}`;
         <>
           {!lagReport.hasLive && (
             <p className="muted lag-note">
-              {tr("Monolab {0} is required to view server details (entities, chunks and heap). Only memory settings and CPU have been checked.", [addon?.kind ?? tr("add-on")])}
+              {addon?.installed ? tr("No data from the add-on yet. An empty server pauses, so this fills in once someone joins.") : tr("Monolab {0} is required to view server details (entities, chunks and heap). Only memory settings and CPU have been checked.", [addon?.kind ?? tr("add-on")])}
             </p>
           )}
           {lagReport.findings.length === 0 ? (

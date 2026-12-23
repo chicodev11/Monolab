@@ -10,7 +10,7 @@ use crate::{instance_by_id, level_name_any, off_runtime};
 
 const MOST: usize = 400;
 const MOST_CHUNKS: i32 = 40;
-const HIDDEN: &[&str] = &[
+pub(crate) const HIDDEN: &[&str] = &[
     "minecraft:marker",
     "minecraft:interaction",
     "minecraft:block_display",
@@ -21,6 +21,8 @@ const HIDDEN: &[&str] = &[
     "minecraft:leash_knot",
     "minecraft:experience_orb",
     "minecraft:player",
+    "create:super_glue",
+    "create:seat",
 ];
 
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]

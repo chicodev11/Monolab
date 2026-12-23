@@ -9,6 +9,9 @@ describe("tpsEmpty", () => {
     expect(tpsEmpty(status({}))).toBeUndefined();
     expect(tpsEmpty(null)).toBeUndefined();
   });
+  it("explains an add-on that is quiet", () => {
+    expect(tpsEmpty(status({}), true)).toContain("An empty server pauses");
+  });
   it("asks for the add-on when it is missing", () => {
     expect(tpsEmpty(status({ installed: false }))).toContain("needs the Monolab add-on");
     expect(tpsEmpty(status({ installed: false, supported: false }))).toContain("doesn't run on this server");
