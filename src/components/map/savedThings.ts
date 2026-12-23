@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import type { PlayerSpot, SavedThing, WatchState } from "../../lib/bindings";
-import { tr } from "../../lib/i18n";
 import { dispose, makePerson, type Dress } from "./BlockView3D";
 import type { MobBook } from "./mobBook";
 import { boundsOf } from "./mobModels";
@@ -9,6 +8,8 @@ import { freeSprite, labelOf } from "./liveThings";
 
 const MOST_LABELS = 40;
 const FADED = 0.6;
+const NAMES_WITHIN = 160;
+const PEOPLE_WITHIN = 900;
 
 function fade(root: THREE.Object3D) {
   root.traverse((one) => {
@@ -30,6 +31,7 @@ export class SavedThings {
   private plain = new THREE.MeshLambertMaterial({ color: 0x8a8a8a, transparent: true, opacity: FADED });
   private sign = "";
   private peopleSign = "";
+  private away = 0;
   shown = 0;
 
   constructor(
@@ -71,8 +73,15 @@ export class SavedThings {
       this.stand(people);
       dirty = true;
     }
+    if (dirty) this.near(this.away);
     this.shown = things.length + people.length;
     return dirty;
+  }
+
+  near(away: number) {
+    this.away = away;
+    for (const one of this.labels) one.visible = away < NAMES_WITHIN;
+    for (const had of this.bodies.values()) for (const one of had.root.children) if (one instanceof THREE.Sprite) one.visible = away < PEOPLE_WITHIN;
   }
 
   private clear() {
@@ -131,7 +140,7 @@ export class SavedThings {
       let had = this.bodies.get(one.name);
       if (!had) {
         const dress = this.dressOf(one.name);
-        const root = makePerson(tr("{0} · saved", [one.name]), 1, dress ?? undefined);
+        const root = makePerson(one.name, 1, dress ?? undefined);
         fade(root);
         had = { root, dress };
         this.bodies.set(one.name, had);

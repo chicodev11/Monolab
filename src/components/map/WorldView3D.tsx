@@ -11,6 +11,7 @@ import { DeepView } from "./deepView";
 import { FarView } from "./farView";
 import { looksWanted, type Built } from "./tileBuild";
 import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
+import { liftFor, surfaceAt } from "./standing";
 import { LiveThings } from "./liveThings";
 import { MobBook } from "./mobBook";
 import { DeathMarks, type ShownDeath } from "./deathMarks";
@@ -337,6 +338,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     const follow = () => {
       seeFar();
+      kept.near(camera.position.distanceTo(controls.target));
       dome.mesh.position.copy(camera.position);
       bank.focus(controls.target.x, controls.target.z);
       const x = Math.round(controls.target.x / 32) * 32;
@@ -347,13 +349,27 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       sun.position.copy(snapped).addScaledVector(sunWay, reach * 2);
       renderer.shadowMap.needsUpdate = true;
     };
+    let held = false;
+    let stand = () => {};
+    const rise = { target: 0, camera: 0 };
+    const climb = () => {
+      if (!rise.target && !rise.camera) return false;
+      const part = reducedMotion() || Math.max(Math.abs(rise.target), Math.abs(rise.camera)) < 0.2 ? 1 : 0.18;
+      const [low, high] = [rise.target * part, rise.camera * part];
+      controls.target.y += low;
+      camera.position.y += high;
+      rise.target -= low;
+      rise.camera -= high;
+      return true;
+    };
     const draw = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const busyNow = glide();
         if (busyNow && walkers.size) renderer.shadowMap.needsUpdate = true;
+        const climbing = climb();
         const turning = watchingRef.current?.eyes ? false : controls.update();
-        if (turning || busyNow) draw();
+        if (turning || busyNow || climbing) draw();
         follow();
         renderer.render(scene, camera);
       });
@@ -702,6 +718,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           tile.cells = done.cells;
           tile.light = done.light;
           place(tile, done.built);
+          stand();
           setLoading(false);
           draw();
         })
@@ -766,6 +783,32 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       }
     };
     controls.addEventListener("change", moved);
+    const topAt = (x: number, z: number) => {
+      for (const tile of tiles.values()) {
+        const top = tile.box && tile.cells ? surfaceAt(tile.box, tile.cells, x + origin.x, z + origin.z) : null;
+        if (top !== null) return top;
+      }
+      return null;
+    };
+    stand = () => {
+      if (!ground.known || held || watchingRef.current || deep.shown !== null) return;
+      const lift = liftFor(controls.target.y, topAt(controls.target.x, controls.target.z));
+      const over = topAt(camera.position.x, camera.position.z);
+      const tip = over === null ? 0 : Math.max(0, over + 2 - camera.position.y - lift);
+      if (!lift && !tip) return;
+      rise.target = lift;
+      rise.camera = lift + tip;
+      draw();
+    };
+    controls.addEventListener("start", () => {
+      held = true;
+      rise.target = 0;
+      rise.camera = 0;
+    });
+    controls.addEventListener("end", () => {
+      held = false;
+      stand();
+    });
     let eyesBefore = false;
     look.current = (next) => {
       if (eyesBefore && !next?.eyes) {
