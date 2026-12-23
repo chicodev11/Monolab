@@ -1,4 +1,5 @@
 pub mod commands;
+pub mod feed;
 pub mod panel;
 pub mod panel_live;
 pub mod sftp;
@@ -791,8 +792,19 @@ pub enum Holder {
 
 impl Holder {
     pub fn session(id: &str) -> String {
-        let safe: String = id.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-        format!("se-{safe}")
+        format!("ml-{}", Self::plain(id))
+    }
+
+    fn old_session(id: &str) -> String {
+        format!("se-{}", Self::plain(id))
+    }
+
+    fn plain(id: &str) -> String {
+        id.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
+    }
+
+    fn owns(id: &str, session: &str) -> bool {
+        session == Self::session(id) || session == Self::old_session(id)
     }
 
     pub fn start(self, name: &str, folder: &str, command: &str) -> String {
@@ -873,8 +885,10 @@ pub async fn start(app: &AppHandle, host_id: &str, folder: &str, id: &str, comma
     let conn = connect(app, host_id).await?;
     let holder = holder_of(&conn).await?;
     let name = Holder::session(id);
-    if conn.run(&holder.alive(&name)).await?.code == 0 {
-        return Err("This server is already running.".into());
+    for one in [&name, &Holder::old_session(id)] {
+        if conn.run(&holder.alive(one)).await?.code == 0 {
+            return Err("This server is already running.".into());
+        }
     }
     let _ = conn.run(&format!("rm -f {}", quote(&launch_log(id)))).await;
     conn.run(&holder.start(&name, folder, &launch_wrapper(id, command, restart))).await?.ok()?;
@@ -1170,23 +1184,32 @@ pub fn launch_wrapper(id: &str, command: &str, restart: bool) -> String {
     format!("bash -lc {}", quote(&inner))
 }
 
+async fn running_session(conn: &Conn, holder: Holder, id: &str, known: Option<String>) -> Result<Option<String>, String> {
+    let names = match known {
+        Some(name) => vec![name],
+        None => vec![Holder::session(id), Holder::old_session(id)],
+    };
+    for name in names {
+        if conn.run(&holder.alive(&name)).await?.code == 0 {
+            return Ok(Some(name));
+        }
+    }
+    Ok(None)
+}
+
 pub async fn send_line(app: &AppHandle, host_id: &str, id: &str, line: &str, session: Option<String>) -> Result<(), String> {
     let conn = connect(app, host_id).await?;
     let holder = holder_of(&conn).await?;
-    let name = session.unwrap_or_else(|| Holder::session(id));
-    if conn.run(&holder.alive(&name)).await?.code != 0 {
-        return Err("This server isn't running.".into());
-    }
+    let name = running_session(&conn, holder, id, session).await?.ok_or("This server isn't running.")?;
     conn.run(&holder.send(&name, line)).await?.ok()?;
     Ok(())
 }
 
 pub async fn force_stop(app: &AppHandle, host_id: &str, id: &str, session: Option<String>, pid: u32) -> Result<(), String> {
     let conn = connect(app, host_id).await?;
-    let name = session.unwrap_or_else(|| Holder::session(id));
     let mut cut = false;
     if let Ok(holder) = holder_of(&conn).await {
-        if conn.run(&holder.alive(&name)).await.map(|one| one.code == 0).unwrap_or(false) {
+        if let Ok(Some(name)) = running_session(&conn, holder, id, session).await {
             conn.run(&holder.kill(&name)).await?.ok()?;
             cut = true;
         }
@@ -1293,7 +1316,7 @@ fn read_live_state(text: &str, servers: &[(String, String)]) -> HashMap<String, 
                 _ => break,
             }
         }
-        out.insert(id.clone(), Live { pid: *pid, ours: session == Holder::session(id), session });
+        out.insert(id.clone(), Live { pid: *pid, ours: Holder::owns(id, &session), session });
     }
     out
 }
@@ -2615,26 +2638,28 @@ mod tests {
 
     #[test]
     fn makes_a_session_name_tmux_can_hold() {
-        assert_eq!(Holder::session("instance-a1b2"), "se-instance-a1b2");
-        assert_eq!(Holder::session("a.b/c"), "se-a-b-c");
+        assert_eq!(Holder::session("instance-a1b2"), "ml-instance-a1b2");
+        assert_eq!(Holder::session("a.b/c"), "ml-a-b-c");
+        assert!(Holder::owns("a.b/c", "ml-a-b-c") && Holder::owns("a.b/c", "se-a-b-c"));
+        assert!(!Holder::owns("a.b/c", "mc"));
     }
 
     #[test]
     fn sends_a_console_line_as_one_piece() {
-        let line = Holder::Tmux.send("se-x", "say hi; rm -rf /");
+        let line = Holder::Tmux.send("ml-x", "say hi; rm -rf /");
         assert!(line.contains("'say hi; rm -rf /'"), "{line}");
-        assert!(line.contains("send-keys -t 'se-x' -l"), "{line}");
+        assert!(line.contains("send-keys -t 'ml-x' -l"), "{line}");
         assert!(line.contains("Enter"), "{line}");
 
-        let screen = Holder::Screen.send("se-x", "stop");
+        let screen = Holder::Screen.send("ml-x", "stop");
         assert!(screen.contains("stuff 'stop\n'"), "{screen}");
     }
 
     #[test]
     fn starts_in_the_server_folder() {
-        let tmux = Holder::Tmux.start("se-x", "/home/u/mc", "java -jar server.jar nogui");
+        let tmux = Holder::Tmux.start("ml-x", "/home/u/mc", "java -jar server.jar nogui");
         assert!(tmux.contains("-c '/home/u/mc'"), "{tmux}");
-        let screen = Holder::Screen.start("se-x", "/home/u/mc", "java -jar server.jar nogui");
+        let screen = Holder::Screen.start("ml-x", "/home/u/mc", "java -jar server.jar nogui");
         assert!(screen.starts_with("cd '/home/u/mc' &&"), "{screen}");
     }
 
@@ -2668,7 +2693,7 @@ mod tests {
     fn launches_through_a_login_shell() {
         let line = launch_wrapper("abc.1", "cd x && java -jar 'my server.jar' nogui", false);
         assert!(line.starts_with("bash -lc '"), "{line}");
-        assert!(line.contains("/tmp/monolab-se-abc-1.log"), "{line}");
+        assert!(line.contains("/tmp/monolab-ml-abc-1.log"), "{line}");
         assert!(!line.contains("exec "), "{line}");
         assert!(line.contains("my server.jar"), "{line}");
     }

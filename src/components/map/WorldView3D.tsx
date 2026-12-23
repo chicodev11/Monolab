@@ -12,7 +12,7 @@ import { FarView } from "./farView";
 import { looksWanted, type Built } from "./tileBuild";
 import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
 import { arrangeLabels, onScreen } from "./nameLabel";
-import { liftFor, surfaceAt } from "./standing";
+import { rayHit, surfaceAt, zoomStep } from "./standing";
 import { LiveThings } from "./liveThings";
 import { MobBook } from "./mobBook";
 import { PinBody, deathName, pinClass } from "./MapPins";
@@ -27,14 +27,16 @@ const SPAN = 5;
 const AT_ONCE = 3;
 const WATCH_MS = 100;
 const GLIDE_MS = 130;
-const FAR_WATCH_MS = 1000;
-const FAR_IDLE_MS = 5000;
-const FAR_GLIDE_MS = 1200;
+const FAR_WAIT_MS = 500;
+const FAR_RETRY_MS = 5000;
+const FAR_GLIDE_MS = 200;
 const SAVED_MS = 60_000;
 const SWING_MS = 300;
 const FLASH_MS = 1500;
 const MODS_MS = 3000;
 const FOV = 45;
+const WHEEL_ZOOM = 0.0022;
+const PAN_REACH = 24;
 const DEEP_SPAN = 512;
 const LEAVE_SPAN = DEEP_SPAN * 1.7;
 const MOST_SPAN = 120_000;
@@ -168,10 +170,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     controls.target.set(0, ground.y, 0);
     controls.enableDamping = !reducedMotion();
     controls.screenSpacePanning = false;
-    controls.zoomToCursor = true;
+    controls.enableZoom = false;
     controls.maxPolarAngle = Math.PI * 0.47;
     controls.maxDistance = leaveAt * 1.05;
-    controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.ROTATE };
     controls.update();
 
     const skins: BlockSkins = { version: "", waiting: false, looks: {}, files: {} };
@@ -364,15 +366,52 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     let held = false;
     let stand = () => {};
-    const rise = { target: 0, camera: 0 };
+    let zoomLeft = 0;
+    const pointed = new THREE.Vector2();
+    const way = new THREE.Vector3();
+    const groundAt = (x: number, z: number) => Math.min(topAt(x, z) ?? ground.y, deep.shown ?? Infinity);
+    const aim = () => {
+      if (watchingRef.current || !ground.known) return;
+      const away = camera.position.distanceTo(controls.target);
+      way.subVectors(controls.target, camera.position).normalize();
+      const high = Math.max(8, camera.position.y - groundAt(camera.position.x, camera.position.z));
+      const hit = rayHit(camera.position, way, groundAt, high * 4) ?? Math.min(away, high * 4);
+      controls.target.copy(camera.position).addScaledVector(way, Math.max(4, hit));
+      controls.panSpeed = Math.max(1, PAN_REACH / Math.max(4, hit));
+    };
+    const zoomBy = (amount: number) => {
+      if (watchingRef.current) {
+        const away = camera.position.clone().sub(controls.target);
+        away.setLength(THREE.MathUtils.clamp(away.length() * Math.exp(-amount), 3, 400));
+        camera.position.copy(controls.target).add(away);
+        return;
+      }
+      camera.updateMatrixWorld();
+      way.set(pointed.x, pointed.y, 0.5).unproject(camera).sub(camera.position).normalize();
+      if (amount < 0 && way.y > -0.3) way.setY(-0.3).normalize();
+      const away = camera.position.distanceTo(controls.target);
+      const hit = rayHit(camera.position, way, groundAt, away * 4 + 64) ?? away;
+      const step = zoomStep(amount, hit);
+      camera.position.addScaledVector(way, step);
+      controls.target.addScaledVector(way, step);
+      aim();
+    };
     const climb = () => {
-      if (!rise.target && !rise.camera) return false;
-      const part = reducedMotion() || Math.max(Math.abs(rise.target), Math.abs(rise.camera)) < 0.2 ? 1 : 0.18;
-      const [low, high] = [rise.target * part, rise.camera * part];
-      controls.target.y += low;
-      camera.position.y += high;
-      rise.target -= low;
-      rise.camera -= high;
+      const part = reducedMotion() ? 1 : 0.22;
+      let moving = false;
+      if (zoomLeft) {
+        const now = Math.abs(zoomLeft) < 0.01 ? zoomLeft : zoomLeft * part;
+        zoomLeft -= now;
+        zoomBy(now);
+        moving = true;
+      }
+      if (!ground.known || watchingRef.current || deep.shown !== null) return moving;
+      const over = topAt(camera.position.x, camera.position.z);
+      const short = over === null ? 0 : over + 2 - camera.position.y;
+      if (short <= 0.01) return moving;
+      const up = short < 0.1 ? short : short * part;
+      camera.position.y += up;
+      controls.target.y += up;
       return true;
     };
     const heights = new Map<string, number>();
@@ -721,7 +760,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       draw();
     };
     let nextAsk = 0;
-    const poll = window.setInterval(() => {
+    const tick = () => {
       if (asking || closed) return;
       readSaved(true);
       if (!runningRef.current) {
@@ -733,14 +772,18 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       void commands
         .watchWorld(serverId)
         .then((state) => {
-          if (remote) nextAsk = performance.now() + (state ? FAR_WATCH_MS : FAR_IDLE_MS);
-          return closed ? undefined : apply(state);
+          if (remote && !state) nextAsk = performance.now() + FAR_WAIT_MS;
+          return closed || (remote && state && state.at === latest?.at) ? undefined : apply(state);
         })
-        .catch(() => {})
+        .catch(() => {
+          if (remote) nextAsk = performance.now() + FAR_RETRY_MS;
+        })
         .finally(() => {
           asking = false;
+          if (remote) tick();
         });
-    }, WATCH_MS);
+    };
+    const poll = window.setInterval(tick, WATCH_MS);
     const load = (key: string, tx: number, tz: number) => {
       const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0 };
       tiles.set(key, tile);
@@ -840,24 +883,32 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     controls.addEventListener("change", moved);
     stand = () => {
-      if (!ground.known || held || watchingRef.current || deep.shown !== null) return;
-      const lift = liftFor(controls.target.y, topAt(controls.target.x, controls.target.z));
-      const over = topAt(camera.position.x, camera.position.z);
-      const tip = over === null ? 0 : Math.max(0, over + 2 - camera.position.y - lift);
-      if (!lift && !tip) return;
-      rise.target = lift;
-      rise.camera = lift + tip;
+      if (held) return;
+      aim();
       draw();
     };
     controls.addEventListener("start", () => {
+      zoomLeft = 0;
+      aim();
       held = true;
-      rise.target = 0;
-      rise.camera = 0;
     });
     controls.addEventListener("end", () => {
       held = false;
       stand();
     });
+    const pushZoom = (amount: number) => {
+      zoomLeft = THREE.MathUtils.clamp((Math.sign(zoomLeft) === -Math.sign(amount) ? 0 : zoomLeft) + amount, -1.6, 1.6);
+      draw();
+    };
+    const wheeled = (event: WheelEvent) => {
+      event.preventDefault();
+      if (watchingRef.current?.eyes) return;
+      const box = renderer.domElement.getBoundingClientRect();
+      pointed.set(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2);
+      const lines = event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? 400 : 1;
+      pushZoom(THREE.MathUtils.clamp(-event.deltaY * lines, -240, 240) * WHEEL_ZOOM);
+    };
+    renderer.domElement.addEventListener("wheel", wheeled, { passive: false });
     let eyesBefore = false;
     look.current = (next) => {
       if (eyesBefore && !next?.eyes) {
@@ -865,6 +916,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         controls.update();
       }
       eyesBefore = !!next?.eyes;
+      zoomLeft = 0;
       for (const [name, walker] of walkers) walker.body.visible = !(next?.eyes && next.name === name);
       controls.enabled = !next?.eyes;
       camera.near = next?.eyes ? 0.05 : 0.5;
@@ -891,11 +943,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       exit.current(x, z, Math.min(leaveSpan, Math.max(LEAVE_SPAN, (away / leaveAt) * leaveSpan)));
     };
     zoom.current = (by: number) => {
-      const away = camera.position.clone().sub(controls.target).multiplyScalar(by);
-      camera.position.copy(controls.target).add(away);
-      controls.update();
-      moved();
-      draw();
+      pointed.set(0, 0);
+      pushZoom(-Math.log(by));
     };
     const fit = () => {
       const w = element.clientWidth || 1;
@@ -925,6 +974,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       dome.dispose();
       watch.disconnect();
       cancelAnimationFrame(frame);
+      renderer.domElement.removeEventListener("wheel", wheeled);
       controls.dispose();
       for (const tile of tiles.values()) if (tile.group) disposeTile(tile.group);
       dispose(people);

@@ -549,19 +549,10 @@ pub struct WatchState {
 
 const WATCH_STALE_MS: u64 = 3_000;
 
-const FAR_STALE_SECS: u64 = 10;
-
-pub fn far_watch_command(folder: &str, data: &str) -> String {
-    let at = crate::remote::quote(&format!("{}/{data}", folder.trim_end_matches('/')));
-    format!("cd {at} 2>/dev/null && touch watch.on && date +%s && cat watch.json 2>/dev/null")
-}
-
-pub fn far_watch_state(answer: &str) -> Option<WatchState> {
-    let (clock, text) = answer.trim_start().split_once('\n')?;
-    let clock: u64 = clock.trim().parse().ok()?;
+pub fn watch_parts(text: &str) -> Option<(u64, WatchState)> {
     let value: serde_json::Value = serde_json::from_str(text).ok()?;
     let at = value.get("at").and_then(|found| found.as_u64())? / 1000;
-    (clock.saturating_sub(at) <= FAR_STALE_SECS).then(|| watch_of(&value)).flatten()
+    Some((at, watch_of(&value)?))
 }
 
 pub fn watch_from_text(text: &str) -> Option<WatchState> {
@@ -850,7 +841,7 @@ mod tests {
 
     #[test]
     fn reads_what_the_shared_add_on_code_writes() {
-        let watch = far_watch_state(&format!("0\n{}", include_str!("../../../addon/tests/watch.json"))).unwrap();
+        let watch = watch_parts(include_str!("../../../addon/tests/watch.json")).unwrap().1;
         assert_eq!(watch.players[0].uuid, "00000000-0000-0001-0000-000000000002");
         assert_eq!((watch.players[0].swing, watch.players[0].hand.as_deref()), (3.0, Some("minecraft:diamond_sword")));
         assert_eq!(watch.players[1].hand, None);
@@ -860,19 +851,6 @@ mod tests {
         assert_eq!(watch.blocks[0].to, "minecraft:oak_stairs[facing=east,half=bottom]");
         assert_eq!(watch.storms, ["minecraft:overworld"]);
         assert_eq!(watch.times.len(), 2);
-    }
-
-    #[test]
-    fn reads_a_watch_answer_from_another_computer() {
-        let text = r#"{"at":1700000000500,"players":[{"n":"Alex","u":"y","w":"minecraft:overworld","x":1}],"blocks":[]}"#;
-        assert_eq!(far_watch_state(&format!("1700000004\n{text}\n")).unwrap().players[0].name, "Alex");
-        assert!(far_watch_state(&format!("1699999990\n{text}")).is_some());
-        assert!(far_watch_state(&format!("1700000060\n{text}")).is_none());
-        assert!(far_watch_state("1700000004\n").is_none());
-        assert!(far_watch_state("").is_none());
-        assert!(far_watch_state("sh: cd: no such folder\n").is_none());
-        let command = far_watch_command("/srv/it's/", "config/monolab");
-        assert!(command.starts_with("cd '/srv/it'\\''s/config/monolab' "));
     }
 
     #[test]

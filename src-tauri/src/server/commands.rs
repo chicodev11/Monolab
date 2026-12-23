@@ -3076,11 +3076,7 @@ pub(crate) async fn watch_world(app: AppHandle, id: String) -> Result<Option<ser
     if instance.remote_host.is_empty() {
         return Ok(None);
     }
-    let turn = world::keep::turn(&format!("{id}|watch"));
-    let _held = turn.lock().await;
-    let command = server::events::far_watch_command(&instance.path, remote_addon_data_dir(&instance));
-    let answer = remote::connect(&app, &instance.remote_host).await?.run(&command).await?;
-    Ok(server::events::far_watch_state(&answer.stdout))
+    remote::feed::watch(&app, &instance.remote_host, &id, &instance.path, remote_addon_data_dir(&instance)).await
 }
 
 #[tauri::command(async)]
