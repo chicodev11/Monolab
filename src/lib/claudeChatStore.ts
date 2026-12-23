@@ -48,15 +48,16 @@ function rememberServerChat(server: string, session: string) {
 }
 
 const COMPACT_KEY = "monolab-claude-compact-at";
-export const COMPACT_CHOICES = [40_000, 60_000, 100_000, 0];
+export const COMPACT_CHOICES = [60_000, 100_000, 0];
+const COMPACT_USUAL = 100_000;
 const compactListeners = new Set<() => void>();
 export function savedCompactAt(): number {
   try {
     const saved = localStorage.getItem(COMPACT_KEY);
     const value = saved === null ? NaN : Number(saved);
-    return COMPACT_CHOICES.includes(value) ? value : COMPACT_CHOICES[0];
+    return COMPACT_CHOICES.includes(value) ? value : COMPACT_USUAL;
   } catch {
-    return COMPACT_CHOICES[0];
+    return COMPACT_USUAL;
   }
 }
 export function saveCompactAt(tokens: number) {

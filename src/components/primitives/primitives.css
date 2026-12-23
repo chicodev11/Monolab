@@ -241,6 +241,7 @@
 }
 .menu-item svg { width: 18px; height: 18px; color: var(--text-2); }
 .menu-item[data-highlighted] { background: var(--raise-hover); }
+.menu-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .menu-item.danger, .menu-item.danger svg { color: var(--danger); }
 .menu-item.warn, .menu-item.warn svg { color: var(--warn); }
 .menu-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; }
