@@ -42,7 +42,7 @@ export function useSnow() {
 
 export type Flake = { x: number; y: number; vx: number; vy: number; size: number; speed: number; light: number };
 
-const STRONGEST = 180;
+const STRONGEST = 240;
 const FOLLOW = 0.3;
 const CATCH_MS = 30;
 const BACKWASH = 0.25;
@@ -68,9 +68,9 @@ export function blow(flake: Flake, away: number, speedX: number, speedY: number,
   if (!push) return;
   const speed = Math.hypot(speedX, speedY);
   const scale = speed ? Math.min(FOLLOW, STRONGEST / speed) : 0;
-  const caught = 1 - Math.exp(-since / CATCH_MS);
-  flake.vx += (speedX * scale * push - flake.vx * Math.abs(push)) * caught;
-  flake.vy += (speedY * scale * push - flake.vy * Math.abs(push)) * caught;
+  const caught = (1 - Math.exp(-since / CATCH_MS)) * Math.exp(-((away / REACH) ** 2));
+  flake.vx += (speedX * scale * push - flake.vx) * caught;
+  flake.vy += (speedY * scale * push - flake.vy) * caught;
 }
 
 export function fall(flake: Flake, seconds: number, width: number, height: number) {
