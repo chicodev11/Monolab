@@ -1,6 +1,8 @@
 use crate::app::locks::LockExt;
 use crate::*;
 
+const HISTORY_LIMIT: u64 = 64 * 1024 * 1024;
+
 fn save_trash_entries(app: &AppHandle, entries: &[TrashEntry]) -> Result<(), String> {
     app::store::write(&trash_entries_path(app)?, &serde_json::to_string_pretty(entries).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save the trash record: {error}"))
@@ -2953,42 +2955,120 @@ pub(crate) async fn block_log(
     if !block_log_supported(&instance) {
         return Ok(server::block_log::BlockLogPage::default());
     }
-    let (days, day, text) = block_log_day(&app, &instance, &day).await?;
-    if day.is_empty() {
-        return Ok(server::block_log::BlockLogPage { days, ..Default::default() });
-    }
-    Ok(server::block_log::page(days, day, &text, player.trim(), world.trim()))
+    let mut want = server::history::Want::new(false, &day);
+    want.player = player.trim().to_string();
+    want.world = world.trim().to_string();
+    want.limit = server::block_log::MOST;
+    Ok(server::block_log::page(&read_history(&app, &instance, &want).await?))
 }
 
-pub(crate) async fn block_log_day(app: &AppHandle, instance: &ServerInstance, day: &str) -> Result<(Vec<String>, String, String), String> {
-    let folder = format!("{}/blocks", remote_addon_data_dir(instance));
-    let mut days: Vec<String> = if is_far(instance) {
-        far_list(app, instance, &folder)
-            .await
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|one| !one.directory)
-            .filter_map(|one| server::block_log::is_day(&one.name))
-            .collect()
-    } else {
-        fs::read_dir(Path::new(&instance.path).join(&folder))
-            .map(|found| found.flatten().filter_map(|one| server::block_log::is_day(&one.file_name().to_string_lossy())).collect())
-            .unwrap_or_default()
-    };
-    days.sort();
-    days.reverse();
-    let day = days.iter().find(|one| *one == day).or(days.first()).cloned().unwrap_or_default();
-    if day.is_empty() {
-        return Ok((days, day, String::new()));
+pub(crate) async fn read_history(app: &AppHandle, instance: &ServerInstance, want: &server::history::Want) -> Result<server::history::Found, String> {
+    let folder = remote_addon_data_dir(instance);
+    let kept = format!("{folder}/{}", server::history::FILE);
+    if !is_far(instance) {
+        let path = Path::new(&instance.path).join(&kept);
+        return off_runtime(|| server::history::read(&path, want));
     }
-    let path = format!("{folder}/{day}.jsonl");
-    let text = if is_far(instance) {
-        String::from_utf8_lossy(&far_read_bytes(app, instance, &path, 64 * 1024 * 1024).await?).into_owned()
-    } else {
-        let full = Path::new(&instance.path).join(&path);
-        off_runtime(move || fs::read_to_string(full).map_err(|error| format!("Could not read the block log: {error}")))?
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    server_write_text(app, instance, &format!("{folder}/history/ask-{nonce}.json"), &serde_json::to_string(want).unwrap_or_default()).await?;
+    let answer = format!("{folder}/history/answer-{nonce}.json");
+    for _ in 0..16 {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        if let Ok(bytes) = far_read_bytes(app, instance, &answer, HISTORY_LIMIT).await {
+            if let Ok(found) = serde_json::from_slice(&bytes) {
+                return Ok(found);
+            }
+        }
+    }
+    let bytes = match far_read_bytes(app, instance, &kept, HISTORY_LIMIT).await {
+        Ok(bytes) => bytes,
+        Err(error) if remote::is_missing(&error) => return Ok(server::history::Found::default()),
+        Err(error) => return Err(error),
     };
-    Ok((days, day, text))
+    let copy = std::env::temp_dir().join(format!("monolab-history-{nonce}.db"));
+    let found = off_runtime(|| {
+        fs::write(&copy, bytes).map_err(|error| format!("Could not read the block log: {error}"))?;
+        server::history::read(&copy, want)
+    });
+    for end in ["", "-wal", "-shm"] {
+        let _ = fs::remove_file(format!("{}{end}", copy.display()));
+    }
+    found
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn item_log(app: AppHandle, id: String, day: String, player: String) -> Result<server::block_log::ItemLogPage, String> {
+    let instance = instance_by_id(&app, &id)?;
+    if !block_log_supported(&instance) {
+        return Ok(server::block_log::ItemLogPage::default());
+    }
+    let mut want = server::history::Want::new(true, &day);
+    want.player = player.trim().to_string();
+    want.limit = server::block_log::MOST;
+    Ok(server::block_log::item_page(&read_history(&app, &instance, &want).await?))
+}
+
+async fn ask_rollback(app: &AppHandle, instance: &ServerInstance, request: impl FnOnce(u64) -> serde_json::Value) -> Result<u64, String> {
+    if !block_log_supported(instance) {
+        return Err("Rolling back blocks needs a Paper, Purpur, Leaf or Folia server.".into());
+    }
+    if !is_far(instance) && !is_running(&app.state::<AppState>(), &instance.id) {
+        return Err("Start the server first. Blocks are put back while it runs.".into());
+    }
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
+    let path = format!("{}/rollback/ask.json", remote_addon_data_dir(instance));
+    server_write_text(app, instance, &path, &request(nonce).to_string()).await?;
+    Ok(nonce)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn start_block_rollback(
+    app: AppHandle,
+    id: String,
+    ask: server::block_log::RollbackAsk,
+    preview: bool,
+) -> Result<u64, String> {
+    ask.checked()?;
+    let instance = instance_by_id(&app, &id)?;
+    let nonce = ask_rollback(&app, &instance, |nonce| ask.request(nonce, if preview { "preview" } else { "apply" }, "Monolab")).await?;
+    if !preview {
+        let who = if ask.player.is_empty() { "everyone" } else { &ask.player };
+        record_audit(&app, &id, "World", "Block rollback", &format!("{} · {who}", ask.world));
+    }
+    Ok(nonce)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn undo_block_rollback(app: AppHandle, id: String, job: String) -> Result<u64, String> {
+    if job.is_empty() || !job.chars().all(|one| one.is_ascii_digit()) {
+        return Err("That rollback isn't on the server anymore.".into());
+    }
+    let instance = instance_by_id(&app, &id)?;
+    let nonce = ask_rollback(&app, &instance, |nonce| serde_json::json!({ "nonce": nonce, "action": "undo", "id": job })).await?;
+    record_audit(&app, &id, "World", "Block rollback undone", &job);
+    Ok(nonce)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn block_rollback_state(app: AppHandle, id: String, nonce: u64) -> Result<Option<server::block_log::RollbackState>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    let path = format!("{}/rollback/state.json", remote_addon_data_dir(&instance));
+    Ok(server_text(&app, &instance, &path).await?.and_then(|text| server::block_log::rollback_state(&text, nonce)))
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn block_rollbacks(app: AppHandle, id: String) -> Result<Vec<server::block_log::RollbackJob>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    if !block_log_supported(&instance) {
+        return Ok(Vec::new());
+    }
+    let path = format!("{}/rollback/jobs.json", remote_addon_data_dir(&instance));
+    Ok(server_text(&app, &instance, &path).await?.map(|text| server::block_log::rollback_jobs(&text)).unwrap_or_default())
 }
 
 #[tauri::command(async)]

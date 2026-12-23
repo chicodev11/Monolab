@@ -124,6 +124,18 @@ export const commands = {
 	restorePlayerSave: (id: string, uuid: string, source: string, fileName: string, parts: PlayerParts) => __TAURI_INVOKE<null>("restore_player_save", { id, uuid, source, fileName, parts }),
 	changePlayerAdvancements: (id: string, change: AdvancementChange) => __TAURI_INVOKE<null>("change_player_advancements", { id, change }),
 	blockLog: (id: string, day: string, player: string, world: string) => __TAURI_INVOKE<BlockLogPage>("block_log", { id, day, player, world }),
+	itemLog: (id: string, day: string, player: string) => __TAURI_INVOKE<ItemLogPage>("item_log", { id, day, player }),
+	startBlockRollback: (id: string, ask: RollbackAsk, preview: boolean) => __TAURI_INVOKE<number>("start_block_rollback", { id, ask, preview }),
+	undoBlockRollback: (id: string, job: string) => __TAURI_INVOKE<number>("undo_block_rollback", { id, job }),
+	blockRollbackState: (id: string, nonce: number) => __TAURI_INVOKE<{
+	nonce?: number,
+	step?: string,
+	done?: number,
+	total?: number,
+	error?: string,
+	result?: RollbackResult | null,
+} | null>("block_rollback_state", { id, nonce }),
+	blockRollbacks: (id: string) => __TAURI_INVOKE<RollbackJob[]>("block_rollbacks", { id }),
 	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
 	watchWorld: (id: string) => __TAURI_INVOKE<{
 	at: number | null,
@@ -1554,6 +1566,26 @@ export type InviteLink = {
 	expires: number,
 };
 
+export type ItemLogPage = {
+	days: string[],
+	day: string,
+	players: string[],
+	moves: ItemMove[],
+};
+
+export type ItemMove = {
+	at: number,
+	player: string,
+	world: string,
+	x: number,
+	y: number,
+	z: number,
+	taken: boolean,
+	item: string,
+	count: number,
+	container: string,
+};
+
 export type JavaProcess = {
 	pid: number,
 	label: string,
@@ -2429,6 +2461,58 @@ export type RoleView = {
 	perms: string[],
 	people: number,
 	holders: RoleHolder[],
+};
+
+export type RollbackAsk = {
+	world: string,
+	player: string,
+	from: number | null,
+	to: number | null,
+	area: [number, number, number, number, number, number] | null,
+	items: boolean,
+};
+
+export type RollbackJob = {
+	id?: string,
+	at?: number,
+	by?: string,
+	world?: string,
+	player?: string,
+	from?: number,
+	to?: number,
+	blocks?: number,
+	items?: number,
+	partial?: boolean,
+	undone?: boolean,
+};
+
+export type RollbackResult = {
+	id?: string,
+	ready?: number,
+	already?: number,
+	changed?: number,
+	missing?: number,
+	items?: number,
+	itemsLeft?: number,
+	full?: boolean,
+	skipped?: RollbackSkip[],
+};
+
+export type RollbackSkip = {
+	x?: number,
+	y?: number,
+	z?: number,
+	now?: string,
+	target?: string,
+};
+
+export type RollbackState = {
+	nonce?: number,
+	step?: string,
+	done?: number,
+	total?: number,
+	error?: string,
+	result?: RollbackResult | null,
 };
 
 export type RunEntry = {

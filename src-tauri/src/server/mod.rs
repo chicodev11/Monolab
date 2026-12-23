@@ -1,4 +1,5 @@
 pub mod block_log;
+pub mod history;
 pub mod commands;
 pub mod cores;
 pub mod crash;

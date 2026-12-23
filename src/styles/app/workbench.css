@@ -51,6 +51,27 @@
 .world-side-icon.danger:hover { background: var(--danger-soft); color: var(--danger); }
 .world-side-icon svg { width: 15px; height: 15px; }
 .world-side-empty { margin: 2px 8px 4px; color: var(--text-3); font-size: var(--fs-label); line-height: 1.5; }
+.block-log-top { display: grid; gap: 6px; margin: 0 0 6px; }
+.block-log-top .segmented > button { flex: 1; }
+.block-log-top .button { justify-content: center; }
+.block-log-list .list-row { flex-wrap: nowrap; }
+.block-log-list .list-main { flex: 1 1 0; min-width: 0; }
+.world-menu-panel:has(.block-log-top) { width: 372px; }
+.block-log-list .list-actions { gap: 0; }
+.block-log-who { color: var(--text-3); font-size: var(--fs-label); font-weight: 400; }
+.rollback-dialog { width: min(760px, 100%); }
+.rollback-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.rollback-fields label { display: grid; gap: 8px; align-content: start; font-size: var(--fs-body); color: var(--text-2); }
+.rollback-fields code { display: flex; align-items: center; height: 40px; overflow: hidden; font-family: var(--code); font-size: var(--fs-label); text-overflow: ellipsis; }
+.rollback-times { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; color: var(--text-2); font-size: var(--fs-body); }
+.rollback-items { display: grid; gap: 4px; margin-top: 16px; }
+.rollback-items small { font-size: var(--fs-label); }
+.rollback-skipped { margin-top: 12px; font-size: var(--fs-body); }
+.rollback-skipped summary { cursor: pointer; color: var(--text-2); }
+.rollback-skipped ul { display: grid; gap: 4px; max-height: 180px; margin: 8px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.rollback-skipped li { display: flex; gap: 12px; color: var(--text-3); font-size: var(--fs-label); }
+.rollback-jobs { display: grid; gap: 12px; margin-top: 24px; }
+.rollback-jobs .ov-row { justify-content: space-between; min-height: 56px; }
 .block-log-filters { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 6px; margin: 0 0 4px; }
 .block-log-filters > :only-child { grid-column: 1 / -1; }
 .block-log-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-xs); background: var(--raise); }

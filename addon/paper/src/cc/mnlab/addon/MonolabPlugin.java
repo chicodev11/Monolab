@@ -25,6 +25,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
 
     private EventLog log;
     private BlockLog blocks;
+    private ItemLog items;
+    private Rollbacks rollbacks;
+    private HistoryStore history;
     private ScheduledTask flusher;
 
     private ScheduledTask liveTask;
@@ -104,8 +107,14 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                 eventFolder(),
                 (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(this, this);
-        blocks = new BlockLog(eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        history = new HistoryStore(eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        history.open();
+        blocks = new BlockLog(this, history, eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(blocks, this);
+        items = new ItemLog(this, blocks);
+        getServer().getPluginManager().registerEvents(items, this);
+        rollbacks = new Rollbacks(this, eventFolder(), history, blocks, (message, error) -> getLogger().log(Level.WARNING, message, error));
+        rollbacks.start();
         MonolabApi.serverThread(task -> getServer().getGlobalRegionScheduler().execute(this, task));
         flusher =
                 getServer()
@@ -142,6 +151,12 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         if (flusher != null) {
             flusher.cancel();
+        }
+        if (rollbacks != null) {
+            rollbacks.stop();
+        }
+        if (items != null) {
+            items.stop();
         }
         if (liveTask != null) {
             liveTask.cancel();
@@ -281,6 +296,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         log.flush();
         if (blocks != null) {
             blocks.flush();
+            history.close();
         }
     }
 

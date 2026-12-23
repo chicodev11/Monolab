@@ -121,6 +121,7 @@ export function WorldMap({
   cacheKey,
   onPregenArea,
   onDeleteArea,
+  onRollbackArea,
   players,
   onSendPlayer,
   dots,
@@ -142,6 +143,7 @@ export function WorldMap({
   cacheKey?: string;
   onPregenArea?: ((area: MapArea) => void) | null;
   onDeleteArea?: ((area: MapArea) => void) | null;
+  onRollbackArea?: ((area: MapArea) => void) | null;
   players?: string[];
   onSendPlayer?: ((name: string, x: number, z: number) => void) | null;
   dots?: { x: number; z: number; place: boolean }[] | null;
@@ -1036,6 +1038,12 @@ export function WorldMap({
               <button className="map-area-action" onClick={() => onView3d(area)}>
                 <Icon name="box" />
                 {tr("View in 3D")}
+              </button>
+            )}
+            {onRollbackArea && (
+              <button className="map-area-action" onClick={() => onRollbackArea(area)}>
+                <Icon name="history" />
+                {tr("Roll back blocks")}
               </button>
             )}
             {onPregenArea && (

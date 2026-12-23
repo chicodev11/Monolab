@@ -4,7 +4,7 @@ use chrono::{Local, NaiveTime, TimeZone};
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
-use crate::server::block_log::{search, BlockChange, Search};
+use crate::server::block_log::{BlockChange, Search};
 
 const DEFAULT_RADIUS: i64 = 32;
 const DEFAULT_ROWS: u64 = 40;
@@ -55,13 +55,26 @@ fn date_text(seconds: u64) -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
+const MOST_FOUND: usize = 50_000;
+
 fn short(block: &str) -> &str {
     let name = block.split('[').next().unwrap_or(block);
     name.strip_prefix("minecraft:").unwrap_or(name)
 }
 
 fn touched(one: &BlockChange) -> &str {
-    short(if one.action == "break" { &one.from } else { &one.to })
+    short(if one.to == "minecraft:air" { &one.from } else { &one.to })
+}
+
+fn verb(action: &str) -> &str {
+    match action {
+        "break" => "broke",
+        "place" => "placed",
+        "explode" => "blew up",
+        "burn" => "burned",
+        "rollback" => "rolled back",
+        _ => "changed",
+    }
 }
 
 fn totals(found: &[BlockChange]) -> Vec<String> {
@@ -78,7 +91,7 @@ fn totals(found: &[BlockChange]) -> Vec<String> {
             let most: Vec<String> = blocks.iter().take(6).map(|(name, count)| format!("{name} x{count}")).collect();
             let rest = if blocks.len() > 6 { format!(", {} more kinds", blocks.len() - 6) } else { String::new() };
             let player = if player.is_empty() { "(no player)" } else { player };
-            (count, format!("{player} {} {count}: {}{rest}", if action == "break" { "broke" } else { "placed" }, most.join(", ")))
+            (count, format!("{player} {} {count}: {}{rest}", verb(action), most.join(", ")))
         })
         .collect();
     lines.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
@@ -99,7 +112,7 @@ fn block_text(days: &[String], day: &str, found: &[BlockChange], most: usize) ->
         .take(most)
         .map(|one| {
             let at = time_of(one.at).map(|time| time.format("%H:%M:%S").to_string()).unwrap_or_default();
-            let did = if one.action == "break" { "broke" } else { "placed" };
+            let did = verb(&one.action);
             format!("{at} {} {did} {} at {} {} {} in {}", one.player, touched(one), one.x, one.y, one.z, one.world)
         })
         .collect();
@@ -127,8 +140,8 @@ pub fn block_history(app: &AppHandle, id: &str, args: &Value) -> Result<String, 
         _ => return Err("Give both x and z, or neither.".into()),
     };
     let action = word(args, "action");
-    if !matches!(action, "" | "break" | "place") {
-        return Err("`action` must be break or place.".into());
+    if !matches!(action, "" | "break" | "place" | "explode" | "burn" | "change" | "rollback") {
+        return Err("`action` must be break, place, explode, burn, change or rollback.".into());
     }
     let (from, to) = (clock(args, "from")?, clock(args, "to")?);
     let wanted = Search {
@@ -139,14 +152,22 @@ pub fn block_history(app: &AppHandle, id: &str, args: &Value) -> Result<String, 
         near,
     };
     let asked = word(args, "day");
-    let (days, day, text) = tauri::async_runtime::block_on(crate::server::commands::block_log_day(app, &instance, asked))?;
+    let mut want = crate::server::history::Want::new(false, asked);
+    want.player = wanted.player.clone();
+    want.world = wanted.world.clone();
+    want.area = wanted.near.map(|(x, z, radius)| {
+        [x.saturating_sub(radius), i32::MIN, z.saturating_sub(radius), x.saturating_add(radius), i32::MAX, z.saturating_add(radius)]
+    });
+    want.limit = MOST_FOUND;
+    let read = tauri::async_runtime::block_on(crate::server::commands::read_history(app, &instance, &want))?;
+    let (days, day, _) = read.day_names();
     if day.is_empty() {
         return Ok("The block log is empty. It is written by the Monolab add-on (monolab_addon) while the server runs, so changes from before it was installed can't be found.".into());
     }
     if !asked.is_empty() && asked != day {
         return Ok(format!("No block log was kept for {asked}. Days kept: {}.", days.join(", ")));
     }
-    let mut found = search(&text, &wanted);
+    let mut found: Vec<BlockChange> = read.blocks().into_iter().filter(|one| wanted.takes(one)).collect();
     if from.is_some() || to.is_some() {
         found.retain(|one| time_of(one.at).is_some_and(|at| from.is_none_or(|from| at >= from) && to.is_none_or(|to| at <= to)));
     }
@@ -321,27 +342,38 @@ pub fn home_world(worlds: &Value) -> Option<Value> {
 mod tests {
     use super::*;
 
-    const LOG: &str = concat!(
-        "{\"at\":1700000000000,\"p\":\"Alex\",\"u\":\"a\",\"w\":\"minecraft:overworld\",\"x\":1,\"y\":64,\"z\":2,\"a\":\"break\",\"from\":\"minecraft:oak_log[axis=y]\",\"to\":\"minecraft:air\"}\n",
-        "{\"at\":1700000001000,\"p\":\"Alex\",\"u\":\"a\",\"w\":\"minecraft:overworld\",\"x\":90,\"y\":64,\"z\":2,\"a\":\"break\",\"from\":\"minecraft:stone\",\"to\":\"minecraft:air\"}\n",
-        "{\"at\":1700000002000,\"p\":\"Steve\",\"u\":\"s\",\"w\":\"minecraft:the_nether\",\"x\":3,\"y\":65,\"z\":4,\"a\":\"place\",\"from\":\"minecraft:air\",\"to\":\"minecraft:dirt\"}\n",
-    );
+    fn change(at: u64, player: &str, world: &str, spot: [i32; 3], action: &str, from: &str, to: &str) -> BlockChange {
+        let [x, y, z] = spot;
+        BlockChange { at, player: player.into(), uuid: String::new(), world: world.into(), x, y, z, action: action.into(), from: from.into(), to: to.into() }
+    }
+
+    fn search(wanted: &Search) -> Vec<BlockChange> {
+        let air = "minecraft:air";
+        [
+            change(1_700_000_002_000, "Steve", "minecraft:the_nether", [3, 65, 4], "place", air, "minecraft:dirt"),
+            change(1_700_000_001_000, "Alex", "minecraft:overworld", [90, 64, 2], "break", "minecraft:stone", air),
+            change(1_700_000_000_000, "Alex", "minecraft:overworld", [1, 64, 2], "break", "minecraft:oak_log[axis=y]", air),
+        ]
+        .into_iter()
+        .filter(|one| wanted.takes(one))
+        .collect()
+    }
 
     #[test]
     fn finds_changes_by_place_person_and_block() {
         let near = Search { near: Some((0, 0, 8)), ..Search::default() };
-        assert_eq!(search(LOG, &near).len(), 2);
+        assert_eq!(search(&near).len(), 2);
         let over = Search { world: world_id("overworld"), ..near };
-        assert_eq!(search(LOG, &over).len(), 1);
-        assert_eq!(search(LOG, &Search { player: "alex".into(), block: "stone".into(), ..Search::default() }).len(), 1);
-        assert_eq!(search(LOG, &Search { action: "place".into(), ..Search::default() })[0].player, "Steve");
+        assert_eq!(search(&over).len(), 1);
+        assert_eq!(search(&Search { player: "alex".into(), block: "stone".into(), ..Search::default() }).len(), 1);
+        assert_eq!(search(&Search { action: "place".into(), ..Search::default() })[0].player, "Steve");
         let far = Search { near: Some((i32::MIN, i32::MAX, 5)), ..Search::default() };
-        assert!(search(LOG, &far).is_empty());
+        assert!(search(&far).is_empty());
     }
 
     #[test]
     fn sums_up_the_block_log() {
-        let found = search(LOG, &Search::default());
+        let found = search(&Search::default());
         let out = block_text(&["2026-12-17".into()], "2026-12-17", &found, 2);
         assert!(out.contains("Alex broke 2: oak_log x1, stone x1"), "{out}");
         assert!(out.contains("Steve placed dirt at 3 65 4 in minecraft:the_nether"), "{out}");

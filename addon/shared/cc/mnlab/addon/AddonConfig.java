@@ -17,7 +17,7 @@ final class AddonConfig {
         {"loaded-chunks", "Which chunks are loaded, every 5 seconds."},
         {"commands", "Command list for console autocomplete."},
         {"performance-log", "TPS and memory once a minute, for history."},
-        {"block-log", "Who broke or placed which block, kept 30 days (Paper only)."},
+        {"block-log", "Who changed which block and took what from chests, kept 30 days (Paper only)."},
         {"jvm-stats", "Garbage collection, memory areas and tick times for the advanced monitor."},
         {"studio", "Studio: scoreboards, tab list, MOTD, commands, menus, items, recipes and rules from the studio folder (Paper only)."},
     };

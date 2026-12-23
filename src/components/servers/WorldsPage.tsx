@@ -20,6 +20,8 @@ import { type MapPin } from "../map/pins";
 import { DeathsPanel } from "../map/DeathsPanel";
 import { deathsIn, deathsShown, keepDeathsShown, mergeDeaths, whenDied, type DeathMark } from "../map/deaths";
 import { BlockLogPanel } from "../map/BlockLogPanel";
+import { RollbackDialog } from "../map/RollbackDialog";
+import { filled, type RollbackStart } from "../map/rollback";
 import { useAlpha, useFlag } from "../../lib/alpha";
 import { dropMapJump, isFresh, useMapJump } from "../../lib/mapJump";
 import { areaAround, areaOfRect, worldOfRealm } from "../map/blockArea";
@@ -86,6 +88,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [blockError, setBlockError] = useState("");
   const [blockPlayer, setBlockPlayer] = useState("");
   const [blockShown, setBlockShown] = useState(false);
+  const [rollback, setRollback] = useState<RollbackStart | null>(null);
   async function loadBlocks(day = blockPage?.day ?? "", player = blockPlayer) {
     setBlockBusy(true);
     try {
@@ -109,7 +112,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   }
   const blockDots = useMemo(() => {
     if (!blockShown || !blockPage) return null;
-    return blockPage.changes.filter((one) => blockRealm(one.world) === mapRealm).map((one) => ({ x: one.x, z: one.z, place: one.action === "place" }));
+    return blockPage.changes.filter((one) => blockRealm(one.world) === mapRealm).map((one) => ({ x: one.x, z: one.z, place: filled(one) }));
   }, [blockShown, blockPage, mapRealm]);
   const [mapChunksOn, setMapChunksOn] = useState(false);
   const [loadedChunks, setLoadedChunks] = useState<LoadedChunks | null>(null);
@@ -689,6 +692,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                         label: tr("Block log"),
                         body: (
                           <BlockLogPanel
+                            serverId={server.id}
+                            onRollback={(start) => setRollback(start ?? { world: worldOfRealm(mapRealm), player: blockPlayer })}
                             page={blockPage}
                             busy={blockBusy}
                             error={blockError}
@@ -784,6 +789,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   onSendPlayer={server.status === "running" ? (name, x, z) => void sendPlayerTo(name, x, z) : null}
                   onView3d={alpha ? (area, whole) => void openView3d(area, whole) : null}
                   onDeep={deepGo}
+                  onRollbackArea={blockLogOn && addon?.installed ? (box) => setRollback({ world: worldOfRealm(mapRealm), box }) : null}
                   onDeleteArea={!server.panelHost && ["overworld", "nether", "end"].includes(mapRealm) ? (area) => void deleteAreaChunks(area) : null}
                   onPregenArea={
                     has(server.core, "pregen") && ["overworld", "nether", "end"].includes(mapRealm)
@@ -827,6 +833,17 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
             )}
           </div>
         </div>
+      {rollback && (
+        <RollbackDialog
+          server={server}
+          start={rollback}
+          players={blockPage?.players ?? []}
+          days={blockPage?.days ?? []}
+          onClose={() => setRollback(null)}
+          onDone={() => void loadBlocks()}
+          onNotice={onNotice}
+        />
+      )}
       {shareOpen && (
         <MapShareDialog
           server={server}
