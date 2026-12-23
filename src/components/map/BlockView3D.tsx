@@ -5,6 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { BlockArea, BlockBox, BlockChange, BlockSkins } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { arrangeLabels, nameLabel } from "./nameLabel";
+import { dressed, posePlayer, type Dress, type Limbs } from "./playerModel";
 import { dryOf, kindFlags } from "./tileBuild";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
@@ -17,9 +18,7 @@ type Step = { cell: number; to: number; change: BlockChange };
 type Grid = { box: BlockBox; before: Uint16Array; after: Uint16Array; moved: Map<number, "break" | "place">; steps: Step[]; touched: Set<number> };
 type PlayerMove = { at: number; player: string; x: number; y: number; z: number; yaw: number };
 export type Painter = { paint: (list: number[], idOf: (cell: number) => number) => THREE.Group; partial: boolean[]; dispose: () => void };
-export type Dress = { image: HTMLImageElement; slim: boolean };
 type Stage = { scene: THREE.Scene; draw: () => void; base: THREE.Group | null; live: THREE.Group | null; people: THREE.Group; painter: Painter | null; dressed: Map<string, Dress> | null };
-export const PX = 1.8 / 32;
 const SPEEDS = ["1", "4", "16", "64"] as const;
 const LEAD = 2000;
 const GAP = 4000;
@@ -437,69 +436,6 @@ function personColor(name: string) {
   return new THREE.Color().setHSL((hash % 360) / 360, 0.45, 0.62);
 }
 
-function skinBox(material: THREE.Material, size: [number, number, number], at: [number, number], high: number, grow = 0) {
-  const [w, h, d] = size;
-  const [u, v] = at;
-  const geometry = new THREE.BoxGeometry((w + grow) * PX, (h + grow) * PX, (d + grow) * PX);
-  const rects = [
-    [u + d + w, v + d, d, h],
-    [u, v + d, d, h],
-    [u + d, v, w, d],
-    [u + d + w, v, w, d],
-    [u + d, v + d, w, h],
-    [u + 2 * d + w, v + d, w, h],
-  ];
-  const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
-  rects.forEach(([x, y, rw, rh], face) => {
-    const u0 = x / 64, u1 = (x + rw) / 64, v0 = 1 - y / high, v1 = 1 - (y + rh) / high;
-    uv.setXY(face * 4, u0, v0);
-    uv.setXY(face * 4 + 1, u1, v0);
-    uv.setXY(face * 4 + 2, u0, v1);
-    uv.setXY(face * 4 + 3, u1, v1);
-  });
-  return new THREE.Mesh(geometry, material);
-}
-
-export function dressed(dress: Dress) {
-  const texture = new THREE.Texture(dress.image);
-  texture.needsUpdate = true;
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const high = dress.image.naturalHeight >= 64 ? 64 : 32;
-  const legacy = high === 32;
-  const inner = new THREE.MeshLambertMaterial({ map: texture, alphaTest: 0.5 });
-  const outer = new THREE.MeshLambertMaterial({ map: texture, alphaTest: 0.5, side: THREE.DoubleSide });
-  const arm = dress.slim ? 3 : 4;
-  const figure = new THREE.Group();
-  const part = (size: [number, number, number], at: [number, number], over: [number, number] | null, grow: number, x: number, y: number, pivot?: number) => {
-    const holder = new THREE.Group();
-    const pieces = [skinBox(inner, size, at, high)];
-    if (over) pieces.push(skinBox(outer, size, over, high, grow));
-    for (const piece of pieces) {
-      piece.position.y = pivot === undefined ? 0 : (y - pivot) * PX;
-      holder.add(piece);
-    }
-    holder.position.set(x * PX, (pivot ?? y) * PX, 0);
-    holder.userData.base = holder.position.clone();
-    figure.add(holder);
-    return holder;
-  };
-  const head = part([8, 8, 8], [0, 0], [32, 0], 1, 0, 28, 24);
-  const torso = part([8, 12, 4], [16, 16], legacy ? null : [16, 32], 0.5, 0, 18, 24);
-  const limbs = {
-    head,
-    torso,
-    rightArm: part([arm, 12, 4], [40, 16], legacy ? null : [40, 32], 0.5, -(4 + arm / 2), 18, 22),
-    leftArm: part([arm, 12, 4], legacy ? [40, 16] : [32, 48], legacy ? null : [48, 48], 0.5, 4 + arm / 2, 18, 22),
-    rightLeg: part([4, 12, 4], [0, 16], legacy ? null : [0, 32], 0.5, -2, 6, 12),
-    leftLeg: part([4, 12, 4], legacy ? [0, 16] : [16, 48], legacy ? null : [0, 48], 0.5, 2, 6, 12),
-  };
-  figure.userData.limbs = limbs;
-  return figure;
-}
-
 export function makePerson(name: string, grow: number, dress?: Dress, named = true) {
   const person = new THREE.Group();
   const body = dress ? dressed(dress) : new THREE.Group();
@@ -879,14 +815,8 @@ export function BlockView3D({
       body.visible = true;
       body.position.set(spot.x - grid.box.x, spot.y - grid.box.y, spot.z - grid.box.z);
       body.rotation.y = (-spot.yaw * Math.PI) / 180;
-      const limbs = body.userData.limbs as Record<string, THREE.Object3D> | undefined;
-      if (limbs) {
-        const swing = found?.moving && !reducedMotion() ? Math.sin(time / 90) * 0.6 : 0;
-        limbs.rightLeg.rotation.x = swing;
-        limbs.leftLeg.rotation.x = -swing;
-        limbs.rightArm.rotation.x = -swing;
-        limbs.leftArm.rotation.x = swing;
-      }
+      const limbs = body.userData.limbs as Limbs | undefined;
+      if (limbs) posePlayer(limbs, { stride: time / 87, amount: found?.moving && !reducedMotion() ? 0.86 : 0 });
     }
     for (const [name, body] of bodies) if (!paths.has(name)) body.visible = false;
     now.draw();

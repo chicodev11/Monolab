@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { PlayerSpot, SavedThing, WatchState } from "../../lib/bindings";
-import { dispose, makePerson, type Dress } from "./BlockView3D";
+import { dispose, makePerson } from "./BlockView3D";
+import type { Dress } from "./playerModel";
 import type { MobBook } from "./mobBook";
 import { boundsOf } from "./mobModels";
 import { byKind, signOf, withoutLive } from "./savedPlan";

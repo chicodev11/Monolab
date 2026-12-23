@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { WatchChat, WatchState, WatchThing } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
-import { PX, dispose } from "./BlockView3D";
+import { dispose } from "./BlockView3D";
+import { gripOf } from "./playerModel";
 import type { MobBook } from "./mobBook";
 import { nameLabel } from "./nameLabel";
 import { boundsOf, figureOf } from "./mobModels";
@@ -275,9 +276,7 @@ export class LiveThings {
       }
       const texture = this.icon(one.hand);
       const mesh = new THREE.Mesh(this.plane, new THREE.MeshLambertMaterial({ map: texture ?? undefined, transparent: false, alphaTest: 0.1, side: THREE.DoubleSide, visible: !!texture }));
-      mesh.scale.setScalar(10 * PX);
-      mesh.rotation.set(-Math.PI / 4, Math.PI / 2, 0);
-      mesh.position.set(0, -11 * PX, 3 * PX);
+      gripOf(one.hand).decompose(mesh.position, mesh.quaternion, mesh.scale);
       mesh.userData.shared = true;
       arm.add(mesh);
       this.held.set(one.name, { item: one.hand, mesh });

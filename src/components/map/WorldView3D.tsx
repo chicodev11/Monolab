@@ -5,7 +5,8 @@ import type { BlockBox, BlockSkins, PlayerSpot, WatchState } from "../../lib/bin
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
-import { PX, dispose, makePerson, reducedMotion, shaded, type Dress } from "./BlockView3D";
+import { dispose, makePerson, reducedMotion, shaded } from "./BlockView3D";
+import { FASTEST, STRIDE, posePlayer, type Dress, type Limbs } from "./playerModel";
 import { putCell } from "./deepSlices";
 import { DeepView } from "./deepView";
 import { FarView } from "./farView";
@@ -45,7 +46,7 @@ const LOWEST: Record<string, number> = { "minecraft:the_nether": 0, "minecraft:t
 
 type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; light: Uint8Array | null; made: number };
 type Pose = { x: number; y: number; z: number; yaw: number; body: number; pitch: number };
-type Walker = { body: THREE.Object3D; from: Pose; to: Pose; since: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; head: number; pitch: number };
+type Walker = { body: THREE.Object3D; from: Pose; to: Pose; since: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; head: number; pitch: number; holding: boolean };
 type Watching = { name: string; eyes: boolean };
 
 function distanceFor(span: number, aspect: number) {
@@ -513,36 +514,25 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         walker.last.copy(walker.body.position);
         const speed = travelled / (step / 1000);
         const still = reducedMotion();
-        const want = still ? 0 : Math.min(1, speed / 4.3);
+        const want = still ? 0 : Math.min(1, speed / FASTEST);
         walker.amount += (want - walker.amount) * Math.min(1, step / 90);
-        walker.stride += travelled * 2.6;
+        walker.stride += Math.min(travelled, (FASTEST * step) / 1000) * STRIDE;
         walker.crouch += ((walker.sneak ? 1 : 0) - walker.crouch) * (still ? 1 : Math.min(1, step / 80));
         walker.head = headYaw;
         walker.pitch = between(from.pitch, to.pitch);
-        const limbs = walker.body.userData.limbs as Record<string, THREE.Object3D> | undefined;
+        const limbs = walker.body.userData.limbs as Limbs | undefined;
+        const hit = still ? 0 : (now - walker.swingAt) / SWING_MS;
         if (limbs) {
-          const swing = Math.sin(walker.stride) * 0.9 * walker.amount;
-          const hit = still ? 0 : Math.max(0, 1 - (now - walker.swingAt) / SWING_MS);
-          const c = walker.crouch;
-          const at = (one: THREE.Object3D | undefined, dy: number, dz: number) => {
-            const base = one?.userData.base as THREE.Vector3 | undefined;
-            if (one && base) one.position.set(base.x, base.y + dy * PX, base.z + dz * PX);
-          };
-          if (limbs.torso) limbs.torso.rotation.x = 0.5 * c;
-          at(limbs.head, -4.2 * c, 0);
-          at(limbs.rightArm, -3.2 * c, 0);
-          at(limbs.leftArm, -3.2 * c, 0);
-          at(limbs.rightLeg, -0.2 * c, -4 * c);
-          at(limbs.leftLeg, -0.2 * c, -4 * c);
-          limbs.rightLeg.rotation.x = swing;
-          limbs.leftLeg.rotation.x = -swing;
-          limbs.rightArm.rotation.x = -swing - Math.sin(hit * Math.PI) * 1.4 - 0.4 * c;
-          limbs.leftArm.rotation.x = swing - 0.4 * c;
-          if (limbs.head) {
-            limbs.head.rotation.x = (walker.pitch * Math.PI) / 180;
-            limbs.head.rotation.y = (-((((headYaw - bodyYaw) % 360) + 540) % 360 - 180) * Math.PI) / 180;
-          }
-          if (hit > 0) moving = true;
+          posePlayer(limbs, {
+            stride: walker.stride,
+            amount: walker.amount,
+            crouch: walker.crouch,
+            look: THREE.MathUtils.degToRad((((headYaw - bodyYaw) % 360) + 540) % 360 - 180),
+            pitch: THREE.MathUtils.degToRad(walker.pitch),
+            hit: hit < 1 ? hit : 0,
+            holding: walker.holding,
+          });
+          if (hit < 1) moving = true;
         }
         if (t < 1 || walker.amount > 0.01 || Math.abs(walker.crouch - (walker.sneak ? 1 : 0)) > 0.01) moving = true;
       }
@@ -676,7 +666,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           const body = shaded(makePerson(one.name, 1, dresses.get(one.name) ?? undefined, false));
           body.visible = !(watchingRef.current?.eyes && watchingRef.current.name === one.name);
           people.add(body);
-          walker = { body, from: pose, to: pose, since: now, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(pose.x - origin.x, pose.y, pose.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: 0, sneak: one.sneak, crouch: one.sneak ? 1 : 0, head: pose.yaw, pitch: pose.pitch };
+          walker = { body, from: pose, to: pose, since: now, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(pose.x - origin.x, pose.y, pose.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: 0, sneak: one.sneak, crouch: one.sneak ? 1 : 0, head: pose.yaw, pitch: pose.pitch, holding: !!one.hand };
           walkers.set(one.name, walker);
         } else {
           const t = Math.min(1, (now - walker.since) / glideMs);
@@ -686,6 +676,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           walker.to = pose;
           walker.since = now;
           walker.sneak = one.sneak;
+          walker.holding = !!one.hand;
           if ((one.swing ?? 0) > walker.swings) walker.swingAt = now;
           walker.swings = one.swing ?? 0;
         }
