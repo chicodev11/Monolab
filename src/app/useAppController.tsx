@@ -1,7 +1,7 @@
 import { showInRow } from "../lib/wheelRows";
 import { copyText } from "../lib/copy";
 import { CopyIcon } from "../components/ui/CopyIcon";
-import { isLive, summarize } from "../lib/listSummary";
+import { isLive, atPlace, summarize } from "../lib/listSummary";
 import { keepSame, keepSameLive } from "../lib/same";
 import { useInnerPlace, wantPlace } from "../lib/navPlace";
 import { withShownNames } from "../lib/serverName";
@@ -1058,11 +1058,7 @@ export function useAppController() {
           item.name.toLowerCase().includes(filter.toLowerCase()) &&
           (!groupShown || (groupShown === NO_GROUP ? !item.group : item.group === groupShown)) &&
           (onMonolink ||
-          (place === "local"
-            ? !item.remoteHost && !item.panelHost
-            : place.startsWith("panel:")
-              ? item.panelHost === place.slice(6)
-              : item.remoteHost === place)),
+          atPlace(item, place)),
       ),
     [instances, filter, place, groupShown],
   );
@@ -1216,7 +1212,8 @@ export function useAppController() {
   }, [place, remotePlaces, panelHosts]);
 
   const summaryPills = (() => {
-    const { all, live, cpu, online, names, memory, memoryTop } = summarize(instances, resources, pings, (core) => has(core, "java"));
+    const here = instances.filter((one) => onMonolink || atPlace(one, place));
+    const { all, live, cpu, online, names, memory, memoryTop } = summarize(here, resources, pings, (core) => has(core, "java"));
     const quiet = !live.length;
     return all ? (
       <div className="monitor-grid list-summary">
@@ -1229,7 +1226,7 @@ export function useAppController() {
           <strong className={quiet ? "quiet" : "on"}>{live.length}</strong>
           {all <= 40 && (
             <span className="summary-seats" aria-hidden="true">
-              {instances.map((one) => (
+              {here.map((one) => (
                 <i key={one.id} className={isLive(one) ? "on" : undefined} />
               ))}
             </span>

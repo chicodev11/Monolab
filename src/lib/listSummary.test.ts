@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarize } from "./listSummary";
+import { atPlace, summarize } from "./listSummary";
 
 const row = (id: string, status: string, core = "Paper") => ({ id, status, core, maxMemoryMib: 1024 });
 const java = (core: string) => core !== "Bedrock";
@@ -14,5 +14,16 @@ describe("summarize", () => {
 
   it("tells what every server may take when none runs", () => {
     expect(summarize([row("a", "stopped"), row("b", "crashed"), row("c", "stopped", "Bedrock")], {}, {}, java)).toMatchObject({ live: [], cpu: 0, online: 0, memory: 0, memoryTop: 2048 });
+  });
+});
+
+describe("atPlace", () => {
+  it("puts each server under one connection", () => {
+    const servers = [{ remoteHost: "", panelHost: "" }, { remoteHost: "home", panelHost: "" }, { remoteHost: "", panelHost: "p1" }];
+    expect(["local", "home", "panel:p1"].map((place) => servers.map((one) => atPlace(one, place)))).toEqual([
+      [true, false, false],
+      [false, true, false],
+      [false, false, true],
+    ]);
   });
 });

@@ -27,3 +27,8 @@ export function summarize<T extends Row>(servers: T[], loads: Record<string, Loa
     memoryTop: sum(live.length ? live : servers, (one) => (capped(one.core) ? one.maxMemoryMib : 0)),
   };
 }
+
+export function atPlace(one: { remoteHost?: string | null; panelHost?: string | null }, place: string): boolean {
+  if (place === "local") return !one.remoteHost && !one.panelHost;
+  return place.startsWith("panel:") ? one.panelHost === place.slice(6) : one.remoteHost === place;
+}
