@@ -4,16 +4,19 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 use crate::agent::claude_agent;
 
 const HISTORY_LINES: usize = 600;
 const LIVE_CHATS: usize = 4;
+const REST_AFTER: Duration = Duration::from_secs(10 * 60);
 const CODE_MODE_SINCE: [u32; 3] = [2, 1, 345];
 
+#[derive(Clone)]
 struct Launch {
     mode: &'static str,
     model: String,
@@ -59,9 +62,64 @@ struct Chat {
     alive: bool,
     busy: bool,
     tasks: usize,
-    boost: ChatBoost,
-    compact: u32,
+    launch: Launch,
     pending: Vec<(String, String)>,
+    run: u64,
+    used: Instant,
+}
+
+impl Chat {
+    fn asleep(&self) -> bool {
+        self.alive && self.pipe.is_none()
+    }
+
+    fn idle(&self, now: Instant) -> bool {
+        self.alive && !self.busy && self.tasks == 0 && self.pending.is_empty() && now.duration_since(self.used) >= REST_AFTER
+    }
+}
+
+fn next_run() -> u64 {
+    static RUNS: AtomicU64 = AtomicU64::new(1);
+    RUNS.fetch_add(1, Ordering::Relaxed)
+}
+
+fn opening() -> &'static Mutex<()> {
+    static OPENING: Mutex<()> = Mutex::new(());
+    &OPENING
+}
+
+fn rest_idle(now: Instant) {
+    for one in chats().locked().values_mut().filter(|one| one.idle(now)) {
+        if let Some(pipe) = one.pipe.take() {
+            one.run = next_run();
+            pipe.end();
+        }
+    }
+}
+
+fn watch_idle() {
+    static WATCH: std::sync::Once = std::sync::Once::new();
+    WATCH.call_once(|| {
+        std::thread::spawn(|| loop {
+            std::thread::sleep(Duration::from_secs(60));
+            rest_idle(Instant::now());
+        });
+    });
+}
+
+fn wake(app: &AppHandle, id: &str) -> Result<(), String> {
+    let _one = opening().locked();
+    let (server, session, launch) = match chats().locked().get(id) {
+        Some(one) if one.asleep() => (one.server.clone(), one.session.clone(), one.launch.clone()),
+        _ => return Ok(()),
+    };
+    let resume = has_history(app, &server, &session)?;
+    start(app, id, &server, &session, &launch, resume)
+}
+
+fn has_history(app: &AppHandle, server: &str, session: &str) -> Result<bool, String> {
+    let dir = claude_agent::workspace(app, server)?;
+    Ok(claude_agent::history_dir(app, &dir).ok_or("Could not find the chat history.")?.join(format!("{session}.jsonl")).exists())
 }
 
 fn chats() -> &'static Mutex<HashMap<String, Chat>> {
@@ -116,8 +174,8 @@ pub fn state(server: &str, session: &str) -> ChatState {
             id: id.clone(),
             pending: one.pending.iter().map(|(_, line)| line.clone()).collect(),
             session: one.session.clone(),
-            fast: one.boost.fast,
-            ultra: one.boost.ultra,
+            fast: one.launch.boost.fast,
+            ultra: one.launch.boost.ultra,
         })
         .unwrap_or_default()
 }
@@ -168,8 +226,8 @@ pub fn open(
     if !session.is_empty() && session != "last" && !named {
         return Err("Unknown conversation.".into());
     }
-    static OPENING: Mutex<()> = Mutex::new(());
-    let _one = OPENING.locked();
+    watch_idle();
+    let _one = opening().locked();
     claude_agent::find_claude(app).ok_or("Claude Code isn't installed on this computer. Install it as shown, then try again.")?;
     let dir = claude_agent::workspace(app, server)?;
     let session = if named {
@@ -184,14 +242,14 @@ pub fn open(
         let all = chats().locked();
         all.iter()
             .find(|(_, one)| one.server == server && one.alive && one.session == session)
-            .map(|(id, one)| (id.clone(), one.busy || one.tasks > 0 || (one.compact == compact && one.boost == boost)))
+            .map(|(id, one)| (id.clone(), one.busy || one.tasks > 0 || (one.launch.compact == compact && one.launch.boost == boost)))
     };
     match open {
         Some((id, true)) => return Ok(id),
         Some((id, false)) => close(&id),
         None => {}
     }
-    let resume = claude_agent::history_dir(app, &dir).ok_or("Could not find the chat history.")?.join(format!("{session}.jsonl")).exists();
+    let resume = has_history(app, server, &session)?;
 
     make_room(server);
 
@@ -316,6 +374,7 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
     let stdin = child.stdin.take().ok_or("Could not open Claude Code's input.")?;
     let stdout = child.stdout.take().ok_or("Could not open Claude Code's output.")?;
     let stderr = child.stderr.take();
+    let run = next_run();
     chats().locked().insert(
         id.to_string(),
         Chat {
@@ -325,12 +384,13 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
             alive: true,
             busy: false,
             tasks: 0,
-            boost: launch.boost,
-            compact: launch.compact,
+            launch: launch.clone(),
             pending: Vec::new(),
+            run,
+            used: Instant::now(),
         },
     );
-    let current = move |key: &str| chats().locked().contains_key(key);
+    let current = move |key: &str| chats().locked().get(key).is_some_and(|one| one.run == run);
 
     if let Some(stderr) = stderr {
         let app = app.clone();
@@ -371,6 +431,7 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
             if kind == "system" && value.get("subtype").and_then(|one| one.as_str()) == Some("background_tasks_changed") {
                 if let Some(one) = chats().locked().get_mut(&key) {
                     one.tasks = value.get("tasks").and_then(|one| one.as_array()).map_or(0, Vec::len);
+                    one.used = Instant::now();
                 }
             }
             if kind == "control_request"
@@ -409,6 +470,7 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
             if kind == "result" {
                 if let Some(one) = chats().locked().get_mut(&key) {
                     one.busy = false;
+                    one.used = Instant::now();
                 }
             }
         }
@@ -476,9 +538,11 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
         return Err("The content to send is invalid.".to_string());
     }
     let message = json!({ "type": "user", "message": { "role": "user", "content": content } });
+    wake(app, id)?;
     write_pipe(id, &message)?;
     if let Some(one) = chats().locked().get_mut(id) {
         one.busy = true;
+        one.used = Instant::now();
     }
     emit(app, id, message.to_string(), false);
     Ok(())
@@ -571,24 +635,38 @@ fn show_thoughts() -> Value {
     })
 }
 
+fn tune(id: &str, request: &Value, change: impl FnOnce(&mut Launch)) -> Result<(), String> {
+    if let Some(one) = chats().locked().get_mut(id) {
+        change(&mut one.launch);
+        one.used = Instant::now();
+        if one.asleep() {
+            return Ok(());
+        }
+    }
+    write_pipe(id, request)
+}
+
 pub fn set_effort(id: &str, effort: &str) -> Result<(), String> {
-    write_pipe(id, &effort_request(effort_name(effort)?))
+    let effort = effort_name(effort)?;
+    tune(id, &effort_request(effort), |launch| launch.effort = effort)
 }
 
 pub fn set_model(id: &str, model: &str) -> Result<(), String> {
     let model = model_name(model)?;
     let value = if model.is_empty() { Value::Null } else { json!(model) };
-    write_pipe(
+    tune(
         id,
         &json!({ "type": "control_request", "request_id": request_id("model"), "request": { "subtype": "set_model", "model": value } }),
+        |launch| launch.model = model.to_string(),
     )
 }
 
 pub fn set_mode(id: &str, mode: &str) -> Result<(), String> {
     let mode = permission_mode(mode)?;
-    write_pipe(
+    tune(
         id,
         &json!({ "type": "control_request", "request_id": request_id("mode"), "request": { "subtype": "set_permission_mode", "mode": mode } }),
+        |launch| launch.mode = mode,
     )
 }
 
@@ -597,6 +675,9 @@ fn request_id(prefix: &str) -> String {
 }
 
 pub fn ask_context(id: &str) -> Result<(), String> {
+    if chats().locked().get(id).is_some_and(Chat::asleep) {
+        return Ok(());
+    }
     write_pipe(
         id,
         &json!({ "type": "control_request", "request_id": request_id("context"), "request": { "subtype": "get_context_usage" } }),
@@ -869,6 +950,39 @@ pub fn close_all() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sleeping(id: &str) -> Chat {
+        let launch =
+            Launch { mode: "default", model: String::new(), code_mode: false, effort: "", compact: 0, boost: ChatBoost::default() };
+        let (server, session) = (format!("server-{id}"), id.to_string());
+        Chat { server, session, pipe: None, alive: true, busy: false, tasks: 0, launch, pending: Vec::new(), run: 0, used: Instant::now() }
+    }
+
+    #[test]
+    fn rests_only_chats_nobody_is_using() {
+        let mut one = sleeping("a1");
+        let later = one.used + REST_AFTER;
+        assert!(one.idle(later));
+        assert!(!one.idle(one.used));
+        one.tasks = 1;
+        assert!(!one.idle(later));
+        one.tasks = 0;
+        one.busy = true;
+        assert!(!one.idle(later));
+        one.busy = false;
+        one.pending.push(("r".into(), String::new()));
+        assert!(!one.idle(later));
+    }
+
+    #[test]
+    fn keeps_choices_made_while_a_chat_rests() {
+        chats().locked().insert("rest-test".into(), sleeping("b2"));
+        assert_eq!(set_model("rest-test", "haiku"), Ok(()));
+        assert_eq!(set_effort("rest-test", "low"), Ok(()));
+        assert_eq!(set_mode("rest-test", "acceptEdits"), Ok(()));
+        let one = chats().locked().remove("rest-test").unwrap();
+        assert_eq!((one.launch.model.as_str(), one.launch.effort, one.launch.mode), ("haiku", "low", "acceptEdits"));
+    }
 
     #[test]
     fn sets_the_effort_claude_takes() {
