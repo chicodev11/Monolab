@@ -153,6 +153,7 @@
 .chat-context-rows { display: grid; gap: 4px; }
 .chat-context-row { display: flex; justify-content: space-between; gap: 12px; }
 .chat-context-row > span:first-child { color: var(--text); }
+.chat-context-pop > .chat-usages { justify-content: space-between; margin: 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .chat-context-note { padding-top: 8px; border-top: 1px solid var(--line); color: var(--text-3); }
 .chat-send.button { width: 32px; height: 32px; padding: 0; justify-content: center; }
 .chat-usages { margin-right: 4px; display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }

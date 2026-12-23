@@ -351,6 +351,7 @@ export function AgentPage({
   onSessionsChanged,
   head,
   tools,
+  quiet = false,
   webAdmin = false,
 }: {
   server: { id: string; name: string };
@@ -364,6 +365,7 @@ export function AgentPage({
   onSessionsChanged?: () => void;
   head?: ReactNode;
   tools?: ReactNode;
+  quiet?: boolean;
 }) {
   const listPane = usePaneWidth("chat-list", 240, 180, 480);
   const [skillsOpen, setSkillsOpen] = useState(false);
@@ -505,7 +507,7 @@ export function AgentPage({
         {head}
         {!more && (installed === false || codexOut) && <AgentPicker agent={engine} model={savedModel(engine)} onModel={(model) => rememberModel(engine, model)} onAgent={onAgent} />}
         <span className="claude-bar-gap" />
-        {!more && <ChatUsage server={server.id} engine={engine} />}
+        {!more && <ChatUsage server={server.id} engine={engine} quiet={quiet} />}
         <DropdownMenu
           trigger={
             <button type="button" className={`icon-button ${managing || skillsOpen ? "on" : ""}`} aria-label={tr("Agent options")} data-tip={tr("Agent options")}>

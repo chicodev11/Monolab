@@ -963,6 +963,12 @@ body.split-resizing { cursor: col-resize; }
 .pane-body > .tool-content { flex: 1; min-height: 0; }
 .pane-body > .empty-state { margin: auto; }
 .claude-bar-gap { flex: 1; }
+.agent-chat-title { display: flex; flex: 1; align-items: center; min-width: 0; height: 36px; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-3); font: inherit; font-size: var(--fs-card); cursor: pointer; transition: background var(--fast); }
+.agent-chat-title:hover { background: var(--raise); }
+.agent-chat-title strong { overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.agent-chat-title svg { width: 14px; height: 14px; flex: none; }
+.agent-home.compact .claude-bar { gap: 2px; }
+.agent-home.compact .claude-bar-gap { display: none; }
 .agent-main-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-card); }
 .agent-main-name svg { width: 15px; height: 15px; flex: none; color: var(--text-3); }
 .agent-main-name strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

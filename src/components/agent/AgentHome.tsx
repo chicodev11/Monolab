@@ -397,6 +397,14 @@ export function AgentHome({
       </div>
     );
   }
+  const session = shown ? shown.session || chatEntry(shown.server).model.session || "" : "";
+  const chatTitle = !shown
+    ? ""
+    : session === CODEX_CHAT
+      ? codexChats[shown.server]?.title
+      : session.startsWith("acp:")
+        ? acpChats[shown.server]?.find((one) => `acp:${one.id}` === session)?.title
+        : chats[shown.server]?.find((one) => one.id === session)?.title;
   const side = (
     <aside className="agent-side" aria-label={tr("Conversations")}>
       <div className="agent-side-top">
@@ -697,7 +705,19 @@ export function AgentHome({
                   onError={onError}
                   confirm={confirm}
                   webAdmin={webAdmin}
-                  head={compact ? undefined : (
+                  quiet={compact}
+                  head={compact ? (
+                    <button
+                      type="button"
+                      className="agent-chat-title"
+                      aria-label={tr("Conversations")}
+                      data-tip={tr("Conversations")}
+                      onClick={() => setListOpen(true)}
+                    >
+                      <strong>{chatTitle || tr("New chat")}</strong>
+                      <Icon name="chevron" />
+                    </button>
+                  ) : (
                     <span
                       className="agent-main-name"
                       data-tip={current.detail || undefined}
@@ -719,15 +739,6 @@ export function AgentHome({
                           onClick={() => setAsking(current.id)}
                         >
                           <Icon name="plus" />
-                        </button>
-                        <button
-                          type="button"
-                          className="wb-icon ghost"
-                          aria-label={tr("Conversations")}
-                          data-tip={tr("Conversations")}
-                          onClick={() => setListOpen(true)}
-                        >
-                          <Icon name="list" />
                         </button>
                         {onClose && (
                           <button

@@ -21,6 +21,7 @@ import { ServicesContext } from "../../lib/services";
 
 const MODE_KEY = "monolab-claude-permission-2";
 const ALLOW_ALL_SEEN_KEY = "monolab-agent-allow-all-warned";
+const NEAR_LIMIT = 0.8;
 const FAST_SEEN_KEY = "monolab-claude-fast-warned";
 type Mode = "default" | "acceptEdits" | "auto" | "bypassPermissions";
 function remembered(key: string) {
@@ -115,14 +116,15 @@ function freshUsage(server: string) {
   return { ...last, fiveHour: reset(last.fiveHour), sevenDay: reset(last.sevenDay) };
 }
 
-export function ChatUsage({ server, engine }: { server: string; engine: Engine }) {
+export function ChatUsage({ server, engine, quiet = false }: { server: string; engine: Engine; quiet?: boolean }) {
   const { model } = useChatEntry(server);
   const usage = engine === "codex" ? undefined : (model.usage ?? freshUsage(server));
-  if (!usage?.fiveHour && !usage?.sevenDay) return null;
+  const shown = (limit?: { used: number }) => limit && (!quiet || limit.used >= NEAR_LIMIT);
+  if (!shown(usage?.fiveHour) && !shown(usage?.sevenDay)) return null;
   return (
     <span className="chat-usages">
-      {usage.fiveHour && <UsageMeter label={tr("5 h")} limit={usage.fiveHour} />}
-      {usage.sevenDay && <UsageMeter label={tr("7 d")} limit={usage.sevenDay} />}
+      {usage?.fiveHour && shown(usage.fiveHour) && <UsageMeter label={tr("5 h")} limit={usage.fiveHour} />}
+      {usage?.sevenDay && shown(usage.sevenDay) && <UsageMeter label={tr("7 d")} limit={usage.sevenDay} />}
     </span>
   );
 }
@@ -131,7 +133,7 @@ function tokens(count: number) {
   return count >= 1000 ? `${Number((count / 1000).toFixed(1))}k` : String(count);
 }
 
-function ContextMeter({ chat, context, busy }: { chat: string | null; context?: ChatContext; busy: boolean }) {
+function ContextMeter({ server, chat, context, busy }: { server: string; chat: string | null; context?: ChatContext; busy: boolean }) {
   useEffect(() => {
     if (chat && !busy) void commands.claudeChatContext(chat).catch(() => undefined);
   }, [chat, busy]);
@@ -180,6 +182,7 @@ function ContextMeter({ chat, context, busy }: { chat: string | null; context?: 
             </span>
           </>
         )}
+        <ChatUsage server={server} engine="claude" />
       </span>
     </span>
   );
@@ -648,6 +651,8 @@ export function ClaudeChat({
     void (async () => {
       try {
         if (!session) {
+          await Promise.resolve();
+          if (gone) return;
           adopt({ fast: false, ultra: false });
           await open("");
           return;
@@ -1067,7 +1072,7 @@ export function ClaudeChat({
                 }))}
               />
               <span className="chat-bar-gap" />
-              {engine === "claude" && <ContextMeter chat={chat} context={model.context} busy={model.busy} />}
+              {engine === "claude" && <ContextMeter server={server.id} chat={chat} context={model.context} busy={model.busy} />}
               {model.busy ? (
                 <button className="button secondary small chat-send" onClick={stopReply} aria-label={tr("Stop")} data-tip={tr("Stop the current reply")}>
                   <Icon name="stop" />
