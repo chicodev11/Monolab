@@ -4,6 +4,7 @@ import { monolinkHost, onMonolink, onWeb } from "./lib/bridge";
 import "./components/ui/ContextMenu";
 import "./components/dialogs/WebLogin";
 import { Icon } from "./components/ui/Icon";
+import { Snow, SnowButton } from "./components/ui/Snow";
 import { SplitRow } from "./components/ui/SplitRow";
 import "./components/console/PaneConsole";
 import "./components/ui/CoreIcon";
@@ -116,6 +117,7 @@ function App() {
           <>
               <TaskTray app={app} />
               <TitleLive app={app} />
+              <SnowButton />
               <button type="button" className="icon-button" aria-label={tr("Find a command")} data-tip={tr("Find a command (Ctrl+K)")} onClick={() => setPaletteOpen(true)}>
                 <Icon name="search" />
               </button>
@@ -174,6 +176,7 @@ function App() {
       <div className="wb-body">
         <HomeRail app={app} />
       <section className="workspace" key={selected && page === "instance" ? `in-${selected.id}` : "home"}>
+        <Snow />
         {selected && page === "instance" ? (
           <ServerScreen app={app} />
         ) : homeView === "agent" && !onWeb ? (

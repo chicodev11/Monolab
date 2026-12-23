@@ -1236,9 +1236,7 @@ export function useAppController() {
         <div>
           <span>CPU</span>
           <strong className={quiet ? "quiet" : undefined}>{Math.round(cpu)}%</strong>
-          {quiet ? (
-            <small className="summary-note">{tr("All servers are resting")}</small>
-          ) : (
+          {!quiet && (
             <span className="summary-bar" aria-hidden="true">
               <i style={{ width: `${Math.min(100, Math.max(0, cpu))}%` }} />
             </span>
@@ -1247,7 +1245,6 @@ export function useAppController() {
         <div className="player-peek-host">
           <span>{tr("Players")}</span>
           <strong className={quiet ? "quiet" : undefined}>{online}</strong>
-          {quiet && <small className="summary-note">{tr("Nobody online")}</small>}
           <PlayerPeek names={names} online={online} onPick={(name) => {
             const at = live.find((one) => pings[one.id]?.names?.includes(name));
             if (at) openPlayer(at, name);
@@ -1256,9 +1253,7 @@ export function useAppController() {
         <div>
           <span>{tr("Memory use")}</span>
           <strong className={quiet ? "quiet" : undefined}>{quiet ? "0" : used(memory)} {memoryTop > 0 && <small>/ {bytes(memoryTop)}</small>}</strong>
-          {quiet ? (
-            <small className="summary-note">{memoryTop > 0 ? tr("When all of them run") : tr("Nothing in use")}</small>
-          ) : (
+          {!quiet && (
             <span className="summary-bar" aria-hidden="true">
               <i style={{ width: `${memoryTop > 0 ? Math.min(100, (memory / memoryTop) * 100) : 0}%` }} />
             </span>

@@ -677,7 +677,6 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
 .list-summary strong small { color: var(--text-4); font-size: var(--fs-card); }
 .list-summary strong.on { color: var(--ok); }
 .list-summary strong.quiet { color: var(--text-3); }
-.list-summary .summary-note { margin-top: 4px; overflow: hidden; color: var(--text-4); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
 .list-summary .summary-seats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .list-summary .summary-seats i { width: 8px; height: 8px; border-radius: var(--r-xs); background: var(--raise-hover); }
 .list-summary .summary-seats i.on { background: var(--ok); }

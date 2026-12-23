@@ -5413,10 +5413,6 @@
   "Faded players and entities stand where the world was last saved.": "흐리게 보이는 플레이어와 엔티티는 월드가 마지막으로 저장된 때의 위치예요.",
   "TPS can't be shown here, because the Monolab add-on doesn't run on this server.": "이 서버에서는 Monolab 애드온이 동작하지 않아서 TPS를 보여줄 수 없어요.",
   "The TPS graph needs the Monolab add-on. Install it to start recording.": "TPS 그래프를 보려면 Monolab 애드온이 필요해요. 설치하면 기록을 시작해요.",
-  "All servers are resting": "모든 서버 정지",
-  "Nobody online": "접속자 없음",
-  "When all of them run": "모두 켰을 때 기준",
-  "Nothing in use": "사용 없음",
   "Before {0}": "{0} 이전",
   "Time unknown": "시각 모름",
   "Death locations": "사망 위치",
@@ -5491,5 +5487,8 @@
   "Health, hotbar and sounds need Monolab add-on 47 or later on a Paper server.": "체력·핫바·소리는 Paper 서버에 Monolab 애드온 47 이상이 있어야 보여요.",
   "Turn sound on": "소리 켜기",
   "Turn sound off": "소리 끄기",
-  "Sound": "소리"
+  "Sound": "소리",
+  "Snow": "눈",
+  "Stop the snow": "눈 그치기",
+  "Let it snow": "눈 내리기"
 }
