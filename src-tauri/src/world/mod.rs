@@ -11,6 +11,7 @@ pub mod modjars;
 pub mod nbt;
 pub mod nbt_edit;
 pub mod obj;
+pub mod ores;
 pub mod surface;
 pub mod textures;
 pub mod things;

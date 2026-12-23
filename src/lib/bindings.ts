@@ -323,6 +323,7 @@ export const commands = {
 	colors: string,
 } | null>("surface_tile", { id, world, rx, rz, step }),
 	savedThings: (id: string, area: ThingArea) => __TAURI_INVOKE<SavedThing[]>("saved_things", { id, area }),
+	findBlocks: (id: string, area: ThingArea, high: number, names: string[]) => __TAURI_INVOKE<FoundBlocks>("find_blocks", { id, area, high, names }),
 	mapChanges: (id: string, realm: string | null) => __TAURI_INVOKE<([number, number])[]>("map_changes", { id, realm }),
 	listEventDays: (id: string) => __TAURI_INVOKE<string[]>("list_event_days", { id }),
 	perfHistory: (id: string, day: string) => __TAURI_INVOKE<GameEvent_Serialize[]>("perf_history", { id, day }),
@@ -1360,6 +1361,11 @@ export type Finding = {
 export type Forks = {
 	pumpkin: boolean,
 	nova: boolean,
+};
+
+export type FoundBlocks = {
+	spots: ([number, number, number, number])[],
+	more: boolean,
 };
 
 export type FoundFolder = {

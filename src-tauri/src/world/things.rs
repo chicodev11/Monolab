@@ -116,13 +116,13 @@ fn read_one(value: &Value, out: &mut Vec<SavedThing>, depth: u8) {
 }
 
 impl ThingArea {
-    fn chunks(&self) -> (i32, i32, i32, i32) {
+    pub(super) fn chunks(&self) -> (i32, i32, i32, i32) {
         let (x0, z0) = (self.x0.min(self.x1) >> 4, self.z0.min(self.z1) >> 4);
         let (x1, z1) = (self.x0.max(self.x1) >> 4, self.z0.max(self.z1) >> 4);
         (x0, z0, x1.min(x0.saturating_add(MOST_CHUNKS - 1)), z1.min(z0.saturating_add(MOST_CHUNKS - 1)))
     }
 
-    fn regions(&self) -> Vec<(i32, i32)> {
+    pub(super) fn regions(&self) -> Vec<(i32, i32)> {
         let (x0, z0, x1, z1) = self.chunks();
         (z0 >> 5..=z1 >> 5).flat_map(|rz| (x0 >> 5..=x1 >> 5).map(move |rx| (rx, rz))).collect()
     }

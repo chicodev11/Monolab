@@ -29,6 +29,7 @@ use studio::commands::*;
 use web::commands::*;
 use web::invoke::*;
 use world::commands::*;
+use world::ores::*;
 use world::surface::*;
 use world::things::*;
 use world::tiles::*;
@@ -5715,6 +5716,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             surface_regions,
             surface_tile,
             saved_things,
+            find_blocks,
             map_changes,
             list_event_days,
             perf_history,

@@ -25,7 +25,9 @@ import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, tilt, wish } from "./flight";
 import { EyesHud } from "./EyesHud";
+import { XRAY, XRAY_KINDS, XrayView, savePicks, savedPicks, wantedOf, xrayArea, type XrayKind } from "./xray";
 import { EyesSound } from "./eyesSound";
+import { Checkbox } from "../primitives";
 import "./BlockView3D.css";
 
 const TILE = 128;
@@ -57,6 +59,24 @@ const DETAIL_HIGH = 1600;
 const LOWEST: Record<string, number> = { "minecraft:the_nether": 0, "minecraft:the_end": 0 };
 
 type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; light: Uint8Array | null; made: number };
+const xrayLabel = (kind: XrayKind) => {
+  const labels: Record<XrayKind, string> = {
+    diamond: tr("Diamond ore"),
+    debris: tr("Ancient debris"),
+    emerald: tr("Emerald ore"),
+    gold: tr("Gold ore"),
+    iron: tr("Iron ore"),
+    copper: tr("Copper ore"),
+    lapis: tr("Lapis ore"),
+    redstone: tr("Redstone ore"),
+    coal: tr("Coal ore"),
+    quartz: tr("Quartz ore"),
+    chest: tr("Chests and barrels"),
+    spawner: tr("Spawners and vaults"),
+  };
+  return labels[kind];
+};
+
 type Walker = { body: THREE.Object3D; track: Track; facing: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; head: number; pitch: number; holding: boolean };
 type Watching = { name: string; eyes: boolean };
 
@@ -96,6 +116,17 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     entitiesRef.current = !entitiesRef.current;
     setEntities(entitiesRef.current);
     showEntities.current();
+  };
+  const [xray, setXray] = useState(false);
+  const [picks, setPicks] = useState(savedPicks);
+  const xrayRef = useRef<XrayKind[]>([]);
+  const showXray = useRef<() => void>(() => {});
+  const seeThrough = (on: boolean, next: XrayKind[]) => {
+    setXray(on);
+    setPicks(next);
+    savePicks(next);
+    xrayRef.current = on ? next : [];
+    showXray.current();
   };
   const host = useRef<HTMLDivElement>(null);
   const exit = useRef(onExit);
@@ -353,6 +384,12 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       return dresses.get(name) ?? null;
     });
     scene.add(kept.group);
+    const ores = new XrayView(origin);
+    scene.add(ores.group);
+    let oreArea = "";
+    let oreAt = 0;
+    let oreTurn = 0;
+    let oreBusy = false;
     let latest: WatchState | null = null;
     let watchEyes: (state: WatchState | null) => void = () => {};
     let savedAt = 0;
@@ -795,6 +832,39 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     putSpots.current(spotsRef.current);
     putPins.current = () => draw();
+    const readOres = () => {
+      const kinds = xrayRef.current;
+      if (closed || oreBusy || !kinds.length) return;
+      if (!flyer && camera.position.distanceTo(controls.target) > DETAIL_HIGH) return;
+      const eye = flyer ? camera.position : controls.target;
+      const { key, ...area } = xrayArea(eye.x + origin.x, eye.z + origin.z);
+      const now = performance.now();
+      if (key === oreArea && now - oreAt < SAVED_MS) return;
+      oreArea = key;
+      oreAt = now;
+      oreBusy = true;
+      const turn = ++oreTurn;
+      const { names, colors } = wantedOf(kinds);
+      void commands
+        .findBlocks(serverId, { world, ...area }, Math.round(eye.y), names)
+        .then((found) => {
+          if (closed || turn !== oreTurn) return;
+          ores.show(found.spots, colors);
+          draw();
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (turn === oreTurn) oreBusy = false;
+        });
+    };
+    showXray.current = () => {
+      oreTurn++;
+      oreArea = "";
+      oreBusy = false;
+      if (!xrayRef.current.length) ores.clear();
+      readOres();
+      draw();
+    };
     showEntities.current = () => {
       savedArea = "";
       if (entitiesRef.current) readSaved(false);
@@ -810,6 +880,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     const tick = () => {
       if (asking || closed) return;
       readSaved(true);
+      readOres();
       if (!runningRef.current) {
         if (walkers.size || latest) void apply(null);
         return;
@@ -1190,6 +1261,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       dispose(flashes);
       extras.dispose();
       kept.dispose();
+      ores.dispose();
+      showXray.current = () => {};
       book.dispose();
       putSpots.current = () => {};
       putPins.current = () => {};
@@ -1249,12 +1322,27 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         <button className={`map-tool ${showPins ? "on" : ""}`} aria-pressed={showPins} data-tip={tr("Players and bookmarks")} aria-label={tr("Players and bookmarks")} onClick={() => onShowPins(!showPins)}>
           <Icon name="users" />
         </button>
+        <button className={`map-tool ${xray ? "on" : ""}`} aria-pressed={xray} data-tip={tr("X-ray")} aria-label={tr("X-ray")} disabled={loading} onClick={() => seeThrough(!xray, picks)}>
+          <Icon name="pickaxe" />
+        </button>
         {eyesOn && (
           <button className={`map-tool ${muted ? "" : "on"}`} aria-pressed={!muted} data-tip={muted ? tr("Turn sound on") : tr("Turn sound off")} aria-label={tr("Sound")} onClick={toggleMute}>
             <Icon name={muted ? "volume-off" : "volume"} />
           </button>
         )}
       </div>
+      {xray && !flying && (
+        <div className="map-float map-float-xray map-float-box" role="group" aria-label={tr("X-ray")}>
+          {XRAY_KINDS.map((kind) => (
+            <Checkbox
+              key={kind}
+              checked={picks.includes(kind)}
+              onChange={(event) => seeThrough(true, XRAY_KINDS.filter((one) => (one === kind ? event.target.checked : picks.includes(one))))}
+              label={<><i className="xray-dot" style={{ background: `#${XRAY[kind].color.toString(16).padStart(6, "0")}` }} />{xrayLabel(kind)}</>}
+            />
+          ))}
+        </div>
+      )}
       {!flying && range.high > range.low + 1 && (
         <div className="map-float map-float-depth map-float-box">
           <button className="map-tool" data-tip={tr("Back to the surface")} aria-label={tr("Back to the surface")} disabled={cut === null} onClick={() => cutTo(null)}>

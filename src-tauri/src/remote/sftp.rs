@@ -602,6 +602,7 @@ async fn download(
                         done += read as u64;
                         tell(app, job, &item.relative, done, item.size, index, count, "running", "");
                     }
+                    src.shutdown().await.map_err(|error| error.to_string())?;
                     dst.flush().await.map_err(|error| error.to_string())?;
                     Ok::<(), String>(())
                 }
