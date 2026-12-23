@@ -14,12 +14,14 @@ import { ChangePreview, changeOf } from "./ChangePreview";
 import { ChatPictures } from "./ChatPictures";
 import { ScreenChip } from "./ScreenChip";
 import { changeOfItem, TurnChanges } from "./TurnChanges";
+import { claudeUpdates, useClaudeUpdate } from "../../lib/claudeUpdate";
 import { AgentPicker } from "./AgentPicker";
-import { EFFORTS, rememberClaudeVersion, rememberModel, savedModel } from "../../lib/agentModels";
+import { EFFORTS, fastBlocked, rememberClaudeVersion, rememberModel, savedModel, takesFast, takesUltracode } from "../../lib/agentModels";
 import { ServicesContext } from "../../lib/services";
 
 const MODE_KEY = "monolab-claude-permission-2";
 const ALLOW_ALL_SEEN_KEY = "monolab-agent-allow-all-warned";
+const FAST_SEEN_KEY = "monolab-claude-fast-warned";
 type Mode = "default" | "acceptEdits" | "auto" | "bypassPermissions";
 function remembered(key: string) {
   try {
@@ -596,6 +598,22 @@ export function ClaudeChat({
   const modeRef = useRef(mode);
   const modelRef = useRef(pickedModel);
   const effortRef = useRef(effort);
+  const [fast, setFast] = useState(false);
+  const [ultra, setUltra] = useState(false);
+  const boostRef = useRef({ fast: false, ultra: false });
+  const running = useRef(`${savedCompactAt()}/false/false/${claudeUpdates()}`);
+  const boost = useCallback((next: { fast?: boolean; ultra?: boolean }) => {
+    boostRef.current = { ...boostRef.current, ...next };
+    setFast(boostRef.current.fast);
+    setUltra(boostRef.current.ultra);
+  }, []);
+  const adopt = useCallback(
+    (state: { fast: boolean; ultra: boolean }) => {
+      boost({ fast: state.fast, ultra: state.ultra });
+      running.current = `${savedCompactAt()}/${state.fast}/${state.ultra}/${claudeUpdates()}`;
+    },
+    [boost],
+  );
   const chatRef = useRef<string | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);
@@ -610,7 +628,7 @@ export function ClaudeChat({
         let start = emptyChat;
         if (target) for (const line of await commands.claudeChatHistory(server.id, engine, target === "last" ? "" : target)) start = applyLine(start, line);
         setModel(settle(start));
-        const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, effortRef.current, engine, savedCodeMode(), savedCompactAt());
+        const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, effortRef.current, engine, savedCodeMode(), savedCompactAt(), boostRef.current);
         chatRef.current = id;
         setChatEntry(server.id, { chatId: id, ended: false });
         stick.current = true;
@@ -630,11 +648,13 @@ export function ClaudeChat({
     void (async () => {
       try {
         if (!session) {
+          adopt({ fast: false, ultra: false });
           await open("");
           return;
         }
         const state = await commands.claudeChatState(server.id, engine, session === "last" ? "" : session);
         if (gone) return;
+        adopt(state);
         if (state.id && chatEntry(server.id).chatId === state.id) {
           chatRef.current = state.id;
           if (engine === "codex") void commands.claudeChatModel(state.id, modelRef.current).catch(() => undefined);
@@ -661,19 +681,34 @@ export function ClaudeChat({
     return () => {
       gone = true;
     };
-  }, [engine, onError, open, server.id, session]);
+  }, [adopt, engine, onError, open, server.id, session]);
 
   useEffect(() => {
     if (model.version) rememberClaudeVersion(model.version);
   }, [model.version]);
 
   const compactAt = useCompactAt();
-  const compactNow = useRef(compactAt);
+  const updates = useClaudeUpdate().done;
+  const wanted = `${compactAt}/${fast}/${ultra}/${updates}`;
+  const working = model.tasks?.length ?? 0;
   useEffect(() => {
-    if (compactNow.current === compactAt || model.busy || opening) return;
-    compactNow.current = compactAt;
-    if (engine === "claude" && chatRef.current && !ended && model.session) void open(model.session);
-  }, [compactAt, ended, engine, model.busy, model.session, open, opening]);
+    if (running.current === wanted || model.busy || working || opening) return;
+    running.current = wanted;
+    const id = chatRef.current;
+    if (engine !== "claude" || !id || ended) return;
+    void (async () => {
+      const state = await commands.claudeChatState(server.id, engine, model.session ?? "");
+      const target = model.session || (state.id === id ? state.session : "");
+      if (target) await open(target);
+    })().catch((cause) => onError(String(cause)));
+  }, [ended, engine, model.busy, model.session, onError, open, opening, server.id, wanted, working]);
+
+  const blocked = fast ? fastBlocked(model.fastOff ?? "") : "";
+  useEffect(() => {
+    if (!blocked) return;
+    boost({ fast: false });
+    onError(blocked);
+  }, [blocked, boost, onError]);
 
   const services = useContext(ServicesContext);
   const changeMode = async (next: string) => {
@@ -696,10 +731,24 @@ export function ClaudeChat({
     if (chatRef.current) void commands.claudeChatMode(chatRef.current, value).catch((cause) => onError(String(cause)));
   };
   const changeModel = (next: string) => {
+    boost({ fast: fast && takesFast(next), ultra: ultra && takesUltracode(next) });
     setPickedModel(next);
     modelRef.current = next;
     rememberModel(engine, next);
     if (chatRef.current) void commands.claudeChatModel(chatRef.current, next).catch((cause) => onError(String(cause)));
+  };
+
+  const changeFast = async (on: boolean) => {
+    if (on && services && remembered(FAST_SEEN_KEY) !== "1") {
+      const sure = await services.confirm(
+        tr("Turn on Fast?"),
+        tr("Replies come up to 2.5x faster but cost twice as much. Fast is paid from your Claude usage credits, not from your plan."),
+        tr("Turn on"),
+      );
+      if (!sure) return;
+      remember(FAST_SEEN_KEY, "1");
+    }
+    boost({ fast: on });
   };
 
   const changeEffort = (next: string) => {
@@ -925,6 +974,16 @@ export function ClaudeChat({
             <span className="chat-thought">{model.thought || tr("Thinking…")}</span>
           </div>
         )}
+        {!ended &&
+          model.tasks?.map((one) => (
+            <div key={one.id} className="chat-thinking">
+              <span className="chat-spin" />
+              <span className="chat-thought">{one.label || tr("Working in the background…")}</span>
+              <button className="button secondary small" onClick={() => chatRef.current && void commands.claudeChatStopTask(chatRef.current, one.id).catch((cause) => onError(String(cause)))}>
+                {tr("Stop")}
+              </button>
+            </div>
+          ))}
       </div>
       {ended ? (
         <div className="chat-ended">
@@ -984,7 +1043,7 @@ export function ClaudeChat({
               >
                 <Icon name="plus" />
               </button>
-              <AgentPicker agent={engine} model={pickedModel} onModel={changeModel} effort={effort} onEffort={changeEffort} onAgent={onAgent} />
+              <AgentPicker agent={engine} model={pickedModel} onModel={changeModel} effort={effort} onEffort={changeEffort} fast={fast} onFast={(on) => void changeFast(on)} ultra={ultra} onUltra={(on) => boost({ ultra: on })} onAgent={onAgent} />
               <DropdownMenu
                 align="start"
                 side="top"

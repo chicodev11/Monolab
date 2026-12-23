@@ -464,11 +464,14 @@ export const commands = {
 	panelCall: (hostId: string, method: string, path: string, body: string | null) => __TAURI_INVOKE<string>("panel_call", { hostId, method, path, body }),
 	sftpList: (side: Side, path: string) => __TAURI_INVOKE<Listing>("sftp_list", { side, path }),
 	claudeInfo: (server: string) => __TAURI_INVOKE<ClaudeInfo>("claude_info", { server }),
+	claudeVersion: () => __TAURI_INVOKE<string>("claude_version"),
+	claudeUpdate: () => __TAURI_INVOKE<string>("claude_update"),
 	claudeChatState: (server: string, engine: string, session: string) => __TAURI_INVOKE<ChatState>("claude_chat_state", { server, engine, session }),
-	claudeChatOpen: (server: string, session: string, mode: string, model: string, effort: string, engine: string, codeMode: boolean, compact: number) => __TAURI_INVOKE<string>("claude_chat_open", { server, session, mode, model, effort, engine, codeMode, compact }),
+	claudeChatOpen: (server: string, session: string, mode: string, model: string, effort: string, engine: string, codeMode: boolean, compact: number, boost: ChatBoost) => __TAURI_INVOKE<string>("claude_chat_open", { server, session, mode, model, effort, engine, codeMode, compact, boost }),
 	claudeChatSend: (id: string, content: string) => __TAURI_INVOKE<null>("claude_chat_send", { id, content }),
 	claudeChatAnswer: (id: string, requestId: string, allow: boolean, input: string | null, permissions: string | null, message: string | null) => __TAURI_INVOKE<null>("claude_chat_answer", { id, requestId, allow, input, permissions, message }),
 	claudeChatInterrupt: (id: string) => __TAURI_INVOKE<null>("claude_chat_interrupt", { id }),
+	claudeChatStopTask: (id: string, task: string) => __TAURI_INVOKE<null>("claude_chat_stop_task", { id, task }),
 	claudeChatContext: (id: string) => __TAURI_INVOKE<null>("claude_chat_context", { id }),
 	claudeChatMode: (id: string, mode: string) => __TAURI_INVOKE<null>("claude_chat_mode", { id, mode }),
 	claudeChatModel: (id: string, model: string) => __TAURI_INVOKE<null>("claude_chat_model", { id, model }),
@@ -1020,6 +1023,11 @@ export type CfImportResult = {
 	listPath: string,
 };
 
+export type ChatBoost = {
+	fast: boolean,
+	ultra: boolean,
+};
+
 export type ChatSession = {
 	id: string,
 	title: string,
@@ -1032,6 +1040,9 @@ export type ChatSession = {
 export type ChatState = {
 	id: string,
 	pending: string[],
+	session: string,
+	fast: boolean,
+	ultra: boolean,
 };
 
 export type ChunkyProgress = {

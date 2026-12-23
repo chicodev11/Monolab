@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effortStep, isOlder, takesEffort } from "./agentModels";
+import { effortStep, fastBlocked, isOlder, takesEffort, takesFast, takesUltracode } from "./agentModels";
 
 describe("agent models", () => {
   it("knows which Claude Code is too old", () => {
@@ -15,5 +15,16 @@ describe("agent models", () => {
     expect(effortStep("default", "claude-fable-5-2")).toBe(2);
     expect(effortStep("max", "claude-opus-5-6")).toBe(4);
     expect(takesEffort("claude-haiku-4-5")).toBe(false);
+  });
+
+  it("offers fast and Ultracode only where they work", () => {
+    expect(takesFast("claude-opus-5-5")).toBe(true);
+    expect(takesFast("claude-opus-5-6")).toBe(false);
+    expect(takesFast("default")).toBe(false);
+    expect(takesUltracode("claude-haiku-5-5")).toBe(true);
+    expect(takesUltracode("claude-haiku-4-5")).toBe(false);
+    expect(fastBlocked("pending")).toBe("");
+    expect(fastBlocked("sdk_opt_in_required")).toBe("");
+    expect(fastBlocked("extra_usage_disabled")).not.toBe("");
   });
 });

@@ -82,6 +82,19 @@ describe("usage", () => {
     const next = applyLine(emptyChat, line);
     expect(next.usage).toEqual({ fiveHour: { used: 0.39, resetsAt: 1791552600 }, sevenDay: { used: 0.4, resetsAt: 1791828000 }, status: "allowed" });
   });
+  it("follows background work and why fast is off", () => {
+    const during = run([
+      { type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: "w1", description: "Check every plugin" }] },
+      { type: "monolab_fast", state: "off", reason: "extra_usage_disabled" },
+    ]);
+    expect(during.tasks).toEqual([{ id: "w1", label: "Check every plugin" }]);
+    expect(during.fastOff).toBe("extra_usage_disabled");
+    const after = run([{ type: "system", subtype: "background_tasks_changed", tasks: [] }, { type: "system", subtype: "init", model: "m" }], during);
+    expect(after.tasks).toEqual([]);
+    expect(after.busy).toBe(true);
+    const told = run([{ type: "user", message: { role: "user", content: "<task-notification>done</task-notification>" } }]);
+    expect(told.items).toEqual([]);
+  });
   it("follows the model name in replies", () => {
     const line = JSON.stringify({ type: "assistant", message: { model: "claude-haiku-5-5", content: [] } });
     expect(applyLine(emptyChat, line).model).toBe("claude-haiku-5-5");

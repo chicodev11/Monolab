@@ -1,5 +1,4 @@
 pub mod block_log;
-pub mod history;
 pub mod commands;
 pub mod cores;
 pub mod crash;
@@ -8,6 +7,7 @@ pub mod db_tls;
 pub mod deaths;
 pub mod doctor;
 pub mod events;
+pub mod history;
 pub mod java;
 pub mod kinds;
 pub mod lag;

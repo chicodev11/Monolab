@@ -1302,7 +1302,10 @@ mod tests {
         assert_eq!(state.views[0].slots[1].as_ref().unwrap().count, 3.0);
         assert!(state.views[0].slots[0].is_none() && state.views[0].offhand.is_none());
         assert_eq!(state.views[0].screen.as_ref().unwrap().slots.len(), 1);
-        watch_diff(&mut state, &serde_json::json!({ "at": 2, "sounds": [{ "seq": 4, "uuid": "a", "id": "minecraft:x", "volume": 15, "pitch": 100, "x": 1, "y": 2, "z": 3 }] }));
+        watch_diff(
+            &mut state,
+            &serde_json::json!({ "at": 2, "sounds": [{ "seq": 4, "uuid": "a", "id": "minecraft:x", "volume": 15, "pitch": 100, "x": 1, "y": 2, "z": 3 }] }),
+        );
         assert_eq!(state.views.len(), 1);
         assert_eq!((state.sounds[0].volume, state.sounds[0].spot.clone()), (0.15, Some(WatchSpot { x: 1.0, y: 2.0, z: 3.0 })));
         watch_diff(&mut state, &serde_json::json!({ "at": 3, "views": [] }));

@@ -10,6 +10,7 @@ import { Icon } from "../ui/Icon";
 import { screenName, useAgentScreen, withScreen } from "../../lib/agentScreen";
 import { turnChanges } from "../../lib/turnChanges";
 import { ChangePreview, changeOf, type AgentChange } from "./ChangePreview";
+import { rememberAcpModels, takeWantedAcpModel, wantAcpModel } from "../../lib/acpAgents";
 import { AgentPicker } from "./AgentPicker";
 import { ScreenChip } from "./ScreenChip";
 import { TurnChanges } from "./TurnChanges";
@@ -156,6 +157,11 @@ export function AcpPanel({
   });
   const [opened, setOpened] = useState<AcpOpened | null>(null);
   const [starting, setStarting] = useState(false);
+  const [early, setEarly] = useState("");
+  const pickEarly = (value: string) => {
+    wantAcpModel(agent, value);
+    setEarly(value);
+  };
   const [lines, setLines] = useState<Line[]>([]);
   const [asks, setAsks] = useState<Ask[]>([]);
   const [busy, setBusy] = useState(false);
@@ -252,6 +258,27 @@ export function AcpPanel({
     if (stick.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
   }, [lines, asks]);
 
+  const showChoices = useCallback(
+    async (next: AcpOpened, id: string) => {
+      const found = choicesOf(next);
+      const models = found.options.find((one) => one.model);
+      if (models) {
+        rememberAcpModels(id, models.options.map((one) => ({ value: one.value, label: one.name })));
+        const asked = takeWantedAcpModel(id);
+        if (asked && asked !== models.current && models.options.some((one) => one.value === asked)) {
+          await commands.acpSetConfig(next.id, models.id, asked).then(
+            () => {
+              models.current = asked;
+            },
+            (cause) => onError(String(cause)),
+          );
+        }
+      }
+      setChoices(found);
+    },
+    [onError],
+  );
+
   const start = useCallback(
     async (id: string, saved?: { id: string; sessionId: string; lines: Line[] }) => {
       if (live.current) void commands.acpClose(live.current);
@@ -273,13 +300,13 @@ export function AcpPanel({
           setLines((was) => [...was, { kind: "note", text: tr("This agent can't pick up old conversations, so it starts fresh from here.") }]);
         }
         setOpened(next);
-        setChoices(choicesOf(next));
+        await showChoices(next, id);
       } catch (cause) {
         onError(String(cause));
       }
       setStarting(false);
     },
-    [server.id, onError, agents],
+    [server.id, onError, agents, showChoices],
   );
 
   useEffect(() => {
@@ -348,7 +375,7 @@ export function AcpPanel({
           const next = await commands.acpOpen(server.id, agent, "");
           live.current = next.id;
           setOpened(next);
-          setChoices(choicesOf(next));
+          await showChoices(next, agent);
         } catch (cause) {
           onError(String(cause));
         }
@@ -379,7 +406,7 @@ export function AcpPanel({
     try {
       const next = await commands.acpAuthenticate(opened.id, method);
       setOpened(next);
-      setChoices(choicesOf(next));
+      await showChoices(next, agent);
     } catch (cause) {
       onError(String(cause));
     }
@@ -445,7 +472,7 @@ export function AcpPanel({
     <div className="acp-page">
       {agent && !opened?.sessionId && (
         <div className="acp-bar">
-          <AgentPicker agent={`acp:${agent}`} model="" onModel={() => undefined} onAgent={onAgent} />
+          <AgentPicker agent={`acp:${agent}`} model={early} onModel={pickEarly} onAgent={onAgent} />
         </div>
       )}
       {((!wanted && !chatId) || (current && !starting && !needsDownload)) && (

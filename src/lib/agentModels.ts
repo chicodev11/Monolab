@@ -73,6 +73,24 @@ export function takesEffort(model: string) {
   return model !== "claude-haiku-4-5";
 }
 
+const FAST = new Set(["claude-opus-5-5", "claude-opus-5"]);
+const NO_ULTRACODE = new Set(["claude-sonnet-4-6", "claude-haiku-4-5"]);
+
+export function takesFast(model: string) {
+  return FAST.has(model);
+}
+
+export function takesUltracode(model: string) {
+  return !NO_ULTRACODE.has(model);
+}
+
+export function fastBlocked(reason: string) {
+  if (!reason || reason === "pending" || reason === "sdk_opt_in_required") return "";
+  if (reason === "extra_usage_disabled" || reason === "free") return tr("Fast needs usage credits, and this Claude account has them turned off. Fast is off again.");
+  if (reason === "preference") return tr("Your organization has turned Fast off.");
+  return tr("Fast isn't available right now. Fast is off again.");
+}
+
 export function effortStep(effort: string, model: string) {
   const at = EFFORTS.indexOf(effort);
   return at >= 0 ? at : START_MEDIUM.has(model) ? 1 : 2;

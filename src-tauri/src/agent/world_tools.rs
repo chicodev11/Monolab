@@ -207,7 +207,9 @@ pub fn deaths_text(deaths: &Value, spots: &Value, player: &str, most: usize) -> 
         .into_iter()
         .flatten()
         .filter(|one| mine(text_of(one, "name")))
-        .filter_map(|one| Some(format!("{} last died at {}", text_of(one, "name"), place_of(one.get("lastDeath").filter(|at| at.is_object())?))))
+        .filter_map(|one| {
+            Some(format!("{} last died at {}", text_of(one, "name"), place_of(one.get("lastDeath").filter(|at| at.is_object())?)))
+        })
         .take(most)
         .collect();
     if last.is_empty() {
@@ -228,7 +230,10 @@ pub fn spots_text(spots: &Value, player: &str) -> String {
     if lines.is_empty() {
         return "No saved player positions.".into();
     }
-    format!("Positions from the player files. Someone online may have moved since the save; server_status shows who is online.\n{}", lines.join("\n"))
+    format!(
+        "Positions from the player files. Someone online may have moved since the save; server_status shows who is online.\n{}",
+        lines.join("\n")
+    )
 }
 
 pub fn worlds_text(worlds: &Value, marks: &Value, spawn: Option<[i64; 3]>) -> String {
@@ -278,8 +283,10 @@ pub fn player_stats(app: &AppHandle, id: &str, people: &Value, args: &Value) -> 
         .collect();
     let player = word(args, "player");
     if !player.is_empty() {
-        let (uuid, name) =
-            names.iter().find(|(_, name)| name.eq_ignore_ascii_case(player)).ok_or_else(|| format!("No known player `{player}`. Call list_players."))?;
+        let (uuid, name) = names
+            .iter()
+            .find(|(_, name)| name.eq_ignore_ascii_case(player))
+            .ok_or_else(|| format!("No known player `{player}`. Call list_players."))?;
         let info = block_on(crate::server::commands::player_info(app.clone(), id.to_string(), uuid.clone(), name.clone()))?;
         let mut out = vec![format!("{name}: played {}", info.play_seconds.map_or_else(|| "unknown".into(), hours))];
         if let Some(history) = &info.history {
@@ -344,7 +351,18 @@ mod tests {
 
     fn change(at: u64, player: &str, world: &str, spot: [i32; 3], action: &str, from: &str, to: &str) -> BlockChange {
         let [x, y, z] = spot;
-        BlockChange { at, player: player.into(), uuid: String::new(), world: world.into(), x, y, z, action: action.into(), from: from.into(), to: to.into() }
+        BlockChange {
+            at,
+            player: player.into(),
+            uuid: String::new(),
+            world: world.into(),
+            x,
+            y,
+            z,
+            action: action.into(),
+            from: from.into(),
+            to: to.into(),
+        }
     }
 
     fn search(wanted: &Search) -> Vec<BlockChange> {

@@ -524,7 +524,8 @@ fn version_info(client: &reqwest::blocking::Client, root: &Path, mc: &str) -> Re
                 .and_then(|all| all.iter().find(|one| one.get("id").and_then(Value::as_str) == Some(mc)))
                 .ok_or_else(|| format!("Minecraft {mc} was not found."))?;
             let url = entry.get("url").and_then(Value::as_str).ok_or("The version list is malformed.")?;
-            fetch_one(client,
+            fetch_one(
+                client,
                 &Fetch { url: url.into(), to: version_file.clone(), sha1: entry.get("sha1").and_then(Value::as_str).map(String::from) },
             )?;
             let text = fs::read_to_string(&version_file).map_err(|e| e.to_string())?;
@@ -580,7 +581,10 @@ fn takes_of(book: &Value, key: &str, deep: bool) -> Vec<(String, f64, f64)> {
 
 pub fn game_sounds(app: &AppHandle, version: &str, ids: &[String]) -> Result<HashMap<String, Vec<GameSound>>, String> {
     use base64::Engine;
-    if version.is_empty() || !version.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '.' | '-' | '_')) || version.contains("..") {
+    if version.is_empty()
+        || !version.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '.' | '-' | '_'))
+        || version.contains("..")
+    {
         return Err("Unknown game version.".into());
     }
     let root = app.path().monolab_data_dir().map_err(|e| e.to_string())?.join("minecraft");

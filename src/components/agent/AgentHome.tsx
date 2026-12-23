@@ -24,6 +24,7 @@ import { Icon } from "../ui/Icon";
 import { AGENT_KEY } from "./AcpPanel";
 import { AgentMark } from "./AgentMark";
 import { AgentPage } from "./AgentPage";
+import { wantAcpModel } from "../../lib/acpAgents";
 import { rememberModel } from "../../lib/agentModels";
 import { NewChatDialog, type NewChatAgent } from "./NewChatDialog";
 import { AgentSidePanel } from "./AgentSidePanel";
@@ -326,7 +327,10 @@ export function AgentHome({
     go(server, engine === "codex" ? NEW_CODEX_CHAT : "");
   };
   const switchAgent = (server: string, agent: string, model?: string) => {
-    if (model && !agent.startsWith("acp:")) rememberModel(agent, model);
+    if (model) {
+      if (agent.startsWith("acp:")) wantAcpModel(agent.slice(4), model);
+      else rememberModel(agent, model);
+    }
     if (agent === "codex" && codexChats[server]) go(server, CODEX_CHAT);
     else create(server, agent, savedCodeMode());
   };

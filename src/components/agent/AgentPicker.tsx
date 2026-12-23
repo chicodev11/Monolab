@@ -1,22 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { refreshAcpAgents, usableAgents, useAcpAgents } from "../../lib/acpAgents";
-import { claudeModels, claudeVersion, EFFORTS, effortName, effortStep, isOlder, takesEffort, type AgentModel } from "../../lib/agentModels";
+import { acpModels, refreshAcpAgents, usableAgents, useAcpAgents } from "../../lib/acpAgents";
+import { claudeModels, claudeVersion, EFFORTS, effortName, effortStep, isOlder, takesEffort, takesFast, takesUltracode, type AgentModel } from "../../lib/agentModels";
 import type { CodexModel } from "../../lib/bindings";
-import { copyText } from "../../lib/copy";
+import { checkClaudeVersion, updateClaude, useClaudeUpdate } from "../../lib/claudeUpdate";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { stepFocus } from "../../lib/stepFocus";
-import { CopyIcon } from "../ui/CopyIcon";
 import { Icon } from "../ui/Icon";
 import { AgentMark } from "./AgentMark";
 
 type Row = AgentModel & { agent: string; from?: string; off?: boolean };
 
 const WIDTH = 380;
-const HEIGHT = 380;
+const HEIGHT = 430;
 const EDGE = 8;
-const UPDATE = "claude update";
 
 export function AgentPicker({
   agent,
@@ -25,6 +23,10 @@ export function AgentPicker({
   onModel,
   effort,
   onEffort,
+  fast = false,
+  onFast,
+  ultra = false,
+  onUltra,
   onAgent,
 }: {
   agent: string;
@@ -33,12 +35,17 @@ export function AgentPicker({
   onModel: (model: string) => void;
   effort?: string;
   onEffort?: (effort: string) => void;
+  fast?: boolean;
+  onFast?: (on: boolean) => void;
+  ultra?: boolean;
+  onUltra?: (on: boolean) => void;
   onAgent: (agent: string, model?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState(agent);
   const [query, setQuery] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [note, setNote] = useState("");
+  const update = useClaudeUpdate();
   const [codex, setCodex] = useState<CodexModel[]>([]);
   const [spot, setSpot] = useState<CSSProperties | null>(null);
   const holder = useRef<HTMLButtonElement>(null);
@@ -100,7 +107,7 @@ export function AgentPicker({
     if (open && placed) menu.current?.querySelector(".agent-picker-list > .chosen")?.scrollIntoView({ block: "nearest" });
   }, [open, placed, tab]);
 
-  const version = open ? claudeVersion() : "";
+  const version = open ? update.version || claudeVersion() : "";
   const names = useMemo(
     () => new Map([["claude", "Claude"], ["codex", "Codex"], ...others.map((one) => [`acp:${one.id}`, one.name] as [string, string])]),
     [others],
@@ -112,7 +119,8 @@ export function AgentPicker({
         { value: "default", label: tr("Default model"), hint: tr("Your Codex setting, or the first model below if Codex can't use it here"), agent: one },
         ...codex.map((row) => ({ value: row.slug, label: row.name, hint: row.description, agent: one })),
       ];
-    if (one === agent && models?.length) return models.map((row) => ({ ...row, agent: one }));
+    const list = one === agent && models?.length ? models : one.startsWith("acp:") ? acpModels(one.slice(4)) : [];
+    if (list.length) return list.map((row) => ({ ...row, agent: one }));
     return [{ value: "", label: names.get(one) ?? one.replace(/^acp:/, ""), agent: one, hint: acp.find((row) => `acp:${row.id}` === one)?.description }];
   };
   const needle = query.trim().toLowerCase();
@@ -154,15 +162,20 @@ export function AgentPicker({
         onClick={() => {
           setTab(agent);
           setQuery("");
-          setCopied(false);
+          setNote("");
           setSpot(null);
-          if (!open) refreshAcpAgents();
+          if (!open) {
+            refreshAcpAgents();
+            checkClaudeVersion();
+          }
           setOpen(!open);
         }}
       >
         <AgentMark agent={agent} />
         <strong>{label}</strong>
         {thinks && <span>{effortName(effort)}</span>}
+        {ultra && <Icon name="workflow" />}
+        {fast && <Icon name="zap" />}
         <Icon name="chevron" />
       </button>
       {open &&
@@ -193,6 +206,7 @@ export function AgentPicker({
                     aria-selected={!needle && tab === one}
                     aria-label={names.get(one) ?? one}
                     data-tip={names.get(one) ?? one}
+                    data-tip-side="right"
                     className={!needle && tab === one ? "on" : ""}
                     onClick={() => {
                       setQuery("");
@@ -211,20 +225,27 @@ export function AgentPicker({
                       <span>{tr("Needs Claude Code {0} or later", [locked[0].since ?? ""])}</span>
                       <button
                         type="button"
-                        data-tip={tr("Copy {0} to run in a terminal", [UPDATE])}
+                        disabled={update.busy}
                         onClick={() => {
-                          void copyText(UPDATE).then(() => setCopied(true));
+                          setNote("");
+                          void updateClaude().then(
+                            ({ version: next, changed }) => setNote(changed ? "" : tr("Claude Code {0} is the newest version it can get right now.", [next])),
+                            (cause) => setNote(String(cause)),
+                          );
                         }}
                       >
-                        <CopyIcon done={copied} />
-                        {copied ? tr("Copied") : tr("Update command")}
+                        {update.busy ? <span className="chat-spin" /> : <Icon name="refresh" />}
+                        {update.busy ? tr("Updating…") : tr("Update")}
                       </button>
                     </div>
+                    {note && <p>{note}</p>}
                     {locked.map(draw)}
                     <hr />
                   </>
                 )}
                 {free.map(draw)}
+                {!needle && tab.startsWith("acp:") && !(tab === agent && models?.length) && !acpModels(tab.slice(4)).length && <p>{tr("Its models show up here after its first chat starts.")}</p>}
+                {!needle && tab === "codex" && !codex.length && <p>{tr("Sign in to Codex to see its models.")}</p>}
                 {!rows.length && <p>{tr("No matches.")}</p>}
               </div>
             </div>
@@ -246,6 +267,33 @@ export function AgentPicker({
                 </span>
                 <button type="button" disabled={effort === "default"} data-tip={tr("What Claude Code picks for the model")} onClick={() => onEffort("default")}>
                   {tr("Default")}
+                </button>
+              </div>
+            )}
+            {agent === "claude" && onFast && onUltra && (
+              <div className="agent-picker-boost">
+                <button
+                  type="button"
+                  aria-pressed={ultra}
+                  disabled={!takesUltracode(model)}
+                  data-tip={takesUltracode(model) ? tr("Claude splits big tasks between many agents. Uses more of your plan. Lasts for this chat.") : tr("This model can't use Ultracode.")}
+                  onClick={() => onUltra(!ultra)}
+                >
+                  <Icon name="workflow" />
+                  Ultracode
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={fast}
+                  disabled={!takesFast(model)}
+                  data-tip={takesFast(model) ? tr("Up to 2.5x faster replies at twice the price, paid from usage credits. Lasts for this chat.") : tr("Fast works with Opus 5.5 and Opus 5.")}
+                  onClick={() => {
+                    if (!fast) setOpen(false);
+                    onFast(!fast);
+                  }}
+                >
+                  <Icon name="zap" />
+                  {tr("Fast")}
                 </button>
               </div>
             )}

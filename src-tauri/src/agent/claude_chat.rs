@@ -20,6 +20,13 @@ struct Launch {
     code_mode: bool,
     effort: &'static str,
     compact: u32,
+    boost: ChatBoost,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Serialize, serde::Deserialize, specta::Type)]
+pub struct ChatBoost {
+    pub fast: bool,
+    pub ultra: bool,
 }
 
 struct Pipe {
@@ -51,6 +58,8 @@ struct Chat {
     pipe: Option<Pipe>,
     alive: bool,
     busy: bool,
+    tasks: usize,
+    boost: ChatBoost,
     compact: u32,
     pending: Vec<(String, String)>,
 }
@@ -73,11 +82,14 @@ pub struct ChatLine {
     pub exited: bool,
 }
 
-#[derive(Serialize, specta::Type)]
+#[derive(Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatState {
     pub id: String,
     pub pending: Vec<String>,
+    pub session: String,
+    pub fast: bool,
+    pub ultra: bool,
 }
 
 #[derive(Serialize, specta::Type)]
@@ -100,8 +112,14 @@ pub fn state(server: &str, session: &str) -> ChatState {
     all.iter()
         .filter(|(_, one)| one.server == server && one.alive && (session.is_empty() || one.session == session))
         .max_by(|a, b| a.0.cmp(b.0))
-        .map(|(id, one)| ChatState { id: id.clone(), pending: one.pending.iter().map(|(_, line)| line.clone()).collect() })
-        .unwrap_or(ChatState { id: String::new(), pending: Vec::new() })
+        .map(|(id, one)| ChatState {
+            id: id.clone(),
+            pending: one.pending.iter().map(|(_, line)| line.clone()).collect(),
+            session: one.session.clone(),
+            fast: one.boost.fast,
+            ultra: one.boost.ultra,
+        })
+        .unwrap_or_default()
 }
 
 fn is_session(id: &str) -> bool {
@@ -142,6 +160,7 @@ pub fn open(
     effort: &str,
     code_mode: bool,
     compact: u32,
+    boost: ChatBoost,
 ) -> Result<String, String> {
     let _ = app_handle().set(app.clone());
     let mode = permission_mode(mode)?;
@@ -168,7 +187,7 @@ pub fn open(
         let all = chats().locked();
         all.iter()
             .find(|(_, one)| one.server == server && one.alive && one.session == session)
-            .map(|(id, one)| (id.clone(), one.busy || one.compact == compact))
+            .map(|(id, one)| (id.clone(), one.busy || one.tasks > 0 || (one.compact == compact && one.boost == boost)))
     };
     match open {
         Some((id, true)) => return Ok(id),
@@ -180,7 +199,7 @@ pub fn open(
     make_room(server);
 
     let id = format!("chat{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis()).unwrap_or(0));
-    start(app, &id, server, &session, &Launch { mode, model, code_mode, effort, compact }, resume)?;
+    start(app, &id, server, &session, &Launch { mode, model, code_mode, effort, compact, boost }, resume)?;
     Ok(id)
 }
 
@@ -193,6 +212,29 @@ fn compact_window(at: u32) -> Option<(u32, u32)> {
     }
     let window = SMALLEST_WINDOW.max(at.saturating_mul(2));
     Some((window, at.saturating_mul(100).div_ceil(window - KEPT_FOR_REPLY).clamp(1, 100)))
+}
+
+fn chat_settings(code_mode: &str, boost: ChatBoost) -> Value {
+    let mut settings =
+        json!({ "env": { "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": code_mode }, "fastMode": boost.fast, "ultracode": boost.ultra });
+    if boost.ultra {
+        settings["enableWorkflows"] = json!(true);
+    }
+    settings
+}
+
+fn fast_line(value: &Value) -> Option<Value> {
+    let response = value.get("response")?;
+    if !response.get("request_id")?.as_str()?.starts_with("fast") {
+        return None;
+    }
+    let body = response.get("response")?;
+    let word = |key: &str| body.get(key).and_then(|one| one.as_str()).unwrap_or("").to_string();
+    Some(json!({ "type": "monolab_fast", "state": word("fast_mode_state"), "reason": word("fast_mode_disabled_reason") }))
+}
+
+fn ask_fast(id: &str) -> Result<(), String> {
+    write_pipe(id, &json!({ "type": "control_request", "request_id": request_id("fast"), "request": { "subtype": "initialize" } }))
 }
 
 fn pipe_command(
@@ -237,7 +279,7 @@ fn pipe_command(
     } else {
         command.args(["--session-id", session]);
     }
-    command.args(claude_agent::DENIED_TOOLS);
+    command.args(claude_agent::DENIED_TOOLS.iter().filter(|one| !(launch.boost.ultra && **one == "Workflow")));
     command.arg("--mcp-config").arg(&config).arg("--strict-mcp-config");
     command.arg("--append-system-prompt").arg(claude_agent::briefing_for(app, &instance, &dir));
     let settings = {
@@ -246,8 +288,7 @@ fn pipe_command(
         std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
         let file = folder.join(format!("{id}.json"));
         let flag = if resume || launch.code_mode { "1" } else { "0" };
-        std::fs::write(&file, json!({ "env": { "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": flag } }).to_string())
-            .map_err(|error| error.to_string())?;
+        std::fs::write(&file, chat_settings(flag, launch.boost).to_string()).map_err(|error| error.to_string())?;
         file
     };
     command.arg("--settings").arg(&settings);
@@ -262,7 +303,9 @@ fn pipe_command(
         }
     }
     command.env("DISABLE_NON_ESSENTIAL_MODEL_CALLS", "1");
-    command.env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
+    if !launch.boost.fast {
+        command.env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
+    }
     command.env_remove("CLAUDECODE");
     command.env_remove("CLAUDE_CODE_ENTRYPOINT");
     command.env_remove("CLAUDE_CODE_CHILD_SESSION");
@@ -284,6 +327,8 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
             pipe: Some(Pipe { stdin, child }),
             alive: true,
             busy: false,
+            tasks: 0,
+            boost: launch.boost,
             compact: launch.compact,
             pending: Vec::new(),
         },
@@ -322,7 +367,13 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
                 if let Some(session) = value.get("session_id").and_then(|one| one.as_str()).filter(|one| is_session(one)) {
                     if let Some(one) = chats().locked().get_mut(&key) {
                         one.session = session.to_string();
+                        one.busy = true;
                     }
+                }
+            }
+            if kind == "system" && value.get("subtype").and_then(|one| one.as_str()) == Some("background_tasks_changed") {
+                if let Some(one) = chats().locked().get_mut(&key) {
+                    one.tasks = value.get("tasks").and_then(|one| one.as_array()).map_or(0, Vec::len);
                 }
             }
             if kind == "control_request"
@@ -335,6 +386,17 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
                 }
             }
             if kind == "control_response" {
+                if let Some(fast) = fast_line(&value) {
+                    if fast["reason"] == "pending" {
+                        let key = key.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_millis(500));
+                            let _ = ask_fast(&key);
+                        });
+                    } else {
+                        emit(&app, &key, fast.to_string(), false);
+                    }
+                }
                 if let Some(context) = context_line(&value) {
                     emit(&app, &key, context, false);
                 }
@@ -359,6 +421,7 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
         if let Some(one) = chats().locked().get_mut(&key) {
             one.alive = false;
             one.busy = false;
+            one.tasks = 0;
             one.pending.clear();
             if let Some(pipe) = one.pipe.take() {
                 pipe.end();
@@ -370,6 +433,9 @@ fn start(app: &AppHandle, id: &str, server: &str, session: &str, launch: &Launch
     let _ = write_pipe(id, &show_thoughts());
     if !launch.effort.is_empty() {
         let _ = write_pipe(id, &effort_request(launch.effort));
+    }
+    if launch.boost.fast {
+        let _ = ask_fast(id);
     }
     Ok(())
 }
@@ -570,6 +636,13 @@ fn context_line(value: &Value) -> Option<String> {
     )
 }
 
+pub fn stop_task(id: &str, task: &str) -> Result<(), String> {
+    write_pipe(
+        id,
+        &json!({ "type": "control_request", "request_id": request_id("task"), "request": { "subtype": "stop_task", "task_id": task } }),
+    )
+}
+
 pub fn interrupt(id: &str) -> Result<(), String> {
     write_pipe(id, &json!({ "type": "control_request", "request_id": request_id("stop"), "request": { "subtype": "interrupt" } }))?;
     if let Some(one) = chats().locked().get_mut(id) {
@@ -580,8 +653,12 @@ pub fn interrupt(id: &str) -> Result<(), String> {
 }
 
 fn make_room(server: &str) {
-    let mut live: Vec<(String, bool)> =
-        chats().locked().iter().filter(|(_, one)| one.server == server).map(|(id, one)| (id.clone(), one.busy && one.alive)).collect();
+    let mut live: Vec<(String, bool)> = chats()
+        .locked()
+        .iter()
+        .filter(|(_, one)| one.server == server)
+        .map(|(id, one)| (id.clone(), (one.busy || one.tasks > 0) && one.alive))
+        .collect();
     live.sort();
     while live.len() >= LIVE_CHATS {
         let at = live.iter().position(|(_, busy)| !busy).unwrap_or(0);
@@ -816,6 +893,25 @@ mod tests {
         assert!(effort_name("ultra").is_err());
         assert_eq!(effort_request("low")["request"]["settings"]["effortLevel"], "low");
         assert!(effort_request("")["request"]["settings"]["effortLevel"].is_null());
+    }
+
+    #[test]
+    fn turns_on_fast_and_ultracode_only_when_asked() {
+        let plain = chat_settings("1", ChatBoost::default());
+        assert_eq!(plain["fastMode"], false);
+        assert_eq!(plain["ultracode"], false);
+        assert!(plain.get("enableWorkflows").is_none());
+        let both = chat_settings("0", ChatBoost { fast: true, ultra: true });
+        assert_eq!(both["fastMode"], true);
+        assert_eq!(both["ultracode"], true);
+        assert_eq!(both["enableWorkflows"], true);
+    }
+
+    #[test]
+    fn reads_why_fast_is_off() {
+        let answer = |id: &str| json!({ "response": { "request_id": id, "response": { "fast_mode_state": "off", "fast_mode_disabled_reason": "extra_usage_disabled" } } });
+        assert_eq!(fast_line(&answer("fast1")).unwrap()["reason"], "extra_usage_disabled");
+        assert!(fast_line(&answer("context1")).is_none());
     }
 
     #[test]

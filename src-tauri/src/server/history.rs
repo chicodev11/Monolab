@@ -106,7 +106,9 @@ fn names<P: Params>(conn: &Connection, sql: &str, params: P) -> rusqlite::Result
 fn find(conn: &Connection, want: &Want) -> rusqlite::Result<Found> {
     let table = want.table();
     let (first, last): (Option<i64>, Option<i64>) =
-        conn.query_row(&format!("SELECT (SELECT min(id) FROM {table}), (SELECT max(id) FROM {table})"), [], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        conn.query_row(&format!("SELECT (SELECT min(id) FROM {table}), (SELECT max(id) FROM {table})"), [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?;
     let (Some(first), Some(last)) = (first, last) else { return Ok(Found::default()) };
     let day_of = |id: i64| ((id >> SEQ_BITS) + want.offset).div_euclid(DAY_MS);
     let mut found = Found::default();
@@ -120,7 +122,8 @@ fn find(conn: &Connection, want: &Want) -> rusqlite::Result<Found> {
     }
     found.day = found.days.iter().copied().find(|day| *day == want.day).or(found.days.first().copied()).unwrap_or_default();
     let during = want.during(found.day);
-    found.people = names(conn, &format!("SELECT DISTINCT p.name FROM people p WHERE EXISTS (SELECT 1 FROM {table} b{during} AND b.who = p.id)"), [])?;
+    found.people =
+        names(conn, &format!("SELECT DISTINCT p.name FROM people p WHERE EXISTS (SELECT 1 FROM {table} b{during} AND b.who = p.id)"), [])?;
     let sql = format!(
         "SELECT b.id, p.name, p.uuid, w.name, b.x, b.y, b.z, b.act, a.text, c.text, {} FROM {table} b LEFT JOIN people p ON p.id = b.who LEFT JOIN worlds w ON w.id = b.world LEFT JOIN texts a ON a.id = b.was LEFT JOIN texts c ON c.id = b.now{during}{} ORDER BY b.id DESC LIMIT {}",
         if want.items { "b.amount" } else { "0" },
@@ -229,7 +232,8 @@ mod tests {
         )
         .unwrap();
         let add = |table: &str, id: i64, world: i64, who: i64, x: i32, rest: &str| {
-            conn.execute(&format!("INSERT INTO {table} VALUES ({id}, {world}, {}, {who}, {x}, 64, -3, {rest})", chunk(x >> 4, -1)), []).unwrap();
+            conn.execute(&format!("INSERT INTO {table} VALUES ({id}, {world}, {}, {who}, {x}, 64, -3, {rest})", chunk(x >> 4, -1)), [])
+                .unwrap();
         };
         add("blocks", AT << SEQ_BITS, 1, 1, -20, "0, 2, 1, NULL");
         add("blocks", (AT << SEQ_BITS) + 1, 1, 2, 5, "1, 1, 2, NULL");
@@ -277,10 +281,18 @@ mod tests {
         let conn = filled();
         let plan = |want: &Want, values: &[(&str, &dyn ToSql)]| -> String {
             let sql = format!("EXPLAIN QUERY PLAN SELECT b.id FROM blocks b{}{} ORDER BY b.id DESC", want.during(1), want.inside());
-            conn.prepare(&sql).unwrap().query_map(values, |row| row.get::<_, String>(3)).unwrap().map(Result::unwrap).collect::<Vec<_>>().join("|")
+            conn.prepare(&sql)
+                .unwrap()
+                .query_map(values, |row| row.get::<_, String>(3))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect::<Vec<_>>()
+                .join("|")
         };
         assert!(plan(&Want { area: Some([0, 0, 0, 8, 9, 8]), ..want() }, &[]).contains("blocks_chunk (chunk=? AND rowid>? AND rowid<?)"));
-        assert!(plan(&Want { player: "Alex".into(), ..want() }, &[(":player", &"Alex")]).contains("blocks_who (who=? AND rowid>? AND rowid<?)"));
+        assert!(
+            plan(&Want { player: "Alex".into(), ..want() }, &[(":player", &"Alex")]).contains("blocks_who (who=? AND rowid>? AND rowid<?)")
+        );
         assert!(plan(&want(), &[]).contains("PRIMARY KEY (rowid>? AND rowid<?)"));
     }
 

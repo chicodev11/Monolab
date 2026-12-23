@@ -42,6 +42,18 @@ pub(crate) fn claude_info(app: AppHandle, server: String) -> Result<agent::claud
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn claude_version(app: AppHandle) -> Result<String, String> {
+    agent::claude_agent::version(&app)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_update(app: AppHandle) -> Result<String, String> {
+    agent::claude_agent::update(&app)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) fn claude_open_folder(app: AppHandle, server: String) -> Result<(), String> {
     agent::claude_agent::open_folder(&app, &server)
 }
@@ -246,12 +258,13 @@ pub(crate) fn claude_chat_open(
     engine: String,
     code_mode: bool,
     compact: u32,
+    boost: agent::claude_chat::ChatBoost,
 ) -> Result<String, String> {
     if engine == "codex" {
         agent::codex_chat::open(&app, &server, session.is_empty(), &mode, &model)
     } else {
         agent::codex_chat::close_server(&server);
-        agent::claude_chat::open(&app, &server, &session, &mode, &model, &effort, code_mode, compact)
+        agent::claude_chat::open(&app, &server, &session, &mode, &model, &effort, code_mode, compact, boost)
     }
 }
 
@@ -330,6 +343,12 @@ pub(crate) fn claude_chat_answer(
     message: Option<String>,
 ) -> Result<(), String> {
     agent::claude_chat::answer(&id, &request_id, allow, input, permissions, message)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn claude_chat_stop_task(id: String, task: String) -> Result<(), String> {
+    agent::claude_chat::stop_task(&id, &task)
 }
 
 #[tauri::command(async)]

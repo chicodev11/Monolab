@@ -38,7 +38,10 @@ export type ChatModel = {
   version?: string;
   todos?: ChatTodo[];
   thought?: string;
+  tasks?: ChatTask[];
+  fastOff?: string;
 };
+export type ChatTask = { id: string; label: string };
 
 export const NEW_CHAT = "[new-chat]";
 
@@ -141,6 +144,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
   let { busy, model: name, session, version, todos, thought } = model;
   let usage = model.usage;
   let context = model.context;
+  let { tasks, fastOff } = model;
 
   switch (message.type) {
     case "system": {
@@ -148,7 +152,10 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
         name = text(message.model) || name;
         session = text(message.session_id) || session;
         version = text(message.claude_code_version) || version;
+        busy = true;
       }
+      if (message.subtype === "background_tasks_changed" && Array.isArray(message.tasks))
+        tasks = message.tasks.filter(isObject).map((one) => ({ id: text(one.task_id), label: text(one.description) }));
       break;
     }
     case "user": {
@@ -170,6 +177,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
         break;
       }
       if (typeof content === "string") {
+        if (content.trimStart().startsWith("<task-notification>")) break;
         if (content.trim()) items.push(userItem(key(), content, 0, []));
         busy = true;
         break;
@@ -268,7 +276,12 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       });
       break;
     }
+    case "monolab_fast": {
+      fastOff = text(message.reason) || undefined;
+      break;
+    }
     case "result": {
+      fastOff = text(message.fast_mode_disabled_reason) || undefined;
       busy = false;
       thought = undefined;
       for (let at = 0; at < items.length; at += 1) {
@@ -325,7 +338,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
     default:
       return model;
   }
-  return { items, busy, model: name, serial, usage, context, session, version, todos, thought };
+  return { items, busy, model: name, serial, usage, context, session, version, todos, thought, tasks, fastOff };
 }
 
 export function markAnswered(model: ChatModel, requestId: string, answer: "allow" | "always" | "deny"): ChatModel {

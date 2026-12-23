@@ -2962,7 +2962,11 @@ pub(crate) async fn block_log(
     Ok(server::block_log::page(&read_history(&app, &instance, &want).await?))
 }
 
-pub(crate) async fn read_history(app: &AppHandle, instance: &ServerInstance, want: &server::history::Want) -> Result<server::history::Found, String> {
+pub(crate) async fn read_history(
+    app: &AppHandle,
+    instance: &ServerInstance,
+    want: &server::history::Want,
+) -> Result<server::history::Found, String> {
     let folder = remote_addon_data_dir(instance);
     let kept = format!("{folder}/{}", server::history::FILE);
     if !is_far(instance) {
@@ -2970,7 +2974,8 @@ pub(crate) async fn read_history(app: &AppHandle, instance: &ServerInstance, wan
         return off_runtime(|| server::history::read(&path, want));
     }
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-    server_write_text(app, instance, &format!("{folder}/history/ask-{nonce}.json"), &serde_json::to_string(want).unwrap_or_default()).await?;
+    server_write_text(app, instance, &format!("{folder}/history/ask-{nonce}.json"), &serde_json::to_string(want).unwrap_or_default())
+        .await?;
     let answer = format!("{folder}/history/answer-{nonce}.json");
     for _ in 0..16 {
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
@@ -3054,7 +3059,11 @@ pub(crate) async fn undo_block_rollback(app: AppHandle, id: String, job: String)
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn block_rollback_state(app: AppHandle, id: String, nonce: u64) -> Result<Option<server::block_log::RollbackState>, String> {
+pub(crate) async fn block_rollback_state(
+    app: AppHandle,
+    id: String,
+    nonce: u64,
+) -> Result<Option<server::block_log::RollbackState>, String> {
     let instance = instance_by_id(&app, &id)?;
     let path = format!("{}/rollback/state.json", remote_addon_data_dir(&instance));
     Ok(server_text(&app, &instance, &path).await?.and_then(|text| server::block_log::rollback_state(&text, nonce)))

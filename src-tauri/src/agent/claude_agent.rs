@@ -39,6 +39,46 @@ pub fn find_claude(app: &AppHandle) -> Option<PathBuf> {
     spots.into_iter().find(|one| one.is_file())
 }
 
+fn run_claude(app: &AppHandle, word: &str) -> Result<(bool, String), String> {
+    let claude = find_claude(app).ok_or("Claude Code isn't installed on this computer.")?;
+    let mut command = if claude.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("cmd")) {
+        let mut one = crate::hidden_command("cmd");
+        one.arg("/c").arg(&claude);
+        one
+    } else {
+        crate::hidden_command(&claude)
+    };
+    command.arg(word).stdin(std::process::Stdio::null());
+    for name in ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_CHILD_SESSION"] {
+        command.env_remove(name);
+    }
+    let out = command.output().map_err(|error| format!("Could not start Claude Code: {error}"))?;
+    let said = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    Ok((out.status.success(), said))
+}
+
+fn version_in(text: &str) -> Option<String> {
+    let word = text.split_whitespace().next()?;
+    let parts: Vec<&str> = word.split('.').collect();
+    (parts.len() == 3 && parts.iter().all(|one| one.starts_with(|letter: char| letter.is_ascii_digit()))).then(|| word.to_string())
+}
+
+pub fn version(app: &AppHandle) -> Result<String, String> {
+    let (_, said) = run_claude(app, "--version")?;
+    version_in(&said).ok_or_else(|| "Could not read the Claude Code version.".into())
+}
+
+pub fn update(app: &AppHandle) -> Result<String, String> {
+    static UPDATING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = UPDATING.try_lock().map_err(|_| "Claude Code is already updating.")?;
+    let (done, said) = run_claude(app, "update")?;
+    if !done {
+        let why = said.lines().map(str::trim).rfind(|line| !line.is_empty()).unwrap_or("").to_string();
+        return Err(format!("Claude Code couldn't update: {why}"));
+    }
+    version(app)
+}
+
 fn folder_name(name: &str, id: &str) -> String {
     let clean: String =
         name.chars().map(|letter| if "<>:\"/\\|?*".contains(letter) || letter.is_control() { '_' } else { letter }).collect();
@@ -372,6 +412,13 @@ pub fn attach(app: &AppHandle, server: &str, name: &str, bytes: &[u8]) -> Result
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_the_claude_version() {
+        assert_eq!(super::version_in("2.1.354 (Claude Code)\n").as_deref(), Some("2.1.354"));
+        assert_eq!(super::version_in("error: no\n"), None);
+        assert_eq!(super::version_in(""), None);
+    }
+
     #[test]
     fn makes_a_folder_name_from_a_server_name() {
         assert_eq!(super::folder_name("Server 1", "server_1"), "Server 1");

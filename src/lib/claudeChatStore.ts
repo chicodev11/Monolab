@@ -132,7 +132,7 @@ export function startChatListener() {
       if (event.payload.line) model = applyLine(model, event.payload.line);
       if (event.payload.exited) {
         ended = true;
-        model = settle(model);
+        model = { ...settle(model), tasks: undefined };
       }
       if (model.usage !== entry.model.usage) keepUsage(server, model.usage);
       entries.set(server, { ...entry, model, ended });
