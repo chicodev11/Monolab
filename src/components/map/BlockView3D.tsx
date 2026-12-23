@@ -12,6 +12,7 @@ import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { SegmentedControl } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
+import { actorName } from "./rollback";
 import "./BlockView3D.css";
 
 type Mode = "before" | "changes" | "replay" | "after";
@@ -859,7 +860,7 @@ export function BlockView3D({
             className="block-view-player"
             value={player}
             onChange={setPlayer}
-            options={[{ value: "", label: tr("All players") }, ...players.map((name) => ({ value: name, label: name }))]}
+            options={[{ value: "", label: tr("All players") }, ...players.map((name) => ({ value: name, label: actorName(name) }))]}
           />
         )}
         {box && (
@@ -928,7 +929,7 @@ export function BlockView3D({
           </span>
           <span className="block-view-now">
             {clock(time)}
-            {last ? ` · ${last.change.player || tr("Unknown")} ${last.to === 0 ? tr("Broken") : tr("Placed")}` : ""}
+            {last ? ` · ${actorName(last.change.player) || tr("Unknown")} ${last.to === 0 ? tr("Broken") : tr("Placed")}` : ""}
           </span>
           <SegmentedControl className="block-view-speed" value={speed} options={SPEEDS.map((one) => ({ value: one, label: `${one}×` }))} onChange={setSpeed} />
         </div>

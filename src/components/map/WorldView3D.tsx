@@ -248,6 +248,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       setArtVersion(found.version);
       Object.assign(skins.looks, found.looks);
       Object.assign(skins.files, found.files);
+      extras.askEarly();
     };
     const bank = new Bank(() => skins.files, () => draw());
     const mesher = new Mesher();

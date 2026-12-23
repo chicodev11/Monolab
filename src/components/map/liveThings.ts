@@ -77,6 +77,7 @@ export class LiveThings {
   private bubbles = new Map<string, Bubble>();
   private icons = new Map<string, THREE.Texture | null>();
   private asked = new Set<string>();
+  private early = new Set<string>();
   private chatSeq = -1;
   private rain: THREE.LineSegments | null = null;
   private rainAt = 0;
@@ -96,7 +97,11 @@ export class LiveThings {
   private icon(id: string) {
     if (this.icons.has(id)) return this.icons.get(id) ?? null;
     const version = this.version();
-    if (!version || this.asked.has(id)) return null;
+    if (!version) {
+      this.early.add(id);
+      return null;
+    }
+    if (this.asked.has(id)) return null;
     this.asked.add(id);
     void commands
       .itemIcons(version, [id])
@@ -117,6 +122,12 @@ export class LiveThings {
       })
       .catch(() => this.icons.set(id, null));
     return null;
+  }
+
+  askEarly() {
+    if (!this.version()) return;
+    for (const id of this.early) this.icon(id);
+    this.early.clear();
   }
 
   dressAll(kinds: string[]) {
