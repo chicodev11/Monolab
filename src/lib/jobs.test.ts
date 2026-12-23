@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { renderHook } from "@testing-library/react";
-import { resetJobs, setServerNames, tracked, useJobs } from "./jobs";
+import { renderHook, waitFor } from "@testing-library/react";
+import { retryTask, useTaskLog } from "./taskLog";
+import { onRetried, resetJobs, setServerNames, tracked, useJobs } from "./jobs";
 
 afterEach(() => resetJobs());
 
@@ -42,6 +43,33 @@ describe("list of running jobs", () => {
     expect(result.current[0]).toMatchObject({ detail: "Pack server", watchServer: "s2" });
     finish();
     await running;
+  });
+});
+
+describe("a failed job", () => {
+  it("runs again from the task list and tells the page", async () => {
+    const { result, rerender } = renderHook(() => useTaskLog());
+    const told: string[] = [];
+    const stop = onRetried((server) => told.push(server));
+    let runs = 0;
+    const work = () => (++runs === 1 ? Promise.reject(new Error("offline")) : Promise.resolve("done"));
+    await expect(tracked("createBackup", ["s1", "", false, []], work)).rejects.toThrow("offline");
+    rerender();
+    expect(result.current).toHaveLength(1);
+    retryTask(result.current[0]);
+    await waitFor(() => expect(told).toEqual(["s1"]));
+    rerender();
+    expect(runs).toBe(2);
+    expect(result.current).toHaveLength(1);
+    expect(result.current[0].error).toBeUndefined();
+    stop();
+  });
+
+  it("offers no retry when only the caller can use the answer", async () => {
+    const { result, rerender } = renderHook(() => useTaskLog());
+    await expect(tracked("backupContents", ["s1", "a.zip"], () => Promise.reject(new Error("x")))).rejects.toThrow("x");
+    rerender();
+    expect(result.current[0].retry).toBeUndefined();
   });
 });
 

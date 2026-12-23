@@ -2,6 +2,7 @@ import { flashRow, rowOf } from "../../lib/flashRow";
 import { copyText } from "../../lib/copy";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { commands } from "../../lib/ipc";
+import { onRetried } from "../../lib/jobs";
 import type { Task as GenTask } from "../../lib/bindings";
 import type { Sent } from "../../lib/sent";
 import { tr, trBack } from "../../lib/i18n";
@@ -54,6 +55,10 @@ export function BackupsPage({
       gone = true;
     };
   }, [server.id]);
+  useEffect(
+    () => onRetried((id) => id === server.id && void commands.listBackups(server.id).then(setBackupList, () => undefined)),
+    [server.id],
+  );
   const [rules, setRules] = useState<Task[]>([]);
   const [ruleDraft, setRuleDraft] = useState<Task | null>(null);
   const [ruleBusy, setRuleBusy] = useState(false);

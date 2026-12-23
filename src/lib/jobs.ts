@@ -102,6 +102,14 @@ function noteText(note: string): string {
   }
 }
 
+const ONCE = new Set(["backupContents", "exportMrpackDownload"]);
+const retried = new Set<(server: string) => void>();
+
+export function onRetried(tell: (server: string) => void): () => void {
+  retried.add(tell);
+  return () => void retried.delete(tell);
+}
+
 let serial = 0;
 const running = new Map<string, Promise<unknown>>();
 
@@ -151,7 +159,10 @@ export function tracked<T>(name: string, args: unknown[], run: () => Promise<T>)
       },
       (cause) => {
         const message = cause instanceof Error ? cause.message : String(cause);
-        if (!isCancelled(message)) logTask({ title: noun, line: nameOf(server), icon: made.icon, error: message });
+        const retry = ONCE.has(name)
+          ? undefined
+          : () => tracked(name, args, run).then(() => retried.forEach((tell) => tell(server)));
+        if (!isCancelled(message)) logTask({ title: noun, line: nameOf(server), icon: made.icon, error: message, retry });
         throw cause;
       },
     )

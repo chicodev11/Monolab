@@ -11,7 +11,7 @@ import { commands } from "../lib/ipc";
 import { discordPresence } from "../lib/presence";
 import { settingLabel, settingValue } from "../lib/settingsImport";
 import { panelKindName } from "../lib/panelKind";
-import { useJobs, startJobEvents, setServerNames, isCancelled } from "../lib/jobs";
+import { onRetried, useJobs, startJobEvents, setServerNames, isCancelled } from "../lib/jobs";
 import type { LagDiagnosis, SshHostView, PanelHostView, MarketUpdate, FileView, LagFinding, AppRelease } from "../lib/bindings";
 import { lagLine, type LagAction } from "../lib/lag";
 import { liveSaved } from "../lib/liveSessions";
@@ -2398,6 +2398,14 @@ ${payload.plugin}`;
       setToolLoading(false);
     }
   }
+  const afterRetry = useRef<(server: string) => void>(() => {});
+  afterRetry.current = (server) => {
+    void refresh();
+    if (page !== "instance" || selected?.id !== server) return;
+    if (tool === "addons") void loadTool("addons", selected, true);
+    if (tool === "files") void browseTo(browsePath);
+  };
+  useEffect(() => onRetried((server) => afterRetry.current(server)), []);
   const selectedUnreachable = !!selected?.unreachable;
   const wasUnreachable = useRef(selectedUnreachable);
   useEffect(() => {
@@ -2724,21 +2732,24 @@ ${payload.plugin}`;
       setError(String(cause));
     }
   }
-  async function create() {
+  const lastCreate = useRef<() => Promise<unknown>>(() => Promise.resolve());
+  const retryCreate = () => lastCreate.current();
+  async function create(wanted = form, host = createWhere, fallback = suggestedName) {
+    lastCreate.current = () => create(wanted, host, fallback);
     const before = new Set(instancesRef.current.map((instance) => instance.id));
     const operationId = crypto.randomUUID();
-    const name = form.name.trim() || suggestedName;
+    const name = wanted.name.trim() || fallback;
     setCreating(true);
-    if (!(await chosenHostAnswers())) return;
+    if (!(await chosenHostAnswers(host))) return;
     setCreateOperationId(operationId);
-    setDownload({ stage: "resolving", core: form.core, version: form.version });
+    setDownload({ stage: "resolving", core: wanted.core, version: wanted.version });
     setModal("none");
     const ok = await call(
       () =>
         commands.createInstance({
-            ...form,
-            minMemoryMib: form.maxMemoryMib,
-            name: form.name.trim(),
+            ...wanted,
+            minMemoryMib: wanted.maxMemoryMib,
+            name: wanted.name.trim(),
             eulaAccepted: true,
             operationId,
           }),
@@ -2748,14 +2759,14 @@ ${payload.plugin}`;
     setCreateOperationId(null);
     setDownload(null);
     if (!ok) return;
-    if (!(await moveToChosenHost(before, name))) return;
+    if (!(await moveToChosenHost(before, name, host))) return;
     celebrateCreatedServer(before);
     resetForm();
   }
-  async function chosenHostAnswers() {
-    if (createWhere === "local") return true;
+  async function chosenHostAnswers(host = createWhere) {
+    if (host === "local") return true;
     try {
-      await commands.testSshHost(createWhere);
+      await commands.testSshHost(host);
       return true;
     } catch (cause) {
       setCreating(false);
@@ -2763,8 +2774,7 @@ ${payload.plugin}`;
       return false;
     }
   }
-  async function moveToChosenHost(before: Set<string>, name: string) {
-    const host = createWhere;
+  async function moveToChosenHost(before: Set<string>, name: string, host = createWhere) {
     if (host === "local") return true;
     await refresh();
     const made = instancesRef.current.find((instance) => !before.has(instance.id));
@@ -2774,25 +2784,26 @@ ${payload.plugin}`;
     if (!moved) setNotice(tr("{0} stays on this computer. Upload it later from Import a server.", [name]));
     return !!moved;
   }
-  async function createFromModpack(hit: CatalogHit) {
+  async function createFromModpack(hit: CatalogHit, host = createWhere, memory = form.maxMemoryMib) {
+    lastCreate.current = () => createFromModpack(hit, host, memory);
     const before = new Set(instancesRef.current.map((instance) => instance.id));
     const operationId = crypto.randomUUID();
     setCreating(true);
-    if (!(await chosenHostAnswers())) return;
+    if (!(await chosenHostAnswers(host))) return;
     setPackCreating(hit.title);
     setCreateOperationId(operationId);
     setDownload({ stage: "pack", core: "", version: "" });
     setModal("none");
     const ok = await call(
       () =>
-        commands.createFromModpack({ projectId: hit.projectId, path: null, operationId, maxMemoryMib: form.maxMemoryMib }),
+        commands.createFromModpack({ projectId: hit.projectId, path: null, operationId, maxMemoryMib: memory }),
       tr("Created server {0}!", [hit.title]),
     );
     setCreating(false);
     setPackCreating(null);
     setCreateOperationId(null);
     setDownload(null);
-    if (ok && (await moveToChosenHost(before, hit.title))) {
+    if (ok && (await moveToChosenHost(before, hit.title, host))) {
       celebrateCreatedServer(before);
       resetForm();
     }
@@ -2819,15 +2830,15 @@ ${payload.plugin}`;
     });
     return () => window.cancelAnimationFrame(frame);
   }, [arrivingServerId]);
-  async function createFromModpackFile() {
+  async function createFromModpackFile(again: string | null = null, host = createWhere, memory = form.maxMemoryMib) {
     const before = new Set(instancesRef.current.map((instance) => instance.id));
     try {
-      let path: string | null = null;
-      if (onWeb) {
+      let path = again;
+      if (path === null && onWeb) {
         const [file] = await pickFiles(".mrpack");
         if (!file) return;
         path = await commands.stashUpload(file.name, file.data);
-      } else {
+      } else if (path === null) {
         const picked = await open({
           multiple: false,
           title: tr("Choose a modpack file"),
@@ -2836,22 +2847,24 @@ ${payload.plugin}`;
         path = typeof picked === "string" ? picked : null;
       }
       if (!path) return;
+      const chosen = path;
+      lastCreate.current = () => createFromModpackFile(chosen, host, memory);
       const operationId = crypto.randomUUID();
       setCreating(true);
-      if (!(await chosenHostAnswers())) return;
+      if (!(await chosenHostAnswers(host))) return;
       setPackCreating(tr("Selected modpack"));
       setCreateOperationId(operationId);
       setDownload({ stage: "pack", core: "", version: "" });
       setModal("none");
       const ok = await call(
-        () => commands.createFromModpack({ projectId: "", path, operationId, maxMemoryMib: form.maxMemoryMib }),
+        () => commands.createFromModpack({ projectId: "", path: chosen, operationId, maxMemoryMib: memory }),
         tr("Modpack server created!"),
       );
       setCreating(false);
       setPackCreating(null);
       setCreateOperationId(null);
       setDownload(null);
-      if (ok && (await moveToChosenHost(before, tr("Selected modpack")))) {
+      if (ok && (await moveToChosenHost(before, tr("Selected modpack"), host))) {
         celebrateCreatedServer(before);
         resetForm();
       }
@@ -5744,6 +5757,7 @@ ${payload.plugin}`;
     createFree,
     createFromJar,
     createFromModpack,
+    retryCreate,
     createFromModpackFile,
     createOperationId,
     createSnapshots,

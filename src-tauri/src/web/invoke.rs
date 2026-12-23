@@ -529,9 +529,9 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
         "rollback_addon_update" => ok(rollback_addon_update(app.clone(), app.state(), arg(body, "id")?, arg(body, "storedName")?)?),
         "send_rcon_command" => ok(send_rcon_command(app.clone(), arg(body, "id")?, arg(body, "command")?)?),
         "clear_server_icon" => ok(tauri::async_runtime::block_on(clear_server_icon(app.clone(), arg(body, "id")?))?),
-        "share_log" => ok(tauri::async_runtime::block_on(share_log(app.clone(), arg(body, "id")?, arg(body, "fileName")?))?),
+        "share_log" => ok(tauri::async_runtime::block_on(share_log(app.clone(), arg(body, "id")?, arg(body, "fileName")?, arg(body, "only")?))?),
         "preview_share_log" => {
-            ok(tauri::async_runtime::block_on(preview_share_log(app.clone(), arg(body, "id")?, arg(body, "fileName")?))?)
+            ok(tauri::async_runtime::block_on(preview_share_log(app.clone(), arg(body, "id")?, arg(body, "fileName")?, arg(body, "only")?))?)
         }
         "set_start_with_app" => ok(set_start_with_app(app.clone(), arg(body, "id")?, arg(body, "on")?)?),
         "set_crash_restart" => ok(set_crash_restart(app.clone(), arg(body, "id")?, arg(body, "on")?)?),

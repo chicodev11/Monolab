@@ -7,6 +7,7 @@ export type TaskRecord = {
   icon?: string;
   core?: string;
   error?: string;
+  retry?: () => Promise<unknown>;
   at: number;
 };
 
@@ -22,6 +23,12 @@ function set(next: TaskRecord[]) {
 
 export function logTask(one: Omit<TaskRecord, "id" | "at">) {
   set([{ ...one, id: `done-${++serial}`, at: Date.now() }, ...records].slice(0, LIMIT));
+}
+
+export function retryTask(one: TaskRecord) {
+  if (!one.retry) return;
+  forgetTask(one.id);
+  void one.retry().catch(() => undefined);
 }
 
 export function forgetTask(id: string) {

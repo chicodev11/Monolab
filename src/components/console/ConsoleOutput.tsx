@@ -60,6 +60,14 @@ export function ConsoleLevels({
   );
 }
 
+export function shownLogs(logs: readonly LogLine[], filter: string, levelKey: string): readonly LogLine[] {
+  const needle = filter.trim().toLowerCase();
+  const mine = needle ? logs.filter((log) => log.line.toLowerCase().includes(needle)) : logs;
+  if (levelKey === "" || levelKey.split(",").includes("all")) return mine;
+  const wanted = new Set(levelKey.split(","));
+  return mine.filter((log) => wanted.has(rowTone(log) ?? "info"));
+}
+
 export function LogLines({
   logs,
   filter,
@@ -73,15 +81,7 @@ export function LogLines({
 }) {
   const levelKey = typeof level === "string" ? level : level.join();
   const chunks = useMemo(() => {
-    const needle = filter.trim().toLowerCase();
-    let mine = needle ? logs.filter((log) => log.line.toLowerCase().includes(needle)) : logs;
-    const wanted = levelKey === "" || levelKey.split(",").includes("all") ? null : new Set(levelKey.split(","));
-    if (wanted) {
-      mine = mine.filter((log) => {
-        return wanted.has(rowTone(log) ?? "info");
-      });
-    }
-    return groupConsole(mine, true);
+    return groupConsole(shownLogs(logs, filter, levelKey), true);
   }, [logs, filter, levelKey]);
 
   const [followTail, setFollowTail] = useState(true);

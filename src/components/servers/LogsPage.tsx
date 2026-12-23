@@ -3,14 +3,14 @@ import { useEffect, useMemo, useState } from "react";
 import { commands } from "../../lib/ipc";
 import { tk, tr, trBack } from "../../lib/i18n";
 import { date, relativeTime } from "../../lib/format";
-import { type LogLevel, lineMatches } from "../../lib/logFilter";
+import { type LogLevel, isEmptyFilter, lineMatches } from "../../lib/logFilter";
 import { period, useAttention } from "../../lib/polling";
 import { Banner, EmptyState, FilterTabs, IconButton, List, ListGroup, ListRow, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { CrashPanel } from "../panels/CrashPanel";
 import { LogFilters } from "../console/LogFilters";
-import { LogLines } from "../console/ConsoleOutput";
+import { LogLines, shownLogs } from "../console/ConsoleOutput";
 
 type Of<T extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<T>>;
 export type LogView = "read" | "events" | "crash" | "runs" | "audit";
@@ -120,11 +120,20 @@ export function LogsPage({
     }
   }
 
+  const filtered = !isEmptyFilter({ ...logNarrow, name: "", query: logQuery, levels: logLevelView });
+
   async function shareLog(fileName: string) {
     if (!fileName) return;
-    let body = tr("Uploads {0} to mclo.gs. Anyone with the link can read it.", [fileName]);
+    const only = filtered ? shownLogs(narrowedLogLines, logQuery, logLevelView.join()).map((log) => log.line) : null;
+    if (only && !only.length) {
+      onError(tr("No lines match this filter."));
+      return;
+    }
+    let body = only
+      ? tr("Uploads only the lines shown now from {0} to mclo.gs. Anyone with the link can read it.", [fileName])
+      : tr("Uploads {0} to mclo.gs. Anyone with the link can read it.", [fileName]);
     try {
-      const preview = await commands.previewShareLog(serverId, fileName);
+      const preview = await commands.previewShareLog(serverId, fileName, only);
       const hidden = preview.masked.ips + preview.masked.paths + preview.masked.secrets;
       body += "\n\n" + tr("{0, plural, one {# line} other {# lines}} · masking {1, plural, one {# IP} other {# IPs}}, {2, plural, one {# home path} other {# home paths}}, {3, plural, one {# secret} other {# secrets}}.", [
         preview.lines,
@@ -142,7 +151,7 @@ export function LogsPage({
     if (!ok) return;
     setSharingLog(true);
     try {
-      const url = await commands.shareLog(serverId, fileName);
+      const url = await commands.shareLog(serverId, fileName, only);
       await copyText(url).catch(() => {});
       onNotice(tr("{0} — address copied.", [url]));
     } catch (cause) {
@@ -232,7 +241,7 @@ export function LogsPage({
           data-tip={tr("Uploads {0} to mclo.gs and creates a link. IP addresses, home paths and secrets are masked.", [readLogFile])}
           onClick={() => void shareLog(readLogFile)}
         >
-          {sharingLog ? tr("Uploading…") : tr("Share as a link")}
+          {sharingLog ? tr("Uploading…") : filtered ? tr("Share shown lines") : tr("Share as a link")}
         </button>
         </>
         )}

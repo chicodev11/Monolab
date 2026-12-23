@@ -3535,6 +3535,14 @@ pub(crate) async fn list_log_files(app: AppHandle, id: String) -> Result<Vec<ser
     Ok(server::logs::list_files(Path::new(&instance.path)))
 }
 
+async fn shared_lines(app: &AppHandle, id: &str, file_name: &str, only: Option<Vec<String>>) -> Result<Vec<String>, String> {
+    match only {
+        Some(lines) if lines.is_empty() => Err("There are no lines to share.".into()),
+        Some(lines) => Ok(lines),
+        None => log_lines_of(app, id, file_name, 200_000).await,
+    }
+}
+
 async fn log_lines_of(app: &AppHandle, id: &str, file_name: &str, limit: u32) -> Result<Vec<String>, String> {
     let instance = instance_by_id(app, id)?;
     if is_far(&instance) {
@@ -3565,8 +3573,13 @@ pub(crate) async fn read_log_timeline(
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn preview_share_log(app: AppHandle, id: String, file_name: String) -> Result<SharePreview, String> {
-    let lines = log_lines_of(&app, &id, &file_name, 200_000).await?;
+pub(crate) async fn preview_share_log(
+    app: AppHandle,
+    id: String,
+    file_name: String,
+    only: Option<Vec<String>>,
+) -> Result<SharePreview, String> {
+    let lines = shared_lines(&app, &id, &file_name, only).await?;
     let (text, masked) = server::logs::mask(&lines.join("\n"));
     let sample = text
         .lines()
@@ -3579,8 +3592,8 @@ pub(crate) async fn preview_share_log(app: AppHandle, id: String, file_name: Str
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn share_log(app: AppHandle, id: String, file_name: String) -> Result<String, String> {
-    let lines = log_lines_of(&app, &id, &file_name, 200_000).await?;
+pub(crate) async fn share_log(app: AppHandle, id: String, file_name: String, only: Option<Vec<String>>) -> Result<String, String> {
+    let lines = shared_lines(&app, &id, &file_name, only).await?;
     let (mut text, _) = server::logs::mask(&lines.join("\n"));
     const LIMIT: usize = 9_000_000;
     if text.len() > LIMIT {

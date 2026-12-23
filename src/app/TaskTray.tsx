@@ -7,7 +7,7 @@ import { Icon } from "../components/ui/Icon";
 import { relativeTime } from "../lib/format";
 import { tr, trBack } from "../lib/i18n";
 import { isCancelled } from "../lib/jobs";
-import { clearTaskLog, forgetTask, logTask, useTaskLog, type TaskRecord } from "../lib/taskLog";
+import { clearTaskLog, forgetTask, logTask, retryTask, useTaskLog, type TaskRecord } from "../lib/taskLog";
 import { taskRows, type TaskRow } from "./taskRows";
 import type { AppController } from "./useAppController";
 import "./TaskTray.css";
@@ -51,7 +51,7 @@ export function TaskTray({ app }: { app: AppController }) {
       if (one.cancelling) continue;
       window.setTimeout(() => {
         const error = errorNow.current ?? undefined;
-        if (!isCancelled(error)) logTask({ title: one.noun ?? one.title, line: one.core ? tr("Server creation") : "", icon: one.icon, core: one.core, error });
+        if (!isCancelled(error)) logTask({ title: one.noun ?? one.title, line: one.core ? tr("Server creation") : "", icon: one.icon, core: one.core, error, retry: one.id === "create" ? app.retryCreate : undefined });
       }, SETTLE_MS);
     }
   });
@@ -111,6 +111,18 @@ export function TaskTray({ app }: { app: AppController }) {
         <small>{[one.line, relativeTime(Math.floor(one.at / 1000))].filter(Boolean).join(" · ")}</small>
         {one.error && <p>{trBack(one.error)}</p>}
       </div>
+      {one.retry && (
+        <button
+          type="button"
+          className="icon-button"
+          disabled={one.line === tr("Server creation") && app.creating}
+          aria-label={tr("Try again")}
+          data-tip={tr("Try again")}
+          onClick={() => retryTask(one)}
+        >
+          <Icon name="refresh" />
+        </button>
+      )}
       {one.error && (
         <button
           type="button"
