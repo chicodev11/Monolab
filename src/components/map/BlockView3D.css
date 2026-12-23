@@ -24,7 +24,16 @@
 .deep-person { display: flex; align-items: center; gap: 2px; padding-left: 8px; font-size: var(--fs-label); }
 .deep-person > span { flex: 1; min-width: 0; margin-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-float-xray { top: 12px; right: 64px; display: grid; gap: 8px; max-height: calc(100% - 88px); padding: 12px; overflow-y: auto; font-size: var(--fs-label); }
+.map-float-packs { top: 12px; right: 64px; display: grid; gap: 8px; width: 340px; max-height: calc(100% - 88px); padding: 12px; overflow-y: auto; font-size: var(--fs-label); }
+.map-float-packs header { display: flex; align-items: center; justify-content: space-between; }
+.map-float-packs p { margin: 0; color: var(--text-2); }
+.map-pack { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.map-pack .checkbox { flex: 1; min-width: 0; }
+.map-pack .checkbox > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.map-pack .checkbox > span > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-pack img, .map-pack .checkbox svg { flex: none; width: 28px; height: 28px; border-radius: 6px; }
+.map-pack small { display: block; color: var(--text-2); }
 .xray-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 3px; vertical-align: -1px; }
-.map-float-depth { top: 50%; right: 12px; display: grid; justify-items: center; gap: 8px; width: 42px; padding-bottom: 10px; transform: translateY(-50%); }
+.map-float-depth { top: 284px; right: 12px; bottom: 104px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; gap: 8px; width: 42px; max-height: 380px; padding-bottom: 10px; }
 .map-float-depth .map-where { min-width: 0; font-size: 11px; white-space: nowrap; }
-.deep-height { width: 18px; height: min(260px, 34vh); margin: 0; accent-color: var(--primary); writing-mode: vertical-lr; direction: rtl; cursor: pointer; }
+.deep-height { width: 18px; height: 100%; min-height: 0; margin: 0; accent-color: var(--primary); writing-mode: vertical-lr; direction: rtl; cursor: pointer; }

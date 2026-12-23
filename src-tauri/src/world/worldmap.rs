@@ -308,6 +308,7 @@ pub struct Biome {
     pub modifier: String,
 }
 
+#[derive(Clone)]
 pub struct Palette {
     pub blocks: std::collections::HashMap<String, (u32, Tint)>,
     pub biomes: std::collections::HashMap<String, Biome>,

@@ -30,6 +30,7 @@ use studio::commands::*;
 use web::commands::*;
 use web::invoke::*;
 use world::commands::*;
+use world::mappacks::*;
 use world::ores::*;
 use world::surface::*;
 use world::things::*;
@@ -5722,6 +5723,10 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             clip,
             set_clips_on,
             remove_clip,
+            map_packs,
+            set_map_packs,
+            add_map_packs,
+            remove_map_pack,
             map_changes,
             list_event_days,
             perf_history,

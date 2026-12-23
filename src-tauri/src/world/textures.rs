@@ -11,6 +11,7 @@ use tauri::{AppHandle, Manager};
 use zip::ZipArchive;
 
 use super::createparts;
+use super::mappacks::PickedPacks;
 use super::modjars::{Assets, ModJars, Pack};
 use super::obj;
 
@@ -1752,17 +1753,18 @@ fn trim_look(look: &BlockLook, files: &HashMap<String, (String, u8)>) -> Option<
     Some(look)
 }
 
-pub fn block_skins(app: &AppHandle, version: &str, mods: &ModJars, names: &[String]) -> Result<BlockSkins, String> {
+pub fn block_skins(app: &AppHandle, version: &str, packs: &PickedPacks, mods: &ModJars, names: &[String]) -> Result<BlockSkins, String> {
     let mut out = BlockSkins { version: version.to_string(), waiting: mods.waiting, ..BlockSkins::default() };
     if names.is_empty() {
         return Ok(out);
     }
-    let key = format!("{version}|{}", mods.stamp);
+    let key = format!("{version}|{}|{}", packs.stamp, mods.stamp);
     let mut held = LOOKS.locked();
     if held.as_ref().is_none_or(|one| one.key != key) {
         let mut jars = vec![client_jar(app, version)?];
         jars.extend(mods.jars.iter().cloned());
-        *held = Some(LookCache { key, pack: Pack::new(&jars), looks: HashMap::new(), files: HashMap::new() });
+        let pack = Pack::layered(&packs.paths, pack_format_of(&jars[0]), &jars);
+        *held = Some(LookCache { key, pack, looks: HashMap::new(), files: HashMap::new() });
     }
     let LookCache { pack, looks, files, .. } = held.as_mut().expect("Just added");
     let wanted: Vec<&String> = names.iter().filter(|one| safe_block_name(one)).take(MOST_LOOKS).collect();
@@ -1776,7 +1778,8 @@ pub fn block_skins(app: &AppHandle, version: &str, mods: &ModJars, names: &[Stri
         if name.starts_with("minecraft:") && borrowed(name, look.as_ref()) {
             let other = newer.get_or_insert_with(|| {
                 let latest = releases(app).ok().map(|(_, latest)| latest).filter(|latest| latest != version)?;
-                Some(Pack::new(&[client_jar(app, &latest).ok()?]))
+                let jar = client_jar(app, &latest).ok()?;
+                Some(Pack::layered(&packs.paths, pack_format_of(&jar), &[jar]))
             });
             if let Some(other) = other.as_mut() {
                 if let Some(found) = block_look(other, name).filter(|found| !borrowed(name, Some(found))) {
@@ -1856,6 +1859,45 @@ fn biome_entry<A: Assets>(zip: &mut A, path: &str) -> Option<serde_json::Value> 
         biome_color(effect("foliage_color"), ""),
         effect("grass_color_modifier").and_then(|one| one.as_str()).unwrap_or(""),
     ]))
+}
+
+pub fn pack_format_of(jar: &std::path::Path) -> u32 {
+    let read = || -> Option<u32> {
+        let mut zip = ZipArchive::new(fs::File::open(jar).ok()?).ok()?;
+        let info: serde_json::Value = serde_json::from_slice(&zip.bytes("version.json")?).ok()?;
+        let version = info.get("pack_version")?;
+        let found = version.get("resource_major").or_else(|| version.get("resource")).unwrap_or(version);
+        found.as_u64().and_then(|one| u32::try_from(one).ok())
+    };
+    read().unwrap_or(0)
+}
+
+pub fn pack_colors(pack: &mut Pack) -> super::worldmap::Palette {
+    let touched: std::collections::HashSet<String> = pack
+        .names()
+        .filter(|(_, packed)| *packed)
+        .filter_map(|(name, _)| Some(name.strip_prefix("assets/")?.split_once('/')?.0.to_string()))
+        .collect();
+    let states: Vec<(String, String)> = pack
+        .names()
+        .filter_map(|(name, _)| {
+            let (space, path) = name.strip_prefix("assets/")?.split_once("/blockstates/")?;
+            let block = path.strip_suffix(".json")?;
+            touched.contains(space).then(|| (name.clone(), format!("{space}:{block}")))
+        })
+        .collect();
+    let mut blocks = serde_json::Map::new();
+    let mut colors = HashMap::new();
+    for (path, block) in states {
+        if let Some(entry) = block_entry(pack, &mut colors, &path, &block) {
+            blocks.insert(block, entry);
+        }
+    }
+    let grass = pack.bytes("assets/minecraft/textures/colormap/grass.png");
+    let foliage = pack.bytes("assets/minecraft/textures/colormap/foliage.png");
+    pack.close();
+    let json = serde_json::json!({ "blocks": blocks }).to_string();
+    super::worldmap::Palette::parse(json.as_bytes(), grass.as_deref(), foliage.as_deref())
 }
 
 pub(crate) fn map_palette(jar: &std::path::Path) -> Result<MapPalette, String> {
@@ -2149,7 +2191,7 @@ mod tests {
             fs::read_dir(mods).unwrap().flatten().map(|one| one.path()).filter(|one| one.extension().is_some_and(|end| end == "jar")),
         );
         let started = std::time::Instant::now();
-        let mut pack = Pack::new(&jars);
+        let mut pack = Pack::layered(&[], 0, &jars);
         println!("{} jars in {:?}", jars.len(), started.elapsed());
         let gear = block_look(&mut pack, "create:andesite_encased_shaft[axis=y]").unwrap();
         println!("gear quads {} boxes {}", gear.quads.len(), gear.boxes.len());

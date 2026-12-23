@@ -49,6 +49,7 @@ export class FarView {
   private later = new Map<string, number>();
   private wants: FarWant[] = [];
   private busy = new Set<string>();
+  private stale = new Set<string>();
   private closed = false;
   private bits = new Uint8Array(MASK * MASK);
   private mask = new THREE.DataTexture(this.bits, MASK, MASK, THREE.RedFormat);
@@ -97,12 +98,18 @@ export class FarView {
     this.pump();
   }
 
+  again() {
+    this.stale = new Set([...this.tiles.keys(), ...this.busy]);
+    this.pump();
+  }
+
   private pump() {
     const now = Date.now();
     for (const one of this.wants) {
       if (this.busy.size >= AT_ONCE) return;
-      if (this.busy.has(one.key) || (this.later.get(one.key) ?? 0) > now || !outdated(this.tiles.get(one.key)?.step, one.step)) continue;
+      if (this.busy.has(one.key) || (this.later.get(one.key) ?? 0) > now || !(this.stale.has(one.key) || outdated(this.tiles.get(one.key)?.step, one.step))) continue;
       this.busy.add(one.key);
+      this.stale.delete(one.key);
       void this.read(one.rx, one.rz, one.step)
         .then((found) => {
           const still = this.wants.find((each) => each.key === one.key);

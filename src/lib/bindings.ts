@@ -328,6 +328,10 @@ export const commands = {
 	clip: (id: string, clip: string) => __TAURI_INVOKE<Clip>("clip", { id, clip }),
 	setClipsOn: (id: string, on: boolean) => __TAURI_INVOKE<ClipList_Serialize>("set_clips_on", { id, on }),
 	removeClip: (id: string, clip: string) => __TAURI_INVOKE<ClipList_Serialize>("remove_clip", { id, clip }),
+	mapPacks: (id: string) => __TAURI_INVOKE<MapPack[]>("map_packs", { id }),
+	setMapPacks: (id: string, on: string[]) => __TAURI_INVOKE<MapPack[]>("set_map_packs", { id, on }),
+	addMapPacks: (id: string, paths: string[]) => __TAURI_INVOKE<MapPack[]>("add_map_packs", { id, paths }),
+	removeMapPack: (id: string, pack: string) => __TAURI_INVOKE<MapPack[]>("remove_map_pack", { id, pack }),
 	mapChanges: (id: string, realm: string | null) => __TAURI_INVOKE<([number, number])[]>("map_changes", { id, realm }),
 	listEventDays: (id: string) => __TAURI_INVOKE<string[]>("list_event_days", { id }),
 	perfHistory: (id: string, day: string) => __TAURI_INVOKE<GameEvent_Serialize[]>("perf_history", { id, day }),
@@ -1890,6 +1894,15 @@ export type LuckPermsData = {
 	groups: LpGroup[],
 	users: LpUser[],
 	tracks: LpTrack[],
+};
+
+export type MapPack = {
+	id: string,
+	name: string,
+	about: string,
+	icon: string | null,
+	on: boolean,
+	ofServer: boolean,
 };
 
 export type MapWebView = {

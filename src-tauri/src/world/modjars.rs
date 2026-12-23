@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use serde_json::Value;
 use tauri::AppHandle;
 use zip::ZipArchive;
 
@@ -14,6 +15,7 @@ use crate::{far_list, far_read_bytes, instance_data_dir, is_far, remote, ServerI
 const FRESH: Duration = Duration::from_secs(300);
 const RETRY: Duration = Duration::from_secs(30);
 const MOST_JAR: u64 = 512 * 1024 * 1024;
+const MOST_ENTRY: u64 = 256 * 1024 * 1024;
 
 pub trait Assets {
     fn bytes(&mut self, path: &str) -> Option<Vec<u8>>;
@@ -22,10 +24,10 @@ pub trait Assets {
 
 impl<R: Read + Seek> Assets for ZipArchive<R> {
     fn bytes(&mut self, path: &str) -> Option<Vec<u8>> {
-        let mut item = self.by_name(path).ok()?;
+        let item = self.by_name(path).ok()?;
         let mut out = Vec::new();
-        item.read_to_end(&mut out).ok()?;
-        Some(out)
+        item.take(MOST_ENTRY + 1).read_to_end(&mut out).ok()?;
+        (out.len() as u64 <= MOST_ENTRY).then_some(out)
     }
 
     fn has(&mut self, path: &str) -> bool {
@@ -44,8 +46,63 @@ struct Source {
 
 pub struct Pack {
     sources: Vec<Source>,
-    index: HashMap<String, usize>,
+    index: HashMap<String, (usize, Option<String>)>,
     open: HashMap<usize, AnyZip>,
+    packed: usize,
+}
+
+pub struct Layout {
+    pub root: String,
+    pub meta: Value,
+    pub files: Vec<(String, String)>,
+}
+
+fn whole(value: Option<&Value>) -> Option<u32> {
+    let value = value?;
+    value.as_array().map_or(Some(value), |list| list.first())?.as_u64().and_then(|one| u32::try_from(one).ok())
+}
+
+fn overlay_fits(entry: &Value, format: u32) -> bool {
+    let (low, high) = match entry.get("formats") {
+        Some(Value::Array(list)) => (whole(list.first()), whole(list.last())),
+        Some(Value::Object(one)) => (whole(one.get("min_inclusive")), whole(one.get("max_inclusive"))),
+        other => (whole(other), whole(other)),
+    };
+    let low = whole(entry.get("min_format")).or(low);
+    let high = whole(entry.get("max_format")).or(high);
+    matches!((low, high), (Some(low), Some(high)) if (low..=high).contains(&format))
+}
+
+pub fn layout_of<A: Assets>(zip: &mut A, names: &[String], format: u32) -> Layout {
+    let root = names
+        .iter()
+        .filter_map(|name| name.strip_suffix("pack.mcmeta"))
+        .filter(|root| root.is_empty() || (root.ends_with('/') && root.matches('/').count() == 1))
+        .min_by_key(|root| root.len())
+        .unwrap_or_default()
+        .to_string();
+    let meta = zip
+        .bytes(&format!("{root}pack.mcmeta"))
+        .and_then(|bytes| serde_json::from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes)).ok())
+        .unwrap_or(Value::Null);
+    let mut tops: Vec<String> = meta
+        .pointer("/overlays/entries")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|entry| overlay_fits(entry, format))
+        .filter_map(|entry| Some(format!("{root}{}/", entry.get("directory")?.as_str()?)))
+        .collect();
+    tops.reverse();
+    tops.push(root.clone());
+    let mut files = Vec::new();
+    for top in &tops {
+        files.extend(names.iter().filter_map(|name| {
+            let inside = name.strip_prefix(top.as_str())?;
+            wanted(inside).then(|| (inside.to_string(), name.clone()))
+        }));
+    }
+    Layout { root, meta, files }
 }
 
 fn wanted(name: &str) -> bool {
@@ -67,8 +124,19 @@ fn names_of(zip: &AnyZip) -> Vec<String> {
 }
 
 impl Pack {
-    pub fn new(jars: &[PathBuf]) -> Pack {
-        let mut pack = Pack { sources: Vec::new(), index: HashMap::new(), open: HashMap::new() };
+    pub fn layered(packs: &[PathBuf], format: u32, jars: &[PathBuf]) -> Pack {
+        let mut pack = Pack { sources: Vec::new(), index: HashMap::new(), open: HashMap::new(), packed: 0 };
+        for path in packs {
+            let Some(mut zip) = open_zip(path, None) else { continue };
+            let names = names_of(&zip);
+            let at = pack.sources.len();
+            for (inside, name) in layout_of(&mut zip, &names, format).files {
+                let real = (inside != name).then_some(name);
+                pack.index.entry(inside).or_insert((at, real));
+            }
+            pack.sources.push(Source { path: path.clone(), inner: None });
+        }
+        pack.packed = pack.sources.len();
         for path in jars {
             let Some(mut zip) = open_zip(path, None) else { continue };
             let names = names_of(&zip);
@@ -88,11 +156,15 @@ impl Pack {
         let mut used = false;
         for name in names.iter().filter(|name| wanted(name)) {
             used = true;
-            self.index.entry(name.clone()).or_insert(at);
+            self.index.entry(name.clone()).or_insert((at, None));
         }
         if used {
             self.sources.push(Source { path: path.to_path_buf(), inner: inner.map(str::to_string) });
         }
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = (&String, bool)> {
+        self.index.iter().map(|(name, (at, _))| (name, *at < self.packed))
     }
 
     pub fn close(&mut self) {
@@ -102,12 +174,13 @@ impl Pack {
 
 impl Assets for Pack {
     fn bytes(&mut self, path: &str) -> Option<Vec<u8>> {
-        let at = *self.index.get(path)?;
+        let (at, real) = self.index.get(path)?;
+        let at = *at;
         if let std::collections::hash_map::Entry::Vacant(slot) = self.open.entry(at) {
             let source = &self.sources[at];
             slot.insert(open_zip(&source.path, source.inner.as_deref())?);
         }
-        Assets::bytes(self.open.get_mut(&at)?, path)
+        Assets::bytes(self.open.get_mut(&at)?, real.as_deref().unwrap_or(path))
     }
 
     fn has(&mut self, path: &str) -> bool {
@@ -130,7 +203,7 @@ struct Held {
 
 static FAR: Mutex<Option<HashMap<String, Held>>> = Mutex::new(None);
 
-fn stamp_of(rows: &[(String, u64, u64)]) -> String {
+pub fn stamp_of(rows: &[(String, u64, u64)]) -> String {
     let text = rows.iter().map(|(name, size, at)| format!("{name}|{size}|{at}\n")).collect::<String>();
     let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |sum, one| (sum ^ u64::from(one)).wrapping_mul(0x0100_0000_01b3));
     format!("{}-{hash:016x}", rows.len())
@@ -274,7 +347,7 @@ mod tests {
         fs::write(folder.join("broken.jar"), b"not a zip").unwrap();
         let found = local_jars(&folder);
         assert_eq!(found.jars.len(), 3);
-        let mut pack = Pack::new(&found.jars);
+        let mut pack = Pack::layered(&[], 0, &found.jars);
         assert_eq!(pack.bytes("assets/minecraft/models/block/stone.json").unwrap(), b"game");
         assert_eq!(pack.bytes("assets/deep/blockstates/gear.json").unwrap(), b"deep");
         assert!(!pack.has("data/x.json"));

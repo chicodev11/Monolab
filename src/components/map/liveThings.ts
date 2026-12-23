@@ -135,6 +135,13 @@ export class LiveThings {
     for (const thing of this.things.values()) if (!thing.dressed && kinds.includes(thing.kind)) this.dress(thing);
   }
 
+  undress() {
+    for (const thing of this.things.values()) {
+      thing.dressed = false;
+      this.dress(thing);
+    }
+  }
+
   private dress(thing: Thing) {
     const layers = thing.item ? null : this.book.layers(thing.kind, false);
     if (!layers) return;

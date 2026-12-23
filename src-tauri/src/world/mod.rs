@@ -5,6 +5,7 @@ pub mod chunky;
 pub mod commands;
 mod createparts;
 pub mod keep;
+pub mod mappacks;
 pub mod mapshare;
 pub mod mobs;
 pub mod modjars;

@@ -252,9 +252,10 @@ pub(crate) async fn surface_tile(
     tauri::async_runtime::spawn_blocking(move || {
         off_runtime(move || {
             let (palette, unsure) = world::tiles::instance_palette(&app, &instance, &palettes);
+            let (palette, look) = world::mappacks::packed_palette(&app, &instance, palette, &world::modjars::mod_jars(&app, &instance));
             let root = instance_data_dir(&app, &id)?.join("map-surface");
             let place = root.join(&realm);
-            let name = keep::file_name(rx, rz, stamp, &format!("{}-{}.mns", palette.blocks.len(), palette.biomes.len()));
+            let name = keep::file_name(rx, rz, stamp, &format!("{}-{}{look}.mns", palette.blocks.len(), palette.biomes.len()));
             if let Some(found) = keep::read(&place.join(&name)).and_then(|bytes| Coarse::from_bytes(&bytes)) {
                 return Ok(Some(found.shrink(step as usize).view()));
             }

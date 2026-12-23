@@ -136,6 +136,20 @@ export class Bank {
     if (this.count >= this.capacity) this.grow();
     const at = this.count++;
     this.layers.set(key, at);
+    this.load(url, at, leaf);
+    return at;
+  }
+
+  reload() {
+    const files = this.files();
+    for (const [key, at] of this.layers) if (files[key]) this.load(files[key], at, false);
+    for (const [path, url] of Object.entries(files)) {
+      const at = this.layers.get(leafKey(path));
+      if (at !== undefined) this.load(url, at, true);
+    }
+  }
+
+  private load(url: string, at: number, leaf: boolean) {
     const image = new Image();
     image.onload = () => {
       const canvas = document.createElement("canvas");
@@ -153,7 +167,6 @@ export class Bank {
       this.flush();
     };
     image.src = url;
-    return at;
   }
 
   private grow() {

@@ -3121,7 +3121,8 @@ pub(crate) fn block_skins(app: AppHandle, id: String, names: Vec<String>) -> Res
     let instance = instance_by_id(&app, &id)?;
     off_runtime(|| {
         let version = world::textures::art_version(&app, &instance.version)?;
-        world::textures::block_skins(&app, &version, &world::modjars::mod_jars(&app, &instance), &names)
+        let packs = world::mappacks::picked_packs(&app, &instance);
+        world::textures::block_skins(&app, &version, &packs, &world::modjars::mod_jars(&app, &instance), &names)
     })
 }
 
@@ -3158,7 +3159,7 @@ pub(crate) fn mob_skins(app: AppHandle, id: String, kinds: Vec<String>) -> Resul
         if paths.is_empty() {
             return Ok(HashMap::new());
         }
-        let files = world::textures::files(&app, &version, &paths)?;
+        let files = world::mappacks::mob_files(&app, &instance, &version, &paths)?;
         Ok(wanted.into_iter().filter_map(|(key, paths)| Some((key, paths.iter().find_map(|path| files.get(path))?.clone()))).collect())
     })
 }
@@ -3222,6 +3223,7 @@ pub(crate) async fn read_area(
     tauri::async_runtime::spawn_blocking(move || {
         off_runtime(move || {
             let (palette, _) = world::tiles::instance_palette(&app, &instance, &palettes);
+            let (palette, _) = world::mappacks::packed_palette(&app, &instance, palette, &world::modjars::mod_jars(&app, &instance));
             world::blockview::read_box(bounds, &regions, area.deep).finish(&palette, &extra)
         })
     })

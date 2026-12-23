@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { endView } from "../../lib/endView";
@@ -25,6 +25,8 @@ import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, tilt, wish } from "./flight";
 import { EyesHud } from "./EyesHud";
+import { MapPacksPanel } from "./MapPacksPanel";
+import { onWeb } from "../../lib/bridge";
 import { XRAY, XRAY_KINDS, XrayView, savePicks, savedPicks, wantedOf, xrayArea, type XrayKind } from "./xray";
 import { EyesSound } from "./eyesSound";
 import { Checkbox } from "../primitives";
@@ -42,6 +44,7 @@ const SAVED_MS = 60_000;
 const SWING_MS = 300;
 const FLASH_MS = 1500;
 const MODS_MS = 3000;
+const LOOKS_AT_ONCE = 1000;
 const FOV = 45;
 const EYES_FOV = 70;
 const NO_VIEW_MS = 4000;
@@ -117,12 +120,17 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     setEntities(entitiesRef.current);
     showEntities.current();
   };
+  const [packsOpen, setPacksOpen] = useState(false);
+  const [painting, setPainting] = useState(false);
+  const repaint = useRef<() => void>(() => {});
+  const packsChanged = useCallback(() => repaint.current(), []);
   const [xray, setXray] = useState(false);
   const [picks, setPicks] = useState(savedPicks);
   const xrayRef = useRef<XrayKind[]>([]);
   const showXray = useRef<() => void>(() => {});
   const seeThrough = (on: boolean, next: XrayKind[]) => {
     setXray(on);
+    if (on) setPacksOpen(false);
     setPicks(next);
     savePicks(next);
     xrayRef.current = on ? next : [];
@@ -282,6 +290,39 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         redraw(tile);
       }
       await deep.dress();
+    };
+    let paints = 0;
+    repaint.current = () => {
+      const turn = ++paints;
+      setPainting(true);
+      void (async () => {
+        const names = new Set<string>();
+        for (const tile of tiles.values()) for (const name of tile.box ? looksWanted(tile.box.names) : []) names.add(name);
+        const all = [...names];
+        const looks: BlockSkins["looks"] = {};
+        const files: BlockSkins["files"] = {};
+        for (let at = 0; at < all.length; at += LOOKS_AT_ONCE) {
+          const found = await commands.blockSkins(serverId, all.slice(at, at + LOOKS_AT_ONCE)).catch(() => null);
+          if (closed || turn !== paints) return;
+          if (!found) continue;
+          Object.assign(looks, found.looks);
+          Object.assign(files, found.files);
+          if (found.waiting) waitMods();
+        }
+        skins.looks = looks;
+        skins.files = files;
+        bank.reload();
+        for (const tile of tiles.values()) if (!tile.gone) redraw(tile);
+        book.forget();
+        extras.undress();
+        kept.forget();
+        showSaved();
+        far.again();
+        await deep.dress();
+        if (closed || turn !== paints) return;
+        setPainting(false);
+        draw();
+      })();
     };
     const merge = (found: BlockSkins) => {
       if (found.waiting) waitMods();
@@ -1263,6 +1304,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       kept.dispose();
       ores.dispose();
       showXray.current = () => {};
+      repaint.current = () => {};
+      setPainting(false);
       book.dispose();
       putSpots.current = () => {};
       putPins.current = () => {};
@@ -1325,12 +1368,28 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         <button className={`map-tool ${xray ? "on" : ""}`} aria-pressed={xray} data-tip={tr("X-ray")} aria-label={tr("X-ray")} disabled={loading} onClick={() => seeThrough(!xray, picks)}>
           <Icon name="pickaxe" />
         </button>
+        {!onWeb && (
+          <button
+            className={`map-tool ${packsOpen ? "on" : ""}`}
+            aria-expanded={packsOpen}
+            data-tip={tr("Resource packs")}
+            aria-label={tr("Resource packs")}
+            disabled={loading}
+            onClick={() => {
+              if (!packsOpen && xray) seeThrough(false, picks);
+              setPacksOpen(!packsOpen);
+            }}
+          >
+            <Icon name="layers" />
+          </button>
+        )}
         {eyesOn && (
           <button className={`map-tool ${muted ? "" : "on"}`} aria-pressed={!muted} data-tip={muted ? tr("Turn sound on") : tr("Turn sound off")} aria-label={tr("Sound")} onClick={toggleMute}>
             <Icon name={muted ? "volume-off" : "volume"} />
           </button>
         )}
       </div>
+      {packsOpen && !flying && <MapPacksPanel serverId={serverId} onChange={packsChanged} />}
       {xray && !flying && (
         <div className="map-float map-float-xray map-float-box" role="group" aria-label={tr("X-ray")}>
           {XRAY_KINDS.map((kind) => (
@@ -1390,7 +1449,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         <span className="map-where">{where.y === null ? `X ${where.x}   Z ${where.z}` : `X ${where.x}   Y ${where.y}   Z ${where.z}`}</span>
         {live && <span className="block-view-live">{tr("Live")}</span>}
         {saved && <span className="map-note" data-tip={tr("Faded players and entities stand where the world was last saved.")}>{tr("Faded: last save")}</span>}
-        <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : flying ? tr("WASD to fly, Space and Shift to go up and down, Esc to stop") : tr("Right-drag to turn")}</span>
+        <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : painting ? tr("Applying resource packs…") : flying ? tr("WASD to fly, Space and Shift to go up and down, Esc to stop") : tr("Right-drag to turn")}</span>
         {flying && <span className="map-note" data-tip={tr("Scroll to change the speed")}>{tr("{0} blocks/s", [Math.round(quick)])}</span>}
       </div>
       {!flying && <div className="map-float map-float-zoom map-float-box">

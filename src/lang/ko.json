@@ -5545,5 +5545,12 @@
   "Working in the background…": "뒤에서 작업하는 중…",
   "Claude Code {0} is the newest version it can get right now.": "지금 받을 수 있는 가장 새 버전은 Claude Code {0}이에요.",
   "Its models show up here after its first chat starts.": "첫 대화를 시작하면 고를 수 있는 모델이 여기에 나와요.",
-  "Sign in to Codex to see its models.": "Codex에 로그인하면 모델이 나와요."
+  "Sign in to Codex to see its models.": "Codex에 로그인하면 모델이 나와요.",
+  "Resource packs": "리소스팩",
+  "Resource pack": "리소스팩",
+  "Add resource pack": "리소스팩 추가",
+  "Add a resource pack (.zip) to see the map with its textures.": "리소스팩(.zip)을 추가하면 맵이 그 그림으로 보여요.",
+  "From the server folder": "서버 폴더에 있는 팩",
+  "The pack on top wins. Turn one off and on to move it up.": "위에 있는 팩이 먼저예요. 껐다 켜면 맨 위로 올라가요.",
+  "Applying resource packs…": "리소스팩 적용 중…"
 }

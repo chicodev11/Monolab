@@ -53,6 +53,12 @@ export class MobBook {
     return layers;
   }
 
+  forget() {
+    this.asked.clear();
+    this.pictures.clear();
+    this.figures.clear();
+  }
+
   dispose() {
     this.closed = true;
     window.clearTimeout(this.timer);
