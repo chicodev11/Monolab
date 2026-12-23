@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const ADDON_VERSION: u32 = 43;
+pub const ADDON_VERSION: u32 = 44;
 
 #[cfg(test)]
 const GRADLE_PROPERTIES: &str = include_str!("../../../gradle.properties");
@@ -620,7 +620,7 @@ fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
         .unwrap_or_default();
     let things = list("things")
         .iter()
-        .filter(|one| one.get("t").is_some())
+        .filter(|one| one.get("t").and_then(|kind| kind.as_str()).is_some_and(|kind| !crate::world::things::HIDDEN.contains(&kind)))
         .map(|one| WatchThing {
             id: number(one, "i"),
             uuid: text_of(one, "u"),
