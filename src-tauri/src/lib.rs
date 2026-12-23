@@ -2081,7 +2081,7 @@ fn download_cancelled(app: &AppHandle, operation_id: &str) -> bool {
     !operation_id.is_empty() && app.state::<AppState>().cancelled_downloads.locked().contains(operation_id)
 }
 
-const CONSOLE_FLAGS: [&str; 3] = ["-Dterminal.ansi=true", "-Duser.language=en", "-Duser.country=US"];
+const CONSOLE_FLAGS: [&str; 4] = ["-Dstdin.encoding=UTF-8", "-Dterminal.ansi=true", "-Duser.language=en", "-Duser.country=US"];
 
 fn strip_ansi(line: &str) -> String {
     if !line.contains('\u{1b}') {

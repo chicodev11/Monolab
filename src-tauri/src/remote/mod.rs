@@ -847,6 +847,7 @@ pub fn launch_line(custom: &str, java: &str, launch: &Launch, min_mib: u32, max_
     }
     let mut bits = vec![
         java_word(java)?,
+        "-Dstdin.encoding=UTF-8".into(),
         "-Dstdout.encoding=UTF-8".into(),
         "-Dstderr.encoding=UTF-8".into(),
         "-Duser.language=en".into(),
