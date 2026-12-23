@@ -101,8 +101,11 @@ pub fn people(server: &str) -> Vec<(String, Vec<String>)> {
 mod tests {
     use super::*;
 
+    static TURN: Mutex<()> = Mutex::new(());
+
     #[test]
     fn forgets_after_a_minute() {
+        let _turn = TURN.locked();
         let start = Instant::now();
         assert_eq!(update("ed-a", "a.yml", "@amy", false, start), Some(vec!["@amy".into()]));
         assert_eq!(update("ed-a", "a.yml", "@amy", false, start + Duration::from_secs(30)), None);
@@ -111,6 +114,7 @@ mod tests {
 
     #[test]
     fn closing_removes_only_that_person() {
+        let _turn = TURN.locked();
         let now = Instant::now();
         update("ed-b", "a.yml", "@amy", false, now);
         update("ed-b", "a.yml", "host", false, now);
@@ -119,6 +123,7 @@ mod tests {
 
     #[test]
     fn lists_people_per_path() {
+        let _turn = TURN.locked();
         let now = Instant::now();
         update("ed-c", "a.yml", "@amy", false, now);
         update("ed-c", "/b.yml", "@bob", false, now);
