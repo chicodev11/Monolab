@@ -44,7 +44,7 @@ export type Flake = { x: number; y: number; size: number; speed: number; sway: n
 
 export function makeFlake(random = Math.random): Flake {
   const near = random();
-  return { x: random(), y: random(), size: 2.4 + near * 2.2, speed: 10 + near * 16, sway: 4 + random() * 10, phase: random() * Math.PI * 2, light: 0.16 + near * 0.4 };
+  return { x: random(), y: random(), size: 2, speed: 10 + near * 16, sway: 4 + random() * 10, phase: random() * Math.PI * 2, light: 0.16 + near * 0.4 };
 }
 
 export function fall(flake: Flake, seconds: number, height: number) {

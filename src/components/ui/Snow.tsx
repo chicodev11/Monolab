@@ -4,26 +4,11 @@ import { fall, makeFlake, snowFits, toggleSnow, useSnow, type Flake } from "../.
 import { Icon } from "./Icon";
 import "./Snow.css";
 
-const DOT = 32;
+const STEP_MS = 110;
+const PIXEL = 2;
 const ROOM = 8500;
 const MOST = 320;
 const flakes: Flake[] = [];
-
-function softDot() {
-  const dot = document.createElement("canvas");
-  dot.width = DOT;
-  dot.height = DOT;
-  const pen = dot.getContext("2d");
-  if (pen) {
-    const glow = pen.createRadialGradient(DOT / 2, DOT / 2, 0, DOT / 2, DOT / 2, DOT / 2);
-    glow.addColorStop(0, "rgba(255, 255, 255, 1)");
-    glow.addColorStop(0.35, "rgba(255, 255, 255, 0.85)");
-    glow.addColorStop(1, "rgba(255, 255, 255, 0)");
-    pen.fillStyle = glow;
-    pen.fillRect(0, 0, DOT, DOT);
-  }
-  return dot;
-}
 
 function Flakes() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -32,7 +17,6 @@ function Flakes() {
     const home = sheet?.parentElement;
     const pen = sheet?.getContext("2d");
     if (!sheet || !home || !pen) return;
-    const dot = softDot();
     let width = 0;
     let height = 0;
     const fit = () => {
@@ -58,13 +42,16 @@ function Flakes() {
     let frame = 0;
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
-      const seconds = Math.min(0.1, Math.max(0, now - last) / 1000);
+      if (now - last < STEP_MS) return;
+      const seconds = Math.min(0.25, (now - last) / 1000);
       last = now;
       pen.clearRect(0, 0, width, height);
+      pen.fillStyle = "#fff";
       for (const one of flakes) {
         fall(one, seconds, height);
         pen.globalAlpha = one.light;
-        pen.drawImage(dot, one.x * width + Math.sin(now / 2600 + one.phase) * one.sway, one.y * height, one.size, one.size);
+        const x = one.x * width + Math.sin(now / 2600 + one.phase) * one.sway;
+        pen.fillRect(Math.round(x / PIXEL) * PIXEL, Math.round((one.y * height) / PIXEL) * PIXEL, one.size, one.size);
       }
     };
     fit();
