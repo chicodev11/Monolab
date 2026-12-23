@@ -44,7 +44,7 @@ export function HomeRail({ app }: { app: AppController }) {
                 onPointerDown={(event) => dragOut(event, split, { kind: "agent" }, tr("Agent"))}
                 onClick={goAgent}
               >
-                <Icon name="sparkles" />
+                <Icon name="agent" />
                 <span>{tr("Agent")}</span>
               </button>
             )}

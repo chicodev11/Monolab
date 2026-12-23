@@ -56,7 +56,7 @@ function ordered(ids: string[], order: string[]): string[] {
 }
 
 function iconOf(server: string) {
-  if (server === NO_SERVER) return "sparkles" as const;
+  if (server === NO_SERVER) return "agent" as const;
   return isSharedRef(server) ? ("users" as const) : ("server" as const);
 }
 
@@ -388,7 +388,7 @@ export function AgentHome({
       <div className="agent-home empty">
         {!compact && <h1 className="page-title">{tr("Agent")}</h1>}
         <EmptyState
-          icon="sparkles"
+          icon="agent"
           title={tr("No servers yet")}
           hint={tr(
             "The agent works inside a server's folder. Make or import a server first.",

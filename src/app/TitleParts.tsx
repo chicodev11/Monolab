@@ -11,7 +11,7 @@ function placeName({ homeView, modal }: AppController): [string, string] {
     sftp: ["sftp", "SFTP"],
     trash: ["trash", tr("Trash")],
   };
-  return here[modal] ?? (homeView === "agent" ? ["sparkles", tr("Agent")] : homeView === "client" ? ["play", tr("Home")] : ["server", t("nav.servers")]);
+  return here[modal] ?? (homeView === "agent" ? ["agent", tr("Agent")] : homeView === "client" ? ["play", tr("Home")] : ["server", t("nav.servers")]);
 }
 
 export function PanelTitle({ app }: { app: AppController }) {

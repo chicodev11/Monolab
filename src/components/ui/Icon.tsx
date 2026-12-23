@@ -15,7 +15,7 @@ import { ChevronsLeft, ChevronsRight,
   Bell, Settings2, ListOrdered, ArchiveRestore, StickyNote, Globe, FolderSync, Coffee, OctagonX, LayoutDashboard,
   Link as LinkIcon,
   Hand, FilePenLine, ShieldAlert,
-  Scissors, ClipboardPaste, ExternalLink, ArrowLeft, TextSelect, Pickaxe, Axe, PawPrint, ArrowDownAZ, ArrowRightLeft, ChevronsUpDown, CircleStop, Zap, EllipsisVertical, ListTree, Timer, Hammer, Factory, Biohazard, Bone, Car, Disc3, Leaf, FolderPlus, Flame,
+  Scissors, ClipboardPaste, ExternalLink, ArrowLeft, TextSelect, Pickaxe, Axe, PawPrint, ArrowDownAZ, ArrowRightLeft, ChevronsUpDown, CircleStop, Zap, Bot, EllipsisVertical, ListTree, Timer, Hammer, Factory, Biohazard, Bone, Car, Disc3, Leaf, FolderPlus, Flame,
 } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -92,6 +92,7 @@ const ICONS: Record<string, LucideIcon> = {
   grid: LayoutGrid,
   "chunk-grid": Grid3x3,
   compass: Compass,
+  agent: Bot,
   sparkles: Sparkles,
   coins: Coins,
   workflow: Workflow,

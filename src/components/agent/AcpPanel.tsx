@@ -509,7 +509,7 @@ export function AcpPanel({
       )}
       {!agent ? (
         <EmptyState
-          icon="sparkles"
+          icon="agent"
           title={tr("Use another AI agent")}
           hint={tr("Agents that support ACP (Gemini CLI, GitHub Copilot, Claude and Codex adapters and more) work on this server with the same Monolab tools. Pick one above; some start with npx and others are downloaded once.")}
         />
@@ -580,7 +580,7 @@ export function AcpPanel({
           >
             {lines.length === 0 && (
               <div className="chat-hello">
-                <Icon name="sparkles" />
+                <Icon name="agent" />
                 <strong>{server.id === NO_SERVER ? tr("What can I help with?") : tr("Chat with {0} about {1}", [name, server.name])}</strong>
                 <p className="muted">{tr("It reads logs, edits files and runs tools through Monolab, and asks here before risky steps.")}</p>
                 {server.id !== NO_SERVER && <ChatStarters onPick={(prompt) => void send(prompt)} />}
@@ -602,7 +602,7 @@ export function AcpPanel({
               ) : line.kind === "thought" ? (
                 <details className="chat-summary">
                   <summary>
-                    <Icon name="sparkles" />
+                    <Icon name="agent" />
                     <span>{tr("Thinking")}</span>
                     <Icon name="chevron" />
                   </summary>

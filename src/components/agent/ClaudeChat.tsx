@@ -954,7 +954,7 @@ export function ClaudeChat({
       >
         {empty && !opening && (
           <div className="chat-hello">
-            <Icon name="sparkles" />
+            <Icon name="agent" />
             <strong>{server.id === NO_SERVER ? tr("What can I help with?") : tr("Chat with the {0} agent", [server.name])}</strong>
             {server.id !== NO_SERVER && <ChatStarters onPick={(prompt) => void send(prompt)} />}
           </div>

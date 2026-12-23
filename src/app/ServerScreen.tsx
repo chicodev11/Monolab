@@ -103,7 +103,7 @@ export function ServerScreen({ app }: { app: AppController }) {
                     data-tip={agentBeside ? tr("Close the agent") : tr("Open the agent beside this server")}
                     onClick={() => toggleAgentBeside(!agentBeside)}
                   >
-                    <Icon name="sparkles" />
+                    <Icon name="agent" />
                   </button>
                 )}
               </div>

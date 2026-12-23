@@ -101,7 +101,7 @@ export function NewChatDialog({
             <Dropdown
               className="new-chat-pick"
               value={server}
-              icon={server === NO_SERVER ? "sparkles" : "server"}
+              icon={server === NO_SERVER ? "agent" : "server"}
               search={servers.length > 6 ? tr("Find a server") : undefined}
               options={servers.map((one) => ({ value: one.id, label: one.name, hint: one.detail || undefined }))}
               onChange={setServer}
@@ -109,7 +109,7 @@ export function NewChatDialog({
           </div>
           <div className="new-chat-field">
             <span>{tr("Agent")}</span>
-            <Dropdown className="new-chat-pick" value={agent} icon="sparkles" search={agents.length > 6 ? tr("Find an agent") : undefined} options={agents} onChange={setAgent} />
+            <Dropdown className="new-chat-pick" value={agent} icon="agent" search={agents.length > 6 ? tr("Find an agent") : undefined} options={agents} onChange={setAgent} />
           </div>
           </div>
           {agent === "claude" && (

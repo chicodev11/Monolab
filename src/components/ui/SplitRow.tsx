@@ -214,7 +214,7 @@ function PaneFrame({ col, title, split, native, head }: { col: SplitCol; title: 
           dragOut(event, split, view, title, undefined, 8, col.key);
         }}
       >
-        <Icon name={view.kind === "agent" ? "sparkles" : "server"} />
+        <Icon name={view.kind === "agent" ? "agent" : "server"} />
         {head ?? <span className="split-pane-title">{title}</span>}
         <button type="button" className="wb-icon ghost" aria-label={tr("Close pane")} data-tip={tr("Close pane")} onClick={() => split.close(col.key)}>
           <Icon name="close" />
@@ -334,7 +334,7 @@ export function SplitRow({ split, main, titleOf, renderPane, headOf }: { split: 
       )}
       {drag && (
         <div className={`split-ghost ${flip ? "flip" : ""}`} style={{ left: flip ? drag.x - 14 : drag.x + 14, top: drag.y + 14 }} aria-hidden>
-          <Icon name={drag.view.kind === "agent" ? "sparkles" : "server"} />
+          <Icon name={drag.view.kind === "agent" ? "agent" : "server"} />
           {drag.label}
         </div>
       )}
