@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { whenDied, type DeathMark } from "./deaths";
-import { freeSprite, labelOf } from "./liveThings";
+import { freeSprite } from "./liveThings";
+import { nameLabel } from "./nameLabel";
 
 export type ShownDeath = DeathMark & { icon: string };
 
@@ -142,10 +143,8 @@ export class DeathMarks {
     this.label = null;
     if (sprite) {
       const mark = sprite.userData.death as ShownDeath;
-      const label = labelOf(`${mark.name} · ${whenDied(mark)}`);
+      const label = nameLabel(`${mark.name} · ${whenDied(mark)}`, "picked", 20);
       label.position.copy(sprite.position);
-      label.center.set(0.5, -0.9);
-      label.renderOrder = 4;
       this.group.add(label);
       this.label = { key, sprite: label };
     }

@@ -3,6 +3,7 @@ import type { WatchChat, WatchState, WatchThing } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { PX, dispose } from "./BlockView3D";
 import type { MobBook } from "./mobBook";
+import { nameLabel } from "./nameLabel";
 import { boundsOf, figureOf } from "./mobModels";
 
 const BUBBLE_MS = 6000;
@@ -64,29 +65,6 @@ function bubbleOf(text: string) {
   sprite.scale.set((width / 40) * 0.032, (height / 40) * 0.032, 1);
   sprite.center.set(0.5, 0);
   sprite.renderOrder = 3;
-  return sprite;
-}
-
-export function labelOf(text: string) {
-  const font = "600 24px sans-serif";
-  const canvas = document.createElement("canvas");
-  const paint = canvas.getContext("2d");
-  if (paint) paint.font = font;
-  const width = Math.ceil((paint?.measureText(text).width ?? 80) + 20);
-  canvas.width = width;
-  canvas.height = 34;
-  if (paint) {
-    paint.font = font;
-    paint.fillStyle = "rgba(0,0,0,0.55)";
-    paint.fillRect(0, 0, width, 34);
-    paint.fillStyle = "#ffffff";
-    paint.textBaseline = "middle";
-    paint.fillText(text, 10, 18);
-  }
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false, sizeAttenuation: false }));
-  sprite.scale.set((width / 34) * 0.028, 0.028, 1);
-  sprite.center.set(0.5, 0);
-  sprite.renderOrder = 2;
   return sprite;
 }
 
@@ -214,7 +192,7 @@ export class LiveThings {
       face.position.set(0, height * 0.82, width / 2);
       root.add(mesh, face);
       if (one.name) {
-        const label = labelOf(one.name);
+        const label = nameLabel(one.name, "thing");
         label.position.y = height + 0.25;
         root.add(label);
       }

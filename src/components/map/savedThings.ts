@@ -4,7 +4,8 @@ import { dispose, makePerson, type Dress } from "./BlockView3D";
 import type { MobBook } from "./mobBook";
 import { boundsOf } from "./mobModels";
 import { byKind, signOf, withoutLive } from "./savedPlan";
-import { freeSprite, labelOf } from "./liveThings";
+import { freeSprite } from "./liveThings";
+import { nameLabel } from "./nameLabel";
 
 const MOST_LABELS = 40;
 const FADED = 0.6;
@@ -121,7 +122,7 @@ export class SavedThings {
       }
     }
     for (const one of things.filter((thing) => thing.name).slice(0, MOST_LABELS)) {
-      const label = labelOf(one.name ?? "");
+      const label = nameLabel(one.name ?? "", "thing");
       label.position.set((one.x ?? 0) - this.origin.x, (one.y ?? 0) + boundsOf(one.kind, one.size ?? 1).height + 0.25, (one.z ?? 0) - this.origin.z);
       this.labels.push(label);
       this.group.add(label);

@@ -11,6 +11,7 @@ import { DeepView } from "./deepView";
 import { FarView } from "./farView";
 import { looksWanted, type Built } from "./tileBuild";
 import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
+import { arrangeLabels } from "./nameLabel";
 import { liftFor, surfaceAt } from "./standing";
 import { LiveThings } from "./liveThings";
 import { MobBook } from "./mobBook";
@@ -371,6 +372,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         const turning = watchingRef.current?.eyes ? false : controls.update();
         if (turning || busyNow || climbing) draw();
         follow();
+        arrangeLabels(scene, camera, renderer.domElement.clientWidth, renderer.domElement.clientHeight);
         renderer.render(scene, camera);
       });
     };

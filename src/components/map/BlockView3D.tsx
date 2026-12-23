@@ -4,6 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { BlockArea, BlockBox, BlockChange, BlockSkins } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
+import { arrangeLabels, nameLabel } from "./nameLabel";
 import { dryOf, kindFlags } from "./tileBuild";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
@@ -431,29 +432,6 @@ function buildLive(grid: Grid, count: number, painter: Painter | null): THREE.Gr
   return group;
 }
 
-function nameTag(name: string) {
-  const canvas = document.createElement("canvas");
-  const paint = canvas.getContext("2d");
-  const font = "600 28px sans-serif";
-  if (paint) paint.font = font;
-  const width = Math.ceil((paint?.measureText(name).width ?? 80) + 24);
-  canvas.width = width;
-  canvas.height = 40;
-  if (paint) {
-    paint.font = font;
-    paint.fillStyle = "rgba(0,0,0,0.6)";
-    paint.fillRect(0, 0, width, 40);
-    paint.fillStyle = "#ffffff";
-    paint.textBaseline = "middle";
-    paint.fillText(name, 12, 21);
-  }
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false, sizeAttenuation: false }));
-  sprite.scale.set((width / 40) * 0.035, 0.035, 1);
-  sprite.center.set(0.5, 0);
-  sprite.renderOrder = 2;
-  return sprite;
-}
-
 function personColor(name: string) {
   const hash = [...name].reduce((sum, one) => (sum * 31 + one.charCodeAt(0)) >>> 0, 7);
   return new THREE.Color().setHSL((hash % 360) / 360, 0.45, 0.62);
@@ -537,7 +515,7 @@ export function makePerson(name: string, grow: number, dress?: Dress) {
     nose.position.set(0, 1.5, 0.3);
     body.add(legs, head, nose);
   }
-  const tag = nameTag(name);
+  const tag = nameLabel(name, "person");
   tag.position.y = 2 * grow;
   person.add(body, tag);
   return person;
@@ -801,6 +779,7 @@ export function BlockView3D({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         if (controls.update()) draw();
+        arrangeLabels(scene, camera, renderer.domElement.clientWidth, renderer.domElement.clientHeight);
         renderer.render(scene, camera);
       });
     };
