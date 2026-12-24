@@ -822,32 +822,50 @@ fn json_text(value: &serde_json::Value) -> String {
     }
 }
 
-fn when_matches(when: &serde_json::Value, props: &HashMap<String, String>) -> bool {
+fn when_matches(block: &str, when: &serde_json::Value, props: &HashMap<String, String>) -> bool {
     let Some(map) = when.as_object() else { return true };
     if let Some(list) = map.get("OR").and_then(|one| one.as_array()) {
-        return list.iter().any(|one| when_matches(one, props));
+        return list.iter().any(|one| when_matches(block, one, props));
     }
     if let Some(list) = map.get("AND").and_then(|one| one.as_array()) {
-        return list.iter().all(|one| when_matches(one, props));
+        return list.iter().all(|one| when_matches(block, one, props));
     }
     map.iter().all(|(key, value)| {
         let wanted = json_text(value);
-        let have = props.get(key).map(String::as_str).unwrap_or(if key == "waterlogged" { "false" } else { "" });
-        wanted.split('|').any(|one| one == have)
+        match props.get(key) {
+            Some(have) => wanted.split('|').any(|one| one == have),
+            None => wanted.split('|').any(|one| usual(block, key).contains(&one)),
+        }
     })
 }
 
-const USUAL_STATE: [(&str, &str); 9] = [
-    ("axis", "y"),
-    ("facing", "north"),
-    ("half", "bottom"),
-    ("type", "bottom"),
-    ("shape", "straight"),
-    ("hinge", "left"),
-    ("open", "false"),
-    ("powered", "false"),
-    ("lit", "false"),
-];
+const POINTS_UP: [&str; 6] = ["end_rod", "lightning_rod", "amethyst_cluster", "amethyst_bud", "shulker_box", "pointed_dripstone"];
+
+fn usual(block: &str, key: &str) -> &'static [&'static str] {
+    let ends = |all: &[&str]| all.iter().any(|one| block.ends_with(one));
+    match key {
+        "axis" => &["y"],
+        "facing" if ends(&POINTS_UP) => &["up"],
+        "facing" if ends(&["hopper"]) => &["down"],
+        "facing" if ends(&["observer"]) => &["south"],
+        "facing" => &["north"],
+        "half" => &["bottom", "lower"],
+        "type" => &["bottom", "single", "normal"],
+        "shape" => &["straight", "north_south"],
+        "hinge" => &["left"],
+        "part" => &["foot"],
+        "face" => &["wall"],
+        "attachment" => &["floor"],
+        "mode" => &["compare"],
+        "orientation" => &["north_up"],
+        "vertical_direction" => &["up"],
+        "thickness" => &["tip"],
+        "layers" | "candles" | "delay" | "eggs" | "pickles" | "flower_amount" | "segment_amount" => &["1"],
+        "lit" if ends(&["campfire", "redstone_torch", "redstone_wall_torch"]) => &["true"],
+        "up" if ends(&["_wall"]) => &["true"],
+        _ => &["false", "none", "0"],
+    }
+}
 
 fn variant_matches(key: &str, props: &HashMap<String, String>) -> bool {
     key.split(',').filter(|one| !one.is_empty()).all(|pair| match pair.split_once('=') {
@@ -864,16 +882,20 @@ fn state_models<A: Assets>(zip: &mut A, state: &str) -> Vec<serde_json::Value> {
     };
     let first = |value: &serde_json::Value| value.as_array().map_or(Some(value), |list| list.first()).cloned();
     if let Some(variants) = file.get("variants").and_then(|one| one.as_object()).filter(|one| !one.is_empty()) {
-        let usual: HashMap<String, String> = if props.is_empty() {
-            USUAL_STATE.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect()
-        } else {
-            props.clone()
+        let like = |key: &str| {
+            key.split(',')
+                .filter_map(|pair| pair.split_once('='))
+                .filter(|(name, value)| !props.contains_key(*name) && usual(&block, name).contains(value))
+                .count()
         };
-        let pick = variants
-            .iter()
-            .find(|(key, _)| variant_matches(key, &usual))
-            .or_else(|| variants.iter().find(|(key, _)| variant_matches(key, &props)))
-            .map(|(_, value)| value);
+        let mut pick: Option<(usize, &serde_json::Value)> = None;
+        for (key, value) in variants.iter().filter(|(key, _)| variant_matches(key, &props)) {
+            let fits = like(key);
+            if pick.is_none_or(|(most, _)| fits > most) {
+                pick = Some((fits, value));
+            }
+        }
+        let pick = pick.map(|(_, value)| value);
         return pick.and_then(first).into_iter().collect();
     }
     let Some(parts) = file.get("multipart").and_then(|one| one.as_array()) else {
@@ -882,7 +904,7 @@ fn state_models<A: Assets>(zip: &mut A, state: &str) -> Vec<serde_json::Value> {
     let pick = |props: &HashMap<String, String>| -> Vec<serde_json::Value> {
         parts
             .iter()
-            .filter(|part| part.get("when").is_none_or(|when| when_matches(when, props)))
+            .filter(|part| part.get("when").is_none_or(|when| when_matches(&block, when, props)))
             .filter_map(|part| part.get("apply").and_then(first))
             .collect()
     };
@@ -1082,7 +1104,7 @@ fn chest_look<A: Assets>(zip: &mut A, block: &str, props: &HashMap<String, Strin
 fn facing_steps(props: &HashMap<String, String>) -> usize {
     match props.get("facing").map(String::as_str) {
         Some("west") => 1,
-        Some("north") => 2,
+        Some("north") | None => 2,
         Some("east") => 3,
         _ => 0,
     }
@@ -2323,6 +2345,20 @@ mod tests {
             std::fs::write(out.join("grass.png"), palette.grass.unwrap()).unwrap();
             std::fs::write(out.join("foliage.png"), palette.foliage.unwrap()).unwrap();
         }
+    }
+
+    #[test]
+    fn a_block_saved_without_states_uses_its_usual_ones() {
+        let one = |key: &str, block: &str, value: &str| usual(block, key).contains(&value);
+        assert!(one("half", "minecraft:spruce_door", "lower") && one("half", "minecraft:spruce_stairs", "bottom"));
+        assert!(one("facing", "minecraft:spruce_door", "north") && one("facing", "minecraft:hopper", "down"));
+        assert!(one("lit", "minecraft:campfire", "true") && one("lit", "minecraft:furnace", "false"));
+        let none = HashMap::new();
+        let side = serde_json::json!({ "north": "false" });
+        let post = serde_json::json!({ "up": "true" });
+        assert!(when_matches("minecraft:glass_pane", &side, &none));
+        assert!(when_matches("minecraft:cobblestone_wall", &post, &none));
+        assert!(!when_matches("minecraft:oak_fence", &serde_json::json!({ "east": "true" }), &none));
     }
 
     #[test]
