@@ -564,35 +564,11 @@ pub(crate) fn list_java_processes(app: AppHandle, state: State<'_, AppState>) ->
         let processes = state.processes.locked();
         processes.iter().map(|(id, process)| (process.pid, id.clone())).collect()
     };
-    let output = off_runtime(|| {
-        hidden_command("powershell")
-            .args([
-                "-NoProfile",
-                "-Command",
-                "@(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'java.exe' -or $_.Name -eq 'javaw.exe' -or $_.Name -eq 'pumpkin.exe' } | Select-Object ProcessId,WorkingSetSize,CommandLine) | ConvertTo-Json -Compress -Depth 2",
-            ])
-            .output()
-            .ok()
-    })
-    .ok_or("Could not check running Java processes.")?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    let text = text.trim();
+    let rows = off_runtime(server::java::running_javas);
     let mut found = Vec::new();
-    if !text.is_empty() {
-        let parsed: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
-        let rows: Vec<&serde_json::Value> = match &parsed {
-            serde_json::Value::Array(items) => items.iter().collect(),
-            serde_json::Value::Null => Vec::new(),
-            single => vec![single],
-        };
-        for row in rows {
-            let Some(pid) = row.get("ProcessId").and_then(|value| value.as_u64()) else {
-                continue;
-            };
-            let pid = pid as u32;
-            let raw = row.get("CommandLine").and_then(|value| value.as_str()).unwrap_or_default().to_string();
+    {
+        for (pid, raw, memory) in rows {
             let command = raw.replace('\\', "/").to_lowercase();
-            let memory = row.get("WorkingSetSize").and_then(|value| value.as_u64()).unwrap_or(0);
             let owner = instances.iter().find(|instance| {
                 let path = instance.path.replace('\\', "/").to_lowercase();
                 !path.is_empty() && command.contains(&path)
@@ -3224,7 +3200,7 @@ pub(crate) async fn read_area(
         off_runtime(move || {
             let (palette, _) = world::tiles::instance_palette(&app, &instance, &palettes);
             let (palette, _) = world::mappacks::packed_palette(&app, &instance, palette, &world::modjars::mod_jars(&app, &instance));
-            world::blockview::read_box(bounds, &regions, area.deep).finish(&palette, &extra)
+            world::blockview::read_box(bounds, &regions, area.deep).packed(area.packed).finish(&palette, &extra)
         })
     })
     .await

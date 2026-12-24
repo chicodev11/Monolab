@@ -135,9 +135,7 @@ pub fn files(app: &AppHandle, version: &str, paths: &[String]) -> Result<HashMap
     let (_, cache) = held.as_mut().expect("Just added");
     let missing: Vec<&String> = paths.iter().filter(|one| safe_texture_path(one) && !cache.contains_key(*one)).collect();
     if !missing.is_empty() {
-        let path = client_jar(app, version)?;
-        let file = fs::File::open(&path).map_err(|error| error.to_string())?;
-        let mut zip = ZipArchive::new(file).map_err(|error| error.to_string())?;
+        let mut zip = Pack::layered(&[], 0, &[client_jar(app, version)?]);
         for one in missing {
             let bytes = read(&mut zip, &format!("assets/minecraft/textures/{one}"));
             let url = bytes.map(|bytes| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)));
@@ -360,9 +358,7 @@ pub fn icons(app: &AppHandle, version: &str, ids: &[String]) -> Result<HashMap<S
     let missing: Vec<String> =
         ids.iter().map(|one| one.trim_start_matches("minecraft:").to_string()).filter(|one| !cache.contains_key(one)).collect();
     if !missing.is_empty() {
-        let path = client_jar(app, version)?;
-        let file = fs::File::open(&path).map_err(|error| error.to_string())?;
-        let mut zip = ZipArchive::new(file).map_err(|error| error.to_string())?;
+        let mut zip = Pack::layered(&[], 0, &[client_jar(app, version)?]);
         let mut pictures = HashMap::new();
         for id in missing {
             let drawn = draw(&mut zip, &mut pictures, &id).and_then(|one| to_data_url(&one));
@@ -386,11 +382,8 @@ pub fn item_ids(app: &AppHandle, version: &str) -> Result<Vec<String>, String> {
             return Ok(ids.clone());
         }
     }
-    let path = client_jar(app, version)?;
-    let file = fs::File::open(&path).map_err(|error| error.to_string())?;
-    let zip = ZipArchive::new(file).map_err(|error| error.to_string())?;
-    let owned: Vec<String> = zip.file_names().filter_map(|name| name.ok().map(|one| one.into_owned())).collect();
-    let names: Vec<&str> = owned.iter().map(String::as_str).collect();
+    let pack = Pack::layered(&[], 0, &[client_jar(app, version)?]);
+    let names: Vec<&str> = pack.names().map(|(name, _)| name.as_str()).collect();
     let ids = ids_from(&names);
     *held = Some((version.to_string(), ids.clone()));
     Ok(ids)
@@ -711,7 +704,8 @@ struct LookCache {
     files: HashMap<String, (String, u8)>,
 }
 
-static LOOKS: Mutex<Option<LookCache>> = Mutex::new(None);
+static LOOKS: Mutex<Vec<LookCache>> = Mutex::new(Vec::new());
+const MOST_LOOK_CACHES: usize = 3;
 const FACE_KEYS: [&str; 6] = ["east", "west", "up", "down", "south", "north"];
 const FACE_DIRS: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const MOST_LOOKS: usize = 2048;
@@ -1755,18 +1749,21 @@ fn trim_look(look: &BlockLook, files: &HashMap<String, (String, u8)>) -> Option<
 
 pub fn block_skins(app: &AppHandle, version: &str, packs: &PickedPacks, mods: &ModJars, names: &[String]) -> Result<BlockSkins, String> {
     let mut out = BlockSkins { version: version.to_string(), waiting: mods.waiting, ..BlockSkins::default() };
-    if names.is_empty() {
-        return Ok(out);
-    }
     let key = format!("{version}|{}|{}", packs.stamp, mods.stamp);
     let mut held = LOOKS.locked();
-    if held.as_ref().is_none_or(|one| one.key != key) {
+    if let Some(at) = held.iter().position(|one| one.key == key) {
+        let one = held.remove(at);
+        held.push(one);
+    } else {
         let mut jars = vec![client_jar(app, version)?];
         jars.extend(mods.jars.iter().cloned());
         let pack = Pack::layered(&packs.paths, pack_format_of(&jars[0]), &jars);
-        *held = Some(LookCache { key, pack, looks: HashMap::new(), files: HashMap::new() });
+        if held.len() >= MOST_LOOK_CACHES {
+            held.remove(0);
+        }
+        held.push(LookCache { key, pack, looks: HashMap::new(), files: HashMap::new() });
     }
-    let LookCache { pack, looks, files, .. } = held.as_mut().expect("Just added");
+    let LookCache { pack, looks, files, .. } = held.last_mut().expect("Just added");
     let wanted: Vec<&String> = names.iter().filter(|one| safe_block_name(one)).take(MOST_LOOKS).collect();
     let mut newer: Option<Option<Pack>> = None;
     for name in &wanted {
@@ -1869,7 +1866,13 @@ pub fn pack_format_of(jar: &std::path::Path) -> u32 {
         let found = version.get("resource_major").or_else(|| version.get("resource")).unwrap_or(version);
         found.as_u64().and_then(|one| u32::try_from(one).ok())
     };
-    read().unwrap_or(0)
+    static KNOWN: Mutex<Option<HashMap<PathBuf, u32>>> = Mutex::new(None);
+    if let Some(found) = KNOWN.locked().as_ref().and_then(|all| all.get(jar)) {
+        return *found;
+    }
+    let Some(found) = read() else { return 0 };
+    KNOWN.locked().get_or_insert_with(HashMap::new).insert(jar.to_path_buf(), found);
+    found
 }
 
 pub fn pack_colors(pack: &mut Pack) -> super::worldmap::Palette {

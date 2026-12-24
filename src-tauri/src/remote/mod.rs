@@ -281,10 +281,19 @@ fn pool() -> &'static Pool {
     POOL.get_or_init(Default::default)
 }
 
+type Gate = Arc<Mutex<Option<(std::time::Instant, String)>>>;
+const DIAL_REST: Duration = Duration::from_secs(5);
+
+fn gates() -> &'static Mutex<HashMap<String, Gate>> {
+    static GATES: OnceLock<Mutex<HashMap<String, Gate>>> = OnceLock::new();
+    GATES.get_or_init(Default::default)
+}
+
 pub fn forget(id: &str) {
     let id = id.to_string();
     tauri::async_runtime::spawn(async move {
         pool().lock().await.remove(&id);
+        gates().lock().await.remove(&id);
     });
 }
 
@@ -364,8 +373,25 @@ pub async fn connect(app: &AppHandle, host_id: &str) -> Result<Arc<Conn>, String
             return Ok(have.clone());
         }
     }
+    let gate = gates().lock().await.entry(host_id.to_string()).or_default().clone();
+    let mut failed = gate.lock().await;
+    if let Some(have) = pool().lock().await.get(host_id) {
+        if !have.handle.is_closed() {
+            return Ok(have.clone());
+        }
+    }
+    if let Some((_, error)) = failed.as_ref().filter(|(at, _)| at.elapsed() < DIAL_REST) {
+        return Err(error.clone());
+    }
     let one = host(app, host_id)?;
-    let fresh = dial(app, &one).await?;
+    let fresh = match dial(app, &one).await {
+        Ok(fresh) => fresh,
+        Err(error) => {
+            *failed = Some((std::time::Instant::now(), error.clone()));
+            return Err(error);
+        }
+    };
+    *failed = None;
     pool().lock().await.insert(host_id.to_string(), fresh.clone());
     Ok(fresh)
 }

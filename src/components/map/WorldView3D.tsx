@@ -336,7 +336,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     const bank = new Bank(() => skins.files, () => draw());
     const mesher = new Mesher();
     const readBox = (tx: number, tz: number, whole: boolean) =>
-      commands.blockBox(serverId, { world, x0: tx * TILE - EDGE, y0: -64, z0: tz * TILE - EDGE, x1: tx * TILE + TILE - 1 + EDGE, y1: 319, z1: tz * TILE + TILE - 1 + EDGE, deep: whole }, []);
+      commands.blockBox(serverId, { world, x0: tx * TILE - EDGE, y0: -64, z0: tz * TILE - EDGE, x1: tx * TILE + TILE - 1 + EDGE, y1: 319, z1: tz * TILE + TILE - 1 + EDGE, deep: whole, packed: true }, []);
     let sunk = 0;
     let picked: number | null = null;
     let flyer: { yaw: number; pitch: number; speed: { x: number; y: number; z: number }; tick: number; layer: number | null } | null = null;
@@ -745,9 +745,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         .catch(() => {});
     };
     const changed = new Set<Tile>();
-    const setBlock = async (x: number, y: number, z: number, state: string, place: boolean) => {
+    const setBlock = async (x: number, y: number, z: number, state: string, place: boolean, byHand: boolean) => {
       for (const tile of [...tiles.values()]) await setIn(tile, x, y, z, state, place);
       await deep.put(x, y, z, state, place);
+      if (!byHand) return;
       const mark = new THREE.LineSegments(
         new THREE.EdgesGeometry(new THREE.BoxGeometry(1.06, 1.06, 1.06)),
         new THREE.LineBasicMaterial({ color: place ? 0x46a758 : 0xe5484d }),
@@ -830,7 +831,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           if (walker && lastSeq >= 0) walker.swingAt = now + playback.delay;
         }
         if (fresh.length && lastSeq >= 0) dirty = true;
-        if (lastSeq >= 0) for (const one of fresh) await setBlock(one.x, one.y, one.z, one.to, one.place);
+        if (lastSeq >= 0) for (const one of fresh) await setBlock(one.x, one.y, one.z, one.to, one.place, !!one.player);
         lastSeq = Math.max(lastSeq, ...state.blocks.map((one) => one.seq ?? 0), 0);
         if (changed.size || flashes.children.length) dirty = true;
         for (const tile of changed) redraw(tile);

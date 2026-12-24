@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BlockLook } from "../../lib/bindings";
-import { buildTile, dryOf, kindFlags, looksWanted, wideTile, withSea, type TileInput } from "./tileBuild";
+import { buildTile, decodeCells, decodeLight, dryOf, kindFlags, looksWanted, wideTile, withSea, type TileInput } from "./tileBuild";
 
 const cube: BlockLook = {
   boxes: [{ from: [0, 0, 0], to: [16, 16, 16], spin: null, faces: [0, 1, 2, 3, 4, 5].map((dir) => ({ join: null, dir, texture: "block/stone", tint: 0xffffff, uv: [0, 0, 16, 16], turn: 0, biome: 0 })) }],
@@ -160,5 +160,14 @@ describe("kindFlags", () => {
     cells[at(0, 1, 1)] = 3;
     const beside = buildTile(input(names, [null, slab, slab, cube]), cells).clear!;
     expect([...beside.position].filter((_, spot) => spot % 3 === 0).every((_, at, all) => !(at % 4 === 0 && all.slice(at, at + 4).every((x) => Math.abs(x - 1) < 0.01)))).toBe(true);
+  });
+});
+
+describe("packed boxes", () => {
+  it("spreads runs back into cells and light", () => {
+    const text = (bytes: number[]) => "~" + btoa(String.fromCharCode(...bytes));
+    expect([...decodeCells(text([5, 0, 0, 0, 1, 0, 7, 0]))]).toEqual([0, 0, 0, 0, 0, 7]);
+    expect([...decodeLight(text([3, 9, 1, 240]))!]).toEqual([9, 9, 9, 240]);
+    expect([...decodeCells(btoa(String.fromCharCode(1, 0, 2, 1)))]).toEqual([1, 258]);
   });
 });

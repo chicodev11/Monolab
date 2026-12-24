@@ -194,6 +194,30 @@ fn collect_java_from(root: &Path, depth: u32, found: &mut Vec<PathBuf>) {
     }
 }
 
+pub fn running_javas() -> Vec<(u32, String, u64)> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    let mut system = System::new();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    let pids: Vec<sysinfo::Pid> = system
+        .processes()
+        .iter()
+        .filter(|(_, one)| {
+            let name = one.name().to_string_lossy().to_ascii_lowercase();
+            matches!(name.trim_end_matches(".exe"), "java" | "javaw" | "pumpkin")
+        })
+        .map(|(pid, _)| *pid)
+        .collect();
+    let kind = ProcessRefreshKind::nothing().with_memory().with_cmd(UpdateKind::Always);
+    system.refresh_processes_specifics(ProcessesToUpdate::Some(&pids), true, kind);
+    pids.iter()
+        .filter_map(|pid| {
+            let one = system.process(*pid)?;
+            let words: Vec<String> = one.cmd().iter().map(|word| word.to_string_lossy().into_owned()).collect();
+            Some((pid.as_u32(), words.join(" "), one.memory()))
+        })
+        .collect()
+}
+
 pub(crate) fn scan_installed_javas(app: &AppHandle) -> Vec<JavaRuntime> {
     let mut candidates: Vec<(PathBuf, String)> = Vec::new();
 

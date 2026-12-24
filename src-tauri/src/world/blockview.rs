@@ -70,6 +70,8 @@ pub struct BlockArea {
     pub z1: i32,
     #[serde(default)]
     pub deep: bool,
+    #[serde(default)]
+    pub packed: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
@@ -333,6 +335,7 @@ pub struct Reader {
     column_top: Vec<i32>,
     floor: Option<i32>,
     deep: bool,
+    packed: bool,
 }
 
 impl Reader {
@@ -352,7 +355,13 @@ impl Reader {
             column_top: vec![i32::MIN; columns],
             floor: None,
             deep: false,
+            packed: false,
         }
+    }
+
+    pub fn packed(mut self, packed: bool) -> Reader {
+        self.packed = packed;
+        self
     }
 
     fn id(&mut self, name: &str) -> u16 {
@@ -499,10 +508,6 @@ impl Reader {
             b.y0 = low;
             b.y1 = top;
         }
-        let mut raw = Vec::with_capacity(cells.len() * 2);
-        for one in cells {
-            raw.extend_from_slice(&one.to_le_bytes());
-        }
         BlockBox {
             x: b.x0,
             y: b.y0,
@@ -512,8 +517,8 @@ impl Reader {
             depth: b.depth(),
             names: self.names,
             colors,
-            cells: base64::engine::general_purpose::STANDARD.encode(raw),
-            light: base64::engine::general_purpose::STANDARD.encode(light),
+            cells: cells_text(cells, self.packed),
+            light: light_text(light, self.packed),
             missing: self.missing,
             floor,
             tints: self.biome_names.iter().flat_map(|name| palette.tints(palette.biomes.get(name))).collect(),
@@ -524,6 +529,27 @@ impl Reader {
             },
         }
     }
+}
+
+fn runs<T: PartialEq + Copy>(list: &[T], most: usize) -> impl Iterator<Item = (usize, T)> + '_ {
+    list.chunk_by(|one, other| one == other).flat_map(move |run| run.chunks(most)).map(|run| (run.len(), run[0]))
+}
+
+fn text_of(raw: Vec<u8>, short: Option<Vec<u8>>) -> String {
+    let engine = base64::engine::general_purpose::STANDARD;
+    match short.filter(|one| one.len() < raw.len()) {
+        Some(short) => format!("~{}", engine.encode(short)),
+        None => engine.encode(raw),
+    }
+}
+
+fn cells_text(cells: &[u16], packed: bool) -> String {
+    let short = packed.then(|| runs(cells, 0xffff).flat_map(|(count, id)| [count as u16, id]).flat_map(u16::to_le_bytes).collect());
+    text_of(cells.iter().copied().flat_map(u16::to_le_bytes).collect(), short)
+}
+
+fn light_text(light: &[u8], packed: bool) -> String {
+    text_of(light.to_vec(), packed.then(|| runs(light, 0xff).flat_map(|(count, one)| [count as u8, one]).collect()))
 }
 
 fn guess(name: &str) -> u32 {
@@ -694,6 +720,16 @@ mod tests {
         assert_eq!(Bounds::fit(-2, 0, -2, 1, 1, 1).regions().len(), 4);
         reader.region(0, 0, None);
         assert!(reader.finish(&Palette::empty(), &[]).missing);
+    }
+
+    #[test]
+    fn packs_long_runs_only_when_shorter() {
+        let read = |text: &str| base64::engine::general_purpose::STANDARD.decode(text).unwrap();
+        assert_eq!(read(cells_text(&[0, 0, 0, 7], true).strip_prefix('~').unwrap_or("")), Vec::<u8>::new());
+        assert_eq!(read(cells_text(&[0, 0, 0, 0, 0, 7], true).strip_prefix('~').unwrap()), [5, 0, 0, 0, 1, 0, 7, 0]);
+        assert_eq!(read(&cells_text(&[1, 2], true)), [1, 0, 2, 0]);
+        assert_eq!(read(light_text(&[9; 300], true).strip_prefix('~').unwrap()), [255, 9, 45, 9]);
+        assert!(!light_text(&[9; 300], false).starts_with('~'));
     }
 
     #[test]

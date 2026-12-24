@@ -475,14 +475,28 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
   return { solid: solid.part(), plants: plants.part(), clear: clear.part() };
 }
 
-export function decodeCells(text: string) {
+function spread<T extends Uint8Array | Uint16Array>(pairs: ArrayLike<number>, make: (length: number) => T): T {
+  let length = 0;
+  for (let at = 0; at < pairs.length; at += 2) length += pairs[at];
+  const out = make(length);
+  let from = 0;
+  for (let at = 0; at < pairs.length; at += 2) {
+    out.fill(pairs[at + 1], from, from + pairs[at]);
+    from += pairs[at];
+  }
+  return out;
+}
+
+export function decodeCells(text: string): Uint16Array {
+  if (text.startsWith("~")) return spread(decodeCells(text.slice(1)), (length) => new Uint16Array(length));
   const raw = atob(text);
   const out = new Uint16Array(raw.length >> 1);
   for (let at = 0; at < out.length; at++) out[at] = raw.charCodeAt(at * 2) | (raw.charCodeAt(at * 2 + 1) << 8);
   return out;
 }
 
-export function decodeLight(text: string) {
+export function decodeLight(text: string): Uint8Array | null {
+  if (text.startsWith("~")) return spread(decodeLight(text.slice(1)) ?? new Uint8Array(), (length) => new Uint8Array(length));
   return text ? Uint8Array.from(atob(text), (one) => one.charCodeAt(0)) : null;
 }
 

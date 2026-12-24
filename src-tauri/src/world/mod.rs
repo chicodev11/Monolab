@@ -1,4 +1,5 @@
 pub mod advancements;
+pub mod artstore;
 pub mod blockview;
 pub mod chunkstats;
 pub mod chunky;

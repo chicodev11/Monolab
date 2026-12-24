@@ -204,6 +204,7 @@ fn area_of(one: &Incident) -> BlockArea {
         y1: one.y + TALL - 1,
         z1: one.z + SIDE - 1,
         deep: false,
+        packed: false,
     }
 }
 

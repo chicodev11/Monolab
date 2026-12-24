@@ -10,6 +10,7 @@ use tauri::AppHandle;
 use zip::ZipArchive;
 
 use crate::app::locks::LockExt;
+use crate::world::artstore;
 use crate::{far_list, far_read_bytes, instance_data_dir, is_far, remote, ServerInstance};
 
 const FRESH: Duration = Duration::from_secs(300);
@@ -44,9 +45,34 @@ struct Source {
     inner: Option<String>,
 }
 
+enum Spot {
+    Zip(usize, Option<String>),
+    Kept(usize, i64),
+}
+
+impl Spot {
+    fn source(&self) -> usize {
+        match self {
+            Spot::Zip(at, _) | Spot::Kept(at, _) => *at,
+        }
+    }
+}
+
+struct Shelf(HashMap<String, i64>);
+
+impl Assets for Shelf {
+    fn bytes(&mut self, path: &str) -> Option<Vec<u8>> {
+        artstore::body(*self.0.get(path)?)
+    }
+
+    fn has(&mut self, path: &str) -> bool {
+        self.0.contains_key(path)
+    }
+}
+
 pub struct Pack {
     sources: Vec<Source>,
-    index: HashMap<String, (usize, Option<String>)>,
+    index: HashMap<String, Spot>,
     open: HashMap<usize, AnyZip>,
     packed: usize,
 }
@@ -105,7 +131,7 @@ pub fn layout_of<A: Assets>(zip: &mut A, names: &[String], format: u32) -> Layou
     Layout { root, meta, files }
 }
 
-fn wanted(name: &str) -> bool {
+pub fn wanted(name: &str) -> bool {
     name.starts_with("assets/")
         && (name.contains("/blockstates/") || name.contains("/items/") || name.contains("/models/") || name.contains("/textures/"))
         && [".json", ".png", ".obj", ".mtl"].iter().any(|end| name.ends_with(end))
@@ -126,18 +152,39 @@ fn names_of(zip: &AnyZip) -> Vec<String> {
 impl Pack {
     pub fn layered(packs: &[PathBuf], format: u32, jars: &[PathBuf]) -> Pack {
         let mut pack = Pack { sources: Vec::new(), index: HashMap::new(), open: HashMap::new(), packed: 0 };
+        let all: Vec<PathBuf> = packs.iter().chain(jars).cloned().collect();
+        let mut kept = artstore::sources(&all).into_iter().map(|one| artstore::index(one?));
         for path in packs {
+            let at = pack.sources.len();
+            if let Some(rows) = kept.next().flatten() {
+                let names: Vec<String> = rows.iter().map(|(name, _)| name.clone()).collect();
+                let mut shelf = Shelf(rows.into_iter().collect());
+                for (inside, name) in layout_of(&mut shelf, &names, format).files {
+                    if let Some(art) = shelf.0.get(&name) {
+                        pack.index.entry(inside).or_insert(Spot::Kept(at, *art));
+                    }
+                }
+                pack.sources.push(Source { path: path.clone(), inner: None });
+                continue;
+            }
             let Some(mut zip) = open_zip(path, None) else { continue };
             let names = names_of(&zip);
-            let at = pack.sources.len();
             for (inside, name) in layout_of(&mut zip, &names, format).files {
                 let real = (inside != name).then_some(name);
-                pack.index.entry(inside).or_insert((at, real));
+                pack.index.entry(inside).or_insert(Spot::Zip(at, real));
             }
             pack.sources.push(Source { path: path.clone(), inner: None });
         }
         pack.packed = pack.sources.len();
         for path in jars {
+            if let Some(rows) = kept.next().flatten() {
+                let at = pack.sources.len();
+                for (name, art) in rows.into_iter().filter(|(name, _)| wanted(name)) {
+                    pack.index.entry(name).or_insert(Spot::Kept(at, art));
+                }
+                pack.sources.push(Source { path: path.clone(), inner: None });
+                continue;
+            }
             let Some(mut zip) = open_zip(path, None) else { continue };
             let names = names_of(&zip);
             pack.add(path, None, &names);
@@ -156,7 +203,7 @@ impl Pack {
         let mut used = false;
         for name in names.iter().filter(|name| wanted(name)) {
             used = true;
-            self.index.entry(name.clone()).or_insert((at, None));
+            self.index.entry(name.clone()).or_insert(Spot::Zip(at, None));
         }
         if used {
             self.sources.push(Source { path: path.to_path_buf(), inner: inner.map(str::to_string) });
@@ -164,7 +211,7 @@ impl Pack {
     }
 
     pub fn names(&self) -> impl Iterator<Item = (&String, bool)> {
-        self.index.iter().map(|(name, (at, _))| (name, *at < self.packed))
+        self.index.iter().map(|(name, spot)| (name, spot.source() < self.packed))
     }
 
     pub fn close(&mut self) {
@@ -174,8 +221,10 @@ impl Pack {
 
 impl Assets for Pack {
     fn bytes(&mut self, path: &str) -> Option<Vec<u8>> {
-        let (at, real) = self.index.get(path)?;
-        let at = *at;
+        let (at, real) = match self.index.get(path)? {
+            Spot::Kept(_, art) => return artstore::body(*art),
+            Spot::Zip(at, real) => (*at, real),
+        };
         if let std::collections::hash_map::Entry::Vacant(slot) = self.open.entry(at) {
             let source = &self.sources[at];
             slot.insert(open_zip(&source.path, source.inner.as_deref())?);

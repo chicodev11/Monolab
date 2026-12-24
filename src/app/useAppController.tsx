@@ -875,6 +875,7 @@ export function useAppController() {
   const [browsePath, setBrowsePath] = useState("");
   const [browseEntries, setBrowseEntries] = useState<BrowseEntry[]>([]);
   const [serverIcons, setServerIcons] = useState<Record<string, string>>({});
+  const iconsAsked = useRef(new Set<string>());
   const [fileContent, setFileContent] = useState("");
   const [fileSaved, setFileSaved] = useState("");
   const [openTabs, setOpenTabs] = useState<string[]>([]);
@@ -1647,12 +1648,14 @@ ${payload.plugin}`;
   }, [instances, startingServer]);
   useEffect(() => {
     for (const instance of instances) {
-      if (instance.id in serverIcons) continue;
+      if (instance.id in serverIcons || iconsAsked.current.has(instance.id)) continue;
+      iconsAsked.current.add(instance.id);
       void commands.getServerIcon(instance.id)
         .then((icon) =>
           setServerIcons((current) => ({ ...current, [instance.id]: icon ?? "" })),
         )
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => iconsAsked.current.delete(instance.id));
     }
   }, [instances, serverIcons]);
   const javaPeriod = period(15_000, attention);

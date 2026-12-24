@@ -892,6 +892,7 @@ export type BlockArea = {
 	y1: number,
 	z1: number,
 	deep?: boolean,
+	packed?: boolean,
 };
 
 export type BlockBox = {

@@ -79,6 +79,9 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     () => (alpha && deepFlag ? { span: 512, go: (x: number, z: number, span: number) => setDeep({ center: { x, z }, span }) } : null),
     [alpha, deepFlag],
   );
+  useEffect(() => {
+    if (deepGo && !server.remoteHost && !server.panelHost) void commands.blockSkins(server.id, []).catch(() => undefined);
+  }, [deepGo, server.id, server.remoteHost, server.panelHost]);
   const leaveDeep = useCallback((x: number, z: number, span: number) => {
     setDeep(null);
     setMapFocus({ x, z, span, n: ++focusSerial });

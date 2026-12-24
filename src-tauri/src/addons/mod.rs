@@ -20,6 +20,10 @@ use std::{
 };
 use zip::ZipArchive;
 
+use crate::world::artstore;
+
+const ICON_SIDE: u32 = 128;
+
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledAddon {
@@ -304,6 +308,19 @@ fn links_from(found: &Descriptors) -> (Vec<String>, Vec<String>) {
     (tidy(ids), tidy(needs))
 }
 
+fn small_icon(bytes: &[u8]) -> Option<Vec<u8>> {
+    if bytes.len() < 16 * 1024 {
+        return None;
+    }
+    let image = image::load_from_memory(bytes).ok()?;
+    if image.width().max(image.height()) <= ICON_SIDE {
+        return None;
+    }
+    let mut out = std::io::Cursor::new(Vec::new());
+    image.thumbnail(ICON_SIDE, ICON_SIDE).to_rgba8().write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner()).filter(|small| small.len() < bytes.len())
+}
+
 fn icon_from(zip: &mut ZipArchive<fs::File>, found: &Descriptors) -> Option<String> {
     let mut named: Option<String> = None;
     if let Some(text) = &found.fabric {
@@ -339,12 +356,14 @@ fn icon_from(zip: &mut ZipArchive<fs::File>, found: &Descriptors) -> Option<Stri
         if entry.read_to_end(&mut bytes).is_err() || bytes.is_empty() {
             continue;
         }
+        let bytes = small_icon(&bytes).unwrap_or(bytes);
         use base64::Engine;
         return Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)));
     }
     None
 }
 
+#[derive(Serialize, serde::Deserialize)]
 pub struct JarFacts {
     pub display_name: String,
     pub version: String,
@@ -357,6 +376,10 @@ pub struct JarFacts {
 }
 
 pub fn read_jar(path: &Path, kind: &str) -> JarFacts {
+    artstore::facts(kind, path, || read_jar_now(path, kind))
+}
+
+fn read_jar_now(path: &Path, kind: &str) -> JarFacts {
     let fallback = path.file_stem().and_then(|value| value.to_str()).unwrap_or("unknown").to_string();
     let blank = |metadata: &str| JarFacts {
         display_name: fallback.clone(),
@@ -454,8 +477,8 @@ pub fn scan(instance_path: &Path) -> Vec<InstalledAddon> {
         }
         found.extend(
             crate::in_parallel(jars, |(path, file_name, enabled)| {
-                let (mod_id, display_name, version) = jar_identity(&path);
-                let sha512 = sha512_of(&path).ok()?;
+                let sha512 = artstore::sha512(&path).ok()?;
+                let (mod_id, display_name, version) = artstore::facts("identity", &path, || jar_identity(&path));
                 Some(InstalledAddon {
                     file_name,
                     mod_id,

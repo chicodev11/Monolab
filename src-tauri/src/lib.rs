@@ -6161,6 +6161,7 @@ pub fn run() {
             app::data_root::init(app.handle());
             if let Ok(root) = app.path().monolab_data_dir() {
                 app::db::open(&root);
+                world::artstore::tidy_later();
             }
             app::tray::build(app.handle())?;
             fit_main_to_screen(app.handle());
