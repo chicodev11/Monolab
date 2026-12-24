@@ -31,8 +31,9 @@ export function layoutPins(placed: PlacedPin[], widthOf = labelWidth): { lifts: 
     .filter((one) => one.pin.kind !== "death")
     .sort((a, b) => rank(a) - rank(b) || (a.pin.label < b.pin.label ? -1 : a.pin.label > b.pin.label ? 1 : 0));
   const tags = list.map(({ pin, x, y }): Tag => {
-    const extra = widthOf(pin.label) + GAP;
-    return { x: x + (pin.kind === "spawn" ? -extra : extra) / 2, y: y + FACE / 2, width: FACE + extra, height: FACE, stays: true };
+    const width = widthOf(pin.label);
+    const side = (FACE + width) / 2 + GAP;
+    return { x: x + (pin.kind === "spawn" ? -side : side), y: y + FACE / 2, width, height: FACE, stays: true };
   });
   const lifts = stack(tags);
   return {

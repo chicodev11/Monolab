@@ -5,7 +5,7 @@ const at = (label: string, x: number, y: number, kind: PlacedPin["pin"]["kind"] 
 const wide = () => 60;
 
 describe("layoutPins", () => {
-  it("keeps separate pins in place and piles up close ones by name", () => {
+  it("leaves names that do not touch and piles up close ones by name", () => {
     const { lifts } = layoutPins([at("bob", 100, 100), at("amy", 102, 100), at("far", 400, 100)], wide);
     expect(Object.fromEntries(lifts)).toEqual({ amy: 0, bob: 25, far: 0 });
   });

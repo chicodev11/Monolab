@@ -758,7 +758,7 @@ body.drag-scrolling * {
   position: absolute;
   top: 50%;
   left: calc(100% + 4px);
-  transform: translateY(-50%);
+  transform: translateY(calc(-50% - var(--lift, 0px)));
   padding: 2px 8px;
   border-radius: var(--r-xs);
   background: rgb(0 0 0 / 60%);

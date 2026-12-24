@@ -3,7 +3,7 @@ import { CopyIcon } from "../../components/ui/CopyIcon";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { lastViews } from "./views";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MapPin } from "./pins";
 import { useSmoothPins } from "./pins";
 import { PinBody, deathName, pinClass } from "./MapPins";
@@ -834,7 +834,7 @@ export function WorldMap({
                 className={`${pinClass(pin)} ${lift === null ? "bare" : ""}`}
                 key={pin.key}
                 title={pin.kind === "player" && !pin.online ? tr("{0} · offline. Last known location.", [pin.label]) : undefined}
-                style={{ left: `${x}px`, top: `${y - (lift ?? 0)}px`, transform: "translate(-50%, -50%)" }}
+                style={{ left: `${x}px`, top: `${y}px`, transform: "translate(-50%, -50%)", "--lift": `${lift ?? 0}px` } as CSSProperties}
               >
                 <PinBody pin={pin} />
               </span>

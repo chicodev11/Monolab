@@ -611,7 +611,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         if (!element) continue;
         const lift = lifts.get(pin.key);
         element.style.display = "";
-        element.style.transform = `translate(${Math.round(x)}px, ${Math.round(y - (lift ?? 0))}px) translate(-50%, -50%)`;
+        element.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
+        element.style.setProperty("--lift", `${lift ?? 0}px`);
         element.classList.toggle("bare", lift === null);
       }
       arrangeLabels(scene, camera, wide, high, tags);
