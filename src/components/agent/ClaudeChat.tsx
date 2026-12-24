@@ -958,6 +958,10 @@ export function ClaudeChat({
           const box = event.currentTarget;
           stick.current = tail.onScroll(box);
         }}
+        onLoadCapture={(event) => {
+          const box = event.currentTarget;
+          if (stick.current) box.scrollTop = box.scrollHeight;
+        }}
       >
         {empty && !opening && (
           <div className="chat-hello">

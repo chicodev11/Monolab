@@ -579,6 +579,10 @@ export function AcpPanel({
               const box = event.currentTarget;
               stick.current = tail.onScroll(box);
             }}
+            onLoadCapture={(event) => {
+              const box = event.currentTarget;
+              if (stick.current) box.scrollTop = box.scrollHeight;
+            }}
           >
             {lines.length === 0 && (
               <div className="chat-hello">
