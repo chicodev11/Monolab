@@ -1092,33 +1092,6 @@ export function AddonsPage({ app }: { app: AppController }) {
           {tabAddons.length > 0 && (
           <div className="list-filters list-toolbar">
               <SearchField className="addon-search list-search" value={addonQuery} onChange={setAddonQuery} placeholder={tr("Search")} />
-            {tabAddons.length > 0 && (
-              <Dropdown
-                className="addon-sort"
-                label={tr("Sort by")}
-                value={addonSort}
-                onChange={setAddonSort}
-                order={{ desc: addonDesc, onChange: setAddonDesc }}
-                options={[
-                  { value: "name", label: tr("Name") },
-                  { value: "kind", label: tr("Type") },
-                ]}
-              />
-            )}
-            <Dropdown
-              className="addon-sort"
-              label={tr("Group by")}
-              value={addonView}
-              onChange={(next) => {
-                setAddonView(next);
-                localStorage.setItem("monolab-addon-view", next);
-              }}
-              options={[
-                { value: "none", label: tr("No groups") },
-                { value: "group", label: tr("Custom groups") },
-                { value: "state", label: tr("Enabled / disabled") },
-              ]}
-            />
             {addonCounts.update > 0 && (
               <button
                 className="button ghost small"
@@ -1127,17 +1100,6 @@ export function AddonsPage({ app }: { app: AppController }) {
               >
                 <Icon name="import" />
                 {isOff(selected.status) || selected.remoteHost ? tr("Update all") : tr("Download and queue")}
-              </button>
-            )}
-            {tabAddons.length > 0 && (
-              <button
-                className="icon-button"
-                disabled={checkingUpdates}
-                aria-label={checkingUpdates ? tr("Checking…") : tr("Refresh")}
-                data-tip={checkingUpdates ? tr("Checking…") : tr("Refresh")}
-                onClick={() => void loadTool("addons")}
-              >
-                <Icon name="refresh" />
               </button>
             )}
           </div>
@@ -1186,9 +1148,21 @@ export function AddonsPage({ app }: { app: AppController }) {
                 </>
               );
             })()}
+            {tabAddons.length > 0 && (
+              <button
+                className="icon-button"
+                disabled={checkingUpdates}
+                aria-label={checkingUpdates ? tr("Checking…") : tr("Refresh")}
+                data-tip={checkingUpdates ? tr("Checking…") : tr("Refresh")}
+                onClick={() => void loadTool("addons")}
+              >
+                <Icon name="refresh" />
+              </button>
+            )}
           </div>
 
           {tabAddons.length > 0 && (
+            <div className="addon-filter-row">
             <div className="filter-chips" role="group" aria-label={tr("Filter")}>
               {[
                 { id: "all", label: tr("All"), count: tabAddons.length },
@@ -1227,6 +1201,34 @@ export function AddonsPage({ app }: { app: AppController }) {
                   {chip.label}
                 </button>
               ))}
+            </div>
+            <div className="addon-arrange">
+              <Dropdown
+                className="addon-sort"
+                label={tr("Sort by")}
+                value={addonSort}
+                onChange={setAddonSort}
+                order={{ desc: addonDesc, onChange: setAddonDesc }}
+                options={[
+                  { value: "name", label: tr("Name") },
+                  { value: "kind", label: tr("Type") },
+                ]}
+              />
+              <Dropdown
+                className="addon-sort"
+                label={tr("Group by")}
+                value={addonView}
+                onChange={(next) => {
+                  setAddonView(next);
+                  localStorage.setItem("monolab-addon-view", next);
+                }}
+                options={[
+                  { value: "none", label: tr("No groups") },
+                  { value: "group", label: tr("Custom groups") },
+                  { value: "state", label: tr("Enabled / disabled") },
+                ]}
+              />
+            </div>
             </div>
           )}
 
