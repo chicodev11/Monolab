@@ -181,7 +181,7 @@ pub fn read_mst(bytes: &[u8]) -> Option<(RegionStats, Grid)> {
         let status = take(&mut at, 1)?[0] as i8;
         let version = int(take(&mut at, 4)?);
         let entity = int(take(&mut at, 4)?);
-        stats.inhabited[index] = (inhabited >= 0).then(|| inhabited as f64 / 1200.0);
+        stats.inhabited[index] = (inhabited >= 0).then_some(inhabited as f64 / 1200.0);
         stats.updated[index] = (updated > 0).then_some(f64::from(updated as u32));
         stats.size[index] = (size > 0).then_some(f64::from(size));
         stats.block_entities[index] = (block_entities >= 0).then_some(f64::from(block_entities));
