@@ -177,8 +177,8 @@
 .pregen-progress-head code { font-family: var(--code); font-size: var(--fs-label); color: var(--text-2); }
 .pregen-progress-head .muted { font-size: var(--fs-label); }
 .pregen-percent { margin-left: auto; font-variant-numeric: tabular-nums; }
-.pregen-progress .progress-track { height: 8px; border-radius: var(--r-full); background: var(--raise); overflow: hidden; }
-.pregen-progress .progress-track > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width 400ms var(--ease); }
+.pregen-progress .progress-track, .map-float-pregen .progress-track { height: 8px; border-radius: var(--r-full); background: var(--raise); overflow: hidden; }
+.pregen-progress .progress-track > span, .map-float-pregen .progress-track > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width 400ms var(--ease); }
 .pregen-progress.state-finished .progress-track > span { background: var(--text); }
 .pregen-progress-actions { display: flex; gap: 8px; }
 .trim-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }

@@ -6,6 +6,8 @@ pub const FILE: &str = "deaths.json";
 const MOST: usize = 1_000;
 const MOST_EACH: usize = 20;
 const MOST_TEXT: usize = 300;
+const MOST_KEY: usize = 200;
+const MOST_HIDDEN: usize = 5_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +37,16 @@ pub fn read(text: &str) -> Vec<Death> {
     found
 }
 
+pub fn hide(kept: &mut Vec<String>, keys: Vec<String>) {
+    for key in keys {
+        if key.len() <= MOST_KEY && !kept.contains(&key) {
+            kept.push(key);
+        }
+    }
+    let extra = kept.len().saturating_sub(MOST_HIDDEN);
+    kept.drain(..extra);
+}
+
 fn death_of(one: &serde_json::Value) -> Option<Death> {
     let word = |key: &str| one.get(key).and_then(serde_json::Value::as_str);
     let number = |key: &str| one.get(key).and_then(serde_json::Value::as_f64).filter(|value| value.is_finite());
@@ -62,6 +74,15 @@ mod tests {
         assert_eq!(found[1].dimension, "minecraft:the_nether");
         assert_eq!((found[1].x, found[1].y, found[1].z), (1.5, 64.0, -2.2));
         assert_eq!(found[1].text, "Steve tried to swim in lava");
+    }
+
+    #[test]
+    fn hides_each_death_once() {
+        let mut kept = vec!["a".to_string()];
+        hide(&mut kept, vec!["a".into(), "b".into(), "x".repeat(MOST_KEY + 1)]);
+        assert_eq!(kept, ["a", "b"]);
+        hide(&mut kept, (0..MOST_HIDDEN).map(|at| at.to_string()).collect());
+        assert_eq!((kept.len(), kept[0].as_str()), (MOST_HIDDEN, "0"));
     }
 
     #[test]

@@ -2,10 +2,11 @@ import { copyText } from "../../lib/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
+import type { Pregen } from "./pregen";
 import { lastViews } from "./views";
 import { memo, type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MapPin } from "./pins";
-import { useSmoothPins } from "./pins";
+import { useLivePins, useSmoothPins } from "./pins";
 import { PinBody, deathName, pinClass } from "./MapPins";
 import { layoutPins } from "./pinLayout";
 import { Dropdown } from "../ui/Dropdown";
@@ -129,9 +130,13 @@ export function WorldMap({
   onView3d,
   onDeep,
   onPin,
+  onPinMenu,
   onPlayer,
   showPins,
   onShowPins,
+  pregen,
+  feed = null,
+  realm,
 }: {
   pins: MapPin[];
   onPick?: (x: number, z: number) => void;
@@ -151,12 +156,16 @@ export function WorldMap({
   dots?: { x: number; z: number; place: boolean }[] | null;
   onView3d?: ((area: MapArea, whole?: boolean) => void) | null;
   onPin?: (pin: MapPin) => void;
+  onPinMenu?: (pin: MapPin, x: number, y: number) => void;
   onPlayer?: ((pin: MapPin, x: number, y: number) => void) | null;
   showPins: boolean;
   onShowPins: (on: boolean) => void;
+  pregen?: Pregen | null;
+  feed?: string | null;
+  realm: string;
   onDeep?: { span: number; go: (x: number, z: number, span: number) => void } | null;
 }) {
-  const drawn = useSmoothPins(pins, true);
+  const drawn = useSmoothPins(useLivePins(pins, feed, realm), true);
   const box = useRef<HTMLDivElement>(null);
   const [view, setViewState] = useState({ zoom: start.level, x: start.x - 450 * 2 ** start.level, z: start.z - 300 * 2 ** start.level });
   const viewRef = useRef(view);
@@ -358,6 +367,8 @@ export function WorldMap({
     if (!wide && wasWide.current === true) {
       glide.current = null;
       cancelAnimationFrame(frame.current);
+      setArea(null);
+      setStay(null);
       onDeep.go(view.x + seen / 2, view.z + (size.h * 2 ** view.zoom) / 2, seen);
     }
     wasWide.current = wide;
@@ -804,6 +815,17 @@ export function WorldMap({
         <canvas ref={gridCanvas} className="map-chunks" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
         <canvas ref={overlay} className="map-chunks" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
         <canvas ref={dotCanvas} className="map-chunks" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
+        {pregen?.area && pregen.state !== "finished" && (() => {
+          const { x, z, rx, rz, round } = pregen.area;
+          const a = toScreen(x - rx, z - rz);
+          const b = toScreen(x + rx, z + rz);
+          return <div className={`map-pregen${round ? " round" : ""}`} style={{ left: `${a.left}px`, top: `${a.top}px`, width: `${b.left - a.left}px`, height: `${b.top - a.top}px` }} />;
+        })()}
+        {pregen?.current && pregen.state === "running" && (() => {
+          const a = toScreen(pregen.current[0] * 16 + 8, pregen.current[1] * 16 + 8);
+          const side = Math.max(8, 16 / bpp);
+          return <div className="map-pregen-now" style={{ left: `${a.left - side / 2}px`, top: `${a.top - side / 2}px`, width: `${side}px`, height: `${side}px` }} />;
+        })()}
         {area && (() => {
           const a = toScreen(area.minX, area.minZ);
           const b = toScreen(area.maxX + 1, area.maxZ + 1);
@@ -825,8 +847,9 @@ export function WorldMap({
                   key={pin.key}
                   aria-label={deathName(pin)}
                   style={{ left: `${x}px`, top: `${y}px`, transform: "translate(-50%, -50%)" }}
-                  onPointerDown={(event) => event.button === 0 && event.stopPropagation()}
+                  onPointerDown={(event) => event.stopPropagation()}
                   onClick={() => onPin?.(pin)}
+                  onContextMenu={(event) => onPinMenu?.(pin, event.clientX, event.clientY)}
                 >
                   <PinBody pin={pin} />
                 </button>

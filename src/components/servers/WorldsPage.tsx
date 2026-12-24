@@ -19,6 +19,9 @@ import { ContextMenu } from "../ui/ContextMenu";
 import { Icon } from "../ui/Icon";
 import { type MapPin } from "../map/pins";
 import { playerItems } from "../map/playerItems";
+import { PlayerHead } from "../map/MapPins";
+import { PregenChip } from "../map/PregenChip";
+import { pregenIn, usePregen } from "../map/pregen";
 import { jumpToPlayer } from "../../lib/playerJump";
 import { copyText } from "../../lib/copy";
 import { ClipsPanel } from "../map/ClipsPanel";
@@ -78,6 +81,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [showPins, setShowPins] = useState(true);
   const [deep, setDeep] = useState<{ center: { x: number; z: number }; span: number; tilted?: boolean; landing?: number; first?: { name: string; eyes: boolean } } | null>(null);
   const realmList = useMemo(() => [...new Set(worlds.map((one) => one.realm || "overworld"))], [worlds]);
+  const pregen = usePregen(server.id, server.status === "running" && has(server.core, "pregen"));
+  const pregenHere = pregen && pregenIn(pregen.world, mapRealm) ? pregen : null;
   const [playerMenu, setPlayerMenu] = useState<{ pin: MapPin; x: number; y: number } | null>(null);
   const alpha = useAlpha();
   const deepFlag = useFlag("deep3d");
@@ -129,6 +134,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [playerSpots, setPlayerSpots] = useState<PlayerSpot[]>([]);
   const [deathsOn, setDeathsOn] = useState(deathsShown);
   const [recorded, setRecorded] = useState<Death[]>([]);
+  const [hiddenDeaths, setHiddenDeaths] = useState<string[]>([]);
+  const [deathMenu, setDeathMenu] = useState<{ pin: MapPin; x: number; y: number } | null>(null);
   const [deathPlayer, setDeathPlayer] = useState("");
   const [heads, setHeads] = useState<Record<string, string>>({});
   const [liveHeads, setLiveHeads] = useState<Record<string, string>>({});
@@ -234,6 +241,10 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     }
     const id = server.id;
     let gone = false;
+    void commands.hiddenDeaths(id).then(
+      (found) => !gone && setHiddenDeaths(found),
+      () => undefined,
+    );
     const pull = () =>
       void commands.listDeaths(id).then(
         (found) => !gone && setRecorded((old) => keepSame(old, found)),
@@ -256,7 +267,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
       .then((found) => setHeads((current) => ({ ...found, ...current })))
       .catch(() => undefined);
   }, [recorded]);
-  const deathsHere = useMemo(() => (deathsOn ? deathsIn(mergeDeaths(recorded, playerSpots), mapRealm) : []), [deathsOn, recorded, playerSpots, mapRealm]);
+  const deathsHere = useMemo(() => (deathsOn ? deathsIn(mergeDeaths(recorded, playerSpots), mapRealm).filter((one) => !hiddenDeaths.includes(one.key)) : []), [deathsOn, recorded, playerSpots, mapRealm, hiddenDeaths]);
   const deathPeople = useMemo(
     () => [...new Map(deathsHere.map((one) => [one.uuid, { uuid: one.uuid, name: one.name }])).values()].sort((a, b) => a.name.localeCompare(b.name)),
     [deathsHere],
@@ -266,6 +277,14 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     () => deathsHere.filter((one) => !deathPick || one.uuid === deathPick).map((one) => ({ ...one, icon: heads[one.uuid] || "" })),
     [deathsHere, deathPick, heads],
   );
+  async function deleteDeaths(marks: DeathMark[]) {
+    if (
+      marks.length > 1 &&
+      !(await confirm(tr("Delete all death locations shown here?"), tr("They disappear from the map only. The server's own records are untouched."), tr("Delete all"), true))
+    )
+      return;
+    await call(async () => setHiddenDeaths(await commands.hideDeaths(server.id, marks.map((one) => one.key))), marks.length > 1 ? tr("Death locations deleted.") : tr("Death location deleted."));
+  }
   function goToDeath(mark: Pick<DeathMark, "x" | "z">) {
     const [x, z] = [Math.floor(mark.x), Math.floor(mark.z)];
     setMapFocus({ x, z, n: ++focusSerial });
@@ -408,12 +427,12 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     if (typeof target !== "string") return;
     await call(() => commands.saveMapPng(target, png), tr("Saved the map as a picture."));
   }
-  async function bookmarkSpot(x: number, z: number) {
+  async function bookmarkSpot(x: number, z: number, at?: number) {
     const name = (
       await askText(tr("Bookmark X {0}, Z {1}", [x, z]), tr("Name"), "", tr("Save"))
     )?.trim();
     if (!name) return;
-    const y = (await commands.mapSurfaceHeight(server.id, mapRealm, x, z).catch(() => null)) ?? 64;
+    const y = at ?? (await commands.mapSurfaceHeight(server.id, mapRealm, x, z).catch(() => null)) ?? 64;
     const ok = await call(
       () =>
         commands.saveBookmark({
@@ -569,9 +588,9 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   async function fetchChunkStats(metric: string, rx: number, rz: number) {
     return await commands.chunkStats(server.id, mapRealm, metric, rx, rz);
   }
-  async function sendPlayerTo(name: string, x: number, z: number) {
+  async function sendPlayerTo(name: string, x: number, z: number, at?: number) {
     const instance = server;
-    const y = await commands.mapSurfaceHeight(instance.id, mapLayer, x, z).catch(() => null);
+    const y = at ?? (await commands.mapSurfaceHeight(instance.id, mapLayer, x, z).catch(() => null));
     const move = y == null ? `spreadplayers ${x + 0.5} ${z + 0.5} 0 1 false ${name}` : `tp ${name} ${x + 0.5} ${y} ${z + 0.5}`;
     const dimension = ({ overworld: "minecraft:overworld", nether: "minecraft:the_nether", end: "minecraft:the_end" } as Record<string, string>)[mapRealm];
     const line = dimension && !isNative(instance.core) ? `execute in ${dimension} run ${move}` : move;
@@ -693,6 +712,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                             }}
                             onPlayer={setDeathPlayer}
                             onFocus={goToDeath}
+                            onDelete={(marks) => void deleteDeaths(marks)}
                           />
                         ),
                       },
@@ -792,7 +812,10 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   fetchTile={fetchMapTile}
                   changes={fetchMapChanges}
                   pins={[...deathPins, ...mapPins]}
+                  realm={mapRealm}
+                  feed={deepGo && !deep && !view3d && running && livePeriod !== null && live?.players.length ? server.id : null}
                   onPin={goToDeath}
+                  onPinMenu={(pin, x, y) => setDeathMenu({ pin, x, y })}
                   onPlayer={deepGo && server.status === "running" ? (pin, x, y) => setPlayerMenu({ pin, x, y }) : null}
                   showPins={showPins}
                   onShowPins={setShowPins}
@@ -813,6 +836,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                       : null
                   }
                   onDeep={deepGo}
+                  pregen={pregenHere}
                   onRollbackArea={blockLogOn && addon?.installed ? (box) => setRollback({ world: worldOfRealm(mapRealm), box }) : null}
                   onDeleteArea={!server.panelHost && ["overworld", "nether", "end"].includes(mapRealm) ? (area) => void deleteAreaChunks(area) : null}
                   onPregenArea={
@@ -838,6 +862,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                 x={playerMenu.x}
                 y={playerMenu.y}
                 onClose={() => setPlayerMenu(null)}
+                head={<PlayerHead name={playerMenu.pin.label} icon={playerMenu.pin.icon} />}
                 items={playerItems(
                   playerMenu.pin.label,
                   null,
@@ -848,6 +873,19 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   },
                   () => jumpToPlayer(server.id, playerMenu.pin.label),
                 )}
+              />
+            )}
+            {deathMenu && (
+              <ContextMenu
+                x={deathMenu.x}
+                y={deathMenu.y}
+                onClose={() => setDeathMenu(null)}
+                head={<PlayerHead name={deathMenu.pin.label} icon={deathMenu.pin.icon} />}
+                items={[
+                  { label: tr("Copy coordinates"), icon: "copy", onSelect: () => copyText([deathMenu.pin.x, deathMenu.pin.y ?? 64, deathMenu.pin.z].map(Math.floor).join(" ")) },
+                  "-",
+                  { label: tr("Delete"), icon: "trash", danger: true, onSelect: () => void deleteDeaths(deaths.filter((one) => `death-${one.key}` === deathMenu.pin.key)) },
+                ]}
               />
             )}
             {deepGo && deep && !view3d && (
@@ -869,10 +907,15 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   showPins={showPins}
                   onShowPins={setShowPins}
                   onExit={leaveDeep}
+                  onPinMenu={(pin, x, y) => setDeathMenu({ pin, x, y })}
+                  onMark={(x, z, y) => void bookmarkSpot(x, z, y)}
+                  onSend={server.status === "running" ? (name, x, z, y) => void sendPlayerTo(name, x, z, y) : null}
+                  onRollback={blockLogOn && addon?.installed ? (spot) => setRollback({ world: worldOfRealm(mapRealm), spot }) : null}
                   build={onWeb ? null : { why: !blockLogOn ? tr("Placing blocks needs a Paper, Purpur, Leaf or Folia server.") : !addon?.installed ? tr("Install the Monolab add-on first.") : server.status !== "running" ? tr("Start the server first.") : "" }}
                 />
               </Suspense>
             )}
+            {pregenHere && !view3d && <PregenChip serverId={server.id} pregen={pregenHere} onError={(cause) => onError(trBack(String(cause)))} />}
             {alpha && view3d?.inline && (
               <Suspense fallback={null}>
                 <BlockView3D inline serverId={server.id} area={view3d.area} changes={view3d.changes} onClose={() => setView3d(null)} />

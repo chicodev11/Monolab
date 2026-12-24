@@ -375,6 +375,17 @@ export const commands = {
 	diskUsage: (id: string) => __TAURI_INVOKE<DiskReport>("disk_usage", { id }),
 	cleanDisk: (id: string, kind: string) => __TAURI_INVOKE<number>("clean_disk", { id, kind }),
 	chunkyStatus: (id: string) => __TAURI_INVOKE<ChunkyStatus>("chunky_status", { id }),
+	chunkyProgress: (id: string) => __TAURI_INVOKE<{
+	world: string,
+	state: string,
+	percent: number | null,
+	chunks: number,
+	eta: string,
+	rate: number | null,
+	at: number,
+	current: [number, number] | null,
+	area: ChunkyArea | null,
+} | null>("chunky_progress", { id }),
 	chunkyRun: (id: string, action: string, world: string, x: number, z: number, radius: number, radiusZ: number, shape: string) => __TAURI_INVOKE<null>("chunky_run", { id, action, world, x, z, radius, radiusZ, shape }),
 	mapWebState: (id: string) => __TAURI_INVOKE<MapWebView>("map_web_state", { id }),
 	mapWebSet: (id: string, enabled: boolean, port: number, secret: boolean, players: boolean, renew: boolean, labels: { [key in string]: string }) => __TAURI_INVOKE<MapWebView>("map_web_set", { id, enabled, port, secret, players, renew, labels }),
@@ -474,6 +485,8 @@ export const commands = {
 	readLogTimeline: (id: string, fileName: string, kind: string) => __TAURI_INVOKE<TimelineEvent[]>("read_log_timeline", { id, fileName, kind }),
 	summarizeLogs: (id: string) => __TAURI_INVOKE<DailySummary[]>("summarize_logs", { id }),
 	listBookmarks: (id: string) => __TAURI_INVOKE<Bookmark[]>("list_bookmarks", { id }),
+	hiddenDeaths: (id: string) => __TAURI_INVOKE<string[]>("hidden_deaths", { id }),
+	hideDeaths: (id: string, keys: string[]) => __TAURI_INVOKE<string[]>("hide_deaths", { id, keys }),
 	saveBookmark: (input: BookmarkInput) => __TAURI_INVOKE<Bookmark>("save_bookmark", { input }),
 	deleteBookmark: (id: string) => __TAURI_INVOKE<null>("delete_bookmark", { id }),
 	exportMrpack: (id: string, target: string) => __TAURI_INVOKE<number>("export_mrpack", { id, target }),
@@ -1096,6 +1109,14 @@ export type ChatState = {
 	ultra: boolean,
 };
 
+export type ChunkyArea = {
+	x: number,
+	z: number,
+	rx: number,
+	rz: number,
+	round: boolean,
+};
+
 export type ChunkyProgress = {
 	world: string,
 	state: string,
@@ -1104,6 +1125,8 @@ export type ChunkyProgress = {
 	eta: string,
 	rate: number | null,
 	at: number,
+	current: [number, number] | null,
+	area: ChunkyArea | null,
 };
 
 export type ChunkyStatus = {

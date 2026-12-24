@@ -6,7 +6,7 @@ import { whenDied, type DeathMark } from "./deaths";
 
 const SHOWN = 100;
 
-export function DeathsPanel({ on, marks, players, player, heads, onToggle, onPlayer, onFocus }: {
+export function DeathsPanel({ on, marks, players, player, heads, onToggle, onPlayer, onFocus, onDelete }: {
   on: boolean;
   marks: DeathMark[];
   players: { uuid: string; name: string }[];
@@ -15,12 +15,20 @@ export function DeathsPanel({ on, marks, players, player, heads, onToggle, onPla
   onToggle: (on: boolean) => void;
   onPlayer: (uuid: string) => void;
   onFocus: (mark: DeathMark) => void;
+  onDelete: (marks: DeathMark[]) => void;
 }) {
   return (
     <>
       <header>
         <strong>{tr("Death locations")}</strong>
-        <Switch checked={on} aria-label={tr("Show death locations on the map")} onChange={(event) => onToggle(event.target.checked)} />
+        <span className="world-side-actions">
+          {on && marks.length > 0 && (
+            <button className="world-side-icon danger" data-tip={tr("Delete all")} aria-label={tr("Delete all")} onClick={() => onDelete(marks)}>
+              <Icon name="trash" />
+            </button>
+          )}
+          <Switch checked={on} aria-label={tr("Show death locations on the map")} onChange={(event) => onToggle(event.target.checked)} />
+        </span>
       </header>
       {on && players.length > 1 && (
         <div className="block-log-filters">
@@ -47,6 +55,11 @@ export function DeathsPanel({ on, marks, players, player, heads, onToggle, onPla
                 <span data-tip={one.text || undefined}>
                   {whenDied(one)} · {Math.floor(one.x)}, {Math.floor(one.y)}, {Math.floor(one.z)}
                 </span>
+              }
+              actions={
+                <button className="world-side-icon danger" data-tip={tr("Delete")} aria-label={tr("Delete")} onClick={() => onDelete([one])}>
+                  <Icon name="trash" />
+                </button>
               }
             />
           ))}

@@ -67,6 +67,34 @@ describe("buildTile", () => {
     expect(faceLit(solid, [1, 0, 0], 1)!.every((one) => one[1] === 255)).toBe(true);
   });
 
+  it("blends the colours of neighbouring biomes", () => {
+    const cells = new Uint16Array(27);
+    cells[at(1, 0, 1)] = 1;
+    const tinted: BlockLook = {
+      ...cube,
+      boxes: [
+        {
+          ...cube.boxes[0],
+          faces: cube.boxes[0].faces.map((face) => ({ ...face, biome: 1 })),
+        },
+      ],
+    };
+    const made = (biomes: number[]) =>
+      buildTile(
+        {
+          ...input(["minecraft:air", "minecraft:grass_block"], [null, tinted]),
+          tints: [0, 0, 0, 0xff0000, 0, 0],
+          biomes: btoa(String.fromCharCode(...biomes)),
+        },
+        cells,
+      ).solid!.color[0];
+    expect(made([1, 1, 1, 1, 1, 1, 1, 1, 1])).toBeCloseTo(1);
+    expect(made([0, 0, 0, 0, 0, 0, 0, 0, 0])).toBe(0);
+    const mixed = made([0, 0, 0, 1, 1, 1, 1, 1, 1]);
+    expect(mixed).toBeGreaterThan(0.3);
+    expect(mixed).toBeLessThan(0.6);
+  });
+
   it("joins the sheets of neighbours", () => {
     const sheets = Array.from({ length: 16 }, (_, mask) => (mask === 8 ? "block/joined" : ""));
     const faces = cube.boxes[0].faces.map((one) => ({ ...one, join: { up: 2, right: 0, open: false, sheets } }));

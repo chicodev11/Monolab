@@ -61,6 +61,7 @@ const READS: &[&str] = &[
     "map_surface_height",
     "disk_usage",
     "chunky_status",
+    "chunky_progress",
     "chunk_stats",
     "list_runs",
     "server_memo",
@@ -125,6 +126,7 @@ const READS: &[&str] = &[
     "modrinth_project_detail",
     "list_player_spots",
     "list_deaths",
+    "hidden_deaths",
     "lookup_mojang_profile",
     "plan_addon_install",
     "read_player_nbt",
@@ -245,6 +247,7 @@ const WRITES: &[&str] = &[
     "delete_task",
     "run_task_now",
     "save_bookmark",
+    "hide_deaths",
     "save_world_settings",
     "toggle_player_access",
     "edit_player_item",
@@ -378,6 +381,7 @@ pub fn needs(command: &str) -> &'static [&'static str] {
         | "delete_task"
         | "run_task_now"
         | "save_bookmark"
+        | "hide_deaths"
         | "delete_bookmark"
         | "save_world_settings"
         | "clear_server_icon"

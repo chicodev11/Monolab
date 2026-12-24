@@ -10,6 +10,7 @@ const FULL_SKY = 0xf0;
 const WATER_TOP = 0.89;
 const SHADE = [0.6, 0.6, 1, 0.5, 0.8, 0.8];
 const COVERED = 0.4;
+const BLEND = 2;
 const DEEP_WATER = 0x1d3f86;
 const DEEP_CAVE = 0x17171b;
 const OPEN = [1, 15, 0, 1, 15, 0, 1, 15, 0, 1, 15, 0];
@@ -158,11 +159,13 @@ class Sink {
       c[ci++] = b;
       if (this.alpha) c[ci++] = a;
     }
-    n.set(normal, this.normal.size);
-    n.set(normal, this.normal.size + 3);
-    n.set(normal, this.normal.size + 6);
-    n.set(normal, this.normal.size + 9);
-    t.set(uv, this.tuv.size);
+    const nx = normal[0], ny = normal[1], nz = normal[2];
+    for (let at = this.normal.size, end = at + 12; at < end; at += 3) {
+      n[at] = nx;
+      n[at + 1] = ny;
+      n[at + 2] = nz;
+    }
+    for (let at = 0, ti = this.tuv.size; at < 8; at++) t[ti + at] = uv[at];
     l[this.layer.size] = l[this.layer.size + 1] = l[this.layer.size + 2] = l[this.layer.size + 3] = layer;
     this.position.size = pi;
     this.color.size = ci;
@@ -328,7 +331,23 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
   const plants = new Sink(false);
   const clear = new Sink(true);
   const layerSize = w * d;
+  const reach = [1, -1, layerSize, -layerSize, w, -w];
+  const strides = [1, layerSize, w];
+  const buried = Uint8Array.from(kinds, (kind) =>
+    kind.plant.length ||
+    (kind.wet && !kind.water) ||
+    kind.faces.some((face) => face.cull < 0)
+      ? 0
+      : 1,
+  );
+  const within1 = (x: number, y: number, z: number) =>
+    x > 0 && y > 0 && z > 0 && x < w - 1 && y < h - 1 && z < d - 1;
   const hides = (x: number, y: number, z: number, dir: number, kind: Kind) => {
+    if (within1(x, y, z)) {
+      const other = cells[y * layerSize + z * w + x + reach[dir]];
+      if (!other) return false;
+      return opaque[other] === 1 || (kind.water && kinds[other].wet) || (kind.through && kinds[other].name === kind.name);
+    }
     let nx = x, ny = y, nz = z;
     if (dir === 0) nx++;
     else if (dir === 1) nx--;
@@ -343,10 +362,44 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
     if (!other) return false;
     return opaque[other] === 1 || (kind.water && kinds[other].wet) || (kind.through && kinds[other].name === kind.name);
   };
+  const blended = columns ? new Int32Array(layerSize * 3).fill(-1) : null;
+  const blend = (column: number, biome: number) => {
+    if (!columns || !blended) return -1;
+    const slot = column * 3 + biome - 1;
+    if (blended[slot] >= 0) return blended[slot];
+    const x = column % w,
+      z = Math.floor(column / w);
+    let red = 0,
+      green = 0,
+      blue = 0,
+      count = 0;
+    for (
+      let bz = Math.max(0, z - BLEND);
+      bz <= Math.min(d - 1, z + BLEND);
+      bz++
+    )
+      for (
+        let bx = Math.max(0, x - BLEND);
+        bx <= Math.min(w - 1, x + BLEND);
+        bx++
+      ) {
+        const hex = input.tints[columns[bz * w + bx] * 3 + biome - 1];
+        if (hex === undefined) continue;
+        red += (hex >> 16) & 255;
+        green += (hex >> 8) & 255;
+        blue += hex & 255;
+        count++;
+      }
+    if (!count) return -1;
+    return (blended[slot] =
+      (Math.round(red / count) << 16) |
+      (Math.round(green / count) << 8) |
+      Math.round(blue / count));
+  };
   const paint = (face: Face, column: number) => {
-    if (face.biome > 0 && columns) {
-      const hex = input.tints[columns[column] * 3 + face.biome - 1];
-      if (hex !== undefined) return colorOf(hex);
+    if (face.biome > 0) {
+      const hex = blend(column, face.biome);
+      if (hex >= 0) return colorOf(hex);
     }
     return colorOf(face.tint);
   };
@@ -360,10 +413,10 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
     y >= 0 && y < h && x >= 0 && z >= 0 && x < w && z < d && dark[cells[y * layerSize + z * w + x]] === 1;
   const flat = (x: number, y: number, z: number, normal: number[], shade: number) => {
     const own = Math.max(0, lightAt(x, y, z));
-    const by = [0, 1, 2].reduce((best, at) => (Math.abs(normal[at]) > Math.abs(normal[best]) ? at : best), 0);
-    const step = [0, 0, 0];
-    step[by] = Math.sign(normal[by]);
-    const next = Math.max(0, lightAt(x + step[0], y + step[1], z + step[2]));
+    let by = Math.abs(normal[1]) > Math.abs(normal[0]) ? 1 : 0;
+    if (Math.abs(normal[2]) > Math.abs(normal[by])) by = 2;
+    const step = Math.sign(normal[by]);
+    const next = Math.max(0, lightAt(by === 0 ? x + step : x, by === 1 ? y + step : y, by === 2 ? z + step : z));
     const sky = Math.max(own >> 4, next >> 4);
     const glow = Math.max(own & 15, next & 15);
     for (let at = 0; at < 4; at++) {
@@ -373,6 +426,59 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
     }
   };
   const smooth = (x: number, y: number, z: number, face: Face) => {
+    if (within1(x, y, z)) {
+      const front = y * layerSize + z * w + x + reach[face.cull];
+      const first = face.cull < 2 ? 1 : 0;
+      const second = face.cull < 4 ? 2 : 1;
+      const shade = SHADE[face.cull];
+      const own = light ? light[front] : FULL_SKY;
+      for (let at = 0; at < 4; at++) {
+        const a =
+          front +
+          (face.points[at * 3 + first] > 0.5
+            ? strides[first]
+            : -strides[first]);
+        const step =
+          face.points[at * 3 + second] > 0.5
+            ? strides[second]
+            : -strides[second];
+        const b = front + step;
+        const sideA = dark[cells[a]] === 1;
+        const sideB = dark[cells[b]] === 1;
+        const corner = (sideA && sideB) || dark[cells[a + step]] === 1;
+        let sky = own >> 4,
+          glow = own & 15,
+          count = 1;
+        if (!sideA) {
+          const found = light ? light[a] : FULL_SKY;
+          sky += found >> 4;
+          glow += found & 15;
+          count++;
+        }
+        if (!sideB) {
+          const found = light ? light[b] : FULL_SKY;
+          sky += found >> 4;
+          glow += found & 15;
+          count++;
+        }
+        if (!corner) {
+          const found = light ? light[a + step] : FULL_SKY;
+          sky += found >> 4;
+          glow += found & 15;
+          count++;
+        }
+        lit[at * 3] =
+          (shade *
+            (1 +
+              (sideA ? COVERED : 1) +
+              (sideB ? COVERED : 1) +
+              (corner ? COVERED : 1))) /
+          4;
+        lit[at * 3 + 1] = sky / count;
+        lit[at * 3 + 2] = glow / count;
+      }
+      return;
+    }
     const normal = NORMALS[face.cull];
     const fx = x + normal[0], fy = y + normal[1], fz = z + normal[2];
     const first = face.cull < 2 ? 1 : 0;
@@ -457,10 +563,23 @@ export function buildTile(input: TileInput, cells: Uint16Array, light: Uint8Arra
     solid.quad([0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1], column % w, 0, Math.floor(column / w), NORMALS[2], [0, 1, 1, 1, 0, 0, 1, 0], 0, r, g, b, 1, lit);
   }
   for (let y = lowest; y < highest; y++)
-    for (let z = 0; z < d; z++)
-      for (let x = 0; x < w; x++) {
-        const id = cells[y * layerSize + z * w + x];
-        if (!id || !inside(x, z)) continue;
+    for (let z = edge; z < d - edge; z++)
+      for (let x = edge; x < w - edge; x++) {
+        const at = y * layerSize + z * w + x;
+        const id = cells[at];
+        if (!id) continue;
+        if (
+          !cut?.cap &&
+          buried[id] === 1 &&
+          within1(x, y, z) &&
+          opaque[cells[at + 1]] === 1 &&
+          opaque[cells[at - 1]] === 1 &&
+          opaque[cells[at + layerSize]] === 1 &&
+          opaque[cells[at - layerSize]] === 1 &&
+          opaque[cells[at + w]] === 1 &&
+          opaque[cells[at - w]] === 1
+        )
+          continue;
         const kind = kinds[id];
         if (!kind || kind.empty) continue;
         const column = z * w + x;

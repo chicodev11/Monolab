@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { stepFocus } from "../../lib/stepFocus";
@@ -126,12 +126,14 @@ export function ContextMenu({
   x,
   y,
   from,
+  head,
   items,
   onClose,
 }: {
   x: number;
   y: number;
   from?: { x: number; y: number };
+  head?: ReactNode;
   items: ContextItem[];
   onClose: () => void;
 }) {
@@ -187,6 +189,7 @@ export function ContextMenu({
       onContextMenu={(event) => event.preventDefault()}
     >
       {from && <i className="menu-arrow" aria-hidden style={{ left: Math.min(Math.max(from.x - spot.left, 18), Math.max(spot.width - 18, 18)) - 6 }} />}
+      {head && <div className="menu-head">{head}</div>}
       <MenuRows items={items} onClose={onClose} />
     </div>,
     document.body,

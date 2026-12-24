@@ -98,6 +98,7 @@ export class Bank {
   private count = 1;
   private atlas: { value: THREE.DataArrayTexture };
   private dirty = false;
+  private pen: CanvasRenderingContext2D | null = null;
   private loading = new Set<Promise<void>>();
   readonly solid: THREE.MeshLambertMaterial;
   readonly plants: THREE.MeshLambertMaterial;
@@ -173,6 +174,16 @@ export class Bank {
     this.air.range.value.set(from, to);
   }
 
+  private brush() {
+    if (!this.pen) {
+      const canvas = document.createElement("canvas");
+      canvas.width = SIZE;
+      canvas.height = SIZE;
+      this.pen = canvas.getContext("2d", { willReadFrequently: true });
+    }
+    return this.pen;
+  }
+
   layer(path: string, leaf = false) {
     const key = leaf ? leafKey(path) : path;
     const known = this.layers.get(key);
@@ -209,11 +220,10 @@ export class Bank {
     this.loading.add(held);
     void held.then(() => this.loading.delete(held));
     image.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = SIZE;
-      canvas.height = SIZE;
-      const pen = canvas.getContext("2d");
+      const pen = this.brush();
       if (!pen) return;
+      pen.setTransform(1, 0, 0, 1, 0, 0);
+      pen.clearRect(0, 0, SIZE, SIZE);
       pen.imageSmoothingEnabled = false;
       const side = Math.min(image.naturalWidth, image.naturalHeight);
       const tall = image.naturalHeight > image.naturalWidth && image.naturalHeight % image.naturalWidth === 0;
@@ -312,31 +322,48 @@ export function groupOf(built: Built, bank: Bank) {
   return group;
 }
 
+export const MESH_WORKERS = Math.min(
+  4,
+  Math.max(2, Math.floor((navigator.hardwareConcurrency || 4) / 3)),
+);
+
 export class Mesher {
   private workers: Worker[];
+  private idle: number[];
+  private queue: TileJob[] = [];
   private next = 0;
   private waiting = new Map<number, (done: TileDone) => void>();
-  constructor(count = 2) {
+  constructor(count = MESH_WORKERS) {
     this.workers = Array.from({ length: count }, () => {
       const worker = new Worker(new URL("./tileWorker.ts", import.meta.url), { type: "module" });
       worker.onmessage = (event: MessageEvent<TileDone>) => {
         const done = this.waiting.get(event.data.job);
         this.waiting.delete(event.data.job);
+        this.idle.push(this.workers.indexOf(worker));
+        this.feed();
         done?.(event.data);
       };
       return worker;
     });
+    this.idle = this.workers.map((_, at) => at);
   }
-  run(input: TileInput, source: { cells: Uint16Array; light: Uint8Array | null } | { text: string; lightText: string }) {
+  private feed() {
+    while (this.idle.length && this.queue.length)
+      this.workers[this.idle.shift()!].postMessage(this.queue.shift());
+  }
+  run(input: TileInput, source: { cells: Uint16Array; light: Uint8Array | null } | { text: string; lightText: string }, first = false) {
     const job = ++this.next;
     return new Promise<TileDone>((done) => {
       this.waiting.set(job, done);
       const message: TileJob = { job, input, ...source };
-      this.workers[job % this.workers.length].postMessage(message);
+      if (first) this.queue.unshift(message);
+      else this.queue.push(message);
+      this.feed();
     });
   }
   dispose() {
     for (const worker of this.workers) worker.terminate();
+    this.queue = [];
     this.waiting.clear();
   }
 }

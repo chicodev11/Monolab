@@ -2,6 +2,16 @@ use serde::Serialize;
 
 #[derive(Clone, Debug, Default, Serialize, specta::Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct ChunkyArea {
+    pub x: i32,
+    pub z: i32,
+    pub rx: u32,
+    pub rz: u32,
+    pub round: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, specta::Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct ChunkyProgress {
     pub world: String,
     pub state: String,
@@ -10,6 +20,41 @@ pub struct ChunkyProgress {
     pub eta: String,
     pub rate: f64,
     pub at: u64,
+    pub current: Option<[i32; 2]>,
+    pub area: Option<ChunkyArea>,
+}
+
+fn realm_of(world: &str) -> &str {
+    if world.ends_with("nether") {
+        "nether"
+    } else if world.ends_with("the_end") {
+        "end"
+    } else {
+        "overworld"
+    }
+}
+
+fn same_world(one: &str, other: &str) -> bool {
+    one == other || ((one.starts_with("minecraft:") || other.starts_with("minecraft:")) && realm_of(one) == realm_of(other))
+}
+
+impl ChunkyProgress {
+    pub fn after(mut self, old: Option<&ChunkyProgress>) -> ChunkyProgress {
+        if let Some(old) = old.filter(|old| same_world(&old.world, &self.world)) {
+            self.area = self.area.or_else(|| old.area.clone());
+            self.current = self.current.or(old.current);
+            if self.state == "paused" {
+                self.percent = self.percent.max(old.percent);
+                self.chunks = self.chunks.max(old.chunks);
+            }
+        }
+        self
+    }
+}
+
+fn chunk_of(line: &str) -> Option<[i32; 2]> {
+    let mut parts = after(line, "Current:")?.split(',').map(|one| one.split_whitespace().next().and_then(|one| one.parse().ok()));
+    Some([parts.next()??, parts.next()??])
 }
 
 fn after<'a>(line: &'a str, key: &str) -> Option<&'a str> {
@@ -58,6 +103,7 @@ pub fn read_line(line: &str, now: u64) -> Option<ChunkyProgress> {
     if let Some(rest) = after(line, "Rate:") {
         out.rate = number(rest).unwrap_or(0.0);
     }
+    out.current = chunk_of(line);
     Some(out)
 }
 
@@ -104,6 +150,14 @@ mod tests {
         assert_eq!(one.chunks, 2304);
         assert!((one.percent - 14.4).abs() < 0.001);
         assert_eq!(one.eta, "0:00:59");
+        assert_eq!(one.current, Some([-13, 6]));
+        let area = ChunkyArea { x: 5, z: 9, rx: 100, rz: 100, round: false };
+        let asked = ChunkyProgress { world: "minecraft:overworld".into(), area: Some(area.clone()), ..Default::default() };
+        assert_eq!(one.clone().after(Some(&asked)).area, Some(area));
+        let nether = ChunkyProgress { world: "minecraft:the_nether".into(), ..asked };
+        assert_eq!(one.clone().after(Some(&nether)).area, None);
+        let paused = read_line("[Chunky] Task paused for world.", 7).unwrap().after(Some(&one));
+        assert!((paused.percent - 14.4).abs() < 0.001 && paused.current == Some([-13, 6]));
         assert!((one.rate - 214.8).abs() < 0.001);
         let done = read_line("[Chunky] Task finished for minecraft:the_nether. Processed: 16000 chunks (100.00%), Total time: 0:01:14", 6)
             .unwrap();
@@ -115,6 +169,7 @@ mod tests {
         assert!(read_line("[12:00:01 INFO]: Done (3.2s)!", 1).is_none());
         let smith = read_line("[Chunksmith] Task running for minecraft:overworld. Processed: 1,024 chunks (3.20%), ETA: 0:04:10, Rate: 43.9 cps, Current: 4, -2 -- 300 already generated (skipped), 724 newly generated", 9).unwrap();
         assert_eq!(smith.chunks, 1024);
+        assert_eq!(smith.current, Some([4, -2]));
         assert!((smith.rate - 43.9).abs() < 0.001);
         assert!(read_line("[Chunksmith] Task running for world. Processed: 12 regions (40.00%)", 9).is_none());
     }

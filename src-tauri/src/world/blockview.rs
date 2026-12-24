@@ -12,6 +12,7 @@ const MAX_DEEP: i32 = 1024;
 const DIG: i32 = 12;
 const MAX_EXTRA: usize = 512;
 const MAX_CELLS: i32 = 4_000_000;
+const MAX_TALL: i32 = 7_000_000;
 const FULL_SKY: u8 = 0xf0;
 
 pub type RegionBytes = ((i32, i32), Option<Vec<u8>>);
@@ -99,6 +100,8 @@ pub struct BlockBox {
 pub(super) struct Chunk {
     #[serde(default)]
     pub(super) sections: Vec<Section>,
+    #[serde(rename = "isLightOn", default)]
+    lit: bool,
 }
 
 #[derive(Deserialize)]
@@ -516,6 +519,50 @@ fn state_at(data: &[i64], bits: usize, index: usize) -> usize {
     ((long >> ((index % per) * bits)) & ((1u64 << bits) - 1)) as usize
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Veil {
+    Open,
+    Thin,
+    Solid,
+}
+
+fn veil_of(state: &str) -> Veil {
+    let name = bare(state);
+    let plain = name.split_once(':').map_or(name.as_str(), |(_, rest)| rest);
+    let has = |list: &[&str]| list.iter().any(|one| plain.contains(one));
+    if plain == "water"
+        || plain == "ice"
+        || plain == "bubble_column"
+        || has(&["leaves", "kelp", "seagrass"])
+        || state.contains("waterlogged=true")
+    {
+        Veil::Thin
+    } else if AIR.contains(&name.as_str())
+        || plain == "snow"
+        || plain == "short_grass"
+        || has(&[
+            "tall_",
+            "flower",
+            "fern",
+            "bush",
+            "vine",
+            "sapling",
+            "glass",
+            "dandelion",
+            "poppy",
+            "tulip",
+            "litter",
+            "petals",
+            "reeds",
+            "sugar_cane",
+        ])
+    {
+        Veil::Open
+    } else {
+        Veil::Solid
+    }
+}
+
 pub struct Reader {
     bounds: Bounds,
     names: Vec<String>,
@@ -558,6 +605,9 @@ impl Reader {
     }
 
     fn id(&mut self, name: &str) -> u16 {
+        if let Some(found) = self.lookup.get(name) {
+            return *found;
+        }
         if AIR.contains(&bare(name).as_str()) {
             return 0;
         }
@@ -595,32 +645,73 @@ impl Reader {
         }
     }
 
+    fn shine_down(&mut self, xs: (i32, i32), zs: (i32, i32)) {
+        let b = self.bounds;
+        let (w, d) = (b.width() as usize, b.depth() as usize);
+        let kinds: Vec<Veil> = self.names.iter().map(|name| veil_of(name)).collect();
+        for z in zs.0..=zs.1 {
+            for x in xs.0..=xs.1 {
+                let mut sky = 15u8;
+                for y in (b.y0..=b.y1).rev() {
+                    let at = ((y - b.y0) as usize * d + (z - b.z0) as usize) * w + (x - b.x0) as usize;
+                    let kind = kinds.get(self.cells[at] as usize).copied().unwrap_or(Veil::Solid);
+                    if kind == Veil::Thin {
+                        sky = sky.saturating_sub(1);
+                    }
+                    self.light[at] = sky << 4 | (self.light[at] & 15);
+                    if kind == Veil::Solid {
+                        sky = 0;
+                    }
+                }
+            }
+        }
+    }
+
     fn chunk(&mut self, cx: i32, cz: i32, chunk: Chunk) {
         let b = self.bounds;
         let (w, d) = (b.width() as usize, b.depth() as usize);
         let (x0, x1) = (b.x0.max(cx * 16), b.x1.min(cx * 16 + 15));
         let (z0, z1) = (b.z0.max(cz * 16), b.z1.min(cz * 16 + 15));
+        let lit = chunk.lit;
         let mut sections = chunk.sections;
+        let roofed = |one: &Section| one.names().iter().any(|name| name == "minecraft:netherrack" || name == "minecraft:end_stone");
+        let dark = !lit && !sections.iter().any(|one| one.sky_light.is_some() || roofed(one));
         sections.sort_by_key(|one| std::cmp::Reverse(one.y));
         let mut above: Option<fastnbt::ByteArray> = None;
         for section in &mut sections {
             let base = i32::from(section.y) * 16;
             let own = section.sky_light.take().filter(|one| one.len() == 2048);
             let (y0, y1) = (b.y0.max(base), b.y1.min(base + 15));
+            let glow = section.block_light.as_ref().filter(|one| one.len() == 2048);
+            let from = (x0 - cx * 16) as usize;
+            let row = (x1 - x0 + 1) as usize;
+            let mut shine = [FULL_SKY; 4096];
+            match (&own, &above) {
+                (Some(own), _) => {
+                    for (pair, byte) in shine.as_chunks_mut::<2>().0.iter_mut().zip(own.iter()) {
+                        *pair = [(*byte as u8) << 4, *byte as u8 & 0xf0];
+                    }
+                }
+                (None, Some(above)) => {
+                    let (first, rest) = shine.split_at_mut(256);
+                    for (side, cell) in first.iter_mut().enumerate() {
+                        *cell = nibble(above, side) << 4;
+                    }
+                    rest.as_chunks_mut::<256>().0.iter_mut().for_each(|layer| layer.copy_from_slice(first));
+                }
+                (None, None) => {}
+            }
+            if let Some(glow) = glow {
+                for (pair, byte) in shine.as_chunks_mut::<2>().0.iter_mut().zip(glow.iter()) {
+                    pair[0] |= *byte as u8 & 15;
+                    pair[1] |= *byte as u8 >> 4;
+                }
+            }
             for y in y0..=y1 {
                 for z in z0..=z1 {
-                    for x in x0..=x1 {
-                        let side = ((z - cz * 16) * 16 + (x - cx * 16)) as usize;
-                        let local = (y - base) as usize * 256 + side;
-                        let sky = match (&own, &above) {
-                            (Some(own), _) => nibble(own, local),
-                            (None, Some(above)) => nibble(above, side),
-                            (None, None) => 15,
-                        };
-                        let glow = section.block_light.as_ref().filter(|one| one.len() == 2048).map_or(0, |one| nibble(one, local));
-                        let at = ((y - b.y0) as usize * d + (z - b.z0) as usize) * w + (x - b.x0) as usize;
-                        self.light[at] = sky << 4 | glow;
-                    }
+                    let local = ((y - base) * 256 + (z - cz * 16) * 16) as usize + from;
+                    let at = ((y - b.y0) as usize * d + (z - b.z0) as usize) * w + (x0 - b.x0) as usize;
+                    self.light[at..at + row].copy_from_slice(&shine[local..local + row]);
                 }
             }
             if own.is_some() {
@@ -642,24 +733,50 @@ impl Reader {
             let biome_ids: Vec<u8> = biomes.map(|one| one.palette.iter().map(|name| self.biome_id(name)).collect()).unwrap_or_default();
             let biome_bits = if biome_ids.len() > 1 { (usize::BITS - (biome_ids.len() - 1).leading_zeros()) as usize } else { 0 };
             let biome_data: &[i64] = biomes.and_then(|one| one.data.as_deref()).unwrap_or(&[]);
-            for y in y0..=y1 {
-                for z in z0..=z1 {
-                    for x in x0..=x1 {
-                        let local = ((y - base) * 256 + (z - cz * 16) * 16 + (x - cx * 16)) as usize;
-                        let pick = if bits == 0 { 0 } else { state_at(data, bits, local) };
-                        let at = ((y - b.y0) as usize * d + (z - b.z0) as usize) * w + (x - b.x0) as usize;
-                        let id = ids.get(pick).copied().unwrap_or(0);
-                        self.cells[at] = id;
-                        let column = (z - b.z0) as usize * w + (x - b.x0) as usize;
-                        if id != 0 && !biome_ids.is_empty() && y >= self.column_top[column] {
-                            self.column_top[column] = y;
-                            let spot = (((y - base) >> 2) * 16 + ((z - cz * 16) >> 2) * 4 + ((x - cx * 16) >> 2)) as usize;
-                            let pick = if biome_bits == 0 { 0 } else { state_at(biome_data, biome_bits, spot) };
-                            self.column_biome[column] = biome_ids.get(pick).copied().unwrap_or(0);
-                        }
+            let mut picks = [0u16; 4096];
+            if let Some(per) = 64usize.checked_div(bits) {
+                let mask = (1u64 << bits) - 1;
+                for (group, long) in picks.chunks_mut(per).zip(data) {
+                    let mut long = *long as u64;
+                    for cell in group {
+                        *cell = ids.get((long & mask) as usize).copied().unwrap_or(0);
+                        long >>= bits;
                     }
                 }
+                let read = (data.len() * per).min(4096);
+                picks[read..].fill(ids[0]);
+            } else {
+                picks.fill(ids[0]);
             }
+            let from = (x0 - cx * 16) as usize;
+            let row = (x1 - x0 + 1) as usize;
+            for y in y0..=y1 {
+                for z in z0..=z1 {
+                    let local = ((y - base) * 256 + (z - cz * 16) * 16) as usize + from;
+                    let at = ((y - b.y0) as usize * d + (z - b.z0) as usize) * w + (x0 - b.x0) as usize;
+                    self.cells[at..at + row].copy_from_slice(&picks[local..local + row]);
+                }
+            }
+            if biome_ids.is_empty() {
+                continue;
+            }
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let column = (z - b.z0) as usize * w + (x - b.x0) as usize;
+                    let side = ((z - cz * 16) * 16 + (x - cx * 16)) as usize;
+                    let Some(y) = (y0.max(self.column_top[column])..=y1).rev().find(|y| picks[(y - base) as usize * 256 + side] != 0)
+                    else {
+                        continue;
+                    };
+                    self.column_top[column] = y;
+                    let spot = (((y - base) >> 2) * 16 + ((z - cz * 16) >> 2) * 4 + ((x - cx * 16) >> 2)) as usize;
+                    let pick = if biome_bits == 0 { 0 } else { state_at(biome_data, biome_bits, spot) };
+                    self.column_biome[column] = biome_ids.get(pick).copied().unwrap_or(0);
+                }
+            }
+        }
+        if dark {
+            self.shine_down((x0, x1), (z0, z1));
         }
     }
 
@@ -689,13 +806,14 @@ impl Reader {
             b.y1 = top;
         } else if b.height() > most {
             let top = (b.y0..=b.y1).rev().find(|y| filled(*y)).unwrap_or(b.y0 + most - 1).max(b.y0 + most - 1);
-            let mut ground = top;
-            for column in 0..layer {
-                if let Some(y) = (b.y0..=top).rev().find(|y| cells[(y - b.y0) as usize * layer + column] != 0) {
-                    ground = ground.min(y);
-                }
-            }
-            let low = (top - most + 1).max(ground - DIG).min(top - 15).max(b.y0);
+            let mut tops: Vec<i32> =
+                (0..layer).filter_map(|column| (b.y0..=top).rev().find(|y| cells[(y - b.y0) as usize * layer + column] != 0)).collect();
+            tops.sort_unstable();
+            let ground = tops.first().copied().unwrap_or(top);
+            let usual = tops.get(tops.len() / 20).copied().unwrap_or(top) - DIG;
+            let tall = (MAX_TALL / (b.width() * b.depth())).max(most);
+            let reach = if top - most + 1 > usual { tall } else { most };
+            let low = (top - reach + 1).max(ground - DIG).min(top - 15).max(b.y0);
             cells = &cells[(low - b.y0) as usize * layer..(top - b.y0 + 1) as usize * layer];
             light = &light[(low - b.y0) as usize * layer..(top - b.y0 + 1) as usize * layer];
             b.y0 = low;
@@ -852,7 +970,7 @@ mod tests {
         sections: Vec<OutSection>,
     }
 
-    fn region_with(chunk_x: usize, chunk_z: usize, chunk: &OutChunk) -> Vec<u8> {
+    fn region_with(chunk_x: usize, chunk_z: usize, chunk: &impl Serialize) -> Vec<u8> {
         let nbt = fastnbt::to_bytes(chunk).unwrap();
         let mut body = ((nbt.len() + 1) as u32).to_be_bytes().to_vec();
         body.push(3);
@@ -959,6 +1077,38 @@ mod tests {
         assert_eq!(read(&cells_text(&[1, 2], true)), [1, 0, 2, 0]);
         assert_eq!(read(light_text(&[9; 300], true).strip_prefix('~').unwrap()), [255, 9, 45, 9]);
         assert!(!light_text(&[9; 300], false).starts_with('~'));
+    }
+
+    #[test]
+    fn keeps_the_ground_under_a_tower() {
+        let mut reader = Reader::new(Bounds::fit(0, -64, 0, 9, 319, 9));
+        let stone = reader.id("minecraft:stone");
+        for column in 0..100 {
+            reader.cells[(63 + 64) * 100 + column] = stone;
+        }
+        for y in 64..240 {
+            reader.cells[(y + 64) as usize * 100 + 55] = stone;
+        }
+        let view = reader.finish(&Palette::empty(), &[]);
+        assert_eq!((view.y, view.y + view.height - 1), (63 - DIG, 239));
+    }
+
+    #[test]
+    fn darkens_the_water_of_chunks_without_light() {
+        let layer = |y: i8, name: &str| KeptSection {
+            y,
+            block_states: KeptStates { palette: vec![name.into()], data: None },
+            biomes: None,
+            block_light: None,
+            sky_light: None,
+        };
+        let read = |name: &str| {
+            let chunk = KeptChunk { sections: vec![layer(0, name), layer(1, "minecraft:water"), layer(2, "minecraft:air")] };
+            let view = read_box(Bounds::fit(0, 0, 0, 0, 47, 0), &[((0, 0), Some(region_with(0, 0, &chunk)))], false);
+            [32, 31, 28, 16].map(|y| view.light[y] >> 4)
+        };
+        assert_eq!(read("minecraft:stone"), [15, 14, 11, 0]);
+        assert_eq!(read("minecraft:netherrack"), [15; 4]);
     }
 
     #[test]

@@ -126,6 +126,13 @@
 }
 
 .map-area { position: absolute; z-index: 3; border: 2px solid var(--text); border-radius: var(--r-xs); background: color-mix(in srgb, var(--text) 12%, transparent); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.map-pregen { position: absolute; z-index: 2; border: 2px dashed var(--text); pointer-events: none; }
+.map-pregen.round { border-radius: 50%; }
+.map-pregen-now { position: absolute; z-index: 3; background: var(--ok); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.map-float-pregen { bottom: 60px; left: 12px; display: grid; width: 300px; gap: 8px; padding: 10px 12px; font-size: var(--fs-label); }
+.map-pregen-row { display: flex; align-items: center; gap: 8px; }
+.world-side-actions { display: flex; align-items: center; gap: 8px; }
+.map-pregen-row > strong { flex: 1; min-width: 0; }
 .map-area-tools { position: absolute; z-index: 5; display: flex; width: 280px; padding: 0; }
 .map-area-scroll { display: grid; flex: 1; min-width: 0; align-content: start; gap: 8px; padding: 12px; overflow-y: auto; }
 .map-area-tools > .map-area-arrow { width: 12px; height: 12px; border-color: var(--text-4); background: var(--panel); }
@@ -546,6 +553,10 @@ body.dragging-card { cursor: grabbing; user-select: none; }
 .context-menu button:focus-visible { background: var(--raise-hover); outline: none; }
 .context-menu button:disabled { color: var(--text-4); cursor: default; }
 .context-menu button.danger:not(:disabled) { color: var(--danger); }
+.menu-head { display: flex; align-items: center; gap: 10px; padding: 6px 10px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.menu-head img { flex: none; width: 28px; height: 28px; border-radius: var(--r-xs); image-rendering: pixelated; }
+.menu-head svg { flex: none; width: 18px; height: 18px; color: var(--text-2); }
+.menu-head strong { overflow: hidden; font-size: var(--fs-body); text-overflow: ellipsis; white-space: nowrap; }
 .context-menu .context-icon { display: grid; place-items: center; color: var(--text-2); }
 .context-menu button.danger:not(:disabled) .context-icon { color: var(--danger); }
 .context-menu .context-icon svg { width: 18px; height: 18px; }

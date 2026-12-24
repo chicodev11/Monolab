@@ -35,7 +35,10 @@ varying float vSliced;
 void main() {
   vec2 cell = floor((vSpot.xz - maskAt) / tileSize);
   if (min(cell.x, cell.y) >= 0.0 && max(cell.x, cell.y) < ${MASK.toFixed(1)} && texture2D(mask, (cell + 0.5) / ${MASK.toFixed(1)}).r > 0.5) discard;
-  vec3 color = pow(mix(vTone, vec3(0.2, 0.2, 0.22), vSliced * 0.85), vec3(2.2)) * pow(airLight, vec3(2.2));
+  vec3 shine = clamp(mix(airLight, vec3(0.75), 0.04), 0.0, 1.0);
+  vec3 dim = 1.0 - shine;
+  shine = mix(shine, 1.0 - dim * dim * dim * dim, 0.6);
+  vec3 color = pow(mix(vTone, vec3(0.2, 0.2, 0.22), vSliced * 0.85), vec3(2.2)) * pow(shine, vec3(2.2));
   color = dimmed(color, vSpot.xz);
   float away = min(distance(vSpot.xz, airFocus), distance(vSpot.xz, cameraPosition.xz));
   gl_FragColor = vec4(mix(color, airHaze, smoothstep(airRange.x, airRange.y, away)), 1.0);

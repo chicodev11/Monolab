@@ -1103,6 +1103,17 @@ kbd {
 .memory-slider::-webkit-slider-thumb:active {
   cursor: grabbing;
 }
+.setting-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(240px, 40vw);
+}
+.setting-slider > span {
+  min-width: 44px;
+  color: var(--text-2);
+  text-align: right;
+}
 .slider-scale {
   display: flex;
   justify-content: space-between;

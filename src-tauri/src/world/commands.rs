@@ -329,6 +329,13 @@ pub(crate) async fn chunky_status(app: AppHandle, state: State<'_, AppState>, id
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn chunky_progress(state: State<'_, AppState>, id: String) -> Option<world::chunky::ChunkyProgress> {
+    let found = state.chunky.locked().get(&id).cloned()?;
+    (found.state != "finished" || unix_now().saturating_sub(found.at) < 10).then_some(found).filter(|one| one.state != "cancelled")
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn chunky_run(
     app: AppHandle,
@@ -381,10 +388,25 @@ pub(crate) async fn chunky_run(
         say_to(&app, state.inner(), &instance.id, line);
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
+    if action == "cancel" {
+        state.chunky.locked().remove(&id);
+    }
     if action == "start" {
         state.chunky.locked().insert(
             id.clone(),
-            world::chunky::ChunkyProgress { world: world.clone(), state: "running".into(), at: unix_now(), ..Default::default() },
+            world::chunky::ChunkyProgress {
+                world: world.clone(),
+                state: "running".into(),
+                at: unix_now(),
+                area: Some(world::chunky::ChunkyArea {
+                    x,
+                    z,
+                    rx: radius,
+                    rz: if radius_z == 0 { radius } else { radius_z },
+                    round: shape == "circle",
+                }),
+                ..Default::default()
+            },
         );
     }
     record_audit(&app, &id, "Server", "Chunk pre-generation", &format!("{action} · {world}"));
@@ -791,6 +813,31 @@ pub(crate) async fn list_deaths(app: AppHandle, id: String) -> Result<Vec<server
         fs::read_to_string(server::events::event_folder(Path::new(&instance.path)).join(server::deaths::FILE)).unwrap_or_default()
     };
     Ok(server::deaths::read(&text))
+}
+
+fn hidden_deaths_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("hidden-deaths.json"))
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn hidden_deaths(app: AppHandle, id: String) -> Result<Vec<String>, String> {
+    let mut all: HashMap<String, Vec<String>> = app::store::read_or_default(&hidden_deaths_path(&app)?);
+    Ok(all.remove(&id).unwrap_or_default())
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn hide_deaths(app: AppHandle, id: String, keys: Vec<String>) -> Result<Vec<String>, String> {
+    instance_by_id(&app, &id)?;
+    let path = hidden_deaths_path(&app)?;
+    let mut all: HashMap<String, Vec<String>> = app::store::read_or_default(&path);
+    let kept = all.entry(id).or_default();
+    server::deaths::hide(kept, keys);
+    let kept = kept.clone();
+    let text = serde_json::to_string(&all).map_err(|error| error.to_string())?;
+    app::store::write(&path, &text).map_err(|error| error.to_string())?;
+    Ok(kept)
 }
 
 #[tauri::command(async)]

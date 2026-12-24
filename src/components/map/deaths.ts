@@ -61,7 +61,7 @@ export function mergeDeaths(recorded: Death[], spots: PlayerSpot[]): DeathMark[]
     const id = uuid.toLowerCase();
     if (known.some((one) => one.uuid === id && sameSpot(one, lastDeath))) continue;
     marks.push({
-      key: `${id}-last`,
+      key: `${id}-last-${lastDeath.x}-${lastDeath.y}-${lastDeath.z}`,
       name,
       uuid: id,
       dimension: lastDeath.dimension,

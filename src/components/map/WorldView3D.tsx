@@ -5,10 +5,13 @@ import { endView } from "../../lib/endView";
 import type { BlockBox, BlockEdit, BlockSkins, PastPoint, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
+import { readLookSpeed } from "../../lib/lookSpeed";
 import { copyText } from "../../lib/copy";
 import { Icon } from "../ui/Icon";
 import { ContextMenu } from "../ui/ContextMenu";
-import { playerItems } from "./playerItems";
+import { playerItems, spotItems } from "./playerItems";
+import { PlayerHead } from "./MapPins";
+import { RecentBlocks } from "./recentBlocks";
 import { jumpToPlayer } from "../../lib/playerJump";
 import { FALL_MS, redden, tiltAt } from "./deathFall";
 import { dispose, makePerson, reducedMotion, shaded } from "./BlockView3D";
@@ -18,7 +21,7 @@ import { putCell } from "./deepSlices";
 import { DeepView } from "./deepView";
 import { FarView } from "./farView";
 import { looksWanted, type Built } from "./tileBuild";
-import { Bank, EDGE, Mesher, disposeTile, ghostOf, groupOf, inputOf } from "./tileMesh";
+import { Bank, EDGE, MESH_WORKERS, Mesher, disposeTile, ghostOf, groupOf, inputOf } from "./tileMesh";
 import { HeightPanel } from "./HeightPanel";
 import { arrangeLabels, onScreen } from "./nameLabel";
 import { rayHit, surfaceAt, zoomStep } from "./standing";
@@ -50,7 +53,7 @@ import "./BlockView3D.css";
 
 const TILE = 128;
 const SPAN = 5;
-const AT_ONCE = 3;
+const AT_ONCE = MESH_WORKERS + 1;
 const WATCH_MS = 100;
 const PLAY_LAG_MS = 120;
 const FAR_WAIT_MS = 500;
@@ -85,6 +88,7 @@ const PAN_REACH = 24;
 const FLY_AHEAD = 24;
 const FLY_FOV = 70;
 const LOOK_TURN = 0.13;
+const lookTurn = () => (LOOK_TURN * readLookSpeed()) / 100;
 const JOLT = 300;
 const DRAG_PX = 4;
 const OPENING_TILT = 0.9;
@@ -99,7 +103,7 @@ const MOST_SPAN = 120_000;
 const DETAIL_HIGH = 1600;
 const LOWEST: Record<string, number> = { "minecraft:the_nether": 0, "minecraft:the_end": 0 };
 
-type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; light: Uint8Array | null; made: number; drawing?: boolean; stale?: boolean };
+type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; light: Uint8Array | null; made: number; told: (() => void)[]; drawing?: boolean; stale?: boolean };
 const xrayLabel = (kind: XrayKind) => {
   const labels: Record<XrayKind, string> = {
     diamond: tr("Diamond ore"),
@@ -130,7 +134,7 @@ const CAVE_TILT = 0.55;
 const ROOFED = 8;
 const LAND_ROOM = 6;
 
-export function WorldView3D({ serverId, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross }: {
+export function WorldView3D({ serverId, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null }: {
   serverId: string;
   world: string;
   center: { x: number; z: number };
@@ -148,6 +152,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   landing?: number;
   realms: string[];
   onCross: (way: Way) => void;
+  onMark: (x: number, z: number, y?: number) => void;
+  onPinMenu: (pin: MapPin, x: number, y: number) => void;
+  onSend?: ((name: string, x: number, z: number, y?: number) => void) | null;
+  onRollback?: ((spot: { x: number; y: number; z: number }) => void) | null;
 }) {
   const crossing = useRef<(block: string, x: number, z: number) => Way | null>(() => null);
   const cross = useRef(onCross);
@@ -214,6 +222,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     }
   };
   const [menu, setMenu] = useState<{ x: number; y: number; name: string } | null>(null);
+  const [spotMenu, setSpotMenu] = useState<{ x: number; y: number; spot: { x: number; y: number | null; z: number } } | null>(null);
   const firstRef = useRef(first);
   const whereIs = useRef<(name: string) => string>(() => "");
   const edits = useBlockEdits(serverId, world);
@@ -383,6 +392,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
+    renderer.debug.checkShaderErrors = import.meta.env.DEV;
     element.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     const sky = new THREE.HemisphereLight(0xdfe8ff, 0xa89f90, 1.5);
@@ -861,8 +871,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       }
       tile.drawing = true;
       const made = ++tile.made;
-      void mesher.run(inputOf(tile.box, skins, bank), { cells: tile.cells.slice(), light: tile.light?.slice() ?? null }).then((done) => {
+      const told = tile.told;
+      tile.told = [];
+      void mesher.run(inputOf(tile.box, skins, bank), { cells: tile.cells.slice(), light: tile.light?.slice() ?? null }, true).then((done) => {
         tile.drawing = false;
+        if (!closed) for (const one of told) one();
         if (tile.stale && !closed && !tile.gone) {
           tile.stale = false;
           redraw(tile);
@@ -990,10 +1003,15 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         .catch(() => {});
     };
     const changed = new Set<Tile>();
-    const setBlock = async (x: number, y: number, z: number, state: string, place: boolean, byHand: boolean) => {
+    const recent = new RecentBlocks();
+    const setBlock = async (x: number, y: number, z: number, state: string, place: boolean) => {
       for (const tile of [...tiles.values()]) await setIn(tile, x, y, z, state, place);
       await deep.put(x, y, z, state, place);
-      if (byHand) flashes.add(x, y, z, place, performance.now());
+    };
+    const catchUp = async (tile: Tile) => {
+      if (!tile.box || pastFile) return;
+      for (const one of recent.within(tile.box, performance.now())) await setIn(tile, one.x, one.y, one.z, one.to, one.place);
+      if (changed.delete(tile)) redraw(tile);
     };
     const setIn = async (tile: Tile, x: number, y: number, z: number, state: string, place: boolean) => {
       const box = tile.box;
@@ -1013,18 +1031,30 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         }
       }
       const spot = (ly * box.depth + lz) * box.width + lx;
+      if (tile.cells[spot] === id) return;
       putCell(box, tile.cells, tile.light, spot, id);
       changed.add(tile);
     };
     let lastSeq = -1;
     let asking = false;
     let building = Promise.resolve();
-    const build = async (blocks: WatchState["blocks"], file: string) => {
+    const build = async (blocks: WatchState["blocks"], file: string, flash: boolean) => {
       for (const one of blocks) {
         if (closed || file !== pastFile) return;
-        await setBlock(one.x, one.y, one.z, one.to, one.place, !!one.player);
+        await setBlock(one.x, one.y, one.z, one.to, one.place);
       }
-      for (const tile of changed) redraw(tile);
+      let shown = false;
+      const mark = () => {
+        if (shown || !flash || file !== pastFile) return;
+        shown = true;
+        for (const one of blocks) if (one.player) flashes.add(one.x, one.y, one.z, one.place, performance.now());
+        draw();
+      };
+      if (!changed.size) mark();
+      for (const tile of changed) {
+        tile.told.push(mark);
+        redraw(tile);
+      }
       changed.clear();
       draw();
     };
@@ -1087,9 +1117,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           const walker = walkers.get(one.player);
           if (walker && lastSeq >= 0) walker.swingAt = now + playback.delay;
         }
-        if (fresh.length && lastSeq >= 0) {
+        for (const one of fresh) recent.note(one, now);
+        if (fresh.length) {
           const file = pastFile;
-          building = building.then(() => build(fresh, file)).catch(() => {});
+          const flash = lastSeq >= 0;
+          building = building.then(() => build(fresh, file, flash)).catch(() => {});
         }
         lastSeq = Math.max(lastSeq, newest, 0);
       }
@@ -1300,7 +1332,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     const poll = window.setInterval(tick, WATCH_MS);
     const load = (key: string, tx: number, tz: number) => {
-      const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0 };
+      const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0, told: [] };
       tiles.set(key, tile);
       busy++;
       void readBox(tx, tz, false)
@@ -1333,6 +1365,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           tile.light = done.light;
           fade(key);
           place(tile, done.built);
+          building = building.then(() => catchUp(tile)).catch(() => {});
           stand();
           setLoading(false);
           land();
@@ -1472,8 +1505,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     const turned = (event: MouseEvent) => {
       if (!flyer) return;
-      flyer.yaw = turn(0, flyer.yaw + event.movementX * LOOK_TURN);
-      flyer.pitch = tilt(flyer.pitch + event.movementY * LOOK_TURN);
+      flyer.yaw = turn(0, flyer.yaw + event.movementX * lookTurn());
+      flyer.pitch = tilt(flyer.pitch + event.movementY * lookTurn());
       face();
       draw();
     };
@@ -1538,19 +1571,27 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       flight.current(false);
       endDrive("");
     };
-    let tap: { x: number; y: number } | null = null;
+    const landUnder = (event: { clientX: number; clientY: number }) => {
+      const hit = aimed({ x: event.clientX, y: event.clientY });
+      if (hit) return { x: hit.cell[0] + hit.face[0], y: hit.cell[1] + hit.face[1], z: hit.cell[2] + hit.face[2] };
+      const level = (flyer && topAt(camera.position.x, camera.position.z)) || controls.target.y;
+      const far = way.y < 0 ? (level - camera.position.y) / way.y : -1;
+      if (!(far > 0 && far < 2_000)) return null;
+      return { x: Math.floor(camera.position.x + origin.x + way.x * far), y: null, z: Math.floor(camera.position.z + origin.z + way.z * far) };
+    };
+    let tap: { x: number; y: number; button: number } | null = null;
     const tapped = (event: PointerEvent) => {
       if (buildRef.current) {
         tap = null;
         return;
       }
       if (event.type === "pointerdown") {
-        tap = event.button === 0 && !flyer && !watchingRef.current?.eyes ? { x: event.clientX, y: event.clientY } : null;
+        tap = (event.button === 0 || event.button === 2) && !watchingRef.current?.eyes ? { x: event.clientX, y: event.clientY, button: event.button } : null;
         return;
       }
       const from = tap;
       tap = null;
-      if (!from || Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP_PX) return;
+      if (!from || from.button !== event.button || grab?.turning || Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP_PX) return;
       const box = canvas.getBoundingClientRect();
       const at = { x: event.clientX - box.left, y: event.clientY - box.top };
       let nearest = "";
@@ -1567,8 +1608,13 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         setMenu({ x: event.clientX, y: event.clientY, name: nearest });
         return;
       }
-      const way = portalUnder(event);
-      if (way) cross.current(way);
+      if (from.button === 2) {
+        const spot = landUnder(event);
+        if (spot) setSpotMenu({ x: event.clientX, y: event.clientY, spot });
+        return;
+      }
+      const door = flyer ? null : portalUnder(event);
+      if (door) cross.current(door);
     };
     const noMenu = (event: MouseEvent) => {
       event.preventDefault();
@@ -1698,8 +1744,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     const driveTurned = (event: MouseEvent) => {
       if (!driver) return;
-      driver.yaw = turn(0, driver.yaw + event.movementX * LOOK_TURN);
-      driver.pitch = tilt(driver.pitch + event.movementY * LOOK_TURN);
+      driver.yaw = turn(0, driver.yaw + event.movementX * lookTurn());
+      driver.pitch = tilt(driver.pitch + event.movementY * lookTurn());
       draw();
     };
     const driveKeyed = (event: KeyboardEvent) => {
@@ -1944,11 +1990,16 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
               key={pin.key}
               ref={pinRef(pin.key)}
               aria-label={deathName(pin)}
+              onClick={(event) => onPinMenu(pin, event.clientX, event.clientY)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                onPinMenu(pin, event.clientX, event.clientY);
+              }}
               onWheel={(event) => host.current?.querySelector("canvas")?.dispatchEvent(new WheelEvent("wheel", event.nativeEvent))}
             >
               <PinBody pin={pin} />
             </button>
-          ) : pin.kind === "player" && !flying && !watching?.eyes && names.includes(pin.label) ? (
+          ) : pin.kind === "player" && !watching?.eyes && names.includes(pin.label) ? (
             <button
               type="button"
               className={`${pinClass(pin)} can`}
@@ -2046,10 +2097,24 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
+          head={<PlayerHead name={menu.name} icon={pins.find((one) => one.kind === "player" && one.label === menu.name)?.icon} />}
           items={playerItems(menu.name, watching, choose, () => {
             const spot = whereIs.current(menu.name);
             if (spot) copyText(spot);
           }, () => jumpToPlayer(serverId, menu.name))}
+        />
+      )}
+      {spotMenu && (
+        <ContextMenu
+          x={spotMenu.x}
+          y={spotMenu.y}
+          onClose={() => setSpotMenu(null)}
+          items={spotItems(spotMenu.spot, {
+            players: running ? names : [],
+            onMark,
+            onSend,
+            onRollback,
+          })}
         />
       )}
       {(build || shownProposal || (!flying && (packsOpen || pastOpen || xray || (heightOpen && layered)))) && (

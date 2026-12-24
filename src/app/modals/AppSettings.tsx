@@ -15,6 +15,7 @@ import { TrashBrowser } from "../../components/files/TrashBrowser";
 import { BackupSettings } from "../../components/servers/ConfigPage";
 import { relativeTime } from "../../lib/format";
 import { MEMORY_CAPS, setMemoryCap, useMemoryCap } from "../../lib/memoryCap";
+import { LOOK_SPEED, setLookSpeed, useLookSpeed } from "../../lib/lookSpeed";
 import { setAlpha, setFlag, useAlpha, useFlag } from "../../lib/alpha";
 import { StaffSettings } from "../../components/staff/StaffSettings";
 import { useStaff } from "../../lib/service";
@@ -26,6 +27,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
   const alpha = useAlpha();
   const studioOn = useFlag("studio");
   const deepOn = useFlag("deep3d");
+  const lookSpeed = useLookSpeed();
   const staff = useStaff() && !onWeb;
   return (
 <>
@@ -227,6 +229,28 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       />
                       <span />
                     </label>
+                  </div>
+                  )}
+                  {alpha && (
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Mouse sensitivity in the 3D map")}</strong>
+                      <small>{tr("How fast the view turns when you fly freely or control a player.")}</small>
+                    </div>
+                    <div className="setting-slider">
+                      <input
+                        className="memory-slider"
+                        type="range"
+                        min={LOOK_SPEED.low}
+                        max={LOOK_SPEED.high}
+                        step={LOOK_SPEED.step}
+                        aria-label={tr("Mouse sensitivity in the 3D map")}
+                        aria-valuetext={`${lookSpeed}%`}
+                        value={lookSpeed}
+                        onChange={(event) => setLookSpeed(Number(event.target.value))}
+                      />
+                      <span>{lookSpeed}%</span>
+                    </div>
                   </div>
                   )}
                   {alpha && !onWeb && <DriveSettings servers={instances.filter((one) => !one.panelHost).map((one) => ({ id: one.id, name: one.name }))} onError={setError} />}

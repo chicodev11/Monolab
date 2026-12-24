@@ -1393,6 +1393,29 @@ fn spare_placing(block: &str, props: &HashMap<String, String>) -> Placing {
     Placing { x_steps, y_steps, uvlock: false }
 }
 
+fn copycat_placing(block: &str, props: &HashMap<String, String>) -> Option<(Placing, [f32; 3])> {
+    let facing = props.get("facing").map(String::as_str);
+    match block {
+        "create:copycat_panel" => {
+            let (x_steps, y_steps) = match facing {
+                Some("down") => (2, 0),
+                Some("north") => (1, 0),
+                Some("east") => (1, 1),
+                Some("south") => (1, 2),
+                Some("west") => (1, 3),
+                _ => (0, 0),
+            };
+            Some((Placing { x_steps, y_steps, uvlock: false }, [0.0; 3]))
+        }
+        "create:copycat_step" => {
+            let high = if props.get("half").is_some_and(|half| half == "top") { 8.0 } else { 0.0 };
+            let y_steps = if facing.is_some() { facing_steps(props) } else { 0 };
+            Some((Placing { x_steps: 0, y_steps, uvlock: false }, [0.0, high, 4.0]))
+        }
+        _ => None,
+    }
+}
+
 fn element_boxes(
     elements: &[serde_json::Value],
     textures: &HashMap<String, serde_json::Value>,
@@ -1627,6 +1650,7 @@ fn block_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
         let mut solid = None;
         whole_model(zip, model, &mut textures, &mut elements, &mut cross, &mut solid, 0);
         let mut placing = placing;
+        let mut by = [0.0; 3];
         if !bare_name.starts_with("minecraft:")
             && bare_name.contains(':')
             && elements.as_ref().is_none_or(Vec::is_empty)
@@ -1639,7 +1663,7 @@ fn block_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
                 whole_model(zip, &other, &mut own, &mut elements, &mut cross, &mut solid, 0);
                 if elements.is_some() || solid.is_some() || cross {
                     textures = own;
-                    placing = spare_placing(&bare_name, &props);
+                    (placing, by) = copycat_placing(&bare_name, &props).unwrap_or_else(|| (spare_placing(&bare_name, &props), by));
                     break;
                 }
             }
@@ -1700,7 +1724,7 @@ fn block_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
             look.boxes.push(LookBox { from: vec![0.0; 3], to: vec![16.0; 3], faces, spin: None });
             continue;
         }
-        look.boxes.extend(element_boxes(&elements, &textures, &placing, (tint, biome), [0.0; 3]));
+        look.boxes.extend(element_boxes(&elements, &textures, &placing, (tint, biome), by));
     }
     if let Some(extra) = createparts::parts(&bare_name, &props) {
         if createparts::alone(&bare_name) {
@@ -2215,6 +2239,35 @@ mod tests {
         zip.text("lootr/models/block/shut", cube_model("lootr:block/shut", [16.0; 3]));
         assert_eq!(block_look(&mut zip, "lootr:barrel[facing=up,open=false]").unwrap().boxes[0].faces[0].texture, "lootr:block/shut");
         assert!(block_look(&mut zip, "lootr:trophy").is_none());
+    }
+
+    #[test]
+    fn hangs_copycats_the_way_they_face() {
+        let mut zip = Made::default();
+        for (name, to) in [("panel", [16.0, 3.0, 16.0]), ("step", [16.0, 8.0, 12.0])] {
+            let nothing = serde_json::json!({"variants": {"": {"model": "minecraft:block/air"}}});
+            zip.text(&format!("create/blockstates/copycat_{name}"), nothing);
+            let shown = serde_json::json!({"model": {"type": "minecraft:model", "model": format!("create:block/copycat_base/{name}")}});
+            zip.text(&format!("create/items/copycat_{name}"), shown);
+            let mut model = cube_model("create:block/copycat_base", to);
+            if name == "step" {
+                model["elements"][0]["from"] = serde_json::json!([0, 0, 4]);
+            }
+            zip.text(&format!("create/models/block/copycat_base/{name}"), model);
+        }
+        let mut span = |state: &str| {
+            let look = block_look(&mut zip, state).unwrap();
+            (look.boxes[0].from.clone(), look.boxes[0].to.clone())
+        };
+        assert_eq!(span("create:copycat_panel"), (vec![0.0; 3], vec![16.0, 3.0, 16.0]));
+        assert_eq!(span("create:copycat_panel[facing=down]"), (vec![0.0, 13.0, 0.0], vec![16.0; 3]));
+        assert_eq!(span("create:copycat_panel[facing=south]"), (vec![0.0; 3], vec![16.0, 16.0, 3.0]));
+        assert_eq!(span("create:copycat_panel[facing=north]"), (vec![0.0, 0.0, 13.0], vec![16.0; 3]));
+        assert_eq!(span("create:copycat_panel[facing=east]"), (vec![0.0; 3], vec![3.0, 16.0, 16.0]));
+        assert_eq!(span("create:copycat_panel[facing=west]"), (vec![13.0, 0.0, 0.0], vec![16.0; 3]));
+        assert_eq!(span("create:copycat_step[facing=south,half=bottom]"), (vec![0.0, 0.0, 8.0], vec![16.0, 8.0, 16.0]));
+        assert_eq!(span("create:copycat_step[facing=north,half=top]"), (vec![0.0, 8.0, 0.0], vec![16.0, 16.0, 8.0]));
+        assert_eq!(span("create:copycat_step[facing=east,half=bottom]"), (vec![8.0, 0.0, 0.0], vec![16.0, 8.0, 16.0]));
     }
 
     #[test]

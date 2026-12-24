@@ -136,7 +136,7 @@ export function PregenDialog({ server, realm: startRealm = 0, area = null, onClo
                   <code>{progress.world}</code>
                   <span className="muted">
                     {tr("{0} chunks", [progress.chunks.toLocaleString()])}
-                    {progress.state === "running" && progress.eta ? ` · ${tr("{0} left", [progress.eta])}` : ""}
+                    {progress.state === "running" && progress.eta ? ` · ${tr("{0} to go", [progress.eta])}` : ""}
                     {progress.state === "running" && progress.rate ? ` · ${progress.rate.toFixed(0)} cps` : ""}
                   </span>
                   <strong className="pregen-percent">{progress.percent.toFixed(1)}%</strong>

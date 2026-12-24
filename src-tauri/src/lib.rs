@@ -2731,7 +2731,10 @@ fn publish_log(app: &AppHandle, logs: &Arc<Mutex<HashMap<String, Vec<ServerLogEv
         }
     }
     if let Some(progress) = world::chunky::read_line(&event.line, unix_now()) {
-        app.state::<AppState>().chunky.locked().insert(event.server_id.clone(), progress);
+        let state = app.state::<AppState>();
+        let mut held = state.chunky.locked();
+        let progress = progress.after(held.get(&event.server_id));
+        held.insert(event.server_id.clone(), progress);
     }
     if let Some(url) = server::spark::report_url(&event.line) {
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_millis() as u64).unwrap_or(0);
@@ -5844,6 +5847,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             disk_usage,
             clean_disk,
             chunky_status,
+            chunky_progress,
             chunky_run,
             map_web_state,
             map_web_set,
@@ -5943,6 +5947,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             read_log_timeline,
             summarize_logs,
             list_bookmarks,
+            hidden_deaths,
+            hide_deaths,
             save_bookmark,
             delete_bookmark,
             export_mrpack,

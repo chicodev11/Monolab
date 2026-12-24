@@ -10,6 +10,15 @@ export function deathName(pin: MapPin) {
   return [tr("{0} died here", [pin.label]), pin.note].filter(Boolean).join(". ");
 }
 
+export function PlayerHead({ name, icon }: { name: string; icon?: string | null }) {
+  return (
+    <>
+      {icon ? <img src={icon} alt="" /> : <Icon name="user" />}
+      <strong>{name}</strong>
+    </>
+  );
+}
+
 export function PinBody({ pin }: { pin: MapPin }) {
   return (
     <>
