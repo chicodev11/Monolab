@@ -25,6 +25,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
 
     private EventLog log;
     private BlockLog blocks;
+    private SceneLog scene;
     private ItemLog items;
     private Rollbacks rollbacks;
     private HistoryStore history;
@@ -112,6 +113,8 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         history.open();
         blocks = new BlockLog(this, history, eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(blocks, this);
+        scene = new SceneLog(eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        getServer().getPluginManager().registerEvents(scene, this);
         items = new ItemLog(this, blocks);
         getServer().getPluginManager().registerEvents(items, this);
         rollbacks = new Rollbacks(this, eventFolder(), history, blocks, (message, error) -> getLogger().log(Level.WARNING, message, error));
@@ -123,6 +126,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                         .runAtFixedRate(this, task -> {
                             log.flush();
                             blocks.flush();
+                            scene.flush();
                         }, 1, 1, TimeUnit.SECONDS);
         liveTask =
                 getServer()
@@ -135,7 +139,10 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         moveTask =
                 getServer()
                         .getGlobalRegionScheduler()
-                        .runAtFixedRate(this, task -> blocks.sample(getServer().getOnlinePlayers()), MOVE_TICKS, MOVE_TICKS);
+                        .runAtFixedRate(this, task -> {
+                            blocks.sample(getServer().getOnlinePlayers());
+                            scene.sample(getServer().getOnlinePlayers());
+                        }, MOVE_TICKS, MOVE_TICKS);
         PlayerDriver driver = new PlayerDriver(this, (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(driver, this);
         watch = new LiveWatch(eventFolder(), driver, (message, error) -> getLogger().log(Level.WARNING, message, error));

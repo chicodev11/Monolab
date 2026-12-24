@@ -18,6 +18,8 @@ const EVERY: Duration = Duration::from_secs(60);
 const MOST_CLIPS: usize = 200;
 const MOST_ROWS: usize = 100_000;
 const MOST_CHANGES: usize = 20_000;
+const MOST_MOBS: usize = 60_000;
+const FLAG: &str = "clips.on";
 const BLAST_BLOCKS: usize = 10;
 const BLAST_GAP_MS: u64 = 10_000;
 const BLAST_NEAR: i32 = 32;
@@ -110,6 +112,103 @@ pub struct Clip {
     pub terrain: BlockBox,
     pub changes: Vec<BlockChange>,
     pub moves: Vec<PlayerMove>,
+    #[serde(default)]
+    pub mobs: Vec<ClipMob>,
+    #[serde(default)]
+    pub health: Vec<ClipHealth>,
+    #[serde(default)]
+    pub chats: Vec<ClipChat>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipMob {
+    pub at: u64,
+    pub id: u32,
+    pub kind: String,
+    pub name: String,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub yaw: f32,
+    pub height: f32,
+    pub gone: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipHealth {
+    pub at: u64,
+    pub player: String,
+    pub health: f32,
+    pub most: f32,
+    pub food: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipChat {
+    pub at: u64,
+    pub player: String,
+    pub text: String,
+}
+
+fn scene_in(text: &str, area: &BlockArea, (from, to): (u64, u64), clip: &mut Clip) {
+    for line in text.lines() {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+        let number = |key: &str| value.get(key).and_then(serde_json::Value::as_f64).unwrap_or_default();
+        let word = |key: &str| value.get(key).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
+        let at = number("at") as u64;
+        if !(from..=to).contains(&at) {
+            continue;
+        }
+        match word("k").as_str() {
+            "m" if clip.mobs.len() < MOST_MOBS && word("w") == area.world => {
+                let (x, z) = (number("x"), number("z"));
+                let inside = (f64::from(area.x0)..=f64::from(area.x1) + 1.0).contains(&x)
+                    && (f64::from(area.z0)..=f64::from(area.z1) + 1.0).contains(&z);
+                clip.mobs.push(ClipMob {
+                    at,
+                    id: number("i") as u32,
+                    kind: word("t"),
+                    name: word("nm"),
+                    x: x as f32,
+                    y: number("y") as f32,
+                    z: z as f32,
+                    yaw: number("yaw") as f32,
+                    height: number("ht") as f32,
+                    gone: !inside || value.get("gone").is_some(),
+                });
+            }
+            "h" => clip.health.push(ClipHealth {
+                at,
+                player: word("p"),
+                health: number("hp") as f32,
+                most: number("max") as f32,
+                food: number("food") as u32,
+            }),
+            "c" => clip.chats.push(ClipChat { at, player: word("p"), text: word("m") }),
+            _ => {}
+        }
+    }
+}
+
+fn tidy_scene(clip: &mut Clip) {
+    let near: std::collections::HashSet<u32> = clip.mobs.iter().filter(|one| !one.gone).map(|one| one.id).collect();
+    clip.mobs.retain(|one| near.contains(&one.id));
+    clip.mobs.sort_by_key(|one| one.at);
+    clip.health.sort_by_key(|one| one.at);
+    clip.chats.sort_by_key(|one| one.at);
+}
+
+fn flag_scene(instance: &ServerInstance, on: bool) {
+    let folder = Path::new(&instance.path).join(remote_addon_data_dir(instance));
+    let flag = folder.join(FLAG);
+    if !on {
+        let _ = std::fs::remove_file(flag);
+    } else if folder.is_dir() && !flag.exists() {
+        let _ = std::fs::write(flag, b"");
+    }
 }
 
 fn built(state: &str) -> bool {
@@ -272,15 +371,23 @@ async fn record(app: &AppHandle, instance: &ServerInstance, one: &Incident, chan
     let mut moves: Vec<PlayerMove> = Vec::new();
     let mut days = vec![day_of(from), day_of(to)];
     days.dedup();
-    for day in days {
-        let path = Path::new(&instance.path).join(remote_addon_data_dir(instance)).join("moves").join(format!("{day}.jsonl"));
+    let data = Path::new(&instance.path).join(remote_addon_data_dir(instance));
+    for day in &days {
+        let path = data.join("moves").join(format!("{day}.jsonl"));
         if let Ok(text) = std::fs::read_to_string(path) {
             super::block_log::moves_in(&text, &area.world, window, &mut moves);
         }
     }
     moves.sort_by_key(|one| one.at);
     let terrain = super::commands::read_area(app, instance, area.clone(), extra).await?;
-    let clip = Clip { from, to, area, terrain, changes: kept, moves };
+    let mut clip =
+        Clip { from, to, area: area.clone(), terrain, changes: kept, moves, mobs: Vec::new(), health: Vec::new(), chats: Vec::new() };
+    for day in &days {
+        if let Ok(text) = std::fs::read_to_string(data.join("scene").join(format!("{day}.jsonl"))) {
+            scene_in(&text, &area, (from, to), &mut clip);
+        }
+    }
+    tidy_scene(&mut clip);
     let text = serde_json::to_string(&clip).map_err(|error| error.to_string())?;
     std::fs::create_dir_all(into).map_err(|error| error.to_string())?;
     crate::app::store::write(&clip_file(into, &one.id)?, &text).map_err(|error| format!("Could not save the recordings: {error}"))
@@ -289,6 +396,7 @@ async fn record(app: &AppHandle, instance: &ServerInstance, one: &Incident, chan
 async fn scan(app: &AppHandle, instance: &ServerInstance) -> Result<u32, String> {
     let into = folder(app, &instance.id)?;
     let known = list(&into);
+    flag_scene(instance, known.on);
     if !known.on {
         return Ok(0);
     }
@@ -454,6 +562,47 @@ mod tests {
         };
         let found = find(&[], &[death]);
         assert_eq!((found[0].id.as_str(), found[0].x, found[0].world.as_str()), ("50000-death-0a1b2c3d", -1, "minecraft:the_nether"));
+    }
+
+    #[test]
+    fn reads_mobs_health_and_chat_around_an_incident() {
+        let text = r#"{"k":"m","at":100,"i":7,"t":"minecraft:creeper","w":"minecraft:overworld","x":1.5,"y":64,"z":2,"yaw":90,"ht":1.7}
+{"k":"m","at":150,"i":7,"w":"minecraft:overworld","x":1.5,"y":64,"z":2,"gone":true}
+{"k":"m","at":120,"i":8,"t":"minecraft:cow","w":"minecraft:overworld","x":900,"y":64,"z":2}
+{"k":"m","at":120,"i":9,"t":"minecraft:cow","w":"minecraft:the_nether","x":1,"y":64,"z":2}
+{"k":"h","at":130,"p":"A","hp":7.5,"max":20,"food":18}
+{"k":"c","at":140,"p":"A","m":"help"}
+{"k":"c","at":990,"p":"A","m":"late"}"#;
+        let incident = Incident {
+            id: "1-death".into(),
+            kind: "death".into(),
+            at: 100,
+            until: 100,
+            player: "A".into(),
+            uuid: String::new(),
+            world: "minecraft:overworld".into(),
+            x: 0,
+            y: 64,
+            z: 0,
+            text: String::new(),
+        };
+        let area = area_of(&incident);
+        let mut clip = Clip {
+            from: 50,
+            to: 200,
+            area: area.clone(),
+            terrain: BlockBox::default(),
+            changes: Vec::new(),
+            moves: Vec::new(),
+            mobs: Vec::new(),
+            health: Vec::new(),
+            chats: Vec::new(),
+        };
+        scene_in(text, &area, (50, 200), &mut clip);
+        tidy_scene(&mut clip);
+        assert_eq!(clip.mobs.iter().map(|one| (one.id, one.gone)).collect::<Vec<_>>(), [(7, false), (7, true)]);
+        assert_eq!((clip.health[0].health, clip.health[0].food), (7.5, 18));
+        assert_eq!(clip.chats.iter().map(|one| one.text.as_str()).collect::<Vec<_>>(), ["help"]);
     }
 
     #[test]

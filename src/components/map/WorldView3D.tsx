@@ -30,7 +30,8 @@ import type { MapPin } from "./pins";
 import { ChangeLines } from "./changeLines";
 import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
-import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, tilt, wish } from "./flight";
+import { NETHER_FLOOR, PORTALS, acrossFrom, nearestPortal, portalWay, type Way } from "./portals";
+import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, roofFor, tilt, wish } from "./flight";
 import { drives, SEND_MS, steerOf, type Driver } from "./drive";
 import { EyesHud } from "./EyesHud";
 import { MapPanel } from "./MapPanel";
@@ -124,7 +125,12 @@ function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
 }
 
-export function WorldView3D({ serverId, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null }: {
+const DOOR_SEEN = 400;
+const CAVE_TILT = 0.55;
+const ROOFED = 8;
+const LAND_ROOM = 6;
+
+export function WorldView3D({ serverId, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross }: {
   serverId: string;
   world: string;
   center: { x: number; z: number };
@@ -139,7 +145,20 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   onShowPins: (on: boolean) => void;
   onExit: (x: number, z: number, span: number) => void;
   build?: { why: string } | null;
+  landing?: number;
+  realms: string[];
+  onCross: (way: Way) => void;
 }) {
+  const crossing = useRef<(block: string, x: number, z: number) => Way | null>(() => null);
+  const cross = useRef(onCross);
+  useEffect(() => {
+    cross.current = onCross;
+    crossing.current = (block, x, z) => {
+      const way = portalWay(block, world, x, z);
+      return way && realms.includes(way.realm) ? way : null;
+    };
+  }, [onCross, realms, world]);
+  const landingRef = useRef(landing);
   const runningRef = useRef(running);
   useEffect(() => {
     runningRef.current = running;
@@ -313,6 +332,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     } catch {
     }
   };
+  const across = acrossFrom(world, where.x, where.z);
   const eyesOn = watching?.eyes ? watching.name : "";
   const layered = !flying && !eyesOn && range.high > range.low + 1;
   const [mayDrive, setMayDrive] = useState(false);
@@ -320,7 +340,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   const [driveNote, setDriveNote] = useState("");
   const drive = useRef<(on: boolean) => void>(() => {});
   useEffect(() => {
-    if (!eyesOn || onWeb || remote) return;
+    if (!eyesOn || onWeb) return;
     let gone = false;
     commands.driveServers().then(
       (all) => !gone && setMayDrive(all.includes(serverId)),
@@ -329,7 +349,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     return () => {
       gone = true;
     };
-  }, [eyesOn, remote, serverId]);
+  }, [eyesOn, serverId]);
   useEffect(() => {
     if (!driveNote) return;
     const timer = window.setTimeout(() => setDriveNote(""), DRIVE_NOTE_MS);
@@ -697,6 +717,47 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       controls.target.addScaledVector(way, step);
       aim();
     };
+    let roof: number | null = null;
+    const openRoof = (next: number | null) => {
+      if (next === roof) return;
+      if (roof === null && next !== null && !watchingRef.current?.eyes) {
+        const arm = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+        arm.phi = Math.min(arm.phi, CAVE_TILT);
+        camera.position.setFromSpherical(arm).add(controls.target);
+        controls.update();
+      }
+      roof = next;
+      deep.set(next ?? picked);
+      covered();
+    };
+    let landed = !landingRef.current;
+    const reachable = { x: controls.target.x + origin.x, z: controls.target.z + origin.z, by: landingRef.current };
+    const portals = landed
+      ? null
+      : commands
+          .findBlocks(serverId, { world, x0: reachable.x - reachable.by, z0: reachable.z - reachable.by, x1: reachable.x + reachable.by, z1: reachable.z + reachable.by, past: "" }, NETHER_FLOOR, PORTALS)
+          .then((found) => nearestPortal(found.spots, reachable.x, reachable.z))
+          .catch(() => null);
+    const land = () => {
+      if (landed) return;
+      landed = true;
+      void portals?.then((spot) => {
+        if (closed || flyer || watchingRef.current) return;
+        if (spot) {
+          const shift = new THREE.Vector3(spot[0] + 0.5 - origin.x - controls.target.x, 0, spot[2] + 0.5 - origin.z - controls.target.z);
+          controls.target.add(shift);
+          camera.position.add(shift);
+        }
+        const top = spot ? topAt(controls.target.x, controls.target.z) : null;
+        const floor = spot ? spot[1] : NETHER_FLOOR;
+        if (world === "minecraft:the_nether" || (spot && top !== null && top - floor > ROOFED)) {
+          setCut(floor + LAND_ROOM);
+          slice.current(floor + LAND_ROOM);
+        }
+        controls.update();
+        moved();
+      });
+    };
     const climb = () => {
       const part = reducedMotion() ? 1 : 0.22;
       let moving = false;
@@ -880,6 +941,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           camera.position.add(shift);
         }
         settle();
+        const top = topAt(spot.x, spot.z);
+        openRoof(chosen.eyes ? layerFor(target.eye, top, roof) : picked === null ? roofFor(spot.y, top, roof) : null);
       }
       if (driver) moving = true;
       if (extras.step(controls.target, deep.shown, camera.position)) moving = true;
@@ -1153,6 +1216,19 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       return hit.cell.map((one, axis) => one + hit.face[axis]) as Cell;
     };
     const blockOf = (now: Build) => (now.mode === "break" || (now.mode === "area" && now.act === "clear") ? AIR : fullName(now.block));
+    const portalUnder = (event: { clientX: number; clientY: number }) => {
+      const hit = aimed({ x: event.clientX, y: event.clientY });
+      return hit ? crossing.current(nameAt(...hit.cell), hit.cell[0], hit.cell[2]) : null;
+    };
+    let pointing = 0;
+    const showDoor = (event: PointerEvent) => {
+      cancelAnimationFrame(pointing);
+      const free = !event.buttons && !buildRef.current && !flyer && !watchingRef.current?.eyes;
+      pointing = requestAnimationFrame(() => {
+        renderer.domElement.style.cursor = free && camera.position.distanceTo(controls.target) < DOOR_SEEN && portalUnder(event) ? "pointer" : "";
+      });
+    };
+    renderer.domElement.addEventListener("pointermove", showDoor);
     let hoverAt: { x: number; y: number } | null = null;
     let hovering = 0;
     const hover = () => {
@@ -1259,6 +1335,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           place(tile, done.built);
           stand();
           setLoading(false);
+          land();
           draw();
         })
         .catch((failure) => {
@@ -1307,6 +1384,13 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       if (file === pastFile) return;
       pastFile = file;
       if (file) choose(null);
+      bank.know(null, origin);
+      if (file.startsWith("record:"))
+        void commands.pastKnown(serverId, world, file).then((found) => {
+          if (closed || file !== pastFile) return;
+          bank.know(found, origin);
+          draw();
+        }, () => {});
       for (const [key, tile] of tiles) {
         tile.gone = true;
         if (!tile.group) continue;
@@ -1479,7 +1563,12 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         const away = Math.hypot(middle.x - at.x, middle.y - at.y);
         if (away < least && away < Math.max(TAP_REACH, Math.abs(middle.y - top.y) * 1.1)) [nearest, least] = [name, away];
       }
-      if (nearest) setMenu({ x: event.clientX, y: event.clientY, name: nearest });
+      if (nearest) {
+        setMenu({ x: event.clientX, y: event.clientY, name: nearest });
+        return;
+      }
+      const way = portalUnder(event);
+      if (way) cross.current(way);
     };
     const noMenu = (event: MouseEvent) => {
       event.preventDefault();
@@ -1510,6 +1599,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         const way = controls.target.clone().sub(camera.position);
         flyer = { ...anglesOf(way), speed: { x: 0, y: 0, z: 0 }, tick: performance.now(), layer: null };
         flyer.pitch = tilt(flyer.pitch);
+        deep.prepare(true);
         if (deep.shown !== null || picked !== null) deep.set(null);
         controls.enabled = false;
         camera.near = 0.1;
@@ -1523,6 +1613,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       } else if (flyer) {
         const ahead = facing(flyer.yaw, Math.max(20, flyer.pitch));
         flyer = null;
+        deep.prepare(false);
         letGo();
         controls.target.set(camera.position.x + ahead.x * FLY_AHEAD, camera.position.y + ahead.y * FLY_AHEAD, camera.position.z + ahead.z * FLY_AHEAD);
         controls.enabled = true;
@@ -1698,6 +1789,13 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     let eyesBefore = false;
     look.current = (next) => {
+      deep.prepare(!!next || !!flyer);
+      bank.bright(!!next?.eyes);
+      roof = next ? roof : null;
+      if (!next && !flyer && deep.shown !== picked) {
+        deep.set(picked);
+        covered();
+      }
       if (next?.eyes) sound.start();
       else sound.stop();
       viewText = "";
@@ -1726,6 +1824,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     slice.current = (next) => {
       picked = next;
+      roof = null;
       deep.set(next);
       covered();
     };
@@ -1764,6 +1863,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       canvas.removeEventListener("pointerup", tapped);
       lightUp.current = () => {};
       cancelAnimationFrame(hovering);
+      cancelAnimationFrame(pointing);
+      renderer.domElement.removeEventListener("pointermove", showDoor);
       canvas.removeEventListener("pointerdown", pressedDown);
       canvas.removeEventListener("pointerup", pressedUp);
       canvas.removeEventListener("pointermove", pointedAt);
@@ -1907,7 +2008,13 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           <Icon name="pickaxe" />
           <span>{tr("X-ray")}</span>
         </button>
-        {!onWeb && !remote && (
+        {across && realms.includes(across.realm) && (
+          <button className="map-tool" disabled={loading} data-tip={tr("Go to the matching place: {0}, {1}", [across.x, across.z])} onClick={() => onCross(across)}>
+            <Icon name="portal" />
+            <span>{across.realm === "nether" ? tr("Nether") : tr("Overworld")}</span>
+          </button>
+        )}
+        {!onWeb && (
           <button className={`map-tool ${pastOpen ? "on" : ""}`} aria-expanded={pastOpen} disabled={loading} onClick={() => (pastOpen ? closePast() : setPastOpen(true))}>
             <Icon name="history" />
             <span>{tr("Past terrain")}</span>
@@ -1951,7 +2058,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           {build && mayBuild && <BuildPanel build={build} version={artVersion} edits={edits} why={mayBuild.why} onBuild={putBuild} onClose={() => putBuild(null)} />}
           {!flying && <>
           {heightOpen && layered && <HeightPanel low={range.low + 1} high={range.high} cut={cut} busy={digging} onCut={cutTo} onClose={() => setHeightOpen(false)} />}
-          {pastOpen && <PastPanel serverId={serverId} world={world} shown={past} onPick={pickPast} onClose={closePast} />}
+          {pastOpen && <PastPanel serverId={serverId} world={world} far={remote} shown={past} onPick={pickPast} onClose={closePast} />}
           {xray && (
             <MapPanel title={tr("X-ray")} onClose={() => seeThrough(false, picks)}>
               <div className="xray-kinds">

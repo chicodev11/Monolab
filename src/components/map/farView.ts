@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { SurfaceTile } from "../../lib/bindings";
 import { coarseMesh, farPlan, outdated, REGION, spanOf, type FarWant, type Spot } from "./farPlan";
-import type { Air } from "./tileMesh";
+import { KNOWN, type Air } from "./tileMesh";
 
 const AT_ONCE = 4;
 const MASK = 32;
@@ -22,7 +22,7 @@ void main() {
   vSpot = spot.xyz;
   gl_Position = projectionMatrix * viewMatrix * spot;
 }`;
-const FRAGMENT = `uniform vec3 airLight;
+const FRAGMENT = `${KNOWN}uniform vec3 airLight;
 uniform vec3 airHaze;
 uniform vec2 airFocus;
 uniform vec2 airRange;
@@ -36,6 +36,7 @@ void main() {
   vec2 cell = floor((vSpot.xz - maskAt) / tileSize);
   if (min(cell.x, cell.y) >= 0.0 && max(cell.x, cell.y) < ${MASK.toFixed(1)} && texture2D(mask, (cell + 0.5) / ${MASK.toFixed(1)}).r > 0.5) discard;
   vec3 color = pow(mix(vTone, vec3(0.2, 0.2, 0.22), vSliced * 0.85), vec3(2.2)) * pow(airLight, vec3(2.2));
+  color = dimmed(color, vSpot.xz);
   float away = min(distance(vSpot.xz, airFocus), distance(vSpot.xz, cameraPosition.xz));
   gl_FragColor = vec4(mix(color, airHaze, smoothstep(airRange.x, airRange.y, away)), 1.0);
   #include <colorspace_fragment>
@@ -66,7 +67,7 @@ export class FarView {
       side: THREE.DoubleSide,
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
-      uniforms: { airCut: air.cut, airLight: air.light, airHaze: air.haze, airFocus: air.focus, airRange: air.range, mask: { value: this.mask }, maskAt: { value: new THREE.Vector2() }, tileSize: { value: tile } },
+      uniforms: { airCut: air.cut, airLight: air.light, airHaze: air.haze, airFocus: air.focus, airRange: air.range, airKnown: air.known, airKnownAt: air.knownAt, mask: { value: this.mask }, maskAt: { value: new THREE.Vector2() }, tileSize: { value: tile } },
     });
   }
 

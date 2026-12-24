@@ -3,12 +3,14 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { endView } from "../../lib/endView";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { BlockArea, BlockBox, BlockChange, BlockSkins, Clip } from "../../lib/bindings";
+import type { BlockArea, BlockBox, BlockChange, BlockSkins, Clip, ClipHealth } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { arrangeLabels, nameLabel } from "./nameLabel";
 import { bodyTurn, turn } from "./motion";
 import { FASTEST, STRIDE, dressed, posePlayer, type Dress, type Limbs } from "./playerModel";
 import { dryOf, kindFlags } from "./tileBuild";
+import { MobBook } from "./mobBook";
+import { boundsOf, figureOf } from "./mobModels";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { SegmentedControl } from "../primitives";
@@ -21,14 +23,19 @@ type Step = { cell: number; to: number; change: BlockChange };
 type Grid = { box: BlockBox; before: Uint16Array; after: Uint16Array; moved: Map<number, "break" | "place">; steps: Step[]; touched: Set<number> };
 type PlayerMove = { at: number; player: string; x: number; y: number; z: number; yaw: number };
 export type Painter = { paint: (list: number[], idOf: (cell: number) => number) => THREE.Group; partial: boolean[]; dispose: () => void };
-type Stage = { scene: THREE.Scene; draw: () => void; base: THREE.Group | null; live: THREE.Group | null; people: THREE.Group; painter: Painter | null; dressed: Map<string, Dress> | null };
+type Stage = { scene: THREE.Scene; draw: () => void; base: THREE.Group | null; live: THREE.Group | null; people: THREE.Group; mobs: THREE.Group; painter: Painter | null; dressed: Map<string, Dress> | null };
 const SPEEDS = ["1", "4", "16", "64"] as const;
 const LEAD = 2000;
 const GAP = 4000;
 const STALE = 60_000;
 const LEAST_AWAY = 14;
+const CLIP_AWAY = 34;
 const SWING_MS = 300;
 const SKIP_MS = 1500;
+const CHAT_MS = 15_000;
+const MOST_CHAT = 6;
+const MOB_COLOR = 0x8a8a8a;
+type MobMark = PlayerMove & { kind: string; height: number; gone: boolean };
 type Gait = { at: number; x: number; z: number; facing: number; stride: number };
 
 function hitOf(steps: Step[], count: number, name: string, time: number) {
@@ -535,6 +542,29 @@ function placeAt(moves: PlayerMove[], time: number): { spot: PlayerMove; moving:
   return { spot: { ...was, x: was.x + (next.x - was.x) * t, y: was.y + (next.y - was.y) * t, z: was.z + (next.z - was.z) * t, yaw: was.yaw + spin * t }, moving, pace };
 }
 
+function makeMob(one: MobMark, book: MobBook | null) {
+  const root = new THREE.Group();
+  const layers = book?.layers(one.kind, false);
+  if (layers) {
+    const figure = figureOf(layers, true);
+    const usual = boundsOf(one.kind, 1).height;
+    figure.scale.setScalar(THREE.MathUtils.clamp((one.height || usual) / usual, 0.2, 16));
+    root.userData.swings = figure.userData.swings;
+    root.add(figure);
+  } else {
+    const height = one.height || 1;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.7, height, 0.7), new THREE.MeshLambertMaterial({ color: MOB_COLOR }));
+    box.position.y = height / 2;
+    root.add(box);
+  }
+  if (one.player) {
+    const label = nameLabel(one.player);
+    label.position.y = (one.height || 1) + 0.25;
+    root.add(label);
+  }
+  return root;
+}
+
 function clock(at: number) {
   return new Date(at).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
@@ -573,6 +603,29 @@ export function BlockView3D({
   const stage = useRef<Stage | null>(null);
   const [skins, setSkins] = useState<BlockSkins | null | undefined>(undefined);
   const [dresses, setDresses] = useState<Map<string, Dress> | null>(null);
+  const [figures, setFigures] = useState(0);
+  const book = useRef<MobBook | null>(null);
+  useEffect(() => {
+    if (!clip?.mobs?.length) return;
+    const made = new MobBook(serverId, () => setFigures((was) => was + 1));
+    book.current = made;
+    setFigures((was) => was + 1);
+    return () => {
+      book.current = null;
+      made.dispose();
+    };
+  }, [serverId, clip]);
+  const herd = useMemo(() => {
+    const out = new Map<number, MobMark[]>();
+    for (const one of clip?.mobs ?? []) {
+      const id = one.id;
+      const list = out.get(id) ?? [];
+      const kind = one.kind || list[0]?.kind || "";
+      list.push({ at: one.at, player: one.name, x: one.x ?? 0, y: one.y ?? 0, z: one.z ?? 0, yaw: one.yaw ?? 0, kind, height: one.height ?? 0, gone: one.gone });
+      out.set(id, list);
+    }
+    return out;
+  }, [clip]);
 
   useEffect(() => {
     let gone = false;
@@ -679,8 +732,8 @@ export function BlockView3D({
     return out;
   }, [moves, player]);
   const events = useMemo(
-    () => [...(grid?.steps.map((one) => one.change.at) ?? []), ...[...paths.values()].flatMap((list) => list.map((one) => one.at))].sort((a, b) => a - b),
-    [grid, paths],
+    () => [...(grid?.steps.map((one) => one.change.at) ?? []), ...[...paths.values()].flatMap((list) => list.map((one) => one.at)), ...(clip?.chats?.map((one) => one.at) ?? [])].sort((a, b) => a - b),
+    [grid, paths, clip],
   );
   const count = useMemo(() => {
     if (!grid) return 0;
@@ -752,7 +805,8 @@ export function BlockView3D({
     fill.position.set(0.6, 0.4, -0.7);
     scene.add(fill);
     const people = new THREE.Group();
-    scene.add(people);
+    const mobs = new THREE.Group();
+    scene.add(people, mobs);
     const cells = grid.after;
     let ground = 0;
     let columns = 0;
@@ -767,6 +821,11 @@ export function BlockView3D({
     let focus = new THREE.Vector3(width / 2, columns ? ground / columns : height / 2, depth / 2);
     const size = Math.max(width, depth);
     let away = size * (size > 96 ? 1.1 : 1.8);
+    if (clip) {
+      const middle = { x: (area.x0 + area.x1 + 1) / 2, y: (area.y0 + area.y1) / 2 + 1, z: (area.z0 + area.z1 + 1) / 2 };
+      focus = new THREE.Vector3(middle.x - grid.box.x, middle.y - grid.box.y, middle.z - grid.box.z);
+      away = Math.min(away, CLIP_AWAY);
+    }
     const marked = grid.moved.size ? [...grid.moved.keys()] : [...grid.touched];
     if (marked.length) {
       const bounds = new THREE.Box3();
@@ -793,7 +852,7 @@ export function BlockView3D({
       });
     };
     controls.addEventListener("change", draw);
-    stage.current = { scene, draw, base: null, live: null, people, painter: null, dressed: null };
+    stage.current = { scene, draw, base: null, live: null, people, mobs, painter: null, dressed: null };
     const fit = () => {
       const w = element.clientWidth || 1;
       const h = element.clientHeight || 1;
@@ -813,7 +872,7 @@ export function BlockView3D({
       dispose(scene);
       endView(controls, renderer);
     };
-  }, [grid]);
+  }, [grid, area, clip]);
 
   useEffect(() => {
     const now = stage.current;
@@ -901,6 +960,56 @@ export function BlockView3D({
   }, [grid, mode, time, count, paths, dresses]);
 
   useEffect(() => {
+    const now = stage.current;
+    if (!now || !grid) return;
+    for (const one of [...now.mobs.children]) {
+      now.mobs.remove(one);
+      dispose(one);
+    }
+  }, [grid, figures, herd]);
+
+  useEffect(() => {
+    const now = stage.current;
+    if (!now || !grid || !herd.size) return;
+    const bodies = new Map(now.mobs.children.map((one) => [one.userData.id as number, one]));
+    for (const [id, list] of herd) {
+      const found = mode === "replay" ? placeAt(list, time) : null;
+      const spot = found?.spot as MobMark | undefined;
+      let body = bodies.get(id);
+      if (!spot || spot.gone) {
+        if (body) body.visible = false;
+        continue;
+      }
+      if (!body) {
+        body = makeMob(spot, book.current);
+        body.userData.id = id;
+        now.mobs.add(shaded(body));
+      }
+      body.visible = true;
+      const next = { x: spot.x - grid.box.x, y: spot.y - grid.box.y, z: spot.z - grid.box.z };
+      const walked = Math.hypot(next.x - body.position.x, next.z - body.position.z);
+      const stride = ((body.userData.stride as number | undefined) ?? 0) + Math.min(walked, 2) * 2.6;
+      body.userData.stride = stride;
+      body.position.set(next.x, next.y, next.z);
+      body.rotation.y = (-spot.yaw * Math.PI) / 180;
+      const amount = found?.moving && !reducedMotion() ? Math.min(1, found.pace / 3) : 0;
+      for (const { mesh, way } of (body.userData.swings as { mesh: THREE.Mesh; way: number }[] | undefined) ?? []) mesh.rotation.x = Math.sin(stride) * 0.9 * amount * way;
+    }
+    now.draw();
+  }, [grid, mode, time, herd, figures]);
+
+  const vitals = useMemo(() => {
+    if (!clip || mode !== "replay") return [];
+    const last = new Map<string, ClipHealth>();
+    for (const one of clip.health ?? []) {
+      if (one.at > time) break;
+      last.set(one.player, one);
+    }
+    return [...last.values()].filter((one) => time - one.at < STALE && (paths.has(one.player) || one.player === player)).sort((a, b) => a.player.localeCompare(b.player));
+  }, [clip, mode, time, paths, player]);
+  const talk = useMemo(() => (clip && mode === "replay" ? (clip.chats ?? []).filter((one) => one.at <= time && time - one.at < CHAT_MS).slice(-MOST_CHAT) : []), [clip, mode, time]);
+
+  useEffect(() => {
     if (inline) return;
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -962,6 +1071,26 @@ export function BlockView3D({
           <p className="block-view-note">{tr("Loading block textures…")}</p>
         ) : null}
         <div ref={host} className="block-view-canvas" />
+        {vitals.length > 0 && (
+          <ul className="block-view-vitals" aria-label={tr("Health")}>
+            {vitals.map((one) => (
+              <li key={one.player}>
+                <span>{one.player}</span>
+                <Icon name="heart" />
+                {Math.ceil(one.health ?? 0)} / {Math.round(one.most ?? 20)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {talk.length > 0 && (
+          <ul className="block-view-talk" aria-label={tr("Chat")}>
+            {talk.map((one) => (
+              <li key={`${one.at} ${one.player}`}>
+                <strong>{one.player}</strong> {one.text}
+              </li>
+            ))}
+          </ul>
+        )}
         {grid && mode === "changes" && (
           <div className="block-view-legend">
             <span>
@@ -1002,9 +1131,11 @@ export function BlockView3D({
               setTime(Number(event.target.value));
             }}
           />
-          <span className="block-view-step">
-            {count} / {total}
-          </span>
+          {total > 0 && (
+            <span className="block-view-step">
+              {count} / {total}
+            </span>
+          )}
           <span className="block-view-now">
             {clock(time)}
             {last ? ` · ${actorName(last.change.player) || tr("Unknown")} ${last.to === 0 ? tr("Broken") : tr("Placed")}` : ""}
@@ -1023,9 +1154,9 @@ export function BlockView3D({
   if (inline) return <div className="block-view-inline">{body}</div>;
   return (
     <div className="modal-backdrop roomy" onClick={onClose} role="presentation">
-      <div className="add-modal block-view-dialog" onClick={(event) => event.stopPropagation()} role="dialog" aria-label={all.length || clip ? tr("Block changes in 3D") : tr("3D view")}>
+      <div className="add-modal block-view-dialog" onClick={(event) => event.stopPropagation()} role="dialog" aria-label={clip ? tr("Recordings") : all.length ? tr("Block changes in 3D") : tr("3D view")}>
         <header>
-          <h3>{all.length || clip ? tr("Block changes in 3D") : tr("3D view")}</h3>
+          <h3>{clip ? tr("Recordings") : all.length ? tr("Block changes in 3D") : tr("3D view")}</h3>
           <button className="close" aria-label={tr("Close")} onClick={onClose}>
             <Icon name="close" />
           </button>

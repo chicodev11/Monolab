@@ -126,7 +126,11 @@
 }
 
 .map-area { position: absolute; z-index: 3; border: 2px solid var(--text); border-radius: var(--r-xs); background: color-mix(in srgb, var(--text) 12%, transparent); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
-.map-area-tools { position: absolute; z-index: 5; display: grid; width: 280px; gap: 8px; padding: 12px; }
+.map-area-tools { position: absolute; z-index: 5; display: flex; width: 280px; padding: 0; }
+.map-area-scroll { display: grid; flex: 1; min-width: 0; align-content: start; gap: 8px; padding: 12px; overflow-y: auto; }
+.map-area-tools > .map-area-arrow { width: 12px; height: 12px; border-color: var(--text-4); background: var(--panel); }
+.map-area-arrow.left { left: -6px; rotate: -45deg; }
+.map-area-arrow.right { right: -6px; rotate: 135deg; }
 .map-area-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .map-area-head > span { display: grid; gap: 2px; padding: 2px 2px 0; }
 .map-area-head strong { font-size: var(--fs-body); }

@@ -6,6 +6,10 @@ const REST = 0.02;
 const ROOM = 24;
 const LAYER = 16;
 const STEEP = 89.5;
+const DEEP_IN = 8;
+const DEEP_OUT = 5;
+const HEAD = 3;
+const SLACK = 5;
 
 export type Vec = { x: number; y: number; z: number };
 
@@ -66,6 +70,14 @@ export const tilt = (pitch: number) => Math.max(-STEEP, Math.min(STEEP, pitch));
 
 export function pace(speed: number, wheel: number) {
   return Math.max(SLOWEST, Math.min(QUICKEST, speed * 1.2 ** -Math.sign(wheel)));
+}
+
+export function roofFor(y: number, top: number | null, was: number | null): number | null {
+  if (top === null) return was;
+  const feet = Math.floor(y);
+  if (was === null ? feet >= top - DEEP_IN : feet >= top - DEEP_OUT) return null;
+  if (was !== null && was - feet >= HEAD && was - feet <= HEAD + SLACK) return was;
+  return feet + HEAD + 1;
 }
 
 export function layerFor(y: number, top: number | null, was: number | null): number | null {

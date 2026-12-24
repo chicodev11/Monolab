@@ -51,6 +51,7 @@ export class DeepView {
   private busy = 0;
   private closed = false;
   private holding = false;
+  private warm = false;
   private at = { x: 0, z: 0 };
   private floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: FLOOR }));
   constructor(private source: DeepSource) {
@@ -66,6 +67,13 @@ export class DeepView {
   has(key: string) {
     const tile = this.tiles.get(key);
     return this.shown !== null && !!tile?.box && tile.capAt === this.shown;
+  }
+
+  prepare(on: boolean) {
+    if (on === this.warm) return;
+    this.warm = on;
+    if (on) this.pump();
+    else if (this.want === null) for (const tile of [...this.tiles.values()]) this.drop(tile);
   }
 
   hold(on: boolean) {
@@ -92,7 +100,7 @@ export class DeepView {
       this.group.visible = false;
       this.floor.visible = false;
       this.source.bank.cut(null);
-      for (const tile of [...this.tiles.values()]) this.drop(tile);
+      if (!this.warm) for (const tile of [...this.tiles.values()]) this.drop(tile);
       this.source.changed();
       return;
     }
@@ -102,7 +110,7 @@ export class DeepView {
 
   move(x: number, z: number) {
     this.at = { x, z };
-    if (this.want !== null) this.pump();
+    if (this.want !== null || this.warm) this.pump();
   }
 
   private wanted() {
@@ -146,7 +154,7 @@ export class DeepView {
       })
       .finally(() => {
         this.busy--;
-        if (!this.closed && this.want !== null) this.pump();
+        if (!this.closed && (this.want !== null || this.warm)) this.pump();
       });
   }
 
@@ -240,12 +248,13 @@ export class DeepView {
     const goal = this.target ?? this.shown;
     if (goal === null) return;
     const open = [...this.tiles.values()].filter((tile) => tile.box);
+    let moved = false;
     if (this.target !== null) {
       if (!open.length || !open.every((tile) => this.ready(tile, goal))) return;
       this.target = null;
       this.shown = goal;
+      moved = true;
     }
-    let moved = false;
     for (const tile of open) {
       if (tile.next?.at !== goal || !this.ready(tile, goal)) continue;
       if (tile.cap) {
@@ -295,7 +304,7 @@ export class DeepView {
 
   again() {
     for (const tile of [...this.tiles.values()]) this.drop(tile);
-    if (this.want !== null) this.pump();
+    if (this.want !== null || this.warm) this.pump();
   }
 
   async dress() {

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
 use crate::remote::feed;
-use crate::{instance_by_id, instance_data_dir, is_far, load_instances, record_audit};
+use crate::{instance_by_id, instance_data_dir, load_instances, record_audit};
 
 const MARK: &str = "drive-on";
 const LOOK: Duration = Duration::from_millis(300);
@@ -17,8 +17,8 @@ fn marker(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
 }
 
 fn allowed(app: &AppHandle, id: &str) -> Result<(), String> {
-    if is_far(&instance_by_id(app, id)?) {
-        return Err("Player control works only for servers on this computer.".into());
+    if !instance_by_id(app, id)?.panel_host.is_empty() {
+        return Err("Player control does not work on panel servers.".into());
     }
     if marker(app, id)?.exists() {
         Ok(())
@@ -36,8 +36,8 @@ pub(crate) fn drive_servers(app: AppHandle) -> Result<Vec<String>, String> {
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn set_drive_allowed(app: AppHandle, id: String, on: bool) -> Result<(), String> {
-    if is_far(&instance_by_id(&app, &id)?) {
-        return Err("Player control works only for servers on this computer.".into());
+    if !instance_by_id(&app, &id)?.panel_host.is_empty() {
+        return Err("Player control does not work on panel servers.".into());
     }
     let marker = marker(&app, &id)?;
     if on == marker.exists() {

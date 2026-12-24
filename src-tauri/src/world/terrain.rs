@@ -362,26 +362,46 @@ pub fn region_at(db: &Path, folder: &str, (rx, rz): (i32, i32), at: i64, today: 
         return Ok(today.map(<[u8]>::to_vec));
     }
     let mut bodies = conn.prepare("SELECT body FROM sections WHERE id = ?1").map_err(text)?;
-    let mut out = vec![0u8; SECTOR * 2];
-    for index in 0..1024usize {
-        let spot = (rx * 32 + (index % 32) as i32, rz * 32 + (index / 32) as i32);
-        let mut packed = Vec::new();
+    let mut trouble = None;
+    let out = write_region((rx, rz), |index, spot| {
         if let Some(chunk) = picked.get(&spot) {
             let mut sections = Vec::new();
             for (y, id) in chunk {
-                let body: Option<Vec<u8>> = bodies.query_row([id], |row| row.get(0)).optional().map_err(text)?;
+                let body: Option<Vec<u8>> = bodies.query_row([id], |row| row.get(0)).optional().unwrap_or_else(|error| {
+                    trouble = Some(text(error));
+                    None
+                });
                 sections.extend(body.and_then(|body| unsqueeze(&body)).map(|body| (*y, body)));
             }
-            if let Some(raw) = whole_chunk(&sections) {
-                let data = squeeze(&raw);
-                packed.extend_from_slice(&(data.len() as u32 + 1).to_be_bytes());
-                packed.push(2);
-                packed.extend_from_slice(&data);
-            }
-        } else if let Some((bytes, (offset, count))) = today.and_then(|bytes| Some((bytes, location(bytes, index)?))) {
-            let end = ((offset + count) * SECTOR).min(bytes.len());
-            packed.extend_from_slice(bytes.get(offset * SECTOR..end).unwrap_or_default());
+            whole_chunk(&sections).map(|raw| pack(&raw)).unwrap_or_default()
+        } else {
+            today.map(|bytes| packed_in(bytes, index)).unwrap_or_default()
         }
+    });
+    match trouble {
+        Some(error) => Err(error),
+        None => Ok(Some(out)),
+    }
+}
+
+fn pack(raw: &[u8]) -> Vec<u8> {
+    let data = squeeze(raw);
+    let mut out = (data.len() as u32 + 1).to_be_bytes().to_vec();
+    out.push(2);
+    out.extend_from_slice(&data);
+    out
+}
+
+fn packed_in(bytes: &[u8], index: usize) -> Vec<u8> {
+    let Some((offset, count)) = location(bytes, index) else { return Vec::new() };
+    let end = ((offset + count) * SECTOR).min(bytes.len());
+    bytes.get(offset * SECTOR..end).unwrap_or_default().to_vec()
+}
+
+fn write_region((rx, rz): (i32, i32), mut chunk: impl FnMut(usize, (i32, i32)) -> Vec<u8>) -> Vec<u8> {
+    let mut out = vec![0u8; SECTOR * 2];
+    for index in 0..1024usize {
+        let mut packed = chunk(index, (rx * 32 + (index % 32) as i32, rz * 32 + (index / 32) as i32));
         let count = packed.len().div_ceil(SECTOR);
         if count == 0 || count > 255 {
             continue;
@@ -391,7 +411,35 @@ pub fn region_at(db: &Path, folder: &str, (rx, rz): (i32, i32), at: i64, today: 
         out[index * 4..index * 4 + 4].copy_from_slice(&[(offset >> 16) as u8, (offset >> 8) as u8, offset as u8, count as u8]);
         out.extend_from_slice(&packed);
     }
-    Ok(Some(out))
+    out
+}
+
+pub fn with_cells(bytes: &[u8], region: (i32, i32), cells: &HashMap<[i32; 3], String>) -> Vec<u8> {
+    type Changed<'a> = Vec<([i32; 3], &'a str)>;
+    let mut by_chunk: HashMap<(i32, i32), Changed> = HashMap::new();
+    for (at, state) in cells {
+        by_chunk.entry((at[0] >> 4, at[2] >> 4)).or_default().push((*at, state));
+    }
+    write_region(region, |index, spot| {
+        let changed = by_chunk.get(&spot).and_then(|cells| {
+            let (offset, _) = location(bytes, index)?;
+            super::blockview::with_cells(&payload(bytes, offset)?, cells)
+        });
+        changed.map_or_else(|| packed_in(bytes, index), |raw| pack(&raw))
+    })
+}
+
+pub fn known(db: &Path, folder: &str, at: i64) -> Result<Vec<(i32, i32)>, String> {
+    let conn = connect(db)?;
+    let read = || -> rusqlite::Result<Vec<(i32, i32)>> {
+        conn.prepare(
+            "SELECT cx, cz FROM versions JOIN worlds ON worlds.id = versions.world WHERE worlds.folder = ?1
+             GROUP BY cx, cz HAVING min(versions.at) <= ?2",
+        )?
+        .query_map(params![folder, at], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
+    };
+    read().map_err(text)
 }
 
 fn marker(app: &AppHandle, id: &str) -> Result<PathBuf, String> {

@@ -99,6 +99,46 @@ pub fn read(path: &Path, want: &Want) -> Result<Found, String> {
     find(&conn, want).map_err(|error| format!("Could not read the block log: {error}"))
 }
 
+pub type Cells = HashMap<(i32, i32), HashMap<[i32; 3], String>>;
+
+pub fn wind_back(out: &mut Cells, (at, spot): (u64, [i32; 3]), (from, to): (String, String), (since, until): (u64, u64)) {
+    let region = out.entry((spot[0] >> 9, spot[2] >> 9)).or_default();
+    if at > until {
+        region.insert(spot, from);
+    } else if at > since {
+        region.entry(spot).or_insert(to);
+    }
+}
+
+pub fn cells_at(path: &Path, world: &str, span: (u64, u64)) -> Result<Cells, String> {
+    let mut out = Cells::new();
+    if !path.is_file() {
+        return Ok(out);
+    }
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
+        .and_then(|conn| conn.busy_timeout(std::time::Duration::from_secs(5)).map(|()| conn))
+        .map_err(|error| format!("Could not open the block log: {error}"))?;
+    take_back(&conn, world, span, &mut out).map_err(|error| format!("Could not read the block log: {error}"))?;
+    Ok(out)
+}
+
+fn take_back(conn: &Connection, world: &str, span: (u64, u64), out: &mut Cells) -> rusqlite::Result<()> {
+    let words: HashMap<i64, String> = conn
+        .prepare("SELECT id, text FROM texts")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut statement = conn.prepare(
+        "SELECT id, x, y, z, was, now FROM blocks WHERE id > ?1 AND world = (SELECT id FROM worlds WHERE name = ?2) ORDER BY id DESC",
+    )?;
+    let mut rows = statement.query(rusqlite::params![((span.0.min(span.1) as i64 + 1) << SEQ_BITS) - 1, world])?;
+    while let Some(row) = rows.next()? {
+        let word = |at: usize| -> rusqlite::Result<String> { Ok(words.get(&row.get(at)?).cloned().unwrap_or_default()) };
+        let at = (row.get::<_, i64>(0)? >> SEQ_BITS).max(0) as u64;
+        wind_back(out, (at, [row.get(1)?, row.get(2)?, row.get(3)?]), (word(4)?, word(5)?), span);
+    }
+    Ok(())
+}
+
 fn names<P: Params>(conn: &Connection, sql: &str, params: P) -> rusqlite::Result<Vec<String>> {
     conn.prepare(sql)?.query_map(params, |row| row.get(0))?.collect()
 }
@@ -244,6 +284,24 @@ mod tests {
 
     fn want() -> Want {
         Want { items: false, day: -1, offset: 0, player: String::new(), world: String::new(), area: None, limit: 100 }
+    }
+
+    #[test]
+    fn winds_blocks_back_to_a_moment() {
+        let conn = filled();
+        conn.execute_batch(&format!("INSERT INTO blocks VALUES ({}, 1, 0, 1, 5, 64, -3, 0, 2, 3, NULL);", (AT + 1000) << SEQ_BITS))
+            .unwrap();
+        let at = AT as u64;
+        let state = |span: (u64, u64), x: i32| {
+            let mut out = Cells::new();
+            take_back(&conn, "minecraft:overworld", span, &mut out).unwrap();
+            out.get(&(x >> 9, -1)).and_then(|all| all.get(&[x, 64, -3])).cloned()
+        };
+        assert_eq!(state((at - 1, at - 1), 5).as_deref(), Some("minecraft:air"));
+        assert_eq!(state((at - 1, at + 10), 5).as_deref(), Some("minecraft:stone"));
+        assert_eq!(state((at - 1, at + 1000), 5).as_deref(), Some("minecraft:chest"));
+        assert_eq!(state((at + 2000, at + 2000), 5), None);
+        assert_eq!(state((at - 1, at - 1), -20).as_deref(), Some("minecraft:stone"));
     }
 
     #[test]

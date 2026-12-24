@@ -229,7 +229,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </label>
                   </div>
                   )}
-                  {alpha && !onWeb && <DriveSettings servers={instances.filter((one) => !one.remoteHost && !one.panelHost).map((one) => ({ id: one.id, name: one.name }))} onError={setError} />}
+                  {alpha && !onWeb && <DriveSettings servers={instances.filter((one) => !one.panelHost).map((one) => ({ id: one.id, name: one.name }))} onError={setError} />}
                     </div>
                   </section>
                   )}

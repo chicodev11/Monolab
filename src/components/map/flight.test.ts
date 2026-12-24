@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QUICKEST, SLOWEST, anglesOf, facing, glideTo, layerFor, pace, wish } from "./flight";
+import { QUICKEST, SLOWEST, anglesOf, facing, glideTo, layerFor, pace, roofFor, wish } from "./flight";
 
 describe("wish", () => {
   it("goes where the camera faces and no faster on a diagonal", () => {
@@ -46,6 +46,22 @@ describe("pace", () => {
     expect(pace(SLOWEST, 1)).toBe(SLOWEST);
     expect(pace(QUICKEST, -1)).toBe(QUICKEST);
     expect(pace(10, -1)).toBeCloseTo(12);
+  });
+});
+
+describe("roofFor", () => {
+  it("opens the roof over someone deep underground and leaves houses closed", () => {
+    expect(roofFor(66, 70, null)).toBeNull();
+    expect(roofFor(20.2, 70, null)).toBe(24);
+    expect(roofFor(66, 70, 40)).toBeNull();
+  });
+
+  it("does not move for every step", () => {
+    expect(roofFor(21, 70, 24)).toBe(24);
+    expect(roofFor(17, 70, 24)).toBe(24);
+    expect(roofFor(22, 70, 24)).toBe(26);
+    expect(roofFor(10, 70, 24)).toBe(14);
+    expect(roofFor(10, null, 24)).toBe(24);
   });
 });
 

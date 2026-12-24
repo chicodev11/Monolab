@@ -330,6 +330,8 @@ export const commands = {
 	colors: string,
 } | null>("surface_tile", { id, world, rx, rz, step, past }),
 	pastPoints: (id: string, world: string) => __TAURI_INVOKE<PastPoint[]>("past_points", { id, world }),
+	pastDays: (id: string, world: string) => __TAURI_INVOKE<string[]>("past_days", { id, world }),
+	pastKnown: (id: string, world: string, past: string) => __TAURI_INVOKE<([number, number])[] | null>("past_known", { id, world, past }),
 	driveServers: () => __TAURI_INVOKE<string[]>("drive_servers"),
 	setDriveAllowed: (id: string, on: boolean) => __TAURI_INVOKE<null>("set_drive_allowed", { id, on }),
 	driveStart: (id: string, uuid: string) => __TAURI_INVOKE<null>("drive_start", { id, uuid }),
@@ -1193,6 +1195,23 @@ export type Clip = {
 	terrain: BlockBox,
 	changes: BlockChange[],
 	moves: PlayerMove[],
+	mobs?: ClipMob[],
+	health?: ClipHealth[],
+	chats?: ClipChat[],
+};
+
+export type ClipChat = {
+	at: number,
+	player: string,
+	text: string,
+};
+
+export type ClipHealth = {
+	at: number,
+	player: string,
+	health: number | null,
+	most: number | null,
+	food: number,
 };
 
 export type ClipList = ClipList_Serialize | ClipList_Deserialize;
@@ -1207,6 +1226,19 @@ export type ClipList_Serialize = {
 	on: boolean,
 	clips: Incident[],
 	removed?: string[],
+};
+
+export type ClipMob = {
+	at: number,
+	id: number,
+	kind: string,
+	name: string,
+	x: number | null,
+	y: number | null,
+	z: number | null,
+	yaw: number | null,
+	height: number | null,
+	gone: boolean,
 };
 
 export type CloudInfo = {

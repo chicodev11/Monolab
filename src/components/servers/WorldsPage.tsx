@@ -76,7 +76,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [mapSpawn, setMapSpawn] = useState<[number, number] | null>(null);
   const [mapFocus, setMapFocus] = useState<{ x: number; z: number; n: number; span?: number } | null>(null);
   const [showPins, setShowPins] = useState(true);
-  const [deep, setDeep] = useState<{ center: { x: number; z: number }; span: number; tilted?: boolean; first?: { name: string; eyes: boolean } } | null>(null);
+  const [deep, setDeep] = useState<{ center: { x: number; z: number }; span: number; tilted?: boolean; landing?: number; first?: { name: string; eyes: boolean } } | null>(null);
+  const realmList = useMemo(() => [...new Set(worlds.map((one) => one.realm || "overworld"))], [worlds]);
   const [playerMenu, setPlayerMenu] = useState<{ pin: MapPin; x: number; y: number } | null>(null);
   const alpha = useAlpha();
   const deepFlag = useFlag("deep3d");
@@ -858,6 +859,9 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   span={deep.span}
                   tilted={deep.tilted}
                   first={deep.first}
+                  landing={deep.landing}
+                  realms={realmList}
+                  onCross={(way) => void drawMap(way.realm).then(() => setDeep({ center: { x: way.x, z: way.z }, span: 64, tilted: true, landing: way.reach }))}
                   running={server.status === "running"}
                   far={far}
                   spots={playerSpots}

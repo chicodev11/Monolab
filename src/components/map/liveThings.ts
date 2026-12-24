@@ -426,7 +426,7 @@ export class LiveThings {
       freeSprite(bubble.sprite);
       this.bubbles.delete(name);
     }
-    if (this.storm && !this.still()) {
+    if (this.storm && cut === null && !this.still()) {
       this.fall(target, now);
       moving = true;
     } else if (this.rain) {

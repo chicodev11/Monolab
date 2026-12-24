@@ -9,6 +9,7 @@ import { useSmoothPins } from "./pins";
 import { PinBody, deathName, pinClass } from "./MapPins";
 import { layoutPins } from "./pinLayout";
 import { Dropdown } from "../ui/Dropdown";
+import { AreaCard } from "./AreaCard";
 import { METRICS, colorOf, formatValue, gradient, makeScale, metricHint, metricLabel, type Metric, type Scale, type StatFetch, type StatGrid } from "./chunkStats";
 
 const TILE = 128;
@@ -746,7 +747,7 @@ export function WorldMap({
   return (
     <div className="map-wrap" onContextMenu={(event) => event.preventDefault()}>
       <div
-        className={`map-view ${drag.current ? "dragging" : ""}`}
+        className="map-view"
         ref={box}
         onPointerDown={(event) => {
           if (event.button === 2) {
@@ -789,9 +790,9 @@ export function WorldMap({
           if (!held) return;
           event.currentTarget.releasePointerCapture(event.pointerId);
           drag.current = null;
-          if (!held.moved && onPick) {
-            const spot = toWorld(event.clientX, event.clientY);
-            if (spot) onPick(spot.x, spot.z);
+          if (!held.moved) {
+            setArea(null);
+            setStay(null);
           }
         }}
         onPointerLeave={() => setWhere(null)}
@@ -980,11 +981,14 @@ export function WorldMap({
       {area && !selecting && (() => {
         const b = toScreen(area.maxX + 1, area.maxZ + 1);
         const a = toScreen(area.minX, area.minZ);
-        const left = Math.min(Math.max(8, b.left + 10), Math.max(8, size.w - 290));
-        const top = Math.min(Math.max(8, a.top), Math.max(8, size.h - 260));
         const width = area.maxX - area.minX + 1;
         const height = area.maxZ - area.minZ + 1;
         const count = (width / 16) * (height / 16);
+        const spot = clicked.current;
+        const exact = spot && width === 16 && height === 16 && spot.x >= area.minX && spot.x <= area.maxX && spot.z >= area.minZ && spot.z <= area.maxZ ? spot : null;
+        const x = exact ? exact.x : Math.floor((area.minX + area.maxX) / 2);
+        const z = exact ? exact.z : Math.floor((area.minZ + area.maxZ) / 2);
+        const tip = exact ? toScreen(exact.x + 0.5, exact.z + 0.5) : { left: b.left, top: (Math.max(0, a.top) + Math.min(size.h, b.top)) / 2 };
         const measureStay = async () => {
           if (!statsRef.current) return;
           setMetric("inhabited");
@@ -1025,7 +1029,7 @@ export function WorldMap({
           setStay({ chunks: count, visited, total, max, tooBig: false });
         };
         return (
-          <div className="map-area-tools map-float-box" style={{ left: `${left}px`, top: `${top}px` }} onPointerDown={(event) => event.stopPropagation()}>
+          <AreaCard from={exact ? tip.left : a.left} to={tip.left} y={tip.top} room={size}>
             <div className="map-area-head">
               <span>
                 <strong>{tr("Selected area")}</strong>
@@ -1040,12 +1044,7 @@ export function WorldMap({
             <code className="map-area-coords">
               X {area.minX} ~ {area.maxX} · Z {area.minZ} ~ {area.maxZ}
             </code>
-            {onSendPlayer && players && players.length > 0 && (() => {
-              const spot = clicked.current;
-              const exact = spot && width === 16 && height === 16 && spot.x >= area.minX && spot.x <= area.maxX && spot.z >= area.minZ && spot.z <= area.maxZ;
-              const x = exact ? spot.x : Math.floor((area.minX + area.maxX) / 2);
-              const z = exact ? spot.z : Math.floor((area.minZ + area.maxZ) / 2);
-              return (
+            {onSendPlayer && players && players.length > 0 && (
                 <div className="map-area-send">
                   <small className="muted">{tr("Send a player to X {0} Z {1}", [x, z])}</small>
                   <div className="map-area-people">
@@ -1057,8 +1056,13 @@ export function WorldMap({
                     ))}
                   </div>
                 </div>
-              );
-            })()}
+            )}
+            {onPick && (
+              <button className="map-area-action" onClick={() => onPick(x, z)}>
+                <Icon name="bookmark" />
+                {tr("Add a bookmark here")}
+              </button>
+            )}
             {onView3d && (
               <button className="map-area-action" onClick={() => onView3d(area)}>
                 <Icon name="box" />
@@ -1128,13 +1132,13 @@ export function WorldMap({
                 {tr("Delete chunks in this area")}
               </button>
             )}
-          </div>
+          </AreaCard>
         );
       })()}
 
       <div className="map-float map-float-where map-float-box">
         <span className="map-where">
-          {where ? `X ${where.x}   Z ${where.z}` : tr("Click to add a bookmark · right-drag to select an area")}
+          {where ? `X ${where.x}   Z ${where.z}` : tr("Right-click for the menu · right-drag to select an area")}
           {where && hover && <b className="map-where-value"> · {hover}</b>}
         </span>
         {where && showGrid && (

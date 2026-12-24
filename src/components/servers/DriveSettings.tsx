@@ -30,7 +30,7 @@ export function DriveSettings({ servers, onError }: { servers: { id: string; nam
     <div className="setting-row drive-row">
       <div>
         <strong>{tr("Player control")}</strong>
-        <small>{tr("Alpha. Lets you move a player from the first-person view in the 3D map. Paper servers on this computer only. The player always sees that you are in control and can sneak twice to break free. Each use is written to the activity log.")}</small>
+        <small>{tr("Alpha. Lets you move a player from the first-person view in the 3D map. Paper servers on this computer or over SSH. The player always sees that you are in control and can sneak twice to break free. Each use is written to the activity log.")}</small>
       </div>
       <div className="drive-servers" role="group" aria-label={tr("Player control")}>
         {servers.map((one) => (

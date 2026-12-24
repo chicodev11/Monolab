@@ -179,6 +179,10 @@ struct KeptSection {
     y: i8,
     block_states: KeptStates,
     biomes: Option<KeptStates>,
+    #[serde(rename = "BlockLight", default, skip_serializing_if = "Option::is_none")]
+    block_light: Option<fastnbt::ByteArray>,
+    #[serde(rename = "SkyLight", default, skip_serializing_if = "Option::is_none")]
+    sky_light: Option<fastnbt::ByteArray>,
 }
 
 #[derive(Serialize)]
@@ -203,6 +207,10 @@ fn kept_states(states: &States) -> KeptStates {
             })
         });
     }
+    pack_states(palette, &cells)
+}
+
+fn pack_states(palette: Vec<String>, cells: &[usize]) -> KeptStates {
     let bits = block_bits(palette.len());
     if bits == 0 {
         return KeptStates { palette, data: None };
@@ -220,10 +228,104 @@ pub(super) fn kept_sections(raw: &[u8]) -> Option<Vec<(i32, Vec<u8>)>> {
         .filter_map(|section| Some((section.y, section.block_states.filter(|one| !one.palette.is_empty())?, section.biomes)))
         .map(|(y, states, biomes)| {
             let biomes = biomes.map(|one| KeptStates { palette: one.palette, data: one.data });
-            let one = KeptSection { y: 0, block_states: kept_states(&states), biomes };
+            let one = KeptSection { y: 0, block_states: kept_states(&states), biomes, block_light: None, sky_light: None };
             Some((i32::from(y), fastnbt::to_bytes(&one).ok()?))
         })
         .collect()
+}
+
+pub(super) fn with_cells(raw: &[u8], cells: &[([i32; 3], &str)]) -> Option<Vec<u8>> {
+    let chunk = fastnbt::from_bytes::<Chunk>(raw).ok()?;
+    let mut by_y: HashMap<i32, Vec<(usize, String)>> = HashMap::new();
+    for ([x, y, z], state) in cells {
+        let local = (y.rem_euclid(16) * 256 + z.rem_euclid(16) * 16 + x.rem_euclid(16)) as usize;
+        by_y.entry(y.div_euclid(16)).or_default().push((local, normal_state(state)));
+    }
+    let mut sections = Vec::new();
+    for section in chunk.sections {
+        let biomes = section.biomes.map(|one| KeptStates { palette: one.palette, data: one.data });
+        let was = section.block_states.filter(|one| !one.palette.is_empty()).as_ref().map(kept_states);
+        let changes = by_y.remove(&i32::from(section.y));
+        if was.is_none() && changes.is_none() {
+            continue;
+        }
+        let was = was.unwrap_or_else(|| KeptStates { palette: vec!["minecraft:air".into()], data: None });
+        let block_states = match changes {
+            Some(changes) => changed_states(was, changes),
+            None => was,
+        };
+        sections.push(KeptSection { y: section.y, block_states, biomes, block_light: section.block_light, sky_light: section.sky_light });
+    }
+    for (y, changes) in by_y {
+        let Ok(y) = i8::try_from(y) else { continue };
+        let block_states = changed_states(KeptStates { palette: vec!["minecraft:air".into()], data: None }, changes);
+        sections.push(KeptSection { y, block_states, biomes: None, block_light: None, sky_light: None });
+    }
+    sections.sort_by_key(|one| one.y);
+    relight(&mut sections, cells);
+    fastnbt::to_bytes(&KeptChunk { sections }).ok()
+}
+
+fn light_at(list: &[i8], local: usize) -> u8 {
+    let pair = list[local / 2] as u8;
+    if local.is_multiple_of(2) {
+        pair & 15
+    } else {
+        pair >> 4
+    }
+}
+
+fn relight(sections: &mut [KeptSection], cells: &[([i32; 3], &str)]) {
+    let mut open: Vec<[i32; 3]> = cells
+        .iter()
+        .filter(|(_, state)| bare(state) == "minecraft:air")
+        .map(|([x, y, z], _)| [x.rem_euclid(16), *y, z.rem_euclid(16)])
+        .collect();
+    open.sort_unstable_by_key(|[_, y, _]| -y);
+    let at = |[x, y, z]: [i32; 3]| (y.rem_euclid(16) * 256 + z * 16 + x) as usize;
+    for sky in [true, false] {
+        for turn in 0..2 {
+            for step in 0..open.len() {
+                let [x, y, z] = open[if turn == 0 { step } else { open.len() - 1 - step }];
+                let lit = |sections: &[KeptSection], cell: [i32; 3]| {
+                    let section = sections.iter().find(|one| i32::from(one.y) == cell[1].div_euclid(16))?;
+                    let list = if sky { &section.sky_light } else { &section.block_light };
+                    list.as_ref().filter(|list| list.len() == 2048).map(|list| light_at(list, at(cell)))
+                };
+                let near = [[x, y + 1, z], [x, y - 1, z], [x + 1, y, z], [x - 1, y, z], [x, y, z + 1], [x, y, z - 1]];
+                let best = near
+                    .into_iter()
+                    .filter(|[x, _, z]| (0..16).contains(x) && (0..16).contains(z))
+                    .filter_map(|cell| {
+                        lit(sections, cell).map(|one| if sky && one == 15 && cell[1] > y { 15 } else { one.saturating_sub(1) })
+                    })
+                    .max()
+                    .unwrap_or(0);
+                let Some(section) = sections.iter_mut().find(|one| i32::from(one.y) == y.div_euclid(16)) else { continue };
+                let list = if sky { &mut section.sky_light } else { &mut section.block_light };
+                let Some(list) = list.as_mut().filter(|list| list.len() == 2048) else { continue };
+                let local = at([x, y, z]);
+                if best > light_at(list, local) {
+                    let pair = list[local / 2] as u8;
+                    list[local / 2] = (if local.is_multiple_of(2) { (pair & 240) | best } else { (pair & 15) | (best << 4) }) as i8;
+                }
+            }
+        }
+    }
+}
+
+fn changed_states(was: KeptStates, changes: Vec<(usize, String)>) -> KeptStates {
+    let KeptStates { mut palette, data } = was;
+    let bits = block_bits(palette.len());
+    let data: &[i64] = data.as_deref().unwrap_or(&[]);
+    let mut cells: Vec<usize> = (0..4096).map(|local| if bits == 0 { 0 } else { state_at(data, bits, local) }).collect();
+    for (local, state) in changes {
+        cells[local] = palette.iter().position(|one| *one == state).unwrap_or_else(|| {
+            palette.push(state);
+            palette.len() - 1
+        });
+    }
+    pack_states(palette, &cells)
 }
 
 pub(super) fn whole_chunk(sections: &[(i32, Vec<u8>)]) -> Option<Vec<u8>> {
@@ -652,6 +754,42 @@ fn guess(name: &str) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn puts_old_blocks_back_into_a_chunk() {
+        let stone = KeptStates { palette: vec!["minecraft:stone".into()], data: None };
+        let one = KeptSection { y: 0, block_states: stone, biomes: None, block_light: None, sky_light: None };
+        let raw = whole_chunk(&[(4, fastnbt::to_bytes(&one).unwrap())]).unwrap();
+        let cells = [([-15, 64, 18], "minecraft:chest[facing=north]"), ([-15, 90, 18], "minecraft:glass")];
+        let raw = with_cells(&raw, &cells).unwrap();
+        let chunk = fastnbt::from_bytes::<Chunk>(&raw).unwrap();
+        let name = |y: i8, local: usize| {
+            let section = chunk.sections.iter().find(|one| one.y == y).unwrap();
+            section.names()[section.pick(local)].clone()
+        };
+        assert_eq!(name(4, 2 * 16 + 1), "minecraft:chest");
+        assert_eq!(name(4, 0), "minecraft:stone");
+        assert_eq!(name(5, 10 * 256 + 2 * 16 + 1), "minecraft:glass");
+        assert_eq!(name(5, 0), "minecraft:air");
+    }
+
+    #[test]
+    fn lights_the_cells_an_old_wall_leaves_open() {
+        let stone = KeptStates { palette: vec!["minecraft:stone".into()], data: None };
+        let mut sky = vec![0i8; 2048];
+        sky[(3 * 256) / 2] = 15;
+        let one = KeptSection { y: 0, block_states: stone, biomes: None, block_light: None, sky_light: Some(fastnbt::ByteArray::new(sky)) };
+        let raw = whole_chunk(&[(0, fastnbt::to_bytes(&one).unwrap())]).unwrap();
+        let raw = with_cells(
+            &raw,
+            &[([0, 1, 0], "minecraft:air"), ([0, 2, 0], "minecraft:air"), ([1, 1, 0], "minecraft:air"), ([5, 5, 5], "minecraft:dirt")],
+        )
+        .unwrap();
+        let chunk = fastnbt::from_bytes::<Chunk>(&raw).unwrap();
+        let light = chunk.sections[0].sky_light.as_ref().unwrap();
+        assert_eq!([light_at(light, 2 * 256), light_at(light, 256), light_at(light, 257)], [15, 15, 14]);
+        assert_eq!(light_at(light, 5 * 256 + 5 * 16 + 5), 0);
+    }
 
     #[test]
     fn keeps_shape_states_in_one_order() {

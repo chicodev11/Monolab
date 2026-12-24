@@ -5815,6 +5815,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             surface_regions,
             surface_tile,
             past_points,
+            past_days,
+            past_known,
             drive_servers,
             set_drive_allowed,
             drive_start,

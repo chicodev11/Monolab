@@ -694,9 +694,8 @@ body.drag-scrolling * {
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: var(--inset);
-  cursor: grab;
+  cursor: default;
 }
-.map-view.dragging { cursor: grabbing; }
 .map-tile {
   position: absolute;
   display: block;
