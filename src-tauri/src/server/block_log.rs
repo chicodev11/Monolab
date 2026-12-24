@@ -186,6 +186,76 @@ impl RollbackAsk {
     }
 }
 
+pub const MOST_EDITED: i64 = 200_000;
+pub const MOST_EDITS: usize = 2_000;
+
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockEdit {
+    pub area: [i32; 6],
+    pub block: String,
+    pub only: String,
+}
+
+#[derive(Clone, Debug, Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockEditAsk {
+    pub world: String,
+    pub edits: Vec<BlockEdit>,
+}
+
+fn is_block(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 300
+        && text.chars().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || "_:.-/[]=,".contains(one))
+}
+
+pub fn full_block(text: &str) -> String {
+    let id = text.split('[').next().unwrap_or_default();
+    if text.is_empty() || id.contains(':') {
+        text.to_string()
+    } else {
+        format!("minecraft:{text}")
+    }
+}
+
+impl BlockEditAsk {
+    pub fn checked(&self) -> Result<(), String> {
+        if self.world.trim().is_empty() {
+            return Err("Pick a world first.".into());
+        }
+        if self.edits.is_empty() || self.edits.len() > MOST_EDITS {
+            return Err("That is too many blocks at once.".into());
+        }
+        let mut total = 0_i64;
+        for one in &self.edits {
+            let [x0, y0, z0, x1, y1, z1] = one.area;
+            let near = one.area.iter().all(|side| side.unsigned_abs() <= 30_000_000);
+            if !near || x0 > x1 || y0 > y1 || z0 > z1 {
+                return Err("The area is not valid.".into());
+            }
+            if !is_block(&one.block) || !(one.only.is_empty() || is_block(&one.only)) {
+                return Err("That is not a block name.".into());
+            }
+            let side = |low: i32, high: i32| i64::from(high) - i64::from(low) + 1;
+            total = total.saturating_add(side(x0, x1).saturating_mul(side(y0, y1)).saturating_mul(side(z0, z1)));
+        }
+        if total > MOST_EDITED {
+            return Err("That is too many blocks at once.".into());
+        }
+        Ok(())
+    }
+
+    pub fn request(&self, nonce: u64, action: &str, by: &str) -> Value {
+        let edits: Vec<Value> = self
+            .edits
+            .iter()
+            .map(|one| serde_json::json!({ "area": one.area, "block": full_block(&one.block), "only": full_block(&one.only) }))
+            .collect();
+        serde_json::json!({ "nonce": nonce, "action": action, "world": self.world, "edits": edits, "by": by })
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RollbackSkip {
@@ -225,6 +295,8 @@ pub struct RollbackState {
 #[serde(rename_all = "camelCase", default)]
 pub struct RollbackJob {
     pub id: String,
+    pub kind: String,
+    pub what: String,
     pub at: u64,
     pub by: String,
     pub world: String,
@@ -280,6 +352,24 @@ mod tests {
         let result = state.result.unwrap();
         assert_eq!((result.ready, result.changed, result.items_left, result.skipped.len()), (2, 1, 4, 1));
         assert!(rollback_state("{", 7).is_none());
+    }
+
+    #[test]
+    fn checks_block_edits() {
+        let ask = |area: [i32; 6], block: &str| BlockEditAsk {
+            world: "minecraft:overworld".into(),
+            edits: vec![BlockEdit { area, block: block.into(), only: "dirt".into() }],
+        };
+        let one = ask([1, 64, 1, 1, 64, 1], "oak_stairs[facing=east]");
+        assert!(one.checked().is_ok());
+        let sent = one.request(7, "edit", "Monolab");
+        assert_eq!(sent["edits"][0]["block"], "minecraft:oak_stairs[facing=east]");
+        assert_eq!(sent["edits"][0]["only"], "minecraft:dirt");
+        assert_eq!(full_block("create:shaft"), "create:shaft");
+        assert!(ask([2, 64, 1, 1, 64, 1], "stone").checked().is_err());
+        assert!(ask([0, 0, 0, 999, 255, 999], "stone").checked().is_err());
+        assert!(ask([i32::MIN, 0, 0, i32::MAX, 0, 0], "stone").checked().is_err());
+        assert!(ask([1, 64, 1, 1, 64, 1], "Stone; stop").checked().is_err());
     }
 
     #[test]

@@ -249,6 +249,10 @@ final class BlockLog implements Listener {
         add(Actor.of("rollback"), block, "rollback", from, to, null);
     }
 
+    void edited(Block block, String from, String to, byte[] nbt) {
+        add(Actor.of("monolab"), block, to.equals("minecraft:air") ? "break" : "place", from, to, nbt);
+    }
+
     void item(HistoryStore.ItemRow row) {
         if (items.size() < MOST_PENDING) {
             items.add(row);

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { BlockBox } from "../../lib/bindings";
 import { BELOW, nearTiles, sliceRange, slicesFor, slicesTouched } from "./deepSlices";
 import type { DeepDone, DeepJob } from "./deepWorker";
-import type { Built, Cut, TileInput } from "./tileBuild";
+import { decodeCells, type Built, type Cut, type TileInput } from "./tileBuild";
 import { disposeTile, groupOf, type Bank } from "./tileMesh";
 
 const AT_ONCE = 2;
@@ -18,6 +18,7 @@ type DeepTile = {
   gone: boolean;
   failed: boolean;
   box: BlockBox | null;
+  cells: Uint16Array | null;
   ground: number;
   group: THREE.Group;
   slices: Map<number, THREE.Group | null>;
@@ -49,6 +50,7 @@ export class DeepView {
   private job = 0;
   private busy = 0;
   private closed = false;
+  private holding = false;
   private at = { x: 0, z: 0 };
   private floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: FLOOR }));
   constructor(private source: DeepSource) {
@@ -64,6 +66,22 @@ export class DeepView {
   has(key: string) {
     const tile = this.tiles.get(key);
     return this.shown !== null && !!tile?.box && tile.capAt === this.shown;
+  }
+
+  hold(on: boolean) {
+    if (on === this.holding) return;
+    this.holding = on;
+    if (on) this.again();
+    else for (const tile of this.tiles.values()) tile.cells = null;
+  }
+
+  name(key: string, x: number, y: number, z: number): string | null {
+    const tile = this.tiles.get(key);
+    const box = tile?.box;
+    if (!box || !tile.cells) return null;
+    const [lx, ly, lz] = [x - box.x, y - box.y, z - box.z];
+    if (lx < 0 || ly < 0 || lz < 0 || lx >= box.width || ly >= box.height || lz >= box.depth) return null;
+    return box.names[tile.cells[(ly * box.depth + lz) * box.width + lx]] ?? null;
   }
 
   set(cut: number | null) {
@@ -103,7 +121,7 @@ export class DeepView {
   }
 
   private load(key: string, tx: number, tz: number) {
-    const tile: DeepTile = { key, tx, tz, worker: this.tiles.size % WORKERS, gone: false, failed: false, box: null, ground: Infinity, group: new THREE.Group(), slices: new Map(), asked: new Set(), cap: null, capAt: null, next: null, capAsked: null };
+    const tile: DeepTile = { key, tx, tz, worker: this.tiles.size % WORKERS, gone: false, failed: false, box: null, cells: null, ground: Infinity, group: new THREE.Group(), slices: new Map(), asked: new Set(), cap: null, capAt: null, next: null, capAsked: null };
     this.tiles.set(key, tile);
     this.busy++;
     void this.source
@@ -113,6 +131,7 @@ export class DeepView {
         const input = await this.source.dress(box);
         if (tile.gone || this.closed) return;
         this.tell(tile, { kind: "open", key, input, text: box.cells, lightText: box.light });
+        if (this.holding) tile.cells = decodeCells(box.cells);
         box.cells = "";
         box.light = "";
         tile.box = box;
@@ -306,7 +325,9 @@ export class DeepView {
           if (tile.gone || this.closed) return;
         }
       }
-      this.tell(tile, { kind: "put", key: tile.key, spot: (ly * box.depth + lz) * box.width + lx, id });
+      const spot = (ly * box.depth + lz) * box.width + lx;
+      if (tile.cells) tile.cells[spot] = id;
+      this.tell(tile, { kind: "put", key: tile.key, spot, id });
       this.redo(tile, input, slicesTouched(ly, box.height));
     }
   }

@@ -26,7 +26,11 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.Container;
+import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.type.Bed;
+import org.bukkit.block.data.type.Stairs;
+import org.bukkit.block.data.type.TrapDoor;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
@@ -38,7 +42,21 @@ final class Rollbacks {
     private static final long FRESH_MS = 30_000;
     private static final long STATE_MS = 400;
 
-    private record Step(int x, int y, int z, String expected, String target, byte[] nbt) {}
+    interface Shown {
+        void at(String world, int x, int y, int z, String state);
+    }
+
+    private record Edit(BlockData target, BlockData only, boolean joins) {
+        boolean takes(BlockData now) {
+            return only == null || now.matches(only) || only.getMaterial().isAir() && now.getMaterial().isAir();
+        }
+
+        boolean same(BlockData now) {
+            return now.equals(target) || target.getMaterial().isAir() && now.getMaterial().isAir();
+        }
+    }
+
+    private record Step(int x, int y, int z, String expected, String target, byte[] nbt, Edit edit) {}
 
     private record Goods(int x, int y, int z, String stack, int count) {}
 
@@ -52,6 +70,7 @@ final class Rollbacks {
     private final BiConsumer<String, Throwable> warn;
     private final AtomicReference<Job> running = new AtomicReference<>();
     private ScheduledTask task;
+    private volatile Shown shown = (world, x, y, z, state) -> {};
 
     Rollbacks(Plugin plugin, Path root, HistoryStore history, BlockLog log, BiConsumer<String, Throwable> warn) {
         this.plugin = plugin;
@@ -60,6 +79,10 @@ final class Rollbacks {
         this.folder = root.resolve("rollback");
         this.log = log;
         this.warn = warn;
+    }
+
+    void shows(Shown next) {
+        shown = next;
     }
 
     void start() {
@@ -127,7 +150,7 @@ final class Rollbacks {
         long nonce = number(ask, "nonce");
         Job job = new Job(nonce, text(ask, "action"));
         if (!running.compareAndSet(null, job)) {
-            answer(nonce, "error", 0, 0, null, "Another rollback is still running.");
+            answer(nonce, "error", 0, 0, null, "The add-on is still changing other blocks.");
             return;
         }
         try {
@@ -146,6 +169,7 @@ final class Rollbacks {
         private JsonObject entry;
         private Path journal;
         private boolean items;
+        private boolean mends;
         private List<Batch> batches = List.of();
         private int at;
         private int done;
@@ -163,7 +187,7 @@ final class Rollbacks {
         Job(long nonce, String action) {
             this.nonce = nonce;
             this.action = action;
-            this.dry = "preview".equals(action);
+            this.dry = "preview".equals(action) || "edit-preview".equals(action);
             this.undo = "undo".equals(action);
         }
 
@@ -180,9 +204,10 @@ final class Rollbacks {
                     throw new IllegalArgumentException("That rollback was already undone.");
                 }
                 items = true;
+                mends = "edit".equals(text(entry, "kind"));
                 read(folder.resolve(id + ".jsonl"), steps, goods);
                 find(text(entry, "world"));
-            } else if (dry || "apply".equals(action)) {
+            } else if ("preview".equals(action) || "apply".equals(action)) {
                 find(text(ask, "world"));
                 items = ask.has("items") && ask.get("items").getAsBoolean();
                 plan(ask, steps, goods);
@@ -198,6 +223,24 @@ final class Rollbacks {
                     entry.addProperty("player", text(ask, "player"));
                     entry.addProperty("from", number(ask, "from"));
                     entry.addProperty("to", number(ask, "to"));
+                    save(true);
+                }
+            } else if ("edit".equals(action) || "edit-preview".equals(action)) {
+                find(text(ask, "world"));
+                items = true;
+                mends = true;
+                String what = edits(ask, steps);
+                if (!dry) {
+                    journal = folder.resolve(nonce + ".jsonl");
+                    Files.createDirectories(folder);
+                    Files.writeString(journal, "", StandardCharsets.UTF_8);
+                    entry = new JsonObject();
+                    entry.addProperty("id", String.valueOf(nonce));
+                    entry.addProperty("kind", "edit");
+                    entry.addProperty("what", what);
+                    entry.addProperty("at", System.currentTimeMillis());
+                    entry.addProperty("by", text(ask, "by"));
+                    entry.addProperty("world", text(ask, "world"));
                     save(true);
                 }
             } else {
@@ -225,8 +268,62 @@ final class Rollbacks {
             history.plan(plan, new RollbackPlan.Ask(text(ask, "world"), text(ask, "player"), from, to, box, items));
             full = plan.full();
             plan.steps().forEach(one -> steps.add(
-                    new Step(one.spot().x(), one.spot().y(), one.spot().z(), one.expected(), one.target(), one.nbt())));
+                    new Step(one.spot().x(), one.spot().y(), one.spot().z(), one.expected(), one.target(), one.nbt(), null)));
             plan.goods().forEach(one -> goods.add(new Goods(one.spot().x(), one.spot().y(), one.spot().z(), one.stack(), one.count())));
+        }
+
+        private String edits(JsonObject ask, List<Step> steps) {
+            String what = null;
+            for (JsonElement each : ask.getAsJsonArray("edits")) {
+                JsonObject one = each.getAsJsonObject();
+                JsonArray area = one.getAsJsonArray("area");
+                int[] at = new int[6];
+                for (int side = 0; side < 6; side++) {
+                    at[side] = area.get(side).getAsInt();
+                }
+                String name = text(one, "block");
+                BlockData target = state(name);
+                Edit edit = new Edit(target, text(one, "only").isEmpty() ? null : state(text(one, "only")), !name.contains("["));
+                long size = (at[3] - at[0] + 1L) * (at[4] - at[1] + 1L) * (at[5] - at[2] + 1L);
+                if (size <= 0 || steps.size() + size > RollbackPlan.MOST) {
+                    throw new IllegalArgumentException("That is too many blocks at once.");
+                }
+                Step other = edit.joins() ? other(target, edit) : null;
+                for (int y = at[1]; y <= at[4]; y++) {
+                    for (int z = at[2]; z <= at[5]; z++) {
+                        for (int x = at[0]; x <= at[3]; x++) {
+                            steps.add(new Step(x, y, z, "", "", null, edit));
+                            if (other != null) {
+                                steps.add(new Step(x + other.x(), y + other.y(), z + other.z(), "", "", null, other.edit()));
+                            }
+                        }
+                    }
+                }
+                String id = target.getMaterial().getKey().toString();
+                what = what == null || what.equals(id) ? id : "";
+            }
+            return what == null ? "" : what;
+        }
+
+        private BlockData state(String name) {
+            try {
+                return Bukkit.createBlockData(name);
+            } catch (IllegalArgumentException unknown) {
+                throw new IllegalArgumentException("There is no block called " + name + " on this server.");
+            }
+        }
+
+        private Step other(BlockData target, Edit edit) {
+            BlockData twin = target.clone();
+            if (twin instanceof Bed bed) {
+                bed.setPart(Bed.Part.HEAD);
+                return new Step(bed.getFacing().getModX(), 0, bed.getFacing().getModZ(), "", "", null, new Edit(bed, edit.only(), false));
+            }
+            if (twin instanceof Bisected half && !(twin instanceof Stairs) && !(twin instanceof TrapDoor)) {
+                half.setHalf(Bisected.Half.TOP);
+                return new Step(0, 1, 0, "", "", null, new Edit(half, edit.only(), false));
+            }
+            return null;
         }
 
         private void next() {
@@ -248,8 +345,12 @@ final class Rollbacks {
                 }
                 Bukkit.getRegionScheduler().execute(plugin, world, batch.chunkX(), batch.chunkZ(), () -> {
                     StringBuilder kept = new StringBuilder();
+                    List<Block> fresh = new ArrayList<>();
                     try {
-                        batch.steps().forEach(one -> block(one, kept));
+                        batch.steps().forEach(one -> block(one, kept, fresh));
+                        if (mends) {
+                            BlockJoins.mend(fresh, block -> shown.at(block.getWorld().getKey().toString(), block.getX(), block.getY(), block.getZ(), block.getBlockData().getAsString()));
+                        }
                         batch.goods().forEach(one -> goods(one, kept));
                     } catch (RuntimeException error) {
                         warn.accept("A rollback step failed.", error);
@@ -264,12 +365,56 @@ final class Rollbacks {
             });
         }
 
-        private void block(Step step, StringBuilder kept) {
+        private void edit(Step step, Block block, StringBuilder kept, List<Block> fresh) {
+            BlockData was = block.getBlockData();
+            if (!step.edit().takes(was) || step.edit().same(was)) {
+                already++;
+                return;
+            }
+            if (dry) {
+                ready++;
+                return;
+            }
+            byte[] saved = BlockKeep.save(block);
+            String now = was.getAsString();
+            String target = step.edit().target().getAsString();
+            try {
+                BlockKeep.put(block, step.edit().target(), null, true);
+            } catch (Exception error) {
+                missing++;
+                warn.accept("Could not place a block.", error);
+                return;
+            }
+            ready++;
+            log.edited(block, now, target, saved);
+            shown.at(world.getKey().toString(), step.x(), step.y(), step.z(), target);
+            if (step.edit().joins()) {
+                fresh.add(block);
+            }
+            keep(step, now, saved, target, kept);
+        }
+
+        private void keep(Step step, String now, byte[] saved, String target, StringBuilder kept) {
+            kept.append(new Json()
+                    .put("x", (long) step.x())
+                    .put("y", (long) step.y())
+                    .put("z", (long) step.z())
+                    .put("b", now)
+                    .put("n", saved == null ? null : Base64.getEncoder().encodeToString(saved))
+                    .put("t", target)
+                    .end()).append('\n');
+        }
+
+        private void block(Step step, StringBuilder kept, List<Block> fresh) {
             if (step.y() < world.getMinHeight() || step.y() >= world.getMaxHeight()) {
                 missing++;
                 return;
             }
             Block block = world.getBlockAt(step.x(), step.y(), step.z());
+            if (step.edit() != null) {
+                edit(step, block, kept, fresh);
+                return;
+            }
             String now = block.getBlockData().getAsString();
             switch (RollbackPlan.fit(now, step.expected(), step.target())) {
                 case ALREADY -> already++;
@@ -307,15 +452,10 @@ final class Rollbacks {
                     }
                     ready++;
                     log.rolled(block, now, step.target());
+                    shown.at(world.getKey().toString(), step.x(), step.y(), step.z(), step.target());
+                    fresh.add(block);
                     if (!undo) {
-                        kept.append(new Json()
-                                .put("x", (long) step.x())
-                                .put("y", (long) step.y())
-                                .put("z", (long) step.z())
-                                .put("b", now)
-                                .put("n", saved == null ? null : Base64.getEncoder().encodeToString(saved))
-                                .put("t", step.target())
-                                .end()).append('\n');
+                        keep(step, now, saved, step.target(), kept);
                     }
                 }
             }
@@ -479,6 +619,7 @@ final class Rollbacks {
     }
 
     private static void read(Path file, List<Step> steps, List<Goods> goods) throws IOException {
+        Map<RollbackPlan.Spot, Step> first = new LinkedHashMap<>();
         for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
             try {
                 JsonObject one = JsonParser.parseString(line).getAsJsonObject();
@@ -486,12 +627,17 @@ final class Rollbacks {
                 if (one.has("s")) {
                     goods.add(new Goods(x, y, z, text(one, "s"), -one.get("c").getAsInt()));
                 } else {
-                    steps.add(new Step(x, y, z, text(one, "t"), text(one, "b"), one.has("n") ? Base64.getDecoder().decode(text(one, "n")) : null));
+                    RollbackPlan.Spot spot = new RollbackPlan.Spot(x, y, z);
+                    Step was = first.get(spot);
+                    first.put(spot, was == null
+                            ? new Step(x, y, z, text(one, "t"), text(one, "b"), one.has("n") ? Base64.getDecoder().decode(text(one, "n")) : null, null)
+                            : new Step(x, y, z, text(one, "t"), was.target(), was.nbt(), null));
                 }
             } catch (RuntimeException broken) {
                 continue;
             }
         }
+        steps.addAll(first.values());
     }
 
     private List<JsonObject> jobs() {

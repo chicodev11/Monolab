@@ -278,7 +278,7 @@ fn waiting_list() -> Vec<AgentAsk> {
     held().waiting.iter().map(|(ask, _, _)| ask.clone()).collect()
 }
 
-fn call_attention(app: &AppHandle) {
+pub(crate) fn call_attention(app: &AppHandle) {
     use tauri::Manager;
     let Some(window) = app.get_window("main") else { return };
     let away = window.is_minimized().unwrap_or(false) || !window.is_focused().unwrap_or(true);

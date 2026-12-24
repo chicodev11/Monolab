@@ -6,11 +6,11 @@ import { Icon } from "../ui/Icon";
 import { GameArtProvider } from "./gameArt";
 import { ItemCell, itemName } from "./StudioPreview";
 
-type PickerSource = { version: string | null; studio: string[] };
-const PickerContext = createContext<PickerSource>({ version: null, studio: [] });
+type PickerSource = { version: string | null; studio: string[]; blocks: boolean };
+const PickerContext = createContext<PickerSource>({ version: null, studio: [], blocks: false });
 
-export function ItemPickerSource({ version, studio, items, children }: { version: string | null; studio: string[]; items: string[]; children: ReactNode }) {
-  const value = useMemo(() => ({ version, studio }), [version, studio]);
+export function ItemPickerSource({ version, studio, items, blocks = false, children }: { version: string | null; studio: string[]; items: string[]; blocks?: boolean; children: ReactNode }) {
+  const value = useMemo(() => ({ version, studio, blocks }), [version, studio, blocks]);
   return (
     <PickerContext.Provider value={value}>
       <GameArtProvider version={version} items={items}>
@@ -22,7 +22,7 @@ export function ItemPickerSource({ version, studio, items, children }: { version
 
 const idLists = new Map<string, Promise<string[]>>();
 
-function useItemIds(version: string | null): string[] | null {
+function useItemIds(version: string | null, blocks: boolean): string[] | null {
   const [ids, setIds] = useState<string[] | null>(null);
   useEffect(() => {
     if (!version) {
@@ -30,13 +30,14 @@ function useItemIds(version: string | null): string[] | null {
       return;
     }
     let alive = true;
-    let asked = idLists.get(version);
+    const key = blocks ? `blocks ${version}` : version;
+    let asked = idLists.get(key);
     if (!asked) {
-      asked = commands.itemIds(version).catch(() => {
-        idLists.delete(version);
+      asked = (blocks ? commands.blockIds(version) : commands.itemIds(version)).catch(() => {
+        idLists.delete(key);
         return [];
       });
-      idLists.set(version, asked);
+      idLists.set(key, asked);
     }
     void asked.then((found) => {
       if (alive) setIds(found);
@@ -44,7 +45,7 @@ function useItemIds(version: string | null): string[] | null {
     return () => {
       alive = false;
     };
-  }, [version]);
+  }, [version, blocks]);
   return ids;
 }
 
@@ -59,8 +60,8 @@ function matchItems(ids: string[], query: string): string[] {
 }
 
 function PickerDialog({ open, value, empty, onPick, onClose }: { open: boolean; value: string; empty: boolean; onPick: (item: string) => void; onClose: () => void }) {
-  const { version, studio } = useContext(PickerContext);
-  const ids = useItemIds(open ? version : null);
+  const { version, studio, blocks } = useContext(PickerContext);
+  const ids = useItemIds(open ? version : null, blocks);
   const [query, setQuery] = useState("");
   useEffect(() => {
     if (open) setQuery("");
@@ -69,7 +70,7 @@ function PickerDialog({ open, value, empty, onPick, onClose }: { open: boolean; 
   const shown = found.slice(0, SHOWN);
   const studioShown = studio.map((name) => `studio:${name}`).filter((one) => !query.trim() || one.includes(query.trim().toLowerCase()));
   const typed = query.trim().toLowerCase().replace(/\s+/g, "_");
-  const canUseTyped = typed && /^[a-z0-9_.:/-]+$/.test(typed) && !found.includes(typed.replace(/^minecraft:/, "")) && !studioShown.includes(typed);
+  const canUseTyped = typed && (blocks ? /^[a-z0-9_.:/-]+(\[[a-z0-9_=,]*\])?$/ : /^[a-z0-9_.:/-]+$/).test(typed) && !found.includes(typed.replace(/^minecraft:/, "")) && !studioShown.includes(typed);
   const pick = (item: string) => {
     onPick(item);
     onClose();
@@ -80,12 +81,12 @@ function PickerDialog({ open, value, empty, onPick, onClose }: { open: boolean; 
         <RadixDialog.Overlay className="ask-backdrop modal-backdrop" />
         <RadixDialog.Content className="ask-dialog dialog studio-picker" aria-describedby={undefined}>
           <RadixDialog.Title asChild>
-            <h2>{tr("Pick an item")}</h2>
+            <h2>{blocks ? tr("Pick a block") : tr("Pick an item")}</h2>
           </RadixDialog.Title>
           <input
             className="studio-picker-search"
             value={query}
-            placeholder={tr("Search items, like diamond sword")}
+            placeholder={blocks ? tr("Search blocks, like oak stairs") : tr("Search items, like diamond sword")}
             autoFocus
             spellCheck={false}
             onChange={(event) => setQuery(event.target.value)}
@@ -127,7 +128,7 @@ function PickerDialog({ open, value, empty, onPick, onClose }: { open: boolean; 
               )}
               {version ? (
                 <>
-                  <span className="studio-picker-label">{ids === null ? tr("Loading the game's items…") : tr("{0, plural, one {# item} other {# items}}", [found.length])}</span>
+                  <span className="studio-picker-label">{ids === null ? tr("Loading the game's items…") : blocks ? tr("Blocks") : tr("{0, plural, one {# item} other {# items}}", [found.length])}</span>
                   <div className="studio-picker-grid">
                     {shown.map((one) => (
                       <PickerChoice key={one} item={one} chosen={one === value.replace(/^minecraft:/, "")} onPick={pick} />

@@ -84,6 +84,7 @@ export class Bank {
   readonly solid: THREE.MeshLambertMaterial;
   readonly plants: THREE.MeshLambertMaterial;
   readonly clear: THREE.MeshLambertMaterial;
+  readonly ghost: THREE.MeshLambertMaterial;
   readonly depth: THREE.MeshDepthMaterial;
   constructor(private files: () => Record<string, string>, private changed: () => void) {
     this.capacity = 256;
@@ -93,6 +94,7 @@ export class Bank {
     this.solid = patch(new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: 0.35 }), this.atlas, this.air);
     this.plants = patch(new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: 0.35, side: THREE.DoubleSide }), this.atlas, this.air);
     this.clear = patch(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.02 }), this.atlas, this.air);
+    this.ghost = patch(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false, alphaTest: 0.02, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), this.atlas, this.air);
     this.depth = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.35, side: THREE.DoubleSide }), this.atlas);
   }
 
@@ -192,7 +194,7 @@ export class Bank {
 
   dispose() {
     this.atlas.value.dispose();
-    for (const one of [this.solid, this.plants, this.clear, this.depth]) one.dispose();
+    for (const one of [this.solid, this.plants, this.clear, this.ghost, this.depth]) one.dispose();
   }
 }
 
@@ -284,6 +286,17 @@ export class Mesher {
     for (const worker of this.workers) worker.terminate();
     this.waiting.clear();
   }
+}
+
+export function ghostOf(built: Built, bank: Bank) {
+  const group = new THREE.Group();
+  for (const [part, alpha] of [[built.solid, false], [built.plants, false], [built.clear, true]] as [Part | null, boolean][]) {
+    if (!part) continue;
+    const mesh = meshOf(part, bank.ghost, alpha);
+    mesh.renderOrder = 2;
+    group.add(mesh);
+  }
+  return group;
 }
 
 export function disposeTile(group: THREE.Group) {

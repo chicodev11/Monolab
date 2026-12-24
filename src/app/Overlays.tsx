@@ -10,6 +10,7 @@ import { tr, trBack } from "../lib/i18n";
 import { List, ListRow, EmptyState, IconButton, SegmentedControl } from "../components/primitives";
 import { DbHosts } from "../components/databases/DbHosts";
 import { TeamAgentAsks, askWords } from "../components/dialogs/TeamAgentAsks";
+import { BlockProposalAsk } from "../components/dialogs/BlockProposalAsk";
 import { statusInfo, shownStatus, date, fileSize, relativeTime } from "../lib/format";
 import { CHANGELOG_URL } from "./shared";
 import type { AppController } from "./useAppController";
@@ -38,6 +39,15 @@ export function Overlays({ app }: { app: AppController }) {
           onAway={(ask) => {
             if (desktopAlertsEnabled)
               sendNotification({ title: `Monolab · ${tr("A teammate's agent is waiting")}`, body: tr("{0}'s agent wants to {1}", [ask.who, askWords(ask)]) });
+          }}
+        />
+      )}
+
+      {!onWeb && (
+        <BlockProposalAsk
+          onError={setError}
+          onAway={(one) => {
+            if (desktopAlertsEnabled) sendNotification({ title: `Monolab · ${tr("The agent wants to change blocks")}`, body: one.note || one.serverName });
           }}
         />
       )}

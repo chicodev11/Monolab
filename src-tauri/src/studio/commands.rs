@@ -15,6 +15,12 @@ pub(crate) fn item_ids(app: AppHandle, version: String) -> Result<Vec<String>, S
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn block_ids(app: AppHandle, version: String) -> Result<Vec<String>, String> {
+    off_runtime(|| world::textures::block_ids(&app, &version))
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) fn game_files(app: AppHandle, version: String, paths: Vec<String>) -> Result<GameFiles, String> {
     off_runtime(|| {
         let version = version.trim().to_string();

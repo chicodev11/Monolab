@@ -865,6 +865,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   showPins={showPins}
                   onShowPins={setShowPins}
                   onExit={leaveDeep}
+                  build={onWeb ? null : { why: !blockLogOn ? tr("Placing blocks needs a Paper, Purpur, Leaf or Folia server.") : !addon?.installed ? tr("Install the Monolab add-on first.") : server.status !== "running" ? tr("Start the server first.") : "" }}
                 />
               </Suspense>
             )}

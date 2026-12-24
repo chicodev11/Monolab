@@ -95,6 +95,8 @@ export const commands = {
 	monolinkTeamPersonRole: (team: string, handle: string, role: string) => __TAURI_INVOKE<TeamLink[]>("monolink_team_person_role", { team, handle, role }),
 	teamPresence: (id: string) => __TAURI_INVOKE<string[]>("team_presence", { id }),
 	monolinkTeamAgents: (team: string, instance: string, on: boolean, people: string[]) => __TAURI_INVOKE<TeamLink[]>("monolink_team_agents", { team, instance, on, people }),
+	blockProposals: () => __TAURI_INVOKE<BlockProposal[]>("block_proposals"),
+	answerBlockProposal: (id: string, allow: boolean) => __TAURI_INVOKE<RollbackResult>("answer_block_proposal", { id, allow }),
 	teamAgentAsks: () => __TAURI_INVOKE<AgentAsk[]>("team_agent_asks"),
 	teamAgentAnswer: (id: string, answer: string) => __TAURI_INVOKE<null>("team_agent_answer", { id, answer }),
 	readServerAgentsMd: (id: string) => __TAURI_INVOKE<string>("read_server_agents_md", { id }),
@@ -125,6 +127,7 @@ export const commands = {
 	changePlayerAdvancements: (id: string, change: AdvancementChange) => __TAURI_INVOKE<null>("change_player_advancements", { id, change }),
 	blockLog: (id: string, day: string, player: string, world: string) => __TAURI_INVOKE<BlockLogPage>("block_log", { id, day, player, world }),
 	itemLog: (id: string, day: string, player: string) => __TAURI_INVOKE<ItemLogPage>("item_log", { id, day, player }),
+	startBlockEdit: (id: string, ask: BlockEditAsk) => __TAURI_INVOKE<number>("start_block_edit", { id, ask }),
 	startBlockRollback: (id: string, ask: RollbackAsk, preview: boolean) => __TAURI_INVOKE<number>("start_block_rollback", { id, ask, preview }),
 	undoBlockRollback: (id: string, job: string) => __TAURI_INVOKE<number>("undo_block_rollback", { id, job }),
 	blockRollbackState: (id: string, nonce: number) => __TAURI_INVOKE<{
@@ -162,6 +165,7 @@ export const commands = {
 	removeJavaRuntime: (path: string) => __TAURI_INVOKE<string>("remove_java_runtime", { path }),
 	itemIcons: (version: string, ids: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("item_icons", { version, ids }),
 	itemIds: (version: string) => __TAURI_INVOKE<string[]>("item_ids", { version }),
+	blockIds: (version: string) => __TAURI_INVOKE<string[]>("block_ids", { version }),
 	gameFiles: (version: string, paths: string[]) => __TAURI_INVOKE<GameFiles>("game_files", { version, paths }),
 	gameSounds: (version: string, ids: string[]) => __TAURI_INVOKE<{ [key in string]: GameSound[] }>("game_sounds", { version, ids }),
 	studioAssets: (id: string) => __TAURI_INVOKE<StudioAssets>("studio_assets", { id }),
@@ -936,6 +940,17 @@ export type BlockChange = {
 	to: string,
 };
 
+export type BlockEdit = {
+	area: [number, number, number, number, number, number],
+	block: string,
+	only: string,
+};
+
+export type BlockEditAsk = {
+	world: string,
+	edits: BlockEdit[],
+};
+
 export type BlockLogPage = {
 	days: string[],
 	day: string,
@@ -953,6 +968,17 @@ export type BlockLook = {
 	crossBiome: number,
 	full: boolean,
 	hidden: boolean,
+};
+
+export type BlockProposal = {
+	id: string,
+	server: string,
+	serverName: string,
+	world: string,
+	note: string,
+	edits: BlockEdit[],
+	blocks: number,
+	unloaded: number,
 };
 
 export type BlockSkins = {
@@ -2583,6 +2609,8 @@ export type RollbackAsk = {
 
 export type RollbackJob = {
 	id?: string,
+	kind?: string,
+	what?: string,
 	at?: number,
 	by?: string,
 	world?: string,

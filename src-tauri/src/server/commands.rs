@@ -3022,6 +3022,61 @@ pub(crate) async fn start_block_rollback(
     Ok(nonce)
 }
 
+fn record_edit(app: &AppHandle, id: &str, ask: &server::block_log::BlockEditAsk, who: &str) {
+    let blocks: std::collections::BTreeSet<&str> = ask.edits.iter().map(|one| one.block.split('[').next().unwrap_or_default()).collect();
+    let names: Vec<&str> = blocks.into_iter().take(5).collect();
+    let [x, y, z, ..] = ask.edits[0].area;
+    record_audit(app, id, "World", "Blocks placed", &format!("{} · {} · {x} {y} {z} · {who}", ask.world, names.join(", ")));
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn start_block_edit(app: AppHandle, id: String, ask: server::block_log::BlockEditAsk) -> Result<u64, String> {
+    ask.checked()?;
+    let instance = instance_by_id(&app, &id)?;
+    let nonce = ask_rollback(&app, &instance, |nonce| ask.request(nonce, "edit", "Monolab")).await?;
+    record_edit(&app, &id, &ask, "Monolab");
+    Ok(nonce)
+}
+
+pub(crate) async fn run_block_edit(
+    app: &AppHandle,
+    id: &str,
+    ask: &server::block_log::BlockEditAsk,
+    preview: bool,
+) -> Result<server::block_log::RollbackResult, String> {
+    const SILENT: std::time::Duration = std::time::Duration::from_secs(20);
+    const LOST: std::time::Duration = std::time::Duration::from_secs(60);
+    ask.checked()?;
+    let instance = instance_by_id(app, id)?;
+    let nonce = ask_rollback(app, &instance, |nonce| ask.request(nonce, if preview { "edit-preview" } else { "edit" }, "agent")).await?;
+    if !preview {
+        record_edit(app, id, ask, "agent");
+    }
+    let mut moved = std::time::Instant::now();
+    let mut last = None;
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        if let Ok(Some(state)) = block_rollback_state(app.clone(), id.to_string(), nonce).await {
+            match state.step.as_str() {
+                "done" => return Ok(state.result.unwrap_or_default()),
+                "error" => return Err(state.error),
+                _ => {}
+            }
+            if last != Some(state.done) {
+                moved = std::time::Instant::now();
+                last = Some(state.done);
+            }
+        }
+        if last.is_none() && moved.elapsed() > SILENT {
+            return Err("The add-on didn't answer. Update the Monolab add-on and restart the server.".into());
+        }
+        if moved.elapsed() > LOST {
+            return Err("Placing the blocks stopped moving. Check the server console.".into());
+        }
+    }
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) async fn undo_block_rollback(app: AppHandle, id: String, job: String) -> Result<u64, String> {

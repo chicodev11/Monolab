@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { endView } from "../../lib/endView";
-import type { BlockBox, BlockSkins, PastPoint, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
+import type { BlockBox, BlockEdit, BlockSkins, PastPoint, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
 import { copyText } from "../../lib/copy";
@@ -18,7 +18,7 @@ import { putCell } from "./deepSlices";
 import { DeepView } from "./deepView";
 import { FarView } from "./farView";
 import { looksWanted, type Built } from "./tileBuild";
-import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
+import { Bank, EDGE, Mesher, disposeTile, ghostOf, groupOf, inputOf } from "./tileMesh";
 import { HeightPanel } from "./HeightPanel";
 import { arrangeLabels, onScreen } from "./nameLabel";
 import { rayHit, surfaceAt, zoomStep } from "./standing";
@@ -39,6 +39,11 @@ import { PastPanel, pastDate } from "./PastPanel";
 import { onWeb } from "../../lib/bridge";
 import { XRAY, XRAY_KINDS, XrayView, savePicks, savedPicks, wantedOf, xrayArea, type XrayKind } from "./xray";
 import { EyesSound } from "./eyesSound";
+import { lookAtProposal, useBlockProposals } from "../../lib/blockProposals";
+import { AIR, FIRST_BUILD, castCells, editOf, fullName, gives, passes, type Build, type Cell } from "./blockBuild";
+import { BuildPanel, ProposalPanel } from "./BuildPanel";
+import { Ghost } from "./ghost";
+import { useBlockEdits } from "./useBlockEdits";
 import { Checkbox } from "../primitives";
 import "./BlockView3D.css";
 
@@ -93,7 +98,7 @@ const MOST_SPAN = 120_000;
 const DETAIL_HIGH = 1600;
 const LOWEST: Record<string, number> = { "minecraft:the_nether": 0, "minecraft:the_end": 0 };
 
-type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; light: Uint8Array | null; made: number };
+type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; light: Uint8Array | null; made: number; drawing?: boolean; stale?: boolean };
 const xrayLabel = (kind: XrayKind) => {
   const labels: Record<XrayKind, string> = {
     diamond: tr("Diamond ore"),
@@ -119,7 +124,7 @@ function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
 }
 
-export function WorldView3D({ serverId, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit }: {
+export function WorldView3D({ serverId, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null }: {
   serverId: string;
   world: string;
   center: { x: number; z: number };
@@ -133,6 +138,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   showPins: boolean;
   onShowPins: (on: boolean) => void;
   onExit: (x: number, z: number, span: number) => void;
+  build?: { why: string } | null;
 }) {
   const runningRef = useRef(running);
   useEffect(() => {
@@ -191,6 +197,42 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   const [menu, setMenu] = useState<{ x: number; y: number; name: string } | null>(null);
   const firstRef = useRef(first);
   const whereIs = useRef<(name: string) => string>(() => "");
+  const edits = useBlockEdits(serverId, world);
+  const [build, setBuild] = useState<Build | null>(null);
+  const lastBuild = useRef(FIRST_BUILD);
+  const buildRef = useRef<Build | null>(null);
+  const putBuild = (next: Build | null) => {
+    if (next) lastBuild.current = next;
+    buildRef.current = next;
+    setBuild(next);
+  };
+  const changeBuild = useRef(putBuild);
+  const sendEdits = useRef<(next: BlockEdit[]) => void>(() => {});
+  useEffect(() => {
+    changeBuild.current = putBuild;
+    sendEdits.current = (next) => {
+      if (mayBuild && !mayBuild.why) void edits.place(next);
+    };
+  });
+  const proposals = useBlockProposals();
+  const proposal = proposals.find((one) => one.server === serverId && one.world === world);
+  const [hiddenProposal, setHiddenProposal] = useState("");
+  const shownProposal = proposal && proposal.id !== hiddenProposal ? proposal : undefined;
+  useEffect(() => {
+    if (!shownProposal) return;
+    lookAtProposal(shownProposal.id);
+    return () => lookAtProposal("");
+  }, [shownProposal]);
+  const plannedEdits = useMemo(() => {
+    const area = build && editOf(build);
+    return [...(shownProposal?.edits ?? []), ...edits.waiting, ...(area ? [area] : [])];
+  }, [build, shownProposal, edits.waiting]);
+  const plannedRef = useRef(plannedEdits);
+  const showPlan = useRef<() => void>(() => {});
+  useEffect(() => {
+    plannedRef.current = plannedEdits;
+    showPlan.current();
+  }, [plannedEdits, build?.mode, build?.from]);
   const [xray, setXray] = useState(false);
   const [picks, setPicks] = useState(savedPicks);
   const xrayRef = useRef<XrayKind[]>([]);
@@ -302,6 +344,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   }, [eyesOn, viewed]);
   const choose = (next: Watching | null) => {
     drive.current(false);
+    if (next?.eyes) changeBuild.current(null);
     if (next) flight.current(false);
     if (next?.name !== watchingRef.current?.name || !next?.eyes) setView(null);
     watchingRef.current = next;
@@ -751,9 +794,19 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     const redraw = (tile: Tile) => {
       if (!tile.box || !tile.cells) return;
+      if (tile.drawing) {
+        tile.stale = true;
+        return;
+      }
+      tile.drawing = true;
       const made = ++tile.made;
       void mesher.run(inputOf(tile.box, skins, bank), { cells: tile.cells.slice(), light: tile.light?.slice() ?? null }).then((done) => {
-        if (closed || tile.gone || made !== tile.made) return;
+        tile.drawing = false;
+        if (tile.stale && !closed && !tile.gone) {
+          tile.stale = false;
+          redraw(tile);
+        }
+        if (closed || tile.gone || (made !== tile.made && !tile.drawing)) return;
         place(tile, done.built);
         draw();
       });
@@ -1060,6 +1113,89 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       showSaved();
       draw();
     };
+    const ghost = new Ghost(
+      origin,
+      async (drawing) => {
+        const found = await commands.blockSkins(serverId, looksWanted(drawing.names)).catch(() => null);
+        if (closed) return null;
+        if (found) merge(found);
+        const { cells, ...box } = drawing;
+        const input = inputOf({ ...box, colors: box.names.map(() => 0x8a8a8a), cells: "", light: "", missing: false, tints: [], biomes: "", floor: box.y }, skins, bank);
+        const done = await mesher.run(input, { cells, light: null });
+        return closed ? null : ghostOf(done.built, bank);
+      },
+      () => draw(),
+    );
+    scene.add(ghost.group);
+    const nameAt = (x: number, y: number, z: number) => {
+      if (deep.shown !== null && y >= deep.shown) return AIR;
+      const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
+      const under = deep.shown === null ? null : deep.name(key, x, y, z);
+      if (under !== null) return under;
+      const { box, cells } = tiles.get(key) ?? {};
+      if (!box || !cells) return AIR;
+      const [lx, ly, lz] = [x - box.x, y - box.y, z - box.z];
+      if (lx < 0 || ly < 0 || lz < 0 || lx >= box.width || ly >= box.height || lz >= box.depth) return AIR;
+      return box.names[cells[(ly * box.depth + lz) * box.width + lx]] ?? AIR;
+    };
+    const aimed = (spot: { x: number; y: number }) => {
+      const box = canvas.getBoundingClientRect();
+      camera.updateMatrixWorld();
+      way.set(((spot.x - box.left) / box.width) * 2 - 1, 1 - ((spot.y - box.top) / box.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+      const from: Cell = [camera.position.x + origin.x, camera.position.y, camera.position.z + origin.z];
+      const reach = flyer ? 400 : camera.position.distanceTo(controls.target) * 3 + 200;
+      return castCells(from, [way.x, way.y, way.z], Math.min(reach, 3000), (x, y, z) => !passes(nameAt(x, y, z)));
+    };
+    const targetOf = (now: Build, spot: { x: number; y: number }): Cell | null => {
+      const hit = aimed(spot);
+      if (!hit) return null;
+      if (now.mode !== "place" || gives(nameAt(...hit.cell))) return hit.cell;
+      return hit.cell.map((one, axis) => one + hit.face[axis]) as Cell;
+    };
+    const blockOf = (now: Build) => (now.mode === "break" || (now.mode === "area" && now.act === "clear") ? AIR : fullName(now.block));
+    let hoverAt: { x: number; y: number } | null = null;
+    let hovering = 0;
+    const hover = () => {
+      hovering = 0;
+      const now = buildRef.current;
+      const cell = now && hoverAt && !pastFile && !watchingRef.current?.eyes ? targetOf(now, hoverAt) : null;
+      if (now?.mode === "area" && now.from && !now.to && cell) {
+        ghost.hover(null, "");
+        ghost.stretch(now.from, cell, blockOf(now));
+      } else ghost.hover(now?.mode === "area" && now.to ? null : cell, now ? blockOf(now) || AIR : "");
+    };
+    const pointedAt = (event: PointerEvent) => {
+      if (press) press.moved += Math.abs(event.movementX) + Math.abs(event.movementY);
+      if (!buildRef.current) return;
+      hoverAt = event.type === "pointerleave" || event.buttons ? null : { x: event.clientX, y: event.clientY };
+      if (!hovering) hovering = requestAnimationFrame(hover);
+    };
+    let press: { x: number; y: number; moved: number } | null = null;
+    const pressedDown = (event: PointerEvent) => {
+      press = buildRef.current && event.button === 0 ? { x: event.clientX, y: event.clientY, moved: 0 } : null;
+    };
+    const pressedUp = (event: PointerEvent) => {
+      const from = press;
+      const now = buildRef.current;
+      press = null;
+      if (!from || !now || event.button !== 0 || pastFile || from.moved > TAP_PX * 2 || Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP_PX) return;
+      const cell = targetOf(now, { x: event.clientX, y: event.clientY });
+      if (!cell) return;
+      if (now.mode === "area") {
+        changeBuild.current(now.from && !now.to ? { ...now, to: cell } : { ...now, from: cell, to: null });
+        return;
+      }
+      const block = blockOf(now);
+      if (block) sendEdits.current([{ area: [...cell, ...cell], block, only: "" }]);
+    };
+    showPlan.current = () => {
+      const now = buildRef.current;
+      deep.hold(!!now);
+      ghost.plan(plannedRef.current);
+      if (!now) ghost.hover(null, "");
+      else if (now.mode === "area" && now.from && !now.to) ghost.stretch(now.from, now.from, blockOf(now));
+      draw();
+    };
     let nextAsk = 0;
     const tick = () => {
       if (asking || closed) return;
@@ -1258,7 +1394,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       draw();
     };
     const keyed = (event: KeyboardEvent) => {
-      if (!flyer) return;
+      if (!flyer || (event.target instanceof HTMLElement && event.target.closest("input, [role=dialog]"))) return;
       if (event.type === "keydown" && event.code === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -1320,6 +1456,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     let tap: { x: number; y: number } | null = null;
     const tapped = (event: PointerEvent) => {
+      if (buildRef.current) {
+        tap = null;
+        return;
+      }
       if (event.type === "pointerdown") {
         tap = event.button === 0 && !flyer && !watchingRef.current?.eyes ? { x: event.clientX, y: event.clientY } : null;
         return;
@@ -1347,6 +1487,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     canvas.addEventListener("pointerdown", tapped);
     canvas.addEventListener("pointerup", tapped);
+    canvas.addEventListener("pointerdown", pressedDown);
+    canvas.addEventListener("pointerup", pressedUp);
+    canvas.addEventListener("pointermove", pointedAt);
+    canvas.addEventListener("pointerleave", pointedAt);
     canvas.addEventListener("pointerdown", grabbed);
     canvas.addEventListener("pointermove", dragged);
     canvas.addEventListener("pointerup", released);
@@ -1608,6 +1752,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     watch.observe(element);
     fit();
     moved();
+    showPlan.current();
     return () => {
       closed = true;
       endDrive("");
@@ -1618,6 +1763,13 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       canvas.removeEventListener("pointerdown", tapped);
       canvas.removeEventListener("pointerup", tapped);
       lightUp.current = () => {};
+      cancelAnimationFrame(hovering);
+      canvas.removeEventListener("pointerdown", pressedDown);
+      canvas.removeEventListener("pointerup", pressedUp);
+      canvas.removeEventListener("pointermove", pointedAt);
+      canvas.removeEventListener("pointerleave", pointedAt);
+      showPlan.current = () => {};
+      ghost.dispose();
       canvas.removeEventListener("pointerdown", grabbed);
       canvas.removeEventListener("pointermove", dragged);
       canvas.removeEventListener("pointerup", released);
@@ -1727,6 +1879,12 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           <Icon name="ghost" />
           <span>{tr("Fly around")}</span>
         </button>
+        {mayBuild && !eyesOn && (
+          <button className={`map-tool ${build ? "on" : ""}`} aria-pressed={!!build} disabled={loading || !!past || (!build && !!mayBuild.why)} data-tip={mayBuild.why || undefined} onClick={() => putBuild(build ? null : { ...lastBuild.current, from: null, to: null })}>
+            <Icon name="blocks" />
+            <span>{tr("Place blocks")}</span>
+          </button>
+        )}
         <button className={`map-tool ${entities ? "on" : ""}`} aria-pressed={entities} onClick={toggleEntities}>
           <Icon name="paw" />
           <span>{tr("Entities")}</span>
@@ -1787,8 +1945,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           }, () => jumpToPlayer(serverId, menu.name))}
         />
       )}
-      {!flying && (packsOpen || pastOpen || xray || (heightOpen && layered)) && (
+      {(build || shownProposal || (!flying && (packsOpen || pastOpen || xray || (heightOpen && layered)))) && (
         <div className="map-float map-float-panels">
+          {shownProposal && <ProposalPanel key={shownProposal.id} proposal={shownProposal} onClose={() => setHiddenProposal(shownProposal.id)} />}
+          {build && mayBuild && <BuildPanel build={build} version={artVersion} edits={edits} why={mayBuild.why} onBuild={putBuild} onClose={() => putBuild(null)} />}
+          {!flying && <>
           {heightOpen && layered && <HeightPanel low={range.low + 1} high={range.high} cut={cut} busy={digging} onCut={cutTo} onClose={() => setHeightOpen(false)} />}
           {pastOpen && <PastPanel serverId={serverId} world={world} shown={past} onPick={pickPast} onClose={closePast} />}
           {xray && (
@@ -1806,6 +1967,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
             </MapPanel>
           )}
           {packsOpen && <MapPacksPanel serverId={serverId} onChange={packsChanged} onClose={() => setPacksOpen(false)} />}
+          </>}
         </div>
       )}
       {names.length > 0 && (

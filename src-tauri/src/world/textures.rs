@@ -389,6 +389,18 @@ pub fn item_ids(app: &AppHandle, version: &str) -> Result<Vec<String>, String> {
     Ok(ids)
 }
 
+pub fn block_ids(app: &AppHandle, version: &str) -> Result<Vec<String>, String> {
+    let pack = Pack::layered(&[], 0, &[client_jar(app, version)?]);
+    let mut ids: Vec<String> = pack
+        .names()
+        .filter_map(|(name, _)| name.strip_prefix("assets/minecraft/blockstates/")?.strip_suffix(".json"))
+        .map(str::to_string)
+        .collect();
+    ids.sort();
+    ids.dedup();
+    Ok(ids)
+}
+
 fn ids_from(names: &[&str]) -> Vec<String> {
     let under = |dir: &str| -> Vec<String> {
         names

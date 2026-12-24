@@ -83,6 +83,10 @@ final class LiveWatch implements Listener {
         return feed.on();
     }
 
+    void changed(String world, int x, int y, int z, String state) {
+        feed.changed(world, x, y, z, state);
+    }
+
     void listen() {
         feed.listen();
     }

@@ -13,8 +13,9 @@ const AUTOMATION: &str = "automation-history.json";
 const AUDIT_KEPT: i64 = 1_000;
 const AUTOMATION_KEPT: i64 = 500;
 
-const DOCS: [&str; 26] = [
+const DOCS: [&str; 27] = [
     "agent-folders.json",
+    "agent-servers.json",
     "bookmarks.json",
     "claude-accounts.json",
     "claude-chat-titles.json",

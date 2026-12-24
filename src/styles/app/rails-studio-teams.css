@@ -266,6 +266,14 @@
 .browse-page .browse-body.solo { grid-template-columns: minmax(0, 1fr); }
 
 .team-agent-ask { width: min(520px, 100%); }
+.proposal-lines { display: grid; gap: 6px; max-height: 220px; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: var(--fs-label); }
+.proposal-lines li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.proposal-lines i { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--ok); }
+.proposal-lines i.break { background: var(--danger); }
+.proposal-lines code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proposal-lines span { flex: none; margin-left: auto; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.proposal-ask .proposal-lines { margin-top: 12px; }
+.proposal-ask .proposal-note { display: block; margin-bottom: 4px; color: var(--text); }
 .team-agent-ask .link-button { margin-top: 8px; font-size: var(--fs-body); }
 .team-agent-all { display: grid; gap: 8px; max-height: 220px; margin: 8px 0 0; padding: 0 0 0 20px; overflow: auto; font-size: var(--fs-body); }
 .team-agent-all li { line-height: 1.4; }

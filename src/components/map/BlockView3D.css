@@ -57,4 +57,10 @@
 .height-value { width: 84px; height: 34px; min-height: 0; padding: 0 8px; font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
 .height-top { margin-left: auto; }
 .height-slider { width: 100%; margin: 4px 0 0; accent-color: var(--primary); cursor: pointer; }
+.build-corner { display: grid; grid-template-columns: 60px repeat(3, minmax(0, 1fr)); align-items: center; gap: 6px; color: var(--text-2); }
+.build-corner input { height: 34px; min-height: 0; padding: 0 8px; font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.build-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.build-actions .button:first-child { margin-right: auto; }
+.map-panel .build-error { color: var(--danger); }
+.map-panel .proposal-note { color: var(--text); }
 .height-ends { display: flex; justify-content: space-between; color: var(--text-2); font-variant-numeric: tabular-nums; }

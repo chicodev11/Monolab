@@ -273,7 +273,7 @@ export function RollbackDialog({
                   <div className="ov-name">
                     <strong>{moment(job.at ?? 0)}</strong>
                     <small>
-                      {job.player ? actorName(job.player) : tr("Everyone")} · {job.world} · {tr("{0} blocks", [(job.blocks ?? 0).toLocaleString()])}
+                      {job.kind === "edit" ? [tr("Placed blocks"), blockName(job.what ?? "")].filter(Boolean).join(" · ") : job.player ? actorName(job.player) : tr("Everyone")} · {job.world} · {tr("{0} blocks", [(job.blocks ?? 0).toLocaleString()])}
                       {job.partial ? ` · ${tr("Stopped partway")}` : ""}
                     </small>
                   </div>

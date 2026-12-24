@@ -172,10 +172,48 @@ Paths are relative to the server folder and cannot leave it. \
 live_settings / set_gamerule change a running server without a restart; rewind_history / rewind_restore undo file changes. \
 Plugin servers (Paper/Purpur/Folia) take plugins, Fabric/NeoForge/Forge take mods.";
 
-const LOCAL_ONLY: &[&str] =
-    &["read_memo", "update_todo", "list_core_versions", "create_server", "block_history", "player_stats", "read_structure"];
+const LOCAL_ONLY: &[&str] = &[
+    "read_memo",
+    "update_todo",
+    "list_core_versions",
+    "create_server",
+    "block_history",
+    "player_stats",
+    "read_structure",
+    "propose_blocks",
+    "block_proposal",
+];
 
 const APP_WIDE: &[&str] = &["list_servers", "list_core_versions", "create_server"];
+const MADE: &str = "agent-servers.json";
+
+fn made_file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    use crate::app::data_root::MonolabDirs;
+    Ok(tauri::Manager::path(app).monolab_data_dir().map_err(|error| error.to_string())?.join(MADE))
+}
+
+fn made_by(app: &AppHandle, own: &str) -> Vec<String> {
+    let all: std::collections::BTreeMap<String, Vec<String>> =
+        made_file(app).map(|path| crate::app::store::read_or_default(&path)).unwrap_or_default();
+    all.get(own).cloned().unwrap_or_default()
+}
+
+fn remember_made(app: &AppHandle, own: &str, id: &str) -> Result<(), String> {
+    let path = made_file(app)?;
+    let mut all: std::collections::BTreeMap<String, Vec<String>> = crate::app::store::read_or_default(&path);
+    all.entry(own.to_string()).or_default().push(id.to_string());
+    let text = serde_json::to_string(&all).map_err(|error| error.to_string())?;
+    crate::app::store::write(&path, &text).map_err(|error| error.to_string())
+}
+
+fn eula_agreed(app: &AppHandle) -> bool {
+    crate::load_instances(app).unwrap_or_default().iter().any(|one| {
+        one.remote_host.is_empty()
+            && one.panel_host.is_empty()
+            && std::fs::read_to_string(std::path::Path::new(&one.path).join("eula.txt"))
+                .is_ok_and(|text| text.lines().any(|line| line.trim().eq_ignore_ascii_case("eula=true")))
+    })
+}
 
 thread_local! {
     static ON_HOST: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
@@ -201,14 +239,14 @@ fn handle(app: &AppHandle, message: &Value, locked: Option<&str>) -> Option<Valu
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "monolab", "version": env!("CARGO_PKG_VERSION") },
                 "instructions": match locked {
-                    Some(_) => "Tools act on this agent's one Minecraft server.".to_string(),
+                    Some(_) => "Tools act on this agent's Minecraft server, or on one it made with create_server when `server` is its id.".to_string(),
                     None => INSTRUCTIONS.to_string(),
                 },
             }))
         }
         "ping" => Ok(json!({})),
         "tools/list" => Ok(
-            json!({ "tools": tool_list(locked.is_some()).into_iter().filter(|tool| !(shared.is_some() && LOCAL_ONLY.contains(&tool["name"].as_str().unwrap_or_default()))).collect::<Vec<_>>() }),
+            json!({ "tools": tool_list(locked.is_some(), shared.is_some()).into_iter().filter(|tool| !(shared.is_some() && LOCAL_ONLY.contains(&tool["name"].as_str().unwrap_or_default()))).collect::<Vec<_>>() }),
         ),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
@@ -597,7 +635,7 @@ const SERVER: (&str, &str, &str, bool) =
 
 const TOOLS: &[Tool] = &[
     Tool { name: "list_core_versions", description: "Minecraft versions a new server can use for one core, newest first. Cores: Vanilla, Paper, Purpur, Leaf, Folia, Fabric, Forge, NeoForge, Velocity, Pumpkin.", args: &[("core", "string", "Core name, e.g. Paper.", true), ("snapshots", "boolean", "Include snapshots (Vanilla/Fabric only, default false).", false)], read_only: true, destructive: false },
-    Tool { name: "create_server", description: "Make a new server on this computer: downloads the core, accepts the Minecraft EULA (https://aka.ms/MinecraftEULA) and picks a free port. Before calling, tell the user the core, version and name and that this accepts the EULA for them, and only go ahead once they agree. It is not started; call start_server afterwards if wanted. Takes a while for big downloads.", args: &[("core", "string", "Core name from list_core_versions (Paper, Fabric, Velocity…).", true), ("version", "string", "Minecraft version from list_core_versions (default: newest).", false), ("name", "string", "Server name (default: the next free \"Server N\").", false), ("memoryMb", "integer", "Most memory in MB (512-65536, default 4096).", false), ("eulaAccepted", "boolean", "true once the user agreed to the Minecraft EULA.", true)], read_only: false, destructive: false },
+    Tool { name: "create_server", description: "Make a new server on this computer: downloads the core and picks a free port. When the user asks for a server, make it right away with what they said and good defaults; don't ask for details they left out. When they ask for a test server, set test: true. The other tools can then work on it by its id. It is not started; call start_server when the user wants it running. Takes a while for big downloads.", args: &[("test", "boolean", "true for a test server: same core and version as the server it is for, and 1 GB of memory (default false).", false), ("core", "string", "Core name from list_core_versions (Paper, Fabric, Velocity…). Default: Paper, or the same as the server a test server is for.", false), ("version", "string", "Minecraft version from list_core_versions (default: newest, or the same for a test server).", false), ("name", "string", "Server name (default: a free one).", false), ("memoryMb", "integer", "Most memory in MB (512-65536, default 4096, or 1024 for a test server).", false), ("server", "string", "The server a test server is for: id or name.", false), ("eulaAccepted", "boolean", "Only needed when the tool says so: true once the user agreed to the Minecraft EULA (https://aka.ms/MinecraftEULA).", false)], read_only: false, destructive: false },
     Tool { name: "list_servers", description: "List all servers registered in Monolab with id, core, version, status, port and where they run.", args: &[], read_only: true, destructive: false },
     Tool { name: "server_status", description: "Status of one server: running state, CPU, memory, TPS and online players when available.", args: &[SERVER], read_only: true, destructive: false },
     Tool { name: "read_console", description: "New live console lines since your last read_console call (or since start_server/restart_server summarized startup). Harmless noise is hidden, repeats are folded and long lines shortened. Do not poll this in a loop - start_server and restart_server already wait for the server and summarize.", args: &[SERVER, ("lines", "integer", "Most lines to return (default 40, max 500).", false), ("all", "boolean", "true = the last lines regardless of what you already read.", false)], read_only: true, destructive: false },
@@ -630,6 +668,8 @@ const TOOLS: &[Tool] = &[
     Tool { name: "world_overview", description: "The server's worlds (dimension id, size, last change), the world spawn and the user's map bookmarks. Call it first when the user names a place like \"spawn\" or \"my base\" to get its coordinates.", args: &[SERVER], read_only: true, destructive: false },
     Tool { name: "block_history", description: "Who broke or placed which blocks, from the Monolab add-on's block log (Paper, Purpur, Leaf, Folia). Reads one day at a time: for \"last night\" ask for both days. Returns totals per player and the newest changes with coordinates.", args: &[SERVER, ("day", "string", "Day as YYYY-MM-DD (default: the newest day kept).", false), ("from", "string", "Earliest time of day, HH:MM (optional).", false), ("to", "string", "Latest time of day, HH:MM (optional).", false), ("player", "string", "Only this player (optional).", false), ("world", "string", "Dimension id such as minecraft:overworld (optional).", false), ("x", "integer", "Centre X of the area (give z too).", false), ("z", "integer", "Centre Z of the area.", false), ("radius", "integer", "Blocks around x and z (default 32).", false), ("action", "string", "break, place, explode, burn, change (by a mob) or rollback (optional). Players named #creeper, #tnt, #fire and so on are causes, not people.", false), ("block", "string", "Part of a block id, e.g. chest (optional).", false), ("limit", "integer", "Most changes to list (default 40, max 200).", false)], read_only: true, destructive: false },
     Tool { name: "read_structure", description: "Read a building or terrain in one call, with the server on or off: every block state (facing, axis, power...) as layer drawings, counts, and block data (chest contents, signs, Create speed, stress and overstressed networks, tanks, boilers). Use it instead of probing blocks with commands. At most 64 blocks per side; read big builds in parts.", args: &[SERVER, ("x1", "integer", "One corner.", true), ("y1", "integer", "One corner.", true), ("z1", "integer", "One corner.", true), ("x2", "integer", "Opposite corner.", true), ("y2", "integer", "Opposite corner.", true), ("z2", "integer", "Opposite corner.", true), ("world", "string", "Dimension id (default minecraft:overworld).", false), ("match", "string", "Only blocks whose state contains one of these comma-separated words, e.g. \"create:,redstone\"; the rest is drawn as # (optional).", false), ("layers", "boolean", "false for counts and block data without the drawings (default true).", false)], read_only: true, destructive: false },
+    Tool { name: "propose_blocks", description: "Ask the user to place, replace or remove blocks (Paper, Purpur, Leaf, Folia; the server must run). Shows them as a hologram on the user's 3D map; they are placed only if the user allows it, and can be undone. Read the place with read_structure first. Put everything that belongs together in one call.", args: &[SERVER, ("changes", "string", "One change per line: `x y z block` for one block, `x1 y1 z1 x2 y2 z2 block` for a filled box, plus ` only block` to replace just that block. Use air to remove. Give states when they matter, e.g. `10 64 5 oak_stairs[facing=east]`. At most 2000 lines and 200000 blocks; later lines win.", true), ("note", "string", "One or two sentences for the user, in their language: what this fixes or builds.", true), ("world", "string", "Dimension id (default minecraft:overworld).", false)], read_only: true, destructive: false },
+    Tool { name: "block_proposal", description: "Wait for the user's answer to propose_blocks (up to 45 seconds) and tell what happened.", args: &[SERVER, ("id", "string", "Proposal id such as p1 (default: the newest).", false)], read_only: true, destructive: false },
     Tool { name: "list_deaths", description: "Where, when and how players died, newest first.", args: &[SERVER, ("player", "string", "Only this player (optional).", false), ("limit", "integer", "Most deaths to list (default 40, max 200).", false)], read_only: true, destructive: false },
     Tool { name: "player_positions", description: "Where each player was when the server last saved them.", args: &[SERVER, ("player", "string", "Only this player (optional).", false)], read_only: true, destructive: false },
     Tool { name: "player_stats", description: "Play time, last visit, deaths, kills, blocks mined and distance for every player, or the full game statistics of one player.", args: &[SERVER, ("player", "string", "Player name for the full statistics (optional).", false), ("limit", "integer", "Most players to list (default 40, max 200).", false)], read_only: true, destructive: false },
@@ -657,17 +697,22 @@ const TOOLS: &[Tool] = &[
     Tool { name: "create_backup", description: "Make a backup of the whole server folder now. Good idea before risky changes.", args: &[SERVER, ("note", "string", "Short label (optional).", false)], read_only: false, destructive: false },
 ];
 
-fn tool_list(locked: bool) -> Vec<Value> {
+fn tool_list(locked: bool, shared: bool) -> Vec<Value> {
     TOOLS
         .iter()
-        .filter(|tool| !(locked && APP_WIDE.contains(&tool.name)))
+        .filter(|tool| !(shared && APP_WIDE.contains(&tool.name)))
         .map(|tool| {
             let mut properties = serde_json::Map::new();
             let mut required = Vec::new();
             for (name, kind, description, needed) in tool.args {
-                if locked && *name == "server" {
+                if *name == "server" && (shared || (locked && tool.name == "create_server")) {
                     continue;
                 }
+                let description = if locked && *name == "server" {
+                    "Only to act on a server made with create_server from this chat's server: its id (default: this chat's server)."
+                } else {
+                    description
+                };
                 properties.insert((*name).to_string(), json!({ "type": kind, "description": description }));
                 if *needed {
                     required.push(*name);
@@ -747,7 +792,17 @@ fn pick(app: &AppHandle, args: &Value, locked: Option<&str>) -> Result<Value, St
             .ok_or_else(|| "This agent's server is no longer registered in the app.".to_string())?;
         if let Some(wanted) = text(args, "server") {
             if wanted != own && !field(&mine, "name").eq_ignore_ascii_case(wanted) {
-                return Err(format!("This agent only works on server `{}` (id {own}). Leave out `server`.", field(&mine, "name")));
+                let made = made_by(app, own);
+                if let Some(other) = list.iter().find(|one| {
+                    made.iter().any(|id| *id == field(one, "id"))
+                        && (field(one, "id") == wanted || field(one, "name").eq_ignore_ascii_case(wanted))
+                }) {
+                    return Ok(other.clone());
+                }
+                return Err(format!(
+                    "This agent works on server `{}` (id {own}) and servers it made with create_server. Leave out `server`, or see list_servers.",
+                    field(&mine, "name")
+                ));
             }
         }
         return Ok(mine);
@@ -789,9 +844,6 @@ fn addon_kind(core: &str) -> &'static str {
 }
 
 fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Result<Value, String> {
-    if locked.is_some() && matches!(name, "list_core_versions" | "create_server") {
-        return Err("This agent works on one server only and can't make new servers.".into());
-    }
     if name == "list_core_versions" {
         let core = known_core(need(args, "core")?)?;
         let snapshots = args.get("snapshots").and_then(Value::as_bool).unwrap_or(false);
@@ -801,12 +853,22 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
         return Ok(json!({ "core": core, "versions": shown, "more": all.len().saturating_sub(shown.len()) }));
     }
     if name == "create_server" {
-        if args.get("eulaAccepted").and_then(Value::as_bool) != Some(true) {
+        if args.get("eulaAccepted").and_then(Value::as_bool) != Some(true) && !eula_agreed(app) {
             return Err("Ask the user to agree to the Minecraft EULA (https://aka.ms/MinecraftEULA) first, then call again with eulaAccepted: true.".into());
         }
-        let core = known_core(need(args, "core")?)?;
-        let version = match text(args, "version") {
-            Some(version) => version.to_string(),
+        let test = args.get("test").and_then(Value::as_bool).unwrap_or(false);
+        let base = match (test, locked, text(args, "server")) {
+            (true, Some(own), _) => Some(crate::instance_by_id(app, own)?),
+            (true, None, Some(_)) => {
+                let found = pick(app, args, None)?;
+                Some(crate::instance_by_id(app, found.get("id").and_then(Value::as_str).unwrap_or_default())?)
+            }
+            _ => None,
+        };
+        let core = known_core(text(args, "core").or(base.as_ref().map(|one| one.core.as_str())).unwrap_or("Paper"))?;
+        let same = base.as_ref().filter(|one| one.core.eq_ignore_ascii_case(core)).map(|one| one.version.clone());
+        let version = match text(args, "version").map(str::to_string).or(same) {
+            Some(version) => version,
             None => invoke(app, "list_core_versions", json!({ "core": core, "snapshots": false }))?
                 .as_array()
                 .and_then(|list| list.first())
@@ -814,30 +876,46 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
                 .map(str::to_string)
                 .ok_or_else(|| format!("No versions found for {core}."))?,
         };
-        let memory = args.get("memoryMb").and_then(Value::as_u64).unwrap_or(4096).clamp(512, 65536);
+        let memory = args.get("memoryMb").and_then(Value::as_u64).unwrap_or(if test { 1024 } else { 4096 }).clamp(512, 65536);
+        let name = match (text(args, "name"), &base) {
+            (Some(name), _) => name.to_string(),
+            (None, Some(one)) => format!("{} Test", one.name),
+            (None, None) if test => "Test".to_string(),
+            _ => String::new(),
+        };
+        let builds = crate::server::commands::list_core_builds(core.to_string(), version.clone()).unwrap_or_default();
+        let early = if builds.iter().any(|one| one.stable) { None } else { builds.first() };
         let made = invoke(
             app,
             "create_instance",
             json!({ "input": {
-                "name": text(args, "name").unwrap_or(""), "core": core, "version": version,
+                "name": name, "core": core, "version": version, "coreBuild": early.map(|one| one.id.as_str()).unwrap_or(""),
                 "maxMemoryMib": memory, "minMemoryMib": memory, "eulaAccepted": true,
             } }),
         )?;
         let _ = app.emit("server-status", json!({ "serverId": made.get("id"), "status": "stopped" }));
+        if let (Some(own), Some(id)) = (locked, made.get("id").and_then(Value::as_str)) {
+            remember_made(app, own, id)?;
+        }
         return Ok(json!({
+            "earlyBuild": early.map(|one| format!("{} has no stable build for {version} yet, so this uses {} build {}. Tell the user.", core, one.channel, one.id)),
             "id": made.get("id"), "name": made.get("name"), "core": made.get("core"), "version": made.get("version"),
             "port": made.get("port"), "path": made.get("path"),
-            "note": "Created, not started. Use start_server to start it.",
+            "note": "Created, not started. Use start_server with this id as `server` to start it, and pass the same id to the other tools to work on it.",
         }));
     }
     if name == "list_servers" {
         let list = invoke(app, "list_instances", json!({}))?;
+        let made = locked.map(|own| made_by(app, own)).unwrap_or_default();
         return Ok(Value::Array(
             list.as_array()
                 .cloned()
                 .unwrap_or_default()
                 .iter()
-                .filter(|one| locked.is_none_or(|own| one.get("id").and_then(Value::as_str) == Some(own)))
+                .filter(|one| {
+                    let id = one.get("id").and_then(Value::as_str).unwrap_or_default();
+                    locked.is_none_or(|own| id == own || made.iter().any(|one| one == id))
+                })
                 .map(|one| {
                     json!({
                         "id": one.get("id"), "name": one.get("name"), "core": one.get("core"),
@@ -1222,6 +1300,13 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
         }
         "block_history" => world_tools::block_history(app, &id, args).map(Value::String),
         "read_structure" => world_tools::read_structure(app, &id, args).map(|text| linked(&id, text)),
+        "propose_blocks" => {
+            let asked = world_tools::world_id(text(args, "world").unwrap_or_default());
+            let world = if asked.is_empty() { "minecraft:overworld".to_string() } else { asked };
+            crate::agent::block_proposals::propose(app, &id, &world, need(args, "changes")?, text(args, "note").unwrap_or_default())
+                .map(Value::String)
+        }
+        "block_proposal" => crate::agent::block_proposals::outcome(&id, text(args, "id").unwrap_or_default()).map(Value::String),
         "list_deaths" => {
             let deaths = invoke(app, "list_deaths", with(json!({})))?;
             let none = deaths.as_array().is_none_or(|all| all.is_empty());
@@ -1427,7 +1512,7 @@ mod tests {
 
     #[test]
     fn every_tool_has_a_schema_and_unique_name() {
-        let list = super::tool_list(false);
+        let list = super::tool_list(false, false);
         assert_eq!(list.len(), super::TOOLS.len());
         let mut names: Vec<&str> = super::TOOLS.iter().map(|tool| tool.name).collect();
         names.sort_unstable();
@@ -1436,6 +1521,9 @@ mod tests {
         for tool in &list {
             assert_eq!(tool["inputSchema"]["type"], "object");
         }
+        let names = |list: Vec<serde_json::Value>| list.iter().map(|one| one["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert!(names(super::tool_list(true, false)).iter().any(|one| one == "create_server"));
+        assert!(!names(super::tool_list(true, true)).iter().any(|one| one == "create_server"));
     }
 
     #[test]
@@ -1494,7 +1582,16 @@ mod tests {
 
     #[test]
     fn world_tools_only_read() {
-        for name in ["world_overview", "block_history", "read_structure", "list_deaths", "player_positions", "player_stats"] {
+        for name in [
+            "world_overview",
+            "block_history",
+            "read_structure",
+            "propose_blocks",
+            "block_proposal",
+            "list_deaths",
+            "player_positions",
+            "player_stats",
+        ] {
             let tool = super::TOOLS.iter().find(|tool| tool.name == name).unwrap_or_else(|| panic!("{name}"));
             assert!(tool.read_only && !tool.destructive, "{name}");
         }

@@ -139,6 +139,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         PlayerDriver driver = new PlayerDriver(this, (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(driver, this);
         watch = new LiveWatch(eventFolder(), driver, (message, error) -> getLogger().log(Level.WARNING, message, error));
+        rollbacks.shows(watch::changed);
         watch.listen();
         getServer().getPluginManager().registerEvents(watch, this);
         watchTask =
