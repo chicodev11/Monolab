@@ -6,6 +6,8 @@ use tauri::AppHandle;
 
 use crate::server::block_log::{BlockChange, Search};
 
+const MOST_SEEN: i32 = 128;
+const VIEWS: [&str; 7] = ["all", "top", "north", "east", "south", "west", "corner"];
 const DEFAULT_RADIUS: i64 = 32;
 const DEFAULT_ROWS: u64 = 40;
 const MOST_ROWS: u64 = 200;
@@ -175,22 +177,75 @@ pub fn block_history(app: &AppHandle, id: &str, args: &Value) -> Result<String, 
     Ok(if found.is_empty() { out } else { format!("{out}\n\n{}", link_note(id)) })
 }
 
-pub fn read_structure(app: &AppHandle, id: &str, args: &Value) -> Result<String, String> {
-    use crate::world::structure::{Structure, MOST_SIDE};
-    let instance = crate::instance_by_id(app, id)?;
+fn corners(args: &Value, most: i32) -> Result<crate::world::blockview::Bounds, String> {
     let spot = |name: &str| -> Result<i32, String> {
         let value = whole(args, name).ok_or_else(|| format!("`{name}` is required."))?;
         i32::try_from(value).ok().filter(|one| one.abs() <= 30_000_000).ok_or_else(|| format!("`{name}` is outside the world."))
     };
     let bounds = crate::world::blockview::Bounds::fit(spot("x1")?, spot("y1")?, spot("z1")?, spot("x2")?, spot("y2")?, spot("z2")?);
     let (x, y, z) = (bounds.width(), bounds.height(), bounds.depth());
-    if x > MOST_SIDE || y > MOST_SIDE || z > MOST_SIDE {
-        return Err(format!(
-            "That area is at least {x} x {y} x {z} blocks. Read at most {MOST_SIDE} blocks per side; split it into parts."
-        ));
+    if x > most || y > most || z > most {
+        return Err(format!("That area is at least {x} x {y} x {z} blocks. Read at most {most} blocks per side; split it into parts."));
     }
+    Ok(bounds)
+}
+
+fn world_of(args: &Value) -> String {
     let asked = world_id(word(args, "world"));
-    let world = if asked.is_empty() { "minecraft:overworld".to_string() } else { asked };
+    if asked.is_empty() {
+        "minecraft:overworld".to_string()
+    } else {
+        asked
+    }
+}
+
+fn save_state(app: &AppHandle, id: &str) -> &'static str {
+    if crate::is_running(&tauri::Manager::state::<crate::AppState>(app), id) {
+        "The server is running and this is its last save, so changes of the last few minutes can be missing. The console command `save-all flush` saves now."
+    } else {
+        "The server is off, so this is the current world."
+    }
+}
+
+pub fn view_structure(app: &AppHandle, id: &str, args: &Value) -> Result<Value, String> {
+    use crate::agent::{block_proposals, structure_shots};
+    let bounds = corners(args, MOST_SEEN)?;
+    let world = world_of(args);
+    let view = word(args, "view").to_ascii_lowercase();
+    let view = if view.is_empty() { "all".to_string() } else { view };
+    if !VIEWS.contains(&view.as_str()) {
+        return Err(format!("`view` must be one of {}.", VIEWS.join(", ")));
+    }
+    let changes = word(args, "changes");
+    let edits = if changes.is_empty() { Vec::new() } else { block_proposals::parse(changes)? };
+    let planned = !edits.is_empty();
+    crate::world::keep::forget(id);
+    let area = [bounds.x0, bounds.y0, bounds.z0, bounds.x1, bounds.y1, bounds.z1];
+    let shot = structure_shots::take(
+        app,
+        structure_shots::ShotAsk { id: String::new(), server: id.to_string(), world: world.clone(), area, view, edits },
+    )?;
+    let mut text = format!(
+        "{} {} {} to {} {} {} in {world}. {} Numbers on the edges are block coordinates. Blocks outside the area are left out; entities and moving contraptions are not drawn.",
+        area[0], area[1], area[2], area[3], area[4], area[5], save_state(app, id)
+    );
+    if planned {
+        text.push_str(" Your changes are drawn in, but nothing is placed: use propose_blocks for that. Fences, walls and panes only join by themselves once placed.");
+    }
+    if shot.missing {
+        text.push_str(" Part of the area was never generated.");
+    }
+    if shot.plain {
+        text.push_str(" Some mod textures were still loading, so those blocks are plain colours. Ask again in a minute.");
+    }
+    Ok(serde_json::json!({ "image": shot.image, "text": text }))
+}
+
+pub fn read_structure(app: &AppHandle, id: &str, args: &Value) -> Result<String, String> {
+    use crate::world::structure::{Structure, MOST_SIDE};
+    let instance = crate::instance_by_id(app, id)?;
+    let bounds = corners(args, MOST_SIDE)?;
+    let world = world_of(args);
     let layers = args.get("layers").and_then(Value::as_bool).unwrap_or(true);
     let around = crate::world::things::ThingArea {
         world: world.clone(),
@@ -221,11 +276,7 @@ pub fn read_structure(app: &AppHandle, id: &str, args: &Value) -> Result<String,
             entities.push_str("Blocks that move as a contraption are part of that entity, so their places look empty.\n");
         }
     }
-    let state = if crate::is_running(&tauri::Manager::state::<crate::AppState>(app), id) {
-        "The server is running and this is its last save, so changes of the last few minutes can be missing. The console command `save-all flush` saves now."
-    } else {
-        "The server is off, so this is the current world."
-    };
+    let state = save_state(app, id);
     Ok(format!(
         "{} {} {} to {} {} {} in {world}. {state}\n{body}{entities}",
         bounds.x0, bounds.y0, bounds.z0, bounds.x1, bounds.y1, bounds.z1

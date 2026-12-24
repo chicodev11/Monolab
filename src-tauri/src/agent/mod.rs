@@ -10,6 +10,7 @@ pub mod codex_chat;
 pub mod commands;
 pub mod mcp;
 pub mod skills;
+pub mod structure_shots;
 pub mod team_agent;
 pub mod tidy;
 pub mod world_tools;

@@ -81,6 +81,7 @@ export class Bank {
   private count = 1;
   private atlas: { value: THREE.DataArrayTexture };
   private dirty = false;
+  private loading = new Set<Promise<void>>();
   readonly solid: THREE.MeshLambertMaterial;
   readonly plants: THREE.MeshLambertMaterial;
   readonly clear: THREE.MeshLambertMaterial;
@@ -153,8 +154,19 @@ export class Bank {
     }
   }
 
+  async ready() {
+    while (this.loading.size) await Promise.all(this.loading);
+    this.atlas.value.needsUpdate = true;
+  }
+
   private load(url: string, at: number, leaf: boolean) {
     const image = new Image();
+    const held = new Promise<void>((done) => {
+      image.addEventListener("load", () => done());
+      image.addEventListener("error", () => done());
+    });
+    this.loading.add(held);
+    void held.then(() => this.loading.delete(held));
     image.onload = () => {
       const canvas = document.createElement("canvas");
       canvas.width = SIZE;

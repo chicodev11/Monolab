@@ -5635,6 +5635,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             monolink::team::monolink_team_agents,
             agent::block_proposals::block_proposals,
             agent::block_proposals::answer_block_proposal,
+            agent::structure_shots::structure_shots,
+            agent::structure_shots::answer_structure_shot,
             agent::team_agent::team_agent_asks,
             agent::team_agent::team_agent_answer,
             agent::team_agent::read_server_agents_md,

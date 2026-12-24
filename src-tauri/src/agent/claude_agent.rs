@@ -447,8 +447,8 @@ pub(crate) fn briefing(instance: &crate::ServerInstance, dir: &Path) -> String {
 
 ## Which tool for what
 - What happened in the world (who broke or placed something, where someone died, who plays most): world_overview, block_history, list_deaths, player_positions and player_stats. Link the places you name the way their results show.
-- What is built somewhere (a factory, a farm, redstone, a Create machine that doesn't work): read_structure gives a whole area at once with states, speed and stress. Never probe blocks one by one with commands.
-- Placing, fixing or removing blocks: propose_blocks. The user sees a hologram and allows or refuses each time. Never build with setblock, fill or clone commands instead.
+- What is built somewhere (a factory, a farm, redstone, a Create machine that doesn't work): read_structure gives a whole area at once with states, speed and stress. Never probe blocks one by one with commands. view_structure shows the same area as a picture: look at it when the user asks about looks or shape, or when a drawing in letters isn't enough.
+- Placing, fixing or removing blocks: propose_blocks. The user sees a hologram and allows or refuses each time. Never build with setblock, fill or clone commands instead. For more than a few blocks, check your design first with view_structure and its `changes`.
 - When the user asks for a new server, create_server makes it; for a test server use test: true (same core and version, 1 GB). Make it without asking for details they left out, then say its name, core and version. It is a separate server: changes there don't touch this one.
 - Studio files (scoreboards, menus, dialogs, rules... in plugins/Monolab/studio/, or plugins/data/monolab/studio/ on Pumpkin) are JSON: read AGENTS.md in that folder before writing one, and status.json there after.
 - The user's own to-dos and memos are in the Memo tab: read_memo shows them, update_todo adds or checks off to-dos.

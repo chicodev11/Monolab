@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { BlockProposal } from "./bindings";
 import { onWeb } from "./bridge";
 import { commands } from "./ipc";
+import { startStructureShots } from "./structureShots";
 
 let all: BlockProposal[] = [];
 let looking = "";
@@ -21,6 +22,7 @@ function put(next: BlockProposal[]) {
 function start() {
   if (started || onWeb) return;
   started = true;
+  startStructureShots();
   void listen<BlockProposal[]>("block-proposals", (event) => put(event.payload)).catch(() => {});
   void commands.blockProposals().then((found) => put(found as BlockProposal[]), () => {});
 }

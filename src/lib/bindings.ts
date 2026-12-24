@@ -97,6 +97,8 @@ export const commands = {
 	monolinkTeamAgents: (team: string, instance: string, on: boolean, people: string[]) => __TAURI_INVOKE<TeamLink[]>("monolink_team_agents", { team, instance, on, people }),
 	blockProposals: () => __TAURI_INVOKE<BlockProposal[]>("block_proposals"),
 	answerBlockProposal: (id: string, allow: boolean) => __TAURI_INVOKE<RollbackResult>("answer_block_proposal", { id, allow }),
+	structureShots: () => __TAURI_INVOKE<ShotAsk[]>("structure_shots"),
+	answerStructureShot: (id: string, shot: Shot) => __TAURI_INVOKE<void>("answer_structure_shot", { id, shot }),
 	teamAgentAsks: () => __TAURI_INVOKE<AgentAsk[]>("team_agent_asks"),
 	teamAgentAnswer: (id: string, answer: string) => __TAURI_INVOKE<null>("team_agent_answer", { id, answer }),
 	readServerAgentsMd: (id: string) => __TAURI_INVOKE<string>("read_server_agents_md", { id }),
@@ -2780,6 +2782,22 @@ export type SharePreview = {
 export type SharedLists = {
 	ban?: string[],
 	whitelist?: string[],
+};
+
+export type Shot = {
+	image: string,
+	missing: boolean,
+	plain: boolean,
+	error: string,
+};
+
+export type ShotAsk = {
+	id: string,
+	server: string,
+	world: string,
+	area: [number, number, number, number, number, number],
+	view: string,
+	edits: BlockEdit[],
 };
 
 export type Side = { kind: "local" } | { kind: "ssh"; host_id: string } | { kind: "panel"; instance_id: string };

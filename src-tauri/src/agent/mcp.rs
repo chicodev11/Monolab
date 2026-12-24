@@ -180,6 +180,7 @@ const LOCAL_ONLY: &[&str] = &[
     "block_history",
     "player_stats",
     "read_structure",
+    "view_structure",
     "propose_blocks",
     "block_proposal",
 ];
@@ -259,6 +260,13 @@ fn handle(app: &AppHandle, message: &Value, locked: Option<&str>) -> Option<Valu
             Ok(match ran {
                 Ok(Value::String(data)) if name == "studio_view_texture" && data.starts_with("data:image/png;base64,") => {
                     json!({ "content": [{ "type": "image", "mimeType": "image/png", "data": &data["data:image/png;base64,".len()..] }] })
+                }
+                Ok(value) if name == "view_structure" => {
+                    let (kind, data) = value["image"].as_str().and_then(crate::agent::structure_shots::picture).unwrap_or_default();
+                    json!({ "content": [
+                        { "type": "text", "text": value["text"] },
+                        { "type": "image", "mimeType": kind, "data": data },
+                    ] })
                 }
                 Ok(value) => json!({ "content": [{ "type": "text", "text": clip(&pretty(value)) }] }),
                 Err(error) => json!({ "content": [{ "type": "text", "text": error }], "isError": true }),
@@ -667,7 +675,8 @@ const TOOLS: &[Tool] = &[
     Tool { name: "list_players", description: "Whitelist, ops, bans and known players of a server.", args: &[SERVER], read_only: true, destructive: false },
     Tool { name: "world_overview", description: "The server's worlds (dimension id, size, last change), the world spawn and the user's map bookmarks. Call it first when the user names a place like \"spawn\" or \"my base\" to get its coordinates.", args: &[SERVER], read_only: true, destructive: false },
     Tool { name: "block_history", description: "Who broke or placed which blocks, from the Monolab add-on's block log (Paper, Purpur, Leaf, Folia). Reads one day at a time: for \"last night\" ask for both days. Returns totals per player and the newest changes with coordinates.", args: &[SERVER, ("day", "string", "Day as YYYY-MM-DD (default: the newest day kept).", false), ("from", "string", "Earliest time of day, HH:MM (optional).", false), ("to", "string", "Latest time of day, HH:MM (optional).", false), ("player", "string", "Only this player (optional).", false), ("world", "string", "Dimension id such as minecraft:overworld (optional).", false), ("x", "integer", "Centre X of the area (give z too).", false), ("z", "integer", "Centre Z of the area.", false), ("radius", "integer", "Blocks around x and z (default 32).", false), ("action", "string", "break, place, explode, burn, change (by a mob) or rollback (optional). Players named #creeper, #tnt, #fire and so on are causes, not people.", false), ("block", "string", "Part of a block id, e.g. chest (optional).", false), ("limit", "integer", "Most changes to list (default 40, max 200).", false)], read_only: true, destructive: false },
-    Tool { name: "read_structure", description: "Read a building or terrain in one call, with the server on or off: every block state (facing, axis, power...) as layer drawings, counts, and block data (chest contents, signs, Create speed, stress and overstressed networks, tanks, boilers). Use it instead of probing blocks with commands. At most 64 blocks per side; read big builds in parts.", args: &[SERVER, ("x1", "integer", "One corner.", true), ("y1", "integer", "One corner.", true), ("z1", "integer", "One corner.", true), ("x2", "integer", "Opposite corner.", true), ("y2", "integer", "Opposite corner.", true), ("z2", "integer", "Opposite corner.", true), ("world", "string", "Dimension id (default minecraft:overworld).", false), ("match", "string", "Only blocks whose state contains one of these comma-separated words, e.g. \"create:,redstone\"; the rest is drawn as # (optional).", false), ("layers", "boolean", "false for counts and block data without the drawings (default true).", false)], read_only: true, destructive: false },
+    Tool { name: "read_structure", description: "Read a building or terrain in one call, with the server on or off: every block state (facing, axis, power...) as layer drawings, counts, and block data (chest contents, signs, Create speed, stress and overstressed networks, tanks, boilers). Use it instead of probing blocks with commands. At most 64 blocks per side; read big builds in parts. A block shown without states has its default ones (facing north, lower or bottom half, axis y).", args: &[SERVER, ("x1", "integer", "One corner.", true), ("y1", "integer", "One corner.", true), ("z1", "integer", "One corner.", true), ("x2", "integer", "Opposite corner.", true), ("y2", "integer", "Opposite corner.", true), ("z2", "integer", "Opposite corner.", true), ("world", "string", "Dimension id (default minecraft:overworld).", false), ("match", "string", "Only blocks whose state contains one of these comma-separated words, e.g. \"create:,redstone\"; the rest is drawn as # (optional).", false), ("layers", "boolean", "false for counts and block data without the drawings (default true).", false)], read_only: true, destructive: false },
+    Tool { name: "view_structure", description: "See a building as a picture, drawn with its real textures: the top, the four sides and a corner view, with block coordinates on the edges. Use it to judge looks and shape (proportions, holes, symmetry, roofs) next to read_structure's exact states. To see inside, lower y2 below the roof or narrow x/z: whatever is outside the area is cut away. Give changes to preview a design before propose_blocks. At most 128 blocks per side; small areas show more detail.", args: &[SERVER, ("x1", "integer", "One corner.", true), ("y1", "integer", "One corner.", true), ("z1", "integer", "One corner.", true), ("x2", "integer", "Opposite corner.", true), ("y2", "integer", "Opposite corner.", true), ("z2", "integer", "Opposite corner.", true), ("world", "string", "Dimension id (default minecraft:overworld).", false), ("view", "string", "all (default, six small views) or one bigger view: top, north, east, south, west, corner.", false), ("changes", "string", "Planned changes to draw in, written like in propose_blocks (optional). Nothing is placed.", false)], read_only: true, destructive: false },
     Tool { name: "propose_blocks", description: "Ask the user to place, replace or remove blocks (Paper, Purpur, Leaf, Folia; the server must run). Shows them as a hologram on the user's 3D map; they are placed only if the user allows it, and can be undone. Read the place with read_structure first. Put everything that belongs together in one call.", args: &[SERVER, ("changes", "string", "One change per line: `x y z block` for one block, `x1 y1 z1 x2 y2 z2 block` for a filled box, plus ` only block` to replace just that block. Use air to remove. Give states when they matter, e.g. `10 64 5 oak_stairs[facing=east]`. At most 2000 lines and 200000 blocks; later lines win.", true), ("note", "string", "One or two sentences for the user, in their language: what this fixes or builds.", true), ("world", "string", "Dimension id (default minecraft:overworld).", false)], read_only: true, destructive: false },
     Tool { name: "block_proposal", description: "Wait for the user's answer to propose_blocks (up to 45 seconds) and tell what happened.", args: &[SERVER, ("id", "string", "Proposal id such as p1 (default: the newest).", false)], read_only: true, destructive: false },
     Tool { name: "list_deaths", description: "Where, when and how players died, newest first.", args: &[SERVER, ("player", "string", "Only this player (optional).", false), ("limit", "integer", "Most deaths to list (default 40, max 200).", false)], read_only: true, destructive: false },
@@ -1300,6 +1309,7 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
         }
         "block_history" => world_tools::block_history(app, &id, args).map(Value::String),
         "read_structure" => world_tools::read_structure(app, &id, args).map(|text| linked(&id, text)),
+        "view_structure" => world_tools::view_structure(app, &id, args),
         "propose_blocks" => {
             let asked = world_tools::world_id(text(args, "world").unwrap_or_default());
             let world = if asked.is_empty() { "minecraft:overworld".to_string() } else { asked };
@@ -1586,6 +1596,7 @@ mod tests {
             "world_overview",
             "block_history",
             "read_structure",
+            "view_structure",
             "propose_blocks",
             "block_proposal",
             "list_deaths",
