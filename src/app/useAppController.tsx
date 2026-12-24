@@ -43,7 +43,7 @@ import { type UpdateRow, type UpdateChoice } from "../components/dialogs/UpdateD
 import { tr, languageNames, t, trBack, language, wordsFor, format, setLanguage } from "../lib/i18n";
 import { logStore } from "../lib/logStore";
 import { useAttention, period } from "../lib/polling";
-import { STARTUP, type SettingsTab } from "../lib/properties";
+import type { Category } from "../lib/properties";
 import { EmptyState, Banner, Button, List, ListRow, Card, Badge } from "../components/primitives";
 import { type ConsoleLevel } from "../components/console/ConsoleOutput";
 import { type TeamNotice, wantsNotice, readSwitches } from "../lib/teamNotice";
@@ -718,7 +718,7 @@ export function useAppController() {
       return [];
     }
   });
-  const [propsTab, setPropsTab] = useState<SettingsTab>("General");
+  const [propsTab, setPropsTab] = useState<Category>("General");
   const [propsReload, setPropsReload] = useState(0);
   const [launchGen, setLaunchGen] = useState(0);
   const [resources, setResources] = useState<Record<string, Resource>>({});
@@ -2324,11 +2324,9 @@ ${payload.plugin}`;
     if (!instance) return;
     if (!toolAllowed(instance.core, next) || next === "claude") next = "console";
     if (!onWeb) void commands.countTab(next).catch(() => {});
-    if (next === "overview") {
-      next = instance.panelHost ? "startup" : "properties";
-      if (!instance.panelHost) setPropsTab(STARTUP);
-    }
     if (next === "config") next = "properties";
+    if (next === "properties" && onNode) next = "overview";
+    if (next === "overview" && instance.panelHost) next = "startup";
     if (!mayLeave()) return false;
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
     if (!keepBrowse) {
@@ -2501,7 +2499,7 @@ ${payload.plugin}`;
     const out: { slot: ReturnType<typeof instanceNav>[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
     for (const item of server.panelHost ? panelNav() : instanceNav()) {
       if (!toolAllowed(server.core, item.id)) continue;
-      if (onNode && !["console", "properties", "files", "addons", "backups"].includes(item.id)) continue;
+      if (onNode && !["console", "overview", "files", "addons", "backups"].includes(item.id)) continue;
       if (item.id === "databases" && onWeb && !server.panelHost) continue;
       if (item.id === "shell" && onWeb) continue;
       if (item.id === "config" && onWeb) continue;
@@ -2517,7 +2515,7 @@ ${payload.plugin}`;
   }
   function paneTool(one: Instance, view: { tool?: string }): Tool {
     const wanted = view.tool as Tool | undefined;
-    if (wanted === "overview") return one.panelHost ? "startup" : "properties";
+    if (wanted === "overview" && one.panelHost) return "startup";
     return wanted ?? "console";
   }
   function paneHead(view: PaneView, go: (view: PaneView) => void): React.ReactNode | null {
@@ -2640,6 +2638,8 @@ ${payload.plugin}`;
         return <NetworkPage key={one.id} server={one} sshHosts={sshHostViews} onHostsChanged={reloadSshHosts} />;
       case "monitor":
         return <MonitorPage key={one.id} server={one} />;
+      case "overview":
+        return <OverviewPage key={one.id} server={one} onVersion={() => openManage(one, "overview")} />;
       case "properties":
         return (
           <PropertiesPane
@@ -2648,8 +2648,7 @@ ${payload.plugin}`;
             icon={serverIcons[one.id]}
             onIcon={(icon) => setServerIcons((current) => ({ ...current, [one.id]: icon }))}
             onRetry={(host) => void retrySsh(host)}
-            onlyStartup={onNode || !has(one.core, "settings")}
-            startup={one.panelHost ? undefined : <OverviewPage key={one.id} server={one} onVersion={() => openManage(one, "overview")} />}
+            onLaunch={one.panelHost ? undefined : () => openManage(one, "overview")}
           />
         );
       case "storage":
@@ -2932,7 +2931,7 @@ ${payload.plugin}`;
     if (starting) {
       setStartingServer({ id: instance.id, name: instance.name, at: Date.now() });
       logStore.clear(instance.id);
-      const elsewhere = page === "instance" && selected?.id === instance.id && tool !== "console";
+      const elsewhere = page === "instance" && selected?.id === instance.id && tool !== "console" && tool !== "overview";
       if (!elsewhere) {
         void loadTool("console", instance);
         if (instance.remoteHost) setConsoleWatch({ id: instance.id, until: Date.now() + CONSOLE_WAIT_MS });
@@ -4995,7 +4994,7 @@ ${payload.plugin}`;
       setLogView(point.view && point.view !== "team" ? point.view : "read");
       setOpenCrash(point.item || null);
     }
-    if (point.tool === "properties" && point.view) setPropsTab(point.view as SettingsTab);
+    if (point.tool === "properties" && point.view) setPropsTab(point.view as Category);
     if (point.tool === "addons") setAddonView(point.view === "settings" ? "settings" : "list");
     if (point.tool === "players" && point.view) setPlayerTab((point.view === "recent" ? "all" : point.view) as typeof playerTab);
     if (point.tool === "backups") setBackupOpen(point.item || null);

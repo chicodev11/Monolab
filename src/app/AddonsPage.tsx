@@ -10,7 +10,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Icon } from "../components/ui/Icon";
 import { Dropdown } from "../components/ui/Dropdown";
 import type { PanelView } from "../components/remote/PanelServerTools";
-import { addonKind, has, versionLabel } from "../lib/kinds";
+import { addonKind, versionLabel } from "../lib/kinds";
 import { editorsOf, personLabel, EditingChip } from "../components/servers/EditingChip";
 import { TeamStorage } from "../components/team/TeamStorage";
 import { ProposalsPanel } from "../components/servers/ProposalsPanel";
@@ -287,6 +287,16 @@ export function AddonsPage({ app }: { app: AppController }) {
           </div>
         </div>
       )}
+      {!toolLoading && tool === "overview" && (unreachableState() || (
+        <OverviewPage
+          key={`${selected.id}:${launchGen}`}
+          server={selected}
+          onDefaults={onWeb ? undefined : () => { setSettingsTab("server"); setModal("settings"); }}
+          onVersion={() => void openVersionDialog()}
+          onReport={showReport}
+          onOpen={openTrouble}
+        />
+      ))}
       {!toolLoading && tool === "properties" && (
         <PropertiesPage
           key={selected.id}
@@ -299,17 +309,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           onRetry={(host) => void retrySsh(host)}
           reload={propsReload}
           onRestart={() => void app.restartInstance(selected)}
-          onlyStartup={app.onNode || !has(selected.core, "settings")}
-          startup={selected.panelHost ? undefined : (
-            <OverviewPage
-              key={`${selected.id}:${launchGen}`}
-              server={selected}
-              onDefaults={onWeb ? undefined : () => { setSettingsTab("server"); setModal("settings"); }}
-              onVersion={() => void openVersionDialog()}
-              onReport={showReport}
-              onOpen={openTrouble}
-            />
-          )}
+          onLaunch={selected.panelHost ? undefined : () => void loadTool("overview")}
           guarded
         />
       )}

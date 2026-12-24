@@ -4,7 +4,7 @@ import type { Sent } from "../lib/sent";
 import { CoreIcon } from "../components/ui/CoreIcon";
 import type { PanelView } from "../components/remote/PanelServerTools";
 import { minecraftCores, has, PUMPKIN_FORK, kindOf } from "../lib/kinds";
-import { tr } from "../lib/i18n";
+import { t, tr } from "../lib/i18n";
 import { flagOn } from "../lib/alpha";
 
 export const CLIENT_ON = false;
@@ -212,6 +212,7 @@ export const CONSOLE_WAIT_MS = 30_000;
 
 export const REMOTE_TOOLS: string[] = [
   "addon",
+  "overview",
   "reach",
   "config",
   "shell",
@@ -323,6 +324,7 @@ export const instanceNav = (): {
   icon: string;
 }[] => [
   { id: "console", label: tr("Console"), icon: "console" },
+  { id: "overview", label: t("tool.launch"), icon: "power" },
   { id: "players", label: tr("Players"), icon: "users" },
   { id: "worlds", label: tr("Worlds"), icon: "map" },
   { id: "files", label: tr("Files"), icon: "folder" },
@@ -341,6 +343,7 @@ export const instanceNav = (): {
 ];
 export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "more" | "app">> = {
   console: "server",
+  overview: "server",
   players: "server",
   worlds: "manage",
   files: "manage",

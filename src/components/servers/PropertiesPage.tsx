@@ -1,17 +1,17 @@
 import { IconMaker } from "../dialogs/IconMaker";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
 import type { AutomationHistoryEntry, PropertyInfo } from "../../lib/bindings";
-import { tr, trBack } from "../../lib/i18n";
+import { t, tr, trBack } from "../../lib/i18n";
 import { date, isOff } from "../../lib/format";
 import { has } from "../../lib/kinds";
 import { pickFiles } from "../../lib/pickFile";
 import { useServices } from "../../lib/services";
 import { holdPage } from "../../lib/leaveGuard";
 import { stillMotion } from "../../lib/motion";
-import { CATEGORIES, propertyMatches, propertyMeta, propertyOrder, propertySections, propertyUnit, propertyUsed, STARTUP, type Category, type SettingsTab } from "../../lib/properties";
+import { CATEGORIES, propertyMatches, propertyMeta, propertyOrder, propertySections, propertyUnit, propertyUsed, type Category } from "../../lib/properties";
 import { Button, EmptyState, FilterTabs, SearchField } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { CoreIcon } from "../ui/CoreIcon";
@@ -30,21 +30,19 @@ export function PropertiesPage({
   icon,
   onIcon,
   onImport,
-  startup,
-  onlyStartup = false,
+  onLaunch,
   onRetry,
   reload = 0,
   onRestart,
   guarded = false,
 }: {
   server: PropertiesServer;
-  tab: SettingsTab;
-  onTab: (tab: SettingsTab) => void;
+  tab: Category;
+  onTab: (tab: Category) => void;
   icon?: string;
   onIcon: (icon: string) => void;
   onImport?: () => void;
-  startup?: ReactNode;
-  onlyStartup?: boolean;
+  onLaunch?: () => void;
   onRetry?: (host: string) => void;
   reload?: number;
   onRestart?: () => void;
@@ -77,10 +75,6 @@ export function PropertiesPage({
 
   useEffect(() => {
     if (away) return;
-    if (onlyStartup) {
-      setLoaded(true);
-      return;
-    }
     let live = true;
     void (async () => {
       try {
@@ -100,7 +94,7 @@ export function PropertiesPage({
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [server.id, away, reload, onlyStartup]);
+  }, [server.id, away, reload]);
 
   const [making, setMaking] = useState(false);
   async function saveProperties() {
@@ -231,18 +225,16 @@ export function PropertiesPage({
             </div>
           </div>
         );
-        const startupWords = [STARTUP, "Memory", "Java executable", "Start command", "JVM options", "Start automatically", "Restart on crash", "Change version"];
-        const startupFound = !!startup && searching && startupWords.some((word) => `${word} ${tr(word)}`.toLowerCase().includes(propertyQuery.trim().toLowerCase()));
+        const launchWords = ["Memory", "Java executable", "Start command", "JVM options", "Start automatically", "Restart on crash", "Change version"];
+        const launchFound = !!onLaunch && searching && launchWords.some((word) => `${word} ${tr(word)}`.toLowerCase().includes(propertyQuery.trim().toLowerCase()));
         return (
         <div className={`tool-content props-page ${searching ? "searching" : ""}`}>
-          {properties.length > 0 && searching && grouped.size === 0 && !startupFound && (
+          {properties.length > 0 && searching && grouped.size === 0 && !launchFound && (
             <p className="muted tool-empty">{tr("No matching settings.")}</p>
           )}
           {(() => {
             const tabs = CATEGORIES.filter((category) => (grouped.get(category) ?? []).length > 0 || (category === "General" && !searching && properties.length > 0));
-            const all: SettingsTab[] = startup ? [...tabs.slice(0, 1), STARTUP, ...tabs.slice(1)] : tabs;
-            const tab = all.includes(propsTab) ? propsTab : all[0];
-            const onStartup = !searching && tab === STARTUP;
+            const tab = tabs.includes(propsTab) ? propsTab : tabs[0];
             const shown = searching ? tabs : tabs.filter((category) => category === tab);
             return (
               <>
@@ -252,7 +244,7 @@ export function PropertiesPage({
                   value={tab}
                   onChange={setPropsTab}
                   label={tr("Settings categories")}
-                  options={all.map((category) => ({
+                  options={tabs.map((category) => ({
                     value: category,
                     label: tr(category),
                     dot: [...changed].some((key) => propertyMeta(key).category === category),
@@ -260,29 +252,28 @@ export function PropertiesPage({
                 />
               )}
               <span className="live-spacer" />
-              {running && !onStartup && !onlyStartup && (
+              {running && (
                 <span className="props-note" data-tip={tr("The server is running. Saved settings apply on the next start.")}>
                   <Icon name="info" />
                   {tr("Applies on the next start.")}
                 </span>
               )}
-              {!onlyStartup && <SearchField className="props-search" value={propertyQuery} onChange={setPropertyQuery} placeholder={tr("Find a setting")} />}
-              {onImport && !onlyStartup && <button type="button" className="button secondary small props-compare" data-tip={tr("Copy these settings from another server or a backup")} onClick={onImport}>
+              <SearchField className="props-search" value={propertyQuery} onChange={setPropertyQuery} placeholder={tr("Find a setting")} />
+              {onImport && <button type="button" className="button secondary small props-compare" data-tip={tr("Copy these settings from another server or a backup")} onClick={onImport}>
                 <Icon name="copy" />
                 {tr("Copy from another server")}
               </button>}
               </div>
-          {properties.length === 0 && !onlyStartup && (
+          {properties.length === 0 && (
             <p className="muted tool-empty">
               {isNative(server.core)
                 ? tr("No pumpkin.toml yet. Start the server once to create it.")
                 : tr("No server.properties yet. Start the server once to create it.")}</p>
           )}
-          {onStartup ? startup : (
           <fieldset className="props-lock page-body" disabled={locked}>
-            {startupFound && (
+            {launchFound && (
               <section className="props-section wb-props">
-                <h2 className="wb-sec">{tr(STARTUP)}</h2>
+                <h2 className="wb-sec">{t("tool.launch")}</h2>
                 <div className="property-list">
                   <div className="property-row">
                     <div className="property-label">
@@ -291,10 +282,7 @@ export function PropertiesPage({
                     <button
                       type="button"
                       className="button secondary small"
-                      onClick={() => {
-                        setPropertyQuery("");
-                        setPropsTab(STARTUP);
-                      }}
+                      onClick={onLaunch}
                     >
                       {tr("Open")}
                     </button>
@@ -408,7 +396,6 @@ export function PropertiesPage({
               );
             })}
           </fieldset>
-          )}
               </>
             );
           })()}
@@ -452,6 +439,6 @@ export function PropertiesPage({
 }
 
 export function PropertiesPane(props: Omit<Parameters<typeof PropertiesPage>[0], "tab" | "onTab">) {
-  const [tab, setTab] = useState<SettingsTab>("General");
+  const [tab, setTab] = useState<Category>("General");
   return <PropertiesPage {...props} tab={tab} onTab={setTab} />;
 }
