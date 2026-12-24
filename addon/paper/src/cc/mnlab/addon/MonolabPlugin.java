@@ -136,7 +136,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                 getServer()
                         .getGlobalRegionScheduler()
                         .runAtFixedRate(this, task -> blocks.sample(getServer().getOnlinePlayers()), MOVE_TICKS, MOVE_TICKS);
-        watch = new LiveWatch(eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        PlayerDriver driver = new PlayerDriver(this, (message, error) -> getLogger().log(Level.WARNING, message, error));
+        getServer().getPluginManager().registerEvents(driver, this);
+        watch = new LiveWatch(eventFolder(), driver, (message, error) -> getLogger().log(Level.WARNING, message, error));
         watch.listen();
         getServer().getPluginManager().registerEvents(watch, this);
         watchTask =

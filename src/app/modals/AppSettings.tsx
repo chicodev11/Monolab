@@ -7,6 +7,7 @@ import { coreLabel } from "../../lib/kinds";
 import { tr, languageCodes, language, t } from "../../lib/i18n";
 import { List, ListRow, EmptyState, IconButton, FilterTabs } from "../../components/primitives";
 import { DiscordAlerts } from "../../components/settings/DiscordAlerts";
+import { DriveSettings } from "../../components/servers/DriveSettings";
 import { TeamNoticeSettings } from "../../components/team/TeamNoticeSettings";
 import { AccountSettings } from "../../components/team/MonolinkTeams";
 import { NamesSettings } from "../../components/servers/NamesCard";
@@ -228,6 +229,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </label>
                   </div>
                   )}
+                  {alpha && !onWeb && <DriveSettings servers={instances.filter((one) => !one.remoteHost && !one.panelHost).map((one) => ({ id: one.id, name: one.name }))} onError={setError} />}
                     </div>
                   </section>
                   )}

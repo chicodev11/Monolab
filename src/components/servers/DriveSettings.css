@@ -1,0 +1,2 @@
+.setting-row.drive-row { align-items: flex-start; }
+.drive-servers { display: grid; gap: 8px; max-height: 240px; overflow-y: auto; }

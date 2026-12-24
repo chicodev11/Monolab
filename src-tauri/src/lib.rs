@@ -23,6 +23,7 @@ use network::commands::*;
 use remote::commands::*;
 use server::clips::*;
 use server::commands::*;
+use server::drive::*;
 use server::player_saves::*;
 use server::player_times::*;
 use server::schedule::*;
@@ -5720,6 +5721,11 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             surface_regions,
             surface_tile,
             past_points,
+            drive_servers,
+            set_drive_allowed,
+            drive_start,
+            drive_send,
+            drive_stop,
             terrain_state,
             set_terrain_record,
             clear_terrain_record,

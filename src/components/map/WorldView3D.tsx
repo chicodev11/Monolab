@@ -4,7 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { endView } from "../../lib/endView";
 import type { BlockBox, BlockSkins, PastPoint, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
-import { tr } from "../../lib/i18n";
+import { tr, trBack } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { dispose, makePerson, reducedMotion, shaded } from "./BlockView3D";
 import { Playback, Track, bodyTurn, turn, type Mark } from "./motion";
@@ -25,6 +25,7 @@ import type { MapPin } from "./pins";
 import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, tilt, wish } from "./flight";
+import { drives, SEND_MS, steerOf, type Driver } from "./drive";
 import { EyesHud } from "./EyesHud";
 import { MapPacksPanel } from "./MapPacksPanel";
 import { PastPanel, pastDate } from "./PastPanel";
@@ -49,6 +50,18 @@ const MODS_MS = 3000;
 const LOOKS_AT_ONCE = 1000;
 const FOV = 45;
 const EYES_FOV = 70;
+const DRIVE_WAIT_MS = 4000;
+const DRIVE_NOTE_MS = 7000;
+
+function driveEnded(why: string) {
+  if (why === "escaped") return tr("The player sneaked twice and broke free.");
+  if (why === "resting") return tr("The player just broke free. Try again in a minute.");
+  if (why === "time") return tr("Control ended after 5 minutes.");
+  if (why === "busy") return tr("Control ended: the player is dead, asleep, gliding, riding something, or a spectator.");
+  if (why === "lost") return tr("Control ended because the connection was cut.");
+  return tr("Control ended.");
+}
+
 const NO_VIEW_MS = 4000;
 const MUTE_KEY = "monolab-eyes-mute";
 const WHEEL_ZOOM = 0.0022;
@@ -214,6 +227,26 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     }
   };
   const eyesOn = watching?.eyes ? watching.name : "";
+  const [mayDrive, setMayDrive] = useState(false);
+  const [driving, setDriving] = useState(false);
+  const [driveNote, setDriveNote] = useState("");
+  const drive = useRef<(on: boolean) => void>(() => {});
+  useEffect(() => {
+    if (!eyesOn || onWeb || remote) return;
+    let gone = false;
+    commands.driveServers().then(
+      (all) => !gone && setMayDrive(all.includes(serverId)),
+      () => !gone && setMayDrive(false),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [eyesOn, remote, serverId]);
+  useEffect(() => {
+    if (!driveNote) return;
+    const timer = window.setTimeout(() => setDriveNote(""), DRIVE_NOTE_MS);
+    return () => window.clearTimeout(timer);
+  }, [driveNote]);
   const viewed = view !== null;
   useEffect(() => {
     setSilent(false);
@@ -222,6 +255,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     return () => window.clearTimeout(timer);
   }, [eyesOn, viewed]);
   const choose = (next: Watching | null) => {
+    drive.current(false);
     if (next) flight.current(false);
     if (next?.name !== watchingRef.current?.name || !next?.eyes) setView(null);
     watchingRef.current = next;
@@ -462,6 +496,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     let oreBusy = false;
     let latest: WatchState | null = null;
     let watchEyes: (state: WatchState | null) => void = () => {};
+    let driver: Driver | null = null;
     let savedAt = 0;
     let savedArea = "";
     let savedTurn = 0;
@@ -711,8 +746,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       if (target) {
         const spot = target.body.position;
         if (chosen.eyes) {
-          const yaw = (target.head * Math.PI) / 180;
-          const pitch = (target.pitch * Math.PI) / 180;
+          const yaw = ((driver?.yaw ?? target.head) * Math.PI) / 180;
+          const pitch = ((driver?.pitch ?? target.pitch) * Math.PI) / 180;
           camera.position.set(spot.x, spot.y + (target.sneak ? 1.27 : 1.62), spot.z);
           const ahead = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
           controls.target.copy(camera.position).add(ahead);
@@ -724,6 +759,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         }
         settle();
       }
+      if (driver) moving = true;
       if (extras.step(controls.target, deep.shown)) moving = true;
       for (const one of [...flashes.children]) {
         const age = now - (one.userData.born as number);
@@ -1219,6 +1255,111 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       settle();
       draw();
     };
+    let sending = 0;
+    let calling = false;
+    const endDrive = (note: string) => {
+      if (!driver) return;
+      driver = null;
+      window.clearInterval(sending);
+      pressed.clear();
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      void commands.driveStop(serverId).catch(() => {});
+      setDriving(false);
+      if (note) setDriveNote(note);
+      draw();
+    };
+    const sendDrive = () => {
+      if (!driver) return;
+      const input = steerOf(pressed, driver);
+      driver.hit = false;
+      driver.use = false;
+      if (!driver.seen && performance.now() - driver.since > DRIVE_WAIT_MS) {
+        endDrive(tr("The add-on didn't answer. Update Monolab add-on on this server and restart it."));
+        return;
+      }
+      const mine = driver;
+      commands.driveSend(serverId, driver.uuid, input).then(
+        (taken) => {
+          if (!taken && driver === mine) endDrive(tr("Control ended."));
+        },
+        (cause) => {
+          if (driver === mine) endDrive(trBack(String(cause)));
+        },
+      );
+    };
+    drive.current = (on) => {
+      if (!on) {
+        endDrive("");
+        return;
+      }
+      const name = watchingRef.current?.eyes ? watchingRef.current.name : "";
+      const who = latest?.players.find((one) => one.name === name);
+      if (driver || calling || !who) return;
+      calling = true;
+      setDriveNote("");
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      Promise.resolve(canvas.requestPointerLock())
+        .then(() => commands.driveStart(serverId, who.uuid))
+        .then(
+          () => {
+            calling = false;
+            const walker = walkers.get(name);
+            pressed.clear();
+            driver = { uuid: who.uuid, yaw: walker?.head ?? 0, pitch: walker?.pitch ?? 0, hit: false, use: false, seen: false, since: performance.now() };
+            if (closed || watchingRef.current?.name !== name || document.pointerLockElement !== canvas) {
+              endDrive("");
+              return;
+            }
+            sending = window.setInterval(sendDrive, SEND_MS);
+            setDriving(true);
+            draw();
+          },
+          (cause) => {
+            calling = false;
+            if (document.pointerLockElement === canvas) document.exitPointerLock();
+            if (!closed) setDriveNote(trBack(String(cause)));
+          },
+        );
+    };
+    const driveTurned = (event: MouseEvent) => {
+      if (!driver || document.pointerLockElement !== canvas) return;
+      if (Math.abs(event.movementX) > JOLT || Math.abs(event.movementY) > JOLT) return;
+      driver.yaw = turn(0, driver.yaw + event.movementX * LOOK_TURN);
+      driver.pitch = tilt(driver.pitch + event.movementY * LOOK_TURN);
+      draw();
+    };
+    const driveKeyed = (event: KeyboardEvent) => {
+      if (!driver) return;
+      if (event.type === "keydown" && event.code === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        endDrive("");
+        return;
+      }
+      if (!drives(event.code) || event.ctrlKey || event.altKey || event.metaKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.type === "keyup") pressed.delete(event.code);
+      else pressed.add(event.code);
+    };
+    const drivePressed = (event: MouseEvent) => {
+      if (!driver || document.pointerLockElement !== canvas) return;
+      event.preventDefault();
+      if (event.button === 0) driver.hit = true;
+      if (event.button === 2) driver.use = true;
+    };
+    const driveMenu = (event: MouseEvent) => {
+      if (driver) event.preventDefault();
+    };
+    const driveLost = () => {
+      if (driver && document.pointerLockElement !== canvas) endDrive("");
+    };
+    document.addEventListener("mousemove", driveTurned);
+    document.addEventListener("mousedown", drivePressed);
+    document.addEventListener("contextmenu", driveMenu);
+    document.addEventListener("pointerlockchange", driveLost);
+    window.addEventListener("keydown", driveKeyed, true);
+    window.addEventListener("keyup", driveKeyed, true);
     stand = () => {
       if (held) return;
       aim();
@@ -1265,6 +1406,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       if (text !== viewText) {
         viewText = text;
         setView(next);
+      }
+      if (driver) {
+        if (next && next.driven !== null) driver.seen = true;
+        else if (next?.driveEnd) endDrive(driveEnded(next.driveEnd));
+        else if (driver.seen) endDrive(driveEnded(""));
       }
       if (!state || !uuid) return;
       sound.hear(
@@ -1339,6 +1485,14 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     moved();
     return () => {
       closed = true;
+      endDrive("");
+      drive.current = () => {};
+      document.removeEventListener("mousemove", driveTurned);
+      document.removeEventListener("mousedown", drivePressed);
+      document.removeEventListener("contextmenu", driveMenu);
+      document.removeEventListener("pointerlockchange", driveLost);
+      window.removeEventListener("keydown", driveKeyed, true);
+      window.removeEventListener("keyup", driveKeyed, true);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
       document.removeEventListener("mousemove", turned);
       document.removeEventListener("pointerlockchange", lockLost);
@@ -1422,6 +1576,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       </div>
       {error ? <p className="block-view-note">{error}</p> : loading ? <p className="block-view-note">{tr("Reading world files…")}</p> : null}
       {eyesOn && view && <EyesHud view={view} version={artVersion} />}
+      {driving && <p className="drive-help">{tr("WASD to walk, Space to jump, click to hit, right-click to use a block, Esc to stop")}</p>}
+      {driveNote && <p className="eyes-note" role="status">{driveNote}</p>}
       {eyesOn && !view && silent && <p className="eyes-note">{tr("Health, hotbar and sounds need Monolab add-on 47 or later on a Paper server.")}</p>}
       <div className="map-float map-float-layers map-float-box">
         <button className="map-tool" data-tip={tr("Back to the map")} aria-label={tr("Back to the map")} onClick={() => back.current()}>
@@ -1489,7 +1645,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           ))}
         </div>
       )}
-      {!flying && range.high > range.low + 1 && (
+      {!flying && !eyesOn && range.high > range.low + 1 && (
         <div className="map-float map-float-depth map-float-box" onWheel={(event) => { const next = Math.max(range.low + 1, (cut ?? range.high) - Math.sign(event.deltaY)); cutTo(next >= range.high ? null : next); }}>
           <button className="map-tool" data-tip={tr("Back to the surface")} aria-label={tr("Back to the surface")} disabled={cut === null} onClick={() => cutTo(null)}>
             <Icon name="arrow-up" />
@@ -1534,6 +1690,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
                 <button className={`map-tool ${eyes ? "on" : ""}`} aria-pressed={eyes} data-tip={tr("First person")} aria-label={tr("First person")} onClick={() => choose(eyes ? null : { name, eyes: true })}>
                   <Icon name="eye" />
                 </button>
+                {eyes && mayDrive && viewed && (
+                  <button className={`map-tool ${driving ? "on" : ""}`} aria-pressed={driving} data-tip={tr("Control this player")} aria-label={tr("Control this player")} onClick={() => drive.current(!driving)}>
+                    <Icon name="gamepad" />
+                  </button>
+                )}
               </div>
             );
           })}
@@ -1543,8 +1704,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         <span className="map-where">{where.y === null ? `X ${where.x}   Z ${where.z}` : `X ${where.x}   Y ${where.y}   Z ${where.z}`}</span>
         {past && <span className="map-note">{tr("Past: {0}", [pastDate(past.at)])}</span>}
         {live && !past && <span className="block-view-live">{tr("Live")}</span>}
-        {saved && <span className="map-note" data-tip={tr("Faded players and entities stand where the world was last saved.")}>{tr("Faded: last save")}</span>}
-        <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : travelling && past ? tr("Reading past terrain…") : painting ? tr("Applying resource packs…") : flying ? tr("WASD to fly, Space and Shift to go up and down, Esc to stop") : tr("Right-drag to turn")}</span>
+        {saved && !eyesOn && <span className="map-note" data-tip={tr("Faded players and entities stand where the world was last saved.")}>{tr("Faded: last save")}</span>}
+        <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : travelling && past ? tr("Reading past terrain…") : painting ? tr("Applying resource packs…") : flying ? tr("WASD to fly, Space and Shift to go up and down, Esc to stop") : eyesOn ? "" : tr("Right-drag to turn")}</span>
         {flying && <span className="map-note" data-tip={tr("Scroll to change the speed")}>{tr("{0} blocks/s", [Math.round(quick)])}</span>}
       </div>
       {!flying && <div className="map-float map-float-zoom map-float-box">

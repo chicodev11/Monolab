@@ -47,8 +47,12 @@ final class LiveWatch implements Listener {
     private final BlockEars ears;
     private final Map<UUID, Watched> watched = new HashMap<>();
 
-    LiveWatch(Path folder, BiConsumer<String, Throwable> onTrouble) {
+    private final PlayerDriver driver;
+
+    LiveWatch(Path folder, PlayerDriver driver, BiConsumer<String, Throwable> onTrouble) {
+        this.driver = driver;
         this.feed = new LiveFeed(folder, onTrouble);
+        this.feed.driver(driver::hear);
         this.ears = new BlockEars(feed, BlockPackets::read);
     }
 
@@ -87,6 +91,7 @@ final class LiveWatch implements Listener {
         watched.values().stream().filter(one -> one.ear != null).forEach(one -> one.ear.off());
         watched.clear();
         ears.keep(Set.of());
+        driver.stop();
         feed.stop();
     }
 
@@ -118,7 +123,7 @@ final class LiveWatch implements Listener {
         for (UUID uuid : feed.eyes()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
-                sheet.view(uuid, EyesView.of(player, listenTo(player)));
+                sheet.view(uuid, EyesView.of(player, listenTo(player), driver));
             }
         }
         for (Player player : players) {

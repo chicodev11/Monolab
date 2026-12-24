@@ -21,10 +21,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 final class WatchLine {
     static final int AHEAD = 6;
     static final String EYES = "eyes ";
+    static final String DRIVE = "drive ";
     static final long BEAT_MS = 1_000;
     private static final long TIMES_MS = 1_000;
     private static final long TIMES_JUMP = 100;
@@ -239,6 +241,7 @@ final class WatchLine {
     private final Path file;
     private final BiConsumer<String, Throwable> onTrouble;
     private final List<Client> clients = new CopyOnWriteArrayList<>();
+    private volatile Consumer<String> driver = text -> {};
     private Frame newest;
     private ServerSocket server;
     private String token;
@@ -246,6 +249,10 @@ final class WatchLine {
     WatchLine(Path file, BiConsumer<String, Throwable> onTrouble) {
         this.file = file;
         this.onTrouble = onTrouble;
+    }
+
+    void driver(Consumer<String> hears) {
+        driver = hears;
     }
 
     void start() {
@@ -358,6 +365,8 @@ final class WatchLine {
                     client.heard();
                 } else if (text.startsWith(EYES)) {
                     client.eyes = who(text.substring(EYES.length()));
+                } else if (text.startsWith(DRIVE)) {
+                    driver.accept(text.substring(DRIVE.length()));
                 }
             }
         } catch (IOException gone) {

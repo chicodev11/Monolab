@@ -665,6 +665,14 @@ mod secret_tests {
     }
 
     #[test]
+    fn player_control_stays_on_this_computer() {
+        for closed in ["drive_servers", "set_drive_allowed", "drive_start", "drive_send", "drive_stop"] {
+            assert!(!super::is_read(closed) && !super::WRITES.contains(&closed), "{closed}");
+            assert!(!super::SERVER_ADMINS.contains(&closed) && !super::SERVER_OWNER.contains(&closed), "{closed}");
+        }
+    }
+
+    #[test]
     fn bundle_paths_stay_closed() {
         for closed in ["studio_bundle_export", "studio_bundle_peek", "studio_bundle_import", "studio_asset_add", "studio_pack_sending"] {
             assert!(!super::is_read(closed) && !super::WRITES.contains(&closed), "{closed}");

@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 final class LiveFeed {
     static final int TICKS = 2;
@@ -68,6 +69,10 @@ final class LiveFeed {
         this.temp = folder.resolve("watch.json.tmp");
         this.onTrouble = onTrouble;
         this.line = new WatchLine(folder.resolve("watch-live.json"), onTrouble);
+    }
+
+    void driver(Consumer<String> hears) {
+        line.driver(hears);
     }
 
     void listen() {

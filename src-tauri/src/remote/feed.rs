@@ -11,6 +11,7 @@ use tauri::AppHandle;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::Notify;
 
+const MOST_ORDERS: usize = 8;
 const UNUSED: Duration = Duration::from_secs(10);
 const SILENT: Duration = Duration::from_secs(15);
 const WAIT: Duration = Duration::from_millis(900);
@@ -57,6 +58,8 @@ struct Held {
     line: bool,
     alive: Option<Instant>,
     by_file: Option<(Instant, Option<SystemTime>)>,
+    drive: Option<Drive>,
+    orders: Vec<String>,
 }
 
 pub enum Place<'a> {
@@ -73,6 +76,97 @@ enum Spot {
 struct Feed {
     held: Mutex<Held>,
     fresh: Notify,
+    orders: Notify,
+}
+
+#[derive(Default)]
+struct Drive {
+    uuid: String,
+    seen: bool,
+    stopping: bool,
+}
+
+pub fn drive_start(id: &str, uuid: &str) -> Result<String, String> {
+    let uuid = player_id(uuid).ok_or("That player can't be found.")?;
+    let feed = feed(id);
+    let mut held = feed.held.locked();
+    if held.drive.is_some() {
+        return Err("A player is already being controlled on this server.".into());
+    }
+    if !held.line {
+        return Err("The add-on isn't connected yet. Try again in a moment.".into());
+    }
+    let name = held.now().and_then(|state| state.players.into_iter().find(|one| one.uuid == uuid).map(|one| one.name));
+    let name = name.ok_or("That player can't be found.")?;
+    held.orders = vec![format!("drive start {uuid}")];
+    held.drive = Some(Drive { uuid, ..Drive::default() });
+    drop(held);
+    feed.orders.notify_one();
+    Ok(name)
+}
+
+pub fn drive_send(id: &str, uuid: &str, lines: Vec<String>) -> bool {
+    let feed = feed(id);
+    let mut held = feed.held.locked();
+    if held.drive.as_ref().is_none_or(|one| one.uuid != uuid || one.stopping) {
+        return false;
+    }
+    held.orders.retain(|one| !one.starts_with("drive go "));
+    if held.orders.len() < MOST_ORDERS {
+        held.orders.extend(lines);
+    }
+    drop(held);
+    feed.orders.notify_one();
+    true
+}
+
+pub fn drive_stop(id: &str) {
+    let feed = feed(id);
+    let mut held = feed.held.locked();
+    let Some(drive) = held.drive.as_mut() else { return };
+    drive.stopping = true;
+    let line = format!("drive stop {}", drive.uuid);
+    held.orders = vec![line];
+    drop(held);
+    feed.orders.notify_one();
+}
+
+pub fn drive_end(id: &str, uuid: &str) -> Option<String> {
+    let feed = feed(id);
+    let mut held = feed.held.locked();
+    if !held.line {
+        return Some("lost".into());
+    }
+    let state = held.now()?;
+    if !state.players.iter().any(|one| one.uuid == uuid) {
+        return Some("left".into());
+    }
+    let view = state.views.iter().find(|one| one.uuid == uuid);
+    let drive = held.drive.as_mut()?;
+    match view {
+        Some(view) if view.driven.is_some() => {
+            drive.seen = true;
+            None
+        }
+        Some(view) if !view.drive_end.is_empty() => Some(view.drive_end.clone()),
+        _ if drive.seen || drive.stopping => Some("stopped".into()),
+        _ => None,
+    }
+}
+
+pub fn drive_held(id: &str) -> bool {
+    feed(id).held.locked().drive.as_ref().is_some_and(|one| one.seen)
+}
+
+pub fn drive_forget(id: &str, uuid: &str) {
+    let feed = feed(id);
+    let mut held = feed.held.locked();
+    if held.drive.as_ref().is_some_and(|one| one.uuid == uuid) {
+        held.drive = None;
+        held.orders = vec![format!("drive stop {uuid}")];
+    }
+    drop(held);
+    feed.orders.notify_one();
 }
 
 fn feed(key: &str) -> Arc<Feed> {
@@ -295,7 +389,18 @@ async fn follow<S: AsyncRead + AsyncWrite>(stream: S, token: &str, feed: &Feed) 
                 break;
             }
         }
-        let size = match tokio::time::timeout(Duration::from_secs(1), reader.read(&mut piece)).await {
+        let orders = if welcomed { std::mem::take(&mut feed.held.locked().orders) } else { Vec::new() };
+        if !orders.is_empty() {
+            let text = format!("{}\n", orders.join("\n"));
+            if writer.write_all(text.as_bytes()).await.is_err() || writer.flush().await.is_err() {
+                break;
+            }
+        }
+        let read = tokio::select! {
+            read = tokio::time::timeout(Duration::from_secs(1), reader.read(&mut piece)) => read,
+            () = feed.orders.notified() => continue,
+        };
+        let size = match read {
             Ok(Ok(0)) | Ok(Err(_)) => break,
             Ok(Ok(size)) => size,
             Err(_) => continue,

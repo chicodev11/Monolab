@@ -323,6 +323,11 @@ export const commands = {
 	colors: string,
 } | null>("surface_tile", { id, world, rx, rz, step, past }),
 	pastPoints: (id: string, world: string) => __TAURI_INVOKE<PastPoint[]>("past_points", { id, world }),
+	driveServers: () => __TAURI_INVOKE<string[]>("drive_servers"),
+	setDriveAllowed: (id: string, on: boolean) => __TAURI_INVOKE<null>("set_drive_allowed", { id, on }),
+	driveStart: (id: string, uuid: string) => __TAURI_INVOKE<null>("drive_start", { id, uuid }),
+	driveSend: (id: string, uuid: string, input: DriveInput) => __TAURI_INVOKE<boolean>("drive_send", { id, uuid, input }),
+	driveStop: (id: string) => __TAURI_INVOKE<null>("drive_stop", { id }),
 	terrainState: (id: string) => __TAURI_INVOKE<TerrainState>("terrain_state", { id }),
 	setTerrainRecord: (id: string, on: boolean) => __TAURI_INVOKE<TerrainState>("set_terrain_record", { id, on }),
 	clearTerrainRecord: (id: string) => __TAURI_INVOKE<TerrainState>("clear_terrain_record", { id }),
@@ -1351,6 +1356,16 @@ export type DiskReport = {
 	backupsBytes: number,
 	trashBytes: number,
 	cleanable: Cleanable[],
+};
+
+export type DriveInput = {
+	forward: number | null,
+	left: number | null,
+	jump: boolean,
+	yaw: number | null,
+	pitch: number | null,
+	hit: boolean,
+	useBlock: boolean,
 };
 
 export type Enchantment = {
@@ -3297,6 +3312,8 @@ export type WatchView = {
 	title: string,
 	subtitle: string,
 	screen: WatchScreen | null,
+	driven: number | null,
+	driveEnd: string,
 };
 
 export type WebAccountView = {

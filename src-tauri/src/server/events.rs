@@ -608,6 +608,8 @@ pub struct WatchView {
     pub title: String,
     pub subtitle: String,
     pub screen: Option<WatchScreen>,
+    pub driven: Option<f64>,
+    pub drive_end: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
@@ -687,6 +689,8 @@ fn view_of(one: &serde_json::Value) -> Option<WatchView> {
             own: items(screen, "own"),
             cursor: screen.get("cursor").and_then(item_of),
         }),
+        driven: one.get("driven").and_then(serde_json::Value::as_f64),
+        drive_end: json_text(one, "driveEnd"),
     })
 }
 

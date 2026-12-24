@@ -7,6 +7,7 @@ pub mod databases;
 pub mod db_tls;
 pub mod deaths;
 pub mod doctor;
+pub mod drive;
 pub mod events;
 pub mod history;
 pub mod java;

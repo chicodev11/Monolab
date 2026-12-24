@@ -34,7 +34,7 @@ final class EyesView {
 
     private EyesView() {}
 
-    static String of(Player player, PacketEar ear) {
+    static String of(Player player, PacketEar ear, PlayerDriver driver) {
         PlayerInventory own = player.getInventory();
         Json out = new Json()
                 .put("uuid", player.getUniqueId().toString())
@@ -84,6 +84,7 @@ final class EyesView {
         if (ear != null) {
             out.put("action", ear.action()).put("title", ear.title()).put("subtitle", ear.subtitle());
         }
+        driver.tell(player.getUniqueId(), out);
         String screen = screen(player, own);
         if (screen != null) {
             out.raw("screen", screen);
