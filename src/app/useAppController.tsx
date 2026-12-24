@@ -1552,6 +1552,9 @@ type FileMove = { from: string; to: string };
     };
     load();
     const log = listenTo<Log[]>("log:batch", (batch) => logStore.append(batch));
+    const restored = listenTo<string>("server-log-restored", (id) =>
+      void commands.getConsoleLogs(id).then((stored) => logStore.replace(id, stored), () => {}),
+    );
     const status = listenTo("server-status", () => void refresh());
     const progress = listenTo<DownloadProgress>("server-download", (payload) =>
       setDownload(payload),
@@ -1626,6 +1629,7 @@ ${payload.plugin}`;
       void presence.then((remove) => remove());
       void lag.then((remove) => remove());
       void log.then((remove) => remove());
+      void restored.then((remove) => remove());
       void status.then((remove) => remove());
       void progress.then((remove) => remove());
       void addonPulls.then((remove) => remove());
@@ -1975,16 +1979,18 @@ ${payload.plugin}`;
     if (onWeb || modal !== "settings" || appReleases) return;
     commands.appReleases().then(setAppReleases).catch(() => setAppReleases([]));
   }, [modal, appReleases]);
+  async function stoppedByUpdate(version: string) {
+    const ids = await commands.serversStoppedByUpdate(version).catch(() => [] as string[]);
+    return ids.map((id) => instancesRef.current.find((one) => one.id === id)?.name ?? id);
+  }
   async function installAppVersion(version: string) {
-    const running = instances.filter(
-      (instance) => !instance.remoteHost && !instance.panelHost && instance.status === "running",
-    );
+    const running = await stoppedByUpdate(version);
     const older = compareVersions(version, appVersion) < 0;
     const ok = await confirmAction(
       tr("Install version {0}?", [version]),
       [
         older ? tr("Older versions may not read settings or data saved by a newer version. Back up important servers first.") : "",
-        running.length ? tr("{0} will be stopped before installing.", [running.map((instance) => instance.name).join(", ")]) : "",
+        running.length ? tr("{0} will be stopped before installing.", [running.join(", ")]) : "",
         tr("The update notice keeps showing. Choose Later to hide it until the app restarts."),
       ].filter(Boolean).join(" "),
       tr("Install"),
@@ -2040,13 +2046,12 @@ ${payload.plugin}`;
     }
   }
   async function installUpdate() {
-    const running = instances.filter(
-      (instance) => !instance.remoteHost && instance.status === "running",
-    );
+    const wanted = updateState.version ?? "";
+    const running = await stoppedByUpdate(wanted);
     if (running.length) {
       const ok = await confirmAction(
         tr("Updating now will stop the server"),
-        tr("{0} is running. Before updating, the app sends a stop command and waits up to 25 s for the server to shut down. Players will be disconnected. Continue?", [running.map((instance) => instance.name).join(", ")]),
+        tr("{0} is running. Before updating, the app sends a stop command and waits up to 25 s for the server to shut down. Players will be disconnected. Continue?", [running.join(", ")]),
         tr("Update anyway"),
       );
       if (!ok) return;
@@ -2083,7 +2088,7 @@ ${payload.plugin}`;
         }
       });
       if (running.length) setUpdateState((current) => ({ ...current, stage: "stopping", percent: undefined }));
-      await commands.stopServersForUpdate();
+      await commands.stopServersForUpdate(found.version);
       setUpdateState((current) => ({ ...current, stage: "ready", percent: 100 }));
       await found.install();
       const { relaunch } = await import("@tauri-apps/plugin-process");

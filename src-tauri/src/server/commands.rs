@@ -1438,7 +1438,8 @@ pub(crate) async fn force_stop_instance(app: AppHandle, state: State<'_, AppStat
         let mut processes = state.processes.locked();
         let process = processes.get_mut(&id).ok_or("The server is not running.")?;
         kill_process_tree(process.pid);
-        let _ = process.child.kill();
+        process.console.tell("stopping");
+        process.console.kill();
         process.stop_requested_at = Some(SystemTime::now());
     }
     record_audit(&app, &id, "Server", "End task", "Killed the process without a stop command.");

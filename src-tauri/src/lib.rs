@@ -51,7 +51,7 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -366,7 +366,7 @@ impl DownloadSource {
 }
 
 struct ManagedProcess {
-    child: Child,
+    console: server::keeper::Console,
     pid: u32,
     started_at: SystemTime,
     stop_requested_at: Option<SystemTime>,
@@ -378,9 +378,8 @@ struct ManagedProcess {
 
 impl ManagedProcess {
     fn send_stop(&mut self) -> Result<(), String> {
-        let stdin = self.child.stdin.as_mut().ok_or("The server's console is closed.")?;
-        stdin.write_all(b"stop\n").map_err(|error| format!("Could not send the stop command: {error}"))?;
-        stdin.flush().map_err(|error| error.to_string())
+        self.console.tell("stopping");
+        self.console.send("stop\n").map_err(|error| format!("Could not send the stop command: {error}"))
     }
 }
 
@@ -2659,7 +2658,7 @@ fn watch_process(
         let Some(process) = processes.get_mut(&server_id) else {
             return;
         };
-        match process.child.try_wait() {
+        match process.console.try_wait() {
             Ok(Some(exit)) => {
                 let stop_requested = process.stop_requested_at.is_some();
                 let crashed_now = !stop_requested || (process.stop_from_log && process.crash_seen);
@@ -2668,13 +2667,13 @@ fn watch_process(
                 if crashed_now {
                     crashed
                         .locked()
-                        .insert(server_id.clone(), format!("exit code {}", exit.code().map_or("?".into(), |code| code.to_string())));
+                        .insert(server_id.clone(), format!("exit code {}", exit.map_or("?".into(), |code: i32| code.to_string())));
                     let _ = announce(&app, &server_id, "Crash", "The server process crashed.");
                     note_run(
                         &app,
                         &server_id,
                         "crash",
-                        &format!("exit code {} · ran {} min", exit.code().map_or("?".into(), |code| code.to_string()), ran),
+                        &format!("exit code {} · ran {} min", exit.map_or("?".into(), |code: i32| code.to_string()), ran),
                     );
                 } else {
                     note_run(&app, &server_id, "stop", &format!("Ran {} min", ran));
@@ -2852,6 +2851,7 @@ fn mark_ready(app: &AppHandle, server_id: &str) {
         return;
     }
     process.ready = true;
+    process.console.tell("ready");
     if !process.stop_when_ready {
         return;
     }
@@ -3005,6 +3005,139 @@ fn ensure_folder_present(instance: &ServerInstance) -> Result<(), String> {
     ))
 }
 
+fn log_event(id: &str, line: String, err: bool) -> ServerLogEvent {
+    ServerLogEvent {
+        server_id: id.to_string(),
+        noise: false,
+        stream: if err { "stderr" } else { "stdout" }.into(),
+        ansi: if line.contains('\u{1b}') { line.clone() } else { String::new() },
+        line: strip_ansi(&line),
+        by: String::new(),
+    }
+}
+
+fn hold_process(
+    state: &AppState,
+    id: &str,
+    console: server::keeper::Console,
+    pid: u32,
+    started_at: SystemTime,
+    ready: bool,
+    stopping: bool,
+) {
+    state.processes.locked().insert(
+        id.to_string(),
+        ManagedProcess {
+            console,
+            pid,
+            started_at,
+            stop_requested_at: stopping.then(SystemTime::now),
+            ready,
+            stop_when_ready: false,
+            stop_from_log: false,
+            crash_seen: false,
+        },
+    );
+}
+
+fn hold_own(app: &AppHandle, state: &AppState, id: &str, shell: bool, mut command: Command) -> Result<(), String> {
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|error| format!("Could not start the server: {error}"))?;
+    app::child_job::bind(&child);
+    fn follow(app: &AppHandle, id: &str, output: impl std::io::Read + Send + 'static, err: bool) {
+        let (app, id) = (app.clone(), id.to_string());
+        let logs = app.state::<AppState>().logs.clone();
+        thread::spawn(move || {
+            for line in BufReader::new(output).lines().map_while(Result::ok) {
+                publish_log(&app, &logs, log_event(&id, line, err));
+            }
+        });
+    }
+    if let Some(output) = child.stdout.take() {
+        follow(app, id, output, false);
+    }
+    if let Some(output) = child.stderr.take() {
+        follow(app, id, output, true);
+    }
+    let pid = child.id();
+    if shell {
+        watch_script_shell(pid);
+    }
+    hold_process(state, id, server::keeper::Console::Own(child), pid, SystemTime::now(), false, false);
+    Ok(())
+}
+
+fn hold_kept(app: &AppHandle, state: &AppState, id: &str, shell: bool, kept: server::keeper::Kept, ear: server::keeper::Ear) {
+    let (pid, started, ready, stopping) = (kept.pid, kept.started, kept.ready, kept.stopping);
+    if shell {
+        watch_script_shell(pid);
+    }
+    hold_process(state, id, server::keeper::Console::Kept(kept), pid, started, ready, stopping);
+    let (app, id) = (app.clone(), id.to_string());
+    let logs = state.logs.clone();
+    thread::spawn(move || {
+        ear.listen(|lines| restore_log(&app, &logs, &id, lines), |one| publish_log(&app, &logs, log_event(&id, one.text, one.err)));
+    });
+}
+
+fn restore_log(app: &AppHandle, logs: &Mutex<HashMap<String, Vec<ServerLogEvent>>>, id: &str, lines: Vec<server::keeper::Said>) {
+    if lines.is_empty() {
+        return;
+    }
+    let mut events: Vec<ServerLogEvent> = lines.into_iter().map(|one| log_event(id, one.text, one.err)).collect();
+    for event in &mut events {
+        event.noise = server::doctor::harmless(&event.line.to_ascii_lowercase());
+        if is_ready_line(&event.line) {
+            mark_ready(app, id);
+        }
+        if is_stop_line(&event.line) {
+            mark_stop_intended(app, id);
+        }
+        if is_crash_line(&event.line) {
+            mark_crash_seen(app, id);
+        }
+    }
+    let limit = read_app_settings(app).console_line_limit as usize;
+    events.drain(..events.len().saturating_sub(limit));
+    logs.locked().insert(id.to_string(), events);
+    let _ = app.emit("server-log-restored", id);
+}
+
+fn attach_kept_servers(app: &AppHandle) {
+    let Ok(data) = app.path().monolab_data_dir() else { return };
+    let state = app.state::<AppState>();
+    let instances = load_instances(app).unwrap_or_default();
+    for note in server::keeper::notes(&data) {
+        let id = note.id.clone();
+        let Some(instance) = instances.iter().find(|one| one.id == id) else { continue };
+        match server::keeper::attach(&note) {
+            Ok((kept, ear)) => {
+                hold_kept(app, &state, &id, !instance.start_script.trim().is_empty(), kept, ear);
+                record_audit(app, &id, "Server", "Reconnected", "The server kept running while the app was closed.");
+                let running = serde_json::json!({ "serverId": id, "status": "running" });
+                remember_for_web(app, "server-status", &running);
+                let _ = app.emit("server-status", running);
+                watch_process(app.clone(), state.processes.clone(), state.crashed.clone(), id);
+            }
+            Err(_) => {
+                note.forget();
+                let Some(ended) = &note.ended else { continue };
+                let ran = ended.at.saturating_sub(note.started) / 60_000;
+                if note.stopping || ended.code == Some(0) {
+                    note_run(app, &id, "stop", &format!("Ran {ran} min"));
+                    continue;
+                }
+                let code = ended.code.map_or("?".into(), |code: i32| code.to_string());
+                state.crashed.locked().insert(id.clone(), format!("exit code {code}"));
+                let _ = announce(app, &id, "Crash", "The server process crashed while the app was closed.");
+                note_run(app, &id, "crash", &format!("exit code {code} · ran {ran} min"));
+                restart_after_crash(app, &id);
+            }
+        }
+    }
+    thread::spawn(move || server::keeper::tidy(&data));
+}
+
 fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<(), String> {
     if state.processes.locked().contains_key(&id) {
         return Err("This server is already running.".into());
@@ -3030,7 +3163,7 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
     }
     let custom = instance.custom_command.trim();
     let script = instance.start_script.trim();
-    let mut command = if !script.is_empty() {
+    let command = if !script.is_empty() {
         let name = check_script_name(script, false)?;
         if !Path::new(&instance.path).join(&name).is_file() {
             return Err(format!("Start file {name} was not found in the server folder."));
@@ -3117,71 +3250,28 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
         }
         command
     };
-    command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = command.stdin(Stdio::piped()).spawn().map_err(|error| format!("Could not start the server: {error}"))?;
-    app::child_job::bind(&child);
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
     let server_id = instance.id.clone();
-    if let Some(output) = stdout {
-        let handle = app.clone();
-        let event_id = server_id.clone();
-        let logs = state.logs.clone();
-        thread::spawn(move || {
-            for line in BufReader::new(output).lines().map_while(Result::ok) {
-                publish_log(
-                    &handle,
-                    &logs,
-                    ServerLogEvent {
-                        server_id: event_id.clone(),
-                        line: strip_ansi(&line),
-                        stream: "stdout".into(),
-                        noise: false,
-                        ansi: if line.contains('\u{1b}') { line.clone() } else { String::new() },
-                        by: String::new(),
-                    },
-                );
+    let shell = !instance.start_script.trim().is_empty();
+    let kept = if cfg!(windows) {
+        let exe = std::env::current_exe().map_err(|error| error.to_string());
+        let data = app.path().monolab_data_dir().map_err(|error| error.to_string());
+        match exe.and_then(|exe| Ok((exe, data?))) {
+            Ok((exe, data)) => server::keeper::launch(&data, &exe, &server_id, &command),
+            Err(error) => Err(server::keeper::Failure::Keeper(error)),
+        }
+    } else {
+        Err(server::keeper::Failure::Keeper(String::new()))
+    };
+    match kept {
+        Ok((kept, ear)) => hold_kept(&app, state, &server_id, shell, kept, ear),
+        Err(server::keeper::Failure::Server(error)) => return Err(format!("Could not start the server: {error}")),
+        Err(server::keeper::Failure::Keeper(error)) => {
+            if !error.is_empty() {
+                record_audit(&app, &server_id, "Server", "Started inside the app", &format!("It stops when the app updates. ({error})"));
             }
-        });
+            hold_own(&app, state, &server_id, shell, command)?;
+        }
     }
-    if let Some(output) = stderr {
-        let handle = app.clone();
-        let event_id = server_id.clone();
-        let logs = state.logs.clone();
-        thread::spawn(move || {
-            for line in BufReader::new(output).lines().map_while(Result::ok) {
-                publish_log(
-                    &handle,
-                    &logs,
-                    ServerLogEvent {
-                        server_id: event_id.clone(),
-                        line: strip_ansi(&line),
-                        stream: "stderr".into(),
-                        noise: false,
-                        ansi: if line.contains('\u{1b}') { line.clone() } else { String::new() },
-                        by: String::new(),
-                    },
-                );
-            }
-        });
-    }
-    let pid = child.id();
-    if !instance.start_script.trim().is_empty() {
-        watch_script_shell(pid);
-    }
-    state.processes.locked().insert(
-        instance.id.clone(),
-        ManagedProcess {
-            child,
-            pid,
-            started_at: SystemTime::now(),
-            stop_requested_at: None,
-            ready: false,
-            stop_when_ready: false,
-            stop_from_log: false,
-            crash_seen: false,
-        },
-    );
     let _ = app.emit("server-status", serde_json::json!({ "serverId": instance.id, "status": "running" }));
     remember_for_web(&app, "server-status", &serde_json::json!({ "serverId": instance.id, "status": "running" }));
     monolink::team::report(&app, &instance.id, "server_started", serde_json::json!({}));
@@ -3501,9 +3591,11 @@ fn write_console(state: &AppState, id: &str, line: &str) -> Result<(), String> {
         process.stop_requested_at = Some(SystemTime::now());
     }
     let line = server::launch::console_line(line)?;
-    let stdin = process.child.stdin.as_mut().ok_or("Could not connect to the server console.")?;
-    stdin.write_all(format!("{line}\n").as_bytes()).map_err(|error| format!("Could not send the command: {error}"))?;
-    stdin.flush().map_err(|error| error.to_string())
+    if is_stop_command(&line) {
+        process.console.tell("stopping");
+    }
+    process.console.send(&format!("{line}\n")).map_err(|error| format!("Could not send the command: {error}"))?;
+    Ok(())
 }
 
 async fn send_console_command_inner(app: &AppHandle, state: &State<'_, AppState>, id: &str, command: &str) -> Result<(), String> {
@@ -3602,10 +3694,8 @@ fn send_process_command(state: &AppState, id: &str, command: &str) -> Result<boo
     let Some(process) = processes.get_mut(id) else {
         return Ok(false);
     };
-    let stdin = process.child.stdin.as_mut().ok_or("Could not connect to the running server's console.")?;
     let command = server::launch::console_line(command)?;
-    stdin.write_all(format!("{command}\n").as_bytes()).map_err(|error| format!("Could not send the server command: {error}"))?;
-    stdin.flush().map_err(|error| error.to_string())?;
+    process.console.send(&format!("{command}\n")).map_err(|error| format!("Could not send the server command: {error}"))?;
     Ok(true)
 }
 
@@ -5407,30 +5497,27 @@ fn sweep_stray_helpers(app: &AppHandle) {
     }
 }
 
-fn shutdown_managed_servers(app: &AppHandle) {
+fn shutdown_managed_servers(app: &AppHandle, only: &dyn Fn(&ManagedProcess) -> bool) {
     let state = app.state::<AppState>();
-    let pending = {
+    let pending: HashSet<String> = {
         let mut processes = state.processes.locked();
-        for process in processes.values_mut() {
-            if let Some(stdin) = process.child.stdin.as_mut() {
-                let _ = stdin.write_all(b"stop\n");
-                let _ = stdin.flush();
-            }
+        for process in processes.values_mut().filter(|one| only(one)) {
+            let _ = process.send_stop();
             if process.stop_requested_at.is_none() {
                 process.stop_requested_at = Some(SystemTime::now());
             }
         }
-        processes.len()
+        processes.iter().filter(|(_, one)| only(one)).map(|(id, _)| id.clone()).collect()
     };
-    if pending == 0 {
+    if pending.is_empty() {
         return;
     }
     let deadline = Instant::now() + Duration::from_secs(25);
     loop {
         {
             let mut processes = state.processes.locked();
-            processes.retain(|_, process| !matches!(process.child.try_wait(), Ok(Some(_))));
-            if processes.is_empty() {
+            processes.retain(|id, process| !pending.contains(id) || !matches!(process.console.try_wait(), Ok(Some(_))));
+            if !processes.keys().any(|id| pending.contains(id)) {
                 return;
             }
         }
@@ -5440,11 +5527,11 @@ fn shutdown_managed_servers(app: &AppHandle) {
         thread::sleep(Duration::from_millis(250));
     }
     let mut processes = state.processes.locked();
-    for process in processes.values_mut() {
+    for (_, process) in processes.iter_mut().filter(|(id, _)| pending.contains(*id)) {
         kill_process_tree(process.pid);
-        let _ = process.child.kill();
+        process.console.kill();
     }
-    processes.clear();
+    processes.retain(|id, _| !pending.contains(id));
 }
 
 fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
@@ -5639,6 +5726,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             stop_instance,
             force_stop_instance,
             stop_servers_for_update,
+            servers_stopped_by_update,
             app_releases,
             set_server_group,
             rename_server_group,
@@ -6097,6 +6185,9 @@ pub fn run() {
     if first.as_deref() == Some(agent::acp::MCP_STDIO_FLAG) {
         std::process::exit(agent::acp::mcp_stdio_bridge(&args.next().unwrap_or_default()));
     }
+    if first.as_deref() == Some(server::keeper::FLAG) {
+        std::process::exit(server::keeper::keep());
+    }
     if first.as_deref() == Some("--export-bindings") {
         let path = args.next().expect("--export-bindings needs a path");
         match export_bindings(std::path::Path::new(&path)) {
@@ -6192,6 +6283,7 @@ pub fn run() {
                 remember_for_web(&handle, app::logbatch::EVENT, &batch);
                 let _ = handle.emit(app::logbatch::EVENT, batch);
             }));
+            attach_kept_servers(app.handle());
             start_backup_scheduler(app.handle().clone());
             start_lag_watcher(app.handle().clone());
             start_rewind_watcher(app.handle().clone());
@@ -6259,7 +6351,7 @@ pub fn run() {
                 agent::claude_chat::close_all();
                 agent::codex_chat::close_all();
                 agent::acp::close_all();
-                shutdown_managed_servers(handle);
+                shutdown_managed_servers(handle, &|_| true);
                 app::db::close();
             }
         });

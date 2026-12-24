@@ -11,6 +11,7 @@ pub mod drive;
 pub mod events;
 pub mod history;
 pub mod java;
+pub mod keeper;
 pub mod kinds;
 pub mod lag;
 pub mod launch;

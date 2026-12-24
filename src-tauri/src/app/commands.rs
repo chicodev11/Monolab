@@ -388,18 +388,35 @@ pub(crate) fn import_settings(app: AppHandle, source: String) -> Result<ImportSu
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn stop_servers_for_update(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
-    let running = {
-        let processes = state.processes.locked();
-        processes.len()
-    };
-    if running == 0 {
+pub(crate) fn servers_stopped_by_update(state: State<'_, AppState>, version: String) -> Vec<String> {
+    let knows = keeps_servers(&version);
+    state.processes.locked().iter().filter(|(_, one)| !knows || !one.console.is_kept()).map(|(id, _)| id.clone()).collect()
+}
+
+fn keeps_servers(version: &str) -> bool {
+    !newer_version(server::keeper::SINCE, version)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn stop_servers_for_update(app: AppHandle, state: State<'_, AppState>, version: String) -> Result<usize, String> {
+    let stopping = servers_stopped_by_update(state, version.clone()).len();
+    if stopping == 0 {
         return Ok(0);
     }
     let handle = app.clone();
-    off_runtime(move || shutdown_managed_servers(&handle));
-    record_audit(&app, "", "App", "Servers stopped before update", "All running servers were stopped before installing the update.");
-    Ok(running)
+    off_runtime(move || {
+        let knows = keeps_servers(&version);
+        shutdown_managed_servers(&handle, &|one| !knows || !one.console.is_kept());
+    });
+    record_audit(
+        &app,
+        "",
+        "App",
+        "Servers stopped before update",
+        "Servers that can't run without the app were stopped before installing.",
+    );
+    Ok(stopping)
 }
 
 const APP_RELEASES: &str = "https://api.github.com/repos/chicodev11/Monolab/releases?per_page=60";
@@ -508,7 +525,8 @@ async fn install_update(app: AppHandle, update: tauri_plugin_updater::Update, ve
         .await
         .map_err(|error| format!("Could not download version {version}: {error}"))?;
     let handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || stop_servers_for_update(handle.clone(), handle.state::<AppState>()))
+    let wanted = version.to_string();
+    tauri::async_runtime::spawn_blocking(move || stop_servers_for_update(handle.clone(), handle.state::<AppState>(), wanted))
         .await
         .map_err(|error| error.to_string())??;
     update.install(bytes).map_err(|error| format!("Could not install version {version}: {error}"))?;
