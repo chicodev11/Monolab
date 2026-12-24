@@ -13,6 +13,7 @@ pub mod markdown;
 pub mod net;
 pub mod paths;
 pub mod progress;
+pub mod revive;
 pub mod shell;
 pub mod store;
 pub mod tray;

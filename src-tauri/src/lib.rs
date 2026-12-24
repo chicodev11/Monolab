@@ -6269,6 +6269,7 @@ pub fn run() {
             }
             app::tray::build(app.handle())?;
             fit_main_to_screen(app.handle());
+            app::revive::watch(app.handle());
             if !std::env::args().any(|one| one == app::tray::HIDDEN_ARG) {
                 app::tray::show_main(app.handle());
             }
@@ -6345,6 +6346,11 @@ pub fn run() {
         .build(app_context())
         .expect("error while running Monolab")
         .run(|handle, event| {
+            if let RunEvent::ExitRequested { api, code: None, .. } = &event {
+                if app::revive::reviving() {
+                    api.prevent_exit();
+                }
+            }
             if matches!(event, RunEvent::Exit) {
                 monolink::account::stop(handle);
                 app::updates::stop();
