@@ -89,6 +89,12 @@ pub fn turn(key: &str) -> Arc<tokio::sync::Mutex<()>> {
     all.entry(key.to_string()).or_default().clone()
 }
 
+pub fn forget(id: &str) {
+    if let Some(all) = LISTS.locked().as_mut() {
+        all.retain(|key, _| key.split('|').next() != Some(id));
+    }
+}
+
 pub fn region_stamps(rows: &[(String, u64, u64)]) -> RegionStamps {
     rows.iter().filter_map(|(name, at, size)| super::trim::region_coords(name).map(|spot| (spot, (*at, *size)))).collect()
 }

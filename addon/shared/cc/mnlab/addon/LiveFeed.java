@@ -329,8 +329,9 @@ final class LiveFeed {
                 float pitch,
                 float body,
                 boolean sneak,
-                String hand) {
-            people.put(uuid.toString(), new Json()
+                String hand,
+                boolean dead) {
+            Json one = new Json()
                     .put("n", name)
                     .put("u", uuid.toString())
                     .put("w", world)
@@ -342,8 +343,8 @@ final class LiveFeed {
                     .put("body", Math.round(body))
                     .put("sw", swings.getOrDefault(uuid, 0))
                     .put("sneak", sneak)
-                    .put("hand", hand)
-                    .end());
+                    .put("hand", hand);
+            people.put(uuid.toString(), (dead ? one.put("dead", true) : one).end());
         }
 
         void view(UUID uuid, String json) {
@@ -371,18 +372,19 @@ final class LiveFeed {
                 double height,
                 String group,
                 String item,
-                String name) {
+                String name,
+                boolean dead) {
             if (resting) {
                 return;
             }
             String head = new Json().put("i", id).put("u", uuid.toString()).put("t", type).put("w", world).end();
-            String tail = new Json()
+            Json rest = new Json()
                     .put("wd", width)
                     .put("ht", height)
                     .put("k", group)
                     .put("it", item)
-                    .put("nm", name)
-                    .end();
+                    .put("nm", name);
+            String tail = (dead ? rest.put("dead", true) : rest).end();
             String spot = new Json().fine("x", x).fine("y", y).fine("z", z).put("yaw", Math.round(yaw)).end();
             String move = fine(x) + "," + fine(y) + "," + fine(z) + "," + Math.round(yaw);
             things.put(id, new WatchLine.Thing(head + tail, move, join(head, spot, tail)));

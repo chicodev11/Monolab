@@ -118,7 +118,8 @@ final class LiveWatch implements Listener {
                     spot.getPitch(),
                     player.getBodyYaw(),
                     player.isSneaking(),
-                    held.isAir() ? null : held.getKey().toString());
+                    held.isAir() ? null : held.getKey().toString(),
+                    player.isDead());
         }
         for (UUID uuid : feed.eyes()) {
             Player player = Bukkit.getPlayer(uuid);
@@ -155,7 +156,8 @@ final class LiveWatch implements Listener {
                         box.getHeight(),
                         one instanceof Enemy ? "h" : one instanceof Ageable ? "p" : one instanceof Item ? "i" : "o",
                         one instanceof Item item ? item.getItemStack().getType().getKey().toString() : null,
-                        one.customName() == null ? null : PlainTextComponentSerializer.plainText().serialize(one.customName()));
+                        one.customName() == null ? null : PlainTextComponentSerializer.plainText().serialize(one.customName()),
+                        one.isDead());
             }
         }
         for (World world : Bukkit.getWorlds()) {

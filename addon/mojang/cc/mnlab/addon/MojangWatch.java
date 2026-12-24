@@ -127,7 +127,8 @@ final class MojangWatch {
                         player.getXRot(),
                         player.yBodyRot,
                         player.isShiftKeyDown(),
-                        itemId(player.getMainHandItem()));
+                        itemId(player.getMainHandItem()),
+                        !player.isAlive());
             }
         }
         for (ServerLevel level : server.getAllLevels()) {
@@ -163,7 +164,8 @@ final class MojangWatch {
                     one.getBbHeight(),
                     one instanceof Enemy ? "h" : one instanceof AgeableMob ? "p" : one instanceof ItemEntity ? "i" : "o",
                     one instanceof ItemEntity item ? itemId(item.getItem()) : null,
-                    one.getCustomName() == null ? null : one.getCustomName().getString());
+                    one.getCustomName() == null ? null : one.getCustomName().getString(),
+                    !one.isAlive());
         }
     }
 

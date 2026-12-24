@@ -15,6 +15,7 @@ pub mod nbt_edit;
 pub mod obj;
 pub mod ores;
 pub mod past;
+pub mod structure;
 pub mod surface;
 pub mod terrain;
 pub mod textures;

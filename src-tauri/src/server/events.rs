@@ -492,6 +492,7 @@ pub struct WatchPlayer {
     pub swing: f64,
     pub sneak: bool,
     pub hand: Option<String>,
+    pub dead: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
@@ -510,6 +511,7 @@ pub struct WatchThing {
     pub height: f64,
     pub item: Option<String>,
     pub name: Option<String>,
+    pub dead: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
@@ -810,6 +812,7 @@ pub fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
     let maybe = |one: &serde_json::Value, key: &str| {
         one.get(key).and_then(|found| found.as_str()).filter(|found| !found.is_empty()).map(str::to_owned)
     };
+    let dead = |one: &serde_json::Value| one.get("dead").and_then(|found| found.as_bool()).unwrap_or(false);
     let players = list("players")
         .iter()
         .filter(|one| one.get("n").is_some())
@@ -826,6 +829,7 @@ pub fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
             swing: number(one, "sw"),
             sneak: one.get("sneak").and_then(|found| found.as_bool()).unwrap_or(false),
             hand: maybe(one, "hand"),
+            dead: dead(one),
         })
         .collect();
     let blocks = list("blocks")
@@ -864,6 +868,7 @@ pub fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
             height: number(one, "ht"),
             item: maybe(one, "it"),
             name: maybe(one, "nm"),
+            dead: dead(one),
         })
         .collect();
     let chats = list("chats")

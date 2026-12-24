@@ -10,6 +10,7 @@ import { Icon } from "../ui/Icon";
 import { ContextMenu } from "../ui/ContextMenu";
 import { playerItems } from "./playerItems";
 import { jumpToPlayer } from "../../lib/playerJump";
+import { FALL_MS, redden, tiltAt } from "./deathFall";
 import { dispose, makePerson, reducedMotion, shaded } from "./BlockView3D";
 import { Playback, Track, bodyTurn, turn, type Mark } from "./motion";
 import { FASTEST, STRIDE, posePlayer, type Dress, type Limbs } from "./playerModel";
@@ -111,7 +112,7 @@ const xrayLabel = (kind: XrayKind) => {
   return labels[kind];
 };
 
-type Walker = { body: THREE.Object3D; track: Track; facing: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; eye: number; head: number; pitch: number; holding: boolean };
+type Walker = { body: THREE.Object3D; track: Track; facing: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; eye: number; head: number; pitch: number; holding: boolean; fell: number | null };
 export type Watching = { name: string; eyes: boolean };
 
 function distanceFor(span: number, aspect: number) {
@@ -764,7 +765,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       const playAt = playback.time(now);
       for (const [name, walker] of walkers) {
         const spot = walker.track.at(playAt);
-        walker.body.visible = name !== eyesOf && (deep.shown === null || spot.y < deep.shown);
+        const down = walker.fell === null ? 0 : now - walker.fell;
+        walker.body.visible = name !== eyesOf && down < FALL_MS && (deep.shown === null || spot.y < deep.shown);
+        redden(walker.body, walker.fell !== null);
+        walker.body.rotation.z = walker.fell === null || reducedMotion() ? 0 : tiltAt(down);
+        if (walker.fell !== null && down < FALL_MS) moving = true;
         const step = Math.max(1, now - walker.tick);
         walker.tick = now;
         walker.crouch += ((spot.sneak ? 1 : 0) - walker.crouch) * (reducedMotion() ? 1 : 1 - Math.exp(-Math.min(step, 50) / SNEAK_MS));
@@ -849,6 +854,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
                 const walker = walkers.get(name);
                 if (walker && !closed) {
                   people.remove(walker.body);
+                  redden(walker.body, false);
                   dispose(walker.body);
                   const was = walker.body;
                   walker.body = shaded(makePerson(name, 1, dresses.get(name) ?? undefined, false));
@@ -926,6 +932,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         if (seen.has(name)) continue;
         dirty = true;
         people.remove(walker.body);
+        redden(walker.body, false);
         dispose(walker.body);
         walkers.delete(name);
       }
@@ -937,10 +944,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           const body = shaded(makePerson(one.name, 1, dresses.get(one.name) ?? undefined, false));
           body.visible = !(watchingRef.current?.eyes && watchingRef.current.name === one.name);
           people.add(body);
-          walkers.set(one.name, { body, track: new Track(mark), facing: one.body ?? mark.yaw, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(mark.x - origin.x, mark.y, mark.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: -SWING_MS, sneak: one.sneak, crouch: one.sneak ? 1 : 0, eye: mark.y + EYE, head: mark.yaw, pitch: mark.pitch, holding: !!one.hand });
+          walkers.set(one.name, { body, track: new Track(mark), facing: one.body ?? mark.yaw, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(mark.x - origin.x, mark.y, mark.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: -SWING_MS, sneak: one.sneak, crouch: one.sneak ? 1 : 0, eye: mark.y + EYE, head: mark.yaw, pitch: mark.pitch, holding: !!one.hand, fell: one.dead ? -Infinity : null });
         } else {
           walker.track.push(mark, playback.period);
           walker.holding = !!one.hand;
+          walker.fell = one.dead ? (walker.fell ?? now) : null;
         }
       }
       if (firstRef.current && walkers.has(firstRef.current.name)) {

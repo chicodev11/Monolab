@@ -175,6 +175,63 @@ pub fn block_history(app: &AppHandle, id: &str, args: &Value) -> Result<String, 
     Ok(if found.is_empty() { out } else { format!("{out}\n\n{}", link_note(id)) })
 }
 
+pub fn read_structure(app: &AppHandle, id: &str, args: &Value) -> Result<String, String> {
+    use crate::world::structure::{Structure, MOST_SIDE};
+    let instance = crate::instance_by_id(app, id)?;
+    let spot = |name: &str| -> Result<i32, String> {
+        let value = whole(args, name).ok_or_else(|| format!("`{name}` is required."))?;
+        i32::try_from(value).ok().filter(|one| one.abs() <= 30_000_000).ok_or_else(|| format!("`{name}` is outside the world."))
+    };
+    let bounds = crate::world::blockview::Bounds::fit(spot("x1")?, spot("y1")?, spot("z1")?, spot("x2")?, spot("y2")?, spot("z2")?);
+    let (x, y, z) = (bounds.width(), bounds.height(), bounds.depth());
+    if x > MOST_SIDE || y > MOST_SIDE || z > MOST_SIDE {
+        return Err(format!(
+            "That area is at least {x} x {y} x {z} blocks. Read at most {MOST_SIDE} blocks per side; split it into parts."
+        ));
+    }
+    let asked = world_id(word(args, "world"));
+    let world = if asked.is_empty() { "minecraft:overworld".to_string() } else { asked };
+    let layers = args.get("layers").and_then(Value::as_bool).unwrap_or(true);
+    let around = crate::world::things::ThingArea {
+        world: world.clone(),
+        x0: bounds.x0,
+        z0: bounds.z0,
+        x1: bounds.x1,
+        z1: bounds.z1,
+        past: String::new(),
+    };
+    let (regions, things) = tauri::async_runtime::block_on(async {
+        crate::world::keep::forget(id);
+        let regions = crate::server::commands::area_regions(app, &instance, bounds, &world, "").await;
+        (regions, crate::world::things::saved_things(app.clone(), id.to_string(), around).await.unwrap_or_default())
+    });
+    let body = Structure::read(bounds, &regions?).text(&word(args, "match").to_ascii_lowercase(), layers);
+    let mut kinds: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for one in things {
+        let (x, y, z) = (one.x.floor() as i32, one.y.floor() as i32, one.z.floor() as i32);
+        if x >= bounds.x0 && x <= bounds.x1 && y >= bounds.y0 && y <= bounds.y1 && z >= bounds.z0 && z <= bounds.z1 {
+            kinds.entry(one.kind).or_default().push(format!("{x} {y} {z}"));
+        }
+    }
+    let mut entities = String::new();
+    if !kinds.is_empty() {
+        let rows: Vec<String> = kinds.iter().take(40).map(|(kind, at)| format!("{kind} x{} (first at {})", at.len(), at[0])).collect();
+        entities = format!("\nEntities: {}\n", rows.join(", "));
+        if kinds.keys().any(|one| one.contains("contraption")) {
+            entities.push_str("Blocks that move as a contraption are part of that entity, so their places look empty.\n");
+        }
+    }
+    let state = if crate::is_running(&tauri::Manager::state::<crate::AppState>(app), id) {
+        "The server is running and this is its last save, so changes of the last few minutes can be missing. The console command `save-all flush` saves now."
+    } else {
+        "The server is off, so this is the current world."
+    };
+    Ok(format!(
+        "{} {} {} to {} {} {} in {world}. {state}\n{body}{entities}",
+        bounds.x0, bounds.y0, bounds.z0, bounds.x1, bounds.y1, bounds.z1
+    ))
+}
+
 fn text_of<'a>(one: &'a Value, key: &str) -> &'a str {
     one.get(key).and_then(Value::as_str).unwrap_or_default()
 }

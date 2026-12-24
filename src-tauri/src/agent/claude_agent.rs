@@ -447,6 +447,7 @@ pub(crate) fn briefing(instance: &crate::ServerInstance, dir: &Path) -> String {
 
 ## Which tool for what
 - What happened in the world (who broke or placed something, where someone died, who plays most): world_overview, block_history, list_deaths, player_positions and player_stats. Link the places you name the way their results show.
+- What is built somewhere (a factory, a farm, redstone, a Create machine that doesn't work): read_structure gives a whole area at once with states, speed and stress. Never probe blocks one by one with commands.
 - Studio files (scoreboards, menus, dialogs, rules... in plugins/Monolab/studio/, or plugins/data/monolab/studio/ on Pumpkin) are JSON: read AGENTS.md in that folder before writing one, and status.json there after.
 - The user's own to-dos and memos are in the Memo tab: read_memo shows them, update_todo adds or checks off to-dos.
 - If git_status says the server folder is a git repository, offer to commit your changes with git_commit when a task is done; never push.{HOW}"#,

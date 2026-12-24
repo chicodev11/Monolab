@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { WatchChat, WatchState, WatchThing } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { dispose } from "./BlockView3D";
+import { FALL_MS, redden, tiltAt } from "./deathFall";
 import { gripOf } from "./playerModel";
 import type { MobBook } from "./mobBook";
 import { Track, type Playback, type Pose } from "./motion";
@@ -19,7 +20,7 @@ const RAIN_HIGH = 30;
 const GROUP_COLORS: Record<string, number> = { h: 0x9c4f4a, p: 0x7d9a5c, i: 0xa08a64, o: 0x8a8a8a };
 
 type Spot = Pose;
-type Thing = { root: THREE.Object3D; track: Track; key: string; item: boolean; kind: string; size: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; resting: boolean; shaded: boolean };
+type Thing = { root: THREE.Object3D; track: Track; key: string; item: boolean; kind: string; size: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; resting: boolean; shaded: boolean; fell: number | null };
 type Held = { item: string; mesh: THREE.Mesh };
 type Bubble = { sprite: THREE.Sprite; until: number };
 type Body = { body: THREE.Object3D };
@@ -148,6 +149,7 @@ export class LiveThings {
   private dress(thing: Thing) {
     const layers = thing.item ? null : this.book.layers(thing.kind, false);
     if (!layers) return;
+    redden(thing.root, false);
     for (const one of [...thing.root.children]) {
       if (one instanceof THREE.Sprite) continue;
       thing.root.remove(one);
@@ -158,6 +160,7 @@ export class LiveThings {
     figure.userData.figure = true;
     thing.root.add(figure);
     thing.dressed = true;
+    redden(thing.root, thing.fell !== null);
     this.wake(thing);
     this.shade(thing, thing.shaded);
   }
@@ -224,12 +227,13 @@ export class LiveThings {
     }
     const spot = spotOf(one);
     const now = performance.now();
-    const thing: Thing = { root, track: new Track({ ...spot, at }), key: one.item ?? one.kind, item, kind: one.kind, size: THREE.MathUtils.clamp((one.height || boundsOf(one.kind, 1).height) / boundsOf(one.kind, 1).height, 0.2, 16), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now, resting: false, shaded: true };
+    const thing: Thing = { root, track: new Track({ ...spot, at }), key: one.item ?? one.kind, item, kind: one.kind, size: THREE.MathUtils.clamp((one.height || boundsOf(one.kind, 1).height) / boundsOf(one.kind, 1).height, 0.2, 16), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now, resting: false, shaded: true, fell: null };
     this.dress(thing);
     return thing;
   }
 
   private free(root: THREE.Object3D) {
+    redden(root, false);
     root.traverse((one) => {
       if (one instanceof THREE.Mesh && one.userData.sharedGeometry) {
         (one.material as THREE.Material).dispose();
@@ -260,6 +264,12 @@ export class LiveThings {
         dirty = true;
         continue;
       }
+      if (one.dead && !thing.item && thing.fell === null) {
+        thing.fell = now;
+        redden(thing.root, true);
+        this.wake(thing);
+        dirty = true;
+      }
       const next = spotOf(one);
       const was = thing.track.last;
       if (next.x === was.x && next.y === was.y && next.z === was.z && next.yaw === was.yaw) continue;
@@ -269,6 +279,10 @@ export class LiveThings {
     }
     for (const [id, thing] of this.things) {
       if (seen.has(id)) continue;
+      if (showing && state && thing.fell !== null && now - thing.fell < FALL_MS) {
+        dirty = true;
+        continue;
+      }
       this.group.remove(thing.root);
       this.free(thing.root);
       this.things.delete(id);
@@ -373,6 +387,7 @@ export class LiveThings {
     const bob = bobbing ? Math.sin(now / 400 + thing.track.last.x) * 0.06 : 0;
     thing.root.position.set(at.x - this.origin.x, at.y + bob, at.z - this.origin.z);
     if (!thing.item) thing.root.rotation.y = (-at.yaw * Math.PI) / 180;
+    if (thing.fell !== null) thing.root.rotation.z = this.still() ? 0 : tiltAt(now - thing.fell);
     if (!thing.dressed) return false;
     const step = Math.max(1, now - thing.tick);
     thing.tick = now;
@@ -392,14 +407,15 @@ export class LiveThings {
     const playAt = this.playback.time(now) - Math.max(0, THING_MS - this.playback.period);
     let moving = false;
     for (const thing of this.things.values()) {
-      thing.root.visible = cut === null || thing.root.position.y < cut;
+      const falling = thing.fell !== null && now - thing.fell < FALL_MS;
+      thing.root.visible = (thing.fell === null || falling) && (cut === null || thing.root.position.y < cut);
       const away = thing.root.position.distanceTo(eye);
       if (away < SHADOW_REACH !== thing.shaded) this.shade(thing, away < SHADOW_REACH);
       const bobbing = thing.item && away < BOB_REACH && !this.still();
       if (bobbing) this.wake(thing);
       else if (thing.resting) continue;
       const swinging = this.place(thing, playAt, now, bobbing);
-      if (swinging || bobbing || playAt < thing.track.last.at) moving = true;
+      if (swinging || bobbing || falling || playAt < thing.track.last.at) moving = true;
       else this.rest(thing);
     }
     for (const [name, bubble] of this.bubbles) {

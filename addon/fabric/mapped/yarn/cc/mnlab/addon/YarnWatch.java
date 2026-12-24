@@ -115,7 +115,8 @@ final class YarnWatch {
                         player.getPitch(),
                         player.bodyYaw,
                         player.isSneaking(),
-                        itemId(player.getMainHandStack()));
+                        itemId(player.getMainHandStack()),
+                        !player.isAlive());
             }
         }
         for (ServerWorld level : server.getWorlds()) {
@@ -151,7 +152,8 @@ final class YarnWatch {
                     one.getHeight(),
                     one instanceof Monster ? "h" : one instanceof PassiveEntity ? "p" : one instanceof ItemEntity ? "i" : "o",
                     one instanceof ItemEntity item ? itemId(item.getStack()) : null,
-                    one.getCustomName() == null ? null : one.getCustomName().getString());
+                    one.getCustomName() == null ? null : one.getCustomName().getString(),
+                    !one.isAlive());
         }
     }
 

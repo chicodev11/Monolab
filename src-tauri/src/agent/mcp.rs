@@ -172,7 +172,8 @@ Paths are relative to the server folder and cannot leave it. \
 live_settings / set_gamerule change a running server without a restart; rewind_history / rewind_restore undo file changes. \
 Plugin servers (Paper/Purpur/Folia) take plugins, Fabric/NeoForge/Forge take mods.";
 
-const LOCAL_ONLY: &[&str] = &["read_memo", "update_todo", "list_core_versions", "create_server", "block_history", "player_stats"];
+const LOCAL_ONLY: &[&str] =
+    &["read_memo", "update_todo", "list_core_versions", "create_server", "block_history", "player_stats", "read_structure"];
 
 const APP_WIDE: &[&str] = &["list_servers", "list_core_versions", "create_server"];
 
@@ -628,6 +629,7 @@ const TOOLS: &[Tool] = &[
     Tool { name: "list_players", description: "Whitelist, ops, bans and known players of a server.", args: &[SERVER], read_only: true, destructive: false },
     Tool { name: "world_overview", description: "The server's worlds (dimension id, size, last change), the world spawn and the user's map bookmarks. Call it first when the user names a place like \"spawn\" or \"my base\" to get its coordinates.", args: &[SERVER], read_only: true, destructive: false },
     Tool { name: "block_history", description: "Who broke or placed which blocks, from the Monolab add-on's block log (Paper, Purpur, Leaf, Folia). Reads one day at a time: for \"last night\" ask for both days. Returns totals per player and the newest changes with coordinates.", args: &[SERVER, ("day", "string", "Day as YYYY-MM-DD (default: the newest day kept).", false), ("from", "string", "Earliest time of day, HH:MM (optional).", false), ("to", "string", "Latest time of day, HH:MM (optional).", false), ("player", "string", "Only this player (optional).", false), ("world", "string", "Dimension id such as minecraft:overworld (optional).", false), ("x", "integer", "Centre X of the area (give z too).", false), ("z", "integer", "Centre Z of the area.", false), ("radius", "integer", "Blocks around x and z (default 32).", false), ("action", "string", "break, place, explode, burn, change (by a mob) or rollback (optional). Players named #creeper, #tnt, #fire and so on are causes, not people.", false), ("block", "string", "Part of a block id, e.g. chest (optional).", false), ("limit", "integer", "Most changes to list (default 40, max 200).", false)], read_only: true, destructive: false },
+    Tool { name: "read_structure", description: "Read a building or terrain in one call, with the server on or off: every block state (facing, axis, power...) as layer drawings, counts, and block data (chest contents, signs, Create speed, stress and overstressed networks, tanks, boilers). Use it instead of probing blocks with commands. At most 64 blocks per side; read big builds in parts.", args: &[SERVER, ("x1", "integer", "One corner.", true), ("y1", "integer", "One corner.", true), ("z1", "integer", "One corner.", true), ("x2", "integer", "Opposite corner.", true), ("y2", "integer", "Opposite corner.", true), ("z2", "integer", "Opposite corner.", true), ("world", "string", "Dimension id (default minecraft:overworld).", false), ("match", "string", "Only blocks whose state contains one of these comma-separated words, e.g. \"create:,redstone\"; the rest is drawn as # (optional).", false), ("layers", "boolean", "false for counts and block data without the drawings (default true).", false)], read_only: true, destructive: false },
     Tool { name: "list_deaths", description: "Where, when and how players died, newest first.", args: &[SERVER, ("player", "string", "Only this player (optional).", false), ("limit", "integer", "Most deaths to list (default 40, max 200).", false)], read_only: true, destructive: false },
     Tool { name: "player_positions", description: "Where each player was when the server last saved them.", args: &[SERVER, ("player", "string", "Only this player (optional).", false)], read_only: true, destructive: false },
     Tool { name: "player_stats", description: "Play time, last visit, deaths, kills, blocks mined and distance for every player, or the full game statistics of one player.", args: &[SERVER, ("player", "string", "Player name for the full statistics (optional).", false), ("limit", "integer", "Most players to list (default 40, max 200).", false)], read_only: true, destructive: false },
@@ -1219,6 +1221,7 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
             Ok(linked(&id, world_tools::worlds_text(&worlds, &marks, spawn)))
         }
         "block_history" => world_tools::block_history(app, &id, args).map(Value::String),
+        "read_structure" => world_tools::read_structure(app, &id, args).map(|text| linked(&id, text)),
         "list_deaths" => {
             let deaths = invoke(app, "list_deaths", with(json!({})))?;
             let none = deaths.as_array().is_none_or(|all| all.is_empty());
@@ -1491,7 +1494,7 @@ mod tests {
 
     #[test]
     fn world_tools_only_read() {
-        for name in ["world_overview", "block_history", "list_deaths", "player_positions", "player_stats"] {
+        for name in ["world_overview", "block_history", "read_structure", "list_deaths", "player_positions", "player_stats"] {
             let tool = super::TOOLS.iter().find(|tool| tool.name == name).unwrap_or_else(|| panic!("{name}"));
             assert!(tool.read_only && !tool.destructive, "{name}");
         }

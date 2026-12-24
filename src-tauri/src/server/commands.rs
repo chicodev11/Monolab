@@ -3178,12 +3178,33 @@ pub(crate) async fn read_area(
     extra: Vec<String>,
 ) -> Result<world::blockview::BlockBox, String> {
     let bounds = world::blockview::Bounds::fit(area.x0, area.y0, area.z0, area.x1, area.y1, area.z1);
+    let regions = area_regions(app, instance, bounds, &area.world, &area.past).await?;
+    let (app, instance) = (app.clone(), instance.clone());
+    let palettes = app.state::<AppState>().map_palettes.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        off_runtime(move || {
+            let (palette, _) = world::tiles::instance_palette(&app, &instance, &palettes);
+            let (palette, _) = world::mappacks::packed_palette(&app, &instance, palette, &world::modjars::mod_jars(&app, &instance));
+            world::blockview::read_box(bounds, &regions, area.deep).packed(area.packed).finish(&palette, &extra)
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+pub(crate) async fn area_regions(
+    app: &AppHandle,
+    instance: &ServerInstance,
+    bounds: world::blockview::Bounds,
+    world: &str,
+    past: &str,
+) -> Result<Vec<world::blockview::RegionBytes>, String> {
     let level = level_name_any(app, instance).await;
-    let folders = world::blockview::region_candidates(&level, &area.world);
+    let folders = world::blockview::region_candidates(&level, world);
     if folders.is_empty() {
         return Err("This world name can't be read.".into());
     }
-    let past = world::past::find(app, instance, &area.world, &area.past).await?;
+    let past = world::past::find(app, instance, world, past).await?;
     let mut regions: Vec<world::blockview::RegionBytes> = Vec::new();
     let (folder, stamps) = world::keep::regions(app, instance, &folders).await;
     for (rx, rz) in bounds.regions() {
@@ -3202,17 +3223,7 @@ pub(crate) async fn read_area(
         }
         regions.push(((rx, rz), found));
     }
-    let (app, instance) = (app.clone(), instance.clone());
-    let palettes = app.state::<AppState>().map_palettes.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        off_runtime(move || {
-            let (palette, _) = world::tiles::instance_palette(&app, &instance, &palettes);
-            let (palette, _) = world::mappacks::packed_palette(&app, &instance, palette, &world::modjars::mod_jars(&app, &instance));
-            world::blockview::read_box(bounds, &regions, area.deep).packed(area.packed).finish(&palette, &extra)
-        })
-    })
-    .await
-    .map_err(|error| error.to_string())
+    Ok(regions)
 }
 
 #[tauri::command(async)]

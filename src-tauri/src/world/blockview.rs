@@ -136,6 +136,10 @@ impl Section {
         self.block_states.as_ref().map(|one| one.palette.iter().map(|entry| bare(entry_name(entry))).collect()).unwrap_or_default()
     }
 
+    pub(super) fn full_states(&self) -> Vec<String> {
+        self.block_states.as_ref().map(|one| one.palette.iter().map(full_state).collect()).unwrap_or_default()
+    }
+
     pub(super) fn biome(&self) -> Option<&str> {
         self.biomes.as_ref()?.palette.first().map(String::as_str)
     }
@@ -288,16 +292,30 @@ fn prop_text(value: &fastnbt::Value) -> Option<String> {
     }
 }
 
+fn entry_props(entry: &fastnbt::Value) -> Option<Vec<(String, String)>> {
+    let fastnbt::Value::Compound(map) = entry else { return None };
+    let Some(fastnbt::Value::Compound(props)) = map.get("Properties").or_else(|| map.get("properties")) else { return None };
+    Some(props.iter().filter_map(|(key, value)| prop_text(value).map(|text| (key.clone(), text))).collect())
+}
+
 fn entry_state(entry: &fastnbt::Value) -> String {
     let name = entry_name(entry);
-    let fastnbt::Value::Compound(map) = entry else {
-        return name.to_string();
-    };
-    let Some(fastnbt::Value::Compound(props)) = map.get("Properties").or_else(|| map.get("properties")) else {
-        return name.to_string();
-    };
-    let list: Vec<(String, String)> = props.iter().filter_map(|(key, value)| prop_text(value).map(|text| (key.clone(), text))).collect();
-    join_state(name, list)
+    match entry_props(entry) {
+        Some(list) => join_state(name, list),
+        None => name.to_string(),
+    }
+}
+
+fn full_state(entry: &fastnbt::Value) -> String {
+    let name = bare(entry_name(entry));
+    let mut props = entry_props(entry).unwrap_or_default();
+    props.retain(|(key, value)| key != "waterlogged" || value == "true");
+    if props.is_empty() {
+        return name;
+    }
+    props.sort();
+    let inner: Vec<String> = props.into_iter().map(|(key, value)| format!("{key}={value}")).collect();
+    format!("{name}[{}]", inner.join(","))
 }
 
 fn join_state(name: &str, mut props: Vec<(String, String)>) -> String {

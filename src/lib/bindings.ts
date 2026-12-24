@@ -3237,6 +3237,7 @@ export type WatchPlayer = {
 	swing: number | null,
 	sneak: boolean,
 	hand: string | null,
+	dead: boolean,
 };
 
 export type WatchScreen = {
@@ -3289,6 +3290,7 @@ export type WatchThing = {
 	height: number | null,
 	item: string | null,
 	name: string | null,
+	dead: boolean,
 };
 
 export type WatchView = {
