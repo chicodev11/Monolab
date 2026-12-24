@@ -1543,7 +1543,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         {past && <span className="map-note">{tr("Past: {0}", [pastDate(past.at)])}</span>}
         {live && !past && <span className="block-view-live">{tr("Live")}</span>}
         {saved && <span className="map-note" data-tip={tr("Faded players and entities stand where the world was last saved.")}>{tr("Faded: last save")}</span>}
-        <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : travelling && past ? tr("Reading the backup…") : painting ? tr("Applying resource packs…") : flying ? tr("WASD to fly, Space and Shift to go up and down, Esc to stop") : tr("Right-drag to turn")}</span>
+        <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : travelling && past ? tr("Reading past terrain…") : painting ? tr("Applying resource packs…") : flying ? tr("WASD to fly, Space and Shift to go up and down, Esc to stop") : tr("Right-drag to turn")}</span>
         {flying && <span className="map-note" data-tip={tr("Scroll to change the speed")}>{tr("{0} blocks/s", [Math.round(quick)])}</span>}
       </div>
       {!flying && <div className="map-float map-float-zoom map-float-box">

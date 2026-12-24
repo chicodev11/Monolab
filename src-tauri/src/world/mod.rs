@@ -16,6 +16,7 @@ pub mod obj;
 pub mod ores;
 pub mod past;
 pub mod surface;
+pub mod terrain;
 pub mod textures;
 pub mod things;
 pub mod tiles;

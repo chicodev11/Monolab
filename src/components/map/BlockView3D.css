@@ -33,8 +33,13 @@
 .map-pack .checkbox > span > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-pack img, .map-pack .checkbox svg { flex: none; width: 28px; height: 28px; border-radius: 6px; }
 .map-pack small { display: block; color: var(--text-2); }
-.map-float-past { bottom: 64px; left: 12px; display: flex; align-items: center; gap: 8px; width: min(620px, calc(100% - 128px)); padding: 8px 12px; font-size: var(--fs-label); }
+.map-float-past { bottom: 64px; left: 12px; display: grid; gap: 8px; width: min(620px, calc(100% - 128px)); padding: 8px 12px; font-size: var(--fs-label); }
 .map-float-past p { margin: 0; color: var(--text-2); }
+.past-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.past-record { min-height: 32px; }
+.past-switch { display: flex; align-items: center; gap: 8px; }
+.past-record small { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.past-record button { margin-left: auto; }
 .past-track { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .past-track input { width: 100%; margin: 0; accent-color: var(--primary); cursor: pointer; }
 .past-dots { display: flex; justify-content: space-between; padding: 0 6px; }

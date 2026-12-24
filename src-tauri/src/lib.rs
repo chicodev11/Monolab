@@ -34,6 +34,7 @@ use world::mappacks::*;
 use world::ores::*;
 use world::past::*;
 use world::surface::*;
+use world::terrain::*;
 use world::things::*;
 use world::tiles::*;
 
@@ -5719,6 +5720,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             surface_regions,
             surface_tile,
             past_points,
+            terrain_state,
+            set_terrain_record,
+            clear_terrain_record,
             saved_things,
             find_blocks,
             clips,
@@ -6164,6 +6168,7 @@ pub fn run() {
             if let Ok(root) = app.path().monolab_data_dir() {
                 app::db::open(&root);
                 world::artstore::tidy_later();
+                world::terrain::watch(app.handle().clone());
             }
             app::tray::build(app.handle())?;
             fit_main_to_screen(app.handle());

@@ -12,6 +12,7 @@ use zip::ZipArchive;
 use super::blockview::region_candidates;
 use super::keep;
 use super::modjars::stamp_of;
+use super::terrain;
 use super::trim::region_coords;
 use crate::app::locks::LockExt;
 use crate::{backup_folder, backups, instance_by_id, instance_data_dir, is_far, level_name_any, off_runtime, RegionStamps, ServerInstance};
@@ -19,6 +20,7 @@ use crate::{backup_folder, backups, instance_by_id, instance_data_dir, is_far, l
 const MOST_REGION: u64 = 256 * 1024 * 1024;
 const MOST_KEPT: u64 = 1024 * 1024 * 1024;
 const MOST_LISTS: usize = 256;
+const RECORD: &str = "record:";
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -26,11 +28,13 @@ pub struct PastPoint {
     pub file: String,
     pub at: u64,
     pub note: String,
+    pub recorded: bool,
 }
 
 #[derive(Clone)]
 pub struct Past {
     path: PathBuf,
+    recorded: Option<i64>,
     pub stamp: String,
     pub folder: String,
     pub regions: Arc<RegionStamps>,
@@ -57,7 +61,7 @@ fn open(path: PathBuf, folders: &[String]) -> Option<Past> {
     let stamp = stamp_of(&[(path.to_string_lossy().into_owned(), meta.len(), at)]);
     let key = format!("{stamp}|{}", folders.join("|"));
     if let Some((folder, regions)) = LISTS.locked().as_ref().and_then(|all| all.get(&key)).cloned() {
-        return Some(Past { path, stamp, folder, regions });
+        return Some(Past { path, recorded: None, stamp, folder, regions });
     }
     let (folder, regions) = regions_in(&path, folders).unwrap_or_default();
     let regions = Arc::new(regions);
@@ -67,7 +71,7 @@ fn open(path: PathBuf, folders: &[String]) -> Option<Past> {
         all.clear();
     }
     all.insert(key, (folder.clone(), regions.clone()));
-    Some(Past { path, stamp, folder, regions })
+    Some(Past { path, recorded: None, stamp, folder, regions })
 }
 
 pub async fn find(app: &AppHandle, instance: &ServerInstance, world: &str, file: &str) -> Result<Option<Past>, String> {
@@ -78,6 +82,17 @@ pub async fn find(app: &AppHandle, instance: &ServerInstance, world: &str, file:
         return Err("Past terrain works only for servers on this computer.".into());
     }
     let folders = region_candidates(&level_name_any(app, instance).await, world);
+    if let Some(at) = file.strip_prefix(RECORD) {
+        let at: i64 = at.parse().map_err(|_| "The backup name is malformed.".to_string())?;
+        let (folder, regions) = keep::regions(app, instance, &folders).await;
+        return Ok(Some(Past {
+            path: terrain::db_of(app, &instance.id)?,
+            recorded: Some(at),
+            stamp: format!("record-{at}"),
+            folder,
+            regions,
+        }));
+    }
     let path = backups::pick(&backup_folder(app, instance)?, file)?;
     off_runtime(|| open(path, &folders)).ok_or_else(|| "The backup can't be read.".to_string()).map(Some)
 }
@@ -96,19 +111,24 @@ fn unpack(path: &Path, inside: &str) -> Result<Option<Vec<u8>>, String> {
 
 impl Past {
     pub async fn region(&self, app: &AppHandle, instance: &ServerInstance, rx: i32, rz: i32) -> Result<Option<Vec<u8>>, String> {
-        if !self.regions.contains_key(&(rx, rz)) {
-            return Ok(None);
-        }
+        let Some(today) = self.regions.get(&(rx, rz)).copied() else { return Ok(None) };
         let turn = keep::turn(&format!("past|{}|{}|{rx}|{rz}", self.stamp, self.folder));
         let _held = turn.lock().await;
         let root = instance_data_dir(app, &instance.id)?.join("past-regions");
         off_runtime(|| {
             let place = root.join(&self.stamp).join(keep::folder_name(&self.folder));
-            let name = format!("r.{rx}.{rz}.mca");
+            let plain = format!("r.{rx}.{rz}.mca");
+            let name = if self.recorded.is_some() { keep::file_name(rx, rz, today, "mca") } else { plain.clone() };
             if let Some(bytes) = keep::read(&place.join(&name)) {
                 return Ok(Some(bytes));
             }
-            let found = unpack(&self.path, &format!("{}/{name}", self.folder))?;
+            let found = match self.recorded {
+                Some(at) => {
+                    let now = fs::read(Path::new(&instance.path).join(&self.folder).join(&plain)).ok();
+                    terrain::region_at(&self.path, &self.folder, (rx, rz), at, now.as_deref())?
+                }
+                None => unpack(&self.path, &format!("{}/{plain}", self.folder))?,
+            };
             if let Some(bytes) = &found {
                 keep::save(&place, &keep::prefix(rx, rz), &name, bytes);
                 keep::trim(&root, MOST_KEPT);
@@ -127,14 +147,21 @@ pub(crate) async fn past_points(app: AppHandle, id: String, world: String) -> Re
     }
     let folders = region_candidates(&level_name_any(&app, &instance).await, &world);
     let vault = backup_folder(&app, &instance)?;
+    let db = terrain::db_of(&app, &id)?;
     Ok(off_runtime(|| {
         let mut found: Vec<PastPoint> = crate::in_parallel(backups::list(&vault), |one| {
             let past = open(vault.join(&one.file_name), &folders)?;
-            (!past.regions.is_empty()).then_some(PastPoint { file: one.file_name, at: one.created_at, note: one.note })
+            (!past.regions.is_empty()).then_some(PastPoint { file: one.file_name, at: one.created_at, note: one.note, recorded: false })
         })
         .into_iter()
         .flatten()
         .collect();
+        found.extend(terrain::times(&db, &folders).into_iter().map(|at| PastPoint {
+            file: format!("{RECORD}{at}"),
+            at: at.unsigned_abs(),
+            note: String::new(),
+            recorded: true,
+        }));
         found.sort_by_key(|one| one.at);
         found
     }))

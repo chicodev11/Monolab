@@ -163,6 +163,77 @@ pub(super) fn chunk_at(bytes: &[u8], cx: i32, cz: i32) -> Option<Chunk> {
     fastnbt::from_bytes::<Chunk>(&payload(bytes, offset)?).ok()
 }
 
+#[derive(Serialize, Deserialize)]
+struct KeptStates {
+    palette: Vec<String>,
+    data: Option<fastnbt::LongArray>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct KeptSection {
+    #[serde(rename = "Y", default)]
+    y: i8,
+    block_states: KeptStates,
+    biomes: Option<KeptStates>,
+}
+
+#[derive(Serialize)]
+struct KeptChunk {
+    sections: Vec<KeptSection>,
+}
+
+fn kept_states(states: &States) -> KeptStates {
+    let names: Vec<String> = states.palette.iter().map(entry_state).collect();
+    let bits = block_bits(names.len());
+    let data: &[i64] = states.data.as_deref().unwrap_or(&[]);
+    let mut palette: Vec<String> = Vec::new();
+    let mut moved: Vec<Option<usize>> = vec![None; names.len()];
+    let mut cells = vec![0usize; 4096];
+    for (local, cell) in cells.iter_mut().enumerate() {
+        let pick = if bits == 0 { 0 } else { state_at(data, bits, local) };
+        let Some(slot) = moved.get_mut(pick) else { continue };
+        *cell = *slot.get_or_insert_with(|| {
+            palette.iter().position(|one| *one == names[pick]).unwrap_or_else(|| {
+                palette.push(names[pick].clone());
+                palette.len() - 1
+            })
+        });
+    }
+    let bits = block_bits(palette.len());
+    if bits == 0 {
+        return KeptStates { palette, data: None };
+    }
+    let per = 64 / bits;
+    let packed = cells.chunks(per).map(|run| run.iter().enumerate().fold(0u64, |sum, (at, id)| sum | (*id as u64) << (at * bits)) as i64);
+    KeptStates { palette, data: Some(fastnbt::LongArray::new(packed.collect())) }
+}
+
+pub(super) fn kept_sections(raw: &[u8]) -> Option<Vec<(i32, Vec<u8>)>> {
+    let chunk = fastnbt::from_bytes::<Chunk>(raw).ok()?;
+    chunk
+        .sections
+        .into_iter()
+        .filter_map(|section| Some((section.y, section.block_states.filter(|one| !one.palette.is_empty())?, section.biomes)))
+        .map(|(y, states, biomes)| {
+            let biomes = biomes.map(|one| KeptStates { palette: one.palette, data: one.data });
+            let one = KeptSection { y: 0, block_states: kept_states(&states), biomes };
+            Some((i32::from(y), fastnbt::to_bytes(&one).ok()?))
+        })
+        .collect()
+}
+
+pub(super) fn whole_chunk(sections: &[(i32, Vec<u8>)]) -> Option<Vec<u8>> {
+    let sections = sections
+        .iter()
+        .filter_map(|(y, body)| {
+            let mut one = fastnbt::from_bytes::<KeptSection>(body).ok()?;
+            one.y = i8::try_from(*y).ok()?;
+            Some(one)
+        })
+        .collect();
+    fastnbt::to_bytes(&KeptChunk { sections }).ok()
+}
+
 fn chunks_in(b: &Bounds, rx: i32, rz: i32, bytes: Option<&[u8]>) -> Vec<(i32, i32, Option<Chunk>)> {
     let (cx0, cx1) = ((b.x0.max(rx * 512)) >> 4, (b.x1.min(rx * 512 + 511)) >> 4);
     let (cz0, cz1) = ((b.z0.max(rz * 512)) >> 4, (b.z1.min(rz * 512 + 511)) >> 4);

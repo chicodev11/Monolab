@@ -323,6 +323,9 @@ export const commands = {
 	colors: string,
 } | null>("surface_tile", { id, world, rx, rz, step, past }),
 	pastPoints: (id: string, world: string) => __TAURI_INVOKE<PastPoint[]>("past_points", { id, world }),
+	terrainState: (id: string) => __TAURI_INVOKE<TerrainState>("terrain_state", { id }),
+	setTerrainRecord: (id: string, on: boolean) => __TAURI_INVOKE<TerrainState>("set_terrain_record", { id, on }),
+	clearTerrainRecord: (id: string) => __TAURI_INVOKE<TerrainState>("clear_terrain_record", { id }),
 	savedThings: (id: string, area: ThingArea) => __TAURI_INVOKE<SavedThing[]>("saved_things", { id, area }),
 	findBlocks: (id: string, area: ThingArea, high: number, names: string[]) => __TAURI_INVOKE<FoundBlocks>("find_blocks", { id, area, high, names }),
 	clips: (id: string) => __TAURI_INVOKE<ClipList_Serialize>("clips", { id }),
@@ -2214,6 +2217,7 @@ export type PastPoint = {
 	file: string,
 	at: number,
 	note: string,
+	recorded: boolean,
 };
 
 export type PendingCrash = {
@@ -3021,6 +3025,12 @@ export type TeamServerLink = {
 	agents?: boolean,
 	agentPeople?: string[],
 	proposals?: boolean,
+};
+
+export type TerrainState = {
+	on: boolean,
+	busy: boolean,
+	sizeMib: number | null,
 };
 
 export type TestRun = {
