@@ -10,6 +10,7 @@ import { keepSameLive } from "../../lib/same";
 import { period, useAttention } from "../../lib/polling";
 import { useServices } from "../../lib/services";
 import type { PlayerInfo, PlayerDataFile, PlayerHistory } from "../../lib/bindings";
+import { dropPlayerJump, usePlayerJump } from "../../lib/playerJump";
 import { EmptyState, ListRow, DropdownMenu, SegmentedControl, List, SearchField, FilterTabs, Badge } from "../primitives";
 import { fileSize, relativeTime, isOff } from "../../lib/format";
 import { Icon } from "../ui/Icon";
@@ -352,6 +353,16 @@ export function PlayersPage({
       setPlayerInfo((was) => (was && was.player.uuid === player.uuid ? { ...was, failed: String(cause) } : was));
     }
   }
+  const jump = usePlayerJump();
+  const jumpReady = !!jump && jump.server === server.id && loaded;
+  useEffect(() => {
+    if (!jumpReady || !jump) return;
+    dropPlayerJump();
+    const found = players.find((one) => one.name.toLowerCase() === jump.name.toLowerCase());
+    if (found) void openPlayerInfo(found);
+    else onError(tr("{0} isn't in the player list yet.", [jump.name]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpReady]);
   async function advancementsChanged(player: Player, ids: string[], grant: boolean, sent: boolean) {
     if (!sent) {
       const info = await commands.playerInfo(server.id, player.uuid, player.name);

@@ -3330,6 +3330,8 @@
     "One block down": "한 블록 아래로",
     "One block up": "한 블록 위로",
     "First person": "1인칭",
+    "Player info": "플레이어 정보",
+    "{0} isn't in the player list yet.": "{0}이(가) 아직 플레이어 목록에 없어요.",
     "Share with other servers": "다른 서버와 공유",
     "Share the ban list": "차단 목록 공유",
     "Share the whitelist": "화이트리스트 공유",

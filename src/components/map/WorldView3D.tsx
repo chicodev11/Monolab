@@ -9,6 +9,7 @@ import { copyText } from "../../lib/copy";
 import { Icon } from "../ui/Icon";
 import { ContextMenu } from "../ui/ContextMenu";
 import { playerItems } from "./playerItems";
+import { jumpToPlayer } from "../../lib/playerJump";
 import { dispose, makePerson, reducedMotion, shaded } from "./BlockView3D";
 import { Playback, Track, bodyTurn, turn, type Mark } from "./motion";
 import { FASTEST, STRIDE, posePlayer, type Dress, type Limbs } from "./playerModel";
@@ -1775,7 +1776,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           items={playerItems(menu.name, watching, choose, () => {
             const spot = whereIs.current(menu.name);
             if (spot) copyText(spot);
-          })}
+          }, () => jumpToPlayer(serverId, menu.name))}
         />
       )}
       {!flying && (packsOpen || pastOpen || xray || (heightOpen && layered)) && (

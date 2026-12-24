@@ -19,6 +19,7 @@ import { ContextMenu } from "../ui/ContextMenu";
 import { Icon } from "../ui/Icon";
 import { type MapPin } from "../map/pins";
 import { playerItems } from "../map/playerItems";
+import { jumpToPlayer } from "../../lib/playerJump";
 import { copyText } from "../../lib/copy";
 import { ClipsPanel } from "../map/ClipsPanel";
 import { DeathsPanel } from "../map/DeathsPanel";
@@ -844,6 +845,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                     const spot = (live?.players ?? []).find((one) => one.name === playerMenu.pin.label) ?? playerMenu.pin;
                     copyText([spot.x, spot.y, spot.z].filter((one) => typeof one === "number").map(Math.floor).join(" "));
                   },
+                  () => jumpToPlayer(server.id, playerMenu.pin.label),
                 )}
               />
             )}

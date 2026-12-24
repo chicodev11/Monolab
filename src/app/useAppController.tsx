@@ -73,6 +73,7 @@ import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, rea
 import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, ModalStack, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, nextModal, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 import { useFlag } from "../lib/alpha";
 import { dropMapJump, useMapJump } from "../lib/mapJump";
+import { dropPlayerJump, usePlayerJump } from "../lib/playerJump";
 import { turnPage } from "../lib/motion";
 import { mayLeave } from "../lib/leaveGuard";
 
@@ -2723,6 +2724,14 @@ ${payload.plugin}`;
     setError(tr("This server can't be found."));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapJump]);
+  const playerJump = usePlayerJump();
+  useEffect(() => {
+    if (!playerJump) return;
+    const target = instances.find((one) => one.id === playerJump.server);
+    if (target) openManage(target, "players");
+    else dropPlayerJump();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playerJump]);
   async function loadConsoleLogs(instance: Instance) {
     try {
       const stored = await commands.getConsoleLogs(instance.id);
