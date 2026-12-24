@@ -247,7 +247,7 @@ function RawLine({ row }: { row: LogLine }) {
   return <PlainLine row={row} />;
 }
 
-function NoticeLine({ say, tone, player, time, raw }: { say: string; tone: "good" | "info"; player?: string; time?: string; raw: string }) {
+function NoticeLine({ say, tone, player, time, raw }: { say: string; tone: "ready" | "good" | "info"; player?: string; time?: string; raw: string }) {
   return (
     <div className={`console-cmd console-notice ${tone}`} title={raw}>
       {player ? (

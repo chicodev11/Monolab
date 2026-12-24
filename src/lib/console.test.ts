@@ -131,7 +131,7 @@ describe("isErrorTail only matches Java stack lines", () => {
 describe("readNotice in English", () => {
   beforeAll(() => setLanguage("en"));
   test("only reports start, join and leave", () => {
-    expect(readNotice("Done (12.345s)! For help")).toEqual({ say: "Server started!", tone: "good" });
+    expect(readNotice("Done (12.345s)! For help")).toEqual({ say: "Server started!", tone: "ready" });
     expect(readNotice("Steve joined the game")).toEqual({ say: "Steve joined", tone: "good", player: "Steve" });
     expect(readNotice("Alex left the game")).toEqual({ say: "Alex left", tone: "info", player: "Alex" });
     expect(readNotice("[Server] Bob joined the game")).toBeNull();

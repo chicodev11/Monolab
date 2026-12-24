@@ -4,5 +4,7 @@
 .console-item:has(> .console-group) { padding: 4px 0; }
 .console-notice > span:not(.console-cmd-mark, .console-face) { color: var(--text); font-weight: 600; }
 .console-notice.info > span:not(.console-cmd-mark, .console-face) { color: var(--text-3); }
-.console-notice.good > .console-cmd-mark { background: var(--ok-soft); color: var(--ok); }
+.console-notice.good > .console-cmd-mark, .console-notice.ready > .console-cmd-mark { background: var(--ok-soft); color: var(--ok); }
+.console-notice.ready { margin: 0 -6px; padding: 6px 5px; border: 1px solid var(--ok-line); border-radius: var(--r-sm); background: var(--ok-soft); }
+.console-item:has(> .console-notice.ready) { padding: 4px 0; }
 .console-notice > time { color: var(--text-4); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
