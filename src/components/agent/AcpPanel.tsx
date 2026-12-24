@@ -629,7 +629,7 @@ export function AcpPanel({
                   <span>{line.text}</span>
                 </div>
               )}
-              {changes.has(at) && <TurnChanges files={changes.get(at)!} />}
+              {changes.has(at) && <TurnChanges files={changes.get(at)!} server={server.id} />}
               </Fragment>
             ))}
             {asks.map((ask) => (

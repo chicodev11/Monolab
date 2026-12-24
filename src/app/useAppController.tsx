@@ -21,7 +21,8 @@ import { onWeb, onMonolink, monolinkHost, emitHere, listenTo, monolinkWhoAmI, we
 import { type ContextItem } from "../components/ui/ContextMenu";
 import { pickFiles, offerDownload, uploadRaw, pickRawFiles } from "../lib/pickFile";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { fixSlashes, isFullPath, joinPath } from "../lib/agentPath";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { Icon } from "../components/ui/Icon";
 import { MAIN_ONLY_TOOLS, SPLIT_ON, type PaneView } from "../lib/split";
@@ -5053,6 +5054,18 @@ ${payload.plugin}`;
         { label: tr("Copy link"), icon: "copy", onSelect: () => void copyText(link.href) },
         "-",
       );
+    }
+    const agentRow = editable ? null : (target.closest("[data-agent-path]") as HTMLElement | null);
+    if (agentRow) {
+      const { agentPath: path = "", agentServer = "", agentWork } = agentRow.dataset;
+      const owner = instances.find((one) => one.id === agentServer);
+      const work = agentWork !== undefined;
+      const here = isFullPath(path) || work || (!!owner && !owner.remoteHost && !owner.panelHost);
+      const full = async () => (isFullPath(path) ? fixSlashes(path) : joinPath(work ? (await commands.claudeInfo(agentServer)).workspace : owner!.path, path));
+      if (here && !onWeb) items.push({ label: tr("Show in Explorer"), icon: "external", onSelect: () => void full().then(revealItemInDir).catch((cause) => setError(String(cause))) });
+      if (path) items.push({ label: tr("Copy path"), icon: "copy", onSelect: () => void copyText(path) });
+      if (here && !onWeb && !isFullPath(path)) items.push({ label: tr("Copy full path"), icon: "folder", onSelect: () => void full().then(copyText).catch((cause) => setError(String(cause))) });
+      return items;
     }
     const inFiles = page === "instance" && tool === "files" && !!selected && modal === "none";
     const tabPath = inFiles ? (target.closest("[data-tab]") as HTMLElement | null)?.dataset.tab : undefined;

@@ -23,13 +23,13 @@ export function ChangeStat({ added, removed, exact }: { added: number; removed: 
   );
 }
 
-export function TurnChanges({ files }: { files: FileChange[] }) {
+export function TurnChanges({ files, server }: { files: FileChange[]; server: string }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="chat-edits" role="group" aria-label={tr("Changed files")}>
       <span className="chat-edits-title">{tr("Changed files")}</span>
       {files.map((file) => (
-        <div key={file.path} className="agent-change">
+        <div key={file.path} className="agent-change" data-agent-path={file.path} data-agent-server={server}>
           <button type="button" className="agent-change-row" aria-expanded={open === file.path} data-tip={file.path} onClick={() => setOpen(open === file.path ? null : file.path)}>
             <span className={`agent-change-fold ${open === file.path ? "open" : ""}`}>
               <Icon name="chevron" />

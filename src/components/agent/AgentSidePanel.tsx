@@ -76,6 +76,8 @@ function Changes({ server }: { server: string }) {
         <div
           key={one.key}
           className={`agent-change ${one.failed ? "failed" : ""}`}
+          data-agent-path={one.path}
+          data-agent-server={server}
         >
           <button
             type="button"
@@ -139,7 +141,7 @@ function Files({ server, work }: { server: string; work: boolean }) {
   };
   if (view) {
     return (
-      <div className="agent-panel-body file">
+      <div className="agent-panel-body file" data-agent-path={view.path} data-agent-server={server} data-agent-work={work || undefined}>
         <button
           type="button"
           className="agent-files-up"
@@ -154,7 +156,7 @@ function Files({ server, work }: { server: string; work: boolean }) {
   }
   const up = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
   return (
-    <div className="agent-panel-body">
+    <div className="agent-panel-body" data-agent-path={path} data-agent-server={server} data-agent-work={work || undefined}>
       {path && (
         <button
           type="button"
@@ -177,6 +179,9 @@ function Files({ server, work }: { server: string; work: boolean }) {
           key={one.path}
           type="button"
           className="agent-file-row"
+          data-agent-path={one.path}
+          data-agent-server={server}
+          data-agent-work={work || undefined}
           onClick={() => (one.isDir ? setPath(one.path) : openFile(one))}
         >
           <Icon name={one.isDir ? "folder" : "file"} />

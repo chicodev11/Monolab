@@ -969,7 +969,7 @@ export function ClaudeChat({
           return (
             <Fragment key={item.key}>
               {drawItem(item)}
-              {files && <TurnChanges files={files} />}
+              {files && <TurnChanges files={files} server={server.id} />}
             </Fragment>
           );
         })}
@@ -1003,7 +1003,7 @@ export function ClaudeChat({
             <div className="chat-attached">
               {screen && <ScreenChip screen={screen} />}
               {attached.map((one, index) => (
-                <span key={one} className="chat-file" data-tip={one}>
+                <span key={one} className="chat-file" data-tip={one} data-agent-path={one} data-agent-server={server.id} data-agent-work>
                   <Icon name="file" />
                   <span>{one.replace(/^attachments\//, "")}</span>
                   <button aria-label={tr("Remove")} onClick={() => setAttached((was) => was.filter((_, at) => at !== index))}>

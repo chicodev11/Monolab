@@ -34,6 +34,9 @@
 .map-pack img, .map-pack .checkbox svg { flex: none; width: 28px; height: 28px; border-radius: 6px; }
 .map-pack small { display: block; color: var(--text-2); }
 .xray-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 3px; vertical-align: -1px; }
-.map-float-depth { top: 284px; right: 12px; bottom: 104px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; gap: 8px; width: 42px; max-height: 380px; padding-bottom: 10px; }
-.map-float-depth .map-where { min-width: 0; font-size: 11px; white-space: nowrap; }
-.deep-height { width: 18px; height: 100%; min-height: 0; margin: 0; accent-color: var(--primary); writing-mode: vertical-lr; direction: rtl; cursor: pointer; }
+.map-float-depth { top: 284px; right: 12px; bottom: 104px; display: grid; grid-template-rows: auto auto minmax(0, 1fr); justify-items: center; gap: 8px; width: 76px; max-height: 420px; padding-bottom: 10px; }
+.map-float-depth .map-where { min-width: 0; color: var(--text); font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.deep-track { position: relative; width: 100%; height: 100%; min-height: 0; }
+.deep-mark { position: absolute; left: 4px; display: flex; align-items: center; justify-content: flex-end; width: 40px; height: 18px; padding: 0 10px 0 0; border: 0; background: linear-gradient(var(--text-3), var(--text-3)) right center / 6px 1px no-repeat; color: var(--text-2); font: 500 var(--fs-label)/1 var(--font, inherit); font-variant-numeric: tabular-nums; cursor: pointer; transform: translateY(50%); }
+.deep-mark:hover { color: var(--text); }
+.deep-height { position: absolute; top: 0; right: 8px; width: 18px; height: 100%; min-height: 0; margin: 0; accent-color: var(--primary); writing-mode: vertical-lr; direction: rtl; cursor: pointer; }

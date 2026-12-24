@@ -336,7 +336,8 @@ fn pipe_command(
     }
     command.args(claude_agent::DENIED_TOOLS.iter().filter(|one| !(launch.boost.ultra && **one == "Workflow")));
     command.arg("--mcp-config").arg(&config).arg("--strict-mcp-config");
-    command.arg("--append-system-prompt").arg(claude_agent::briefing_for(app, &instance, &dir));
+    let briefing = claude_agent::briefing_for(app, &instance, &dir);
+    command.arg("--append-system-prompt").arg(if is_cmd { briefing.replace('\n', " ") } else { briefing });
     let settings = {
         use tauri::Manager;
         let folder = app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("claude-chat");

@@ -14,6 +14,7 @@ import { DeepView } from "./deepView";
 import { FarView } from "./farView";
 import { looksWanted, type Built } from "./tileBuild";
 import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
+import { heightMarks } from "./heightMarks";
 import { arrangeLabels, onScreen } from "./nameLabel";
 import { rayHit, surfaceAt, zoomStep } from "./standing";
 import { LiveThings } from "./liveThings";
@@ -1403,10 +1404,17 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         </div>
       )}
       {!flying && range.high > range.low + 1 && (
-        <div className="map-float map-float-depth map-float-box">
+        <div className="map-float map-float-depth map-float-box" onWheel={(event) => { const next = Math.max(range.low + 1, (cut ?? range.high) - Math.sign(event.deltaY)); cutTo(next >= range.high ? null : next); }}>
           <button className="map-tool" data-tip={tr("Back to the surface")} aria-label={tr("Back to the surface")} disabled={cut === null} onClick={() => cutTo(null)}>
             <Icon name="arrow-up" />
           </button>
+          <span className="map-where">{cut === null ? tr("Surface") : `Y ${cut}`}</span>
+          <div className="deep-track">
+            {heightMarks(range.low + 1, range.high).map((mark) => (
+              <button key={mark.y} type="button" className="deep-mark" tabIndex={-1} aria-label={`Y ${mark.y}`} style={{ bottom: `calc(8px + (100% - 16px) * ${mark.at})` }} onClick={() => cutTo(mark.y)}>
+                {mark.y}
+              </button>
+            ))}
           <input
             className="deep-height"
             type="range"
@@ -1423,7 +1431,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
               cutTo(next >= range.high ? null : next);
             }}
           />
-          <span className="map-where">{cut === null ? tr("Surface") : `Y ${cut}`}</span>
+          </div>
         </div>
       )}
       {names.length > 0 && (

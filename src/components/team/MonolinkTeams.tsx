@@ -81,7 +81,7 @@ function Nodes({ team, onChanged, onError, confirm }: { team: string; onChanged:
               subtitle={<>{tr("seen {0}", [ago(one.last_seen)])}</>}
               actions={
               <>
-              <button type="button" className="button ghost small" aria-expanded={log?.node === one.id} onClick={() => void readLog(one.id)}>
+              <button type="button" className="button ghost" aria-expanded={log?.node === one.id} onClick={() => void readLog(one.id)}>
                 {tr("Teammate log")}
               </button>
               <button
@@ -126,16 +126,16 @@ function Nodes({ team, onChanged, onError, confirm }: { team: string; onChanged:
         <div className="mlt-node-code">
           <p className="muted">{tr("On the Linux machine, run this within 10 minutes:")}</p>
           <code>monolab-node pair {code.code}</code>
-          <button type="button" className="button secondary small" onClick={() => void copyText(`monolab-node pair ${code.code}`)}>
+          <button type="button" className="button secondary" onClick={() => void copyText(`monolab-node pair ${code.code}`)}>
             <CopyIcon />
             {tr("Copy")}
           </button>
-          <button type="button" className="button ghost small" onClick={() => { setCode(null); load(); }}>
+          <button type="button" className="button ghost" onClick={() => { setCode(null); load(); }}>
             {tr("Done")}
           </button>
         </div>
       ) : (
-        <button type="button" className="button secondary small" onClick={() => void api<{ code: string; expires: number }>("POST", "/v2/me/nodes").then(setCode, (cause) => onError(problem(cause)))}>
+        <button type="button" className="button secondary" onClick={() => void api<{ code: string; expires: number }>("POST", "/v2/me/nodes").then(setCode, (cause) => onError(problem(cause)))}>
           <Icon name="plus" />
           {tr("Pair a node")}
         </button>
@@ -147,7 +147,7 @@ function Nodes({ team, onChanged, onError, confirm }: { team: string; onChanged:
           <input className="mlt-node-input" placeholder={tr("Name")} value={serverName} onChange={(event) => setServerName(event.target.value)} />
           <button
             type="button"
-            className="button primary small"
+            className="button primary"
             disabled={!serverId.trim() || !chosen} data-tip={(!serverId.trim() || !chosen) ? !serverId.trim() ? tr("Fill this in first.") : tr("No node to put it on yet.") : undefined}
             onClick={async () => {
               try {
@@ -445,12 +445,12 @@ function MonolinkHome({
             {signing ? (
               <div className="mlt-actions">
                 <span className="muted">{tr("Finish signing in in your browser…")}</span>
-                <button type="button" className="button secondary small" onClick={() => void commands.accountCancelSignIn()}>
+                <button type="button" className="button secondary" onClick={() => void commands.accountCancelSignIn()}>
                   {tr("Cancel")}
                 </button>
               </div>
             ) : (
-              <button type="button" className="button primary small" onClick={() => (onAccount ? onAccount() : void signIn())}>
+              <button type="button" className="button primary" onClick={() => (onAccount ? onAccount() : void signIn())}>
                 {tr("Sign in with Discord")}
               </button>
             )}
@@ -575,12 +575,12 @@ export function AccountSettings({ onError, onNotice, confirm }: { onError: (mess
             {signing ? (
               <div className="mlt-actions">
                 <span className="muted">{tr("Finish signing in in your browser…")}</span>
-                <button type="button" className="button secondary small" onClick={() => void commands.accountCancelSignIn()}>
+                <button type="button" className="button secondary" onClick={() => void commands.accountCancelSignIn()}>
                   {tr("Cancel")}
                 </button>
               </div>
             ) : (
-              <button type="button" className="button primary small" onClick={() => void signIn()}>
+              <button type="button" className="button primary" onClick={() => void signIn()}>
                 {tr("Sign in with Discord")}
               </button>
             )}
@@ -615,7 +615,7 @@ export function AccountSettings({ onError, onNotice, confirm }: { onError: (mess
               {user && editHandle === null && (
                 <button
                   type="button"
-                  className="button secondary small"
+                  className="button secondary"
                   onClick={() => {
                     if (Date.now() / 1000 < user.handle_change_after)
                       onError(tr("You can change your user ID again on {0}.", [new Date(user.handle_change_after * 1000).toLocaleDateString()]));
@@ -625,7 +625,7 @@ export function AccountSettings({ onError, onNotice, confirm }: { onError: (mess
                   {tr("Change ID")}
                 </button>
               )}
-              <button type="button" className="button secondary small" onClick={() => void signOut()}>
+              <button type="button" className="button secondary" onClick={() => void signOut()}>
                 {tr("Sign out")}
               </button>
             </div>
@@ -653,10 +653,10 @@ export function AccountSettings({ onError, onNotice, confirm }: { onError: (mess
               <div className="setting-input mlt-handle">
                 <span className="mlt-at">@</span>
                 <input value={editHandle} maxLength={20} spellCheck={false} autoFocus aria-label={tr("New user ID")} onChange={(event) => setEditHandle(event.target.value.toLowerCase())} />
-                <button type="button" className="button primary small" onClick={() => void saveHandle()}>
+                <button type="button" className="button primary" onClick={() => void saveHandle()}>
                   {tr("Save")}
                 </button>
-                <button type="button" className="button secondary small" onClick={() => setEditHandle(null)}>
+                <button type="button" className="button secondary" onClick={() => setEditHandle(null)}>
                   {tr("Cancel")}
                 </button>
               </div>
@@ -679,10 +679,10 @@ export function AccountSettings({ onError, onNotice, confirm }: { onError: (mess
                   <small>{tr("@{0} invited you as {1}.", [invite.by ?? "?", roleName(invite.role)])}</small>
                 </div>
                 <div className="mlt-actions">
-                  <button type="button" className="button primary small" onClick={() => void answer(invite, true)}>
+                  <button type="button" className="button primary" onClick={() => void answer(invite, true)}>
                     {tr("Join")}
                   </button>
-                  <button type="button" className="button secondary small" onClick={() => void answer(invite, false)}>
+                  <button type="button" className="button secondary" onClick={() => void answer(invite, false)}>
                     {tr("Turn down")}
                   </button>
                 </div>
@@ -756,7 +756,7 @@ function PickHandle({ suggested, onDone, onError }: { suggested: string; onDone:
               {check === null ? tr("a–z, 0–9 and _, 3 to 20 characters.") : check.ok ? tr("Available") : problem(check.reason ?? "taken")}
             </small>
           </div>
-          <button type="button" className="button primary small" disabled={!check?.ok || busy} data-tip={(!check?.ok || busy) ? (busy ? tr("Wait until it finishes.") : tr("Pick a handle that is free first.")) : undefined} onClick={() => void finish()}>
+          <button type="button" className="button primary" disabled={!check?.ok || busy} data-tip={(!check?.ok || busy) ? (busy ? tr("Wait until it finishes.") : tr("Pick a handle that is free first.")) : undefined} onClick={() => void finish()}>
             {tr("Create account")}
           </button>
         </div>
@@ -933,10 +933,10 @@ function Teams({
                       </small>
                     </div>
                     <div className="mlt-actions">
-                      <button type="button" className="button secondary small" onClick={() => setPreview(null)}>
+                      <button type="button" className="button secondary" onClick={() => setPreview(null)}>
                         {tr("Not now")}
                       </button>
-                      <button type="button" className="button primary small" onClick={() => void join()}>
+                      <button type="button" className="button primary" onClick={() => void join()}>
                         {preview.preview.needs_approval ? tr("Ask to join") : tr("Join")}
                       </button>
                     </div>
@@ -948,7 +948,7 @@ function Teams({
                       <strong>{tr("This invite link can't be used")}</strong>
                       <small>{problem(preview.preview.reason)}</small>
                     </div>
-                    <button type="button" className="button secondary small" onClick={() => setPreview(null)}>
+                    <button type="button" className="button secondary" onClick={() => setPreview(null)}>
                       {tr("Close")}
                     </button>
                   </>
@@ -982,7 +982,7 @@ function Teams({
               </section>
             </div>
             {list.length > 0 && (
-              <button type="button" className="button ghost small mlp-back" onClick={() => setAdding(false)}>
+              <button type="button" className="button ghost mlp-back" onClick={() => setAdding(false)}>
                 <Icon name="arrow-left" />
                 {tr("Back to {0}", [(list.find((team) => team.id === openId) ?? list[0]).name])}
               </button>
@@ -1319,7 +1319,7 @@ function TeamPanel({
         </div>
         <div className="mlt-view-side">
           {manages(mine) && requests.length > 0 && tab !== "invites" && (
-            <button type="button" className="button secondary small" onClick={() => pickTab("invites")}>
+            <button type="button" className="button secondary" onClick={() => pickTab("invites")}>
               {tr("{0} waiting to join", [requests.length])}
             </button>
           )}
@@ -1374,7 +1374,7 @@ function TeamPanel({
               <small className="muted">{tr("Teammates reach your servers through this PC while Monolab is open.")}</small>
               <DropdownMenu
                 trigger={
-                  <button type="button" className="button primary small" disabled={attachable.length === 0} data-tip={attachable.length === 0 ? tr("All your servers are already in a team.") : undefined}>
+                  <button type="button" className="button primary" disabled={attachable.length === 0} data-tip={attachable.length === 0 ? tr("All your servers are already in a team.") : undefined}>
                     <Icon name="plus" />
                     {tr("Add server")}
                   </button>
@@ -1385,7 +1385,7 @@ function TeamPanel({
           )}
           {servers.length === 0 ? (
             <p className="muted mlt-empty">
-              {manages(mine) ? tr("No servers yet. Add one of yours below, and the team can open it.") : tr("No servers yet. An admin can add one from their PC.")}
+              {manages(mine) ? tr("No servers yet. Add one of yours, and the team can open it.") : tr("No servers yet. An admin can add one from their PC.")}
             </p>
           ) : (
             <List variant="card" density="compact" className="mlt-members">
@@ -1402,7 +1402,7 @@ function TeamPanel({
                   actions={
                   <>
                   {!server.mine && (
-                    <button type="button" className="button secondary small" disabled={!server.host_online} data-tip={(!server.host_online) ? tr("The owner's app is offline.") : undefined} onClick={() => openServer(server)}>
+                    <button type="button" className="button secondary" disabled={!server.host_online} data-tip={(!server.host_online) ? tr("The owner's app is offline.") : undefined} onClick={() => openServer(server)}>
                       {server.host_online ? tr("Open") : tr("Offline")}
                     </button>
                   )}
@@ -1490,7 +1490,7 @@ function TeamPanel({
                           </span>
                           <DropdownMenu
                             trigger={
-                              <button type="button" className="button secondary small">
+                              <button type="button" className="button secondary">
                                 {(serverLink(server.instance_id)?.agentPeople ?? []).length
                                   ? tr("Agents: {0} allowed", [(serverLink(server.instance_id)?.agentPeople ?? []).length])
                                   : tr("Allow some agents")}
@@ -1517,7 +1517,7 @@ function TeamPanel({
                         </span>
                         <button
                           type="button"
-                          className="button secondary small"
+                          className="button secondary"
                           onClick={async () => {
                             if (await confirm(tr("Take {0} out of {1}?", [server.name, team.name]), tr("Teammates lose access to it right away. The server itself stays as it is."), tr("Take out"), true))
                               void local(() => commands.monolinkTeamDetach(id, server.instance_id));
@@ -1541,7 +1541,7 @@ function TeamPanel({
           <div className="mlt-mem-bar">
             <SearchField className="mlt-mem-search" value={memberQuery} onChange={setMemberQuery} placeholder={tr("Find a member")} />
             {manages(mine) && (
-              <button type="button" className="button primary small" onClick={() => pickTab("invites")}>
+              <button type="button" className="button primary" onClick={() => pickTab("invites")}>
                 <Icon name="plus" />
                 {tr("Invite people")}
               </button>
@@ -1590,10 +1590,10 @@ function TeamPanel({
                     }
                     actions={
                       <>
-                        <button type="button" className="button secondary small" onClick={() => void run(() => api("POST", `/v2/teams/${id}/requests/${request.user.id}`, { accept: false }))}>
+                        <button type="button" className="button secondary" onClick={() => void run(() => api("POST", `/v2/teams/${id}/requests/${request.user.id}`, { accept: false }))}>
                           {tr("Decline")}
                         </button>
-                        <button type="button" className="button primary small" onClick={() => void run(() => api("POST", `/v2/teams/${id}/requests/${request.user.id}`, { accept: true }))}>
+                        <button type="button" className="button primary" onClick={() => void run(() => api("POST", `/v2/teams/${id}/requests/${request.user.id}`, { accept: true }))}>
                           {tr("Approve")}
                         </button>
                       </>
@@ -1705,13 +1705,13 @@ function TeamPanel({
                 <div className="mlt-inv-made">
                   <div className="mlt-inv-made-row">
                     <code>{made.url}</code>
-                    <button type="button" className="button primary small" onClick={() => void copy(made.url ?? "")}>
+                    <button type="button" className="button primary" onClick={() => void copy(made.url ?? "")}>
                       <CopyIcon />
                       {tr("Copy")}
                     </button>
                   </div>
                   <small className="muted">{tr("The link is shown only now. Make a new one if you lose it.")}</small>
-                  <button type="button" className="button ghost small" onClick={() => setMade(null)}>
+                  <button type="button" className="button ghost" onClick={() => setMade(null)}>
                     {tr("Make another link")}
                   </button>
                 </div>
@@ -1824,10 +1824,10 @@ function TeamPanel({
               />
               {manages(mine) && rename !== null && rename !== team.name && (
                 <>
-                  <button type="button" className="button secondary small" onClick={() => setRename(null)}>
+                  <button type="button" className="button secondary" onClick={() => setRename(null)}>
                     {tr("Cancel")}
                   </button>
-                  <button type="button" className="button primary small" disabled={!rename.trim()} data-tip={(!rename.trim()) ? tr("Fill this in first.") : undefined} onClick={() => void run(async () => { await api("PATCH", `/v2/teams/${id}`, { name: rename.trim() }); setRename(null); })}>
+                  <button type="button" className="button primary" disabled={!rename.trim()} data-tip={(!rename.trim()) ? tr("Fill this in first.") : undefined} onClick={() => void run(async () => { await api("PATCH", `/v2/teams/${id}`, { name: rename.trim() }); setRename(null); })}>
                     {tr("Save")}
                   </button>
                 </>
@@ -1858,7 +1858,7 @@ function TeamPanel({
                   />
                   <button
                     type="button"
-                    className="button secondary small"
+                    className="button secondary"
                     onClick={async () => {
                       const to = admins.find((one) => one.id === handTo) ?? admins[0];
                       if (await confirm(tr("Hand {0} to @{1}?", [team.name, to.handle]), tr("They become the owner and you become an admin. Only they can hand it back."), tr("Hand over"), true))
@@ -1883,7 +1883,7 @@ function TeamPanel({
             {mine === "owner" ? (
               <button
                 type="button"
-                className="button danger small"
+                className="button danger"
                 onClick={async () => {
                   if (await confirm(tr("Delete {0}?", [team.name]), tr("Everyone loses access and the invite links stop working. This can't be undone."), tr("Delete team"), true))
                     void run(() => api("DELETE", `/v2/teams/${id}`)).then(onGone);
@@ -1894,7 +1894,7 @@ function TeamPanel({
             ) : (
               <button
                 type="button"
-                className="button secondary small"
+                className="button secondary"
                 onClick={async () => {
                   if (await confirm(tr("Leave {0}?", [team.name]), tr("You lose access to this team's servers. You need a new invite to come back."), tr("Leave"), true))
                     void run(() => api("DELETE", `/v2/teams/${id}/members/${me.id}`)).then(onGone);
