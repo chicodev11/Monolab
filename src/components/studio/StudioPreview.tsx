@@ -7,6 +7,7 @@ import { miniMessageLines, SAMPLE_VALUES, type Run } from "../../lib/miniMessage
 import { GameArtProvider, GameText, Piece, SCALE, useArt } from "./gameArt";
 import { StudioServer, useItemPicture } from "./StudioItemFields";
 import { CanvasView } from "./StudioCanvas";
+import { messageRows } from "./studioMessages";
 import { byName, glyphPieces, glyphSize, nameOf, usePicture, useStudioGlyphs } from "./studioGlyphs";
 
 export type StudioData = Record<string, unknown>;
@@ -216,16 +217,12 @@ function scene(kind: string, data: StudioData) {
         </div>
       );
     case "message": {
-      const rows = [
-        ["firstJoin", tr("First join")],
-        ["join", tr("Join")],
-        ["leave", tr("Leave")],
-      ].filter(([key]) => key in data);
+      const rows = messageRows().filter((row) => row.key in data);
       return (
         <div className="mc-chat">
-          {rows.map(([key, label]) => (
+          {rows.map(({ key, label, sample }) => (
             <div key={key} className="mc-chat-line" title={label}>
-              {textOf(data, key).trim() ? <MiniText text={textOf(data, key)} /> : <span className="mc-hidden">{tr("{0}: no message", [label])}</span>}
+              {textOf(data, key).trim() ? <MiniText text={sample ? textOf(data, key).split("<message>").join(sample) : textOf(data, key)} /> : <span className="mc-hidden">{tr("{0}: no message", [label])}</span>}
             </div>
           ))}
         </div>

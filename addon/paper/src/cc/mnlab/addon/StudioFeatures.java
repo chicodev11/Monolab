@@ -13,7 +13,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -21,7 +20,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.metadata.MetadataValue;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
@@ -381,42 +379,8 @@ final class StudioFeatures implements Listener {
         barAt.remove(player.getUniqueId());
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onJoinMessage(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
-        Studio.Resource one = hidden(player) ? null : StudioText.pick(messages, player);
-        if (one == null) {
-            return;
-        }
-        String key = !player.hasPlayedBefore() && StudioText.has(one.data(), "firstJoin") ? "firstJoin" : "join";
-        if (StudioText.has(one.data(), key)) {
-            event.joinMessage(message(StudioText.text(one.data(), key, ""), player));
-            keepLogged(event.joinMessage(), player.getName() + " joined the game");
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onQuitMessage(PlayerQuitEvent event) {
-        Player player = event.getPlayer();
-        Studio.Resource one = hidden(player) ? null : StudioText.pick(messages, player);
-        if (one != null && StudioText.has(one.data(), "leave")) {
-            event.quitMessage(message(StudioText.text(one.data(), "leave", ""), player));
-            keepLogged(event.quitMessage(), player.getName() + " left the game");
-        }
-    }
-
-    private static boolean hidden(Player player) {
-        return player.getMetadata("vanished").stream().anyMatch(MetadataValue::asBoolean);
-    }
-
-    private static void keepLogged(Component said, String usual) {
-        if (said == null || !PlainTextComponentSerializer.plainText().serialize(said).equals(usual)) {
-            Bukkit.getLogger().info(usual);
-        }
-    }
-
-    private static Component message(String text, Player player) {
-        return text.isBlank() ? null : StudioText.render(text, player);
+    List<Studio.Resource> messages() {
+        return messages;
     }
 
     private void announce() {

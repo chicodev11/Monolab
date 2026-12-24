@@ -51,6 +51,10 @@ export const SAMPLE_VALUES: Record<string, string> = {
   world: "world",
   ping: "42",
   message: "Hello there!",
+  killer: "Alex",
+  reason: "Please come back later",
+  advancement: "[Stone Age]",
+  command: "/fly",
 };
 
 function escapeTags(text: string): string {

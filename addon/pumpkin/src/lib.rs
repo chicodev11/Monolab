@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const VERSION: &str = "49";
+const VERSION: &str = "50";
 const NAME: &str = "monolab";
 const LIVE_TICKS: u64 = 20;
 const FILES_EVERY: u64 = 5;
@@ -687,13 +687,19 @@ impl EventHandler<InventoryCloseEvent> for Looks {
 }
 
 impl EventHandler<PlayerDeathEvent> for Looks {
-    async fn handle(&self, server: Server, event: EventData<PlayerDeathEvent>) -> EventData<PlayerDeathEvent> {
-        history::note(&event.player.get_id().to_string(), "death", &event.death_message.get_text());
-        self.with(async |studio| {
-            studio.fire(&server, "death", Some(&event.player), vec![("killer".into(), String::new())], |_| true).await;
-            Some(())
-        })
-        .await;
+    async fn handle(&self, server: Server, mut event: EventData<PlayerDeathEvent>) -> EventData<PlayerDeathEvent> {
+        let usual = event.death_message.get_text();
+        history::note(&event.player.get_id().to_string(), "death", &usual);
+        let who = who_of(&event.player);
+        let next = self
+            .with(async |studio| {
+                studio.fire(&server, "death", Some(&event.player), vec![("killer".into(), String::new())], |_| true).await;
+                studio.died(&server, &event.player, &who, &usual)
+            })
+            .await;
+        if let Some(text) = next {
+            event.death_message = text;
+        }
         event
     }
 }

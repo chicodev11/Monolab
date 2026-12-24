@@ -21,6 +21,7 @@ import { ItemField, ItemPickerSource, ItemSlot } from "./StudioItemPicker";
 import { recipeGrid, withRecipeGrid } from "./studioRecipe";
 import { eventLabel, NO_NAMES, objectOf, RECIPE_TYPES, recipeLabel, RULE_EVENTS, type StudioNames } from "./studioKinds";
 import { DraftText, NumberInput } from "./StudioInputs";
+import { messageRows, type MessageRow } from "./studioMessages";
 import { enchantsFrom, layersFrom, layersText, namesFrom, pairsText, pipeLines, rulesFrom, tidyNames } from "./studioDraft";
 import { valueLabel, valueOptions } from "./studioLabels";
 
@@ -83,6 +84,39 @@ export function StudioFields({ art = null, ...props }: { kind: string; id?: stri
     <ItemPickerSource version={art} studio={(props.names ?? NO_NAMES).item} items={itemsIn(props.kind, props.data)}>
       <KindFields {...props} />
     </ItemPickerSource>
+  );
+}
+
+function MessageFields({ data, onChange }: { data: StudioData; onChange: (next: StudioData) => void }) {
+  const turn = (row: MessageRow, on: boolean) => {
+    const next = { ...data };
+    if (on) next[row.key] = row.start;
+    else delete next[row.key];
+    onChange(next);
+  };
+  const part = (screen: boolean) =>
+    messageRows()
+      .filter((row) => Boolean(row.screen) === screen)
+      .map((row) => {
+        const on = row.key in data;
+        return (
+          <div key={row.key} className="field studio-field">
+            <label className="studio-toggle">
+              <span>{row.label}</span>
+              <Switch checked={on} onChange={(event) => turn(row, event.target.checked)} />
+            </label>
+            {on && <input aria-label={row.label} value={textOf(data, row.key)} onChange={(event) => onChange({ ...data, [row.key]: event.target.value })} spellCheck={false} />}
+            {on && <small>{row.paper ? tr("Tags: {0}. Paper servers only.", [row.tags.join(" ")]) : tr("Tags: {0}", [row.tags.join(" ")])}</small>}
+          </div>
+        );
+      });
+  return (
+    <>
+      <p className="studio-placeholders">{tr("Turn on the messages you want to change. Leave one empty to show nothing.")}</p>
+      {part(false)}
+      <p className="studio-placeholders">{tr("Shown on the screen of a player who can't join or was removed. Leave one empty to keep the usual text. Worlds and Permission don't apply before joining.")}</p>
+      {part(true)}
+    </>
   );
 }
 
@@ -182,9 +216,7 @@ function KindFields({ kind, id, data, onChange, names = NO_NAMES, serverId }: { 
       )}
       {kind === "message" && (
         <>
-          {text("join", tr("Join"), tr("Leave empty to show no message."))}
-          {text("firstJoin", tr("First join"), tr("For players who have never played here."))}
-          {text("leave", tr("Leave"))}
+          <MessageFields data={data} onChange={onChange} />
           {who}
           {priority}
         </>

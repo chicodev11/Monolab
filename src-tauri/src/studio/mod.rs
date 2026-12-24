@@ -585,7 +585,11 @@ for a plugin's last free-text argument; never use `|raw` with `say`, `tell`, `ms
         out.push_str(&format!("\n### {kind}\n\n```json\n{}```\n", template(kind, &format!("example-{kind}"))));
     }
     out.push_str(
-        "\nA dialog body line is text or `{\"item\": \"diamond\", \"count\": 1, \"text\": \"...\"}`. A dialog input of type `text` takes\n\
+        "\nA message file takes any of these keys; a key that is missing keeps the game's own message, an empty text hides it:\n\
+`join`, `firstJoin`, `leave`, `death` (`<message>` is the usual text), and on Paper `deathByPlayer` (`<killer>`), `advancement`\n\
+(`<advancement>`, `<message>`), `unknownCommand` (`<command>`), and the screens `kick` and `ban` (`<reason>`), `whitelist` and `full`.\n\
+The screens can't be hidden, and `show` does not apply to someone who has not joined yet.\n\n\
+A dialog body line is text or `{\"item\": \"diamond\", \"count\": 1, \"text\": \"...\"}`. A dialog input of type `text` takes\n\
 `lines` (more than 1 = a text box) and `maxLength`; a `choice` option is text or `{\"id\": \"...\", \"label\": \"...\"}`. A button\n\
 takes `permission` (hidden without it) and `url` (opens a link, no actions). `\"exit\": {\"label\", \"actions\"}` is the\n\
 button under the others that Esc presses too.\n\n\

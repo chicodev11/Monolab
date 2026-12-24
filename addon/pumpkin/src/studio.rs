@@ -649,6 +649,17 @@ impl Studio {
         self.message(server, who, &one, "leave")
     }
 
+    pub fn died(&self, server: &Server, player: &Player, who: &Who, usual: &str) -> Option<TextComponent> {
+        let one = self.pick("message", Some(player), &who.world)?;
+        if !fields::has(&one, "death") {
+            return None;
+        }
+        let mut values = values(server, Some(who));
+        values.push(("message", usual.to_string()));
+        values.push(("killer", String::new()));
+        Some(render(&fields::text(&one, "death", ""), &values))
+    }
+
     fn message(&self, server: &Server, who: &Who, one: &Data, key: &str) -> Option<Option<TextComponent>> {
         if !fields::has(one, key) {
             return None;

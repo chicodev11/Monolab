@@ -78,7 +78,7 @@ function kindLabel(kind: string): string {
     case "chat":
       return tr("Chat format");
     case "message":
-      return tr("Join & leave messages");
+      return tr("Server messages");
     case "announcement":
       return tr("Announcements");
     case "bossbar":
@@ -214,7 +214,7 @@ function kindHint(kind: string): string {
     case "chat":
       return tr("How chat lines look");
     case "message":
-      return tr("Lines shown when players join or leave");
+      return tr("Join, leave, death, kick and other messages");
     case "announcement":
       return tr("Messages sent on a timer");
     case "bossbar":

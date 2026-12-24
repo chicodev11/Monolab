@@ -453,6 +453,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         studioSecond = getServer().getGlobalRegionScheduler().runAtFixedRate(this, task -> studioRules.second(), 20L, 20L);
         studioPack = new StudioPack(this, eventFolder().resolve("studio"), warn);
         getServer().getPluginManager().registerEvents(studioPack, this);
+        StudioMessages.register(this, studioFeatures::messages);
         StudioPack pack = studioPack;
         studioPackTask = getServer().getAsyncScheduler().runAtFixedRate(this, task -> pack.check(), 1, 3, java.util.concurrent.TimeUnit.SECONDS);
         studioSave = getServer().getAsyncScheduler().runAtFixedRate(this, task -> studioActions.save(), 30, 30, TimeUnit.SECONDS);
