@@ -47,6 +47,8 @@ pub struct ThingArea {
     pub z0: i32,
     pub x1: i32,
     pub z1: i32,
+    #[serde(default)]
+    pub past: String,
 }
 
 type Map = HashMap<String, Value>;
@@ -222,7 +224,7 @@ mod tests {
     }
 
     fn area() -> ThingArea {
-        ThingArea { world: "minecraft:overworld".into(), x0: -32, z0: 0, x1: 31, z1: 31 }
+        ThingArea { world: "minecraft:overworld".into(), x0: -32, z0: 0, x1: 31, z1: 31, past: String::new() }
     }
 
     #[test]
@@ -284,7 +286,7 @@ mod tests {
     #[test]
     fn covers_the_regions_an_area_touches() {
         assert_eq!(area().regions(), [(-1, 0), (0, 0)]);
-        let huge = ThingArea { world: String::new(), x0: 0, z0: 0, x1: i32::MAX, z1: i32::MAX };
+        let huge = ThingArea { world: String::new(), x0: 0, z0: 0, x1: i32::MAX, z1: i32::MAX, past: String::new() };
         assert_eq!(huge.regions().len(), 4);
     }
 }

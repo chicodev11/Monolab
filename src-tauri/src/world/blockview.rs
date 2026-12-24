@@ -72,6 +72,8 @@ pub struct BlockArea {
     pub deep: bool,
     #[serde(default)]
     pub packed: bool,
+    #[serde(default)]
+    pub past: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]

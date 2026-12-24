@@ -316,12 +316,13 @@ export const commands = {
 	removeAddon: (id: string) => __TAURI_INVOKE<AddonStatus>("remove_addon", { id }),
 	renderMapTile: (id: string, realm: string | null, z: number, tx: number, ty: number, night: boolean | null) => __TAURI_INVOKE<string>("render_map_tile", { id, realm, z, tx, ty, night }),
 	worldMapBounds: (id: string, realm: string | null) => __TAURI_INVOKE<[number, number, number, number]>("world_map_bounds", { id, realm }),
-	surfaceRegions: (id: string, world: string) => __TAURI_INVOKE<([number, number])[]>("surface_regions", { id, world }),
-	surfaceTile: (id: string, world: string, rx: number, rz: number, step: number) => __TAURI_INVOKE<{
+	surfaceRegions: (id: string, world: string, past: string) => __TAURI_INVOKE<([number, number])[]>("surface_regions", { id, world, past }),
+	surfaceTile: (id: string, world: string, rx: number, rz: number, step: number, past: string) => __TAURI_INVOKE<{
 	step: number,
 	heights: string,
 	colors: string,
-} | null>("surface_tile", { id, world, rx, rz, step }),
+} | null>("surface_tile", { id, world, rx, rz, step, past }),
+	pastPoints: (id: string, world: string) => __TAURI_INVOKE<PastPoint[]>("past_points", { id, world }),
 	savedThings: (id: string, area: ThingArea) => __TAURI_INVOKE<SavedThing[]>("saved_things", { id, area }),
 	findBlocks: (id: string, area: ThingArea, high: number, names: string[]) => __TAURI_INVOKE<FoundBlocks>("find_blocks", { id, area, high, names }),
 	clips: (id: string) => __TAURI_INVOKE<ClipList_Serialize>("clips", { id }),
@@ -893,6 +894,7 @@ export type BlockArea = {
 	z1: number,
 	deep?: boolean,
 	packed?: boolean,
+	past?: string,
 };
 
 export type BlockBox = {
@@ -2208,6 +2210,12 @@ export type ParsedLogEntry = {
 	source: string,
 };
 
+export type PastPoint = {
+	file: string,
+	at: number,
+	note: string,
+};
+
 export type PendingCrash = {
 	kind: string,
 	message: string,
@@ -3041,6 +3049,7 @@ export type ThingArea = {
 	z0: number,
 	x1: number,
 	z1: number,
+	past?: string,
 };
 
 export type TickSpread = {

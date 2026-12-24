@@ -205,6 +205,7 @@ fn area_of(one: &Incident) -> BlockArea {
         z1: one.z + SIDE - 1,
         deep: false,
         packed: false,
+        past: String::new(),
     }
 }
 

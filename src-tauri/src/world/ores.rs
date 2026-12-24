@@ -63,9 +63,14 @@ pub(crate) async fn find_blocks(app: AppHandle, id: String, area: ThingArea, hig
         return Err("This world name can't be read.".into());
     }
     let wanted: HashMap<String, i32> = names.iter().take(MOST_NAMES).zip(0..).map(|(name, at)| (bare(name), at)).collect();
+    let past = super::past::find(&app, &instance, &area.world, &area.past).await?;
     let (folder, stamps) = super::keep::regions(&app, &instance, &folders).await;
     let mut files = Vec::new();
     for (rx, rz) in area.regions() {
+        if let Some(past) = &past {
+            files.extend(past.region(&app, &instance, rx, rz).await?.map(|bytes| (rx, rz, bytes)));
+            continue;
+        }
         let Some(stamp) = stamps.get(&(rx, rz)) else { continue };
         if let Some(bytes) = super::keep::region_file(&app, &instance, &folder, rx, rz, Some(*stamp)).await? {
             files.push((rx, rz, bytes));
@@ -88,7 +93,7 @@ mod tests {
     use std::io::Write;
 
     fn area(x0: i32, z0: i32, x1: i32, z1: i32) -> ThingArea {
-        ThingArea { world: "minecraft:overworld".into(), x0, z0, x1, z1 }
+        ThingArea { world: "minecraft:overworld".into(), x0, z0, x1, z1, past: String::new() }
     }
 
     fn map(rows: Vec<(&str, Value)>) -> Value {

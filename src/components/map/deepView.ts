@@ -270,6 +270,11 @@ export class DeepView {
     this.floor.visible = true;
   }
 
+  again() {
+    for (const tile of [...this.tiles.values()]) this.drop(tile);
+    if (this.want !== null) this.pump();
+  }
+
   async dress() {
     for (const tile of [...this.tiles.values()]) {
       if (!tile.box) continue;

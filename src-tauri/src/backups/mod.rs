@@ -609,7 +609,7 @@ pub fn restore_paths(server: &Path, file_name: &str, vault: &Path, picks: &[Stri
     Ok(safety)
 }
 
-fn pick(vault: &Path, file_name: &str) -> Result<PathBuf, String> {
+pub fn pick(vault: &Path, file_name: &str) -> Result<PathBuf, String> {
     if file_name.contains(['/', '\\']) {
         return Err("The backup name is malformed.".into());
     }

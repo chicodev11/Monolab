@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { endView } from "../../lib/endView";
-import type { BlockBox, BlockSkins, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
+import type { BlockBox, BlockSkins, PastPoint, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
@@ -27,6 +27,7 @@ import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, tilt, wish } from "./flight";
 import { EyesHud } from "./EyesHud";
 import { MapPacksPanel } from "./MapPacksPanel";
+import { PastPanel, pastDate } from "./PastPanel";
 import { onWeb } from "../../lib/bridge";
 import { XRAY, XRAY_KINDS, XrayView, savePicks, savedPicks, wantedOf, xrayArea, type XrayKind } from "./xray";
 import { EyesSound } from "./eyesSound";
@@ -125,6 +126,14 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   const [painting, setPainting] = useState(false);
   const repaint = useRef<() => void>(() => {});
   const packsChanged = useCallback(() => repaint.current(), []);
+  const [pastOpen, setPastOpen] = useState(false);
+  const [past, setPast] = useState<PastPoint | null>(null);
+  const [travelling, setTravelling] = useState(false);
+  const travel = useRef<(file: string) => void>(() => {});
+  const pickPast = useCallback((point: PastPoint | null) => {
+    setPast(point);
+    travel.current(point?.file ?? "");
+  }, []);
   const [xray, setXray] = useState(false);
   const [picks, setPicks] = useState(savedPicks);
   const xrayRef = useRef<XrayKind[]>([]);
@@ -165,9 +174,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   const shownPins = useMemo(() => {
     if (!showPins) return [];
     const known = new Set(pins.filter((one) => one.kind === "player").map((one) => one.label));
+    if (past) return pins.filter((one) => one.kind !== "player");
     const here = names.filter((name) => !known.has(name)).map((name): MapPin => ({ key: `p-${name}`, x: 0, z: 0, label: name, kind: "player", online: true }));
     return [...pins.map((one) => (one.kind === "player" && !one.online && names.includes(one.label) ? { ...one, online: true } : one)), ...here];
-  }, [pins, names, showPins]);
+  }, [pins, names, showPins, past]);
   const pinsRef = useRef(shownPins);
   const pinEls = useRef(new Map<string, HTMLElement>());
   const putPins = useRef<() => void>(() => {});
@@ -335,8 +345,17 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     const bank = new Bank(() => skins.files, () => draw());
     const mesher = new Mesher();
+    let pastFile = "";
+    const fading = new Map<string, THREE.Group>();
+    const fade = (key: string) => {
+      const old = fading.get(key);
+      if (!old) return;
+      fading.delete(key);
+      scene.remove(old);
+      disposeTile(old);
+    };
     const readBox = (tx: number, tz: number, whole: boolean) =>
-      commands.blockBox(serverId, { world, x0: tx * TILE - EDGE, y0: -64, z0: tz * TILE - EDGE, x1: tx * TILE + TILE - 1 + EDGE, y1: 319, z1: tz * TILE + TILE - 1 + EDGE, deep: whole, packed: true }, []);
+      commands.blockBox(serverId, { world, x0: tx * TILE - EDGE, y0: -64, z0: tz * TILE - EDGE, x1: tx * TILE + TILE - 1 + EDGE, y1: 319, z1: tz * TILE + TILE - 1 + EDGE, deep: whole, packed: true, past: pastFile }, []);
     let sunk = 0;
     let picked: number | null = null;
     let flyer: { yaw: number; pitch: number; speed: { x: number; y: number; z: number }; tick: number; layer: number | null } | null = null;
@@ -358,6 +377,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         if (tile.group) tile.group.visible = open;
         if (under || (open && tile.group)) keys.push(key);
       }
+      for (const [key, group] of fading) {
+        group.visible = !deep.group.visible;
+        if (group.visible) keys.push(key);
+      }
       far.covers(keys, controls.target.x + origin.x, controls.target.z + origin.z);
       setDigging(deep.waiting);
       renderer.shadowMap.needsUpdate = true;
@@ -376,20 +399,25 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       changed: () => covered(),
     });
     scene.add(deep.group);
-    const far = new FarView((rx, rz, step) => commands.surfaceTile(serverId, world, rx, rz, step), origin, TILE, bank.air, () => draw());
+    const far = new FarView((rx, rz, step) => commands.surfaceTile(serverId, world, rx, rz, step, pastFile), origin, TILE, bank.air, () => draw());
     scene.add(far.group);
-    void commands
-      .surfaceRegions(serverId, world)
+    const survey = () => {
+      const file = pastFile;
+      void commands
+      .surfaceRegions(serverId, world, file)
       .then((spots) => {
-        if (closed || !spots.length) return;
+        if (closed || file !== pastFile || !spots.length) return;
         far.know(spots);
         leaveSpan = Math.min(MOST_SPAN, Math.max(LEAVE_SPAN, far.span * 1.25));
         leaveAt = distanceFor(leaveSpan, camera.aspect);
         controls.maxDistance = leaveAt * 1.05;
+        far.again();
         spread();
         draw();
       })
       .catch(() => {});
+    };
+    survey();
     const spread = () => {
       const away = camera.position.distanceTo(controls.target);
       far.move(controls.target.x + origin.x, controls.target.z + origin.z, Math.max(2048, away * 3), away);
@@ -842,10 +870,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     const showSaved = () => {
       const dirty = kept.update(latest, deep.shown);
-      setSaved(kept.shown > 0);
+      setSaved(kept.shown > 0 && !pastFile);
       return dirty;
     };
     const readSaved = (again: boolean) => {
+      if (pastFile) return;
       const now = performance.now();
       const { tx, tz } = keep();
       const area = `${tx},${tz}`;
@@ -889,7 +918,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       const turn = ++oreTurn;
       const { names, colors } = wantedOf(kinds);
       void commands
-        .findBlocks(serverId, { world, ...area }, Math.round(eye.y), names)
+        .findBlocks(serverId, { world, ...area, past: pastFile }, Math.round(eye.y), names)
         .then((found) => {
           if (closed || turn !== oreTurn) return;
           ores.show(found.spots, colors);
@@ -924,7 +953,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       if (asking || closed) return;
       readSaved(true);
       readOres();
-      if (!runningRef.current) {
+      if (!runningRef.current || pastFile) {
         if (walkers.size || latest) void apply(null);
         return;
       }
@@ -935,7 +964,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         .watchWorld(serverId, mine ?? "")
         .then((state) => {
           if (!state) nextAsk = performance.now() + FAR_WAIT_MS;
-          return closed || (state && state.at === latest?.at) ? undefined : apply(state);
+          return closed || pastFile || (state && state.at === latest?.at) ? undefined : apply(state);
         })
         .catch(() => {
           nextAsk = performance.now() + (remote ? FAR_RETRY_MS : FAR_WAIT_MS);
@@ -978,17 +1007,22 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           });
           tile.cells = done.cells;
           tile.light = done.light;
+          fade(key);
           place(tile, done.built);
           stand();
           setLoading(false);
           draw();
         })
         .catch((failure) => {
-          if (!closed && !tile.gone) setError(String(failure));
+          if (closed || tile.gone) return;
+          fade(key);
+          setError(String(failure));
         })
         .finally(() => {
           busy--;
-          if (!closed) pump();
+          if (closed) return;
+          pump();
+          if (!busy) setTravelling(false);
         });
     };
     const pump = () => {
@@ -1009,6 +1043,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         }
         tiles.delete(key);
       }
+      for (const key of [...fading.keys()]) {
+        const [ax, az] = key.split(",").map(Number);
+        if (ax < tx || ax >= tx + SPAN || az < tz || az >= tz + SPAN) fade(key);
+      }
       covered();
       if (camera.position.distanceTo(controls.target) > DETAIL_HIGH) return;
       wanted.sort((a, b) => a.far - b.far);
@@ -1016,6 +1054,32 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         if (busy >= AT_ONCE) break;
         load(one.key, one.tx, one.tz);
       }
+    };
+    travel.current = (file) => {
+      if (file === pastFile) return;
+      pastFile = file;
+      if (file) choose(null);
+      for (const [key, tile] of tiles) {
+        tile.gone = true;
+        if (!tile.group) continue;
+        fade(key);
+        fading.set(key, tile.group);
+      }
+      tiles.clear();
+      heights.clear();
+      changed.clear();
+      lastSeq = -1;
+      savedArea = "";
+      for (const one of [people, flashes, extras.group, kept.group]) one.visible = !file;
+      showSaved();
+      setError("");
+      setTravelling(true);
+      survey();
+      deep.again();
+      showXray.current();
+      pump();
+      if (!busy) setTravelling(false);
+      draw();
     };
     const settle = () => {
       const { x, z, tx, tz } = keep();
@@ -1300,6 +1364,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       renderer.domElement.removeEventListener("wheel", wheeled);
       for (const tile of tiles.values()) if (tile.group) disposeTile(tile.group);
       tiles.clear();
+      for (const key of [...fading.keys()]) fade(key);
+      travel.current = () => {};
+      setPast(null);
+      setTravelling(false);
       dispose(people);
       dispose(flashes);
       extras.dispose();
@@ -1370,6 +1438,21 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         <button className={`map-tool ${xray ? "on" : ""}`} aria-pressed={xray} data-tip={tr("X-ray")} aria-label={tr("X-ray")} disabled={loading} onClick={() => seeThrough(!xray, picks)}>
           <Icon name="pickaxe" />
         </button>
+        {!onWeb && !remote && (
+          <button
+            className={`map-tool ${pastOpen ? "on" : ""}`}
+            aria-expanded={pastOpen}
+            data-tip={tr("Past terrain")}
+            aria-label={tr("Past terrain")}
+            disabled={loading}
+            onClick={() => {
+              if (pastOpen) pickPast(null);
+              setPastOpen(!pastOpen);
+            }}
+          >
+            <Icon name="history" />
+          </button>
+        )}
         {!onWeb && (
           <button
             className={`map-tool ${packsOpen ? "on" : ""}`}
@@ -1392,6 +1475,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         )}
       </div>
       {packsOpen && !flying && <MapPacksPanel serverId={serverId} onChange={packsChanged} />}
+      {pastOpen && !flying && <PastPanel serverId={serverId} world={world} shown={past} onPick={pickPast} />}
       {xray && !flying && (
         <div className="map-float map-float-xray map-float-box" role="group" aria-label={tr("X-ray")}>
           {XRAY_KINDS.map((kind) => (
@@ -1456,9 +1540,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       )}
       <div className="map-float map-float-where map-float-box">
         <span className="map-where">{where.y === null ? `X ${where.x}   Z ${where.z}` : `X ${where.x}   Y ${where.y}   Z ${where.z}`}</span>
-        {live && <span className="block-view-live">{tr("Live")}</span>}
+        {past && <span className="map-note">{tr("Past: {0}", [pastDate(past.at)])}</span>}
+        {live && !past && <span className="block-view-live">{tr("Live")}</span>}
         {saved && <span className="map-note" data-tip={tr("Faded players and entities stand where the world was last saved.")}>{tr("Faded: last save")}</span>}
-        <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : painting ? tr("Applying resource packs…") : flying ? tr("WASD to fly, Space and Shift to go up and down, Esc to stop") : tr("Right-drag to turn")}</span>
+        <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : travelling && past ? tr("Reading the backup…") : painting ? tr("Applying resource packs…") : flying ? tr("WASD to fly, Space and Shift to go up and down, Esc to stop") : tr("Right-drag to turn")}</span>
         {flying && <span className="map-note" data-tip={tr("Scroll to change the speed")}>{tr("{0} blocks/s", [Math.round(quick)])}</span>}
       </div>
       {!flying && <div className="map-float map-float-zoom map-float-box">

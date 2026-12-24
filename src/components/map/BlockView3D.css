@@ -33,6 +33,15 @@
 .map-pack .checkbox > span > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-pack img, .map-pack .checkbox svg { flex: none; width: 28px; height: 28px; border-radius: 6px; }
 .map-pack small { display: block; color: var(--text-2); }
+.map-float-past { bottom: 64px; left: 12px; display: flex; align-items: center; gap: 8px; width: min(620px, calc(100% - 128px)); padding: 8px 12px; font-size: var(--fs-label); }
+.map-float-past p { margin: 0; color: var(--text-2); }
+.past-track { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.past-track input { width: 100%; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.past-dots { display: flex; justify-content: space-between; padding: 0 6px; }
+.past-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--text-3); }
+.past-dots i.on { background: var(--text); }
+.past-when { display: grid; min-width: 150px; font-variant-numeric: tabular-nums; }
+.past-when small { overflow: hidden; color: var(--text-2); text-overflow: ellipsis; white-space: nowrap; }
 .xray-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 3px; vertical-align: -1px; }
 .map-float-depth { top: 284px; right: 12px; bottom: 104px; display: grid; grid-template-rows: auto auto minmax(0, 1fr); justify-items: center; gap: 8px; width: 76px; max-height: 420px; padding-bottom: 10px; }
 .map-float-depth .map-where { min-width: 0; color: var(--text); font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -3178,11 +3178,14 @@ pub(crate) async fn read_area(
     if folders.is_empty() {
         return Err("This world name can't be read.".into());
     }
+    let past = world::past::find(app, instance, &area.world, &area.past).await?;
     let mut regions: Vec<world::blockview::RegionBytes> = Vec::new();
     let (folder, stamps) = world::keep::regions(app, instance, &folders).await;
     for (rx, rz) in bounds.regions() {
         let mut found = None;
-        if folder.is_empty() {
+        if let Some(past) = &past {
+            found = past.region(app, instance, rx, rz).await?;
+        } else if folder.is_empty() {
             for folder in &folders {
                 found = world::keep::region_file(app, instance, folder, rx, rz, None).await?;
                 if found.is_some() {

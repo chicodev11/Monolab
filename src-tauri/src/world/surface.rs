@@ -213,8 +213,13 @@ async fn saved(app: &AppHandle, instance: &ServerInstance, world: &str) -> (Stri
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn surface_regions(app: AppHandle, id: String, world: String) -> Result<Vec<(i32, i32)>, String> {
+pub(crate) async fn surface_regions(app: AppHandle, id: String, world: String, past: String) -> Result<Vec<(i32, i32)>, String> {
     let instance = instance_by_id(&app, &id)?;
+    if let Some(past) = super::past::find(&app, &instance, &world, &past).await? {
+        let mut out: Vec<(i32, i32)> = past.regions.keys().copied().collect();
+        out.sort_unstable();
+        return Ok(out);
+    }
     let mut spots: HashSet<(i32, i32)> =
         drawn(&app, &id, &realm_in(&app, &id, &world)).map(|one| one.keys().copied().collect()).unwrap_or_default();
     if spots.is_empty() || !is_far(&instance) {
@@ -234,11 +239,21 @@ pub(crate) async fn surface_tile(
     rx: i32,
     rz: i32,
     step: u32,
+    past: String,
 ) -> Result<Option<SurfaceTile>, String> {
     let instance = instance_by_id(&app, &id)?;
     let realm = realm_in(&app, &id, &world);
+    let past = super::past::find(&app, &instance, &world, &past).await?;
+    let mut old = None;
+    if let Some(past) = &past {
+        old = past.region(&app, &instance, rx, rz).await?;
+        if old.is_none() {
+            return Ok(None);
+        }
+    }
     let from_map = drawn(&app, &id, &realm).and_then(|one| one.get(&(rx, rz)).copied());
     let (folder, stamp) = match from_map {
+        _ if past.is_some() => (String::new(), (0, 0)),
         Some(stamp) => (String::new(), stamp),
         None => {
             let (folder, stamps) = saved(&app, &instance, &world).await;
@@ -254,12 +269,17 @@ pub(crate) async fn surface_tile(
             let (palette, unsure) = world::tiles::instance_palette(&app, &instance, &palettes);
             let (palette, look) = world::mappacks::packed_palette(&app, &instance, palette, &world::modjars::mod_jars(&app, &instance));
             let root = instance_data_dir(&app, &id)?.join("map-surface");
-            let place = root.join(&realm);
+            let place = match &past {
+                Some(past) => root.join(format!("past-{}", past.stamp)).join(&realm),
+                None => root.join(&realm),
+            };
             let name = keep::file_name(rx, rz, stamp, &format!("{}-{}{look}.mns", palette.blocks.len(), palette.biomes.len()));
             if let Some(found) = keep::read(&place.join(&name)).and_then(|bytes| Coarse::from_bytes(&bytes)) {
                 return Ok(Some(found.shrink(step as usize).view()));
             }
-            let tile = if folder.is_empty() {
+            let tile = if let Some(bytes) = old {
+                Some(tile_of_region(&bytes, realm == "nether"))
+            } else if folder.is_empty() {
                 map_region_bytes(&app, &instance, &realm, rx, rz, Some(stamp))?.and_then(|bytes| parse_tile(&bytes))
             } else {
                 let bytes = if is_far(&instance) {

@@ -32,6 +32,7 @@ use web::invoke::*;
 use world::commands::*;
 use world::mappacks::*;
 use world::ores::*;
+use world::past::*;
 use world::surface::*;
 use world::things::*;
 use world::tiles::*;
@@ -5717,6 +5718,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             world_map_bounds,
             surface_regions,
             surface_tile,
+            past_points,
             saved_things,
             find_blocks,
             clips,
