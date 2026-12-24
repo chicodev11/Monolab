@@ -15,7 +15,7 @@ import { Dropdown } from "../ui/Dropdown";
 import { onWeb } from "../../lib/bridge";
 import { coreLabel, has } from "../../lib/kinds";
 import { useMemoryCap } from "../../lib/memoryCap";
-import { CrashBox } from "./CrashBox";
+import { ServerTrouble } from "./CrashBox";
 import type { TroublePlace } from "../../lib/trouble";
 import { MemoryRange } from "./MemoryRange";
 import "./OverviewPage.css";
@@ -226,9 +226,8 @@ export function OverviewPage({ server, panelName, onVersion, onReport, onOpen, o
   return (
         <div className="overview">
           <div className="overview-scroll">
-          {server.status === "crashed" && onReport ? (
-            <CrashBox server={server} onReport={onReport} onOpen={onOpen} />
-          ) : server.crashReason && (
+          {onReport && onOpen && <ServerTrouble server={server} onReport={onReport} onOpen={onOpen} />}
+          {!(server.status === "crashed" && onReport) && server.crashReason && (
             <Banner tone="warn">{tr("Exit reason")}: {trBack(server.crashReason)}</Banner>
           )}
           {!isOff(server.status) && (

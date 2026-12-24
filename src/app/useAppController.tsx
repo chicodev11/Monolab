@@ -70,7 +70,7 @@ import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime, isOff } from "../lib/format";
-import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, ModalStack, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, instanceNav, isClientOnly, isNative, modalShell, nextModal, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
+import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, ModalStack, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, homeTool, instanceNav, isHomeTool, isClientOnly, isNative, modalShell, nextModal, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
 import { useFlag } from "../lib/alpha";
 import { dropMapJump, useMapJump } from "../lib/mapJump";
 import { dropPlayerJump, usePlayerJump } from "../lib/playerJump";
@@ -2098,6 +2098,7 @@ ${payload.plugin}`;
       setError(String(cause));
     }
   }
+  const [restartingId, setRestartingId] = useState<string | null>(null);
   async function restartInstance(instance: Instance) {
     if (
       !(await confirmAction(
@@ -2107,7 +2108,9 @@ ${payload.plugin}`;
       ))
     )
       return;
+    setRestartingId(instance.id);
     await call(() => commands.restartInstance(instance.id));
+    setRestartingId((now) => (now === instance.id ? null : now));
   }
   async function forceStop(instance: Instance) {
     if (
@@ -2327,6 +2330,10 @@ ${payload.plugin}`;
     if (next === "config") next = "properties";
     if (next === "properties" && onNode) next = "overview";
     if (next === "overview" && instance.panelHost) next = "startup";
+    if (next === "overview" && homeOf(instance) === "console") {
+      setNotice(tr("Stop the server before changing these settings."));
+      return false;
+    }
     if (!mayLeave()) return false;
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
     if (!keepBrowse) {
@@ -2492,13 +2499,20 @@ ${payload.plugin}`;
   function paneTitle(view: PaneView) {
     if (view.kind === "agent") return tr("Agent");
     const one = instances.find((item) => item.id === view.id);
-    const toolLabel = view.tool === "console" ? tr("Console") : view.tool ? [...instanceNav(), ...panelNav()].find((item) => item.id === view.tool)?.label : undefined;
+    const at = one && view.tool ? paneTool(one, view) : view.tool;
+    const toolLabel = at ? [...instanceNav(), ...panelNav()].find((item) => item.id === at)?.label : undefined;
     return [one?.name ?? tr("Server"), toolLabel].filter(Boolean).join(" · ");
+  }
+  function homeOf(one: Instance): Tool {
+    const starting =
+      startingServer?.id === one.id || restartingId === one.id || (consoleWatch?.id === one.id && one.status === "stopped");
+    return homeTool(one, starting);
   }
   function railSlots(server: Instance) {
     const out: { slot: ReturnType<typeof instanceNav>[number]; label: string; group?: string; line?: string; locked: boolean }[] = [];
     for (const item of server.panelHost ? panelNav() : instanceNav()) {
       if (!toolAllowed(server.core, item.id)) continue;
+      if (isHomeTool(item.id) && item.id !== homeOf(server)) continue;
       if (onNode && !["console", "overview", "files", "addons", "backups"].includes(item.id)) continue;
       if (item.id === "databases" && onWeb && !server.panelHost) continue;
       if (item.id === "shell" && onWeb) continue;
@@ -2516,7 +2530,7 @@ ${payload.plugin}`;
   function paneTool(one: Instance, view: { tool?: string }): Tool {
     const wanted = view.tool as Tool | undefined;
     if (wanted === "overview" && one.panelHost) return "startup";
-    return wanted ?? "console";
+    return !wanted || isHomeTool(wanted) ? homeOf(one) : wanted;
   }
   function paneHead(view: PaneView, go: (view: PaneView) => void): React.ReactNode | null {
     if (view.kind !== "server") return null;
@@ -2648,7 +2662,7 @@ ${payload.plugin}`;
             icon={serverIcons[one.id]}
             onIcon={(icon) => setServerIcons((current) => ({ ...current, [one.id]: icon }))}
             onRetry={(host) => void retrySsh(host)}
-            onLaunch={one.panelHost ? undefined : () => openManage(one, "overview")}
+            onLaunch={homeOf(one) === "overview" ? () => openManage(one, "overview") : undefined}
           />
         );
       case "storage":
@@ -2711,10 +2725,10 @@ ${payload.plugin}`;
     setPage("instance");
     const remembered = tool ? undefined : lastPlace.current.get(instance.id);
     if (remembered) {
-      void loadTool(remembered.tool, instance).then((ok) => { if (ok !== false) void restoreInside(remembered); });
+      void loadTool(isHomeTool(remembered.tool) ? homeOf(instance) : remembered.tool, instance).then((ok) => { if (ok !== false) void restoreInside(remembered); });
       return;
     }
-    void loadTool(tool ?? "console", instance);
+    void loadTool(tool ?? homeOf(instance), instance);
   }
   const mapJump = useMapJump();
   useEffect(() => {
@@ -2937,7 +2951,10 @@ ${payload.plugin}`;
         if (instance.remoteHost) setConsoleWatch({ id: instance.id, until: Date.now() + CONSOLE_WAIT_MS });
       }
     }
-    if (!starting) stoppingRef.current.set(instance.id, instance.name);
+    if (!starting) {
+      stoppingRef.current.set(instance.id, instance.name);
+      setConsoleWatch(null);
+    }
     if (starting) dismissNotice();
     else showPending(tr("Stopping {0}.", [instance.name]));
     const ok = await call(() =>
@@ -3212,8 +3229,9 @@ ${payload.plugin}`;
       void commands.diagnoseLag(selectedRunning).then(setLagReport).catch(() => undefined);
   }
   async function runLagAction(action: LagAction, key: string) {
-    if (action.kind === "overview" || action.kind === "properties") {
-      void loadTool(action.kind);
+    if (action.kind === "overview") return;
+    if (action.kind === "properties") {
+      void loadTool("properties");
       return;
     }
     if (action.kind === "copy") {
@@ -4885,6 +4903,12 @@ ${payload.plugin}`;
     setHintAt(0);
     return true;
   };
+  const homeNow = selected ? homeOf(selected) : null;
+  useEffect(() => {
+    if (page !== "instance" || !selected || !homeNow || !isHomeTool(tool) || tool === homeNow) return;
+    void loadTool(homeNow, selected);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, tool, selected?.id, homeNow]);
   useEffect(() => {
     if (tool !== "console" || !selected) return;
     void commands.serverCommands(selected.id)
@@ -4960,6 +4984,11 @@ ${payload.plugin}`;
       return;
     }
     if (same) return;
+    if (current && current.panel === point.panel && isHomeTool(current.tool) && isHomeTool(point.tool) && samePlace({ ...current, tool: point.tool }, point)) {
+      historyRef.current[historyAt.current] = point;
+      syncNavState();
+      return;
+    }
     const next = [
       ...historyRef.current.slice(0, historyAt.current + 1),
       point,
@@ -5316,12 +5345,12 @@ ${payload.plugin}`;
       syncNavState();
       return;
     }
-    if (point.tool === tool && instance.id === selected?.id) {
+    if ((point.tool === tool || (isHomeTool(point.tool) && isHomeTool(tool))) && instance.id === selected?.id) {
       travelling.current = false;
       syncNavState();
       return;
     }
-    void loadTool(point.tool, instance).then((ok) => { if (ok !== false) void restoreInside(point, seq); });
+    void loadTool(isHomeTool(point.tool) ? homeOf(instance) : point.tool, instance).then((ok) => { if (ok !== false) void restoreInside(point, seq); });
     syncNavState();
   }
   const openPopups = () => [...document.querySelectorAll<HTMLElement>(".modal-backdrop:not(.as-panel)")];
@@ -5452,20 +5481,18 @@ ${payload.plugin}`;
                     leading={<span className="lag-mark" aria-hidden="true" />}
                     title={line.title}
                     subtitle={line.detail || undefined}
-                    actions={action && (
+                    actions={action && action.kind !== "overview" && (
                       <button
                         type="button"
                         className={`button small ${action.kind === "console" ? "danger" : "ghost"} ${action.kind === "copy" ? "copy-mark" : ""} ${copiedKey === key ? "done" : ""}`}
                         onClick={() => void runLagAction(action, key)}
                       >
                         {action.kind === "copy" && <CopyIcon done={copiedKey === key} />}
-                        {action.kind === "overview"
-                          ? tr("Open startup settings")
-                          : action.kind === "properties"
-                            ? tr("Open server settings")
-                            : action.kind === "copy"
-                              ? tr("Copy command")
-                              : tr("Remove")}
+                        {action.kind === "properties"
+                          ? tr("Open server settings")
+                          : action.kind === "copy"
+                            ? tr("Copy command")
+                            : tr("Remove")}
                       </button>
                     )}
                   />
@@ -5560,7 +5587,7 @@ ${payload.plugin}`;
     const box = event.currentTarget.getBoundingClientRect();
     setContextMenu({ x: box.left, y: box.bottom + 8, from: { x: box.left + box.width / 2, y: box.top + box.height / 2 }, items });
   };
-  const railOn = (id: Tool) => tool === id || (id === "console" && tool === "shell");
+  const railOn = (id: Tool) => tool === id || (isHomeTool(id) && (isHomeTool(tool) || tool === "shell"));
   const runControls = selected ? (
   <div className="wb-run">
     {onMonolink && teamHere.length > 0 && (

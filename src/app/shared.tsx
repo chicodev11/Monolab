@@ -4,7 +4,8 @@ import type { Sent } from "../lib/sent";
 import { CoreIcon } from "../components/ui/CoreIcon";
 import type { PanelView } from "../components/remote/PanelServerTools";
 import { minecraftCores, has, PUMPKIN_FORK, kindOf } from "../lib/kinds";
-import { t, tr } from "../lib/i18n";
+import { tr } from "../lib/i18n";
+import { isOff } from "../lib/format";
 import { flagOn } from "../lib/alpha";
 
 export const CLIENT_ON = false;
@@ -323,8 +324,8 @@ export const instanceNav = (): {
   label: string;
   icon: string;
 }[] => [
+  { id: "overview", label: tr("Overview"), icon: "dashboard" },
   { id: "console", label: tr("Console"), icon: "console" },
-  { id: "overview", label: t("tool.launch"), icon: "power" },
   { id: "players", label: tr("Players"), icon: "users" },
   { id: "worlds", label: tr("Worlds"), icon: "map" },
   { id: "files", label: tr("Files"), icon: "folder" },
@@ -341,6 +342,9 @@ export const instanceNav = (): {
   { id: "storage", label: tr("Storage"), icon: "archive" },
   { id: "memo", label: tr("Memo"), icon: "memo" },
 ];
+export const isHomeTool = (tool: string | undefined) => tool === "overview" || tool === "console";
+export const homeTool = (one: { status: string; panelHost?: string | null }, starting = false): Tool =>
+  one.panelHost || starting || !isOff(one.status) ? "console" : "overview";
 export const RAIL_GROUP: Partial<Record<Tool, "server" | "manage" | "status" | "more" | "app">> = {
   console: "server",
   overview: "server",

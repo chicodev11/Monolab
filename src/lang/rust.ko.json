@@ -1907,7 +1907,7 @@
     "Change history isn't available for panel servers.": "패널 서버에서는 변경 기록을 쓸 수 없어요.",
     "This server isn't on an SSH server.": "SSH 서버에 있는 서버가 아니에요.",
     "Could not list the server's files over SSH. Change history needs the standard Linux find command.": "SSH로 서버 파일 목록을 읽을 수 없어요. 변경 기록에는 리눅스의 기본 find 명령이 필요해요.",
-    "There's no Java at the chosen path. Pick Java again in the startup settings.": "고른 경로에 Java가 없어요. 시작 설정에서 Java를 다시 골라 주세요.",
+    "There's no Java at the chosen path. Pick Java again in the startup settings.": "고른 경로에 Java가 없어요. 개요에서 Java를 다시 골라 주세요.",
     "Could not find that recording.": "그 녹화를 찾을 수 없어요.",
     "Recordings only work on Paper servers on this computer.": "녹화는 이 컴퓨터의 Paper 서버에서만 돼요.",
     "Could not save the recordings: {error}": "녹화를 저장할 수 없어요: $1",

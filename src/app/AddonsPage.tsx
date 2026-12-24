@@ -309,7 +309,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           onRetry={(host) => void retrySsh(host)}
           reload={propsReload}
           onRestart={() => void app.restartInstance(selected)}
-          onLaunch={selected.panelHost ? undefined : () => void loadTool("overview")}
+          onLaunch={!selected.panelHost && isOff(selected.status) ? () => void loadTool("overview") : undefined}
           guarded
         />
       )}

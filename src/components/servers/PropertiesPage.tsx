@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
 import type { AutomationHistoryEntry, PropertyInfo } from "../../lib/bindings";
-import { t, tr, trBack } from "../../lib/i18n";
+import { tr, trBack } from "../../lib/i18n";
 import { date, isOff } from "../../lib/format";
 import { has } from "../../lib/kinds";
 import { pickFiles } from "../../lib/pickFile";
@@ -273,7 +273,7 @@ export function PropertiesPage({
           <fieldset className="props-lock page-body" disabled={locked}>
             {launchFound && (
               <section className="props-section wb-props">
-                <h2 className="wb-sec">{t("tool.launch")}</h2>
+                <h2 className="wb-sec">{tr("Overview")}</h2>
                 <div className="property-list">
                   <div className="property-row">
                     <div className="property-label">

@@ -105,17 +105,17 @@ export function explainTrouble({ kind, detail, more }: Trouble, port?: number): 
     case "eula":
       return { title: tr("The Minecraft EULA isn't accepted"), fix: tr("Open eula.txt in the server folder and change eula=false to eula=true."), place: "files" };
     case "java-old":
-      return { title: tr("This server needs a newer Java"), fix: tr("It needs Java {0} or newer. Pick or install it in startup settings.", [detail]), place: "startup" };
+      return { title: tr("This server needs a newer Java"), fix: tr("It needs Java {0} or newer. Pick or install it in Overview.", [detail]), place: "startup" };
     case "java-new":
-      return { title: tr("Java is too new for this version"), fix: tr("This server works up to Java {0}. Pick an older Java in startup settings.", [detail]), place: "startup" };
+      return { title: tr("Java is too new for this version"), fix: tr("This server works up to Java {0}. Pick an older Java in Overview.", [detail]), place: "startup" };
     case "java-flag":
-      return { title: tr("Java doesn't know a startup option"), fix: tr("Remove {0} from the Java options in startup settings.", [detail]), place: "startup" };
+      return { title: tr("Java doesn't know a startup option"), fix: tr("Remove {0} from the Java options in Overview.", [detail]), place: "startup" };
     case "heap":
-      return { title: tr("Java couldn't get the memory it asked for"), fix: tr("The memory limit is higher than this computer can give. Lower it in startup settings."), place: "startup" };
+      return { title: tr("Java couldn't get the memory it asked for"), fix: tr("The memory limit is higher than this computer can give. Lower it in Overview."), place: "startup" };
     case "memory":
-      return { title: tr("The server ran out of memory"), fix: tr("Raise the memory limit in startup settings, or lower the view distance and remove heavy add-ons."), place: "startup" };
+      return { title: tr("The server ran out of memory"), fix: tr("Raise the memory limit in Overview, or lower the view distance and remove heavy add-ons."), place: "startup" };
     case "jar":
-      return { title: tr("The server file is missing or broken"), fix: tr("Check that the server jar is in the folder, or download the version again in startup settings."), place: "startup" };
+      return { title: tr("The server file is missing or broken"), fix: tr("Check that the server jar is in the folder, or download the version again in Overview."), place: "startup" };
     case "lock":
       return { title: tr("The world is already open"), fix: tr("The same world is open in another server process. Close that process, then start again.") };
     case "client-mod":
@@ -148,7 +148,7 @@ export function placeLabel(place: TroublePlace): string {
     case "port":
       return tr("Change port");
     case "startup":
-      return tr("Open startup settings");
+      return tr("Open overview");
     case "addons":
       return tr("Open mods & plugins");
     case "files":

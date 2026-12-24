@@ -28,7 +28,7 @@ export function PrecheckModal({ app }: { app: AppController }) {
                       <p>{trBack(one.fix)}</p>
                       {one.kind && precheckFor && (
                         <button type="button" className={`button small precheck-go ${one.kind === "port" ? "primary" : "secondary"}`} onClick={() => open(one.kind)}>
-                          {one.kind === "port" ? tr("Change port") : tr("Open startup settings")}
+                          {one.kind === "port" ? tr("Change port") : tr("Open overview")}
                         </button>
                       )}
                     </div>
