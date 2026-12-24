@@ -1,6 +1,7 @@
 import { Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
+import { useChatTail } from "../../lib/chatTail";
 import { tk, tr } from "../../lib/i18n";
 import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatContext, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
 import { chatEntry, lastUsage, savedCodeMode, savedCompactAt, useCompactAt, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
@@ -895,6 +896,7 @@ export function ClaudeChat({
           { value: "bypassPermissions", label: tr("Full access"), icon: "shield-alert" },
         ];
   const empty = model.items.length === 0;
+  const tail = useChatTail(list, model.items.length, chat ?? "");
   const drawItem = (item: ChatItem) => {
     switch (item.kind) {
       case "user":
@@ -954,7 +956,7 @@ export function ClaudeChat({
         ref={list}
         onScroll={(event) => {
           const box = event.currentTarget;
-          stick.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+          stick.current = tail.onScroll(box);
         }}
       >
         {empty && !opening && (
@@ -964,8 +966,8 @@ export function ClaudeChat({
             {server.id !== NO_SERVER && <ChatStarters onPick={(prompt) => void send(prompt)} />}
           </div>
         )}
-        {model.items.map((item, at) => {
-          const files = changes.get(at);
+        {model.items.slice(tail.from).map((item, index) => {
+          const files = changes.get(tail.from + index);
           return (
             <Fragment key={item.key}>
               {drawItem(item)}

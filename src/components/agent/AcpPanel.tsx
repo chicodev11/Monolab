@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import type { AcpAgent, AcpOpened } from "../../lib/bindings";
 import type { ChatTodo } from "../../lib/claudeChat";
 import { listenTo } from "../../lib/bridge";
+import { useChatTail } from "../../lib/chatTail";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { EmptyState } from "../primitives";
@@ -174,6 +175,7 @@ export function AcpPanel({
   const chat = useRef({ id: "", sessionId: "" });
   const linesNow = useRef<Line[]>([]);
   linesNow.current = lines;
+  const tail = useChatTail(scroller, lines.length, opened?.id ?? "");
 
   const loadAgents = useCallback(
     () =>
@@ -575,7 +577,7 @@ export function AcpPanel({
             ref={scroller}
             onScroll={(event) => {
               const box = event.currentTarget;
-              stick.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+              stick.current = tail.onScroll(box);
             }}
           >
             {lines.length === 0 && (
@@ -586,7 +588,7 @@ export function AcpPanel({
                 {server.id !== NO_SERVER && <ChatStarters onPick={(prompt) => void send(prompt)} />}
               </div>
             )}
-            {lines.map((line, at) => (
+            {lines.map((line, at) => at >= tail.from && (
               <Fragment key={at}>
               {line.kind === "user" ? (
                 <div className="chat-user">

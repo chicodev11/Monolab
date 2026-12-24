@@ -101,8 +101,15 @@ function usageKey(server: string) {
   return account === "default" ? USAGE_KEY : `${USAGE_KEY}:${account}`;
 }
 
+const LINE_MS = 40;
+let telling = 0;
 function tell() {
+  window.clearTimeout(telling);
+  telling = 0;
   for (const one of listeners) one();
+}
+function tellSoon() {
+  if (!telling) telling = window.setTimeout(tell, LINE_MS);
 }
 
 export function lastUsage(server: string): { usage: ChatUsage; at: number } | null {
@@ -137,7 +144,7 @@ export function startChatListener() {
       }
       if (model.usage !== entry.model.usage) keepUsage(server, model.usage);
       entries.set(server, { ...entry, model, ended });
-      tell();
+      tellSoon();
       return;
     }
   }).catch(() => {
