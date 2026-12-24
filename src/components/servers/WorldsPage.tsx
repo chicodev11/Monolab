@@ -36,6 +36,9 @@ import { areaAround, areaOfRect, worldOfRealm } from "../map/blockArea";
 import type { MapArea } from "../map/WorldMap";
 import { WorldSide } from "../map/WorldSide";
 import { lastViews } from "../map/views";
+import type { DeepTool } from "../map/MapRail";
+import type { Metric } from "../map/chunkStats";
+import { acrossFrom } from "../map/portals";
 import { MapShareDialog } from "../dialogs/MapShareDialog";
 import { TrimDialog } from "../dialogs/TrimDialog";
 import { PregenDialog } from "../dialogs/PregenDialog";
@@ -55,6 +58,11 @@ type WorldsServer = { id: string; name: string; core: string; status: string; pa
 const isNative = (core: string) => !has(core, "java");
 let mapTileSerial = 0;
 let focusSerial = 0;
+const TOOL_SPAN = 160;
+const chunkArea = (x: number, z: number): MapArea => {
+  const [left, top] = [Math.floor(x / 16) * 16, Math.floor(z / 16) * 16];
+  return { minX: left, minZ: top, maxX: left + 15, maxZ: top + 15 };
+};
 
 function blockRealm(world: string) {
   if (world === "minecraft:overworld") return "overworld";
@@ -79,7 +87,9 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [mapSpawn, setMapSpawn] = useState<[number, number] | null>(null);
   const [mapFocus, setMapFocus] = useState<{ x: number; z: number; n: number; span?: number } | null>(null);
   const [showPins, setShowPins] = useState(true);
-  const [deep, setDeep] = useState<{ center: { x: number; z: number }; span: number; tilted?: boolean; landing?: number; first?: { name: string; eyes: boolean } } | null>(null);
+  const [deep, setDeep] = useState<{ center: { x: number; z: number }; span: number; tilted?: boolean; landing?: number; first?: { name: string; eyes: boolean }; tool?: DeepTool } | null>(null);
+  const [mapMetric, setMapMetric] = useState<Metric | null>(null);
+  const [mapGrid, setMapGrid] = useState(false);
   const realmList = useMemo(() => [...new Set(worlds.map((one) => one.realm || "overworld"))], [worlds]);
   const pregen = usePregen(server.id, server.status === "running" && has(server.core, "pregen"));
   const pregenHere = pregen && pregenIn(pregen.world, mapRealm) ? pregen : null;
@@ -463,7 +473,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     void loadBookmarks();
   }
   async function openMap(realm = mapRealm, inst = server) {
-    if (!inst) return;
+    if (!inst) return false;
     setMapOpen(true);
     void commands.listPlayerSpots(inst.id)
       .then((spots) => {
@@ -477,10 +487,10 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
             .catch(() => undefined);
       })
       .catch(() => setPlayerSpots([]));
-    await drawMap(realm, inst);
+    return await drawMap(realm, inst);
   }
   async function drawMap(realm = mapRealm, inst = server) {
-    if (!inst) return;
+    if (!inst) return false;
     setMapRealm(realm);
     setDeep(null);
     setMapFocus(null);
@@ -500,8 +510,10 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
         z: Math.round((minZ + maxZ) / 2),
         level,
       });
+      return true;
     } catch (cause) {
       if (!String(cause).includes("No map drawn yet")) onError(String(cause));
+      return false;
     } finally {
       setMapBusy(false);
     }
@@ -639,6 +651,21 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     note: one.text,
   }));
 
+  const vanillaRealm = ["overworld", "nether", "end"].includes(mapRealm);
+  const askPregen = has(server.core, "pregen") && vanillaRealm
+    ? (area: MapArea) => {
+        setPregenArea({
+          x: Math.round((area.minX + area.maxX + 1) / 2),
+          z: Math.round((area.minZ + area.maxZ + 1) / 2),
+          rx: Math.ceil((area.maxX - area.minX + 1) / 2),
+          rz: Math.ceil((area.maxZ - area.minZ + 1) / 2),
+        });
+        setPregenOpen(true);
+      }
+    : null;
+  const askDelete = !server.panelHost && vanillaRealm ? (area: MapArea) => void deleteAreaChunks(area) : null;
+  const buildSpot = onWeb ? null : { why: !blockLogOn ? tr("Placing blocks needs a Paper, Purpur, Leaf or Folia server.") : !addon?.installed ? tr("Install the Monolab add-on first.") : server.status !== "running" ? tr("Start the server first.") : "" };
+
   if (!loaded)
     return (
       <div className="tool-loading">
@@ -661,9 +688,18 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
               realm={mapRealm}
               showSize={!server.panelHost}
               onRealm={(realm) => {
+                const was = deep;
+                if (was && realm === mapRealm) return;
                 setDeep(null);
-                if (addon?.installed) void openMap(realm);
-                else setMapRealm(realm);
+                if (!addon?.installed) {
+                  setMapRealm(realm);
+                  return;
+                }
+                void openMap(realm).then((drawn) => {
+                  if (!was || !drawn || realm === mapRealm) return;
+                  const way = acrossFrom(worldOfRealm(mapRealm), was.center.x, was.center.z);
+                  setDeep({ center: way?.realm === realm ? { x: way.x, z: way.z } : { x: 0, z: 0 }, span: 96, tilted: true });
+                });
               }}
               onSettings={(key) => {
                 const found = worlds.find((one) => one.name === key);
@@ -680,7 +716,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                 icon: pin.icon,
                 id: pin.kind === "mark" ? pin.key.slice("mark-".length) : undefined,
               }))}
-              onFocus={(x, z) => setMapFocus({ x, z, n: ++focusSerial })}
+              onFocus={(x, z) => goToDeath({ x, z })}
               onRemoveMark={(id) => {
                 const mark = bookmarks.find((one) => one.id === id);
                 if (mark) void removeBookmark(mark);
@@ -838,20 +874,18 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   onDeep={deepGo}
                   pregen={pregenHere}
                   onRollbackArea={blockLogOn && addon?.installed ? (box) => setRollback({ world: worldOfRealm(mapRealm), box }) : null}
-                  onDeleteArea={!server.panelHost && ["overworld", "nether", "end"].includes(mapRealm) ? (area) => void deleteAreaChunks(area) : null}
-                  onPregenArea={
-                    has(server.core, "pregen") && ["overworld", "nether", "end"].includes(mapRealm)
-                      ? (area) => {
-                          setPregenArea({
-                            x: Math.round((area.minX + area.maxX + 1) / 2),
-                            z: Math.round((area.minZ + area.maxZ + 1) / 2),
-                            rx: Math.ceil((area.maxX - area.minX + 1) / 2),
-                            rz: Math.ceil((area.maxZ - area.minZ + 1) / 2),
-                          });
-                          setPregenOpen(true);
-                        }
-                      : null
-                  }
+                  onDeleteArea={askDelete}
+                  onPregenArea={askPregen}
+                  metric={mapMetric}
+                  onMetric={setMapMetric}
+                  showGrid={mapGrid}
+                  onShowGrid={setMapGrid}
+                  realms={realmList}
+                  onCross={(way) => void drawMap(way.realm).then(() => setMapFocus({ x: way.x, z: way.z, n: ++focusSerial }))}
+                  deepTool={deepGo && {
+                    build: buildSpot && buildSpot.why,
+                    open: (tool, area) => setDeep({ center: { x: Math.round((area.minX + area.maxX) / 2), z: Math.round((area.minZ + area.maxZ) / 2) }, span: Math.min(TOOL_SPAN, area.maxX - area.minX + 1), tilted: true, tool }),
+                  }}
                 />
               </Suspense>
             ) : (
@@ -911,7 +945,15 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   onMark={(x, z, y) => void bookmarkSpot(x, z, y)}
                   onSend={server.status === "running" ? (name, x, z, y) => void sendPlayerTo(name, x, z, y) : null}
                   onRollback={blockLogOn && addon?.installed ? (spot) => setRollback({ world: worldOfRealm(mapRealm), spot }) : null}
-                  build={onWeb ? null : { why: !blockLogOn ? tr("Placing blocks needs a Paper, Purpur, Leaf or Folia server.") : !addon?.installed ? tr("Install the Monolab add-on first.") : server.status !== "running" ? tr("Start the server first.") : "" }}
+                  build={buildSpot}
+                  tool={deep.tool}
+                  onPregen={askPregen && ((x, z) => askPregen(chunkArea(x, z)))}
+                  onDelete={askDelete && ((x, z) => askDelete(chunkArea(x, z)))}
+                  onMetric={server.panelHost ? null : setMapMetric}
+                  onExport={(png) => void saveMapPng(png)}
+                  showGrid={mapGrid}
+                  onShowGrid={setMapGrid}
+                  chunks={mapChunks && { ...mapChunks, on: mapChunksOn, toggle: () => setMapChunksOn((was) => !was) }}
                 />
               </Suspense>
             )}

@@ -107,3 +107,8 @@ export function colorOf(scale: Scale, value: number, alpha = 0.62) {
 export function gradient() {
   return `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((t) => `hsl(${Math.round(240 - 240 * t)}, 85%, 55%)`).join(", ")})`;
 }
+
+export function chunksTip(chunks: { on: boolean; loaded: number[]; forced: number[]; known: boolean }) {
+  if (chunks.on) return tr("{0, plural, one {# loaded chunk} other {# loaded chunks}}", [(chunks.loaded.length + chunks.forced.length) / 2]);
+  return chunks.known ? tr("Blue: loaded chunks · orange: force-loaded chunks") : tr("Loaded chunks in this dimension. This server type can't tell which ones are force-loaded.");
+}

@@ -22,13 +22,19 @@ export function spotItems({ x, y, z }: Spot, able: {
   onMark: (x: number, z: number, y?: number) => void;
   onSend: ((name: string, x: number, z: number, y?: number) => void) | null;
   onRollback: ((spot: { x: number; y: number; z: number }) => void) | null;
+  onPregen: ((x: number, z: number) => void) | null;
+  onDelete: ((x: number, z: number) => void) | null;
 }): ContextItem[] {
-  const { players, onMark, onSend, onRollback } = able;
+  const { players, onMark, onSend, onRollback, onPregen, onDelete } = able;
   const items: ContextItem[] = [
     { label: tr("Copy coordinates"), icon: "copy", hint: [x, y, z].filter((one) => one !== null).join(" "), onSelect: () => copyText([x, y, z].filter((one) => one !== null).join(" ")) },
     { label: tr("Add a bookmark here"), icon: "bookmark", onSelect: () => onMark(x, z, y ?? undefined) },
   ];
   if (onSend && players.length) items.push({ label: tr("Move a player here"), icon: "user", sub: players.map((name) => ({ label: name, icon: "user", onSelect: () => onSend(name, x, z, y ?? undefined) })) });
-  if (onRollback && y !== null) items.push("-", { label: tr("Roll back blocks"), icon: "history", onSelect: () => onRollback({ x, y, z }) });
+  const more: ContextItem[] = [];
+  if (onRollback && y !== null) more.push({ label: tr("Roll back blocks"), icon: "history", onSelect: () => onRollback({ x, y, z }) });
+  if (onPregen) more.push({ label: tr("Pre-generate this area"), icon: "layers", onSelect: () => onPregen(x, z) });
+  if (more.length) items.push("-", ...more);
+  if (onDelete) items.push("-", { label: tr("Delete this chunk"), icon: "trash", danger: true, onSelect: () => onDelete(x, z) });
   return items;
 }

@@ -1046,7 +1046,7 @@ button.ch-account > b { color: var(--text); }
 .memo-todo-pane .memo-pane-head { justify-content: flex-start; gap: 16px; }
 .empty-actions {
   margin-top: 24px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-.world-menus { position: absolute; top: 12px; left: 12px; z-index: 6; display: flex; align-items: flex-start; border-radius: var(--r-md); background: color-mix(in srgb, var(--bg) 94%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32); flex-direction: row; gap: 4px; padding: 4px; }
+.world-menus { position: absolute; top: 12px; left: 12px; z-index: 7; display: flex; align-items: flex-start; border-radius: var(--r-md); background: color-mix(in srgb, var(--bg) 94%, transparent); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32); flex-direction: row; gap: 4px; padding: 4px; }
 .world-menus .world-menu-button { width: auto; height: 36px; padding: 0 12px; justify-content: flex-start; background: transparent; box-shadow: none; font-size: var(--fs-body); }
 .world-menus .world-menu-button.open { background: var(--raise); color: var(--text); box-shadow: none; }
 .long-text-more { display: inline; padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

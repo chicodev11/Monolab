@@ -9,9 +9,13 @@ import type { MapPin } from "./pins";
 import { useLivePins, useSmoothPins } from "./pins";
 import { PinBody, deathName, pinClass } from "./MapPins";
 import { layoutPins } from "./pinLayout";
-import { Dropdown } from "../ui/Dropdown";
+import { MapRail, MapViewPick, type DeepTool } from "./MapRail";
+import { acrossFrom, type Way } from "./portals";
+import { worldOfRealm } from "./blockArea";
+import { chunksTip } from "./chunkStats";
+import { onWeb } from "../../lib/bridge";
 import { AreaCard } from "./AreaCard";
-import { METRICS, colorOf, formatValue, gradient, makeScale, metricHint, metricLabel, type Metric, type Scale, type StatFetch, type StatGrid } from "./chunkStats";
+import { colorOf, formatValue, gradient, makeScale, metricHint, type Metric, type Scale, type StatFetch, type StatGrid } from "./chunkStats";
 
 const TILE = 128;
 
@@ -137,6 +141,13 @@ export function WorldMap({
   pregen,
   feed = null,
   realm,
+  metric,
+  onMetric: setMetric,
+  showGrid,
+  onShowGrid,
+  realms,
+  onCross,
+  deepTool = null,
 }: {
   pins: MapPin[];
   onPick?: (x: number, z: number) => void;
@@ -163,6 +174,13 @@ export function WorldMap({
   pregen?: Pregen | null;
   feed?: string | null;
   realm: string;
+  metric: Metric | null;
+  onMetric: (next: Metric | null) => void;
+  showGrid: boolean;
+  onShowGrid: (on: boolean) => void;
+  realms?: string[];
+  onCross?: (way: Way) => void;
+  deepTool?: { build: string | null; open: (tool: DeepTool, area: MapArea) => void } | null;
   onDeep?: { span: number; go: (x: number, z: number, span: number) => void } | null;
 }) {
   const drawn = useSmoothPins(useLivePins(pins, feed, realm), true);
@@ -184,7 +202,6 @@ export function WorldMap({
   const [where, setWhere] = useState<{ x: number; z: number } | null>(null);
   const [tiles, setTiles] = useState<Record<string, string>>(() => (cacheKey ? { ...tileCache(cacheKey).tiles } : {}));
   const [night, setNight] = useState(false);
-  const [showGrid, setShowGrid] = useState(false);
   const gridCanvas = useRef<HTMLCanvasElement>(null);
   const [area, setArea] = useState<MapArea | null>(null);
   const picking = useRef<{ x: number; z: number } | null>(null);
@@ -392,7 +409,6 @@ export function WorldMap({
     setView({ zoom: zoomTo, x: focus.x - (size.w * step) / 2, z: focus.z - (size.h * step) / 2 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.n, sized]);
-  const [metric, setMetric] = useState<Metric | null>(null);
   const grids = useRef(new Map<string, StatGrid | null>());
   const [gridTick, setGridTick] = useState(0);
   const statsRef = useRef(stats);
@@ -590,6 +606,14 @@ export function WorldMap({
   }, [dots, corner.x, corner.z, bpp, size.w, size.h]);
 
   const [exporting, setExporting] = useState(false);
+  const onSight = (): MapArea => ({
+    minX: Math.floor(corner.x),
+    minZ: Math.floor(corner.z),
+    maxX: Math.floor(corner.x + size.w * bpp) - 1,
+    maxZ: Math.floor(corner.z + size.h * bpp) - 1,
+  });
+  const inDeep = (tool: DeepTool) => deepTool && { tip: tr("Opens in 3D"), disabled: size.w < 16, onClick: () => deepTool.open(tool, onSight()) };
+  const across = acrossFrom(worldOfRealm(realm), corner.x + (size.w * bpp) / 2, corner.z + (size.h * bpp) / 2);
   const exportArea = async (pick: MapArea) => {
     if (!onExport || exporting) return;
     setExporting(true);
@@ -884,19 +908,7 @@ export function WorldMap({
       </div>
 
       <div className="map-float map-float-top">
-        {stats && (
-          <div className="map-float-box map-view-box">
-            <Dropdown
-              className="map-view-pick"
-              value={metric ?? "map"}
-              options={[
-                { value: "map", label: tr("Terrain") },
-                ...METRICS.map((one) => ({ value: one, label: metricLabel(one) })),
-              ]}
-              onChange={(value) => setMetric(value === "map" ? null : (value as Metric))}
-            />
-          </div>
-        )}
+        {stats && <MapViewPick value={metric} onChange={setMetric} />}
         {metric && (
           <div className="map-float-box map-legend">
             <small>{metricHint(metric)}</small>
@@ -915,91 +927,28 @@ export function WorldMap({
         )}
       </div>
 
-      <div className="map-float map-float-layers map-float-box">
-        <button
-          className={`map-tool ${night ? "on" : ""}`}
-          aria-pressed={night}
-          data-tip={night ? tr("Night") : tr("Day")}
-          aria-label={night ? tr("Night") : tr("Day")}
-          onClick={() => setNight((was) => !was)}
-        >
-          <Icon name={night ? "moon" : "sun"} />
-        </button>
-        {chunks && (
-          <button
-            className={`map-tool ${chunks.on ? "on" : ""}`}
-            aria-pressed={chunks.on}
-            data-tip={
-              chunks.on
-                ? tr("{0, plural, one {# loaded chunk} other {# loaded chunks}}", [(chunks.loaded.length + chunks.forced.length) / 2])
-                : chunks.known
-                  ? tr("Blue: loaded chunks · orange: force-loaded chunks")
-                  : tr("Loaded chunks in this dimension. This server type can't tell which ones are force-loaded.")
-            }
-            aria-label={tr("Loaded chunks")}
-            onClick={chunks.toggle}
-          >
-            <Icon name="grid" />
-          </button>
-        )}
-        <button
-          className={`map-tool ${showGrid ? "on" : ""}`}
-          aria-pressed={showGrid}
-          data-tip={tr("Chunk borders · thick lines are region files (512 blocks)")}
-          aria-label={tr("Chunk borders")}
-          onClick={() => setShowGrid((was) => !was)}
-        >
-          <Icon name="chunk-grid" />
-        </button>
-        {onExport && (
-          <button
-            className="map-tool"
-            data-tip={exporting ? tr("Saving…") : tr("Save what's on screen as PNG")}
-            aria-label={tr("Save what's on screen as PNG")}
-            disabled={exporting || size.w < 16}
-            onClick={() =>
-              void exportArea({
-                minX: Math.floor(corner.x),
-                minZ: Math.floor(corner.z),
-                maxX: Math.floor(corner.x + size.w * bpp) - 1,
-                maxZ: Math.floor(corner.z + size.h * bpp) - 1,
-              })
-            }
-          >
-            <Icon name="image" />
-          </button>
-        )}
-        {onView3d && (
-          <button
-            className="map-tool"
-            data-tip={tr("See the screen in 3D")}
-            aria-label={tr("See the screen in 3D")}
-            disabled={size.w < 16}
-            onClick={() =>
-              onView3d(
-                {
-                  minX: Math.floor(corner.x),
-                  minZ: Math.floor(corner.z),
-                  maxX: Math.floor(corner.x + size.w * bpp) - 1,
-                  maxZ: Math.floor(corner.z + size.h * bpp) - 1,
-                },
-                true,
-              )
-            }
-          >
-            <Icon name="box" />
-          </button>
-        )}
-        <button
-          className={`map-tool ${showPins ? "on" : ""}`}
-          aria-pressed={showPins}
-          data-tip={tr("Players and bookmarks")}
-          aria-label={tr("Players and bookmarks")}
-          onClick={() => onShowPins(!showPins)}
-        >
-          <Icon name="users" />
-        </button>
-      </div>
+      <MapRail
+        tools={{
+          view: onView3d && { tip: tr("See the screen in 3D"), disabled: size.w < 16, onClick: () => onView3d(onSight(), true) },
+          fly: inDeep("fly"),
+          build: deepTool && deepTool.build !== null && { tip: deepTool.build || tr("Opens in 3D"), disabled: !!deepTool.build, onClick: () => deepTool.open("build", onSight()) },
+          entities: inDeep("entities"),
+          bright: { on: !night, onClick: () => setNight((was) => !was) },
+          pins: { on: showPins, tip: tr("Players and bookmarks"), onClick: () => onShowPins(!showPins) },
+          height: inDeep("height"),
+          xray: inDeep("xray"),
+          cross: size.w >= 16 && across && onCross && (realms ?? []).includes(across.realm) && {
+            tip: tr("Go to the matching place: {0}, {1}", [across.x, across.z]),
+            label: across.realm === "nether" ? tr("Nether") : tr("Overworld"),
+            onClick: () => onCross(across),
+          },
+          grid: { on: showGrid, tip: tr("Chunk borders · thick lines are region files (512 blocks)"), onClick: () => onShowGrid(!showGrid) },
+          chunks: chunks && { on: chunks.on, tip: chunksTip(chunks), onClick: chunks.toggle },
+          past: !onWeb && inDeep("past"),
+          packs: !onWeb && inDeep("packs"),
+          shot: onExport && { tip: exporting ? tr("Saving…") : tr("Save what's on screen as PNG"), disabled: exporting || size.w < 16, onClick: () => void exportArea(onSight()) },
+        }}
+      />
 
       {area && !selecting && (() => {
         const b = toScreen(area.maxX + 1, area.maxZ + 1);

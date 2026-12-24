@@ -37,6 +37,9 @@ import { NETHER_FLOOR, PORTALS, acrossFrom, nearestPortal, portalWay, type Way }
 import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, roofFor, tilt, wish } from "./flight";
 import { drives, SEND_MS, steerOf, type Driver } from "./drive";
 import { EyesHud } from "./EyesHud";
+import { ChunkGrid } from "./chunkGrid";
+import { chunksTip, type Metric } from "./chunkStats";
+import { MapRail, MapViewPick, type DeepTool } from "./MapRail";
 import { MapPanel } from "./MapPanel";
 import { MapPacksPanel } from "./MapPacksPanel";
 import { PastPanel, pastDate } from "./PastPanel";
@@ -129,12 +132,13 @@ function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
 }
 
+const GRID_MS = 500;
 const DOOR_SEEN = 400;
 const CAVE_TILT = 0.55;
 const ROOFED = 8;
 const LAND_ROOM = 6;
 
-export function WorldView3D({ serverId, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null }: {
+export function WorldView3D({ serverId, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null, onPregen = null, onDelete = null, onMetric = null, onExport, showGrid, onShowGrid, chunks = null, tool = null }: {
   serverId: string;
   world: string;
   center: { x: number; z: number };
@@ -156,7 +160,25 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   onPinMenu: (pin: MapPin, x: number, y: number) => void;
   onSend?: ((name: string, x: number, z: number, y?: number) => void) | null;
   onRollback?: ((spot: { x: number; y: number; z: number }) => void) | null;
+  onPregen?: ((x: number, z: number) => void) | null;
+  onDelete?: ((x: number, z: number) => void) | null;
+  onMetric?: ((next: Metric) => void) | null;
+  onExport: (png: string) => void;
+  showGrid: boolean;
+  onShowGrid: (on: boolean) => void;
+  chunks?: { on: boolean; toggle: () => void; loaded: number[]; forced: number[]; known: boolean } | null;
+  tool?: DeepTool | null;
 }) {
+  const shot = useRef<() => string>(() => "");
+  const lit = chunks?.on ? chunks.loaded : null;
+  const pinned = chunks?.on ? chunks.forced : null;
+  const gridShow = useMemo(() => ({ grid: showGrid, loaded: lit ?? [], forced: pinned ?? [] }), [showGrid, lit, pinned]);
+  const gridRef = useRef(gridShow);
+  const showLines = useRef<() => void>(() => {});
+  useEffect(() => {
+    gridRef.current = gridShow;
+    showLines.current();
+  }, [gridShow]);
   const crossing = useRef<(block: string, x: number, z: number) => Way | null>(() => null);
   const cross = useRef(onCross);
   useEffect(() => {
@@ -364,6 +386,24 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     const timer = window.setTimeout(() => setDriveNote(""), DRIVE_NOTE_MS);
     return () => window.clearTimeout(timer);
   }, [driveNote]);
+  const toolRef = useRef(tool);
+  const startTool = useRef<(next: DeepTool) => void>(() => {});
+  useEffect(() => {
+    startTool.current = (next) => {
+      if (next === "fly") flight.current(true);
+      else if (next === "build") putBuild({ ...lastBuild.current, from: null, to: null });
+      else if (next === "height") setHeightOpen(true);
+      else if (next === "xray") seeThrough(true, picks);
+      else if (next === "past") setPastOpen(true);
+      else if (next === "packs") setPacksOpen(true);
+    };
+  });
+  useEffect(() => {
+    if (loading || !toolRef.current) return;
+    const next = toolRef.current;
+    toolRef.current = null;
+    startTool.current(next);
+  }, [loading]);
   const viewed = view !== null;
   useEffect(() => {
     setSilent(false);
@@ -851,12 +891,29 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         renderer.render(scene, camera);
       });
     };
+    let placed = 0;
+    const borders = new ChunkGrid();
+    scene.add(borders.lines);
+    showLines.current = () => {
+      const at = flyer ? camera.position : controls.target;
+      if (borders.update(gridRef.current, at.x + origin.x, at.z + origin.z, `${placed},${deep.shown}`, origin, (x, z) => {
+        const top = topAt(x - origin.x, z - origin.z);
+        return top === null ? null : Math.min(top, deep.shown ?? Infinity);
+      })) draw();
+    };
+    const lining = window.setInterval(() => showLines.current(), GRID_MS);
+    shot.current = () => {
+      renderer.render(scene, camera);
+      const url = renderer.domElement.toDataURL("image/png");
+      return url.slice(url.indexOf(",") + 1);
+    };
     const place = (tile: Tile, built: Built) => {
       if (!tile.box) return;
       if (tile.group) {
         scene.remove(tile.group);
         disposeTile(tile.group);
       }
+      placed += 1;
       const group = groupOf(built, bank);
       group.position.set(tile.box.x - origin.x, tile.box.y, tile.box.z - origin.z);
       tile.group = group;
@@ -1938,6 +1995,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       deep.dispose();
       far.dispose();
       window.clearInterval(poll);
+      window.clearInterval(lining);
+      showLines.current = () => {};
+      shot.current = () => "";
+      borders.dispose();
       window.clearInterval(modsTimer);
       setModsWait(false);
       dome.dispose();
@@ -2022,76 +2083,49 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       {driving && <p className="drive-help">{tr("WASD to walk, Space to jump, hold and drag to look, click to hit, right-click to use a block, Esc to stop")}</p>}
       {driveNote && <p className="eyes-note" role="status">{driveNote}</p>}
       {eyesOn && !view && silent && <p className="eyes-note">{tr("Health, hotbar and sounds need Monolab add-on 47 or later on a Paper server.")}</p>}
-      <div className="map-float map-float-layers map-float-box named">
-        <button className="map-tool" data-tip={tr("Back to the map")} onClick={() => back.current()}>
-          <Icon name="map" />
-          <span>{tr("Map")}</span>
-        </button>
-        <button className={`map-tool ${flying ? "on" : ""}`} aria-pressed={flying} disabled={loading} onClick={() => flight.current(!flying)}>
-          <Icon name="ghost" />
-          <span>{tr("Fly around")}</span>
-        </button>
-        {mayBuild && !eyesOn && (
-          <button className={`map-tool ${build ? "on" : ""}`} aria-pressed={!!build} disabled={loading || !!past || (!build && !!mayBuild.why)} data-tip={mayBuild.why || undefined} onClick={() => putBuild(build ? null : { ...lastBuild.current, from: null, to: null })}>
-            <Icon name="blocks" />
-            <span>{tr("Place blocks")}</span>
-          </button>
-        )}
-        <button className={`map-tool ${entities ? "on" : ""}`} aria-pressed={entities} onClick={toggleEntities}>
-          <Icon name="paw" />
-          <span>{tr("Entities")}</span>
-        </button>
-        <button className={`map-tool ${full ? "on" : ""}`} aria-pressed={full} onClick={toggleFull}>
-          <Icon name="sun" />
-          <span>{tr("Full bright")}</span>
-        </button>
-        <button className={`map-tool ${showPins ? "on" : ""}`} aria-pressed={showPins} data-tip={tr("Players and bookmarks")} onClick={() => onShowPins(!showPins)}>
-          <Icon name="users" />
-          <span>{tr("Name tags")}</span>
-        </button>
-        {layered && (
-          <button className={`map-tool ${heightOpen || cut !== null ? "on" : ""}`} aria-expanded={heightOpen} onClick={() => setHeightOpen(!heightOpen)}>
-            <Icon name="arrow-up-down" />
-            <span>{cut === null ? tr("Height") : `Y ${cut}`}</span>
-          </button>
-        )}
-        <button className={`map-tool ${xray ? "on" : ""}`} aria-pressed={xray} disabled={loading} onClick={() => seeThrough(!xray, picks)}>
-          <Icon name="pickaxe" />
-          <span>{tr("X-ray")}</span>
-        </button>
-        {across && realms.includes(across.realm) && (
-          <button className="map-tool" disabled={loading} data-tip={tr("Go to the matching place: {0}, {1}", [across.x, across.z])} onClick={() => onCross(across)}>
-            <Icon name="portal" />
-            <span>{across.realm === "nether" ? tr("Nether") : tr("Overworld")}</span>
-          </button>
-        )}
-        {!onWeb && (
-          <button className={`map-tool ${pastOpen ? "on" : ""}`} aria-expanded={pastOpen} disabled={loading} onClick={() => (pastOpen ? closePast() : setPastOpen(true))}>
-            <Icon name="history" />
-            <span>{tr("Past terrain")}</span>
-          </button>
-        )}
-        {!onWeb && (
-          <button
-            className={`map-tool ${packsOpen ? "on" : ""}`}
-            aria-expanded={packsOpen}
-            disabled={loading}
-            onClick={() => {
+      <MapRail
+        tools={{
+          view: { icon: "map", label: tr("Map"), tip: tr("Back to the map"), onClick: () => back.current() },
+          fly: { on: flying, disabled: loading, onClick: () => flight.current(!flying) },
+          build: mayBuild && !eyesOn && { on: !!build, disabled: loading || !!past || (!build && !!mayBuild.why), tip: mayBuild.why || undefined, onClick: () => putBuild(build ? null : { ...lastBuild.current, from: null, to: null }) },
+          entities: { on: entities, onClick: toggleEntities },
+          bright: { on: full, onClick: toggleFull },
+          pins: { on: showPins, tip: tr("Players and bookmarks"), onClick: () => onShowPins(!showPins) },
+          height: layered && { open: heightOpen || cut !== null, label: cut === null ? undefined : `Y ${cut}`, onClick: () => setHeightOpen(!heightOpen) },
+          xray: { on: xray, disabled: loading, onClick: () => seeThrough(!xray, picks) },
+          cross: across && realms.includes(across.realm) && {
+            disabled: loading,
+            tip: tr("Go to the matching place: {0}, {1}", [across.x, across.z]),
+            label: across.realm === "nether" ? tr("Nether") : tr("Overworld"),
+            onClick: () => onCross(across),
+          },
+          grid: { on: showGrid, tip: tr("Chunk borders · thick lines are region files (512 blocks)"), onClick: () => onShowGrid(!showGrid) },
+          chunks: chunks && { on: chunks.on, tip: chunksTip(chunks), onClick: chunks.toggle },
+          past: !onWeb && { open: pastOpen, disabled: loading, onClick: () => (pastOpen ? closePast() : setPastOpen(true)) },
+          packs: !onWeb && {
+            open: packsOpen,
+            disabled: loading,
+            onClick: () => {
               if (!packsOpen && xray) seeThrough(false, picks);
               setPacksOpen(!packsOpen);
+            },
+          },
+          shot: { disabled: loading, tip: tr("Save what's on screen as PNG"), onClick: () => onExport(shot.current()) },
+          sound: !!eyesOn && { icon: muted ? "volume-off" : "volume", on: !muted, onClick: toggleMute },
+        }}
+      />
+      {onMetric && !flying && (
+        <div className="map-float map-float-top">
+          <MapViewPick
+            value={null}
+            onChange={(next) => {
+              if (!next) return;
+              onMetric(next);
+              back.current();
             }}
-          >
-            <Icon name="layers" />
-            <span>{tr("Resource packs")}</span>
-          </button>
-        )}
-        {eyesOn && (
-          <button className={`map-tool ${muted ? "" : "on"}`} aria-pressed={!muted} onClick={toggleMute}>
-            <Icon name={muted ? "volume-off" : "volume"} />
-            <span>{tr("Sound")}</span>
-          </button>
-        )}
-      </div>
+          />
+        </div>
+      )}
       {menu && names.includes(menu.name) && (
         <ContextMenu
           x={menu.x}
@@ -2114,6 +2148,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
             onMark,
             onSend,
             onRollback,
+            onPregen,
+            onDelete,
           })}
         />
       )}
