@@ -5593,5 +5593,6 @@
     "Tags: {0}": "태그: {0}",
     "Tags: {0}. Paper servers only.": "태그: {0}. Paper 서버 전용이에요.",
     "Turn on the messages you want to change. Leave one empty to show nothing.": "바꿀 메시지만 켜요. 켜고 비워 두면 아무것도 표시하지 않아요.",
-    "Unknown command": "없는 명령어"
+    "Unknown command": "없는 명령어",
+    "Show fewer": "간략히 보기"
 }

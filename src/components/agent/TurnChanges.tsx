@@ -23,12 +23,17 @@ export function ChangeStat({ added, removed, exact }: { added: number; removed: 
   );
 }
 
+const FIRST = 3;
+
 export function TurnChanges({ files, server }: { files: FileChange[]; server: string }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const long = files.length > FIRST + 1;
+  const shown = long && !all ? files.slice(0, FIRST) : files;
   return (
     <div className="chat-edits" role="group" aria-label={tr("Changed files")}>
       <span className="chat-edits-title">{tr("Changed files")}</span>
-      {files.map((file) => (
+      {shown.map((file) => (
         <div key={file.path} className="agent-change" data-agent-path={file.path} data-agent-server={server}>
           <button type="button" className="agent-change-row" aria-expanded={open === file.path} data-tip={file.path} onClick={() => setOpen(open === file.path ? null : file.path)}>
             <span className={`agent-change-fold ${open === file.path ? "open" : ""}`}>
@@ -40,6 +45,11 @@ export function TurnChanges({ files, server }: { files: FileChange[]; server: st
           {open === file.path && file.changes.map((change, at) => <ChangePreview key={at} change={change} />)}
         </div>
       ))}
+      {long && (
+        <button type="button" className="agent-change-row chat-edits-more" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? tr("Show fewer") : tr("More")}
+        </button>
+      )}
     </div>
   );
 }

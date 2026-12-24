@@ -10,6 +10,8 @@
 .chat-seen svg { width: 13px; height: 13px; flex: none; }
 .chat-edits { display: grid; gap: 2px; padding: 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); }
 .chat-edits-title { padding: 2px 8px 4px; color: var(--text-3); font-size: var(--fs-label); }
+.agent-change-row.chat-edits-more { padding-left: 30px; color: var(--text-3); }
+.agent-change-row.chat-edits-more:hover { color: var(--text); }
 .chat-edits .bk-diff { margin: 2px 0 8px; }
 .chat-edit-stat { display: inline-flex; flex: none; gap: 8px; font-variant-numeric: tabular-nums; }
 .chat-edit-stat .plus { color: var(--ok); }
