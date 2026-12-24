@@ -720,7 +720,7 @@ pub fn watch_from_text(text: &str) -> Option<WatchState> {
     watch_of(&value)
 }
 
-const WATCH_BLOCKS: usize = 256;
+const WATCH_BLOCKS: usize = 2048;
 const WATCH_CHATS: usize = 32;
 const WATCH_SOUNDS: usize = 64;
 

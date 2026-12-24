@@ -174,6 +174,18 @@ final class LiveFeedTest {
                 + "\",\"id\":\"minecraft:block.stone.step\",\"volume\":15,\"pitch\":100,\"x\":1.0,\"y\":2.0,\"z\":3.0}],\"views\":[{\"uuid\":\"a\"}]}", heard);
         same(true, watcher.next(filled(eyed, steve, cow).end()).endsWith("\"views\":[]}"));
 
+        LiveFeed natural = new LiveFeed(folder, (message, error) -> {});
+        natural.check();
+        natural.block("Steve", "minecraft:overworld", 1, 2, 3, true, "minecraft:stone");
+        natural.changed("minecraft:overworld", 1, 2, 3, "Block{minecraft:stone}");
+        natural.changed("minecraft:overworld", 1, 2, 3, "Block{minecraft:cave_air}");
+        natural.changed("minecraft:overworld", 1, 2, 3, "Block{minecraft:air}");
+        natural.changed("minecraft:overworld", 1, 2, 4, "Block{minecraft:wheat}[age=3]");
+        String grown = natural.sheet().end().text();
+        same(true, grown.contains("\"seq\":3,"));
+        same(true, grown.contains("\"p\":\"\",\"w\":\"minecraft:overworld\",\"x\":1,\"y\":2,\"z\":3,\"a\":\"break\",\"to\":\"minecraft:air\""));
+        same(true, grown.contains("\"a\":\"place\",\"to\":\"minecraft:wheat[age=3]\""));
+
         LiveFeed.Sheet crowd = feed.sheet();
         int added = 0;
         while (!crowd.full()) {

@@ -20,11 +20,14 @@ import java.util.function.BiConsumer;
 
 final class LiveFeed {
     static final int TICKS = 2;
+    private static final String AIR = "minecraft:air";
     static final double REACH = 48;
     static final int MOST_THINGS = 160;
     private static final long FRESH_MS = 10_000;
     private static final long CHECK_MS = 1_000;
-    private static final int KEEP = 256;
+    private static final int KEEP = 2048;
+    private static final int KEEP_KNOWN = 4096;
+    private static final long KNOWN_MS = 1_000;
     private static final int KEEP_CHAT = 32;
     private static final int LONGEST_CHAT = 200;
     private static final int KEEP_SOUNDS = 64;
@@ -35,6 +38,14 @@ final class LiveFeed {
     private final BiConsumer<String, Throwable> onTrouble;
     private final WatchLine line;
     private final ArrayDeque<WatchLine.Note> recent = new ArrayDeque<>();
+    private record Known(String state, long at) {}
+
+    private final Map<String, Known> known = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Known> oldest) {
+            return size() > KEEP_KNOWN;
+        }
+    };
     private final ArrayDeque<WatchLine.Note> chats = new ArrayDeque<>();
     private final Map<UUID, Integer> swings = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> swinging = new ConcurrentHashMap<>();
@@ -86,6 +97,7 @@ final class LiveFeed {
         if (!on) {
             synchronized (recent) {
                 recent.clear();
+                known.clear();
             }
             synchronized (chats) {
                 chats.clear();
@@ -186,21 +198,43 @@ final class LiveFeed {
             return;
         }
         synchronized (recent) {
-            seq++;
-            recent.addLast(new WatchLine.Note(seq, new Json()
-                    .put("s", seq)
-                    .put("at", System.currentTimeMillis())
-                    .put("p", player)
-                    .put("w", world)
-                    .put("x", x)
-                    .put("y", y)
-                    .put("z", z)
-                    .put("a", place ? "place" : "break")
-                    .put("to", place ? state(to) : "minecraft:air")
-                    .end()));
-            while (recent.size() > KEEP) {
-                recent.removeFirst();
+            note(player, world, x, y, z, place ? state(to) : AIR);
+        }
+    }
+
+    void changed(String world, int x, int y, int z, String raw) {
+        if (!on) {
+            return;
+        }
+        String to = state(raw);
+        if (to.equals("minecraft:cave_air") || to.equals("minecraft:void_air")) {
+            to = AIR;
+        }
+        synchronized (recent) {
+            Known last = known.get(world + ' ' + x + ' ' + y + ' ' + z);
+            if (last == null || !last.state().equals(to) || System.currentTimeMillis() - last.at() > KNOWN_MS) {
+                note("", world, x, y, z, to);
             }
+        }
+    }
+
+    private void note(String player, String world, int x, int y, int z, String to) {
+        long now = System.currentTimeMillis();
+        known.put(world + ' ' + x + ' ' + y + ' ' + z, new Known(to, now));
+        seq++;
+        recent.addLast(new WatchLine.Note(seq, new Json()
+                .put("s", seq)
+                .put("at", now)
+                .put("p", player)
+                .put("w", world)
+                .put("x", x)
+                .put("y", y)
+                .put("z", z)
+                .put("a", to.equals(AIR) ? "break" : "place")
+                .put("to", to)
+                .end()));
+        while (recent.size() > KEEP) {
+            recent.removeFirst();
         }
     }
 

@@ -3,13 +3,18 @@ package cc.mnlab.addon;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import java.util.function.ToLongFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,12 +35,14 @@ final class MojangWatch {
     private final ToLongFunction<ServerLevel> timeOf;
     private final List<Used> used = new ArrayList<>();
     private final ToIntFunction<ServerPlayer> swing = swingOf();
+    private final BlockEars ears;
     private int ticks;
 
     MojangWatch(LiveFeed feed, Function<ServerLevel, String> dimensionOf, ToLongFunction<ServerLevel> timeOf) {
         this.feed = feed;
         this.dimensionOf = dimensionOf;
         this.timeOf = timeOf;
+        this.ears = new BlockEars(feed, MojangWatch::read);
     }
 
     void tick(MinecraftServer server) {
@@ -44,8 +51,31 @@ final class MojangWatch {
             return;
         }
         feed.check();
+        tendEars(server);
         if (feed.on()) {
             feed.publish(snapshot(server));
+        }
+    }
+
+    private void tendEars(MinecraftServer server) {
+        Set<UUID> here = new HashSet<>();
+        if (feed.on()) {
+            for (ServerLevel level : server.getAllLevels()) {
+                String world = dimensionOf.apply(level);
+                for (ServerPlayer player : level.players()) {
+                    here.add(player.getUUID());
+                    ears.tend(player.getUUID(), world, () -> player.connection);
+                }
+            }
+        }
+        ears.keep(here);
+    }
+
+    private static void read(Object packet, BlockEars.Spot spot) {
+        if (packet instanceof ClientboundBlockUpdatePacket one) {
+            spot.at(one.getPos().getX(), one.getPos().getY(), one.getPos().getZ(), one.getBlockState());
+        } else if (packet instanceof ClientboundSectionBlocksUpdatePacket many) {
+            many.runUpdates((at, state) -> spot.at(at.getX(), at.getY(), at.getZ(), state));
         }
     }
 

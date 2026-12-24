@@ -3,7 +3,9 @@ package cc.mnlab.addon;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import org.bukkit.Bukkit;
@@ -42,14 +44,28 @@ final class LiveWatch implements Listener {
     }
 
     private final LiveFeed feed;
+    private final BlockEars ears;
     private final Map<UUID, Watched> watched = new HashMap<>();
 
     LiveWatch(Path folder, BiConsumer<String, Throwable> onTrouble) {
         this.feed = new LiveFeed(folder, onTrouble);
+        this.ears = new BlockEars(feed, BlockPackets::read);
+    }
+
+    private void tendEars() {
+        Set<UUID> here = new HashSet<>();
+        if (feed.on()) {
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                here.add(player.getUniqueId());
+                ears.tend(player.getUniqueId(), player.getWorld().getKey().toString(), () -> BlockPackets.listenerOf(player));
+            }
+        }
+        ears.keep(here);
     }
 
     void check() {
         feed.check();
+        tendEars();
         watched.entrySet().removeIf(one -> {
             boolean gone = !feed.eyes().contains(one.getKey()) || Bukkit.getPlayer(one.getKey()) == null;
             if (gone && one.getValue().ear != null) {
@@ -70,6 +86,7 @@ final class LiveWatch implements Listener {
     void stop() {
         watched.values().stream().filter(one -> one.ear != null).forEach(one -> one.ear.off());
         watched.clear();
+        ears.keep(Set.of());
         feed.stop();
     }
 

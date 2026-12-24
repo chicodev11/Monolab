@@ -1,7 +1,10 @@
 package cc.mnlab.addon;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
@@ -9,6 +12,8 @@ import net.minecraft.entity.mob.Monster;
 import net.minecraft.entity.passive.PassiveEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ChunkDeltaUpdateS2CPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -21,10 +26,12 @@ final class YarnWatch {
 
     private final LiveFeed feed;
     private final List<Used> used = new ArrayList<>();
+    private final BlockEars ears;
     private int ticks;
 
     YarnWatch(LiveFeed feed) {
         this.feed = feed;
+        this.ears = new BlockEars(feed, YarnWatch::read);
     }
 
     static String dimension(ServerWorld world) {
@@ -37,8 +44,31 @@ final class YarnWatch {
             return;
         }
         feed.check();
+        tendEars(server);
         if (feed.on()) {
             feed.publish(snapshot(server));
+        }
+    }
+
+    private void tendEars(MinecraftServer server) {
+        Set<UUID> here = new HashSet<>();
+        if (feed.on()) {
+            for (ServerWorld level : server.getWorlds()) {
+                String world = dimension(level);
+                for (ServerPlayerEntity player : level.getPlayers()) {
+                    here.add(player.getUuid());
+                    ears.tend(player.getUuid(), world, () -> player.networkHandler);
+                }
+            }
+        }
+        ears.keep(here);
+    }
+
+    private static void read(Object packet, BlockEars.Spot spot) {
+        if (packet instanceof BlockUpdateS2CPacket one) {
+            spot.at(one.getPos().getX(), one.getPos().getY(), one.getPos().getZ(), one.getState());
+        } else if (packet instanceof ChunkDeltaUpdateS2CPacket many) {
+            many.visitUpdates((at, state) -> spot.at(at.getX(), at.getY(), at.getZ(), state));
         }
     }
 
