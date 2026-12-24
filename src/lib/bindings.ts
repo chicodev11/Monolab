@@ -137,7 +137,7 @@ export const commands = {
 } | null>("block_rollback_state", { id, nonce }),
 	blockRollbacks: (id: string) => __TAURI_INVOKE<RollbackJob[]>("block_rollbacks", { id }),
 	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
-	watchWorld: (id: string, eyes: string) => __TAURI_INVOKE<{
+	watchWorld: (id: string, eyes: string, since: number | null) => __TAURI_INVOKE<{
 	at: number | null,
 	players: WatchPlayer[],
 	blocks: WatchBlock[],
@@ -147,7 +147,7 @@ export const commands = {
 	storms: string[],
 	views: WatchView[],
 	sounds: WatchSound[],
-} | null>("watch_world", { id, eyes }),
+} | null>("watch_world", { id, eyes, since }),
 	playerMoves: (id: string, world: string, days: string[], window: MoveWindow) => __TAURI_INVOKE<PlayerMove[]>("player_moves", { id, world, days, window }),
 	blockSkins: (id: string, names: string[]) => __TAURI_INVOKE<BlockSkins>("block_skins", { id, names }),
 	playerSkins: (id: string, names: string[]) => __TAURI_INVOKE<PlayerSkin[]>("player_skins", { id, names }),

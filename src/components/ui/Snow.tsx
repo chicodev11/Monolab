@@ -8,6 +8,9 @@ const STEP_MS = 1000 / 12;
 const CELL = 8;
 const ROOM = 3230;
 const MOST = 1500;
+const LOOK_MS = 1000;
+const MARGIN = 6;
+const SOLID = "button, input, textarea, select, a, p, h1, h2, h3, h4, strong, small, label, code, svg, img, span, time";
 const flakes: Flake[] = [];
 
 function Flakes() {
@@ -24,7 +27,28 @@ function Flakes() {
     let height = 0;
     let left = 0;
     let top = 0;
+    let looked = 0;
+    let across = 0;
+    let taken = new Uint8Array(0);
+    const look = (now: number) => {
+      if (!home || now - looked < LOOK_MS) return;
+      looked = now;
+      across = Math.ceil(width / CELL) + 1;
+      taken = new Uint8Array(across * (Math.ceil(height / CELL) + 1));
+      for (const one of home.querySelectorAll(SOLID)) {
+        const box = one.getBoundingClientRect();
+        if (!box.width || !box.height || box.width * box.height > (width * height) / 4) continue;
+        const from = Math.max(0, Math.floor((box.left - left - MARGIN) / CELL));
+        const to = Math.min(across - 1, Math.floor((box.right - left + MARGIN) / CELL));
+        const last = Math.min(taken.length / across - 1, Math.floor((box.bottom - top + MARGIN) / CELL));
+        for (let row = Math.max(0, Math.floor((box.top - top - MARGIN) / CELL)); row <= last; row++) if (to >= from) taken.fill(1, row * across + from, row * across + to + 1);
+      }
+    };
+    const shifted = () => {
+      looked = 0;
+    };
     const fit = () => {
+      looked = 0;
       if (!home) return;
       sheet.style.left = "0px";
       sheet.style.top = "0px";
@@ -76,16 +100,21 @@ function Flakes() {
       const seconds = Math.min(0.25, (now - last) / 1000);
       last = now - ((now - last) % STEP_MS);
       settle();
+      look(now);
       pen.clearRect(0, 0, width, height);
       pen.fillStyle = "#fff";
       for (const one of flakes) {
         fall(one, seconds, width, height);
+        const column = Math.floor((one.x * width) / CELL);
+        const row = Math.floor((one.y * height) / CELL);
+        if (taken[row * across + column]) continue;
         pen.globalAlpha = one.light;
-        pen.fillRect(Math.floor((one.x * width) / CELL) * CELL, Math.floor((one.y * height) / CELL) * CELL, one.size, one.size);
+        pen.fillRect(column * CELL, row * CELL, one.size, one.size);
       }
     };
     settle();
     window.addEventListener("resize", fit);
+    document.addEventListener("scroll", shifted, { capture: true, passive: true });
     window.addEventListener("pointermove", stir, { passive: true });
     frame = requestAnimationFrame(draw);
     return () => {
@@ -93,6 +122,7 @@ function Flakes() {
       watch.disconnect();
       sheet.remove();
       window.removeEventListener("resize", fit);
+      document.removeEventListener("scroll", shifted, true);
       window.removeEventListener("pointermove", stir);
     };
   }, []);

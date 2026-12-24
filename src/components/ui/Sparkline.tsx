@@ -63,6 +63,13 @@ export function Sparkline({
         </small>
       </div>
       <div className="chart-plot">
+        <div className="chart-levels" aria-hidden="true">
+          <span>
+            {show(ceiling)}
+            {unit}
+          </span>
+          <span>0{unit}</span>
+        </div>
       <svg
         className="chart-body"
         viewBox={`0 0 ${width} ${height}`}
@@ -89,12 +96,7 @@ export function Sparkline({
       </div>
       <div className="chart-scale">
         <span>
-          {show(ceiling)}
-          {unit}
-        </span>
-        <span>
           {tr("Last {0} readings · {1} min", [points.length, Math.round((points.at(-1)!.at - points[0].at) / 60)])}</span>
-        <span>0{unit}</span>
       </div>
     </div>
   );

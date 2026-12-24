@@ -5,7 +5,10 @@ import { endView } from "../../lib/endView";
 import type { BlockBox, BlockSkins, PastPoint, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
+import { copyText } from "../../lib/copy";
 import { Icon } from "../ui/Icon";
+import { ContextMenu } from "../ui/ContextMenu";
+import { playerItems } from "./playerItems";
 import { dispose, makePerson, reducedMotion, shaded } from "./BlockView3D";
 import { Playback, Track, bodyTurn, turn, type Mark } from "./motion";
 import { FASTEST, STRIDE, posePlayer, type Dress, type Limbs } from "./playerModel";
@@ -14,7 +17,7 @@ import { DeepView } from "./deepView";
 import { FarView } from "./farView";
 import { looksWanted, type Built } from "./tileBuild";
 import { Bank, EDGE, Mesher, disposeTile, groupOf, inputOf } from "./tileMesh";
-import { heightMarks } from "./heightMarks";
+import { HeightPanel } from "./HeightPanel";
 import { arrangeLabels, onScreen } from "./nameLabel";
 import { rayHit, surfaceAt, zoomStep } from "./standing";
 import { LiveThings } from "./liveThings";
@@ -22,11 +25,13 @@ import { MobBook } from "./mobBook";
 import { PinBody, deathName, pinClass } from "./MapPins";
 import { layoutPins, type PlacedPin } from "./pinLayout";
 import type { MapPin } from "./pins";
+import { ChangeLines } from "./changeLines";
 import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, tilt, wish } from "./flight";
 import { drives, SEND_MS, steerOf, type Driver } from "./drive";
 import { EyesHud } from "./EyesHud";
+import { MapPanel } from "./MapPanel";
 import { MapPacksPanel } from "./MapPacksPanel";
 import { PastPanel, pastDate } from "./PastPanel";
 import { onWeb } from "../../lib/bridge";
@@ -39,13 +44,16 @@ const TILE = 128;
 const SPAN = 5;
 const AT_ONCE = 3;
 const WATCH_MS = 100;
-const PLAY_LAG_MS = 300;
+const PLAY_LAG_MS = 120;
 const FAR_WAIT_MS = 500;
 const FAR_RETRY_MS = 5000;
-const FAR_PLAY_LAG_MS = 400;
+const FAR_PLAY_LAG_MS = 250;
 const SAVED_MS = 60_000;
 const SWING_MS = 300;
-const FLASH_MS = 1500;
+const SNEAK_MS = 72;
+const SNEAK_DROP = 0.125;
+const EYE = 1.62;
+const SNEAK_EYE = 0.35;
 const MODS_MS = 3000;
 const LOOKS_AT_ONCE = 1000;
 const FOV = 45;
@@ -70,6 +78,13 @@ const FLY_AHEAD = 24;
 const FLY_FOV = 70;
 const LOOK_TURN = 0.13;
 const JOLT = 300;
+const DRAG_PX = 4;
+const OPENING_TILT = 0.9;
+const SHADOW_NEAR = 64;
+const SHADOW_SLOW_MS = 100;
+const TAP_PX = 5;
+const TAP_REACH = 18;
+const BRIGHT_KEY = "monolab-map-bright";
 const DEEP_SPAN = 512;
 const LEAVE_SPAN = DEEP_SPAN * 1.7;
 const MOST_SPAN = 120_000;
@@ -95,20 +110,22 @@ const xrayLabel = (kind: XrayKind) => {
   return labels[kind];
 };
 
-type Walker = { body: THREE.Object3D; track: Track; facing: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; head: number; pitch: number; holding: boolean };
-type Watching = { name: string; eyes: boolean };
+type Walker = { body: THREE.Object3D; track: Track; facing: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; eye: number; head: number; pitch: number; holding: boolean };
+export type Watching = { name: string; eyes: boolean };
 
 function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
 }
 
-export function WorldView3D({ serverId, world, center, span, running, far: remote, spots, pins, showPins, onShowPins, onExit }: {
+export function WorldView3D({ serverId, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit }: {
   serverId: string;
   world: string;
   center: { x: number; z: number };
   span: number;
   running: boolean;
   far: boolean;
+  tilted?: boolean;
+  first?: Watching | null;
   spots: PlayerSpot[];
   pins: MapPin[];
   showPins: boolean;
@@ -147,6 +164,31 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     setPast(point);
     travel.current(point?.file ?? "");
   }, []);
+  const closePast = () => {
+    pickPast(null);
+    setPastOpen(false);
+  };
+  const [full, setFull] = useState(() => {
+    try {
+      return localStorage.getItem(BRIGHT_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const fullRef = useRef(full);
+  const lightUp = useRef<() => void>(() => {});
+  const toggleFull = () => {
+    fullRef.current = !full;
+    setFull(!full);
+    lightUp.current();
+    try {
+      localStorage.setItem(BRIGHT_KEY, full ? "0" : "1");
+    } catch {
+    }
+  };
+  const [menu, setMenu] = useState<{ x: number; y: number; name: string } | null>(null);
+  const firstRef = useRef(first);
+  const whereIs = useRef<(name: string) => string>(() => "");
   const [xray, setXray] = useState(false);
   const [picks, setPicks] = useState(savedPicks);
   const xrayRef = useRef<XrayKind[]>([]);
@@ -176,6 +218,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   const [range, setRange] = useState({ low: LOWEST[world] ?? -64, high: LOWEST[world] ?? -64 });
   const [cut, setCut] = useState<number | null>(null);
   const [digging, setDigging] = useState(false);
+  const [heightOpen, setHeightOpen] = useState(false);
   const slice = useRef<(next: number | null) => void>(() => {});
   const back = useRef<() => void>(() => {});
   const zoom = useRef<(by: number) => void>(() => {});
@@ -227,6 +270,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     }
   };
   const eyesOn = watching?.eyes ? watching.name : "";
+  const layered = !flying && !eyesOn && range.high > range.low + 1;
   const [mayDrive, setMayDrive] = useState(false);
   const [driving, setDriving] = useState(false);
   const [driveNote, setDriveNote] = useState("");
@@ -299,7 +343,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     let leaveSpan = LEAVE_SPAN;
     let leaveAt = distanceFor(LEAVE_SPAN, width / height);
     const ground = { y: 64, known: false };
-    camera.position.set(0, ground.y + distanceFor(span, width / height), 0.01);
+    const high = distanceFor(span, width / height);
+    camera.position.set(0, ground.y + high * (tilted ? Math.cos(OPENING_TILT) : 1), tilted ? high * Math.sin(OPENING_TILT) : 0.01);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, ground.y, 0);
     controls.enableDamping = !reducedMotion();
@@ -431,6 +476,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         return inputOf(box, skins, bank);
       },
       changed: () => covered(),
+      ground: (key) => tiles.get(key)?.box?.y ?? null,
     });
     scene.add(deep.group);
     const far = new FarView((rx, rz, step) => commands.surfaceTile(serverId, world, rx, rz, step, pastFile), origin, TILE, bank.air, () => draw());
@@ -472,8 +518,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     scene.add(people);
     const walkers = new Map<string, Walker>();
     const dresses = new Map<string, Dress | null>();
-    const flashes = new THREE.Group();
-    scene.add(flashes);
+    const flashes = new ChangeLines(origin);
+    scene.add(flashes.group);
     const playback = new Playback(remote ? FAR_PLAY_LAG_MS : PLAY_LAG_MS);
     const book = new MobBook(serverId, (kinds) => {
       extras.dressAll(kinds);
@@ -513,6 +559,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     let closed = false;
     let left = false;
     let frame = 0;
+    let shadowAt = 0;
     let lastPlace = "";
     let lastWide = "";
 
@@ -533,15 +580,16 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       lastTicks = ticks;
       const angle = sunAngleOf(ticks);
       if (Math.abs(angle - sunAngle) < 0.01) return false;
+      bank.air.full.value = fullRef.current ? 1 : 0;
       sunAngle = angle;
       showSky(ticks, storm);
       const up = Math.cos(angle);
-      const day = THREE.MathUtils.clamp(up * 4 + 0.5, 0, 1);
+      const day = fullRef.current ? 1 : THREE.MathUtils.clamp(up * 4 + 0.5, 0, 1);
       const side = up >= 0 ? -Math.sin(angle) : Math.sin(angle);
       sunWay.set(side, Math.max(Math.abs(up), 0.2), 0.25).normalize();
       sky.color.copy(NIGHT.sky).lerp(DAY.sky, day);
       sky.groundColor.copy(NIGHT.ground).lerp(DAY.ground, day);
-      const dim = storm ? 0.6 : 1;
+      const dim = storm && !fullRef.current ? 0.6 : 1;
       sky.intensity = (1 + day * 0.5) * dim;
       sun.color.copy(NIGHT.sun).lerp(DAY.sun, day);
       sun.intensity = (0.8 + day * 1.6) * dim * dim;
@@ -549,6 +597,16 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       snapped.x = Infinity;
       return true;
     };
+    whereIs.current = (name) => {
+      const spot = walkers.get(name)?.track.last;
+      return spot ? [spot.x, spot.y, spot.z].map(Math.floor).join(" ") : "";
+    };
+    lightUp.current = () => {
+      sunAngle = Infinity;
+      setTime(lastTicks);
+      draw();
+    };
+    if (fullRef.current) setTime(lastTicks);
     const follow = () => {
       seeFar();
       kept.near(camera.position.distanceTo(controls.target));
@@ -663,7 +721,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const busyNow = glide();
-        if (busyNow && walkers.size) renderer.shadowMap.needsUpdate = true;
+        const drawnAt = performance.now();
+        if (busyNow && walkers.size && drawnAt - shadowAt >= (camera.position.distanceTo(controls.target) > SHADOW_NEAR ? SHADOW_SLOW_MS : 0)) {
+          shadowAt = drawnAt;
+          renderer.shadowMap.needsUpdate = true;
+        }
         const climbing = climb();
         const turning = watchingRef.current?.eyes || flyer ? false : controls.update();
         const flown = fly();
@@ -702,9 +764,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       for (const [name, walker] of walkers) {
         const spot = walker.track.at(playAt);
         walker.body.visible = name !== eyesOf && (deep.shown === null || spot.y < deep.shown);
-        walker.body.position.set(spot.x - origin.x, spot.y, spot.z - origin.z);
         const step = Math.max(1, now - walker.tick);
         walker.tick = now;
+        walker.crouch += ((spot.sneak ? 1 : 0) - walker.crouch) * (reducedMotion() ? 1 : 1 - Math.exp(-Math.min(step, 50) / SNEAK_MS));
+        walker.eye = spot.y + EYE - SNEAK_EYE * walker.crouch;
+        walker.body.position.set(spot.x - origin.x, spot.y - SNEAK_DROP * walker.crouch, spot.z - origin.z);
         const dx = walker.body.position.x - walker.last.x;
         const dz = walker.body.position.z - walker.last.z;
         const travelled = Math.hypot(dx, dz);
@@ -722,7 +786,6 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         const want = still ? 0 : Math.min(1, speed / FASTEST);
         walker.amount += (want - walker.amount) * Math.min(1, step / 90);
         walker.stride += Math.min(travelled, (FASTEST * step) / 1000) * STRIDE;
-        walker.crouch += ((walker.sneak ? 1 : 0) - walker.crouch) * (still ? 1 : Math.min(1, step / 80));
         walker.head = headYaw;
         walker.pitch = spot.pitch;
         const limbs = walker.body.userData.limbs as Limbs | undefined;
@@ -748,7 +811,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         if (chosen.eyes) {
           const yaw = ((driver?.yaw ?? target.head) * Math.PI) / 180;
           const pitch = ((driver?.pitch ?? target.pitch) * Math.PI) / 180;
-          camera.position.set(spot.x, spot.y + (target.sneak ? 1.27 : 1.62), spot.z);
+          camera.position.set(spot.x, target.eye, spot.z);
           const ahead = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
           controls.target.copy(camera.position).add(ahead);
           camera.lookAt(controls.target);
@@ -760,14 +823,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         settle();
       }
       if (driver) moving = true;
-      if (extras.step(controls.target, deep.shown)) moving = true;
-      for (const one of [...flashes.children]) {
-        const age = now - (one.userData.born as number);
-        if (age > FLASH_MS) {
-          flashes.remove(one);
-          dispose(one);
-        } else moving = true;
-      }
+      if (extras.step(controls.target, deep.shown, camera.position)) moving = true;
+      if (flashes.step(now)) moving = true;
       return moving;
     };
     const dress = (name: string) => {
@@ -813,14 +870,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     const setBlock = async (x: number, y: number, z: number, state: string, place: boolean, byHand: boolean) => {
       for (const tile of [...tiles.values()]) await setIn(tile, x, y, z, state, place);
       await deep.put(x, y, z, state, place);
-      if (!byHand) return;
-      const mark = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.06, 1.06, 1.06)),
-        new THREE.LineBasicMaterial({ color: place ? 0x46a758 : 0xe5484d }),
-      );
-      mark.position.set(x + 0.5 - origin.x, y + 0.5, z + 0.5 - origin.z);
-      mark.userData.born = performance.now();
-      flashes.add(mark);
+      if (byHand) flashes.add(x, y, z, place, performance.now());
     };
     const setIn = async (tile: Tile, x: number, y: number, z: number, state: string, place: boolean) => {
       const box = tile.box;
@@ -845,7 +895,17 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     };
     let lastSeq = -1;
     let asking = false;
-    const apply = async (state: WatchState | null) => {
+    let building = Promise.resolve();
+    const build = async (blocks: WatchState["blocks"], file: string) => {
+      for (const one of blocks) {
+        if (closed || file !== pastFile) return;
+        await setBlock(one.x, one.y, one.z, one.to, one.place, !!one.player);
+      }
+      for (const tile of changed) redraw(tile);
+      changed.clear();
+      draw();
+    };
+    const apply = (state: WatchState | null) => {
       setLive(!!state);
       latest = state;
       watchEyes(state);
@@ -869,18 +929,23 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         walkers.delete(name);
       }
       for (const one of here) {
-        const mark: Mark = { at: heardAt, x: one.x ?? 0, y: (one.y ?? 0) - (one.sneak ? 0.125 : 0), z: one.z ?? 0, yaw: one.yaw ?? 0, pitch: one.pitch ?? 0, sneak: one.sneak, swing: one.swing ?? 0 };
+        const mark: Mark = { at: heardAt, x: one.x ?? 0, y: one.y ?? 0, z: one.z ?? 0, yaw: one.yaw ?? 0, pitch: one.pitch ?? 0, sneak: one.sneak, swing: one.swing ?? 0 };
         const walker = walkers.get(one.name);
         if (!walker) {
           dress(one.name);
           const body = shaded(makePerson(one.name, 1, dresses.get(one.name) ?? undefined, false));
           body.visible = !(watchingRef.current?.eyes && watchingRef.current.name === one.name);
           people.add(body);
-          walkers.set(one.name, { body, track: new Track(mark), facing: one.body ?? mark.yaw, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(mark.x - origin.x, mark.y, mark.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: -SWING_MS, sneak: one.sneak, crouch: one.sneak ? 1 : 0, head: mark.yaw, pitch: mark.pitch, holding: !!one.hand });
+          walkers.set(one.name, { body, track: new Track(mark), facing: one.body ?? mark.yaw, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(mark.x - origin.x, mark.y, mark.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: -SWING_MS, sneak: one.sneak, crouch: one.sneak ? 1 : 0, eye: mark.y + EYE, head: mark.yaw, pitch: mark.pitch, holding: !!one.hand });
         } else {
-          walker.track.push(mark);
+          walker.track.push(mark, playback.period);
           walker.holding = !!one.hand;
         }
+      }
+      if (firstRef.current && walkers.has(firstRef.current.name)) {
+        const next = firstRef.current;
+        firstRef.current = null;
+        choose(next);
       }
       if (extras.update(state, world, walkers, entitiesRef.current)) dirty = true;
       if (extras.storm !== storm) {
@@ -890,17 +955,18 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         dirty = true;
       }
       if (state) {
+        const newest = Math.max(-1, ...state.blocks.map((one) => one.seq ?? 0));
+        if (newest >= 0 && newest < lastSeq) lastSeq = 0;
         const fresh = state.blocks.filter((one) => (one.seq ?? 0) > lastSeq && one.world === world);
         for (const one of fresh) {
           const walker = walkers.get(one.player);
           if (walker && lastSeq >= 0) walker.swingAt = now + playback.delay;
         }
-        if (fresh.length && lastSeq >= 0) dirty = true;
-        if (lastSeq >= 0) for (const one of fresh) await setBlock(one.x, one.y, one.z, one.to, one.place, !!one.player);
-        lastSeq = Math.max(lastSeq, ...state.blocks.map((one) => one.seq ?? 0), 0);
-        if (changed.size || flashes.children.length) dirty = true;
-        for (const tile of changed) redraw(tile);
-        changed.clear();
+        if (fresh.length && lastSeq >= 0) {
+          const file = pastFile;
+          building = building.then(() => build(fresh, file)).catch(() => {});
+        }
+        lastSeq = Math.max(lastSeq, newest, 0);
       }
       if (showSaved()) dirty = true;
       if (dirty) draw();
@@ -991,17 +1057,17 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       readSaved(true);
       readOres();
       if (!runningRef.current || pastFile) {
-        if (walkers.size || latest) void apply(null);
+        if (walkers.size || latest) apply(null);
         return;
       }
       if (performance.now() < nextAsk) return;
       asking = true;
       const mine = watchingRef.current?.eyes ? latest?.players.find((one) => one.name === watchingRef.current?.name)?.uuid : undefined;
       void commands
-        .watchWorld(serverId, mine ?? "")
+        .watchWorld(serverId, mine ?? "", lastSeq)
         .then((state) => {
           if (!state) nextAsk = performance.now() + FAR_WAIT_MS;
-          return closed || pastFile || (state && state.at === latest?.at) ? undefined : apply(state);
+          if (!closed && !pastFile && !(state && state.at === latest?.at)) apply(state);
         })
         .catch(() => {
           nextAsk = performance.now() + (remote ? FAR_RETRY_MS : FAR_WAIT_MS);
@@ -1107,7 +1173,8 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       changed.clear();
       lastSeq = -1;
       savedArea = "";
-      for (const one of [people, flashes, extras.group, kept.group]) one.visible = !file;
+      flashes.clear();
+      for (const one of [people, flashes.group, extras.group, kept.group]) one.visible = !file;
       showSaved();
       setError("");
       setTravelling(true);
@@ -1175,8 +1242,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       return pressed.size > 0 || x !== 0 || y !== 0 || z !== 0;
     };
     const turned = (event: MouseEvent) => {
-      if (!flyer || document.pointerLockElement !== canvas) return;
-      if (Math.abs(event.movementX) > JOLT || Math.abs(event.movementY) > JOLT) return;
+      if (!flyer) return;
       flyer.yaw = turn(0, flyer.yaw + event.movementX * LOOK_TURN);
       flyer.pitch = tilt(flyer.pitch + event.movementY * LOOK_TURN);
       face();
@@ -1201,15 +1267,82 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       }
     };
     const loosed = (event: KeyboardEvent) => pressed.delete(event.code);
-    const dropped = () => pressed.clear();
+    const dropped = () => {
+      pressed.clear();
+      letGo();
+    };
+    let grab: { button: number; moved: number; turning: boolean } | null = null;
+    const letGo = () => {
+      grab = null;
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+    };
+    const grabbed = (event: PointerEvent) => {
+      if ((!flyer && !driver) || grab || (event.button !== 0 && event.button !== 2)) return;
+      event.preventDefault();
+      canvas.setPointerCapture(event.pointerId);
+      grab = { button: event.button, moved: 0, turning: false };
+    };
+    const dragged = (event: PointerEvent) => {
+      if (!grab || Math.abs(event.movementX) > JOLT || Math.abs(event.movementY) > JOLT) return;
+      grab.moved += Math.abs(event.movementX) + Math.abs(event.movementY);
+      if (!grab.turning && grab.moved < DRAG_PX) return;
+      if (!grab.turning) {
+        grab.turning = true;
+        void Promise.resolve(canvas.requestPointerLock()).then(() => !grab && letGo(), () => {});
+      }
+      turned(event);
+      driveTurned(event);
+    };
+    const released = (event: PointerEvent) => {
+      if (!grab || event.button !== grab.button) return;
+      const { button, turning } = grab;
+      letGo();
+      if (turning || !driver) return;
+      if (button === 0) driver.hit = true;
+      else driver.use = true;
+      sendDrive();
+    };
     const lockLost = () => {
-      if (flyer && document.pointerLockElement !== canvas) flight.current(false);
+      if (!grab?.turning || document.pointerLockElement === canvas) return;
+      grab = null;
+      if (!document.hasFocus()) return;
+      flight.current(false);
+      endDrive("");
     };
-    const lock = () => {
-      if (!flyer || document.pointerLockElement === canvas) return;
-      void Promise.resolve(canvas.requestPointerLock()).catch(() => flight.current(false));
+    let tap: { x: number; y: number } | null = null;
+    const tapped = (event: PointerEvent) => {
+      if (event.type === "pointerdown") {
+        tap = event.button === 0 && !flyer && !watchingRef.current?.eyes ? { x: event.clientX, y: event.clientY } : null;
+        return;
+      }
+      const from = tap;
+      tap = null;
+      if (!from || Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP_PX) return;
+      const box = canvas.getBoundingClientRect();
+      const at = { x: event.clientX - box.left, y: event.clientY - box.top };
+      let nearest = "";
+      let least = Infinity;
+      for (const [name, walker] of walkers) {
+        if (!walker.body.visible) continue;
+        const middle = onScreen(pinSpot.copy(walker.body.position).setY(walker.body.position.y + 0.9), camera, box.width, box.height);
+        const top = onScreen(pinSpot.setY(walker.body.position.y + 1.9), camera, box.width, box.height);
+        if (!middle || !top) continue;
+        const away = Math.hypot(middle.x - at.x, middle.y - at.y);
+        if (away < least && away < Math.max(TAP_REACH, Math.abs(middle.y - top.y) * 1.1)) [nearest, least] = [name, away];
+      }
+      if (nearest) setMenu({ x: event.clientX, y: event.clientY, name: nearest });
     };
-    document.addEventListener("mousemove", turned);
+    const noMenu = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    canvas.addEventListener("pointerdown", tapped);
+    canvas.addEventListener("pointerup", tapped);
+    canvas.addEventListener("pointerdown", grabbed);
+    canvas.addEventListener("pointermove", dragged);
+    canvas.addEventListener("pointerup", released);
+    canvas.addEventListener("pointercancel", letGo);
+    canvas.addEventListener("contextmenu", noMenu);
     document.addEventListener("pointerlockchange", lockLost);
     window.addEventListener("keydown", keyed, true);
     window.addEventListener("keyup", keyed, true);
@@ -1234,11 +1367,10 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         face();
         covered();
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        lock();
       } else if (flyer) {
         const ahead = facing(flyer.yaw, Math.max(20, flyer.pitch));
         flyer = null;
-        if (document.pointerLockElement === canvas) document.exitPointerLock();
+        letGo();
         controls.target.set(camera.position.x + ahead.x * FLY_AHEAD, camera.position.y + ahead.y * FLY_AHEAD, camera.position.z + ahead.z * FLY_AHEAD);
         controls.enabled = true;
         camera.fov = FOV;
@@ -1262,7 +1394,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       driver = null;
       window.clearInterval(sending);
       pressed.clear();
-      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      letGo();
       void commands.driveStop(serverId).catch(() => {});
       setDriving(false);
       if (note) setDriveNote(note);
@@ -1298,15 +1430,15 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       calling = true;
       setDriveNote("");
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      Promise.resolve(canvas.requestPointerLock())
-        .then(() => commands.driveStart(serverId, who.uuid))
+      commands
+        .driveStart(serverId, who.uuid)
         .then(
           () => {
             calling = false;
             const walker = walkers.get(name);
             pressed.clear();
             driver = { uuid: who.uuid, yaw: walker?.head ?? 0, pitch: walker?.pitch ?? 0, hit: false, use: false, seen: false, since: performance.now() };
-            if (closed || watchingRef.current?.name !== name || document.pointerLockElement !== canvas) {
+            if (closed || watchingRef.current?.name !== name) {
               endDrive("");
               return;
             }
@@ -1316,14 +1448,12 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           },
           (cause) => {
             calling = false;
-            if (document.pointerLockElement === canvas) document.exitPointerLock();
             if (!closed) setDriveNote(trBack(String(cause)));
           },
         );
     };
     const driveTurned = (event: MouseEvent) => {
-      if (!driver || document.pointerLockElement !== canvas) return;
-      if (Math.abs(event.movementX) > JOLT || Math.abs(event.movementY) > JOLT) return;
+      if (!driver) return;
       driver.yaw = turn(0, driver.yaw + event.movementX * LOOK_TURN);
       driver.pitch = tilt(driver.pitch + event.movementY * LOOK_TURN);
       draw();
@@ -1339,25 +1469,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       if (!drives(event.code) || event.ctrlKey || event.altKey || event.metaKey) return;
       event.preventDefault();
       event.stopPropagation();
+      const had = pressed.has(event.code);
       if (event.type === "keyup") pressed.delete(event.code);
       else pressed.add(event.code);
+      if (had !== pressed.has(event.code) && sending) sendDrive();
     };
-    const drivePressed = (event: MouseEvent) => {
-      if (!driver || document.pointerLockElement !== canvas) return;
-      event.preventDefault();
-      if (event.button === 0) driver.hit = true;
-      if (event.button === 2) driver.use = true;
-    };
-    const driveMenu = (event: MouseEvent) => {
-      if (driver) event.preventDefault();
-    };
-    const driveLost = () => {
-      if (driver && document.pointerLockElement !== canvas) endDrive("");
-    };
-    document.addEventListener("mousemove", driveTurned);
-    document.addEventListener("mousedown", drivePressed);
-    document.addEventListener("contextmenu", driveMenu);
-    document.addEventListener("pointerlockchange", driveLost);
     window.addEventListener("keydown", driveKeyed, true);
     window.addEventListener("keyup", driveKeyed, true);
     stand = () => {
@@ -1487,14 +1603,17 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       closed = true;
       endDrive("");
       drive.current = () => {};
-      document.removeEventListener("mousemove", driveTurned);
-      document.removeEventListener("mousedown", drivePressed);
-      document.removeEventListener("contextmenu", driveMenu);
-      document.removeEventListener("pointerlockchange", driveLost);
       window.removeEventListener("keydown", driveKeyed, true);
       window.removeEventListener("keyup", driveKeyed, true);
-      if (document.pointerLockElement === canvas) document.exitPointerLock();
-      document.removeEventListener("mousemove", turned);
+      letGo();
+      canvas.removeEventListener("pointerdown", tapped);
+      canvas.removeEventListener("pointerup", tapped);
+      lightUp.current = () => {};
+      canvas.removeEventListener("pointerdown", grabbed);
+      canvas.removeEventListener("pointermove", dragged);
+      canvas.removeEventListener("pointerup", released);
+      canvas.removeEventListener("pointercancel", letGo);
+      canvas.removeEventListener("contextmenu", noMenu);
       document.removeEventListener("pointerlockchange", lockLost);
       window.removeEventListener("keydown", keyed, true);
       window.removeEventListener("keyup", keyed, true);
@@ -1524,7 +1643,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       setPast(null);
       setTravelling(false);
       dispose(people);
-      dispose(flashes);
+      dispose(flashes.group);
       extras.dispose();
       kept.dispose();
       ores.dispose();
@@ -1540,7 +1659,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       renderer.domElement.removeEventListener("webglcontextrestored", revive);
       endView(controls, renderer);
     };
-  }, [serverId, world, center, span, remote, revived]);
+  }, [serverId, world, center, span, tilted, remote, revived]);
 
   useEffect(() => {
     if (!watching) return;
@@ -1567,6 +1686,17 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
             >
               <PinBody pin={pin} />
             </button>
+          ) : pin.kind === "player" && !flying && !watching?.eyes && names.includes(pin.label) ? (
+            <button
+              type="button"
+              className={`${pinClass(pin)} can`}
+              key={pin.key}
+              ref={pinRef(pin.key)}
+              onWheel={(event) => host.current?.querySelector("canvas")?.dispatchEvent(new WheelEvent("wheel", event.nativeEvent))}
+              onClick={(event) => setMenu({ x: event.clientX, y: event.clientY, name: pin.label })}
+            >
+              <PinBody pin={pin} />
+            </button>
           ) : (
             <span className={pinClass(pin)} key={pin.key} ref={pinRef(pin.key)}>
               <PinBody pin={pin} />
@@ -1576,46 +1706,50 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       </div>
       {error ? <p className="block-view-note">{error}</p> : loading ? <p className="block-view-note">{tr("Reading world files…")}</p> : null}
       {eyesOn && view && <EyesHud view={view} version={artVersion} />}
-      {driving && <p className="drive-help">{tr("WASD to walk, Space to jump, click to hit, right-click to use a block, Esc to stop")}</p>}
+      {driving && <p className="drive-help">{tr("WASD to walk, Space to jump, hold and drag to look, click to hit, right-click to use a block, Esc to stop")}</p>}
       {driveNote && <p className="eyes-note" role="status">{driveNote}</p>}
       {eyesOn && !view && silent && <p className="eyes-note">{tr("Health, hotbar and sounds need Monolab add-on 47 or later on a Paper server.")}</p>}
-      <div className="map-float map-float-layers map-float-box">
-        <button className="map-tool" data-tip={tr("Back to the map")} aria-label={tr("Back to the map")} onClick={() => back.current()}>
+      <div className="map-float map-float-layers map-float-box named">
+        <button className="map-tool" data-tip={tr("Back to the map")} onClick={() => back.current()}>
           <Icon name="map" />
+          <span>{tr("Map")}</span>
         </button>
-        <button className={`map-tool ${flying ? "on" : ""}`} aria-pressed={flying} data-tip={tr("Fly around")} aria-label={tr("Fly around")} disabled={loading} onClick={() => flight.current(!flying)}>
+        <button className={`map-tool ${flying ? "on" : ""}`} aria-pressed={flying} disabled={loading} onClick={() => flight.current(!flying)}>
           <Icon name="ghost" />
+          <span>{tr("Fly around")}</span>
         </button>
-        <button className={`map-tool ${entities ? "on" : ""}`} aria-pressed={entities} data-tip={tr("Entities")} aria-label={tr("Entities")} onClick={toggleEntities}>
+        <button className={`map-tool ${entities ? "on" : ""}`} aria-pressed={entities} onClick={toggleEntities}>
           <Icon name="paw" />
+          <span>{tr("Entities")}</span>
         </button>
-        <button className={`map-tool ${showPins ? "on" : ""}`} aria-pressed={showPins} data-tip={tr("Players and bookmarks")} aria-label={tr("Players and bookmarks")} onClick={() => onShowPins(!showPins)}>
+        <button className={`map-tool ${full ? "on" : ""}`} aria-pressed={full} onClick={toggleFull}>
+          <Icon name="sun" />
+          <span>{tr("Full bright")}</span>
+        </button>
+        <button className={`map-tool ${showPins ? "on" : ""}`} aria-pressed={showPins} data-tip={tr("Players and bookmarks")} onClick={() => onShowPins(!showPins)}>
           <Icon name="users" />
+          <span>{tr("Name tags")}</span>
         </button>
-        <button className={`map-tool ${xray ? "on" : ""}`} aria-pressed={xray} data-tip={tr("X-ray")} aria-label={tr("X-ray")} disabled={loading} onClick={() => seeThrough(!xray, picks)}>
+        {layered && (
+          <button className={`map-tool ${heightOpen || cut !== null ? "on" : ""}`} aria-expanded={heightOpen} onClick={() => setHeightOpen(!heightOpen)}>
+            <Icon name="arrow-up-down" />
+            <span>{cut === null ? tr("Height") : `Y ${cut}`}</span>
+          </button>
+        )}
+        <button className={`map-tool ${xray ? "on" : ""}`} aria-pressed={xray} disabled={loading} onClick={() => seeThrough(!xray, picks)}>
           <Icon name="pickaxe" />
+          <span>{tr("X-ray")}</span>
         </button>
         {!onWeb && !remote && (
-          <button
-            className={`map-tool ${pastOpen ? "on" : ""}`}
-            aria-expanded={pastOpen}
-            data-tip={tr("Past terrain")}
-            aria-label={tr("Past terrain")}
-            disabled={loading}
-            onClick={() => {
-              if (pastOpen) pickPast(null);
-              setPastOpen(!pastOpen);
-            }}
-          >
+          <button className={`map-tool ${pastOpen ? "on" : ""}`} aria-expanded={pastOpen} disabled={loading} onClick={() => (pastOpen ? closePast() : setPastOpen(true))}>
             <Icon name="history" />
+            <span>{tr("Past terrain")}</span>
           </button>
         )}
         {!onWeb && (
           <button
             className={`map-tool ${packsOpen ? "on" : ""}`}
             aria-expanded={packsOpen}
-            data-tip={tr("Resource packs")}
-            aria-label={tr("Resource packs")}
             disabled={loading}
             onClick={() => {
               if (!packsOpen && xray) seeThrough(false, picks);
@@ -1623,57 +1757,46 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
             }}
           >
             <Icon name="layers" />
+            <span>{tr("Resource packs")}</span>
           </button>
         )}
         {eyesOn && (
-          <button className={`map-tool ${muted ? "" : "on"}`} aria-pressed={!muted} data-tip={muted ? tr("Turn sound on") : tr("Turn sound off")} aria-label={tr("Sound")} onClick={toggleMute}>
+          <button className={`map-tool ${muted ? "" : "on"}`} aria-pressed={!muted} onClick={toggleMute}>
             <Icon name={muted ? "volume-off" : "volume"} />
+            <span>{tr("Sound")}</span>
           </button>
         )}
       </div>
-      {packsOpen && !flying && <MapPacksPanel serverId={serverId} onChange={packsChanged} />}
-      {pastOpen && !flying && <PastPanel serverId={serverId} world={world} shown={past} onPick={pickPast} />}
-      {xray && !flying && (
-        <div className="map-float map-float-xray map-float-box" role="group" aria-label={tr("X-ray")}>
-          {XRAY_KINDS.map((kind) => (
-            <Checkbox
-              key={kind}
-              checked={picks.includes(kind)}
-              onChange={(event) => seeThrough(true, XRAY_KINDS.filter((one) => (one === kind ? event.target.checked : picks.includes(one))))}
-              label={<><i className="xray-dot" style={{ background: `#${XRAY[kind].color.toString(16).padStart(6, "0")}` }} />{xrayLabel(kind)}</>}
-            />
-          ))}
-        </div>
+      {menu && names.includes(menu.name) && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={playerItems(menu.name, watching, choose, () => {
+            const spot = whereIs.current(menu.name);
+            if (spot) copyText(spot);
+          })}
+        />
       )}
-      {!flying && !eyesOn && range.high > range.low + 1 && (
-        <div className="map-float map-float-depth map-float-box" onWheel={(event) => { const next = Math.max(range.low + 1, (cut ?? range.high) - Math.sign(event.deltaY)); cutTo(next >= range.high ? null : next); }}>
-          <button className="map-tool" data-tip={tr("Back to the surface")} aria-label={tr("Back to the surface")} disabled={cut === null} onClick={() => cutTo(null)}>
-            <Icon name="arrow-up" />
-          </button>
-          <span className="map-where">{cut === null ? tr("Surface") : `Y ${cut}`}</span>
-          <div className="deep-track">
-            {heightMarks(range.low + 1, range.high).map((mark) => (
-              <button key={mark.y} type="button" className="deep-mark" tabIndex={-1} aria-label={`Y ${mark.y}`} style={{ bottom: `calc(8px + (100% - 16px) * ${mark.at})` }} onClick={() => cutTo(mark.y)}>
-                {mark.y}
-              </button>
-            ))}
-          <input
-            className="deep-height"
-            type="range"
-            min={range.low + 1}
-            max={range.high}
-            step={1}
-            value={cut ?? range.high}
-            aria-orientation="vertical"
-            aria-label={tr("Visible height")}
-            aria-valuetext={cut === null ? tr("Surface") : `Y ${cut}`}
-            aria-busy={digging}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              cutTo(next >= range.high ? null : next);
-            }}
-          />
-          </div>
+      {!flying && (packsOpen || pastOpen || xray || (heightOpen && layered)) && (
+        <div className="map-float map-float-panels">
+          {heightOpen && layered && <HeightPanel low={range.low + 1} high={range.high} cut={cut} busy={digging} onCut={cutTo} onClose={() => setHeightOpen(false)} />}
+          {pastOpen && <PastPanel serverId={serverId} world={world} shown={past} onPick={pickPast} onClose={closePast} />}
+          {xray && (
+            <MapPanel title={tr("X-ray")} onClose={() => seeThrough(false, picks)}>
+              <div className="xray-kinds">
+                {XRAY_KINDS.map((kind) => (
+                  <Checkbox
+                    key={kind}
+                    checked={picks.includes(kind)}
+                    onChange={(event) => seeThrough(true, XRAY_KINDS.filter((one) => (one === kind ? event.target.checked : picks.includes(one))))}
+                    label={<><i className="xray-dot" style={{ background: `#${XRAY[kind].color.toString(16).padStart(6, "0")}` }} />{xrayLabel(kind)}</>}
+                  />
+                ))}
+              </div>
+            </MapPanel>
+          )}
+          {packsOpen && <MapPacksPanel serverId={serverId} onChange={packsChanged} onClose={() => setPacksOpen(false)} />}
         </div>
       )}
       {names.length > 0 && (
@@ -1705,7 +1828,7 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
         {past && <span className="map-note">{tr("Past: {0}", [pastDate(past.at)])}</span>}
         {live && !past && <span className="block-view-live">{tr("Live")}</span>}
         {saved && !eyesOn && <span className="map-note" data-tip={tr("Faded players and entities stand where the world was last saved.")}>{tr("Faded: last save")}</span>}
-        <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : travelling && past ? tr("Reading past terrain…") : painting ? tr("Applying resource packs…") : flying ? tr("WASD to fly, Space and Shift to go up and down, Esc to stop") : eyesOn ? "" : tr("Right-drag to turn")}</span>
+        <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : travelling && past ? tr("Reading past terrain…") : painting ? tr("Applying resource packs…") : flying ? tr("WASD to fly, Space and Shift to go up and down, hold and drag to look, Esc to stop") : eyesOn ? "" : tr("Right-drag to turn")}</span>
         {flying && <span className="map-note" data-tip={tr("Scroll to change the speed")}>{tr("{0} blocks/s", [Math.round(quick)])}</span>}
       </div>
       {!flying && <div className="map-float map-float-zoom map-float-box">

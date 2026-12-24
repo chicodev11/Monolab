@@ -11,12 +11,13 @@ const LEAF_HOLE = 0.68;
 const DEEP_LIGHT = 0.42;
 const FLIGHT_LIGHT = 0.8;
 
-export type Air = { cut: { value: number }; deep: { value: number }; range: { value: THREE.Vector2 }; light: { value: THREE.Vector3 }; shade: { value: number }; haze: { value: THREE.Color }; focus: { value: THREE.Vector2 } };
+export type Air = { full: { value: number }; cut: { value: number }; deep: { value: number }; range: { value: THREE.Vector2 }; light: { value: THREE.Vector3 }; shade: { value: number }; haze: { value: THREE.Color }; focus: { value: THREE.Vector2 } };
 
 const OUTGOING = "vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;";
 const LIT = `bool cutOpen = airCut < 1e8;
 	if (cutOpen && vHigh > airCut - 0.001) discard;
 	float skyLit = cutOpen ? max(vLit.y, mix(airDeep, 1.0, exp((vHigh - airCut) / 10.0))) : vLit.y;
+	skyLit = mix(skyLit, 1.0, airFull);
 	float skyPart = skyLit / (4.0 - 3.0 * skyLit);
 	float glowPart = vLit.z / (4.0 - 3.0 * vLit.z);
 	vec3 warm = vec3(glowPart, glowPart * ((glowPart * 0.6 + 0.4) * 0.6 + 0.4), glowPart * (glowPart * glowPart * 0.6 + 0.4));
@@ -38,12 +39,12 @@ function patch<T extends THREE.Material>(material: T, atlas: { value: THREE.Text
       "uniform highp sampler2DArray atlas;\nvarying float vLayer;\nvarying vec2 vTuv;\n" +
       shader.fragmentShader.replace("#include <map_fragment>", "diffuseColor *= texture(atlas, vec3(vTuv, floor(vLayer + 0.5)));");
     if (!air) return;
-    Object.assign(shader.uniforms, { airLight: air.light, airShade: air.shade, airHaze: air.haze, airFocus: air.focus, airCut: air.cut, airDeep: air.deep, airRange: air.range });
+    Object.assign(shader.uniforms, { airLight: air.light, airShade: air.shade, airHaze: air.haze, airFocus: air.focus, airCut: air.cut, airDeep: air.deep, airRange: air.range, airFull: air.full });
     shader.vertexShader =
       "attribute vec4 lit;\nvarying vec4 vLit;\nvarying vec2 vFar;\nvarying float vHigh;\n" +
       shader.vertexShader.replace("vTuv = tuv;", "vTuv = tuv;\nvLit = lit;\nvec4 airSpot = modelMatrix * vec4(transformed, 1.0);\nvFar = airSpot.xz;\nvHigh = airSpot.y;");
     shader.fragmentShader =
-      "uniform vec3 airLight;\nuniform float airShade;\nuniform vec3 airHaze;\nuniform vec2 airFocus;\nuniform float airCut;\nuniform float airDeep;\nuniform vec2 airRange;\nvarying vec4 vLit;\nvarying vec2 vFar;\nvarying float vHigh;\n" +
+      "uniform vec3 airLight;\nuniform float airShade;\nuniform vec3 airHaze;\nuniform vec2 airFocus;\nuniform float airCut;\nuniform float airDeep;\nuniform float airFull;\nuniform vec2 airRange;\nvarying vec4 vLit;\nvarying vec2 vFar;\nvarying float vHigh;\n" +
       shader.fragmentShader.replace("#include <shadowmap_pars_fragment>", "#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>").replace(OUTGOING, LIT);
   };
   material.customProgramCacheKey = () => (air ? "atlas-lit" : "atlas");
@@ -73,7 +74,7 @@ function fillHoles(data: Uint8ClampedArray, solid: boolean) {
 }
 
 export class Bank {
-  readonly air: Air = { cut: { value: NO_CUT }, deep: { value: DEEP_LIGHT }, range: { value: new THREE.Vector2(...HAZE) }, light: { value: new THREE.Vector3(1, 1, 1) }, shade: { value: 0.3 }, haze: { value: new THREE.Color(0xb8d2ff) }, focus: { value: new THREE.Vector2() } };
+  readonly air: Air = { full: { value: 0 }, cut: { value: NO_CUT }, deep: { value: DEEP_LIGHT }, range: { value: new THREE.Vector2(...HAZE) }, light: { value: new THREE.Vector3(1, 1, 1) }, shade: { value: 0.3 }, haze: { value: new THREE.Color(0xb8d2ff) }, focus: { value: new THREE.Vector2() } };
   private layers = new Map<string, number>();
   private data: Uint8Array;
   private capacity: number;
@@ -106,8 +107,9 @@ export class Bank {
   }
 
   show(look: SkyLook) {
-    this.air.light.value.copy(look.light);
-    this.air.shade.value = look.shade;
+    if (this.air.full.value) this.air.light.value.set(1, 1, 1);
+    else this.air.light.value.copy(look.light);
+    this.air.shade.value = this.air.full.value ? 0 : look.shade;
     this.air.haze.value.copy(look.haze);
   }
 

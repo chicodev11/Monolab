@@ -18,6 +18,7 @@ type DeepTile = {
   gone: boolean;
   failed: boolean;
   box: BlockBox | null;
+  ground: number;
   group: THREE.Group;
   slices: Map<number, THREE.Group | null>;
   asked: Set<number>;
@@ -34,6 +35,7 @@ export type DeepSource = {
   read: (tx: number, tz: number) => Promise<BlockBox>;
   dress: (box: BlockBox) => Promise<TileInput>;
   changed: () => void;
+  ground: (key: string) => number | null;
 };
 
 export class DeepView {
@@ -101,7 +103,7 @@ export class DeepView {
   }
 
   private load(key: string, tx: number, tz: number) {
-    const tile: DeepTile = { key, tx, tz, worker: this.tiles.size % WORKERS, gone: false, failed: false, box: null, group: new THREE.Group(), slices: new Map(), asked: new Set(), cap: null, capAt: null, next: null, capAsked: null };
+    const tile: DeepTile = { key, tx, tz, worker: this.tiles.size % WORKERS, gone: false, failed: false, box: null, ground: Infinity, group: new THREE.Group(), slices: new Map(), asked: new Set(), cap: null, capAt: null, next: null, capAsked: null };
     this.tiles.set(key, tile);
     this.busy++;
     void this.source
@@ -114,6 +116,7 @@ export class DeepView {
         box.cells = "";
         box.light = "";
         tile.box = box;
+        tile.ground = this.source.ground(tile.key) ?? Infinity;
         tile.group.position.set(box.x - this.source.origin.x, box.y, box.z - this.source.origin.z);
         this.group.add(tile.group);
         this.ask(tile, this.target ?? this.shown);
@@ -164,7 +167,7 @@ export class DeepView {
   private ask(tile: DeepTile, cut: number | null) {
     const box = tile.box;
     if (!box || cut === null) return;
-    for (const index of slicesFor(cut, box.y, box.height)) if (!tile.slices.has(index) && !tile.asked.has(index)) this.slice(tile, index);
+    for (const index of slicesFor(cut, box.y, box.height, tile.ground)) if (!tile.slices.has(index) && !tile.asked.has(index)) this.slice(tile, index);
     if (tile.capAt === cut || tile.next?.at === cut || tile.capAsked === cut) return;
     const layer = cut - box.y - 1;
     if (layer < 0 || layer >= box.height) {
@@ -210,7 +213,7 @@ export class DeepView {
   private ready(tile: DeepTile, cut: number) {
     const box = tile.box;
     if (!box) return false;
-    return (tile.next?.at === cut || tile.capAt === cut) && slicesFor(cut, box.y, box.height).every((index) => tile.slices.has(index));
+    return (tile.next?.at === cut || tile.capAt === cut) && slicesFor(cut, box.y, box.height, tile.ground).every((index) => tile.slices.has(index));
   }
 
   private commit() {
@@ -248,8 +251,8 @@ export class DeepView {
     const box = tile.box;
     if (!box) return;
     const cuts = [this.shown, this.target, this.want].filter((one): one is number => one !== null);
-    const keep = new Set(cuts.flatMap((cut) => slicesFor(cut, box.y, box.height)));
-    const now = new Set(this.shown === null ? [] : slicesFor(this.shown, box.y, box.height));
+    const keep = new Set(cuts.flatMap((cut) => slicesFor(cut, box.y, box.height, tile.ground)));
+    const now = new Set(this.shown === null ? [] : slicesFor(this.shown, box.y, box.height, tile.ground));
     for (const [index, group] of [...tile.slices]) {
       if (group) group.visible = now.has(index) && tile.capAt === this.shown;
       if (keep.has(index)) continue;
@@ -266,7 +269,8 @@ export class DeepView {
     const tx = Math.floor(this.at.x / this.source.tile) - 1;
     const tz = Math.floor(this.at.z / this.source.tile) - 1;
     this.floor.scale.set(size, 1, size);
-    this.floor.position.set(tx * this.source.tile + size / 2 - this.source.origin.x, cut - BELOW - 16, tz * this.source.tile + size / 2 - this.source.origin.z);
+    const low = Math.min(cut - BELOW, ...[...this.tiles.values()].map((tile) => tile.ground));
+    this.floor.position.set(tx * this.source.tile + size / 2 - this.source.origin.x, low - BELOW, tz * this.source.tile + size / 2 - this.source.origin.z);
     this.floor.visible = true;
   }
 

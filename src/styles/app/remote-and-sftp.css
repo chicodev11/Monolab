@@ -431,7 +431,7 @@
 .panel-row.head { padding: 2px 20px 0; border: 0; background: none; color: var(--text-3); font-size: var(--fs-body); }
 .panel-row > span:nth-child(3), .panel-row > span:nth-child(4) { font-variant-numeric: tabular-nums; }
 .panel-row-name { display: grid; gap: 2px; min-width: 0; }
-.panel-row-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.panel-row-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .panel-row-name small { color: var(--text-4); font-size: var(--fs-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-row-name em { margin-left: 8px; color: var(--warn); font-style: normal; }
 .panel-row-node { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -554,7 +554,7 @@
 }
 .pt-row.pt-block { align-items: flex-start; }
 .pt-row-main { display: grid; gap: 4px; flex: 1; min-width: 0; }
-.pt-row-main > strong { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-body); font-weight: 600; }
+.pt-row-main > strong { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-body); font-weight: 500; }
 .pt-row-main small, .pt-row-main > span { overflow: hidden; text-overflow: ellipsis; }
 .pt-row-side { display: flex; align-items: center; gap: 4px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
 .pt-form {

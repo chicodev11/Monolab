@@ -29,6 +29,8 @@ describe("slices", () => {
     expect(slicesFor(37, -64, 200)).toEqual([2, 3, 4, 5, 6]);
     expect(slicesFor(400, -64, 100)).toEqual([2, 3, 4, 5, 6]);
     expect(slicesFor(-64, -64, 200)).toEqual([]);
+    expect(slicesFor(37, -64, 200, -60)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(slicesFor(37, -64, 200, 90)).toEqual([2, 3, 4, 5, 6]);
     expect(sliceRange(6, 100)).toEqual({ from: 96, to: 100 });
   });
 

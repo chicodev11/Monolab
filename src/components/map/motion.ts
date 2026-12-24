@@ -2,16 +2,24 @@ export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number
 export type Mark = Pose & { at: number; sneak?: boolean; swing?: number; leap?: boolean };
 
 const KEPT = 16;
-const SOFT_MS = 150;
+const SOFT_MS = 75;
 const PARTS = 12;
-const STEP_MS = 100;
-const REST_MS = 250;
+const PERIOD_MS = 100;
+const REST_PERIODS = 2.5;
+const REST_SPARE_MS = 25;
 const LEAP = 8;
 const TICK_MS = 50;
 const HEAD_REACH = 50;
 const MOVING = 0.05;
 const OFFSETS = 30;
 const DRIFT_MS = 4;
+const GAPS = 30;
+const LONGEST_GAP_MS = 260;
+const SPARE_MS = 15;
+const LEAST_MS = 60;
+const MOST_MS = 400;
+const GROW_MS = 12;
+const SHRINK_MS = 2;
 const RESYNC_MS = 600;
 
 export function turn(from: number, to: number) {
@@ -29,7 +37,7 @@ export class Track {
     return this.marks[this.marks.length - 1];
   }
 
-  push(mark: Mark) {
+  push(mark: Mark, period = PERIOD_MS) {
     const last = this.last;
     if (mark.at < last.at - RESYNC_MS * 5) {
       this.marks = [mark];
@@ -40,8 +48,8 @@ export class Track {
       this.marks.push({ ...mark, leap: true });
       return;
     }
-    if (mark.at - last.at > REST_MS) {
-      this.marks.push({ ...last, at: mark.at - STEP_MS });
+    if (mark.at - last.at > period * REST_PERIODS + REST_SPARE_MS) {
+      this.marks.push({ ...last, at: mark.at - period });
     }
     this.marks.push(mark);
     if (this.marks.length > KEPT) this.marks.splice(0, this.marks.length - KEPT);
@@ -87,10 +95,29 @@ export class Track {
 export class Playback {
   private offsets: number[] = [];
   private offset: number | null = null;
+  private gaps: number[] = [];
+  private lastAt = -Infinity;
+  period = PERIOD_MS;
 
-  constructor(readonly delay: number) {}
+  constructor(public delay: number) {}
+
+  private pace(at: number, now: number) {
+    const gap = at - this.lastAt;
+    this.lastAt = at;
+    if (gap <= 0 || gap > LONGEST_GAP_MS || this.offset === null) return;
+    this.gaps.push(gap);
+    if (this.gaps.length > GAPS) this.gaps.shift();
+    if (this.gaps.length < 5) return;
+    const middle = [...this.gaps].sort((a, b) => a - b)[this.gaps.length >> 1];
+    this.period = middle;
+    const late = this.offsets.map((one) => one - (this.offset ?? 0)).sort((a, b) => a - b);
+    const jitter = Math.max(0, late[Math.floor((late.length - 1) * 0.9)], now - at - this.offset > RESYNC_MS ? 0 : (now - at - this.offset) / 2);
+    const want = Math.max(LEAST_MS, Math.min(MOST_MS, middle + jitter + SPARE_MS));
+    this.delay += Math.max(-SHRINK_MS, Math.min(GROW_MS, want - this.delay));
+  }
 
   heard(at: number, now: number) {
+    this.pace(at, now);
     this.offsets.push(now - at);
     if (this.offsets.length > OFFSETS) this.offsets.shift();
     const want = Math.min(...this.offsets);

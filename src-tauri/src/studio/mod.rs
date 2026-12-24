@@ -711,7 +711,10 @@ impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Line for T 
 
 pub async fn local_line(port: u16) -> Result<tokio::net::TcpStream, String> {
     match tokio::time::timeout(std::time::Duration::from_millis(800), tokio::net::TcpStream::connect(("127.0.0.1", port))).await {
-        Ok(Ok(stream)) => Ok(stream),
+        Ok(Ok(stream)) => {
+            let _ = stream.set_nodelay(true);
+            Ok(stream)
+        }
         Ok(Err(error)) => Err(error.to_string()),
         Err(_) => Err("The add-on didn't answer.".into()),
     }

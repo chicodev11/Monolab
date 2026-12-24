@@ -1,7 +1,7 @@
 import type { Ref } from "react";
 import { ChevronsLeft, ChevronsRight,
   Layers, ListFilter,
-  PanelLeftClose, PanelLeftOpen, PanelRight, Paperclip, Archive, Monitor, ArrowUp, ArrowDown, ArrowRight, Ban, Check, ChevronDown, Clock, Cloud, Copy, Cpu, Download,
+  PanelLeftClose, PanelLeftOpen, PanelRight, Paperclip, Archive, Monitor, ArrowUp, ArrowDown, ArrowUpDown, ArrowRight, Ban, Check, ChevronDown, Clock, Cloud, Copy, Cpu, Download,
   Ellipsis, FileText, Folder, House, Info, List, LogOut, Map as MapIcon, MemoryStick, Pencil,
   Pause, Play, Plug, Plus, Minus, RefreshCw, Search, Server, Settings, Shield, Square, Tag, Terminal,
   Trash2, TriangleAlert, Undo2, Redo2, X, LayoutGrid, Grid3x3, type LucideIcon,
@@ -33,6 +33,7 @@ const ICONS: Record<string, LucideIcon> = {
   layers: Layers,
   monitor: Monitor,
   "arrow-up": ArrowUp,
+  "arrow-up-down": ArrowUpDown,
   "arrow-left": ArrowLeft,
   scissors: Scissors,
   paste: ClipboardPaste,

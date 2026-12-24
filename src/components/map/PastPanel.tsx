@@ -5,6 +5,7 @@ import { tr, trBack } from "../../lib/i18n";
 import { Button, Switch } from "../primitives";
 import { size } from "../servers/NamesCard";
 import { Icon } from "../ui/Icon";
+import { MapPanel } from "./MapPanel";
 
 const SETTLE_MS = 250;
 const MOST_DOTS = 60;
@@ -15,7 +16,7 @@ export function pastDate(at: number) {
   return new Date(at * 1000).toLocaleString([], { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-export function PastPanel({ serverId, world, shown, onPick }: { serverId: string; world: string; shown: PastPoint | null; onPick: (point: PastPoint | null) => void }) {
+export function PastPanel({ serverId, world, shown, onPick, onClose }: { serverId: string; world: string; shown: PastPoint | null; onPick: (point: PastPoint | null) => void; onClose: () => void; }) {
   const [points, setPoints] = useState<PastPoint[] | null>(null);
   const [error, setError] = useState("");
   const [spot, setSpot] = useState<number | null>(null);
@@ -98,7 +99,7 @@ export function PastPanel({ serverId, world, shown, onPick }: { serverId: string
   const point = points?.[now] ?? null;
   const label = point ? pastDate(point.at) : tr("Now");
   return (
-    <div className="map-float map-float-past map-float-box" role="group" aria-label={tr("Past terrain")}>
+    <MapPanel title={tr("Past terrain")} onClose={onClose}>
       {error ? (
         <p>{error}</p>
       ) : !points ? (
@@ -106,6 +107,11 @@ export function PastPanel({ serverId, world, shown, onPick }: { serverId: string
       ) : !last ? (
         <p>{tr("Nothing to look back at yet. Record the terrain, or make a backup in the Backups tab.")}</p>
       ) : (
+        <>
+        <span className="past-when">
+          <strong>{label}</strong>
+          {point && <small>{point.recorded ? tr("Terrain record") : trBack(point.note.replace(/ (worlds only|picked)$/, "")) || tr("Backup")}</small>}
+        </span>
         <div className="past-row">
           <button type="button" className="map-tool" data-tip={tr("Earlier point")} aria-label={tr("Earlier point")} disabled={now <= 0} onClick={() => setSpot(now - 1)}>
             <Icon name="chevron-left" />
@@ -123,11 +129,8 @@ export function PastPanel({ serverId, world, shown, onPick }: { serverId: string
           <button type="button" className="map-tool" data-tip={tr("Later point")} aria-label={tr("Later point")} disabled={now >= last} onClick={() => setSpot(now + 1)}>
             <Icon name="chevron-right" />
           </button>
-          <span className="past-when">
-            <strong>{label}</strong>
-            {point && <small>{point.recorded ? tr("Terrain record") : trBack(point.note.replace(/ (worlds only|picked)$/, "")) || tr("Backup")}</small>}
-          </span>
         </div>
+        </>
       )}
       {record && (
         <div className="past-row past-record">
@@ -144,6 +147,6 @@ export function PastPanel({ serverId, world, shown, onPick }: { serverId: string
         </div>
       )}
       {problem && <p role="alert">{problem}</p>}
-    </div>
+    </MapPanel>
   );
 }

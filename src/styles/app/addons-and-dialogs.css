@@ -803,6 +803,7 @@ body.drag-scrolling * {
   font-size: var(--fs-label);
 }
 
+.map-pin.can,
 .map-pin.death {
   padding: 0;
   border: 0;

@@ -1023,9 +1023,9 @@ export function BlockView3D({
   if (inline) return <div className="block-view-inline">{body}</div>;
   return (
     <div className="modal-backdrop roomy" onClick={onClose} role="presentation">
-      <div className="add-modal block-view-dialog" onClick={(event) => event.stopPropagation()} role="dialog" aria-label={tr("3D view")}>
+      <div className="add-modal block-view-dialog" onClick={(event) => event.stopPropagation()} role="dialog" aria-label={all.length || clip ? tr("Block changes in 3D") : tr("3D view")}>
         <header>
-          <h3>{tr("3D view")}</h3>
+          <h3>{all.length || clip ? tr("Block changes in 3D") : tr("3D view")}</h3>
           <button className="close" aria-label={tr("Close")} onClick={onClose}>
             <Icon name="close" />
           </button>

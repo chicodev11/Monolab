@@ -40,7 +40,7 @@
 .ts2-icon.big { width: 44px; height: 44px; border-radius: var(--r-md); }
 .ts2-icon.big svg { width: 22px; height: 22px; }
 .ts2-row-text { display: grid; flex: 1; gap: 3px; min-width: 0; }
-.ts2-row-text strong { overflow: hidden; font-size: var(--fs-body); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ts2-row-text strong { overflow: hidden; font-size: var(--fs-body); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .ts2-row-text small { overflow: hidden; font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
 .ts2-row-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .ts2-row-note { overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
@@ -58,7 +58,7 @@
 .ts2-about p { margin: 0; font-size: var(--fs-body); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ts2-edit, .ts2-put-form { display: grid; gap: 10px; }
 .ts2-edit .field, .ts2-put-form .field { display: grid; gap: 5px; }
-.ts2-edit .field > span, .ts2-put-form .field > span { color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
+.ts2-edit .field > span, .ts2-put-form .field > span { color: var(--text-3); font-size: var(--fs-label); font-weight: 500; }
 .ts2-edit input, .ts2-edit textarea, .ts2-put-form input { width: 100%; min-width: 0; box-sizing: border-box; }
 .ts2-edit textarea { resize: vertical; min-height: 64px; font: inherit; }
 .ts2-edit small { font-size: var(--fs-label); }

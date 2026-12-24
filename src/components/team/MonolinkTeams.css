@@ -122,7 +122,7 @@
 .mlt-settings > * + * { border-top: 1px solid var(--line-soft); }
 .mlt-set { display: flex; min-height: 72px; padding: 12px 0; box-sizing: border-box; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .mlt-set-text { display: grid; gap: 3px; flex: 1 1 260px; min-width: 0; }
-.mlt-set-text strong, .mlt-settings > .mlt-nodes strong { font-size: var(--fs-card); font-weight: 600; }
+.mlt-set-text strong, .mlt-settings > .mlt-nodes strong { font-size: var(--fs-card); font-weight: 500; }
 .mlt-set-text small, .mlt-settings > .mlt-nodes small { font-size: var(--fs-body); line-height: 1.5; }
 .mlt-set .mlt-rename { display: flex; align-items: center; gap: 8px; flex: 0 1 380px; min-width: 0; }
 .mlt-set .mlt-rename input { flex: 1; min-width: 0; text-align: left; }
@@ -177,7 +177,7 @@
 .mlt-access-row:last-child { border-bottom: 0; padding-bottom: 4px; }
 label.mlt-access-row { cursor: pointer; }
 .mlt-access-text { display: grid; gap: 2px; min-width: 0; }
-.mlt-access-text strong { font-size: var(--fs-card); font-weight: 600; }
+.mlt-access-text strong { font-size: var(--fs-card); font-weight: 500; }
 .mlt-access-text small { font-size: var(--fs-body); line-height: 1.45; }
 
 .mlt-settings > .mlt-nodes { position: relative; padding: 16px 0; }
@@ -217,21 +217,21 @@ label.mlt-access-row { cursor: pointer; }
 .mlt-inv-icon { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); }
 .mlt-inv-icon svg { width: 20px; height: 20px; }
 .mlt-inv-card .field { display: grid; gap: 6px; }
-.mlt-inv-card .field > span, .mlt-inv-field > span { color: var(--text-3); font-size: var(--fs-label); font-weight: 600; }
+.mlt-inv-card .field > span, .mlt-inv-field > span { color: var(--text-3); font-size: var(--fs-label); font-weight: 500; }
 .mlt-inv-card .field input { width: 100%; box-sizing: border-box; }
 .mlt-inv-field { display: grid; gap: 6px; min-width: 0; }
 .mlt-inv-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .mlt-inv-card .segmented button { white-space: nowrap; }
 .mlt-inv-roles { display: grid; gap: 6px; }
 .mlt-inv-roles button { display: grid; gap: 2px; padding: 12px 12px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: transparent; color: var(--text-2); font: inherit; text-align: left; cursor: pointer; }
-.mlt-inv-roles button strong { color: var(--text); font-size: var(--fs-card); font-weight: 600; }
+.mlt-inv-roles button strong { color: var(--text); font-size: var(--fs-card); font-weight: 500; }
 .mlt-inv-roles button small { color: var(--text-3); font-size: var(--fs-body); }
 .mlt-inv-roles button:hover { border-color: var(--line); background: var(--raise); }
 .mlt-inv-roles button.on { border-color: var(--text-2); background: var(--raise); }
 .mlt-inv-roles button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .mlt-inv-switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0 0; border-top: 1px solid var(--line-soft); cursor: pointer; }
 .mlt-inv-switch > span:first-child { display: grid; gap: 2px; min-width: 0; }
-.mlt-inv-switch strong { font-size: var(--fs-card); font-weight: 600; }
+.mlt-inv-switch strong { font-size: var(--fs-card); font-weight: 500; }
 .mlt-inv-switch small { font-size: var(--fs-body); line-height: 1.45; }
 .mlt-inv-go { justify-self: stretch; justify-content: center; }
 .mlt-inv-made { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-md); background: var(--raise); }

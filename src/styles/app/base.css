@@ -51,7 +51,7 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-7: 32px;
-  --fs-label: 12px;
+  --fs-label: 13px;
   --fs-body: 14px;
   --fs-card: 16px;
   --fs-title: 20px;
@@ -264,7 +264,7 @@ nav {
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   font-size: var(--fs-card);
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   position: relative;
   overflow: hidden;
@@ -477,7 +477,7 @@ input[type="checkbox"]:disabled {
   border-radius: var(--r-md);
   background: var(--raise);
   font-size: var(--fs-body);
-  font-weight: 600; transition: border-color var(--fast), box-shadow var(--fast), background var(--fast);
+  font-weight: 500; transition: border-color var(--fast), box-shadow var(--fast), background var(--fast);
 }
 .dropdown-trigger:hover:not(:disabled) {
   background: var(--raise-hover);
@@ -546,7 +546,7 @@ input[type="checkbox"]:disabled {
 }
 .dropdown.mono .dropdown-trigger {
   font-size: var(--fs-card);
-  font-weight: 600;
+  font-weight: 500;
 }
 .dropdown-menu button {
   display: flex;
@@ -560,7 +560,7 @@ input[type="checkbox"]:disabled {
   color: var(--text-2);
   background: transparent;
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
   white-space: nowrap;
 }
@@ -700,7 +700,7 @@ input[type="checkbox"]:disabled {
   color: var(--text-2);
   background: var(--raise);
   font-size: var(--fs-body);
-  font-weight: 600; transition: border-color 140ms var(--ease), background 140ms var(--ease), color 140ms var(--ease);
+  font-weight: 500; transition: border-color 140ms var(--ease), background 140ms var(--ease), color 140ms var(--ease);
 }
 .chip.subtle {
   border-color: transparent;
@@ -762,7 +762,7 @@ input[type="checkbox"]:disabled {
   color: var(--text-3);
   background: var(--raise);
   font-size: var(--fs-label);
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0;
 }
 .status-badge.ok { color: var(--ok); background: var(--ok-soft); }
@@ -778,7 +778,7 @@ input[type="checkbox"]:disabled {
   background: var(--raise);
   color: var(--text-2);
   font-size: var(--fs-card);
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 .status-shape {
@@ -844,7 +844,7 @@ input[type="checkbox"]:disabled {
   color: var(--primary-ink);
   background: var(--primary);
   font-size: var(--fs-card);
-  font-weight: 600;
+  font-weight: 500;
   position: relative;
   overflow: hidden;
   transition: background var(--fast), border-color var(--fast), color var(--fast);
@@ -955,7 +955,7 @@ input[type="checkbox"]:disabled {
 .toast-line { position: relative; display: grid; }
 .toast-line > .toast { animation: none; }
 .toast-line:has(.toast-act) > .toast { padding-right: 104px; }
-.toast-act { position: absolute; top: 50%; right: 10px; height: 34px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--raise-hover); color: var(--text); font-size: var(--fs-body); font-weight: 600; translate: 0 -50%; transition: filter var(--fast); }
+.toast-act { position: absolute; top: 50%; right: 10px; height: 34px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--raise-hover); color: var(--text); font-size: var(--fs-body); font-weight: 500; translate: 0 -50%; transition: filter var(--fast); }
 .toast-act:hover { filter: brightness(1.2); }
 :is(.toast, .toast-line).leaving {
   animation: toast-out 250ms ease-in-out forwards;

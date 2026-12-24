@@ -19,7 +19,7 @@
 .task-mark { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: var(--r-xs); background: var(--raise); color: var(--text-2); }
 .task-mark svg, .task-mark img { width: 18px; height: 18px; }
 .task-row-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.task-row-text strong { overflow: hidden; color: var(--text); font-size: var(--fs-card); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.task-row-text strong { overflow: hidden; color: var(--text); font-size: var(--fs-card); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .task-row-text small { overflow: hidden; color: var(--text-3); font-size: var(--fs-label); text-overflow: ellipsis; white-space: nowrap; }
 .task-row-text p { margin: 4px 0 0; max-height: 84px; overflow: auto; color: var(--text-2); font-size: var(--fs-label); line-height: 1.45; overflow-wrap: anywhere; }
 .task-row-text .task-bar { margin: 8px 0 4px; }

@@ -707,6 +707,30 @@ fn sound_of(one: &serde_json::Value) -> WatchSound {
     }
 }
 
+impl WatchState {
+    pub fn after(&self, since: f64) -> WatchState {
+        let last = self.blocks.last().map_or(0.0, |one| one.seq);
+        let from = if since < 0.0 {
+            self.blocks.len().saturating_sub(1)
+        } else if since > last {
+            0
+        } else {
+            self.blocks.partition_point(|one| one.seq <= since)
+        };
+        WatchState {
+            at: self.at,
+            players: self.players.clone(),
+            blocks: self.blocks[from..].to_vec(),
+            times: self.times.clone(),
+            things: self.things.clone(),
+            chats: self.chats.clone(),
+            storms: self.storms.clone(),
+            views: self.views.clone(),
+            sounds: self.sounds.clone(),
+        }
+    }
+}
+
 const WATCH_STALE_MS: u64 = 3_000;
 
 pub fn watch_parts(text: &str) -> Option<(u64, WatchState)> {
@@ -1014,6 +1038,17 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn only_new_blocks_go_out() {
+        let text = r#"{"at":5,"blocks":[{"s":3,"w":"w","x":1,"y":2,"z":3,"a":"break"},{"s":4,"w":"w","x":1,"y":2,"z":4,"a":"break"}]}"#;
+        let state = watch_of(&serde_json::from_str(text).unwrap()).unwrap();
+        let sent = |since: f64| state.after(since).blocks.iter().map(|one| one.seq).collect::<Vec<_>>();
+        assert_eq!(sent(-1.0), [4.0]);
+        assert_eq!(sent(3.0), [4.0]);
+        assert!(sent(4.0).is_empty());
+        assert_eq!(sent(900.0), [3.0, 4.0]);
+    }
 
     #[test]
     fn addon_version_matches_gradle() {

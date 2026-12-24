@@ -401,7 +401,7 @@
   padding: 0 24px;
   border-radius: var(--r-full);
   font-size: var(--fs-card);
-  font-weight: 700;
+  font-weight: 500;
 }
 .run-button.run-pill svg {
   width: 18px;
@@ -556,7 +556,7 @@
   padding-left: 12px;
   border-color: transparent;
   font-size: var(--fs-card);
-  font-weight: 700; background: var(--raise); padding-right: 12px;
+  font-weight: 500; background: var(--raise); padding-right: 12px;
 }
 .sftp-tools .icon-button.on { background: var(--raise); color: var(--text); }
 
@@ -594,7 +594,7 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
 .sftp-row.picked { background: var(--raise); }
 .sftp-row.sftp-head:hover { background: var(--panel); }
 .sftp-list:focus-visible .sftp-row.picked, .sftp-list:focus .sftp-row.picked { box-shadow: none; }
-.sftp-row.dir .sftp-name { font-weight: 600; }
+.sftp-row.dir .sftp-name { font-weight: 500; }
 .sftp-foot.picking {
   display: flex;
   gap: 4px;
@@ -640,7 +640,7 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
   color: var(--text-2);
   font: inherit;
   font-size: var(--fs-card);
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
@@ -656,7 +656,7 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
 .status-unreachable .status-shape { border-radius: var(--r-xs); transform: rotate(45deg); }
 
 .backup-tiles { margin-bottom: 2px; }
-.backup-auto { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-family: var(--sans); font-size: var(--fs-card); font-weight: 600; letter-spacing: 0; }
+.backup-auto { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-family: var(--sans); font-size: var(--fs-card); font-weight: 500; letter-spacing: 0; }
 .backup-auto svg { width: 15px; height: 15px; color: var(--text-3); }
 .log-console .live-head { flex-wrap: wrap; row-gap: 8px; }
 

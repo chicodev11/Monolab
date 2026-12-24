@@ -11,12 +11,15 @@ import { boundsOf, figureOf } from "./mobModels";
 const BUBBLE_MS = 6000;
 const DROPS = 700;
 const MOST_THINGS = 200;
+const THING_MS = 100;
+const BOB_REACH = 24;
+const SHADOW_REACH = 64;
 const RAIN_BOX = 48;
 const RAIN_HIGH = 30;
 const GROUP_COLORS: Record<string, number> = { h: 0x9c4f4a, p: 0x7d9a5c, i: 0xa08a64, o: 0x8a8a8a };
 
 type Spot = Pose;
-type Thing = { root: THREE.Object3D; track: Track; key: string; item: boolean; kind: string; size: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number };
+type Thing = { root: THREE.Object3D; track: Track; key: string; item: boolean; kind: string; size: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; resting: boolean; shaded: boolean };
 type Held = { item: string; mesh: THREE.Mesh };
 type Bubble = { sprite: THREE.Sprite; until: number };
 type Body = { body: THREE.Object3D };
@@ -155,6 +158,8 @@ export class LiveThings {
     figure.userData.figure = true;
     thing.root.add(figure);
     thing.dressed = true;
+    this.wake(thing);
+    this.shade(thing, thing.shaded);
   }
 
   private refresh(id: string) {
@@ -219,7 +224,7 @@ export class LiveThings {
     }
     const spot = spotOf(one);
     const now = performance.now();
-    const thing: Thing = { root, track: new Track({ ...spot, at }), key: one.item ?? one.kind, item, kind: one.kind, size: THREE.MathUtils.clamp((one.height || boundsOf(one.kind, 1).height) / boundsOf(one.kind, 1).height, 0.2, 16), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now };
+    const thing: Thing = { root, track: new Track({ ...spot, at }), key: one.item ?? one.kind, item, kind: one.kind, size: THREE.MathUtils.clamp((one.height || boundsOf(one.kind, 1).height) / boundsOf(one.kind, 1).height, 0.2, 16), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now, resting: false, shaded: true };
     this.dress(thing);
     return thing;
   }
@@ -257,7 +262,9 @@ export class LiveThings {
       }
       const next = spotOf(one);
       const was = thing.track.last;
-      if (next.x !== was.x || next.y !== was.y || next.z !== was.z || next.yaw !== was.yaw) dirty = true;
+      if (next.x === was.x && next.y === was.y && next.z === was.z && next.yaw === was.yaw) continue;
+      dirty = true;
+      this.wake(thing);
       thing.track.push({ ...next, at: heardAt });
     }
     for (const [id, thing] of this.things) {
@@ -336,9 +343,34 @@ export class LiveThings {
     this.bubbles.set(name, { sprite, until: now + BUBBLE_MS });
   }
 
-  private place(thing: Thing, playAt: number, now: number): boolean {
+  private wake(thing: Thing) {
+    if (!thing.resting) return;
+    thing.resting = false;
+    thing.tick = performance.now();
+    thing.root.traverse((one) => (one.matrixAutoUpdate = true));
+  }
+
+  private rest(thing: Thing) {
+    thing.resting = true;
+    thing.root.traverse((one) => {
+      one.updateMatrix();
+      one.matrixAutoUpdate = false;
+    });
+    thing.root.matrixWorldNeedsUpdate = true;
+  }
+
+  private shade(thing: Thing, on: boolean) {
+    thing.shaded = on;
+    thing.root.traverse((one) => {
+      if (!(one instanceof THREE.Mesh)) return;
+      one.userData.casts ??= one.castShadow;
+      one.castShadow = on && !!one.userData.casts;
+    });
+  }
+
+  private place(thing: Thing, playAt: number, now: number, bobbing = false): boolean {
     const at = thing.track.at(playAt);
-    const bob = thing.item && !this.still() ? Math.sin(now / 400 + thing.track.last.x) * 0.06 : 0;
+    const bob = bobbing ? Math.sin(now / 400 + thing.track.last.x) * 0.06 : 0;
     thing.root.position.set(at.x - this.origin.x, at.y + bob, at.z - this.origin.z);
     if (!thing.item) thing.root.rotation.y = (-at.yaw * Math.PI) / 180;
     if (!thing.dressed) return false;
@@ -355,14 +387,20 @@ export class LiveThings {
     return thing.amount > 0.01;
   }
 
-  step(target: THREE.Vector3, cut: number | null) {
+  step(target: THREE.Vector3, cut: number | null, eye: THREE.Vector3) {
     const now = performance.now();
-    const playAt = this.playback.time(now);
+    const playAt = this.playback.time(now) - Math.max(0, THING_MS - this.playback.period);
     let moving = false;
     for (const thing of this.things.values()) {
-      if (this.place(thing, playAt, now)) moving = true;
       thing.root.visible = cut === null || thing.root.position.y < cut;
-      if (playAt < thing.track.last.at || (thing.item && !this.still())) moving = true;
+      const away = thing.root.position.distanceTo(eye);
+      if (away < SHADOW_REACH !== thing.shaded) this.shade(thing, away < SHADOW_REACH);
+      const bobbing = thing.item && away < BOB_REACH && !this.still();
+      if (bobbing) this.wake(thing);
+      else if (thing.resting) continue;
+      const swinging = this.place(thing, playAt, now, bobbing);
+      if (swinging || bobbing || playAt < thing.track.last.at) moving = true;
+      else this.rest(thing);
     }
     for (const [name, bubble] of this.bubbles) {
       if (now < bubble.until) {

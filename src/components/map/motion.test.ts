@@ -39,6 +39,26 @@ describe("Playback", () => {
     [0, 40, 5, 60, 10].forEach((late, at) => play.heard(at * 100, 1000 + at * 100 + late));
     expect(play.time(2000)).toBeCloseTo(840, 0);
   });
+
+  it("settles just behind a steady feed and backs off when it gets shaky", () => {
+    const play = new Playback(200);
+    for (let at = 0; at < 200; at++) play.heard(at * 50, 1000 + at * 50 + (at % 3));
+    expect(play.period).toBe(50);
+    expect(play.delay).toBeLessThan(75);
+    for (let at = 200; at < 300; at++) play.heard(at * 50, 1000 + at * 50 + (at % 4 ? 0 : 80));
+    expect(play.delay).toBeGreaterThan(130);
+  });
+
+  it("never plays backwards while the delay grows", () => {
+    const play = new Playback(60);
+    let last = -Infinity;
+    for (let at = 0; at < 200; at++) {
+      play.heard(at * 50, 1000 + at * 50 + (at > 100 && at % 3 ? 90 : 0));
+      const now = play.time(1000 + at * 50 + 90);
+      expect(now).toBeGreaterThan(last);
+      last = now;
+    }
+  });
 });
 
 describe("bodyTurn", () => {

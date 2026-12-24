@@ -128,6 +128,7 @@ export function WorldMap({
   onView3d,
   onDeep,
   onPin,
+  onPlayer,
   showPins,
   onShowPins,
 }: {
@@ -149,6 +150,7 @@ export function WorldMap({
   dots?: { x: number; z: number; place: boolean }[] | null;
   onView3d?: ((area: MapArea, whole?: boolean) => void) | null;
   onPin?: (pin: MapPin) => void;
+  onPlayer?: ((pin: MapPin, x: number, y: number) => void) | null;
   showPins: boolean;
   onShowPins: (on: boolean) => void;
   onDeep?: { span: number; go: (x: number, z: number, span: number) => void } | null;
@@ -824,6 +826,20 @@ export function WorldMap({
                   style={{ left: `${x}px`, top: `${y}px`, transform: "translate(-50%, -50%)" }}
                   onPointerDown={(event) => event.button === 0 && event.stopPropagation()}
                   onClick={() => onPin?.(pin)}
+                >
+                  <PinBody pin={pin} />
+                </button>
+              );
+            }
+            if (onPlayer && pin.kind === "player" && pin.online) {
+              return (
+                <button
+                  type="button"
+                  className={`${pinClass(pin)} can ${lift === null ? "bare" : ""}`}
+                  key={pin.key}
+                  style={{ left: `${x}px`, top: `${y}px`, transform: "translate(-50%, -50%)", "--lift": `${lift ?? 0}px` } as CSSProperties}
+                  onPointerDown={(event) => event.button === 0 && event.stopPropagation()}
+                  onClick={(event) => onPlayer(pin, event.clientX, event.clientY)}
                 >
                   <PinBody pin={pin} />
                 </button>

@@ -7,10 +7,12 @@ import { tr, t } from "../lib/i18n";
 import { statusInfo, shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
 import { CLIENT_ON } from "./shared";
+import { railMarks } from "../lib/railMark";
 
 export function HomeRail({ app }: { app: AppController }) {
   const { goAgent, goClient, goHome, homeView, modal, openManage, pageModal, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setModal, split, sshHostViews, webAdmin, webPanel } = app;
   const inServer = page === "instance" && !!selected;
+  const marks = railMarks(recentServers, (id) => !!serverIcons[id]);
   return (
           <nav className="wb-homerail" aria-label={tr("Menu")}>
             {CLIENT_ON && webAdmin && (
@@ -132,7 +134,7 @@ export function HomeRail({ app }: { app: AppController }) {
                     className={page === "instance" && selected?.id === one.id ? "on" : ""}
                     onClick={() => openManage(one)}
                   >
-                    {serverIcons[one.id] ? <img className="rail-server-img" src={serverIcons[one.id]} alt="" /> : <CoreIcon core={one.core} />}
+                    {serverIcons[one.id] ? <img className="rail-server-img" src={serverIcons[one.id]} alt="" /> : marks.has(one.id) ? <i className="rail-server-mark" aria-hidden>{marks.get(one.id)}</i> : <CoreIcon core={one.core} />}
                     <span>{one.name}</span>
                     <b className={`status-dot wb-rail-status status-${shownStatus(one)}`} aria-hidden />
                   </button>

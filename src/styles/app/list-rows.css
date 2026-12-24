@@ -61,7 +61,7 @@
 .addon-list .list-actions .switch { margin: 0 4px; }
 .addon-head .list-meta { color: inherit; font-size: inherit; }
 .addon-cut { border-top: 1px solid var(--line-soft); background: var(--panel); }
-.addon-cut > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 var(--list-pad); border: 0; background: transparent; color: var(--text-2); font: 600 var(--fs-card) var(--sans); text-align: left; cursor: pointer; }
+.addon-cut > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 var(--list-pad); border: 0; background: transparent; color: var(--text-2); font: 500 var(--fs-card) var(--sans); text-align: left; cursor: pointer; }
 .addon-cut > button:hover { color: var(--text); }
 .addon-cut > button svg { width: 18px; height: 18px; rotate: -90deg; transition: rotate var(--fast); }
 .addon-cut > button[aria-expanded="true"] svg { rotate: 0deg; }
@@ -219,7 +219,7 @@
 .claude-account-rows .claude-account-row.on { cursor: default; }
 .claude-account-rows .claude-account-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .claude-account-rows .list-title { overflow: visible; }
-.claude-account-rows input.claude-account-name { width: 100%; height: 24px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-xs); background: transparent; font-size: var(--fs-body); font-weight: 600; cursor: text; }
+.claude-account-rows input.claude-account-name { width: 100%; height: 24px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-xs); background: transparent; font-size: var(--fs-body); font-weight: 500; cursor: text; }
 .claude-account-rows input.claude-account-name:focus { background: var(--panel); }
 .claude-account-rows .claude-account-who { display: inline; max-width: none; text-align: left; }
 

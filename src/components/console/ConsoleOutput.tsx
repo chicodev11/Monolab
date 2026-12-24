@@ -339,6 +339,8 @@ function SentLine({ text, by }: { text: string; by?: string }) {
   );
 }
 
+const STAMP = /^\s*\[[^\]]*\d{1,2}:\d{2}[^\]]*\](?:\s*\[[^\]]*\])?:?/;
+
 function PlainLine({ row }: { row: LogLine }) {
   const pieces = useMemo(() => parseAnsi(tidyLogLine(row.ansi || row.line)), [row.ansi, row.line]);
   const tone = hasStyle(pieces)
@@ -346,11 +348,15 @@ function PlainLine({ row }: { row: LogLine }) {
     : (rowTone(row) ?? "info");
   return (
     <p className={`console-line raw ${tone}`}>
-      {pieces.map((piece, at) => (
-        <span key={at} style={pieceStyle(piece)}>
-          <Masked text={piece.text} />
-        </span>
-      ))}
+      {pieces.map((piece, at) => {
+        const stamp = at === 0 ? (STAMP.exec(piece.text)?.[0] ?? "") : "";
+        return (
+          <span key={at} style={pieceStyle(piece)}>
+            {stamp && <span className="console-stamp">{stamp}</span>}
+            <Masked text={piece.text.slice(stamp.length)} />
+          </span>
+        );
+      })}
     </p>
   );
 }

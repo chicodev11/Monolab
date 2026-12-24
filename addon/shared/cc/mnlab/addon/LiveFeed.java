@@ -20,7 +20,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 final class LiveFeed {
-    static final int TICKS = 2;
+    static final int TICKS = 1;
+    private static final int THINGS_EVERY = 2;
     private static final String AIR = "minecraft:air";
     static final double REACH = 48;
     static final int MOST_THINGS = 160;
@@ -62,6 +63,8 @@ final class LiveFeed {
     private long seq;
     private boolean warned;
     private ExecutorService writer;
+    private Map<Integer, WatchLine.Thing> kept;
+    private int sheets;
 
     LiveFeed(Path folder, BiConsumer<String, Throwable> onTrouble) {
         this.flag = folder.resolve("watch.on");
@@ -112,6 +115,7 @@ final class LiveFeed {
             }
             swings.clear();
             swinging.clear();
+            kept = null;
         }
     }
 
@@ -270,7 +274,7 @@ final class LiveFeed {
 
     void publish(WatchLine.Frame frame) {
         line.offer(frame);
-        if (flagged) {
+        if (flagged && sheets % THINGS_EVERY == 0) {
             writeSoon(frame);
         }
     }
@@ -296,16 +300,23 @@ final class LiveFeed {
     }
 
     Sheet sheet() {
-        return new Sheet();
+        sheets++;
+        return new Sheet(sheets % THINGS_EVERY == 0 ? null : kept);
     }
 
     final class Sheet {
         private final Map<String, String> people = new LinkedHashMap<>();
-        private final Map<Integer, WatchLine.Thing> things = new LinkedHashMap<>();
+        private final Map<Integer, WatchLine.Thing> things;
+        private final boolean resting;
         private final Set<Integer> seen = new HashSet<>();
         private final Map<String, String> views = new LinkedHashMap<>();
         private final List<String> storms = new ArrayList<>();
         private final Map<String, Long> times = new LinkedHashMap<>();
+
+        private Sheet(Map<Integer, WatchLine.Thing> before) {
+            resting = before != null;
+            things = resting ? before : new LinkedHashMap<>();
+        }
 
         void player(
                 String name,
@@ -340,7 +351,7 @@ final class LiveFeed {
         }
 
         boolean full() {
-            return things.size() >= MOST_THINGS;
+            return resting || things.size() >= MOST_THINGS;
         }
 
         boolean fresh(int id) {
@@ -361,6 +372,9 @@ final class LiveFeed {
                 String group,
                 String item,
                 String name) {
+            if (resting) {
+                return;
+            }
             String head = new Json().put("i", id).put("u", uuid.toString()).put("t", type).put("w", world).end();
             String tail = new Json()
                     .put("wd", width)
@@ -390,6 +404,7 @@ final class LiveFeed {
         }
 
         WatchLine.Frame end() {
+            kept = things;
             long last;
             List<WatchLine.Note> blocks;
             synchronized (recent) {

@@ -366,7 +366,7 @@
 .studio-page .studio-fields { gap: 16px; }
 .studio-page .studio-fields-row { gap: 12px; align-items: start; }
 .studio-page .studio-field { display: grid; align-content: start; gap: 6px; min-width: 0; margin: 0; }
-.studio-page .studio-field > span { color: var(--text-2); font-size: var(--fs-label); font-weight: 600; }
+.studio-page .studio-field > span { color: var(--text-2); font-size: var(--fs-label); font-weight: 500; }
 .studio-page .studio-field small { color: var(--text-3); font-size: var(--fs-label); line-height: 1.45; }
 .studio-page .studio-field textarea { min-height: 64px; padding: 8px 12px; border-radius: var(--r-sm); }
 .studio-page .studio-number input { max-width: 180px; }
@@ -382,7 +382,7 @@
 .studio-page .studio-placeholders { padding: 8px 12px; border-radius: var(--r-sm); background: var(--panel-2); }
 
 .studio-page .studio-preview { gap: 12px; margin: 12px 12px 12px 0; padding: 12px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--panel); }
-.studio-page .studio-preview-label { min-height: 26px; color: var(--text-2); font-size: var(--fs-label); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.studio-page .studio-preview-label { min-height: 26px; color: var(--text-2); font-size: var(--fs-label); font-weight: 500; letter-spacing: 0; text-transform: none; }
 .studio-page .mc-scene { border-radius: var(--r-sm); }
 
 .studio-page .studio-start { gap: 8px; padding: 32px; }

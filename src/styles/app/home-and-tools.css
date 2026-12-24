@@ -50,7 +50,7 @@
 .field-label {
   color: var(--text-3);
   font-size: var(--fs-label);
-  font-weight: 600;
+  font-weight: 500;
 }
 .field-block {
   display: flex;
@@ -590,7 +590,7 @@
   overflow-wrap: anywhere;
 }
 .event-what strong {
-  font-weight: 600;
+  font-weight: 500;
 }
 .event-what small {
   display: block;

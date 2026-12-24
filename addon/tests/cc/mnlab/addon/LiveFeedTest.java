@@ -186,7 +186,21 @@ final class LiveFeedTest {
         same(true, grown.contains("\"p\":\"\",\"w\":\"minecraft:overworld\",\"x\":1,\"y\":2,\"z\":3,\"a\":\"break\",\"to\":\"minecraft:air\""));
         same(true, grown.contains("\"a\":\"place\",\"to\":\"minecraft:wheat[age=3]\""));
 
+        LiveFeed paced = new LiveFeed(folder, (message, error) -> {});
+        filled(paced, steve, cow).end();
+        String fresh = filled(paced, steve, cow).end().text();
+        LiveFeed.Sheet resting = paced.sheet();
+        same(true, resting.full());
+        resting.thing(99, cow, "minecraft:cow", "minecraft:overworld", 0, 0, 0, 0f, 1, 1, "p", null, null);
+        String kept = resting.end().text();
+        same(true, fresh.contains("minecraft:cow") && kept.contains("minecraft:cow"));
+        same(false, kept.contains("\"i\":99"));
+        same(false, paced.sheet().full());
+
         LiveFeed.Sheet crowd = feed.sheet();
+        if (crowd.full()) {
+            crowd = feed.sheet();
+        }
         int added = 0;
         while (!crowd.full()) {
             crowd.thing(added++, cow, "minecraft:cow", "minecraft:overworld", 0, 0, 0, 0f, 1, 1, "p", null, null);

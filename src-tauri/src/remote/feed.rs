@@ -96,7 +96,7 @@ pub fn drive_start(id: &str, uuid: &str) -> Result<String, String> {
     if !held.line {
         return Err("The add-on isn't connected yet. Try again in a moment.".into());
     }
-    let name = held.now().and_then(|state| state.players.into_iter().find(|one| one.uuid == uuid).map(|one| one.name));
+    let name = held.now().and_then(|state| state.players.iter().find(|one| one.uuid == uuid).map(|one| one.name.clone()));
     let name = name.ok_or("That player can't be found.")?;
     held.orders = vec![format!("drive start {uuid}")];
     held.drive = Some(Drive { uuid, ..Drive::default() });
@@ -141,14 +141,14 @@ pub fn drive_end(id: &str, uuid: &str) -> Option<String> {
     if !state.players.iter().any(|one| one.uuid == uuid) {
         return Some("left".into());
     }
-    let view = state.views.iter().find(|one| one.uuid == uuid);
+    let view = state.views.iter().find(|one| one.uuid == uuid).map(|one| (one.driven.is_some(), one.drive_end.clone()));
     let drive = held.drive.as_mut()?;
     match view {
-        Some(view) if view.driven.is_some() => {
+        Some((true, _)) => {
             drive.seen = true;
             None
         }
-        Some(view) if !view.drive_end.is_empty() => Some(view.drive_end.clone()),
+        Some((_, end)) if !end.is_empty() => Some(end),
         _ if drive.seen || drive.stopping => Some("stopped".into()),
         _ => None,
     }
@@ -213,14 +213,14 @@ impl Held {
         self.by_file.is_some_and(|(at, seen)| at.elapsed() < FILE_FOR && line_stamp(server) == seen)
     }
 
-    fn now(&self) -> Option<WatchState> {
+    fn now(&self) -> Option<&WatchState> {
         if self.line {
             self.alive.filter(|at| at.elapsed() < LINE_ALIVE)?;
-            return self.state.as_ref().map(|(_, state)| state.clone());
+            return self.state.as_ref().map(|(_, state)| state);
         }
         self.beat.filter(|at| at.elapsed() < SILENT)?;
         let (at, state) = self.state.as_ref()?;
-        (self.clock.saturating_sub(*at) <= STALE_SECS).then(|| state.clone())
+        (self.clock.saturating_sub(*at) <= STALE_SECS).then_some(state)
     }
 
     fn wanted(&self) -> bool {
@@ -267,7 +267,7 @@ pub fn command(folder: &str, data: &str) -> String {
     format!("sh -c {}", quote(&SCRIPT.replace("@FOLDER@", &at)))
 }
 
-pub async fn watch(app: &AppHandle, id: &str, place: Place<'_>, eyes: &str) -> Result<Option<WatchState>, String> {
+pub async fn watch(app: &AppHandle, id: &str, place: Place<'_>, eyes: &str, since: f64) -> Result<Option<WatchState>, String> {
     let feed = feed(id);
     let eyes = player_id(eyes);
     feed.held.locked().eyes.clone_from(&eyes);
@@ -278,7 +278,7 @@ pub async fn watch(app: &AppHandle, id: &str, place: Place<'_>, eyes: &str) -> R
     };
     if let Some(server) = here.as_ref().filter(|server| feed.held.locked().reads_file(server)) {
         tokio::time::sleep(FILE_PACE).await;
-        return Ok(from_file(server, eyes).await);
+        return Ok(from_file(server, eyes).await.map(|state| state.after(since)));
     }
     let news = feed.fresh.notified();
     tokio::pin!(news);
@@ -318,14 +318,14 @@ pub async fn watch(app: &AppHandle, id: &str, place: Place<'_>, eyes: &str) -> R
         let _ = tokio::time::timeout(WAIT, news).await;
     }
     if let Some(server) = here.filter(|server| feed.held.locked().reads_file(server)) {
-        return Ok(from_file(&server, eyes).await);
+        return Ok(from_file(&server, eyes).await.map(|state| state.after(since)));
     }
     let mut held = feed.held.locked();
     held.given = held.seq;
     if let Some(trouble) = held.trouble.take() {
         return Err(trouble);
     }
-    Ok(held.now())
+    Ok(held.now().map(|state| state.after(since)))
 }
 
 async fn receive(app: &AppHandle, spot: &Spot, feed: &Feed) -> Result<(), String> {
@@ -522,7 +522,7 @@ mod tests {
                     writer.write_all(format!("{line}\n").as_bytes()).await.unwrap();
                     assert_eq!(lines.next_line().await.unwrap().unwrap(), "");
                 }
-                let state = feed.held.locked().now().unwrap();
+                let state = feed.held.locked().now().unwrap().clone();
                 writer.shutdown().await.unwrap();
                 state
             };

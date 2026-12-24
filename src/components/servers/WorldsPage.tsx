@@ -15,8 +15,11 @@ import { gameRuleLabels, gameRuleName, ruleKey, ruleMatches } from "../../lib/ga
 import { useServices } from "../../lib/services";
 import { Banner, EmptyState, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
+import { ContextMenu } from "../ui/ContextMenu";
 import { Icon } from "../ui/Icon";
 import { type MapPin } from "../map/pins";
+import { playerItems } from "../map/playerItems";
+import { copyText } from "../../lib/copy";
 import { ClipsPanel } from "../map/ClipsPanel";
 import { DeathsPanel } from "../map/DeathsPanel";
 import { deathsIn, deathsShown, keepDeathsShown, mergeDeaths, whenDied, type DeathMark } from "../map/deaths";
@@ -72,7 +75,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [mapSpawn, setMapSpawn] = useState<[number, number] | null>(null);
   const [mapFocus, setMapFocus] = useState<{ x: number; z: number; n: number; span?: number } | null>(null);
   const [showPins, setShowPins] = useState(true);
-  const [deep, setDeep] = useState<{ center: { x: number; z: number }; span: number } | null>(null);
+  const [deep, setDeep] = useState<{ center: { x: number; z: number }; span: number; tilted?: boolean; first?: { name: string; eyes: boolean } } | null>(null);
+  const [playerMenu, setPlayerMenu] = useState<{ pin: MapPin; x: number; y: number } | null>(null);
   const alpha = useAlpha();
   const deepFlag = useFlag("deep3d");
   const deepGo = useMemo(
@@ -787,6 +791,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   changes={fetchMapChanges}
                   pins={[...deathPins, ...mapPins]}
                   onPin={goToDeath}
+                  onPlayer={deepGo && server.status === "running" ? (pin, x, y) => setPlayerMenu({ pin, x, y }) : null}
                   showPins={showPins}
                   onShowPins={setShowPins}
                   dots={blockDots}
@@ -797,7 +802,14 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   stats={server.panelHost ? null : fetchChunkStats}
                   players={server.status === "running" ? (live?.players ?? []).map((one) => one.name) : []}
                   onSendPlayer={server.status === "running" ? (name, x, z) => void sendPlayerTo(name, x, z) : null}
-                  onView3d={alpha ? (area, whole) => void openView3d(area, whole) : null}
+                  onView3d={
+                    alpha
+                      ? (area, whole) => {
+                          if (whole && deepGo) setDeep({ center: { x: Math.round((area.minX + area.maxX) / 2), z: Math.round((area.minZ + area.maxZ) / 2) }, span: Math.min(deepGo.span, area.maxX - area.minX + 1), tilted: true });
+                          else void openView3d(area, whole);
+                        }
+                      : null
+                  }
                   onDeep={deepGo}
                   onRollbackArea={blockLogOn && addon?.installed ? (box) => setRollback({ world: worldOfRealm(mapRealm), box }) : null}
                   onDeleteArea={!server.panelHost && ["overworld", "nether", "end"].includes(mapRealm) ? (area) => void deleteAreaChunks(area) : null}
@@ -819,6 +831,22 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
             ) : (
               <EmptyState icon="map" title={tr("This dimension hasn't been generated yet.")} hint={tr("Players need to visit it first, or pre-generate it.")} />
             )}
+            {playerMenu && (
+              <ContextMenu
+                x={playerMenu.x}
+                y={playerMenu.y}
+                onClose={() => setPlayerMenu(null)}
+                items={playerItems(
+                  playerMenu.pin.label,
+                  null,
+                  (first) => first && setDeep({ center: { x: Math.round(playerMenu.pin.x), z: Math.round(playerMenu.pin.z) }, span: 48, tilted: true, first }),
+                  () => {
+                    const spot = (live?.players ?? []).find((one) => one.name === playerMenu.pin.label) ?? playerMenu.pin;
+                    copyText([spot.x, spot.y, spot.z].filter((one) => typeof one === "number").map(Math.floor).join(" "));
+                  },
+                )}
+              />
+            )}
             {deepGo && deep && !view3d && (
               <Suspense fallback={null}>
                 <WorldView3D
@@ -826,6 +854,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   world={worldOfRealm(mapRealm)}
                   center={deep.center}
                   span={deep.span}
+                  tilted={deep.tilted}
+                  first={deep.first}
                   running={server.status === "running"}
                   far={far}
                   spots={playerSpots}

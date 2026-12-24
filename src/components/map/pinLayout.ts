@@ -9,7 +9,7 @@ const widths = new Map<string, number>();
 let pen: CanvasRenderingContext2D | null = null;
 
 export function labelFont() {
-  return `600 12px ${getComputedStyle(document.body).fontFamily || "sans-serif"}`;
+  return `600 13px ${getComputedStyle(document.body).fontFamily || "sans-serif"}`;
 }
 
 export function labelWidth(text: string) {

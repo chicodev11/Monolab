@@ -5,10 +5,11 @@ import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
 import { Checkbox } from "../primitives";
 import { Icon } from "../ui/Icon";
+import { MapPanel } from "./MapPanel";
 
 const chosen = (packs: MapPack[]) => packs.filter((one) => one.on).map((one) => one.id);
 
-export function MapPacksPanel({ serverId, onChange }: { serverId: string; onChange: () => void }) {
+export function MapPacksPanel({ serverId, onChange, onClose }: { serverId: string; onChange: () => void; onClose: () => void }) {
   const [packs, setPacks] = useState<MapPack[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -54,13 +55,15 @@ export function MapPacksPanel({ serverId, onChange }: { serverId: string; onChan
   };
 
   return (
-    <div className="map-float map-float-packs map-float-box" role="group" aria-label={tr("Resource packs")}>
-      <header>
-        <strong>{tr("Resource packs")}</strong>
+    <MapPanel
+      title={tr("Resource packs")}
+      onClose={onClose}
+      tools={
         <button type="button" className="map-tool" data-tip={tr("Add resource pack")} aria-label={tr("Add resource pack")} disabled={busy || !packs} onClick={() => void add()}>
           <Icon name="plus" />
         </button>
-      </header>
+      }
+    >
       {error && <p>{error}</p>}
       {!packs ? (
         !error && <p>{tr("Loading…")}</p>
@@ -92,6 +95,6 @@ export function MapPacksPanel({ serverId, onChange }: { serverId: string; onChan
         ))
       )}
       {packs && packs.filter((one) => one.on).length > 1 && <p>{tr("The pack on top wins. Turn one off and on to move it up.")}</p>}
-    </div>
+    </MapPanel>
   );
 }

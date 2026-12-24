@@ -172,7 +172,7 @@ export function BlockLogPanel({
                   >
                     <Icon name="history" />
                   </button>
-                  <button className="world-side-icon" data-tip={tr("View in 3D")} aria-label={tr("View in 3D")} onClick={() => onView3d(one)}>
+                  <button className="world-side-icon" data-tip={tr("Replay this change in 3D")} aria-label={tr("Replay this change in 3D")} onClick={() => onView3d(one)}>
                     <Icon name="box" />
                   </button>
                 </>

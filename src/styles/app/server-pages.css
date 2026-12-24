@@ -142,7 +142,7 @@
 }
 .automation-history strong {
   font-size: var(--fs-card);
-  font-weight: 600;
+  font-weight: 500;
 }
 .automation-history span {
   color: var(--text-3);
@@ -485,7 +485,7 @@ kbd {
 .chart-head span {
   color: var(--text-3);
   font-size: var(--fs-card);
-  font-weight: 600;
+  font-weight: 500;
 }
 .chart-head strong {
   font-family: var(--mono);
@@ -527,11 +527,7 @@ kbd {
   justify-content: space-between;
   margin-top: 8px;
   color: var(--text-3);
-  font-family: var(--mono);
-  font-size: var(--fs-body);
-}
-.chart-scale span:nth-child(2) {
-  font-family: inherit;
+  font-size: var(--fs-label);
 }
 .chart-empty {
   padding: 28px 0;
@@ -868,7 +864,7 @@ kbd {
   background: var(--raise);
   color: var(--text-3);
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: 500;
   text-align: center;
 }
 .timeline-list b.event-Death {
@@ -1061,7 +1057,7 @@ kbd {
   align-items: center;
   gap: 8px;
   font-size: var(--fs-card);
-  font-weight: 600;
+  font-weight: 500;
 }
 .setting-title strong {
   margin-left: auto;
@@ -1330,7 +1326,7 @@ kbd {
 .setting-row strong {
   color: var(--text);
   font-size: var(--fs-card);
-  font-weight: 600;
+  font-weight: 500;
 }
 .setting-row small {
   color: var(--text-3);

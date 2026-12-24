@@ -1,10 +1,10 @@
 export const SLICE = 16;
 export const BELOW = 64;
 
-export function slicesFor(cut: number, bottom: number, height: number) {
+export function slicesFor(cut: number, bottom: number, height: number, ground = Infinity) {
   const top = Math.min(height, cut - bottom);
   if (top <= 0) return [];
-  const first = Math.max(0, Math.floor((top - BELOW) / SLICE));
+  const first = Math.max(0, Math.floor(Math.min(top - BELOW, ground - bottom) / SLICE));
   return Array.from({ length: Math.ceil(top / SLICE) - first }, (_, at) => first + at);
 }
 
