@@ -18,7 +18,7 @@ const OWN: [&str; 5] = ["id", "x", "y", "z", "keepPacked"];
 const AIR: u16 = 0;
 const UNSAVED: u16 = 1;
 
-type Map = HashMap<String, Value>;
+pub(super) type Map = HashMap<String, Value>;
 
 #[derive(Deserialize)]
 struct Whole {
@@ -28,17 +28,17 @@ struct Whole {
     block_entities: Vec<Value>,
 }
 
-struct Holder {
-    id: String,
-    at: [i32; 3],
-    data: Map,
+pub(super) struct Holder {
+    pub(super) id: String,
+    pub(super) at: [i32; 3],
+    pub(super) data: Map,
 }
 
 pub struct Structure {
-    bounds: Bounds,
-    names: Vec<String>,
-    cells: Vec<u16>,
-    holders: Vec<Holder>,
+    pub(super) bounds: Bounds,
+    pub(super) names: Vec<String>,
+    pub(super) cells: Vec<u16>,
+    pub(super) holders: Vec<Holder>,
 }
 
 struct Net {
@@ -50,9 +50,15 @@ struct Net {
 }
 
 impl Structure {
-    fn index(&self, x: i32, y: i32, z: i32) -> usize {
+    pub(super) fn index(&self, x: i32, y: i32, z: i32) -> usize {
         let b = &self.bounds;
         (((y - b.y0) * b.depth() + (z - b.z0)) * b.width() + (x - b.x0)) as usize
+    }
+
+    pub(super) fn state(&self, at: [i32; 3]) -> Option<&str> {
+        let b = &self.bounds;
+        let inside = at[0] >= b.x0 && at[0] <= b.x1 && at[1] >= b.y0 && at[1] <= b.y1 && at[2] >= b.z0 && at[2] <= b.z1;
+        inside.then(|| self.names[usize::from(self.cell(at[0], at[1], at[2]))].as_str())
     }
 
     fn cell(&self, x: i32, y: i32, z: i32) -> u16 {
@@ -299,7 +305,7 @@ fn mark(at: usize, wide: usize) -> String {
     }
 }
 
-fn number(value: f64) -> String {
+pub(super) fn number(value: f64) -> String {
     let rounded = (value * 100.0).round() / 100.0;
     format!("{}", if rounded == 0.0 { 0.0 } else { rounded })
 }

@@ -7,6 +7,8 @@ use tauri::AppHandle;
 use crate::server::block_log::{BlockChange, Search};
 
 const MOST_SEEN: i32 = 128;
+const FABRIC_WATER: f64 = 810.0;
+const FORGE_WATER: f64 = 10.0;
 const VIEWS: [&str; 7] = ["all", "top", "north", "east", "south", "west", "corner"];
 const DEFAULT_RADIUS: i64 = 32;
 const DEFAULT_ROWS: u64 = 40;
@@ -239,6 +241,26 @@ pub fn view_structure(app: &AppHandle, id: &str, args: &Value) -> Result<Value, 
         text.push_str(" Some mod textures were still loading, so those blocks are plain colours. Ask again in a minute.");
     }
     Ok(serde_json::json!({ "image": shot.image, "text": text }))
+}
+
+pub fn check_create(app: &AppHandle, id: &str, args: &Value) -> Result<String, String> {
+    let instance = crate::instance_by_id(app, id)?;
+    let bounds = corners(args, MOST_SEEN)?;
+    let world = world_of(args);
+    crate::world::keep::forget(id);
+    let regions = tauri::async_runtime::block_on(crate::server::commands::area_regions(app, &instance, bounds, &world, ""))?;
+    let per_level = if instance.core.eq_ignore_ascii_case("Fabric") { FABRIC_WATER } else { FORGE_WATER };
+    Ok(format!(
+        "{} {} {} to {} {} {} in {world}. {}\n{}",
+        bounds.x0,
+        bounds.y0,
+        bounds.z0,
+        bounds.x1,
+        bounds.y1,
+        bounds.z1,
+        save_state(app, id),
+        crate::world::structure::Structure::read(bounds, &regions).check_create(per_level)
+    ))
 }
 
 pub fn read_structure(app: &AppHandle, id: &str, args: &Value) -> Result<String, String> {

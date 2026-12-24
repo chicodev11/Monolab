@@ -4,6 +4,7 @@ pub mod blockview;
 pub mod chunkstats;
 pub mod chunky;
 pub mod commands;
+pub mod createcheck;
 mod createparts;
 pub mod keep;
 pub mod mappacks;
