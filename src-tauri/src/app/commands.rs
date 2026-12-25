@@ -61,6 +61,11 @@ pub(crate) fn set_app_settings(app: AppHandle, settings: AppSettings) -> Result<
         keep_auto_backups: settings.keep_auto_backups.min(1000),
         console_line_limit: settings.console_line_limit.clamp(200, 20_000),
         update_channel: if settings.update_channel == "beta" { "beta".into() } else { default_update_channel() },
+        keep_awake: if matches!(settings.keep_awake.as_str(), "players" | "running") {
+            settings.keep_awake.clone()
+        } else {
+            default_keep_awake()
+        },
         web_accounts: saved.web_accounts,
         web_invites: saved.web_invites,
         custom_roles: saved.custom_roles,

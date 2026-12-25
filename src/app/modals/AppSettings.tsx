@@ -116,6 +116,27 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       />
                     </div>
                   </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Keep this PC awake")}</strong>
+                      <small>
+                        {settings.keepAwake === "players"
+                          ? tr("The PC may sleep 10 minutes after the last player leaves. Nobody can join while it sleeps.")
+                          : tr("Stops this PC from going to sleep on its own while a server runs. The screen still turns off as usual.")}
+                      </small>
+                    </div>
+                    <div className="setting-input theme-pick">
+                      <Dropdown
+                        value={settings.keepAwake ?? "off"}
+                        onChange={(keepAwake) => void updateSettings({ keepAwake })}
+                        options={[
+                          { value: "off", label: tr("Off") },
+                          { value: "players", label: tr("While players are on") },
+                          { value: "running", label: tr("While a server runs") },
+                        ]}
+                      />
+                    </div>
+                  </div>
                   {discordAvailable && (
                   <div className="setting-row">
                     <div>

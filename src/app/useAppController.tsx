@@ -410,6 +410,7 @@ export function useAppController() {
     updateChannel: "stable",
     anonymousStats: true,
     statsNoticeSeen: true,
+    keepAwake: "off",
   });
   const settingsRef = useRef(settings);
   settingsRef.current = settings;

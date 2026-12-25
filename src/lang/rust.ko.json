@@ -1926,6 +1926,15 @@
     "Placing the blocks stopped moving. Check the server console.": "블록 놓기가 멈췄어요. 서버 콘솔을 확인해 주세요.",
     "The add-on didn't answer. Update the Monolab add-on and restart the server.": "애드온이 응답하지 않았어요. Monolab 애드온을 업데이트하고 서버를 재시작해 주세요.",
     "That request isn't waiting any more.": "그 요청은 이미 끝났어요.",
-    "There is no block called {name} on this server.": "이 서버에는 $1 블록이 없어요."
+    "There is no block called {name} on this server.": "이 서버에는 $1 블록이 없어요.",
+    "A task can have up to 8 more steps.": "작업에는 단계를 8개까지 더할 수 있어요.",
+    "Set a TPS between 1 and 20.": "TPS를 1~20 사이로 정해 주세요.",
+    "Enter at least 3 letters to look for in the log.": "로그에서 찾을 글을 3글자 이상 입력해 주세요.",
+    "Pick what the task waits for.": "작업이 기다릴 조건을 골라 주세요.",
+    "Conditions only work for servers that run on this PC.": "조건은 이 PC에서 실행하는 서버에서만 쓸 수 있어요.",
+    "Started. The result shows up here when every step is done.": "시작했어요. 모든 단계가 끝나면 여기에 결과가 나와요.",
+    "The server didn't stop within 5 minutes.": "서버가 5분 안에 정지하지 않았어요.",
+    "The server didn't finish starting.": "서버가 시작을 마치지 못했어요.",
+    "Step {n} of {count} failed, so the rest was not done: {error}": "$2단계 중 $1단계가 실패해서 나머지는 하지 않았어요: $3"
   }
 }

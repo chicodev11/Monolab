@@ -29,6 +29,10 @@
 .task-two { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; }
 .task-days { display: flex; gap: 8px; }
 .task-day { width: 40px; height: 36px; border: 0; border-radius: var(--r-sm); background: var(--raise); color: var(--text-2); font: inherit; font-weight: 500; cursor: pointer; }
+.task-steps { display: grid; gap: 8px; justify-items: start; }
+.task-step { display: flex; align-items: center; gap: 8px; width: 100%; }
+.task-step input { flex: 1; min-width: 0; }
+.task-step-number { width: 20px; color: var(--text-3); text-align: center; }
 .task-warn { display: grid; gap: 16px; padding: 16px; border-radius: var(--r-md); background: var(--panel-2); }
 .task-warn .task-days { flex-wrap: wrap; }
 .task-warn .task-day { width: auto; min-width: 52px; padding: 0 12px; }

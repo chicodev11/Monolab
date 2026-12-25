@@ -45,6 +45,112 @@ pub struct Task {
     pub only_when_running: bool,
     #[serde(default)]
     pub keep_count: u32,
+    #[serde(default)]
+    pub when_kind: String,
+    #[serde(default)]
+    pub when_minutes: u32,
+    #[serde(default)]
+    pub when_tps: f64,
+    #[serde(default)]
+    pub when_text: String,
+    #[serde(default)]
+    pub when_gap_minutes: u32,
+    #[serde(default)]
+    pub then: Vec<Step>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    pub kind: String,
+    #[serde(default)]
+    pub command: String,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub backup_scope: String,
+}
+
+pub const MOST_STEPS: usize = 8;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Reading {
+    pub players: Option<u32>,
+    pub tps: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Gate {
+    since: Option<u64>,
+    fired: bool,
+}
+
+impl Gate {
+    pub fn met(&mut self, task: &Task, now: u64, reading: Reading) -> bool {
+        let holds = match task.when_kind.as_str() {
+            "empty" => reading.players == Some(0),
+            "lag" => reading.tps.is_some_and(|tps| tps < task.when_tps),
+            _ => false,
+        };
+        if !holds {
+            *self = Self::default();
+            return false;
+        }
+        let since = *self.since.get_or_insert(now);
+        if self.fired || now.saturating_sub(since) < u64::from(task.when_minutes) * 60 || !rested(task, now) {
+            return false;
+        }
+        self.fired = true;
+        true
+    }
+}
+
+pub fn rested(task: &Task, now: u64) -> bool {
+    now.saturating_sub(task.last_run_at) >= u64::from(task.when_gap_minutes) * 60
+}
+
+pub fn waits_for(task: &Task, kind: &str) -> bool {
+    task.enabled && task.schedule == "when" && task.when_kind == kind
+}
+
+pub fn says(task: &Task, line: &str) -> bool {
+    waits_for(task, "log") && line.to_lowercase().contains(&task.when_text.to_lowercase())
+}
+
+pub fn steps(task: &Task) -> Vec<Task> {
+    let mut out = vec![Task { then: Vec::new(), ..task.clone() }];
+    out.extend(task.then.iter().map(|step| Task {
+        kind: step.kind.clone(),
+        command: step.command.clone(),
+        message: step.message.clone(),
+        backup_scope: step.backup_scope.clone(),
+        backup_paths: Vec::new(),
+        only_when_running: false,
+        warn_minutes: 0,
+        warn_at: Vec::new(),
+        final_message: String::new(),
+        then: Vec::new(),
+        ..task.clone()
+    }));
+    out
+}
+
+fn tidy_steps(task: &mut Task) -> Result<(), String> {
+    if task.then.len() > MOST_STEPS {
+        return Err(format!("A task can have up to {MOST_STEPS} more steps."));
+    }
+    if !task.then.is_empty() && task.server_id.trim().is_empty() {
+        return Err("Pick a server for this task.".into());
+    }
+    let whole = steps(task);
+    for (step, one) in task.then.iter_mut().zip(whole.into_iter().skip(1)) {
+        if one.kind == "backup" && one.backup_scope == "picked" {
+            return Err("Unknown backup target.".into());
+        }
+        let clean = tidy(one)?;
+        *step = Step { kind: clean.kind, command: clean.command, message: clean.message, backup_scope: clean.backup_scope };
+    }
+    Ok(())
 }
 
 fn yes() -> bool {
@@ -134,8 +240,30 @@ pub fn tidy(mut task: Task) -> Result<Task, String> {
                 }
             }
         }
+        "when" => {
+            if task.server_id.trim().is_empty() {
+                return Err("Pick a server for this task.".into());
+            }
+            task.when_text = task.when_text.trim().to_string();
+            match task.when_kind.as_str() {
+                "empty" => task.when_minutes = task.when_minutes.clamp(1, 1440),
+                "lag" => {
+                    task.when_minutes = task.when_minutes.clamp(1, 1440);
+                    if !(1.0..=20.0).contains(&task.when_tps) {
+                        return Err("Set a TPS between 1 and 20.".into());
+                    }
+                }
+                "log" if task.when_text.chars().count() < 3 => {
+                    return Err("Enter at least 3 letters to look for in the log.".into());
+                }
+                "log" | "crash" => {}
+                _ => return Err("Pick what the task waits for.".into()),
+            }
+            task.when_gap_minutes = task.when_gap_minutes.clamp(1, 60 * 24 * 30);
+        }
         _ => return Err("Unknown repeat mode.".into()),
     }
+    tidy_steps(&mut task)?;
     Ok(task)
 }
 
@@ -247,7 +375,7 @@ pub fn is_due(task: &Task, now: u64, minutes_today: u32, weekday: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{announce_line, is_due, parse_daily, tidy, warn_text, Task};
+    use super::{announce_line, is_due, parse_daily, says, steps, tidy, warn_text, Gate, Reading, Step, Task};
 
     fn sample(kind: &str, schedule: &str) -> Task {
         Task {
@@ -274,7 +402,84 @@ mod tests {
             backup_paths: Vec::new(),
             only_when_running: false,
             keep_count: 0,
+            when_kind: String::new(),
+            when_minutes: 0,
+            when_tps: 0.0,
+            when_text: String::new(),
+            when_gap_minutes: 0,
+            then: Vec::new(),
         }
+    }
+
+    fn when(kind: &str) -> Task {
+        Task { when_kind: kind.into(), when_minutes: 10, when_tps: 15.0, when_gap_minutes: 30, ..sample("stop", "when") }
+    }
+
+    #[test]
+    fn an_empty_server_fires_once_until_someone_joins() {
+        let mut task = when("empty");
+        let mut gate = Gate::default();
+        let empty = Reading { players: Some(0), tps: None };
+        assert!(!gate.met(&task, 10_000, empty));
+        assert!(!gate.met(&task, 10_599, empty));
+        assert!(gate.met(&task, 10_600, empty));
+        task.last_run_at = 10_600;
+        assert!(!gate.met(&task, 20_000, empty));
+        assert!(!gate.met(&task, 20_010, Reading { players: Some(1), tps: None }));
+        assert!(!gate.met(&task, 20_020, empty));
+        assert!(gate.met(&task, 20_620, empty));
+    }
+
+    #[test]
+    fn an_unknown_reading_starts_the_wait_over() {
+        let task = when("empty");
+        let mut gate = Gate::default();
+        gate.met(&task, 10_000, Reading { players: Some(0), tps: None });
+        assert!(!gate.met(&task, 10_700, Reading::default()));
+        assert!(!gate.met(&task, 10_710, Reading { players: Some(0), tps: None }));
+    }
+
+    #[test]
+    fn keeps_the_gap_between_runs() {
+        let task = Task { last_run_at: 10_000, ..when("lag") };
+        let mut gate = Gate::default();
+        let slow = Reading { players: None, tps: Some(9.0) };
+        gate.met(&task, 10_100, slow);
+        assert!(!gate.met(&task, 11_000, slow));
+        assert!(gate.met(&task, 11_800, slow));
+    }
+
+    #[test]
+    fn finds_log_text_without_caring_about_case() {
+        let task = Task { when_text: "can't keep up".into(), ..when("log") };
+        assert!(says(&task, "[WARN]: Can't keep up! Is the server overloaded?"));
+        assert!(!says(&Task { enabled: false, ..task.clone() }, "can't keep up"));
+        assert!(tidy(Task { when_text: "a".into(), ..task }).is_err());
+    }
+
+    #[test]
+    fn a_condition_needs_a_server_and_a_kind() {
+        assert!(tidy(when("empty")).is_ok());
+        assert!(tidy(when("sunny")).is_err());
+        assert!(tidy(Task { server_id: String::new(), kind: "notify".into(), ..when("empty") }).is_err());
+        assert!(tidy(Task { when_tps: 0.0, ..when("lag") }).is_err());
+    }
+
+    #[test]
+    fn chained_steps_are_checked_and_share_the_server() {
+        let mut task = sample("backup", "daily");
+        task.warn_at = vec![60];
+        task.then = vec![
+            Step { kind: "update".into(), ..Step::default() },
+            Step { kind: "command".into(), command: "/say hi".into(), ..Step::default() },
+        ];
+        let clean = tidy(task.clone()).unwrap();
+        assert_eq!(clean.then[1].command, "say hi");
+        let all = steps(&clean);
+        assert_eq!(all.iter().map(|one| one.kind.as_str()).collect::<Vec<_>>(), ["backup", "update", "command"]);
+        assert!(all.iter().all(|one| one.server_id == "s1" && one.then.is_empty()));
+        task.then.push(Step { kind: "command".into(), ..Step::default() });
+        assert!(tidy(task).is_err());
     }
 
     #[test]

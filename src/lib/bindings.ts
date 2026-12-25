@@ -870,6 +870,7 @@ export type AppSettings = {
 	updateChannel?: string,
 	anonymousStats?: boolean,
 	statsNoticeSeen?: boolean,
+	keepAwake?: string,
 };
 
 export type ArchiveEntry = {
@@ -2935,6 +2936,13 @@ export type SshHostView = {
 	hasSecret: boolean,
 } & SshHost;
 
+export type Step = {
+	kind: string,
+	command?: string,
+	message?: string,
+	backupScope?: string,
+};
+
 export type StorageItem = {
 	id: string,
 	name: string,
@@ -3141,6 +3149,12 @@ export type Task = {
 	backupPaths?: string[],
 	onlyWhenRunning?: boolean,
 	keepCount?: number,
+	whenKind?: string,
+	whenMinutes?: number,
+	whenTps?: number | null,
+	whenText?: string,
+	whenGapMinutes?: number,
+	then?: Step[],
 };
 
 export type TeamLink = {

@@ -8,7 +8,7 @@ export function TasksModal({ app }: { app: AppController }) {
 {modal === "tasks" && (
               <TasksPage
                 tasks={taskList}
-                servers={instances.map((one) => ({ id: one.id, name: one.name, core: one.core, version: one.version }))}
+                servers={instances.map((one) => ({ id: one.id, name: one.name, core: one.core, version: one.version, far: !!one.remoteHost || !!one.panelHost }))}
                 draft={taskDraft}
                 onDraft={setTaskDraft}
                 onChanged={setTaskList}

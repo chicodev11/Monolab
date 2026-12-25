@@ -1,4 +1,5 @@
 pub mod app_crash;
+pub mod awake;
 pub mod child_job;
 pub mod commands;
 pub mod data_root;

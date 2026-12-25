@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Task as GenTask } from "../../lib/bindings";
+import type { Step as GenStep, Task as GenTask } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { relativeTime } from "../../lib/format";
 import { tr } from "../../lib/i18n";
@@ -10,8 +10,22 @@ import { Icon } from "../ui/Icon";
 import { TimePicker } from "../ui/TimePicker";
 
 type Task = Sent<GenTask>;
+type Step = Sent<GenStep>;
 type Kind = "command" | "backup" | "update" | "restart" | "start" | "stop" | "notify";
-type Server = { id: string; name: string; core: string; version: string };
+type Server = { id: string; name: string; core: string; version: string; far?: boolean };
+const MOST_STEPS = 8;
+
+function KINDS(): { value: Kind; label: string }[] {
+  return [
+    { value: "command", label: tr("Command") },
+    { value: "backup", label: tr("Backups") },
+    { value: "update", label: tr("Updates") },
+    { value: "restart", label: tr("Restart") },
+    { value: "start", label: tr("Start") },
+    { value: "stop", label: tr("Stop server") },
+    { value: "notify", label: tr("Alerts") },
+  ];
+}
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MARKS = [1800, 900, 600, 300, 180, 60, 30, 10, 5];
@@ -69,8 +83,18 @@ function blankTask(change: Partial<Task> = {}): Task {
     backupPaths: [],
     onlyWhenRunning: false,
     keepCount: 0,
+    whenKind: "",
+    whenMinutes: 30,
+    whenTps: 15,
+    whenText: "",
+    whenGapMinutes: 30,
+    then: [],
     ...change,
   };
+}
+
+function blankStep(kind: Kind = "command"): Step {
+  return { kind, command: "", message: "", backupScope: "" };
 }
 
 const TEMPLATES: { label: string; make: () => Partial<Task> }[] = [
@@ -78,6 +102,8 @@ const TEMPLATES: { label: string; make: () => Partial<Task> }[] = [
   { label: "Restart daily at 5 AM", make: () => ({ name: tr("Daily restart"), kind: "restart", schedule: "daily", dailyTime: "05:00", warnAt: [300, 60, 10] }) },
   { label: "Update plugins every night", make: () => ({ name: tr("Nightly updates"), kind: "update", schedule: "daily", dailyTime: "04:30" }) },
   { label: "Save every 30 min", make: () => ({ name: tr("Auto save"), kind: "command", command: "save-all", schedule: "interval", intervalMinutes: 30 }) },
+  { label: "Back up, update and restart at 4 AM", make: () => ({ name: tr("Nightly care"), kind: "backup", schedule: "daily", dailyTime: "04:00", then: [blankStep("update"), blankStep("restart")] }) },
+  { label: "Stop when nobody is on", make: () => ({ name: tr("Stop when empty"), kind: "stop", schedule: "when", whenKind: "empty", whenMinutes: 30, warnAt: [] }) },
   { label: "Start on weekend mornings", make: () => ({ name: tr("Start on weekends"), kind: "start", schedule: "weekly", weekdays: [5, 6], dailyTime: "09:00" }) },
 ];
 
@@ -87,7 +113,7 @@ function minutesOf(time: string) {
 }
 
 function nextRun(task: Task, now = new Date()): Date | null {
-  if (!task.enabled) return null;
+  if (!task.enabled || task.schedule === "when") return null;
   if (task.schedule === "interval") {
     const last = task.lastRunAt ? task.lastRunAt * 1000 : now.getTime();
     return new Date(Math.max(now.getTime(), last + task.intervalMinutes * 60000));
@@ -106,6 +132,18 @@ function nextRun(task: Task, now = new Date()): Date | null {
 }
 
 function whenText(task: Task) {
+  if (task.schedule === "when") {
+    switch (task.whenKind) {
+      case "empty":
+        return tr("When nobody is on for {0} min", [task.whenMinutes]);
+      case "lag":
+        return tr("When TPS stays under {0} for {1} min", [task.whenTps, task.whenMinutes]);
+      case "log":
+        return tr("When the log says \"{0}\"", [task.whenText]);
+      default:
+        return tr("When the server crashes");
+    }
+  }
   if (task.schedule === "interval") return tr("Every {0} min", [task.intervalMinutes]);
   if (task.schedule === "weekly") {
     const days = task.weekdays.length === 7 ? tr("Daily") : task.weekdays.map((one) => tr(DAYS[one])).join("·");
@@ -133,8 +171,12 @@ function whatText(task: Task, server: string) {
   }
 }
 
-function nextText(date: Date | null) {
-  if (!date) return tr("Off");
+function kindLabel(kind: string) {
+  return KINDS().find((one) => one.value === kind)?.label ?? kind;
+}
+
+function nextText(date: Date | null, task: Task) {
+  if (!date) return task.enabled && task.schedule === "when" ? tr("Watching") : tr("Off");
   const today = new Date();
   const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   if (date.toDateString() === today.toDateString()) return tr("Next: today {0}", [time]);
@@ -142,6 +184,82 @@ function nextText(date: Date | null) {
   tomorrow.setDate(today.getDate() + 1);
   if (date.toDateString() === tomorrow.toDateString()) return tr("Next: tomorrow {0}", [time]);
   return tr("Next: {0}", [date.toLocaleDateString(undefined, { month: "short", day: "numeric", weekday: "short" }) + " " + time]);
+}
+
+function StepsEditor({ steps, onChange }: { steps: Step[]; onChange: (steps: Step[]) => void }) {
+  const edit = (index: number, change: Partial<Step>) => onChange(steps.map((one, at) => (at === index ? { ...one, ...change } : one)));
+  return (
+    <div className="field-block task-steps">
+      <span className="field-label">{tr("Then")}</span>
+      {steps.map((step, index) => (
+        <div className="task-step" key={index}>
+          <span className="task-step-number">{index + 2}</span>
+          <Dropdown value={step.kind} onChange={(kind) => edit(index, { kind })} options={KINDS()} />
+          {step.kind === "command" && (
+            <input aria-label={tr("Command to send")} value={step.command} placeholder="save-all" onChange={(event) => edit(index, { command: event.target.value })} />
+          )}
+          {step.kind === "notify" && (
+            <input aria-label={tr("Message")} value={step.message} placeholder={tr("e.g. Time to check the backups")} onChange={(event) => edit(index, { message: event.target.value })} />
+          )}
+          <button type="button" className="icon-button" aria-label={tr("Remove step")} data-tip={tr("Remove step")} onClick={() => onChange(steps.filter((_, at) => at !== index))}>
+            <Icon name="close" />
+          </button>
+        </div>
+      ))}
+      {steps.length < MOST_STEPS && (
+        <button type="button" className="button ghost small" onClick={() => onChange([...steps, blankStep("restart")])}>
+          <Icon name="plus" />
+          {tr("Add step")}
+        </button>
+      )}
+      {steps.length > 0 && <small className="field-help">{tr("Steps run in order on the same server. If one fails, the rest are not done and you get an alert.")}</small>}
+    </div>
+  );
+}
+
+function WhenEditor({ draft, far, set }: { draft: Task; far: boolean; set: (change: Partial<Task>) => void }) {
+  return (
+    <>
+      <div className="field-block">
+        <Dropdown
+          value={draft.whenKind}
+          placeholder={tr("Choose a condition")}
+          onChange={(whenKind) => set({ whenKind })}
+          options={[
+            { value: "empty", label: tr("Nobody is on") },
+            { value: "lag", label: tr("TPS is low") },
+            { value: "log", label: tr("The log says something") },
+            { value: "crash", label: tr("The server crashes") },
+          ]}
+        />
+        {far && <small className="field-help">{tr("Conditions only work for servers that run on this PC.")}</small>}
+      </div>
+      {draft.whenKind === "lag" && (
+        <label className="field-inline">
+          <span>{tr("TPS under")}</span>
+          <input type="number" min="1" max="20" step="0.5" value={draft.whenTps ?? 15} onChange={(event) => set({ whenTps: Number(event.target.value) || 1 })} />
+        </label>
+      )}
+      {(draft.whenKind === "empty" || draft.whenKind === "lag") && (
+        <label className="field-inline">
+          <span>{tr("For at least")}</span>
+          <input type="number" min="1" max="1440" value={draft.whenMinutes} onChange={(event) => set({ whenMinutes: Number(event.target.value) || 1 })} />
+          {tr(" min")}
+        </label>
+      )}
+      {draft.whenKind === "log" && (
+        <label className="field-block">
+          <span className="field-label">{tr("Text to look for")}</span>
+          <input value={draft.whenText} placeholder="Can't keep up!" onChange={(event) => set({ whenText: event.target.value })} />
+        </label>
+      )}
+      <label className="field-inline">
+        <span>{tr("At most once every")}</span>
+        <input type="number" min="1" max="43200" value={draft.whenGapMinutes} onChange={(event) => set({ whenGapMinutes: Number(event.target.value) || 1 })} />
+        {tr(" min")}
+      </label>
+    </>
+  );
 }
 
 function TaskForm({
@@ -172,18 +290,10 @@ function TaskForm({
           className="task-kinds"
           value={kind}
           onChange={(value) => set({ kind: value })}
-          options={[
-            { value: "command", label: tr("Command") },
-            { value: "backup", label: tr("Backups") },
-            { value: "update", label: tr("Updates") },
-            { value: "restart", label: tr("Restart") },
-            { value: "start", label: tr("Start") },
-            { value: "stop", label: tr("Stop server") },
-            { value: "notify", label: tr("Alerts") },
-          ]}
+          options={KINDS()}
         />
       </div>
-      {kind !== "notify" && (
+      {(kind !== "notify" || draft.schedule === "when" || draft.then.length > 0) && (
         <label className="field-block">
           <span className="field-label">{tr("Server")}</span>
           <Dropdown
@@ -210,17 +320,19 @@ function TaskForm({
           <input value={draft.message} placeholder={tr("e.g. Time to check the backups")} onChange={(event) => set({ message: event.target.value })} />
         </label>
       )}
+      <StepsEditor steps={draft.then} onChange={(then) => set({ then })} />
       </section>
       <section className="task-part">
       <div className="field-block">
         <span className="field-label">{tr("When")}</span>
         <SegmentedControl
-          value={draft.schedule as "interval" | "daily" | "weekly"}
-          onChange={(schedule) => set({ schedule, weekdays: schedule === "weekly" && !draft.weekdays.length ? [0, 1, 2, 3, 4, 5, 6] : draft.weekdays })}
+          value={draft.schedule as "interval" | "daily" | "weekly" | "when"}
+          onChange={(schedule) => set({ schedule, whenKind: draft.whenKind || "empty", whenTps: draft.whenTps || 15, whenMinutes: draft.whenMinutes || 30, whenGapMinutes: draft.whenGapMinutes || 30, weekdays: schedule === "weekly" && !draft.weekdays.length ? [0, 1, 2, 3, 4, 5, 6] : draft.weekdays })}
           options={[
             { value: "daily", label: tr("Daily") },
             { value: "weekly", label: tr("On days") },
             { value: "interval", label: tr("Every few minutes") },
+            { value: "when", label: tr("On a condition") },
           ]}
         />
       </div>
@@ -242,7 +354,9 @@ function TaskForm({
           })}
         </div>
       )}
-      {draft.schedule === "interval" ? (
+      {draft.schedule === "when" ? (
+        <WhenEditor draft={draft} far={!!servers.find((one) => one.id === draft.serverId)?.far} set={set} />
+      ) : draft.schedule === "interval" ? (
         <label className="field-inline">
           <span>{tr("Interval")}</span>
           <input type="number" min="1" max="43200" value={draft.intervalMinutes} onChange={(event) => set({ intervalMinutes: Number(event.target.value) || 1 })} />
@@ -447,7 +561,7 @@ export function TasksPage({
                 title={task.name}
                 subtitle={
                   <>
-                    <span className="task-what">{whatText(task, name(task.serverId))} · {whenText(task)}</span>
+                    <span className="task-what">{[whatText(task, name(task.serverId)), ...task.then.map((step) => kindLabel(step.kind))].join(" → ")} · {whenText(task)}</span>
                     {task.lastRunAt > 0 && task.lastResult && (
                       <small className={`task-last ${task.lastOk ? "ok" : "bad"}`} data-tip={task.lastResult}>
                         <Icon name={task.lastOk ? "check" : "alert"} />
@@ -456,7 +570,7 @@ export function TasksPage({
                     )}
                   </>
                 }
-                meta={<span className="task-next">{nextText(next)}</span>}
+                meta={<span className="task-next">{nextText(next, task)}</span>}
                 actions={
                 <>
                 <button className="button ghost small" disabled={running === task.id} data-tip={(running === task.id) ? tr("Wait until it finishes.") : undefined} onClick={() => void runNow(task)}>

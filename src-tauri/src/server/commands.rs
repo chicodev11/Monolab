@@ -59,6 +59,9 @@ pub(crate) fn list_tasks(app: AppHandle) -> Result<Vec<server::tasks::Task>, Str
 #[specta::specta]
 pub(crate) fn save_task(app: AppHandle, task: server::tasks::Task) -> Result<Vec<server::tasks::Task>, String> {
     let mut task = server::tasks::tidy(task)?;
+    if task.schedule == "when" && is_far(&instance_by_id(&app, &task.server_id)?) {
+        return Err("Conditions only work for servers that run on this PC.".into());
+    }
     let mut list = read_tasks(&app);
     match list.iter_mut().find(|item| item.id == task.id) {
         Some(existing) => {
@@ -92,12 +95,21 @@ pub(crate) fn run_task_now(app: AppHandle, state: State<'_, AppState>, id: Strin
         let minutes = marks[0].div_ceil(60);
         thread::spawn(move || {
             let state = worker.state::<AppState>();
-            let result = do_task(&worker, &state, &task);
+            let result = do_steps(&worker, &state, &task);
             finish_task(&worker, &task, &result);
         });
         return Ok(format!("Warning players, then doing it in {minutes} min."));
     }
-    let result = do_task(&app, &state, &task);
+    if !task.then.is_empty() {
+        let worker = app.clone();
+        thread::spawn(move || {
+            let state = worker.state::<AppState>();
+            let result = do_steps(&worker, &state, &task);
+            finish_task(&worker, &task, &result);
+        });
+        return Ok("Started. The result shows up here when every step is done.".into());
+    }
+    let result = do_steps(&app, &state, &task);
     finish_task(&app, &task, &result);
     result
 }

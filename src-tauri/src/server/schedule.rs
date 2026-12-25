@@ -26,10 +26,165 @@ pub(crate) fn run_due_tasks(app: &AppHandle) {
         let app = app.clone();
         thread::spawn(move || {
             let state = app.state::<AppState>();
-            let result = do_task(&app, &state, &task);
+            let result = do_steps(&app, &state, &task);
             finish_task(&app, &task, &result);
         });
     }
+}
+
+static WAITING: Mutex<Vec<server::tasks::Task>> = Mutex::new(Vec::new());
+
+fn remember_waiting(list: &[server::tasks::Task]) {
+    *WAITING.locked() = list.iter().filter(|one| one.enabled && one.schedule == "when").cloned().collect();
+}
+
+pub(crate) fn reading_of(instance: &ServerInstance) -> server::tasks::Reading {
+    let live = server::events::read_live(Path::new(&instance.path));
+    let players = match &live {
+        Some(live) => Some(live.players.len() as u32),
+        None => query_server_ping(port_from_properties(instance)).ok().map(|one| one.online),
+    };
+    server::tasks::Reading { players, tps: live.and_then(|one| one.tps) }
+}
+
+fn fire(app: &AppHandle, id: &str) {
+    let now = unix_now();
+    let mut list = read_tasks(app);
+    let Some(found) = list.iter_mut().find(|one| one.id == id && one.enabled) else { return };
+    if !server::tasks::rested(found, now) {
+        return;
+    }
+    found.last_run_at = now;
+    let task = found.clone();
+    if write_tasks(app, &list).is_err() {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let result = do_steps(&app, &state, &task);
+        finish_task(&app, &task, &result);
+    });
+}
+
+fn fire_waiting(app: &AppHandle, server_id: &str, wants: impl Fn(&server::tasks::Task) -> bool) {
+    let now = unix_now();
+    let ids: Vec<String> = WAITING
+        .locked()
+        .iter_mut()
+        .filter(|one| one.server_id == server_id && server::tasks::rested(one, now) && wants(one))
+        .map(|one| {
+            one.last_run_at = now;
+            one.id.clone()
+        })
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || ids.iter().for_each(|id| fire(&app, id)));
+}
+
+pub(crate) fn heard_line(app: &AppHandle, server_id: &str, line: &str) {
+    fire_waiting(app, server_id, |one| server::tasks::says(one, line));
+}
+
+pub(crate) fn heard_crash(app: &AppHandle, server_id: &str) {
+    fire_waiting(app, server_id, |one| server::tasks::waits_for(one, "crash"));
+}
+
+pub(crate) fn start_condition_watcher(app: AppHandle) {
+    remember_waiting(&read_tasks(&app));
+    thread::spawn(move || {
+        let mut gates: HashMap<String, server::tasks::Gate> = HashMap::new();
+        let mut awake = app::awake::Awake::default();
+        loop {
+            thread::sleep(Duration::from_secs(10));
+            let mode = read_app_settings(&app).keep_awake;
+            let tasks: Vec<server::tasks::Task> = WAITING.locked().clone();
+            gates.retain(|id, _| tasks.iter().any(|one| one.id == *id));
+            let ready: Vec<String> =
+                app.state::<AppState>().processes.locked().iter().filter(|(_, one)| one.ready).map(|(id, _)| id.clone()).collect();
+            let on = app.state::<AppState>().processes.locked().len();
+            let mut readings: HashMap<String, server::tasks::Reading> = HashMap::new();
+            for id in &ready {
+                if mode == "players" || tasks.iter().any(|one| one.server_id == *id) {
+                    if let Ok(instance) = instance_by_id(&app, id) {
+                        readings.insert(id.clone(), reading_of(&instance));
+                    }
+                }
+            }
+            let now = unix_now();
+            for task in &tasks {
+                let reading = readings.get(&task.server_id).copied().unwrap_or_default();
+                if gates.entry(task.id.clone()).or_default().met(task, now, reading) {
+                    fire(&app, &task.id);
+                }
+            }
+            let busy = on > ready.len() || readings.values().any(|one| one.players != Some(0));
+            let hold = app::awake::wanted(&mode, on > 0, busy, &mut awake.busy_at, now);
+            awake.hold(hold);
+        }
+    });
+}
+
+fn wait_until(limit: Duration, done: impl Fn() -> bool) -> bool {
+    let began = std::time::Instant::now();
+    while began.elapsed() < limit {
+        if done() {
+            return true;
+        }
+        thread::sleep(Duration::from_secs(1));
+    }
+    done()
+}
+
+fn settle(app: &AppHandle, state: &AppState, step: &server::tasks::Task) -> Result<(), String> {
+    const LONGEST: Duration = Duration::from_secs(300);
+    let view = || instance_by_id(app, &step.server_id).map(|one| instance_view(one, state));
+    match step.kind.as_str() {
+        "stop" => {
+            if !wait_until(LONGEST, || view().is_ok_and(|one| matches!(one.status.as_str(), "stopped" | "crashed"))) {
+                return Err("The server didn't stop within 5 minutes.".into());
+            }
+        }
+        "start" | "restart" => {
+            thread::sleep(Duration::from_secs(2));
+            let ended = || view().map_or(true, |one| one.ready || one.status == "crashed");
+            if !wait_until(LONGEST, ended) || !view()?.ready {
+                return Err("The server didn't finish starting.".into());
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+pub(crate) fn do_steps(app: &AppHandle, state: &AppState, task: &server::tasks::Task) -> Result<String, String> {
+    let steps = server::tasks::steps(task);
+    if steps.len() == 1 {
+        return do_task(app, state, task);
+    }
+    let count = steps.len();
+    let mut said = Vec::new();
+    for (index, step) in steps.iter().enumerate() {
+        let skipped = matches!(step.kind.as_str(), "restart") && !server_on(app, state, &step.server_id)?;
+        let done = do_task(app, state, step).and_then(|text| {
+            if index + 1 < count && !skipped {
+                settle(app, state, step)?;
+            }
+            Ok(text)
+        });
+        match done {
+            Ok(text) => said.push(text),
+            Err(error) => {
+                let text = format!("Step {} of {count} failed, so the rest was not done: {error}", index + 1);
+                let _ = announce(app, &task.server_id, "Task", &format!("{}: {text}", task.name));
+                return Err(text);
+            }
+        }
+    }
+    Ok(said.join(" → "))
 }
 
 pub(crate) fn finish_task(app: &AppHandle, task: &server::tasks::Task, result: &Result<String, String>) {
@@ -63,6 +218,7 @@ pub(crate) fn read_tasks(app: &AppHandle) -> Vec<server::tasks::Task> {
 }
 
 pub(crate) fn write_tasks(app: &AppHandle, list: &[server::tasks::Task]) -> Result<(), String> {
+    remember_waiting(list);
     app::store::write(&tasks_path(app)?, &serde_json::to_string_pretty(list).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save the task: {error}"))
 }

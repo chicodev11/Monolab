@@ -39,10 +39,17 @@ export function blankBackupRule(serverId: string, name: string): Task {
     backupPaths: [],
     onlyWhenRunning: false,
     keepCount: 0,
+    whenKind: "",
+    whenMinutes: 30,
+    whenTps: 15,
+    whenText: "",
+    whenGapMinutes: 30,
+    then: [],
   };
 }
 
 export function ruleWhen(task: Task): string {
+  if (task.schedule === "when") return tr("On a condition");
   if (task.schedule === "interval") {
     const minutes = task.intervalMinutes;
     return minutes % 60 === 0 ? tr("Every {0} h", [minutes / 60]) : tr("Every {0} min", [minutes]);

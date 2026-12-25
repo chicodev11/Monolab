@@ -829,6 +829,12 @@ struct AppSettings {
     anonymous_stats: bool,
     #[serde(default)]
     stats_notice_seen: bool,
+    #[serde(default = "default_keep_awake")]
+    keep_awake: String,
+}
+
+fn default_keep_awake() -> String {
+    "off".into()
 }
 
 fn default_update_channel() -> String {
@@ -873,6 +879,7 @@ impl Default for AppSettings {
             update_channel: default_update_channel(),
             anonymous_stats: true,
             stats_notice_seen: false,
+            keep_awake: default_keep_awake(),
         }
     }
 }
@@ -2690,6 +2697,7 @@ fn watch_process(
                 remember_for_web(&app, "server-status", &done);
                 let _ = app.emit("server-status", done);
                 if crashed_now {
+                    heard_crash(&app, &server_id);
                     restart_after_crash(&app, &server_id);
                 }
                 return;
@@ -2722,6 +2730,7 @@ fn publish_log(app: &AppHandle, logs: &Arc<Mutex<HashMap<String, Vec<ServerLogEv
     }
     pumpkin_permission_watch(app, &event);
     if event.stream != "input" {
+        heard_line(app, &event.server_id, &event.line);
         if let Some(seen) = server::logs::classify(&event.line).filter(|one| one.kind == "Join" || one.kind == "Leave") {
             let _ =
                 app.emit("player-presence", serde_json::json!({ "serverId": event.server_id, "kind": seen.kind, "player": seen.player }));
@@ -5392,6 +5401,7 @@ const PORTABLE_SETTINGS: &[&str] = &[
     "backupWorldsOnly",
     "backupIncludeGit",
     "closeToTray",
+    "keepAwake",
     "discordPresence",
     "updateChannel",
 ];
@@ -6304,6 +6314,7 @@ pub fn run() {
             attach_kept_servers(app.handle());
             start_backup_scheduler(app.handle().clone());
             start_lag_watcher(app.handle().clone());
+            start_condition_watcher(app.handle().clone());
             start_rewind_watcher(app.handle().clone());
             start_far_rewind_watcher(app.handle().clone());
             server::clips::start(app.handle().clone());
