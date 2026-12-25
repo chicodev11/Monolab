@@ -13,7 +13,7 @@ const AUTOMATION: &str = "automation-history.json";
 const AUDIT_KEPT: i64 = 1_000;
 const AUTOMATION_KEPT: i64 = 500;
 
-const DOCS: [&str; 28] = [
+const DOCS: [&str; 29] = [
     "agent-folders.json",
     "agent-servers.json",
     "bookmarks.json",
@@ -32,6 +32,7 @@ const DOCS: [&str; 28] = [
     "hidden-deaths.json",
     "instance-trash.json",
     "instances.json",
+    "last-version.txt",
     "panel-hosts.json",
     "panel-secrets.json",
     "servers-root.txt",

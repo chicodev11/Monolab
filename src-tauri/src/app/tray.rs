@@ -6,6 +6,18 @@ use tauri_plugin_notification::NotificationExt;
 pub const QUIT_REQUESTED: &str = "quit-requested";
 pub const HIDDEN_ARG: &str = "--hidden";
 
+const LAST_VERSION: &str = "last-version.txt";
+
+pub fn just_updated(root: &std::path::Path, version: &str) -> bool {
+    let path = root.join(LAST_VERSION);
+    let last = super::store::read_text(&path).ok().flatten();
+    if last.as_deref().map(str::trim) == Some(version) {
+        return false;
+    }
+    let _ = super::store::write(&path, version);
+    true
+}
+
 pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_window("main") {
         let _ = window.unminimize();
@@ -78,4 +90,20 @@ pub fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
     use tauri_plugin_autostart::ManagerExt;
     let launcher = app.autolaunch();
     if on { launcher.enable() } else { launcher.disable() }.map_err(|error| format!("Could not change Start with Windows: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::just_updated;
+
+    #[test]
+    fn the_window_shows_once_after_an_update() {
+        let root = std::env::temp_dir().join(format!("monolab-last-version-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("folder");
+        assert!(just_updated(&root, "1.2.4"));
+        assert!(!just_updated(&root, "1.2.4"));
+        assert!(just_updated(&root, "1.2.5"));
+        assert!(!just_updated(&root, "1.2.5"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

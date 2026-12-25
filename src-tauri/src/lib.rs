@@ -5783,6 +5783,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             download_java,
             remove_java_runtime,
             item_icons,
+            server_item_icons,
+            server_item_ids,
             item_ids,
             block_ids,
             game_files,
@@ -6400,7 +6402,8 @@ pub fn run() {
             app::tray::build(app.handle())?;
             fit_main_to_screen(app.handle());
             app::revive::watch(app.handle());
-            if !std::env::args().any(|one| one == app::tray::HIDDEN_ARG) {
+            let updated = app.path().monolab_data_dir().is_ok_and(|root| app::tray::just_updated(&root, env!("CARGO_PKG_VERSION")));
+            if updated || !std::env::args().any(|one| one == app::tray::HIDDEN_ARG) {
                 app::tray::show_main(app.handle());
             }
             addons::forks::init(app.handle());
