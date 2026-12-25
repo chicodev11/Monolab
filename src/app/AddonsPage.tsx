@@ -22,6 +22,7 @@ import { tr, trBack } from "../lib/i18n";
 import { EmptyState, List, ListRow, FilterTabs, DropdownMenu, SearchField, Banner, ListHeader } from "../components/primitives";
 import { consoleTokens } from "../lib/consoleTokens";
 import { ConsoleLevels, ConsoleOutput } from "../components/console/ConsoleOutput";
+import { LogNarrowMenu } from "../components/console/LogNarrowMenu";
 import { SavedSearches } from "../components/console/SavedSearches";
 import { widthVar, Splitter } from "../components/ui/Splitter";
 import { MemoPage } from "../components/servers/MemoPage";
@@ -139,6 +140,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           <div className="console-main">
           <div className="wb-head live-head">
             <ConsoleLevels value={consoleLevel} onChange={setConsoleLevel} />
+            <LogNarrowMenu serverId={selected.id} />
             <span className="live-spacer" />
             <label className="search console-search wb-search-field">
               <Icon name="search" />

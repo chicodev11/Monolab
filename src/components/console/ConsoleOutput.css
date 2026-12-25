@@ -8,3 +8,14 @@
 .console-notice.ready { margin: 0 -6px; padding: 6px 5px; border: 1px solid var(--ok-line); border-radius: var(--r-sm); background: var(--ok-soft); }
 .console-item:has(> .console-notice.ready) { padding: 4px 0; }
 .console-notice > time { color: var(--text-4); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.log-narrow { max-width: 220px; }
+.log-narrow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-filter-time > .log-narrow.chosen { color: var(--text); background: var(--raise-hover); }
+.log-narrow-pop { width: 320px; }
+.log-narrow-pop > .button { justify-self: start; }
+.log-narrow-field { display: grid; gap: 6px; color: var(--text-2); font-size: var(--fs-label); }
+.log-narrow-add { display: flex; gap: 8px; }
+.log-narrow-add > input { flex: 1; min-width: 0; }
+.log-narrow-hidden { display: grid; gap: 4px; max-height: 200px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.log-narrow-hidden > li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.log-narrow-hidden > li > span { min-width: 0; overflow-wrap: anywhere; }

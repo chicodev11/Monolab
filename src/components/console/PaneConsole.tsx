@@ -4,6 +4,7 @@ import { tr } from "../../lib/i18n";
 import { logStore } from "../../lib/logStore";
 import { Icon } from "../ui/Icon";
 import { ConsoleLevels, ConsoleOutput, type ConsoleLevel } from "./ConsoleOutput";
+import { LogNarrowMenu } from "./LogNarrowMenu";
 
 export function PaneConsole({ serverId, running, onError }: { serverId: string; running: boolean; onError: (message: string) => void }) {
   const [level, setLevel] = useState<ConsoleLevel>("all");
@@ -33,6 +34,7 @@ export function PaneConsole({ serverId, running, onError }: { serverId: string; 
         <div className="wb-head live-head">
           <h1>{tr("Console")}</h1>
           <ConsoleLevels value={level} onChange={setLevel} />
+          <LogNarrowMenu serverId={serverId} />
           <span className="live-spacer" />
           <label className="search console-search wb-search-field">
             <Icon name="search" />

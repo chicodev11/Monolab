@@ -1,11 +1,14 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { hasStyle, parseAnsi, type AnsiPiece } from "../../lib/ansi";
 import { groupConsole, readChat, readNotice, readPlayerCommand, rowTone, splitConsole, tidyLogLine } from "../../lib/console";
 import { useHead } from "../../lib/heads";
 import { tr } from "../../lib/i18n";
+import { entryOf, hideLines, likeness, namesPlayer, narrowLogs, playerOf, playersOf, setNarrow, sourceOf, useLogNarrow } from "../../lib/logNarrow";
 import { useServerLogs, type LogLine } from "../../lib/logStore";
+import { copyText } from "../../lib/copy";
 import { maskParts } from "../../lib/mask";
+import { ContextMenu, type ContextItem } from "../ui/ContextMenu";
 import { Icon } from "../ui/Icon";
 import { EmptyState } from "../primitives";
 import "./ConsoleOutput.css";
@@ -26,7 +29,7 @@ export function ConsoleOutput({
   emptyText?: string;
 }) {
   const logs = useServerLogs(serverId);
-  return <LogLines logs={logs} filter={filter} level={level} emptyText={logs.length ? undefined : emptyText} />;
+  return <LogLines serverId={serverId} logs={logs} filter={filter} level={level} emptyText={logs.length ? undefined : emptyText} />;
 }
 
 export function ConsoleLevels({
@@ -69,20 +72,40 @@ export function shownLogs(logs: readonly LogLine[], filter: string, levelKey: st
 }
 
 export function LogLines({
+  serverId,
   logs,
   filter,
   level = "all",
+  from,
+  to,
   emptyText,
 }: {
+  serverId: string;
   logs: readonly LogLine[];
   filter: string;
   level?: ConsoleLevel | readonly ConsoleLevel[];
+  from?: string;
+  to?: string;
   emptyText?: string;
 }) {
   const levelKey = typeof level === "string" ? level : level.join();
+  const narrow = useLogNarrow(serverId);
   const chunks = useMemo(() => {
-    return groupConsole(shownLogs(logs, filter, levelKey), true);
-  }, [logs, filter, levelKey]);
+    return groupConsole(shownLogs(narrowLogs(logs, narrow, from, to), filter, levelKey), true);
+  }, [logs, narrow, from, to, filter, levelKey]);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextItem[] } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const openMenu = (event: MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    const item = target.closest<HTMLElement>(".console-item");
+    const chunk = item ? chunks[Number(item.dataset.index)] : undefined;
+    if (!item || !chunk) return;
+    const group = item.querySelector(".console-group");
+    const at = group ? [...group.children].findIndex((one) => one.contains(target)) : -1;
+    const row = chunk.kind === "line" ? chunk.row : chunk.rows[Math.max(0, at)];
+    event.preventDefault();
+    setMenu({ x: event.clientX, y: event.clientY, items: lineItems(serverId, logs, row) });
+  };
 
   const [followTail, setFollowTail] = useState(true);
   const userMoved = useRef(false);
@@ -171,6 +194,7 @@ export function LogLines({
         onWheel={moved}
         onTouchMove={moved}
         onPointerDown={moved}
+        onContextMenu={openMenu}
         onScroll={(event) => onScroll(event.currentTarget)}
       >
         {chunks.length ? (
@@ -198,12 +222,13 @@ export function LogLines({
               );
             })}
           </div>
-        ) : emptyText ? (
+        ) : emptyText || logs.length ? (
           <div className="log-lines-empty">
-            <EmptyState icon="logs" title={emptyText} />
+            <EmptyState icon="logs" title={logs.length ? tr("No lines match this filter.") : emptyText} />
           </div>
         ) : null}
       </div>
+      {menu && <ContextMenu {...menu} onClose={closeMenu} />}
       {!followTail && (
         <button
           className="console-tail"
@@ -220,6 +245,22 @@ export function LogLines({
       )}
     </>
   );
+}
+
+function lineItems(serverId: string, logs: readonly LogLine[], row: LogLine): ContextItem[] {
+  const picked = (window.getSelection()?.toString() ?? "").trim();
+  const items: ContextItem[] = [{ label: picked ? tr("Copy") : tr("Copy line"), icon: "copy", onSelect: () => void copyText(picked || row.line) }];
+  if (row.stream === "input") return items;
+  const entry = entryOf(logs, row).line;
+  const source = sourceOf(entry);
+  const players = playersOf(logs);
+  const player = playerOf(entry) ?? players.find((one) => namesPlayer(entry, one));
+  const text = picked && !picked.includes("\n") ? picked : likeness(entry, players);
+  items.push("-");
+  if (source) items.push({ label: tr("Show only {0}", [source]), icon: "filter", onSelect: () => setNarrow(serverId, { source }) });
+  if (player) items.push({ label: tr("Show only {0}", [player]), icon: "user", onSelect: () => setNarrow(serverId, { player }) });
+  items.push({ label: text === picked ? tr("Hide lines with the selected text") : tr("Hide lines like this"), icon: "eye-off", disabled: text.length < 2, onSelect: () => void hideLines(serverId, text) });
+  return items;
 }
 
 function pieceStyle(piece: AnsiPiece): CSSProperties | undefined {

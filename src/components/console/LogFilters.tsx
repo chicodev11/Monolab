@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { tr } from "../../lib/i18n";
 import { EMPTY_FILTER, LOG_LEVELS, isEmptyFilter, toggleLevel, type LogFilter } from "../../lib/logFilter";
 import { Icon } from "../ui/Icon";
@@ -7,9 +7,11 @@ import { TimePicker } from "../ui/TimePicker";
 export function LogFilters({
   filter,
   onChange,
+  children,
 }: {
   filter: LogFilter;
   onChange: (next: LogFilter) => void;
+  children?: ReactNode;
 }) {
   const timed = filter.from !== "" || filter.to !== "";
   const [timeOpen, setTimeOpen] = useState(false);
@@ -90,6 +92,7 @@ export function LogFilters({
           </div>
         )}
       </div>
+      {children}
       <span className="live-spacer" />
       {!isEmptyFilter(filter) && (
         <button type="button" className="button ghost small" onClick={() => onChange(EMPTY_FILTER)}>

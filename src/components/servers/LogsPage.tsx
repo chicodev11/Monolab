@@ -3,13 +3,15 @@ import { useEffect, useMemo, useState } from "react";
 import { commands } from "../../lib/ipc";
 import { tk, tr, trBack } from "../../lib/i18n";
 import { date, relativeTime } from "../../lib/format";
-import { type LogLevel, isEmptyFilter, lineMatches } from "../../lib/logFilter";
+import { type LogLevel, isEmptyFilter } from "../../lib/logFilter";
+import { isNarrowed, narrowLogs, useLogNarrow } from "../../lib/logNarrow";
 import { period, useAttention } from "../../lib/polling";
 import { Banner, EmptyState, FilterTabs, IconButton, List, ListGroup, ListRow, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { CrashPanel } from "../panels/CrashPanel";
 import { LogFilters } from "../console/LogFilters";
+import { LogNarrowMenu } from "../console/LogNarrowMenu";
 import { LogLines, shownLogs } from "../console/ConsoleOutput";
 
 type Of<T extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType<T>>;
@@ -42,7 +44,7 @@ export function LogsPage({
   const [activeLogFile, setActiveLogFile] = useState("latest.log");
   const [logQuery, setLogQuery] = useState("");
   const [logLevelView, setLogLevelView] = useState<LogLevel[]>([]);
-  const [logNarrow, setLogNarrow] = useState({ source: "", from: "", to: "", name: "" });
+  const [logNarrow, setLogNarrow] = useState({ from: "", to: "" });
   const [parsedLogs, setParsedLogs] = useState<Of<typeof commands.listLogEntries>>([]);
   const [auditEntries, setAuditEntries] = useState<Of<typeof commands.listAuditEntries>>([]);
   const [crashReports, setCrashReports] = useState<Of<typeof commands.listCrashReports>>([]);
@@ -56,10 +58,7 @@ export function LogsPage({
     () => parsedLogs.map((entry) => ({ serverId: "", line: entry.line, stream: "stdout", noise: false, ansi: "" })),
     [parsedLogs],
   );
-  const narrowedLogLines = useMemo(
-    () => (logNarrow.source || logNarrow.from || logNarrow.to ? logLines.filter((log) => lineMatches(log.line, { query: "", ...logNarrow })) : logLines),
-    [logLines, logNarrow],
-  );
+  const narrow = useLogNarrow(serverId);
 
   useEffect(() => {
     let gone = false;
@@ -120,11 +119,11 @@ export function LogsPage({
     }
   }
 
-  const filtered = !isEmptyFilter({ ...logNarrow, name: "", query: logQuery, levels: logLevelView });
+  const filtered = isNarrowed(narrow) || !isEmptyFilter({ ...logNarrow, source: "", name: "", query: logQuery, levels: logLevelView });
 
   async function shareLog(fileName: string) {
     if (!fileName) return;
-    const only = filtered ? shownLogs(narrowedLogLines, logQuery, logLevelView.join()).map((log) => log.line) : null;
+    const only = filtered ? shownLogs(narrowLogs(logLines, narrow, logNarrow.from, logNarrow.to), logQuery, logLevelView.join()).map((log) => log.line) : null;
     if (only && !only.length) {
       onError(tr("No lines match this filter."));
       return;
@@ -210,13 +209,15 @@ export function LogsPage({
         {view === "read" && (
         <>
         <LogFilters
-          filter={{ ...logNarrow, query: logQuery, levels: logLevelView }}
+          filter={{ ...logNarrow, source: "", name: "", query: logQuery, levels: logLevelView }}
           onChange={(next) => {
             setLogQuery(next.query);
             setLogLevelView(next.levels);
-            setLogNarrow({ source: next.source, from: next.from, to: next.to, name: next.name });
+            setLogNarrow({ from: next.from, to: next.to });
           }}
-        />
+        >
+          <LogNarrowMenu serverId={serverId} logs={logLines} />
+        </LogFilters>
         <Dropdown
           value={readLogFile}
           onChange={(file) => {
@@ -299,7 +300,10 @@ export function LogsPage({
         </Banner>
       )}
       <LogLines
-        logs={narrowedLogLines}
+        serverId={serverId}
+        logs={logLines}
+        from={logNarrow.from}
+        to={logNarrow.to}
         filter={logQuery}
         level={logLevelView}
         emptyText={tr("No logs to show.")}
