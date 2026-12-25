@@ -6,6 +6,7 @@ import type { BlockBox, BlockEdit, BlockSkins, DriveServer, PastPoint, PlayerSpo
 import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
 import { readLookSpeed } from "../../lib/lookSpeed";
+import { useJoinGlass } from "../../lib/joinGlass";
 import { copyText } from "../../lib/copy";
 import { Icon } from "../ui/Icon";
 import { ContextMenu } from "../ui/ContextMenu";
@@ -219,6 +220,13 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   const [painting, setPainting] = useState(false);
   const repaint = useRef<() => void>(() => {});
   const packsChanged = useCallback(() => repaint.current(), []);
+  const joinGlass = useJoinGlass();
+  const joined = useRef(joinGlass);
+  useEffect(() => {
+    if (joined.current === joinGlass) return;
+    joined.current = joinGlass;
+    repaint.current();
+  }, [joinGlass]);
   const [past, setPast] = useState<PastPoint | null>(null);
   const [travelling, setTravelling] = useState(false);
   const travel = useRef<(file: string) => void>(() => {});
@@ -619,7 +627,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       dress: async (box) => {
         const found = await commands.blockSkins(serverId, looksWanted(box.names)).catch(() => null);
         if (found && !closed) merge(found);
-        return inputOf(box, skins, bank);
+        return inputOf(box, skins, bank, joined.current);
       },
       changed: () => covered(),
       ground: (key) => tiles.get(key)?.box?.y ?? null,
@@ -965,7 +973,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const made = ++tile.made;
       const told = tile.told;
       tile.told = [];
-      void mesher.run(inputOf(tile.box, skins, bank), { cells: tile.cells.slice(), light: tile.light?.slice() ?? null }, true).then((done) => {
+      void mesher.run(inputOf(tile.box, skins, bank, joined.current), { cells: tile.cells.slice(), light: tile.light?.slice() ?? null }, true).then((done) => {
         tile.drawing = false;
         if (!closed) for (const one of told) one();
         if (tile.stale && !closed && !tile.gone) {
@@ -1307,7 +1315,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         if (closed) return null;
         if (found) merge(found);
         const { cells, ...box } = drawing;
-        const input = inputOf({ ...box, colors: box.names.map(() => 0x8a8a8a), cells: "", light: "", missing: false, tints: [], biomes: "", floor: box.y }, skins, bank);
+        const input = inputOf({ ...box, colors: box.names.map(() => 0x8a8a8a), cells: "", light: "", missing: false, tints: [], biomes: "", floor: box.y }, skins, bank, joined.current);
         const done = await mesher.run(input, { cells, light: null });
         return closed ? null : ghostOf(done.built, bank);
       },
@@ -1453,7 +1461,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           if (tile.gone || closed) return;
           if (found) merge(found);
           const made = ++tile.made;
-          const done = await mesher.run(inputOf(box, skins, bank), { text: box.cells, lightText: box.light });
+          const done = await mesher.run(inputOf(box, skins, bank, joined.current), { text: box.cells, lightText: box.light });
           if (tile.gone || closed || made !== tile.made) return;
           box.cells = "";
           box.light = "";

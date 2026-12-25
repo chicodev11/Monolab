@@ -20,6 +20,7 @@ import { MEMORY_CAPS, setMemoryCap, useMemoryCap } from "../../lib/memoryCap";
 import { LOOK_SPEED, setLookSpeed, useLookSpeed } from "../../lib/lookSpeed";
 import { setFlag, useFlag } from "../../lib/alpha";
 import { setAuto3d, useAuto3d } from "../../lib/auto3d";
+import { setJoinGlass, useJoinGlass } from "../../lib/joinGlass";
 import { StaffSettings } from "../../components/staff/StaffSettings";
 import { useStaff } from "../../lib/service";
 import type { AppController } from "../useAppController";
@@ -29,6 +30,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
   const memoryCap = useMemoryCap();
   const studioOn = useFlag("studio");
   const auto3d = useAuto3d();
+  const joinGlass = useJoinGlass();
   const lookSpeed = useLookSpeed();
   const staff = useStaff() && !onWeb;
   return (
@@ -240,6 +242,21 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                         aria-label={tr("3D when zoomed in")}
                         checked={auto3d}
                         onChange={(event) => setAuto3d(event.target.checked)}
+                      />
+                      <span />
+                    </label>
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Connected glass in the 3D map")}</strong>
+                      <small>{tr("Glass blocks and panes of the same kind that touch look like one sheet, with a frame only around the outside.")}</small>
+                    </div>
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        aria-label={tr("Connected glass in the 3D map")}
+                        checked={joinGlass}
+                        onChange={(event) => setJoinGlass(event.target.checked)}
                       />
                       <span />
                     </label>

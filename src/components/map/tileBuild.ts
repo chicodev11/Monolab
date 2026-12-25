@@ -1,4 +1,5 @@
 import type { BlockLook } from "../../lib/bindings";
+import { joinsGlass, paneLayers, waysOf } from "./glassJoin";
 
 const WATER = ["water", "bubble_column"];
 const WET = ["kelp", "kelp_plant", "seagrass", "tall_seagrass"];
@@ -278,12 +279,15 @@ function kindOf(name: string, color: number, look: BlockLook | null, layers: Rec
         points = corners.map((point) => spinPoint(point, spin.axis, cos, sin, pivot));
         normal = spinPoint(normal, spin.axis, cos, sin, [0, 0, 0]);
       }
+      const spread = points.flat();
+      const uv = [...tl, ...tr, ...bl, ...br];
+      const panes = !face.join && !spin && joinsGlass(name, face.texture) ? paneLayers(face.texture, layers, layerOf(face.texture)) : null;
       kind.faces.push({
-        points: points.flat(),
+        points: spread,
         normal,
-        uv: [...tl, ...tr, ...bl, ...br],
+        uv,
         layer: layerOf(face.texture),
-        join: face.join ? { up: face.join.up, right: face.join.right, open: face.join.open, layers: face.join.sheets.map((one) => (one ? layerOf(one) : 0) || layerOf(face.texture)) } : undefined,
+        join: panes ? { ...waysOf(spread, uv), open: true, layers: panes } : face.join ? { up: face.join.up, right: face.join.right, open: face.join.open, layers: face.join.sheets.map((one) => (one ? layerOf(one) : 0) || layerOf(face.texture)) } : undefined,
         tint: face.tint,
         biome: face.biome,
         cull: !spin && edge[face.dir] ? face.dir : -1,

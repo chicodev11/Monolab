@@ -3674,6 +3674,8 @@
     "Version {0} is ready. It goes in when the server starts next.": "バージョン {0} の準備ができました。次回のサーバー起動時に入ります。",
     "A build made for this server is ready.": "このサーバー向けのビルドの準備ができました。",
     "3D when zoomed in": "拡大すると 3D",
+    "Connected glass in the 3D map": "3D マップでガラスをつなげて表示",
+    "Glass blocks and panes of the same kind that touch look like one sheet, with a frame only around the outside.": "隣り合う同じ種類のガラスブロックと板ガラスが 1 枚のように見えます。枠は外側だけに残ります。",
     "Mouse sensitivity in the 3D map": "3D マップのマウス感度",
     "How fast the view turns when you fly freely or control a player.": "自由に飛ぶときやプレイヤーを操作するときに、視点が回る速さです。",
     "Alpha. The world map turns into 3D once 32 chunks or less fit across the screen. Zoom out to go back.": "アルファ版。画面の横幅が32チャンク以下になるまで拡大すると、ワールドマップが 3D になります。縮小すると戻ります。",

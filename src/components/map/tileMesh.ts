@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { BlockBox, BlockSkins } from "../../lib/bindings";
 import { dryOf, kindFlags, leafKey, withSea, type Built, type Part, type TileInput } from "./tileBuild";
+import { joinArt, joinsGlass, paneKey } from "./glassJoin";
 import type { SkyLook } from "./skyLook";
 import type { TileDone, TileJob } from "./tileWorker";
 
@@ -8,6 +9,8 @@ const SIZE = 64;
 const HAZE = [250, 330];
 const NO_CUT = 1e9;
 const LEAF_HOLE = 0.68;
+const PANES = 15;
+const MOST_LAYERS = 1900;
 const DEEP_LIGHT = 0.42;
 const FLIGHT_LIGHT = 0.8;
 
@@ -197,12 +200,33 @@ export class Bank {
     return at;
   }
 
+  panes(path: string, layers: Record<string, number>) {
+    const url = this.files()[path];
+    if (!url || (!this.layers.has(paneKey(path, 1)) && this.count + PANES > MOST_LAYERS)) return;
+    for (let mask = 1; mask <= PANES; mask++) {
+      const key = paneKey(path, mask);
+      let at = this.layers.get(key);
+      if (at === undefined) {
+        if (this.count >= this.capacity) this.grow();
+        at = this.count++;
+        this.layers.set(key, at);
+        this.load(url, at, false, mask);
+      }
+      layers[key] = at;
+    }
+  }
+
   reload() {
     const files = this.files();
     for (const [key, at] of this.layers) if (files[key]) this.load(files[key], at, false);
     for (const [path, url] of Object.entries(files)) {
       const at = this.layers.get(leafKey(path));
       if (at !== undefined) this.load(url, at, true);
+      for (let mask = 1; mask <= PANES; mask++) {
+        const pane = this.layers.get(paneKey(path, mask));
+        if (pane === undefined) break;
+        this.load(url, pane, false, mask);
+      }
     }
   }
 
@@ -211,7 +235,7 @@ export class Bank {
     this.atlas.value.needsUpdate = true;
   }
 
-  private load(url: string, at: number, leaf: boolean) {
+  private load(url: string, at: number, leaf: boolean, mask = 0) {
     const image = new Image();
     const held = new Promise<void>((done) => {
       image.addEventListener("load", () => done());
@@ -230,7 +254,8 @@ export class Bank {
       pen.translate(0, SIZE);
       pen.scale(1, -1);
       pen.drawImage(image, 0, 0, tall ? side : image.naturalWidth, tall ? side : image.naturalHeight, 0, 0, SIZE, SIZE);
-      this.data.set(fillHoles(pen.getImageData(0, 0, SIZE, SIZE).data, leaf), at * SIZE * SIZE * 4);
+      const art = pen.getImageData(0, 0, SIZE, SIZE).data;
+      this.data.set(fillHoles(mask ? joinArt(art, SIZE, mask) : art, leaf), at * SIZE * SIZE * 4);
       this.flush();
     };
     image.src = url;
@@ -263,7 +288,7 @@ export class Bank {
 
 export const EDGE = 1;
 
-export function inputOf(box: BlockBox, skins: BlockSkins, bank: Bank): TileInput {
+export function inputOf(box: BlockBox, skins: BlockSkins, bank: Bank, joined = false): TileInput {
   const layers: Record<string, number> = {};
   const { names, colors } = withSea(box.names, box.colors);
   const looks = names.map((name) => {
@@ -274,6 +299,7 @@ export function inputOf(box: BlockBox, skins: BlockSkins, bank: Bank): TileInput
       if (look.cross) layers[look.cross] = bank.layer(look.cross);
       for (const part of look.boxes) for (const face of part.faces) {
         add(face.texture);
+        if (joined && !face.join && joinsGlass(name, face.texture)) bank.panes(face.texture, layers);
         for (const sheet of face.join?.sheets ?? []) if (sheet) add(sheet);
       }
       for (const quad of look.quads) add(quad.texture);

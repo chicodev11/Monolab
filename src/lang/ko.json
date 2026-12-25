@@ -3331,6 +3331,8 @@
     "Version {0} is ready. It goes in when the server starts next.": "버전 {0}이(가) 준비됐어요. 다음에 서버를 시작할 때 적용돼요.",
     "A build made for this server is ready.": "이 서버에 맞는 빌드가 준비됐어요.",
     "3D when zoomed in": "확대하면 3D로 보기",
+    "Connected glass in the 3D map": "3D 맵에서 유리 이어 보기",
+    "Glass blocks and panes of the same kind that touch look like one sheet, with a frame only around the outside.": "맞닿은 같은 유리 블록과 유리판이 한 장처럼 보여요. 테두리는 바깥쪽에만 남아요.",
     "Mouse sensitivity in the 3D map": "3D 맵 마우스 감도",
     "How fast the view turns when you fly freely or control a player.": "자유롭게 날거나 플레이어를 조종할 때 화면이 도는 빠르기예요.",
     "Alpha. The world map turns into 3D once 32 chunks or less fit across the screen. Zoom out to go back.": "알파. 월드 지도를 화면 가로가 32청크 이하가 될 때까지 확대하면 3D로 바뀌어요. 축소하면 다시 지도로 돌아와요.",
