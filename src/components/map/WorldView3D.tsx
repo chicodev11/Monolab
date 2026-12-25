@@ -22,8 +22,9 @@ import { FASTEST, STRIDE, posePlayer, type Dress, type Limbs } from "./playerMod
 import { putCell } from "./deepSlices";
 import { DeepView } from "./deepView";
 import { FarView } from "./farView";
+import { drawsNative, nativeGroup, nativeRedraw, nativeTile } from "./tileNative";
 import { closestGaps, gapsInside, tilesOf } from "./gaps";
-import { looksWanted, type Built } from "./tileBuild";
+import { looksWanted } from "./tileBuild";
 import { Bank, EDGE, MESH_WORKERS, Mesher, disposeTile, ghostOf, groupOf, inputOf } from "./tileMesh";
 import { HeightPanel } from "./HeightPanel";
 import { arrangeLabels, onScreen } from "./nameLabel";
@@ -556,6 +557,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           Object.assign(files, found.files);
           if (found.waiting) waitMods();
         }
+        askedLooks.clear();
         skins.looks = looks;
         skins.files = files;
         bank.reload();
@@ -592,8 +594,41 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       scene.remove(old);
       disposeTile(old);
     };
-    const readBox = (tx: number, tz: number, whole: boolean) =>
-      commands.blockBox(serverId, { world, x0: tx * TILE - EDGE, y0: -64, z0: tz * TILE - EDGE, x1: tx * TILE + TILE - 1 + EDGE, y1: 319, z1: tz * TILE + TILE - 1 + EDGE, deep: whole, packed: true, past: pastFile }, []);
+    const areaOf = (tx: number, tz: number, whole: boolean) => ({ world, x0: tx * TILE - EDGE, y0: -64, z0: tz * TILE - EDGE, x1: tx * TILE + TILE - 1 + EDGE, y1: 319, z1: tz * TILE + TILE - 1 + EDGE, deep: whole, packed: true, past: pastFile });
+    const readBox = (tx: number, tz: number, whole: boolean) => commands.blockBox(serverId, areaOf(tx, tz, whole), []);
+    const askedLooks = new Set<string>();
+    const learn = async (names: string[]) => {
+      const wanted = looksWanted(names).filter((name) => !skins.looks[name] && !askedLooks.has(name));
+      if (!wanted.length) return;
+      const found = await commands.blockSkins(serverId, wanted).catch(() => null);
+      if (!found || closed) return;
+      if (!found.waiting) for (const name of wanted) askedLooks.add(name);
+      merge(found);
+    };
+    const readTile = async (tx: number, tz: number, gone: () => boolean, first: boolean) => {
+      const made = drawsNative() ? await nativeTile(serverId, areaOf(tx, tz, false), joined.current) : null;
+      if (gone()) return null;
+      if (made?.box) {
+        await learn(made.box.names);
+        return gone() ? null : { box: made.box, cells: made.cells, light: made.light, ground: made.ground, group: nativeGroup(made, bank) };
+      }
+      const box = await readBox(tx, tz, false);
+      if (gone()) return null;
+      await learn(box.names);
+      if (gone()) return null;
+      const done = await mesher.run(inputOf(box, skins, bank, joined.current), { text: box.cells, lightText: box.light }, first);
+      if (gone()) return null;
+      box.cells = "";
+      box.light = "";
+      return { box, cells: done.cells, light: done.light, ground: done.ground, group: groupOf(done.built, bank) };
+    };
+    const redrawn = async (tile: Tile) => {
+      if (!tile.box || !tile.cells) return null;
+      const made = drawsNative() ? await nativeRedraw(serverId, tile.box, tile.cells, tile.light, joined.current).catch(() => null) : null;
+      if (made) return nativeGroup(made, bank);
+      const done = await mesher.run(inputOf(tile.box, skins, bank, joined.current), { cells: tile.cells.slice(), light: tile.light?.slice() ?? null }, true);
+      return groupOf(done.built, bank);
+    };
     let sunk = 0;
     let picked: number | null = null;
     let flyer: { yaw: number; pitch: number; speed: { x: number; y: number; z: number }; tick: number; layer: number | null } | null = null;
@@ -955,14 +990,13 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const url = renderer.domElement.toDataURL("image/png");
       return url.slice(url.indexOf(",") + 1);
     };
-    const place = (tile: Tile, built: Built) => {
+    const place = (tile: Tile, group: THREE.Group) => {
       if (!tile.box) return;
       if (tile.group) {
         scene.remove(tile.group);
         disposeTile(tile.group);
       }
       placed += 1;
-      const group = groupOf(built, bank);
       group.position.set(tile.box.x - origin.x, tile.box.y, tile.box.z - origin.z);
       tile.group = group;
       scene.add(group);
@@ -978,15 +1012,19 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const made = ++tile.made;
       const told = tile.told;
       tile.told = [];
-      void mesher.run(inputOf(tile.box, skins, bank, joined.current), { cells: tile.cells.slice(), light: tile.light?.slice() ?? null }, true).then((done) => {
+      void redrawn(tile).then((group) => {
         tile.drawing = false;
         if (!closed) for (const one of told) one();
         if (tile.stale && !closed && !tile.gone) {
           tile.stale = false;
           redraw(tile);
         }
-        if (closed || tile.gone || (made !== tile.made && !tile.drawing)) return;
-        place(tile, done.built);
+        if (!group) return;
+        if (closed || tile.gone || (made !== tile.made && !tile.drawing)) {
+          disposeTile(group);
+          return;
+        }
+        place(tile, group);
         draw();
       });
     };
@@ -1479,18 +1517,11 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       filling.add(key);
       const file = pastFile;
       const [tx, tz] = key.split(",").map(Number);
-      void readBox(tx, tz, false)
-        .then(async (box) => {
-          const off = () => closed || tile.gone || file !== pastFile;
-          if (off()) return;
-          const found = await commands.blockSkins(serverId, looksWanted(box.names)).catch(() => null);
-          if (off()) return;
-          if (found) merge(found);
-          const made = ++tile.made;
-          const done = await mesher.run(inputOf(box, skins, bank, joined.current), { text: box.cells, lightText: box.light }, true);
-          if (off() || made !== tile.made) return;
-          box.cells = "";
-          box.light = "";
+      void readTile(tx, tz, () => closed || tile.gone || file !== pastFile, true)
+        .then((done) => {
+          if (!done) return;
+          const { box } = done;
+          tile.made++;
           tile.box = box;
           tile.cells = done.cells;
           tile.light = done.light;
@@ -1498,7 +1529,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
             const next = { low: Math.min(was.low, box.floor), high: Math.max(was.high, box.y + box.height) };
             return next.low === was.low && next.high === was.high ? was : next;
           });
-          place(tile, done.built);
+          place(tile, done.group);
           building = building.then(() => catchUp(tile)).catch(() => {});
           stand();
           draw();
@@ -1531,17 +1562,11 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0, told: [] };
       tiles.set(key, tile);
       busy++;
-      void readBox(tx, tz, false)
-        .then(async (box) => {
-          if (tile.gone || closed) return;
-          const found = await commands.blockSkins(serverId, looksWanted(box.names)).catch(() => null);
-          if (tile.gone || closed) return;
-          if (found) merge(found);
-          const made = ++tile.made;
-          const done = await mesher.run(inputOf(box, skins, bank, joined.current), { text: box.cells, lightText: box.light });
-          if (tile.gone || closed || made !== tile.made) return;
-          box.cells = "";
-          box.light = "";
+      void readTile(tx, tz, () => tile.gone || closed, false)
+        .then((done) => {
+          if (!done) return;
+          const { box } = done;
+          tile.made++;
           if (!ground.known) {
             const found = done.ground === null || flyer ? null : box.y + done.ground;
             if (found !== null && Math.abs(controls.target.x + origin.x - (tx + 0.5) * TILE) <= TILE && Math.abs(controls.target.z + origin.z - (tz + 0.5) * TILE) <= TILE) {
@@ -1560,7 +1585,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           tile.cells = done.cells;
           tile.light = done.light;
           fade(key);
-          place(tile, done.built);
+          place(tile, done.group);
           building = building.then(() => catchUp(tile)).catch(() => {});
           stand();
           setLoading(false);

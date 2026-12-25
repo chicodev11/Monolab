@@ -13,6 +13,7 @@ mod geckolib;
 pub mod keep;
 pub mod mappacks;
 pub mod mapshare;
+pub mod mesher;
 mod mobcode;
 pub mod mobs;
 pub mod modjars;

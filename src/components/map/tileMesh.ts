@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { BlockBox, BlockSkins } from "../../lib/bindings";
 import { dryOf, kindFlags, leafKey, withSea, type Built, type Part, type TileInput } from "./tileBuild";
 import { joinArt, joinsGlass, paneKey } from "./glassJoin";
+import { PULL, PULL_HEAD, ShapeBook } from "./quadShapes";
 import type { SkyLook } from "./skyLook";
 import type { TileDone, TileJob } from "./tileWorker";
 
@@ -48,26 +49,29 @@ const LIT = `bool cutOpen = airCut < 1e8;
 	outgoingLight = dimmed(outgoingLight, vFar);
 	outgoingLight = mix(outgoingLight, airHaze, smoothstep(airRange.x, airRange.y, min(distance(vFar, airFocus), distance(vFar, cameraPosition.xz))));`;
 
-function patch<T extends THREE.Material>(material: T, atlas: { value: THREE.Texture }, air: Air | null = null): T {
+function patch<T extends THREE.Material>(material: T, atlas: { value: THREE.Texture }, air: Air | null = null, shapes: { value: THREE.Texture } | null = null): T {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.atlas = atlas;
+    if (shapes) shader.uniforms.quadShapes = shapes;
     shader.vertexShader =
-      "attribute float layer;\nattribute vec2 tuv;\nvarying float vLayer;\nvarying vec2 vTuv;\n" +
-      shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvLayer = layer;\nvTuv = tuv;");
+      (shapes ? PULL_HEAD : "attribute float layer;\nattribute vec2 tuv;\n") +
+      "varying float vLayer;\nvarying vec2 vTuv;\n" +
+      shader.vertexShader.replace("#include <begin_vertex>", shapes ? "vec3 transformed = quadPosition;\nvLayer = float(quadSpot.y & 4095u);\nvTuv = quadUv;" : "#include <begin_vertex>\nvLayer = layer;\nvTuv = tuv;");
+    if (shapes) shader.vertexShader = shader.vertexShader.replace("#include <uv_vertex>", `#include <uv_vertex>\n${PULL}`).replaceAll("#include <beginnormal_vertex>", "vec3 objectNormal = quadNormal;");
     shader.fragmentShader =
-      "uniform highp sampler2DArray atlas;\nvarying float vLayer;\nvarying vec2 vTuv;\n" +
-      shader.fragmentShader.replace("#include <map_fragment>", "diffuseColor *= texture(atlas, vec3(vTuv, floor(vLayer + 0.5)));");
+      `uniform highp sampler2DArray atlas;\nvarying float vLayer;\nvarying vec2 vTuv;\n${shapes ? "varying vec4 vTint;\n" : ""}` +
+      shader.fragmentShader.replace("#include <map_fragment>", `diffuseColor *= ${shapes ? "vTint * " : ""}texture(atlas, vec3(vTuv, floor(vLayer + 0.5)));`);
     if (!air) return;
     Object.assign(shader.uniforms, { airLight: air.light, airShade: air.shade, airHaze: air.haze, airFocus: air.focus, airCut: air.cut, airDeep: air.deep, airRange: air.range, airFull: air.full, airKnown: air.known, airKnownAt: air.knownAt });
     shader.vertexShader =
-      "attribute vec4 lit;\nvarying vec4 vLit;\nvarying vec2 vFar;\nvarying float vHigh;\n" +
-      shader.vertexShader.replace("vTuv = tuv;", "vTuv = tuv;\nvLit = lit;\nvec4 airSpot = modelMatrix * vec4(transformed, 1.0);\nvFar = airSpot.xz;\nvHigh = airSpot.y;");
+      `${shapes ? "" : "attribute vec4 lit;\n"}varying vec4 vLit;\nvarying vec2 vFar;\nvarying float vHigh;\n` +
+      shader.vertexShader.replace(/vTuv = (tuv|quadUv);/, (found) => `${found}\nvLit = ${shapes ? "quadLit" : "lit"};\nvec4 airSpot = modelMatrix * vec4(transformed, 1.0);\nvFar = airSpot.xz;\nvHigh = airSpot.y;`);
     shader.fragmentShader =
       "uniform vec3 airLight;\nuniform float airShade;\nuniform vec3 airHaze;\nuniform vec2 airFocus;\nuniform float airCut;\nuniform float airDeep;\nuniform float airFull;\nuniform vec2 airRange;\nvarying vec4 vLit;\nvarying vec2 vFar;\nvarying float vHigh;\n" +
       KNOWN +
       shader.fragmentShader.replace("#include <shadowmap_pars_fragment>", "#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>").replace(OUTGOING, LIT);
   };
-  material.customProgramCacheKey = () => (air ? "atlas-lit" : "atlas");
+  material.customProgramCacheKey = () => `atlas${air ? "-lit" : ""}${shapes ? "-quick" : ""}`;
   return material;
 }
 
@@ -108,6 +112,8 @@ export class Bank {
   readonly clear: THREE.MeshLambertMaterial;
   readonly ghost: THREE.MeshLambertMaterial;
   readonly depth: THREE.MeshDepthMaterial;
+  readonly shapes = new ShapeBook();
+  readonly quick: Record<"solid" | "plants" | "clear" | "depth", THREE.Material>;
   constructor(private files: () => Record<string, string>, private changed: () => void) {
     this.capacity = 256;
     this.data = new Uint8Array(SIZE * SIZE * 4 * this.capacity);
@@ -118,6 +124,13 @@ export class Bank {
     this.clear = patch(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.02 }), this.atlas, this.air);
     this.ghost = patch(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false, alphaTest: 0.02, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), this.atlas, this.air);
     this.depth = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.35, side: THREE.DoubleSide }), this.atlas);
+    const pulled = <T extends THREE.Material>(material: T, air: Air | null) => patch(material, this.atlas, air, this.shapes.texture);
+    this.quick = {
+      solid: pulled(new THREE.MeshLambertMaterial({ alphaTest: 0.35 }), this.air),
+      plants: pulled(new THREE.MeshLambertMaterial({ alphaTest: 0.35, side: THREE.DoubleSide }), this.air),
+      clear: pulled(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, alphaTest: 0.02 }), this.air),
+      depth: pulled(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.35, side: THREE.DoubleSide }), null),
+    };
   }
 
   private make() {
@@ -198,6 +211,14 @@ export class Bank {
     this.layers.set(key, at);
     this.load(url, at, leaf);
     return at;
+  }
+
+  sheet(key: string) {
+    const [path, kind = ""] = key.split("#");
+    if (!kind) return this.layer(path);
+    if (kind === "leaf") return this.layer(path, true);
+    if (!this.layers.has(key)) this.panes(path, {});
+    return this.layers.get(key) ?? this.layer(path);
   }
 
   panes(path: string, layers: Record<string, number>) {
@@ -282,7 +303,8 @@ export class Bank {
 
   dispose() {
     this.atlas.value.dispose();
-    for (const one of [this.solid, this.plants, this.clear, this.ghost, this.depth]) one.dispose();
+    this.shapes.dispose();
+    for (const one of [this.solid, this.plants, this.clear, this.ghost, this.depth, ...Object.values(this.quick)]) one.dispose();
   }
 }
 
@@ -354,13 +376,15 @@ export const MESH_WORKERS = Math.min(
 );
 
 export class Mesher {
-  private workers: Worker[];
-  private idle: number[];
+  private workers: Worker[] = [];
+  private idle: number[] = [];
   private queue: TileJob[] = [];
   private next = 0;
   private waiting = new Map<number, (done: TileDone) => void>();
-  constructor(count = MESH_WORKERS) {
-    this.workers = Array.from({ length: count }, () => {
+  constructor(private count = MESH_WORKERS) {}
+  private open() {
+    if (this.workers.length) return;
+    this.workers = Array.from({ length: this.count }, () => {
       const worker = new Worker(new URL("./tileWorker.ts", import.meta.url), { type: "module" });
       worker.onmessage = (event: MessageEvent<TileDone>) => {
         const done = this.waiting.get(event.data.job);
@@ -378,6 +402,7 @@ export class Mesher {
       this.workers[this.idle.shift()!].postMessage(this.queue.shift());
   }
   run(input: TileInput, source: { cells: Uint16Array; light: Uint8Array | null } | { text: string; lightText: string }, first = false) {
+    this.open();
     const job = ++this.next;
     return new Promise<TileDone>((done) => {
       this.waiting.set(job, done);

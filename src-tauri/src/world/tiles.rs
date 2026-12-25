@@ -3,11 +3,34 @@ use crate::*;
 
 pub(crate) const TILE: u32 = 128;
 
+#[derive(serde::Deserialize)]
+struct MeshAsk {
+    area: world::blockview::BlockArea,
+    joined: bool,
+}
+
 pub(crate) fn map_tile_protocol(app: AppHandle, request: tauri::http::Request<Vec<u8>>, responder: tauri::UriSchemeResponder) {
     tauri::async_runtime::spawn(async move {
         let uri = request.uri();
         let probe = uri.query().is_some_and(|query| query.split('&').any(|one| one == "probe"));
         let parts: Vec<String> = uri.path().trim_start_matches('/').split('/').map(web::unescape).collect();
+        if let [kind, id, ask] = parts.as_slice() {
+            let answer = match kind.as_str() {
+                "mesh" => match serde_json::from_str::<MeshAsk>(ask) {
+                    Ok(ask) => drawn_tile(app, id, ask.area, ask.joined).await,
+                    Err(_) => Err("Bad map tile address.".to_string()),
+                },
+                "redraw" => redrawn_tile(app, id, request.body().clone()).await,
+                _ => Err("Bad map tile address.".to_string()),
+            };
+            let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*").header("Cache-Control", "no-store");
+            let response = match answer {
+                Ok(bytes) => builder.status(200).header("Content-Type", "application/octet-stream").body(bytes),
+                Err(error) => builder.status(500).header("Content-Type", "text/plain; charset=utf-8").body(error.into_bytes()),
+            };
+            responder.respond(response.unwrap_or_else(|_| tauri::http::Response::new(Vec::new())));
+            return;
+        }
         let answer = match parts.as_slice() {
             [id, layer, z, tx, ty, mode] => match (z.parse(), tx.parse(), ty.parse()) {
                 (Ok(z), Ok(tx), Ok(ty)) => map_tile_png(app, id.clone(), Some(layer.clone()), z, tx, ty, mode == "n").await,

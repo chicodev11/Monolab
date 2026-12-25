@@ -97,6 +97,13 @@ pub struct BlockBox {
     pub floor: i32,
 }
 
+pub struct Raw {
+    pub view: BlockBox,
+    pub cells: Vec<u16>,
+    pub light: Vec<u8>,
+    pub columns: Vec<u8>,
+}
+
 #[derive(Deserialize)]
 pub(super) struct Chunk {
     #[serde(default)]
@@ -932,7 +939,18 @@ impl Reader {
         }
     }
 
-    pub fn finish(mut self, palette: &Palette, extra: &[String]) -> BlockBox {
+    pub fn finish(self, palette: &Palette, extra: &[String]) -> BlockBox {
+        let packed = self.packed;
+        let Raw { mut view, cells, light, columns } = self.raw(palette, extra);
+        view.cells = cells_text(&cells, packed);
+        view.light = light_text(&light, packed);
+        if !columns.is_empty() {
+            view.biomes = base64::engine::general_purpose::STANDARD.encode(&columns);
+        }
+        view
+    }
+
+    pub fn raw(mut self, palette: &Palette, extra: &[String]) -> Raw {
         for one in extra.iter().take(MAX_EXTRA) {
             self.id(one);
         }
@@ -971,7 +989,10 @@ impl Reader {
             b.y0 = low;
             b.y1 = top;
         }
-        BlockBox {
+        let (cells, light) = (cells.to_vec(), light.to_vec());
+        let tints = self.biome_names.iter().flat_map(|name| palette.tints(palette.biomes.get(name))).collect();
+        let columns = if self.biome_names.is_empty() { Vec::new() } else { self.column_biome };
+        let view = BlockBox {
             x: b.x0,
             y: b.y0,
             z: b.z0,
@@ -980,18 +1001,15 @@ impl Reader {
             depth: b.depth(),
             names: self.names,
             colors,
-            cells: cells_text(cells, self.packed),
-            light: light_text(light, self.packed),
+            cells: String::new(),
+            light: String::new(),
             missing: self.missing,
             gaps: self.gaps,
             floor,
-            tints: self.biome_names.iter().flat_map(|name| palette.tints(palette.biomes.get(name))).collect(),
-            biomes: if self.biome_names.is_empty() {
-                String::new()
-            } else {
-                base64::engine::general_purpose::STANDARD.encode(&self.column_biome)
-            },
-        }
+            tints,
+            biomes: String::new(),
+        };
+        Raw { view, cells, light, columns }
     }
 }
 
