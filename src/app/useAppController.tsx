@@ -546,7 +546,6 @@ export function useAppController() {
     ) : null;
   const [remotePick, setRemotePick] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [noticeLeaving, setNoticeLeaving] = useState(false);
   const [noticePending, setNoticePending] = useState(false);
   const [noticeMorph, setNoticeMorph] = useState<string | null>(null);
   const [noticeAct, setNoticeAct] = useState<{ text: string; label: string; run: () => void } | null>(null);
@@ -567,8 +566,6 @@ export function useAppController() {
     setNoticeMorph(text);
     setNotice((now) => now ?? text);
   }
-  const stoppingRef = useRef<Map<string, string>>(new Map());
-  const [errorLeaving, setErrorLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useLayoutEffect(() => {
     if (isCancelled(error)) setError(null);
@@ -1174,7 +1171,7 @@ export function useAppController() {
     ))) return;
     await call(async () => {
       for (const one of running) await commands.stopInstance(one.id);
-    }, tr("Stopping {0, plural, one {# server} other {# servers}}.", [running.length]));
+    });
   }
   async function renameGroup(group: string) {
     const next = (await askText(tr("Rename group"), tr("Group name"), group, tr("Rename")))?.trim();
@@ -1390,41 +1387,19 @@ type FileMove = { from: string; to: string };
       lastNoticeRef.current = notice;
       setNoticeKey((key) => key + 1);
     }
-    setNoticeLeaving(false);
-    const life = noticePending ? 60_000 : NOTICE_LIFE;
-    const fade = window.setTimeout(() => setNoticeLeaving(true), life - 220);
-    const gone = window.setTimeout(() => setNotice(null), life);
-    return () => {
-      window.clearTimeout(fade);
-      window.clearTimeout(gone);
-    };
+    const gone = window.setTimeout(() => setNotice(null), noticePending ? 60_000 : NOTICE_LIFE);
+    return () => window.clearTimeout(gone);
   }, [notice, noticeMorph, noticePending]);
   useEffect(() => {
-    for (const [id, name] of stoppingRef.current) {
-      const one = instances.find((instance) => instance.id === id);
-      if (!one || one.status === "stopped" || one.status === "crashed") {
-        stoppingRef.current.delete(id);
-        morphNotice(tr("Stopped {0}.", [name]));
-      }
-    }
-  }, [instances]);
-  useEffect(() => {
     if (!error) return;
-    setErrorLeaving(false);
-    const fade = window.setTimeout(() => setErrorLeaving(true), ERROR_LIFE - 220);
     const gone = window.setTimeout(() => setError(null), ERROR_LIFE);
-    return () => {
-      window.clearTimeout(fade);
-      window.clearTimeout(gone);
-    };
+    return () => window.clearTimeout(gone);
   }, [error]);
   function dismissError() {
-    setErrorLeaving(true);
-    window.setTimeout(() => setError(null), 220);
+    setError(null);
   }
   function dismissNotice() {
-    setNoticeLeaving(true);
-    window.setTimeout(() => setNotice(null), 220);
+    setNotice(null);
   }
   useEffect(() => {
     const move = (event: PointerEvent) => dragInstance(event);
@@ -1653,7 +1628,6 @@ ${payload.plugin}`;
     const settled = Date.now() - startingServer.at > 3_000;
     if (!current || ((current.status === "stopped" || current.status === "crashed") && settled)) {
       setStartingServer(null);
-      morphNotice(tr("{0} stopped.", [startingServer.name]));
       return;
     }
     if (current.ready) {
@@ -2131,10 +2105,7 @@ ${payload.plugin}`;
       ))
     )
       return;
-    await call(
-      () => commands.forceStopInstance(instance.id),
-      tr("Terminated {0}.", [instance.name]),
-    );
+    await call(() => commands.forceStopInstance(instance.id));
   }
   async function purgeTrash(entry: TrashEntry) {
     if (
@@ -2194,7 +2165,6 @@ ${payload.plugin}`;
       return;
     try {
       await commands.killJavaProcess(proc.pid);
-      setNotice(tr("Terminated {0}.", [proc.label]));
       await refreshJavaProcs();
       void refreshInstances();
     } catch (cause) {
@@ -2990,12 +2960,7 @@ ${payload.plugin}`;
         if (instance.remoteHost) setConsoleWatch({ id: instance.id, until: Date.now() + CONSOLE_WAIT_MS });
       }
     }
-    if (!starting) {
-      stoppingRef.current.set(instance.id, instance.name);
-      setConsoleWatch(null);
-    }
-    if (starting) dismissNotice();
-    else showPending(tr("Stopping {0}.", [instance.name]));
+    if (!starting) setConsoleWatch(null);
     const ok = await call(() =>
       instance.status === "running"
         ? commands.stopInstance(instance.id)
@@ -3003,8 +2968,6 @@ ${payload.plugin}`;
     );
     if (!ok) {
       setStartingServer(null);
-      stoppingRef.current.delete(instance.id);
-      dismissNotice();
       if (starting) {
         setConsoleWatch(null);
       }
@@ -5906,7 +5869,6 @@ ${payload.plugin}`;
     enableDesktopAlerts,
     enrichAddons,
     error,
-    errorLeaving,
     explorerPane,
     exportMrpack,
     exportSettings,
@@ -6031,7 +5993,6 @@ ${payload.plugin}`;
     notice,
     noticeAct,
     noticeKey,
-    noticeLeaving,
     noticeMorph,
     noticePending,
     onNode,
@@ -6234,7 +6195,6 @@ ${payload.plugin}`;
     setDropping,
     setEditorCursor,
     setError,
-    setErrorLeaving,
     setFileContent,
     setFileImage,
     setFileQuery,
@@ -6281,7 +6241,6 @@ ${payload.plugin}`;
     setNbtTick,
     setNotice,
     setNoticeKey,
-    setNoticeLeaving,
     setNoticeMorph,
     setNoticePending,
     setOnNode,
@@ -6396,7 +6355,6 @@ ${payload.plugin}`;
     stashActive,
     stopGroup,
     stopSpark,
-    stoppingRef,
     suggestedName,
     swapVersion,
     switchLanguage,

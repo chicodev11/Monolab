@@ -98,7 +98,25 @@ function settleDialogs(gone: { node: HTMLElement; parent: Node; next: Node | nul
 
 const places = new WeakMap<Element, number>();
 
-function settleStack() {
+function slideOut(copy: HTMLElement) {
+  const gap = parseFloat(getComputedStyle(copy.parentElement ?? copy).rowGap) || 0;
+  const height = copy.offsetHeight;
+  copy.style.overflow = "hidden";
+  copy.animate([{ opacity: 1, translate: "0 0" }, { opacity: 0, translate: "100% 0", offset: 0.6 }, { opacity: 0, translate: "100% 0" }], {
+    duration: STACK_MS,
+    easing: "ease-out",
+    fill: "forwards",
+  });
+  copy.animate(
+    [
+      { height: `${height}px`, minHeight: "0px", marginBottom: "0px" },
+      { height: "0px", minHeight: "0px", paddingTop: "0px", paddingBottom: "0px", borderWidth: "0px", marginBottom: `-${gap}px` },
+    ],
+    { duration: STACK_MS, easing: GLIDE, fill: "forwards" },
+  );
+}
+
+function settleStack(glide: boolean) {
   const stack = document.querySelector(STACK);
   if (!stack) return;
   for (const one of stack.children) {
@@ -106,7 +124,7 @@ function settleStack() {
     const before = places.get(one);
     const now = one.offsetTop;
     places.set(one, now);
-    if (before === undefined || before === now) continue;
+    if (!glide || before === undefined || before === now || one.classList.contains("leaving")) continue;
     one.animate([{ translate: `0 ${before - now}px` }, { translate: "0 0" }], { duration: STACK_MS, easing: "ease-in-out" });
   }
 }
@@ -170,7 +188,6 @@ function watchSizes() {
 function watchLeaving(records: MutationRecord[]) {
   if (records.some(({ addedNodes }) => addedNodes.length > 0)) watchSizes();
   if (stillMotion()) return;
-  if (records.some(({ target }) => target instanceof Element && target.matches(STACK))) settleStack();
   const fresh = new Set<Node>();
   for (const record of records) record.addedNodes.forEach((node) => fresh.add(node));
   const dialogs: { node: HTMLElement; parent: Node; next: Node | null }[] = [];
@@ -193,6 +210,8 @@ function watchLeaving(records: MutationRecord[]) {
         leave(node, target, nextSibling, LEAVE_MS, (copy) =>
           copy.animate([{ opacity: 1, scale: 1, translate: "0 0" }, { opacity: 0, scale: 0.96, translate: "0 4px" }], { duration: LEAVE_MS, easing: "ease", fill: "forwards" }),
         );
+      } else if (target.matches(STACK)) {
+        leave(node, target, nextSibling, STACK_MS, slideOut);
       } else if (row && node.matches(ROW_ITEM)) {
         leave(node, target, nextSibling, ROW_MS, (copy) => {
           const { shut, open } = squeeze(copy);
@@ -208,6 +227,8 @@ function watchLeaving(records: MutationRecord[]) {
     }
   }
   settleDialogs(dialogs);
+  const stacked = records.filter(({ target }) => target instanceof Element && target.matches(STACK));
+  if (stacked.length) settleStack(!stacked.some(({ removedNodes }) => removedNodes.length > 0));
 }
 
 export function watchMotion() {

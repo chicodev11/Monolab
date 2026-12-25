@@ -13,10 +13,11 @@ import { TeamAgentAsks, askWords } from "../components/dialogs/TeamAgentAsks";
 import { BlockProposalAsk } from "../components/dialogs/BlockProposalAsk";
 import { statusInfo, shownStatus, date, fileSize, relativeTime } from "../lib/format";
 import { CHANGELOG_URL } from "./shared";
+import { Toast } from "../components/ui/Toast";
 import type { AppController } from "./useAppController";
 
 export function Overlays({ app }: { app: AppController }) {
-  const { answerInvite, ask, browsePath, browseTo, call, closeBlockedBy, closeContextMenu, confirmAction, contextMenu, dbHostsOpen, desktopAlertsEnabled, dismissError, dismissNotice, error, errorLeaving, installUpdate, invitePops, notice, noticeAct, noticeKey, noticeLeaving, noticeMorph, noticePending, openExternal, refresh, reloadPanelHosts, reloadSshHosts, reloadTrash, selected, sessionOpen, setAsk, setCloseBlockedBy, setDbHostsOpen, setDbHostsSeen, setError, setInvitePops, setNotice, setSessionOpen, setShotView, setTrashList, setUpdateSnoozed, shotView, trashBusy, trashList, updateSnoozed, updateState } = app;
+  const { answerInvite, ask, browsePath, browseTo, call, closeBlockedBy, closeContextMenu, confirmAction, contextMenu, dbHostsOpen, desktopAlertsEnabled, dismissError, dismissNotice, error, installUpdate, invitePops, notice, noticeAct, noticeKey, noticeMorph, noticePending, openExternal, refresh, reloadPanelHosts, reloadSshHosts, reloadTrash, selected, sessionOpen, setAsk, setCloseBlockedBy, setDbHostsOpen, setDbHostsSeen, setError, setInvitePops, setNotice, setSessionOpen, setShotView, setTrashList, setUpdateSnoozed, shotView, trashBusy, trashList, updateSnoozed, updateState } = app;
   const sessionTabs = sessionOpen && (
     <SegmentedControl
       value={sessionOpen.tab}
@@ -402,37 +403,22 @@ export function Overlays({ app }: { app: AppController }) {
           </div>
         )}
         {notice && (
-          <div className={`toast-line ${noticeLeaving ? "leaving" : ""}`} key={noticeKey}>
-          <button
-            className={`toast ${noticePending ? "pending" : ""}`}
-            onClick={() => dismissNotice()}
-          >
-            {noticePending ? (
-              <span className="toast-spin"><Icon name="refresh" /></span>
-            ) : (
-              <Icon name="check" />
+          <div className="toast-line" key={noticeKey}>
+            <Toast text={trBack(noticeMorph ?? notice)} kind={noticePending ? "pending" : "done"} onClose={dismissNotice} />
+            {noticeAct && noticeAct.text === (noticeMorph ?? notice) && (
+              <button
+                className="toast-act"
+                onClick={() => {
+                  dismissNotice();
+                  noticeAct.run();
+                }}
+              >
+                {noticeAct.label}
+              </button>
             )}
-            <span className="toast-text">{trBack(noticeMorph ?? notice)}</span>
-          </button>
-          {noticeAct && noticeAct.text === (noticeMorph ?? notice) && (
-            <button
-              className="toast-act"
-              onClick={() => {
-                dismissNotice();
-                noticeAct.run();
-              }}
-            >
-              {noticeAct.label}
-            </button>
-          )}
           </div>
         )}
-        {error && (
-          <div className={`toast error ${errorLeaving ? "leaving" : ""}`} role="alert" onClick={() => dismissError()}>
-            <Icon name="alert" />
-            <span>{trBack(error)}</span>
-          </div>
-        )}
+        {error && <Toast key={error} text={trBack(error)} kind="error" onClose={dismissError} />}
       </div>
 </>
   );
