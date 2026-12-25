@@ -548,6 +548,17 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
         "set_server_group" => ok(set_server_group(app.clone(), app.state(), arg(body, "id")?, arg(body, "group")?)?),
         "rename_server_group" => ok(rename_server_group(app.clone(), arg(body, "from")?, arg(body, "to")?)?),
         "duplicate_instance" => ok(tauri::async_runtime::block_on(duplicate_instance(app.clone(), app.state(), arg(body, "id")?))?),
+        "make_test_server" => ok(tauri::async_runtime::block_on(make_test_server(app.clone(), arg(body, "id")?))?),
+        "test_server_state" => ok(test_server_state(app.clone(), arg(body, "id")?)?),
+        "apply_test_server" => {
+            ok(apply_test_server(app.clone(), app.state(), arg(body, "id")?, arg(body, "paths")?, arg(body, "version")?)?)
+        }
+        "find_culprit" => ok(find_culprit(app.clone(), app.state(), arg(body, "id")?)?),
+        "culprit_state" => ok(culprit_state(arg(body, "id")?)),
+        "stop_culprit" => {
+            stop_culprit(arg(body, "id")?);
+            ok(())
+        }
         "trash_instance" => ok(tauri::async_runtime::block_on(trash_instance(app.clone(), app.state(), arg(body, "id")?))?),
         "restore_trash_instance" => ok(restore_trash_instance(app.clone(), app.state(), arg(body, "id")?)?),
         "purge_trash_instance" => ok(purge_trash_instance(app.clone(), arg(body, "id")?)?),

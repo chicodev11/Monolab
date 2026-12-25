@@ -24,10 +24,12 @@ use network::commands::*;
 use remote::commands::*;
 use server::clips::*;
 use server::commands::*;
+use server::culprit::*;
 use server::drive::*;
 use server::player_saves::*;
 use server::player_times::*;
 use server::schedule::*;
+use server::trial::*;
 use studio::commands::*;
 use web::commands::*;
 use web::invoke::*;
@@ -198,6 +200,8 @@ struct ServerInstance {
     memory_default: bool,
     #[serde(default)]
     jvm_default: bool,
+    #[serde(default)]
+    test_of: String,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -607,6 +611,9 @@ fn load_trash_entries(app: &AppHandle) -> Result<Vec<TrashEntry>, String> {
 }
 
 fn announce(app: &AppHandle, server_id: &str, kind: &str, message: &str) -> Result<(), String> {
+    if server::culprit::quiet(server_id) {
+        return Ok(());
+    }
     static LAST: Mutex<Option<HashMap<(String, String), u64>>> = Mutex::new(None);
     let now = unix_now();
     {
@@ -1700,6 +1707,7 @@ async fn panel_new_instance(api: &remote::panel::Api, host_id: &str, row: &remot
         named: false,
         memory_default: false,
         jvm_default: false,
+        test_of: String::new(),
     }
 }
 
@@ -2689,6 +2697,9 @@ fn watch_process(
                 }
                 drop(processes);
                 let done = serde_json::json!({ "serverId": server_id, "status": if crashed_now { "crashed" } else { "stopped" } });
+                if server::culprit::quiet(&server_id) {
+                    return;
+                }
                 monolink::team::report(
                     &app,
                     &server_id,
@@ -5566,6 +5577,12 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             suggest_server_name,
             rename_instance,
             duplicate_instance,
+            make_test_server,
+            test_server_state,
+            apply_test_server,
+            find_culprit,
+            culprit_state,
+            stop_culprit,
             trash_instance,
             list_trash_instances,
             get_servers_root,
@@ -6848,6 +6865,7 @@ mod tests {
             named: false,
             memory_default: false,
             jvm_default: false,
+            test_of: String::new(),
         };
         let mut instances =
             vec![make(&paper, super::server::sniff::UNKNOWN), make(&bare, super::server::sniff::UNKNOWN), make(&paper, "Fabric")];

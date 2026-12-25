@@ -7,11 +7,13 @@ import { tr, trBack } from "../../lib/i18n";
 import { useServerLogs } from "../../lib/logStore";
 import { explainTrouble, findPluginTroubles, findTrouble, placeLabel, type TroublePlace } from "../../lib/trouble";
 import { Icon } from "../ui/Icon";
+import { FindCulprit } from "./FindCulprit";
+import { addonKind } from "../../lib/kinds";
 import "./CrashBox.css";
 
 type Report = Awaited<ReturnType<typeof commands.listCrashReports>>[number];
 
-type Crashed = { id: string; port?: number; crashReason?: string | null; lastRunAt?: number };
+type Crashed = { id: string; core?: string; remoteHost?: string; panelHost?: string; port?: number; crashReason?: string | null; lastRunAt?: number };
 type Open = (place: TroublePlace) => void;
 
 const START_LINES = 1500;
@@ -116,6 +118,7 @@ export function CrashBox({ server, onReport, onOpen }: { server: Crashed; onRepo
             {report.suspects.map((one) => <code key={one}>{one}</code>)}
           </div>
         )}
+        {!server.remoteHost && !server.panelHost && server.core && addonKind(server.core) && <FindCulprit serverId={server.id} />}
       </div>
       <div className="crash-box-actions">
         <button type="button" className="icon-button" aria-label={tr("Copy error")} data-tip={tr("Copy error")} onClick={copy}>

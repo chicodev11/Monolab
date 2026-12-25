@@ -703,6 +703,7 @@ pub(crate) fn import_instance(
         named: false,
         memory_default: false,
         jvm_default: false,
+        test_of: String::new(),
     };
     let instance = ServerInstance {
         id: instance_id(),
@@ -735,6 +736,7 @@ pub(crate) fn import_instance(
         named: false,
         memory_default: false,
         jvm_default: false,
+        test_of: String::new(),
     };
     instances.push(instance.clone());
     save_instances(&app, &instances)?;
@@ -1188,6 +1190,7 @@ pub(crate) fn create_instance(app: AppHandle, state: State<'_, AppState>, input:
         named: false,
         memory_default: input.max_memory_mib == defaults.default_memory_mib,
         jvm_default: true,
+        test_of: String::new(),
     };
     let _store = lock_instance_store();
     let mut instances = load_instances(&app)?;
@@ -1257,6 +1260,7 @@ pub(crate) fn create_instance_from_jar(app: AppHandle, state: State<'_, AppState
         named: false,
         memory_default: true,
         jvm_default: true,
+        test_of: String::new(),
     };
     let _store = lock_instance_store();
     let mut instances = load_instances(&app)?;

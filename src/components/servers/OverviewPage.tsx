@@ -18,6 +18,7 @@ import { useMemoryCap } from "../../lib/memoryCap";
 import { ServerTrouble } from "./CrashBox";
 import type { TroublePlace } from "../../lib/trouble";
 import { MemoryRange } from "./MemoryRange";
+import { TestServerCard } from "./TestServerCard";
 import "./OverviewPage.css";
 
 const isNative = (core: string) => !has(core, "java");
@@ -226,6 +227,7 @@ export function OverviewPage({ server, panelName, onVersion, onReport, onOpen, o
   return (
         <div className="overview">
           <div className="overview-scroll">
+          {server.testOf && <TestServerCard server={server} onError={onError} onNotice={onNotice} />}
           {onReport && onOpen && <ServerTrouble server={server} onReport={onReport} onOpen={onOpen} />}
           {!(server.status === "crashed" && onReport) && server.crashReason && (
             <Banner tone="warn">{tr("Exit reason")}: {trBack(server.crashReason)}</Banner>

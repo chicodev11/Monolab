@@ -14,6 +14,19 @@ export const commands = {
 	suggestServerName: () => __TAURI_INVOKE<string>("suggest_server_name"),
 	renameInstance: (input: RenameInstanceInput) => __TAURI_INVOKE<InstanceView>("rename_instance", { input }),
 	duplicateInstance: (id: string) => __TAURI_INVOKE<InstanceView>("duplicate_instance", { id }),
+	makeTestServer: (id: string) => __TAURI_INVOKE<TrialMade>("make_test_server", { id }),
+	testServerState: (id: string) => __TAURI_INVOKE<TrialState>("test_server_state", { id }),
+	applyTestServer: (id: string, paths: string[], version: boolean) => __TAURI_INVOKE<number>("apply_test_server", { id, paths, version }),
+	findCulprit: (id: string) => __TAURI_INVOKE<null>("find_culprit", { id }),
+	culpritState: (id: string) => __TAURI_INVOKE<{
+	phase: string,
+	runs: number,
+	left: number,
+	total: number,
+	culprits: string[],
+	note: string,
+} | null>("culprit_state", { id }),
+	stopCulprit: (id: string) => __TAURI_INVOKE<void>("stop_culprit", { id }),
 	trashInstance: (id: string) => __TAURI_INVOKE<null>("trash_instance", { id }),
 	listTrashInstances: () => __TAURI_INVOKE<TrashEntry[]>("list_trash_instances"),
 	getServersRoot: () => __TAURI_INVOKE<string>("get_servers_root"),
@@ -1337,6 +1350,15 @@ export type CreateInstanceInput = {
 	operationId?: string,
 };
 
+export type CulpritState = {
+	phase: string,
+	runs: number,
+	left: number,
+	total: number,
+	culprits: string[],
+	note: string,
+};
+
 export type CustomRole = {
 	id: string,
 	name: string,
@@ -2361,6 +2383,11 @@ export type PastPoint = {
 	recorded: boolean,
 };
 
+export type Paused = {
+	file: string,
+	reason: string,
+};
+
 export type PendingCrash = {
 	kind: string,
 	message: string,
@@ -2827,6 +2854,7 @@ export type ServerInstance = {
 	named?: boolean,
 	memoryDefault?: boolean,
 	jvmDefault?: boolean,
+	testOf?: string,
 };
 
 export type ServerLogEvent = ServerLogEvent_Serialize | ServerLogEvent_Deserialize;
@@ -3279,6 +3307,28 @@ export type TrashFile = {
 	sizeBytes: number,
 	at: number,
 	directory: boolean,
+};
+
+export type TrialChange = {
+	path: string,
+	kind: string,
+	what: string,
+	both: boolean,
+	picked: boolean,
+};
+
+export type TrialMade = {
+	server: InstanceView,
+	paused: Paused[],
+	leftOut: number,
+};
+
+export type TrialState = {
+	sourceName: string,
+	sourceRunning: boolean,
+	paused: Paused[],
+	changes: TrialChange[],
+	version: string | null,
 };
 
 export type TrimReport = {

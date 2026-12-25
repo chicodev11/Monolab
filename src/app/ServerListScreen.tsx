@@ -12,11 +12,11 @@ import { coreLabel, has } from "../lib/kinds";
 import { tr, t, trBack } from "../lib/i18n";
 import { DropdownMenu, SearchField, Button, EmptyState } from "../components/primitives";
 import { statusInfo, shownStatus, used, bytes, isOff } from "../lib/format";
-import { Instance, NO_GROUP, orDash } from "./shared";
+import { Instance, NO_GROUP, orDash, canTest } from "./shared";
 import type { AppController } from "./useAppController";
 
 export function ServerListScreen({ app }: { app: AppController }) {
-  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, dropServerPicks, duplicateInstance, filter, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openPlayer, openRunMenu, panelHostViews, panelHosts, pickServer, pickServers, pickedGroupItems, pickedServerIds, pickedServers, pickingServers, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setPlace, setPlaceBar, setSessionOpen, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
+  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, dropServerPicks, duplicateInstance, filter, makeTestServer, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openPlayer, openRunMenu, panelHostViews, panelHosts, pickServer, pickServers, pickedGroupItems, pickedServerIds, pickedServers, pickingServers, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setPlace, setPlaceBar, setSessionOpen, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
   useEffect(() => {
     if (!pickingServers) return;
     const key = (event: KeyboardEvent) => {
@@ -173,6 +173,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
                   ...(live ? [{ label: tr("Restart"), icon: "restart", disabled: item.status === "stopping", onSelect: () => void restartInstance(item) }] : []),
                   { label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(item) },
                   ...(!item.panelHost ? [{ label: t("card.duplicate"), icon: "copy", disabled: !isOff(item.status), hint: !isOff(item.status) ? tr("Stop it first") : undefined, onSelect: () => void duplicateInstance(item) }] : []),
+                  ...(canTest(item) ? [{ label: tr("Make a test server"), icon: "copy", onSelect: () => void makeTestServer(item) }] : []),
                   ...(serverOwner
                     ? [
                         "-" as const,
@@ -265,6 +266,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
                           {coreLabel(item.core, item.version)}
                         </span>
                         <span className="sc-port">:{item.port}</span>
+                        {item.testOf && <span className="chip subtle">{tr("Test")}</span>}
                         {place !== item.remoteHost && place !== `panel:${item.panelHost}` && hostChip(item)}
                       </p>
                     </div>

@@ -70,7 +70,7 @@ import { isNbtEditable } from "../components/files/NbtEditor";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/density";
 import { used, bytes, statusInfo, shownStatus, isProxy, isImage, isViewable, realVersion, relativeTime, isOff } from "../lib/format";
-import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, ModalStack, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, homeTool, instanceNav, isHomeTool, isClientOnly, isNative, modalShell, nextModal, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket } from "./shared";
+import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AgentHome, AppSettings, ArchiveProgress, BrowseEntry, CONSOLE_WAIT_MS, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, ModalStack, NO_GROUP, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, RAIL_GROUP, REMOTE_TOOLS, Resource, SLASH_TAIL, SPARK_MODRINTH_ID, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, compareVersions, consoleCommands, fallbackVersions, homeTool, instanceNav, isHomeTool, isClientOnly, isNative, modalShell, nextModal, panelNav, pumpkinCommands, samePlace, sayWhatHappened, toolAllowed, usesMarket, canTest } from "./shared";
 import { useFlag } from "../lib/alpha";
 import { dropMapJump, useMapJump } from "../lib/mapJump";
 import { dropPlayerJump, usePlayerJump } from "../lib/playerJump";
@@ -2982,6 +2982,23 @@ ${payload.plugin}`;
       tr("Renamed the server to {0}.", [name]),
     );
   }
+  async function makeTestServer(instance: Instance) {
+    if (
+      !(await confirmAction(
+        tr("Make a test server from {0}?", [instance.name]),
+        tr("Copies the whole server to a free port so you can try updates safely. It works while the server is running. Add-ons that use Discord or an outside database are turned off in the copy."),
+        tr("Make a test server"),
+      ))
+    )
+      return;
+    let left = 0;
+    const ok = await call(async () => {
+      const made = await commands.makeTestServer(instance.id);
+      setArrivingServerId(made.server.id);
+      left = made.leftOut;
+    }, tr("Test server created. Open it to see what changed and apply it."));
+    if (ok && left) setNotice(tr("Test server created, but {0} files were in use and weren't copied.", [left]));
+  }
   async function duplicateInstance(instance: Instance) {
     if (
       !(await confirmAction(
@@ -5232,6 +5249,7 @@ ${payload.plugin}`;
       items.push(groupItem(server));
       if (cardId && page === "home") items.push({ label: pickedServerIds.includes(server.id) ? tr("Deselect") : tr("Select"), icon: "check", onSelect: () => pickServer(server.id) });
       if (local) items.push({ label: tr("Duplicate"), icon: "copy", disabled: !off, onSelect: () => void duplicateInstance(server) });
+      if (canTest(server)) items.push({ label: tr("Make a test server"), icon: "copy", onSelect: () => void makeTestServer(server) });
       items.push({ label: tr("Copy name"), icon: "copy", onSelect: () => void copyText(server.name) });
       if (serverOwner) items.push({ label: tr("Move to trash"), icon: "trash", danger: true, disabled: !off, onSelect: () => void trashInstance(server) });
       items.push("-");
@@ -5840,6 +5858,7 @@ ${payload.plugin}`;
     dropNbt,
     dropping,
     duplicateInstance,
+    makeTestServer,
     editorCursor,
     editorDirtyHere,
     editorNow,
