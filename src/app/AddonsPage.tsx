@@ -32,6 +32,7 @@ import { StudioPage } from "../components/studio/StudioPage";
 import { LogsPage, type LogView } from "../components/servers/LogsPage";
 import { BackupsPage } from "../components/servers/BackupsPage";
 import { OverviewPage } from "../components/servers/OverviewPage";
+import { TestServerCard } from "../components/servers/TestServerCard";
 import { PlayersPage } from "../components/servers/PlayersPage";
 import { WorldsPage } from "../components/servers/WorldsPage";
 import { NetworkPage } from "../components/servers/NetworkPage";
@@ -130,6 +131,7 @@ export function AddonsPage({ app }: { app: AppController }) {
       )}
       {!toolLoading && tool === "console" && (
         <div className={`tool-content overview-console ${wideConsole ? "expanded" : ""}`}>
+          {!!selected.testOf && !wideConsole && isOff(selected.status) && <TestServerCard key={selected.id} server={selected} onError={setError} onNotice={setNotice} />}
           <ServerTrouble server={selected} onReport={showReport} onOpen={openTrouble}>
             {!wideConsole && showCards && <ResourceCards server={selected} onMonitor={selected.panelHost ? undefined : () => void loadTool("monitor")} />}
           </ServerTrouble>

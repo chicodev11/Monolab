@@ -1,6 +1,7 @@
-.test-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); }
+.test-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg); }
 .test-card-head, .test-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .test-card p, .test-card ul { margin: 0; color: var(--text-2); font-size: var(--fs-body); }
 .test-card ul { padding-left: 18px; }
 .test-card small { color: var(--text-3); font-size: var(--fs-label); }
 .test-card-list { display: grid; gap: 8px; max-height: 280px; overflow: auto; overflow-wrap: anywhere; }
+.overview-console > .test-card { flex: none; }
