@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -57,6 +58,13 @@ public final class Causes {
 
     public static boolean idle() {
         return now == null;
+    }
+
+    public static void resting(MinecraftServer server) {
+        ModParts held = here();
+        if (held != null) {
+            held.rest(server);
+        }
     }
 
     private static ModParts here() {

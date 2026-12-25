@@ -92,6 +92,7 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
         feed = new LiveFeed(folder, LOGGER::warn);
         parts = ModParts.start(server, folder, FabricLoader.getInstance().getModContainer("monolab")
                 .map(one -> one.getMetadata().getVersion().getFriendlyString()).orElse(""), feed, LOGGER::warn);
+        parts.whenResting(this::look);
         feed.listen();
         watch = new MojangWatch(feed, player -> parts == null ? null : parts.eyes().view(player));
         watchBroken = false;
@@ -139,6 +140,13 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
 
     private void onTick(MinecraftServer server) {
         JvmStats.tickEnd();
+        if (parts != null) {
+            parts.tick();
+        }
+        look(server);
+    }
+
+    private void look(MinecraftServer server) {
         if (map != null && liveChunks != null) {
             map.live().tick(liveChunks);
         }
@@ -149,9 +157,6 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
                 watchBroken = true;
                 LOGGER.warn("Couldn't read players and entities for the live view; skipping them.", trouble);
             }
-        }
-        if (parts != null) {
-            parts.tick();
         }
         if (sink.off()) {
             return;

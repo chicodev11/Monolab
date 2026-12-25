@@ -110,6 +110,7 @@ public final class MonolabMod {
         feed = new LiveFeed(folder, (message, error) -> LOGGER.warn(message, error));
         parts = ModParts.start(event.getServer(), folder, net.neoforged.fml.ModList.get().getModContainerById(ID)
                 .map(one -> one.getModInfo().getVersion().toString()).orElse(""), feed, (message, error) -> LOGGER.warn(message, error));
+        parts.whenResting(this::look);
         feed.listen();
         watch = new MojangWatch(feed, player -> parts == null ? null : parts.eyes().view(player));
         watchBroken = false;
@@ -194,16 +195,20 @@ public final class MonolabMod {
     @SubscribeEvent
     public void onTick(ServerTickEvent.Post event) {
         JvmStats.tickEnd();
+        if (parts != null) {
+            parts.tick();
+        }
+        look(event.getServer());
+    }
+
+    private void look(MinecraftServer server) {
         if (watch != null && !watchBroken) {
             try {
-                watch.tick(event.getServer());
+                watch.tick(server);
             } catch (Throwable trouble) {
                 watchBroken = true;
                 LOGGER.warn("Couldn't read players and entities for the live view; skipping them.", trouble);
             }
-        }
-        if (parts != null) {
-            parts.tick();
         }
         if (log == null) {
             return;
@@ -213,10 +218,10 @@ public final class MonolabMod {
             map.live().tick(liveChunks);
         }
         if (ticks % LIVE_TICKS == 0) {
-            snapshot(event.getServer());
+            snapshot(server);
         }
         if (ticks % PERF_TICKS == 0) {
-            logPerf(event.getServer());
+            logPerf(server);
         }
     }
 

@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -49,6 +50,7 @@ final class ModParts {
     private ModStudio studio;
     private boolean broken;
     private long ticks;
+    private Consumer<MinecraftServer> resting;
 
     ModParts(MinecraftServer server, Path folder, String version, LiveFeed feed, BiConsumer<String, Throwable> warn) {
         this.server = server;
@@ -169,6 +171,16 @@ final class ModParts {
             case "minecraft:the_end" -> name + "_the_end";
             default -> dimension;
         };
+    }
+
+    void whenResting(Consumer<MinecraftServer> next) {
+        resting = next;
+    }
+
+    void rest(MinecraftServer server) {
+        if (resting != null) {
+            resting.accept(server);
+        }
     }
 
     void tick() {
