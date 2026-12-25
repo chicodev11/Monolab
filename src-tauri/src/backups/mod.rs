@@ -1,5 +1,7 @@
 pub mod cloud;
 pub mod commands;
+pub mod drive;
+pub mod parts;
 pub mod rewind;
 
 use crate::app::locks::LockExt;
@@ -18,6 +20,8 @@ const SKIP: [&str; 2] = [FOLDER, ".monolab-trash"];
 
 pub static INCLUDE_GIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+pub static ONLY_CHANGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn skip_git() -> bool {
     !INCLUDE_GIT.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -30,6 +34,8 @@ pub struct BackupFile {
     pub created_at: u64,
     pub note: String,
     pub worlds_only: bool,
+    #[specta(optional)]
+    pub whole_mib: Option<f64>,
 }
 
 fn unix_now() -> u64 {
@@ -64,6 +70,10 @@ pub fn create(server: &Path, note: &str, vault: &Path, worlds_only: bool) -> Res
     make(server, note, vault, if worlds_only { Pack::Worlds } else { Pack::All }, &crate::app::progress::Task::quiet())
 }
 
+pub fn create_zip(server: &Path, note: &str, vault: &Path) -> Result<BackupFile, String> {
+    make_as(server, note, vault, Pack::All, &crate::app::progress::Task::quiet(), false)
+}
+
 pub fn create_followed(
     server: &Path,
     note: &str,
@@ -91,6 +101,45 @@ struct Count<'a> {
 }
 
 fn make(server: &Path, note: &str, vault: &Path, what: Pack, task: &crate::app::progress::Task) -> Result<BackupFile, String> {
+    make_as(server, note, vault, what, task, ONLY_CHANGES.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn gather(root: &Path, here: &Path, only: Option<&[String]>, out: &mut parts::Found) -> Result<(), String> {
+    let inside = |path: &Path| path.strip_prefix(root).ok().map(|one| one.to_string_lossy().replace('\\', "/"));
+    if here.is_file() {
+        out.files.extend(inside(here).map(|name| (name, here.to_path_buf())));
+        return Ok(());
+    }
+    if here != root {
+        out.dirs.extend(inside(here));
+    }
+    let entries = fs::read_dir(here).map_err(|error| format!("{}: {error}", here.display()))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if SKIP.contains(&name.as_str()) || (here == root && name == ".git" && skip_git()) {
+            continue;
+        }
+        if here == root && only.is_some_and(|list| !path.is_dir() || !list.contains(&name)) {
+            continue;
+        }
+        if path.is_dir() {
+            gather(root, &path, only, out)?;
+        } else {
+            out.files.extend(inside(&path).map(|name| (name, path)));
+        }
+    }
+    Ok(())
+}
+
+fn make_as(
+    server: &Path,
+    note: &str,
+    vault: &Path,
+    what: Pack,
+    task: &crate::app::progress::Task,
+    only_changes: bool,
+) -> Result<BackupFile, String> {
     let worlds_only = matches!(what, Pack::Worlds);
     let note = if worlds_only {
         format!("{note} worlds only")
@@ -108,6 +157,19 @@ fn make(server: &Path, note: &str, vault: &Path, what: Pack, task: &crate::app::
     }
     let out = vault;
     fs::create_dir_all(out).map_err(|error| format!("Could not create the backup folder: {error}"))?;
+    if only_changes {
+        let mut found = parts::Found { files: Vec::new(), dirs: Vec::new() };
+        match &what {
+            Pack::Picked(picks) => {
+                for one in picks.iter().map(|one| server.join(one)).filter(|one| one.exists()) {
+                    gather(server, &one, None, &mut found)?;
+                }
+            }
+            _ => gather(server, server, only.as_deref(), &mut found)?,
+        }
+        let total = found.files.iter().map(|(_, path)| fs::metadata(path).map(|one| one.len()).unwrap_or(0)).sum();
+        return parts::make(out, note, worlds_only, found, &mut Count { task, done: 0, total });
+    }
     let created_at = unix_now();
     let file_name = format!("{created_at}-{}.zip", safe(note));
     let path = out.join(&file_name);
@@ -134,7 +196,14 @@ fn make(server: &Path, note: &str, vault: &Path, what: Pack, task: &crate::app::
     fs::rename(&staging, &path).map_err(|error| format!("Could not move the backup file: {error}"))?;
 
     let size = fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
-    Ok(BackupFile { file_name, size_mib: (size as f64) / 1024.0 / 1024.0, created_at, note: note.to_string(), worlds_only })
+    Ok(BackupFile {
+        file_name,
+        size_mib: (size as f64) / 1024.0 / 1024.0,
+        created_at,
+        note: note.to_string(),
+        worlds_only,
+        whole_mib: None,
+    })
 }
 
 fn safe(note: &str) -> String {
@@ -260,10 +329,13 @@ pub fn list(vault: &Path) -> Vec<BackupFile> {
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().to_string();
-            let rest = name.strip_suffix(".zip")?;
+            let rest = stem(&name)?;
             let (stamp, note) = rest.split_once('-')?;
+            let size = entry.metadata().ok()?.len();
+            let head = name.ends_with(parts::END).then(|| parts::head(&entry.path()).unwrap_or_default());
             Some(BackupFile {
-                size_mib: (entry.metadata().ok()?.len() as f64) / 1024.0 / 1024.0,
+                size_mib: parts::mib(size + head.as_ref().map_or(0, |one| one.added)),
+                whole_mib: head.map(|one| parts::mib(one.total)),
                 created_at: stamp.parse().ok()?,
                 worlds_only: note.ends_with("worlds_only"),
                 note: note.replace('_', " "),
@@ -275,9 +347,31 @@ pub fn list(vault: &Path) -> Vec<BackupFile> {
     found
 }
 
-pub fn remove(vault: &Path, file_name: &str) -> Result<(), String> {
+fn stem(file_name: &str) -> Option<&str> {
+    file_name.strip_suffix(".zip").or_else(|| file_name.strip_suffix(parts::END))
+}
+
+fn unlink(vault: &Path, file_name: &str) -> Result<(), String> {
     let path = pick(vault, file_name)?;
     fs::remove_file(path).map_err(|error| format!("Could not delete the backup: {error}"))
+}
+
+pub fn remove(vault: &Path, file_name: &str) -> Result<(), String> {
+    unlink(vault, file_name)?;
+    if file_name.ends_with(parts::END) {
+        parts::gc(vault);
+    }
+    Ok(())
+}
+
+fn remove_all(vault: &Path, names: &[String]) {
+    let mut parted = false;
+    for name in names {
+        parted |= unlink(vault, name).is_ok() && name.ends_with(parts::END);
+    }
+    if parted {
+        parts::gc(vault);
+    }
 }
 
 pub fn task_note(name: &str) -> String {
@@ -295,21 +389,20 @@ pub fn sweep_task(vault: &Path, note: &str, keep: u32) {
     }
     let mark = safe(note);
     let ours = |file_name: &str| {
-        let Some(rest) = file_name.strip_suffix(".zip").and_then(|rest| rest.split_once('-')).map(|(_, rest)| rest) else {
+        let Some(rest) = stem(file_name).and_then(|rest| rest.split_once('-')).map(|(_, rest)| rest) else {
             return false;
         };
         [mark.clone(), safe(&format!("{note} worlds only")), safe(&format!("{note} picked"))].iter().any(|one| one == rest)
     };
     let mut mine: Vec<BackupFile> = list(vault).into_iter().filter(|one| ours(&one.file_name)).collect();
     mine.sort_by_key(|one| std::cmp::Reverse(one.created_at));
-    for one in mine.into_iter().skip(keep as usize) {
-        let _ = remove(vault, &one.file_name);
-    }
+    remove_all(vault, &mine.into_iter().skip(keep as usize).map(|one| one.file_name).collect::<Vec<_>>());
 }
 
 pub fn sweep(vault: &Path, days: u32, keep_auto: u32) {
     let cutoff = unix_now().saturating_sub(u64::from(days) * 24 * 60 * 60);
     let mut autos = 0;
+    let mut gone = Vec::new();
     let mut all = list(vault);
     all.sort_by_key(|one| std::cmp::Reverse(one.created_at));
     for one in all {
@@ -320,48 +413,161 @@ pub fn sweep(vault: &Path, days: u32, keep_auto: u32) {
         }
         let too_many = auto && keep_auto > 0 && autos > keep_auto;
         if too_old || too_many {
-            let _ = remove(vault, &one.file_name);
+            gone.push(one.file_name);
         }
     }
+    remove_all(vault, &gone);
 }
 
 pub fn restore(server: &Path, file_name: &str, vault: &Path) -> Result<BackupFile, String> {
     let path = pick(vault, file_name)?;
+    let mut archive = Archive::open(&path)?;
+    archive.verify(&|_| true)?;
     let safety = create(server, "Before rollback", vault, false)?;
-    let file = fs::File::open(&path).map_err(|error| format!("Could not open the backup: {error}"))?;
-    let mut archive = ZipArchive::new(file).map_err(|error| format!("The backup is corrupted: {error}"))?;
+    let items = archive.items(&crate::app::progress::Task::quiet())?;
     if is_worlds_only(file_name) {
-        let mut tops: Vec<String> =
-            archive.file_names().filter_map(|name| name.ok()?.split_once('/').map(|(top, _)| top.to_string())).collect();
-        tops.sort();
+        let mut tops: Vec<&str> = items.iter().filter_map(|one| one.name.split_once('/')).map(|(top, _)| top).collect();
+        tops.sort_unstable();
         tops.dedup();
-        for top in tops.iter().filter(|top| !top.is_empty() && *top != "." && *top != ".." && !top.contains('\\')) {
+        for top in tops.into_iter().filter(|top| !top.is_empty() && *top != "." && *top != ".." && !top.contains('\\')) {
             let dir = server.join(top);
             if dir.is_dir() {
                 fs::remove_dir_all(&dir).map_err(|error| format!("Could not roll back {top}: {error}"))?;
             }
         }
     }
-    for at in 0..archive.len() {
-        let mut item = archive.by_index(at).map_err(|error| format!("Could not read the backup: {error}"))?;
-        let Some(inside) = item.enclosed_name() else {
-            continue;
-        };
-        if inside.components().any(|part| part == Component::ParentDir) {
-            continue;
-        }
-        let target = server.join(&inside);
-        if item.is_dir() {
+    for item in &items {
+        let target = server.join(&item.name);
+        if item.dir {
             let _ = fs::create_dir_all(&target);
             continue;
         }
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
-        let mut out = fs::File::create(&target).map_err(|error| format!("Could not roll back {}: {error}", inside.display()))?;
-        std::io::copy(&mut item, &mut out).map_err(|error| format!("Could not roll back {}: {error}", inside.display()))?;
+        let mut out = fs::File::create(&target).map_err(|error| format!("Could not roll back {}: {error}", item.name))?;
+        archive.copy(item.at, &mut out).map_err(|error| format!("Could not roll back {}: {error}", item.name))?;
     }
     Ok(safety)
+}
+
+pub struct Item {
+    pub at: usize,
+    pub name: String,
+    pub size: u64,
+    pub sum: u32,
+    pub dir: bool,
+}
+
+pub enum Archive {
+    Zip(Box<ZipArchive<std::io::BufReader<fs::File>>>),
+    Parts(parts::Opened),
+}
+
+impl Archive {
+    pub fn open(path: &Path) -> Result<Self, String> {
+        if path.to_string_lossy().ends_with(parts::END) {
+            return parts::Opened::open(path).map(Self::Parts);
+        }
+        let file = fs::File::open(path).map_err(|error| format!("Could not open the backup: {error}"))?;
+        ZipArchive::new(std::io::BufReader::new(file))
+            .map(|zip| Self::Zip(Box::new(zip)))
+            .map_err(|error| format!("The backup is corrupted: {error}"))
+    }
+
+    pub fn verify(&self, wanted: &dyn Fn(&str) -> bool) -> Result<(), String> {
+        match self {
+            Self::Zip(_) => Ok(()),
+            Self::Parts(one) => one.verify(wanted),
+        }
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        match self {
+            Self::Zip(zip) => zip.file_names().filter_map(|name| Some(name.ok()?.to_string())).collect(),
+            Self::Parts(one) => one.book.files.iter().map(|one| one.p.clone()).collect(),
+        }
+    }
+
+    pub fn items(&mut self, task: &crate::app::progress::Task) -> Result<Vec<Item>, String> {
+        let mut out = Vec::new();
+        match self {
+            Self::Zip(zip) => {
+                let count = zip.len();
+                for at in 0..count {
+                    task.check()?;
+                    task.step(at as u64, count as u64, "items", "Reading the backup");
+                    let item = zip.by_index_raw(at).map_err(|error| format!("Could not read the backup: {error}"))?;
+                    let Some(inside) = item.enclosed_name() else { continue };
+                    if inside.components().any(|part| part == Component::ParentDir) {
+                        continue;
+                    }
+                    let name = inside.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_string();
+                    out.push(Item { at, name, size: item.size(), sum: item.crc32(), dir: item.is_dir() });
+                }
+            }
+            Self::Parts(one) => {
+                let fits = |name: &str| crate::app::paths::check_relative(name).is_ok();
+                let dirs = one.book.dirs.iter().filter(|name| fits(name));
+                out.extend(dirs.map(|name| Item { at: 0, name: name.clone(), size: 0, sum: 0, dir: true }));
+                let files = one.book.files.iter().enumerate().filter(|(_, file)| fits(&file.p));
+                out.extend(files.map(|(at, file)| Item { at, name: file.p.clone(), size: file.s, sum: file.c, dir: false }));
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn copy(&mut self, at: usize, out: &mut dyn Write) -> Result<(), String> {
+        match self {
+            Self::Zip(zip) => {
+                let mut item = zip.by_index(at).map_err(|error| error.to_string())?;
+                std::io::copy(&mut item, out).map(drop).map_err(|error| error.to_string())
+            }
+            Self::Parts(one) => one.copy(at, out),
+        }
+    }
+
+    pub fn read(&mut self, name: &str, limit: u64) -> Option<Result<Vec<u8>, ReadError>> {
+        let (at, size) = match self {
+            Self::Zip(zip) => {
+                let at = zip.index_for_name(name)?;
+                (at, zip.by_index_raw(at).ok()?.size())
+            }
+            Self::Parts(one) => one.book.files.iter().enumerate().find(|(_, file)| file.p == name).map(|(at, file)| (at, file.s))?,
+        };
+        if size > limit {
+            return Some(Err(ReadError::Large));
+        }
+        let mut bytes = Capped { bytes: Vec::new(), limit };
+        Some(match self.copy(at, &mut bytes) {
+            Ok(()) => Ok(bytes.bytes),
+            Err(error) => Err(ReadError::Broken(format!("Could not read the backup: {error}"))),
+        })
+    }
+}
+
+pub enum ReadError {
+    Large,
+    Broken(String),
+}
+
+struct Capped {
+    bytes: Vec<u8>,
+    limit: u64,
+}
+
+impl Write for Capped {
+    fn write(&mut self, more: &[u8]) -> std::io::Result<usize> {
+        if (self.bytes.len() + more.len()) as u64 > self.limit {
+            return Err(std::io::Error::other("That file is too large."));
+        }
+        self.bytes.extend_from_slice(more);
+        Ok(more.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -406,12 +612,16 @@ pub fn compare(
     out
 }
 
+fn bare(file_name: &str) -> &str {
+    file_name.trim_end_matches(".zip").trim_end_matches(".tar.gz").trim_end_matches(parts::END)
+}
+
 pub fn is_worlds_only(file_name: &str) -> bool {
-    file_name.trim_end_matches(".zip").trim_end_matches(".tar.gz").ends_with("worlds_only")
+    bare(file_name).ends_with("worlds_only")
 }
 
 pub fn is_partial(file_name: &str) -> bool {
-    is_worlds_only(file_name) || file_name.trim_end_matches(".zip").trim_end_matches(".tar.gz").ends_with("picked")
+    is_worlds_only(file_name) || bare(file_name).ends_with("picked")
 }
 
 fn walk(root: &Path, here: &Path, out: &mut std::collections::HashMap<String, u64>) {
@@ -430,28 +640,14 @@ fn walk(root: &Path, here: &Path, out: &mut std::collections::HashMap<String, u6
     }
 }
 
-fn open_archive(vault: &Path, file_name: &str) -> Result<ZipArchive<fs::File>, String> {
-    let path = pick(vault, file_name)?;
-    let file = fs::File::open(&path).map_err(|error| format!("Could not open the backup: {error}"))?;
-    ZipArchive::new(file).map_err(|error| format!("The backup is corrupted: {error}"))
+fn open_archive(vault: &Path, file_name: &str) -> Result<Archive, String> {
+    Archive::open(&pick(vault, file_name)?)
 }
 
 pub fn contents(server: &Path, vault: &Path, file_name: &str, task: &crate::app::progress::Task) -> Result<BackupContents, String> {
-    let mut archive = open_archive(vault, file_name)?;
-    let mut then = Vec::new();
-    let mut sums = Vec::new();
-    let count = archive.len() as u64;
-    for at in 0..archive.len() {
-        task.check()?;
-        task.step(at as u64, count, "items", "Reading the backup");
-        let item = archive.by_index_raw(at).map_err(|error| format!("Could not read the backup: {error}"))?;
-        if item.is_dir() {
-            continue;
-        }
-        let Some(inside) = item.enclosed_name() else { continue };
-        then.push((inside.to_string_lossy().replace('\\', "/"), item.size()));
-        sums.push(item.crc32());
-    }
+    let items = open_archive(vault, file_name)?.items(task)?;
+    let sums: Vec<u32> = items.iter().filter(|one| !one.dir).map(|one| one.sum).collect();
+    let then: Vec<(String, u64)> = items.into_iter().filter(|one| !one.dir).map(|one| (one.name, one.size)).collect();
     task.step(0, 0, "items", "Listing the server's files");
     let mut now = std::collections::HashMap::new();
     walk(server, server, &mut now);
@@ -526,31 +722,22 @@ fn crc_counted(path: &Path, done: &std::sync::atomic::AtomicU64, stop: &std::syn
 }
 
 pub fn entry_text(vault: &Path, file_name: &str, inside: &str) -> Result<Option<String>, String> {
-    let mut archive = open_archive(vault, file_name)?;
-    let mut item = match archive.by_name(inside) {
-        Ok(item) => item,
-        Err(_) => return Err("That file isn't in the backup.".into()),
-    };
-    if item.size() > TEXT_LIMIT {
-        return Ok(None);
+    match open_archive(vault, file_name)?.read(inside, TEXT_LIMIT) {
+        None => Err("That file isn't in the backup.".into()),
+        Some(Err(ReadError::Large)) => Ok(None),
+        Some(Err(ReadError::Broken(error))) => Err(error),
+        Some(Ok(bytes)) => Ok(as_text(bytes)),
     }
-    let mut bytes = Vec::new();
-    item.read_to_end(&mut bytes).map_err(|error| format!("Could not read the backup: {error}"))?;
-    Ok(as_text(bytes))
 }
 
 pub fn entry_bytes(vault: &Path, file_name: &str, inside: &[String], limit: u64) -> Result<Option<Vec<u8>>, String> {
     let mut archive = open_archive(vault, file_name)?;
-    for name in inside {
-        let Ok(item) = archive.by_name(name) else { continue };
-        if item.size() > limit {
-            return Err("That file is too large.".into());
-        }
-        let mut bytes = Vec::new();
-        item.take(limit).read_to_end(&mut bytes).map_err(|error| format!("Could not read the backup: {error}"))?;
-        return Ok(Some(bytes));
+    match inside.iter().find_map(|name| archive.read(name, limit)) {
+        None => Ok(None),
+        Some(Err(ReadError::Large)) => Err("That file is too large.".into()),
+        Some(Err(ReadError::Broken(error))) => Err(error),
+        Some(Ok(bytes)) => Ok(Some(bytes)),
     }
-    Ok(None)
 }
 
 pub const TEXT_LIMIT: u64 = 1024 * 1024;
@@ -585,26 +772,24 @@ pub fn picked(picks: &[String], inside: &str) -> bool {
 pub fn restore_paths(server: &Path, file_name: &str, vault: &Path, picks: &[String]) -> Result<BackupFile, String> {
     let picks = clean_picks(picks)?;
     let mut archive = open_archive(vault, file_name)?;
+    archive.verify(&|name| picked(&picks, name))?;
     let safety = make(server, "Before partial rollback", vault, Pack::Picked(&picks), &crate::app::progress::Task::quiet())?;
-    for at in 0..archive.len() {
-        let mut item = archive.by_index(at).map_err(|error| format!("Could not read the backup: {error}"))?;
-        let Some(inside) = item.enclosed_name() else { continue };
-        let name = inside.to_string_lossy().replace('\\', "/");
-        if !picked(&picks, name.trim_end_matches('/')) {
+    for item in archive.items(&crate::app::progress::Task::quiet())? {
+        let name = item.name.as_str();
+        if !picked(&picks, name) {
             continue;
         }
-        let relative = crate::app::paths::check_relative(&name).map_err(|_| format!("Not a path inside the server: {name}"))?;
-        if item.is_dir() {
+        let relative = crate::app::paths::check_relative(name).map_err(|_| format!("Not a path inside the server: {name}"))?;
+        if item.dir {
             let _ = fs::create_dir_all(server.join(&relative));
             continue;
         }
         if let Some(parent) = server.join(&relative).parent() {
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
-        let target =
-            crate::app::paths::resolve_new_in_server(server, &name).map_err(|_| format!("Not a path inside the server: {name}"))?;
+        let target = crate::app::paths::resolve_new_in_server(server, name).map_err(|_| format!("Not a path inside the server: {name}"))?;
         let mut out = fs::File::create(&target).map_err(|error| format!("Could not roll back {name}: {error}"))?;
-        std::io::copy(&mut item, &mut out).map_err(|error| format!("Could not roll back {name}: {error}"))?;
+        archive.copy(item.at, &mut out).map_err(|error| format!("Could not roll back {name}: {error}"))?;
     }
     Ok(safety)
 }
@@ -626,6 +811,98 @@ pub fn pick(vault: &Path, file_name: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parted(server: &Path, note: &str, vault: &Path) -> BackupFile {
+        make_as(server, note, vault, Pack::All, &crate::app::progress::Task::quiet(), true).unwrap()
+    }
+
+    fn stored(vault: &Path) -> usize {
+        fs::read_dir(vault.join("parts")).unwrap().flatten().map(|one| fs::read_dir(one.path()).unwrap().count()).sum()
+    }
+
+    #[test]
+    fn stores_only_what_changed_and_puts_any_point_back() {
+        let home = std::env::temp_dir().join(format!("monolab-parts-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let (server, vault) = (home.join("server"), home.join("vault"));
+        fs::create_dir_all(server.join("world/region")).unwrap();
+        fs::create_dir_all(server.join("empty")).unwrap();
+        fs::write(server.join("world/level.dat"), b"one").unwrap();
+        let mut region: Vec<u8> = (0..3_000_000_u32).map(|at| (at.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+        fs::write(server.join("world/region/r.0.0.mca"), &region).unwrap();
+        fs::write(server.join("server.properties"), b"motd=a").unwrap();
+        fs::write(server.join("blank"), b"").unwrap();
+
+        let first = parted(&server, "First", &vault);
+        let parts_then = stored(&vault);
+        assert_eq!(parts_then, 3_000_000_usize.div_ceil(256 * 1024) + 2);
+
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        let whole_first = region.clone();
+        region[1_000_000] ^= 0xFF;
+        fs::write(server.join("world/region/r.0.0.mca"), &region).unwrap();
+        fs::write(server.join("later.txt"), b"later").unwrap();
+        let second = parted(&server, "Second", &vault);
+        assert_eq!(stored(&vault), parts_then + 2);
+        assert!(second.size_mib < 0.5 && second.whole_mib.unwrap() > 2.8, "{second:?}");
+        assert_eq!(list(&vault).len(), 2);
+
+        let quiet = crate::app::progress::Task::quiet();
+        let seen = contents(&server, &vault, &first.file_name, &quiet).unwrap();
+        let state = |path: &str| seen.entries.iter().find(|one| one.path == path).unwrap().state.clone();
+        assert_eq!(
+            (state("world/region/r.0.0.mca").as_str(), state("server.properties").as_str(), state("later.txt").as_str()),
+            ("Changed", "Same", "Added")
+        );
+        assert_eq!(entry_text(&vault, &first.file_name, "server.properties").unwrap().as_deref(), Some("motd=a"));
+        assert!(entry_text(&vault, &first.file_name, "nope").is_err());
+
+        fs::remove_file(server.join("blank")).unwrap();
+        fs::remove_dir(server.join("empty")).unwrap();
+        restore(&server, &first.file_name, &vault).unwrap();
+        assert!(fs::read(server.join("world/region/r.0.0.mca")).unwrap() == whole_first);
+        assert!(server.join("empty").is_dir() && server.join("blank").is_file());
+
+        remove(&vault, &first.file_name).unwrap();
+        restore_paths(&server, &second.file_name, &vault, &["world/region".into()]).unwrap();
+        assert!(fs::read(server.join("world/region/r.0.0.mca")).unwrap() == region, "deleting one backup hurt another");
+
+        let zip = home.join("out.zip");
+        parts::to_zip(&vault.join(&second.file_name), &zip).unwrap();
+        let mut archive = Archive::open(&zip).unwrap();
+        assert!(archive.read("world/region/r.0.0.mca", 1 << 30).is_some_and(|one| one.is_ok_and(|bytes| bytes == region)));
+
+        for one in list(&vault) {
+            remove(&vault, &one.file_name).unwrap();
+        }
+        assert_eq!(stored(&vault), 0);
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_damaged_backup_changes_nothing_and_the_next_one_heals_it() {
+        let home = std::env::temp_dir().join(format!("monolab-parts-bad-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let (server, vault) = (home.join("server"), home.join("vault"));
+        fs::create_dir_all(&server).unwrap();
+        fs::write(server.join("a.txt"), b"old").unwrap();
+        let made = parted(&server, "First", &vault);
+        let folder = fs::read_dir(vault.join("parts")).unwrap().flatten().next().unwrap().path();
+        let part = fs::read_dir(folder).unwrap().flatten().next().unwrap().path();
+        fs::write(&part, b"\0\0\0\0").unwrap();
+        fs::write(server.join("a.txt"), b"new").unwrap();
+        assert!(restore(&server, &made.file_name, &vault).is_err());
+        assert_eq!(fs::read(server.join("a.txt")).unwrap(), b"new");
+        assert_eq!(list(&vault).len(), 1, "a safety backup was made for nothing");
+        fs::write(server.join("b.txt"), b"old").unwrap();
+        parted(&server, "Second", &vault);
+        restore(&server, &made.file_name, &vault).unwrap();
+        assert_eq!(fs::read(server.join("a.txt")).unwrap(), b"old");
+        fs::write(vault.join("1-Broken.parts"), b"x").unwrap();
+        remove(&vault, &made.file_name).unwrap();
+        assert!(stored(&vault) > 0, "parts were deleted while a backup could not be read");
+        let _ = fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn keeps_only_the_newest_backups_of_one_task() {

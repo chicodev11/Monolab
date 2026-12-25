@@ -394,6 +394,7 @@ export function useAppController() {
     backupRoot: "",
     backupWorldsOnly: false,
     backupIncludeGit: false,
+    backupOnlyChanges: false,
     webPanel: false,
     webPanelPort: 25566,
     webDirect: false,

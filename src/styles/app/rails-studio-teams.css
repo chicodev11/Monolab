@@ -372,6 +372,7 @@
 .setting-row.cloud-backup > div:first-child { flex: 1 1 320px; }
 .cloud-fields { display: grid; flex: 1 1 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .cloud-actions { display: flex; flex: 1 1 100%; justify-content: flex-end; gap: 8px; }
+.cloud-keep { flex: 1 1 100%; }
 .search .search-saved { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--r-xs); background: none; color: var(--text-3); cursor: pointer; margin-right: -2px; }
 .search .search-saved:hover, .search .search-saved.chosen { color: var(--text); background: var(--raise-hover); }
 .search .search-saved svg { width: 15px; height: 15px; }

@@ -365,7 +365,7 @@ mod tests {
     fn counts_ores_and_blocks_someone_else_placed() {
         let conn = filled();
         conn.execute_batch("INSERT INTO texts VALUES (4, 'minecraft:deepslate_diamond_ore[lit=false]');").unwrap();
-        let mut add = |at: i64, who: i64, x: i32, act: i64, was: i64, now: i64| {
+        let add = |at: i64, who: i64, x: i32, act: i64, was: i64, now: i64| {
             conn.execute(
                 &format!(
                     "INSERT INTO blocks VALUES ({}, 1, {}, {who}, {x}, 64, -3, {act}, {was}, {now}, NULL)",

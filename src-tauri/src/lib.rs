@@ -816,6 +816,8 @@ struct AppSettings {
     #[serde(default)]
     backup_include_git: bool,
     #[serde(default)]
+    backup_only_changes: bool,
+    #[serde(default)]
     web_panel: bool,
     #[serde(default = "default_web_port")]
     web_panel_port: u16,
@@ -881,6 +883,7 @@ impl Default for AppSettings {
             backup_root: String::new(),
             backup_worlds_only: false,
             backup_include_git: false,
+            backup_only_changes: false,
             web_panel: false,
             web_panel_port: default_web_port(),
             web_direct: false,
@@ -922,6 +925,7 @@ pub(crate) fn read_app_settings(app: &AppHandle) -> AppSettings {
     if settings.web_panel_port == OLD_WEB_PORT {
         settings.web_panel_port = default_web_port();
     }
+    backups::ONLY_CHANGES.store(settings.backup_only_changes, std::sync::atomic::Ordering::Relaxed);
     backups::INCLUDE_GIT.store(settings.backup_include_git, std::sync::atomic::Ordering::Relaxed);
     settings
 }
@@ -5424,6 +5428,7 @@ const PORTABLE_SETTINGS: &[&str] = &[
     "backupRoot",
     "backupWorldsOnly",
     "backupIncludeGit",
+    "backupOnlyChanges",
     "closeToTray",
     "keepAwake",
     "discordPresence",
@@ -5947,6 +5952,11 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             studio::bundle::studio_bundle_import_upload,
             studio_asset_add_upload,
             cloud_info,
+            drive_info,
+            drive_sign_in,
+            drive_cancel,
+            drive_sign_out,
+            drive_keep,
             set_cloud,
             test_cloud,
             list_addon_versions,

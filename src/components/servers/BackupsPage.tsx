@@ -17,6 +17,8 @@ import { BackupRuleDialog, blankBackupRule, ruleWhat, ruleWhen } from "./BackupR
 
 const shownName = (one: { note: string }) => trBack(one.note.replace(/ (worlds only|picked)$/, "")) || tr("Backup");
 
+const sizeText = (mib: number) => (mib >= 1024 ? `${(mib / 1024).toFixed(1)} GB` : `${mib.toFixed(1)} MB`);
+
 const BackupBrowser = lazy(() => import("../files/BackupBrowser").then((module) => ({ default: module.BackupBrowser })));
 
 type Task = Sent<GenTask>;
@@ -340,7 +342,7 @@ export function BackupsPage({
         )}
         {view === "backups" && backupList.length > 0 && (
           <span className="props-note" data-tip={date(backupList[0].createdAt)}>
-            {total >= 1024 ? `${(total / 1024).toFixed(1)} GB` : `${total.toFixed(1)} MB`} · {tr("last {0}", [relativeTime(backupList[0].createdAt)])}
+            {sizeText(total)} · {tr("last {0}", [relativeTime(backupList[0].createdAt)])}
           </span>
         )}
         {view === "backups" && actions}
@@ -460,7 +462,7 @@ export function BackupsPage({
                                 {" · "}
                                 {kindLabel[kind]}
                                 {" · "}
-                                {(one.sizeMib ?? 0) >= 1024 ? `${((one.sizeMib ?? 0) / 1024).toFixed(1)} GB` : `${(one.sizeMib ?? 0).toFixed(1)} MB`}
+                                {one.wholeMib == null ? sizeText(one.sizeMib ?? 0) : tr("{0} new of {1}", [sizeText(one.sizeMib ?? 0), sizeText(one.wholeMib)])}
                               </>
                             }
                             actions={

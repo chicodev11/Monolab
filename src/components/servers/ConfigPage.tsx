@@ -3,6 +3,7 @@ import { tr } from "../../lib/i18n";
 import { useServices } from "../../lib/services";
 import { Icon } from "../ui/Icon";
 import { CloudBackup } from "../settings/CloudBackup";
+import { DriveBackup } from "../settings/DriveBackup";
 
 export function BackupSettings() {
   const { onError, onNotice, settings, updateSettings } = useServices();
@@ -63,6 +64,20 @@ export function BackupSettings() {
     </div>
     <div className="setting-row">
       <div>
+        <strong>{tr("Store only what changed")}</strong>
+        <small>{tr("New backups keep only the parts that changed since the last one, so they take far less space. You can still restore any single backup whole. Older ZIP backups keep working. Don't move or edit files in the parts folder.")}</small>
+      </div>
+      <label className="switch">
+        <input
+          type="checkbox"
+          checked={!!settings.backupOnlyChanges}
+          onChange={(event) => void updateSettings({ backupOnlyChanges: event.target.checked })}
+        />
+        <span />
+      </label>
+    </div>
+    <div className="setting-row">
+      <div>
         <strong>{tr("Include git history in backups")}</strong>
         <small>{tr("The .git folder of servers kept in git. Off keeps backups small.")}</small>
       </div>
@@ -75,6 +90,7 @@ export function BackupSettings() {
         <span />
       </label>
     </div>
+    <DriveBackup onNotice={onNotice} onError={onError} />
     <CloudBackup onNotice={onNotice} onError={onError} />
     <div className="setting-row">
       <div>

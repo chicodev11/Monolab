@@ -176,20 +176,47 @@ fn upload(saved: &Saved, file: &Path, server: &str) -> Result<String, String> {
     }
 }
 
-pub fn copy_after_backup(app: &AppHandle, file: PathBuf, server: &str) {
+fn as_zip(app: &AppHandle, file: &Path) -> Result<PathBuf, String> {
+    let stem = file.file_stem().and_then(|one| one.to_str()).ok_or("The backup has no file name.")?;
+    let dir = app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("cloud-staging");
+    fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    let target = dir.join(format!("{stem}.zip"));
+    super::parts::to_zip(file, &target).inspect_err(|_| {
+        let _ = fs::remove_file(&target);
+    })?;
+    Ok(target)
+}
+
+fn copy_now(app: &AppHandle, file: &Path, server: &str) {
     let saved = load(app);
-    if !saved.on {
-        return;
-    }
-    let (app, server) = (app.clone(), server.to_string());
-    std::thread::spawn(move || {
-        let result = upload(&saved, &file, &server);
-        let mut now = load(&app);
+    if saved.on {
+        let result = upload(&saved, file, server);
+        let mut now = load(app);
         now.last = match result {
             Ok(key) => format!("Copied {key}"),
             Err(error) => error,
         };
-        let _ = keep(&app, &now);
+        let _ = keep(app, &now);
+    }
+    super::drive::copy(app, file, server);
+}
+
+pub fn copy_after_backup(app: &AppHandle, file: PathBuf, server: &str) {
+    if !load(app).on && !super::drive::is_on(app) {
+        return;
+    }
+    let (app, server) = (app.clone(), server.to_string());
+    std::thread::spawn(move || {
+        if !file.to_string_lossy().ends_with(super::parts::END) {
+            return copy_now(&app, &file, &server);
+        }
+        match as_zip(&app, &file) {
+            Ok(zip) => {
+                copy_now(&app, &zip, &server);
+                let _ = fs::remove_file(zip);
+            }
+            Err(error) => eprintln!("[backup] {} could not be packed for the cloud: {error}", file.display()),
+        }
     });
 }
 

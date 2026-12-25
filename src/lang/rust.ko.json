@@ -1968,6 +1968,23 @@
     "{player} reported {target}: {reason}": "{player} 님이 {target} 님을 신고했어요: {reason}",
     "Write what happened first.": "무슨 일이 있었는지 먼저 적어 주세요.",
     "Warned a player": "플레이어 경고",
-    "Wrote a note on a player": "플레이어 메모 작성"
+    "Wrote a note on a player": "플레이어 메모 작성",
+    "The backup is damaged, so nothing was changed. A part is missing or broken: $1": "백업이 손상돼서 아무것도 바꾸지 않았어요. 없거나 깨진 조각이 있어요: $1",
+    "This backup was made by a newer Monolab. Update Monolab to open it.": "더 새로운 Monolab에서 만든 백업이에요. Monolab을 업데이트하면 열 수 있어요.",
+    "The backup is corrupted: a part name is malformed.": "백업이 손상됐어요: 조각 이름이 잘못됐어요.",
+    "The backup is corrupted: a file has the wrong size.": "백업이 손상됐어요: 파일 크기가 맞지 않아요.",
+    "Unknown cloud drive.": "모르는 클라우드 드라이브예요.",
+    "This build can't sign in to that drive.": "이 버전에서는 그 드라이브에 로그인할 수 없어요.",
+    "The sign-in was refused in the browser.": "브라우저에서 로그인을 거절했어요.",
+    "The sign-in was cancelled.": "로그인을 취소했어요.",
+    "The sign-in took too long. Try again.": "로그인이 너무 오래 걸렸어요. 다시 해 보세요.",
+    "The cloud sign-in has expired. Sign in again.": "클라우드 로그인이 만료됐어요. 다시 로그인하세요.",
+    "The cloud drive is full.": "클라우드 드라이브가 꽉 찼어요.",
+    "The sign-in gave no access.": "로그인했지만 권한을 받지 못했어요.",
+    "The sign-in gave no lasting access. Try again.": "로그인을 유지할 권한을 받지 못했어요. 다시 해 보세요.",
+    "The storage gave no folder.": "저장소에서 폴더를 받지 못했어요.",
+    "The storage gave no place to upload to.": "저장소에서 올릴 위치를 받지 못했어요.",
+    "The upload stopped moving.": "업로드가 멈췄어요.",
+    "Couldn't get ready to sign in: $1": "로그인을 준비하지 못했어요: $1"
   }
 }

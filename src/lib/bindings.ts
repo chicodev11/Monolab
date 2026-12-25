@@ -458,6 +458,11 @@ export const commands = {
 	studioBundleImportUpload: (id: string, upload: string, replace: boolean) => __TAURI_INVOKE<StudioBundleInfo>("studio_bundle_import_upload", { id, upload, replace }),
 	studioAssetAddUpload: (id: string, folder: string, file: string, upload: string) => __TAURI_INVOKE<PackInfo>("studio_asset_add_upload", { id, folder, file, upload }),
 	cloudInfo: () => __TAURI_INVOKE<CloudInfo>("cloud_info"),
+	driveInfo: () => __TAURI_INVOKE<DriveInfo>("drive_info"),
+	driveSignIn: (kind: string) => __TAURI_INVOKE<DriveInfo>("drive_sign_in", { kind }),
+	driveCancel: () => __TAURI_INVOKE<void>("drive_cancel"),
+	driveSignOut: () => __TAURI_INVOKE<DriveInfo>("drive_sign_out"),
+	driveKeep: (keep: number) => __TAURI_INVOKE<DriveInfo>("drive_keep", { keep }),
 	setCloud: (info: CloudInfo, secret: string | null) => __TAURI_INVOKE<CloudInfo>("set_cloud", { info, secret }),
 	testCloud: () => __TAURI_INVOKE<string>("test_cloud"),
 	listAddonVersions: (id: string, projectId: string, projectType: string) => __TAURI_INVOKE<AddonVersion[]>("list_addon_versions", { id, projectId, projectType }),
@@ -883,6 +888,7 @@ export type AppSettings = {
 	backupRoot?: string,
 	backupWorldsOnly?: boolean,
 	backupIncludeGit?: boolean,
+	backupOnlyChanges?: boolean,
 	webPanel?: boolean,
 	webPanelPort?: number,
 	webDirect?: boolean,
@@ -940,6 +946,7 @@ export type BackupFile = {
 	createdAt: number,
 	note: string,
 	worldsOnly: boolean,
+	wholeMib?: number | null,
 };
 
 export type BindChoice = {
@@ -1491,6 +1498,14 @@ export type DiskReport = {
 	backupsBytes: number,
 	trashBytes: number,
 	cleanable: Cleanable[],
+};
+
+export type DriveInfo = {
+	google: boolean,
+	microsoft: boolean,
+	kind: string,
+	keep: number,
+	last: string,
 };
 
 export type DriveInput = {

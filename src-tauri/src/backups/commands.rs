@@ -186,6 +186,7 @@ pub(crate) async fn create_backup(
             created_at: unix_now(),
             note: format!("{name} · in progress"),
             worlds_only: false,
+            whole_mib: None,
         });
     }
     if !instance.remote_host.is_empty() {
@@ -201,6 +202,7 @@ pub(crate) async fn create_backup(
             file_name: name,
             note: if note.trim().is_empty() { "Manual".into() } else { note.trim().into() },
             worlds_only,
+            whole_mib: None,
         });
     }
     let note = if note.trim().is_empty() { "Manual".to_string() } else { note.trim().to_string() };
@@ -244,6 +246,7 @@ pub(crate) async fn list_backups(app: AppHandle, id: String) -> Result<Vec<backu
                     },
                     file_name: one.uuid,
                     worlds_only: false,
+                    whole_mib: None,
                 })
                 .collect());
         }
@@ -257,6 +260,7 @@ pub(crate) async fn list_backups(app: AppHandle, id: String) -> Result<Vec<backu
                     file_name: one.name,
                     note: "SSH".into(),
                     worlds_only: false,
+                    whole_mib: None,
                 })
                 .collect());
         }
@@ -309,6 +313,7 @@ pub(crate) async fn restore_backup(
                 file_name: made.uuid,
                 note: made.name,
                 worlds_only: false,
+                whole_mib: None,
             });
         }
         if !instance.remote_host.is_empty() {
@@ -322,6 +327,7 @@ pub(crate) async fn restore_backup(
                 file_name: safety,
                 note: "Before rollback".into(),
                 worlds_only: false,
+                whole_mib: None,
             });
         }
     }
@@ -392,6 +398,7 @@ pub(crate) async fn restore_backup_paths(
             created_at: unix_now(),
             note: "Before partial rollback".into(),
             worlds_only: false,
+            whole_mib: None,
         });
     }
     ensure_stopped(&state, &id)?;
@@ -448,4 +455,34 @@ pub(crate) fn set_cloud(
 #[specta::specta]
 pub(crate) fn test_cloud(app: AppHandle) -> Result<String, String> {
     backups::cloud::test(&app)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn drive_info(app: AppHandle) -> backups::drive::DriveInfo {
+    backups::drive::info(&app)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn drive_sign_in(app: AppHandle, kind: String) -> Result<backups::drive::DriveInfo, String> {
+    backups::drive::sign_in(&app, &kind)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn drive_cancel() {
+    backups::drive::cancel()
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn drive_sign_out(app: AppHandle) -> Result<backups::drive::DriveInfo, String> {
+    backups::drive::sign_out(&app)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn drive_keep(app: AppHandle, keep: u32) -> Result<backups::drive::DriveInfo, String> {
+    backups::drive::set_keep(&app, keep)
 }

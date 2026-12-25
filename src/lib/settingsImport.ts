@@ -12,6 +12,7 @@ export function settingLabel(key: string): string {
     backupRoot: tr("Backup location"),
     backupWorldsOnly: tr("Scheduled backups: worlds only"),
     backupIncludeGit: tr("Include git history in backups"),
+    backupOnlyChanges: tr("Store only what changed"),
     closeToTray: tr("Hide to the tray"),
     keepAwake: tr("Keep this PC awake"),
     discordPresence: tr("Discord status"),

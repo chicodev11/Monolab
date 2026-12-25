@@ -1,13 +1,11 @@
 use std::collections::HashMap;
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::AppHandle;
-use zip::ZipArchive;
 
 use super::blockview::region_candidates;
 use super::keep;
@@ -52,9 +50,9 @@ type Lists = HashMap<String, (String, Arc<RegionStamps>)>;
 static LISTS: Mutex<Option<Lists>> = Mutex::new(None);
 
 fn regions_in(path: &Path, folders: &[String]) -> Option<(String, RegionStamps)> {
-    let zip = ZipArchive::new(std::io::BufReader::new(fs::File::open(path).ok()?)).ok()?;
+    let names = backups::Archive::open(path).ok()?.names();
     let mut found: HashMap<&str, RegionStamps> = HashMap::new();
-    for name in zip.file_names().filter_map(|name| name.ok()) {
+    for name in &names {
         let Some((folder, file)) = name.rsplit_once('/') else { continue };
         if let (Some(folder), Some(spot)) = (folders.iter().find(|one| *one == folder), region_coords(file)) {
             found.entry(folder).or_default().insert(spot, (0, 0));
@@ -124,15 +122,12 @@ pub async fn find(app: &AppHandle, instance: &ServerInstance, world: &str, file:
 }
 
 fn unpack(path: &Path, inside: &str) -> Result<Option<Vec<u8>>, String> {
-    let file = fs::File::open(path).map_err(|error| format!("Could not open the backup: {error}"))?;
-    let mut zip = ZipArchive::new(std::io::BufReader::new(file)).map_err(|error| format!("The backup is corrupted: {error}"))?;
-    let Ok(item) = zip.by_name(inside) else { return Ok(None) };
-    let mut bytes = Vec::new();
-    item.take(MOST_REGION + 1).read_to_end(&mut bytes).map_err(|error| format!("Could not read the backup: {error}"))?;
-    if bytes.len() as u64 > MOST_REGION {
-        return Err("That file is too large.".into());
+    match backups::Archive::open(path)?.read(inside, MOST_REGION) {
+        None => Ok(None),
+        Some(Ok(bytes)) => Ok(Some(bytes)),
+        Some(Err(backups::ReadError::Large)) => Err("That file is too large.".into()),
+        Some(Err(backups::ReadError::Broken(error))) => Err(error),
     }
-    Ok(Some(bytes))
 }
 
 type Held = (String, Instant, Arc<Cells>);

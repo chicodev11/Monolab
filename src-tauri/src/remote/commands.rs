@@ -415,7 +415,7 @@ pub(crate) async fn upload_instance_to_host(
     let folder = remote::free_folder(&app, &host_id, &root, &ascii_folder_name(&instance.name)).await?;
     let staging = upgrade_dir(&app, &instance.id)?.join("upload");
     tell_upload(&app, &instance.name, "packing", 0, 0);
-    let bytes = backups::create(&server, "Upload", &staging, false).and_then(|packed| {
+    let bytes = backups::create_zip(&server, "Upload", &staging).and_then(|packed| {
         let zip = staging.join(&packed.file_name);
         let bytes = fs::read(&zip).map_err(|error| format!("Could not read the packed file: {error}"));
         let _ = fs::remove_file(&zip);
