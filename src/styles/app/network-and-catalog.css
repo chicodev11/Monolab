@@ -35,6 +35,15 @@
   gap: 4px 8px;
   grid-template-columns: auto auto auto auto;
 }
+.inv-tools {
+  display: flex;
+  justify-content: flex-end;
+}
+.give-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
 .inv-slot {
   position: relative;
   display: grid;

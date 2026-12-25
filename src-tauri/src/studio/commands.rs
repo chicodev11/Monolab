@@ -9,6 +9,28 @@ pub(crate) fn item_icons(app: AppHandle, version: String, ids: Vec<String>) -> R
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn server_item_icons(app: AppHandle, id: String, ids: Vec<String>) -> Result<world::textures::ItemPictures, String> {
+    let instance = instance_by_id(&app, &id)?;
+    off_runtime(|| {
+        let version = world::textures::art_version(&app, &instance.version)?;
+        let packs = world::mappacks::picked_packs(&app, &instance);
+        world::textures::server_icons(&app, &version, &packs, &world::modjars::mod_jars(&app, &instance), &ids)
+    })
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn server_item_ids(app: AppHandle, id: String) -> Result<Vec<String>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    off_runtime(|| {
+        let version = world::textures::art_version(&app, &instance.version)?;
+        let packs = world::mappacks::picked_packs(&app, &instance);
+        world::textures::server_item_ids(&app, &version, &packs, &world::modjars::mod_jars(&app, &instance))
+    })
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) fn item_ids(app: AppHandle, version: String) -> Result<Vec<String>, String> {
     off_runtime(|| world::textures::item_ids(&app, &version))
 }

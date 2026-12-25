@@ -300,10 +300,10 @@ function Layers({ view, version }: { view: WatchView; version: string }) {
   );
 }
 
-export function EyesHud({ view, version }: { view: WatchView; version: string }) {
+export function EyesHud({ view, version, server }: { view: WatchView; version: string; server: string }) {
   const items = [...view.slots, view.offhand, ...(view.screen ? [...view.screen.slots, ...view.screen.own, view.screen.cursor] : [])].flatMap((one) => (one ? [one.id] : []));
   return (
-    <GameArtProvider version={version || null} items={items}>
+    <GameArtProvider version={version || null} items={items} server={server}>
       <Layers view={view} version={version} />
     </GameArtProvider>
   );

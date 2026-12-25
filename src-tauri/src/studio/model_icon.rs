@@ -430,7 +430,8 @@ pub fn item_entry(src: &mut dyn Source, id: &str) -> Option<ItemEntry> {
             _ => None,
         }
     }
-    let raw = src.bytes(&format!("assets/minecraft/items/{id}.json"))?;
+    let (space, path) = path_of(id);
+    let raw = src.bytes(&format!("assets/{space}/items/{path}.json"))?;
     let json = serde_json::from_slice::<Value>(&raw).ok()?;
     find(json.get("model")?)
 }
@@ -624,7 +625,10 @@ fn draw_special(
 }
 
 pub fn draw_item(src: &mut dyn Source, cache: &mut HashMap<String, Option<RgbaImage>>, id: &str, size: u32) -> Option<RgbaImage> {
-    let entry = item_entry(src, id).unwrap_or_else(|| ItemEntry { model: format!("item/{id}"), special: None, tints: Vec::new() });
+    let entry = item_entry(src, id).unwrap_or_else(|| {
+        let (space, path) = path_of(id);
+        ItemEntry { model: format!("{space}:item/{path}"), special: None, tints: Vec::new() }
+    });
     let model = load_model(src, &entry.model);
     if let Some(special) = &entry.special {
         return draw_special(src, cache, special, model, size);

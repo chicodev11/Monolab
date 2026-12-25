@@ -84,7 +84,9 @@ async function readFont(files: Record<string, string>): Promise<Font | null> {
   return font.size ? font : null;
 }
 
-export function GameArtProvider({ version, items, children }: { version: string | null; items: string[]; children: ReactNode }) {
+const WAIT_AGAIN_MS = 4000;
+
+export function GameArtProvider({ version, items, server, children }: { version: string | null; items: string[]; server?: string; children: ReactNode }) {
   const [art, setArt] = useState<GameArt>(NONE);
   const wanted = [...new Set(items.map((one) => one.trim().toLowerCase().replace(/^minecraft:/, "")).filter((one) => one && !one.startsWith("studio:")))].sort();
   const key = wanted.join(",");
@@ -94,7 +96,8 @@ export function GameArtProvider({ version, items, children }: { version: string 
       return;
     }
     let alive = true;
-    void (async () => {
+    let again = 0;
+    const load = async () => {
       let base = loaded.get(version);
       if (!base) {
         const got = await commands.gameFiles(version, ART_FILES).catch(() => null);
@@ -102,20 +105,26 @@ export function GameArtProvider({ version, items, children }: { version: string 
         base = { version: got.version, files: got.files, font: await readFont(got.files) };
         loaded.set(version, base);
       }
-      const have = icons.get(base.version) ?? {};
+      const shelf = server ? `${base.version}|${server}` : base.version;
+      const have = icons.get(shelf) ?? {};
       const missing = wanted.filter((one) => !(one in have));
       if (missing.length) {
-        const found = await commands.itemIcons(base.version, missing).catch(() => ({}) as Record<string, string>);
-        for (const one of missing) have[one] = found[one] ?? "";
-        icons.set(base.version, have);
+        const found = server
+          ? await commands.serverItemIcons(server, missing).catch(() => ({ icons: {} as Record<string, string>, waiting: false }))
+          : { icons: await commands.itemIcons(base.version, missing).catch(() => ({}) as Record<string, string>), waiting: false };
+        for (const one of missing) if (found.icons[one] || !found.waiting) have[one] = found.icons[one] ?? "";
+        icons.set(shelf, have);
+        if (found.waiting && alive) again = window.setTimeout(() => void load(), WAIT_AGAIN_MS);
       }
       if (alive) setArt({ files: base.files, icons: { ...have }, font: base.font });
-    })();
+    };
+    void load();
     return () => {
       alive = false;
+      window.clearTimeout(again);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, key]);
+  }, [version, server, key]);
   return <ArtContext.Provider value={art}>{children}</ArtContext.Provider>;
 }
 

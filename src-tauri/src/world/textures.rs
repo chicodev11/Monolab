@@ -155,7 +155,8 @@ fn model_textures<A: Assets>(zip: &mut A, start: &str) -> HashMap<String, String
     let mut next = Some(start.to_string());
     for _ in 0..5 {
         let Some(name) = next.take() else { break };
-        let path = format!("assets/minecraft/models/{name}.json");
+        let (space, at) = split_id(&name);
+        let path = format!("assets/{space}/models/{at}.json");
         let Some(raw) = read(zip, &path) else { break };
         let Ok(model) = serde_json::from_slice::<serde_json::Value>(&raw) else {
             break;
@@ -273,14 +274,15 @@ fn item_model<A: Assets>(zip: &mut A, id: &str) -> (String, Option<String>) {
             _ => None,
         }
     }
-    let found = json_at(zip, &format!("assets/minecraft/items/{id}.json")).and_then(|one| find(&one));
+    let (space, path) = split_id(id);
+    let found = json_at(zip, &format!("assets/{space}/items/{path}.json")).and_then(|one| find(&one));
     let (model, special) = found.unwrap_or((None, None));
     let model = model.unwrap_or_else(|| {
-        let item = format!("item/{id}");
-        if zip.has(&format!("assets/minecraft/models/{item}.json")) {
-            item
+        let item = format!("item/{path}");
+        if zip.has(&format!("assets/{space}/models/{item}.json")) {
+            format!("{space}:{item}")
         } else {
-            format!("block/{id}")
+            format!("{space}:block/{path}")
         }
     });
     (model, special)
@@ -313,7 +315,8 @@ fn draw<A: Assets>(zip: &mut A, cache: &mut HashMap<String, Option<RgbaImage>>, 
     if let Some(image) = crate::studio::model_icon::draw_item(&mut Jar(zip), cache, id, SIZE) {
         return Some(image);
     }
-    if let Some(texture) = face(zip, &format!("item/{id}")) {
+    let (space, path) = split_id(id);
+    if let Some(texture) = face(zip, &format!("{space}:item/{path}")) {
         return Some(flat(&texture));
     }
     let (model, special) = item_model(zip, id);
@@ -337,7 +340,7 @@ fn draw<A: Assets>(zip: &mut A, cache: &mut HashMap<String, Option<RgbaImage>>, 
     let side = pick(&["side", "north", "all", "texture"]);
     let Some(top) = top.or_else(|| {
         ["_top", ""].iter().find_map(|tail| {
-            let name = format!("block/{id}{tail}");
+            let name = format!("{space}:block/{path}{tail}");
             face(zip, &name).is_some().then_some(name)
         })
     }) else {
@@ -374,6 +377,70 @@ pub fn icons(app: &AppHandle, version: &str, ids: &[String]) -> Result<HashMap<S
             (!found.is_empty()).then(|| (one.clone(), found.clone()))
         })
         .collect())
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
+pub struct ItemPictures {
+    pub icons: HashMap<String, String>,
+    pub waiting: bool,
+}
+
+const MOST_ITEMS: usize = 400;
+
+pub fn server_icons(app: &AppHandle, version: &str, packs: &PickedPacks, mods: &ModJars, ids: &[String]) -> Result<ItemPictures, String> {
+    let mut held = LOOKS.locked();
+    let LookCache { pack, items, .. } = look_cache(&mut held, app, version, packs, mods)?;
+    let mut pictures = HashMap::new();
+    let mut out = ItemPictures { waiting: mods.waiting, ..ItemPictures::default() };
+    for id in ids.iter().filter(|one| safe_item(one)).take(MOST_ITEMS) {
+        let key = id.trim_start_matches("minecraft:");
+        if !items.contains_key(key) {
+            let drawn = draw(pack, &mut pictures, key).and_then(|one| to_data_url(&one)).unwrap_or_default();
+            items.insert(key.to_string(), drawn);
+        }
+        if let Some(found) = items.get(key).filter(|one| !one.is_empty()) {
+            out.icons.insert(id.clone(), found.clone());
+        }
+    }
+    pack.close();
+    Ok(out)
+}
+
+fn safe_item(id: &str) -> bool {
+    id.len() <= 200
+        && !id.contains("..")
+        && id.bytes().all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || matches!(one, b'_' | b'-' | b'.' | b'/' | b':'))
+}
+
+pub fn server_item_ids(app: &AppHandle, version: &str, packs: &PickedPacks, mods: &ModJars) -> Result<Vec<String>, String> {
+    let mut held = LOOKS.locked();
+    let pack = &look_cache(&mut held, app, version, packs, mods)?.pack;
+    let names: Vec<&str> = pack.names().map(|(name, _)| name.as_str()).collect();
+    let mut ids = ids_from(&names);
+    ids.extend(mod_ids_from(&names));
+    Ok(ids)
+}
+
+fn mod_ids_from(names: &[&str]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let split = |name: &str, dir: &str| -> Option<String> {
+        let (space, rest) = name.strip_prefix("assets/")?.split_once('/')?;
+        let path = rest.strip_prefix(dir)?.strip_suffix(".json")?;
+        (space != "minecraft" && !path.is_empty() && !path.contains('/')).then(|| format!("{space}:{path}"))
+    };
+    let modern: std::collections::HashSet<&str> = names
+        .iter()
+        .filter(|name| split(name, "items/").is_some())
+        .filter_map(|name| name.strip_prefix("assets/")?.split_once('/').map(|one| one.0))
+        .collect();
+    for name in names {
+        let space = name.strip_prefix("assets/").and_then(|one| one.split_once('/')).map_or("", |one| one.0);
+        let found = if modern.contains(space) { split(name, "items/") } else { split(name, "models/item/") };
+        out.extend(found);
+    }
+    out.sort();
+    out.dedup();
+    out
 }
 
 pub fn item_ids(app: &AppHandle, version: &str) -> Result<Vec<String>, String> {
@@ -584,6 +651,7 @@ fn tint_kind<A: Assets>(zip: &mut A, block: &str, tinted: bool) -> String {
         match name {
             "grass_block" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "sugar_cane" | "bush" | "potted_fern"
             | "pink_petals" | "wildflowers" => Some("grass"),
+            "cherry_leaves" | "pale_oak_leaves" | "azalea_leaves" | "flowering_azalea_leaves" => Some("none"),
             "vine" => Some("foliage"),
             "birch_leaves" => Some("fixed:80a755"),
             "spruce_leaves" => Some("fixed:619961"),
@@ -724,6 +792,7 @@ struct LookCache {
     looks: HashMap<String, Option<BlockLook>>,
     files: HashMap<String, (String, u8)>,
     coded: HashMap<String, Option<super::modmobs::ModBlock>>,
+    items: HashMap<String, String>,
 }
 
 static LOOKS: Mutex<Vec<LookCache>> = Mutex::new(Vec::new());
@@ -2002,7 +2071,7 @@ fn look_cache<'a>(
         if held.len() >= MOST_LOOK_CACHES {
             held.remove(0);
         }
-        held.push(LookCache { key, pack, looks: HashMap::new(), files: HashMap::new(), coded: HashMap::new() });
+        held.push(LookCache { key, pack, looks: HashMap::new(), files: HashMap::new(), coded: HashMap::new(), items: HashMap::new() });
     }
     Ok(held.last_mut().expect("Just added"))
 }

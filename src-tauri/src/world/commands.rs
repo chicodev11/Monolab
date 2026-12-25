@@ -701,6 +701,7 @@ pub(crate) async fn read_player_nbt(app: AppHandle, id: String, uuid: String) ->
         return saved;
     };
     let mut snapshot = saved.unwrap_or_else(|_| world::nbt::PlayerSnapshot::blank(uuid));
+    let seen_at = live.at;
     snapshot.inventory = server::liveinv::merge(live.items, &snapshot.inventory);
     snapshot.ender_items = server::liveinv::merge(live.ender, &snapshot.ender_items);
     if let Ok(Some(state)) = read_live_inner(&app, &id).await {
@@ -714,7 +715,7 @@ pub(crate) async fn read_player_nbt(app: AppHandle, id: String, uuid: String) ->
         }
     }
     snapshot.live = true;
-    snapshot.modified_at = unix_now();
+    snapshot.modified_at = seen_at;
     Ok(snapshot)
 }
 

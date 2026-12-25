@@ -1,5 +1,5 @@
 import { copyText } from "../../lib/copy";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
 import type { LiveState_Serialize, PlayerEntry as GenPlayer, PlayerActivityEntry as GenPlayerActivity, PlayerSnapshot as GenPlayerSnapshot } from "../../lib/bindings";
@@ -11,10 +11,13 @@ import { period, useAttention } from "../../lib/polling";
 import { useServices } from "../../lib/services";
 import type { PlayerInfo, PlayerDataFile, PlayerHistory } from "../../lib/bindings";
 import { dropPlayerJump, usePlayerJump } from "../../lib/playerJump";
-import { EmptyState, ListRow, DropdownMenu, SegmentedControl, List, SearchField, FilterTabs, Badge } from "../primitives";
+import { Button, EmptyState, ListRow, DropdownMenu, SegmentedControl, List, SearchField, FilterTabs, Badge } from "../primitives";
 import { fileSize, relativeTime, isOff } from "../../lib/format";
 import { Icon } from "../ui/Icon";
 import { enchantLevel, maxDurability } from "../../lib/items";
+import { giveLine, takeLine } from "../../lib/handItems";
+import { ContextMenu } from "../ui/ContextMenu";
+import { GiveDialog } from "./GiveDialog";
 import { PlayerPermissions } from "../panels/PlayerPermissions";
 import { SharedListDialog } from "../dialogs/SharedListDialog";
 import { PlayerAdvancements } from "./PlayerAdvancements";
@@ -25,6 +28,7 @@ import { PlayerSaves } from "./PlayerSaves";
 import { Meter, PlayerStats } from "./PlayerStats";
 import { awayText, playTime } from "./playerText";
 
+const TAKE_SETTLE_MS = 20_000;
 const inSession = (info: PlayerInfo) => info.sessions.length > 0 && !info.sessions[info.sessions.length - 1].left;
 
 function playerFileKind(kind: string): string {
@@ -113,6 +117,7 @@ function PlayerHistoryView({ history, online }: { history: PlayerHistory; online
 type Player = Sent<GenPlayer>;
 type PlayerActivity = Sent<GenPlayerActivity>;
 type PlayerSnapshot = Sent<GenPlayerSnapshot>;
+type Held = PlayerSnapshot["inventory"][number];
 type PlayerAction = "whitelist" | "operator" | "ban" | "kick";
 type PlayerTab = "online" | "all" | "whitelist" | "operator" | "ban" | "reports" | "ranks" | "permissions";
 type PlayersServer = { id: string; name: string; core: string; version: string; status: string; panelHost?: string; remoteHost?: string };
@@ -137,6 +142,7 @@ export function PlayersPage({
   const [times, setTimes] = useState<Record<string, { lastSeen: number; playSeconds: number | null }>>({});
   const [heads, setHeads] = useState<Record<string, string>>({});
   const [itemNames, setItemNames] = useState<Record<string, string>>({});
+  const tookAt = useRef(0);
   const [itemIcons, setItemIcons] = useState<Record<string, string>>({});
   const [enchantNames, setEnchantNames] = useState<Record<string, string>>({});
   const [playerName, setPlayerName] = useState("");
@@ -194,12 +200,24 @@ export function PlayersPage({
     const uuid = liveInvUuid;
     const timer = window.setInterval(() => {
       void commands.readPlayerNbt(id, uuid).then(
-        (next) => setPlayerSnapshot((was) => (was && was.uuid === uuid ? next : was)),
+        (next) => {
+          const since = Date.now() - tookAt.current;
+          if (since < TAKE_SETTLE_MS && (next.modifiedAt + 1) * 1000 < tookAt.current) return;
+          setPlayerSnapshot((was) => (was && was.uuid === uuid ? next : was));
+        },
         () => undefined,
       );
     }, liveInvPeriod);
     return () => window.clearInterval(timer);
   }, [server.id, liveInvUuid, liveInvPeriod]);
+  const newItems = playerSnapshot ? [...playerSnapshot.inventory, ...playerSnapshot.enderItems].map((one) => one.id).filter((id) => !(id in itemIcons)).sort().join() : "";
+  const showArt = useRef((_: PlayerSnapshot) => {});
+  useEffect(() => {
+    showArt.current = loadSnapshotArt;
+  });
+  useEffect(() => {
+    if (playerSnapshot && newItems) showArt.current(playerSnapshot);
+  }, [playerSnapshot, newItems]);
 
   const actionLabels: Record<PlayerAction, string> = {
     whitelist: tr("Whitelist"),
@@ -276,6 +294,8 @@ export function PlayersPage({
           : player.banned;
     await applyPlayerAccess(player.name, player.uuid, action, current);
   }
+  const [itemMenu, setItemMenu] = useState<{ x: number; y: number; player: string; item: Held; ender: boolean } | null>(null);
+  const [giving, setGiving] = useState<{ player: string; item: string } | null>(null);
   const [playerAddKind, setPlayerAddKind] = useState<"whitelist" | "operator" | "ban">("whitelist");
   const [sharing, setSharing] = useState<"whitelist" | "ban" | null>(null);
   const [hasLuckPerms, setHasLuckPerms] = useState(false);
@@ -446,6 +466,39 @@ export function PlayersPage({
       onError(String(cause));
     }
   }
+  async function runOnServer(line: string | null, done: string) {
+    if (!line) {
+      onError(tr("This server version can't do that from the app."));
+      return false;
+    }
+    return await call(() => commands.sendConsoleCommand(server.id, line), done);
+  }
+  async function takeItem(player: string, item: Held, ender: boolean, all: boolean) {
+    const label = item.name || itemNames[item.id] || item.id.replace("minecraft:", "");
+    let count = item.count;
+    if (all) {
+      const ok = await confirm(
+        tr("Take {0} ×{1} from {2}?", [label, item.count, player]),
+        tr("It is deleted from the inventory. Enchantments and names on it are lost."),
+        tr("Take back"),
+        true,
+      );
+      if (!ok) return;
+    } else {
+      const text = await askText(tr("Take {0} from {1}", [label, player]), tr("Count (1 to {0})", [item.count]), "1", tr("Take back"), true);
+      if (text == null) return;
+      count = Number(text.trim());
+      if (!Number.isInteger(count) || count < 1 || count > item.count) {
+        onError(tr("Enter a number from 1 to {0}.", [item.count]));
+        return;
+      }
+    }
+    const sent = await runOnServer(takeLine(server, player, item, ender, count), tr("Asked the server to take {0} ×{1} from {2}.", [label, count, player]));
+    if (!sent) return;
+    tookAt.current = Date.now();
+    const less = (list: Held[]) => list.flatMap((one) => (one.slot !== item.slot ? [one] : one.count > count ? [{ ...one, count: one.count - count }] : []));
+    setPlayerSnapshot((was) => (was?.live ? { ...was, [ender ? "enderItems" : "inventory"]: less(ender ? was.enderItems : was.inventory) } : was));
+  }
   async function findUuid(name: string): Promise<string> {
     try {
       const profile = await commands.lookupMojangProfile(name);
@@ -469,13 +522,13 @@ export function PlayersPage({
     const found = await commands.enchantmentNames(instance.version, fresh).catch(() => ({}) as Record<string, string>);
     if (Object.keys(found).length) setEnchantNames((was) => ({ ...was, ...found }));
   }
-  async function loadItemIcons(instance: { version: string }, ids: string[]) {
+  async function loadItemIcons(instance: { id: string }, ids: string[]) {
     const fresh = [...new Set(ids)].filter((id) => !(id in itemIcons));
     if (!fresh.length) return;
-    const found = await commands.itemIcons(instance.version, fresh).catch(() => ({}) as Record<string, string>);
+    const { icons: found, waiting } = await commands.serverItemIcons(instance.id, fresh).catch(() => ({ icons: {} as Record<string, string>, waiting: false }));
     setItemIcons((was) => {
       const next = { ...was };
-      for (const id of fresh) next[id] = found[id] ?? "";
+      for (const id of fresh) if (found[id] || !waiting) next[id] = found[id] ?? "";
       return next;
     });
   }
@@ -500,6 +553,29 @@ export function PlayersPage({
   return (
         <div className="tool-content player-page">
           <div className="page-body">
+          {itemMenu && (
+            <ContextMenu
+              x={itemMenu.x}
+              y={itemMenu.y}
+              onClose={() => setItemMenu(null)}
+              items={[
+                { label: tr("Give more"), icon: "plus", onSelect: () => setGiving({ player: itemMenu.player, item: itemMenu.item.id }) },
+                ...(itemMenu.item.count > 1 ? [{ label: tr("Take some…"), icon: "minus", onSelect: () => void takeItem(itemMenu.player, itemMenu.item, itemMenu.ender, false) }] : []),
+                { label: tr("Take back"), icon: "trash", danger: true, onSelect: () => void takeItem(itemMenu.player, itemMenu.item, itemMenu.ender, true) },
+              ]}
+            />
+          )}
+          {giving && (
+            <GiveDialog
+              server={server}
+              player={giving.player}
+              start={giving.item}
+              onClose={() => setGiving(null)}
+              onGive={async (id, count) => {
+                if (await runOnServer(giveLine(server, giving.player, id, count), tr("Asked the server to give {0} ×{1} to {2}.", [itemNames[id] ?? id.replace("minecraft:", ""), count, giving.player]))) setGiving(null);
+              }}
+            />
+          )}
           {playerInfo && (() => {
             const who = playerInfo.player;
             const info = playerInfo.info;
@@ -680,6 +756,7 @@ export function PlayersPage({
                 const view = savedView && savedView.uuid === who.uuid ? savedView : playerSnapshot;
                 const shown = [...view.inventory, ...view.enderItems];
                 const editable = isOff(server.status) && !server.panelHost && !playerSnapshot.live && view === playerSnapshot;
+                const takes = server.status === "running" && here && !!playerSnapshot.live && view === playerSnapshot;
                 const bagSlots = new Map(view.inventory.map((one) => [one.slot, one]));
                 const enderSlots = new Map(view.enderItems.map((one) => [one.slot, one]));
                 const row = (from: number, count: number) =>
@@ -707,6 +784,7 @@ export function PlayersPage({
                   ];
                   const most = item.maxDamage || maxDurability(item.id);
                   if (editable) lines.push(tr("Click to change the count"));
+                  if (takes) lines.push(tr("Click to take it back or give more"));
                   if (item.damage > 0) {
                     lines.push(
                       most
@@ -716,9 +794,9 @@ export function PlayersPage({
                   }
                   return (
                     <div
-                      className={`inv-slot${item.enchantments.length ? " enchanted" : ""}${editable ? " editable" : ""}`}
+                      className={`inv-slot${item.enchantments.length ? " enchanted" : ""}${editable || takes ? " editable" : ""}`}
                       key={at}
-                      onClick={editable ? () => void editSavedItem(item, ender) : undefined}
+                      onClick={editable ? () => void editSavedItem(item, ender) : takes ? (event) => setItemMenu({ x: event.clientX, y: event.clientY, player: who.name, item, ender }) : undefined}
                       data-tip={lines.join("\n")}
                     >
                       {icon ? (
@@ -752,6 +830,11 @@ export function PlayersPage({
                       onShow={showSaved}
                       onRestored={() => loadPlayerSnapshot(who)}
                     />
+                  )}
+                  {server.status === "running" && here && (
+                    <div className="inv-tools">
+                      <Button icon="plus" onClick={() => setGiving({ player: who.name, item: "" })}>{tr("Give item")}</Button>
+                    </div>
                   )}
                   <div className="inv-pair">
                   <div className="inv-screen">

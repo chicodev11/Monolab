@@ -6,14 +6,14 @@ import { Icon } from "../ui/Icon";
 import { GameArtProvider } from "./gameArt";
 import { ItemCell, itemName } from "./StudioPreview";
 
-type PickerSource = { version: string | null; studio: string[]; blocks: boolean };
+type PickerSource = { version: string | null; studio: string[]; blocks: boolean; server?: string };
 const PickerContext = createContext<PickerSource>({ version: null, studio: [], blocks: false });
 
-export function ItemPickerSource({ version, studio, items, blocks = false, children }: { version: string | null; studio: string[]; items: string[]; blocks?: boolean; children: ReactNode }) {
-  const value = useMemo(() => ({ version, studio, blocks }), [version, studio, blocks]);
+export function ItemPickerSource({ version, studio, items, blocks = false, server, children }: { version: string | null; studio: string[]; items: string[]; blocks?: boolean; server?: string; children: ReactNode }) {
+  const value = useMemo(() => ({ version, studio, blocks, server }), [version, studio, blocks, server]);
   return (
     <PickerContext.Provider value={value}>
-      <GameArtProvider version={version} items={items}>
+      <GameArtProvider version={version} items={items} server={server}>
         {children}
       </GameArtProvider>
     </PickerContext.Provider>
@@ -22,7 +22,7 @@ export function ItemPickerSource({ version, studio, items, blocks = false, child
 
 const idLists = new Map<string, Promise<string[]>>();
 
-function useItemIds(version: string | null, blocks: boolean): string[] | null {
+function useItemIds(version: string | null, blocks: boolean, server?: string): string[] | null {
   const [ids, setIds] = useState<string[] | null>(null);
   useEffect(() => {
     if (!version) {
@@ -30,10 +30,10 @@ function useItemIds(version: string | null, blocks: boolean): string[] | null {
       return;
     }
     let alive = true;
-    const key = blocks ? `blocks ${version}` : version;
+    const key = blocks ? `blocks ${version}` : server ? `${version} ${server}` : version;
     let asked = idLists.get(key);
     if (!asked) {
-      asked = (blocks ? commands.blockIds(version) : commands.itemIds(version)).catch(() => {
+      asked = (blocks ? commands.blockIds(version) : server ? commands.serverItemIds(server) : commands.itemIds(version)).catch(() => {
         idLists.delete(key);
         return [];
       });
@@ -45,7 +45,7 @@ function useItemIds(version: string | null, blocks: boolean): string[] | null {
     return () => {
       alive = false;
     };
-  }, [version, blocks]);
+  }, [version, blocks, server]);
   return ids;
 }
 
@@ -60,8 +60,8 @@ function matchItems(ids: string[], query: string): string[] {
 }
 
 function PickerDialog({ open, value, empty, onPick, onClose }: { open: boolean; value: string; empty: boolean; onPick: (item: string) => void; onClose: () => void }) {
-  const { version, studio, blocks } = useContext(PickerContext);
-  const ids = useItemIds(open ? version : null, blocks);
+  const { version, studio, blocks, server } = useContext(PickerContext);
+  const ids = useItemIds(open ? version : null, blocks, server);
   const [query, setQuery] = useState("");
   useEffect(() => {
     if (open) setQuery("");
@@ -153,9 +153,9 @@ function PickerDialog({ open, value, empty, onPick, onClose }: { open: boolean; 
 }
 
 function PickerIcons({ items, children }: { items: string[]; children: ReactNode }) {
-  const { version } = useContext(PickerContext);
+  const { version, server } = useContext(PickerContext);
   return (
-    <GameArtProvider version={version} items={items}>
+    <GameArtProvider version={version} items={items} server={server}>
       {children}
     </GameArtProvider>
   );
