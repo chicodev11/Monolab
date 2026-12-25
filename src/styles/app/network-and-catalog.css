@@ -519,8 +519,8 @@
 .browse-main { min-height: 0; overflow: auto; padding-bottom: 8px; min-width: 0; }
 .rail-group { display: grid; gap: 2px; }
 .rail-group h4 { margin: 0 0 8px 8px; color: var(--text-4); font-size: var(--fs-label); font-weight: 500; letter-spacing: .04em; text-transform: uppercase; }
-.rail-pill { --c: var(--text-3); display: flex; border: 0; background: transparent; font: inherit; align-items: center; gap: 8px; height: 33px; padding: 0 12px; border-radius: var(--r-sm); color: var(--text-2); text-align: left; transition: background 120ms var(--ease), color 120ms var(--ease); }
-.rail-pill svg { width: 15px; height: 15px; color: var(--text-4); }
+.rail-pill { --c: var(--text-3); display: flex; border: 0; background: transparent; font: inherit; align-items: center; gap: 8px; min-height: 33px; padding: 5px 12px; border-radius: var(--r-sm); color: var(--text-2); line-height: 1.25; text-align: left; transition: background 120ms var(--ease), color 120ms var(--ease); }
+.rail-pill svg { flex: none; width: 15px; height: 15px; color: var(--text-4); }
 .rail-pill:hover { color: var(--text); background: var(--raise); }
 .rail-pill.on { color: var(--text); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
 .rail-pill.on svg { color: var(--text); }
