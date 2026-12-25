@@ -899,8 +899,44 @@ pub fn ground_of(ground: &Ground) -> Option<f64> {
 #[derive(serde::Serialize)]
 struct PartHead {
     quads: usize,
+    sides: Vec<Side>,
     sphere: [f32; 4],
     at: usize,
+}
+
+#[derive(serde::Serialize)]
+struct Side {
+    way: usize,
+    quads: usize,
+    edge: f32,
+}
+
+const SPLIT_FROM: usize = 1_500;
+
+fn way_of(quad: &Quad, shapes: &[Shape]) -> (usize, f32) {
+    let Some(shape) = shapes.get((quad[1] >> 12) as usize) else { return (0, 0.0) };
+    let normal = &shape[20..23];
+    let Some(axis) = (0..3).find(|axis| normal[*axis].abs() > 0.999) else { return (0, 0.0) };
+    let up = normal[axis] > 0.0;
+    let flat = (1..4).all(|at| (shape[at * 4 + axis] - shape[axis]).abs() < 1e-4);
+    if !flat || (axis == 1 && up) {
+        return (0, 0.0);
+    }
+    let cell = [quad[0] & 255, quad[0] >> 16 & 0xfff, quad[0] >> 8 & 255][axis] as f32;
+    (1 + axis * 2 + usize::from(!up), cell + shape[axis])
+}
+
+fn by_side(part: &[Quad], shapes: &[Shape]) -> (Vec<Quad>, Vec<Side>) {
+    let mut found: [(Vec<Quad>, f32); 7] = std::array::from_fn(|way| (Vec::new(), if way % 2 == 1 { f32::MAX } else { f32::MIN }));
+    for quad in part {
+        let (way, edge) = way_of(quad, shapes);
+        let (list, most) = &mut found[way];
+        list.push(*quad);
+        *most = if way % 2 == 1 { most.min(edge) } else { most.max(edge) };
+    }
+    let sides = found.iter().enumerate().filter(|(_, (list, _))| !list.is_empty());
+    let sides = sides.map(|(way, (list, edge))| Side { way, quads: list.len(), edge: *edge }).collect();
+    (found.into_iter().flat_map(|(list, _)| list).collect(), sides)
 }
 
 #[derive(serde::Serialize)]
@@ -929,13 +965,14 @@ pub fn pack<T: serde::Serialize>(view: T, drawn: &Drawn, ground: Option<f64>, ce
     let mut body = Vec::new();
     let mut parts = Vec::new();
     put(&mut body, drawn.shapes.as_flattened(), f32::to_le_bytes);
-    for part in &drawn.parts {
+    for (kind, part) in drawn.parts.iter().enumerate() {
         if part.is_empty() {
             parts.push(None);
             continue;
         }
-        parts.push(Some(PartHead { quads: part.len(), sphere: sphere(part, &drawn.shapes), at: body.len() }));
-        put(&mut body, part.as_flattened(), u32::to_le_bytes);
+        let (list, sides) = if kind == 0 && part.len() >= SPLIT_FROM { by_side(part, &drawn.shapes) } else { (Vec::new(), Vec::new()) };
+        parts.push(Some(PartHead { quads: part.len(), sides, sphere: sphere(part, &drawn.shapes), at: body.len() }));
+        put(&mut body, if list.is_empty() { part.as_flattened() } else { list.as_flattened() }, u32::to_le_bytes);
     }
     let cells_at = body.len();
     let wide = cells.iter().any(|one| *one > 255);
@@ -1025,6 +1062,25 @@ mod tests {
         assert_eq!(dry_of("a:b[facing=up,waterlogged=true]"), "a:b[facing=up]");
         assert_eq!(dry_of("a:b[waterlogged=false]"), "a:b");
         assert_eq!(looks_wanted(&["a:b[waterlogged=true]".into()]), ["a:b", SEA]);
+    }
+
+    #[test]
+    fn sorts_quads_by_the_side_they_face() {
+        let mut shape = [0.0f32; 24];
+        shape[20] = 1.0;
+        for at in 0..4 {
+            shape[at * 4] = 1.0;
+        }
+        let mut back = shape;
+        back[20] = -1.0;
+        let mut top = [0.0f32; 24];
+        top[21] = 1.0;
+        let quad = |x: u32, shape: u32| [x, shape << 12, 0, 0, 0, 0];
+        let list = [quad(9, 1), quad(5, 0), quad(1, 2), quad(3, 0), quad(20, 1)];
+        let (sorted, sides) = by_side(&list, &[shape, back, top]);
+        assert_eq!(sorted.iter().map(|one| one[0]).collect::<Vec<_>>(), [1, 5, 3, 9, 20]);
+        assert_eq!(sides.iter().map(|one| (one.way, one.quads)).collect::<Vec<_>>(), [(0, 1), (1, 2), (2, 2)]);
+        assert_eq!((sides[1].edge, sides[2].edge), (4.0, 21.0));
     }
 
     #[test]

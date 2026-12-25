@@ -4,9 +4,10 @@ import type { BlockArea } from "../../lib/bindings";
 import { onWeb } from "../../lib/bridge";
 import type { Bank } from "./tileMesh";
 
-type PartHead = { quads: number; sphere: [number, number, number, number]; at: number };
+export type Side = { way: number; quads: number; edge: number };
+type PartHead = { quads: number; sides: Side[]; sphere: [number, number, number, number]; at: number };
 type Head = { box: BlockBox | null; textures: string[]; ground: number | null; parts: (PartHead | null)[]; shapes: number; shaped: number; wide: boolean; cells: number; light: number };
-export type NativePart = { quads: number; sphere: PartHead["sphere"]; list: Uint32Array };
+export type NativePart = { quads: number; sides: Side[]; sphere: PartHead["sphere"]; list: Uint32Array };
 export type NativeTile = { shapes: Float32Array; box: BlockBox | null; textures: string[]; ground: number | null; parts: (NativePart | null)[]; cells: Uint16Array; light: Uint8Array | null };
 
 const HOST = "http://maptile.localhost";
@@ -25,7 +26,7 @@ export function openTile(buffer: ArrayBuffer): NativeTile {
   const body = 4 + long;
   const parts = head.parts.map((one) => {
     if (!one) return null;
-    return { quads: one.quads, sphere: one.sphere, list: new Uint32Array(buffer, body + one.at, one.quads * WORDS) };
+    return { quads: one.quads, sides: one.sides, sphere: one.sphere, list: new Uint32Array(buffer, body + one.at, one.quads * WORDS) };
   });
   const size = head.box ? head.box.width * head.box.height * head.box.depth : 0;
   return {
@@ -69,20 +70,43 @@ const free = (attribute: THREE.InterleavedBuffer) => {
   });
 };
 
-function meshOf(part: NativePart, shapes: Uint32Array, sheets: Uint32Array) {
+export function seesSide({ way, edge }: Side, eye: ArrayLike<number>, spot: ArrayLike<number>) {
+  if (!way) return true;
+  const axis = (way - 1) >> 1;
+  const at = eye[12 + axis] - spot[12 + axis];
+  return way % 2 ? at > edge : at < edge;
+}
+
+function meshesOf(part: NativePart, shapes: Uint32Array, sheets: Uint32Array, material: THREE.Material) {
   const { list, quads } = part;
+  const sides = part.sides.length ? part.sides : [{ way: 0, quads, edge: 0 }];
   for (let at = 1; at < list.length; at += WORDS) list[at] = (shapes[list[at] >>> SHAPE_BITS] << SHAPE_BITS) | sheets[list[at] & SHEET];
-  const shape = new THREE.InstancedBufferGeometry();
   const held = new THREE.InstancedInterleavedBuffer(list.slice(), WORDS);
   free(held);
-  shape.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3));
-  shape.setAttribute("quadSpot", new THREE.InterleavedBufferAttribute(held, 3, 0));
-  shape.setAttribute("quadLook", new THREE.InterleavedBufferAttribute(held, 3, 3));
-  shape.setIndex([0, 2, 1, 2, 3, 1]);
-  shape.instanceCount = quads;
   const [x, y, z, reach] = part.sphere;
-  shape.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), reach);
-  return shape;
+  const corners = new THREE.BufferAttribute(new Float32Array(12), 3);
+  const order = new THREE.BufferAttribute(new Uint16Array([0, 2, 1, 2, 3, 1]), 1);
+  let start = 0;
+  return sides.map((side) => {
+    const shape = new THREE.InstancedBufferGeometry();
+    shape.setAttribute("position", corners);
+    shape.setAttribute("quadSpot", new THREE.InterleavedBufferAttribute(held, 3, start * WORDS));
+    shape.setAttribute("quadLook", new THREE.InterleavedBufferAttribute(held, 3, start * WORDS + 3));
+    shape.setIndex(order);
+    shape.instanceCount = side.quads;
+    shape.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), reach);
+    start += side.quads;
+    const mesh = new THREE.Mesh(shape, material);
+    if (side.way) {
+      mesh.onBeforeRender = (_renderer, _scene, camera) => {
+        shape.instanceCount = !(camera instanceof THREE.PerspectiveCamera) || seesSide(side, camera.matrixWorld.elements, mesh.matrixWorld.elements) ? side.quads : 0;
+      };
+      mesh.onBeforeShadow = () => {
+        shape.instanceCount = side.quads;
+      };
+    }
+    return mesh;
+  });
 }
 
 export function nativeGroup(tile: NativeTile, bank: Bank) {
@@ -93,11 +117,12 @@ export function nativeGroup(tile: NativeTile, bank: Bank) {
   tile.parts.forEach((part, at) => {
     if (!part) return;
     const [material, cast] = kinds[at];
-    const mesh = new THREE.Mesh(meshOf(part, shapes, sheets), material);
-    mesh.castShadow = cast;
-    mesh.receiveShadow = true;
-    if (cast) mesh.customDepthMaterial = bank.quick.depth;
-    group.add(mesh);
+    for (const mesh of meshesOf(part, shapes, sheets, material)) {
+      mesh.castShadow = cast;
+      mesh.receiveShadow = true;
+      if (cast) mesh.customDepthMaterial = bank.quick.depth;
+      group.add(mesh);
+    }
   });
   return group;
 }
