@@ -6374,6 +6374,7 @@ pub fn run() {
                 let _ = handle.emit(app::logbatch::EVENT, batch);
             }));
             attach_kept_servers(app.handle());
+            server::culprit::clear_left(app.handle().clone());
             start_backup_scheduler(app.handle().clone());
             start_lag_watcher(app.handle().clone());
             start_condition_watcher(app.handle().clone());

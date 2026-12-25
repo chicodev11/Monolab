@@ -19,6 +19,7 @@ const NAME: usize = 40;
 const SETTLED_MS: u64 = 5_000;
 
 static TURN: Mutex<()> = Mutex::new(());
+static OPEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Head {
@@ -236,6 +237,10 @@ pub fn mib(bytes: u64) -> f64 {
 
 pub fn gc(vault: &Path) {
     let _turn = TURN.locked();
+    let open = OPEN.locked();
+    if open.iter().any(|one| one == vault) {
+        return;
+    }
     if let Err(error) = clean(vault) {
         eprintln!("[backup] parts were not cleaned up: {error}");
     }
@@ -265,15 +270,35 @@ fn clean(vault: &Path) -> Result<(), String> {
     Ok(())
 }
 
+struct Reading(PathBuf);
+
+impl Reading {
+    fn begin(vault: &Path) -> Self {
+        OPEN.locked().push(vault.to_path_buf());
+        Self(vault.to_path_buf())
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        let mut open = OPEN.locked();
+        if let Some(at) = open.iter().position(|one| *one == self.0) {
+            open.swap_remove(at);
+        }
+    }
+}
+
 pub struct Opened {
     vault: PathBuf,
     pub book: Book,
+    _reading: Reading,
 }
 
 impl Opened {
     pub fn open(path: &Path) -> Result<Self, String> {
         let vault = path.parent().ok_or("That backup was not found.")?.to_path_buf();
-        Ok(Self { vault, book: book(path)?.1 })
+        let reading = Reading::begin(&vault);
+        Ok(Self { book: book(path)?.1, vault, _reading: reading })
     }
 
     pub fn verify(&self, wanted: impl Fn(&str) -> bool) -> Result<(), String> {

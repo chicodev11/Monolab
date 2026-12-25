@@ -62,6 +62,7 @@ pub(crate) fn save_task(app: AppHandle, task: server::tasks::Task) -> Result<Vec
     if task.schedule == "when" && is_far(&instance_by_id(&app, &task.server_id)?) {
         return Err("Conditions only work for servers that run on this PC.".into());
     }
+    let _held = TASKS.locked();
     let mut list = read_tasks(&app);
     match list.iter_mut().find(|item| item.id == task.id) {
         Some(existing) => {
@@ -79,6 +80,7 @@ pub(crate) fn save_task(app: AppHandle, task: server::tasks::Task) -> Result<Vec
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn delete_task(app: AppHandle, id: String) -> Result<Vec<server::tasks::Task>, String> {
+    let _held = TASKS.locked();
     let mut list = read_tasks(&app);
     list.retain(|item| item.id != id);
     write_tasks(&app, &list)?;
@@ -2676,6 +2678,7 @@ pub(crate) async fn upgrade_instance(
         ensure_remote_stopped(&app, &state, &instance).await?;
         return upgrade_remote(&app, instance, &input).await;
     }
+    let _hold = app::locks::hold_server(&input.id)?;
     ensure_stopped(&state, &input.id)?;
     let target = input.target_version.trim();
     if target.is_empty() {

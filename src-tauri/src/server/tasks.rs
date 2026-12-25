@@ -135,6 +135,14 @@ pub fn steps(task: &Task) -> Vec<Task> {
     out
 }
 
+pub fn after_crash(task: &Task) -> bool {
+    task.schedule == "when" && task.when_kind == "crash"
+}
+
+pub fn was_off(task: &Task, step: &str, said: &str) -> bool {
+    !after_crash(task) && matches!(step, "restart" | "stop") && said.starts_with("Skipped")
+}
+
 fn tidy_steps(task: &mut Task) -> Result<(), String> {
     if task.then.len() > MOST_STEPS {
         return Err(format!("A task can have up to {MOST_STEPS} more steps."));
@@ -463,6 +471,15 @@ mod tests {
         assert!(tidy(when("sunny")).is_err());
         assert!(tidy(Task { server_id: String::new(), kind: "notify".into(), ..when("empty") }).is_err());
         assert!(tidy(Task { when_tps: 0.0, ..when("lag") }).is_err());
+    }
+
+    #[test]
+    fn a_server_that_was_off_is_not_started_by_a_later_step() {
+        let night = sample("stop", "daily");
+        assert!(super::was_off(&night, "stop", "Skipped because the server is off."));
+        assert!(!super::was_off(&night, "stop", "Stopped the server."));
+        assert!(!super::was_off(&night, "backup", "Skipped because the server is off."));
+        assert!(!super::was_off(&when("crash"), "stop", "Skipped because the server is off."));
     }
 
     #[test]

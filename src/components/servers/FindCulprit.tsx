@@ -33,15 +33,15 @@ export function FindCulprit({ serverId }: { serverId: string }) {
   const find = () => {
     setProblem("");
     setOff([]);
-    commands.findCulprit(serverId).then(() => setState({ phase: "copying", runs: 0, left: 0, total: 0, culprits: [], note: "" }), (error) => setProblem(String(error)));
+    commands.findCulprit(serverId).then(() => setState({ phase: "copying", runs: 0, left: 0, total: 0, culprits: [], note: "" }), (error) => setProblem(trBack(String(error))));
   };
   const turnOff = async (file: string) => {
     try {
       const found = (await commands.scanAddons(serverId)).find((one) => one.fileName === file);
-      if (found) await commands.toggleAddon(serverId, found.fileName, found.kind);
+      if (found?.enabled) await commands.toggleAddon(serverId, found.fileName, found.kind);
       setOff((now) => [...now, file]);
     } catch (error) {
-      setProblem(String(error));
+      setProblem(trBack(String(error)));
     }
   };
   return (

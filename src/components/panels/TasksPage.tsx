@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Step as GenStep, Task as GenTask } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { relativeTime } from "../../lib/format";
-import { tr } from "../../lib/i18n";
+import { tr, trBack } from "../../lib/i18n";
 import type { Sent } from "../../lib/sent";
 import { EmptyState, List, ListRow, SegmentedControl, Switch, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
@@ -169,6 +169,10 @@ function whatText(task: Task, server: string) {
     default:
       return task.message;
   }
+}
+
+function resultText(result: string) {
+  return result.split(" → ").map(trBack).join(" → ");
 }
 
 function kindLabel(kind: string) {
@@ -563,9 +567,9 @@ export function TasksPage({
                   <>
                     <span className="task-what">{[whatText(task, name(task.serverId)), ...task.then.map((step) => kindLabel(step.kind))].join(" → ")} · {whenText(task)}</span>
                     {task.lastRunAt > 0 && task.lastResult && (
-                      <small className={`task-last ${task.lastOk ? "ok" : "bad"}`} data-tip={task.lastResult}>
+                      <small className={`task-last ${task.lastOk ? "ok" : "bad"}`} data-tip={resultText(task.lastResult)}>
                         <Icon name={task.lastOk ? "check" : "alert"} />
-                        {relativeTime(task.lastRunAt)} · {task.lastResult}
+                        {relativeTime(task.lastRunAt)} · {resultText(task.lastResult)}
                       </small>
                     )}
                   </>

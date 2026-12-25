@@ -309,6 +309,23 @@ pub(crate) fn find_culprit(app: AppHandle, state: State<'_, AppState>, id: Strin
     Ok(())
 }
 
+fn is_left(test_of: &str, path: &str) -> bool {
+    let folder = Path::new(path).file_name().map(|one| one.to_string_lossy().to_string()).unwrap_or_default();
+    let number = folder.rsplit_once(" - crash check ").map(|(_, number)| number).unwrap_or_default();
+    !test_of.is_empty() && !number.is_empty() && number.bytes().all(|one| one.is_ascii_digit())
+}
+
+pub(crate) fn clear_left(app: AppHandle) {
+    let left: Vec<ServerInstance> = load_instances(&app)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|one| one.remote_host.is_empty() && one.panel_host.is_empty() && is_left(&one.test_of, &one.path))
+        .collect();
+    if !left.is_empty() {
+        thread::spawn(move || left.iter().for_each(|one| clear(&app, one)));
+    }
+}
+
 fn clear(app: &AppHandle, made: &ServerInstance) {
     if running(app, &made.id).is_some() {
         kill(app, &made.id);
@@ -364,6 +381,14 @@ mod tests {
             Ok(if bad.iter().all(|one| on.contains(one)) { Outcome::Same } else { Outcome::Fine })
         });
         (found.unwrap(), runs)
+    }
+
+    #[test]
+    fn only_a_copy_made_for_the_hunt_is_cleared() {
+        assert!(is_left("a", "/servers/My server - crash check 1"));
+        assert!(!is_left("", "/servers/My server - crash check 1"));
+        assert!(!is_left("a", "/servers/My server - test 1"));
+        assert!(!is_left("a", "/servers/My server - crash check old"));
     }
 
     #[test]

@@ -1,6 +1,9 @@
 use crate::*;
 
+pub(crate) static TASKS: Mutex<()> = Mutex::new(());
+
 pub(crate) fn run_due_tasks(app: &AppHandle) {
+    let held = TASKS.locked();
     let mut list = read_tasks(app);
     if list.is_empty() {
         return;
@@ -22,6 +25,7 @@ pub(crate) fn run_due_tasks(app: &AppHandle) {
         return;
     }
     let _ = write_tasks(app, &list);
+    drop(held);
     for task in due {
         let app = app.clone();
         thread::spawn(move || {
@@ -49,6 +53,7 @@ pub(crate) fn reading_of(instance: &ServerInstance) -> server::tasks::Reading {
 
 fn fire(app: &AppHandle, id: &str) {
     let now = unix_now();
+    let held = TASKS.locked();
     let mut list = read_tasks(app);
     let Some(found) = list.iter_mut().find(|one| one.id == id && one.enabled) else { return };
     if !server::tasks::rested(found, now) {
@@ -59,6 +64,7 @@ fn fire(app: &AppHandle, id: &str) {
     if write_tasks(app, &list).is_err() {
         return;
     }
+    drop(held);
     let app = app.clone();
     thread::spawn(move || {
         let state = app.state::<AppState>();
@@ -162,21 +168,36 @@ fn settle(app: &AppHandle, state: &AppState, step: &server::tasks::Task) -> Resu
 
 pub(crate) fn do_steps(app: &AppHandle, state: &AppState, task: &server::tasks::Task) -> Result<String, String> {
     let steps = server::tasks::steps(task);
+    let steps = steps.into_iter().map(|mut step| {
+        if step.kind == "restart" && server::tasks::after_crash(task) && !server_on(app, state, &step.server_id)? {
+            step.kind = "start".into();
+        }
+        Ok(step)
+    });
+    let steps = steps.collect::<Result<Vec<_>, String>>()?;
     if steps.len() == 1 {
-        return do_task(app, state, task);
+        return do_task(app, state, &steps[0]);
     }
     let count = steps.len();
     let mut said = Vec::new();
+    let mut was_off = false;
     for (index, step) in steps.iter().enumerate() {
-        let skipped = matches!(step.kind.as_str(), "restart") && !server_on(app, state, &step.server_id)?;
+        if was_off && step.kind == "start" {
+            said.push("Left off, because it was off before this task.".to_string());
+            continue;
+        }
         let done = do_task(app, state, step).and_then(|text| {
-            if index + 1 < count && !skipped {
+            if index + 1 < count && !server::tasks::was_off(task, &step.kind, &text) {
                 settle(app, state, step)?;
             }
             Ok(text)
         });
         match done {
-            Ok(text) => said.push(text),
+            Ok(text) if step.only_when_running && step.kind == "backup" && text.starts_with("Skipped") => return Ok(text),
+            Ok(text) => {
+                was_off |= server::tasks::was_off(task, &step.kind, &text);
+                said.push(text);
+            }
             Err(error) => {
                 let text = format!("Step {} of {count} failed, so the rest was not done: {error}", index + 1);
                 let _ = announce(app, &task.server_id, "Task", &format!("{}: {text}", task.name));
@@ -193,6 +214,7 @@ pub(crate) fn finish_task(app: &AppHandle, task: &server::tasks::Task, result: &
         Err(error) => (false, format!("Failed: {error}")),
     };
     record_automation(&task.server_id, &task.name, &detail);
+    let _held = TASKS.locked();
     let mut list = read_tasks(app);
     if let Some(saved) = list.iter_mut().find(|one| one.id == task.id) {
         saved.last_ok = ok;

@@ -645,6 +645,7 @@
     "Warning": "경고",
     "Warning players, then doing it in {minutes} min.": "접속자에게 알린 뒤 $1분 후에 실행해요.",
     "Already running, skipped.": "이미 실행 중이라 건너뛰었어요.",
+    "Left off, because it was off before this task.": "이 작업 전에 꺼져 있던 서버라 켜지 않았어요.",
     "Skipped because the server is off.": "서버가 꺼져 있어 건너뛰었어요.",
     "Skipped because the server stopped during the warning.": "알리는 동안 서버가 꺼져서 건너뛰었어요.",
     "Started the server.": "서버를 시작했어요.",

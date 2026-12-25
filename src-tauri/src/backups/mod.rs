@@ -880,6 +880,23 @@ mod tests {
     }
 
     #[test]
+    fn a_backup_being_read_keeps_its_parts() {
+        let home = std::env::temp_dir().join(format!("monolab-parts-open-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let (server, vault) = (home.join("server"), home.join("vault"));
+        fs::create_dir_all(&server).unwrap();
+        fs::write(server.join("a.txt"), b"old").unwrap();
+        let made = parted(&server, "First", &vault);
+        let mut archive = Archive::open(&vault.join(&made.file_name)).unwrap();
+        remove(&vault, &made.file_name).unwrap();
+        assert!(archive.read("a.txt", 100).is_some_and(|one| one.is_ok_and(|bytes| bytes == b"old")));
+        drop(archive);
+        parts::gc(&vault);
+        assert_eq!(stored(&vault), 0);
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
     fn a_damaged_backup_changes_nothing_and_the_next_one_heals_it() {
         let home = std::env::temp_dir().join(format!("monolab-parts-bad-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);

@@ -626,6 +626,7 @@
     "Warning": "警告",
     "Warning players, then doing it in {minutes} min.": "プレイヤーに予告し、$1分後に実行します。",
     "Already running, skipped.": "すでに実行中のため、スキップしました。",
+    "Left off, because it was off before this task.": "このタスクの前から停止していたため、起動しませんでした。",
     "Skipped because the server is off.": "サーバーが停止しているため、スキップしました。",
     "Skipped because the server stopped during the warning.": "予告中にサーバーが停止したため、スキップしました。",
     "Started the server.": "サーバーを起動しました。",

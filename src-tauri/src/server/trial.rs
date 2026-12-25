@@ -91,6 +91,8 @@ pub(crate) fn copy_live(from: &Path, to: &Path, left: &mut usize) -> Result<(), 
                 *left += 1;
                 let _ = fs::remove_file(&target);
             }
+        } else {
+            *left += 1;
         }
     }
     Ok(())

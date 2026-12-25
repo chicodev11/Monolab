@@ -192,6 +192,28 @@ pub(crate) fn note_ban(app: &AppHandle, input: &PlayerAccessInput, on: bool) {
     }
 }
 
+fn banned_again(entry: &serde_json::Value, mark: &Mark) -> bool {
+    entry
+        .get("created")
+        .and_then(|one| one.as_str())
+        .and_then(|one| chrono::DateTime::parse_from_str(one, "%Y-%m-%d %H:%M:%S %z").ok())
+        .is_some_and(|one| one.timestamp() > mark.at as i64 + 60)
+}
+
+fn replaced(text: &str, mark: &Mark) -> bool {
+    let list = serde_json::from_str::<serde_json::Value>(text).unwrap_or_default();
+    let field = |entry: &serde_json::Value, key: &str| entry.get(key).and_then(|one| one.as_str()).unwrap_or_default().to_string();
+    list.as_array().into_iter().flatten().any(|one| same(mark, &field(one, "name"), &field(one, "uuid")) && banned_again(one, mark))
+}
+
+fn ban_list(app: &AppHandle, instance: &ServerInstance) -> String {
+    if !is_far(instance) {
+        return fs::read_to_string(server::commands::player_lists_dir(instance).join("banned-players.json")).unwrap_or_default();
+    }
+    let path = if addons::pumpkin::is_pumpkin(&instance.core) { "data/banned-players.json" } else { "banned-players.json" };
+    tauri::async_runtime::block_on(far_read(app, instance, path)).unwrap_or_default()
+}
+
 fn with_ends(text: &str, marks: &[Mark]) -> Option<String> {
     let mut list = serde_json::from_str::<serde_json::Value>(text).ok()?;
     let mut changed = false;
@@ -202,6 +224,9 @@ fn with_ends(text: &str, marks: &[Mark]) -> Option<String> {
         else {
             continue;
         };
+        if banned_again(entry, mark) {
+            continue;
+        }
         let end = until_text(mark.until);
         if field("expires") != end {
             entry["expires"] = end.into();
@@ -447,6 +472,16 @@ fn lift_due(app: &AppHandle, instance: &ServerInstance, book: &Book, tried: &mut
             continue;
         }
         tried.insert(mark.id.clone(), now);
+        if replaced(&ban_list(app, instance), mark) {
+            let lifted = edit(app, &instance.id, |book| {
+                book.marks.iter_mut().filter(|one| one.id == mark.id).for_each(|one| one.lifted_at = now);
+            });
+            if lifted.is_ok() {
+                tried.remove(&mark.id);
+                let _ = app.emit("conduct", &instance.id);
+            }
+            continue;
+        }
         let input = PlayerAccessInput {
             id: instance.id.clone(),
             name: mark.name.clone(),
@@ -529,6 +564,16 @@ mod tests {
         assert!(chrono::DateTime::parse_from_str(value[0]["expires"].as_str().unwrap(), "%Y-%m-%d %H:%M:%S %z").is_ok());
         assert_eq!(value[1]["expires"], "forever");
         assert_eq!(with_ends(&next, &marks), None);
+    }
+
+    #[test]
+    fn a_later_ban_from_the_game_is_left_alone() {
+        let mut marks = Vec::new();
+        mark_ban(&mut marks, &input("Alex", "", 60), true, 1_000_000);
+        let list = |at: u64| format!(r#"[{{"uuid":"11111111-2222","name":"Alex","created":"{}","expires":"forever"}}]"#, list_time(at));
+        assert!(!replaced(&list(1_000_000), &marks[0]) && with_ends(&list(1_000_000), &marks).is_some());
+        assert!(replaced(&list(1_001_000), &marks[0]) && with_ends(&list(1_001_000), &marks).is_none());
+        assert!(!replaced("[]", &marks[0]) && !replaced("", &marks[0]));
     }
 
     #[test]
