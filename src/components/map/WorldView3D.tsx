@@ -16,11 +16,13 @@ import { RecentBlocks } from "./recentBlocks";
 import { jumpToPlayer } from "../../lib/playerJump";
 import { FALL_MS, redden, tiltAt } from "./deathFall";
 import { dispose, makePerson, reducedMotion, shaded } from "./BlockView3D";
+import { BED_EYE, FLAT_EYE, ease, isFlat, lieDown } from "./lying";
 import { Playback, Track, bodyTurn, turn, type Mark } from "./motion";
 import { FASTEST, STRIDE, posePlayer, type Dress, type Limbs } from "./playerModel";
 import { putCell } from "./deepSlices";
 import { DeepView } from "./deepView";
 import { FarView } from "./farView";
+import { closestGaps, gapsInside, tilesOf } from "./gaps";
 import { looksWanted, type Built } from "./tileBuild";
 import { Bank, EDGE, MESH_WORKERS, Mesher, disposeTile, ghostOf, groupOf, inputOf } from "./tileMesh";
 import { HeightPanel } from "./HeightPanel";
@@ -37,7 +39,7 @@ import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import { NETHER_FLOOR, PORTALS, nearestPortal, portalWay, type Way } from "./portals";
 import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, roofFor, tilt, wish } from "./flight";
-import { drives, SEND_MS, steerOf, type Driver } from "./drive";
+import { drives, SEND_MS, SETTLE_MS, steerOf, type Driver } from "./drive";
 import { EyesHud } from "./EyesHud";
 import { ChunkGrid } from "./chunkGrid";
 import { chunksTip } from "./chunkStats";
@@ -66,6 +68,8 @@ const FAR_WAIT_MS = 500;
 const FAR_RETRY_MS = 5000;
 const FAR_PLAY_LAG_MS = 250;
 const SAVED_MS = 60_000;
+const GAPS_MS = 1000;
+const MOST_GAPS = 600;
 const SWING_MS = 300;
 const SNEAK_MS = 72;
 const SNEAK_DROP = 0.125;
@@ -82,7 +86,7 @@ function driveEnded(why: string) {
   if (why === "escaped") return tr("The player sneaked twice and broke free.");
   if (why === "resting") return tr("The player just broke free. Try again in a minute.");
   if (why === "time") return tr("Control ended after 5 minutes.");
-  if (why === "busy") return tr("Control ended: the player is dead, asleep, gliding, riding something, or a spectator.");
+  if (why === "busy") return tr("Control ended: the player is dead, asleep, or a spectator.");
   if (why === "lost") return tr("Control ended because the connection was cut.");
   return tr("Control ended.");
 }
@@ -128,7 +132,7 @@ const xrayLabel = (kind: XrayKind) => {
   return labels[kind];
 };
 
-type Walker = { body: THREE.Object3D; track: Track; facing: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; eye: number; head: number; pitch: number; holding: boolean; fell: number | null };
+type Walker = { body: THREE.Object3D; track: Track; facing: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; eye: number; head: number; pitch: number; holding: boolean; fell: number | null; place: THREE.Vector3; lie: string | null; bed: number | null; flat: number; sit: number };
 export type Watching = { name: string; eyes: boolean };
 
 function distanceFor(span: number, aspect: number) {
@@ -392,6 +396,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   const [driving, setDriving] = useState(false);
   const [driveNote, setDriveNote] = useState("");
   const drive = useRef<(on: boolean) => void>(() => {});
+  const shutScreen = useRef<() => void>(() => {});
   useEffect(() => {
     if (!eyesOn || onWeb) return;
     let gone = false;
@@ -685,7 +690,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       extras.dressArmor();
       draw();
     });
-    const extras = new LiveThings(origin, () => skins.version, () => draw(), reducedMotion, book, playback, armor);
+    const extras = new LiveThings(origin, serverId, () => skins.version, () => draw(), reducedMotion, book, playback, armor);
     scene.add(extras.group);
     const kept = new SavedThings(world, origin, book, (name) => {
       dress(name);
@@ -995,28 +1000,42 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         const down = walker.fell === null ? 0 : now - walker.fell;
         walker.body.visible = name !== eyesOf && down < FALL_MS && (deep.shown === null || spot.y < deep.shown);
         redden(walker.body, walker.fell !== null);
-        walker.body.rotation.z = walker.fell === null || reducedMotion() ? 0 : tiltAt(down);
         if (walker.fell !== null && down < FALL_MS) moving = true;
         const step = Math.max(1, now - walker.tick);
         walker.tick = now;
-        walker.crouch += ((spot.sneak ? 1 : 0) - walker.crouch) * (reducedMotion() ? 1 : 1 - Math.exp(-Math.min(step, 50) / SNEAK_MS));
-        walker.eye = spot.y + EYE - SNEAK_EYE * walker.crouch;
-        walker.body.position.set(spot.x - origin.x, spot.y - SNEAK_DROP * walker.crouch, spot.z - origin.z);
-        const dx = walker.body.position.x - walker.last.x;
-        const dz = walker.body.position.z - walker.last.z;
+        const lying = isFlat(spot.lie);
+        const sneaks = !!spot.sneak && !lying && spot.lie !== "ride";
+        if (lying) {
+          walker.lie = spot.lie ?? null;
+          walker.bed = spot.bed ?? null;
+        }
+        const flatWas = walker.flat + walker.sit;
+        walker.flat = walker.lie === "sleep" ? (lying ? 1 : 0) : ease(walker.flat, lying, step, reducedMotion());
+        walker.sit = ease(walker.sit, spot.lie === "ride", step, reducedMotion());
+        if (walker.flat + walker.sit !== flatWas) moving = true;
+        walker.crouch += ((sneaks ? 1 : 0) - walker.crouch) * (reducedMotion() ? 1 : 1 - Math.exp(-Math.min(step, 50) / SNEAK_MS));
+        walker.eye = spot.y + THREE.MathUtils.lerp(EYE - SNEAK_EYE * walker.crouch, walker.lie === "sleep" ? BED_EYE : FLAT_EYE, walker.flat);
+        walker.place.set(spot.x - origin.x, spot.y - SNEAK_DROP * walker.crouch, spot.z - origin.z);
+        const dx = walker.place.x - walker.last.x;
+        const dz = walker.place.z - walker.last.z;
         const travelled = Math.hypot(dx, dz);
-        walker.last.copy(walker.body.position);
-        walker.sneak = !!spot.sneak;
+        walker.last.copy(walker.place);
+        walker.sneak = sneaks;
         if ((spot.swing ?? 0) > walker.swings) walker.swingAt = now;
         walker.swings = spot.swing ?? 0;
         const bodyWas = walker.facing;
         walker.facing = bodyTurn(walker.facing, spot.yaw, dx, dz, step, now - walker.swingAt < SWING_MS && now >= walker.swingAt);
         const bodyYaw = walker.facing;
         const headYaw = spot.yaw;
-        walker.body.rotation.y = (-bodyYaw * Math.PI) / 180;
+        const { turn: way, shift } = lieDown(walker.lie, { yaw: bodyYaw, pitch: spot.pitch, bed: walker.bed, flat: walker.flat, now: reducedMotion() ? 0 : now });
+        walker.body.quaternion.copy(way);
+        if (walker.fell !== null && !reducedMotion()) walker.body.rotateZ(tiltAt(down));
+        walker.body.position.copy(walker.place).add(shift);
+        if (walker.flat > 0 && walker.lie === "spin") moving = true;
         const speed = travelled / (step / 1000);
         const still = reducedMotion();
-        const want = still ? 0 : Math.min(1, speed / FASTEST);
+        const upright = 1 - Math.max(walker.sit, walker.lie === "swim" || walker.lie === "crawl" ? 0 : walker.flat);
+        const want = still ? 0 : Math.min(1, speed / FASTEST) * upright;
         walker.amount += (want - walker.amount) * Math.min(1, step / 90);
         walker.stride += Math.min(travelled, (FASTEST * step) / 1000) * STRIDE;
         walker.head = headYaw;
@@ -1032,6 +1051,9 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
             pitch: THREE.MathUtils.degToRad(walker.pitch),
             hit: hit > 0 && hit < 1 ? hit : 0,
             holding: walker.holding,
+            swim: walker.lie === "swim" || walker.lie === "crawl" ? walker.flat : 0,
+            glide: walker.lie === "glide" ? walker.flat : 0,
+            sit: walker.sit,
           });
           if (hit < 1) moving = true;
         }
@@ -1040,7 +1062,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const chosen = watchingRef.current;
       const target = chosen && walkers.get(chosen.name);
       if (target) {
-        const spot = target.body.position;
+        const spot = target.place;
         if (chosen.eyes) {
           const yaw = ((driver?.yaw ?? target.head) * Math.PI) / 180;
           const pitch = ((driver?.pitch ?? target.pitch) * Math.PI) / 180;
@@ -1183,14 +1205,14 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         walkers.delete(name);
       }
       for (const one of here) {
-        const mark: Mark = { at: heardAt, x: one.x ?? 0, y: one.y ?? 0, z: one.z ?? 0, yaw: one.yaw ?? 0, pitch: one.pitch ?? 0, sneak: one.sneak, swing: one.swing ?? 0 };
+        const mark: Mark = { at: heardAt, x: one.x ?? 0, y: one.y ?? 0, z: one.z ?? 0, yaw: one.yaw ?? 0, pitch: one.pitch ?? 0, sneak: one.sneak, lie: one.pose, bed: one.bed, swing: one.swing ?? 0 };
         const walker = walkers.get(one.name);
         if (!walker) {
           dress(one.name);
           const body = shaded(makePerson(one.name, 1, dresses.get(one.name) ?? undefined, false));
           body.visible = !(watchingRef.current?.eyes && watchingRef.current.name === one.name);
           people.add(body);
-          walkers.set(one.name, { body, track: new Track(mark), facing: one.body ?? mark.yaw, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(mark.x - origin.x, mark.y, mark.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: -SWING_MS, sneak: one.sneak, crouch: one.sneak ? 1 : 0, eye: mark.y + EYE, head: mark.yaw, pitch: mark.pitch, holding: !!one.hand, fell: one.dead ? -Infinity : null });
+          walkers.set(one.name, { body, track: new Track(mark), facing: one.body ?? mark.yaw, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(mark.x - origin.x, mark.y, mark.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: -SWING_MS, sneak: one.sneak, crouch: one.sneak ? 1 : 0, eye: mark.y + EYE, head: mark.yaw, pitch: mark.pitch, holding: !!one.hand, fell: one.dead ? -Infinity : null, place: new THREE.Vector3(mark.x - origin.x, mark.y, mark.z - origin.z), lie: isFlat(one.pose) ? one.pose : null, bed: one.bed, flat: isFlat(one.pose) ? 1 : 0, sit: one.pose === "ride" ? 1 : 0 });
         } else {
           walker.track.push(mark, playback.period);
           walker.holding = !!one.hand;
@@ -1315,7 +1337,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         if (closed) return null;
         if (found) merge(found);
         const { cells, ...box } = drawing;
-        const input = inputOf({ ...box, colors: box.names.map(() => 0x8a8a8a), cells: "", light: "", missing: false, tints: [], biomes: "", floor: box.y }, skins, bank, joined.current);
+        const input = inputOf({ ...box, colors: box.names.map(() => 0x8a8a8a), cells: "", light: "", missing: false, gaps: [], tints: [], biomes: "", floor: box.y }, skins, bank, joined.current);
         const done = await mesher.run(input, { cells, light: null });
         return closed ? null : ghostOf(done.built, bank);
       },
@@ -1450,6 +1472,61 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         });
     };
     const poll = window.setInterval(tick, WATCH_MS);
+    const filling = new Set<string>();
+    const refill = (key: string) => {
+      const tile = tiles.get(key);
+      if (!tile?.box || filling.has(key)) return;
+      filling.add(key);
+      const file = pastFile;
+      const [tx, tz] = key.split(",").map(Number);
+      void readBox(tx, tz, false)
+        .then(async (box) => {
+          const off = () => closed || tile.gone || file !== pastFile;
+          if (off()) return;
+          const found = await commands.blockSkins(serverId, looksWanted(box.names)).catch(() => null);
+          if (off()) return;
+          if (found) merge(found);
+          const made = ++tile.made;
+          const done = await mesher.run(inputOf(box, skins, bank, joined.current), { text: box.cells, lightText: box.light }, true);
+          if (off() || made !== tile.made) return;
+          box.cells = "";
+          box.light = "";
+          tile.box = box;
+          tile.cells = done.cells;
+          tile.light = done.light;
+          setRange((was) => {
+            const next = { low: Math.min(was.low, box.floor), high: Math.max(was.high, box.y + box.height) };
+            return next.low === was.low && next.high === was.high ? was : next;
+          });
+          place(tile, done.built);
+          building = building.then(() => catchUp(tile)).catch(() => {});
+          stand();
+          draw();
+        })
+        .catch(() => {})
+        .finally(() => filling.delete(key));
+    };
+    let gapsAsked = false;
+    const askGaps = () => {
+      if (gapsAsked || closed || pastFile || !runningRef.current || document.hidden) return;
+      const waiting = [...tiles].flatMap(([key, tile]) => {
+        const [tx, tz] = key.split(",").map(Number);
+        return tile.box && !filling.has(key) ? gapsInside(tile.box.gaps, tx, tz, TILE) : [];
+      });
+      if (!waiting.length) return;
+      gapsAsked = true;
+      const { x, z } = keep();
+      void commands
+        .filledGaps(serverId, world, closestGaps(waiting, x, z, MOST_GAPS))
+        .then((spots) => {
+          if (!closed && !pastFile) tilesOf(spots, TILE).forEach(refill);
+        })
+        .catch(() => {})
+        .finally(() => {
+          gapsAsked = false;
+        });
+    };
+    const gapPoll = window.setInterval(askGaps, GAPS_MS);
     const load = (key: string, tx: number, tz: number) => {
       const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0, told: [] };
       tiles.set(key, tile);
@@ -1814,6 +1891,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const input = steerOf(pressed, driver);
       driver.hit = false;
       driver.use = false;
+      driver.close = false;
       if (!driver.seen && performance.now() - driver.since > DRIVE_WAIT_MS) {
         endDrive(tr("The add-on didn't answer. Update Monolab add-on on this server and restart it."));
         return;
@@ -1846,7 +1924,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
             calling = false;
             const walker = walkers.get(name);
             pressed.clear();
-            driver = { uuid: who.uuid, yaw: walker?.head ?? 0, pitch: walker?.pitch ?? 0, hit: false, use: false, seen: false, since: performance.now() };
+            driver = { uuid: who.uuid, yaw: walker?.head ?? 0, pitch: walker?.pitch ?? 0, hit: false, use: false, close: false, seen: false, since: performance.now() };
             if (closed || watchingRef.current?.name !== name) {
               endDrive("");
               return;
@@ -1861,6 +1939,11 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           },
         );
     };
+    shutScreen.current = () => {
+      if (!driver) return;
+      driver.close = true;
+      sendDrive();
+    };
     const driveTurned = (event: MouseEvent) => {
       if (!driver) return;
       driver.yaw = turn(0, driver.yaw + event.movementX * lookTurn());
@@ -1873,6 +1956,12 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         event.preventDefault();
         event.stopPropagation();
         endDrive("");
+        return;
+      }
+      if (event.code === "KeyE" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.type === "keydown" && !event.repeat) shutScreen.current();
         return;
       }
       if (!drives(event.code) || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -1934,7 +2023,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       }
       if (driver) {
         if (next && next.driven !== null) driver.seen = true;
-        else if (next?.driveEnd) endDrive(driveEnded(next.driveEnd));
+        else if (next?.driveEnd && (driver.seen || performance.now() - driver.since > SETTLE_MS)) endDrive(driveEnded(next.driveEnd));
         else if (driver.seen) endDrive(driveEnded(""));
       }
       if (!state || !uuid) return;
@@ -2057,6 +2146,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       deep.dispose();
       far.dispose();
       window.clearInterval(poll);
+      window.clearInterval(gapPoll);
       window.clearInterval(lining);
       showLines.current = () => {};
       shot.current = () => "";
@@ -2142,12 +2232,12 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         )}
       </div>
       {error ? <p className="block-view-note">{error}</p> : loading ? <p className="block-view-note">{tr("Reading world files…")}</p> : null}
-      {eyesOn && view && <EyesHud view={view} version={artVersion} />}
-      {driving && <p className="drive-help">{tr("WASD to walk, Space to jump, hold and drag to look, click to hit, right-click to use a block, Esc to stop")}</p>}
+      {eyesOn && view && <EyesHud view={view} version={artVersion} server={serverId} />}
+      {driving && <p className="drive-help">{tr("WASD to walk, Space to jump, hold and drag to look, click to hit, right-click to use a block, E to close a chest or menu, Space to get up or get off a ride, Esc to stop")}</p>}
       {driveNote && <p className="eyes-note" role="status">{driveNote}</p>}
       {askDrive && eyesOn && !driving && (
         <div className="eyes-note drive-ask">
-          <span>{tr("Control {0}? They will see it and can sneak twice to break free.", [eyesOn])}</span>
+          <span>{tr("Control {0}? They will see a bar that says so.", [eyesOn])}</span>
           <Button icon="gamepad" onClick={allowDrive}>{tr("Allow on this server")}</Button>
           <Button onClick={() => setAskDrive(false)}>{tr("Cancel")}</Button>
         </div>
@@ -2233,6 +2323,11 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           {eyesOn && mayDrive && viewed && (
             <button className={`map-tool ${driving ? "on" : ""}`} aria-pressed={driving} data-tip={tr("Control this player")} aria-label={tr("Control this player")} onClick={wantDrive}>
               <Icon name="gamepad" />
+            </button>
+          )}
+          {driving && view?.screen && (
+            <button className="map-tool" data-tip={tr("Close the open chest or menu")} aria-label={tr("Close the open chest or menu")} onClick={() => shutScreen.current()}>
+              <Icon name="package-close" />
             </button>
           )}
           {eyesOn && (

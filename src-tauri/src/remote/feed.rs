@@ -1,10 +1,14 @@
 use super::{connect, quote, Conn};
 use crate::app::locks::LockExt;
 use crate::server::events::{watch_diff, watch_of, watch_parts, watch_world, WatchState};
+use crate::world::blockview::LiveChunks;
+use base64::Engine;
 use russh::ChannelMsg;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 use tauri::AppHandle;
@@ -17,6 +21,7 @@ const SILENT: Duration = Duration::from_secs(15);
 const WAIT: Duration = Duration::from_millis(900);
 const STALE_SECS: u64 = 10;
 const LONGEST: usize = 8 * 1024 * 1024;
+const LONGEST_CHUNK: u64 = 16 * 1024 * 1024;
 const AHEAD: &[u8] = b"\n\n";
 const LINE_FILE: &str = "watch-live.json";
 const LINE_OPEN: Duration = Duration::from_secs(4);
@@ -27,6 +32,14 @@ const FILE_FOR: Duration = Duration::from_secs(10);
 const FILE_PACE: Duration = Duration::from_millis(80);
 const FILE_AGAIN: Duration = Duration::from_millis(15);
 const FILE_TRIES: usize = 4;
+const GROUND_KEPT: Duration = Duration::from_secs(60);
+const GROUND_AGAIN: Duration = Duration::from_millis(2500);
+const GROUND_WAIT: Duration = Duration::from_millis(1500);
+const GROUND_NEAR: f64 = 34.0;
+const GROUND_ONCE: usize = 64;
+const GROUND_MOST: usize = 192;
+const GROUND_HELD: usize = 4096;
+const SETTLE: Duration = Duration::from_millis(1000);
 
 const SCRIPT: &str = r#"cd @FOLDER@ 2>/dev/null || exit 3
 line() { stat -c '%i %y' watch-live.json 2>/dev/null || stat -f '%i %Fm' watch-live.json 2>/dev/null; }
@@ -60,6 +73,20 @@ struct Held {
     by_file: Option<(Instant, Option<SystemTime>)>,
     drive: Option<Drive>,
     orders: Vec<String>,
+    gives: bool,
+    asks: Vec<String>,
+    ground: HashMap<(String, i32, i32), Ground>,
+}
+
+struct Ground {
+    at: Instant,
+    chunk: Option<Arc<Vec<u8>>>,
+}
+
+impl Ground {
+    fn fresh(&self) -> bool {
+        self.at.elapsed() < if self.chunk.is_some() { GROUND_KEPT } else { GROUND_AGAIN }
+    }
 }
 
 pub enum Place<'a> {
@@ -77,20 +104,23 @@ struct Feed {
     held: Mutex<Held>,
     fresh: Notify,
     orders: Notify,
+    ground: Notify,
 }
 
 #[derive(Default)]
 struct Drive {
     uuid: String,
+    turn: u64,
+    since: Option<Instant>,
     seen: bool,
     stopping: bool,
 }
 
-pub fn drive_start(id: &str, uuid: &str) -> Result<String, String> {
+pub fn drive_start(id: &str, uuid: &str) -> Result<(String, u64), String> {
     let uuid = player_id(uuid).ok_or("That player can't be found.")?;
     let feed = feed(id);
     let mut held = feed.held.locked();
-    if held.drive.is_some() {
+    if held.drive.as_ref().is_some_and(|one| !one.stopping) {
         return Err("A player is already being controlled on this server.".into());
     }
     if !held.line {
@@ -98,11 +128,14 @@ pub fn drive_start(id: &str, uuid: &str) -> Result<String, String> {
     }
     let name = held.now().and_then(|state| state.players.iter().find(|one| one.uuid == uuid).map(|one| one.name.clone()));
     let name = name.ok_or("That player can't be found.")?;
-    held.orders = vec![format!("drive start {uuid}")];
-    held.drive = Some(Drive { uuid, ..Drive::default() });
+    held.orders = held.drive.iter().filter(|one| one.uuid != uuid).map(|one| format!("drive stop {}", one.uuid)).collect();
+    held.orders.push(format!("drive start {uuid}"));
+    static TURNS: AtomicU64 = AtomicU64::new(1);
+    let turn = TURNS.fetch_add(1, Ordering::Relaxed);
+    held.drive = Some(Drive { uuid, turn, since: Some(Instant::now()), ..Drive::default() });
     drop(held);
     feed.orders.notify_one();
-    Ok(name)
+    Ok((name, turn))
 }
 
 pub fn drive_send(id: &str, uuid: &str, lines: Vec<String>) -> bool {
@@ -131,9 +164,12 @@ pub fn drive_stop(id: &str) {
     feed.orders.notify_one();
 }
 
-pub fn drive_end(id: &str, uuid: &str) -> Option<String> {
+pub fn drive_end(id: &str, uuid: &str, turn: u64) -> Option<String> {
     let feed = feed(id);
     let mut held = feed.held.locked();
+    if held.drive.as_ref().is_none_or(|one| one.turn != turn) {
+        return Some("stopped".into());
+    }
     if !held.line {
         return Some("lost".into());
     }
@@ -148,7 +184,7 @@ pub fn drive_end(id: &str, uuid: &str) -> Option<String> {
             drive.seen = true;
             None
         }
-        Some((_, end)) if !end.is_empty() => Some(end),
+        Some((_, end)) if !end.is_empty() && !drive.settling() => Some(end),
         _ if drive.seen || drive.stopping => Some("stopped".into()),
         _ => None,
     }
@@ -158,15 +194,64 @@ pub fn drive_held(id: &str) -> bool {
     feed(id).held.locked().drive.as_ref().is_some_and(|one| one.seen)
 }
 
-pub fn drive_forget(id: &str, uuid: &str) {
+pub fn drive_forget(id: &str, uuid: &str, turn: u64) {
     let feed = feed(id);
     let mut held = feed.held.locked();
-    if held.drive.as_ref().is_some_and(|one| one.uuid == uuid) {
+    if held.drive.as_ref().is_some_and(|one| one.turn == turn) {
         held.drive = None;
         held.orders = vec![format!("drive stop {uuid}")];
     }
     drop(held);
     feed.orders.notify_one();
+}
+
+pub fn ground_held(id: &str, world: &str) -> LiveChunks {
+    let feed = feed(id);
+    let held = feed.held.locked();
+    held.ground
+        .iter()
+        .filter(|((at, _, _), one)| at == world && one.fresh())
+        .filter_map(|((_, x, z), one)| one.chunk.clone().map(|chunk| ((*x, *z), chunk)))
+        .collect()
+}
+
+pub async fn ground_ask(id: &str, world: &str, spots: &[(i32, i32)]) -> HashSet<(i32, i32)> {
+    let feed = feed(id);
+    let started = Instant::now();
+    let asked: Vec<(i32, i32)> = {
+        let mut held = feed.held.locked();
+        if !held.line || !held.gives {
+            return HashSet::new();
+        }
+        let asked = held.ground_wanted(world, spots);
+        for some in asked.chunks(GROUND_ONCE) {
+            let list: Vec<String> = some.iter().map(|(x, z)| format!("{x},{z}")).collect();
+            held.asks.push(format!("ground {world} {}", list.join(" ")));
+        }
+        asked
+    };
+    if !asked.is_empty() {
+        feed.orders.notify_one();
+    }
+    loop {
+        let news = feed.ground.notified();
+        tokio::pin!(news);
+        news.as_mut().enable();
+        {
+            let held = feed.held.locked();
+            let key = |(x, z): &(i32, i32)| (world.to_string(), *x, *z);
+            let left = GROUND_WAIT.saturating_sub(started.elapsed());
+            let answered = |spot: &(i32, i32)| held.ground.get(&key(spot)).is_some_and(|one| one.at >= started);
+            if left.is_zero() || asked.iter().all(answered) {
+                return spots
+                    .iter()
+                    .filter(|spot| held.ground.get(&key(spot)).is_some_and(|one| one.chunk.is_some() && one.fresh()))
+                    .copied()
+                    .collect();
+            }
+        }
+        let _ = tokio::time::timeout(GROUND_WAIT.saturating_sub(started.elapsed()), news).await;
+    }
 }
 
 fn feed(key: &str) -> Arc<Feed> {
@@ -175,6 +260,38 @@ fn feed(key: &str) -> Arc<Feed> {
 }
 
 impl Held {
+    fn ground_wanted(&self, world: &str, spots: &[(i32, i32)]) -> Vec<(i32, i32)> {
+        let people: Vec<(f64, f64)> = self
+            .now()
+            .map(|state| state.players.iter().filter(|one| one.world == world).map(|one| (one.x / 16.0, one.z / 16.0)).collect())
+            .unwrap_or_default();
+        let far = |(x, z): &(i32, i32)| {
+            people.iter().map(|one| (one.0 - f64::from(*x)).abs().max((one.1 - f64::from(*z)).abs())).fold(f64::INFINITY, f64::min)
+        };
+        let mut wanted: Vec<(f64, (i32, i32))> = spots
+            .iter()
+            .filter(|(x, z)| self.ground.get(&(world.to_string(), *x, *z)).is_none_or(|one| !one.fresh()))
+            .map(|spot| (far(spot), *spot))
+            .filter(|one| one.0 <= GROUND_NEAR)
+            .collect();
+        wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        wanted.truncate(GROUND_MOST);
+        wanted.into_iter().map(|one| one.1).collect()
+    }
+
+    fn hear_ground(&mut self, value: &Value) {
+        let whole = |name: &str| value.get(name).and_then(Value::as_i64).and_then(|one| i32::try_from(one).ok());
+        let (Some(world), Some(x), Some(z)) = (value.get("w").and_then(Value::as_str), whole("x"), whole("z")) else { return };
+        let chunk = value.get("d").and_then(Value::as_str).and_then(opened).map(Arc::new);
+        if self.ground.len() >= GROUND_HELD {
+            self.ground.retain(|_, one| one.fresh());
+            if self.ground.len() >= GROUND_HELD {
+                self.ground.clear();
+            }
+        }
+        self.ground.insert((world.to_string(), x, z), Ground { at: Instant::now(), chunk });
+    }
+
     fn hear(&mut self, line: &str) -> bool {
         self.beat = Some(Instant::now());
         if let Some(clock) = line.strip_prefix('T') {
@@ -199,6 +316,10 @@ impl Held {
                 if value.get("age").and_then(Value::as_i64).is_some_and(|age| (0..LINE_LATE_MS).contains(&age)) {
                     self.alive = Some(Instant::now());
                 }
+                return Ok(false);
+            }
+            "ground" => {
+                self.hear_ground(&value);
                 return Ok(false);
             }
             "error" => return Err("The add-on said no.".into()),
@@ -228,12 +349,25 @@ impl Held {
     }
 }
 
+fn opened(text: &str) -> Option<Vec<u8>> {
+    let packed = base64::engine::general_purpose::STANDARD.decode(text).ok()?;
+    let mut out = Vec::new();
+    flate2::read::ZlibDecoder::new(&packed[..]).take(LONGEST_CHUNK).read_to_end(&mut out).ok()?;
+    Some(out)
+}
+
 fn line_file(server: &Path) -> PathBuf {
     crate::server::events::event_folder(server).join(LINE_FILE)
 }
 
 fn line_stamp(server: &Path) -> Option<SystemTime> {
     std::fs::metadata(line_file(server)).and_then(|meta| meta.modified()).ok()
+}
+
+impl Drive {
+    fn settling(&self) -> bool {
+        !self.seen && !self.stopping && self.since.is_some_and(|at| at.elapsed() < SETTLE)
+    }
 }
 
 const NOBODY: &str = "none";
@@ -389,7 +523,14 @@ async fn follow<S: AsyncRead + AsyncWrite>(stream: S, token: &str, feed: &Feed) 
                 break;
             }
         }
-        let orders = if welcomed { std::mem::take(&mut feed.held.locked().orders) } else { Vec::new() };
+        let orders = if welcomed {
+            let mut held = feed.held.locked();
+            let mut orders = std::mem::take(&mut held.orders);
+            orders.append(&mut held.asks);
+            orders
+        } else {
+            Vec::new()
+        };
         if !orders.is_empty() {
             let text = format!("{}\n", orders.join("\n"));
             if writer.write_all(text.as_bytes()).await.is_err() || writer.flush().await.is_err() {
@@ -420,12 +561,16 @@ async fn follow<S: AsyncRead + AsyncWrite>(stream: S, token: &str, feed: &Feed) 
                 welcomed = true;
                 let mut held = feed.held.locked();
                 held.line = true;
+                held.gives = value.get("ground").and_then(Value::as_bool).unwrap_or_default();
+                held.asks.clear();
+                held.ground.clear();
                 held.state = None;
                 held.alive = None;
                 continue;
             }
             got += usize::from(feed.held.locked().hear_line(line)?);
         }
+        feed.ground.notify_waiters();
         if got > 0 {
             feed.fresh.notify_waiters();
             if writer.write_all(&vec![b'\n'; got]).await.is_err() || writer.flush().await.is_err() {
@@ -563,6 +708,40 @@ mod tests {
         assert_eq!(news_for(&feed, &mut told), None);
         feed.held.locked().eyes = player_id("x; rm -rf /");
         assert_eq!(news_for(&feed, &mut told).as_deref(), Some(NOBODY));
+    }
+
+    #[test]
+    fn an_old_ending_does_not_stop_a_new_drive() {
+        let mut drive = Drive { since: Some(Instant::now()), ..Drive::default() };
+        assert!(drive.settling());
+        drive.stopping = true;
+        assert!(!drive.settling());
+        let seen = Drive { seen: true, since: Some(Instant::now()), ..Drive::default() };
+        assert!(!seen.settling());
+        let late = Drive { since: Instant::now().checked_sub(SETTLE), ..Drive::default() };
+        assert!(!late.settling());
+    }
+
+    #[test]
+    fn asks_for_near_chunks_once_and_keeps_them() {
+        let packed = |raw: &[u8]| {
+            use std::io::Write;
+            let mut out = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+            out.write_all(raw).unwrap();
+            base64::engine::general_purpose::STANDARD.encode(out.finish().unwrap())
+        };
+        let mut held = Held { line: true, ..Default::default() };
+        held.hear_line(r#"{"type":"full","at":1,"players":[{"n":"Alex","u":"y","w":"minecraft:overworld","x":100,"z":-20}]}"#).unwrap();
+        let spots = [(200, 0), (6, 0), (6, -2)];
+        assert_eq!(held.ground_wanted("minecraft:overworld", &spots), [(6, -2), (6, 0)]);
+        assert!(held.ground_wanted("minecraft:the_nether", &spots).is_empty());
+        let line = json!({ "type": "ground", "w": "minecraft:overworld", "x": 6, "z": -2, "d": packed(b"chunk") }).to_string();
+        assert_eq!(held.hear_line(&line), Ok(false));
+        held.hear_line(r#"{"type":"ground","w":"minecraft:overworld","x":6,"z":0}"#).unwrap();
+        assert!(held.ground_wanted("minecraft:overworld", &spots).is_empty());
+        let key = |z: i32| ("minecraft:overworld".to_string(), 6, z);
+        assert_eq!(held.ground[&key(-2)].chunk.as_ref().unwrap().as_slice(), b"chunk");
+        assert!(held.ground[&key(0)].chunk.is_none());
     }
 
     #[test]

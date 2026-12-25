@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const ADDON_VERSION: u32 = 52;
+pub const ADDON_VERSION: u32 = 53;
 
 #[cfg(test)]
 const GRADLE_PROPERTIES: &str = include_str!("../../../gradle.properties");
@@ -491,6 +491,8 @@ pub struct WatchPlayer {
     pub body: f64,
     pub swing: f64,
     pub sneak: bool,
+    pub pose: Option<String>,
+    pub bed: Option<f64>,
     pub hand: Option<String>,
     pub wear: Option<String>,
     pub dead: bool,
@@ -512,6 +514,8 @@ pub struct WatchThing {
     pub height: f64,
     pub item: Option<String>,
     pub name: Option<String>,
+    pub pose: Option<String>,
+    pub bed: Option<f64>,
     pub hand: Option<String>,
     pub wear: Option<String>,
     pub dead: bool,
@@ -831,6 +835,8 @@ pub fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
             body: one.get("body").and_then(|found| found.as_f64()).unwrap_or_else(|| number(one, "yaw")),
             swing: number(one, "sw"),
             sneak: one.get("sneak").and_then(|found| found.as_bool()).unwrap_or(false),
+            pose: maybe(one, "ps"),
+            bed: one.get("bd").and_then(|found| found.as_f64()),
             hand: maybe(one, "hand"),
             wear: maybe(one, "wr"),
             dead: dead(one),
@@ -872,6 +878,8 @@ pub fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
             height: number(one, "ht"),
             item: maybe(one, "it"),
             name: maybe(one, "nm"),
+            pose: maybe(one, "ps"),
+            bed: one.get("bd").and_then(|found| found.as_f64()),
             hand: maybe(one, "hd"),
             wear: maybe(one, "wr"),
             dead: dead(one),
@@ -1082,11 +1090,12 @@ mod tests {
     fn reads_the_watch_file() {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
         let text = format!(
-            r#"{{"at":{now},"seq":2,"players":[{{"n":"Steve","u":"x","w":"minecraft:overworld","x":1.5,"y":64,"z":-2.25,"yaw":90,"pitch":-10,"sneak":true,"hand":"minecraft:diamond_sword"}}],"things":[{{"i":7,"t":"minecraft:item","k":"i","w":"minecraft:overworld","x":2,"y":64,"z":0,"yaw":0,"wd":0.3,"ht":0.3,"it":"minecraft:dirt"}},{{"i":8,"u":"00000001-ffff-ffff-1234-567800000005","t":"minecraft:zombie","k":"h","w":"minecraft:overworld","x":4,"y":64,"z":1,"yaw":30,"wd":0.6,"ht":1.95}}],"chats":[{{"s":1,"at":{now},"p":"Steve","m":"hi"}}],"storms":["minecraft:overworld"],"blocks":[{{"s":2,"at":{now},"p":"Steve","w":"minecraft:overworld","x":3,"y":64,"z":-4,"a":"place","to":"minecraft:oak_stairs[waterlogged=false,facing=east,half=bottom,shape=straight]"}}],"times":{{"minecraft:overworld":6000}}}}"#
+            r#"{{"at":{now},"seq":2,"players":[{{"n":"Steve","u":"x","w":"minecraft:overworld","x":1.5,"y":64,"z":-2.25,"yaw":90,"pitch":-10,"sneak":true,"ps":"sleep","bd":180,"hand":"minecraft:diamond_sword"}}],"things":[{{"i":7,"t":"minecraft:item","k":"i","w":"minecraft:overworld","x":2,"y":64,"z":0,"yaw":0,"wd":0.3,"ht":0.3,"it":"minecraft:dirt"}},{{"i":8,"u":"00000001-ffff-ffff-1234-567800000005","t":"minecraft:zombie","k":"h","w":"minecraft:overworld","x":4,"y":64,"z":1,"yaw":30,"wd":0.6,"ht":1.95}}],"chats":[{{"s":1,"at":{now},"p":"Steve","m":"hi"}}],"storms":["minecraft:overworld"],"blocks":[{{"s":2,"at":{now},"p":"Steve","w":"minecraft:overworld","x":3,"y":64,"z":-4,"a":"place","to":"minecraft:oak_stairs[waterlogged=false,facing=east,half=bottom,shape=straight]"}}],"times":{{"minecraft:overworld":6000}}}}"#
         );
         let watch = watch_from_text(&text).unwrap();
         assert_eq!(watch.players[0].name, "Steve");
         assert!(watch.players[0].sneak);
+        assert_eq!((watch.players[0].pose.as_deref(), watch.players[0].bed), (Some("sleep"), Some(180.0)));
         assert_eq!(watch.players[0].body, 90.0);
         assert_eq!(watch.times.get("minecraft:overworld"), Some(&6000.0));
         assert_eq!(watch.blocks[0].to, "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]");

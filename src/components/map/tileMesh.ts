@@ -349,7 +349,7 @@ export function groupOf(built: Built, bank: Bank) {
 }
 
 export const MESH_WORKERS = Math.min(
-  4,
+  6,
   Math.max(2, Math.floor((navigator.hardwareConcurrency || 4) / 3)),
 );
 

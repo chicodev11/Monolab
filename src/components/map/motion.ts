@@ -1,5 +1,5 @@
 export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number };
-export type Mark = Pose & { at: number; sneak?: boolean; swing?: number; leap?: boolean };
+export type Mark = Pose & { at: number; sneak?: boolean; lie?: string | null; bed?: number | null; swing?: number; leap?: boolean };
 
 const KEPT = 16;
 const SOFT_MS = 75;
@@ -77,7 +77,7 @@ export class Track {
     const here = marks[now];
     const reach = Math.min(SOFT_MS, time - marks[low].at, marks[high].at - time);
     const middle = this.spot(time, low, high);
-    const found = { ...middle, at: time, sneak: here.sneak, swing: here.swing };
+    const found = { ...middle, at: time, sneak: here.sneak, lie: here.lie, bed: here.bed, swing: here.swing };
     if (reach <= 0) return found;
     const sum = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
     for (let part = 0; part < PARTS; part++) {

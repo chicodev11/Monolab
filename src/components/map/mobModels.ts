@@ -35,6 +35,15 @@ const SHAPES: Record<string, Shape> = {
       ],
     },
   },
+  armor_wings_open: {
+    wide: 64,
+    root: {
+      kids: [
+        { at: [5, 0, 2], turn: [0.349, 0, -1.571], cubes: [[22, 0, -10, 0, 0, 10, 20, 2, 1]] },
+        { at: [-5, 0, 2], turn: [0.349, 0, 1.571], cubes: [[22, 0, 0, 0, 0, 10, 20, 2, 1, 1]] },
+      ],
+    },
+  },
   armor_horse: { ...PLAIN.horse, root: swollen(PLAIN.horse.root, 0.1) },
   armor_wolf: { ...PLAIN.wolf, root: swollen(PLAIN.wolf.root, 0.2) },
   armor_llama: { ...PLAIN.llama, root: swollen(PLAIN.llama.root, 0.5) },

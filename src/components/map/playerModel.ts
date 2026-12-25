@@ -3,7 +3,7 @@ import { piecesOf } from "./mobModels";
 
 export type Dress = { image: HTMLImageElement; slim: boolean };
 export type Limbs = Record<"head" | "torso" | "rightArm" | "leftArm" | "rightLeg" | "leftLeg", THREE.Object3D>;
-export type Pose = { stride?: number; amount?: number; crouch?: number; look?: number; pitch?: number; hit?: number; holding?: boolean };
+export type Pose = { stride?: number; amount?: number; crouch?: number; look?: number; pitch?: number; hit?: number; holding?: boolean; swim?: number; glide?: number; sit?: number };
 
 export const PX = 0.9375 / 16;
 export const STRIDE = 2.665;
@@ -106,7 +106,17 @@ export function dressed(dress: Dress) {
   return figure;
 }
 
-export function posePlayer(limbs: Limbs, { stride = 0, amount = 0, crouch = 0, look = 0, pitch = 0, hit = 0, holding = false }: Pose) {
+const LEG_PACE = 0.6662;
+const STROKE = 1.8707964;
+
+export function strokeAt(position: number) {
+  const at = ((position % 26) + 26) % 26;
+  if (at < 14) return { lift: 0, spread: (STROKE * (at * at - 65 * at)) / (14 * 14 - 65 * 14) };
+  if (at < 22) return { lift: (Math.PI / 2) * ((at - 14) / 8), spread: STROKE * (1 - (at - 14) / 8) };
+  return { lift: (Math.PI / 2) * (1 - (at - 22) / 4), spread: 0 };
+}
+
+export function posePlayer(limbs: Limbs, { stride = 0, amount = 0, crouch = 0, look = 0, pitch = 0, hit = 0, holding = false, swim = 0, glide = 0, sit = 0 }: Pose) {
   const { head, torso, rightArm, leftArm, rightLeg, leftLeg } = limbs;
   const step = Math.cos(stride) * amount;
   const twist = hit > 0 ? Math.sin(Math.sqrt(hit) * Math.PI * 2) * 0.2 : 0;
@@ -129,6 +139,25 @@ export function posePlayer(limbs: Limbs, { stride = 0, amount = 0, crouch = 0, l
   }
   rightArm.rotation.set(swing + lean, -turn, -roll);
   leftArm.rotation.set(step + twist + lean, -twist, REST);
+
+  const mix = THREE.MathUtils.lerp;
+  if (sit > 0) {
+    rightArm.rotation.x -= (Math.PI / 5) * sit;
+    leftArm.rotation.x -= (Math.PI / 5) * sit;
+    rightLeg.rotation.set(mix(rightLeg.rotation.x, -1.414, sit), -0.314 * sit, -0.079 * sit);
+    leftLeg.rotation.set(mix(leftLeg.rotation.x, -1.414, sit), 0.314 * sit, 0.079 * sit);
+  }
+  if (glide > 0) head.rotation.x = mix(head.rotation.x, -Math.PI / 4, glide);
+  if (swim > 0) {
+    head.rotation.x = mix(head.rotation.x, -Math.PI / 4, swim);
+    const { lift, spread } = strokeAt(stride / LEG_PACE);
+    if (hit <= 0) rightArm.rotation.set(mix(rightArm.rotation.x, lift, swim), mix(rightArm.rotation.y, -Math.PI, swim), mix(rightArm.rotation.z, spread - Math.PI, swim));
+    leftArm.rotation.set(mix(leftArm.rotation.x, lift, swim), mix(leftArm.rotation.y, -Math.PI, swim), mix(leftArm.rotation.z, -Math.PI - spread, swim));
+    const kick = 0.3 * Math.cos(stride / LEG_PACE / 3);
+    rightLeg.rotation.x = mix(rightLeg.rotation.x, kick, swim);
+    leftLeg.rotation.x = mix(leftLeg.rotation.x, -kick, swim);
+  }
+  for (const one of torso.children) if (one.userData.wings) one.visible = (one.userData.wings === "open") === glide > 0.5;
 
   const put = (one: THREE.Object3D, x: number, y: number, z: number) => {
     const [px, py, pz] = one.userData.pivot as Size;
@@ -165,8 +194,10 @@ export function armorOn(limbs: Limbs, slot: ArmorSlot, material: THREE.Material,
     }
   }
   if (slot === "wings") {
-    for (const { geometry } of piecesOf("armor_wings", { width: image.naturalWidth, height: image.naturalHeight })) {
+    for (const [shape, wings] of [["armor_wings", "rest"], ["armor_wings_open", "open"]]) for (const { geometry } of piecesOf(shape, { width: image.naturalWidth, height: image.naturalHeight })) {
       const mesh = new THREE.Mesh(geometry, material);
+      mesh.userData.wings = wings;
+      mesh.visible = wings === "rest";
       mesh.scale.setScalar(PX * 16);
       mesh.position.y = -TOP * PX;
       add(mesh, "torso");

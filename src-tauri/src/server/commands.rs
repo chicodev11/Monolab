@@ -3384,6 +3384,42 @@ pub(crate) async fn block_box(
     read_area(&app, &instance, area, extra).await
 }
 
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn filled_gaps(app: AppHandle, id: String, world: String, gaps: Vec<(i32, i32, u32)>) -> Result<Vec<(i32, i32)>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    let spots: Vec<(i32, i32)> = gaps.iter().map(|one| (one.0, one.1)).collect();
+    let mut out = remote::feed::ground_ask(&id, &world, &spots).await;
+    if !is_far(&instance) {
+        let level = level_name_any(&app, &instance).await;
+        let folders = world::blockview::region_candidates(&level, &world);
+        let (folder, _) = world::keep::regions(&app, &instance, &folders).await;
+        if !folder.is_empty() {
+            let root = Path::new(&instance.path).join(folder);
+            out.extend(off_runtime(move || saved_gaps(&root, &gaps)));
+        }
+    }
+    Ok(out.into_iter().collect())
+}
+
+fn saved_gaps(root: &Path, gaps: &[(i32, i32, u32)]) -> Vec<(i32, i32)> {
+    use std::io::Read;
+    let mut heads: HashMap<(i32, i32), Option<Vec<u8>>> = HashMap::new();
+    let mut out = Vec::new();
+    for (cx, cz, was) in gaps {
+        let (rx, rz) = (cx >> 5, cz >> 5);
+        let head = heads.entry((rx, rz)).or_insert_with(|| {
+            let mut head = vec![0u8; 8192];
+            fs::File::open(root.join(format!("r.{rx}.{rz}.mca"))).ok()?.read_exact(&mut head).ok()?;
+            Some(head)
+        });
+        if head.as_ref().is_some_and(|head| world::blockview::saved_at(head, *cx, *cz) != *was) {
+            out.push((*cx, *cz));
+        }
+    }
+    out
+}
+
 pub(crate) async fn read_area(
     app: &AppHandle,
     instance: &ServerInstance,
@@ -3394,11 +3430,12 @@ pub(crate) async fn read_area(
     let regions = area_regions(app, instance, bounds, &area.world, &area.past).await?;
     let (app, instance) = (app.clone(), instance.clone());
     let palettes = app.state::<AppState>().map_palettes.clone();
+    let live = if area.past.is_empty() { remote::feed::ground_held(&instance.id, &area.world) } else { HashMap::new() };
     tauri::async_runtime::spawn_blocking(move || {
         off_runtime(move || {
             let (palette, _) = world::tiles::instance_palette(&app, &instance, &palettes);
             let (palette, _) = world::mappacks::packed_palette(&app, &instance, palette, &world::modjars::mod_jars(&app, &instance));
-            world::blockview::read_box(bounds, &regions, area.deep).packed(area.packed).finish(&palette, &extra)
+            world::blockview::read_live_box(bounds, &regions, area.deep, &live).packed(area.packed).finish(&palette, &extra)
         })
     })
     .await
@@ -3431,8 +3468,11 @@ pub(crate) async fn area_regions(
                     break;
                 }
             }
-        } else if let Some(stamp) = stamps.get(&(rx, rz)) {
-            found = world::keep::region_file(app, instance, &folder, rx, rz, Some(*stamp)).await?;
+        } else {
+            let stamp = stamps.get(&(rx, rz)).copied();
+            if stamp.is_some() || !is_far(instance) {
+                found = world::keep::region_file(app, instance, &folder, rx, rz, stamp).await?;
+            }
         }
         regions.push(((rx, rz), found));
     }

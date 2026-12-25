@@ -35,6 +35,10 @@ record DriveOrder(double forward, double left, boolean jump, float yaw, float pi
             return fall;
         }
 
+        boolean steady() {
+            return leap == 0;
+        }
+
         boolean pushes(DriveOrder order) {
             boolean moves = !order.still() || leap > 0;
             boolean push = moves || moved;

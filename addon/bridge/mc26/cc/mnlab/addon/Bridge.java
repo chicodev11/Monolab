@@ -60,6 +60,11 @@ final class Bridge {
         player.connection.send(new ClientboundPlayerRotationPacket(yaw, false, pitch, false));
     }
 
+    static boolean look(ServerPlayer player, float yaw, float pitch) {
+        player.connection.send(new ClientboundPlayerRotationPacket(yaw, false, pitch, false));
+        return true;
+    }
+
     static ServerBossEvent bar(Component text) {
         return new ServerBossEvent(java.util.UUID.randomUUID(), text, BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
     }

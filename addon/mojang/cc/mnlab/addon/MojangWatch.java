@@ -120,6 +120,8 @@ final class MojangWatch {
                         player.getXRot(),
                         player.yBodyRot,
                         player.isShiftKeyDown(),
+                        LiveFeed.pose(player.getPose().name(), player.isInWater(), player.isPassenger()),
+                        bedOf(player),
                         itemId(player.getMainHandItem()),
                         MojangWear.of(player),
                         !player.isAlive());
@@ -165,10 +167,17 @@ final class MojangWatch {
                     one instanceof Enemy ? "h" : one instanceof AgeableMob ? "p" : one instanceof ItemEntity ? "i" : "o",
                     one instanceof ItemEntity item ? itemId(item.getItem()) : null,
                     one.getCustomName() == null ? null : one.getCustomName().getString(),
+                    one instanceof LivingEntity living && living.isSleeping() ? "sleep" : null,
+                    one instanceof LivingEntity living ? bedOf(living) : null,
                     one instanceof LivingEntity living ? itemId(living.getMainHandItem()) : null,
                     one instanceof LivingEntity living ? MojangWear.of(living) : null,
                     !one.isAlive());
         }
+    }
+
+    private static Integer bedOf(LivingEntity one) {
+        Direction way = one.isSleeping() ? one.getBedOrientation() : null;
+        return way == null ? null : Math.round(way.toYRot());
     }
 
     private static String itemId(ItemStack stack) {

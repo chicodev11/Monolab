@@ -27,6 +27,7 @@ final class WatchLine {
     static final int AHEAD = 6;
     static final String EYES = "eyes ";
     static final String DRIVE = "drive ";
+    static final String GROUND = "ground ";
     static final long BEAT_MS = 1_000;
     private static final long TIMES_MS = 1_000;
     private static final long TIMES_JUMP = 100;
@@ -242,6 +243,7 @@ final class WatchLine {
     private final BiConsumer<String, Throwable> onTrouble;
     private final List<Client> clients = new CopyOnWriteArrayList<>();
     private volatile Consumer<String> driver = text -> {};
+    private volatile BiConsumer<String, Consumer<String>> ground;
     private Frame newest;
     private ServerSocket server;
     private String token;
@@ -253,6 +255,10 @@ final class WatchLine {
 
     void driver(Consumer<String> hears) {
         driver = hears;
+    }
+
+    void ground(BiConsumer<String, Consumer<String>> hears) {
+        ground = hears;
     }
 
     void start() {
@@ -350,7 +356,9 @@ final class WatchLine {
                 return;
             }
             socket.setSoTimeout(QUIET_MS);
-            say(socket, new Json().put("type", "welcome").end());
+            Json welcome = new Json().put("type", "welcome");
+            BiConsumer<String, Consumer<String>> chunks = ground;
+            say(socket, chunks == null ? welcome.end() : welcome.put("ground", true).end());
             synchronized (lock) {
                 client.seen = newest;
             }
@@ -367,6 +375,14 @@ final class WatchLine {
                     client.eyes = who(text.substring(EYES.length()));
                 } else if (text.startsWith(DRIVE)) {
                     driver.accept(text.substring(DRIVE.length()));
+                } else if (chunks != null && text.startsWith(GROUND)) {
+                    chunks.accept(text.substring(GROUND.length()), reply -> {
+                        try {
+                            say(socket, reply);
+                        } catch (IOException gone) {
+                            shut(socket);
+                        }
+                    });
                 }
             }
         } catch (IOException gone) {
@@ -406,7 +422,10 @@ final class WatchLine {
     }
 
     private static void say(Socket socket, String text) throws IOException {
-        socket.getOutputStream().write((text + "\n").getBytes(StandardCharsets.UTF_8));
+        byte[] bytes = (text + "\n").getBytes(StandardCharsets.UTF_8);
+        synchronized (socket) {
+            socket.getOutputStream().write(bytes);
+        }
     }
 
     private static void shut(Socket socket) {

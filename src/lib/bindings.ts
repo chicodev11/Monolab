@@ -157,6 +157,7 @@ export const commands = {
 } | null>("block_rollback_state", { id, nonce }),
 	blockRollbacks: (id: string) => __TAURI_INVOKE<RollbackJob[]>("block_rollbacks", { id }),
 	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
+	filledGaps: (id: string, world: string, gaps: ([number, number, number])[]) => __TAURI_INVOKE<([number, number])[]>("filled_gaps", { id, world, gaps }),
 	watchWorld: (id: string, eyes: string, since: number | null) => __TAURI_INVOKE<{
 	at: number | null,
 	players: WatchPlayer[],
@@ -183,6 +184,8 @@ export const commands = {
 	downloadJava: (major: number) => __TAURI_INVOKE<JavaRuntime>("download_java", { major }),
 	removeJavaRuntime: (path: string) => __TAURI_INVOKE<string>("remove_java_runtime", { path }),
 	itemIcons: (version: string, ids: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("item_icons", { version, ids }),
+	serverItemIcons: (id: string, ids: string[]) => __TAURI_INVOKE<ItemPictures>("server_item_icons", { id, ids }),
+	serverItemIds: (id: string) => __TAURI_INVOKE<string[]>("server_item_ids", { id }),
 	itemIds: (version: string) => __TAURI_INVOKE<string[]>("item_ids", { version }),
 	blockIds: (version: string) => __TAURI_INVOKE<string[]>("block_ids", { version }),
 	gameFiles: (version: string, paths: string[]) => __TAURI_INVOKE<GameFiles>("game_files", { version, paths }),
@@ -993,6 +996,7 @@ export type BlockBox = {
 	cells: string,
 	light: string,
 	missing: boolean,
+	gaps: ([number, number, number])[],
 	tints: number[],
 	biomes: string,
 	floor: number,
@@ -1545,6 +1549,7 @@ export type DriveInput = {
 	pitch: number | null,
 	hit: boolean,
 	useBlock: boolean,
+	close?: boolean,
 };
 
 export type DriveServer = {
@@ -1868,6 +1873,11 @@ export type ItemMove = {
 	item: string,
 	count: number,
 	container: string,
+};
+
+export type ItemPictures = {
+	icons: { [key in string]: string },
+	waiting: boolean,
 };
 
 export type JavaProcess = {
@@ -3611,6 +3621,8 @@ export type WatchPlayer = {
 	body: number | null,
 	swing: number | null,
 	sneak: boolean,
+	pose: string | null,
+	bed: number | null,
 	hand: string | null,
 	wear: string | null,
 	dead: boolean,
@@ -3666,6 +3678,8 @@ export type WatchThing = {
 	height: number | null,
 	item: string | null,
 	name: string | null,
+	pose: string | null,
+	bed: number | null,
 	hand: string | null,
 	wear: string | null,
 	dead: boolean,

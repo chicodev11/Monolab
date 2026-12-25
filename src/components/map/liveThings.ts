@@ -6,6 +6,7 @@ import { FALL_MS, redden, tiltAt } from "./deathFall";
 import { gripOf, PX, type Limbs } from "./playerModel";
 import type { MobBook } from "./mobBook";
 import type { ArmorBook } from "./armorBook";
+import { asleep } from "./lying";
 import { Track, type Playback, type Pose } from "./motion";
 import { nameLabel } from "./nameLabel";
 import { boundsOf, figureOf, isOwn, mobOf } from "./mobModels";
@@ -21,7 +22,7 @@ const RAIN_HIGH = 30;
 const GROUP_COLORS: Record<string, number> = { h: 0x9c4f4a, p: 0x7d9a5c, i: 0xa08a64, o: 0x8a8a8a };
 
 type Spot = Pose;
-type Thing = { root: THREE.Object3D; track: Track; key: string; item: boolean; kind: string; size: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; resting: boolean; shaded: boolean; fell: number | null; wear: string | null; hand: string | null };
+type Thing = { root: THREE.Object3D; track: Track; key: string; item: boolean; kind: string; size: number; pose: string | null; bed: number | null; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; resting: boolean; shaded: boolean; fell: number | null; wear: string | null; hand: string | null };
 type Suit = { wear: string; limbs: Limbs; meshes: THREE.Mesh[] };
 type Held = { item: string; mesh: THREE.Mesh };
 type Bubble = { sprite: THREE.Sprite; until: number };
@@ -96,6 +97,7 @@ export class LiveThings {
 
   constructor(
     private origin: { x: number; z: number },
+    private server: string,
     private version: () => string,
     private redraw: () => void,
     private still: () => boolean,
@@ -114,9 +116,14 @@ export class LiveThings {
     if (this.asked.has(id)) return null;
     this.asked.add(id);
     void commands
-      .itemIcons(version, [id])
+      .serverItemIcons(this.server, [id])
       .then((found) => {
-        const url = found[id];
+        const url = found.icons[id];
+        if (!url && found.waiting) {
+          this.asked.delete(id);
+          this.early.add(id);
+          return;
+        }
         if (!url) {
           this.icons.set(id, null);
           return;
@@ -279,7 +286,7 @@ export class LiveThings {
     }
     const spot = spotOf(one);
     const now = performance.now();
-    const thing: Thing = { root, track: new Track({ ...spot, at }), key: one.item ?? one.kind, item, kind: one.kind, size: THREE.MathUtils.clamp((one.height || boundsOf(one.kind, 1).height) / boundsOf(one.kind, 1).height, 0.2, 16), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now, resting: false, shaded: true, fell: null, wear: one.wear, hand: one.hand };
+    const thing: Thing = { root, track: new Track({ ...spot, at }), key: one.item ?? one.kind, item, kind: one.kind, pose: one.pose, bed: one.bed, size: one.pose === "sleep" ? 1 : THREE.MathUtils.clamp((one.height || boundsOf(one.kind, 1).height) / boundsOf(one.kind, 1).height, 0.2, 16), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now, resting: false, shaded: true, fell: null, wear: one.wear, hand: one.hand };
     this.dress(thing);
     return thing;
   }
@@ -320,6 +327,12 @@ export class LiveThings {
       if (one.dead && !thing.item && thing.fell === null) {
         thing.fell = now;
         redden(thing.root, true);
+        this.wake(thing);
+        dirty = true;
+      }
+      if (thing.pose !== one.pose || thing.bed !== one.bed) {
+        thing.pose = one.pose;
+        thing.bed = one.bed;
         this.wake(thing);
         dirty = true;
       }
@@ -455,7 +468,11 @@ export class LiveThings {
     const at = thing.track.at(playAt);
     const bob = bobbing ? Math.sin(now / 400 + thing.track.last.x) * 0.06 : 0;
     thing.root.position.set(at.x - this.origin.x, at.y + bob, at.z - this.origin.z);
-    if (!thing.item) thing.root.rotation.y = (-at.yaw * Math.PI) / 180;
+    if (thing.pose === "sleep") {
+      const { turn, shift } = asleep(thing.bed ?? at.yaw);
+      thing.root.quaternion.copy(turn);
+      thing.root.position.add(shift);
+    } else if (!thing.item) thing.root.rotation.set(0, (-at.yaw * Math.PI) / 180, 0);
     if (thing.fell !== null) thing.root.rotation.z = this.still() ? 0 : tiltAt(now - thing.fell);
     if (!thing.dressed) return false;
     const step = Math.max(1, now - thing.tick);

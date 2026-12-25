@@ -13,7 +13,6 @@ const PAPER_ADDON: u32 = 49;
 const MOD_ADDON: u32 = 52;
 const LOOK: Duration = Duration::from_millis(300);
 const UNANSWERED: Duration = Duration::from_secs(4);
-const LONGEST: Duration = Duration::from_secs(310);
 
 fn marker(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     Ok(instance_data_dir(app, id)?.join(MARK))
@@ -89,20 +88,19 @@ pub(crate) fn set_drive_allowed(app: AppHandle, id: String, on: bool) -> Result<
 #[specta::specta]
 pub(crate) async fn drive_start(app: AppHandle, id: String, uuid: String) -> Result<(), String> {
     allowed(&app, &id)?;
-    let name = feed::drive_start(&id, &uuid)?;
+    let (name, turn) = feed::drive_start(&id, &uuid)?;
     record_audit(&app, &id, "Players", "Control", &format!("Started controlling {name}."));
     tauri::async_runtime::spawn(async move {
         let started = Instant::now();
         let why = loop {
             tokio::time::sleep(LOOK).await;
-            match feed::drive_end(&id, &uuid) {
+            match feed::drive_end(&id, &uuid, turn) {
                 Some(why) => break why,
-                None if started.elapsed() > LONGEST => break "time".to_string(),
                 None if started.elapsed() > UNANSWERED && !feed::drive_held(&id) => break "unanswered".to_string(),
                 None => {}
             }
         };
-        feed::drive_forget(&id, &uuid);
+        feed::drive_forget(&id, &uuid, turn);
         let spent = started.elapsed().as_secs();
         let detail = if why == "escaped" {
             format!("Stopped controlling {name} after {spent} s: the player broke free.")
@@ -124,6 +122,8 @@ pub struct DriveInput {
     pub pitch: f64,
     pub hit: bool,
     pub use_block: bool,
+    #[serde(default)]
+    pub close: bool,
 }
 
 impl DriveInput {
@@ -140,6 +140,9 @@ impl DriveInput {
         }
         if self.use_block {
             out.push(format!("drive use {uuid}"));
+        }
+        if self.close {
+            out.push(format!("drive close {uuid}"));
         }
         Ok(out)
     }
@@ -164,8 +167,11 @@ mod tests {
 
     #[test]
     fn input_becomes_plain_lines() {
-        let mut input = DriveInput { forward: 4.0, left: -1.0, jump: true, yaw: 725.0, pitch: -120.0, hit: false, use_block: true };
+        let mut input =
+            DriveInput { forward: 4.0, left: -1.0, jump: true, yaw: 725.0, pitch: -120.0, hit: false, use_block: true, close: false };
         assert_eq!(input.lines("u").unwrap(), ["drive go u 1.00 -1.00 1 5.00 -90.00", "drive use u"]);
+        input.close = true;
+        assert_eq!(input.lines("u").unwrap()[2], "drive close u");
         input.yaw = f64::NAN;
         assert!(input.lines("u").is_err());
     }

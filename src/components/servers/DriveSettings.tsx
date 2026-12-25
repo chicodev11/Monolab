@@ -47,7 +47,7 @@ export function DriveSettings({ servers, onError }: { servers: Named[]; onError:
         <div className="setting-row">
           <div>
             <strong>{tr("Walk, look, hit and use blocks as a player")}</strong>
-            <small>{tr("The player always sees that you are in control and can sneak twice to break free. It ends after 5 minutes, and each use is written to the activity log.")}</small>
+            <small>{tr("The player always sees a bar that says you are in control. Each use is written to the activity log.")}</small>
           </div>
         </div>
         {rows.map((one) => (

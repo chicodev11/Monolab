@@ -91,6 +91,7 @@ pub struct BlockBox {
     pub cells: String,
     pub light: String,
     pub missing: bool,
+    pub gaps: Vec<(i32, i32, u32)>,
     pub tints: Vec<u32>,
     pub biomes: String,
     pub floor: i32,
@@ -104,6 +105,28 @@ pub(super) struct Chunk {
     lit: bool,
     #[serde(default)]
     block_entities: Vec<Worn>,
+    #[serde(rename = "Status")]
+    status: Option<String>,
+}
+
+impl Chunk {
+    fn whole(&self) -> bool {
+        self.status.as_ref().is_none_or(|one| one.ends_with("full") || one == "postprocessed")
+    }
+}
+
+pub type LiveChunks = HashMap<(i32, i32), std::sync::Arc<Vec<u8>>>;
+
+pub fn saved_at(bytes: &[u8], cx: i32, cz: i32) -> u32 {
+    let at = 4096 + (cx.rem_euclid(32) + cz.rem_euclid(32) * 32) as usize * 4;
+    bytes.get(at..at + 4).map_or(0, |one| u32::from_be_bytes([one[0], one[1], one[2], one[3]]))
+}
+
+struct Found {
+    cx: i32,
+    cz: i32,
+    chunk: Option<Chunk>,
+    gap: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -424,28 +447,51 @@ pub(super) fn whole_chunk(sections: &[(i32, Vec<u8>)]) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&KeptChunk { sections }).ok()
 }
 
-fn chunks_in(b: &Bounds, rx: i32, rz: i32, bytes: Option<&[u8]>) -> Vec<(i32, i32, Option<Chunk>)> {
+const LANES: usize = 4;
+
+fn chunks_in(b: &Bounds, rx: i32, rz: i32, bytes: Option<&[u8]>, live: &LiveChunks) -> Vec<Found> {
     let (cx0, cx1) = ((b.x0.max(rx * 512)) >> 4, (b.x1.min(rx * 512 + 511)) >> 4);
     let (cz0, cz1) = ((b.z0.max(rz * 512)) >> 4, (b.z1.min(rz * 512 + 511)) >> 4);
-    let mut out = Vec::new();
-    for cz in cz0..=cz1 {
-        for cx in cx0..=cx1 {
-            out.push((cx, cz, bytes.and_then(|bytes| chunk_at(bytes, cx, cz))));
+    let spots: Vec<(i32, i32)> = (cz0..=cz1).flat_map(|cz| (cx0..=cx1).map(move |cx| (cx, cz))).collect();
+    let read = |&(cx, cz): &(i32, i32)| {
+        let saved = bytes.and_then(|bytes| chunk_at(bytes, cx, cz));
+        if saved.as_ref().is_some_and(Chunk::whole) {
+            return Found { cx, cz, chunk: saved, gap: None };
         }
+        match live.get(&(cx, cz)).and_then(|raw| fastnbt::from_bytes::<Chunk>(raw).ok()) {
+            Some(chunk) => Found { cx, cz, chunk: Some(chunk), gap: None },
+            None => Found { cx, cz, chunk: saved, gap: Some(bytes.map_or(0, |bytes| saved_at(bytes, cx, cz))) },
+        }
+    };
+    let lanes = std::thread::available_parallelism().map_or(1, |all| (all.get() / 2).clamp(1, LANES));
+    if lanes == 1 || spots.len() < LANES * 2 {
+        return spots.iter().map(read).collect();
     }
-    out
+    let read = &read;
+    std::thread::scope(|scope| {
+        let parts: Vec<_> =
+            spots.chunks(spots.len().div_ceil(lanes)).map(|part| scope.spawn(move || part.iter().map(read).collect::<Vec<_>>())).collect();
+        parts.into_iter().flat_map(|part| part.join().unwrap_or_default()).collect()
+    })
 }
 
+#[cfg(test)]
 pub fn read_box(bounds: Bounds, regions: &[RegionBytes], deep: bool) -> Reader {
+    read_live_box(bounds, regions, deep, &LiveChunks::new())
+}
+
+pub fn read_live_box(bounds: Bounds, regions: &[RegionBytes], deep: bool, live: &LiveChunks) -> Reader {
     if !deep {
         let mut reader = Reader::new(bounds);
         for ((rx, rz), bytes) in regions {
-            reader.region(*rx, *rz, bytes.as_deref());
+            for found in chunks_in(&bounds, *rx, *rz, bytes.as_deref(), live) {
+                reader.take(found);
+            }
         }
         return reader;
     }
-    let chunks: Vec<_> = regions.iter().flat_map(|((rx, rz), bytes)| chunks_in(&bounds, *rx, *rz, bytes.as_deref())).collect();
-    let filled = || chunks.iter().filter_map(|(_, _, chunk)| chunk.as_ref()).flat_map(|chunk| &chunk.sections);
+    let chunks: Vec<_> = regions.iter().flat_map(|((rx, rz), bytes)| chunks_in(&bounds, *rx, *rz, bytes.as_deref(), live)).collect();
+    let filled = || chunks.iter().filter_map(|found| found.chunk.as_ref()).flat_map(|chunk| &chunk.sections);
     let low = filled().filter(|one| one.block_states.is_some()).map(|one| i32::from(one.y) * 16).min();
     let high = filled().filter(|one| one.solid()).map(|one| i32::from(one.y) * 16 + 15).max();
     let mut b = bounds;
@@ -456,8 +502,8 @@ pub fn read_box(bounds: Bounds, regions: &[RegionBytes], deep: bool) -> Reader {
     }
     let mut reader = Reader::new(b);
     reader.deep = true;
-    for (cx, cz, chunk) in chunks {
-        reader.take(cx, cz, chunk);
+    for found in chunks {
+        reader.take(found);
     }
     reader
 }
@@ -651,6 +697,7 @@ pub struct Reader {
     cells: Vec<u16>,
     light: Vec<u8>,
     missing: bool,
+    gaps: Vec<(i32, i32, u32)>,
     biome_names: Vec<String>,
     column_biome: Vec<u8>,
     column_top: Vec<i32>,
@@ -671,6 +718,7 @@ impl Reader {
             cells: vec![0; size],
             light: vec![FULL_SKY; size],
             missing: false,
+            gaps: Vec::new(),
             biome_names: Vec::new(),
             column_biome: vec![0; columns],
             column_top: vec![i32::MIN; columns],
@@ -713,15 +761,19 @@ impl Reader {
         (self.biome_names.len() - 1) as u8
     }
 
+    #[cfg(test)]
     pub fn region(&mut self, rx: i32, rz: i32, bytes: Option<&[u8]>) {
-        for (cx, cz, chunk) in chunks_in(&self.bounds, rx, rz, bytes) {
-            self.take(cx, cz, chunk);
+        for found in chunks_in(&self.bounds, rx, rz, bytes, &LiveChunks::new()) {
+            self.take(found);
         }
     }
 
-    fn take(&mut self, cx: i32, cz: i32, chunk: Option<Chunk>) {
-        match chunk {
-            Some(chunk) => self.chunk(cx, cz, chunk),
+    fn take(&mut self, found: Found) {
+        if let Some(at) = found.gap {
+            self.gaps.push((found.cx, found.cz, at));
+        }
+        match found.chunk {
+            Some(chunk) => self.chunk(found.cx, found.cz, chunk),
             None => self.missing = true,
         }
     }
@@ -931,6 +983,7 @@ impl Reader {
             cells: cells_text(cells, self.packed),
             light: light_text(light, self.packed),
             missing: self.missing,
+            gaps: self.gaps,
             floor,
             tints: self.biome_names.iter().flat_map(|name| palette.tints(palette.biomes.get(name))).collect(),
             biomes: if self.biome_names.is_empty() {
@@ -1035,7 +1088,7 @@ mod tests {
         let one = KeptSection { y: 0, block_states: states, biomes: None, block_light: None, sky_light: None };
         let raw = fastnbt::to_bytes(&Saved { sections: vec![one], block_entities }).unwrap();
         let mut reader = Reader::new(Bounds::fit(0, 0, 0, 15, 15, 15));
-        reader.take(0, 0, fastnbt::from_bytes(&raw).ok());
+        reader.take(Found { cx: 0, cz: 0, chunk: fastnbt::from_bytes(&raw).ok(), gap: None });
         let name = |x: usize| reader.names[reader.cells[256 + x] as usize].as_str();
         assert_eq!(name(0), "create:copycat_panel[facing=up,wears=minecraft:stone]");
         assert_eq!(name(1), "create:copycat_panel[facing=up]");
@@ -1191,6 +1244,25 @@ mod tests {
         let empty = read_box(bounds, &[((0, 0), None)], true).finish(&Palette::empty(), &[]);
         assert!(empty.missing);
         assert_eq!(empty.height, 1);
+    }
+
+    #[test]
+    fn fills_unsaved_chunks_from_the_add_on() {
+        let raw = base64::engine::general_purpose::STANDARD.decode(include_str!("../../../addon/tests/ground.txt").trim()).unwrap();
+        let live = LiveChunks::from([((1, 0), std::sync::Arc::new(raw))]);
+        let view = read_live_box(Bounds::fit(16, 0, 0, 47, 31, 15), &[((0, 0), None)], false, &live).finish(&Palette::empty(), &[]);
+        assert_eq!(view.gaps, [(2, 0, 0)]);
+        assert!(view.missing);
+        assert!(view.names.contains(&"minecraft:oak_stairs[facing=east,half=bottom]".to_string()), "{:?}", view.names);
+        let cells = base64::engine::general_purpose::STANDARD.decode(view.cells).unwrap();
+        let at = |x: usize, y: usize, z: usize| {
+            let spot = ((y * view.depth as usize + z) * view.width as usize + x) * 2;
+            view.names[u16::from_le_bytes([cells[spot], cells[spot + 1]]) as usize].as_str()
+        };
+        assert_eq!((at(0, 0, 0), at(1, 0, 0)), ("minecraft:stone", "minecraft:oak_stairs[facing=east,half=bottom]"));
+        assert_eq!((at(0, 1, 0), at(0, 16, 0)), ("minecraft:dirt", "minecraft:air"));
+        let light = base64::engine::general_purpose::STANDARD.decode(view.light).unwrap();
+        assert_eq!((light[0], light[1]), (0x0e, 0x00));
     }
 
     #[test]

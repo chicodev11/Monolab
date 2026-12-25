@@ -7,8 +7,11 @@ import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
@@ -25,10 +28,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class MojangDriver {
-    private static final long LIMIT_MS = 5 * 60_000;
     private static final long SILENT_MS = 2_000;
-    private static final long TWICE_MS = 800;
-    private static final long LET_GO_MS = 60_000;
     private static final long TOLD_MS = 5_000;
     private static final double HIT_REACH = 3;
     private static final double USE_REACH = 4.5;
@@ -40,13 +40,16 @@ final class MojangDriver {
         private final long started = System.currentTimeMillis();
         private final Queue<Boolean> hits = new ConcurrentLinkedQueue<>();
         private final DriveOrder.Stride stride = new DriveOrder.Stride();
-        private long heard = started;
-        private DriveOrder order;
+        private volatile long heard = started;
+        private volatile DriveOrder order;
+        private DrivePace pace;
+        private volatile boolean smooth;
+        private volatile boolean idle;
+        private boolean leapt;
         private String over;
-        private ServerPlayer player;
+        private volatile ServerPlayer player;
         private ServerBossEvent bar;
-        private boolean low;
-        private long sneaked;
+        private volatile boolean shut;
     }
 
     private record Ended(String why, long at) {}
@@ -55,16 +58,34 @@ final class MojangDriver {
     private final Queue<String> words = new ConcurrentLinkedQueue<>();
     private final Map<UUID, Drive> drives = new ConcurrentHashMap<>();
     private final Map<UUID, Ended> ended = new HashMap<>();
-    private final Map<UUID, Long> escapes = new HashMap<>();
+    private ScheduledExecutorService clock;
 
     MojangDriver(MinecraftServer server) {
         this.server = server;
     }
 
     void hear(String text) {
+        if (text.startsWith("go ") && steer(text.trim().split(" "))) {
+            return;
+        }
         if (words.size() < MOST_WORDS) {
             words.add(text);
         }
+    }
+
+    private boolean steer(String[] parts) {
+        UUID uuid = parts.length == 7 ? WatchLine.who(parts[1]) : null;
+        Drive drive = uuid == null ? null : drives.get(uuid);
+        if (drive == null) {
+            return false;
+        }
+        try {
+            drive.order = DriveOrder.of(parts);
+            drive.heard = System.currentTimeMillis();
+        } catch (NumberFormatException broken) {
+            return true;
+        }
+        return true;
     }
 
     boolean holds(ServerPlayer player) {
@@ -87,16 +108,8 @@ final class MojangDriver {
         }
         switch (parts[0]) {
             case "stop" -> drive.over = "stopped";
-            case "go" -> {
-                if (parts.length == 7) {
-                    try {
-                        drive.order = DriveOrder.of(parts);
-                        drive.heard = System.currentTimeMillis();
-                    } catch (NumberFormatException broken) {
-                        return;
-                    }
-                }
-            }
+            case "close" -> drive.shut = true;
+            case "go" -> steer(parts);
             case "hit", "use" -> {
                 if (drive.hits.size() < MOST_ACTS) {
                     drive.hits.add(parts[0].equals("hit"));
@@ -108,26 +121,52 @@ final class MojangDriver {
 
     private void start(UUID uuid) {
         ServerPlayer player = server.getPlayerList().getPlayer(uuid);
-        if (player == null || drives.containsKey(uuid)) {
+        if (player == null) {
             return;
         }
-        Long escape = escapes.get(uuid);
-        if (escape != null && System.currentTimeMillis() - escape < LET_GO_MS) {
-            ended.put(uuid, new Ended("resting", System.currentTimeMillis()));
+        Drive held = drives.get(uuid);
+        if (held != null) {
+            held.over = null;
+            held.heard = System.currentTimeMillis();
             return;
         }
-        escapes.remove(uuid);
         ended.remove(uuid);
         Drive drive = new Drive();
         drive.player = player;
-        drive.low = player.isShiftKeyDown();
+        drive.pace = new DrivePace(player.getYRot(), player.getXRot(), drive.started);
+        drive.smooth = true;
         drives.put(uuid, drive);
+        if (clock == null) {
+            clock = DrivePace.clock();
+        }
+        DrivePace.run(clock, now -> glide(drive, now));
+    }
+
+    private boolean glide(Drive drive, long now) {
+        ServerPlayer player = drive.player;
+        if (drives.get(player.getUUID()) != drive || !drive.smooth) {
+            return false;
+        }
+        DriveOrder order = drive.order;
+        if (order == null || drive.idle) {
+            return true;
+        }
+        float[] look = drive.pace.look(order, now);
+        if (look != null && !Bridge.look(player, look[0], look[1])) {
+            drive.smooth = false;
+            return false;
+        }
+        double[] push = drive.pace.push(now);
+        if (push != null) {
+            player.connection.send(new ClientboundSetEntityMotionPacket(player.getId(), new Vec3(push[0], push[1], push[2])));
+        }
+        return true;
     }
 
     void tell(UUID uuid, Json out) {
         Drive drive = drives.get(uuid);
         if (drive != null) {
-            out.put("driven", Math.max(0, (LIMIT_MS - (System.currentTimeMillis() - drive.started)) / 1000));
+            out.put("driven", (System.currentTimeMillis() - drive.started) / 1000);
             return;
         }
         Ended last = ended.get(uuid);
@@ -139,6 +178,10 @@ final class MojangDriver {
     void stop() {
         List.copyOf(drives.values()).forEach(one -> release(one, "stopped"));
         words.clear();
+        if (clock != null) {
+            clock.shutdownNow();
+            clock = null;
+        }
     }
 
     void tick() {
@@ -158,27 +201,24 @@ final class MojangDriver {
     private String over(Drive drive) {
         ServerPlayer player = drive.player;
         long now = System.currentTimeMillis();
-        if (server.getPlayerList().getPlayer(player.getUUID()) != player) {
-            return server.getPlayerList().getPlayer(player.getUUID()) == null ? "left" : "busy";
+        ServerPlayer current = server.getPlayerList().getPlayer(player.getUUID());
+        if (current == null) {
+            return "left";
         }
-        boolean low = player.isShiftKeyDown();
-        if (low && !drive.low) {
-            if (now - drive.sneaked <= TWICE_MS) {
-                return "escaped";
+        if (current != player) {
+            if (drive.bar != null) {
+                drive.bar.removePlayer(player);
+                drive.bar = null;
             }
-            drive.sneaked = now;
+            drive.player = current;
         }
-        drive.low = low;
         if (drive.over != null) {
             return drive.over;
         }
         if (now - drive.heard > SILENT_MS) {
             return "lost";
         }
-        if (now - drive.started > LIMIT_MS) {
-            return "time";
-        }
-        return player.isDeadOrDying() || player.isPassenger() || player.isSleeping() || player.isFallFlying() || player.isSpectator() ? "busy" : null;
+        return null;
     }
 
     private void move(Drive drive) {
@@ -186,21 +226,25 @@ final class MojangDriver {
         if (drive.bar == null) {
             hold(drive);
         }
-        drive.bar.setProgress(Math.max(0f, 1f - (System.currentTimeMillis() - drive.started) / (float) LIMIT_MS));
+        drive.idle = player.isDeadOrDying() || player.isSleeping() || player.isPassenger();
+        if (drive.shut) {
+            drive.shut = false;
+            player.closeContainer();
+        }
         DriveOrder order = drive.order;
         if (order == null) {
             return;
         }
-        float away = Math.abs(((player.getYRot() - order.yaw()) % 360 + 540) % 360 - 180);
-        if (away >= 0.5f || Math.abs(player.getXRot() - order.pitch()) >= 0.5f) {
-            Bridge.turn(player, order.yaw(), order.pitch());
+        if (order.jump() && !drive.leapt && drive.idle) {
+            free(player);
         }
-        boolean floating = player.isInWater() || player.isInLava();
-        double up = drive.stride.up(order, player.getAbilities().flying, floating, player.onClimbable(), player.onGround());
-        if (drive.stride.pushes(order)) {
-            double[] push = order.push(floating ? DriveOrder.WALK / 2 : DriveOrder.WALK);
-            player.setDeltaMovement(push[0], up, push[1]);
-            Bridge.push(player);
+        drive.leapt = order.jump();
+        if (player.isDeadOrDying()) {
+            drive.hits.clear();
+            return;
+        }
+        if (!drive.idle) {
+            steer(player, drive, order);
         }
         for (Boolean hit = drive.hits.poll(); hit != null; hit = drive.hits.poll()) {
             if (hit) {
@@ -211,11 +255,43 @@ final class MojangDriver {
         }
     }
 
+    private static void free(ServerPlayer player) {
+        if (player.isDeadOrDying()) {
+            player.connection.handleClientCommand(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+        } else if (player.isSleeping()) {
+            player.stopSleepInBed(true, true);
+        } else {
+            player.stopRiding();
+        }
+    }
+
+    private static void steer(ServerPlayer player, Drive drive, DriveOrder order) {
+        if (!drive.smooth && (Math.abs(DrivePace.apart(player.getYRot(), order.yaw())) >= 0.5f || Math.abs(player.getXRot() - order.pitch()) >= 0.5f)) {
+            Bridge.turn(player, order.yaw(), order.pitch());
+        }
+        if (player.isFallFlying()) {
+            drive.pace.rest();
+            return;
+        }
+        boolean floating = player.isInWater() || player.isInLava();
+        double up = drive.stride.up(order, player.getAbilities().flying, floating, player.onClimbable(), player.onGround());
+        if (drive.stride.pushes(order)) {
+            double[] push = order.push(floating ? DriveOrder.WALK / 2 : DriveOrder.WALK);
+            player.setDeltaMovement(push[0], up, push[1]);
+            Bridge.push(player);
+            if (drive.stride.steady()) {
+                drive.pace.push(push[0], up, push[1], System.currentTimeMillis());
+            } else {
+                drive.pace.rest();
+            }
+        } else {
+            drive.pace.rest();
+        }
+    }
+
     private static void hold(Drive drive) {
         ServerPlayer player = drive.player;
-        drive.bar = Bridge.bar(Component.literal(MojangReports.korean(player)
-                ? "서버 관리자가 조종하고 있어요. 웅크리기를 두 번 누르면 풀려요."
-                : "The server owner is controlling you. Sneak twice to break free."));
+        drive.bar = Bridge.bar(Component.literal("The server owner is controlling you."));
         drive.bar.addPlayer(player);
         for (Holder<Attribute> one : LEGS) {
             AttributeInstance value = player.getAttribute(one);
@@ -229,9 +305,6 @@ final class MojangDriver {
         UUID uuid = drive.player.getUUID();
         drives.remove(uuid);
         ended.put(uuid, new Ended(why, System.currentTimeMillis()));
-        if (why.equals("escaped")) {
-            escapes.put(uuid, System.currentTimeMillis());
-        }
         if (drive.bar != null) {
             drive.bar.removePlayer(drive.player);
         }

@@ -61,6 +61,10 @@ final class Bridge {
                 net.minecraft.world.entity.RelativeMovement.X, net.minecraft.world.entity.RelativeMovement.Y, net.minecraft.world.entity.RelativeMovement.Z));
     }
 
+    static boolean look(ServerPlayer player, float yaw, float pitch) {
+        return false;
+    }
+
     static ServerBossEvent bar(Component text) {
         return new ServerBossEvent(text, BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
     }

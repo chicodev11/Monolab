@@ -78,6 +78,10 @@ final class LiveFeed {
         line.driver(hears);
     }
 
+    void ground(BiConsumer<String, Consumer<String>> hears) {
+        line.ground(hears);
+    }
+
     void listen() {
         line.start();
     }
@@ -247,6 +251,17 @@ final class LiveFeed {
         }
     }
 
+    static String pose(String name, boolean wet, boolean riding) {
+        return switch (name) {
+            case "SLEEPING" -> "sleep";
+            case "FALL_FLYING" -> "glide";
+            case "SPIN_ATTACK" -> "spin";
+            case "SWIMMING" -> wet ? "swim" : "crawl";
+            case "SITTING" -> "ride";
+            default -> riding ? "ride" : null;
+        };
+    }
+
     static String state(String raw) {
         if (!raw.startsWith("Block{")) {
             return raw;
@@ -329,6 +344,8 @@ final class LiveFeed {
                 float pitch,
                 float body,
                 boolean sneak,
+                String pose,
+                Integer bed,
                 String hand,
                 String wear,
                 boolean dead) {
@@ -345,6 +362,7 @@ final class LiveFeed {
                     .put("sw", swings.getOrDefault(uuid, 0))
                     .put("sneak", sneak)
                     .put("hand", hand);
+            lie(one, pose, bed);
             if (wear != null) {
                 one.put("wr", wear);
             }
@@ -377,6 +395,8 @@ final class LiveFeed {
                 String group,
                 String item,
                 String name,
+                String pose,
+                Integer bed,
                 String hand,
                 String wear,
                 boolean dead) {
@@ -390,6 +410,7 @@ final class LiveFeed {
                     .put("k", group)
                     .put("it", item)
                     .put("nm", name);
+            lie(rest, pose, bed);
             if (hand != null) {
                 rest.put("hd", hand);
             }
@@ -400,6 +421,15 @@ final class LiveFeed {
             String spot = new Json().fine("x", x).fine("y", y).fine("z", z).put("yaw", Math.round(yaw)).end();
             String move = fine(x) + "," + fine(y) + "," + fine(z) + "," + Math.round(yaw);
             things.put(id, new WatchLine.Thing(head + tail, move, join(head, spot, tail)));
+        }
+
+        private static void lie(Json one, String pose, Integer bed) {
+            if (pose != null) {
+                one.put("ps", pose);
+            }
+            if (bed != null) {
+                one.put("bd", bed);
+            }
         }
 
         void world(String world, long time, boolean storm) {

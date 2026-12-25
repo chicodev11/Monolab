@@ -4,12 +4,12 @@ import io.papermc.paper.entity.TeleportFlag;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.BiConsumer;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -42,17 +42,13 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
-import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
 final class PlayerDriver implements Listener {
-    static final long LIMIT_MS = 5 * 60_000;
     private static final long SILENT_MS = 2_000;
-    private static final long TWICE_MS = 800;
-    private static final long LET_GO_MS = 60_000;
     private static final long TOLD_MS = 5_000;
     private static final double HIT_REACH = 3;
     private static final double USE_REACH = 4.5;
@@ -70,7 +66,12 @@ final class PlayerDriver implements Listener {
         private ScheduledTask task;
         private BossBar bar;
         private boolean acting;
-        private long sneaked;
+        private DrivePace pace;
+        private DrivePackets packets;
+        private volatile boolean idle;
+        private boolean leapt;
+        private boolean dead;
+        private volatile boolean shut;
     }
 
     private record Ended(String why, long at) {}
@@ -80,7 +81,7 @@ final class PlayerDriver implements Listener {
     private final BiConsumer<String, Throwable> onTrouble;
     private final Map<UUID, Drive> drives = new ConcurrentHashMap<>();
     private final Map<UUID, Ended> ended = new ConcurrentHashMap<>();
-    private final Map<UUID, Long> escapes = new ConcurrentHashMap<>();
+    private ScheduledExecutorService clock;
     private volatile boolean warned;
 
     PlayerDriver(Plugin plugin, BiConsumer<String, Throwable> onTrouble) {
@@ -113,6 +114,11 @@ final class PlayerDriver implements Listener {
                     }
                 }
             }
+            case "close" -> {
+                if (drive != null) {
+                    drive.shut = true;
+                }
+            }
             case "hit" -> act(drive, Act.HIT);
             case "use" -> act(drive, Act.USE);
             default -> {}
@@ -130,14 +136,11 @@ final class PlayerDriver implements Listener {
         if (player == null) {
             return;
         }
-        Long escape = escapes.get(uuid);
-        if (escape != null && System.currentTimeMillis() - escape < LET_GO_MS) {
-            ended.put(uuid, new Ended("resting", System.currentTimeMillis()));
-            return;
-        }
-        escapes.remove(uuid);
         Drive drive = new Drive();
-        if (drives.putIfAbsent(uuid, drive) != null) {
+        Drive held = drives.putIfAbsent(uuid, drive);
+        if (held != null) {
+            held.over = null;
+            held.heard = System.currentTimeMillis();
             return;
         }
         ended.remove(uuid);
@@ -150,7 +153,7 @@ final class PlayerDriver implements Listener {
     void tell(UUID uuid, Json out) {
         Drive drive = drives.get(uuid);
         if (drive != null) {
-            out.put("driven", Math.max(0, (LIMIT_MS - (System.currentTimeMillis() - drive.started)) / 1000));
+            out.put("driven", (System.currentTimeMillis() - drive.started) / 1000);
             return;
         }
         Ended last = ended.get(uuid);
@@ -166,6 +169,12 @@ final class PlayerDriver implements Listener {
                 release(player, one.getValue(), "stopped");
             }
         }
+        synchronized (this) {
+            if (clock != null) {
+                clock.shutdownNow();
+                clock = null;
+            }
+        }
     }
 
     private void tick(Player player, Drive drive, ScheduledTask task) {
@@ -174,11 +183,6 @@ final class PlayerDriver implements Listener {
         if (over == null) {
             if (now - drive.heard > SILENT_MS) {
                 over = "lost";
-            } else if (now - drive.started > LIMIT_MS) {
-                over = "time";
-            } else if (player.isDead() || player.isInsideVehicle() || player.isSleeping() || player.isGliding()
-                    || player.getGameMode() == GameMode.SPECTATOR) {
-                over = "busy";
             }
         }
         if (over != null) {
@@ -189,13 +193,41 @@ final class PlayerDriver implements Listener {
         if (drive.bar == null) {
             hold(player, drive);
         }
-        drive.bar.progress(Math.max(0f, 1f - (now - drive.started) / (float) LIMIT_MS));
+        drive.idle = player.isDead() || player.isSleeping() || player.isInsideVehicle();
+        if (drive.dead && !player.isDead()) {
+            player.hideBossBar(drive.bar);
+            hold(player, drive);
+        }
+        drive.dead = player.isDead();
+        if (drive.pace == null) {
+            smooth(player, drive);
+        }
+        if (drive.shut) {
+            drive.shut = false;
+            player.closeInventory();
+        }
         DriveOrder order = drive.order;
         if (order == null) {
             return;
         }
-        turn(player, order);
-        push(player, drive, order);
+        if (order.jump() && !drive.leapt && drive.idle) {
+            free(player);
+        }
+        drive.leapt = order.jump();
+        if (player.isDead()) {
+            drive.acts.clear();
+            return;
+        }
+        if (!drive.idle) {
+            if (drive.packets == null) {
+                turn(player, order);
+            }
+            if (player.isGliding()) {
+                drive.pace.rest();
+            } else {
+                push(player, drive, order);
+            }
+        }
         for (Act act = drive.acts.poll(); act != null; act = drive.acts.poll()) {
             drive.acting = true;
             try {
@@ -215,12 +247,54 @@ final class PlayerDriver implements Listener {
         }
     }
 
+    private static void free(Player player) {
+        if (player.isDead()) {
+            player.spigot().respawn();
+        } else if (player.isSleeping()) {
+            player.wakeup(true);
+        } else {
+            player.leaveVehicle();
+        }
+    }
+
+    private void smooth(Player player, Drive drive) {
+        Location at = player.getLocation();
+        drive.pace = new DrivePace(at.getYaw(), at.getPitch(), System.currentTimeMillis());
+        drive.packets = DrivePackets.of(player);
+        if (drive.packets == null) {
+            return;
+        }
+        UUID uuid = player.getUniqueId();
+        synchronized (this) {
+            if (clock == null) {
+                clock = DrivePace.clock();
+            }
+            DrivePace.run(clock, now -> glide(uuid, drive, now));
+        }
+    }
+
+    private boolean glide(UUID uuid, Drive drive, long now) {
+        if (drives.get(uuid) != drive) {
+            return false;
+        }
+        DriveOrder order = drive.order;
+        if (order == null || drive.idle) {
+            return true;
+        }
+        float[] look = drive.pace.look(order, now);
+        if (look != null) {
+            drive.packets.look(look[0], look[1]);
+        }
+        double[] push = drive.pace.push(now);
+        if (push != null) {
+            drive.packets.push(push);
+        }
+        return true;
+    }
+
     private void hold(Player player, Drive drive) {
-        boolean korean = Locale.KOREAN.getLanguage().equals(player.locale().getLanguage());
         drive.bar = BossBar.bossBar(
-                Component.text(korean
-                        ? "서버 관리자가 조종하고 있어요. 웅크리기를 두 번 누르면 풀려요."
-                        : "The server owner is controlling you. Sneak twice to break free."),
+                Component.text("The server owner is controlling you."),
                 1f,
                 BossBar.Color.RED,
                 BossBar.Overlay.PROGRESS);
@@ -239,9 +313,6 @@ final class PlayerDriver implements Listener {
             return;
         }
         ended.put(player.getUniqueId(), new Ended(why, System.currentTimeMillis()));
-        if (why.equals("escaped")) {
-            escapes.put(player.getUniqueId(), System.currentTimeMillis());
-        }
         if (drive.task != null) {
             drive.task.cancel();
         }
@@ -286,6 +357,13 @@ final class PlayerDriver implements Listener {
         if (drive.stride.pushes(order)) {
             double[] push = order.push(floating ? DriveOrder.WALK / 2 : DriveOrder.WALK);
             player.setVelocity(new Vector(push[0], up, push[1]));
+            if (drive.stride.steady()) {
+                drive.pace.push(push[0], up, push[1], System.currentTimeMillis());
+            } else {
+                drive.pace.rest();
+            }
+        } else {
+            drive.pace.rest();
         }
     }
 
@@ -352,19 +430,6 @@ final class PlayerDriver implements Listener {
         if (drive != null && !drive.acting) {
             event.setCancelled(true);
         }
-    }
-
-    @EventHandler
-    public void onSneak(PlayerToggleSneakEvent event) {
-        Drive drive = drives.get(event.getPlayer().getUniqueId());
-        if (drive == null || !event.isSneaking()) {
-            return;
-        }
-        long now = System.currentTimeMillis();
-        if (now - drive.sneaked <= TWICE_MS) {
-            release(event.getPlayer(), drive, "escaped");
-        }
-        drive.sneaked = now;
     }
 
     @EventHandler

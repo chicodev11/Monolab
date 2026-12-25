@@ -19,6 +19,7 @@ import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.type.Bed;
 import org.bukkit.entity.Ageable;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Entity;
@@ -74,6 +75,7 @@ final class LiveWatch implements Listener {
         this.driver = driver;
         this.feed = new LiveFeed(folder, onTrouble);
         this.feed.driver(driver::hear);
+        this.feed.ground(new FreshChunks(new PaperFresh(plugin))::hear);
         this.ears = new BlockEars(feed, BlockPackets::read);
     }
 
@@ -143,6 +145,8 @@ final class LiveWatch implements Listener {
                     spot.getPitch(),
                     player.getBodyYaw(),
                     player.isSneaking(),
+                    LiveFeed.pose(player.getPose().name(), player.isInWater(), player.isInsideVehicle()),
+                    bedOf(player),
                     held.isAir() ? null : held.getKey().toString(),
                     PaperWear.of(player),
                     player.isDead());
@@ -216,6 +220,26 @@ final class LiveWatch implements Listener {
         }
     }
 
+    private static Integer bedOf(Player player) {
+        return player.isSleeping() ? bedAt(player.getLocation()) : null;
+    }
+
+    private static Integer bedAt(Location spot) {
+        try {
+            if (spot.getBlock().getBlockData() instanceof Bed bed) {
+                return switch (bed.getFacing()) {
+                    case SOUTH -> 0;
+                    case WEST -> 90;
+                    case NORTH -> 180;
+                    default -> 270;
+                };
+            }
+        } catch (RuntimeException elsewhere) {
+            return null;
+        }
+        return null;
+    }
+
     private static Consumer<LiveFeed.Sheet> note(Entity one) {
         Location spot = one.getLocation();
         BoundingBox box = one.getBoundingBox();
@@ -230,7 +254,10 @@ final class LiveWatch implements Listener {
         String hand = one instanceof LivingEntity living ? PaperWear.hand(living) : null;
         String wear = one instanceof LivingEntity living ? PaperWear.of(living) : null;
         boolean dead = one.isDead();
-        return sheet -> sheet.thing(id, uuid, type, world, spot.getX(), spot.getY(), spot.getZ(), spot.getYaw(), width, height, group, item, name, hand, wear, dead);
+        boolean asleep = one instanceof LivingEntity living && living.isSleeping();
+        String pose = asleep ? "sleep" : null;
+        Integer bed = asleep ? bedAt(spot) : null;
+        return sheet -> sheet.thing(id, uuid, type, world, spot.getX(), spot.getY(), spot.getZ(), spot.getYaw(), width, height, group, item, name, pose, bed, hand, wear, dead);
     }
 
     private PacketEar listenTo(Player player) {

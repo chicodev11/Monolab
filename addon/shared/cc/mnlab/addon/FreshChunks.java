@@ -1,0 +1,199 @@
+package cc.mnlab.addon;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
+import java.util.zip.Deflater;
+import java.util.zip.DeflaterOutputStream;
+
+final class FreshChunks {
+    interface Shot {
+        int lowest();
+
+        int count();
+
+        String[] states(int section);
+
+        String[] biomes(int section);
+
+        byte[] light(int section, boolean sky);
+    }
+
+    interface Source {
+        void take(String world, int x, int z, Consumer<Shot> then);
+    }
+
+    record Spot(int x, int z) {}
+
+    record Ask(String world, List<Spot> spots) {
+        static Ask of(String text) {
+            String[] parts = text.trim().split(" ");
+            List<Spot> spots = new ArrayList<>();
+            for (int at = 1; at < parts.length && spots.size() < MOST; at++) {
+                String[] pair = parts[at].split(",");
+                if (pair.length != 2) {
+                    return null;
+                }
+                try {
+                    spots.add(new Spot(Integer.parseInt(pair[0]), Integer.parseInt(pair[1])));
+                } catch (NumberFormatException broken) {
+                    return null;
+                }
+            }
+            return spots.isEmpty() ? null : new Ask(parts[0], spots);
+        }
+    }
+
+    static final int MOST = 64;
+    private static final int TOGETHER = 16;
+    private static final int WAITING = 32;
+    private static final long WAIT_SECONDS = 3;
+    private static final int END = 0;
+    private static final int BYTE = 1;
+    private static final int BYTES = 7;
+    private static final int TEXT = 8;
+    private static final int LIST = 9;
+    private static final int COMPOUND = 10;
+    private static final int LONGS = 12;
+
+    private final Source source;
+    private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, new LinkedBlockingQueue<>(WAITING), work -> {
+        Thread thread = new Thread(work, "Monolab-chunks");
+        thread.setDaemon(true);
+        thread.setPriority(Thread.MIN_PRIORITY);
+        return thread;
+    }, new ThreadPoolExecutor.DiscardPolicy());
+
+    FreshChunks(Source source) {
+        this.source = source;
+        worker.allowCoreThreadTimeOut(true);
+    }
+
+    void hear(String text, Consumer<String> reply) {
+        Ask ask = Ask.of(text);
+        if (ask != null) {
+            worker.execute(() -> answer(ask, reply));
+        }
+    }
+
+    private void answer(Ask ask, Consumer<String> reply) {
+        for (int from = 0; from < ask.spots().size(); from += TOGETHER) {
+            List<Spot> some = ask.spots().subList(from, Math.min(ask.spots().size(), from + TOGETHER));
+            List<CompletableFuture<Shot>> shots = new ArrayList<>();
+            for (Spot spot : some) {
+                CompletableFuture<Shot> shot = new CompletableFuture<>();
+                shots.add(shot);
+                source.take(ask.world(), spot.x(), spot.z(), shot::complete);
+            }
+            for (int at = 0; at < some.size(); at++) {
+                Json out = new Json().put("type", "ground").put("w", ask.world()).put("x", some.get(at).x()).put("z", some.get(at).z());
+                try {
+                    Shot shot = shots.get(at).get(WAIT_SECONDS, TimeUnit.SECONDS);
+                    if (shot != null) {
+                        out.put("d", Base64.getEncoder().encodeToString(pack(shot)));
+                    }
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (ExecutionException | TimeoutException | IOException | RuntimeException unknown) {
+                    out.put("late", true);
+                }
+                reply.accept(out.end());
+            }
+        }
+    }
+
+    static byte[] pack(Shot shot) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        Deflater fast = new Deflater(Deflater.BEST_SPEED);
+        try (DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(bytes, fast, 8192))) {
+            out.writeByte(COMPOUND);
+            out.writeUTF("");
+            name(out, BYTE, "isLightOn");
+            out.writeByte(1);
+            name(out, LIST, "sections");
+            out.writeByte(COMPOUND);
+            out.writeInt(shot.count());
+            for (int at = 0; at < shot.count(); at++) {
+                name(out, BYTE, "Y");
+                out.writeByte(shot.lowest() + at);
+                name(out, COMPOUND, "block_states");
+                paletted(out, shot.states(at), 4);
+                String[] biomes = shot.biomes(at);
+                if (biomes != null) {
+                    name(out, COMPOUND, "biomes");
+                    paletted(out, biomes, 1);
+                }
+                light(out, "BlockLight", shot.light(at, false));
+                light(out, "SkyLight", shot.light(at, true));
+                out.writeByte(END);
+            }
+            out.writeByte(END);
+        } finally {
+            fast.end();
+        }
+        return bytes.toByteArray();
+    }
+
+    private static void name(DataOutputStream out, int type, String name) throws IOException {
+        out.writeByte(type);
+        out.writeUTF(name);
+    }
+
+    private static void light(DataOutputStream out, String name, byte[] list) throws IOException {
+        if (list == null || list.length != 2048) {
+            return;
+        }
+        name(out, BYTES, name);
+        out.writeInt(list.length);
+        out.write(list);
+    }
+
+    private static void paletted(DataOutputStream out, String[] cells, int least) throws IOException {
+        Map<String, Integer> palette = new LinkedHashMap<>();
+        int[] ids = new int[cells == null ? 0 : cells.length];
+        for (int at = 0; at < ids.length; at++) {
+            Integer id = palette.get(cells[at]);
+            if (id == null) {
+                id = palette.size();
+                palette.put(cells[at], id);
+            }
+            ids[at] = id;
+        }
+        if (palette.isEmpty()) {
+            palette.put("minecraft:air", 0);
+        }
+        name(out, LIST, "palette");
+        out.writeByte(TEXT);
+        out.writeInt(palette.size());
+        for (String one : palette.keySet()) {
+            out.writeUTF(one);
+        }
+        if (palette.size() > 1) {
+            int bits = Math.max(least, 32 - Integer.numberOfLeadingZeros(palette.size() - 1));
+            int each = 64 / bits;
+            long[] data = new long[(ids.length + each - 1) / each];
+            for (int at = 0; at < ids.length; at++) {
+                data[at / each] |= (long) ids[at] << (at % each * bits);
+            }
+            name(out, LONGS, "data");
+            out.writeInt(data.length);
+            for (long one : data) {
+                out.writeLong(one);
+            }
+        }
+        out.writeByte(END);
+    }
+}
