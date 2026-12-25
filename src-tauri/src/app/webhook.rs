@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
-pub const EVENTS: [&str; 6] = ["crash", "lag", "join", "leave", "task", "server"];
+pub const EVENTS: [&str; 8] = ["crash", "lag", "join", "leave", "task", "server", "report", "alert"];
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -16,6 +16,7 @@ const LABELS: Record<string, [() => string, () => string]> = {
   "performance-log": [() => tr("Performance history"), () => tr("TPS and memory once a minute")],
   "block-log": [() => tr("Block log"), () => tr("Who broke or placed blocks, kept 30 days")],
   "jvm-stats": [() => tr("JVM details"), () => tr("Garbage collection, memory areas and tick times")],
+  reports: [() => tr("Player reports"), () => tr("Players can use /report in the game")],
   studio: [() => tr("Studio"), () => tr("Scoreboards, tab list, MOTD and more from the Studio tab")],
 };
 

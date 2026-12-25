@@ -139,6 +139,63 @@ fn take_back(conn: &Connection, world: &str, span: (u64, u64), out: &mut Cells) 
     Ok(())
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Dug {
+    pub player: String,
+    pub natural: u32,
+    pub ores: u32,
+    pub others: u32,
+    pub owner: String,
+}
+
+const MOST_DUG: usize = 6000;
+const CROPS: [&str; 12] =
+    ["wheat", "carrots", "potatoes", "beetroots", "nether_wart", "sugar_cane", "bamboo", "kelp", "cactus", "pumpkin", "melon", "cocoa"];
+
+pub fn dug_since(path: &Path, since: u64) -> Result<Vec<Dug>, String> {
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
+        .and_then(|conn| conn.busy_timeout(std::time::Duration::from_secs(5)).map(|()| conn))
+        .map_err(|error| format!("Could not open the block log: {error}"))?;
+    dug(&conn, since).map_err(|error| format!("Could not read the block log: {error}"))
+}
+
+fn dug(conn: &Connection, since: u64) -> rusqlite::Result<Vec<Dug>> {
+    let mut statement = conn.prepare(&format!(
+        "SELECT p.name, p.uuid, t.text, o.act, q.name FROM blocks b JOIN people p ON p.id = b.who JOIN texts t ON t.id = b.was \
+         LEFT JOIN blocks o ON o.id = (SELECT max(e.id) FROM blocks e WHERE e.chunk = b.chunk AND e.world = b.world AND e.x = b.x AND e.y = b.y AND e.z = b.z AND e.id < b.id) \
+         LEFT JOIN people q ON q.id = o.who WHERE b.id > ?1 AND b.act = 0 ORDER BY b.id DESC LIMIT {MOST_DUG}"
+    ))?;
+    let mut rows = statement.query([(since as i64) << SEQ_BITS])?;
+    let mut all: HashMap<String, (Dug, HashMap<String, u32>)> = HashMap::new();
+    while let Some(row) = rows.next()? {
+        let (player, uuid, block): (String, String, String) = (row.get(0)?, row.get(1)?, row.get(2)?);
+        if uuid.is_empty() {
+            continue;
+        }
+        let block = block.split('[').next().unwrap_or_default().trim_start_matches("minecraft:");
+        let placed = row.get::<_, Option<i64>>(3)? == Some(1);
+        let owner: Option<String> = row.get(4)?;
+        let (one, owners) = all.entry(player.clone()).or_insert_with(|| (Dug { player: player.clone(), ..Dug::default() }, HashMap::new()));
+        if !placed {
+            one.natural += 1;
+            one.ores += u32::from(matches!(block, "diamond_ore" | "deepslate_diamond_ore" | "ancient_debris"));
+        } else if let Some(owner) = owner.filter(|owner| *owner != player && !CROPS.contains(&block)) {
+            one.others += 1;
+            *owners.entry(owner).or_default() += 1;
+        }
+    }
+    Ok(all
+        .into_values()
+        .map(|(mut one, owners)| {
+            one.owner = owners.into_iter().max_by_key(|(_, count)| *count).map(|(name, _)| name).unwrap_or_default();
+            one
+        })
+        .collect())
+}
+
 fn names<P: Params>(conn: &Connection, sql: &str, params: P) -> rusqlite::Result<Vec<String>> {
     conn.prepare(sql)?.query_map(params, |row| row.get(0))?.collect()
 }
@@ -302,6 +359,30 @@ mod tests {
         assert_eq!(state((at - 1, at + 1000), 5).as_deref(), Some("minecraft:chest"));
         assert_eq!(state((at + 2000, at + 2000), 5), None);
         assert_eq!(state((at - 1, at - 1), -20).as_deref(), Some("minecraft:stone"));
+    }
+
+    #[test]
+    fn counts_ores_and_blocks_someone_else_placed() {
+        let conn = filled();
+        conn.execute_batch("INSERT INTO texts VALUES (4, 'minecraft:deepslate_diamond_ore[lit=false]');").unwrap();
+        let mut add = |at: i64, who: i64, x: i32, act: i64, was: i64, now: i64| {
+            conn.execute(
+                &format!(
+                    "INSERT INTO blocks VALUES ({}, 1, {}, {who}, {x}, 64, -3, {act}, {was}, {now}, NULL)",
+                    (AT + at) << SEQ_BITS,
+                    chunk(x >> 4, -1)
+                ),
+                [],
+            )
+            .unwrap();
+        };
+        add(1000, 2, 100, 1, 1, 2);
+        add(1001, 1, 101, 1, 1, 4);
+        add(2000, 1, 100, 0, 2, 1);
+        add(2001, 1, 101, 0, 4, 1);
+        add(2002, 1, 102, 0, 4, 1);
+        let found = dug(&conn, AT as u64 + 1500).unwrap();
+        assert_eq!(found, [Dug { player: "Alex".into(), natural: 1, ores: 1, others: 1, owner: "Steve".into() }]);
     }
 
     #[test]

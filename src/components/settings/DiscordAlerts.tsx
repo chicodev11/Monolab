@@ -3,7 +3,7 @@ import type { WebhookInfo } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 
-const EVENTS = ["crash", "lag", "join", "leave", "task", "server"] as const;
+const EVENTS = ["crash", "lag", "join", "leave", "task", "report", "alert", "server"] as const;
 
 function eventLabel(event: string): { title: string; hint: string } {
   switch (event) {
@@ -17,6 +17,10 @@ function eventLabel(event: string): { title: string; hint: string } {
       return { title: tr("Players leave"), hint: tr("Someone left a server.") };
     case "task":
       return { title: tr("Task alerts"), hint: tr("A scheduled task that sends an alert.") };
+    case "report":
+      return { title: tr("Reports"), hint: tr("A player used /report.") };
+    case "alert":
+      return { title: tr("Suspicious activity"), hint: tr("Unusual mining, breaking or moving.") };
     default:
       return { title: tr("Server news"), hint: tr("Updates applied when a server started.") };
   }

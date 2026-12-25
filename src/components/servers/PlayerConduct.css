@@ -1,0 +1,17 @@
+.ban-dialog { display: grid; gap: 12px; }
+.ban-dialog small { color: var(--text-3); font-size: var(--fs-label); }
+.conduct { display: grid; gap: 24px; }
+.conduct section { display: grid; gap: 12px; }
+.conduct p { margin: 0; font-size: var(--fs-body); }
+.conduct-head { display: flex; align-items: center; gap: 12px; }
+.conduct-head h3 { flex: 1; margin: 0; font-size: var(--fs-card); }
+.conduct-add { display: flex; align-items: center; gap: 8px; }
+.conduct-add .input { flex: 1; min-width: 0; }
+.conduct-reports { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.conduct-report { display: grid; gap: 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); }
+.conduct-report.settled { opacity: 0.6; }
+.conduct-report-head { display: flex; align-items: center; gap: 8px; }
+.conduct-report-head > div { display: grid; flex: 1; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.conduct-report strong button { padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.conduct-report small { color: var(--text-3); font-size: var(--fs-label); }
+.conduct-report pre { max-height: 240px; margin: 0; overflow: auto; color: var(--text-2); font: var(--fs-label) / 1.6 var(--code); white-space: pre-wrap; }

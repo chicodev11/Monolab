@@ -432,6 +432,12 @@ export const commands = {
 	listPlayerActivity: (id: string) => __TAURI_INVOKE<PlayerActivityEntry[]>("list_player_activity", { id }),
 	playerTimes: (id: string) => __TAURI_INVOKE<PlayerTimes[]>("player_times", { id }),
 	togglePlayerAccess: (input: PlayerAccessInput) => __TAURI_INVOKE<PlayerAccessResult>("toggle_player_access", { input }),
+	conductOf: (id: string) => __TAURI_INVOKE<Conduct>("conduct_of", { id }),
+	notePlayer: (id: string, name: string, uuid: string, kind: string, reason: string) => __TAURI_INVOKE<null>("note_player", { id, name, uuid, kind, reason }),
+	removeConduct: (id: string, mark: string) => __TAURI_INVOKE<null>("remove_conduct", { id, mark }),
+	settleReport: (id: string, report: string, on: boolean) => __TAURI_INVOKE<null>("settle_report", { id, report, on }),
+	clearAlerts: (id: string) => __TAURI_INVOKE<null>("clear_alerts", { id }),
+	watchConduct: (id: string, on: boolean) => __TAURI_INVOKE<null>("watch_conduct", { id, on }),
 	sharedLists: () => __TAURI_INVOKE<SharedLists>("shared_lists"),
 	setSharedList: (kind: string, ids: string[]) => __TAURI_INVOKE<SharedLists>("set_shared_list", { kind, ids }),
 	installModrinth: (id: string, projectId: string, projectType: string, versionId: string | null) => __TAURI_INVOKE<null>("install_modrinth", { id, projectId, projectType, versionId }),
@@ -850,6 +856,15 @@ export type AgentSkill = {
 	body: string,
 	enabled: boolean,
 	updated: number | null,
+};
+
+export type Alert = {
+	at: number,
+	player: string,
+	kind: string,
+	count: number,
+	total: number,
+	other: string,
 };
 
 export type AppRelease = {
@@ -1312,6 +1327,14 @@ export type CommandNode = {
 	redirect: number | null,
 	run: boolean,
 	from: string | null,
+};
+
+export type Conduct = {
+	marks: Mark[],
+	alerts: Alert[],
+	reports: Report[],
+	watch: boolean,
+	canReport: boolean,
 };
 
 export type CoreBuild = {
@@ -2059,6 +2082,17 @@ export type MapWebView = {
 	lanUrl: string,
 };
 
+export type Mark = {
+	id: string,
+	at: number,
+	name: string,
+	uuid: string,
+	kind: string,
+	reason: string,
+	until: number,
+	liftedAt: number,
+};
+
 export type MarketInstall = {
 	fileName: string,
 	projectId: string,
@@ -2408,6 +2442,9 @@ export type PlayerAccessInput = {
 	name: string,
 	uuid: string,
 	action: string,
+	reason?: string,
+	minutes?: number,
+	want?: boolean | null,
 };
 
 export type PlayerAccessResult = {
@@ -2663,6 +2700,19 @@ export type RemoteEntry = {
 export type RenameInstanceInput = {
 	id: string,
 	name: string,
+};
+
+export type Report = {
+	id?: string,
+	at: number,
+	player: string,
+	target: string,
+	targetUuid?: string,
+	reason: string,
+	here?: Spot | null,
+	there?: Spot | null,
+	chat?: string[],
+	settled?: boolean,
 };
 
 export type ResourceSample = {
@@ -2943,6 +2993,13 @@ export type SparkInfo = {
 export type SparkReport = {
 	url: string,
 	at: number,
+};
+
+export type Spot = {
+	world: string,
+	x: number,
+	y: number,
+	z: number,
 };
 
 export type SqliteFile = {

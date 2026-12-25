@@ -1,6 +1,7 @@
 pub mod block_log;
 pub mod clips;
 pub mod commands;
+pub mod conduct;
 pub mod cores;
 pub mod crash;
 pub mod culprit;

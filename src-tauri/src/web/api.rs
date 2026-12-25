@@ -220,6 +220,12 @@ const ADMINS: &[&str] = &[
 ];
 
 const WRITES: &[&str] = &[
+    "conduct_of",
+    "note_player",
+    "remove_conduct",
+    "settle_report",
+    "clear_alerts",
+    "watch_conduct",
     "start_instance",
     "stop_instance",
     "restart_instance",
@@ -382,7 +388,15 @@ pub fn needs(command: &str) -> &'static [&'static str] {
         | "studio_pack_build"
         | "studio_bundle_peek_upload"
         | "studio_bundle_import_upload" => &["studio.write"],
-        "toggle_player_access" | "edit_player_item" | "luckperms_data" => &["players"],
+        "toggle_player_access"
+        | "edit_player_item"
+        | "luckperms_data"
+        | "conduct_of"
+        | "note_player"
+        | "remove_conduct"
+        | "settle_report"
+        | "clear_alerts"
+        | "watch_conduct" => &["players"],
         "update_launch_settings"
         | "save_task"
         | "delete_task"

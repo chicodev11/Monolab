@@ -18,6 +18,7 @@ import { enchantLevel, maxDurability } from "../../lib/items";
 import { PlayerPermissions } from "../panels/PlayerPermissions";
 import { SharedListDialog } from "../dialogs/SharedListDialog";
 import { PlayerAdvancements } from "./PlayerAdvancements";
+import { BanDialog, ConductPage, PlayerMarks, type BanChoice } from "./PlayerConduct";
 import { PlayerCalendar } from "./PlayerCalendar";
 import { PlayerRanks } from "./PlayerRanks";
 import { PlayerSaves } from "./PlayerSaves";
@@ -113,7 +114,7 @@ type Player = Sent<GenPlayer>;
 type PlayerActivity = Sent<GenPlayerActivity>;
 type PlayerSnapshot = Sent<GenPlayerSnapshot>;
 type PlayerAction = "whitelist" | "operator" | "ban" | "kick";
-type PlayerTab = "online" | "all" | "whitelist" | "operator" | "ban" | "ranks" | "permissions";
+type PlayerTab = "online" | "all" | "whitelist" | "operator" | "ban" | "reports" | "ranks" | "permissions";
 type PlayersServer = { id: string; name: string; core: string; version: string; status: string; panelHost?: string; remoteHost?: string };
 
 export function PlayersPage({
@@ -221,6 +222,7 @@ export function PlayersPage({
     uuid: string,
     action: PlayerAction,
     current?: boolean,
+    ban?: BanChoice,
   ) {
     if (!server) return false;
     const live = server.status === "running";
@@ -231,6 +233,7 @@ export function PlayersPage({
       : tr("The server is stopped, so the list file is edited directly.");
     if (
       action !== "whitelist" &&
+      !ban &&
       !(await confirm(
         askAbout(name, action, turningOff),
         body,
@@ -249,7 +252,7 @@ export function PlayersPage({
       return false;
     const ok = await call(
       () =>
-        commands.togglePlayerAccess({ id: server.id, name, uuid, action }).then((result) => {
+        commands.togglePlayerAccess({ id: server.id, name, uuid, action, ...(ban && { reason: ban.reason, minutes: ban.minutes }) }).then((result) => {
           if (result.failed.length) onError(tr("Couldn't change it on {0}.", [result.failed.join(", ")]));
           return result;
         }),
@@ -288,31 +291,21 @@ export function PlayersPage({
       live = false;
     };
   }, [luckPermsServer]);
+  const [banning, setBanning] = useState<{ name: string; ban: (choice: BanChoice) => Promise<unknown> } | null>(null);
   async function addPlayerHere() {
-    if (playerAddKind === "ban") {
-      const ok = await confirm(
-        tr("Ban {0}?", [playerName.trim()]),
-        tr("They can't join the server. If they're online, they'll be disconnected immediately. You can unban them from the Banned tab."),
-        tr("Ban"),
-        true,
-      );
-      if (!ok) return;
-    }
-    await addPlayer(playerAddKind);
+    if (playerAddKind === "ban") setBanning({ name: playerName.trim(), ban: (choice) => addPlayer("ban", choice) });
+    else await addPlayer(playerAddKind);
   }
   async function banPlayer(player: Player) {
-    if (!player.banned) {
-      const ok = await confirm(
-        tr("Ban {0}?", [player.name]),
-        tr("They can't join the server. If they're online, they'll be disconnected immediately. You can unban them from the Banned tab."),
-        tr("Ban"),
-        true,
-      );
-      if (!ok) return;
-    }
-    await updatePlayer(player, "ban");
+    if (player.banned) await updatePlayer(player, "ban");
+    else setBanning({ name: player.name, ban: (choice) => applyPlayerAccess(player.name, player.uuid, "ban", false, choice) });
   }
-  async function addPlayer(action: PlayerAction) {
+  const openNamed = (name: string) => {
+    const player = players.find((one) => one.name.toLowerCase() === name.toLowerCase());
+    if (player) void openPlayerInfo(player);
+    else onError(tr("{0} isn't in the player list.", [name]));
+  };
+  async function addPlayer(action: PlayerAction, ban?: BanChoice) {
     if (!server || !playerName.trim()) return;
     const live = server.status === "running";
     let uuid = "";
@@ -330,6 +323,7 @@ export function PlayersPage({
       uuid,
       action,
       false,
+      ban,
     );
     if (ok) setPlayerName("");
   }
@@ -339,7 +333,7 @@ export function PlayersPage({
     setAgentPlayer(shownPlayer);
     return () => setAgentPlayer("");
   }, [shownPlayer]);
-  const [infoTab, setInfoTab] = useState<"status" | "data" | "stats" | "advancements" | "sessions" | "files">("status");
+  const [infoTab, setInfoTab] = useState<"status" | "data" | "stats" | "advancements" | "sessions" | "conduct" | "files">("status");
   async function openPlayerInfo(player: Player, keepTab = false) {
     const instance = server;
     if (!keepTab) setInfoTab("status");
@@ -521,6 +515,7 @@ export function PlayersPage({
               { value: "stats", label: tr("Statistics") },
               { value: "advancements", label: tr("Advancements") },
               { value: "sessions", label: tr("History") },
+              { value: "conduct", label: tr("Bans and notes") },
               { value: "files", label: tr("Files") },
             ] as const;
             const fileRow = (one: PlayerDataFile) => (
@@ -603,7 +598,7 @@ export function PlayersPage({
               <SegmentedControl value={infoTab} onChange={(next) => {
                 setInfoTab(next as typeof infoTab);
                 setSavedView(null);
-              }} options={tabs.filter((one) => !onWeb || one.value === "status" || one.value === "data").map((one) => ({ value: one.value, label: one.label }))} />
+              }} options={tabs.filter((one) => !onWeb || one.value === "status" || one.value === "data" || one.value === "conduct").map((one) => ({ value: one.value, label: one.label }))} />
               <div className="player-detail-body">
               {playerInfo.failed && <p className="modal-error">{playerInfo.failed}</p>}
               {infoTab === "status" && (
@@ -827,6 +822,7 @@ export function PlayersPage({
                   <p className="muted player-note">{tr("Loading…")}</p>
                 )
               )}
+              {infoTab === "conduct" && <PlayerMarks key={who.uuid || who.name} serverId={server.id} name={who.name} uuid={who.uuid} onError={onError} />}
               {infoTab === "files" && (
                 info ? (
                   <>
@@ -856,6 +852,7 @@ export function PlayersPage({
               { id: "whitelist" as const, label: tr("Whitelist"), count: players.filter((one) => one.whitelisted).length },
               { id: "operator" as const, label: tr("Admins (OP)"), count: players.filter((one) => one.operator).length },
               { id: "ban" as const, label: tr("Ban"), count: players.filter((one) => one.banned).length },
+              { id: "reports" as const, label: tr("Reports"), count: null },
               ...(onWeb ? [] : [{ id: "ranks" as const, label: tr("Rankings"), count: null }]),
               ...(hasLuckPerms ? [{ id: "permissions" as const, label: tr("Permissions"), count: null }] : []),
             ];
@@ -886,7 +883,7 @@ export function PlayersPage({
             return (
               <>
               <div className="list-filters list-toolbar">
-                {playerTab !== "permissions" && <SearchField className="list-search" value={playerQuery} onChange={setPlayerQuery} placeholder={tr("Find a player")} />}
+                {playerTab !== "permissions" && playerTab !== "reports" && <SearchField className="list-search" value={playerQuery} onChange={setPlayerQuery} placeholder={tr("Find a player")} />}
                 <FilterTabs
                   value={playerTab}
                   onChange={setPlayerTab}
@@ -949,7 +946,19 @@ export function PlayersPage({
                   )}
                 </form>
               )}
-              {playerTab === "permissions" ? (
+              {banning && (
+                <BanDialog
+                  name={banning.name}
+                  onClose={() => setBanning(null)}
+                  onBan={(choice) => {
+                    setBanning(null);
+                    void banning.ban(choice);
+                  }}
+                />
+              )}
+              {playerTab === "reports" ? (
+                <ConductPage key={server.id} serverId={server.id} onPlayer={openNamed} onError={onError} />
+              ) : playerTab === "permissions" ? (
                 <PlayerPermissions
                   key={server.id}
                   serverId={server.id}

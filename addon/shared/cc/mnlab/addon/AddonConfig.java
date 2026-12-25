@@ -19,6 +19,7 @@ final class AddonConfig {
         {"performance-log", "TPS and memory once a minute, for history."},
         {"block-log", "Who changed which block and took what from chests, kept 30 days (Paper only)."},
         {"jvm-stats", "Garbage collection, memory areas and tick times for the advanced monitor."},
+        {"reports", "Players can report someone to you with /report (Paper only)."},
         {"studio", "Studio: scoreboards, tab list, MOTD, commands, menus, items, recipes and rules from the studio folder (Paper only)."},
     };
     private static final long RECHECK_MS = 5_000;

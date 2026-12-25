@@ -274,11 +274,12 @@ export function Tabs({ value, onChange, items, className }: {
   );
 }
 
-export function Dialog({ open, onOpenChange, title, children, actions }: {
+export function Dialog({ open, onOpenChange, title, children, body, actions }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: ReactNode;
   children?: ReactNode;
+  body?: ReactNode;
   actions: ReactNode;
 }) {
   return (
@@ -294,6 +295,7 @@ export function Dialog({ open, onOpenChange, title, children, actions }: {
               <p className="modal-copy">{children}</p>
             </RadixDialog.Description>
           )}
+          {body}
           <div className="modal-actions">{actions}</div>
         </RadixDialog.Content>
       </RadixDialog.Portal>

@@ -1960,6 +1960,14 @@
     "Finding the cause isn't available on panel servers yet.": "패널 서버에서는 아직 범인을 찾을 수 없어요.",
     "Made a test server": "시험 서버 만듦",
     "Applied changes from the test server": "시험 서버의 변경 적용",
-    "Before test changes": "시험 결과 적용 전"
+    "Before test changes": "시험 결과 적용 전",
+    "{player} found {count} rare ores in 10 minutes.": "{player} 님이 10분 동안 희귀 광석 {count}개를 캤어요.",
+    "{player} broke {count} blocks that {other} placed.": "{player} 님이 {other} 님이 놓은 블록 {count}개를 부쉈어요.",
+    "{player} was kicked for flying.": "{player} 님이 날아다녀서 강퇴됐어요.",
+    "{player} keeps moving too fast.": "{player} 님이 계속 너무 빠르게 움직여요.",
+    "{player} reported {target}: {reason}": "{player} 님이 {target} 님을 신고했어요: {reason}",
+    "Write what happened first.": "무슨 일이 있었는지 먼저 적어 주세요.",
+    "Warned a player": "플레이어 경고",
+    "Wrote a note on a player": "플레이어 메모 작성"
   }
 }

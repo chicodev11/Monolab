@@ -24,6 +24,7 @@ use network::commands::*;
 use remote::commands::*;
 use server::clips::*;
 use server::commands::*;
+use server::conduct::*;
 use server::culprit::*;
 use server::drive::*;
 use server::player_saves::*;
@@ -301,6 +302,15 @@ struct PlayerAccessInput {
     name: String,
     uuid: String,
     action: String,
+    #[serde(default)]
+    #[specta(optional)]
+    reason: String,
+    #[serde(default)]
+    #[specta(optional)]
+    minutes: u32,
+    #[serde(default)]
+    #[specta(optional)]
+    want: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -2743,6 +2753,7 @@ fn publish_log(app: &AppHandle, logs: &Arc<Mutex<HashMap<String, Vec<ServerLogEv
     pumpkin_permission_watch(app, &event);
     if event.stream != "input" {
         heard_line(app, &event.server_id, &event.line);
+        server::conduct::heard(app, &event.server_id, &event.line);
         if let Some(seen) = server::logs::classify(&event.line).filter(|one| one.kind == "Join" || one.kind == "Leave") {
             let _ =
                 app.emit("player-presence", serde_json::json!({ "serverId": event.server_id, "kind": seen.kind, "player": seen.player }));
@@ -3175,6 +3186,7 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
     if let Ok(all) = load_instances(&app) {
         server::shared_lists::merge_before_start(&app, &instance, &all, server::commands::player_lists_dir);
     }
+    server::conduct::before_start(&app, &instance);
     if addons::pumpkin::is_pumpkin(&instance.core) && instance.version == addons::forks::PUMPKIN_FORK {
         app::updates::before_pumpkin_start(&app, Path::new(&instance.path), instance.server_jar.as_deref());
     }
@@ -5909,6 +5921,12 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             list_player_activity,
             player_times,
             toggle_player_access,
+            conduct_of,
+            note_player,
+            remove_conduct,
+            settle_report,
+            clear_alerts,
+            watch_conduct,
             shared_lists,
             set_shared_list,
             install_modrinth,
@@ -6334,6 +6352,7 @@ pub fn run() {
             start_backup_scheduler(app.handle().clone());
             start_lag_watcher(app.handle().clone());
             start_condition_watcher(app.handle().clone());
+            server::conduct::start_watcher(app.handle().clone());
             start_rewind_watcher(app.handle().clone());
             start_far_rewind_watcher(app.handle().clone());
             server::clips::start(app.handle().clone());

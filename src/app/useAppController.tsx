@@ -1576,7 +1576,7 @@ type FileMove = { from: string; to: string };
         if (desktopAlertsEnabled)
           sendNotification({
             title: `Monolab · ${payload.kind}`,
-            body: payload.message,
+            body: trBack(payload.message),
           });
       },
     );
@@ -4264,7 +4264,7 @@ ${payload.plugin}`;
     setOpenTabs((tabs) => [...tabs]);
     if (ok) void browseTo(browsePath);
   }
-  const [playerTab, setPlayerTab] = useState<"online" | "all" | "whitelist" | "operator" | "ban" | "ranks" | "permissions">("all");
+  const [playerTab, setPlayerTab] = useState<"online" | "all" | "whitelist" | "operator" | "ban" | "reports" | "ranks" | "permissions">("all");
   async function loadWaiting(instance = selected) {
     if (!instance) return;
     try {

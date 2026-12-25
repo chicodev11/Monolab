@@ -2409,13 +2409,20 @@ pub(crate) async fn list_player_activity(app: AppHandle, id: String) -> Result<V
     Ok(activity)
 }
 
-fn update_player_list(folder: &Path, file_name: &str, name: &str, uuid: &str, action: &str) -> Result<bool, String> {
+fn update_player_list(
+    folder: &Path,
+    file_name: &str,
+    name: &str,
+    uuid: &str,
+    action: &str,
+    ban: &server::conduct::Ban,
+) -> Result<bool, String> {
     if uuid == "—" || uuid.trim().is_empty() {
         return Err("This player's UUID was not found, so offline permissions cannot be changed.".into());
     }
     let path = folder.join(file_name);
     let before = fs::read_to_string(&path).unwrap_or_default();
-    let (text, added) = player_list_edit(&before, name, uuid, action)?;
+    let (text, added) = player_list_edit(&before, name, uuid, action, ban)?;
     fs::write(path, text).map_err(|error| error.to_string())?;
     Ok(added)
 }
@@ -2469,12 +2476,16 @@ async fn toggle_player_access_remote(
                 && !name.is_empty()
                 && entry.get("name").and_then(|value| value.as_str()).is_some_and(|found| found.eq_ignore_ascii_case(name)))
     });
+    if input.want == Some(present) {
+        return Ok(PlayerAccessResult { via_console: running, added: present, failed: Vec::new() });
+    }
     if running {
         if name.is_empty() {
             return Err("A player name is required while the server is running.".into());
         }
         let verb = if present { remove_command } else { add_command };
-        send(format!("{verb} {name}"), "Change permissions (SSH)").await?;
+        let why = if verb == "ban" { server::conduct::reason_after(&input.reason) } else { String::new() };
+        send(format!("{verb} {name}{why}"), "Change permissions (SSH)").await?;
         return Ok(PlayerAccessResult { via_console: true, added: !present, failed: Vec::new() });
     }
     let mut uuid = input.uuid.clone();
@@ -2487,13 +2498,13 @@ async fn toggle_player_access_remote(
             .map_err(|error| format!("No UUID found for {name}. Make sure it is a real account name. ({error})"))?;
         uuid = looked.uuid;
     }
-    let (next, added) = player_list_edit(&text, name, &uuid, &input.action)?;
+    let (next, added) = player_list_edit(&text, name, &uuid, &input.action, &server::conduct::Ban::of(input))?;
     far_write(app, instance, &relative, &next).await?;
     record_audit(app, &input.id, "Player", "Change permissions (SSH)", &format!("{file_name} — {name}"));
     Ok(PlayerAccessResult { via_console: false, added, failed: Vec::new() })
 }
 
-fn player_list_edit(before: &str, name: &str, uuid: &str, action: &str) -> Result<(String, bool), String> {
+fn player_list_edit(before: &str, name: &str, uuid: &str, action: &str, ban: &server::conduct::Ban) -> Result<(String, bool), String> {
     let mut entries =
         serde_json::from_str::<serde_json::Value>(before).ok().and_then(|value| value.as_array().cloned()).unwrap_or_default();
     let position =
@@ -2506,7 +2517,9 @@ fn player_list_edit(before: &str, name: &str, uuid: &str, action: &str) -> Resul
                 serde_json::json!({ "uuid": uuid, "name": name, "level": 4, "bypassesPlayerLimit": false })
             }
             "ban" => {
-                serde_json::json!({ "uuid": uuid, "name": name, "created": "Monolab", "source": "Monolab", "expires": "forever", "reason": "Banned by Monolab" })
+                let reason = if ban.reason.is_empty() { "Banned by Monolab" } else { &ban.reason };
+                let created = server::conduct::list_time(unix_now());
+                serde_json::json!({ "uuid": uuid, "name": name, "created": created, "source": "Monolab", "expires": server::conduct::until_text(ban.until), "reason": reason })
             }
             _ => serde_json::json!({ "uuid": uuid, "name": name }),
         };
@@ -2547,6 +2560,9 @@ pub(crate) async fn toggle_player_access(
     input: PlayerAccessInput,
 ) -> Result<PlayerAccessResult, String> {
     let mut result = toggle_one(&app, &state, &input).await?;
+    if input.action == "ban" {
+        server::conduct::note_ban(&app, &input, result.added);
+    }
     let Some(file_name) = server::shared_lists::file_of(&input.action) else { return Ok(result) };
     let lists = server::shared_lists::load(&app);
     let group = lists.group(&input.action);
@@ -2565,9 +2581,11 @@ pub(crate) async fn toggle_player_access(
         if server::shared_lists::has_player(&text, name, &input.uuid) == result.added {
             continue;
         }
-        let one = PlayerAccessInput { id: other.clone(), name: input.name.clone(), uuid: input.uuid.clone(), action: input.action.clone() };
-        if toggle_one(&app, &state, &one).await.is_err() {
-            result.failed.push(target.name.clone());
+        let one = PlayerAccessInput { id: other.clone(), ..input.clone() };
+        match toggle_one(&app, &state, &one).await {
+            Ok(done) if input.action == "ban" => server::conduct::note_ban(&app, &one, done.added),
+            Ok(_) => {}
+            Err(_) => result.failed.push(target.name.clone()),
         }
     }
     Ok(result)
@@ -2616,12 +2634,16 @@ async fn toggle_one(app: &AppHandle, state: &AppState, input: &PlayerAccessInput
         player_in_list(folder, file_name, &input.uuid) || (input.uuid.trim().is_empty() && player_named_in_list(folder, file_name, name));
     let running = state.processes.locked().contains_key(&input.id);
 
+    if input.want == Some(present) {
+        return Ok(PlayerAccessResult { via_console: running, added: present, failed: Vec::new() });
+    }
     if running {
         if name.is_empty() {
             return Err("A player name is required while the server is running.".into());
         }
         let verb = if present { remove_command } else { add_command };
-        if !send_process_command(state, &input.id, &format!("{verb} {name}"))? {
+        let why = if verb == "ban" { server::conduct::reason_after(&input.reason) } else { String::new() };
+        if !send_process_command(state, &input.id, &format!("{verb} {name}{why}"))? {
             return Err("Could not send the command to the server console.".into());
         }
         record_audit(&app, &input.id, "Player", "Role change", &format!("{verb} {name}"));
@@ -2638,7 +2660,7 @@ async fn toggle_one(app: &AppHandle, state: &AppState, input: &PlayerAccessInput
             .map_err(|error| format!("No UUID found for {name}. Make sure it is a real account name. ({error})"))?;
         uuid = looked.uuid;
     }
-    let added = update_player_list(folder, file_name, name, &uuid, &input.action)?;
+    let added = update_player_list(folder, file_name, name, &uuid, &input.action, &server::conduct::Ban::of(input))?;
     record_audit(&app, &input.id, "Player", "Role change", &format!("{file_name} · {}", if added { "Add" } else { "Remove" }));
     Ok(PlayerAccessResult { via_console: false, added, failed: Vec::new() })
 }

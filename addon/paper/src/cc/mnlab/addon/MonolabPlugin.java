@@ -119,6 +119,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(items, this);
         rollbacks = new Rollbacks(this, eventFolder(), history, blocks, (message, error) -> getLogger().log(Level.WARNING, message, error));
         rollbacks.start();
+        Reports reports = new Reports(this, eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        getServer().getPluginManager().registerEvents(reports, this);
+        reports.start();
         MonolabApi.serverThread(task -> getServer().getGlobalRegionScheduler().execute(this, task));
         flusher =
                 getServer()
