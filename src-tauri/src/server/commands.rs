@@ -3482,6 +3482,18 @@ pub(crate) async fn filled_gaps(app: AppHandle, id: String, world: String, gaps:
     Ok(out.into_iter().collect())
 }
 
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn changed_chunks(
+    app: AppHandle,
+    id: String,
+    world: String,
+    chunks: Vec<(i32, i32)>,
+) -> Result<Option<Vec<(i32, i32)>>, String> {
+    instance_by_id(&app, &id)?;
+    Ok(remote::feed::ground_changed(&id, &world, &chunks).await)
+}
+
 fn saved_gaps(root: &Path, gaps: &[(i32, i32, u32)]) -> Vec<(i32, i32)> {
     use std::io::Read;
     let mut heads: HashMap<(i32, i32), Option<Vec<u8>>> = HashMap::new();

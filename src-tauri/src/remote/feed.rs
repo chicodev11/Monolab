@@ -35,6 +35,7 @@ const FILE_TRIES: usize = 4;
 const GROUND_KEPT: Duration = Duration::from_secs(60);
 const GROUND_AGAIN: Duration = Duration::from_millis(2500);
 const GROUND_WAIT: Duration = Duration::from_millis(1500);
+const GROUND_LONG: Duration = Duration::from_millis(4000);
 const GROUND_NEAR: f64 = 34.0;
 const GROUND_ONCE: usize = 64;
 const GROUND_MOST: usize = 192;
@@ -251,6 +252,38 @@ pub async fn ground_ask(id: &str, world: &str, spots: &[(i32, i32)]) -> HashSet<
             }
         }
         let _ = tokio::time::timeout(GROUND_WAIT.saturating_sub(started.elapsed()), news).await;
+    }
+}
+
+pub async fn ground_changed(id: &str, world: &str, spots: &[(i32, i32)]) -> Option<Vec<(i32, i32)>> {
+    let feed = feed(id);
+    let started = Instant::now();
+    let spots = &spots[..spots.len().min(GROUND_ONCE)];
+    let key = |(x, z): &(i32, i32)| (world.to_string(), *x, *z);
+    let was: Vec<Option<Arc<Vec<u8>>>> = {
+        let mut held = feed.held.locked();
+        if !held.line || !held.gives {
+            return None;
+        }
+        let list: Vec<String> = spots.iter().map(|(x, z)| format!("{x},{z}")).collect();
+        held.asks.push(format!("ground {world} changed {}", list.join(" ")));
+        spots.iter().map(|spot| held.ground.get(&key(spot)).filter(|one| one.fresh()).and_then(|one| one.chunk.clone())).collect()
+    };
+    feed.orders.notify_one();
+    loop {
+        let news = feed.ground.notified();
+        tokio::pin!(news);
+        news.as_mut().enable();
+        {
+            let held = feed.held.locked();
+            let answer = |spot: &(i32, i32)| held.ground.get(&key(spot)).filter(|one| one.at >= started);
+            let left = GROUND_LONG.saturating_sub(started.elapsed());
+            if left.is_zero() || spots.iter().all(|spot| answer(spot).is_some()) {
+                let differs = |(spot, was): &(&(i32, i32), &Option<Arc<Vec<u8>>>)| answer(spot).is_some_and(|one| one.chunk != **was);
+                return Some(spots.iter().zip(&was).filter(differs).map(|one| *one.0).collect());
+            }
+        }
+        let _ = tokio::time::timeout(GROUND_LONG.saturating_sub(started.elapsed()), news).await;
     }
 }
 

@@ -14,3 +14,8 @@ export function closestGaps(gaps: readonly Gap[], x: number, z: number, most: nu
   const far = (one: Gap) => Math.max(Math.abs(one[0] * 16 + 8 - x), Math.abs(one[1] * 16 + 8 - z));
   return [...gaps].sort((a, b) => far(a) - far(b)).slice(0, most);
 }
+
+export function chunksOf(tx: number, tz: number, tile: number) {
+  const side = tile / 16;
+  return Array.from({ length: side * side }, (_, at): [number, number] => [tx * side + (at % side), tz * side + Math.floor(at / side)]);
+}

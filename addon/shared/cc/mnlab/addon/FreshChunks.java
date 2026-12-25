@@ -32,16 +32,17 @@ final class FreshChunks {
     }
 
     interface Source {
-        void take(String world, int x, int z, Consumer<Shot> then);
+        void take(String world, int x, int z, boolean changed, Consumer<Shot> then);
     }
 
     record Spot(int x, int z) {}
 
-    record Ask(String world, List<Spot> spots) {
+    record Ask(String world, boolean changed, List<Spot> spots) {
         static Ask of(String text) {
             String[] parts = text.trim().split(" ");
             List<Spot> spots = new ArrayList<>();
-            for (int at = 1; at < parts.length && spots.size() < MOST; at++) {
+            boolean changed = parts.length > 1 && parts[1].equals(CHANGED);
+            for (int at = changed ? 2 : 1; at < parts.length && spots.size() < MOST; at++) {
                 String[] pair = parts[at].split(",");
                 if (pair.length != 2) {
                     return null;
@@ -52,10 +53,11 @@ final class FreshChunks {
                     return null;
                 }
             }
-            return spots.isEmpty() ? null : new Ask(parts[0], spots);
+            return spots.isEmpty() ? null : new Ask(parts[0], changed, spots);
         }
     }
 
+    static final String CHANGED = "changed";
     static final int MOST = 64;
     private static final int TOGETHER = 16;
     private static final int WAITING = 32;
@@ -95,7 +97,7 @@ final class FreshChunks {
             for (Spot spot : some) {
                 CompletableFuture<Shot> shot = new CompletableFuture<>();
                 shots.add(shot);
-                source.take(ask.world(), spot.x(), spot.z(), shot::complete);
+                source.take(ask.world(), spot.x(), spot.z(), ask.changed(), shot::complete);
             }
             for (int at = 0; at < some.size(); at++) {
                 Json out = new Json().put("type", "ground").put("w", ask.world()).put("x", some.get(at).x()).put("z", some.get(at).z());

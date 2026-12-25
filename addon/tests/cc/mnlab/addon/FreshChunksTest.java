@@ -67,10 +67,12 @@ final class FreshChunksTest {
         }
         check(Files.readString(kept).trim().equals(Base64.getEncoder().encodeToString(raw)), "the chunk format changed");
         check(FreshChunks.Ask.of("minecraft:overworld 1,2 -3,4").spots().equals(List.of(new FreshChunks.Spot(1, 2), new FreshChunks.Spot(-3, 4))), "misread the ask");
+        FreshChunks.Ask late = FreshChunks.Ask.of("minecraft:overworld changed 1,2");
+        check(late.changed() && late.spots().equals(List.of(new FreshChunks.Spot(1, 2))), "misread the ask for changes");
         check(FreshChunks.Ask.of("minecraft:overworld") == null && FreshChunks.Ask.of("minecraft:overworld 1;2") == null, "took a broken ask");
         List<String> said = new ArrayList<>();
         CountDownLatch done = new CountDownLatch(2);
-        new FreshChunks((world, x, z, then) -> then.accept(x == 0 ? new Sample() : null)).hear("minecraft:overworld 0,0 5,0", text -> {
+        new FreshChunks((world, x, z, changed, then) -> then.accept(x == 0 ? new Sample() : null)).hear("minecraft:overworld 0,0 5,0", text -> {
             said.add(text);
             done.countDown();
         });

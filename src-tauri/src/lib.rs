@@ -5776,6 +5776,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             block_rollbacks,
             block_box,
             filled_gaps,
+            changed_chunks,
             watch_world,
             player_moves,
             block_skins,

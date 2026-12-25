@@ -487,11 +487,12 @@ fn chunks_in(b: &Bounds, rx: i32, rz: i32, bytes: Option<&[u8]>, live: &LiveChun
     let spots: Vec<(i32, i32)> = (cz0..=cz1).flat_map(|cz| (cx0..=cx1).map(move |cx| (cx, cz))).collect();
     let read = |&(cx, cz): &(i32, i32)| {
         let saved = bytes.and_then(|bytes| chunk_at(bytes, cx, cz));
-        if saved.as_ref().is_some_and(Chunk::whole) {
-            return Found { cx, cz, chunk: saved, gap: None };
-        }
         match live.get(&(cx, cz)).and_then(|raw| fastnbt::from_bytes::<Chunk>(raw).ok()) {
-            Some(chunk) => Found { cx, cz, chunk: Some(chunk), gap: None },
+            Some(mut chunk) => {
+                chunk.block_entities = saved.map(|one| one.block_entities).unwrap_or_default();
+                Found { cx, cz, chunk: Some(chunk), gap: None }
+            }
+            None if saved.as_ref().is_some_and(Chunk::whole) => Found { cx, cz, chunk: saved, gap: None },
             None => Found { cx, cz, chunk: saved, gap: Some(bytes.map_or(0, |bytes| saved_at(bytes, cx, cz))) },
         }
     };

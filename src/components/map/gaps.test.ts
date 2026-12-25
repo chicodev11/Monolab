@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { closestGaps, gapsInside, tilesOf, type Gap } from "./gaps";
+import { chunksOf, closestGaps, gapsInside, tilesOf, type Gap } from "./gaps";
 
 test("a tile only waits for its own chunks, not the ones on its edge", () => {
   const gaps: Gap[] = [[-1, 0, 0], [0, 0, 0], [7, 7, 5], [8, 0, 0]];
@@ -13,4 +13,11 @@ test("filled chunks name each tile once", () => {
 
 test("the nearest chunks are asked for first", () => {
   expect(closestGaps([[10, 0, 0], [1, 0, 0], [0, 0, 0]], 0, 0, 2)).toEqual([[0, 0, 0], [1, 0, 0]]);
+});
+
+test("lists every chunk of a tile", () => {
+  const all = chunksOf(-1, 0, 128);
+  expect(all).toHaveLength(64);
+  expect(all[0]).toEqual([-8, 0]);
+  expect(all[63]).toEqual([-1, 7]);
 });

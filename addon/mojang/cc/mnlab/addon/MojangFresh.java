@@ -17,17 +17,17 @@ import net.minecraft.world.level.chunk.PalettedContainer;
 
 record MojangFresh(MinecraftServer server) implements FreshChunks.Source {
     @Override
-    public void take(String world, int x, int z, Consumer<FreshChunks.Shot> then) {
-        server.execute(() -> then.accept(shot(world, x, z)));
+    public void take(String world, int x, int z, boolean changed, Consumer<FreshChunks.Shot> then) {
+        server.execute(() -> then.accept(shot(world, x, z, changed)));
     }
 
-    private Shot shot(String world, int x, int z) {
+    private Shot shot(String world, int x, int z, boolean changed) {
         for (ServerLevel level : server.getAllLevels()) {
             if (!world.equals(Bridge.dimensionId(level))) {
                 continue;
             }
             LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
-            if (chunk == null) {
+            if (chunk == null || (changed && !chunk.isUnsaved())) {
                 return null;
             }
             int lowest = Bridge.bottom(level) >> 4;

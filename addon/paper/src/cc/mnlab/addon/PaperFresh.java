@@ -12,7 +12,7 @@ import org.bukkit.plugin.Plugin;
 
 record PaperFresh(Plugin plugin) implements FreshChunks.Source {
     @Override
-    public void take(String key, int x, int z, Consumer<FreshChunks.Shot> then) {
+    public void take(String key, int x, int z, boolean changed, Consumer<FreshChunks.Shot> then) {
         NamespacedKey name = NamespacedKey.fromString(key);
         World world = name == null ? null : Bukkit.getWorld(name);
         if (world == null || !world.isChunkLoaded(x, z)) {
@@ -20,13 +20,23 @@ record PaperFresh(Plugin plugin) implements FreshChunks.Source {
             return;
         }
         Bukkit.getRegionScheduler().execute(plugin, world, x, z, () -> {
-            if (!world.isChunkLoaded(x, z)) {
+            if (!world.isChunkLoaded(x, z) || (changed && !unsaved(world, x, z))) {
                 then.accept(null);
                 return;
             }
             boolean sky = world.getEnvironment() == World.Environment.NORMAL;
             then.accept(new Shot(world.getChunkAt(x, z).getChunkSnapshot(false, true, false), world.getMinHeight(), world.getMaxHeight(), sky, new HashMap<>()));
         });
+    }
+
+    private static boolean unsaved(World world, int x, int z) {
+        try {
+            Object level = world.getClass().getMethod("getHandle").invoke(world);
+            Object chunk = level.getClass().getMethod("getChunkIfLoaded", int.class, int.class).invoke(level, x, z);
+            return chunk == null || (boolean) chunk.getClass().getMethod("isUnsaved").invoke(chunk);
+        } catch (ReflectiveOperationException | RuntimeException unknown) {
+            return true;
+        }
     }
 
     private record Shot(ChunkSnapshot chunk, int bottom, int top, boolean sky, Map<BlockData, String> names) implements FreshChunks.Shot {

@@ -23,7 +23,7 @@ import { putCell, taller } from "./deepSlices";
 import { DeepView } from "./deepView";
 import { FarView } from "./farView";
 import { drawsNative, nativeGroup, nativeRedraw, nativeTile } from "./tileNative";
-import { closestGaps, gapsInside, tilesOf } from "./gaps";
+import { chunksOf, closestGaps, gapsInside, tilesOf } from "./gaps";
 import { looksWanted } from "./tileBuild";
 import { Bank, EDGE, MESH_WORKERS, Mesher, disposeTile, ghostOf, groupOf, inputOf } from "./tileMesh";
 import { HeightPanel } from "./HeightPanel";
@@ -1771,7 +1771,39 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           gapsAsked = false;
         });
     };
-    const gapPoll = window.setInterval(askGaps, GAPS_MS);
+    const upToDate = new WeakSet<Tile>();
+    let changesAsked = false;
+    const askChanges = () => {
+      if (changesAsked || closed || pastFile || !latest || !runningRef.current || document.hidden) return;
+      const { x, z } = keep();
+      const far = (key: string) => {
+        const [tx, tz] = key.split(",").map(Number);
+        return Math.hypot((tx + 0.5) * TILE - x, (tz + 0.5) * TILE - z);
+      };
+      const next = [...tiles].filter(([key, tile]) => tile.box && !upToDate.has(tile) && !filling.has(key)).sort((a, b) => far(a[0]) - far(b[0]))[0];
+      if (!next) return;
+      const [key, tile] = next;
+      const [tx, tz] = key.split(",").map(Number);
+      changesAsked = true;
+      let told = false;
+      void commands
+        .changedChunks(serverId, world, chunksOf(tx, tz, TILE))
+        .then((spots) => {
+          if (!spots || closed || pastFile) return;
+          told = true;
+          upToDate.add(tile);
+          if (spots.length && tiles.get(key) === tile) refill(key);
+        })
+        .catch(() => {})
+        .finally(() => {
+          changesAsked = false;
+          if (told) askChanges();
+        });
+    };
+    const gapPoll = window.setInterval(() => {
+      askGaps();
+      askChanges();
+    }, GAPS_MS);
     const load = (key: string, tx: number, tz: number) => {
       const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0, told: [] };
       tiles.set(key, tile);
