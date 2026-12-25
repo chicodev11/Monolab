@@ -2939,6 +2939,70 @@ pub(crate) async fn block_log(
     Ok(server::block_log::page(&read_history(&app, &instance, &want).await?))
 }
 
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn block_film(
+    app: AppHandle,
+    id: String,
+    world: String,
+    area: [i32; 6],
+    days: Vec<String>,
+) -> Result<server::block_log::BlockLogPage, String> {
+    const MOST_CHANGES: usize = 40_000;
+    let instance = instance_by_id(&app, &id)?;
+    let mut out = server::block_log::BlockLogPage::default();
+    if !block_log_supported(&instance) {
+        return Ok(out);
+    }
+    for day in days.iter().take(32) {
+        let left = MOST_CHANGES - out.changes.len();
+        if left == 0 {
+            out.more = true;
+            break;
+        }
+        let mut want = server::history::Want::new(false, day);
+        want.world = world.trim().to_string();
+        want.area = Some(area);
+        want.limit = left;
+        let found = read_history(&app, &instance, &want).await?;
+        let (_, read, _) = found.day_names();
+        if read != *day {
+            continue;
+        }
+        let mut changes = found.blocks();
+        out.more |= changes.len() > left;
+        changes.truncate(left);
+        out.changes.append(&mut changes);
+        out.days.push(read);
+    }
+    Ok(out)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn mining_report(app: AppHandle, id: String, days: u32) -> Result<server::mining::MiningReport, String> {
+    use server::mining::{miners, MiningReport, MOST_DAYS, MOST_ROWS};
+    let instance = instance_by_id(&app, &id)?;
+    let mut out = MiningReport::default();
+    if !block_log_supported(&instance) {
+        return Ok(out);
+    }
+    let mut want = server::history::Want::new(false, "");
+    want.limit = 1;
+    let (all, _, _) = read_history(&app, &instance, &want).await?.day_names();
+    let mut changes = Vec::new();
+    for day in all.into_iter().take((days as usize).clamp(1, MOST_DAYS)) {
+        let mut want = server::history::Want::new(false, &day);
+        want.limit = MOST_ROWS;
+        let mut found = read_history(&app, &instance, &want).await?.blocks();
+        out.more |= found.len() > MOST_ROWS;
+        changes.append(&mut found);
+        out.days.push(day);
+    }
+    out.miners = off_runtime(|| miners(changes));
+    Ok(out)
+}
+
 pub(crate) async fn read_history(
     app: &AppHandle,
     instance: &ServerInstance,

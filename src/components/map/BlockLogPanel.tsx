@@ -4,7 +4,7 @@ import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
-import { List, ListRow, SegmentedControl } from "../primitives";
+import { List, ListRow } from "../primitives";
 import { actorName, blockName, filled, type RollbackStart } from "./rollback";
 
 const SHOWN = 300;
@@ -20,6 +20,7 @@ function markIcon(change: BlockChange) {
 }
 
 export function BlockLogPanel({
+  kind,
   serverId,
   page,
   busy,
@@ -33,6 +34,7 @@ export function BlockLogPanel({
   onShown,
   onRollback,
 }: {
+  kind: "blocks" | "items";
   serverId: string;
   page: BlockLogPage | null;
   busy: boolean;
@@ -46,7 +48,6 @@ export function BlockLogPanel({
   onShown: (shown: boolean) => void;
   onRollback: (start: RollbackStart | null) => void;
 }) {
-  const [kind, setKind] = useState<"blocks" | "items">("blocks");
   const [itemPage, setItemPage] = useState<ItemLogPage | null>(null);
   const [itemPlayer, setItemPlayer] = useState("");
   const [itemError, setItemError] = useState("");
@@ -62,6 +63,9 @@ export function BlockLogPanel({
     },
     [serverId],
   );
+  useEffect(() => {
+    if (kind === "items") loadItems("", "");
+  }, [kind, loadItems]);
   const shown = useRef(onShown);
   useEffect(() => {
     shown.current = onShown;
@@ -73,25 +77,14 @@ export function BlockLogPanel({
   }, []);
   const changes = page?.changes ?? [];
   return (
-    <>
+    <section className="dock-part">
       <header>
-        <strong>{tr("Block log")}</strong>
+        <strong>{kind === "blocks" ? tr("Block log") : tr("Chest items")}</strong>
         <button className="world-side-icon" data-tip={tr("Refresh")} aria-label={tr("Refresh")} disabled={busy} onClick={() => (kind === "blocks" ? onRefresh() : loadItems(itemPage?.day ?? "", itemPlayer))}>
           <Icon name="refresh" />
         </button>
       </header>
       <div className="block-log-top">
-        <SegmentedControl
-          value={kind}
-          options={[
-            { value: "blocks", label: tr("Blocks") },
-            { value: "items", label: tr("Chest items") },
-          ]}
-          onChange={(next) => {
-            setKind(next);
-            if (next === "items" && !itemPage) loadItems("", "");
-          }}
-        />
         <button className="button secondary small" onClick={() => onRollback(null)}>
           <Icon name="history" />
           {tr("Roll back blocks")}
@@ -191,6 +184,6 @@ export function BlockLogPanel({
       {changes.length > SHOWN && <p className="world-side-empty">{tr("Showing the newest {0}. Pick a player to narrow it down.", [SHOWN])}</p>}
         </>
       )}
-    </>
+    </section>
   );
 }

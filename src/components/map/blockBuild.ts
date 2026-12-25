@@ -1,15 +1,17 @@
 import type { BlockEdit } from "../../lib/bindings";
 
 export type Cell = [number, number, number];
-export type BuildMode = "place" | "break" | "area";
+export type BuildMode = "place" | "break" | "area" | "pick" | "paste";
 export type AreaAct = "fill" | "replace" | "clear";
-export type Build = { mode: BuildMode; act: AreaAct; block: string; only: string; from: Cell | null; to: Cell | null };
+export type Build = { mode: BuildMode; act: AreaAct; block: string; only: string; from: Cell | null; to: Cell | null; turn: number; clear: boolean };
 export type Hit = { cell: Cell; face: Cell };
 
 export const AIR = "minecraft:air";
 export const MOST_BLOCKS = 200_000;
-export const FIRST_BUILD: Build = { mode: "place", act: "fill", block: "stone", only: "", from: null, to: null };
-const DRAWN_SIDE = 64;
+export const FIRST_BUILD: Build = { mode: "place", act: "fill", block: "stone", only: "", from: null, to: null, turn: 0, clear: false };
+export const PICKED = "minecraft:structure_void";
+export const MOST_EDITS = 2000;
+const DRAWN_SIDE = 96;
 const REPLACED = /^minecraft:(cave_air|void_air|air|water|lava|short_grass|tall_grass|fern|large_fern|dead_bush|vine|snow|fire|seagrass|tall_seagrass)(\[|$)/;
 
 export const isAir = (name: string) => /^(minecraft:)?(cave_|void_)?air$/.test(name.split("[")[0]);
@@ -49,6 +51,17 @@ export function sidesOf(area: BlockEdit["area"]): Cell {
 
 export function blocksIn(edits: BlockEdit[]) {
   return edits.reduce((sum, one) => sum + sidesOf(one.area).reduce((size, side) => size * side, 1), 0);
+}
+
+export function portionOf(edits: BlockEdit[]) {
+  let blocks = 0;
+  let count = 0;
+  for (const one of edits) {
+    blocks += blocksIn([one]);
+    if (count && (blocks > MOST_BLOCKS || count >= MOST_EDITS)) break;
+    count++;
+  }
+  return count;
 }
 
 export function editOf(build: Build): BlockEdit | null {

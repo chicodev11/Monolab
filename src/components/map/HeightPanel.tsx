@@ -6,7 +6,7 @@ import { heightOf } from "./heightOf";
 
 const SHOWN_MS = 1200;
 
-export function HeightPanel({ low, high, cut, busy, onCut, onClose }: { low: number; high: number; cut: number | null; busy: boolean; onCut: (next: number | null) => void; onClose: () => void }) {
+export function HeightPanel({ low, high, cut, busy, onCut }: { low: number; high: number; cut: number | null; busy: boolean; onCut: (next: number | null) => void }) {
   const [moved, setMoved] = useState(0);
   useEffect(() => {
     if (!moved) return;
@@ -21,7 +21,7 @@ export function HeightPanel({ low, high, cut, busy, onCut, onClose }: { low: num
   const name = cut === null ? tr("Surface") : `Y ${cut}`;
   const part = high > low ? (at - low) / (high - low) : 1;
   return (
-    <MapPanel title={tr("Height")} onClose={onClose}>
+    <MapPanel title={tr("Height")}>
       <div className="height-row" onWheel={(event) => move(at - Math.sign(event.deltaY))}>
         <button type="button" className="map-tool" data-tip={tr("One block down")} aria-label={tr("One block down")} disabled={at <= low} onClick={() => move(at - 1)}>
           <Icon name="minus" />

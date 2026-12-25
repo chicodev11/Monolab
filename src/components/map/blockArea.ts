@@ -34,6 +34,22 @@ export function areaOfRect(world: string, minX: number, minZ: number, maxX: numb
   return { world, x0, y0: -64, z0, x1, y1: 319, z1 };
 }
 
+export function aroundChanges(area: BlockArea, changes: BlockChange[]): BlockArea {
+  const fit = (low: number, high: number, at: (one: BlockChange) => number, room: number): [number, number] => {
+    let least = high;
+    let most = low;
+    for (const one of changes) {
+      least = Math.min(least, at(one));
+      most = Math.max(most, at(one));
+    }
+    return least > most ? [low, high] : [Math.max(low, least - room), Math.min(high, most + room)];
+  };
+  const [x0, x1] = fit(area.x0, area.x1, (one) => one.x, 20);
+  const [y0, y1] = fit(area.y0, area.y1, (one) => one.y, 16);
+  const [z0, z1] = fit(area.z0, area.z1, (one) => one.z, 20);
+  return { world: area.world, x0, y0, z0, x1, y1, z1 };
+}
+
 export function worldOfRealm(realm: string) {
   if (realm === "overworld") return "minecraft:overworld";
   if (realm === "nether") return "minecraft:the_nether";

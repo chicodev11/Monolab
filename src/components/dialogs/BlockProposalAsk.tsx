@@ -1,7 +1,6 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { useEffect } from "react";
 import type { BlockProposal } from "../../lib/bindings";
-import { useAlpha, useFlag } from "../../lib/alpha";
 import { lookAtProposal, useBlockProposals, useLookedProposal } from "../../lib/blockProposals";
 import { tr } from "../../lib/i18n";
 import { jumpToMap } from "../../lib/mapJump";
@@ -11,8 +10,6 @@ import { ProposalLines, useProposalAnswer } from "../map/ProposalPanel";
 export function BlockProposalAsk({ onError, onAway }: { onError: (message: string) => void; onAway: (proposal: BlockProposal) => void }) {
   const all = useBlockProposals();
   const looked = useLookedProposal();
-  const alpha = useAlpha();
-  const deep = useFlag("deep3d");
   const first = all[0];
   const newest = all.at(-1);
   const { busy, answer } = useProposalAnswer(first, onError);
@@ -36,6 +33,7 @@ export function BlockProposalAsk({ onError, onAway }: { onError: (message: strin
           </RadixDialog.Title>
           <RadixDialog.Description asChild>
             <p className="modal-copy">
+              {first.step && <strong className="proposal-step">{first.step}</strong>}
               {first.note && <span className="proposal-note">{first.note}</span>}
               {tr("{0} blocks would change on {1}. You can undo it afterwards.", [(first.blocks ?? 0).toLocaleString(), shownServerName(first.serverName)])}
             </p>
@@ -45,11 +43,9 @@ export function BlockProposalAsk({ onError, onAway }: { onError: (message: strin
             <button type="button" className="button secondary" disabled={busy} onClick={() => void answer(false)}>
               {tr("Deny")}
             </button>
-            {alpha && deep && (
-              <button type="button" className="button secondary" disabled={busy} onClick={see}>
-                {tr("See it in 3D")}
-              </button>
-            )}
+            <button type="button" className="button secondary" disabled={busy} onClick={see}>
+              {tr("See it in 3D")}
+            </button>
             <button type="button" className="button primary" disabled={busy} onClick={() => void answer(true)}>
               {busy ? tr("Placing blocks…") : tr("Allow")}
             </button>

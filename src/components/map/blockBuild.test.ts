@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIRST_BUILD, areaOf, blocksIn, castCells, drawingOf, editOf, fullName, gives, passes, type Cell } from "./blockBuild";
+import { FIRST_BUILD, MOST_BLOCKS, MOST_EDITS, areaOf, blocksIn, castCells, drawingOf, editOf, fullName, gives, passes, portionOf, type Cell } from "./blockBuild";
 
 describe("picking a block", () => {
   const floor = (_x: number, y: number) => y === 63;
@@ -38,6 +38,15 @@ describe("area changes", () => {
     expect(editOf({ ...build, act: "replace", only: "create:shaft" })?.only).toBe("create:shaft");
     expect(editOf({ ...build, to: null })).toBeNull();
     expect(blocksIn([{ area: areaOf(from, to), block: "", only: "" }])).toBe(3 * 7 * 7);
+  });
+
+  it("sends big changes in parts the add-on takes", () => {
+    const one = { area: [0, 0, 0, 0, 0, 0] as [number, number, number, number, number, number], block: "stone", only: "" };
+    const big = { ...one, area: [0, 0, 0, MOST_BLOCKS / 2, 0, 0] as [number, number, number, number, number, number] };
+    expect(portionOf([])).toBe(0);
+    expect(portionOf([one, one])).toBe(2);
+    expect(portionOf(Array.from({ length: MOST_EDITS + 5 }, () => one))).toBe(MOST_EDITS);
+    expect(portionOf([big, big, one])).toBe(1);
   });
 
   it("draws small changes with an empty rim and lets later ones win", () => {

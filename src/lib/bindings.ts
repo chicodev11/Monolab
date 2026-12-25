@@ -96,7 +96,7 @@ export const commands = {
 	teamPresence: (id: string) => __TAURI_INVOKE<string[]>("team_presence", { id }),
 	monolinkTeamAgents: (team: string, instance: string, on: boolean, people: string[]) => __TAURI_INVOKE<TeamLink[]>("monolink_team_agents", { team, instance, on, people }),
 	blockProposals: () => __TAURI_INVOKE<BlockProposal[]>("block_proposals"),
-	answerBlockProposal: (id: string, allow: boolean) => __TAURI_INVOKE<RollbackResult>("answer_block_proposal", { id, allow }),
+	answerBlockProposal: (id: string, allow: boolean, reply: string) => __TAURI_INVOKE<RollbackResult>("answer_block_proposal", { id, allow, reply }),
 	structureShots: () => __TAURI_INVOKE<ShotAsk[]>("structure_shots"),
 	answerStructureShot: (id: string, shot: Shot) => __TAURI_INVOKE<void>("answer_structure_shot", { id, shot }),
 	teamAgentAsks: () => __TAURI_INVOKE<AgentAsk[]>("team_agent_asks"),
@@ -128,6 +128,8 @@ export const commands = {
 	restorePlayerSave: (id: string, uuid: string, source: string, fileName: string, parts: PlayerParts) => __TAURI_INVOKE<null>("restore_player_save", { id, uuid, source, fileName, parts }),
 	changePlayerAdvancements: (id: string, change: AdvancementChange) => __TAURI_INVOKE<null>("change_player_advancements", { id, change }),
 	blockLog: (id: string, day: string, player: string, world: string) => __TAURI_INVOKE<BlockLogPage>("block_log", { id, day, player, world }),
+	blockFilm: (id: string, world: string, area: [number, number, number, number, number, number], days: string[]) => __TAURI_INVOKE<BlockLogPage>("block_film", { id, world, area, days }),
+	miningReport: (id: string, days: number) => __TAURI_INVOKE<MiningReport>("mining_report", { id, days }),
 	itemLog: (id: string, day: string, player: string) => __TAURI_INVOKE<ItemLogPage>("item_log", { id, day, player }),
 	startBlockEdit: (id: string, ask: BlockEditAsk) => __TAURI_INVOKE<number>("start_block_edit", { id, ask }),
 	startBlockRollback: (id: string, ask: RollbackAsk, preview: boolean) => __TAURI_INVOKE<number>("start_block_rollback", { id, ask, preview }),
@@ -492,6 +494,7 @@ export const commands = {
 	exportMrpack: (id: string, target: string) => __TAURI_INVOKE<number>("export_mrpack", { id, target }),
 	exportMrpackDownload: (id: string) => __TAURI_INVOKE<Handed>("export_mrpack_download", { id }),
 	exportSettings: (target: string, display: string | null) => __TAURI_INVOKE<number>("export_settings", { target, display }),
+	saveFilm: (target: string, film: string) => __TAURI_INVOKE<null>("save_film", { target, film }),
 	saveMapPng: (target: string, png: string) => __TAURI_INVOKE<null>("save_map_png", { target, png }),
 	importSettings: (source: string) => __TAURI_INVOKE<ImportSummary>("import_settings", { source }),
 	listPanelHosts: () => __TAURI_INVOKE<PanelHostView[]>("list_panel_hosts"),
@@ -993,6 +996,7 @@ export type BlockProposal = {
 	serverName: string,
 	world: string,
 	note: string,
+	step: string,
 	edits: BlockEdit[],
 	blocks: number,
 	unloaded: number,
@@ -2044,6 +2048,24 @@ export type Masked = {
 	secrets: number,
 };
 
+export type Miner = {
+	player: string,
+	uuid: string,
+	stone: number,
+	veins: number,
+	typical: number | null,
+	level: MiningLevel,
+	finds: OreFind[],
+};
+
+export type MiningLevel = "high" | "watch" | "usual";
+
+export type MiningReport = {
+	days: string[],
+	miners: Miner[],
+	more: boolean,
+};
+
 export type ModRef = {
 	project: number,
 	file: number,
@@ -2150,6 +2172,17 @@ export type NbtView = {
 export type OpenFile = {
 	path: string,
 	people: string[],
+};
+
+export type OreFind = {
+	at: number,
+	world: string,
+	x: number,
+	y: number,
+	z: number,
+	ore: string,
+	blocks: number,
+	dug: number,
 };
 
 export type Pack = {

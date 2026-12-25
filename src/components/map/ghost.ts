@@ -20,10 +20,10 @@ class Layer {
   private boxes: (THREE.InstancedMesh | THREE.LineSegments)[] = [];
   constructor(private origin: { x: number; z: number }, private paint: Draw, private changed: () => void) {}
 
-  show(edits: BlockEdit[], drawn = true) {
+  show(edits: BlockEdit[], drawn = true, frames = edits) {
     const turn = ++this.turn;
     this.empty();
-    const shown = edits.slice(0, MOST_BOXES);
+    const shown = frames.slice(0, MOST_BOXES);
     for (const breaking of [false, true]) this.box(shown.filter((one) => isAir(one.block) === breaking), breaking);
     const drawing = drawn ? drawingOf(edits) : null;
     if (drawing)
@@ -100,8 +100,8 @@ export class Ghost {
     this.group.add(this.plans.group, this.cursor.group);
   }
 
-  plan(edits: BlockEdit[]) {
-    this.plans.show(edits);
+  plan(edits: BlockEdit[], frames?: BlockEdit[]) {
+    this.plans.show(edits, true, frames);
   }
 
   hover(cell: Cell | null, block: string) {

@@ -7,6 +7,7 @@ import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSum
 import { chatEntry, lastUsage, savedCodeMode, savedCompactAt, useCompactAt, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
 import { NO_SERVER } from "../../lib/teamServers";
 import { jumpToMap, spotOfLink } from "../../lib/mapJump";
+import { takeAgentAsk, useAgentAsk } from "../../lib/agentAsk";
 import { useAgentScreen, withScreen } from "../../lib/agentScreen";
 import { turnChanges } from "../../lib/turnChanges";
 import { Icon } from "../ui/Icon";
@@ -808,6 +809,12 @@ export function ClaudeChat({
     })();
   }, [model, onError, open, setModel]);
 
+  const asked = useAgentAsk();
+  useEffect(() => {
+    if (!asked || asked.server !== server.id || !takeAgentAsk(asked)) return;
+    setDraft((was) => (was.trim() ? `${was}\n\n${asked.text}` : asked.text));
+    input.current?.focus();
+  }, [asked, server.id]);
   const seeded = useRef(seed?.serial ?? 0);
   useEffect(() => {
     if (!seed || seed.serial === seeded.current) return;

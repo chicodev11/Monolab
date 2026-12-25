@@ -71,7 +71,7 @@ export function ClipsPanel({ serverId, onOpen }: { serverId: string; onOpen: (cl
 
   const clips = list?.clips ?? [];
   return (
-    <>
+    <section className="dock-part">
       <header>
         <strong>{tr("Recordings")}</strong>
         <Switch checked={!!list?.on} disabled={!list || busy} aria-label={tr("Record deaths, explosions and mass breaking")} onChange={(event) => void take(commands.setClipsOn(serverId, event.target.checked))} />
@@ -107,6 +107,6 @@ export function ClipsPanel({ serverId, onOpen }: { serverId: string; onOpen: (cl
           ))}
         </List>
       )}
-    </>
+    </section>
   );
 }

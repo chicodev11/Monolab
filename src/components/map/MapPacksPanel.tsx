@@ -9,7 +9,7 @@ import { MapPanel } from "./MapPanel";
 
 const chosen = (packs: MapPack[]) => packs.filter((one) => one.on).map((one) => one.id);
 
-export function MapPacksPanel({ serverId, onChange, onClose }: { serverId: string; onChange: () => void; onClose: () => void }) {
+export function MapPacksPanel({ serverId, onChange }: { serverId: string; onChange: () => void }) {
   const [packs, setPacks] = useState<MapPack[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,9 +57,8 @@ export function MapPacksPanel({ serverId, onChange, onClose }: { serverId: strin
   return (
     <MapPanel
       title={tr("Resource packs")}
-      onClose={onClose}
       tools={
-        <button type="button" className="map-tool" data-tip={tr("Add resource pack")} aria-label={tr("Add resource pack")} disabled={busy || !packs} onClick={() => void add()}>
+        <button type="button" className="world-side-icon" data-tip={tr("Add resource pack")} aria-label={tr("Add resource pack")} disabled={busy || !packs} onClick={() => void add()}>
           <Icon name="plus" />
         </button>
       }
@@ -87,7 +86,7 @@ export function MapPacksPanel({ serverId, onChange, onClose }: { serverId: strin
               }
             />
             {!one.ofServer && (
-              <button type="button" className="map-tool" data-tip={tr("Remove")} aria-label={tr("Remove {0}", [one.name])} disabled={busy} onClick={() => void take(() => commands.removeMapPack(serverId, one.id))}>
+              <button type="button" className="world-side-icon" data-tip={tr("Remove")} aria-label={tr("Remove {0}", [one.name])} disabled={busy} onClick={() => void take(() => commands.removeMapPack(serverId, one.id))}>
                 <Icon name="trash" />
               </button>
             )}

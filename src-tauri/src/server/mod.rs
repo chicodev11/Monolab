@@ -18,6 +18,7 @@ pub mod launch;
 pub mod liveinv;
 pub mod logs;
 pub mod memo;
+pub mod mining;
 pub mod mojang;
 pub mod msmp;
 pub mod ping;

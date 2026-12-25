@@ -9,13 +9,12 @@ import type { MapPin } from "./pins";
 import { useLivePins, useSmoothPins } from "./pins";
 import { PinBody, deathName, pinClass } from "./MapPins";
 import { layoutPins } from "./pinLayout";
-import { MapRail, MapViewPick, type DeepTool } from "./MapRail";
-import { acrossFrom, type Way } from "./portals";
-import { worldOfRealm } from "./blockArea";
+import { DockPart, useMapHub } from "./mapHub";
+import { MapPanel, ViewRow } from "./MapPanel";
+import { Dropdown } from "../ui/Dropdown";
 import { chunksTip } from "./chunkStats";
-import { onWeb } from "../../lib/bridge";
 import { AreaCard } from "./AreaCard";
-import { colorOf, formatValue, gradient, makeScale, metricHint, type Metric, type Scale, type StatFetch, type StatGrid } from "./chunkStats";
+import { METRICS, colorOf, formatValue, gradient, makeScale, metricHint, metricLabel, type Metric, type Scale, type StatFetch, type StatGrid } from "./chunkStats";
 
 const TILE = 128;
 
@@ -145,9 +144,8 @@ export function WorldMap({
   onMetric: setMetric,
   showGrid,
   onShowGrid,
-  realms,
-  onCross,
-  deepTool = null,
+  onFilm,
+  covered = false,
 }: {
   pins: MapPin[];
   onPick?: (x: number, z: number) => void;
@@ -165,7 +163,9 @@ export function WorldMap({
   players?: string[];
   onSendPlayer?: ((name: string, x: number, z: number) => void) | null;
   dots?: { x: number; z: number; place: boolean }[] | null;
-  onView3d?: ((area: MapArea, whole?: boolean) => void) | null;
+  onView3d?: ((area: MapArea) => void) | null;
+  onFilm?: ((area: MapArea) => void) | null;
+  covered?: boolean;
   onPin?: (pin: MapPin) => void;
   onPinMenu?: (pin: MapPin, x: number, y: number) => void;
   onPlayer?: ((pin: MapPin, x: number, y: number) => void) | null;
@@ -178,9 +178,6 @@ export function WorldMap({
   onMetric: (next: Metric | null) => void;
   showGrid: boolean;
   onShowGrid: (on: boolean) => void;
-  realms?: string[];
-  onCross?: (way: Way) => void;
-  deepTool?: { build: string | null; open: (tool: DeepTool, area: MapArea) => void } | null;
   onDeep?: { span: number; go: (x: number, z: number, span: number) => void } | null;
 }) {
   const drawn = useSmoothPins(useLivePins(pins, feed, realm), true);
@@ -612,8 +609,6 @@ export function WorldMap({
     maxX: Math.floor(corner.x + size.w * bpp) - 1,
     maxZ: Math.floor(corner.z + size.h * bpp) - 1,
   });
-  const inDeep = (tool: DeepTool) => deepTool && { tip: tr("Opens in 3D"), disabled: size.w < 16, onClick: () => deepTool.open(tool, onSight()) };
-  const across = acrossFrom(worldOfRealm(realm), corner.x + (size.w * bpp) / 2, corner.z + (size.h * bpp) / 2);
   const exportArea = async (pick: MapArea) => {
     if (!onExport || exporting) return;
     setExporting(true);
@@ -661,6 +656,10 @@ export function WorldMap({
       setExporting(false);
     }
   };
+  const tell = useMapHub()?.tell;
+  useEffect(() => {
+    if (!covered) tell?.({ sight: () => (size.w < 16 ? null : onSight()), leave: null, watch: null, shot: onExport && size.w >= 16 ? () => void exportArea(onSight()) : null });
+  });
 
   const toWorld = (clientX: number, clientY: number) => {
     const rect = box.current?.getBoundingClientRect();
@@ -908,7 +907,6 @@ export function WorldMap({
       </div>
 
       <div className="map-float map-float-top">
-        {stats && <MapViewPick value={metric} onChange={setMetric} />}
         {metric && (
           <div className="map-float-box map-legend">
             <small>{metricHint(metric)}</small>
@@ -927,28 +925,27 @@ export function WorldMap({
         )}
       </div>
 
-      <MapRail
-        tools={{
-          view: onView3d && { tip: tr("See the screen in 3D"), disabled: size.w < 16, onClick: () => onView3d(onSight(), true) },
-          fly: inDeep("fly"),
-          build: deepTool && deepTool.build !== null && { tip: deepTool.build || tr("Opens in 3D"), disabled: !!deepTool.build, onClick: () => deepTool.open("build", onSight()) },
-          entities: inDeep("entities"),
-          bright: { on: !night, onClick: () => setNight((was) => !was) },
-          pins: { on: showPins, tip: tr("Players and bookmarks"), onClick: () => onShowPins(!showPins) },
-          height: inDeep("height"),
-          xray: inDeep("xray"),
-          cross: size.w >= 16 && across && onCross && (realms ?? []).includes(across.realm) && {
-            tip: tr("Go to the matching place: {0}, {1}", [across.x, across.z]),
-            label: across.realm === "nether" ? tr("Nether") : tr("Overworld"),
-            onClick: () => onCross(across),
-          },
-          grid: { on: showGrid, tip: tr("Chunk borders · thick lines are region files (512 blocks)"), onClick: () => onShowGrid(!showGrid) },
-          chunks: chunks && { on: chunks.on, tip: chunksTip(chunks), onClick: chunks.toggle },
-          past: !onWeb && inDeep("past"),
-          packs: !onWeb && inDeep("packs"),
-          shot: onExport && { tip: exporting ? tr("Saving…") : tr("Save what's on screen as PNG"), disabled: exporting || size.w < 16, onClick: () => void exportArea(onSight()) },
-        }}
-      />
+      {!covered && (
+        <>
+          <DockPart tab="view">
+            {stats && (
+              <MapPanel title={tr("Map colors")}>
+                <Dropdown
+                  value={metric ?? "map"}
+                  options={[{ value: "map", label: tr("Terrain") }, ...METRICS.map((one) => ({ value: one, label: metricLabel(one) }))]}
+                  onChange={(next) => setMetric(next === "map" ? null : (next as Metric))}
+                />
+              </MapPanel>
+            )}
+            <MapPanel title={tr("Show on the map")}>
+              <ViewRow label={tr("Name tags")} hint={tr("Players and bookmarks")} checked={showPins} onChange={() => onShowPins(!showPins)} />
+              <ViewRow label={tr("Night colors")} checked={night} onChange={() => setNight((was) => !was)} />
+              <ViewRow label={tr("Chunk borders")} hint={tr("Thick lines are region files (512 blocks)")} checked={showGrid} onChange={() => onShowGrid(!showGrid)} />
+              {chunks && <ViewRow label={tr("Loaded chunks")} hint={chunksTip(chunks)} checked={chunks.on} onChange={chunks.toggle} />}
+            </MapPanel>
+          </DockPart>
+        </>
+      )}
 
       {area && !selecting && (() => {
         const b = toScreen(area.maxX + 1, area.maxZ + 1);
@@ -1041,6 +1038,12 @@ export function WorldMap({
                 {tr("View in 3D")}
               </button>
             )}
+            {onFilm && (
+              <button className="map-area-action" onClick={() => onFilm(area)}>
+                <Icon name="play" />
+                {tr("Make a timelapse")}
+              </button>
+            )}
             {onRollbackArea && (
               <button className="map-area-action" onClick={() => onRollbackArea(area)}>
                 <Icon name="history" />
@@ -1110,7 +1113,7 @@ export function WorldMap({
 
       <div className="map-float map-float-where map-float-box">
         <span className="map-where">
-          {where ? `X ${where.x}   Z ${where.z}` : tr("Right-click for the menu · right-drag to select an area")}
+          {where ? `X ${where.x}   Z ${where.z}` : tr("Right-drag to select an area")}
           {where && hover && <b className="map-where-value"> · {hover}</b>}
         </span>
         {where && showGrid && (

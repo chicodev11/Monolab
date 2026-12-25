@@ -192,7 +192,6 @@
 .map-legend-bar { height: 8px; border-radius: var(--r-full); }
 .map-legend-ends { display: flex; justify-content: space-between; color: var(--text-2); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
 .map-where-value { font-weight: 600; color: var(--text); }
-.map-view-pick { min-width: 170px; }
 .disk-body { gap: 16px; min-height: 0; display: flex; overflow: hidden; padding-right: 0; flex-direction: column; }
 .disk-kinds { display: grid; gap: 12px; }
 .disk-split { display: flex; gap: 2px; height: 12px; border-radius: var(--r-full); overflow: hidden; }

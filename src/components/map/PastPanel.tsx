@@ -80,7 +80,7 @@ export function pastDate(at: number) {
   return new Date(at * 1000).toLocaleString([], { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-export function PastPanel({ serverId, world, far, shown, onPick, onClose }: { serverId: string; world: string; far: boolean; shown: PastPoint | null; onPick: (point: PastPoint | null) => void; onClose: () => void; }) {
+export function PastPanel({ serverId, world, far, shown, onPick }: { serverId: string; world: string; far: boolean; shown: PastPoint | null; onPick: (point: PastPoint | null) => void }) {
   const [points, setPoints] = useState<PastPoint[] | null>(null);
   const [error, setError] = useState("");
   const [spot, setSpot] = useState<number | null>(null);
@@ -178,7 +178,7 @@ export function PastPanel({ serverId, world, far, shown, onPick, onClose }: { se
   const point = points?.[now] ?? null;
   const label = point ? pastDate(point.at) : tr("Now");
   return (
-    <MapPanel title={tr("Past terrain")} onClose={onClose}>
+    <MapPanel title={tr("Past terrain")}>
       {!far && !!days?.length && (
         <SegmentedControl
           value={mode}

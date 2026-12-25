@@ -44,11 +44,11 @@ export function ProposalLines({ proposal }: { proposal: BlockProposal }) {
 
 export function useProposalAnswer(proposal: BlockProposal | undefined, onError: (message: string) => void) {
   const [busy, setBusy] = useState(false);
-  const answer = async (allow: boolean) => {
+  const answer = async (allow: boolean, reply = "") => {
     if (!proposal || busy) return;
     setBusy(true);
     try {
-      await commands.answerBlockProposal(proposal.id, allow);
+      await commands.answerBlockProposal(proposal.id, allow, reply);
     } catch (cause) {
       onError(editError(cause));
     } finally {

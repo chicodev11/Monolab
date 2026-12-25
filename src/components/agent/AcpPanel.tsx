@@ -8,6 +8,7 @@ import { commands } from "../../lib/ipc";
 import { EmptyState } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
+import { takeAgentAsk, useAgentAsk } from "../../lib/agentAsk";
 import { screenName, useAgentScreen, withScreen } from "../../lib/agentScreen";
 import { turnChanges } from "../../lib/turnChanges";
 import { ChangePreview, changeOf, type AgentChange } from "./ChangePreview";
@@ -169,6 +170,11 @@ export function AcpPanel({
   const [draft, setDraft] = useState("");
   const [choices, setChoices] = useState<{ modes: Choice | null; options: Choice[] }>({ modes: null, options: [] });
   const [install, setInstall] = useState<Install | null>(null);
+  const asked = useAgentAsk();
+  useEffect(() => {
+    if (!asked || asked.server !== server.id || !takeAgentAsk(asked)) return;
+    setDraft((was) => (was.trim() ? `${was}\n\n${asked.text}` : asked.text));
+  }, [asked, server.id]);
   const live = useRef<string>("");
   const scroller = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);

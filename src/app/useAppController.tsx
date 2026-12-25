@@ -2645,7 +2645,7 @@ ${payload.plugin}`;
           </div>
         );
       case "worlds":
-        return <WorldsPage key={one.id} server={one} onInstallAddon={() => installAddon(one)} />;
+        return <WorldsPage key={one.id} server={one} onInstallAddon={() => installAddon(one)} onOpenAgent={() => toggleAgentBeside(true)} />;
       case "players":
         return <PlayersPane key={one.id} server={one} />;
       case "reach":

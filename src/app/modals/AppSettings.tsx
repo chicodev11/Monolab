@@ -16,7 +16,8 @@ import { BackupSettings } from "../../components/servers/ConfigPage";
 import { relativeTime } from "../../lib/format";
 import { MEMORY_CAPS, setMemoryCap, useMemoryCap } from "../../lib/memoryCap";
 import { LOOK_SPEED, setLookSpeed, useLookSpeed } from "../../lib/lookSpeed";
-import { setAlpha, setFlag, useAlpha, useFlag } from "../../lib/alpha";
+import { setFlag, useFlag } from "../../lib/alpha";
+import { setAuto3d, useAuto3d } from "../../lib/auto3d";
 import { StaffSettings } from "../../components/staff/StaffSettings";
 import { useStaff } from "../../lib/service";
 import type { AppController } from "../useAppController";
@@ -24,9 +25,8 @@ import type { AppController } from "../useAppController";
 export function AppSettingsModal({ app }: { app: AppController }) {
   const { confirmAction, appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, trashEntries, trashLook, updateSettings, updateState } = app;
   const memoryCap = useMemoryCap();
-  const alpha = useAlpha();
   const studioOn = useFlag("studio");
-  const deepOn = useFlag("deep3d");
+  const auto3d = useAuto3d();
   const lookSpeed = useLookSpeed();
   const staff = useStaff() && !onWeb;
   return (
@@ -199,39 +199,28 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       <span />
                     </label>
                   </div>
-                  <div className="setting-row">
-                    <div>
-                      <strong>{tr("Block log and 3D map")}</strong>
-                      <small>{tr("Alpha. Shows the block log on the world map, and the 3D view with player replay. Still unfinished: things may look wrong or change.")}</small>
                     </div>
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        aria-label={tr("Block log and 3D map")}
-                        checked={alpha}
-                        onChange={(event) => setAlpha(event.target.checked)}
-                      />
-                      <span />
-                    </label>
-                  </div>
-                  {alpha && (
+                  </section>
+                  )}
+                  {settingsTab === "general" && (
+                  <section className="settings-group">
+                    <h3 className="settings-group-title"><Icon name="map" />{tr("World map")}</h3>
+                    <div className="settings-group-rows">
                   <div className="setting-row">
                     <div>
                       <strong>{tr("3D when zoomed in")}</strong>
-                      <small>{tr("Alpha. The world map turns into 3D once 32 chunks or less fit across the screen. Zoom out to go back.")}</small>
+                      <small>{tr("The world map turns into 3D once 32 chunks or less fit across the screen. Zoom out to go back.")}</small>
                     </div>
                     <label className="switch">
                       <input
                         type="checkbox"
                         aria-label={tr("3D when zoomed in")}
-                        checked={deepOn}
-                        onChange={(event) => setFlag("deep3d", event.target.checked)}
+                        checked={auto3d}
+                        onChange={(event) => setAuto3d(event.target.checked)}
                       />
                       <span />
                     </label>
                   </div>
-                  )}
-                  {alpha && (
                   <div className="setting-row">
                     <div>
                       <strong>{tr("Mouse sensitivity in the 3D map")}</strong>
@@ -252,8 +241,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       <span>{lookSpeed}%</span>
                     </div>
                   </div>
-                  )}
-                  {alpha && !onWeb && <DriveSettings servers={instances.filter((one) => !one.panelHost).map((one) => ({ id: one.id, name: one.name }))} onError={setError} />}
+                  {!onWeb && <DriveSettings servers={instances.filter((one) => !one.panelHost).map((one) => ({ id: one.id, name: one.name }))} onError={setError} />}
                     </div>
                   </section>
                   )}

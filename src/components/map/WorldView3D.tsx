@@ -33,25 +33,26 @@ import type { MapPin } from "./pins";
 import { ChangeLines } from "./changeLines";
 import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
-import { NETHER_FLOOR, PORTALS, acrossFrom, nearestPortal, portalWay, type Way } from "./portals";
+import { NETHER_FLOOR, PORTALS, nearestPortal, portalWay, type Way } from "./portals";
 import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, roofFor, tilt, wish } from "./flight";
 import { drives, SEND_MS, steerOf, type Driver } from "./drive";
 import { EyesHud } from "./EyesHud";
 import { ChunkGrid } from "./chunkGrid";
-import { chunksTip, type Metric } from "./chunkStats";
-import { MapRail, MapViewPick, type DeepTool } from "./MapRail";
-import { MapPanel } from "./MapPanel";
+import { chunksTip } from "./chunkStats";
+import { BarPart, DockPart, useMapHub } from "./mapHub";
+import { MapPanel, ViewRow } from "./MapPanel";
 import { MapPacksPanel } from "./MapPacksPanel";
 import { PastPanel, pastDate } from "./PastPanel";
 import { onWeb } from "../../lib/bridge";
 import { XRAY, XRAY_KINDS, XrayView, savePicks, savedPicks, wantedOf, xrayArea, type XrayKind } from "./xray";
 import { EyesSound } from "./eyesSound";
 import { lookAtProposal, useBlockProposals } from "../../lib/blockProposals";
-import { AIR, FIRST_BUILD, castCells, editOf, fullName, gives, passes, type Build, type Cell } from "./blockBuild";
-import { BuildPanel, ProposalPanel } from "./BuildPanel";
+import { AIR, FIRST_BUILD, PICKED, areaOf, castCells, editOf, fullName, gives, passes, type Build, type Cell } from "./blockBuild";
+import { AgentBuildPanel, BuildDock, BuildPanel, CopyPanel, ProposalPanel, type Craft } from "./BuildPanel";
+import { editsOf, placedArea, sizeOf, useBlockClip } from "./blockClip";
 import { Ghost } from "./ghost";
 import { useBlockEdits } from "./useBlockEdits";
-import { Checkbox } from "../primitives";
+import { Button, Checkbox, Switch } from "../primitives";
 import "./BlockView3D.css";
 
 const TILE = 128;
@@ -132,14 +133,16 @@ function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
 }
 
+const SIGHT = 64;
 const GRID_MS = 500;
 const DOOR_SEEN = 400;
 const CAVE_TILT = 0.55;
 const ROOFED = 8;
 const LAND_ROOM = 6;
 
-export function WorldView3D({ serverId, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null, onPregen = null, onDelete = null, onMetric = null, onExport, showGrid, onShowGrid, chunks = null, tool = null }: {
+export function WorldView3D({ serverId, serverName, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null, onPregen = null, onDelete = null, onAsk, onExport, showGrid, onShowGrid, chunks = null }: {
   serverId: string;
+  serverName: string;
   world: string;
   center: { x: number; z: number };
   span: number;
@@ -162,12 +165,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   onRollback?: ((spot: { x: number; y: number; z: number }) => void) | null;
   onPregen?: ((x: number, z: number) => void) | null;
   onDelete?: ((x: number, z: number) => void) | null;
-  onMetric?: ((next: Metric) => void) | null;
+  onAsk: (text: string) => void;
   onExport: (png: string) => void;
   showGrid: boolean;
   onShowGrid: (on: boolean) => void;
   chunks?: { on: boolean; toggle: () => void; loaded: number[]; forced: number[]; known: boolean } | null;
-  tool?: DeepTool | null;
 }) {
   const shot = useRef<() => string>(() => "");
   const lit = chunks?.on ? chunks.loaded : null;
@@ -209,11 +211,13 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     setEntities(entitiesRef.current);
     showEntities.current();
   };
-  const [packsOpen, setPacksOpen] = useState(false);
+  const hub = useMapHub();
+  const tab = hub?.tab ?? null;
+  const openTab = hub?.open;
+  const tell = hub?.tell;
   const [painting, setPainting] = useState(false);
   const repaint = useRef<() => void>(() => {});
   const packsChanged = useCallback(() => repaint.current(), []);
-  const [pastOpen, setPastOpen] = useState(false);
   const [past, setPast] = useState<PastPoint | null>(null);
   const [travelling, setTravelling] = useState(false);
   const travel = useRef<(file: string) => void>(() => {});
@@ -221,10 +225,6 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     setPast(point);
     travel.current(point?.file ?? "");
   }, []);
-  const closePast = () => {
-    pickPast(null);
-    setPastOpen(false);
-  };
   const [full, setFull] = useState(() => {
     try {
       return localStorage.getItem(BRIGHT_KEY) === "1";
@@ -248,6 +248,12 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   const firstRef = useRef(first);
   const whereIs = useRef<(name: string) => string>(() => "");
   const edits = useBlockEdits(serverId, world);
+  const clip = useBlockClip();
+  const clipRef = useRef(clip);
+  useEffect(() => {
+    clipRef.current = clip;
+  }, [clip]);
+  const [craft, setCraft] = useState<Craft>("blocks");
   const [build, setBuild] = useState<Build | null>(null);
   const lastBuild = useRef(FIRST_BUILD);
   const buildRef = useRef<Build | null>(null);
@@ -268,28 +274,36 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   const proposal = proposals.find((one) => one.server === serverId && one.world === world);
   const [hiddenProposal, setHiddenProposal] = useState("");
   const shownProposal = proposal && proposal.id !== hiddenProposal ? proposal : undefined;
+  const shownProposalId = shownProposal?.id ?? "";
   useEffect(() => {
-    if (!shownProposal) return;
-    lookAtProposal(shownProposal.id);
+    if (!shownProposalId) return;
+    lookAtProposal(shownProposalId);
+    openTab?.("build");
     return () => lookAtProposal("");
-  }, [shownProposal]);
-  const plannedEdits = useMemo(() => {
-    const area = build && editOf(build);
-    return [...(shownProposal?.edits ?? []), ...edits.waiting, ...(area ? [area] : [])];
-  }, [build, shownProposal, edits.waiting]);
-  const plannedRef = useRef(plannedEdits);
+  }, [shownProposalId, openTab]);
+  const pasting = build?.mode === "paste";
+  const pasteAt = pasting ? build.from : null;
+  const pasteTurn = build?.turn ?? 0;
+  const pasteClear = !!build?.clear;
+  const pasted = useMemo(() => (clip && pasteAt ? editsOf(clip, pasteAt, pasteTurn, pasteClear) : []), [clip, pasteAt, pasteTurn, pasteClear]);
+  const planned = useMemo((): { edits: BlockEdit[]; frames?: BlockEdit[] } => {
+    if (clip && pasteAt) return { edits: pasted.filter((one) => one.block !== AIR), frames: [{ area: placedArea(clip, pasteAt, pasteTurn), block: PICKED, only: PICKED }] };
+    const picked = build?.mode === "pick" && build.from && build.to ? { area: areaOf(build.from, build.to), block: PICKED, only: PICKED } : null;
+    const area = picked ?? (build && editOf(build));
+    return { edits: [...(shownProposal?.edits ?? []), ...edits.waiting, ...(area ? [area] : [])] };
+  }, [build, clip, pasteAt, pasteTurn, pasted, shownProposal, edits.waiting]);
+  const plannedRef = useRef(planned);
   const showPlan = useRef<() => void>(() => {});
   useEffect(() => {
-    plannedRef.current = plannedEdits;
+    plannedRef.current = planned;
     showPlan.current();
-  }, [plannedEdits, build?.mode, build?.from]);
+  }, [planned, build?.mode, build?.from]);
   const [xray, setXray] = useState(false);
   const [picks, setPicks] = useState(savedPicks);
   const xrayRef = useRef<XrayKind[]>([]);
   const showXray = useRef<() => void>(() => {});
   const seeThrough = (on: boolean, next: XrayKind[]) => {
     setXray(on);
-    if (on) setPacksOpen(false);
     setPicks(next);
     savePicks(next);
     xrayRef.current = on ? next : [];
@@ -312,7 +326,6 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
   const [range, setRange] = useState({ low: LOWEST[world] ?? -64, high: LOWEST[world] ?? -64 });
   const [cut, setCut] = useState<number | null>(null);
   const [digging, setDigging] = useState(false);
-  const [heightOpen, setHeightOpen] = useState(false);
   const slice = useRef<(next: number | null) => void>(() => {});
   const back = useRef<() => void>(() => {});
   const zoom = useRef<(by: number) => void>(() => {});
@@ -363,7 +376,6 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     } catch {
     }
   };
-  const across = acrossFrom(world, where.x, where.z);
   const eyesOn = watching?.eyes ? watching.name : "";
   const layered = !flying && !eyesOn && range.high > range.low + 1;
   const [mayDrive, setMayDrive] = useState(false);
@@ -386,24 +398,14 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     const timer = window.setTimeout(() => setDriveNote(""), DRIVE_NOTE_MS);
     return () => window.clearTimeout(timer);
   }, [driveNote]);
-  const toolRef = useRef(tool);
-  const startTool = useRef<(next: DeepTool) => void>(() => {});
+  const building = tab === "build" && !!mayBuild && (!mayBuild.why || craft === "copy") && !eyesOn && !past && !loading;
   useEffect(() => {
-    startTool.current = (next) => {
-      if (next === "fly") flight.current(true);
-      else if (next === "build") putBuild({ ...lastBuild.current, from: null, to: null });
-      else if (next === "height") setHeightOpen(true);
-      else if (next === "xray") seeThrough(true, picks);
-      else if (next === "past") setPastOpen(true);
-      else if (next === "packs") setPacksOpen(true);
-    };
-  });
-  useEffect(() => {
-    if (loading || !toolRef.current) return;
-    const next = toolRef.current;
-    toolRef.current = null;
-    startTool.current(next);
-  }, [loading]);
+    if (!building) changeBuild.current(null);
+    else {
+      const mode = craft === "blocks" ? "area" : craft === "copy" && clipRef.current ? "paste" : "pick";
+      changeBuild.current({ ...lastBuild.current, mode, from: null, to: null, turn: 0 });
+    }
+  }, [building, craft]);
   const viewed = view !== null;
   useEffect(() => {
     setSilent(false);
@@ -420,6 +422,15 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     setWatching(next);
     look.current(next);
   };
+
+  useEffect(() => {
+    tell?.({
+      sight: () => ({ minX: where.x - SIGHT, minZ: where.z - SIGHT, maxX: where.x + SIGHT - 1, maxZ: where.z + SIGHT - 1 }),
+      leave: () => back.current(),
+      watch: choose,
+      shot: loading ? null : () => onExport(shot.current()),
+    });
+  });
 
   useEffect(() => {
     const element = host.current;
@@ -1301,10 +1312,16 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     const targetOf = (now: Build, spot: { x: number; y: number }): Cell | null => {
       const hit = aimed(spot);
       if (!hit) return null;
-      if (now.mode !== "place" || gives(nameAt(...hit.cell))) return hit.cell;
+      if ((now.mode !== "place" && now.mode !== "paste") || gives(nameAt(...hit.cell))) return hit.cell;
       return hit.cell.map((one, axis) => one + hit.face[axis]) as Cell;
     };
-    const blockOf = (now: Build) => (now.mode === "break" || (now.mode === "area" && now.act === "clear") ? AIR : fullName(now.block));
+    const blockOf = (now: Build) => now.mode === "pick" || now.mode === "paste" ? PICKED : (now.mode === "break" || (now.mode === "area" && now.act === "clear") ? AIR : fullName(now.block));
+    const pasteSpot = (now: Build, cell: Cell): Cell | null => {
+      const held = clipRef.current;
+      if (!held) return null;
+      const [width, , depth] = sizeOf(held, now.turn);
+      return [cell[0] - Math.floor(width / 2), cell[1], cell[2] - Math.floor(depth / 2)];
+    };
     const portalUnder = (event: { clientX: number; clientY: number }) => {
       const hit = aimed({ x: event.clientX, y: event.clientY });
       return hit ? crossing.current(nameAt(...hit.cell), hit.cell[0], hit.cell[2]) : null;
@@ -1324,10 +1341,19 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       hovering = 0;
       const now = buildRef.current;
       const cell = now && hoverAt && !pastFile && !watchingRef.current?.eyes ? targetOf(now, hoverAt) : null;
-      if (now?.mode === "area" && now.from && !now.to && cell) {
+      if (now?.mode === "paste") {
+        ghost.hover(null, "");
+        const spot = !now.from && cell && pasteSpot(now, cell);
+        if (!spot || !clipRef.current) return;
+        const [x0, y0, z0, x1, y1, z1] = placedArea(clipRef.current, spot, now.turn);
+        ghost.stretch([x0, y0, z0], [x1, y1, z1], PICKED);
+        return;
+      }
+      const boxed = now?.mode === "area" || now?.mode === "pick";
+      if (now && boxed && now.from && !now.to && cell) {
         ghost.hover(null, "");
         ghost.stretch(now.from, cell, blockOf(now));
-      } else ghost.hover(now?.mode === "area" && now.to ? null : cell, now ? blockOf(now) || AIR : "");
+      } else ghost.hover(boxed && now?.to ? null : cell, now ? blockOf(now) || AIR : "");
     };
     const pointedAt = (event: PointerEvent) => {
       if (press) press.moved += Math.abs(event.movementX) + Math.abs(event.movementY);
@@ -1346,7 +1372,11 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       if (!from || !now || event.button !== 0 || pastFile || from.moved > TAP_PX * 2 || Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP_PX) return;
       const cell = targetOf(now, { x: event.clientX, y: event.clientY });
       if (!cell) return;
-      if (now.mode === "area") {
+      if (now.mode === "paste") {
+        changeBuild.current({ ...now, from: pasteSpot(now, cell) });
+        return;
+      }
+      if (now.mode === "area" || now.mode === "pick") {
         changeBuild.current(now.from && !now.to ? { ...now, to: cell } : { ...now, from: cell, to: null });
         return;
       }
@@ -1356,9 +1386,9 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
     showPlan.current = () => {
       const now = buildRef.current;
       deep.hold(!!now);
-      ghost.plan(plannedRef.current);
+      ghost.plan(plannedRef.current.edits, plannedRef.current.frames);
       if (!now) ghost.hover(null, "");
-      else if (now.mode === "area" && now.from && !now.to) ghost.stretch(now.from, now.from, blockOf(now));
+      else if ((now.mode === "area" || now.mode === "pick") && now.from && !now.to) ghost.stretch(now.from, now.from, blockOf(now));
       draw();
     };
     let nextAsk = 0;
@@ -2083,49 +2113,47 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
       {driving && <p className="drive-help">{tr("WASD to walk, Space to jump, hold and drag to look, click to hit, right-click to use a block, Esc to stop")}</p>}
       {driveNote && <p className="eyes-note" role="status">{driveNote}</p>}
       {eyesOn && !view && silent && <p className="eyes-note">{tr("Health, hotbar and sounds need Monolab add-on 47 or later on a Paper server.")}</p>}
-      <MapRail
-        tools={{
-          view: { icon: "map", label: tr("Map"), tip: tr("Back to the map"), onClick: () => back.current() },
-          fly: { on: flying, disabled: loading, onClick: () => flight.current(!flying) },
-          build: mayBuild && !eyesOn && { on: !!build, disabled: loading || !!past || (!build && !!mayBuild.why), tip: mayBuild.why || undefined, onClick: () => putBuild(build ? null : { ...lastBuild.current, from: null, to: null }) },
-          entities: { on: entities, onClick: toggleEntities },
-          bright: { on: full, onClick: toggleFull },
-          pins: { on: showPins, tip: tr("Players and bookmarks"), onClick: () => onShowPins(!showPins) },
-          height: layered && { open: heightOpen || cut !== null, label: cut === null ? undefined : `Y ${cut}`, onClick: () => setHeightOpen(!heightOpen) },
-          xray: { on: xray, disabled: loading, onClick: () => seeThrough(!xray, picks) },
-          cross: across && realms.includes(across.realm) && {
-            disabled: loading,
-            tip: tr("Go to the matching place: {0}, {1}", [across.x, across.z]),
-            label: across.realm === "nether" ? tr("Nether") : tr("Overworld"),
-            onClick: () => onCross(across),
-          },
-          grid: { on: showGrid, tip: tr("Chunk borders · thick lines are region files (512 blocks)"), onClick: () => onShowGrid(!showGrid) },
-          chunks: chunks && { on: chunks.on, tip: chunksTip(chunks), onClick: chunks.toggle },
-          past: !onWeb && { open: pastOpen, disabled: loading, onClick: () => (pastOpen ? closePast() : setPastOpen(true)) },
-          packs: !onWeb && {
-            open: packsOpen,
-            disabled: loading,
-            onClick: () => {
-              if (!packsOpen && xray) seeThrough(false, picks);
-              setPacksOpen(!packsOpen);
-            },
-          },
-          shot: { disabled: loading, tip: tr("Save what's on screen as PNG"), onClick: () => onExport(shot.current()) },
-          sound: !!eyesOn && { icon: muted ? "volume-off" : "volume", on: !muted, onClick: toggleMute },
-        }}
-      />
-      {onMetric && !flying && (
-        <div className="map-float map-float-top">
-          <MapViewPick
-            value={null}
-            onChange={(next) => {
-              if (!next) return;
-              onMetric(next);
-              back.current();
-            }}
-          />
-        </div>
-      )}
+      <BarPart>
+        <Button icon="ghost" className={flying ? "on" : ""} aria-pressed={flying} disabled={loading} onClick={() => flight.current(!flying)}>
+          {tr("Fly around")}
+        </Button>
+      </BarPart>
+      <DockPart tab="view">
+        <MapPanel title={tr("Show on the map")}>
+          <ViewRow label={tr("Name tags")} hint={tr("Players and bookmarks")} checked={showPins} onChange={() => onShowPins(!showPins)} />
+          <ViewRow label={tr("Entities")} checked={entities} onChange={toggleEntities} />
+          <ViewRow label={tr("Full bright")} hint={tr("Lights up caves and nights")} checked={full} onChange={toggleFull} />
+          <ViewRow label={tr("Chunk borders")} hint={tr("Thick lines are region files (512 blocks)")} checked={showGrid} onChange={() => onShowGrid(!showGrid)} />
+          {chunks && <ViewRow label={tr("Loaded chunks")} hint={chunksTip(chunks)} checked={chunks.on} onChange={chunks.toggle} />}
+        </MapPanel>
+        {layered && <HeightPanel low={range.low + 1} high={range.high} cut={cut} busy={digging} onCut={cutTo} />}
+        <MapPanel title={tr("X-ray")} tools={<Switch checked={xray} disabled={loading} aria-label={tr("X-ray")} onChange={(event) => seeThrough(event.target.checked, picks)} />}>
+          {xray && (
+            <div className="xray-kinds">
+              {XRAY_KINDS.map((kind) => (
+                <Checkbox
+                  key={kind}
+                  checked={picks.includes(kind)}
+                  onChange={(event) => seeThrough(true, XRAY_KINDS.filter((one) => (one === kind ? event.target.checked : picks.includes(one))))}
+                  label={<><i className="xray-dot" style={{ background: `#${XRAY[kind].color.toString(16).padStart(6, "0")}` }} />{xrayLabel(kind)}</>}
+                />
+              ))}
+            </div>
+          )}
+        </MapPanel>
+        {!onWeb && <MapPacksPanel serverId={serverId} onChange={packsChanged} />}
+      </DockPart>
+      <DockPart tab="time">{!onWeb && <PastPanel serverId={serverId} world={world} far={remote} shown={past} onPick={pickPast} />}</DockPart>
+      <DockPart tab="build">
+        {shownProposal && <ProposalPanel key={shownProposal.id} proposal={shownProposal} onClose={() => setHiddenProposal(shownProposal.id)} />}
+        {mayBuild && (
+          <BuildDock craft={craft} onCraft={setCraft} why={(craft === "copy" ? "" : mayBuild.why) || (past ? tr("Go back to now to build.") : "")}>
+            {build && craft === "blocks" && <BuildPanel build={build} version={artVersion} edits={edits} onBuild={putBuild} />}
+            {build && craft === "copy" && <CopyPanel why={mayBuild.why} serverId={serverId} serverName={serverName} world={world} build={build} edits={edits} planned={pasted} onBuild={putBuild} />}
+            {build && craft === "agent" && <AgentBuildPanel world={world} build={build} onBuild={putBuild} onAsk={onAsk} />}
+          </BuildDock>
+        )}
+      </DockPart>
       {menu && names.includes(menu.name) && (
         <ContextMenu
           x={menu.x}
@@ -2153,58 +2181,47 @@ export function WorldView3D({ serverId, world, center, span, running, far: remot
           })}
         />
       )}
-      {(build || shownProposal || (!flying && (packsOpen || pastOpen || xray || (heightOpen && layered)))) && (
-        <div className="map-float map-float-panels">
-          {shownProposal && <ProposalPanel key={shownProposal.id} proposal={shownProposal} onClose={() => setHiddenProposal(shownProposal.id)} />}
-          {build && mayBuild && <BuildPanel build={build} version={artVersion} edits={edits} why={mayBuild.why} onBuild={putBuild} onClose={() => putBuild(null)} />}
-          {!flying && <>
-          {heightOpen && layered && <HeightPanel low={range.low + 1} high={range.high} cut={cut} busy={digging} onCut={cutTo} onClose={() => setHeightOpen(false)} />}
-          {pastOpen && <PastPanel serverId={serverId} world={world} far={remote} shown={past} onPick={pickPast} onClose={closePast} />}
-          {xray && (
-            <MapPanel title={tr("X-ray")} onClose={() => seeThrough(false, picks)}>
-              <div className="xray-kinds">
-                {XRAY_KINDS.map((kind) => (
-                  <Checkbox
-                    key={kind}
-                    checked={picks.includes(kind)}
-                    onChange={(event) => seeThrough(true, XRAY_KINDS.filter((one) => (one === kind ? event.target.checked : picks.includes(one))))}
-                    label={<><i className="xray-dot" style={{ background: `#${XRAY[kind].color.toString(16).padStart(6, "0")}` }} />{xrayLabel(kind)}</>}
-                  />
-                ))}
-              </div>
-            </MapPanel>
+      {watching && (
+        <div className="map-float map-float-watch map-float-box">
+          <strong>{watching.name}</strong>
+          <button className={`map-tool ${eyesOn ? "" : "on"}`} aria-pressed={!eyesOn} data-tip={tr("Follow")} aria-label={tr("Follow")} onClick={() => choose({ name: watching.name, eyes: false })}>
+            <Icon name="compass" />
+          </button>
+          <button className={`map-tool ${eyesOn ? "on" : ""}`} aria-pressed={!!eyesOn} data-tip={tr("First person")} aria-label={tr("First person")} onClick={() => choose({ name: watching.name, eyes: true })}>
+            <Icon name="eye" />
+          </button>
+          {eyesOn && mayDrive && viewed && (
+            <button className={`map-tool ${driving ? "on" : ""}`} aria-pressed={driving} data-tip={tr("Control this player")} aria-label={tr("Control this player")} onClick={() => drive.current(!driving)}>
+              <Icon name="gamepad" />
+            </button>
           )}
-          {packsOpen && <MapPacksPanel serverId={serverId} onChange={packsChanged} onClose={() => setPacksOpen(false)} />}
-          </>}
+          {eyesOn && (
+            <button className="map-tool" aria-pressed={!muted} data-tip={tr("Sound")} aria-label={tr("Sound")} onClick={toggleMute}>
+              <Icon name={muted ? "volume-off" : "volume"} />
+            </button>
+          )}
+          <button className="map-tool" data-tip={tr("Stop following")} aria-label={tr("Stop following")} onClick={() => choose(null)}>
+            <Icon name="close" />
+          </button>
         </div>
       )}
-      {names.length > 0 && (
-        <div className="map-float map-float-people map-float-box">
-          {names.map((name) => {
-            const following = watching?.name === name && !watching.eyes;
-            const eyes = watching?.name === name && watching.eyes;
-            return (
-              <div key={name} className="deep-person">
-                <span>{name}</span>
-                <button className={`map-tool ${following ? "on" : ""}`} aria-pressed={following} data-tip={tr("Follow")} aria-label={tr("Follow")} onClick={() => choose(following ? null : { name, eyes: false })}>
-                  <Icon name="compass" />
-                </button>
-                <button className={`map-tool ${eyes ? "on" : ""}`} aria-pressed={eyes} data-tip={tr("First person")} aria-label={tr("First person")} onClick={() => choose(eyes ? null : { name, eyes: true })}>
-                  <Icon name="eye" />
-                </button>
-                {eyes && mayDrive && viewed && (
-                  <button className={`map-tool ${driving ? "on" : ""}`} aria-pressed={driving} data-tip={tr("Control this player")} aria-label={tr("Control this player")} onClick={() => drive.current(!driving)}>
-                    <Icon name="gamepad" />
-                  </button>
-                )}
-              </div>
-            );
-          })}
+      {shownProposal && tab !== "build" && (
+        <div className="map-float map-float-ask">
+          <Button icon="agent" onClick={() => openTab?.("build")}>
+            {tr("See what the agent wants to build")}
+          </Button>
         </div>
       )}
       <div className="map-float map-float-where map-float-box">
         <span className="map-where">{where.y === null ? `X ${where.x}   Z ${where.z}` : `X ${where.x}   Y ${where.y}   Z ${where.z}`}</span>
-        {past && <span className="map-note">{tr("Past: {0}", [pastDate(past.at)])}</span>}
+        {past && (
+          <>
+            <span className="map-note">{tr("Past: {0}", [pastDate(past.at)])}</span>
+            <button type="button" className="link-button" onClick={() => pickPast(null)}>
+              {tr("Back to now")}
+            </button>
+          </>
+        )}
         {live && !past && <span className="block-view-live">{tr("Live")}</span>}
         {saved && !eyesOn && <span className="map-note" data-tip={tr("Faded players and entities stand where the world was last saved.")}>{tr("Faded: last save")}</span>}
         <span className="map-note">{digging ? tr("Reading world files…") : modsWait ? tr("Reading mod files…") : travelling && past ? tr("Reading past terrain…") : painting ? tr("Applying resource packs…") : flying ? tr("WASD to fly, Space and Shift to go up and down, hold and drag to look, Esc to stop") : eyesOn ? "" : tr("Right-drag to turn")}</span>

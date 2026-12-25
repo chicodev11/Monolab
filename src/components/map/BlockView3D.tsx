@@ -15,12 +15,13 @@ import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { SegmentedControl } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
+import { decodeCells } from "./blockClip";
 import { actorName } from "./rollback";
 import "./BlockView3D.css";
 
 type Mode = "before" | "changes" | "replay" | "after";
 type Step = { cell: number; to: number; change: BlockChange };
-type Grid = { box: BlockBox; before: Uint16Array; after: Uint16Array; moved: Map<number, "break" | "place">; steps: Step[]; touched: Set<number> };
+export type Grid = { box: BlockBox; before: Uint16Array; after: Uint16Array; moved: Map<number, "break" | "place">; steps: Step[]; touched: Set<number> };
 type PlayerMove = { at: number; player: string; x: number; y: number; z: number; yaw: number };
 export type Painter = { paint: (list: number[], idOf: (cell: number) => number) => THREE.Group; partial: boolean[]; dispose: () => void };
 type Stage = { scene: THREE.Scene; draw: () => void; base: THREE.Group | null; live: THREE.Group | null; people: THREE.Group; mobs: THREE.Group; painter: Painter | null; dressed: Map<string, Dress> | null };
@@ -53,7 +54,7 @@ function bare(state: string) {
 
 const IGNORED = ["waterlogged", "distance", "persistent", "power"];
 
-function normal(state: string) {
+export function normal(state: string) {
   const name = bare(state);
   const inner = state.includes("[") ? state.slice(state.indexOf("[") + 1).replace(/\]$/, "") : "";
   const props = inner
@@ -64,15 +65,8 @@ function normal(state: string) {
   return props.length ? `${name}[${props.join(",")}]` : name;
 }
 
-function decode(cells: string) {
-  const raw = atob(cells);
-  const out = new Uint16Array(raw.length >> 1);
-  for (let at = 0; at < out.length; at++) out[at] = raw.charCodeAt(at * 2) | (raw.charCodeAt(at * 2 + 1) << 8);
-  return out;
-}
-
-function makeGrid(box: BlockBox, changes: BlockChange[]): Grid {
-  const now = decode(box.cells);
+export function makeGrid(box: BlockBox, changes: BlockChange[]): Grid {
+  const now = decodeCells(box.cells);
   const index = new Map(box.names.map((name, at) => [name, at] as const).reverse());
   const loose = new Map<string, number>();
   box.names.forEach((name, at) => {
@@ -138,7 +132,7 @@ export function shaded<T extends THREE.Object3D>(root: T): T {
   return root;
 }
 
-function where(box: BlockBox, cell: number) {
+export function where(box: BlockBox, cell: number) {
   return { x: cell % box.width, z: Math.floor(cell / box.width) % box.depth, y: Math.floor(cell / (box.width * box.depth)) };
 }
 
@@ -155,7 +149,7 @@ function cubes(box: BlockBox, list: number[], material: THREE.Material, paint: (
   return mesh;
 }
 
-function clearView(box: BlockBox, cells: Uint16Array, focus: THREE.Vector3, away: number) {
+export function clearView(box: BlockBox, cells: Uint16Array, focus: THREE.Vector3, away: number) {
   const { width, height, depth } = box;
   let best = new THREE.Vector3(-1, 1.15, -1.25).normalize();
   let least = Infinity;
@@ -189,7 +183,7 @@ function outlines(box: BlockBox, list: number[], tone: THREE.Color) {
   return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: tone }));
 }
 
-function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void, shared?: Map<string, THREE.Texture>): Painter {
+export function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void, shared?: Map<string, THREE.Texture>): Painter {
   const loader = new THREE.TextureLoader();
   const textures = shared ?? new Map<string, THREE.Texture>();
   const materials = new Map<string, THREE.Material>();
@@ -413,7 +407,7 @@ function makePainter(box: BlockBox, skins: BlockSkins, draw: () => void, shared?
   };
 }
 
-function build(grid: Grid, mode: Mode, painter: Painter | null): THREE.Group {
+export function build(grid: Grid, mode: Mode, painter: Painter | null): THREE.Group {
   const { box } = grid;
   const replay = mode === "replay";
   const cells = mode === "before" || replay ? grid.before : grid.after;
@@ -489,6 +483,26 @@ function buildLive(grid: Grid, count: number, painter: Painter | null): THREE.Gr
       group.add(ghost);
     }
   }
+  return group;
+}
+
+const isPrize = (name: string) => /_ore$|ancient_debris$/.test(bare(name));
+
+function buildPrizes(grid: Grid): THREE.Group {
+  const { box, before } = grid;
+  const ores = [...new Set(grid.steps.filter((one) => one.to === 0 && isPrize(box.names[before[one.cell]])).map((one) => one.cell))];
+  const group = new THREE.Group();
+  if (ores.length) group.add(outlines(box, ores, cssColor("--ok", "#46a758")));
+  return group;
+}
+
+function buildDug(grid: Grid, count: number, painter: Painter | null): THREE.Group {
+  const { box, before } = grid;
+  const list = [...new Set(grid.steps.slice(0, count).filter((one) => one.to === 0 && before[one.cell]).map((one) => one.cell))];
+  const group = new THREE.Group();
+  if (!list.length) return group;
+  if (painter) group.add(painter.paint(list, (cell) => before[cell]));
+  else group.add(cubes(box, list, new THREE.MeshLambertMaterial({ color: 0xffffff }), (cell) => new THREE.Color().setHex(box.colors[before[cell]])));
   return group;
 }
 
@@ -579,14 +593,14 @@ export function BlockView3D({
   area,
   changes: all,
   onClose,
-  inline = false,
+  dig = false,
   clip = null,
 }: {
   serverId: string;
   area: BlockArea;
   changes: BlockChange[];
   onClose: () => void;
-  inline?: boolean;
+  dig?: boolean;
   clip?: Clip | null;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -596,7 +610,7 @@ export function BlockView3D({
   const [moves, setMoves] = useState<PlayerMove[]>([]);
   const players = useMemo(() => [...new Set(all.map((one) => one.player).concat(moves.map((one) => one.player)).filter(Boolean))].sort(), [all, moves]);
   const changes = useMemo(() => (player ? all.filter((one) => one.player === player) : all), [all, player]);
-  const [mode, setMode] = useState<Mode>(clip ? "replay" : all.length && !inline ? "changes" : "after");
+  const [mode, setMode] = useState<Mode>(clip ? "replay" : all.length ? "changes" : "after");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>("4");
@@ -895,10 +909,10 @@ export function BlockView3D({
       now.scene.remove(now.base);
       dispose(now.base);
     }
-    now.base = build(grid, mode, now.painter);
+    now.base = dig ? buildPrizes(grid) : build(grid, mode, now.painter);
     now.scene.add(shaded(now.base));
     now.draw();
-  }, [grid, mode, skins]);
+  }, [grid, mode, skins, dig]);
 
   useEffect(() => {
     const now = stage.current;
@@ -908,12 +922,12 @@ export function BlockView3D({
       dispose(now.live);
       now.live = null;
     }
-    if (mode === "replay") {
-      now.live = buildLive(grid, count, now.painter);
+    if (mode === "replay" || dig) {
+      now.live = dig ? buildDug(grid, mode === "replay" ? count : grid.steps.length, now.painter) : buildLive(grid, count, now.painter);
       now.scene.add(shaded(now.live));
     }
     now.draw();
-  }, [grid, mode, count, skins]);
+  }, [grid, mode, count, skins, dig]);
 
   useEffect(() => {
     const now = stage.current;
@@ -1010,17 +1024,21 @@ export function BlockView3D({
   const talk = useMemo(() => (clip && mode === "replay" ? (clip.chats ?? []).filter((one) => one.at <= time && time - one.at < CHAT_MS).slice(-MOST_CHAT) : []), [clip, mode, time]);
 
   useEffect(() => {
-    if (inline) return;
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [onClose, inline]);
+  }, [onClose]);
 
   const last = count > 0 && grid ? grid.steps[count - 1] : null;
   const canReplay = !!span;
-  const modes: { value: Mode; label: string }[] = canReplay
+  const modes: { value: Mode; label: string }[] = dig
+    ? [
+        { value: "changes", label: tr("Dug path") },
+        { value: "replay", label: tr("Replay") },
+      ]
+    : canReplay
     ? [
         { value: "before", label: tr("Before") },
         { value: "changes", label: tr("Changes") },
@@ -1055,12 +1073,6 @@ export function BlockView3D({
             X {box.x} ~ {box.x + box.width - 1} · Y {box.y} ~ {box.y + box.height - 1} · Z {box.z} ~ {box.z + box.depth - 1}
           </code>
         )}
-        {inline && (
-          <button type="button" className="button secondary small" onClick={onClose}>
-            <Icon name="map" />
-            {tr("Back to the map")}
-          </button>
-        )}
       </div>
       <div className="block-view-stage">
         {error ? (
@@ -1091,7 +1103,7 @@ export function BlockView3D({
             ))}
           </ul>
         )}
-        {grid && mode === "changes" && (
+        {grid && mode === "changes" && !dig && (
           <div className="block-view-legend">
             <span>
               <i className="break" />
@@ -1151,12 +1163,11 @@ export function BlockView3D({
     </>
   );
 
-  if (inline) return <div className="block-view-inline">{body}</div>;
   return (
     <div className="modal-backdrop roomy" onClick={onClose} role="presentation">
-      <div className="add-modal block-view-dialog" onClick={(event) => event.stopPropagation()} role="dialog" aria-label={clip ? tr("Recordings") : all.length ? tr("Block changes in 3D") : tr("3D view")}>
+      <div className="add-modal block-view-dialog" onClick={(event) => event.stopPropagation()} role="dialog" aria-label={clip ? tr("Recordings") : dig ? tr("Dug path") : all.length ? tr("Block changes in 3D") : tr("3D view")}>
         <header>
-          <h3>{clip ? tr("Recordings") : all.length ? tr("Block changes in 3D") : tr("3D view")}</h3>
+          <h3>{clip ? tr("Recordings") : dig ? tr("Dug path") : all.length ? tr("Block changes in 3D") : tr("3D view")}</h3>
           <button className="close" aria-label={tr("Close")} onClick={onClose}>
             <Icon name="close" />
           </button>

@@ -18,7 +18,7 @@ export function DeathsPanel({ on, marks, players, player, heads, onToggle, onPla
   onDelete: (marks: DeathMark[]) => void;
 }) {
   return (
-    <>
+    <section className="dock-part">
       <header>
         <strong>{tr("Death locations")}</strong>
         <span className="world-side-actions">
@@ -65,6 +65,6 @@ export function DeathsPanel({ on, marks, players, player, heads, onToggle, onPla
           ))}
         </List>
       )}
-    </>
+    </section>
   );
 }

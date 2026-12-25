@@ -17,6 +17,7 @@ pub struct BlockProposal {
     pub server_name: String,
     pub world: String,
     pub note: String,
+    pub step: String,
     pub edits: Vec<BlockEdit>,
     pub blocks: u32,
     pub unloaded: u32,
@@ -27,7 +28,7 @@ enum State {
     Waiting,
     Placing,
     Placed(RollbackResult),
-    Denied,
+    Denied(String),
     Failed(String),
 }
 
@@ -84,7 +85,7 @@ pub fn parse(text: &str) -> Result<Vec<BlockEdit>, String> {
     Ok(out)
 }
 
-pub fn propose(app: &AppHandle, server: &str, world: &str, changes: &str, note: &str) -> Result<String, String> {
+pub fn propose(app: &AppHandle, server: &str, world: &str, changes: &str, note: &str, step: &str) -> Result<String, String> {
     let ask = BlockEditAsk { world: world.to_string(), edits: parse(changes)? };
     let found = tauri::async_runtime::block_on(crate::server::commands::run_block_edit(app, server, &ask, true))?;
     if found.ready == 0 {
@@ -105,6 +106,7 @@ pub fn propose(app: &AppHandle, server: &str, world: &str, changes: &str, note: 
             server_name,
             world: ask.world,
             note: note.trim().chars().take(600).collect(),
+            step: step.trim().chars().take(80).collect(),
             edits: ask.edits,
             blocks: found.ready,
             unloaded: found.missing,
@@ -138,7 +140,13 @@ pub fn outcome(server: &str, id: &str) -> Result<String, String> {
                     one.id, done.ready, done.already, done.missing
                 ))
             }
-            State::Denied => {
+            State::Denied(reply) if !reply.is_empty() => {
+                return Ok(format!(
+                    "The user wants proposal {} changed before it is built. Nothing was placed. They wrote: {reply}\nPropose this part again with that change.",
+                    one.id
+                ))
+            }
+            State::Denied(_) => {
                 return Ok(format!("The user said no to proposal {}. Nothing was placed. Ask what they would like instead.", one.id))
             }
             State::Failed(why) => return Err(format!("The user allowed proposal {}, but placing failed: {why}", one.id)),
@@ -163,7 +171,7 @@ pub fn block_proposals() -> Vec<BlockProposal> {
 
 #[tauri::command(async)]
 #[specta::specta]
-pub async fn answer_block_proposal(app: AppHandle, id: String, allow: bool) -> Result<RollbackResult, String> {
+pub async fn answer_block_proposal(app: AppHandle, id: String, allow: bool, reply: String) -> Result<RollbackResult, String> {
     let one = {
         let mut held = lock();
         let found = held
@@ -171,7 +179,7 @@ pub async fn answer_block_proposal(app: AppHandle, id: String, allow: bool) -> R
             .iter_mut()
             .find(|(one, state)| one.id == id && matches!(state, State::Waiting))
             .ok_or("That request isn't waiting any more.")?;
-        found.1 = if allow { State::Placing } else { State::Denied };
+        found.1 = if allow { State::Placing } else { State::Denied(reply.trim().chars().take(1000).collect()) };
         found.0.clone()
     };
     held().1.notify_all();

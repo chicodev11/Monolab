@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
-export type Flag = "alpha" | "studio" | "deep3d";
+export type Flag = "studio";
 
-const KEYS: Record<Flag, string> = { alpha: "monolab-alpha", studio: "monolab-beta-studio", deep3d: "monolab-alpha-deep3d" };
+const KEYS: Record<Flag, string> = { studio: "monolab-beta-studio" };
 const listeners = new Set<() => void>();
 
 function read(flag: Flag) {
@@ -13,7 +13,7 @@ function read(flag: Flag) {
   }
 }
 
-const state: Record<Flag, boolean> = { alpha: read("alpha"), studio: read("studio"), deep3d: read("deep3d") };
+const state: Record<Flag, boolean> = { studio: read("studio") };
 
 export function flagOn(flag: Flag) {
   return state[flag];
@@ -39,6 +39,3 @@ export function useFlag(flag: Flag) {
     () => state[flag],
   );
 }
-
-export const useAlpha = () => useFlag("alpha");
-export const setAlpha = (value: boolean) => setFlag("alpha", value);

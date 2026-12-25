@@ -1282,6 +1282,18 @@ pub(crate) fn delete_bookmark(app: AppHandle, id: String) -> Result<(), String> 
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn save_film(target: String, film: String) -> Result<(), String> {
+    use base64::Engine;
+    let destination = PathBuf::from(target.trim());
+    if destination.extension().is_none_or(|ext| !(ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("webm"))) {
+        return Err("The file name must end with .mp4 or .webm.".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(film.trim()).map_err(|_| "The video data is damaged.".to_string())?;
+    fs::write(&destination, bytes).map_err(|error| format!("Could not save the video: {error}"))
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) fn save_map_png(target: String, png: String) -> Result<(), String> {
     use base64::Engine;
     let destination = PathBuf::from(target.trim());
