@@ -1,3 +1,4 @@
+import { useChatDraft } from "../../lib/chatDraft";
 import { Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
@@ -70,28 +71,6 @@ const MINECRAFT_STARTERS: Starter[] = [
     prompt: "Check this server's security: online-mode, whitelist, operators, exposed ports, RCON and query, and plugin permissions. List what is risky and how to fix it, and change nothing until I agree.",
   },
 ];
-const DRAFT_KEY = "monolab-claude-draft:";
-type Draft = { text: string; attached: string[] };
-const draftPictures = new Map<string, Picture[]>();
-function savedDraft(server: string): Draft {
-  try {
-    const one = JSON.parse(remembered(DRAFT_KEY + server) || "null");
-    if (one && typeof one.text === "string" && Array.isArray(one.attached)) return { text: one.text, attached: one.attached.filter((x: unknown) => typeof x === "string") };
-  } catch {}
-  return { text: "", attached: [] };
-}
-export function addToDraft(server: string, text: string) {
-  const was = savedDraft(server);
-  if (was.text.includes(text)) return;
-  saveDraft(server, { ...was, text: [was.text.trim(), text].filter(Boolean).join("\n\n") });
-}
-function saveDraft(server: string, draft: Draft) {
-  try {
-    if (!draft.text && !draft.attached.length) localStorage.removeItem(DRAFT_KEY + server);
-    else localStorage.setItem(DRAFT_KEY + server, JSON.stringify(draft));
-  } catch {}
-}
-
 export type Engine = "claude" | "codex";
 const keyFor = (key: string, engine: Engine) => (engine === "codex" ? `${key}:codex` : key);
 function savedMode(engine: Engine): Mode {
@@ -533,27 +512,7 @@ export function ClaudeChat({
     [model.items, model.busy],
   );
   const [opening, setOpening] = useState(true);
-  const [draft, setDraft] = useState(() => savedDraft(server.id).text);
-  const [pictures, setPictures] = useState<Picture[]>(() => draftPictures.get(server.id) ?? []);
-  const [attached, setAttached] = useState<string[]>(() => savedDraft(server.id).attached);
-  const draftOwner = useRef(server.id);
-  useEffect(() => {
-    if (draftOwner.current === server.id) return;
-    draftOwner.current = server.id;
-    const saved = savedDraft(server.id);
-    setDraft(saved.text);
-    setAttached(saved.attached);
-    setPictures(draftPictures.get(server.id) ?? []);
-  }, [server.id]);
-  useEffect(() => {
-    if (draftOwner.current !== server.id) return;
-    saveDraft(server.id, { text: draft, attached });
-  }, [server.id, draft, attached]);
-  useEffect(() => {
-    if (draftOwner.current !== server.id) return;
-    if (pictures.length) draftPictures.set(server.id, pictures);
-    else draftPictures.delete(server.id);
-  }, [server.id, pictures]);
+  const { draft, setDraft, attached, setAttached, pictures, setPictures } = useChatDraft<Picture>(server.id, session, opening ? "" : (model.session ?? ""));
   const [dropping, setDropping] = useState(false);
 
   const attachPaths = useCallback(
@@ -566,7 +525,7 @@ export function ClaudeChat({
         onError(String(cause));
       }
     },
-    [onError, server.id],
+    [onError, server.id, setAttached],
   );
 
   useEffect(() => {
@@ -819,7 +778,7 @@ export function ClaudeChat({
     seeded.current = seed.serial;
     setDraft(seed.text);
     input.current?.focus();
-  }, [seed]);
+  }, [seed, setDraft]);
 
   const answer = async (item: Extract<ChatItem, { kind: "permission" }>, choice: "allow" | "always" | "deny", changed?: Record<string, unknown>) => {
     if (!chatRef.current) return;

@@ -1,4 +1,5 @@
 import { askedDone, askedText } from "../../lib/agentAsk";
+import { useChatDraft } from "../../lib/chatDraft";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AcpAgent, AcpOpened } from "../../lib/bindings";
 import type { ChatTodo } from "../../lib/claudeChat";
@@ -167,8 +168,13 @@ export function AcpPanel({
   const [lines, setLines] = useState<Line[]>([]);
   const [asks, setAsks] = useState<Ask[]>([]);
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState(() => askedText(server.id));
-  useEffect(() => askedDone(server.id), [server.id]);
+  const [chatNow, setChatNow] = useState({ from: "", id: "" });
+  const { draft, setDraft } = useChatDraft<never>(server.id, chatId ? `acp:${chatId}` : "acp", chatNow.id && chatNow.from === chatId ? `acp:${chatNow.id}` : "");
+  useEffect(() => {
+    const asked = askedText(server.id);
+    askedDone(server.id);
+    if (asked) setDraft(asked);
+  }, [server.id, setDraft]);
   const [choices, setChoices] = useState<{ modes: Choice | null; options: Choice[] }>({ modes: null, options: [] });
   const [install, setInstall] = useState<Install | null>(null);
   const live = useRef<string>("");
@@ -288,6 +294,7 @@ export function AcpPanel({
       if (live.current) void commands.acpClose(live.current);
       live.current = "";
       chat.current = { id: saved?.id ?? "", sessionId: saved?.sessionId ?? "" };
+      setChatNow({ from: saved?.id ?? "", id: saved?.id ?? "" });
       setOpened(null);
       setLines(saved?.lines ?? []);
       setAsks([]);
@@ -338,7 +345,10 @@ export function AcpPanel({
     const now = linesNow.current;
     const first = now.find((one) => one.kind === "user");
     if (!agent || !first || first.kind !== "user") return;
-    if (!chat.current.id) chat.current.id = newChatId();
+    if (!chat.current.id) {
+      chat.current.id = newChatId();
+      setChatNow({ from: chatId, id: chat.current.id });
+    }
     void commands
       .acpChatSave(server.id, {
         id: chat.current.id,

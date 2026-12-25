@@ -1,5 +1,5 @@
 import { keepAsked, onAgentWanted } from "../../lib/agentAsk";
-import { addToDraft } from "./ClaudeChat";
+import { addToDraft, draftPlace } from "../../lib/chatDraft";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onWantedPlace, placeDone, reportPlace } from "../../lib/navPlace";
 import type { AcpChatMeta, ChatSession } from "../../lib/bindings";
@@ -321,7 +321,7 @@ export function AgentHome({
           if (session) localStorage.setItem(key, "claude");
           const engine = localStorage.getItem(key);
           if (text && engine === "acp") keepAsked(server, text);
-          else if (text) addToDraft(server, text);
+          else if (text) addToDraft(draftPlace(server, session ?? ""), text);
           goRef.current(server, session ?? (engine === "codex" ? NEW_CODEX_CHAT : ""));
         },
       ),
