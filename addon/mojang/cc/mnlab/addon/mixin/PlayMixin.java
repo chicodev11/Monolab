@@ -42,7 +42,8 @@ abstract class PlayMixin {
 
     @Inject(method = "handlePlayerAction", at = @At("HEAD"), cancellable = true, require = 0)
     private void monolab$act(ServerboundPlayerActionPacket packet, CallbackInfo info) {
-        if (Causes.held(player, packet.getSequence(), packet.getPos())) {
+        if (Causes.held(player, packet.getSequence(), packet.getPos())
+                || packet.getAction() == ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK && Causes.punched(player, packet.getPos(), packet.getSequence())) {
             info.cancel();
         }
     }

@@ -81,6 +81,28 @@ final class Bridge {
         return true;
     }
 
+    static boolean operator(ServerPlayer player) {
+        return net.minecraft.commands.Commands.LEVEL_GAMEMASTERS.check(player.permissions());
+    }
+
+    static net.minecraft.network.chat.Style hinted(net.minecraft.network.chat.Style style, Component text) {
+        return style.withHoverEvent(new net.minecraft.network.chat.HoverEvent.ShowText(text));
+    }
+
+    static net.minecraft.network.chat.Style linked(net.minecraft.network.chat.Style style, String action, String value) {
+        try {
+            return style.withClickEvent(switch (action) {
+                case "open_url" -> new net.minecraft.network.chat.ClickEvent.OpenUrl(java.net.URI.create(value));
+                case "suggest_command" -> new net.minecraft.network.chat.ClickEvent.SuggestCommand(value);
+                case "copy_to_clipboard" -> new net.minecraft.network.chat.ClickEvent.CopyToClipboard(value);
+                case "change_page" -> new net.minecraft.network.chat.ClickEvent.ChangePage(Integer.parseInt(value.trim()));
+                default -> new net.minecraft.network.chat.ClickEvent.RunCommand(value);
+            });
+        } catch (IllegalArgumentException bad) {
+            return style;
+        }
+    }
+
     static ServerBossEvent bar(Component text) {
         return new ServerBossEvent(text, BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
     }

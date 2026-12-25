@@ -64,6 +64,8 @@ pub const KINDS: [&str; 34] = [
 ];
 pub const MOST_BYTES: usize = 256 * 1024;
 pub const PUMPKIN_KINDS: [&str; 34] = KINDS;
+pub const MOD_KINDS: [&str; 10] =
+    ["scoreboard", "tab", "motd", "chat", "message", "announcement", "bossbar", "command", "rule", "function"];
 pub const BOSSBAR_COLORS: [&str; 7] = ["pink", "blue", "red", "green", "yellow", "purple", "white"];
 pub const BOSSBAR_STYLES: [&str; 5] = ["progress", "notched_6", "notched_10", "notched_12", "notched_20"];
 pub const HOLOGRAM_BILLBOARDS: [&str; 4] = ["center", "fixed", "vertical", "horizontal"];

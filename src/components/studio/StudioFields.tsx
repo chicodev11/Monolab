@@ -5,7 +5,7 @@ import { onWeb } from "../../lib/bridge";
 import { DropdownMenu, List as RowList, ListRow, Switch, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
-import { ExpansionEventNote, expansionEventOptions, listOf, StepList, StudioExpansions } from "./StudioActions";
+import { ExpansionEventNote, expansionEventOptions, listOf, StepList, StudioExpansions, StudioModded } from "./StudioActions";
 import { MobFields } from "./StudioMobFields";
 import { AssetPick, ItemLookFields, ItemPartFields, lookOf, useAssets } from "./StudioItemFields";
 import { StudioDialogEditor } from "./StudioDialogEditor";
@@ -19,7 +19,7 @@ import { FurnitureFields } from "./StudioFurnitureFields";
 import { defaultGenerator, WorldgenFields } from "./StudioWorldgenFields";
 import { ItemField, ItemPickerSource, ItemSlot } from "./StudioItemPicker";
 import { recipeGrid, withRecipeGrid } from "./studioRecipe";
-import { eventLabel, NO_NAMES, objectOf, RECIPE_TYPES, recipeLabel, RULE_EVENTS, type StudioNames } from "./studioKinds";
+import { eventLabel, NO_NAMES, objectOf, RECIPE_TYPES, recipeLabel, RULE_EVENTS, runsHere, type StudioNames } from "./studioKinds";
 import { DraftText, NumberInput } from "./StudioInputs";
 import { messageRows, type MessageRow } from "./studioMessages";
 import { enchantsFrom, layersFrom, layersText, namesFrom, pairsText, pipeLines, rulesFrom, tidyNames } from "./studioDraft";
@@ -106,7 +106,7 @@ function MessageFields({ data, onChange }: { data: StudioData; onChange: (next: 
               <Switch checked={on} onChange={(event) => turn(row, event.target.checked)} />
             </label>
             {on && <input aria-label={row.label} value={textOf(data, row.key)} onChange={(event) => onChange({ ...data, [row.key]: event.target.value })} spellCheck={false} />}
-            {on && <small>{row.paper ? tr("Tags: {0}. Paper servers only.", [row.tags.join(" ")]) : tr("Tags: {0}", [row.tags.join(" ")])}</small>}
+            {on && <small>{row.paper ? tr("Tags: {0}. Not on Pumpkin.", [row.tags.join(" ")]) : tr("Tags: {0}", [row.tags.join(" ")])}</small>}
           </div>
         );
       });
@@ -707,7 +707,7 @@ export function RuleWhen({ data, onChange }: { data: StudioData; onChange: (next
   const event = textOf(when, "event") || "join";
   const setWhen = (next: StudioData) => onChange({ ...data, when: next });
   const expansions = useContext(StudioExpansions);
-  const eventOptions: { value: string; label: string; hint?: string }[] = [...RULE_EVENTS.map((one) => ({ value: one, label: eventLabel(one) })), ...expansionEventOptions(expansions)];
+  const eventOptions: { value: string; label: string; hint?: string }[] = [...RULE_EVENTS.filter(runsHere(useContext(StudioModded), "events")).map((one) => ({ value: one, label: eventLabel(one) })), ...expansionEventOptions(expansions)];
   if (!eventOptions.some((one) => one.value === event)) eventOptions.push({ value: event, label: event });
   return (
     <>

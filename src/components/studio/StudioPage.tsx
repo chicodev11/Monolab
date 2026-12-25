@@ -11,7 +11,7 @@ import { StudioFields } from "./StudioFields";
 import { StudioGraph } from "./StudioGraph";
 import { hasPreview, StudioPreview, type StudioData } from "./StudioPreview";
 import { StudioAssetLibrary } from "./StudioAssets";
-import { StudioExpansions, useStudioExpansions } from "./StudioActions";
+import { StudioExpansions, StudioModded, useStudioExpansions } from "./StudioActions";
 import { StudioBundles } from "./StudioBundles";
 import { StudioHeldItem } from "./StudioHeldItem";
 import { StudioRuleTest } from "./StudioRuleTest";
@@ -694,7 +694,8 @@ export function StudioPage({
     }
   }
 
-  const section = showAssets ? "settings" : "files";
+  const modded = overview?.root.startsWith("config/") ?? false;
+  const section = showAssets && !modded ? "settings" : "files";
   const goSection = (next: "files" | "settings") => setShowAssets(next === "settings");
   if (!overview && unread) {
     return (
@@ -719,7 +720,7 @@ export function StudioPage({
     return (
       <div className="studio-page">
         {top}
-        <EmptyState icon="sparkles" title={tr("The studio works only on Paper, Purpur, Folia and Leaf servers")} hint={tr("Make a server with one of these cores to use it.")} />
+        <EmptyState icon="sparkles" title={tr("The studio needs a Paper, Purpur, Folia, Leaf, Fabric or NeoForge server")} hint={tr("Make a server with one of these cores to use it.")} />
       </div>
     );
   }
@@ -789,15 +790,17 @@ export function StudioPage({
   return (
     <div ref={page} className="git-page studio-page">
       <div className="wb-head studio-bar">
-        <FilterTabs
-          value={section}
-          onChange={goSection}
-          label={tr("Studio")}
-          options={[
-            { value: "files", label: tr("Files") },
-            { value: "settings", label: tr("Settings") },
-          ]}
-        />
+        {!modded && (
+          <FilterTabs
+            value={section}
+            onChange={goSection}
+            label={tr("Studio")}
+            options={[
+              { value: "files", label: tr("Files") },
+              { value: "settings", label: tr("Settings") },
+            ]}
+          />
+        )}
         <span className="live-spacer" />
         <button type="button" className="button secondary small" data-tip={tr("Share and import")} onClick={() => setBundles(true)}>
           <Icon name="package" />
@@ -1048,6 +1051,7 @@ export function StudioPage({
                 </div>
               )}
               {open.kind === "rule" && !onWeb && parsed && <StudioRuleTest serverId={serverId} rule={open.id} data={parsed} dirty={dirty} />}
+              <StudioModded.Provider value={modded}>
               <StudioExpansions.Provider value={expansions}>
               <StudioSideSlot.Provider value={shownMode !== "nodes" && hasPreview(open.kind) ? sideSlot : null}>
               <div className={`studio-body ${shownMode === "nodes" || !hasPreview(open.kind) ? "nodes" : "with-split"}`} style={shownMode === "nodes" ? undefined : widthVar("--preview-w", previewPane.width)}>
@@ -1087,6 +1091,7 @@ export function StudioPage({
               </div>
               </StudioSideSlot.Provider>
               </StudioExpansions.Provider>
+              </StudioModded.Provider>
             </>
           ) : (
             overview.resources.length > 0 ? (

@@ -36,7 +36,7 @@ final class StudioLive {
 
     void start() {
         try {
-            server = new ServerSocket(0, 8, InetAddress.getLoopbackAddress());
+            server = new ServerSocket(0, 8, InetAddress.getByAddress(new byte[] {127, 0, 0, 1}));
             byte[] bytes = new byte[24];
             new SecureRandom().nextBytes(bytes);
             StringBuilder hex = new StringBuilder();

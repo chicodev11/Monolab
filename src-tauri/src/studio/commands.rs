@@ -112,7 +112,7 @@ pub(crate) fn download_studio_assets(app: AppHandle, id: String) -> Result<Studi
 #[specta::specta]
 pub(crate) async fn studio_asset_list(app: AppHandle, id: String) -> Result<StudioAssetList, String> {
     let instance = instance_by_id(&app, &id)?;
-    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     Ok(StudioAssetList { assets: studio_asset_rows(&app, &instance, root).await, pack: studio_pack_info(&app, &instance, root).await })
 }
 
@@ -128,7 +128,7 @@ pub(crate) async fn studio_asset_add(
     note_writes(&app, &id, "studio_asset_add_upload", &serde_json::json!({ "folder": folder, "file": file }), "host");
     use base64::Engine;
     let instance = instance_by_id(&app, &id)?;
-    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data.as_bytes())
         .map_err(|_| "The file didn't arrive whole. Try again.".to_string())?;
@@ -152,7 +152,7 @@ pub(crate) async fn studio_asset_add_upload(
     unstash(Path::new(&path));
     let bytes = bytes?;
     let instance = instance_by_id(&app, &id)?;
-    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     studio::pack::check_upload(&folder, &file, &bytes)?;
     server_write_bytes(&app, &instance, &format!("{root}/assets/{folder}/{file}"), &bytes).await?;
     let info = studio_pack_write(&app, &instance, root).await?;
@@ -171,7 +171,7 @@ pub(crate) async fn studio_asset_remove(
 ) -> Result<studio::pack::PackInfo, String> {
     note_writes(&app, &id, "studio_asset_remove", &serde_json::json!({ "folder": folder, "file": file }), "host");
     let instance = instance_by_id(&app, &id)?;
-    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     if studio::pack::asset_name(&folder, &file).is_none() {
         return Err("There is no such asset.".into());
     }
@@ -184,7 +184,7 @@ pub(crate) async fn studio_asset_remove(
 pub(crate) async fn studio_asset_image(app: AppHandle, id: String, file: String) -> Result<String, String> {
     use base64::Engine;
     let instance = instance_by_id(&app, &id)?;
-    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     if studio::pack::asset_name("textures", &file).is_none() || !file.ends_with(".png") {
         return Err("There is no such picture.".into());
     }
@@ -196,7 +196,7 @@ pub(crate) async fn studio_asset_image(app: AppHandle, id: String, file: String)
 #[specta::specta]
 pub(crate) async fn studio_pack_build(app: AppHandle, id: String) -> Result<studio::pack::PackInfo, String> {
     let instance = instance_by_id(&app, &id)?;
-    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     studio_pack_write(&app, &instance, root).await
 }
 
@@ -217,7 +217,7 @@ pub(crate) async fn studio_pack_sending(
         return Err("Pick a port from 1024 up.".into());
     }
     let instance = instance_by_id(&app, &id)?;
-    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     let mut info = match studio_pack_info(&app, &instance, root).await {
         Some(info) => info,
         None => studio_pack_write(&app, &instance, root).await?,
@@ -308,7 +308,7 @@ async fn pumpkin_old_advancement_pack(app: &AppHandle, instance: &ServerInstance
 #[specta::specta]
 pub(crate) async fn studio_read(app: AppHandle, id: String, kind: String, name: String) -> Result<studio::StudioFile, String> {
     let instance = instance_by_id(&app, &id)?;
-    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     let path = studio::path_of(root, &kind, &name)?;
     let text = server_text(&app, &instance, &path).await?.ok_or("This file is gone. It may have been deleted elsewhere.")?;
     Ok(studio::StudioFile { hash: studio::hash(&text), text })
@@ -371,7 +371,7 @@ pub(crate) async fn studio_save(
 }
 
 async fn studio_main_world(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
-    let Some(root) = studio_root(instance) else { return Ok(()) };
+    let Some(root) = studio_root(instance).filter(|_| !studio_in_mod(instance)) else { return Ok(()) };
     let files = studio_kind_files(app, instance, root, "world").await;
     let main = studio::main_world(&files).map(str::to_string);
     let (file, before, after) = if addons::pumpkin::is_pumpkin(&instance.core) {
@@ -438,7 +438,7 @@ pub(crate) async fn studio_structure_import(
     use base64::Engine;
     note_writes(&app, &id, "studio_structure_import", &serde_json::json!({ "name": name, "file": file }), "host");
     let instance = instance_by_id(&app, &id)?;
-    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     if !studio::valid_id(&name) {
         return Err("Names may only use a-z, 0-9, - and _ (up to 48).".into());
     }
@@ -505,7 +505,7 @@ pub(crate) async fn studio_sync_targets(app: AppHandle, id: String) -> Result<Ve
 #[specta::specta]
 pub(crate) async fn studio_sync(app: AppHandle, id: String, targets: Vec<String>, mirror: bool) -> Result<Vec<String>, String> {
     let instance = instance_by_id(&app, &id)?;
-    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(&instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     let mut lines = Vec::new();
     for target in targets.iter().filter(|one| **one != id) {
         let Ok(to) = instance_by_id(&app, target) else { continue };
@@ -519,9 +519,9 @@ pub(crate) async fn studio_sync(app: AppHandle, id: String, targets: Vec<String>
 }
 
 async fn studio_copy_to(app: &AppHandle, from: &ServerInstance, root: &str, to: &ServerInstance, mirror: bool) -> Result<String, String> {
-    let to_root = studio_root(to).ok_or("It has no studio (Paper, Purpur, Folia, Leaf or Pumpkin only).")?;
+    let to_root = studio_root(to).ok_or("It has no studio (Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin only).")?;
     let (mut copied, mut removed) = (0usize, 0usize);
-    for kind in studio::KINDS {
+    for kind in studio_kinds(to) {
         let names: Vec<String> = server_names(app, from, &format!("{root}/{kind}"))
             .await
             .into_iter()
@@ -543,14 +543,15 @@ async fn studio_copy_to(app: &AppHandle, from: &ServerInstance, root: &str, to: 
             }
         }
     }
-    let assets = studio_asset_rows(app, from, root).await;
+    let modded = studio_in_mod(to);
+    let assets = if modded { Vec::new() } else { studio_asset_rows(app, from, root).await };
     for asset in &assets {
         let bytes =
             server_bytes(app, from, &format!("{root}/assets/{}/{}", asset.folder, asset.file), studio::pack::MOST_SOUND as u64).await?;
         server_write_bytes(app, to, &format!("{to_root}/assets/{}/{}", asset.folder, asset.file), &bytes).await?;
         copied += 1;
     }
-    if mirror {
+    if mirror && !modded {
         for asset in studio_asset_rows(app, to, to_root).await {
             if !assets.iter().any(|one| one.folder == asset.folder && one.file == asset.file) {
                 server_remove_file(app, to, &format!("{to_root}/assets/{}/{}", asset.folder, asset.file)).await?;
@@ -558,11 +559,13 @@ async fn studio_copy_to(app: &AppHandle, from: &ServerInstance, root: &str, to: 
             }
         }
     }
-    if let Some(ids) = server_text(app, from, &format!("{root}/pack/ids.json")).await? {
-        server_write_text(app, to, &format!("{to_root}/pack/ids.json"), &ids).await?;
+    if !modded {
+        if let Some(ids) = server_text(app, from, &format!("{root}/pack/ids.json")).await? {
+            server_write_text(app, to, &format!("{to_root}/pack/ids.json"), &ids).await?;
+        }
+        studio_main_world(app, to).await?;
+        studio_pack_write(app, to, to_root).await?;
     }
-    studio_main_world(app, to).await?;
-    studio_pack_write(app, to, to_root).await?;
     let applied = if addons::pumpkin::is_pumpkin(&to.core) {
         pumpkin_reload(app, to).await
     } else {
@@ -612,7 +615,7 @@ async fn studio_live_ask(
     answer_file: &str,
     request: impl FnOnce(u64) -> Result<serde_json::Value, String>,
 ) -> Result<serde_json::Value, String> {
-    let root = studio_root(instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis() as u64).unwrap_or(1);
     let request = request(nonce)?;
     server_write_text(app, instance, &format!("{root}/{file}"), &request.to_string()).await?;

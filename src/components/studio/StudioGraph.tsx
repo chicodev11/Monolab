@@ -1,10 +1,10 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
-import { ACTION_TYPES, actionLabel, actionSummary, conditionSummary, expansionTrigger, listOf, newAction, newExpansionStep, StepFields, StudioExpansions, type Expansion } from "./StudioActions";
+import { ACTION_TYPES, actionLabel, actionSummary, conditionSummary, expansionTrigger, listOf, newAction, newExpansionStep, StepFields, StudioExpansions, StudioModded, type Expansion } from "./StudioActions";
 import { RuleWhen } from "./StudioFields";
 import type { StudioData } from "./StudioPreview";
-import { objectOf, whenSummary, type StudioNames } from "./studioKinds";
+import { objectOf, runsHere, whenSummary, type StudioNames } from "./studioKinds";
 import {
   allNodes,
   connect,
@@ -630,6 +630,7 @@ export function StudioGraph({ kind, data, onChange, names }: { kind: string; dat
 }
 
 function AddMenu({ x, y, expansions, onPick, onClose }: { x: number; y: number; expansions: Expansion[]; onPick: (step: StudioData) => void; onClose: () => void }) {
+  const modded = useContext(StudioModded);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -644,7 +645,7 @@ function AddMenu({ x, y, expansions, onPick, onClose }: { x: number; y: number; 
   }, [x, y]);
   const all: { group: string; label: string; hint: string; make: () => StudioData }[] = [
     ...FLOW_TYPES.map((type) => ({ group: tr("Flow"), label: actionLabel(type), hint: type, make: () => newAction(type) })),
-    ...ACTION_TYPES.filter((type) => !(FLOW_TYPES as readonly string[]).includes(type)).map((type) => ({ group: tr("Actions"), label: actionLabel(type, expansions), hint: type, make: () => newAction(type) })),
+    ...ACTION_TYPES.filter((type) => runsHere(modded, "actions")(type) && !(FLOW_TYPES as readonly string[]).includes(type)).map((type) => ({ group: tr("Actions"), label: actionLabel(type, expansions), hint: type, make: () => newAction(type) })),
     ...expansions.flatMap((one) => one.actions.map((step) => ({ group: one.owner, label: step.label, hint: step.type, make: () => newExpansionStep(step) }))),
   ];
   const words = query.trim().toLowerCase();

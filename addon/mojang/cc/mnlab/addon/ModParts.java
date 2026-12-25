@@ -46,10 +46,11 @@ final class ModParts {
     private final MojangEyes eyes;
     private final Rollbacks<BlockState> rollbacks;
     private final Map<UUID, Seen> online = new HashMap<>();
+    private ModStudio studio;
     private boolean broken;
     private long ticks;
 
-    ModParts(MinecraftServer server, Path folder, LiveFeed feed, BiConsumer<String, Throwable> warn) {
+    ModParts(MinecraftServer server, Path folder, String version, LiveFeed feed, BiConsumer<String, Throwable> warn) {
         this.server = server;
         this.warn = warn;
         worker = Executors.newSingleThreadScheduledExecutor(work -> {
@@ -78,12 +79,21 @@ final class ModParts {
             rollbacks.start();
         }
         every(people::flush, 60_000);
+        try {
+            studio = new ModStudio(server, folder, version, warn);
+            every(studio::poll, 2_000);
+            every(studio::tests, 500);
+            every(studio::save, 30_000);
+        } catch (RuntimeException | LinkageError trouble) {
+            studio = null;
+            warn.accept("Couldn't start the studio.", trouble);
+        }
         Causes.start(this);
     }
 
-    static ModParts start(MinecraftServer server, Path folder, LiveFeed feed, BiConsumer<String, Throwable> warn) {
+    static ModParts start(MinecraftServer server, Path folder, String version, LiveFeed feed, BiConsumer<String, Throwable> warn) {
         try {
-            return new ModParts(server, folder, feed, warn);
+            return new ModParts(server, folder, version, feed, warn);
         } catch (RuntimeException | LinkageError trouble) {
             warn.accept("Couldn't start the block log and player records.", trouble);
             return null;
@@ -120,6 +130,10 @@ final class ModParts {
 
     MojangEyes eyes() {
         return eyes;
+    }
+
+    ModStudio studio() {
+        return studio;
     }
 
     ReportBook reports() {
@@ -161,6 +175,9 @@ final class ModParts {
         ticks++;
         driver.tick();
         eyes.tick(server);
+        if (studio != null) {
+            studio.tick();
+        }
         if (broken) {
             return;
         }
@@ -253,10 +270,16 @@ final class ModParts {
     void died(ServerPlayer player, String text) {
         scene.hold();
         people.note(player.getUUID(), "death", text);
+        if (studio != null) {
+            studio.died(player);
+        }
     }
 
     void stop() {
         Causes.stop();
+        if (studio != null) {
+            studio.stop();
+        }
         driver.stop();
         eyes.stop();
         chests.stop();

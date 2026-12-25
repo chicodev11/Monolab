@@ -81,6 +81,19 @@ final class Bridge {
         return false;
     }
 
+    static boolean operator(ServerPlayer player) {
+        return player.hasPermissions(2);
+    }
+
+    static net.minecraft.network.chat.Style hinted(net.minecraft.network.chat.Style style, Component text) {
+        return style.withHoverEvent(new net.minecraft.network.chat.HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT, text));
+    }
+
+    static net.minecraft.network.chat.Style linked(net.minecraft.network.chat.Style style, String action, String value) {
+        return style.withClickEvent(new net.minecraft.network.chat.ClickEvent(
+                net.minecraft.network.chat.ClickEvent.Action.valueOf(action.toUpperCase(java.util.Locale.ROOT)), value));
+    }
+
     static ServerBossEvent bar(Component text) {
         return new ServerBossEvent(text, BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
     }

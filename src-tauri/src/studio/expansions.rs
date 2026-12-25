@@ -359,7 +359,7 @@ async fn folders(app: &AppHandle, instance: &crate::ServerInstance) -> Vec<Strin
 pub async fn studio_expansions(app: AppHandle, id: String) -> Result<Vec<StudioExpansion>, String> {
     let instance = crate::instance_by_id(&app, &id)?;
     if crate::studio_root(&instance).is_none() {
-        return Err("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.".into());
+        return Err("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.".into());
     }
     let mut all = Vec::new();
     for folder in folders(&app, &instance).await {

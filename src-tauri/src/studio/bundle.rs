@@ -429,7 +429,9 @@ pub fn plan(bundle: Bundle, clashes: &[String], replace: bool, kinds: &[&str]) -
     }
     for (folder, file, bytes) in bundle.assets {
         let label = format!("assets/{folder}/{file}");
-        if !replace && clashes.contains(&label) {
+        if !kinds.contains(&"item") {
+            out.skipped.push(format!("{label} (this server's add-on doesn't run resource packs)"));
+        } else if !replace && clashes.contains(&label) {
             out.skipped.push(label);
         } else {
             out.assets.push((folder, file, bytes));
@@ -438,7 +440,7 @@ pub fn plan(bundle: Bundle, clashes: &[String], replace: bool, kinds: &[&str]) -
     out
 }
 
-const NO_STUDIO: &str = "The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.";
+const NO_STUDIO: &str = "The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.";
 
 fn read_file(path: &str) -> Result<Vec<u8>, String> {
     let size = std::fs::metadata(path).map_err(|_| "The bundle file isn't there anymore.".to_string())?.len();
@@ -706,7 +708,9 @@ pub async fn studio_bundle_import(app: AppHandle, id: String, path: String, repl
     }
 
     let pumpkin = crate::addons::pumpkin::is_pumpkin(&instance.core);
-    crate::studio_pack_write(&app, &instance, root).await?;
+    if !crate::studio_in_mod(&instance) {
+        crate::studio_pack_write(&app, &instance, root).await?;
+    }
     let applied = if pumpkin {
         crate::pumpkin_reload(&app, &instance).await
     } else {

@@ -1,18 +1,25 @@
 package cc.mnlab.addon;
 
+import com.mojang.brigadier.ParseResults;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stat;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
@@ -25,6 +32,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 
 public final class Causes {
     private enum Kind { BREAK, USE, BLAST, FIRE, MOB }
@@ -33,6 +41,7 @@ public final class Causes {
 
     private static volatile ModParts parts;
     private static Cause now;
+    private static String entering;
 
     private Causes() {}
 
@@ -69,11 +78,66 @@ public final class Causes {
         return new HistoryStore.Who(player.getScoreboardName(), player.getUUID().toString());
     }
 
-    public static boolean breaking(ServerPlayer player, BooleanSupplier run) {
+    private static ModStudio studio() {
+        ModParts held = here();
+        return held == null ? null : held.studio();
+    }
+
+    public static boolean breaking(ServerPlayer player, BlockPos at, BooleanSupplier run) {
+        ModStudio studio = studio();
+        if (studio != null && studio.rules().has("break")
+                && studio.rules().fire("break", player, ModRules.at("left", Bridge.levelOf(player).getBlockState(at), at))) {
+            return false;
+        }
         return here() == null ? run.getAsBoolean() : with(new Cause(Kind.BREAK, who(player), player, null), run::getAsBoolean);
     }
 
-    public static <R> R using(ServerPlayer player, ItemStack stack, BlockPos at, Supplier<R> run) {
+    public static InteractionResult using(ServerPlayer player, ItemStack stack, InteractionHand hand, BlockHitResult hit, Supplier<InteractionResult> run) {
+        ModStudio studio = studio();
+        if (studio == null) {
+            return using(player, stack, hit == null ? null : hit.getBlockPos(), run);
+        }
+        ServerLevel level = Bridge.levelOf(player);
+        BlockPos at = hit == null ? null : hit.getBlockPos().immutable();
+        BlockPos next = hit == null ? null : at.relative(hit.getDirection());
+        if (hand == InteractionHand.MAIN_HAND && studio.clicked(player, "right", at)) {
+            resend(player, hit == null ? new BlockPos[0] : new BlockPos[] {at, next});
+            return InteractionResult.FAIL;
+        }
+        if (at == null || !(stack.getItem() instanceof BlockItem item) || !studio.rules().has("place")) {
+            return using(player, stack, at, run);
+        }
+        BlockState[] were = {level.getBlockState(at), level.getBlockState(next)};
+        int count = stack.getCount();
+        InteractionResult out = using(player, stack, at, run);
+        for (int one = 0; one < 2; one++) {
+            BlockPos spot = one == 0 ? at : next;
+            BlockState now = level.getBlockState(spot);
+            if (now == were[one] || now.getBlock() != item.getBlock()) {
+                continue;
+            }
+            if (studio.rules().fire("place", player, ModRules.at("right", now, spot))) {
+                level.setBlock(spot, were[one], 3);
+                if (!player.hasInfiniteMaterials()) {
+                    stack.setCount(count);
+                }
+                resend(player, at, next);
+                return InteractionResult.FAIL;
+            }
+            break;
+        }
+        return out;
+    }
+
+    private static void resend(ServerPlayer player, BlockPos... touched) {
+        ServerLevel level = Bridge.levelOf(player);
+        for (BlockPos one : touched) {
+            player.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(level, one));
+        }
+        player.inventoryMenu.sendAllDataToRemote();
+    }
+
+    private static <R> R using(ServerPlayer player, ItemStack stack, BlockPos at, Supplier<R> run) {
         ModParts held = here();
         if (held == null) {
             return run.get();
@@ -240,13 +304,78 @@ public final class Causes {
         if (!held(player)) {
             return false;
         }
-        ServerLevel level = Bridge.levelOf(player);
         player.connection.ackBlockChangesUpTo(sequence);
-        for (BlockPos one : touched) {
-            player.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(level, one));
-        }
-        player.inventoryMenu.sendAllDataToRemote();
+        resend(player, touched);
         return true;
+    }
+
+    public static boolean punched(ServerPlayer player, BlockPos at, int sequence) {
+        ModStudio studio = studio();
+        if (studio == null || !studio.clicked(player, "left", at)) {
+            return false;
+        }
+        player.connection.ackBlockChangesUpTo(sequence);
+        resend(player, at);
+        return true;
+    }
+
+    public static void arriving(ServerPlayer player) {
+        ModStudio studio = studio();
+        if (studio != null) {
+            studio.arriving(player);
+        }
+    }
+
+    public static Function<ServerPlayer, Component> said(Component usual) {
+        ModStudio studio = studio();
+        return studio == null || usual == null ? null : studio.said(usual);
+    }
+
+    public static boolean chatting(ServerPlayer player, PlayerChatMessage message) {
+        ModStudio studio = player == null ? null : studio();
+        return studio != null && studio.chatting(player, message.decoratedContent().getString());
+    }
+
+    public static Component chat(ServerPlayer player, PlayerChatMessage message) {
+        ModStudio studio = player == null ? null : studio();
+        return studio == null ? null : studio.chat(player, message, message.decoratedContent());
+    }
+
+    public static boolean commanding(ParseResults<CommandSourceStack> parsed, String line) {
+        ModStudio studio = studio();
+        ServerPlayer player = studio == null ? null : parsed.getContext().getSource().getPlayer();
+        return player != null && studio.commanding(player, line, !parsed.getReader().canRead() || !parsed.getContext().getRange().isEmpty());
+    }
+
+    public static void entering(String name) {
+        entering = name;
+    }
+
+    public static Component refused(Component usual) {
+        ModStudio studio = usual == null ? null : studio();
+        return studio == null ? null : studio.refused(usual, entering);
+    }
+
+    public static Component farewell(ServerPlayer player, Component why) {
+        ModStudio studio = why == null ? null : studio();
+        return studio == null ? null : studio.kicked(player, why);
+    }
+
+    public static Component motd() {
+        ModStudio studio = studio();
+        return studio == null ? null : studio.motd();
+    }
+
+    public static Component tabName(ServerPlayer player) {
+        ModStudio studio = studio();
+        return studio == null ? null : studio.tabName(player);
+    }
+
+    public static void counted(ServerPlayer player, Stat<?> stat, int amount) {
+        ModStudio studio = studio();
+        if (studio != null) {
+            studio.rules().counted(player, stat, amount);
+        }
     }
 
     public static void opening(ServerPlayer player, MenuProvider menu) {

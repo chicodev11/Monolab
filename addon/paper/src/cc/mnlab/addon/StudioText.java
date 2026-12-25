@@ -1,7 +1,6 @@
 package cc.mnlab.addon;
 
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -75,17 +74,7 @@ final class StudioText {
     static volatile java.util.function.BiFunction<String, Player, String> variables = (text, player) -> text;
 
     static String scalar(Map<String, Object> data, String key, String fallback) {
-        Object value = data.get(key);
-        if (value instanceof String one) {
-            return one;
-        }
-        if (value instanceof Double number) {
-            return number == Math.rint(number) && Math.abs(number) < 1e15 ? String.valueOf(number.longValue()) : String.valueOf(number);
-        }
-        if (value instanceof Boolean flag) {
-            return flag.toString();
-        }
-        return fallback;
+        return StudioData.scalar(data, key, fallback);
     }
 
     static Component render(String text, Player player, Map<String, String> extra) {
@@ -136,35 +125,23 @@ final class StudioText {
     }
 
     static String text(Map<String, Object> data, String key, String fallback) {
-        Object value = data.get(key);
-        return value instanceof String one ? one : fallback;
+        return StudioData.text(data, key, fallback);
     }
 
     static boolean has(Map<String, Object> data, String key) {
-        return data.get(key) instanceof String;
+        return StudioData.has(data, key);
     }
 
     static int number(Map<String, Object> data, String key, int fallback, int least, int most) {
-        Object value = data.get(key);
-        int read = value instanceof Double one ? (int) Math.round(one) : fallback;
-        return Math.max(least, Math.min(most, read));
+        return StudioData.number(data, key, fallback, least, most);
     }
 
     static List<String> lines(Map<String, Object> data, String key) {
-        List<String> out = new ArrayList<>();
-        if (data.get(key) instanceof List<?> list) {
-            for (Object one : list) {
-                out.add(one instanceof String text ? text : "");
-            }
-        } else if (data.get(key) instanceof String one) {
-            out.add(one);
-        }
-        return out;
+        return StudioData.lines(data, key);
     }
 
-    @SuppressWarnings("unchecked")
     static Map<String, Object> object(Map<String, Object> data, String key) {
-        return data.get(key) instanceof Map<?, ?> one ? (Map<String, Object>) one : Map.of();
+        return StudioData.object(data, key);
     }
 
     @SuppressWarnings("unchecked")

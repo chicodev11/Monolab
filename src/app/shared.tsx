@@ -307,7 +307,7 @@ export const toolAllowed = (core: string, tool: Tool) => {
   if (tool === "players") return has(core, "players");
   if (tool === "addons") return kindOf(core).addons !== null;
   if (tool === "addon") return ["Paper", "Purpur", "Folia", "Leaf", "Pumpkin", "Fabric", "NeoForge"].includes(core);
-  if (tool === "studio") return flagOn("studio") && ["Paper", "Purpur", "Folia", "Leaf", "Pumpkin"].includes(core);
+  if (tool === "studio") return flagOn("studio") && ["Paper", "Purpur", "Folia", "Leaf", "Pumpkin", "Fabric", "NeoForge"].includes(core);
   return true;
 };
 

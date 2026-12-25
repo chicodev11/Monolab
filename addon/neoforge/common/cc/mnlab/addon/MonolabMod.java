@@ -108,7 +108,8 @@ public final class MonolabMod {
         MonolabApi.serverThread(event.getServer()::execute);
         dumpCommands(event.getServer(), folder);
         feed = new LiveFeed(folder, (message, error) -> LOGGER.warn(message, error));
-        parts = ModParts.start(event.getServer(), folder, feed, (message, error) -> LOGGER.warn(message, error));
+        parts = ModParts.start(event.getServer(), folder, net.neoforged.fml.ModList.get().getModContainerById(ID)
+                .map(one -> one.getModInfo().getVersion().toString()).orElse(""), feed, (message, error) -> LOGGER.warn(message, error));
         feed.listen();
         watch = new MojangWatch(feed, player -> parts == null ? null : parts.eyes().view(player));
         watchBroken = false;

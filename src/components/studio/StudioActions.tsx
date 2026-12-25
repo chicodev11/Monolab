@@ -5,7 +5,7 @@ import { DropdownMenu, Switch, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import type { StudioData } from "./StudioPreview";
-import { NO_NAMES, type StudioNames } from "./studioKinds";
+import { NO_NAMES, runsHere, type StudioNames } from "./studioKinds";
 import { DraftText, NumberInput } from "./StudioInputs";
 import { namesFrom, tidyNames } from "./studioDraft";
 import { valueOptions } from "./studioLabels";
@@ -548,6 +548,7 @@ export function useStudioExpansions(serverId: string | undefined): Expansion[] {
 }
 
 export const StudioExpansions = createContext<Expansion[]>([]);
+export const StudioModded = createContext(false);
 
 function expansionStep(expansions: Expansion[] | undefined, side: "actions" | "conditions", type: string): ExpansionStep | undefined {
   if (!expansions || !type.includes(":")) return undefined;
@@ -1048,7 +1049,7 @@ export function StepFields({ step, onChange, names = NO_NAMES, conditions = fals
       return (
         <div className="studio-step-fields">
           {text("group", tr("Group"), "vip")}
-          <p className="studio-placeholders">{tr("A LuckPerms group (checks group.<name>). Paper only.")}</p>
+          <p className="studio-placeholders">{tr("A LuckPerms group (checks group.<name>). Not on Pumpkin.")}</p>
         </div>
       );
     case "set_permission":
@@ -1219,7 +1220,8 @@ export function StepList({
 }) {
   const expansions = useContext(StudioExpansions);
   const list = listOf(value);
-  const types: readonly string[] = conditions ? CONDITION_TYPES : ACTION_TYPES;
+  const modded = useContext(StudioModded);
+  const types = (conditions ? CONDITION_TYPES : ACTION_TYPES).filter(runsHere(modded, conditions ? "conditions" : "actions"));
   const nameOf = (type: string) => (conditions ? conditionLabel(type, expansions) : actionLabel(type, expansions));
   const added = expansions.flatMap((one) =>
     (conditions ? one.conditions : one.actions).map((step, at) => ({

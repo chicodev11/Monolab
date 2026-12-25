@@ -23,17 +23,17 @@ abstract class GameModeMixin {
 
     @WrapMethod(method = "destroyBlock", require = 0)
     private boolean monolab$destroy(BlockPos at, Operation<Boolean> run) {
-        return Causes.breaking(player, () -> run.call(at));
+        return Causes.breaking(player, at, () -> run.call(at));
     }
 
     @WrapMethod(method = "useItemOn", require = 0)
     private InteractionResult monolab$useOn(
             ServerPlayer who, Level level, ItemStack stack, InteractionHand hand, BlockHitResult hit, Operation<InteractionResult> run) {
-        return Causes.using(who, stack, hit.getBlockPos(), () -> run.call(who, level, stack, hand, hit));
+        return Causes.using(who, stack, hand, hit, () -> run.call(who, level, stack, hand, hit));
     }
 
     @WrapMethod(method = "useItem", require = 0)
     private InteractionResult monolab$use(ServerPlayer who, Level level, ItemStack stack, InteractionHand hand, Operation<InteractionResult> run) {
-        return Causes.using(who, stack, null, () -> run.call(who, level, stack, hand));
+        return Causes.using(who, stack, hand, null, () -> run.call(who, level, stack, hand));
     }
 }

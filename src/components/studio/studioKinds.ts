@@ -2,6 +2,13 @@ import { tr } from "../../lib/i18n";
 import type { StudioData } from "./StudioPreview";
 
 export const RULE_EVENTS = ["join", "first_join", "quit", "chat", "death", "respawn", "break", "place", "world_change", "command", "timer", "schedule", "click", "click_entity", "kill", "hit", "hurt", "eat", "craft", "fish", "sneak", "drop", "pickup", "level_up", "teleport", "gamemode", "server_start"] as const;
+const NOT_IN_MODS = {
+  actions: ["menu", "dialog", "advancement", "loot", "animation", "projectile", "enchant", "cosmetic", "emote", "trade", "quest", "structure", "shop", "money", "set_permission", "set_group", "manage_world", "region", "history"],
+  conditions: ["advancement", "quest", "money"],
+  events: ["click_entity", "hit", "teleport"],
+};
+
+export const runsHere = (modded: boolean, side: keyof typeof NOT_IN_MODS) => (type: string) => !modded || !NOT_IN_MODS[side].includes(type);
 export const RECIPE_TYPES = ["shaped", "shapeless", "furnace", "blasting", "smoking", "campfire", "stonecutting"] as const;
 
 export type StudioNames = { menu: string[]; item: string[]; dialog: string[]; loot: string[]; advancement: string[]; model: string[]; mob: string[]; enchant: string[]; song: string[]; cosmetic: string[]; trade: string[]; function: string[]; quest: string[]; structure: string[]; biome: string[]; shop: string[] };

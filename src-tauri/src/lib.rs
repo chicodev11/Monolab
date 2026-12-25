@@ -4414,11 +4414,17 @@ struct MsmpState {
 fn studio_root(instance: &ServerInstance) -> Option<&'static str> {
     if addons::pumpkin::is_pumpkin(&instance.core) {
         Some(studio::PUMPKIN_ROOT)
-    } else if server::events::addon_kind(&instance.core) == Some(server::events::AddonKind::Paper) {
-        Some(studio::PAPER_ROOT)
     } else {
-        None
+        match server::events::addon_kind(&instance.core)? {
+            server::events::AddonKind::Paper => Some(studio::PAPER_ROOT),
+            server::events::AddonKind::Fabric | server::events::AddonKind::NeoForge => Some(studio::MOD_ROOT),
+            server::events::AddonKind::Pumpkin => Some(studio::PUMPKIN_ROOT),
+        }
     }
+}
+
+fn studio_in_mod(instance: &ServerInstance) -> bool {
+    studio_root(instance) == Some(studio::MOD_ROOT)
 }
 
 fn block_log_supported(instance: &ServerInstance) -> bool {
@@ -4432,13 +4438,15 @@ fn studio_supported(instance: &ServerInstance) -> bool {
 fn studio_kinds(instance: &ServerInstance) -> &'static [&'static str] {
     if addons::pumpkin::is_pumpkin(&instance.core) {
         &studio::PUMPKIN_KINDS
+    } else if studio_in_mod(instance) {
+        &studio::MOD_KINDS
     } else {
         &studio::KINDS
     }
 }
 
 fn studio_path(instance: &ServerInstance, kind: &str, name: &str) -> Result<String, String> {
-    let root = studio_root(instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf or Pumpkin server.")?;
+    let root = studio_root(instance).ok_or("The studio needs a Paper, Purpur, Folia, Leaf, Fabric, NeoForge or Pumpkin server.")?;
     if studio::valid_kind(kind) && !studio_kinds(instance).contains(&kind) {
         return Err("This server's add-on doesn't run this kind.".into());
     }

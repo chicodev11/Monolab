@@ -14,10 +14,15 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-pub use studio_format::{valid_id, valid_kind, KINDS, PUMPKIN_KINDS, SCHEMA};
+pub use studio_format::{valid_id, valid_kind, KINDS, MOD_KINDS, PUMPKIN_KINDS, SCHEMA};
 
 pub const PAPER_ROOT: &str = "plugins/Monolab/studio";
 pub const PUMPKIN_ROOT: &str = "plugins/data/monolab/studio";
+pub const MOD_ROOT: &str = "config/monolab/studio";
+const MOD_GUIDE: &str = "\n## On Fabric and NeoForge\n\nOnly the kinds above run here. Steps: `message`, `broadcast`, `title`, `actionbar`, `sound`, `command`,\n\
+`teleport`, `give`, `take`, `close`, `set`, `wait`, `if`, `repeat`, `each_player`, `cancel`, `stop`, `function`, `xp`, `gamemode`,\n\
+`kick`, `food`, `health`, `heal`, `damage`, `potion`, `launch`, `particle`, `summon`, `bossbar`, `block`, `fill`. Rules can't use\n\
+`click_entity`, `hit` or `teleport`. `cancel` works for `chat`, `command`, `break`, `place` and `click`. There are no `studio:` items.\n";
 
 #[derive(Serialize, Clone, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -597,6 +602,9 @@ A hologram can also take `pages` (a list of line lists that take turns every `pa
 `clickToFlip` turns them on a right click), `animation` (`none`, `float`, `bounce`, `pulse`, `sway`, `spin`) with\n\
 `animationSeconds`, `viewRange` (blocks), `actions` (run on a right click) and `cooldownSeconds` (Paper).\n",
     );
+    if root == MOD_ROOT {
+        out.push_str(MOD_GUIDE);
+    }
     out
 }
 

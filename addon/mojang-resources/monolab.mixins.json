@@ -7,13 +7,17 @@
     "AdvancementsMixin",
     "BlastMixin",
     "BossBarMixin",
+    "CommandsMixin",
     "FireMixin",
     "GameModeMixin",
     "HandshakeMixin",
     "KickMixin",
     "LevelMixin",
+    "LoginMixin",
     "PlayMixin",
+    "PlayerListMixin",
     "ServerLevelMixin",
+    "ServerMixin",
     "ServerPlayerMixin"
   ],
   "injectors": {

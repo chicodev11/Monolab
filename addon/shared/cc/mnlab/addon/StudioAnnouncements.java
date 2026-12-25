@@ -15,20 +15,20 @@ final class StudioAnnouncements {
     }
 
     static String schedule(Map<String, Object> data) {
-        String given = StudioText.text(data, "schedule", "every").trim().toLowerCase(Locale.ROOT);
+        String given = StudioData.text(data, "schedule", "every").trim().toLowerCase(Locale.ROOT);
         return SCHEDULES.contains(given) ? given : "every";
     }
 
     static int everySeconds(Map<String, Object> data) {
-        return StudioText.number(data, "everySeconds", 300, 10, DAY);
+        return StudioData.number(data, "everySeconds", 300, 10, DAY);
     }
 
     static int delaySeconds(Map<String, Object> data) {
-        return StudioText.number(data, "delaySeconds", 60, 0, DAY);
+        return StudioData.number(data, "delaySeconds", 60, 0, DAY);
     }
 
     static int repeatSeconds(Map<String, Object> data) {
-        int read = StudioText.number(data, "repeatSeconds", 0, 0, DAY);
+        int read = StudioData.number(data, "repeatSeconds", 0, 0, DAY);
         return read == 0 ? 0 : Math.max(10, read);
     }
 
@@ -50,7 +50,7 @@ final class StudioAnnouncements {
 
     static List<String> times(Map<String, Object> data) {
         TreeSet<String> out = new TreeSet<>();
-        for (String one : StudioText.lines(data, "times")) {
+        for (String one : StudioData.lines(data, "times")) {
             String read = clock(one);
             if (read != null) {
                 out.add(read);
@@ -61,7 +61,7 @@ final class StudioAnnouncements {
 
     static List<String> days(Map<String, Object> data) {
         List<String> picked = new ArrayList<>();
-        for (String one : StudioText.lines(data, "days")) {
+        for (String one : StudioData.lines(data, "days")) {
             picked.add(one.trim().toLowerCase(Locale.ROOT));
         }
         List<String> out = new ArrayList<>();
@@ -83,14 +83,14 @@ final class StudioAnnouncements {
             return "\"schedule\" must be one of: " + String.join(", ", SCHEDULES) + ".";
         }
         if (schedule(data).equals("daily")) {
-            List<String> given = StudioText.lines(data, "times");
+            List<String> given = StudioData.lines(data, "times");
             if (given.stream().anyMatch(one -> clock(one) == null)) {
                 return "\"times\" must be 24-hour clock times like 08:00.";
             }
             if (times(data).isEmpty()) {
                 return "Add at least one time.";
             }
-            for (String one : StudioText.lines(data, "days")) {
+            for (String one : StudioData.lines(data, "days")) {
                 String read = one.trim().toLowerCase(Locale.ROOT);
                 if (DAYS.stream().noneMatch(read::startsWith)) {
                     return "\"days\" must be some of: " + String.join(", ", DAYS) + ".";

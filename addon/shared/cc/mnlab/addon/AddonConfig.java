@@ -20,7 +20,7 @@ final class AddonConfig {
         {"block-log", "Who changed which block and took what from chests, kept 30 days."},
         {"jvm-stats", "Garbage collection, memory areas and tick times for the advanced monitor."},
         {"reports", "Players can report someone to you with /report."},
-        {"studio", "Studio: scoreboards, tab list, MOTD, commands, menus, items, recipes and rules from the studio folder (Paper only)."},
+        {"studio", "Studio: scoreboards, tab list, MOTD, chat, commands and rules from the studio folder. On Paper also menus, items and recipes."},
     };
     private static final long RECHECK_MS = 5_000;
     private static Path file;
