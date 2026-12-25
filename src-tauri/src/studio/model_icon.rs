@@ -333,11 +333,17 @@ pub fn draw_elements_tinted(
             quads.push((screen, uvs, image, light, tint));
         }
     }
+    paint(&quads, size)
+}
+
+type Painted = ([V3; 4], [[f32; 2]; 4], RgbaImage, f32, Option<[f32; 3]>);
+
+fn paint(quads: &[Painted], size: u32) -> Option<RgbaImage> {
     if quads.is_empty() {
         return None;
     }
     let mut canvas = Canvas::new(size);
-    for (screen, uvs, image, light, tint) in &quads {
+    for (screen, uvs, image, light, tint) in quads {
         fill(&mut canvas, *screen, *uvs, image, *light, *tint, true);
     }
     let mut order: Vec<usize> = (0..quads.len()).collect();
@@ -353,6 +359,55 @@ pub fn draw_elements_tinted(
         out.put_pixel(at as u32 % size, at as u32 / size, Rgba([to(pixel[0]), to(pixel[1]), to(pixel[2]), to(pixel[3])]));
     }
     Some(out)
+}
+
+pub struct Patch<'a> {
+    pub points: [V3; 4],
+    pub uvs: [[f32; 2]; 4],
+    pub image: &'a RgbaImage,
+    pub tint: [f32; 3],
+}
+
+const BLOCK_TURN: V3 = [30.0, 225.0, 0.0];
+const BLOCK_FILL: f32 = 0.96;
+
+pub fn draw_patches(patches: &[Patch], size: u32) -> Option<RgbaImage> {
+    let gui = Gui { rotation: BLOCK_TURN, translation: [0.0; 3], scale: [1.0; 3] };
+    let turned: Vec<[V3; 4]> = patches.iter().map(|one| one.points.map(|point| gui.turn(point))).collect();
+    let (mut low, mut high) = ([f32::MAX; 2], [f32::MIN; 2]);
+    for point in turned.iter().flatten() {
+        for axis in 0..2 {
+            low[axis] = low[axis].min(point[axis]);
+            high[axis] = high[axis].max(point[axis]);
+        }
+    }
+    let wide = (high[0] - low[0]).max(high[1] - low[1]);
+    if !wide.is_finite() || wide <= 0.0 {
+        return None;
+    }
+    let grow = (BLOCK_FILL / wide).min(1.0);
+    let middle = [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0];
+    let s = size as f32;
+    let quads: Vec<Painted> = patches
+        .iter()
+        .zip(&turned)
+        .map(|(patch, points)| {
+            let [a, b, _, d] = *points;
+            let (along, down) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [d[0] - a[0], d[1] - a[1], d[2] - a[2]]);
+            let normal =
+                [down[1] * along[2] - down[2] * along[1], down[2] * along[0] - down[0] * along[2], down[0] * along[1] - down[1] * along[0]];
+            let length = normal.iter().map(|one| one * one).sum::<f32>().sqrt().max(1e-6);
+            let light = match (normal[1] / length, normal[0] / length) {
+                (up, _) if up > 0.5 => 1.0,
+                (up, _) if up < -0.5 => 0.5,
+                (_, side) if side <= 0.0 => 0.8,
+                _ => 0.62,
+            };
+            let screen = points.map(|p| [((p[0] - middle[0]) * grow + 0.5) * s, (0.5 - (p[1] - middle[1]) * grow) * s, p[2]]);
+            (screen, patch.uvs, patch.image.clone(), light, Some(patch.tint))
+        })
+        .collect();
+    paint(&quads, size)
 }
 
 pub fn draw_layers(

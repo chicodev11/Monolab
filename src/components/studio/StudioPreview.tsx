@@ -683,14 +683,14 @@ export function itemName(name: string): string {
   if (!name) return "";
   if (name.startsWith("studio:")) return name;
   return name
-    .replace(/^minecraft:/, "")
+    .replace(/^[a-z0-9_.-]+:/, "")
     .split("_")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 }
 
 function itemMark(name: string): string {
-  const bare = name.replace(/^(minecraft|studio):/, "");
+  const bare = name.replace(/^[a-z0-9_.-]+:/, "");
   const words = bare.split("_").filter(Boolean);
   return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? words[0]?.[1] ?? "")).toUpperCase();
 }

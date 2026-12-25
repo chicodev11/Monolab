@@ -55,8 +55,12 @@ function matchItems(ids: string[], query: string): string[] {
   const words = query.trim().toLowerCase().replace(/^minecraft:/, "").split(/[\s_]+/).filter(Boolean);
   if (!words.length) return ids;
   const hits = ids.filter((id) => words.every((word) => id.includes(word)));
-  const whole = query.trim().toLowerCase().replace(/\s+/g, "_");
-  return [...hits.filter((id) => id === whole), ...hits.filter((id) => id !== whole && id.startsWith(whole)), ...hits.filter((id) => id !== whole && !id.startsWith(whole))];
+  const whole = query.trim().toLowerCase().replace(/^minecraft:/, "").replace(/\s+/g, "_");
+  const rank = (id: string) => {
+    const own = whole.includes(":") ? id : id.slice(id.indexOf(":") + 1);
+    return own === whole ? 0 : own.startsWith(whole) ? 1 : 2;
+  };
+  return hits.map((id) => ({ id, at: rank(id) })).sort((a, b) => a.at - b.at).map((one) => one.id);
 }
 
 function PickerDialog({ open, value, empty, onPick, onClose }: { open: boolean; value: string; empty: boolean; onPick: (item: string) => void; onClose: () => void }) {
@@ -70,7 +74,7 @@ function PickerDialog({ open, value, empty, onPick, onClose }: { open: boolean; 
   const shown = found.slice(0, SHOWN);
   const studioShown = studio.map((name) => `studio:${name}`).filter((one) => !query.trim() || one.includes(query.trim().toLowerCase()));
   const typed = query.trim().toLowerCase().replace(/\s+/g, "_");
-  const canUseTyped = typed && (blocks ? /^[a-z0-9_.:/-]+(\[[a-z0-9_=,]*\])?$/ : /^[a-z0-9_.:/-]+$/).test(typed) && !found.includes(typed.replace(/^minecraft:/, "")) && !studioShown.includes(typed);
+  const canUseTyped = typed && !typed.endsWith(":") && (typed.includes(":") || typed.includes("[") || !found.length) && (blocks ? /^[a-z0-9_.:/-]+(\[[a-z0-9_=,]*\])?$/ : /^[a-z0-9_.:/-]+$/).test(typed) && !found.includes(typed.replace(/^minecraft:/, "")) && !studioShown.includes(typed);
   const pick = (item: string) => {
     onPick(item);
     onClose();

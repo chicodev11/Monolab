@@ -388,22 +388,110 @@ pub struct ItemPictures {
 const MOST_ITEMS: usize = 400;
 
 pub fn server_icons(app: &AppHandle, version: &str, packs: &PickedPacks, mods: &ModJars, ids: &[String]) -> Result<ItemPictures, String> {
+    let wanted: Vec<&String> = ids.iter().filter(|one| safe_item(one)).take(MOST_ITEMS).collect();
+    let mut shaped: Vec<String> = Vec::new();
+    {
+        let mut held = LOOKS.locked();
+        let LookCache { pack, items, .. } = look_cache(&mut held, app, version, packs, mods)?;
+        let mut pictures = HashMap::new();
+        for id in &wanted {
+            let key = id.trim_start_matches("minecraft:");
+            if items.contains_key(key) {
+                continue;
+            }
+            match plain_picture(pack, &mut pictures, key) {
+                Some(image) => {
+                    items.insert(key.to_string(), to_data_url(&image).unwrap_or_default());
+                }
+                None => shaped.push(key.to_string()),
+            }
+        }
+        pack.close();
+    }
+    let looks = if shaped.is_empty() { BlockSkins::default() } else { block_skins(app, version, packs, mods, &shaped, |_| None)? };
     let mut held = LOOKS.locked();
     let LookCache { pack, items, .. } = look_cache(&mut held, app, version, packs, mods)?;
     let mut pictures = HashMap::new();
+    for key in shaped {
+        let drawn = looks.looks.get(&key).and_then(|look| look_picture(look, &looks.files)).or_else(|| draw(pack, &mut pictures, &key));
+        items.insert(key, drawn.and_then(|one| to_data_url(&one)).unwrap_or_default());
+    }
     let mut out = ItemPictures { waiting: mods.waiting, ..ItemPictures::default() };
-    for id in ids.iter().filter(|one| safe_item(one)).take(MOST_ITEMS) {
-        let key = id.trim_start_matches("minecraft:");
-        if !items.contains_key(key) {
-            let drawn = draw(pack, &mut pictures, key).and_then(|one| to_data_url(&one)).unwrap_or_default();
-            items.insert(key.to_string(), drawn);
-        }
-        if let Some(found) = items.get(key).filter(|one| !one.is_empty()) {
+    for id in wanted {
+        if let Some(found) = items.get(id.trim_start_matches("minecraft:")).filter(|one| !one.is_empty()) {
             out.icons.insert(id.clone(), found.clone());
         }
     }
     pack.close();
     Ok(out)
+}
+
+fn plain_picture<A: Assets>(zip: &mut A, cache: &mut HashMap<String, Option<RgbaImage>>, id: &str) -> Option<RgbaImage> {
+    if let Some(image) = crate::studio::model_icon::draw_item(&mut Jar(zip), cache, id, SIZE) {
+        return Some(image);
+    }
+    let (space, path) = split_id(id);
+    face(zip, &format!("{space}:item/{path}")).map(|texture| flat(&texture))
+}
+
+fn look_picture(look: &BlockLook, files: &HashMap<String, String>) -> Option<RgbaImage> {
+    let sheets: HashMap<&str, RgbaImage> = look_textures(look)
+        .iter()
+        .filter_map(|name| {
+            let (name, url) = files.get_key_value(name)?;
+            let raw = base64::engine::general_purpose::STANDARD.decode(url.split_once(',')?.1).ok()?;
+            Some((name.as_str(), image::load_from_memory(&raw).ok()?.to_rgba8()))
+        })
+        .collect();
+    let paint = |tint: u32| [16, 8, 0].map(|shift| ((tint >> shift) & 255) as f32 / 255.0);
+    let middle = |points: [[f32; 3]; 4]| points.map(|point| point.map(|one| one / 16.0 - 0.5));
+    let mut patches = Vec::new();
+    for part in &look.boxes {
+        let ([x0, y0, z0], [x1, y1, z1]) =
+            (<[f32; 3]>::try_from(part.from.as_slice()).ok()?, <[f32; 3]>::try_from(part.to.as_slice()).ok()?);
+        for face in &part.faces {
+            let Some(image) = sheets.get(face.texture.as_str()) else { continue };
+            let mut points = match face.dir {
+                0 => [[x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [x1, y0, z1]],
+                1 => [[x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [x0, y0, z0]],
+                2 => [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]],
+                3 => [[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]],
+                4 => [[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1]],
+                _ => [[x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [x1, y0, z0]],
+            };
+            if let Some(spin) = &part.spin {
+                let pivot = <[f32; 3]>::try_from(spin.origin.as_slice()).unwrap_or([8.0; 3]);
+                points = points.map(|point| spun(point, spin.axis, spin.angle, pivot));
+            }
+            let [u0, v0, u1, v1] = <[f32; 4]>::try_from(face.uv.as_slice()).unwrap_or([0.0, 0.0, 16.0, 16.0]);
+            let round = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+            let uvs = [0, 1, 2, 3].map(|at| round[(at + face.turn as usize) % 4]);
+            patches.push(crate::studio::model_icon::Patch { points: middle(points), uvs, image, tint: paint(face.tint) });
+        }
+    }
+    for quad in &look.quads {
+        let (Some(image), Ok(p), Ok(uv)) =
+            (sheets.get(quad.texture.as_str()), <[f32; 12]>::try_from(quad.points.as_slice()), <[f32; 8]>::try_from(quad.uvs.as_slice()))
+        else {
+            continue;
+        };
+        let round = [0, 1, 3, 2];
+        let points = round.map(|at| [p[at * 3], p[at * 3 + 1], p[at * 3 + 2]]);
+        let uvs = round.map(|at| [uv[at * 2] * 16.0, uv[at * 2 + 1] * 16.0]);
+        patches.push(crate::studio::model_icon::Patch { points: middle(points), uvs, image, tint: paint(quad.tint) });
+    }
+    crate::studio::model_icon::draw_patches(&patches, SIZE)
+}
+
+fn spun(point: [f32; 3], axis: u8, angle: f32, pivot: [f32; 3]) -> [f32; 3] {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let [x, y, z] = [point[0] - pivot[0], point[1] - pivot[1], point[2] - pivot[2]];
+    let [x, y, z] = match axis {
+        0 => [x, y * cos - z * sin, y * sin + z * cos],
+        1 => [x * cos + z * sin, y, z * cos - x * sin],
+        _ => [x * cos - y * sin, x * sin + y * cos, z],
+    };
+    [x + pivot[0], y + pivot[1], z + pivot[2]]
 }
 
 fn safe_item(id: &str) -> bool {
