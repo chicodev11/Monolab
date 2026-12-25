@@ -493,6 +493,7 @@ export const commands = {
 	deleteBookmark: (id: string) => __TAURI_INVOKE<null>("delete_bookmark", { id }),
 	exportMrpack: (id: string, target: string) => __TAURI_INVOKE<number>("export_mrpack", { id, target }),
 	exportMrpackDownload: (id: string) => __TAURI_INVOKE<Handed>("export_mrpack_download", { id }),
+	friendInvite: (id: string, address: string) => __TAURI_INVOKE<FriendInvite>("friend_invite", { id, address }),
 	exportSettings: (target: string, display: string | null) => __TAURI_INVOKE<number>("export_settings", { target, display }),
 	saveFilm: (target: string, film: string) => __TAURI_INVOKE<null>("save_film", { target, film }),
 	saveMapPng: (target: string, png: string) => __TAURI_INVOKE<null>("save_map_png", { target, png }),
@@ -1519,6 +1520,13 @@ export type FoundServer = {
 	user: string,
 	folder: string,
 	command: string,
+};
+
+export type FriendInvite = {
+	link: string,
+	mods: number,
+	byHand: string[],
+	digest: string,
 };
 
 export type GalleryItem = {

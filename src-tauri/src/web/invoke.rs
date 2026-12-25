@@ -483,6 +483,7 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "loader")?,
             arg(body, "excluded").unwrap_or_default(),
         )?),
+        "friend_invite" => ok(tauri::async_runtime::block_on(friend_invite(app.clone(), arg(body, "id")?, arg(body, "address")?))?),
         "check_addon_updates" => ok(tauri::async_runtime::block_on(check_addon_updates(app.clone(), arg(body, "id")?))?),
         "enrich_addons" => ok(tauri::async_runtime::block_on(enrich_addons(app.clone(), arg(body, "id")?))?),
         "apply_addon_updates" => {

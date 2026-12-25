@@ -3739,6 +3739,12 @@
     "What's on screen, as PNG": "보이는 화면을 PNG로"
   },
   "todo": {
+    "Invite link copied. {0} mods aren't on Modrinth, so friends have to get them themselves.": "초대 링크를 복사했어요. 모드 {0}개는 Modrinth에 없어서 친구가 직접 받아야 해요.",
+    "Invite link copied. The mods changed since your last link, so send this one to everyone.": "초대 링크를 복사했어요. 지난 링크 이후 모드가 바뀌었으니 모두에게 새 링크를 보내주세요.",
+    "Invite link copied. It shows friends how to join, with the mods if there are any.": "초대 링크를 복사했어요. 친구가 들어오는 방법과 필요한 모드가 나와요.",
+    "A page with the address, the version and the mods for your friends' launcher": "주소와 버전, 친구 런처에 맞는 모드를 보여주는 페이지예요",
+    "Making the link…": "링크를 만드는 중…",
+    "Copy invite link": "초대 링크 복사",
     "Back up, update and restart at 4 AM": "매일 새벽 4시에 백업, 업데이트, 재시작",
     "Nightly care": "밤사이 관리",
     "Stop when nobody is on": "아무도 없으면 정지",

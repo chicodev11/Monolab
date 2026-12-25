@@ -135,6 +135,7 @@ const READS: &[&str] = &[
     "map_changes",
     "search_addon_catalog",
     "check_addon_updates",
+    "friend_invite",
     "enrich_addons",
     "get_server_icon",
     "list_core_builds",

@@ -35,6 +35,7 @@ export function NetworkPage({
   const [copied, setCopied] = useState<string | null>(null);
   const copiedTimer = useRef<number | null>(null);
   const [checks, setChecks] = useState<Check[] | null>(null);
+  const [inviting, setInviting] = useState(false);
   const [checking, setChecking] = useState(false);
   const local = !onWeb && !server.remoteHost && !server.panelHost;
   const overSsh = !onWeb && !!server.remoteHost && !server.panelHost;
@@ -126,6 +127,29 @@ export function NetworkPage({
     copiedTimer.current = window.setTimeout(() => setCopied(null), 1400);
   }
 
+  async function copyInvite(address: string) {
+    setInviting(true);
+    try {
+      const made = await commands.friendInvite(server.id, address);
+      const key = `monolab-invite-${server.id}`;
+      const before = localStorage.getItem(key);
+      localStorage.setItem(key, made.digest);
+      await copyText(made.link);
+      flashCopied("invite");
+      onNotice(
+        made.byHand.length
+          ? tr("Invite link copied. {0} mods aren't on Modrinth, so friends have to get them themselves.", [made.byHand.length])
+          : before && before !== made.digest
+            ? tr("Invite link copied. The mods changed since your last link, so send this one to everyone.")
+            : tr("Invite link copied. It shows friends how to join, with the mods if there are any."),
+      );
+    } catch (cause) {
+      onError(String(cause));
+    } finally {
+      setInviting(false);
+    }
+  }
+
   function copy(key: string, value: string) {
     flashCopied(key);
     void copyText(value);
@@ -191,6 +215,10 @@ export function NetworkPage({
               <button type="button" className="button secondary" onClick={() => copy("share", share.address)}>
                 <CopyIcon done={copied === "share"} />
                 {tr("Copy")}
+              </button>
+              <button type="button" className="button primary" disabled={inviting} data-tip={inviting ? tr("Wait until it finishes.") : tr("A page with the address, the version and the mods for your friends' launcher")} onClick={() => void copyInvite(share.address)}>
+                <CopyIcon done={copied === "invite"} />
+                {inviting ? tr("Making the link…") : tr("Copy invite link")}
               </button>
             </section>
           )}

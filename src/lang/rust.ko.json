@@ -1935,6 +1935,7 @@
     "Started. The result shows up here when every step is done.": "시작했어요. 모든 단계가 끝나면 여기에 결과가 나와요.",
     "The server didn't stop within 5 minutes.": "서버가 5분 안에 정지하지 않았어요.",
     "The server didn't finish starting.": "서버가 시작을 마치지 못했어요.",
-    "Step {n} of {count} failed, so the rest was not done: {error}": "$2단계 중 $1단계가 실패해서 나머지는 하지 않았어요: $3"
+    "Step {n} of {count} failed, so the rest was not done: {error}": "$2단계 중 $1단계가 실패해서 나머지는 하지 않았어요: $3",
+    "There is no address to share yet.": "아직 공유할 주소가 없어요."
   }
 }

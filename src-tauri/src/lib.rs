@@ -13,6 +13,7 @@ mod web;
 mod world;
 use crate::app::locks::LockExt;
 use addons::commands::*;
+use addons::friendpack::*;
 use agent::commands::*;
 use app::commands::*;
 use backups::commands::*;
@@ -5965,6 +5966,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             delete_bookmark,
             export_mrpack,
             export_mrpack_download,
+            friend_invite,
             export_settings,
             save_film,
             save_map_png,

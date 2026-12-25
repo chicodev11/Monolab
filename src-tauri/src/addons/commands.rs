@@ -3056,12 +3056,26 @@ async fn export_mrpack_remote(app: &AppHandle, instance: &ServerInstance, destin
 fn write_mrpack(app: &AppHandle, instance: &ServerInstance, destination: &Path, files: &[PackFile]) -> Result<usize, String> {
     let mut listed = Vec::new();
     let mut embedded = Vec::new();
+    let hashes: Vec<String> = files.iter().map(|one| one.sha512.clone()).collect();
+    let known = addons::client().and_then(|client| addons::friendpack::known_files(&client, &hashes)).unwrap_or_default();
+    let mut needs = serde_json::Map::new();
+    needs.insert("minecraft".into(), instance.version.clone().into());
+    if let (Some(loader), Some(version)) = (addons::friendpack::pack_loader(&instance.core), addons::friendpack::loader_version(instance)) {
+        needs.insert(loader.into(), version.into());
+    }
     for one in files {
         match addons::download_url_for(&one.sha512) {
             Some(url) => listed.push(serde_json::json!({
                 "path": one.relative,
                 "hashes": { "sha512": one.sha512 },
-                "env": { "client": "optional", "server": "required" },
+                "env": {
+                    "client": match known.get(&one.sha512).map(|found| found.client_side.as_str()) {
+                        Some("unsupported") => "unsupported",
+                        Some("optional") => "optional",
+                        _ => "required",
+                    },
+                    "server": "required",
+                },
                 "downloads": [url],
                 "fileSize": one.size,
             })),
@@ -3079,7 +3093,7 @@ fn write_mrpack(app: &AppHandle, instance: &ServerInstance, destination: &Path, 
         "name": instance.name,
         "summary": "Exported from Monolab.",
         "files": listed,
-        "dependencies": { "minecraft": instance.version },
+        "dependencies": needs,
     });
     let file = fs::File::create(destination).map_err(|error| format!("Could not create the export file: {error}"))?;
     let mut writer = ZipWriter::new(file);
