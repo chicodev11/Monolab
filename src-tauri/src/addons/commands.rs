@@ -503,11 +503,11 @@ pub(crate) async fn install_addon(app: AppHandle, state: State<'_, AppState>, id
         );
         return Ok(addon_status_of(&state, &instance));
     }
-    let brought = if kind == server::events::AddonKind::Fabric { ensure_fabric_api(&instance, &folder)? } else { None };
+    let brought = if kind == server::events::AddonKind::Fabric { off_runtime(|| ensure_fabric_api(&instance, &folder))? } else { None };
     remove_old_addon_jars(&folder);
     fs::copy(&source, folder.join(&jar)).map_err(|error| format!("Could not install the add‑on: {error}"))?;
     let spark_note = match kind {
-        server::events::AddonKind::NeoForge | server::events::AddonKind::Fabric => match ensure_spark(&instance, &folder) {
+        server::events::AddonKind::NeoForge | server::events::AddonKind::Fabric => match off_runtime(|| ensure_spark(&instance, &folder)) {
             Ok(Some(name)) => format!(" The spark profiler ({name}) was added too."),
             Ok(None) => String::new(),
             Err(error) => format!(" spark could not be added: {error}"),
