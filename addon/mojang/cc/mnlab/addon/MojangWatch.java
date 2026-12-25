@@ -1,15 +1,11 @@
 package cc.mnlab.addon;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.function.ToIntFunction;
-import java.util.function.ToLongFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -31,17 +27,14 @@ final class MojangWatch {
     private record Used(ServerPlayer player, ServerLevel level, BlockPos at, BlockState before) {}
 
     private final LiveFeed feed;
-    private final Function<ServerLevel, String> dimensionOf;
-    private final ToLongFunction<ServerLevel> timeOf;
+    private final Function<ServerPlayer, String> viewOf;
     private final List<Used> used = new ArrayList<>();
-    private final ToIntFunction<ServerPlayer> swing = swingOf();
     private final BlockEars ears;
     private int ticks;
 
-    MojangWatch(LiveFeed feed, Function<ServerLevel, String> dimensionOf, ToLongFunction<ServerLevel> timeOf) {
+    MojangWatch(LiveFeed feed, Function<ServerPlayer, String> viewOf) {
         this.feed = feed;
-        this.dimensionOf = dimensionOf;
-        this.timeOf = timeOf;
+        this.viewOf = viewOf;
         this.ears = new BlockEars(feed, MojangWatch::read);
     }
 
@@ -61,7 +54,7 @@ final class MojangWatch {
         Set<UUID> here = new HashSet<>();
         if (feed.on()) {
             for (ServerLevel level : server.getAllLevels()) {
-                String world = dimensionOf.apply(level);
+                String world = Bridge.dimensionId(level);
                 for (ServerPlayer player : level.players()) {
                     here.add(player.getUUID());
                     ears.tend(player.getUUID(), world, () -> player.connection);
@@ -81,13 +74,13 @@ final class MojangWatch {
 
     void broke(ServerPlayer player, ServerLevel level, BlockPos at) {
         if (feed.on()) {
-            feed.block(player.getScoreboardName(), dimensionOf.apply(level), at.getX(), at.getY(), at.getZ(), false, null);
+            feed.block(player.getScoreboardName(), Bridge.dimensionId(level), at.getX(), at.getY(), at.getZ(), false, null);
         }
     }
 
     void placed(ServerPlayer player, ServerLevel level, BlockPos at, BlockState now) {
         if (feed.on()) {
-            feed.block(player.getScoreboardName(), dimensionOf.apply(level), at.getX(), at.getY(), at.getZ(), true, now.toString());
+            feed.block(player.getScoreboardName(), Bridge.dimensionId(level), at.getX(), at.getY(), at.getZ(), true, now.toString());
         }
     }
 
@@ -112,10 +105,10 @@ final class MojangWatch {
     private WatchLine.Frame snapshot(MinecraftServer server) {
         LiveFeed.Sheet sheet = feed.sheet();
         for (ServerLevel level : server.getAllLevels()) {
-            String world = dimensionOf.apply(level);
-            sheet.world(world, timeOf.applyAsLong(level), level.isRaining());
+            String world = Bridge.dimensionId(level);
+            sheet.world(world, Bridge.timeOf(level), level.isRaining());
             for (ServerPlayer player : level.players()) {
-                feed.swingAt(player.getUUID(), swing.applyAsInt(player));
+                feed.swingAt(player.getUUID(), Bridge.swing(player));
                 sheet.player(
                         player.getScoreboardName(),
                         player.getUUID(),
@@ -128,11 +121,18 @@ final class MojangWatch {
                         player.yBodyRot,
                         player.isShiftKeyDown(),
                         itemId(player.getMainHandItem()),
+                        MojangWear.of(player),
                         !player.isAlive());
+                if (feed.eyes().contains(player.getUUID())) {
+                    String view = viewOf.apply(player);
+                    if (view != null) {
+                        sheet.view(player.getUUID(), view);
+                    }
+                }
             }
         }
         for (ServerLevel level : server.getAllLevels()) {
-            String world = dimensionOf.apply(level);
+            String world = Bridge.dimensionId(level);
             for (ServerPlayer player : level.players()) {
                 if (sheet.full()) {
                     return sheet.end();
@@ -165,39 +165,9 @@ final class MojangWatch {
                     one instanceof Enemy ? "h" : one instanceof AgeableMob ? "p" : one instanceof ItemEntity ? "i" : "o",
                     one instanceof ItemEntity item ? itemId(item.getItem()) : null,
                     one.getCustomName() == null ? null : one.getCustomName().getString(),
+                    one instanceof LivingEntity living ? itemId(living.getMainHandItem()) : null,
+                    one instanceof LivingEntity living ? MojangWear.of(living) : null,
                     !one.isAlive());
-        }
-    }
-
-    private static ToIntFunction<ServerPlayer> swingOf() {
-        try {
-            Field moving = LivingEntity.class.getField("swinging");
-            Field time = LivingEntity.class.getField("swingTime");
-            return player -> {
-                try {
-                    return moving.getBoolean(player) ? Math.max(0, time.getInt(player)) : -1;
-                } catch (IllegalAccessException hidden) {
-                    return -1;
-                }
-            };
-        } catch (NoSuchFieldException newer) {
-            return swingMethods();
-        }
-    }
-
-    private static ToIntFunction<ServerPlayer> swingMethods() {
-        try {
-            Method moving = LivingEntity.class.getMethod("isSwinging");
-            Method amount = LivingEntity.class.getMethod("getSwingAnimation", float.class);
-            return player -> {
-                try {
-                    return (boolean) moving.invoke(player) ? Math.round((float) amount.invoke(player, 1f) * 1000) : -1;
-                } catch (ReflectiveOperationException hidden) {
-                    return -1;
-                }
-            };
-        } catch (NoSuchMethodException unknown) {
-            return player -> -1;
         }
     }
 

@@ -2,6 +2,9 @@ modLoader = "javafml"
 loaderVersion = "[3,]"
 license = "MIT"
 
+[[mixins]]
+config = "monolab.mixins.json"
+
 [[mods]]
 modId = "monolab"
 version = "${version}"
@@ -9,7 +12,7 @@ displayName = "Monolab"
 authors = "Monolab"
 description = '''
 Writes server state to the server folder for the Monolab app's monitor, map and console autocomplete.
-Changes nothing in the game and is invisible to players.
+Also keeps the block log, player records and reports the app shows.
 '''
 
 [[dependencies.monolab]]

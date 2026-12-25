@@ -4421,7 +4421,7 @@ fn studio_root(instance: &ServerInstance) -> Option<&'static str> {
 }
 
 fn block_log_supported(instance: &ServerInstance) -> bool {
-    PLUGIN_CORES.contains(&instance.core.as_str())
+    !matches!(server::events::addon_kind(&instance.core), None | Some(server::events::AddonKind::Pumpkin))
 }
 
 fn studio_supported(instance: &ServerInstance) -> bool {
@@ -5308,7 +5308,39 @@ struct AddonUpdateResult {
     queued: usize,
 }
 
+const SQLITE_JAR: &str = "Monolab-sqlite.jar";
+const SQLITE_IN_SERVER: &str = "config/monolab/lib/sqlite.jar";
+
+fn needs_sqlite(kind: server::events::AddonKind) -> bool {
+    matches!(kind, server::events::AddonKind::NeoForge | server::events::AddonKind::Fabric)
+}
+
+fn bring_sqlite(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
+    let home = Path::new(&instance.path);
+    let Some(kind) = server::events::addon_kind(&instance.core).filter(|kind| needs_sqlite(*kind)) else { return Ok(()) };
+    if server::events::installed_addon(home, kind).is_none() {
+        return Ok(());
+    }
+    let source = app::updates::current_addon(app).resolve(SQLITE_JAR).ok_or("The database file bundled with the app is missing.")?;
+    let into = home.join(SQLITE_IN_SERVER);
+    let size = |path: &Path| fs::metadata(path).map(|one| one.len()).ok();
+    if size(&into).is_some() && size(&into) == size(&source) {
+        return Ok(());
+    }
+    if let Some(folder) = into.parent() {
+        fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    }
+    fs::copy(&source, &into).map(|_| ()).map_err(|error| error.to_string())
+}
+
 fn apply_pending_addons(app: &AppHandle, instance: &ServerInstance) {
+    apply_waiting(app, instance);
+    if let Err(error) = bring_sqlite(app, instance) {
+        let _ = announce(app, &instance.id, "Server", &format!("The block log can't start: {error}"));
+    }
+}
+
+fn apply_waiting(app: &AppHandle, instance: &ServerInstance) {
     let home = Path::new(&instance.path);
     let Ok(resting) = pending_dir(app, &instance.id) else {
         return;
@@ -5738,6 +5770,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             player_moves,
             block_skins,
             player_skins,
+            armor_skins,
             mob_skins,
             mod_mobs,
             proxy_network,

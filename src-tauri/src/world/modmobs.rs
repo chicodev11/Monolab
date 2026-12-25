@@ -5,7 +5,8 @@ use std::sync::Mutex;
 
 use base64::Engine;
 
-use super::classfile::{args_of, step, Class, Member};
+use super::classfile::{args_of, step, Class, Const, Member};
+use super::geckolib;
 use super::mobcode::{snake, Classes, Machine, Val};
 use super::modjars::{names_of, open_zip, AnyZip, Assets, ModJars};
 use crate::app::locks::LockExt;
@@ -13,9 +14,30 @@ use crate::app::locks::LockExt;
 const MOST_KEPT: usize = 600;
 const MOST_NODES: usize = 4000;
 const MOST_PICTURE: usize = 4 * 1024 * 1024;
-const EXTRA: [&str; 16] = [
-    "glow", "eyes", "layer", "overlay", "baby", "angry", "saddle", "snow", "shiny", "sleeping", "tame", "collar", "outside", "retro",
-    "emissive", "shadow",
+const MOST_BLOCKS: usize = 400;
+const GEO: [&str; 2] = ["/geo/", "/geckolib/models/"];
+const EXTRA: [&str; 21] = [
+    "glow",
+    "eyes",
+    "layer",
+    "overlay",
+    "baby",
+    "angry",
+    "saddle",
+    "snow",
+    "shiny",
+    "sleeping",
+    "tame",
+    "collar",
+    "outside",
+    "retro",
+    "emissive",
+    "shadow",
+    "glowmask",
+    "highlight",
+    "pre",
+    "active",
+    "broken",
 ];
 
 #[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
@@ -24,6 +46,12 @@ pub struct ModMob {
     pub shape: String,
     pub like: String,
     pub skin: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct ModBlock {
+    pub shape: serde_json::Value,
+    pub picture: String,
 }
 
 static KEPT: Mutex<Vec<(String, Option<ModMob>)>> = Mutex::new(Vec::new());
@@ -40,6 +68,19 @@ struct Library {
     read: HashMap<String, Option<Rc<Class>>>,
     layers: HashMap<String, Member>,
     makers: HashMap<String, Maker>,
+    blocks: HashMap<String, Maker>,
+}
+
+fn for_blocks(desc: &str) -> bool {
+    desc.contains("BlockEntityRendererProvider$Context") || desc.contains("class_5614$class_5615")
+}
+
+fn for_mobs(desc: &str) -> bool {
+    !for_blocks(desc) && (desc.contains("EntityRendererProvider$Context") || desc.contains("class_5617$class_5618"))
+}
+
+fn words(name: &str) -> HashSet<&str> {
+    name.split('_').filter(|one| !one.is_empty() && !one.bytes().all(|at| at.is_ascii_digit())).collect()
 }
 
 fn plain(name: &str) -> String {
@@ -102,7 +143,7 @@ impl Library {
     fn open(path: &std::path::Path, inner: Option<&str>) -> Option<Library> {
         let zip = open_zip(path, inner)?;
         let names = names_of(&zip);
-        Some(Library { zip, names, read: HashMap::new(), layers: HashMap::new(), makers: HashMap::new() })
+        Some(Library { zip, names, read: HashMap::new(), layers: HashMap::new(), makers: HashMap::new(), blocks: HashMap::new() })
     }
 
     fn holds(&self, space: &str) -> bool {
@@ -125,13 +166,13 @@ impl Library {
         for name in &classes {
             let Some(bytes) = self.zip.bytes(name) else { continue };
             let has = |word: &[u8]| bytes.windows(word.len()).any(|one| one == word);
-            let mobs = has(b"EntityRendererProvider") || has(b"class_5617");
+            let mobs = has(b"EntityRendererProvider") || has(b"class_5617") || has(b"class_5614");
             let layers = has(b"LayerDefinition") || has(b"class_5607");
             if !mobs && !layers {
                 continue;
             }
             let Some(class) = Class::read(&bytes) else { continue };
-            let context = |desc: &str| desc.contains("EntityRendererProvider$Context") || desc.contains("class_5617$class_5618");
+            let context = |desc: &str| for_mobs(desc) || for_blocks(desc);
             for method in &class.methods {
                 let mut at = 0;
                 let mut last: Option<Member> = None;
@@ -147,9 +188,10 @@ impl Library {
                                 if back.ends_with("LayerDefinition;") || back.ends_with("class_5607;") {
                                     self.layers.insert(key, target);
                                 } else if context(&target.desc) && kind == 8 {
-                                    pairs.push((field, Maker::Class(target.owner)));
+                                    pairs.push((field, Maker::Class(target.owner), for_blocks(&target.desc)));
                                 } else if context(&target.desc) && kind == 6 {
-                                    pairs.push((field, Maker::Code(target)));
+                                    let block = for_blocks(&target.desc);
+                                    pairs.push((field, Maker::Code(target), block));
                                 }
                             }
                         }
@@ -158,33 +200,109 @@ impl Library {
                     at += size;
                 }
             }
-            let named = class.methods.iter().any(|one| one.name == "<init>" && context(&one.desc));
-            if named {
+            if let Some(maker) = class.methods.iter().find(|one| one.name == "<init>" && context(&one.desc)) {
                 let mut id = plain(short(&class.name));
-                for word in ["renderer", "render", "entity"] {
+                for word in ["blockentity", "tileentity", "renderer", "render", "entity"] {
                     id = id.replace(word, "");
                 }
-                self.makers.entry(id).or_insert(Maker::Class(class.name.clone()));
+                let shelf = if for_blocks(&maker.desc) {
+                    id = id.trim_end_matches("block").trim_end_matches("be").to_string();
+                    &mut self.blocks
+                } else {
+                    &mut self.makers
+                };
+                shelf.entry(id).or_insert(Maker::Class(class.name.clone()));
             }
         }
         let mut ids: HashMap<String, String> = HashMap::new();
         let mut owners = HashSet::new();
-        for (field, _) in &pairs {
+        for (field, ..) in &pairs {
             if owners.insert(field.owner.clone()) {
                 if let Some(class) = self.class(&field.owner) {
                     ids.extend(fields_by_id(&class));
                 }
             }
         }
-        for (field, maker) in pairs {
-            self.makers.insert(plain(&field.name), maker.clone());
+        for (field, maker, block) in pairs {
+            let shelf = if block { &mut self.blocks } else { &mut self.makers };
+            shelf.insert(plain(&field.name), maker.clone());
             if let Some(id) = ids.get(&format!("{}.{}", field.owner, field.name)) {
-                self.makers.insert(plain(id), maker);
+                shelf.insert(plain(id), maker);
             }
         }
     }
 
-    fn picture(&mut self, space: &str, id: &str, renderer: &str) -> Option<String> {
+    fn uses_geckolib(&mut self, class: &str) -> bool {
+        let mut now = class.to_string();
+        for _ in 0..12 {
+            if now.contains("geckolib") {
+                return true;
+            }
+            let Some(found) = self.class(&now) else { return false };
+            now = found.parent.clone();
+        }
+        false
+    }
+
+    fn hints(&mut self, renderer: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut next = vec![renderer.to_string()];
+        for step in 0..2 {
+            for name in std::mem::take(&mut next) {
+                let Some(class) = self.class(&name) else { continue };
+                out.extend(class.strings().filter(|one| !one.is_empty() && one.len() < 200).map(str::to_string));
+                if step == 0 {
+                    let used = class.pool.iter().filter_map(|one| match one {
+                        Const::Class(at) => class.text(*at),
+                        _ => None,
+                    });
+                    next.extend(used.filter(|one| *one != name && plain(one).contains("model")).map(str::to_string));
+                }
+            }
+        }
+        out
+    }
+
+    fn geo(&mut self, space: &str, id: &str, renderer: Option<&str>) -> Option<serde_json::Value> {
+        let folder = format!("assets/{space}");
+        let files: Vec<String> = self
+            .names
+            .iter()
+            .filter(|one| {
+                one.ends_with(".json") && one.strip_prefix(&folder).is_some_and(|rest| GEO.iter().any(|geo| rest.starts_with(geo)))
+            })
+            .cloned()
+            .collect();
+        if files.is_empty() {
+            return None;
+        }
+        let hints = renderer.map(|one| self.hints(one)).unwrap_or_default();
+        let wanted = words(id);
+        let rank = |path: &String| {
+            let stem = short(path).trim_end_matches(".json").trim_end_matches(".geo");
+            let own = words(stem);
+            let hinted = hints.iter().any(|one| {
+                let one = one.rsplit(':').next().unwrap_or(one);
+                path.ends_with(one) && one.contains('/') || one == stem
+            });
+            let fit = if stem == id {
+                0
+            } else if hinted {
+                1
+            } else if own.is_subset(&wanted) {
+                2
+            } else if wanted.is_subset(&own) {
+                3
+            } else {
+                return None;
+            };
+            Some((fit, wanted.symmetric_difference(&own).count(), path.len()))
+        };
+        let path = files.iter().filter_map(|one| Some((rank(one)?, one))).min().map(|(_, one)| one.clone())?;
+        geckolib::shape(&self.zip.bytes(&path)?, &swing_of)
+    }
+
+    fn picture(&mut self, space: &str, id: &str, renderer: &str, folders: &[&str]) -> Option<String> {
         let mut found = Vec::new();
         let mut now = renderer.to_string();
         for _ in 0..4 {
@@ -202,19 +320,28 @@ impl Library {
             now = class.parent.clone();
         }
         if found.is_empty() {
-            let folder = format!("assets/{space}/textures/entity/");
             let inside = format!("/{id}/");
-            found = self
-                .names
-                .iter()
-                .filter(|one| one.starts_with(&folder) && one.ends_with(".png"))
-                .filter(|one| {
-                    one.contains(&inside)
-                        || short(one).starts_with(id)
-                        || (id.len() > 3 && id.starts_with(short(one).trim_end_matches(".png")))
-                })
-                .cloned()
-                .collect();
+            let first = id.rsplit_once('_').map(|(first, _)| format!("/{first}/"));
+            let wanted = words(id);
+            for folder in folders {
+                let folder = format!("assets/{space}/textures/{folder}/");
+                found = self
+                    .names
+                    .iter()
+                    .filter(|one| one.starts_with(&folder) && one.ends_with(".png"))
+                    .filter(|one| {
+                        one.contains(&inside)
+                            || first.as_ref().is_some_and(|first| one.contains(first))
+                            || short(one).starts_with(id)
+                            || (id.len() > 3 && id.starts_with(short(one).trim_end_matches(".png")))
+                            || words(short(one).trim_end_matches(".png")) == wanted
+                    })
+                    .cloned()
+                    .collect();
+                if !found.is_empty() {
+                    break;
+                }
+            }
             found.sort();
         }
         let stem = |path: &str| short(path).trim_end_matches(".png").to_string();
@@ -226,25 +353,52 @@ impl Library {
         found.into_iter().min_by_key(score)
     }
 
-    fn mob(&mut self, space: &str, id: &str) -> Option<ModMob> {
-        let maker = self.makers.get(&plain(id))?.clone();
+    fn drawn_by(&mut self, space: &str, id: &str, maker: Option<Maker>) -> Option<(String, String, String)> {
         let mut machine = Machine::new(self);
         machine.choice = usize::from(id.ends_with("_part")) * 2;
         let renderer = match maker {
-            Maker::Class(class) => machine.build(&class).map(|_| class),
-            Maker::Code(code) => {
+            Some(Maker::Class(class)) => Some(class),
+            Some(Maker::Code(code)) => {
                 let args = args_of(&code.desc).0.iter().map(|_| Val::Unknown).collect();
                 match machine.run(&code.owner, &code.name, &code.desc, args, 0) {
-                    Val::Thing(at) => {
-                        let class = machine.things[at].class.clone();
-                        machine.build(&class).map(|_| class)
-                    }
+                    Val::Thing(at) => Some(machine.things[at].class.clone()),
                     _ => None,
                 }
             }
-        }?;
+            None => None,
+        };
+        let gecko = match &renderer {
+            Some(one) => machine.classes.uses_geckolib(one),
+            None => true,
+        };
+        if gecko {
+            let shape = self.geo(space, id, renderer.as_deref())?;
+            return Some((shape.to_string(), String::new(), renderer.unwrap_or_default()));
+        }
+        let renderer = renderer?;
+        machine.build(&renderer)?;
         let (shape, like) = drawn(&machine);
-        let picture = self.picture(space, id, &renderer)?;
+        Some((shape, like, renderer))
+    }
+
+    fn block(&mut self, space: &str, id: &str) -> Option<ModBlock> {
+        let key = plain(id);
+        let near = |one: &&String| one.len() > 3 && key.contains(one.as_str());
+        let maker = self.blocks.get(&key).or_else(|| {
+            let best = self.blocks.keys().filter(near).max_by_key(|one| (one.len(), std::cmp::Reverse((*one).clone())))?;
+            self.blocks.get(best)
+        });
+        let (shape, _, renderer) = self.drawn_by(space, id, maker.cloned())?;
+        let shape = serde_json::from_str(&shape).ok()?;
+        let path = self.picture(space, id, &renderer, &["entity", "block_entity", "blockentity", "block"])?;
+        let (own, inside) = path.strip_prefix("assets/")?.split_once("/textures/")?;
+        Some(ModBlock { shape, picture: format!("{own}:{}", inside.strip_suffix(".png")?) })
+    }
+
+    fn mob(&mut self, space: &str, id: &str) -> Option<ModMob> {
+        let maker = self.makers.get(&plain(id)).cloned();
+        let (shape, like, renderer) = self.drawn_by(space, id, maker)?;
+        let picture = self.picture(space, id, &renderer, &["entity"])?;
         if shape.is_empty() && like.is_empty() {
             return None;
         }
@@ -261,6 +415,15 @@ fn drawn<C: Classes>(machine: &Machine<C>) -> (String, String) {
         (0..things.len()).filter(mine).collect()
     };
     let full = |at: &usize| things[*at].part.as_ref().is_some_and(|one| !one.cubes.is_empty() || !one.kids.is_empty());
+    let shape = |roots: &[usize], wide: Option<Val>| {
+        let wide = match wide {
+            Some(Val::Int(one)) if one > 0 => one,
+            _ => 64,
+        };
+        let mut left = MOST_NODES;
+        let kids: Vec<serde_json::Value> = roots.iter().filter_map(|one| node(machine, *one, false, 0, &mut left)).collect();
+        (!kids.is_empty()).then(|| serde_json::json!({ "wide": wide, "root": { "kids": kids } }).to_string())
+    };
     let models = machine.main.into_iter().chain(0..things.len());
     for model in models {
         let mut roots: Vec<usize> = own(model).into_iter().filter(full).collect();
@@ -275,17 +438,15 @@ fn drawn<C: Classes>(machine: &Machine<C>) -> (String, String) {
         if roots.is_empty() {
             continue;
         }
-        let wide = match wide {
-            Some(Val::Int(one)) if one > 0 => one,
-            _ => 64,
-        };
-        let mut left = MOST_NODES;
-        let kids: Vec<serde_json::Value> = roots.iter().filter_map(|one| node(machine, *one, false, 0, &mut left)).collect();
-        if !kids.is_empty() {
-            return (serde_json::json!({ "wide": wide, "root": { "kids": kids } }).to_string(), String::new());
+        if let Some(made) = shape(&roots, wide) {
+            return (made, String::new());
         }
     }
-    (String::new(), String::new())
+    let baked = machine.baked.iter().filter(|one| full(one));
+    baked
+        .filter_map(|one| shape(&[*one], things[*one].fields.get("texWidth").cloned()))
+        .max_by_key(String::len)
+        .map_or_else(Default::default, |made| (made, String::new()))
 }
 
 fn swing_of(name: &str, x: f32) -> i32 {
@@ -344,6 +505,28 @@ fn libraries(mods: &[PathBuf], spaces: &HashSet<&str>) -> Vec<(HashSet<String>, 
         }
     }
     out
+}
+
+pub fn mod_blocks(mods: &ModJars, blocks: &[String]) -> HashMap<String, ModBlock> {
+    let wanted: Vec<(&String, &str, &str)> = blocks
+        .iter()
+        .filter_map(|one| {
+            let (space, id) = one.split_once(':').filter(|(space, id)| *space != "minecraft" && is_id(id))?;
+            Some((one, space, id))
+        })
+        .take(MOST_BLOCKS)
+        .collect();
+    if wanted.is_empty() {
+        return HashMap::new();
+    }
+    let spaces: HashSet<&str> = wanted.iter().map(|one| one.1).collect();
+    let mut shelves = libraries(&mods.jars, &spaces);
+    for (_, one) in &mut shelves {
+        one.learn();
+    }
+    let mut found =
+        |space: &str, id: &str| shelves.iter_mut().filter(|(mine, _)| mine.contains(space)).find_map(|(_, one)| one.block(space, id));
+    wanted.into_iter().filter_map(|(name, space, id)| Some((name.clone(), found(space, id)?))).collect()
 }
 
 pub fn mod_mobs(mods: &ModJars, kinds: &[String]) -> HashMap<String, ModMob> {

@@ -3,11 +3,12 @@ import type { WatchChat, WatchState, WatchThing } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { dispose } from "./BlockView3D";
 import { FALL_MS, redden, tiltAt } from "./deathFall";
-import { gripOf } from "./playerModel";
+import { gripOf, PX, type Limbs } from "./playerModel";
 import type { MobBook } from "./mobBook";
+import type { ArmorBook } from "./armorBook";
 import { Track, type Playback, type Pose } from "./motion";
 import { nameLabel } from "./nameLabel";
-import { boundsOf, figureOf, isOwn } from "./mobModels";
+import { boundsOf, figureOf, isOwn, mobOf } from "./mobModels";
 
 const BUBBLE_MS = 6000;
 const DROPS = 700;
@@ -20,7 +21,8 @@ const RAIN_HIGH = 30;
 const GROUP_COLORS: Record<string, number> = { h: 0x9c4f4a, p: 0x7d9a5c, i: 0xa08a64, o: 0x8a8a8a };
 
 type Spot = Pose;
-type Thing = { root: THREE.Object3D; track: Track; key: string; item: boolean; kind: string; size: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; resting: boolean; shaded: boolean; fell: number | null };
+type Thing = { root: THREE.Object3D; track: Track; key: string; item: boolean; kind: string; size: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; resting: boolean; shaded: boolean; fell: number | null; wear: string | null; hand: string | null };
+type Suit = { wear: string; limbs: Limbs; meshes: THREE.Mesh[] };
 type Held = { item: string; mesh: THREE.Mesh };
 type Bubble = { sprite: THREE.Sprite; until: number };
 type Body = { body: THREE.Object3D };
@@ -79,6 +81,8 @@ export class LiveThings {
   storm = false;
   private things = new Map<number, Thing>();
   private held = new Map<string, Held>();
+  private suits = new Map<string, Suit>();
+  private walkers: Map<string, Body> = new Map();
   private bubbles = new Map<string, Bubble>();
   private icons = new Map<string, THREE.Texture | null>();
   private asked = new Set<string>();
@@ -97,6 +101,7 @@ export class LiveThings {
     private still: () => boolean,
     private book: MobBook,
     private playback: Playback,
+    private armor: ArmorBook,
   ) {}
 
   private icon(id: string) {
@@ -146,6 +151,51 @@ export class LiveThings {
     }
   }
 
+  dressArmor() {
+    for (const thing of this.things.values()) if (thing.wear && thing.dressed) this.dress(thing);
+    for (const [name, suit] of [...this.suits]) this.suit(name, suit.limbs, suit.wear);
+  }
+
+  private suit(name: string, limbs: Limbs | undefined, wear: string | null) {
+    const had = this.suits.get(name);
+    if (had) {
+      const body = this.walkers.get(name)?.body;
+      const red = !!body?.userData.reddened;
+      if (body && red) redden(body, false);
+      for (const mesh of had.meshes) {
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+      }
+      this.suits.delete(name);
+      if (body && red) redden(body, true);
+    }
+    if (limbs && wear) this.suits.set(name, { wear, limbs, meshes: this.armor.dress(limbs, wear) });
+  }
+
+  private grip(figure: THREE.Group, thing: Thing) {
+    if (!thing.hand || !mobOf(thing.kind) || !/^minecraft:(zombie|husk|drowned|.*skeleton|stray|bogged|parched|zombie_villager|.*piglin.*|armor_stand)$/.test(thing.kind)) return;
+    const texture = this.icon(thing.hand);
+    if (!texture) return;
+    const material = new THREE.MeshLambertMaterial({ map: texture, alphaTest: 0.1, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(this.plane, material);
+    gripOf(thing.hand).decompose(mesh.position, mesh.quaternion, mesh.scale);
+    mesh.position.divideScalar(PX * 16);
+    mesh.scale.divideScalar(PX * 16);
+    mesh.userData.shared = true;
+    mesh.userData.grip = true;
+    const swings = (figure.userData.swings ?? []) as { mesh: THREE.Mesh; way: number }[];
+    const arm = swings.find((one) => one.way < 0 && one.mesh.position.x < -0.2 && one.mesh.position.y > 1);
+    if (arm) {
+      arm.mesh.add(mesh);
+      return;
+    }
+    const shoulder = new THREE.Group();
+    shoulder.position.set(-5 / 16, 22 / 16, 0);
+    if (mobOf(thing.kind)?.reach) shoulder.rotation.x = -Math.PI / 2;
+    shoulder.add(mesh);
+    figure.add(shoulder);
+  }
+
   private dress(thing: Thing) {
     const layers = thing.item ? null : this.book.layers(thing.kind, false);
     if (!layers) return;
@@ -155,7 +205,8 @@ export class LiveThings {
       thing.root.remove(one);
       this.free(one);
     }
-    const figure = figureOf(layers, true);
+    const figure = figureOf([...layers, ...this.armor.layers(thing.wear, thing.kind)], true);
+    this.grip(figure, thing);
     figure.scale.setScalar(isOwn(thing.kind) ? 1 : thing.size);
     figure.userData.figure = true;
     thing.root.add(figure);
@@ -177,6 +228,7 @@ export class LiveThings {
         sprite.material.needsUpdate = true;
       }
     }
+    for (const thing of this.things.values()) if (thing.hand === id && thing.dressed) this.dress(thing);
     for (const held of this.held.values()) {
       if (held.item !== id) continue;
       const material = held.mesh.material as THREE.MeshLambertMaterial;
@@ -227,7 +279,7 @@ export class LiveThings {
     }
     const spot = spotOf(one);
     const now = performance.now();
-    const thing: Thing = { root, track: new Track({ ...spot, at }), key: one.item ?? one.kind, item, kind: one.kind, size: THREE.MathUtils.clamp((one.height || boundsOf(one.kind, 1).height) / boundsOf(one.kind, 1).height, 0.2, 16), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now, resting: false, shaded: true, fell: null };
+    const thing: Thing = { root, track: new Track({ ...spot, at }), key: one.item ?? one.kind, item, kind: one.kind, size: THREE.MathUtils.clamp((one.height || boundsOf(one.kind, 1).height) / boundsOf(one.kind, 1).height, 0.2, 16), dressed: false, stride: 0, amount: 0, last: new THREE.Vector3(spot.x, spot.y, spot.z), tick: now, resting: false, shaded: true, fell: null, wear: one.wear, hand: one.hand };
     this.dress(thing);
     return thing;
   }
@@ -239,6 +291,7 @@ export class LiveThings {
         (one.material as THREE.Material).dispose();
         one.userData.shared = true;
       }
+      if (one instanceof THREE.Mesh && one.userData.grip) (one.material as THREE.Material).dispose();
       if (one instanceof THREE.Sprite && one.userData.icon) {
         one.material.map = null;
       }
@@ -270,6 +323,12 @@ export class LiveThings {
         this.wake(thing);
         dirty = true;
       }
+      if (thing.wear !== one.wear || thing.hand !== one.hand) {
+        thing.wear = one.wear;
+        thing.hand = one.hand;
+        if (thing.dressed) this.dress(thing);
+        dirty = true;
+      }
       const next = spotOf(one);
       const was = thing.track.last;
       if (next.x === was.x && next.y === was.y && next.z === was.z && next.yaw === was.yaw) continue;
@@ -289,6 +348,16 @@ export class LiveThings {
       dirty = true;
     }
     const players = state?.players.filter((one) => one.world === world) ?? [];
+    this.walkers = walkers;
+    for (const one of players) {
+      const limbs = walkers.get(one.name)?.body.userData.limbs as Limbs | undefined;
+      const suit = this.suits.get(one.name);
+      if (suit ? suit.limbs !== limbs || suit.wear !== one.wear : one.wear && limbs) {
+        this.suit(one.name, limbs, one.wear);
+        dirty = true;
+      }
+    }
+    for (const name of [...this.suits.keys()]) if (!players.some((one) => one.name === name)) this.suit(name, undefined, null);
     for (const one of players) {
       const walker = walkers.get(one.name);
       const arm = (walker?.body.userData.limbs as Record<string, THREE.Object3D> | undefined)?.rightArm;
@@ -470,6 +539,7 @@ export class LiveThings {
 
   dispose() {
     for (const thing of this.things.values()) this.free(thing.root);
+    for (const name of [...this.suits.keys()]) this.suit(name, undefined, null);
     for (const had of this.held.values()) {
       had.mesh.removeFromParent();
       (had.mesh.material as THREE.Material).dispose();

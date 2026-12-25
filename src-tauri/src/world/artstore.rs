@@ -17,7 +17,7 @@ use crate::world::modjars::wanted;
 
 const FILE: &str = "art.db";
 const BAD: &str = "art.db.bad";
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 const FACTS: u32 = 1;
 const MOST_FILE: u64 = 512 * 1024 * 1024;
 const MOST_ONE: u64 = 32 * 1024 * 1024;

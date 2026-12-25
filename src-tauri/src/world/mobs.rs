@@ -30,6 +30,7 @@ const MOBS: &[(&str, &[&str])] = &[
     ("minecraft:cat", &["entity/cat/cat_tabby.png", "entity/cat/tabby.png"]),
     ("minecraft:ocelot", &["entity/cat/ocelot.png"]),
     ("minecraft:iron_golem", &["entity/iron_golem/iron_golem.png"]),
+    ("minecraft:copper_golem", &["entity/copper_golem/copper_golem.png"]),
     ("minecraft:snow_golem", &["entity/snow_golem/snow_golem.png", "entity/snow_golem.png"]),
     ("minecraft:slime", &["entity/slime/slime.png"]),
     ("minecraft:slime#over", &["entity/slime/slime.png"]),

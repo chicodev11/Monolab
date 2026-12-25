@@ -24,11 +24,11 @@ final class ItemLog implements Listener {
     private record Visit(String player, UUID uuid, Location at, String box, Map<ItemStack, Integer> moved) {}
 
     private final Plugin plugin;
-    private final BlockLog log;
+    private final BlockBook log;
     private final Map<UUID, Visit> visits = new ConcurrentHashMap<>();
     private final Map<Location, ItemStack[]> waiting = new ConcurrentHashMap<>();
 
-    ItemLog(Plugin plugin, BlockLog log) {
+    ItemLog(Plugin plugin, BlockBook log) {
         this.plugin = plugin;
         this.log = log;
     }

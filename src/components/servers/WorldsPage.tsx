@@ -6,7 +6,7 @@ import type { Sent } from "../../lib/sent";
 import type { BlockArea, BlockChange, BlockLogPage, Clip, Death, Miner, OreFind, AddonStatus as GenAddonStatus, Bookmark as GenBookmark, LiveState_Serialize, LoadedChunks, PlayerSpot as GenPlayerSpot, WorldEntry as GenWorld, WorldSettings as GenWorldSettings } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { date, isOff, relativeTime } from "../../lib/format";
-import { has } from "../../lib/kinds";
+import { addonKind, has, logsBlocks } from "../../lib/kinds";
 import { keepSame, keepSameLive } from "../../lib/same";
 import { period, useAttention } from "../../lib/polling";
 import { offerDownload } from "../../lib/pickFile";
@@ -63,6 +63,7 @@ let mapTileSerial = 0;
 let focusSerial = 0;
 const DEEP_SPAN = 512;
 const BUILD_ADDON = 50;
+const MOD_BUILD_ADDON = 52;
 const DOCK_KEY = "monolab-map-dock";
 const DOCK_TABS: DockTab[] = ["places", "records", "time", "build", "view"];
 const PATH_BEFORE_MS = 30 * 60_000;
@@ -151,7 +152,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     setDeep(null);
     setMapFocus({ x, z, span, n: ++focusSerial });
   }, []);
-  const blockLogOn = !onWeb && ["Paper", "Purpur", "Leaf", "Folia"].includes(server.core);
+  const blockLogOn = !onWeb && logsBlocks(server.core);
   const [blockPage, setBlockPage] = useState<BlockLogPage | null>(null);
   const [blockBusy, setBlockBusy] = useState(false);
   const [blockError, setBlockError] = useState("");
@@ -712,7 +713,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
       }
     : null;
   const askDelete = !server.panelHost && vanillaRealm ? (area: MapArea) => void deleteAreaChunks(area) : null;
-  const buildSpot = onWeb ? null : { why: !blockLogOn ? tr("Placing blocks needs a Paper, Purpur, Leaf or Folia server.") : !addon?.installed ? tr("Install the Monolab add-on first.") : addon.installedVersion !== null && addon.installedVersion < BUILD_ADDON ? tr("Placing blocks needs Monolab add-on 50 or later. Update it and restart the server.") : server.status !== "running" ? tr("Start the server first.") : "" };
+  const buildSpot = onWeb ? null : { why: !blockLogOn ? tr("Placing blocks needs a Paper, Purpur, Leaf, Folia, Fabric or NeoForge server.") : !addon?.installed ? tr("Install the Monolab add-on first.") : addon.installedVersion !== null && addon.installedVersion < (addonKind(server.core) === "mod" ? MOD_BUILD_ADDON : BUILD_ADDON) ? tr("Placing blocks needs a newer Monolab add-on. Update it and restart the server.") : server.status !== "running" ? tr("Start the server first.") : "" };
 
   if (!loaded)
     return (

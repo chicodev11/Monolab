@@ -17,9 +17,9 @@ final class AddonConfig {
         {"loaded-chunks", "Which chunks are loaded, every 5 seconds."},
         {"commands", "Command list for console autocomplete."},
         {"performance-log", "TPS and memory once a minute, for history."},
-        {"block-log", "Who changed which block and took what from chests, kept 30 days (Paper only)."},
+        {"block-log", "Who changed which block and took what from chests, kept 30 days."},
         {"jvm-stats", "Garbage collection, memory areas and tick times for the advanced monitor."},
-        {"reports", "Players can report someone to you with /report (Paper only)."},
+        {"reports", "Players can report someone to you with /report."},
         {"studio", "Studio: scoreboards, tab list, MOTD, commands, menus, items, recipes and rules from the studio folder (Paper only)."},
     };
     private static final long RECHECK_MS = 5_000;

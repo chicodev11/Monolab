@@ -2,12 +2,14 @@ package cc.mnlab.addon;
 
 import java.nio.file.Path;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Sound;
@@ -21,6 +23,7 @@ import org.bukkit.entity.Ageable;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.event.EventHandler;
@@ -30,6 +33,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerAnimationType;
+import org.bukkit.plugin.Plugin;
 
 final class LiveWatch implements Listener {
     static final long TICKS = LiveFeed.TICKS;
@@ -43,13 +47,30 @@ final class LiveWatch implements Listener {
         private double walked;
     }
 
+    private record Glance(String view, Map<Integer, Consumer<LiveFeed.Sheet>> things) {
+        void show(UUID uuid, LiveFeed.Sheet sheet) {
+            if (view != null) {
+                sheet.view(uuid, view);
+            }
+            things.forEach((id, thing) -> {
+                if (!sheet.full() && sheet.fresh(id)) {
+                    thing.accept(sheet);
+                }
+            });
+        }
+    }
+
     private final LiveFeed feed;
     private final BlockEars ears;
-    private final Map<UUID, Watched> watched = new HashMap<>();
+    private final Map<UUID, Watched> watched = new ConcurrentHashMap<>();
+    private final Map<UUID, Glance> glances = new ConcurrentHashMap<>();
+    private final Set<UUID> asked = ConcurrentHashMap.newKeySet();
+    private final Plugin plugin;
 
     private final PlayerDriver driver;
 
-    LiveWatch(Path folder, PlayerDriver driver, BiConsumer<String, Throwable> onTrouble) {
+    LiveWatch(Plugin plugin, Path folder, PlayerDriver driver, BiConsumer<String, Throwable> onTrouble) {
+        this.plugin = plugin;
         this.driver = driver;
         this.feed = new LiveFeed(folder, onTrouble);
         this.feed.driver(driver::hear);
@@ -123,51 +144,93 @@ final class LiveWatch implements Listener {
                     player.getBodyYaw(),
                     player.isSneaking(),
                     held.isAir() ? null : held.getKey().toString(),
+                    PaperWear.of(player),
                     player.isDead());
         }
-        for (UUID uuid : feed.eyes()) {
-            Player player = Bukkit.getPlayer(uuid);
-            if (player != null) {
-                sheet.view(uuid, EyesView.of(player, listenTo(player), driver));
+        if (Regions.FOLIA) {
+            glances.keySet().removeIf(one -> Bukkit.getPlayer(one) == null);
+            for (Player player : players) {
+                Glance last = glances.get(player.getUniqueId());
+                if (last != null) {
+                    last.show(player.getUniqueId(), sheet);
+                }
+                look(player, !sheet.full());
             }
-        }
-        for (Player player : players) {
-            if (sheet.full()) {
-                break;
+        } else {
+            for (UUID uuid : feed.eyes()) {
+                Player player = Bukkit.getPlayer(uuid);
+                if (player != null) {
+                    sheet.view(uuid, EyesView.of(player, listenTo(player), driver));
+                }
             }
-            for (Entity one : player.getNearbyEntities(LiveFeed.REACH, LiveFeed.REACH / 2, LiveFeed.REACH)) {
+            for (Player player : players) {
                 if (sheet.full()) {
                     break;
                 }
-                if (one instanceof Player || !sheet.fresh(one.getEntityId())) {
-                    continue;
+                for (Entity one : Regions.near(player, LiveFeed.REACH, LiveFeed.REACH / 2)) {
+                    if (sheet.full()) {
+                        break;
+                    }
+                    if (!(one instanceof Player) && sheet.fresh(one.getEntityId())) {
+                        note(one).accept(sheet);
+                    }
                 }
-                Location spot = one.getLocation();
-                if (spot.getWorld() == null) {
-                    continue;
-                }
-                BoundingBox box = one.getBoundingBox();
-                sheet.thing(
-                        one.getEntityId(),
-                        one.getUniqueId(),
-                        one.getType().getKey().toString(),
-                        spot.getWorld().getKey().toString(),
-                        spot.getX(),
-                        spot.getY(),
-                        spot.getZ(),
-                        spot.getYaw(),
-                        Math.max(box.getWidthX(), box.getWidthZ()),
-                        box.getHeight(),
-                        one instanceof Enemy ? "h" : one instanceof Ageable ? "p" : one instanceof Item ? "i" : "o",
-                        one instanceof Item item ? item.getItemStack().getType().getKey().toString() : null,
-                        one.customName() == null ? null : PlainTextComponentSerializer.plainText().serialize(one.customName()),
-                        one.isDead());
             }
         }
         for (World world : Bukkit.getWorlds()) {
             sheet.world(world.getKey().toString(), world.getTime(), world.hasStorm());
         }
         return sheet.end();
+    }
+
+    private void look(Player player, boolean around) {
+        UUID uuid = player.getUniqueId();
+        if (!asked.add(uuid)) {
+            return;
+        }
+        boolean queued = player.getScheduler().run(plugin, task -> {
+            try {
+                String view = feed.eyes().contains(uuid) ? EyesView.of(player, listenTo(player), driver) : null;
+                Glance before = glances.get(uuid);
+                Map<Integer, Consumer<LiveFeed.Sheet>> things = before == null ? Map.of() : before.things();
+                if (around) {
+                    things = new LinkedHashMap<>();
+                    for (Entity one : Regions.near(player, LiveFeed.REACH, LiveFeed.REACH / 2)) {
+                        if (things.size() >= LiveFeed.MOST_THINGS) {
+                            break;
+                        }
+                        if (!(one instanceof Player)) {
+                            things.put(one.getEntityId(), note(one));
+                        }
+                    }
+                }
+                glances.put(uuid, new Glance(view, things));
+            } catch (RuntimeException trouble) {
+                feed.trouble("Some of the live view can't be shown on this server.", trouble);
+            } finally {
+                asked.remove(uuid);
+            }
+        }, () -> asked.remove(uuid)) != null;
+        if (!queued) {
+            asked.remove(uuid);
+        }
+    }
+
+    private static Consumer<LiveFeed.Sheet> note(Entity one) {
+        Location spot = one.getLocation();
+        BoundingBox box = one.getBoundingBox();
+        int id = one.getEntityId();
+        UUID uuid = one.getUniqueId();
+        String type = one.getType().getKey().toString();
+        String world = spot.getWorld().getKey().toString();
+        double width = Math.max(box.getWidthX(), box.getWidthZ()), height = box.getHeight();
+        String group = one instanceof Enemy ? "h" : one instanceof Ageable ? "p" : one instanceof Item ? "i" : "o";
+        String item = one instanceof Item dropped ? dropped.getItemStack().getType().getKey().toString() : null;
+        String name = one.customName() == null ? null : PlainTextComponentSerializer.plainText().serialize(one.customName());
+        String hand = one instanceof LivingEntity living ? PaperWear.hand(living) : null;
+        String wear = one instanceof LivingEntity living ? PaperWear.of(living) : null;
+        boolean dead = one.isDead();
+        return sheet -> sheet.thing(id, uuid, type, world, spot.getX(), spot.getY(), spot.getZ(), spot.getYaw(), width, height, group, item, name, hand, wear, dead);
     }
 
     private PacketEar listenTo(Player player) {

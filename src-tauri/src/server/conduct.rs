@@ -266,7 +266,7 @@ pub(crate) fn parse_reports(text: &str, settled: &[String]) -> Vec<Report> {
 }
 
 fn can_report(instance: &ServerInstance) -> bool {
-    server::events::addon_kind(&instance.core) == Some(server::events::AddonKind::Paper)
+    crate::block_log_supported(instance)
 }
 
 fn reports_path(instance: &ServerInstance) -> String {

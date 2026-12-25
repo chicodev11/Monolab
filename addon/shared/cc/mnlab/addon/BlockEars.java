@@ -74,7 +74,7 @@ final class BlockEars {
         feed.trouble("Only blocks players break or place can be shown live on this server version.", unknown);
     }
 
-    private static Channel channelOf(Object listener) throws ReflectiveOperationException {
+    static Channel channelOf(Object listener) throws ReflectiveOperationException {
         Channel found = channelIn(listener, DEEP);
         if (found == null) {
             throw new NoSuchFieldException("channel");

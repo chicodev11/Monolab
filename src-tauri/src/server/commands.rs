@@ -3098,7 +3098,7 @@ pub(crate) async fn item_log(app: AppHandle, id: String, day: String, player: St
 
 async fn ask_rollback(app: &AppHandle, instance: &ServerInstance, request: impl FnOnce(u64) -> serde_json::Value) -> Result<u64, String> {
     if !block_log_supported(instance) {
-        return Err("Rolling back blocks needs a Paper, Purpur, Leaf or Folia server.".into());
+        return Err("Rolling back blocks needs a Paper, Purpur, Leaf, Folia, Fabric or NeoForge server.".into());
     }
     if !is_far(instance) && !is_running(&app.state::<AppState>(), &instance.id) {
         return Err("Start the server first. Blocks are put back while it runs.".into());
@@ -3256,10 +3256,27 @@ pub(crate) async fn player_moves(
 #[specta::specta]
 pub(crate) fn block_skins(app: AppHandle, id: String, names: Vec<String>) -> Result<world::textures::BlockSkins, String> {
     let instance = instance_by_id(&app, &id)?;
+    let cache = mojang_cache_dir(&app)?;
     off_runtime(|| {
         let version = world::textures::art_version(&app, &instance.version)?;
         let packs = world::mappacks::picked_packs(&app, &instance);
-        world::textures::block_skins(&app, &version, &packs, &world::modjars::mod_jars(&app, &instance), &names)
+        world::textures::block_skins(&app, &version, &packs, &world::modjars::mod_jars(&app, &instance), &names, |key| {
+            match key.split_once('.')? {
+                ("skin", hash) => server::mojang::skin_by_hash(&cache, hash),
+                (_, name) => server::mojang::skin_by_name(&cache, name).map(|found| found.0),
+            }
+        })
+    })
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn armor_skins(app: AppHandle, id: String, keys: Vec<String>) -> Result<HashMap<String, String>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    off_runtime(|| {
+        let version = world::textures::art_version(&app, &instance.version)?;
+        let packs = world::mappacks::picked_packs(&app, &instance);
+        world::textures::armor_skins(&app, &version, &packs, &world::modjars::mod_jars(&app, &instance), &keys)
     })
 }
 

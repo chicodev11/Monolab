@@ -1,22 +1,11 @@
 package cc.mnlab.addon;
 
 import com.destroystokyo.paper.event.block.BlockDestroyEvent;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Queue;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.function.BiConsumer;
 import org.bukkit.Bukkit;
 import org.bukkit.ExplosionResult;
 import org.bukkit.Location;
@@ -50,71 +39,29 @@ import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.plugin.Plugin;
 
 final class BlockLog implements Listener {
-    private static final int KEEP_MOVE_DAYS = 7;
-    private static final int MOST_PENDING = 200_000;
-    private static final double STEP = 0.25;
-    private static final float TURN = 15f;
     private static final long TRACE_MS = 400;
     private static final long SAME_MS = 60;
     private static final BlockFace[] SIDES = {BlockFace.UP, BlockFace.DOWN, BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST};
 
-    private final Path folder;
-    private final Path moveFolder;
-    private final HistoryStore history;
     private final Plugin plugin;
-    private final BiConsumer<String, Throwable> onTrouble;
-    private final Queue<HistoryStore.BlockRow> pending = new ConcurrentLinkedQueue<>();
-    private final Queue<String> moves = new ConcurrentLinkedQueue<>();
-    private final Queue<HistoryStore.ItemRow> items = new ConcurrentLinkedQueue<>();
+    private final BlockBook book;
     private final Map<Spot, Trace> traces = new ConcurrentHashMap<>();
-    private final Map<UUID, double[]> lastSpot = new HashMap<>();
-    private LocalDate sweptOn;
-    private boolean broughtIn;
 
-    BlockLog(Plugin plugin, HistoryStore history, Path folder, BiConsumer<String, Throwable> onTrouble) {
-        this.folder = folder;
-        this.moveFolder = folder.resolve("moves");
-        this.history = history;
+    BlockLog(Plugin plugin, BlockBook book) {
         this.plugin = plugin;
-        this.onTrouble = onTrouble;
+        this.book = book;
     }
 
     void sample(Collection<? extends Player> players) {
-        if (!AddonConfig.on("block-log") || moves.size() >= MOST_PENDING) {
-            lastSpot.clear();
-            return;
-        }
-        long now = System.currentTimeMillis();
-        Map<UUID, double[]> seen = new HashMap<>();
+        List<BlockBook.Foot> people = new ArrayList<>();
         for (Player player : players) {
             Location spot = player.getLocation();
-            if (spot.getWorld() == null) {
-                continue;
+            if (spot.getWorld() != null) {
+                people.add(new BlockBook.Foot(player.getName(), player.getUniqueId(), spot.getWorld().getKey().toString(),
+                        spot.getX(), spot.getY(), spot.getZ(), spot.getYaw()));
             }
-            double[] here = {spot.getX(), spot.getY(), spot.getZ(), spot.getYaw()};
-            double[] was = lastSpot.get(player.getUniqueId());
-            seen.put(player.getUniqueId(), was);
-            if (was != null) {
-                double dx = here[0] - was[0], dy = here[1] - was[1], dz = here[2] - was[2];
-                double turn = Math.abs(((here[3] - was[3]) % 360 + 540) % 360 - 180);
-                if (dx * dx + dy * dy + dz * dz < STEP * STEP && turn < TURN) {
-                    continue;
-                }
-            }
-            seen.put(player.getUniqueId(), here);
-            moves.add(new Json()
-                    .put("at", now)
-                    .put("p", player.getName())
-                    .put("u", player.getUniqueId().toString())
-                    .put("w", spot.getWorld().getKey().toString())
-                    .put("x", Math.round(here[0] * 100) / 100.0)
-                    .put("y", Math.round(here[1] * 100) / 100.0)
-                    .put("z", Math.round(here[2] * 100) / 100.0)
-                    .put("yaw", Math.round(here[3]))
-                    .end());
         }
-        lastSpot.clear();
-        lastSpot.putAll(seen);
+        book.sample(people);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -194,7 +141,7 @@ final class BlockLog implements Listener {
     }
 
     private void bucket(PlayerBucketEvent event, String action) {
-        if (!AddonConfig.on("block-log")) {
+        if (!BlockBook.on()) {
             return;
         }
         Block block = event.getBlock();
@@ -235,7 +182,7 @@ final class BlockLog implements Listener {
     }
 
     private void gone(Actor who, Block block, String action) {
-        if (block.getType().isAir() || !AddonConfig.on("block-log")) {
+        if (block.getType().isAir() || !BlockBook.on()) {
             return;
         }
         Trace trace = traces.get(Spot.of(block));
@@ -245,28 +192,10 @@ final class BlockLog implements Listener {
         add(who, block, action, block.getBlockData().getAsString(), "minecraft:air", BlockKeep.save(block));
     }
 
-    void rolled(Block block, String from, String to) {
-        add(Actor.of("rollback"), block, "rollback", from, to, null);
-    }
-
-    void edited(Block block, String from, String to, byte[] nbt) {
-        add(Actor.of("monolab"), block, to.equals("minecraft:air") ? "break" : "place", from, to, nbt);
-    }
-
-    void item(HistoryStore.ItemRow row) {
-        if (items.size() < MOST_PENDING) {
-            items.add(row);
-        }
-    }
-
     private void add(Actor who, Block block, String action, String from, String to, byte[] nbt) {
-        if (!AddonConfig.on("block-log") || pending.size() >= MOST_PENDING) {
-            return;
+        if (book.add(who.who(), block.getWorld().getKey().toString(), block.getX(), block.getY(), block.getZ(), action, from, to, nbt)) {
+            traces.put(Spot.of(block), new Trace(who, System.currentTimeMillis(), to.equals("minecraft:air")));
         }
-        long now = System.currentTimeMillis();
-        traces.put(Spot.of(block), new Trace(who, now, to.equals("minecraft:air")));
-        pending.add(new HistoryStore.BlockRow(now, who.who(), block.getWorld().getKey().toString(),
-                block.getX(), block.getY(), block.getZ(), action, from, to, nbt));
     }
 
     private record Actor(HistoryStore.Who who) {
@@ -287,69 +216,9 @@ final class BlockLog implements Listener {
 
     private record Trace(Actor who, long at, boolean gone) {}
 
-    synchronized void flush() {
+    void flush() {
         long old = System.currentTimeMillis() - TRACE_MS;
         traces.values().removeIf(one -> one.at() < old);
-        LocalDate today = LocalDate.now();
-        if (!broughtIn) {
-            broughtIn = true;
-            history.bringIn(folder.resolve("blocks"), false);
-            history.bringIn(folder.resolve("items"), true);
-        }
-        history.write(drain(pending), drain(items));
-        write(moves, moveFolder, today, "Couldn't write the player moves.");
-        if (!today.equals(sweptOn)) {
-            sweptOn = today;
-            history.sweep();
-            sweep(moveFolder, today, KEEP_MOVE_DAYS);
-        }
-    }
-
-    private static <T> List<T> drain(Queue<T> queue) {
-        List<T> out = new ArrayList<>();
-        for (T one = queue.poll(); one != null; one = queue.poll()) {
-            out.add(one);
-        }
-        return out;
-    }
-
-    private void write(Queue<String> queue, Path into, LocalDate today, String trouble) {
-        if (queue.isEmpty()) {
-            return;
-        }
-        StringBuilder text = new StringBuilder(queue.size() * 140);
-        for (String line = queue.poll(); line != null; line = queue.poll()) {
-            text.append(line).append('\n');
-        }
-        try {
-            Files.createDirectories(into);
-            Files.writeString(into.resolve(today + ".jsonl"), text.toString(), StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        } catch (IOException error) {
-            onTrouble.accept(trouble, error);
-        }
-    }
-
-    private void sweep(Path folder, LocalDate today, int keep) {
-        if (!Files.isDirectory(folder)) {
-            return;
-        }
-        try (var found = Files.list(folder)) {
-            List<Path> all = found.toList();
-            for (Path path : all) {
-                String name = path.getFileName().toString();
-                if (!name.endsWith(".jsonl")) {
-                    continue;
-                }
-                try {
-                    if (LocalDate.parse(name.substring(0, name.length() - ".jsonl".length())).isBefore(today.minusDays(keep))) {
-                        Files.deleteIfExists(path);
-                    }
-                } catch (RuntimeException ignored) {
-                }
-            }
-        } catch (IOException error) {
-            onTrouble.accept("Couldn't delete old block logs.", error);
-        }
+        book.flush();
     }
 }

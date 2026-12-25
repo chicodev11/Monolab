@@ -130,6 +130,12 @@ for (const one of web) {
   text.push(`${one.name} ${one.version} — ${one.license}`);
 }
 
+text.push(block("Monolab add-on for mod servers"));
+text.push("sqlite-jdbc (org.xerial) — Apache-2.0, with parts under the BSD 2-Clause License. The file");
+text.push("Monolab-sqlite.jar carries its license texts under META-INF/maven/org.xerial/sqlite-jdbc.");
+text.push("SQLite itself is in the public domain.");
+text.push("");
+
 text.push(block("Minecraft"));
 text.push("NOT AN OFFICIAL MINECRAFT PRODUCT.");
 text.push("NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.");

@@ -264,10 +264,10 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       <span>{lookSpeed}%</span>
                     </div>
                   </div>
-                  {!onWeb && <DriveSettings servers={instances.filter((one) => !one.panelHost).map((one) => ({ id: one.id, name: one.name }))} onError={setError} />}
                     </div>
                   </section>
                   )}
+                  {settingsTab === "general" && !onWeb && <DriveSettings servers={instances} onError={setError} />}
                   {settingsTab === "server" && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="server" />{tr("Server")}</h3>

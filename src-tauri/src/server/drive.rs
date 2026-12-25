@@ -1,13 +1,16 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 
 use crate::remote::feed;
-use crate::{instance_by_id, instance_data_dir, load_instances, record_audit};
+use crate::server::events::{self, AddonKind};
+use crate::{block_log_supported, instance_by_id, instance_data_dir, is_far, load_instances, record_audit, ServerInstance};
 
 const MARK: &str = "drive-on";
+const PAPER_ADDON: u32 = 49;
+const MOD_ADDON: u32 = 52;
 const LOOK: Duration = Duration::from_millis(300);
 const UNANSWERED: Duration = Duration::from_secs(4);
 const LONGEST: Duration = Duration::from_secs(310);
@@ -27,17 +30,46 @@ fn allowed(app: &AppHandle, id: &str) -> Result<(), String> {
     }
 }
 
+#[derive(Clone, Debug, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveServer {
+    pub id: String,
+    pub on: bool,
+    pub needs: String,
+}
+
+fn needs(instance: &ServerInstance, kind: AddonKind) -> &'static str {
+    let least = if kind == AddonKind::Paper { PAPER_ADDON } else { MOD_ADDON };
+    match events::installed_addon(Path::new(&instance.path), kind) {
+        _ if is_far(instance) => "",
+        None => "addon",
+        Some((_, version)) if version < least => "update",
+        Some(_) => "",
+    }
+}
+
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn drive_servers(app: AppHandle) -> Result<Vec<String>, String> {
-    Ok(load_instances(&app)?.into_iter().map(|one| one.id).filter(|id| allowed(&app, id).is_ok()).collect())
+pub(crate) fn drive_servers(app: AppHandle) -> Result<Vec<DriveServer>, String> {
+    Ok(load_instances(&app)?
+        .into_iter()
+        .filter(|one| one.panel_host.is_empty() && block_log_supported(one))
+        .filter_map(|one| {
+            let kind = events::addon_kind(&one.core)?;
+            Some(DriveServer { on: allowed(&app, &one.id).is_ok(), needs: needs(&one, kind).to_string(), id: one.id })
+        })
+        .collect())
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn set_drive_allowed(app: AppHandle, id: String, on: bool) -> Result<(), String> {
-    if !instance_by_id(&app, &id)?.panel_host.is_empty() {
+    let instance = instance_by_id(&app, &id)?;
+    if !instance.panel_host.is_empty() {
         return Err("Player control does not work on panel servers.".into());
+    }
+    if on && !block_log_supported(&instance) {
+        return Err("Player control needs a server that runs the Monolab add-on.".into());
     }
     let marker = marker(&app, &id)?;
     if on == marker.exists() {

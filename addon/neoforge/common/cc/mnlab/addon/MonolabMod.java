@@ -32,10 +32,11 @@ public final class MonolabMod {
     private LiveFeed feed;
     private MojangWatch watch;
     private boolean watchBroken;
+    private ModParts parts;
 
     public MonolabMod() {
         NeoForge.EVENT_BUS.register(this);
-        WatchEvents.listen(() -> feed, () -> watch);
+        WatchEvents.listen(() -> feed, () -> watch, () -> parts);
     }
 
     private EventLog log;
@@ -44,6 +45,11 @@ public final class MonolabMod {
     private MapRender map;
     private MojangChunks liveChunks;
     private final ChunkWatch chunks = new ChunkWatch();
+
+    @SubscribeEvent
+    public void onCommands(net.neoforged.neoforge.event.RegisterCommandsEvent event) {
+        MojangReports.register(event.getDispatcher(), () -> parts);
+    }
 
     @SubscribeEvent
     public void onChunkLoad(net.neoforged.neoforge.event.level.ChunkEvent.Load event) {
@@ -79,6 +85,9 @@ public final class MonolabMod {
     public void onDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
         EventLog now = log;
         if (now != null && event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
+            if (parts != null) {
+                parts.died(player, event.getSource().getLocalizedDeathMessage(player).getString());
+            }
             now.death(player.getScoreboardName(), player.getUUID(), Bridge.dimensionId(Bridge.levelOf(player)),
                     player.getX(), player.getY(), player.getZ(), event.getSource().getLocalizedDeathMessage(player).getString());
         }
@@ -99,12 +108,13 @@ public final class MonolabMod {
         MonolabApi.serverThread(event.getServer()::execute);
         dumpCommands(event.getServer(), folder);
         feed = new LiveFeed(folder, (message, error) -> LOGGER.warn(message, error));
+        parts = ModParts.start(event.getServer(), folder, feed, (message, error) -> LOGGER.warn(message, error));
         feed.listen();
-        watch = new MojangWatch(feed, Bridge::dimensionId, Bridge::timeOf);
+        watch = new MojangWatch(feed, player -> parts == null ? null : parts.eyes().view(player));
         watchBroken = false;
         try {
             map = startMap(folder);
-            liveChunks = new MojangChunks(event.getServer(), Bridge::dimensionId);
+            liveChunks = new MojangChunks(event.getServer());
         } catch (Throwable trouble) {
             LOGGER.warn("Couldn't start the map", trouble);
         }
@@ -146,6 +156,10 @@ public final class MonolabMod {
 
     @SubscribeEvent
     public void onStopping(ServerStoppingEvent event) {
+        if (parts != null) {
+            parts.stop();
+            parts = null;
+        }
         if (feed != null) {
             feed.stop();
             feed = null;
@@ -186,6 +200,9 @@ public final class MonolabMod {
                 watchBroken = true;
                 LOGGER.warn("Couldn't read players and entities for the live view; skipping them.", trouble);
             }
+        }
+        if (parts != null) {
+            parts.tick();
         }
         if (log == null) {
             return;

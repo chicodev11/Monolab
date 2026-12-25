@@ -1,12 +1,44 @@
 import * as THREE from "three";
 import shapes from "./mobShapes.json";
 
-type Node = { at?: number[]; turn?: number[]; size?: number; swing?: number; cubes?: number[][]; kids?: Node[] };
+type Node = { at?: number[]; turn?: number[]; size?: number; swing?: number; cubes?: number[][]; sides?: number[][]; kids?: Node[] };
 type Shape = { wide: number; root: Node };
 type Kind = { shape: string; high: number; wide: number; over?: string; clear?: boolean; quarter?: boolean; lift?: number; reach?: boolean; own?: boolean };
 export type Piece = { geometry: THREE.BufferGeometry; at: THREE.Vector3; swing: number };
 
-const SHAPES = shapes as Record<string, Shape>;
+const swollen = (node: Node, by: number): Node => ({
+  ...node,
+  cubes: node.cubes?.map(([u, v, x, y, z, w, h, d, grow = 0, mirror = 0]) => [u, v, x, y, z, w, h, d, grow + by, mirror]),
+  kids: node.kids?.map((kid) => swollen(kid, by)),
+});
+const arms = (grow: number): Node[] => [
+  { at: [5, 2, 0], swing: 1, cubes: [[40, 16, -1, -2, -2, 4, 12, 4, grow, 1]] },
+  { at: [-5, 2, 0], swing: -1, cubes: [[40, 16, -3, -2, -2, 4, 12, 4, grow]] },
+];
+const legs = (grow: number): Node[] => [
+  { at: [1.9, 12, 0], swing: -1, cubes: [[0, 16, -2, 0, -2, 4, 12, 4, grow, 1]] },
+  { at: [-1.9, 12, 0], swing: 1, cubes: [[0, 16, -2, 0, -2, 4, 12, 4, grow]] },
+];
+const PLAIN = shapes as Record<string, Shape>;
+const SHAPES: Record<string, Shape> = {
+  ...PLAIN,
+  armor_head: { wide: 64, root: { cubes: [[0, 0, -4, -8, -4, 8, 8, 8, 1], [32, 0, -4, -8, -4, 8, 8, 8, 1.5]] } },
+  armor_chest: { wide: 64, root: { cubes: [[16, 16, -4, 0, -2, 8, 12, 4, 1]], kids: arms(1) } },
+  armor_legs: { wide: 64, root: { cubes: [[16, 16, -4, 0, -2, 8, 12, 4, 0.5]], kids: legs(0.4) } },
+  armor_feet: { wide: 64, root: { kids: legs(0.9) } },
+  armor_wings: {
+    wide: 64,
+    root: {
+      kids: [
+        { at: [5, 0, 2], turn: [0.262, 0, -0.262], cubes: [[22, 0, -10, 0, 0, 10, 20, 2, 1]] },
+        { at: [-5, 0, 2], turn: [0.262, 0, 0.262], cubes: [[22, 0, 0, 0, 0, 10, 20, 2, 1, 1]] },
+      ],
+    },
+  },
+  armor_horse: { ...PLAIN.horse, root: swollen(PLAIN.horse.root, 0.1) },
+  armor_wolf: { ...PLAIN.wolf, root: swollen(PLAIN.wolf.root, 0.2) },
+  armor_llama: { ...PLAIN.llama, root: swollen(PLAIN.llama.root, 0.5) },
+};
 const TALL = 24;
 
 const kind = (shape: string, high: number, wide: number, more: Partial<Kind> = {}): Kind => ({ shape, high, wide, ...more });
@@ -54,6 +86,7 @@ export const MOBS: Record<string, Kind> = {
   "minecraft:cat": kind("cat", 0.7, 0.6),
   "minecraft:ocelot": kind("cat", 0.6, 0.6),
   "minecraft:iron_golem": kind("iron_golem", 2.7, 1.4),
+  "minecraft:copper_golem": kind("copper_golem", 0.98, 0.49),
   "minecraft:snow_golem": kind("snow_golem", 1.9, 0.7),
   "minecraft:slime": kind("slime", 0.52, 0.52, { over: "slime_shell", clear: true }),
   "minecraft:magma_cube": kind("magma_cube", 0.52, 0.52),
@@ -91,24 +124,30 @@ export function boundsOf(name: string, size: number) {
 type Bag = { spots: number[]; normals: number[]; uvs: number[]; list: number[] };
 const emptyBag = (): Bag => ({ spots: [], normals: [], uvs: [], list: [] });
 
+const SPOTS = [[4, 3, 7, 0], [1, 2, 6, 5], [7, 3, 6, 2], [0, 7, 2, 1], [4, 0, 1, 5], [3, 4, 5, 6]];
+
 function addCube(bag: Bag, cube: number[], place: THREE.Matrix4, wide: number, tall: number) {
   const [u, v, x, y, z, w, h, d, grow = 0, mirror = 0] = cube;
   if (v >= tall || u >= wide) return;
+  addFaces(bag, [x, y, z, w, h, d, grow], !!mirror, place, wide, tall, [
+    [u + d, v, u + d + w, v + d],
+    [u + d + w, v + d, u + d + w * 2, v],
+    [u, v + d, u + d, v + d + h],
+    [u + d, v + d, u + d + w, v + d + h],
+    [u + d + w, v + d, u + d * 2 + w, v + d + h],
+    [u + d * 2 + w, v + d, u + (d + w) * 2, v + d + h],
+  ]);
+}
+
+function addFaces(bag: Bag, [x, y, z, w, h, d, grow]: number[], mirror: boolean, place: THREE.Matrix4, wide: number, tall: number, faces: number[][]) {
   const left = x - grow, right = x + w + grow, top = y - grow, low = y + h + grow, front = z - grow, back = z + d + grow;
   const [a, b] = mirror ? [right, left] : [left, right];
   const corners = [
     [b, top, front], [b, low, front], [a, low, front], [a, top, back],
     [b, top, back], [b, low, back], [a, low, back], [a, top, front],
   ].map(([cx, cy, cz]) => new THREE.Vector3(cx, cy, cz).applyMatrix4(place));
-  const faces: [number[], number, number, number, number][] = [
-    [[4, 3, 7, 0], u + d, v, u + d + w, v + d],
-    [[1, 2, 6, 5], u + d + w, v + d, u + d + w * 2, v],
-    [[7, 3, 6, 2], u, v + d, u + d, v + d + h],
-    [[0, 7, 2, 1], u + d, v + d, u + d + w, v + d + h],
-    [[4, 0, 1, 5], u + d + w, v + d, u + d * 2 + w, v + d + h],
-    [[3, 4, 5, 6], u + d * 2 + w, v + d, u + (d + w) * 2, v + d + h],
-  ];
-  for (const [which, u0, v0, u1, v1] of faces) {
+  for (const [index, which] of SPOTS.entries()) {
+    const [u0, v0, u1, v1] = faces[index];
     if (u0 === u1 || v0 === v1) continue;
     const ends = [[u1, v0], [u0, v0], [u0, v1], [u1, v1]];
     const four = which.map((one, at) => ({ spot: corners[one], uv: ends[at] }));
@@ -157,6 +196,7 @@ export function piecesOf(name: string, picture: { width: number; height: number 
     const swing = still || arm ? 0 : (node.swing ?? 0);
     const own = swing ? emptyBag() : bag;
     for (const cube of node.cubes ?? []) addCube(own, cube, here, wide, tall);
+    for (const row of node.sides ?? []) addFaces(own, row.slice(0, 7), false, here, wide, tall, SPOTS.map((_, at) => row.slice(7 + at * 4, 11 + at * 4)));
     for (const kid of node.kids ?? []) walk(kid, here, own);
     if (swing && own.list.length) limbs.push(pieceOf(own, new THREE.Vector3().setFromMatrixPosition(here), swing));
   };

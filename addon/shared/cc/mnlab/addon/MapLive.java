@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 final class MapLive {
     interface Reader {
@@ -26,6 +27,10 @@ final class MapLive {
         List<Object[]> players();
 
         Reader chunk(String dimension, int cx, int cz);
+
+        default boolean later(String dimension, int cx, int cz, Consumer<Reader> ready) {
+            return false;
+        }
     }
 
     static final class Columns {
@@ -42,6 +47,7 @@ final class MapLive {
     static final int RADIUS = 6;
     private static final long BUDGET_NANOS = 600_000L;
     private static final long REFILL_MS = 2_000L;
+    private static final int MOST_ASKED = 2;
 
     private final MapRender map;
     private final Map<String, Long> seen = new ConcurrentHashMap<>();
@@ -67,7 +73,8 @@ final class MapLive {
                 filledAt = now;
                 fill(source.players());
             }
-            while (!queue.isEmpty() && System.nanoTime() - start < BUDGET_NANOS) {
+            int asked = 0;
+            while (!queue.isEmpty() && asked < MOST_ASKED && System.nanoTime() - start < BUDGET_NANOS) {
                 Object[] job = queue.poll();
                 String layer = (String) job[0];
                 if (!map.knows(layer)) {
@@ -75,21 +82,41 @@ final class MapLive {
                 }
                 int cx = (Integer) job[2];
                 int cz = (Integer) job[3];
+                if (source.later((String) job[1], cx, cz, reader -> take(layer, cx, cz, reader))) {
+                    asked++;
+                    continue;
+                }
                 Reader reader = source.chunk((String) job[1], cx, cz);
                 if (reader == null) {
                     continue;
                 }
-                Columns columns = sample(reader, layer.equals("nether") ? 127 : Integer.MAX_VALUE);
-                String key = layer + "|" + cx + "|" + cz;
-                Long before = seen.put(key, columns.hash);
-                if (before == null || before != columns.hash) {
-                    map.live(layer, cx, cz, columns);
-                }
+                show(layer, cx, cz, reader);
             }
         } catch (RuntimeException | LinkageError trouble) {
-            broken = true;
-            map.trouble("Live map updates aren't available on this server; the map updates after saves instead.", trouble);
+            stopped(trouble);
         }
+    }
+
+    private void take(String layer, int cx, int cz, Reader reader) {
+        try {
+            show(layer, cx, cz, reader);
+        } catch (RuntimeException | LinkageError trouble) {
+            stopped(trouble);
+        }
+    }
+
+    private void show(String layer, int cx, int cz, Reader reader) {
+        Columns columns = sample(reader, layer.equals("nether") ? 127 : Integer.MAX_VALUE);
+        String key = layer + "|" + cx + "|" + cz;
+        Long before = seen.put(key, columns.hash);
+        if (before == null || before != columns.hash) {
+            map.live(layer, cx, cz, columns);
+        }
+    }
+
+    private void stopped(Throwable trouble) {
+        broken = true;
+        map.trouble("Live map updates aren't available on this server; the map updates after saves instead.", trouble);
     }
 
     void forget(String layer, int rx, int rz) {

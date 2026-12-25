@@ -171,6 +171,7 @@ export const commands = {
 	playerMoves: (id: string, world: string, days: string[], window: MoveWindow) => __TAURI_INVOKE<PlayerMove[]>("player_moves", { id, world, days, window }),
 	blockSkins: (id: string, names: string[]) => __TAURI_INVOKE<BlockSkins>("block_skins", { id, names }),
 	playerSkins: (id: string, names: string[]) => __TAURI_INVOKE<PlayerSkin[]>("player_skins", { id, names }),
+	armorSkins: (id: string, keys: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("armor_skins", { id, keys }),
 	mobSkins: (id: string, kinds: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("mob_skins", { id, kinds }),
 	modMobs: (id: string, kinds: string[]) => __TAURI_INVOKE<{ [key in string]: ModMob }>("mod_mobs", { id, kinds }),
 	proxyNetwork: (id: string) => __TAURI_INVOKE<ProxyNetwork>("proxy_network", { id }),
@@ -348,7 +349,7 @@ export const commands = {
 	pastPoints: (id: string, world: string) => __TAURI_INVOKE<PastPoint[]>("past_points", { id, world }),
 	pastDays: (id: string, world: string) => __TAURI_INVOKE<string[]>("past_days", { id, world }),
 	pastKnown: (id: string, world: string, past: string) => __TAURI_INVOKE<([number, number])[] | null>("past_known", { id, world, past }),
-	driveServers: () => __TAURI_INVOKE<string[]>("drive_servers"),
+	driveServers: () => __TAURI_INVOKE<DriveServer[]>("drive_servers"),
 	setDriveAllowed: (id: string, on: boolean) => __TAURI_INVOKE<null>("set_drive_allowed", { id, on }),
 	driveStart: (id: string, uuid: string) => __TAURI_INVOKE<null>("drive_start", { id, uuid }),
 	driveSend: (id: string, uuid: string, input: DriveInput) => __TAURI_INVOKE<boolean>("drive_send", { id, uuid, input }),
@@ -1538,6 +1539,12 @@ export type DriveInput = {
 	pitch: number | null,
 	hit: boolean,
 	useBlock: boolean,
+};
+
+export type DriveServer = {
+	id: string,
+	on: boolean,
+	needs: string,
 };
 
 export type Enchantment = {
@@ -3544,6 +3551,7 @@ export type WatchPlayer = {
 	swing: number | null,
 	sneak: boolean,
 	hand: string | null,
+	wear: string | null,
 	dead: boolean,
 };
 
@@ -3597,6 +3605,8 @@ export type WatchThing = {
 	height: number | null,
 	item: string | null,
 	name: string | null,
+	hand: string | null,
+	wear: string | null,
 	dead: boolean,
 };
 

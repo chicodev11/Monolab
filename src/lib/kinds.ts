@@ -49,6 +49,10 @@ export const addonKind = (core: string): "mod" | "plugin" | null => {
   return kind === "mod" || kind === "plugin" ? kind : null;
 };
 
+const loggedCores = new Set(["Paper", "Purpur", "Leaf", "Folia", "Fabric", "NeoForge"]);
+
+export const logsBlocks = (core: string) => loggedCores.has(core);
+
 export const PUMPKIN_FORK = "monolab-fork";
 
 export const versionLabel = (version: string) => (version === PUMPKIN_FORK ? tr("PumpkinMC fork") : version);

@@ -25,15 +25,15 @@ final class LiveFeedTest {
         LiveFeed.Sheet sheet = feed.sheet();
         sheet.world("minecraft:overworld", 6000, true);
         sheet.world("minecraft:the_nether", 6000, false);
-        sheet.player("Steve", steve, "minecraft:overworld", 1.52, 64, -2.25, 90.4f, -10f, 88f, true, "minecraft:diamond_sword", false);
-        sheet.player("Alex", cow, "minecraft:the_nether", 0, 70, 0, 0f, 0f, 0f, false, null, false);
+        sheet.player("Steve", steve, "minecraft:overworld", 1.52, 64, -2.25, 90.4f, -10f, 88f, true, "minecraft:diamond_sword", null, false);
+        sheet.player("Alex", cow, "minecraft:the_nether", 0, 70, 0, 0f, 0f, 0f, false, null, null, false);
         if (sheet.fresh(7)) {
-            sheet.thing(7, cow, "minecraft:cow", "minecraft:overworld", 4, 64, 1, 30f, 0.9f, 1.4f, "p", null, "Bess \"B\"", false);
+            sheet.thing(7, cow, "minecraft:cow", "minecraft:overworld", 4, 64, 1, 30f, 0.9f, 1.4f, "p", null, "Bess \"B\"", null, null, false);
         }
         if (sheet.fresh(7)) {
             throw new AssertionError("the same entity was new twice");
         }
-        sheet.thing(8, steve, "minecraft:item", "minecraft:overworld", 2, 64, 0, 0f, 0.25f, 0.25f, "i", "minecraft:dirt", null, false);
+        sheet.thing(8, steve, "minecraft:item", "minecraft:overworld", 2, 64, 0, 0f, 0.25f, 0.25f, "i", "minecraft:dirt", null, null, null, false);
         return sheet;
     }
 
@@ -63,7 +63,7 @@ final class LiveFeedTest {
 
     private static WatchLine.Frame at(LiveFeed feed, UUID who, double x) {
         LiveFeed.Sheet sheet = feed.sheet();
-        sheet.player("Steve", who, "minecraft:overworld", x, 64, 0, 0f, 0f, 0f, false, null, false);
+        sheet.player("Steve", who, "minecraft:overworld", x, 64, 0, 0f, 0f, 0f, false, null, null, false);
         return sheet.end();
     }
 
@@ -152,9 +152,9 @@ final class LiveFeedTest {
         LiveFeed.Sheet next = feed.sheet();
         next.world("minecraft:overworld", 9000, false);
         next.world("minecraft:the_nether", 9000, false);
-        next.player("Steve", steve, "minecraft:overworld", 2.5, 64, -2.25, 90.4f, -10f, 88f, false, null, false);
-        next.thing(7, cow, "minecraft:cow", "minecraft:overworld", 5, 64, 1, 45f, 0.9f, 1.4f, "p", null, "Bess \"B\"", false);
-        next.thing(9, cow, "minecraft:pig", "minecraft:overworld", 1, 64, 1, 0f, 0.9f, 0.9f, "p", null, null, false);
+        next.player("Steve", steve, "minecraft:overworld", 2.5, 64, -2.25, 90.4f, -10f, 88f, false, null, null, false);
+        next.thing(7, cow, "minecraft:cow", "minecraft:overworld", 5, 64, 1, 45f, 0.9f, 1.4f, "p", null, "Bess \"B\"", null, null, false);
+        next.thing(9, cow, "minecraft:pig", "minecraft:overworld", 1, 64, 1, 0f, 0.9f, 0.9f, "p", null, null, null, null, false);
         told.append(mirror.next(next.end()));
         same(Files.readString(Path.of(args[1])).replace("\r\n", "\n").trim(), told.toString().replaceAll("\"at\":\\d+", "\"at\":0"));
         line(steve, cow);
@@ -191,7 +191,7 @@ final class LiveFeedTest {
         String fresh = filled(paced, steve, cow).end().text();
         LiveFeed.Sheet resting = paced.sheet();
         same(true, resting.full());
-        resting.thing(99, cow, "minecraft:cow", "minecraft:overworld", 0, 0, 0, 0f, 1, 1, "p", null, null, false);
+        resting.thing(99, cow, "minecraft:cow", "minecraft:overworld", 0, 0, 0, 0f, 1, 1, "p", null, null, null, null, false);
         String kept = resting.end().text();
         same(true, fresh.contains("minecraft:cow") && kept.contains("minecraft:cow"));
         same(false, kept.contains("\"i\":99"));
@@ -205,11 +205,23 @@ final class LiveFeedTest {
             dying.end();
             dying = fallen.sheet();
         }
-        dying.player("Steve", steve, "minecraft:overworld", 1.52, 64, -2.25, 90.4f, -10f, 88f, true, null, true);
-        dying.thing(7, cow, "minecraft:cow", "minecraft:overworld", 4, 64, 1, 30f, 0.9f, 1.4f, "p", null, "Bess", true);
+        dying.player("Steve", steve, "minecraft:overworld", 1.52, 64, -2.25, 90.4f, -10f, 88f, true, null, null, true);
+        dying.thing(7, cow, "minecraft:cow", "minecraft:overworld", 4, 64, 1, 30f, 0.9f, 1.4f, "p", null, "Bess", null, null, true);
         String falls = mourner.next(dying.end());
         same(true, falls.contains("\"sneak\":true,\"dead\":true}"));
         same(true, falls.contains("\"nm\":\"Bess\",\"dead\":true}"));
+
+        LiveFeed armed = new LiveFeed(folder, (message, error) -> {});
+        LiveFeed.Sheet dressed = armed.sheet();
+        if (dressed.full()) {
+            dressed.end();
+            dressed = armed.sheet();
+        }
+        dressed.player("Steve", steve, "minecraft:overworld", 0, 64, 0, 0f, 0f, 0f, false, null, "helmet", false);
+        dressed.thing(7, cow, "minecraft:zombie", "minecraft:overworld", 4, 64, 1, 30f, 0.6f, 1.9f, "h", null, null, "minecraft:bow", "boots", false);
+        String clothes = dressed.end().text();
+        same(true, clothes.contains("\"wr\":\"helmet\""));
+        same(true, clothes.contains("\"hd\":\"minecraft:bow\",\"wr\":\"boots\""));
 
         LiveFeed.Sheet crowd = feed.sheet();
         if (crowd.full()) {
@@ -217,7 +229,7 @@ final class LiveFeedTest {
         }
         int added = 0;
         while (!crowd.full()) {
-            crowd.thing(added++, cow, "minecraft:cow", "minecraft:overworld", 0, 0, 0, 0f, 1, 1, "p", null, null, false);
+            crowd.thing(added++, cow, "minecraft:cow", "minecraft:overworld", 0, 0, 0, 0f, 1, 1, "p", null, null, null, null, false);
         }
         same(LiveFeed.MOST_THINGS, added);
         feed.write("{}");

@@ -1,0 +1,105 @@
+package cc.mnlab.addon;
+
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundPlayerRotationPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.level.block.entity.BlockEntity;
+
+final class Bridge {
+    private static final ResourceLocation DRIVEN = ResourceLocation.fromNamespaceAndPath("monolab", "driven");
+
+    private Bridge() {}
+
+    static ServerLevel levelOf(ServerPlayer player) {
+        return player.serverLevel();
+    }
+
+    static String assetOf(net.minecraft.world.item.ItemStack stack) {
+        return MojangWear.assetIn(stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE));
+    }
+
+    static String dimensionId(ServerLevel level) {
+        return level.dimension().location().toString();
+    }
+
+    static long timeOf(ServerLevel level) {
+        return level.getDayTime();
+    }
+
+    static int bottom(ServerLevel level) {
+        return level.getMinY();
+    }
+
+    static int top(ServerLevel level) {
+        return level.getMaxY() + 1;
+    }
+
+    static void load(BlockEntity block, CompoundTag tag, HolderLookup.Provider lookup) {
+        block.loadWithComponents(tag, lookup);
+    }
+
+    static int selected(Inventory inventory) {
+        return inventory.getSelectedSlot();
+    }
+
+    static void turn(ServerPlayer player, float yaw, float pitch) {
+        player.setYRot(yaw);
+        player.setXRot(pitch);
+        player.connection.send(new ClientboundPlayerRotationPacket(yaw, pitch));
+    }
+
+    static ServerBossEvent bar(Component text) {
+        return new ServerBossEvent(text, BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
+    }
+
+    static void hold(AttributeInstance value) {
+        value.removeModifier(DRIVEN);
+        value.addTransientModifier(new AttributeModifier(DRIVEN, -1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    }
+
+    static void free(AttributeInstance value) {
+        value.removeModifier(DRIVEN);
+    }
+
+    static String soundId(SoundEvent sound) {
+        return sound.location().toString();
+    }
+
+    static int swing(ServerPlayer player) {
+        return player.swinging ? Math.max(0, player.swingTime) : -1;
+    }
+
+    static void push(ServerPlayer player) {
+        player.hurtMarked = true;
+    }
+
+    static void wave(ServerPlayer player) {
+        player.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
+    }
+
+    static String titleOf(net.minecraft.advancements.DisplayInfo look) {
+        return look.shouldAnnounceChat() || !look.isHidden() ? look.getTitle().getString() : null;
+    }
+
+    static net.minecraft.world.phys.BlockHitResult hitOf(net.minecraft.network.protocol.game.ServerboundUseItemOnPacket packet) {
+        return packet.getHitResult();
+    }
+
+    static int turnOf(net.minecraft.network.protocol.game.ServerboundUseItemOnPacket packet) {
+        return packet.getSequence();
+    }
+
+    static int turnOf(net.minecraft.network.protocol.game.ServerboundUseItemPacket packet) {
+        return packet.getSequence();
+    }
+}

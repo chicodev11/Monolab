@@ -54,60 +54,21 @@ final class PlayerDriver implements Listener {
     private static final long TWICE_MS = 800;
     private static final long LET_GO_MS = 60_000;
     private static final long TOLD_MS = 5_000;
-    private static final double WALK = 0.2159;
-    private static final double LEAP = 0.42;
-    private static final double REST = -0.0784;
     private static final double HIT_REACH = 3;
     private static final double USE_REACH = 4.5;
-    private static final int LONGEST_LEAP = 60;
     private static final int MOST_ACTS = 4;
 
     private enum Act { HIT, USE }
-
-    record Order(double forward, double left, boolean jump, float yaw, float pitch) {
-        static Order of(String[] parts) {
-            double forward = Double.parseDouble(parts[2]);
-            double left = Double.parseDouble(parts[3]);
-            float yaw = Float.parseFloat(parts[5]);
-            float pitch = Float.parseFloat(parts[6]);
-            if (!Double.isFinite(forward) || !Double.isFinite(left) || !Float.isFinite(yaw) || !Float.isFinite(pitch)) {
-                throw new NumberFormatException("order");
-            }
-            double length = Math.max(1, Math.hypot(forward, left));
-            return new Order(forward / length, left / length, "1".equals(parts[4]), yaw % 360, Math.max(-90, Math.min(90, pitch)));
-        }
-
-        boolean still() {
-            return forward == 0 && left == 0 && !jump;
-        }
-
-        Vector push(double speed) {
-            double angle = Math.toRadians(yaw);
-            return new Vector(
-                    (left * Math.cos(angle) - forward * Math.sin(angle)) * speed,
-                    0,
-                    (forward * Math.cos(angle) + left * Math.sin(angle)) * speed);
-        }
-
-        Vector ahead() {
-            double turn = Math.toRadians(yaw);
-            double tilt = Math.toRadians(pitch);
-            return new Vector(-Math.sin(turn) * Math.cos(tilt), -Math.sin(tilt), Math.cos(turn) * Math.cos(tilt));
-        }
-    }
 
     private static final class Drive {
         private final long started = System.currentTimeMillis();
         private final Queue<Act> acts = new ConcurrentLinkedQueue<>();
         private volatile long heard = started;
-        private volatile Order order;
+        private final DriveOrder.Stride stride = new DriveOrder.Stride();
+        private volatile DriveOrder order;
         private volatile String over;
         private ScheduledTask task;
         private BossBar bar;
-        private double fall = REST;
-        private int leap;
-        private boolean left;
-        private boolean moved;
         private boolean acting;
         private long sneaked;
     }
@@ -145,7 +106,7 @@ final class PlayerDriver implements Listener {
             case "go" -> {
                 if (drive != null && parts.length == 7) {
                     try {
-                        drive.order = Order.of(parts);
+                        drive.order = DriveOrder.of(parts);
                         drive.heard = System.currentTimeMillis();
                     } catch (NumberFormatException broken) {
                         return;
@@ -229,7 +190,7 @@ final class PlayerDriver implements Listener {
             hold(player, drive);
         }
         drive.bar.progress(Math.max(0f, 1f - (now - drive.started) / (float) LIMIT_MS));
-        Order order = drive.order;
+        DriveOrder order = drive.order;
         if (order == null) {
             return;
         }
@@ -303,7 +264,7 @@ final class PlayerDriver implements Listener {
         return found == null ? null : player.getAttribute(found);
     }
 
-    private static void turn(Player player, Order order) {
+    private static void turn(Player player, DriveOrder order) {
         Location at = player.getLocation();
         float away = Math.abs(((at.getYaw() - order.yaw()) % 360 + 540) % 360 - 180);
         if (away < 0.5f && Math.abs(at.getPitch() - order.pitch()) < 0.5f) {
@@ -318,48 +279,26 @@ final class PlayerDriver implements Listener {
         }
     }
 
-    private static void push(Player player, Drive drive, Order order) {
+    private static void push(Player player, Drive drive, DriveOrder order) {
         boolean ground = ((Entity) player).isOnGround();
         boolean floating = player.isInWater() || player.isInLava();
-        double up;
-        if (player.isFlying()) {
-            up = order.jump() ? 0.3 : 0;
-            drive.leap = 0;
-        } else if (floating) {
-            up = order.jump() ? 0.12 : -0.04;
-            drive.leap = 0;
-        } else if (player.isClimbing()) {
-            up = order.jump() || order.forward() > 0 ? 0.12 : 0;
-            drive.leap = 0;
-        } else if (drive.leap > 0) {
-            drive.left |= !ground;
-            drive.fall = (drive.fall - 0.08) * 0.98;
-            up = drive.fall;
-            drive.leap = (ground && drive.left) || drive.leap > LONGEST_LEAP ? 0 : drive.leap + 1;
-        } else if (!ground) {
-            drive.fall = (drive.fall - 0.08) * 0.98;
-            up = drive.fall;
-        } else if (order.jump()) {
-            drive.fall = LEAP;
-            drive.leap = 1;
-            drive.left = false;
-            up = LEAP;
-        } else {
-            drive.fall = REST;
-            up = REST;
+        double up = drive.stride.up(order, player.isFlying(), floating, player.isClimbing(), ground);
+        if (drive.stride.pushes(order)) {
+            double[] push = order.push(floating ? DriveOrder.WALK / 2 : DriveOrder.WALK);
+            player.setVelocity(new Vector(push[0], up, push[1]));
         }
-        boolean moves = !order.still() || drive.leap > 0;
-        if (moves || drive.moved) {
-            player.setVelocity(order.push(floating ? WALK / 2 : WALK).setY(up));
-        }
-        drive.moved = moves;
     }
 
-    private static void hit(Player player, Order order) {
+    private static Vector ahead(DriveOrder order) {
+        double[] ahead = order.ahead();
+        return new Vector(ahead[0], ahead[1], ahead[2]);
+    }
+
+    private static void hit(Player player, DriveOrder order) {
         player.swingMainHand();
         RayTraceResult found = player.getWorld().rayTrace(
                 player.getEyeLocation(),
-                order.ahead(),
+                ahead(order),
                 HIT_REACH,
                 FluidCollisionMode.NEVER,
                 true,
@@ -370,8 +309,8 @@ final class PlayerDriver implements Listener {
         }
     }
 
-    private static void use(Player player, Order order) throws ReflectiveOperationException {
-        RayTraceResult found = player.getWorld().rayTraceBlocks(player.getEyeLocation(), order.ahead(), USE_REACH, FluidCollisionMode.NEVER, false);
+    private static void use(Player player, DriveOrder order) throws ReflectiveOperationException {
+        RayTraceResult found = player.getWorld().rayTraceBlocks(player.getEyeLocation(), ahead(order), USE_REACH, FluidCollisionMode.NEVER, false);
         if (found == null || found.getHitBlock() == null || found.getHitBlockFace() == null) {
             return;
         }

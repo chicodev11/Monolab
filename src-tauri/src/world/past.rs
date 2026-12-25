@@ -88,7 +88,7 @@ pub async fn find(app: &AppHandle, instance: &ServerInstance, world: &str, file:
     if let Some(at) = file.strip_prefix(EXACT) {
         let at: u64 = at.parse().map_err(|_| "The backup name is malformed.".to_string())?;
         if !block_log_supported(instance) {
-            return Err("The exact time needs the block log, which works on Paper servers.".into());
+            return Err("The exact time needs the block log, which this server can't keep.".into());
         }
         let (folder, regions) = keep::regions(app, instance, &folders).await;
         let path = terrain::db_of(app, &instance.id)?;

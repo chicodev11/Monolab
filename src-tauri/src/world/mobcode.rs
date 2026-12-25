@@ -161,6 +161,7 @@ impl<'a, C: Classes> Machine<'a, C> {
         let maker = found.methods.iter().filter(|one| one.name == "<init>").max_by_key(|one| {
             let context = one.desc.contains("EntityRendererProvider")
                 || one.desc.contains("class_5617")
+                || one.desc.contains("class_5614")
                 || one.desc.contains("EntityRenderDispatcher");
             (context, std::cmp::Reverse(one.desc.len()))
         })?;
@@ -764,7 +765,13 @@ impl<'a, C: Classes> Machine<'a, C> {
                 0xac..=0xb0 => return stack.pop(),
                 0xb1 => return Some(Val::Null),
                 0xb2 => {
-                    let found = self.read_field(class, short(at + 1)?)?;
+                    let layer = class
+                        .member(short(at + 1)?)
+                        .filter(|one| one.desc.ends_with("/ModelLayerLocation;") || one.desc.ends_with("/class_5601;"));
+                    let found = match layer {
+                        Some(one) => Val::Field(format!("{}.{}", one.owner, one.name).into()),
+                        None => self.read_field(class, short(at + 1)?)?,
+                    };
                     stack.push(found);
                 }
                 0xb3 => {

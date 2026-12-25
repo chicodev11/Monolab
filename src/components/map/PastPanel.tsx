@@ -195,7 +195,7 @@ export function PastPanel({ serverId, world, far, shown, onPick }: { serverId: s
         ) : days.length ? (
           <ExactTime key={`${serverId} ${world}`} days={days} shown={shown} onPick={onPick} />
         ) : (
-          <p>{tr("Nothing to look back at yet. Over SSH this uses the block log of a Paper server.")}</p>
+          <p>{tr("Nothing to look back at yet. Over SSH this uses the server's block log.")}</p>
         )
       ) : error ? (
         <p>{error}</p>

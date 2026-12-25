@@ -16,19 +16,11 @@ if (!making.length) {
   );
 }
 
-function mappings(target) {
-  return target.yarn
-    ? `net.fabricmc:yarn:${target.yarn}:v2`
-    : "net.fabricmc:intermediary:0.0.0:v2";
-}
-
 for (const target of making) {
   console.log(`\n=== Minecraft ${target.id} ===`);
   gradle("fabric", {
     seMc: target.id,
     seBridge: target.bridge,
-    seMapped: target.yarn ? "yarn" : "mojang",
-    seMappings: mappings(target),
     seLoader: loader,
     seFabricApi: target.api,
   });

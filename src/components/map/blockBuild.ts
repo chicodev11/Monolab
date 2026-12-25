@@ -16,9 +16,9 @@ const REPLACED = /^minecraft:(cave_air|void_air|air|water|lava|short_grass|tall_
 
 export const isAir = (name: string) => /^(minecraft:)?(cave_|void_)?air$/.test(name.split("[")[0]);
 export function undressed(state: string) {
-  if (!state.includes("wears=")) return state;
+  if (!/wears=|deco=/.test(state)) return state;
   const [name, inner = ""] = state.replace(/\]$/, "").split("[");
-  const rest = inner.split(",").filter((one) => one && !one.startsWith("wears="));
+  const rest = inner.split(",").filter((one) => one && !/^(wears|deco)=/.test(one));
   return rest.length ? `${name}[${rest.join(",")}]` : name;
 }
 export const passes = (name: string) => /^minecraft:(water|lava|bubble_column)(\[|$)/.test(name) || isAir(name);

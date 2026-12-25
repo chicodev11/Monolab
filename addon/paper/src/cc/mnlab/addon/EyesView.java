@@ -14,6 +14,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.boss.DragonBattle;
 import org.bukkit.boss.KeyedBossBar;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Wither;
 import org.bukkit.event.inventory.InventoryType;
@@ -73,8 +74,16 @@ final class EyesView {
         for (Iterator<KeyedBossBar> all = player.getServer().getBossBars(); all.hasNext(); ) {
             boss(bosses, player, all.next());
         }
-        for (Wither one : player.getWorld().getNearbyEntitiesByType(Wither.class, player.getLocation(), BOSS_REACH)) {
-            boss(bosses, player, one.getBossBar());
+        if (Regions.FOLIA) {
+            for (Entity one : Regions.near(player, BOSS_REACH, BOSS_REACH)) {
+                if (one instanceof Wither wither) {
+                    boss(bosses, player, wither.getBossBar());
+                }
+            }
+        } else {
+            for (Wither one : player.getWorld().getNearbyEntitiesByType(Wither.class, player.getLocation(), BOSS_REACH)) {
+                boss(bosses, player, one.getBossBar());
+            }
         }
         DragonBattle dragon = player.getWorld().getEnderDragonBattle();
         if (dragon != null) {

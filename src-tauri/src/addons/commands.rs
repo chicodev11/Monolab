@@ -128,6 +128,11 @@ fn tell_addon_download(app: &AppHandle, server_id: &str, project_id: &str, file:
     remember_for_web(app, "addon-download", &payload);
 }
 
+fn sqlite_bytes(addons: &app::updates::Addons) -> Result<Vec<u8>, String> {
+    let source = addons.resolve(crate::SQLITE_JAR).ok_or("Add‑on file not found. Try reinstalling the app.")?;
+    fs::read(&source).map_err(|error| format!("Could not read the add-on file bundled with the app: {error}"))
+}
+
 async fn install_addon_panel(app: &AppHandle, instance: &ServerInstance) -> Result<AddonStatus, String> {
     let Some(kind) = server::events::addon_kind(&instance.core) else {
         return Err(format!("Cannot install on {}. Only Paper, Purpur, Folia, NeoForge, Fabric and Pumpkin are supported.", instance.core));
@@ -162,6 +167,11 @@ async fn install_addon_panel(app: &AppHandle, instance: &ServerInstance) -> Resu
         api.delete(&target, &old).await?;
     }
     api.upload(&target, folder, &jar, bytes).await?;
+    if crate::needs_sqlite(kind) {
+        let helper = sqlite_bytes(&addons)?;
+        let (at, name) = crate::SQLITE_IN_SERVER.rsplit_once('/').unwrap_or_default();
+        api.upload(&target, at, name, helper).await?;
+    }
     record_audit(app, &instance.id, "Add-on", "Install add-on (panel)", &jar);
     Ok(remote_addon_status(instance, Some((jar, version)), false))
 }
@@ -202,6 +212,9 @@ async fn install_addon_remote(app: &AppHandle, state: &AppState, instance: &Serv
     let at = format!("{}/{folder}", instance.path.trim_end_matches('/'));
     conn.run(&format!("mkdir -p {0} && rm -f {0}/Monolab-*.jar {0}/Monolab-*.wasm", remote::quote(&at))).await?.ok()?;
     remote::upload(app, &instance.remote_host, &instance.path, &format!("{folder}/{jar}"), &bytes).await?;
+    if crate::needs_sqlite(kind) {
+        remote::upload(app, &instance.remote_host, &instance.path, crate::SQLITE_IN_SERVER, &sqlite_bytes(&addons)?).await?;
+    }
     let files: Vec<&str> = std::iter::once(jar.as_str()).chain(brought.iter().map(String::as_str)).collect();
     record_audit(app, &instance.id, "Add-on", "Install add-on (SSH)", &files.join(", "));
     Ok(remote_addon_status(instance, Some((jar, version)), false))
@@ -506,6 +519,7 @@ pub(crate) async fn install_addon(app: AppHandle, state: State<'_, AppState>, id
     let brought = if kind == server::events::AddonKind::Fabric { off_runtime(|| ensure_fabric_api(&instance, &folder))? } else { None };
     remove_old_addon_jars(&folder);
     fs::copy(&source, folder.join(&jar)).map_err(|error| format!("Could not install the add‑on: {error}"))?;
+    crate::bring_sqlite(&app, &instance)?;
     let spark_note = match kind {
         server::events::AddonKind::NeoForge | server::events::AddonKind::Fabric => match off_runtime(|| ensure_spark(&instance, &folder)) {
             Ok(Some(name)) => format!(" The spark profiler ({name}) was added too."),

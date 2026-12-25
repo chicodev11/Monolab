@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
@@ -19,19 +18,17 @@ import net.minecraft.world.level.levelgen.Heightmap;
 
 final class MojangChunks implements MapLive.Source {
     private final MinecraftServer server;
-    private final Function<ServerLevel, String> dimensionOf;
     private final Map<Block, String> names = new IdentityHashMap<>();
 
-    MojangChunks(MinecraftServer server, Function<ServerLevel, String> dimensionOf) {
+    MojangChunks(MinecraftServer server) {
         this.server = server;
-        this.dimensionOf = dimensionOf;
     }
 
     @Override
     public List<Object[]> players() {
         List<Object[]> out = new ArrayList<>();
         for (ServerLevel level : server.getAllLevels()) {
-            String dimension = dimensionOf.apply(level);
+            String dimension = Bridge.dimensionId(level);
             for (ServerPlayer player : level.players()) {
                 BlockPos at = player.blockPosition();
                 out.add(new Object[] {dimension, at.getX(), at.getZ()});
@@ -43,7 +40,7 @@ final class MojangChunks implements MapLive.Source {
     @Override
     public MapLive.Reader chunk(String dimension, int cx, int cz) {
         for (ServerLevel level : server.getAllLevels()) {
-            if (dimension.equals(dimensionOf.apply(level))) {
+            if (dimension.equals(Bridge.dimensionId(level))) {
                 LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
                 return chunk == null ? null : new Reader(level, chunk, cx * 16, cz * 16);
             }

@@ -24,7 +24,7 @@ val neoforgeVersion = target["neoforge"] as String
 val javaLevel = (target["java"] as String).toInt()
 val bridge = (target["bridge"] as String?) ?: targetId
 
-val bridgeDir = file("bridge/$bridge")
+val bridgeDir = rootProject.file("addon/bridge/$bridge")
 val metaDir = file("versions/$targetId/resources")
 if (!bridgeDir.resolve("cc").isDirectory) {
     throw GradleException("No Bridge.java in $bridgeDir. Did you only edit targets.json?")
@@ -89,8 +89,13 @@ val serverClasspath = files(provider {
     listOf(minecraft) + others
 }).builtBy(installServer)
 
+repositories {
+    mavenCentral()
+}
+
 dependencies {
     compileOnly(serverClasspath)
+    compileOnly("io.github.llamalad7:mixinextras-common:0.5.0")
 }
 
 sourceSets {
@@ -102,9 +107,10 @@ sourceSets {
                 rootProject.file("addon/mojang"),
                 file("common"),
                 bridgeDir,
+                rootProject.file("addon/blast/${if (bridge == "mc1_21") "old" else "new"}"),
             ),
         )
-        resources.setSrcDirs(listOf(metaDir))
+        resources.setSrcDirs(listOf(metaDir, rootProject.file("addon/mojang-resources")))
     }
 }
 
@@ -117,6 +123,11 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.processResources {
     inputs.property("version", project.version)
+    inputs.property("java", javaLevel)
+    from(rootProject.file("addon/paper/resources/history.sql"))
+    filesMatching("monolab.mixins.json") {
+        expand("java" to javaLevel)
+    }
     filesMatching("META-INF/neoforge.mods.toml") {
         expand("version" to project.version)
     }

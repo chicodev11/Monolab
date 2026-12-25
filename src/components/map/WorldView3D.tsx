@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { endView } from "../../lib/endView";
-import type { BlockBox, BlockEdit, BlockSkins, PastPoint, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
+import type { BlockBox, BlockEdit, BlockSkins, DriveServer, PastPoint, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
 import { readLookSpeed } from "../../lib/lookSpeed";
@@ -26,6 +26,7 @@ import { HeightPanel } from "./HeightPanel";
 import { arrangeLabels, onScreen } from "./nameLabel";
 import { rayHit, surfaceAt, zoomStep } from "./standing";
 import { LiveThings } from "./liveThings";
+import { ArmorBook } from "./armorBook";
 import { MobBook } from "./mobBook";
 import { PinBody, deathName, pinClass } from "./MapPins";
 import { layoutPins, type PlacedPin } from "./pinLayout";
@@ -378,7 +379,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   };
   const eyesOn = watching?.eyes ? watching.name : "";
   const layered = !flying && !eyesOn && range.high > range.low + 1;
-  const [mayDrive, setMayDrive] = useState(false);
+  const [mayDrive, setMayDrive] = useState<DriveServer | null>(null);
+  const [askDrive, setAskDrive] = useState(false);
   const [driving, setDriving] = useState(false);
   const [driveNote, setDriveNote] = useState("");
   const drive = useRef<(on: boolean) => void>(() => {});
@@ -386,8 +388,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     if (!eyesOn || onWeb) return;
     let gone = false;
     commands.driveServers().then(
-      (all) => !gone && setMayDrive(all.includes(serverId)),
-      () => !gone && setMayDrive(false),
+      (all) => !gone && setMayDrive(all.find((one) => one.id === serverId) ?? null),
+      () => !gone && setMayDrive(null),
     );
     return () => {
       gone = true;
@@ -413,8 +415,24 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     const timer = window.setTimeout(() => setSilent(true), NO_VIEW_MS);
     return () => window.clearTimeout(timer);
   }, [eyesOn, viewed]);
+  const wantDrive = () => {
+    if (driving || mayDrive?.on) drive.current(!driving);
+    else if (mayDrive?.needs) setDriveNote(tr("Player control needs a newer Monolab add-on. Update it and restart the server."));
+    else setAskDrive((was) => !was);
+  };
+  const allowDrive = () => {
+    setAskDrive(false);
+    commands.setDriveAllowed(serverId, true).then(
+      () => {
+        setMayDrive((was) => was && { ...was, on: true });
+        drive.current(true);
+      },
+      (cause) => setDriveNote(trBack(String(cause))),
+    );
+  };
   const choose = (next: Watching | null) => {
     drive.current(false);
+    setAskDrive(false);
     if (next?.eyes) changeBuild.current(null);
     if (next) flight.current(false);
     if (next?.name !== watchingRef.current?.name || !next?.eyes) setView(null);
@@ -530,7 +548,9 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         bank.reload();
         for (const tile of tiles.values()) if (!tile.gone) redraw(tile);
         book.forget();
+        armor.forget();
         extras.undress();
+        extras.dressArmor();
         kept.forget();
         showSaved();
         far.again();
@@ -653,7 +673,11 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       showSaved();
       draw();
     });
-    const extras = new LiveThings(origin, () => skins.version, () => draw(), reducedMotion, book, playback);
+    const armor = new ArmorBook(serverId, () => {
+      extras.dressArmor();
+      draw();
+    });
+    const extras = new LiveThings(origin, () => skins.version, () => draw(), reducedMotion, book, playback, armor);
     scene.add(extras.group);
     const kept = new SavedThings(world, origin, book, (name) => {
       dress(name);
@@ -2050,6 +2074,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       repaint.current = () => {};
       setPainting(false);
       book.dispose();
+      armor.dispose();
       putSpots.current = () => {};
       putPins.current = () => {};
       showEntities.current = () => {};
@@ -2112,7 +2137,14 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       {eyesOn && view && <EyesHud view={view} version={artVersion} />}
       {driving && <p className="drive-help">{tr("WASD to walk, Space to jump, hold and drag to look, click to hit, right-click to use a block, Esc to stop")}</p>}
       {driveNote && <p className="eyes-note" role="status">{driveNote}</p>}
-      {eyesOn && !view && silent && <p className="eyes-note">{tr("Health, hotbar and sounds need Monolab add-on 47 or later on a Paper server.")}</p>}
+      {askDrive && eyesOn && !driving && (
+        <div className="eyes-note drive-ask">
+          <span>{tr("Control {0}? They will see it and can sneak twice to break free.", [eyesOn])}</span>
+          <Button icon="gamepad" onClick={allowDrive}>{tr("Allow on this server")}</Button>
+          <Button onClick={() => setAskDrive(false)}>{tr("Cancel")}</Button>
+        </div>
+      )}
+      {eyesOn && !view && silent && <p className="eyes-note">{tr("Health, hotbar and sounds need a newer Monolab add-on. Update it and restart the server.")}</p>}
       <BarPart>
         <Button icon="ghost" className={flying ? "on" : ""} aria-pressed={flying} disabled={loading} onClick={() => flight.current(!flying)}>
           {tr("Fly around")}
@@ -2191,7 +2223,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
             <Icon name="eye" />
           </button>
           {eyesOn && mayDrive && viewed && (
-            <button className={`map-tool ${driving ? "on" : ""}`} aria-pressed={driving} data-tip={tr("Control this player")} aria-label={tr("Control this player")} onClick={() => drive.current(!driving)}>
+            <button className={`map-tool ${driving ? "on" : ""}`} aria-pressed={driving} data-tip={tr("Control this player")} aria-label={tr("Control this player")} onClick={wantDrive}>
               <Icon name="gamepad" />
             </button>
           )}

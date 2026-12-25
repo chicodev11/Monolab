@@ -257,7 +257,7 @@ final class WatchLine {
 
     void start() {
         try {
-            server = new ServerSocket(0, MOST_CLIENTS, InetAddress.getLoopbackAddress());
+            server = new ServerSocket(0, MOST_CLIENTS, InetAddress.getByAddress(new byte[] {127, 0, 0, 1}));
             byte[] bytes = new byte[24];
             new SecureRandom().nextBytes(bytes);
             token = HexFormat.of().formatHex(bytes);

@@ -25,9 +25,10 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
 
     private EventLog log;
     private BlockLog blocks;
+    private BlockBook book;
     private SceneLog scene;
     private ItemLog items;
-    private Rollbacks rollbacks;
+    private Rollbacks<org.bukkit.block.data.BlockData> rollbacks;
     private HistoryStore history;
     private ScheduledTask flusher;
 
@@ -109,15 +110,19 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                 (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getPluginManager().registerEvents(new RelayAddress(new RelayPeers(eventFolder())), this);
-        history = new HistoryStore(eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        history = new HistoryStore(eventFolder(), url -> {
+            Class.forName("org.sqlite.JDBC");
+            return java.sql.DriverManager.getConnection(url);
+        }, (message, error) -> getLogger().log(Level.WARNING, message, error));
         history.open();
-        blocks = new BlockLog(this, history, eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        book = new BlockBook(history, eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        blocks = new BlockLog(this, book);
         getServer().getPluginManager().registerEvents(blocks, this);
-        scene = new SceneLog(eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        scene = new SceneLog(this, new SceneBook(eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error)));
         getServer().getPluginManager().registerEvents(scene, this);
-        items = new ItemLog(this, blocks);
+        items = new ItemLog(this, book);
         getServer().getPluginManager().registerEvents(items, this);
-        rollbacks = new Rollbacks(this, eventFolder(), history, blocks, (message, error) -> getLogger().log(Level.WARNING, message, error));
+        rollbacks = new Rollbacks<>(new PaperLand.Lands(this), eventFolder(), history, book, (message, error) -> getLogger().log(Level.WARNING, message, error));
         rollbacks.start();
         Reports reports = new Reports(this, eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(reports, this);
@@ -148,7 +153,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                         }, MOVE_TICKS, MOVE_TICKS);
         PlayerDriver driver = new PlayerDriver(this, (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(driver, this);
-        watch = new LiveWatch(eventFolder(), driver, (message, error) -> getLogger().log(Level.WARNING, message, error));
+        watch = new LiveWatch(this, eventFolder(), driver, (message, error) -> getLogger().log(Level.WARNING, message, error));
         rollbacks.shows(watch::changed);
         watch.listen();
         getServer().getPluginManager().registerEvents(watch, this);
@@ -338,11 +343,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         }
         map.game(getServer().getMinecraftVersion());
         map.start();
-        if (!folia()) {
-            PaperChunks source = new PaperChunks();
-            MapRender running = map;
-            mapTask = getServer().getGlobalRegionScheduler().runAtFixedRate(this, task -> running.live().tick(source), 1L, 1L);
-        }
+        PaperChunks source = new PaperChunks();
+        MapRender running = map;
+        mapTask = getServer().getGlobalRegionScheduler().runAtFixedRate(this, task -> running.live().tick(source), 1L, 1L);
     }
 
     private void startStudio() {
@@ -471,15 +474,6 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         studioTask = getServer().getAsyncScheduler().runAtFixedRate(this, task -> studio.poll(), 1, 2, TimeUnit.SECONDS);
     }
 
-    private static boolean folia() {
-        try {
-            Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
-            return true;
-        } catch (ClassNotFoundException paper) {
-            return false;
-        }
-    }
-
     private final class PaperChunks implements MapLive.Source {
         private final java.util.Map<org.bukkit.Material, Object[]> materials = new java.util.EnumMap<>(org.bukkit.Material.class);
         private final java.util.Map<org.bukkit.block.Biome, String> biomes = new java.util.IdentityHashMap<>();
@@ -497,65 +491,91 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
             return out;
         }
 
-        @Override
-        public MapLive.Reader chunk(String dimension, int cx, int cz) {
+        private org.bukkit.World worldOf(String dimension) {
             for (org.bukkit.World world : getServer().getWorlds()) {
-                if (!dimension.equals(world.getKey().toString())) {
-                    continue;
+                if (dimension.equals(world.getKey().toString())) {
+                    return world;
                 }
-                if (!world.isChunkLoaded(cx, cz)) {
-                    return null;
-                }
-                org.bukkit.ChunkSnapshot snap = world.getChunkAt(cx, cz).getChunkSnapshot(true, true, false);
-                int minY = world.getMinHeight();
-                int maxY = world.getMaxHeight();
-                return new MapLive.Reader() {
-                    @Override
-                    public int minY() {
-                        return minY;
-                    }
-
-                    @Override
-                    public int top(int x, int z) {
-                        int y = Math.min(snap.getHighestBlockYAt(x, z), maxY - 1);
-                        return y < minY ? Integer.MIN_VALUE : y;
-                    }
-
-                    private Object[] kind(int x, int y, int z) {
-                        return materials.computeIfAbsent(snap.getBlockType(x, y, z), material -> {
-                            boolean wet = false;
-                            try {
-                                wet = material.isBlock() && material.createBlockData() instanceof org.bukkit.block.data.Waterlogged;
-                            } catch (RuntimeException legacy) {
-                            }
-                            return new Object[] {material.getKey().toString(), wet};
-                        });
-                    }
-
-                    @Override
-                    public String block(int x, int y, int z) {
-                        return (String) kind(x, y, z)[0];
-                    }
-
-                    @Override
-                    public boolean water(int x, int y, int z) {
-                        return (Boolean) kind(x, y, z)[1]
-                                && snap.getBlockData(x, y, z) instanceof org.bukkit.block.data.Waterlogged logged
-                                && logged.isWaterlogged();
-                    }
-
-                    @Override
-                    public String biome(int x, int y, int z) {
-                        return biomes.computeIfAbsent(snap.getBiome(x, y, z), biome -> biome.getKey().toString());
-                    }
-
-                    @Override
-                    public int light(int x, int y, int z) {
-                        return y < minY || y >= maxY ? 0 : snap.getBlockEmittedLight(x, y, z);
-                    }
-                };
             }
             return null;
+        }
+
+        @Override
+        public boolean later(String dimension, int cx, int cz, java.util.function.Consumer<MapLive.Reader> ready) {
+            if (!Regions.FOLIA) {
+                return false;
+            }
+            org.bukkit.World world = worldOf(dimension);
+            if (world == null || !world.isChunkLoaded(cx, cz)) {
+                return false;
+            }
+            getServer().getRegionScheduler().execute(MonolabPlugin.this, world, cx, cz, () -> {
+                MapLive.Reader reader = read(world, cx, cz);
+                if (reader != null) {
+                    getServer().getGlobalRegionScheduler().execute(MonolabPlugin.this, () -> ready.accept(reader));
+                }
+            });
+            return true;
+        }
+
+        @Override
+        public MapLive.Reader chunk(String dimension, int cx, int cz) {
+            org.bukkit.World world = Regions.FOLIA ? null : worldOf(dimension);
+            return world == null ? null : read(world, cx, cz);
+        }
+
+        private MapLive.Reader read(org.bukkit.World world, int cx, int cz) {
+            if (!world.isChunkLoaded(cx, cz)) {
+                return null;
+            }
+            org.bukkit.ChunkSnapshot snap = world.getChunkAt(cx, cz).getChunkSnapshot(true, true, false);
+            int minY = world.getMinHeight();
+            int maxY = world.getMaxHeight();
+            return new MapLive.Reader() {
+                @Override
+                public int minY() {
+                    return minY;
+                }
+
+                @Override
+                public int top(int x, int z) {
+                    int y = Math.min(snap.getHighestBlockYAt(x, z), maxY - 1);
+                    return y < minY ? Integer.MIN_VALUE : y;
+                }
+
+                private Object[] kind(int x, int y, int z) {
+                    return materials.computeIfAbsent(snap.getBlockType(x, y, z), material -> {
+                        boolean wet = false;
+                        try {
+                            wet = material.isBlock() && material.createBlockData() instanceof org.bukkit.block.data.Waterlogged;
+                        } catch (RuntimeException legacy) {
+                        }
+                        return new Object[] {material.getKey().toString(), wet};
+                    });
+                }
+
+                @Override
+                public String block(int x, int y, int z) {
+                    return (String) kind(x, y, z)[0];
+                }
+
+                @Override
+                public boolean water(int x, int y, int z) {
+                    return (Boolean) kind(x, y, z)[1]
+                            && snap.getBlockData(x, y, z) instanceof org.bukkit.block.data.Waterlogged logged
+                            && logged.isWaterlogged();
+                }
+
+                @Override
+                public String biome(int x, int y, int z) {
+                    return biomes.computeIfAbsent(snap.getBiome(x, y, z), biome -> biome.getKey().toString());
+                }
+
+                @Override
+                public int light(int x, int y, int z) {
+                    return y < minY || y >= maxY ? 0 : snap.getBlockEmittedLight(x, y, z);
+                }
+            };
         }
     }
 

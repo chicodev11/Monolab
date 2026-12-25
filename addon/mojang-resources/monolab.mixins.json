@@ -1,0 +1,22 @@
+{
+  "required": false,
+  "package": "cc.mnlab.addon.mixin",
+  "compatibilityLevel": "JAVA_${java}",
+  "server": [
+    "AddressMixin",
+    "AdvancementsMixin",
+    "BlastMixin",
+    "BossBarMixin",
+    "FireMixin",
+    "GameModeMixin",
+    "HandshakeMixin",
+    "KickMixin",
+    "LevelMixin",
+    "PlayMixin",
+    "ServerLevelMixin",
+    "ServerPlayerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

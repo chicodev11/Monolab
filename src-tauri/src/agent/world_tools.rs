@@ -132,7 +132,10 @@ fn block_text(days: &[String], day: &str, found: &[BlockChange], most: usize) ->
 pub fn block_history(app: &AppHandle, id: &str, args: &Value) -> Result<String, String> {
     let instance = crate::instance_by_id(app, id)?;
     if !crate::block_log_supported(&instance) {
-        return Err(format!("The block log works on Paper, Purpur, Leaf and Folia servers. This one is {}.", instance.core));
+        return Err(format!(
+            "The block log works on Paper, Purpur, Leaf, Folia, Fabric and NeoForge servers. This one is {}.",
+            instance.core
+        ));
     }
     let near = match (whole(args, "x"), whole(args, "z")) {
         (Some(x), Some(z)) => {

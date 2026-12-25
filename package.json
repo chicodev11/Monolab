@@ -19,6 +19,7 @@
     "build:plugin": "node scripts/build-plugin.mjs",
     "build:mod": "node scripts/build-mod.mjs",
     "build:fabric": "node scripts/build-fabric.mjs",
+    "build:sqlite": "node scripts/build-sqlite.mjs",
     "build:pumpkin": "node scripts/build-pumpkin.mjs",
     "test:addon": "node scripts/test-addon.mjs",
     "build:addon": "npm run build:plugin && npm run build:mod && npm run build:fabric && npm run build:pumpkin",

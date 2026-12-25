@@ -133,7 +133,11 @@ pub fn layout_of<A: Assets>(zip: &mut A, names: &[String], format: u32) -> Layou
 
 pub fn wanted(name: &str) -> bool {
     name.starts_with("assets/")
-        && (name.contains("/blockstates/") || name.contains("/items/") || name.contains("/models/") || name.contains("/textures/"))
+        && (name.contains("/blockstates/")
+            || name.contains("/items/")
+            || name.contains("/equipment/")
+            || name.contains("/models/")
+            || name.contains("/textures/"))
         && [".json", ".png", ".obj", ".mtl"].iter().any(|end| name.ends_with(end))
 }
 

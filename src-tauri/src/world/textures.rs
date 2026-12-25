@@ -3,7 +3,7 @@ use crate::app::locks::LockExt;
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use base64::Engine;
 use image::{ImageFormat, RgbaImage};
@@ -11,6 +11,7 @@ use tauri::{AppHandle, Manager};
 use zip::ZipArchive;
 
 use super::createparts;
+use super::deco;
 use super::mappacks::PickedPacks;
 use super::modjars::{Assets, ModJars, Pack};
 use super::obj;
@@ -687,6 +688,12 @@ pub struct LookQuad {
     pub uvs: Vec<f32>,
 }
 
+#[derive(serde::Deserialize)]
+struct StatueSide {
+    points: Vec<f32>,
+    uvs: Vec<f32>,
+}
+
 #[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BlockLook {
@@ -698,6 +705,8 @@ pub struct BlockLook {
     pub cross_biome: u8,
     pub full: bool,
     pub hidden: bool,
+    #[serde(skip)]
+    pub guessed: bool,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
@@ -714,6 +723,7 @@ struct LookCache {
     pack: Pack,
     looks: HashMap<String, Option<BlockLook>>,
     files: HashMap<String, (String, u8)>,
+    coded: HashMap<String, Option<super::modmobs::ModBlock>>,
 }
 
 static LOOKS: Mutex<Vec<LookCache>> = Mutex::new(Vec::new());
@@ -721,6 +731,7 @@ const MOST_LOOK_CACHES: usize = 3;
 const FACE_KEYS: [&str; 6] = ["east", "west", "up", "down", "south", "north"];
 const FACE_DIRS: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const MOST_LOOKS: usize = 2048;
+const MOST_SKINS: usize = 64;
 
 fn whole_model<A: Assets>(
     zip: &mut A,
@@ -1171,6 +1182,33 @@ fn shift(point: [f32; 3], by: [f32; 3]) -> [f32; 3] {
     [point[0] + by[0], point[1] + by[1], point[2] + by[2]]
 }
 
+fn statue_look<A: Assets>(zip: &mut A, age: &str, props: &HashMap<String, String>) -> Option<BlockLook> {
+    static POSES: LazyLock<HashMap<String, Vec<StatueSide>>> =
+        LazyLock::new(|| serde_json::from_str(include_str!("statue.json")).unwrap_or_default());
+    let tail = if age.is_empty() { String::new() } else { format!("_{age}") };
+    let texture =
+        find_texture(zip, &[&format!("entity/copper_golem/copper_golem{tail}"), &format!("entity/copper_golem/{age}_copper_golem")])?;
+    let pose = props.get("copper_golem_pose").map_or("standing", String::as_str);
+    let turns = match props.get("facing").map(String::as_str) {
+        Some("east") => 1,
+        Some("south") => 2,
+        Some("west") => 3,
+        _ => 0,
+    };
+    let quads = POSES
+        .get(pose)?
+        .iter()
+        .map(|side| LookQuad {
+            texture: texture.clone(),
+            tint: 0xff_ff_ff,
+            biome: 0,
+            points: side.points.as_chunks::<3>().0.iter().flat_map(|one| (0..turns).fold(*one, |[x, y, z], _| [16.0 - z, y, x])).collect(),
+            uvs: side.uvs.clone(),
+        })
+        .collect();
+    Some(BlockLook { cross_tint: 0xff_ff_ff, quads, ..BlockLook::default() })
+}
+
 fn entity_look<A: Assets>(zip: &mut A, block: &str, props: &HashMap<String, String>) -> Option<BlockLook> {
     let (namespace, name) = split_id(block);
     if namespace != "minecraft" {
@@ -1217,7 +1255,11 @@ fn entity_look<A: Assets>(zip: &mut A, block: &str, props: &HashMap<String, Stri
     if let Some((color, wall)) = banner {
         let dye = dye_color(color)?;
         let wood = find_texture(zip, &["entity/banner/banner_base", "entity/banner_base"])?;
-        let flag = find_texture(zip, &["entity/banner/base"])?;
+        let plain = find_texture(zip, &["entity/banner/base"])?;
+        let (flag, dye) = match props.get("deco") {
+            Some(patterns) => (deco::flag_texture(color, patterns), white),
+            None => (plain, dye),
+        };
         let third = 4.0 / 3.0;
         let sheet = (64.0, 64.0);
         if wall {
@@ -1277,7 +1319,10 @@ fn entity_look<A: Assets>(zip: &mut A, block: &str, props: &HashMap<String, Stri
         _ => None,
     };
     if let Some((list, sheet, wide, hat)) = head {
-        let texture = find_texture(zip, &list)?;
+        let texture = match props.get("deco") {
+            Some(skin) if kind == "player_head" => deco::skin_texture(skin),
+            _ => find_texture(zip, &list)?,
+        };
         let (placing, spin, low, back) = if wall {
             (Placing { x_steps: 0, y_steps: facing_steps(props), uvlock: false }, None, 4.0, 0.0)
         } else {
@@ -1296,6 +1341,9 @@ fn entity_look<A: Assets>(zip: &mut A, block: &str, props: &HashMap<String, Stri
             ));
         }
         return made(boxes);
+    }
+    if let Some(age) = name.trim_start_matches("waxed_").strip_suffix("copper_golem_statue") {
+        return statue_look(zip, age.trim_end_matches('_'), props);
     }
     if kind == "dragon_head" {
         let texture = find_texture(zip, &["entity/enderdragon/dragon"])?;
@@ -1569,7 +1617,7 @@ fn sheet_size<A: Assets>(zip: &mut A, texture: &str) -> Option<(f32, f32)> {
 
 fn backpack_look<A: Assets>(zip: &mut A, name: &str, props: &HashMap<String, String>) -> Option<BlockLook> {
     let known = |zip: &mut A, one: &String| zip.has(&format!("assets/travelersbackpack/textures/{one}.png"));
-    let folders = ["model", "model/travelers_backpack", "models", "entity", "block"];
+    let folders = ["model", "model/travelers_backpack", "models", "entity", "block/backpack", "block"];
     let kinds = [name, "standard"];
     let path = kinds.iter().flat_map(|kind| folders.map(|folder| format!("{folder}/{kind}"))).find(|one| known(zip, one))?;
     let texture = format!("travelersbackpack:{path}");
@@ -1589,8 +1637,97 @@ fn backpack_look<A: Assets>(zip: &mut A, name: &str, props: &HashMap<String, Str
     ])
 }
 
+fn sign_look<A: Assets>(zip: &mut A, space: &str, name: &str, props: &HashMap<String, String>) -> Option<BlockLook> {
+    let (rest, hanging) = match name.strip_suffix("_hanging_sign") {
+        Some(rest) => (rest, true),
+        None => (name.strip_suffix("_sign")?, false),
+    };
+    let (wood, wall) = rest.strip_suffix("_wall").map_or((rest, false), |wood| (wood, true));
+    let path = format!("entity/signs/{}{wood}", if hanging { "hanging/" } else { "" });
+    if !zip.has(&format!("assets/{space}/textures/{path}.png")) {
+        return None;
+    }
+    let texture = format!("{space}:{path}");
+    let steps = if wall { facing_steps(props) } else { 0 };
+    let placing = Placing { x_steps: 0, y_steps: steps, uvlock: false };
+    let spin = if wall { None } else { standing_spin(props) };
+    let part = |from: [f32; 3], to: [f32; 3], at: (f32, f32), size: [f32; 3]| {
+        place_box(from, to, skin_faces(&texture, at, size, (64.0, 32.0), 0xff_ff_ff), &placing, spin)
+    };
+    let third = 2.0 / 3.0;
+    if hanging {
+        let mut boxes = vec![
+            part([1.0, 0.0, 7.0], [15.0, 10.0, 9.0], (0.0, 12.0), [14.0, 10.0, 2.0]),
+            part([2.0, 10.0, 8.0], [14.0, 16.0, 8.0], (14.0, 6.0), [12.0, 6.0, 0.0]),
+        ];
+        if wall {
+            boxes.push(part([0.0, 14.0, 6.0], [16.0, 16.0, 10.0], (0.0, 0.0), [16.0, 2.0, 4.0]));
+        }
+        return made(boxes);
+    }
+    if wall {
+        let low = 13.0 / 3.0;
+        return made(vec![part([0.0, low, 1.0 - third], [16.0, low + 8.0, 1.0 + third], (0.0, 0.0), [24.0, 12.0, 2.0])]);
+    }
+    let low = 28.0 / 3.0;
+    made(vec![
+        part([0.0, low, 8.0 - third], [16.0, low + 8.0, 8.0 + third], (0.0, 0.0), [24.0, 12.0, 2.0]),
+        part([8.0 - third, 0.0, 8.0 - third], [8.0 + third, low, 8.0 + third], (0.0, 14.0), [2.0, 14.0, 2.0]),
+    ])
+}
+
+fn needs_code(name: &str, look: Option<&BlockLook>) -> bool {
+    !name.starts_with("minecraft:") && look.is_none_or(|one| one.guessed)
+}
+
+fn mod_block_look<A: Assets>(zip: &mut A, name: &str, found: &super::modmobs::ModBlock) -> Option<BlockLook> {
+    let (_, props) = state_props(name);
+    let (wide, tall) = sheet_size(zip, &found.picture)?;
+    let mut sides = super::shapes::sides(&found.shape, tall / wide.max(1.0));
+    for side in &mut sides {
+        side.points = side.points.map(|[x, y, z]| [8.0 - x, 24.0 - y, 8.0 + z]);
+    }
+    let heights = || sides.iter().flat_map(|one| one.points.iter().map(|point| point[1]));
+    let (low, high) = (heights().fold(f32::MAX, f32::min), heights().fold(f32::MIN, f32::max));
+    let lift = if low < -33.0 || low > 15.0 { -low } else { 0.0 };
+    if sides.is_empty() || high - low > 160.0 {
+        return None;
+    }
+    let facing = props.get("facing").map(String::as_str);
+    let turns = match facing {
+        Some("east") => 1,
+        Some("south") => 2,
+        Some("west") => 3,
+        _ => 0,
+    };
+    let quads = sides
+        .iter()
+        .map(|side| LookQuad {
+            texture: found.picture.clone(),
+            tint: 0xff_ff_ff,
+            biome: 0,
+            points: side
+                .points
+                .iter()
+                .flat_map(|[x, y, z]| {
+                    let from = if facing == Some("down") { [*x, 16.0 - y - lift, 16.0 - z] } else { [*x, y + lift, *z] };
+                    (0..turns).fold(from, |[x, y, z], _| [16.0 - z, y, x])
+                })
+                .collect(),
+            uvs: side.uvs.to_vec(),
+        })
+        .collect();
+    Some(BlockLook { cross_tint: 0xff_ff_ff, quads, ..BlockLook::default() })
+}
+
 fn code_drawn<A: Assets>(zip: &mut A, block: &str, state: &str, props: &HashMap<String, String>) -> Option<BlockLook> {
     let (space, name) = split_id(block);
+    if let Some(sign) = sign_look(zip, space, name, props) {
+        return Some(sign);
+    }
+    if ["_structure", "_footprint", "_collision", "_satellite", "_part"].iter().any(|end| name.ends_with(end)) {
+        return Some(BlockLook { hidden: true, ..BlockLook::default() });
+    }
     if space == "travelersbackpack" {
         return backpack_look(zip, name, props);
     }
@@ -1599,7 +1736,7 @@ fn code_drawn<A: Assets>(zip: &mut A, block: &str, state: &str, props: &HashMap<
     }
     let plain = name.strip_prefix("lootr_").unwrap_or(name);
     let twin = match plain {
-        "barrel" | "chest" | "trapped_chest" | "shulker_box" | "decorated_pot" => plain,
+        "barrel" | "chest" | "trapped_chest" | "shulker_box" | "decorated_pot" | "suspicious_sand" | "suspicious_gravel" => plain,
         "shulker" => "shulker_box",
         "inventory" => "chest",
         _ => return None,
@@ -1763,6 +1900,7 @@ fn own_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
                 })
                 .collect();
             look.boxes.push(LookBox { from: vec![0.0; 3], to: vec![16.0; 3], faces, spin: None });
+            look.guessed = true;
             continue;
         }
         look.boxes.extend(element_boxes(&elements, &textures, &placing, (tint, biome), by));
@@ -1798,7 +1936,7 @@ fn borrowed(name: &str, look: Option<&BlockLook>) -> bool {
 }
 
 fn safe_block_name(name: &str) -> bool {
-    name.len() <= 200
+    name.len() <= 600
         && name.bytes().all(|one| {
             one.is_ascii_lowercase() || one.is_ascii_digit() || matches!(one, b'_' | b'-' | b'/' | b'.' | b':' | b'[' | b']' | b'=' | b',')
         })
@@ -1846,10 +1984,14 @@ fn trim_look(look: &BlockLook, files: &HashMap<String, (String, u8)>) -> Option<
     Some(look)
 }
 
-pub fn block_skins(app: &AppHandle, version: &str, packs: &PickedPacks, mods: &ModJars, names: &[String]) -> Result<BlockSkins, String> {
-    let mut out = BlockSkins { version: version.to_string(), waiting: mods.waiting, ..BlockSkins::default() };
+fn look_cache<'a>(
+    held: &'a mut Vec<LookCache>,
+    app: &AppHandle,
+    version: &str,
+    packs: &PickedPacks,
+    mods: &ModJars,
+) -> Result<&'a mut LookCache, String> {
     let key = format!("{version}|{}|{}", packs.stamp, mods.stamp);
-    let mut held = LOOKS.locked();
     if let Some(at) = held.iter().position(|one| one.key == key) {
         let one = held.remove(at);
         held.push(one);
@@ -1860,16 +2002,79 @@ pub fn block_skins(app: &AppHandle, version: &str, packs: &PickedPacks, mods: &M
         if held.len() >= MOST_LOOK_CACHES {
             held.remove(0);
         }
-        held.push(LookCache { key, pack, looks: HashMap::new(), files: HashMap::new() });
+        held.push(LookCache { key, pack, looks: HashMap::new(), files: HashMap::new(), coded: HashMap::new() });
     }
-    let LookCache { pack, looks, files, .. } = held.last_mut().expect("Just added");
+    Ok(held.last_mut().expect("Just added"))
+}
+
+pub fn armor_skins(
+    app: &AppHandle,
+    version: &str,
+    packs: &PickedPacks,
+    mods: &ModJars,
+    keys: &[String],
+) -> Result<HashMap<String, String>, String> {
+    let mut held = LOOKS.locked();
+    let pack = &mut look_cache(&mut held, app, version, packs, mods)?.pack;
+    let found = super::armor::pictures(pack, keys, to_data_url);
+    pack.close();
+    Ok(found)
+}
+
+pub fn block_skins(
+    app: &AppHandle,
+    version: &str,
+    packs: &PickedPacks,
+    mods: &ModJars,
+    names: &[String],
+    skin: impl Fn(&str) -> Option<Vec<u8>>,
+) -> Result<BlockSkins, String> {
+    let mut out = BlockSkins { version: version.to_string(), waiting: mods.waiting, ..BlockSkins::default() };
+    let mut skins: HashMap<String, Option<RgbaImage>> = HashMap::new();
+    for key in names.iter().filter_map(|name| deco::skin_key(name)) {
+        if skins.len() < MOST_SKINS && !skins.contains_key(key) {
+            skins.insert(key.to_string(), skin(key).and_then(|bytes| deco::skin_sheet(&bytes)));
+        }
+    }
+    let mut held = LOOKS.locked();
+    let LookCache { pack, looks, files, coded, .. } = look_cache(&mut held, app, version, packs, mods)?;
+    let mut lost: Vec<&String> = Vec::new();
     let wanted: Vec<&String> = names.iter().filter(|one| safe_block_name(one)).take(MOST_LOOKS).collect();
     let mut newer: Option<Option<Pack>> = None;
+    let mut unknown: Vec<String> = Vec::new();
+    for name in &wanted {
+        let bare_name = state_props(name).0;
+        if !looks.contains_key(*name) && !coded.contains_key(&bare_name) && !unknown.contains(&bare_name) {
+            let look = if bare_name.starts_with("minecraft:") { continue } else { block_look(pack, name) };
+            if needs_code(name, look.as_ref()) {
+                unknown.push(bare_name);
+            }
+        }
+    }
+    if !unknown.is_empty() {
+        let mut found = super::modmobs::mod_blocks(mods, &unknown);
+        for name in unknown {
+            let one = found.remove(&name);
+            coded.insert(name, one);
+        }
+    }
     for name in &wanted {
         if looks.contains_key(*name) {
             continue;
         }
-        let mut look = block_look(pack, name);
+        let plain;
+        let mut shown = *name;
+        if deco::skin_key(name).is_some_and(|key| !matches!(skins.get(key), Some(Some(_)))) {
+            plain = deco::without(name);
+            shown = &plain;
+            lost.push(name);
+        }
+        let mut look = block_look(pack, shown);
+        if needs_code(name, look.as_ref()) {
+            if let Some(Some(found)) = coded.get(&state_props(name).0) {
+                look = mod_block_look(pack, name, found).or(look);
+            }
+        }
         let mut source = &mut *pack;
         if name.starts_with("minecraft:") && borrowed(name, look.as_ref()) {
             let other = newer.get_or_insert_with(|| {
@@ -1887,7 +2092,13 @@ pub fn block_skins(app: &AppHandle, version: &str, packs: &PickedPacks, mods: &M
         if let Some(look) = &look {
             for face in look_textures(look) {
                 if let std::collections::hash_map::Entry::Vacant(slot) = files.entry(face) {
-                    let image = face_image(source, slot.key());
+                    let image = match slot.key().strip_prefix("deco/") {
+                        Some(own) => match own.strip_prefix("head/") {
+                            Some(key) => skins.get(key).cloned().flatten(),
+                            None => deco::picture(source, slot.key(), dye_color),
+                        },
+                        None => face_image(source, slot.key()),
+                    };
                     let clear = image.as_ref().map_or(0, see_through);
                     slot.insert((image.and_then(|image| to_data_url(&image)).unwrap_or_default(), clear));
                 }
@@ -1904,6 +2115,9 @@ pub fn block_skins(app: &AppHandle, version: &str, packs: &PickedPacks, mods: &M
             }
         }
         out.looks.insert(name.clone(), look.clone());
+    }
+    for name in lost {
+        looks.remove(name);
     }
     Ok(out)
 }
@@ -2324,6 +2538,47 @@ mod tests {
         assert_eq!(span("create:copycat_step[facing=south,half=bottom]"), (vec![0.0, 0.0, 8.0], vec![16.0, 8.0, 16.0]));
         assert_eq!(span("create:copycat_step[facing=north,half=top]"), (vec![0.0, 8.0, 0.0], vec![16.0, 16.0, 8.0]));
         assert_eq!(span("create:copycat_step[facing=east,half=bottom]"), (vec![8.0, 0.0, 0.0], vec![16.0, 8.0, 16.0]));
+    }
+
+    #[test]
+    #[ignore]
+    fn lists_blocks_without_a_shape() {
+        let (Ok(client), Ok(mods)) = (std::env::var("SE_CLIENT_JAR"), std::env::var("SE_MODS")) else {
+            return;
+        };
+        let mut jars = vec![PathBuf::from(client)];
+        jars.extend(
+            fs::read_dir(mods).unwrap().flatten().map(|one| one.path()).filter(|one| one.extension().is_some_and(|end| end == "jar")),
+        );
+        let mut pack = Pack::layered(&[], 0, &jars);
+        let mods = ModJars { jars: jars[1..].to_vec(), stamp: "x".into(), waiting: false };
+        let mut blocks: Vec<String> = pack
+            .names()
+            .filter_map(|(name, _)| {
+                let (space, rest) = name.strip_prefix("assets/")?.split_once('/')?;
+                Some(format!("{space}:{}", rest.strip_prefix("blockstates/")?.strip_suffix(".json")?))
+            })
+            .collect();
+        blocks.sort();
+        let mut lost = 0;
+        let looks: Vec<(String, Option<BlockLook>)> = blocks.iter().map(|one| (one.clone(), block_look(&mut pack, one))).collect();
+        let unknown: Vec<(String, Option<BlockLook>)> = looks.into_iter().filter(|(name, look)| needs_code(name, look.as_ref())).collect();
+        let names: Vec<String> = unknown.iter().map(|one| one.0.clone()).collect();
+        let started = std::time::Instant::now();
+        let coded = super::super::modmobs::mod_blocks(&mods, &names);
+        println!("{} read in {:?}", coded.len(), started.elapsed());
+        for (block, look) in &unknown {
+            if let Some(made) = coded.get(block).and_then(|one| mod_block_look(&mut pack, block, one)) {
+                let heights = || made.quads.iter().flat_map(|one| one.points.iter().skip(1).step_by(3).copied());
+                let (low, high) = (heights().fold(99.0, f32::min), heights().fold(-99.0, f32::max));
+                println!("drawn {block} {} {low}..{high} {}", made.quads.len(), made.quads[0].texture);
+                continue;
+            }
+            let shape = if look.is_some() { "box" } else { "nothing" };
+            lost += 1;
+            println!("{shape} {block}");
+        }
+        println!("{lost} of {}", blocks.len());
     }
 
     #[test]

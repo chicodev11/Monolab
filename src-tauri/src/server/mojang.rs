@@ -111,6 +111,34 @@ fn fresh(path: &Path) -> bool {
         .is_some_and(|age| age.as_secs() < PROFILE_TTL_SECONDS)
 }
 
+fn valid_hash(hash: &str) -> bool {
+    (32..=80).contains(&hash.len()) && hash.bytes().all(|one| one.is_ascii_hexdigit())
+}
+
+pub fn skin_by_hash(cache_dir: &Path, hash: &str) -> Option<Vec<u8>> {
+    if !valid_hash(hash) {
+        return None;
+    }
+    let png = cache_dir.join(format!("texture-{hash}.png"));
+    let none = cache_dir.join(format!("texture-{hash}.none"));
+    if let Ok(bytes) = fs::read(&png) {
+        return Some(bytes);
+    }
+    if fresh(&none) {
+        return None;
+    }
+    let answer = client().ok()?.get(format!("https://textures.minecraft.net/texture/{hash}")).send().ok()?;
+    let _ = fs::create_dir_all(cache_dir);
+    if answer.status() == reqwest::StatusCode::NOT_FOUND {
+        let _ = fs::write(&none, b"");
+        return None;
+    }
+    let bytes = answer.error_for_status().ok()?.bytes().ok()?.to_vec();
+    image::load_from_memory(&bytes).ok()?;
+    let _ = fs::write(&png, &bytes);
+    Some(bytes)
+}
+
 pub fn skin_by_name(cache_dir: &Path, name: &str) -> Option<(Vec<u8>, bool)> {
     let profile = lookup_by_name(cache_dir, name).ok()?;
     let key = profile.uuid.replace('-', "");

@@ -3,13 +3,14 @@
   "id": "monolab",
   "version": "${version}",
   "name": "Monolab",
-  "description": "Writes server state (TPS, memory, player positions) and the command list for the Monolab app's monitor. Changes nothing in the game and is invisible to players.",
+  "description": "Writes server state (TPS, memory, player positions) and the command list for the Monolab app's monitor, and keeps the block log, player records and reports the app shows.",
   "authors": ["Monolab"],
   "license": "MIT",
   "environment": "server",
   "entrypoints": {
     "server": ["cc.mnlab.addon.MonolabFabric"]
   },
+  "mixins": ["monolab.mixins.json"],
   "depends": {
     "fabricloader": ">=0.16.0",
     "fabric-api": "*",

@@ -475,7 +475,7 @@ pub(crate) fn clip(app: AppHandle, id: String, clip: String) -> Result<Clip, Str
 pub(crate) async fn set_clips_on(app: AppHandle, id: String, on: bool) -> Result<ClipList, String> {
     let instance = instance_by_id(&app, &id)?;
     if is_far(&instance) || !block_log_supported(&instance) {
-        return Err("Recordings only work on Paper servers on this computer.".into());
+        return Err("Recordings only work on this computer's servers that can run the Monolab add-on.".into());
     }
     let into = folder(&app, &instance.id)?;
     let mut all = list(&into);

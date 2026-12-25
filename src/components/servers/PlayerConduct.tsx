@@ -149,7 +149,7 @@ export function ConductPage({ serverId, onPlayer, onError }: { serverId: string;
     <div className="conduct">
       <section>
         {!conduct.canReport ? (
-          <p className="muted">{tr("Reports from the game work on Paper, Purpur, Folia and Leaf servers.")}</p>
+          <p className="muted">{tr("Reports from the game work on Paper, Purpur, Folia, Leaf, Fabric and NeoForge servers.")}</p>
         ) : reports.length ? (
           <ul className="conduct-reports">
             {reports.map((one) => <ReportRow key={one.id} one={one} onPlayer={onPlayer} onSettle={() => act(commands.settleReport(serverId, one.id ?? "", !one.settled))} />)}

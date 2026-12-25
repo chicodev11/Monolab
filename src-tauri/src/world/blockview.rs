@@ -114,6 +114,12 @@ struct Worn {
     #[serde(rename = "Material")]
     material: Option<fastnbt::Value>,
     material_data: Option<fastnbt::Value>,
+    patterns: Option<fastnbt::Value>,
+    #[serde(rename = "Patterns")]
+    old_patterns: Option<fastnbt::Value>,
+    profile: Option<fastnbt::Value>,
+    #[serde(rename = "SkullOwner")]
+    owner: Option<fastnbt::Value>,
 }
 
 impl Worn {
@@ -123,6 +129,17 @@ impl Worn {
             _ => None,
         };
         Some([int(&self.x)?, int(&self.y)?, int(&self.z)?])
+    }
+
+    fn deco(&self, state: &str) -> Option<String> {
+        let name = bare(state);
+        if name.ends_with("_banner") {
+            return super::deco::banner(self.patterns.as_ref().or(self.old_patterns.as_ref())?);
+        }
+        if name == "minecraft:player_head" || name == "minecraft:player_wall_head" {
+            return super::deco::head(self.profile.as_ref().or(self.owner.as_ref())?);
+        }
+        None
     }
 
     fn state(&self) -> Option<String> {
@@ -847,6 +864,10 @@ impl Reader {
             };
             let at = ((y - b.y0) as usize * d + (z - b.z0) as usize) * w + (x - b.x0) as usize;
             let state = self.names[self.cells[at] as usize].clone();
+            if let Some(deco) = one.deco(&state) {
+                self.cells[at] = self.id(&super::deco::with(&state, &deco));
+                continue;
+            }
             if !state.contains("copycat") {
                 continue;
             }

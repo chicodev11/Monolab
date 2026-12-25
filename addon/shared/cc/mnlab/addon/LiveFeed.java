@@ -330,6 +330,7 @@ final class LiveFeed {
                 float body,
                 boolean sneak,
                 String hand,
+                String wear,
                 boolean dead) {
             Json one = new Json()
                     .put("n", name)
@@ -344,6 +345,9 @@ final class LiveFeed {
                     .put("sw", swings.getOrDefault(uuid, 0))
                     .put("sneak", sneak)
                     .put("hand", hand);
+            if (wear != null) {
+                one.put("wr", wear);
+            }
             people.put(uuid.toString(), (dead ? one.put("dead", true) : one).end());
         }
 
@@ -373,6 +377,8 @@ final class LiveFeed {
                 String group,
                 String item,
                 String name,
+                String hand,
+                String wear,
                 boolean dead) {
             if (resting) {
                 return;
@@ -384,6 +390,12 @@ final class LiveFeed {
                     .put("k", group)
                     .put("it", item)
                     .put("nm", name);
+            if (hand != null) {
+                rest.put("hd", hand);
+            }
+            if (wear != null) {
+                rest.put("wr", wear);
+            }
             String tail = (dead ? rest.put("dead", true) : rest).end();
             String spot = new Json().fine("x", x).fine("y", y).fine("z", z).put("yaw", Math.round(yaw)).end();
             String move = fine(x) + "," + fine(y) + "," + fine(z) + "," + Math.round(yaw);

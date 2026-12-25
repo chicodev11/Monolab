@@ -13,12 +13,16 @@ import net.neoforged.neoforge.common.NeoForge;
 final class WatchEvents {
     private WatchEvents() {}
 
-    static void listen(Supplier<LiveFeed> feed, Supplier<MojangWatch> watch) {
+    static void listen(Supplier<LiveFeed> feed, Supplier<MojangWatch> watch, Supplier<ModParts> parts) {
         on("net.neoforged.neoforge.event.ServerChatEvent", event -> {
             LiveFeed now = feed.get();
-            if (now != null && now.on() && read(event, "getPlayer") instanceof ServerPlayer player
-                    && read(event, "getRawText") instanceof String text) {
-                now.chat(player.getScoreboardName(), text);
+            if (read(event, "getPlayer") instanceof ServerPlayer player && read(event, "getRawText") instanceof String text) {
+                if (now != null && now.on()) {
+                    now.chat(player.getScoreboardName(), text);
+                }
+                if (parts.get() != null) {
+                    parts.get().said(player.getScoreboardName(), text);
+                }
             }
         });
         Consumer<Event> broke = event -> {

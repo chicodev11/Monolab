@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const ADDON_VERSION: u32 = 51;
+pub const ADDON_VERSION: u32 = 52;
 
 #[cfg(test)]
 const GRADLE_PROPERTIES: &str = include_str!("../../../gradle.properties");
@@ -492,6 +492,7 @@ pub struct WatchPlayer {
     pub swing: f64,
     pub sneak: bool,
     pub hand: Option<String>,
+    pub wear: Option<String>,
     pub dead: bool,
 }
 
@@ -511,6 +512,8 @@ pub struct WatchThing {
     pub height: f64,
     pub item: Option<String>,
     pub name: Option<String>,
+    pub hand: Option<String>,
+    pub wear: Option<String>,
     pub dead: bool,
 }
 
@@ -829,6 +832,7 @@ pub fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
             swing: number(one, "sw"),
             sneak: one.get("sneak").and_then(|found| found.as_bool()).unwrap_or(false),
             hand: maybe(one, "hand"),
+            wear: maybe(one, "wr"),
             dead: dead(one),
         })
         .collect();
@@ -868,6 +872,8 @@ pub fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
             height: number(one, "ht"),
             item: maybe(one, "it"),
             name: maybe(one, "nm"),
+            hand: maybe(one, "hd"),
+            wear: maybe(one, "wr"),
             dead: dead(one),
         })
         .collect();

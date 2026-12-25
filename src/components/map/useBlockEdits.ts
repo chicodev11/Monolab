@@ -11,7 +11,7 @@ const OLD_ADDON = "The add-on doesn't know this request.";
 
 export function editError(cause: unknown) {
   const text = cause instanceof Error ? cause.message : String(cause);
-  return text === OLD_ADDON ? tr("Placing blocks needs Monolab add-on 50 or later. Update it and restart the server.") : trBack(text);
+  return text === OLD_ADDON ? tr("Placing blocks needs a newer Monolab add-on. Update it and restart the server.") : trBack(text);
 }
 
 export function useBlockEdits(serverId: string, world: string) {

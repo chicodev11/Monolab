@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { piecesOf } from "./mobModels";
 
 export type Dress = { image: HTMLImageElement; slim: boolean };
 export type Limbs = Record<"head" | "torso" | "rightArm" | "leftArm" | "rightLeg" | "leftLeg", THREE.Object3D>;
@@ -10,6 +11,15 @@ export const FASTEST = 5;
 const TOP = 24;
 const REST = 0.05;
 const INSET = 0.02;
+
+export type ArmorSlot = "head" | "chest" | "legs" | "feet" | "wings" | "horse" | "wolf" | "llama";
+
+const ARMOR: Partial<Record<ArmorSlot, [keyof Limbs, number][]>> = {
+  head: [["head", 2]],
+  chest: [["torso", 2], ["rightArm", 2], ["leftArm", 2]],
+  legs: [["torso", 1], ["rightLeg", 0.8], ["leftLeg", 0.8]],
+  feet: [["rightLeg", 1.8], ["leftLeg", 1.8]],
+};
 
 type Size = [number, number, number];
 type Spot = [number, number];
@@ -132,6 +142,37 @@ export function posePlayer(limbs: Limbs, { stride = 0, amount = 0, crouch = 0, l
   put(leftArm, -across, -3.2 * crouch, along);
   put(rightLeg, 0, -0.2 * crouch, -4 * crouch);
   put(leftLeg, 0, -0.2 * crouch, -4 * crouch);
+}
+
+export function armorOn(limbs: Limbs, slot: ArmorSlot, material: THREE.Material, image: { naturalWidth: number; naturalHeight: number }) {
+  const high = (64 * image.naturalHeight) / Math.max(1, image.naturalWidth);
+  const shapes = shapesOf(false, true);
+  const out: THREE.Mesh[] = [];
+  const add = (mesh: THREE.Mesh, to: keyof Limbs) => {
+    mesh.userData.shared = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    limbs[to].add(mesh);
+    out.push(mesh);
+  };
+  for (const [limb, grow] of ARMOR[slot] ?? []) {
+    const shape = shapes[limb];
+    for (const [at, more] of [[shape.at, 0], [slot === "head" ? shape.over : null, 1]] as [Spot | null, number][]) {
+      if (!at) continue;
+      const mesh = skinBox(material, shape, at, high, grow + more);
+      mesh.position.set(...shape.shift).multiplyScalar(PX);
+      add(mesh, limb);
+    }
+  }
+  if (slot === "wings") {
+    for (const { geometry } of piecesOf("armor_wings", { width: image.naturalWidth, height: image.naturalHeight })) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.scale.setScalar(PX * 16);
+      mesh.position.y = -TOP * PX;
+      add(mesh, "torso");
+    }
+  }
+  return out;
 }
 
 const TOOL = /_(sword|axe|pickaxe|shovel|hoe|spear)$|:(stick|bone|blaze_rod|breeze_rod|mace|trident|bamboo|fishing_rod|debug_stick)$/;
