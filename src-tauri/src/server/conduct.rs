@@ -383,8 +383,10 @@ fn moved_wrong(line: &str) -> Option<(String, &'static str)> {
     }
 }
 
+type Moves = HashMap<(String, String), Vec<u64>>;
+
 pub(crate) fn heard(app: &AppHandle, id: &str, line: &str) {
-    static MOVES: Mutex<Option<HashMap<(String, String), Vec<u64>>>> = Mutex::new(None);
+    static MOVES: Mutex<Option<Moves>> = Mutex::new(None);
     if !line.contains("moved too quickly!") && !line.contains("floating too long") {
         return;
     }
@@ -475,7 +477,7 @@ pub(crate) fn start_watcher(app: AppHandle) {
                     continue;
                 }
                 tell_reports(&app, &instance, &book);
-                if !book.watch || round % 4 != 0 {
+                if !book.watch || !round.is_multiple_of(4) {
                     continue;
                 }
                 let path = Path::new(&instance.path).join(remote_addon_data_dir(&instance)).join(server::history::FILE);
