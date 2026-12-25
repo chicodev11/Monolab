@@ -66,6 +66,11 @@ pub(crate) fn set_app_settings(app: AppHandle, settings: AppSettings) -> Result<
         } else {
             default_keep_awake()
         },
+        agent_morning: if server::tasks::parse_daily(&settings.agent_morning).is_some() {
+            settings.agent_morning.clone()
+        } else {
+            String::new()
+        },
         web_accounts: saved.web_accounts,
         web_invites: saved.web_invites,
         custom_roles: saved.custom_roles,

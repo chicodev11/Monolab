@@ -184,7 +184,7 @@ fn is_session(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|one| one.is_ascii_hexdigit() || one == '-')
 }
 
-fn new_session() -> Result<String, String> {
+pub fn new_session() -> Result<String, String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;

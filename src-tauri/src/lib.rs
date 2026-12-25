@@ -638,7 +638,7 @@ fn announce(app: &AppHandle, server_id: &str, kind: &str, message: &str) -> Resu
     let alert = serde_json::json!({ "serverId": server_id, "kind": kind, "message": message });
     remember_for_web(app, "server-alert", &alert);
     let _ = app.emit("server-alert", alert);
-    let name = instance_by_id(app, server_id).map(|one| one.name).unwrap_or_default();
+    let name = instance_by_id(app, server_id).map_or_else(|_| "Monolab".to_string(), |one| one.name);
     app::webhook::send(app, server_id, &name, &kind.to_ascii_lowercase(), message);
     Ok(())
 }
@@ -851,6 +851,10 @@ struct AppSettings {
     stats_notice_seen: bool,
     #[serde(default = "default_keep_awake")]
     keep_awake: String,
+    #[serde(default)]
+    agent_crash: bool,
+    #[serde(default)]
+    agent_morning: String,
 }
 
 fn default_keep_awake() -> String {
@@ -901,6 +905,8 @@ impl Default for AppSettings {
             anonymous_stats: true,
             stats_notice_seen: false,
             keep_awake: default_keep_awake(),
+            agent_crash: false,
+            agent_morning: String::new(),
         }
     }
 }
@@ -2724,6 +2730,7 @@ fn watch_process(
                 let _ = app.emit("server-status", done);
                 if crashed_now {
                     heard_crash(&app, &server_id);
+                    agent::checkup::heard_crash(&app, &server_id);
                     restart_after_crash(&app, &server_id);
                 }
                 return;
@@ -5431,6 +5438,8 @@ const PORTABLE_SETTINGS: &[&str] = &[
     "backupOnlyChanges",
     "closeToTray",
     "keepAwake",
+    "agentCrash",
+    "agentMorning",
     "discordPresence",
     "updateChannel",
 ];
@@ -5951,6 +5960,10 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             studio::bundle::studio_bundle_peek_upload,
             studio::bundle::studio_bundle_import_upload,
             studio_asset_add_upload,
+            agent::checkup::checkups,
+            agent::checkup::checkup_language,
+            agent::checkup::check_crash_now,
+            agent::checkup::forget_checkup,
             cloud_info,
             drive_info,
             drive_sign_in,
@@ -6363,6 +6376,7 @@ pub fn run() {
             start_lag_watcher(app.handle().clone());
             start_condition_watcher(app.handle().clone());
             server::conduct::start_watcher(app.handle().clone());
+            agent::checkup::start_watcher(app.handle().clone());
             start_rewind_watcher(app.handle().clone());
             start_far_rewind_watcher(app.handle().clone());
             server::clips::start(app.handle().clone());

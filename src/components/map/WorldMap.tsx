@@ -146,6 +146,7 @@ export function WorldMap({
   onShowGrid,
   onFilm,
   covered = false,
+  onAskBuild = null,
 }: {
   pins: MapPin[];
   onPick?: (x: number, z: number) => void;
@@ -178,6 +179,7 @@ export function WorldMap({
   onMetric: (next: Metric | null) => void;
   showGrid: boolean;
   onShowGrid: (on: boolean) => void;
+  onAskBuild?: { why: string; go: (area: MapArea) => void } | null;
   onDeep?: { span: number; go: (x: number, z: number, span: number) => void } | null;
 }) {
   const drawn = useSmoothPins(useLivePins(pins, feed, realm), true);
@@ -1042,6 +1044,12 @@ export function WorldMap({
               <button className="map-area-action" onClick={() => onFilm(area)}>
                 <Icon name="play" />
                 {tr("Make a timelapse")}
+              </button>
+            )}
+            {onAskBuild && (
+              <button className="map-area-action" disabled={!!onAskBuild.why} data-tip={onAskBuild.why || tr("Say what to build. You see a preview on the map first.")} onClick={() => onAskBuild.go(area)}>
+                <Icon name="agent" />
+                {tr("Build here with the agent")}
               </button>
             )}
             {onRollbackArea && (

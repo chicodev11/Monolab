@@ -1,3 +1,4 @@
+import { CrashCheck } from "./AgentCheck";
 import { copyText } from "../../lib/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -119,6 +120,7 @@ export function CrashBox({ server, onReport, onOpen }: { server: Crashed; onRepo
           </div>
         )}
         {!server.remoteHost && !server.panelHost && server.core && addonKind(server.core) && <FindCulprit serverId={server.id} />}
+        {!server.panelHost && <CrashCheck serverId={server.id} since={since} />}
       </div>
       <div className="crash-box-actions">
         <button type="button" className="icon-button" aria-label={tr("Copy error")} data-tip={tr("Copy error")} onClick={copy}>

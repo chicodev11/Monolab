@@ -1,3 +1,4 @@
+import { wantAgent } from "../lib/agentAsk";
 import { showInRow } from "../lib/wheelRows";
 import { downloadPercent } from "../lib/updateProgress";
 import { copyText } from "../lib/copy";
@@ -98,6 +99,9 @@ export function useAppController() {
   const jobs = useJobs();
   useEffect(() => {
     startJobEvents();
+  }, []);
+  useEffect(() => {
+    if (!onWeb) void commands.checkupLanguage(new Intl.DisplayNames(["en"], { type: "language" }).of(language()) ?? "English").catch(() => undefined);
   }, []);
   useEffect(() => {
     setServerNames((id) => instances.find((one) => one.id === id)?.name ?? "");
@@ -412,6 +416,8 @@ export function useAppController() {
     anonymousStats: true,
     statsNoticeSeen: true,
     keepAwake: "off",
+    agentCrash: false,
+    agentMorning: "",
   });
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -2647,7 +2653,7 @@ ${payload.plugin}`;
           </div>
         );
       case "worlds":
-        return <WorldsPage key={one.id} server={one} onInstallAddon={() => installAddon(one)} onOpenAgent={() => toggleAgentBeside(true)} />;
+        return <WorldsPage key={one.id} server={one} onInstallAddon={() => installAddon(one)} />;
       case "players":
         return <PlayersPane key={one.id} server={one} />;
       case "reach":
@@ -2711,6 +2717,11 @@ ${payload.plugin}`;
   function goAgent() {
     goHome();
     setHomeView("agent");
+  }
+  function askAgent(server: string, ask: { session?: string; text?: string }) {
+    if (page === "instance" && selected?.id === server) toggleAgentBeside(true);
+    else goAgent();
+    wantAgent({ server, ...ask });
   }
   function openManage(instance: Instance, tool?: Tool) {
     if (!mayLeave()) return;
@@ -5705,7 +5716,7 @@ ${payload.plugin}`;
   </div>
   ) : null;
 
-  const services: Services = { onError: (message) => setError(message), onNotice: (message) => setNotice(message), confirm: confirmAction, ask: askFor, askText, askChoice, call, refresh, settings, updateSettings, onWeb, openAccount };
+  const services: Services = { onError: (message) => setError(message), onNotice: (message) => setNotice(message), confirm: confirmAction, ask: askFor, askText, askChoice, call, refresh, settings, updateSettings, onWeb, openAccount, askAgent: onWeb || !webAdmin ? undefined : askAgent };
   return {
     ERROR_LIFE,
     NOTICE_LIFE,

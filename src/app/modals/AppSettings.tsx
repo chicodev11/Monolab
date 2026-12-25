@@ -1,3 +1,4 @@
+import { TimePicker } from "../../components/ui/TimePicker";
 import { commands } from "../../lib/ipc";
 import { onWeb } from "../../lib/bridge";
 import { Icon } from "../../components/ui/Icon";
@@ -5,7 +6,7 @@ import { CoreIcon } from "../../components/ui/CoreIcon";
 import { Dropdown } from "../../components/ui/Dropdown";
 import { coreLabel } from "../../lib/kinds";
 import { tr, languageCodes, language, t } from "../../lib/i18n";
-import { List, ListRow, EmptyState, IconButton, FilterTabs } from "../../components/primitives";
+import { List, ListRow, EmptyState, IconButton, FilterTabs, Switch } from "../../components/primitives";
 import { DiscordAlerts } from "../../components/settings/DiscordAlerts";
 import { DriveSettings } from "../../components/servers/DriveSettings";
 import { TeamNoticeSettings } from "../../components/team/TeamNoticeSettings";
@@ -552,6 +553,28 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                   </div>
                   </details>
                   )}
+                    </div>
+                  </section>
+                  )}
+                  {settingsTab === "server" && !onWeb && (
+                  <section className="settings-group">
+                    <h3 className="settings-group-title"><Icon name="agent" />{tr("Agent")}</h3>
+                    <div className="settings-group-rows">
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Look into crashes")}</strong>
+                      <small>{tr("When a server on this PC crashes, Claude Code reads the logs and tells you why. It can only read; fixes wait for your approval. Uses your Claude plan, at most 6 times a day for each server.")}</small>
+                    </div>
+                    <Switch checked={!!settings.agentCrash} aria-label={tr("Look into crashes")} onChange={(event) => void updateSettings({ agentCrash: event.target.checked })} />
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Morning check")}</strong>
+                      <small>{tr("Once a day, Claude Code looks over all your servers and leaves a short note on the server list. It can only read. Uses your Claude plan. If the PC was off, it runs up to 6 hours late.")}</small>
+                    </div>
+                    {settings.agentMorning && <TimePicker value={settings.agentMorning} onChange={(agentMorning) => void updateSettings({ agentMorning })} />}
+                    <Switch checked={!!settings.agentMorning} aria-label={tr("Morning check")} onChange={(event) => void updateSettings({ agentMorning: event.target.checked ? "08:00" : "" })} />
+                  </div>
                     </div>
                   </section>
                   )}

@@ -165,7 +165,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   onRollback?: ((spot: { x: number; y: number; z: number }) => void) | null;
   onPregen?: ((x: number, z: number) => void) | null;
   onDelete?: ((x: number, z: number) => void) | null;
-  onAsk: (text: string) => void;
+  onAsk: ((text: string) => void) | null;
   onExport: (png: string) => void;
   showGrid: boolean;
   onShowGrid: (on: boolean) => void;
@@ -2147,10 +2147,10 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       <DockPart tab="build">
         {shownProposal && <ProposalPanel key={shownProposal.id} proposal={shownProposal} onClose={() => setHiddenProposal(shownProposal.id)} />}
         {mayBuild && (
-          <BuildDock craft={craft} onCraft={setCraft} why={(craft === "copy" ? "" : mayBuild.why) || (past ? tr("Go back to now to build.") : "")}>
+          <BuildDock agent={!!onAsk} craft={craft} onCraft={setCraft} why={(craft === "copy" ? "" : mayBuild.why) || (past ? tr("Go back to now to build.") : "")}>
             {build && craft === "blocks" && <BuildPanel build={build} version={artVersion} edits={edits} onBuild={putBuild} />}
             {build && craft === "copy" && <CopyPanel why={mayBuild.why} serverId={serverId} serverName={serverName} world={world} build={build} edits={edits} planned={pasted} onBuild={putBuild} />}
-            {build && craft === "agent" && <AgentBuildPanel world={world} build={build} onBuild={putBuild} onAsk={onAsk} />}
+            {build && craft === "agent" && onAsk && <AgentBuildPanel world={world} build={build} onBuild={putBuild} onAsk={onAsk} />}
           </BuildDock>
         )}
       </DockPart>

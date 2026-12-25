@@ -30,7 +30,6 @@ import { deathsIn, deathsShown, keepDeathsShown, mergeDeaths, whenDied, type Dea
 import { BlockLogPanel } from "../map/BlockLogPanel";
 import { RollbackDialog } from "../map/RollbackDialog";
 import { filled, type RollbackStart } from "../map/rollback";
-import { askAgent } from "../../lib/agentAsk";
 import { useAuto3d } from "../../lib/auto3d";
 import { dropMapJump, isFresh, useMapJump } from "../../lib/mapJump";
 import { areaAround, areaOfRect, worldOfRealm } from "../map/blockArea";
@@ -100,8 +99,8 @@ function blockRealm(world: string) {
   return world.toLowerCase().replace(/[:/]/g, ".");
 }
 
-export function WorldsPage({ server, onInstallAddon, onOpenAgent }: { server: WorldsServer; onInstallAddon?: () => Promise<boolean>; onOpenAgent?: () => void }) {
-  const { onError, onNotice, confirm, askText, call, onWeb } = useServices();
+export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; onInstallAddon?: () => Promise<boolean> }) {
+  const { onError, onNotice, confirm, askText, call, onWeb, askAgent } = useServices();
   const attention = useAttention();
   const [loaded, setLoaded] = useState(false);
   const [worlds, setWorlds] = useState<World[]>([]);
@@ -998,6 +997,17 @@ export function WorldsPage({ server, onInstallAddon, onOpenAgent }: { server: Wo
                   onMetric={setMapMetric}
                   showGrid={mapGrid}
                   onShowGrid={setMapGrid}
+                  onAskBuild={
+                    askAgent && !onWeb && buildSpot
+                      ? {
+                          why: buildSpot.why,
+                          go: (area) =>
+                            askAgent(server.id, {
+                              text: tr("In the world {0}, inside X {1} to {2} and Z {3} to {4}, build this (look at the ground first, and propose the blocks): ", [worldOfRealm(mapRealm), area.minX, area.maxX, area.minZ, area.maxZ]),
+                            }),
+                        }
+                      : null
+                  }
                 />
               </Suspense>
             ) : (
@@ -1059,10 +1069,7 @@ export function WorldsPage({ server, onInstallAddon, onOpenAgent }: { server: Wo
                   onSend={server.status === "running" ? (name, x, z, y) => void sendPlayerTo(name, x, z, y) : null}
                   onRollback={blockLogOn && addon?.installed ? (spot) => setRollback({ world: worldOfRealm(mapRealm), spot }) : null}
                   build={buildSpot}
-                  onAsk={(text) => {
-                    askAgent(server.id, text);
-                    onOpenAgent?.();
-                  }}
+                  onAsk={askAgent ? (text) => askAgent(server.id, { text }) : null}
                   onPregen={askPregen && ((x, z) => askPregen(chunkArea(x, z)))}
                   onDelete={askDelete && ((x, z) => askDelete(chunkArea(x, z)))}
                   onExport={(png) => void saveMapPng(png)}

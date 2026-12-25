@@ -1,3 +1,5 @@
+import { keepAsked, onAgentWanted } from "../../lib/agentAsk";
+import { addToDraft } from "./ClaudeChat";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onWantedPlace, placeDone, reportPlace } from "../../lib/navPlace";
 import type { AcpChatMeta, ChatSession } from "../../lib/bindings";
@@ -310,6 +312,21 @@ export function AgentHome({
       reportPlace("");
     };
   }, [compact]);
+  useEffect(
+    () =>
+      onAgentWanted(
+        (server) => focus === undefined || server === focus,
+        ({ server, session, text }) => {
+          const key = `monolab-agent-engine:${server}`;
+          if (session) localStorage.setItem(key, "claude");
+          const engine = localStorage.getItem(key);
+          if (text && engine === "acp") keepAsked(server, text);
+          else if (text) addToDraft(server, text);
+          goRef.current(server, session ?? (engine === "codex" ? NEW_CODEX_CHAT : ""));
+        },
+      ),
+    [focus],
+  );
   const [asking, setAsking] = useState<string | null>(null);
   const create = (server: string, agent: NewChatAgent, codeMode: boolean) => {
     const engine = agent.startsWith("acp:")

@@ -1,3 +1,4 @@
+import { MorningCheck } from "../components/servers/AgentCheck";
 import { useEffect } from "react";
 import appIcon from "../assets/app-icon.png";
 import { commands } from "../lib/ipc";
@@ -109,6 +110,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
           )}
         </header>
         <div className="workspace-body">
+          <MorningCheck />
           {!loading && (
               <div className="place-row">
               {groupShown && groupShown !== NO_GROUP && (

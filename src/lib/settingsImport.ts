@@ -15,6 +15,8 @@ export function settingLabel(key: string): string {
     backupOnlyChanges: tr("Store only what changed"),
     closeToTray: tr("Hide to the tray"),
     keepAwake: tr("Keep this PC awake"),
+    agentCrash: tr("Look into crashes"),
+    agentMorning: tr("Morning check"),
     discordPresence: tr("Discord status"),
     updateChannel: tr("Update channel"),
   };

@@ -3,6 +3,7 @@ pub mod acp_binary;
 pub mod acp_chats;
 pub mod acp_host;
 pub mod block_proposals;
+pub mod checkup;
 pub mod claude_accounts;
 pub mod claude_agent;
 pub mod claude_chat;

@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState , type ReactNode } from "react";
+import { ServicesContext } from "../../lib/services";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState , type ReactNode } from "react";
 import type { StudioAssets, StudioOverview, StudioResource } from "../../lib/bindings";
 import { listenTo, onWeb } from "../../lib/bridge";
 import { relativeTime } from "../../lib/format";
@@ -311,6 +312,7 @@ export function StudioPage({
   top?: ReactNode;
   trackPlace?: boolean;
 }) {
+  const askAgent = useContext(ServicesContext)?.askAgent;
   const listPane = usePaneWidth("studio-list", 320, 220, 560);
   const previewPane = usePaneWidth("studio-preview", 460, 260, 900);
   const [sideSlot, setSideSlot] = useState<HTMLElement | null>(null);
@@ -805,6 +807,23 @@ export function StudioPage({
           <button type="button" className="button secondary small" data-tip={tr("Copy to other servers")} onClick={() => setSyncing(true)}>
             <Icon name="network" />
             {tr("Copy")}
+          </button>
+        )}
+        {askAgent && (
+          <button
+            type="button"
+            className="button secondary small"
+            data-tip={tr("Say what you want and the agent makes it.")}
+            onClick={() =>
+              askAgent(serverId, {
+                text: open
+                  ? tr("Change the studio file {0} ({1}) like this: ", [open.id, kindLabel(open.kind)])
+                  : tr("Make this with the studio, and check status.json when it's saved: "),
+              })
+            }
+          >
+            <Icon name="agent" />
+            {tr("Make it with words")}
           </button>
         )}
         <DropdownMenu

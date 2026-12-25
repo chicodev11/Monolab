@@ -18,6 +18,7 @@ export type Services = {
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onWeb: boolean;
   openAccount?: () => void;
+  askAgent?: (server: string, ask: { session?: string; text?: string }) => void;
 };
 
 export const ServicesContext = createContext<Services | null>(null);

@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
-pub const EVENTS: [&str; 8] = ["crash", "lag", "join", "leave", "task", "server", "report", "alert"];
+pub const EVENTS: [&str; 9] = ["crash", "lag", "join", "leave", "task", "server", "report", "alert", "check"];
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,6 +91,7 @@ pub fn body(server: &str, event: &str, message: &str) -> serde_json::Value {
         "join" => "Joined",
         "leave" => "Left",
         "task" => "Task",
+        "check" => "Agent check",
         _ => "Server",
     };
     let line = format!("**{}** · {title}\n{}", clean(server), clean(message));

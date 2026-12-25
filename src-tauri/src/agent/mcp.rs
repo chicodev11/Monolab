@@ -127,6 +127,7 @@ fn serve(app: &AppHandle, token: &str, mut stream: TcpStream) -> std::io::Result
         .find_map(|pair| pair.strip_prefix("server="))
         .map(str::to_string)
         .filter(|id| !id.is_empty() && id != crate::agent::team_agent::NO_SERVER);
+    let look = query.split('&').any(|pair| pair == "look=1");
     if path != "/mcp" {
         return reply(&mut stream, 404, "text/plain", b"not found");
     }
@@ -154,8 +155,8 @@ fn serve(app: &AppHandle, token: &str, mut stream: TcpStream) -> std::io::Result
         return reply(&mut stream, 400, "application/json", error.to_string().as_bytes());
     };
     let answers: Vec<Value> = match &message {
-        Value::Array(list) => list.iter().filter_map(|one| handle(app, one, locked.as_deref())).collect(),
-        one => handle(app, one, locked.as_deref()).into_iter().collect(),
+        Value::Array(list) => list.iter().filter_map(|one| handle(app, one, locked.as_deref(), look)).collect(),
+        one => handle(app, one, locked.as_deref(), look).into_iter().collect(),
     };
     if answers.is_empty() {
         return reply(&mut stream, 202, "application/json", b"");
@@ -228,7 +229,11 @@ fn on_host<T>(server: &str, run: impl FnOnce() -> T) -> T {
     out
 }
 
-fn handle(app: &AppHandle, message: &Value, locked: Option<&str>) -> Option<Value> {
+fn only_looks(name: &str) -> bool {
+    TOOLS.iter().any(|tool| tool.name == name && tool.read_only && name != "propose_blocks" && name != "block_proposal")
+}
+
+fn handle(app: &AppHandle, message: &Value, locked: Option<&str>, look: bool) -> Option<Value> {
     let id = message.get("id").cloned()?;
     let shared = locked.and_then(crate::agent::team_agent::parse);
     let method = message.get("method").and_then(Value::as_str).unwrap_or_default();
@@ -248,12 +253,13 @@ fn handle(app: &AppHandle, message: &Value, locked: Option<&str>) -> Option<Valu
         }
         "ping" => Ok(json!({})),
         "tools/list" => Ok(
-            json!({ "tools": tool_list(locked.is_some(), shared.is_some()).into_iter().filter(|tool| !(shared.is_some() && LOCAL_ONLY.contains(&tool["name"].as_str().unwrap_or_default()))).collect::<Vec<_>>() }),
+            json!({ "tools": tool_list(locked.is_some(), shared.is_some()).into_iter().filter(|tool| !look || only_looks(tool["name"].as_str().unwrap_or_default())).filter(|tool| !(shared.is_some() && LOCAL_ONLY.contains(&tool["name"].as_str().unwrap_or_default()))).collect::<Vec<_>>() }),
         ),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             let ran = match &shared {
+                _ if look && !only_looks(name) => Err(format!("`{name}` is off during a check: only looking is allowed.")),
                 Some(_) if LOCAL_ONLY.contains(&name) => Err(format!("`{name}` doesn't work on a teammate's server.")),
                 Some(target) => on_host(locked.unwrap_or_default(), || call(app, name, &args, Some(&target.instance))),
                 None => call(app, name, &args, locked),
@@ -325,6 +331,12 @@ fn console_lines(app: &AppHandle, id: &str) -> Result<Vec<(String, bool)>, Strin
             Some((line, one.get("noise").and_then(Value::as_bool).unwrap_or(false)))
         })
         .collect())
+}
+
+pub fn last_lines(app: &AppHandle, id: &str, most: usize) -> Vec<String> {
+    let lines = console_lines(app, id).unwrap_or_default();
+    let skip = lines.len().saturating_sub(most);
+    lines[skip..].iter().map(|(line, _)| shorten(&hide_secrets(line), 400)).collect()
 }
 
 fn mark_read(id: &str, lines: &[(String, bool)]) {
@@ -1544,6 +1556,26 @@ mod tests {
         let names = |list: Vec<serde_json::Value>| list.iter().map(|one| one["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
         assert!(names(super::tool_list(true, false)).iter().any(|one| one == "create_server"));
         assert!(!names(super::tool_list(true, true)).iter().any(|one| one == "create_server"));
+    }
+
+    #[test]
+    fn a_check_can_only_look() {
+        for name in ["read_console", "list_servers", "read_file", "list_crash_reports", "precheck", "list_backups"] {
+            assert!(super::only_looks(name), "{name}");
+        }
+        for name in [
+            "edit_file",
+            "write_file",
+            "delete_file",
+            "start_server",
+            "send_command",
+            "install_addon",
+            "create_backup",
+            "propose_blocks",
+            "nope",
+        ] {
+            assert!(!super::only_looks(name), "{name}");
+        }
     }
 
     #[test]

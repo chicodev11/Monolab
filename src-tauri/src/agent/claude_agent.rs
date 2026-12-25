@@ -339,12 +339,20 @@ pub(crate) fn has_history(app: &AppHandle, dir: &Path) -> bool {
 }
 
 pub(crate) fn mcp_config(app: &AppHandle, server: &str) -> Result<PathBuf, String> {
+    write_config(app, server, "", crate::agent::tidy::mcp_name(server))
+}
+
+pub(crate) fn look_config(app: &AppHandle, server: &str) -> Result<PathBuf, String> {
+    write_config(app, server, "&look=1", format!("look-{}", crate::agent::tidy::mcp_name(server)))
+}
+
+fn write_config(app: &AppHandle, server: &str, more: &str, name: String) -> Result<PathBuf, String> {
     let (url, token) = crate::agent::mcp::ensure_running(app)?;
     let config = serde_json::json!({
         "mcpServers": {
             "monolab": {
                 "type": "http",
-                "url": format!("{url}?server={server}"),
+                "url": format!("{url}?server={server}{more}"),
                 "headers": { "Authorization": format!("Bearer {token}") },
             }
         }
@@ -352,7 +360,7 @@ pub(crate) fn mcp_config(app: &AppHandle, server: &str) -> Result<PathBuf, Strin
     let dir = app.path().monolab_data_dir().map_err(|error| error.to_string())?;
     let dir = dir.join("mcp");
     std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    let file = dir.join(crate::agent::tidy::mcp_name(server));
+    let file = dir.join(name);
     std::fs::write(&file, config.to_string()).map_err(|error| error.to_string())?;
     Ok(file)
 }

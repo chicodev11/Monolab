@@ -457,6 +457,10 @@ export const commands = {
 	studioBundlePeekUpload: (id: string, upload: string) => __TAURI_INVOKE<StudioBundlePeek>("studio_bundle_peek_upload", { id, upload }),
 	studioBundleImportUpload: (id: string, upload: string, replace: boolean) => __TAURI_INVOKE<StudioBundleInfo>("studio_bundle_import_upload", { id, upload, replace }),
 	studioAssetAddUpload: (id: string, folder: string, file: string, upload: string) => __TAURI_INVOKE<PackInfo>("studio_asset_add_upload", { id, folder, file, upload }),
+	checkups: () => __TAURI_INVOKE<Checkups>("checkups"),
+	checkupLanguage: (name: string) => __TAURI_INVOKE<void>("checkup_language", { name }),
+	checkCrashNow: (id: string) => __TAURI_INVOKE<Checkup>("check_crash_now", { id }),
+	forgetCheckup: (session: string) => __TAURI_INVOKE<void>("forget_checkup", { session }),
 	cloudInfo: () => __TAURI_INVOKE<CloudInfo>("cloud_info"),
 	driveInfo: () => __TAURI_INVOKE<DriveInfo>("drive_info"),
 	driveSignIn: (kind: string) => __TAURI_INVOKE<DriveInfo>("drive_sign_in", { kind }),
@@ -906,6 +910,8 @@ export type AppSettings = {
 	anonymousStats?: boolean,
 	statsNoticeSeen?: boolean,
 	keepAwake?: string,
+	agentCrash?: boolean,
+	agentMorning?: string,
 };
 
 export type ArchiveEntry = {
@@ -1148,6 +1154,21 @@ export type ChatState = {
 	session: string,
 	fast: boolean,
 	ultra: boolean,
+};
+
+export type Checkup = {
+	server?: string,
+	kind?: string,
+	at?: number,
+	session?: string,
+	text?: string,
+	ok?: boolean,
+	asked?: boolean,
+};
+
+export type Checkups = {
+	checks: Checkup[],
+	running: string[],
 };
 
 export type ChunkyArea = {

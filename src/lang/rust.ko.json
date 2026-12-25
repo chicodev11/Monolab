@@ -1985,6 +1985,10 @@
     "The storage gave no folder.": "저장소에서 폴더를 받지 못했어요.",
     "The storage gave no place to upload to.": "저장소에서 올릴 위치를 받지 못했어요.",
     "The upload stopped moving.": "업로드가 멈췄어요.",
-    "Couldn't get ready to sign in: $1": "로그인을 준비하지 못했어요: $1"
+    "Couldn't get ready to sign in: $1": "로그인을 준비하지 못했어요: $1",
+    "Claude Code gave no answer.": "Claude Code가 답하지 않았어요.",
+    "The check took too long and was stopped.": "점검이 너무 오래 걸려서 멈췄어요.",
+    "A check of this server is already running.": "이 서버는 이미 점검하고 있어요.",
+    "The agent can't look into panel servers.": "에이전트는 패널 서버를 살펴볼 수 없어요."
   }
 }

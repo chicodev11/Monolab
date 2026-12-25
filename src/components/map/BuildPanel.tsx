@@ -37,7 +37,7 @@ function Corner({ label, value, onChange }: { label: string; value: Cell; onChan
 export type Craft = "blocks" | "copy" | "agent";
 type Edits = ReturnType<typeof useBlockEdits>;
 
-export function BuildDock({ craft, onCraft, why, children }: { craft: Craft; onCraft: (next: Craft) => void; why: string; children: ReactNode }) {
+export function BuildDock({ craft, onCraft, agent, why, children }: { agent: boolean; craft: Craft; onCraft: (next: Craft) => void; why: string; children: ReactNode }) {
   return (
     <>
       <SegmentedControl<Craft>
@@ -46,7 +46,7 @@ export function BuildDock({ craft, onCraft, why, children }: { craft: Craft; onC
         options={[
           { value: "blocks", label: tr("Blocks") },
           { value: "copy", label: tr("Copy") },
-          { value: "agent", label: tr("Agent") },
+          ...(agent ? [{ value: "agent" as const, label: tr("Agent") }] : []),
         ]}
       />
       {why ? <p className="world-side-empty">{why}</p> : children}

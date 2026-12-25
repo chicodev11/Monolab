@@ -7,7 +7,6 @@ import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSum
 import { chatEntry, lastUsage, savedCodeMode, savedCompactAt, useCompactAt, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
 import { NO_SERVER } from "../../lib/teamServers";
 import { jumpToMap, spotOfLink } from "../../lib/mapJump";
-import { takeAgentAsk, useAgentAsk } from "../../lib/agentAsk";
 import { useAgentScreen, withScreen } from "../../lib/agentScreen";
 import { turnChanges } from "../../lib/turnChanges";
 import { Icon } from "../ui/Icon";
@@ -80,6 +79,11 @@ function savedDraft(server: string): Draft {
     if (one && typeof one.text === "string" && Array.isArray(one.attached)) return { text: one.text, attached: one.attached.filter((x: unknown) => typeof x === "string") };
   } catch {}
   return { text: "", attached: [] };
+}
+export function addToDraft(server: string, text: string) {
+  const was = savedDraft(server);
+  if (was.text.includes(text)) return;
+  saveDraft(server, { ...was, text: [was.text.trim(), text].filter(Boolean).join("\n\n") });
 }
 function saveDraft(server: string, draft: Draft) {
   try {
@@ -809,12 +813,6 @@ export function ClaudeChat({
     })();
   }, [model, onError, open, setModel]);
 
-  const asked = useAgentAsk();
-  useEffect(() => {
-    if (!asked || asked.server !== server.id || !takeAgentAsk(asked)) return;
-    setDraft((was) => (was.trim() ? `${was}\n\n${asked.text}` : asked.text));
-    input.current?.focus();
-  }, [asked, server.id]);
   const seeded = useRef(seed?.serial ?? 0);
   useEffect(() => {
     if (!seed || seed.serial === seeded.current) return;

@@ -1,29 +1,34 @@
-import { useSyncExternalStore } from "react";
+export type AgentAsk = { server: string; session?: string; text?: string };
 
-export type AgentAsk = { server: string; text: string };
-
-let waiting: AgentAsk | null = null;
+let wanted: AgentAsk | null = null;
 const listeners = new Set<() => void>();
+const texts = new Map<string, string>();
 
-function set(next: AgentAsk | null) {
-  waiting = next;
-  for (const one of listeners) one();
+export function wantAgent(ask: AgentAsk) {
+  wanted = ask;
+  for (const one of [...listeners]) one();
 }
 
-export const askAgent = (server: string, text: string) => set({ server, text });
-
-export function takeAgentAsk(ask: AgentAsk) {
-  if (waiting !== ask) return false;
-  set(null);
-  return true;
+export function onAgentWanted(mine: (server: string) => boolean, handle: (ask: AgentAsk) => void) {
+  const look = () => {
+    if (!wanted || !mine(wanted.server)) return;
+    const ask = wanted;
+    wanted = null;
+    handle(ask);
+  };
+  listeners.add(look);
+  look();
+  return () => {
+    listeners.delete(look);
+  };
 }
 
-export function useAgentAsk() {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => waiting,
-  );
+export function keepAsked(server: string, text: string) {
+  texts.set(server, text);
+}
+export function askedText(server: string) {
+  return texts.get(server) ?? "";
+}
+export function askedDone(server: string) {
+  texts.delete(server);
 }
