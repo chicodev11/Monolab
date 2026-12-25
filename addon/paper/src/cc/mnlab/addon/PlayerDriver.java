@@ -72,6 +72,7 @@ final class PlayerDriver implements Listener {
         private boolean leapt;
         private boolean dead;
         private volatile boolean shut;
+        private final DriveHands hands = new DriveHands();
     }
 
     private record Ended(String why, long at) {}
@@ -121,8 +122,17 @@ final class PlayerDriver implements Listener {
             }
             case "hit" -> act(drive, Act.HIT);
             case "use" -> act(drive, Act.USE);
-            default -> {}
+            default -> {
+                if (drive != null) {
+                    drive.hands.hear(parts);
+                }
+            }
         }
+    }
+
+    boolean packs(UUID uuid) {
+        Drive drive = drives.get(uuid);
+        return drive != null && drive.hands.pack();
     }
 
     private static void act(Drive drive, Act act) {
@@ -153,7 +163,7 @@ final class PlayerDriver implements Listener {
     void tell(UUID uuid, Json out) {
         Drive drive = drives.get(uuid);
         if (drive != null) {
-            out.put("driven", (System.currentTimeMillis() - drive.started) / 1000);
+            out.put("driven", (System.currentTimeMillis() - drive.started) / 1000).put("hands", true);
             return;
         }
         Ended last = ended.get(uuid);
@@ -204,6 +214,7 @@ final class PlayerDriver implements Listener {
         }
         if (drive.shut) {
             drive.shut = false;
+            drive.hands.shut();
             player.closeInventory();
         }
         DriveOrder order = drive.order;
@@ -216,6 +227,7 @@ final class PlayerDriver implements Listener {
         drive.leapt = order.jump();
         if (player.isDead()) {
             drive.acts.clear();
+            drive.hands.rest();
             return;
         }
         if (!drive.idle) {
@@ -244,6 +256,17 @@ final class PlayerDriver implements Listener {
             } finally {
                 drive.acting = false;
             }
+        }
+        drive.acting = true;
+        try {
+            drive.hands.work(new PaperHands(player, order), drive.idle);
+        } catch (ReflectiveOperationException | RuntimeException unknown) {
+            if (!warned) {
+                warned = true;
+                onTrouble.accept("Using blocks while controlling a player doesn't work on this server version.", unknown);
+            }
+        } finally {
+            drive.acting = false;
         }
     }
 
@@ -319,6 +342,9 @@ final class PlayerDriver implements Listener {
         if (drive.bar != null) {
             player.hideBossBar(drive.bar);
         }
+        if (drive.order != null) {
+            drive.hands.end(new PaperHands(player, drive.order));
+        }
         for (String name : new String[] {"movement_speed", "jump_strength"}) {
             AttributeInstance value = attribute(player, name);
             if (value != null) {
@@ -353,9 +379,14 @@ final class PlayerDriver implements Listener {
     private static void push(Player player, Drive drive, DriveOrder order) {
         boolean ground = ((Entity) player).isOnGround();
         boolean floating = player.isInWater() || player.isInLava();
-        double up = drive.stride.up(order, player.isFlying(), floating, player.isClimbing(), ground);
-        if (drive.stride.pushes(order)) {
-            double[] push = order.push(floating ? DriveOrder.WALK / 2 : DriveOrder.WALK);
+        boolean flying = player.isFlying();
+        double up = drive.stride.up(order, flying, floating, player.isClimbing(), ground);
+        boolean down = drive.hands.sneaks() && !order.jump() && (flying || floating);
+        if (down) {
+            up = flying ? -0.3 : -0.12;
+        }
+        if (drive.stride.pushes(order) || down) {
+            double[] push = order.push((floating ? DriveOrder.WALK / 2 : flying ? DriveOrder.WALK * 2 : DriveOrder.WALK) * drive.hands.pace(order));
             player.setVelocity(new Vector(push[0], up, push[1]));
             if (drive.stride.steady()) {
                 drive.pace.push(push[0], up, push[1], System.currentTimeMillis());
@@ -367,13 +398,12 @@ final class PlayerDriver implements Listener {
         }
     }
 
-    private static Vector ahead(DriveOrder order) {
+    static Vector ahead(DriveOrder order) {
         double[] ahead = order.ahead();
         return new Vector(ahead[0], ahead[1], ahead[2]);
     }
 
-    private static void hit(Player player, DriveOrder order) {
-        player.swingMainHand();
+    static Entity facing(Player player, DriveOrder order) {
         RayTraceResult found = player.getWorld().rayTrace(
                 player.getEyeLocation(),
                 ahead(order),
@@ -382,15 +412,27 @@ final class PlayerDriver implements Listener {
                 true,
                 0.1,
                 one -> one != player && !(one instanceof Player other && other.getGameMode() == GameMode.SPECTATOR));
-        if (found != null && found.getHitEntity() != null) {
-            player.attack(found.getHitEntity());
-        }
+        return found == null ? null : found.getHitEntity();
     }
 
-    private static void use(Player player, DriveOrder order) throws ReflectiveOperationException {
+    static boolean hit(Player player, DriveOrder order) {
+        player.swingMainHand();
+        Entity found = facing(player, order);
+        if (found != null) {
+            player.attack(found);
+        }
+        return found != null;
+    }
+
+    static RayTraceResult block(Player player, DriveOrder order) {
         RayTraceResult found = player.getWorld().rayTraceBlocks(player.getEyeLocation(), ahead(order), USE_REACH, FluidCollisionMode.NEVER, false);
-        if (found == null || found.getHitBlock() == null || found.getHitBlockFace() == null) {
-            return;
+        return found == null || found.getHitBlock() == null || found.getHitBlockFace() == null ? null : found;
+    }
+
+    static boolean use(Player player, DriveOrder order) throws ReflectiveOperationException {
+        RayTraceResult found = block(player, order);
+        if (found == null) {
+            return false;
         }
         Block block = found.getHitBlock();
         Vector at = found.getHitPosition();
@@ -413,15 +455,17 @@ final class PlayerDriver implements Listener {
         Object mode = field.get(handle);
         for (Method one : mode.getClass().getMethods()) {
             if (one.getName().equals("useItemOn") && one.getParameterCount() == 5) {
-                one.invoke(mode, handle, level, item, hand, result);
-                player.swingMainHand();
-                return;
+                boolean done = PaperHands.took(one.invoke(mode, handle, level, item, hand, result));
+                if (done) {
+                    player.swingMainHand();
+                }
+                return done;
             }
         }
         throw new NoSuchMethodException("useItemOn");
     }
 
-    private static Object constant(Class<?> type, String name) throws ReflectiveOperationException {
+    static Object constant(Class<?> type, String name) throws ReflectiveOperationException {
         return type.getField(name).get(null);
     }
 

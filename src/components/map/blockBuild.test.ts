@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIRST_BUILD, MOST_BLOCKS, MOST_EDITS, areaOf, blocksIn, castCells, drawingOf, editOf, fullName, gives, passes, portionOf, type Cell } from "./blockBuild";
+import { FIRST_BUILD, MOST_BLOCKS, MOST_EDITS, areaOf, blocksIn, castCells, drawingOf, editsIn, fullName, gives, passes, portionOf, type Cell } from "./blockBuild";
 
 describe("picking a block", () => {
   const floor = (_x: number, y: number) => y === 63;
@@ -32,11 +32,11 @@ describe("area changes", () => {
   it("makes one change from two corners", () => {
     expect(areaOf(from, to)).toEqual([3, 64, -2, 5, 70, 4]);
     const build = { ...FIRST_BUILD, mode: "area" as const, from, to };
-    expect(editOf(build)).toEqual({ area: [3, 64, -2, 5, 70, 4], block: "minecraft:stone", only: "" });
-    expect(editOf({ ...build, act: "clear" })?.block).toBe("minecraft:air");
-    expect(editOf({ ...build, act: "replace" })).toBeNull();
-    expect(editOf({ ...build, act: "replace", only: "create:shaft" })?.only).toBe("create:shaft");
-    expect(editOf({ ...build, to: null })).toBeNull();
+    expect(editsIn(build)).toEqual([{ area: [3, 64, -2, 5, 70, 4], block: "minecraft:stone", only: "" }]);
+    expect(editsIn({ ...build, act: "clear" })[0].block).toBe("minecraft:air");
+    expect(editsIn({ ...build, act: "replace" })).toEqual([]);
+    expect(editsIn({ ...build, act: "replace", only: "create:shaft" })[0].only).toBe("create:shaft");
+    expect(editsIn({ ...build, to: null })).toEqual([]);
     expect(blocksIn([{ area: areaOf(from, to), block: "", only: "" }])).toBe(3 * 7 * 7);
   });
 

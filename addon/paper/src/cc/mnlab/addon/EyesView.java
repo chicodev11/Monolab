@@ -94,7 +94,7 @@ final class EyesView {
             out.put("action", ear.action()).put("title", ear.title()).put("subtitle", ear.subtitle());
         }
         driver.tell(player.getUniqueId(), out);
-        String screen = screen(player, own);
+        String screen = screen(player, own, driver.packs(player.getUniqueId()));
         if (screen != null) {
             out.raw("screen", screen);
         }
@@ -113,17 +113,33 @@ final class EyesView {
                 .end());
     }
 
-    private static String screen(Player player, PlayerInventory own) {
+    private static String screen(Player player, PlayerInventory own, boolean pack) {
         InventoryView view = player.getOpenInventory();
         InventoryType type = view.getType();
         if (type == InventoryType.CRAFTING || type == InventoryType.CREATIVE) {
-            return null;
+            return pack ? pack(player, own) : null;
         }
         Inventory top = view.getTopInventory();
         return new Json()
                 .put("title", plain(view.title()))
                 .put("kind", type.name().toLowerCase(Locale.ROOT))
                 .raw("slots", items(top, 0, Math.min(top.getSize(), MOST_SLOTS)))
+                .raw("own", items(own, HOTBAR, OWN))
+                .raw("cursor", item(player.getItemOnCursor()))
+                .end();
+    }
+
+    private static String pack(Player player, PlayerInventory own) {
+        List<String> slots = new ArrayList<>();
+        slots.add(item(own.getHelmet()));
+        slots.add(item(own.getChestplate()));
+        slots.add(item(own.getLeggings()));
+        slots.add(item(own.getBoots()));
+        slots.add(item(own.getItemInOffHand()));
+        return new Json()
+                .put("title", "")
+                .put("kind", "inventory")
+                .raw("slots", list(slots))
                 .raw("own", items(own, HOTBAR, OWN))
                 .raw("cursor", item(player.getItemOnCursor()))
                 .end();

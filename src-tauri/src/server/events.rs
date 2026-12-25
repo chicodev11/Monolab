@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const ADDON_VERSION: u32 = 53;
+pub const ADDON_VERSION: u32 = 54;
 
 #[cfg(test)]
 const GRADLE_PROPERTIES: &str = include_str!("../../../gradle.properties");
@@ -619,6 +619,7 @@ pub struct WatchView {
     pub screen: Option<WatchScreen>,
     pub driven: Option<f64>,
     pub drive_end: String,
+    pub hands: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
@@ -700,6 +701,7 @@ fn view_of(one: &serde_json::Value) -> Option<WatchView> {
         }),
         driven: one.get("driven").and_then(serde_json::Value::as_f64),
         drive_end: json_text(one, "driveEnd"),
+        hands: one.get("hands").and_then(serde_json::Value::as_bool).unwrap_or(false),
     })
 }
 
@@ -716,11 +718,14 @@ fn sound_of(one: &serde_json::Value) -> WatchSound {
     }
 }
 
+const UNSAVED_MS: f64 = 6.0 * 60_000.0;
+
 impl WatchState {
     pub fn after(&self, since: f64) -> WatchState {
         let last = self.blocks.last().map_or(0.0, |one| one.seq);
         let from = if since < 0.0 {
-            self.blocks.len().saturating_sub(1)
+            let unsaved = self.blocks.partition_point(|one| one.at + UNSAVED_MS < self.at);
+            unsaved.min(self.blocks.len().saturating_sub(1))
         } else if since > last {
             0
         } else {
@@ -1061,7 +1066,14 @@ mod tests {
     #[test]
     fn only_new_blocks_go_out() {
         let text = r#"{"at":5,"blocks":[{"s":3,"w":"w","x":1,"y":2,"z":3,"a":"break"},{"s":4,"w":"w","x":1,"y":2,"z":4,"a":"break"}]}"#;
-        let state = watch_of(&serde_json::from_str(text).unwrap()).unwrap();
+        let mut state = watch_of(&serde_json::from_str(text).unwrap()).unwrap();
+        state.blocks[0].at = 1_000.0;
+        state.blocks[1].at = 2_000.0;
+        state.at = 3_000.0;
+        assert_eq!(state.after(-1.0).blocks.len(), 2);
+        state.at = 1_500.0 + UNSAVED_MS;
+        assert_eq!(state.after(-1.0).blocks.len(), 1);
+        state.at = 9.0 * UNSAVED_MS;
         let sent = |since: f64| state.after(since).blocks.iter().map(|one| one.seq).collect::<Vec<_>>();
         assert_eq!(sent(-1.0), [4.0]);
         assert_eq!(sent(3.0), [4.0]);

@@ -104,7 +104,7 @@ export class Ghost {
     this.plans.show(edits, true, frames);
   }
 
-  hover(cell: Cell | null, block: string) {
+  hover(cell: Cell | null, block: string, pieces: BlockEdit[] = [{ area: [0, 0, 0, 0, 0, 0], block, only: "" }]) {
     if (cell && this.at && cell.every((one, axis) => one === this.at?.[axis]) && block === this.held) return;
     if (!cell && !this.at) return;
     this.at = cell && [...cell];
@@ -112,7 +112,7 @@ export class Ghost {
     if (cell) {
       if (block !== this.held) {
         this.held = block;
-        this.cursor.show([{ area: [0, 0, 0, 0, 0, 0], block, only: "" }]);
+        this.cursor.show(pieces);
       }
       this.cursor.group.position.set(cell[0] - this.origin.x, cell[1], cell[2] - this.origin.z);
     }

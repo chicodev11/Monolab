@@ -186,6 +186,8 @@ export const commands = {
 	itemIcons: (version: string, ids: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("item_icons", { version, ids }),
 	serverItemIcons: (id: string, ids: string[]) => __TAURI_INVOKE<ItemPictures>("server_item_icons", { id, ids }),
 	serverItemIds: (id: string) => __TAURI_INVOKE<string[]>("server_item_ids", { id }),
+	serverBlockIds: (id: string) => __TAURI_INVOKE<string[]>("server_block_ids", { id }),
+	blockProps: (id: string, block: string) => __TAURI_INVOKE<BlockProp[]>("block_props", { id, block }),
 	itemIds: (version: string) => __TAURI_INVOKE<string[]>("item_ids", { version }),
 	blockIds: (version: string) => __TAURI_INVOKE<string[]>("block_ids", { version }),
 	gameFiles: (version: string, paths: string[]) => __TAURI_INVOKE<GameFiles>("game_files", { version, paths }),
@@ -1045,6 +1047,11 @@ export type BlockLook = {
 	hidden: boolean,
 };
 
+export type BlockProp = {
+	name: string,
+	values: string[],
+};
+
 export type BlockProposal = {
 	id: string,
 	server: string,
@@ -1533,6 +1540,15 @@ export type DiskReport = {
 	cleanable: Cleanable[],
 };
 
+export type DriveDeed = { kind: "slot"; at: number } | { kind: "drop"; all: boolean } | { kind: "swap" } | { kind: "fly" } | { kind: "pack"; on: boolean } | { kind: "click"; own: boolean; at: number; right: boolean; shift: boolean };
+
+export type DriveHands = {
+	left: boolean,
+	right: boolean,
+	sneak: boolean,
+	sprint: boolean,
+};
+
 export type DriveInfo = {
 	google: boolean,
 	microsoft: boolean,
@@ -1550,6 +1566,8 @@ export type DriveInput = {
 	hit: boolean,
 	useBlock: boolean,
 	close?: boolean,
+	hands?: DriveHands | null,
+	deeds?: DriveDeed[],
 };
 
 export type DriveServer = {
@@ -3708,6 +3726,7 @@ export type WatchView = {
 	screen: WatchScreen | null,
 	driven: number | null,
 	driveEnd: string,
+	hands: boolean,
 };
 
 export type WebAccountView = {

@@ -5786,6 +5786,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             item_icons,
             server_item_icons,
             server_item_ids,
+            server_block_ids,
+            block_props,
             item_ids,
             block_ids,
             game_files,

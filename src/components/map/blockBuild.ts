@@ -1,14 +1,15 @@
 import type { BlockEdit } from "../../lib/bindings";
+import { shapeAreas, type Shape } from "./placing";
 
 export type Cell = [number, number, number];
 export type BuildMode = "place" | "break" | "area" | "pick" | "paste";
 export type AreaAct = "fill" | "replace" | "clear";
-export type Build = { mode: BuildMode; act: AreaAct; block: string; only: string; from: Cell | null; to: Cell | null; turn: number; clear: boolean };
+export type Build = { mode: BuildMode; act: AreaAct; block: string; only: string; from: Cell | null; to: Cell | null; turn: number; clear: boolean; shape: Shape };
 export type Hit = { cell: Cell; face: Cell };
 
 export const AIR = "minecraft:air";
 export const MOST_BLOCKS = 200_000;
-export const FIRST_BUILD: Build = { mode: "place", act: "fill", block: "stone", only: "", from: null, to: null, turn: 0, clear: false };
+export const FIRST_BUILD: Build = { mode: "place", act: "fill", block: "stone", only: "", from: null, to: null, turn: 0, clear: false, shape: "box" };
 export const PICKED = "minecraft:structure_void";
 export const MOST_EDITS = 2000;
 const DRAWN_SIDE = 96;
@@ -70,12 +71,12 @@ export function portionOf(edits: BlockEdit[]) {
   return count;
 }
 
-export function editOf(build: Build): BlockEdit | null {
-  if (build.mode !== "area" || !build.from || !build.to) return null;
+export function editsIn(build: Build): BlockEdit[] {
+  if (build.mode !== "area" || !build.from || !build.to) return [];
   const block = build.act === "clear" ? AIR : fullName(build.block);
   const only = build.act === "replace" ? fullName(build.only) : "";
-  if (!block || (build.act === "replace" && !only)) return null;
-  return { area: areaOf(build.from, build.to), block, only };
+  if (!block || (build.act === "replace" && !only)) return [];
+  return shapeAreas(build.from, build.to, build.shape).map((area) => ({ area, block, only }));
 }
 
 export type Drawing = { x: number; y: number; z: number; width: number; height: number; depth: number; names: string[]; cells: Uint16Array };

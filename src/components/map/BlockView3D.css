@@ -21,7 +21,18 @@
 .map-deep { position: absolute; inset: 0; z-index: 6; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--inset); }
 .map-panel { font-size: var(--fs-label); }
 .build-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.build-actions .button:first-child:not(:last-child) { margin-right: auto; }
+.build-actions > :first-child:not(:last-child) { margin-right: auto; }
+.build-undo, .dock-row > .build-steps { display: flex; flex: none; gap: 4px; }
+.build-palette { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
+.build-pick { display: grid; place-items: center; min-width: 0; aspect-ratio: 1; padding: 3px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: var(--raise); cursor: pointer; }
+.build-pick:hover { background: var(--raise-hover); }
+.build-pick.on { border-color: var(--text); background: var(--raise-hover); }
+.build-shapes { display: flex; align-items: center; gap: 4px; }
+.build-shapes > span { margin-left: auto; color: var(--text-2); font-size: var(--fs-label); }
+.build-states { display: flex; flex-wrap: wrap; gap: 8px; }
+.build-keys { display: grid; gap: 6px; margin: 4px 0 0; padding-top: 12px; border-top: 1px solid var(--line-soft); color: var(--text-3); font-size: var(--fs-label); }
+.build-keys > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; }
+.build-keys dd { margin: 0; }
 .film-recording { object-fit: contain; }
 .film-bar { justify-content: flex-start; }
 .film-turn { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-body); }

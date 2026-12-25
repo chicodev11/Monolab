@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BlockLook } from "../../lib/bindings";
-import { nearTiles, putCell, sliceRange, slicesFor, slicesTouched } from "./deepSlices";
+import { nearTiles, putCell, sliceRange, slicesFor, slicesTouched, taller } from "./deepSlices";
 import { buildTile, type TileInput } from "./tileBuild";
 
 const stone: BlockLook = {
@@ -22,6 +22,18 @@ function rock() {
   for (let y = 20; y < 24; y++) cells[cell(1, y, 1)] = 0;
   return { cells, light: new Uint8Array(cells.length) };
 }
+
+describe("room above a tile", () => {
+  it("keeps what is there and adds lit air", () => {
+    const { cells, light } = rock();
+    const more = taller({ width: 4, height: HIGH, depth: 4 }, cells, light, HIGH + 8);
+    expect(more.cells.length).toBe(4 * 4 * (HIGH + 8));
+    expect(more.cells.slice(0, cells.length)).toEqual(cells);
+    expect(more.cells[cell(0, HIGH, 0)]).toBe(0);
+    expect(more.light?.[cell(0, HIGH, 0)]).toBe(0xf0);
+    expect(taller({ width: 4, height: HIGH, depth: 4 }, cells, null, HIGH + 8).light).toBeNull();
+  });
+});
 
 describe("slices", () => {
   it("covers what can be seen below the cut", () => {

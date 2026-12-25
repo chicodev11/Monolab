@@ -2,12 +2,15 @@ import { useState, type ReactNode } from "react";
 import type { BlockProposal } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
-import { Button, SegmentedControl, Switch } from "../primitives";
+import { Button, IconButton, SegmentedControl, Switch } from "../primitives";
+import { Icon } from "../ui/Icon";
 import "../studio/Studio.css";
 import { ItemField, ItemPickerSource } from "../studio/StudioItemPicker";
+import { PaletteRow, StateRows, useProps, type Palette } from "./BlockPalette";
+import { SHAPES, type Shape } from "./placing";
 import { requestText } from "./agentBuild";
 import { MOST_SIDE, clipOf, decodeCells, holdClip, placedArea, topOf, useBlockClip } from "./blockClip";
-import { MOST_BLOCKS, areaOf, blocksIn, editOf, sidesOf, type AreaAct, type Build, type BuildMode, type Cell } from "./blockBuild";
+import { MOST_BLOCKS, areaOf, blocksIn, editsIn, sidesOf, type AreaAct, type Build, type BuildMode, type Cell } from "./blockBuild";
 import { MapPanel } from "./MapPanel";
 import { ProposalLines, useProposalAnswer } from "./ProposalPanel";
 import type { useBlockEdits } from "./useBlockEdits";
@@ -84,64 +87,127 @@ function EditState({ edits }: { edits: Edits }) {
 
 function UndoButton({ edits }: { edits: Edits }) {
   return (
-    <Button size="sm" icon="undo" disabled={!edits.canUndo || !!edits.work} onClick={() => void edits.undo()}>
-      {tr("Undo")}
-    </Button>
+    <span className="build-undo">
+      <IconButton icon="undo" label={tr("Undo (Ctrl+Z)")} disabled={!edits.canUndo || !!edits.work} onClick={() => void edits.undo()} />
+      <IconButton icon="redo" label={tr("Redo (Ctrl+Y)")} disabled={!edits.canRedo || !!edits.work} onClick={() => void edits.redo()} />
+    </span>
+  );
+}
+
+function HeightRow({ build, onBuild }: { build: Build; onBuild: (next: Build) => void }) {
+  if (!build.from || !build.to) return null;
+  return (
+    <div className="dock-row">
+      <span>
+        <strong>{tr("Height")}</strong>
+        <small>{sidesOf(areaOf(build.from, build.to))[1]}</small>
+      </span>
+      <span className="build-steps">
+        <IconButton icon="minus" label={tr("Lower (Page Down)")} onClick={() => onBuild(raised(build, -1))} />
+        <IconButton icon="plus" label={tr("Higher (Page Up)")} onClick={() => onBuild(raised(build, 1))} />
+      </span>
+    </div>
+  );
+}
+
+function Keys({ rows }: { rows: [string, string][] }) {
+  return (
+    <dl className="build-keys">
+      {rows.map(([keys, what]) => (
+        <div key={keys}>
+          <dt>
+            <kbd>{keys}</kbd>
+          </dt>
+          <dd>{what}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
 const pickHelp = (build: Build) => (!build.from ? tr("Click one corner of the area.") : !build.to ? tr("Click the opposite corner.") : "");
 
-export function BuildPanel({ build, version, edits, onBuild }: { build: Build; version: string; edits: Edits; onBuild: (next: Build) => void }) {
-  const edit = editOf(build);
-  const tooBig = !!edit && blocksIn([edit]) > MOST_BLOCKS;
-  const help = build.mode === "place" ? tr("Click a block to place one against that side.") : build.mode === "break" ? tr("Click a block to remove it.") : pickHelp(build);
+export function raised(build: Build, by: number): Build {
+  if (!build.from || !build.to) return build;
+  return { ...build, to: [build.to[0], build.to[1] + by, build.to[2]] };
+}
+
+export function BuildPanel({ build, serverId, version, edits, palette, onBuild, onPick }: { build: Build; serverId: string; version: string; edits: Edits; palette: Palette; onBuild: (next: Build) => void; onPick: (at: number) => void }) {
+  const all = editsIn(build);
+  const tooBig = all.length > 0 && blocksIn(all) > MOST_BLOCKS;
+  const props = useProps(serverId, build.block);
+  const help = build.mode === "place" ? tr("Click a block to place one against that side. Hold Shift and drag to place many.") : build.mode === "break" ? tr("Click a block to remove it. Hold Shift and drag to remove many.") : !build.from ? tr("Click one corner of the area, or hold Shift and drag across it.") : pickHelp(build);
   const acts: Record<AreaAct, string> = { fill: tr("Fill"), replace: tr("Replace"), clear: tr("Clear blocks") };
+  const shapes: Record<Shape, string> = { box: tr("Solid"), walls: tr("Walls"), hollow: tr("Hollow box"), cylinder: tr("Cylinder"), sphere: tr("Sphere"), line: tr("Line") };
+  const area = build.mode === "area";
+  const usesBlock = build.mode !== "break" && !(area && build.act === "clear");
   return (
     <MapPanel title={tr("Place blocks")}>
-      <ItemPickerSource version={version || null} studio={[]} items={[build.block, build.only]} blocks>
+      <ItemPickerSource version={version || null} studio={[]} items={[build.block.split("[")[0], build.only, ...palette.blocks.map((one) => one.split("[")[0])]} blocks server={serverId}>
         <SegmentedControl<BuildMode>
           value={build.mode}
           onChange={(mode) => onBuild({ ...build, mode })}
           options={[
-            { value: "area", label: tr("Area") },
             { value: "place", label: tr("Place") },
             { value: "break", label: tr("Break") },
+            { value: "area", label: tr("Area") },
           ]}
         />
-        {build.mode === "area" && (
-          <SegmentedControl<AreaAct> value={build.act} onChange={(act) => onBuild({ ...build, act })} options={(Object.keys(acts) as AreaAct[]).map((value) => ({ value, label: acts[value] }))} />
+        {usesBlock && <PaletteRow palette={palette} onPick={onPick} />}
+        {area && (
+          <>
+            <SegmentedControl<AreaAct> value={build.act} onChange={(act) => onBuild({ ...build, act })} options={(Object.keys(acts) as AreaAct[]).map((value) => ({ value, label: acts[value] }))} />
+            <div className="build-shapes" role="radiogroup" aria-label={tr("Shape")}>
+              {SHAPES.map((one) => (
+                <button key={one} type="button" role="radio" aria-checked={one === build.shape} className={`icon-button${one === build.shape ? " on" : ""}`} data-tip={shapes[one]} aria-label={shapes[one]} onClick={() => onBuild({ ...build, shape: one })}>
+                  <Icon name={`shape-${one}`} />
+                </button>
+              ))}
+              <span>{shapes[build.shape]}</span>
+            </div>
+          </>
         )}
-        {build.mode === "area" && build.act === "replace" && <ItemField label={tr("Block to replace")} value={build.only} placeholder="dirt" empty={false} onChange={(only) => onBuild({ ...build, only })} />}
-        {build.mode !== "break" && !(build.mode === "area" && build.act === "clear") && (
-          <ItemField label={build.mode === "area" && build.act === "replace" ? tr("New block") : tr("Block")} value={build.block} placeholder="oak_stairs[facing=east]" empty={false} onChange={(block) => onBuild({ ...build, block })} />
+        {area && build.act === "replace" && <ItemField label={tr("Block to replace")} value={build.only} placeholder="dirt" empty={false} onChange={(only) => onBuild({ ...build, only })} />}
+        {usesBlock && (
+          <>
+            <ItemField label={area && build.act === "replace" ? tr("New block") : tr("Block")} value={build.block} placeholder="oak_stairs" empty={false} onChange={(block) => onBuild({ ...build, block })} />
+            <StateRows block={build.block} props={props} auto={build.mode === "place"} onChange={(block) => onBuild({ ...build, block })} />
+          </>
         )}
         {help && <p>{help}</p>}
-        {build.mode === "area" && <Corners build={build} onBuild={onBuild} />}
+        {area && <Corners build={build} onBuild={onBuild} />}
+        {area && <HeightRow build={build} onBuild={onBuild} />}
         {tooBig && <p className="build-error">{tr("This area is too big. Pick a smaller one, up to {0} blocks.", [MOST_BLOCKS.toLocaleString()])}</p>}
         <EditState edits={edits} />
         <div className="build-actions">
           <UndoButton edits={edits} />
-          {build.mode === "area" && build.from && (
+          {area && build.from && (
             <Button size="sm" variant="ghost" onClick={() => onBuild({ ...build, from: null, to: null })}>
               {tr("Pick again")}
             </Button>
           )}
-          {build.mode === "area" && (
+          {area && (
             <Button
               size="sm"
               variant="primary"
-              disabled={!edit || tooBig || !!edits.work}
+              disabled={!all.length || tooBig || !!edits.work}
               onClick={() => {
-                if (!edit) return;
                 onBuild({ ...build, from: null, to: null });
-                void edits.place([edit]);
+                void edits.place(all);
               }}
             >
               {acts[build.act]}
             </Button>
           )}
         </div>
+        <Keys
+          rows={[
+            ["1 – 9", tr("Switch blocks")],
+            ["Alt", tr("Hold and click to pick a block from the map")],
+            ["R", tr("Turn the block")],
+            ...(area ? ([["Enter", tr("Apply")], ["Esc", tr("Pick again")]] as [string, string][]) : []),
+          ]}
+        />
       </ItemPickerSource>
     </MapPanel>
   );

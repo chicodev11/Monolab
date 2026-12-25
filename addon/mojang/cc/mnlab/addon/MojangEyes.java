@@ -186,8 +186,24 @@ final class MojangEyes {
         driver.tell(player.getUUID(), out);
         if (player.containerMenu != player.inventoryMenu) {
             out.raw("screen", screen(player, own));
+        } else if (driver.packs(player.getUUID())) {
+            out.raw("screen", pack(player, own));
         }
         return out.end();
+    }
+
+    private static String pack(ServerPlayer player, Inventory own) {
+        List<String> slots = new ArrayList<>();
+        for (int at : DriveHands.PACK) {
+            slots.add(item(player.inventoryMenu.slots.get(at).getItem()));
+        }
+        return new Json()
+                .put("title", "")
+                .put("kind", "inventory")
+                .raw("slots", list(slots))
+                .raw("own", items(own, HOTBAR, OWN))
+                .raw("cursor", item(player.inventoryMenu.getCarried()))
+                .end();
     }
 
     private String screen(ServerPlayer player, Inventory own) {

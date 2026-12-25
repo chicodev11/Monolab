@@ -50,6 +50,22 @@ final class Bridge {
         block.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, lookup, tag));
     }
 
+    static void pick(ServerPlayer player, int slot) {
+        player.getInventory().setSelectedSlot(slot);
+        player.stopUsingItem();
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket(slot));
+    }
+
+    static boolean touch(ServerPlayer player, net.minecraft.world.entity.Entity one, net.minecraft.world.InteractionHand hand) {
+        return player.interactOn(one, hand, new net.minecraft.world.phys.Vec3(0, one.getBbHeight() / 2, 0)).consumesAction();
+    }
+
+    static void click(ServerPlayer player, net.minecraft.world.inventory.AbstractContainerMenu menu, int slot, int button, boolean shift) {
+        var kind = shift ? net.minecraft.world.inventory.ContainerInput.QUICK_MOVE : net.minecraft.world.inventory.ContainerInput.PICKUP;
+        menu.clicked(slot, button, kind, player);
+        menu.broadcastChanges();
+    }
+
     static int selected(Inventory inventory) {
         return inventory.getSelectedSlot();
     }

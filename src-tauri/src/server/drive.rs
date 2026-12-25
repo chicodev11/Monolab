@@ -124,7 +124,47 @@ pub struct DriveInput {
     pub use_block: bool,
     #[serde(default)]
     pub close: bool,
+    #[serde(default)]
+    pub hands: Option<DriveHands>,
+    #[serde(default)]
+    pub deeds: Vec<DriveDeed>,
 }
+
+#[derive(Clone, Debug, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveHands {
+    pub left: bool,
+    pub right: bool,
+    pub sneak: bool,
+    pub sprint: bool,
+}
+
+#[derive(Clone, Debug, serde::Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DriveDeed {
+    Slot { at: u8 },
+    Drop { all: bool },
+    Swap,
+    Fly,
+    Pack { on: bool },
+    Click { own: bool, at: u8, right: bool, shift: bool },
+}
+
+impl DriveDeed {
+    fn line(&self, uuid: &str) -> String {
+        let flag = |on: bool| u8::from(on);
+        match self {
+            Self::Slot { at } => format!("drive slot {uuid} {}", at % 9),
+            Self::Drop { all } => format!("drive drop {uuid} {}", flag(*all)),
+            Self::Swap => format!("drive swap {uuid}"),
+            Self::Fly => format!("drive fly {uuid}"),
+            Self::Pack { on } => format!("drive pack {uuid} {}", flag(*on)),
+            Self::Click { own, at, right, shift } => format!("drive click {uuid} {} {at} {} {}", flag(*own), flag(*right), flag(*shift)),
+        }
+    }
+}
+
+const MOST_DEEDS: usize = 16;
 
 impl DriveInput {
     pub fn lines(&self, uuid: &str) -> Result<Vec<String>, String> {
@@ -144,6 +184,12 @@ impl DriveInput {
         if self.close {
             out.push(format!("drive close {uuid}"));
         }
+        if let Some(hands) = &self.hands {
+            let [left, right, sneak, sprint] = [hands.left, hands.right, hands.sneak, hands.sprint].map(u8::from);
+            out.push(format!("drive pose {uuid} {sneak} {sprint}"));
+            out.push(format!("drive hold {uuid} {left} {right}"));
+        }
+        out.extend(self.deeds.iter().take(MOST_DEEDS).map(|one| one.line(uuid)));
         Ok(out)
     }
 }
@@ -167,11 +213,27 @@ mod tests {
 
     #[test]
     fn input_becomes_plain_lines() {
-        let mut input =
-            DriveInput { forward: 4.0, left: -1.0, jump: true, yaw: 725.0, pitch: -120.0, hit: false, use_block: true, close: false };
+        let mut input = DriveInput {
+            forward: 4.0,
+            left: -1.0,
+            jump: true,
+            yaw: 725.0,
+            pitch: -120.0,
+            hit: false,
+            use_block: true,
+            close: false,
+            hands: None,
+            deeds: Vec::new(),
+        };
         assert_eq!(input.lines("u").unwrap(), ["drive go u 1.00 -1.00 1 5.00 -90.00", "drive use u"]);
         input.close = true;
         assert_eq!(input.lines("u").unwrap()[2], "drive close u");
+        input.hands = Some(DriveHands { left: true, right: false, sneak: false, sprint: true });
+        input.deeds = vec![DriveDeed::Slot { at: 12 }, DriveDeed::Click { own: true, at: 4, right: false, shift: true }];
+        assert_eq!(
+            input.lines("u").unwrap()[3..],
+            ["drive pose u 0 1", "drive hold u 1 0", "drive slot u 3", "drive click u 1 4 0 1"].map(String::from)
+        );
         input.yaw = f64::NAN;
         assert!(input.lines("u").is_err());
     }

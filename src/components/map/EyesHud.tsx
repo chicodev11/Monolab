@@ -199,32 +199,52 @@ function clock(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 }
 
-function Grid({ items, cols }: { items: (WatchItem | null)[]; cols: number }) {
+export type SlotPress = (own: boolean, at: number, right: boolean, shift: boolean) => void;
+
+function Grid({ items, cols, onPress }: { items: (WatchItem | null)[]; cols: number; onPress?: (at: number, right: boolean, shift: boolean) => void }) {
   const { files } = useArt();
   const url = files["gui/sprites/container/slot.png"];
   return (
     <div className="eyes-grid" style={{ gridTemplateColumns: `repeat(${cols}, ${18 * SCALE}px)` }}>
-      {items.map((item, at) => (
-        <span key={at} className={`eyes-slot${url ? "" : " bare"}`} style={url ? { backgroundImage: `url(${url})` } : undefined}>
-          <Slot item={item} />
-        </span>
-      ))}
+      {items.map((item, at) => {
+        const look = { className: `eyes-slot${url ? "" : " bare"}`, style: url ? { backgroundImage: `url(${url})` } : undefined };
+        return onPress ? (
+          <button
+            key={at}
+            type="button"
+            {...look}
+            aria-label={item ? item.name || item.id.replace(/^minecraft:/, "") : tr("Empty slot")}
+            data-tip={item ? item.name || item.id.replace(/^minecraft:/, "") : undefined}
+            onClick={(event) => onPress(at, false, event.shiftKey)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              onPress(at, true, event.shiftKey);
+            }}
+          >
+            <Slot item={item} />
+          </button>
+        ) : (
+          <span key={at} {...look}>
+            <Slot item={item} />
+          </span>
+        );
+      })}
     </div>
   );
 }
 
-function Window({ view }: { view: WatchView }) {
+function Window({ view, onSlot }: { view: WatchView; onSlot?: SlotPress }) {
   const screen = view.screen;
   if (!screen) return null;
   const count = screen.slots.length;
   const cols = count % 9 === 0 ? 9 : count === 9 ? 3 : Math.min(9, count);
   return (
-    <div className="eyes-window">
-      <Text text={screen.title || screen.kind} color="#404040" shadow={false} />
-      {count > 0 && <Grid items={screen.slots} cols={cols} />}
+    <div className={`eyes-window${onSlot ? " can" : ""}`}>
+      <Text text={screen.title || (screen.kind === "inventory" ? tr("Inventory") : screen.kind)} color="#404040" shadow={false} />
+      {count > 0 && <Grid items={screen.slots} cols={cols} onPress={onSlot && ((at, right, shift) => onSlot(false, at, right, shift))} />}
       <div className="eyes-own">
-        <Grid items={screen.own} cols={9} />
-        <Grid items={view.slots} cols={9} />
+        <Grid items={screen.own} cols={9} onPress={onSlot && ((at, right, shift) => onSlot(true, at + 9, right, shift))} />
+        <Grid items={view.slots} cols={9} onPress={onSlot && ((at, right, shift) => onSlot(true, at, right, shift))} />
       </div>
       {screen.cursor && (
         <span className="eyes-cursor">
@@ -235,7 +255,7 @@ function Window({ view }: { view: WatchView }) {
   );
 }
 
-function Layers({ view, version }: { view: WatchView; version: string }) {
+function Layers({ view, version, onSlot }: { view: WatchView; version: string; onSlot?: SlotPress }) {
   const files = useHudFiles(version, view.effects.map((one) => one.id));
   const { files: art } = useArt();
   return (
@@ -295,16 +315,16 @@ function Layers({ view, version }: { view: WatchView; version: string }) {
         </span>
       )}
       <Bars view={view} files={files} />
-      {view.screen && <Window view={view} />}
+      {view.screen && <Window view={view} onSlot={onSlot} />}
     </div>
   );
 }
 
-export function EyesHud({ view, version, server }: { view: WatchView; version: string; server: string }) {
+export function EyesHud({ view, version, server, onSlot }: { view: WatchView; version: string; server: string; onSlot?: SlotPress }) {
   const items = [...view.slots, view.offhand, ...(view.screen ? [...view.screen.slots, ...view.screen.own, view.screen.cursor] : [])].flatMap((one) => (one ? [one.id] : []));
   return (
     <GameArtProvider version={version || null} items={items} server={server}>
-      <Layers view={view} version={version} />
+      <Layers view={view} version={version} onSlot={onSlot} />
     </GameArtProvider>
   );
 }

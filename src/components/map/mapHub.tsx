@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { MapArea } from "./WorldMap";
 
 export type DockTab = "places" | "records" | "time" | "build" | "view";
-export type Watch = { name: string; eyes: boolean };
+export type Watch = { name: string; eyes: boolean; drive?: boolean };
 export type MapStage = { sight: () => MapArea | null; leave: (() => void) | null; watch: ((next: Watch | null) => void) | null; shot: (() => void) | null };
 export type MapHub = { bar: HTMLElement | null; dock: HTMLElement | null; tab: DockTab | null; open: (tab: DockTab) => void; tell: (stage: MapStage) => void };
 

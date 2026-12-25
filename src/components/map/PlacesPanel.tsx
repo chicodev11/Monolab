@@ -12,10 +12,11 @@ export function realmLabel(realm: string) {
   return realm.replace(".", ":");
 }
 
-export function PlacesPanel({ pins, onFocus, onWatch, onRemoveMark, onManageMarks, children }: {
+export function PlacesPanel({ pins, onFocus, onWatch, onMenu, onRemoveMark, onManageMarks, children }: {
   pins: MapPin[];
   onFocus: (x: number, z: number) => void;
   onWatch: ((pin: MapPin, eyes: boolean) => void) | null;
+  onMenu: ((pin: MapPin, x: number, y: number) => void) | null;
   onRemoveMark: (id: string) => void;
   onManageMarks: () => void;
   children?: ReactNode;
@@ -31,6 +32,12 @@ export function PlacesPanel({ pins, onFocus, onWatch, onRemoveMark, onManageMark
             <ListRow
               key={one.key}
               onClick={() => onFocus(Math.round(one.x), Math.round(one.z))}
+              onContextMenu={(event) => {
+                if (!onMenu || !one.online) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onMenu(one, event.clientX, event.clientY);
+              }}
               leading={<span className={`world-spot-face ${one.online ? "on" : ""}`}>{one.icon ? <img src={one.icon} alt="" /> : <i />}</span>}
               title={one.label}
               subtitle={<>{one.online ? tr("Online now") : tr("Offline")} · {spot(one)}</>}

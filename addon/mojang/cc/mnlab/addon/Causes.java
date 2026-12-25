@@ -213,6 +213,15 @@ public final class Causes {
         }
     }
 
+    static void driven(ServerPlayer player, Runnable run) {
+        ModParts held = here();
+        if (held == null) {
+            run.run();
+        } else {
+            held.chests().click(player, run);
+        }
+    }
+
     public static boolean held(ServerPlayer player) {
         ModParts held = here();
         return held != null && held.driver().holds(player);

@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -31,7 +32,7 @@ final class MojangDriver {
     private static final long SILENT_MS = 2_000;
     private static final long TOLD_MS = 5_000;
     private static final double HIT_REACH = 3;
-    private static final double USE_REACH = 4.5;
+    static final double USE_REACH = 4.5;
     private static final int MOST_ACTS = 4;
     private static final int MOST_WORDS = 256;
     private static final List<Holder<Attribute>> LEGS = List.of(Attributes.MOVEMENT_SPEED, Attributes.JUMP_STRENGTH);
@@ -50,6 +51,7 @@ final class MojangDriver {
         private volatile ServerPlayer player;
         private ServerBossEvent bar;
         private volatile boolean shut;
+        private final DriveHands hands = new DriveHands();
     }
 
     private record Ended(String why, long at) {}
@@ -115,8 +117,13 @@ final class MojangDriver {
                     drive.hits.add(parts[0].equals("hit"));
                 }
             }
-            default -> {}
+            default -> drive.hands.hear(parts);
         }
+    }
+
+    boolean packs(UUID uuid) {
+        Drive drive = drives.get(uuid);
+        return drive != null && drive.hands.pack();
     }
 
     private void start(UUID uuid) {
@@ -166,7 +173,7 @@ final class MojangDriver {
     void tell(UUID uuid, Json out) {
         Drive drive = drives.get(uuid);
         if (drive != null) {
-            out.put("driven", (System.currentTimeMillis() - drive.started) / 1000);
+            out.put("driven", (System.currentTimeMillis() - drive.started) / 1000).put("hands", true);
             return;
         }
         Ended last = ended.get(uuid);
@@ -229,6 +236,7 @@ final class MojangDriver {
         drive.idle = player.isDeadOrDying() || player.isSleeping() || player.isPassenger();
         if (drive.shut) {
             drive.shut = false;
+            drive.hands.shut();
             player.closeContainer();
         }
         DriveOrder order = drive.order;
@@ -241,6 +249,7 @@ final class MojangDriver {
         drive.leapt = order.jump();
         if (player.isDeadOrDying()) {
             drive.hits.clear();
+            drive.hands.rest();
             return;
         }
         if (!drive.idle) {
@@ -252,6 +261,11 @@ final class MojangDriver {
             } else {
                 use(player, order);
             }
+        }
+        try {
+            drive.hands.work(new MojangHands(player, order), drive.idle);
+        } catch (ReflectiveOperationException impossible) {
+            throw new IllegalStateException(impossible);
         }
     }
 
@@ -274,9 +288,14 @@ final class MojangDriver {
             return;
         }
         boolean floating = player.isInWater() || player.isInLava();
-        double up = drive.stride.up(order, player.getAbilities().flying, floating, player.onClimbable(), player.onGround());
-        if (drive.stride.pushes(order)) {
-            double[] push = order.push(floating ? DriveOrder.WALK / 2 : DriveOrder.WALK);
+        boolean flying = player.getAbilities().flying;
+        double up = drive.stride.up(order, flying, floating, player.onClimbable(), player.onGround());
+        boolean down = drive.hands.sneaks() && !order.jump() && (flying || floating);
+        if (down) {
+            up = flying ? -0.3 : -0.12;
+        }
+        if (drive.stride.pushes(order) || down) {
+            double[] push = order.push((floating ? DriveOrder.WALK / 2 : flying ? DriveOrder.WALK * 2 : DriveOrder.WALK) * drive.hands.pace(order));
             player.setDeltaMovement(push[0], up, push[1]);
             Bridge.push(player);
             if (drive.stride.steady()) {
@@ -304,6 +323,9 @@ final class MojangDriver {
     private void release(Drive drive, String why) {
         UUID uuid = drive.player.getUUID();
         drives.remove(uuid);
+        if (drive.order != null) {
+            drive.hands.end(new MojangHands(drive.player, drive.order));
+        }
         ended.put(uuid, new Ended(why, System.currentTimeMillis()));
         if (drive.bar != null) {
             drive.bar.removePlayer(drive.player);
@@ -316,16 +338,16 @@ final class MojangDriver {
         }
     }
 
-    private static BlockHitResult look(ServerPlayer player, ServerLevel level, Vec3 eye, Vec3 end) {
+    static BlockHitResult look(ServerPlayer player, ServerLevel level, Vec3 eye, Vec3 end) {
         return level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
     }
 
-    private static Vec3 end(Vec3 eye, DriveOrder order, double reach) {
+    static Vec3 end(Vec3 eye, DriveOrder order, double reach) {
         double[] ahead = order.ahead();
         return eye.add(ahead[0] * reach, ahead[1] * reach, ahead[2] * reach);
     }
 
-    private static void hit(ServerPlayer player, DriveOrder order) {
+    static Entity facing(ServerPlayer player, DriveOrder order) {
         ServerLevel level = Bridge.levelOf(player);
         Vec3 eye = player.getEyePosition();
         Vec3 end = end(eye, order, HIT_REACH);
@@ -333,12 +355,18 @@ final class MojangDriver {
         if (wall.getType() != HitResult.Type.MISS) {
             end = wall.getLocation();
         }
-        Bridge.wave(player);
         EntityHitResult found = ProjectileUtil.getEntityHitResult(level, player, eye, end, player.getBoundingBox().inflate(HIT_REACH + 1),
                 one -> one != player && !one.isSpectator() && one.isPickable(), 0.1f);
+        return found == null ? null : found.getEntity();
+    }
+
+    static boolean hit(ServerPlayer player, DriveOrder order) {
+        Bridge.wave(player);
+        Entity found = facing(player, order);
         if (found != null) {
-            player.attack(found.getEntity());
+            player.attack(found);
         }
+        return found != null;
     }
 
     private static void use(ServerPlayer player, DriveOrder order) {

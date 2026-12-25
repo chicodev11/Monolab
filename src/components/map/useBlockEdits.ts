@@ -5,7 +5,7 @@ import { tr, trBack } from "../../lib/i18n";
 import { portionOf } from "./blockBuild";
 import { followRollback } from "./rollback";
 
-type Job = { key: number; ids: string[] };
+type Job = { key: number; ids: string[]; edits: BlockEdit[] };
 type Queued = { edit: BlockEdit; job: number };
 const OLD_ADDON = "The add-on doesn't know this request.";
 
@@ -20,6 +20,7 @@ export function useBlockEdits(serverId: string, world: string) {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [done, setDone] = useState<Job[]>([]);
+  const [undone, setUndone] = useState<BlockEdit[][]>([]);
   const jobs = useRef(0);
   const queue = useRef<Queued[]>([]);
   const busy = useRef(false);
@@ -41,8 +42,10 @@ export function useBlockEdits(serverId: string, world: string) {
   );
 
   const place = useCallback(
-    async (edits: BlockEdit[]) => {
+    async (edits: BlockEdit[], again = false) => {
+      if (!edits.length) return;
       const job = ++jobs.current;
+      if (!again) setUndone([]);
       for (const one of edits) queue.current.push({ edit: one, job });
       const show = () => setWaiting(queue.current.map((one) => one.edit));
       show();
@@ -59,7 +62,7 @@ export function useBlockEdits(serverId: string, world: string) {
           const result = state?.result;
           if (result?.ready && result.id) {
             const id = result.id;
-            setDone((was) => (was.at(-1)?.key === key ? [...was.slice(0, -1), { key, ids: [...was[was.length - 1].ids, id] }] : [...was, { key, ids: [id] }]));
+            setDone((was) => (was.at(-1)?.key === key ? [...was.slice(0, -1), { key, ids: [...was[was.length - 1].ids, id], edits: [...was[was.length - 1].edits, ...now] }] : [...was, { key, ids: [id], edits: now }]));
           } else if (result?.missing) setNote(tr("Nothing changed: that place was never generated or is outside the world's height."));
           else if (result) setNote(tr("Nothing to change: the blocks there are already like that."));
         } catch (cause) {
@@ -90,7 +93,10 @@ export function useBlockEdits(serverId: string, world: string) {
         setDone((was) => was.map((one) => (one.key === last.key ? { ...one, ids: one.ids.filter((other) => other !== id) } : one)));
       }
       if (changed && alive.current) setNote(tr("Undone. Blocks someone changed afterwards were left alone."));
-      if (alive.current) setDone((was) => was.filter((one) => one.key !== last.key));
+      if (alive.current) {
+        setDone((was) => was.filter((one) => one.key !== last.key));
+        setUndone((was) => [...was, last.edits]);
+      }
     } catch (cause) {
       if (alive.current) setError(editError(cause));
     } finally {
@@ -99,5 +105,12 @@ export function useBlockEdits(serverId: string, world: string) {
     }
   }, [done, run, serverId]);
 
-  return { waiting, work, error, note, canUndo: done.length > 0, place, undo };
+  const redo = useCallback(async () => {
+    const last = undone.at(-1);
+    if (!last || busy.current) return;
+    setUndone((was) => was.slice(0, -1));
+    await place(last, true);
+  }, [place, undone]);
+
+  return { waiting, work, error, note, canUndo: done.length > 0, canRedo: undone.length > 0, place, undo, redo };
 }

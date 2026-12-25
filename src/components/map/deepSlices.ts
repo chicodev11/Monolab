@@ -27,6 +27,18 @@ export function nearTiles(x: number, z: number, tile: number, ring = 1) {
   return out.sort((a, b) => a.far - b.far);
 }
 
+export function taller(box: { width: number; height: number; depth: number }, cells: Uint16Array, light: Uint8Array | null, height: number) {
+  const layer = box.width * box.depth;
+  const more = new Uint16Array(layer * height);
+  more.set(cells);
+  let lit: Uint8Array | null = null;
+  if (light) {
+    lit = new Uint8Array(layer * height).fill(0xf0);
+    lit.set(light);
+  }
+  return { cells: more, light: lit };
+}
+
 export function putCell(box: { width: number; height: number; depth: number }, cells: Uint16Array, light: Uint8Array | null, spot: number, id: number) {
   cells[spot] = id;
   if (id || !light) return;

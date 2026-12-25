@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { endView } from "../../lib/endView";
-import type { BlockBox, BlockEdit, BlockSkins, DriveServer, PastPoint, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
+import type { BlockBox, BlockEdit, BlockProp, BlockSkins, DriveServer, PastPoint, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
 import { readLookSpeed } from "../../lib/lookSpeed";
@@ -19,7 +19,7 @@ import { dispose, makePerson, reducedMotion, shaded } from "./BlockView3D";
 import { BED_EYE, FLAT_EYE, ease, isFlat, lieDown } from "./lying";
 import { Playback, Track, bodyTurn, turn, type Mark } from "./motion";
 import { FASTEST, STRIDE, posePlayer, type Dress, type Limbs } from "./playerModel";
-import { putCell } from "./deepSlices";
+import { putCell, taller } from "./deepSlices";
 import { DeepView } from "./deepView";
 import { FarView } from "./farView";
 import { drawsNative, nativeGroup, nativeRedraw, nativeTile } from "./tileNative";
@@ -40,8 +40,9 @@ import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import { NETHER_FLOOR, PORTALS, nearestPortal, portalWay, type Way } from "./portals";
 import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, roofFor, tilt, wish } from "./flight";
-import { drives, SEND_MS, SETTLE_MS, steerOf, type Driver } from "./drive";
-import { EyesHud } from "./EyesHud";
+import { SEND_MS, SETTLE_MS, TWICE_MS, deedOf, drives, newDriver, nextInput, nextSlot, poses, type Driver } from "./drive";
+import { DriveKeys, keysShown, showKeys } from "./DriveKeys";
+import { EyesHud, type SlotPress } from "./EyesHud";
 import { ChunkGrid } from "./chunkGrid";
 import { chunksTip } from "./chunkStats";
 import { BarPart, DockPart, useMapHub } from "./mapHub";
@@ -52,8 +53,10 @@ import { onWeb } from "../../lib/bridge";
 import { XRAY, XRAY_KINDS, XrayView, savePicks, savedPicks, wantedOf, xrayArea, type XrayKind } from "./xray";
 import { EyesSound } from "./eyesSound";
 import { lookAtProposal, useBlockProposals } from "../../lib/blockProposals";
-import { AIR, FIRST_BUILD, PICKED, areaOf, castCells, editOf, fullName, gives, passes, undressed, type Build, type Cell } from "./blockBuild";
-import { AgentBuildPanel, BuildDock, BuildPanel, CopyPanel, ProposalPanel, type Craft } from "./BuildPanel";
+import { AIR, FIRST_BUILD, MOST_BLOCKS, PICKED, areaOf, blocksIn, castCells, editsIn, fullName, gives, passes, undressed, type Build, type BuildMode, type Cell, type Hit } from "./blockBuild";
+import { askProps, propsNow, savePalette, savedPalette, type Palette } from "./BlockPalette";
+import { nextTurn, onWall, piecesAt, plainBlock, turned as turnedTo } from "./placing";
+import { AgentBuildPanel, BuildDock, BuildPanel, CopyPanel, ProposalPanel, raised, type Craft } from "./BuildPanel";
 import { editsOf, placedArea, sizeOf, useBlockClip } from "./blockClip";
 import { Ghost } from "./ghost";
 import { useBlockEdits } from "./useBlockEdits";
@@ -106,6 +109,9 @@ const OPENING_TILT = 0.9;
 const SHADOW_NEAR = 64;
 const SHADOW_SLOW_MS = 100;
 const TAP_PX = 5;
+const MOST_STROKE = 1000;
+const MOST_HIGH = 2032;
+const GROWN = 8;
 const TAP_REACH = 18;
 const BRIGHT_KEY = "monolab-map-bright";
 const DEEP_SPAN = 512;
@@ -134,7 +140,7 @@ const xrayLabel = (kind: XrayKind) => {
 };
 
 type Walker = { body: THREE.Object3D; track: Track; facing: number; dressed: boolean; stride: number; amount: number; last: THREE.Vector3; tick: number; swings: number; swingAt: number; sneak: boolean; crouch: number; eye: number; head: number; pitch: number; holding: boolean; fell: number | null; place: THREE.Vector3; lie: string | null; bed: number | null; flat: number; sit: number };
-export type Watching = { name: string; eyes: boolean };
+export type Watching = { name: string; eyes: boolean; drive?: boolean };
 
 function distanceFor(span: number, aspect: number) {
   return span / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(aspect, 0.3));
@@ -269,17 +275,83 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   }, [clip]);
   const [craft, setCraft] = useState<Craft>("blocks");
   const [build, setBuild] = useState<Build | null>(null);
-  const lastBuild = useRef(FIRST_BUILD);
+  const [palette, setPalette] = useState(savedPalette);
+  const paletteRef = useRef(palette);
+  const putPalette = (next: Palette) => {
+    paletteRef.current = next;
+    setPalette(next);
+    savePalette(next.blocks);
+  };
+  const blocksMode = useRef<BuildMode>("area");
+  const lastBuild = useRef<Build>({ ...FIRST_BUILD, block: palette.blocks[0] });
   const buildRef = useRef<Build | null>(null);
   const putBuild = (next: Build | null) => {
-    if (next) lastBuild.current = next;
+    if (next) {
+      lastBuild.current = next;
+      if (next.mode === "place" || next.mode === "break" || next.mode === "area") blocksMode.current = next.mode;
+      const { blocks, at } = paletteRef.current;
+      if (next.block && next.block !== blocks[at]) putPalette({ blocks: blocks.map((one, slot) => (slot === at ? next.block : one)), at });
+    }
     buildRef.current = next;
     setBuild(next);
   };
+  const pickSlot = (at: number) => {
+    const { blocks } = paletteRef.current;
+    if (!buildRef.current || !blocks[at]) return;
+    putPalette({ blocks, at });
+    putBuild({ ...buildRef.current, block: blocks[at], mode: buildRef.current.mode === "break" ? "place" : buildRef.current.mode });
+  };
+  const pickBlock = (state: string) => {
+    const now = buildRef.current;
+    const block = plainBlock(state);
+    if (!now || !block) return;
+    const at = paletteRef.current.blocks.findIndex((one) => plainBlock(one) === block);
+    if (at >= 0) pickSlot(at);
+    else putBuild({ ...now, block, mode: now.mode === "break" ? "place" : now.mode });
+  };
+  const applyArea = () => {
+    const now = buildRef.current;
+    if (!now || edits.work) return;
+    const all = editsIn(now);
+    if (!all.length || blocksIn(all) > MOST_BLOCKS) return;
+    putBuild({ ...now, from: null, to: null });
+    sendEdits.current(all);
+  };
+  const buildKey = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  const takeBlock = useRef(pickBlock);
   const changeBuild = useRef(putBuild);
   const sendEdits = useRef<(next: BlockEdit[]) => void>(() => {});
   useEffect(() => {
     changeBuild.current = putBuild;
+    takeBlock.current = pickBlock;
+    buildKey.current = (event) => {
+      const now = buildRef.current;
+      if (!now || (now.mode !== "place" && now.mode !== "break" && now.mode !== "area")) return false;
+      if (event.ctrlKey || event.metaKey) {
+        if (event.code !== "KeyZ" && event.code !== "KeyY") return false;
+        if (!event.repeat) void (event.code === "KeyY" || event.shiftKey ? edits.redo() : edits.undo());
+        return true;
+      }
+      if (event.altKey) return false;
+      const slot = /^Digit([1-9])$/.exec(event.code);
+      if (slot) {
+        pickSlot(Number(slot[1]) - 1);
+        return true;
+      }
+      if (event.code === "KeyR") {
+        void askProps(serverId, now.block).then((props) => {
+          const then = buildRef.current;
+          if (then?.block === now.block) putBuild({ ...then, block: nextTurn(then.block, props) });
+        });
+        return true;
+      }
+      if (now.mode !== "area" || !now.from) return false;
+      if (event.code === "Escape") putBuild({ ...now, from: null, to: null });
+      else if (event.code === "PageUp" || event.code === "PageDown") putBuild(raised(now, event.code === "PageUp" ? 1 : -1));
+      else if (event.code === "Enter" || event.code === "NumpadEnter") applyArea();
+      else return false;
+      return true;
+    };
     sendEdits.current = (next) => {
       if (mayBuild && !mayBuild.why) void edits.place(next);
     };
@@ -303,8 +375,10 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   const planned = useMemo((): { edits: BlockEdit[]; frames?: BlockEdit[] } => {
     if (clip && pasteAt) return { edits: pasted.filter((one) => one.block !== AIR), frames: [{ area: placedArea(clip, pasteAt, pasteTurn), block: PICKED, only: PICKED }] };
     const picked = build?.mode === "pick" && build.from && build.to ? { area: areaOf(build.from, build.to), block: PICKED, only: PICKED } : null;
-    const area = picked ?? (build && editOf(build));
-    return { edits: [...(shownProposal?.edits ?? []), ...edits.waiting, ...(area ? [area] : [])] };
+    const area = picked ? [picked] : build ? editsIn(build) : [];
+    const others = [...(shownProposal?.edits ?? []), ...edits.waiting];
+    const round = build && area.length > 1 && build.from && build.to && build.shape !== "line" ? [{ ...area[0], area: areaOf(build.from, build.to) }] : area;
+    return { edits: [...others, ...area], frames: [...others, ...round] };
   }, [build, clip, pasteAt, pasteTurn, pasted, shownProposal, edits.waiting]);
   const plannedRef = useRef(planned);
   const showPlan = useRef<() => void>(() => {});
@@ -398,6 +472,12 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   const [driveNote, setDriveNote] = useState("");
   const drive = useRef<(on: boolean) => void>(() => {});
   const shutScreen = useRef<() => void>(() => {});
+  const pressSlot = useRef<SlotPress>(() => {});
+  const [caught, setCaught] = useState(false);
+  const [keys, setKeys] = useState(keysShown);
+  const driveNext = useRef("");
+  const viewRef = useRef<WatchView | null>(null);
+  viewRef.current = view;
   useEffect(() => {
     if (!eyesOn || onWeb) return;
     let gone = false;
@@ -418,7 +498,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   useEffect(() => {
     if (!building) changeBuild.current(null);
     else {
-      const mode = craft === "blocks" ? "area" : craft === "copy" && clipRef.current ? "paste" : "pick";
+      const mode = craft === "blocks" ? blocksMode.current : craft === "copy" && clipRef.current ? "paste" : "pick";
       changeBuild.current({ ...lastBuild.current, mode, from: null, to: null, turn: 0 });
     }
   }, [building, craft]);
@@ -434,6 +514,13 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     else if (mayDrive?.needs) setDriveNote(tr("Player control needs a newer Monolab add-on. Update it and restart the server."));
     else setAskDrive((was) => !was);
   };
+  const driveNow = useRef(wantDrive);
+  driveNow.current = wantDrive;
+  useEffect(() => {
+    if (!viewed || !mayDrive || !eyesOn || driveNext.current !== eyesOn) return;
+    driveNext.current = "";
+    driveNow.current();
+  }, [viewed, mayDrive, eyesOn]);
   const allowDrive = () => {
     setAskDrive(false);
     commands.setDriveAllowed(serverId, true).then(
@@ -447,6 +534,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   const choose = (next: Watching | null) => {
     drive.current(false);
     setAskDrive(false);
+    if (next?.drive) driveNext.current = next.name;
+    else if (next?.name !== driveNext.current) driveNext.current = "";
     if (next?.eyes) changeBuild.current(null);
     if (next) flight.current(false);
     if (next?.name !== watchingRef.current?.name || !next?.eyes) setView(null);
@@ -1177,7 +1266,14 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const box = tile.box;
       if (!box || !tile.cells) return;
       const lx = x - box.x, ly = y - box.y, lz = z - box.z;
-      if (lx < 0 || lz < 0 || ly < 0 || lx >= box.width || lz >= box.depth || ly >= box.height) return;
+      if (lx < 0 || lz < 0 || ly < 0 || lx >= box.width || lz >= box.depth) return;
+      if (ly >= box.height) {
+        if (!place || y >= MOST_HIGH) return;
+        const height = Math.ceil((ly + 2) / GROWN) * GROWN;
+        Object.assign(tile, taller(box, tile.cells, tile.light, height));
+        box.height = height;
+        setRange((was) => (was.high >= box.y + height ? was : { ...was, high: box.y + height }));
+      }
       let id = 0;
       if (place) {
         id = box.names.indexOf(state);
@@ -1401,8 +1497,18 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const reach = flyer ? 400 : camera.position.distanceTo(controls.target) * 3 + 200;
       return castCells(from, [way.x, way.y, way.z], Math.min(reach, 3000), (x, y, z) => !passes(nameAt(x, y, z)));
     };
-    const targetOf = (now: Build, spot: { x: number; y: number }): Cell | null => {
-      const hit = aimed(spot);
+    const placedAt = (now: Build, face: Cell, high: number, props: (block: string) => BlockProp[]) => {
+      const text = onWall(now.block, face);
+      return turnedTo(text, props(text), face, [way.x, way.y, way.z], high);
+    };
+    const heightOn = (hit: Hit) => {
+      const axis = hit.face.findIndex((one) => one !== 0);
+      if (axis === 1) return 0;
+      const from = axis === 0 ? camera.position.x + origin.x : camera.position.z + origin.z;
+      const along = (hit.cell[axis] + (hit.face[axis] > 0 ? 1 : 0) - from) / (axis === 0 ? way.x : way.z);
+      return camera.position.y + way.y * along - hit.cell[1];
+    };
+    const targetOf = (now: Build, spot: { x: number; y: number }, hit = aimed(spot)): Cell | null => {
       if (!hit) return null;
       if ((now.mode !== "place" && now.mode !== "paste") || gives(nameAt(...hit.cell))) return hit.cell;
       return hit.cell.map((one, axis) => one + hit.face[axis]) as Cell;
@@ -1432,7 +1538,15 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     const hover = () => {
       hovering = 0;
       const now = buildRef.current;
-      const cell = now && hoverAt && !pastFile && !watchingRef.current?.eyes ? targetOf(now, hoverAt) : null;
+      if (stroke) return;
+      const hit = now && hoverAt && !pastFile && !watchingRef.current?.eyes ? aimed(hoverAt) : null;
+      const cell = now && hoverAt && hit ? targetOf(now, hoverAt, hit) : null;
+      if (now?.mode === "place" && hit && cell && now.block) {
+        const face: Cell = cell.every((one, axis) => one === hit.cell[axis]) ? [0, 1, 0] : hit.face;
+        const state = placedAt(now, face, heightOn(hit), (block) => propsNow(serverId, block));
+        ghost.hover(cell, state, piecesAt(state, propsNow(serverId, state), [0, 0, 0]));
+        return;
+      }
       if (now?.mode === "paste") {
         ghost.hover(null, "");
         const spot = !now.from && cell && pasteSpot(now, cell);
@@ -1453,17 +1567,117 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       hoverAt = event.type === "pointerleave" || event.buttons ? null : { x: event.clientX, y: event.clientY };
       if (!hovering) hovering = requestAnimationFrame(hover);
     };
+    type Stroke = { face: Cell; first: Cell; high: number; x: number; y: number; cells: Map<string, Cell>; solid: boolean; edits: BlockEdit[] };
+    let stroke: Stroke | null = null;
+    const alongPlane = (now: Stroke, spot: { x: number; y: number }): Cell | null => {
+      aimed(spot);
+      const axis = now.face.findIndex((one) => one !== 0);
+      const from: Cell = [camera.position.x + origin.x, camera.position.y, camera.position.z + origin.z];
+      const ahead: Cell = [way.x, way.y, way.z];
+      const far = (now.first[axis] + (now.face[axis] > 0 === now.solid ? 1 : 0) - from[axis]) / ahead[axis];
+      if (!(far > 0 && far < 600)) return null;
+      return from.map((one, at) => (at === axis ? now.first[axis] : Math.floor(one + ahead[at] * far))) as Cell;
+    };
+    const strokeTo = (now: Build, held: Stroke, x: number, y: number) => {
+      const steps = Math.max(1, Math.min(200, Math.ceil(Math.hypot(x - held.x, y - held.y) / 4)));
+      let added = false;
+      for (let step = 1; step <= steps && held.cells.size < MOST_STROKE; step++) {
+        const spot = { x: held.x + ((x - held.x) * step) / steps, y: held.y + ((y - held.y) * step) / steps };
+        const cell = now.mode === "place" ? alongPlane(held, spot) : targetOf(now, spot);
+        if (!cell || held.cells.has(cell.join())) continue;
+        if (now.mode === "place" && !gives(nameAt(...cell))) continue;
+        held.cells.set(cell.join(), cell);
+        added = true;
+      }
+      held.x = x;
+      held.y = y;
+      if (!added) return;
+      if (now.mode === "break") held.edits = [...held.cells.values()].map((cell) => ({ area: [...cell, ...cell], block: AIR, only: "" }));
+      else {
+        const state = placedAt(now, held.face, held.high, (block) => propsNow(serverId, block));
+        const props = propsNow(serverId, state);
+        held.edits = [...held.cells.values()].flatMap((cell) => piecesAt(state, props, cell));
+      }
+      ghost.plan([...plannedRef.current.edits, ...held.edits]);
+      draw();
+    };
+    const strokeDown = (event: PointerEvent) => {
+      const now = buildRef.current;
+      if (!now || !event.shiftKey || event.button !== 0 || stroke || pastFile || (now.mode !== "place" && now.mode !== "break" && now.mode !== "area")) return;
+      const spot = { x: event.clientX, y: event.clientY };
+      const hit = aimed(spot);
+      const first = hit && targetOf(now, spot, hit);
+      if (!hit || !first || (now.mode === "place" && !now.block)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      canvas.setPointerCapture(event.pointerId);
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      stroke = { face: first.every((one, axis) => one === hit.cell[axis]) ? [0, 1, 0] : hit.face, first, high: heightOn(hit), ...spot, cells: new Map(), solid: now.mode === "area", edits: [] };
+      ghost.hover(null, "");
+      if (now.mode === "area") {
+        stroke.face = [0, 1, 0];
+        changeBuild.current({ ...now, from: first, to: first });
+      }
+      else strokeTo(now, stroke, spot.x, spot.y);
+    };
+    const strokeMove = (event: PointerEvent) => {
+      const now = buildRef.current;
+      if (!stroke) return;
+      event.stopImmediatePropagation();
+      if (!now) return;
+      if (now.mode !== "area") {
+        strokeTo(now, stroke, event.clientX, event.clientY);
+        return;
+      }
+      const cell = alongPlane(stroke, { x: event.clientX, y: event.clientY });
+      if (cell && cell.join() !== now.to?.join()) changeBuild.current({ ...now, from: stroke.first, to: cell });
+    };
+    const strokeUp = (event: PointerEvent) => {
+      if (!stroke) return;
+      event.stopImmediatePropagation();
+      const done = stroke;
+      stroke = null;
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      if (event.type === "pointerup" && done.edits.length) sendEdits.current(done.edits);
+      showPlan.current();
+    };
+    const buildKeyed = (event: KeyboardEvent) => {
+      if (!buildRef.current || (flyer && event.code === "Escape") || document.querySelector("[role=dialog]")) return;
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable=true], [role=listbox], [role=menu]")) return;
+      if (/Enter$/.test(event.code) && event.target instanceof HTMLElement && event.target.closest("button:not([role=radio]), a")) return;
+      if (!buildKey.current(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("keydown", buildKeyed, true);
     let press: { x: number; y: number; moved: number } | null = null;
     const pressedDown = (event: PointerEvent) => {
-      press = buildRef.current && event.button === 0 ? { x: event.clientX, y: event.clientY, moved: 0 } : null;
+      press = buildRef.current && (event.button === 0 || event.button === 1) ? { x: event.clientX, y: event.clientY, moved: 0 } : null;
     };
     const pressedUp = (event: PointerEvent) => {
       const from = press;
       const now = buildRef.current;
       press = null;
-      if (!from || !now || event.button !== 0 || pastFile || from.moved > TAP_PX * 2 || Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP_PX) return;
-      const cell = targetOf(now, { x: event.clientX, y: event.clientY });
-      if (!cell) return;
+      if (!from || !now || event.button > 1 || pastFile || from.moved > TAP_PX * 2 || Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP_PX) return;
+      const spot = { x: event.clientX, y: event.clientY };
+      const hit = aimed(spot);
+      const cell = targetOf(now, spot, hit);
+      if (!hit || !cell) return;
+      if (event.altKey || event.button === 1) {
+        if (now.mode !== "paste" && now.mode !== "pick") takeBlock.current(nameAt(...hit.cell));
+        return;
+      }
+      if (now.mode === "place") {
+        if (!now.block) return;
+        const face: Cell = cell.every((one, axis) => one === hit.cell[axis]) ? [0, 1, 0] : hit.face;
+        const high = heightOn(hit);
+        const [x, y, z] = [way.x, way.y, way.z];
+        const text = onWall(now.block, face);
+        void askProps(serverId, text).then((props) => {
+          if (!closed) sendEdits.current(piecesAt(turnedTo(text, props, face, [x, y, z], high), props, cell));
+        });
+        return;
+      }
       if (now.mode === "paste") {
         changeBuild.current({ ...now, from: pasteSpot(now, cell) });
         return;
@@ -1762,10 +1976,28 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     const grabbed = (event: PointerEvent) => {
       if ((!flyer && !driver) || grab || (event.button !== 0 && event.button !== 2)) return;
       event.preventDefault();
+      if (driver?.can) {
+        if (document.pointerLockElement !== canvas) catchMouse();
+        else setHand(event.button, true);
+        return;
+      }
       canvas.setPointerCapture(event.pointerId);
       grab = { button: event.button, moved: 0, turning: false };
     };
+    const catchMouse = () => {
+      void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+    };
+    const setHand = (button: number, on: boolean) => {
+      if (!driver) return;
+      if (button === 0) driver.left = on;
+      else driver.right = on;
+      sendDrive();
+    };
     const dragged = (event: PointerEvent) => {
+      if (driver?.can) {
+        if (document.pointerLockElement === canvas && Math.abs(event.movementX) <= JOLT && Math.abs(event.movementY) <= JOLT) driveTurned(event);
+        return;
+      }
       if (!grab || Math.abs(event.movementX) > JOLT || Math.abs(event.movementY) > JOLT) return;
       grab.moved += Math.abs(event.movementX) + Math.abs(event.movementY);
       if (!grab.turning && grab.moved < DRAG_PX) return;
@@ -1777,6 +2009,10 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       driveTurned(event);
     };
     const released = (event: PointerEvent) => {
+      if (driver?.can && (event.button === 0 || event.button === 2)) {
+        if (event.button === 0 ? driver.left : driver.right) setHand(event.button, false);
+        return;
+      }
       if (!grab || event.button !== grab.button) return;
       const { button, turning } = grab;
       letGo();
@@ -1786,6 +2022,14 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       sendDrive();
     };
     const lockLost = () => {
+      setCaught(document.pointerLockElement === canvas);
+      if (driver?.can && document.pointerLockElement !== canvas) {
+        driver.left = false;
+        driver.right = false;
+        pressed.clear();
+        sendDrive();
+        return;
+      }
       if (!grab?.turning || document.pointerLockElement === canvas) return;
       grab = null;
       if (!document.hasFocus()) return;
@@ -1841,6 +2085,10 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       event.preventDefault();
       event.stopPropagation();
     };
+    canvas.addEventListener("pointerdown", strokeDown, true);
+    canvas.addEventListener("pointermove", strokeMove, true);
+    canvas.addEventListener("pointerup", strokeUp, true);
+    canvas.addEventListener("pointercancel", strokeUp, true);
     canvas.addEventListener("pointerdown", tapped);
     canvas.addEventListener("pointerup", tapped);
     canvas.addEventListener("pointerdown", pressedDown);
@@ -1902,8 +2150,10 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     let calling = false;
     const endDrive = (note: string) => {
       if (!driver) return;
+      if (driver.seen) setKeys(showKeys(false));
       driver = null;
       window.clearInterval(sending);
+      screenOpen = false;
       pressed.clear();
       letGo();
       void commands.driveStop(serverId).catch(() => {});
@@ -1913,10 +2163,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     };
     const sendDrive = () => {
       if (!driver) return;
-      const input = steerOf(pressed, driver);
-      driver.hit = false;
-      driver.use = false;
-      driver.close = false;
+      const input = nextInput(pressed, driver);
       if (!driver.seen && performance.now() - driver.since > DRIVE_WAIT_MS) {
         endDrive(tr("The add-on didn't answer. Update Monolab add-on on this server and restart it."));
         return;
@@ -1949,7 +2196,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
             calling = false;
             const walker = walkers.get(name);
             pressed.clear();
-            driver = { uuid: who.uuid, yaw: walker?.head ?? 0, pitch: walker?.pitch ?? 0, hit: false, use: false, close: false, seen: false, since: performance.now() };
+            driver = newDriver(who.uuid, walker?.head ?? 0, walker?.pitch ?? 0, performance.now());
             if (closed || watchingRef.current?.name !== name) {
               endDrive("");
               return;
@@ -1969,32 +2216,62 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       driver.close = true;
       sendDrive();
     };
+    const doDeed = (...deeds: Driver["deeds"]) => {
+      if (!driver?.can) return;
+      driver.deeds.push(...deeds);
+      sendDrive();
+    };
+    pressSlot.current = (own, at, right, shift) => doDeed({ kind: "click", own, at, right, shift });
     const driveTurned = (event: MouseEvent) => {
       if (!driver) return;
       driver.yaw = turn(0, driver.yaw + event.movementX * lookTurn());
       driver.pitch = tilt(driver.pitch + event.movementY * lookTurn());
       draw();
     };
+    let tapped2 = { code: "", at: 0 };
     const driveKeyed = (event: KeyboardEvent) => {
       if (!driver) return;
       if (event.type === "keydown" && event.code === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        endDrive("");
+        if (driver.can && viewRef.current?.screen) shutScreen.current();
+        else endDrive("");
         return;
       }
       if (event.code === "KeyE" && !event.ctrlKey && !event.altKey && !event.metaKey) {
         event.preventDefault();
         event.stopPropagation();
-        if (event.type === "keydown" && !event.repeat) shutScreen.current();
+        if (event.type === "keydown" && !event.repeat) {
+          if (driver.can && !viewRef.current?.screen) doDeed({ kind: "pack", on: true });
+          else shutScreen.current();
+        }
         return;
       }
-      if (!drives(event.code) || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (driver.can) {
+        const deed = deedOf(event.code, event.ctrlKey);
+        if (deed) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.type === "keydown" && !event.repeat) doDeed(deed);
+          return;
+        }
+      }
+      const moves = drives(event.code) || (driver.can && poses(event.code));
+      if (!moves || (!driver.can && (event.ctrlKey || event.altKey)) || event.metaKey) return;
       event.preventDefault();
       event.stopPropagation();
       const had = pressed.has(event.code);
-      if (event.type === "keyup") pressed.delete(event.code);
-      else pressed.add(event.code);
+      if (event.type === "keyup") {
+        pressed.delete(event.code);
+        if (event.code === "KeyW") driver.dash = false;
+      } else pressed.add(event.code);
+      if (!had && event.type === "keydown") {
+        const now = performance.now();
+        const twice = tapped2.code === event.code && now - tapped2.at < TWICE_MS;
+        tapped2 = { code: twice ? "" : event.code, at: now };
+        if (twice && event.code === "KeyW") driver.dash = true;
+        if (twice && event.code === "Space") doDeed({ kind: "fly" });
+      }
       if (had !== pressed.has(event.code) && sending) sendDrive();
     };
     window.addEventListener("keydown", driveKeyed, true);
@@ -2019,6 +2296,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     };
     const wheeled = (event: WheelEvent) => {
       event.preventDefault();
+      if (driver?.can && viewRef.current && !viewRef.current.screen && event.deltaY) doDeed({ kind: "slot", at: nextSlot(viewRef.current.selected ?? 0, event.deltaY) });
       if (watchingRef.current?.eyes) return;
       if (flyer) {
         quickRef.current = pace(quickRef.current, event.deltaY);
@@ -2037,6 +2315,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       sound.muted = on;
     };
     let viewText = "";
+    let screenOpen = false;
     watchEyes = (state) => {
       const chosen = watchingRef.current;
       const uuid = chosen?.eyes ? state?.players.find((one) => one.name === chosen.name)?.uuid : undefined;
@@ -2047,7 +2326,19 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         setView(next);
       }
       if (driver) {
-        if (next && next.driven !== null) driver.seen = true;
+        if (next && next.driven !== null) {
+          driver.seen = true;
+          if (next.hands && !driver.can) {
+            driver.can = true;
+            if (!next.screen) catchMouse();
+          }
+          const open = !!next.screen;
+          if (driver.can && open !== screenOpen) {
+            if (open && document.pointerLockElement === canvas) document.exitPointerLock();
+            else if (!open) catchMouse();
+          }
+          screenOpen = open;
+        }
         else if (next?.driveEnd && (driver.seen || performance.now() - driver.since > SETTLE_MS)) endDrive(driveEnded(next.driveEnd));
         else if (driver.seen) endDrive(driveEnded(""));
       }
@@ -2135,6 +2426,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       closed = true;
       endDrive("");
       drive.current = () => {};
+      pressSlot.current = () => {};
+      window.removeEventListener("keydown", buildKeyed, true);
       window.removeEventListener("keydown", driveKeyed, true);
       window.removeEventListener("keyup", driveKeyed, true);
       letGo();
@@ -2257,8 +2550,9 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         )}
       </div>
       {error ? <p className="block-view-note">{error}</p> : loading ? <p className="block-view-note">{tr("Reading world files…")}</p> : null}
-      {eyesOn && view && <EyesHud view={view} version={artVersion} server={serverId} />}
-      {driving && <p className="drive-help">{tr("WASD to walk, Space to jump, hold and drag to look, click to hit, right-click to use a block, E to close a chest or menu, Space to get up or get off a ride, Esc to stop")}</p>}
+      {eyesOn && view && <EyesHud view={view} version={artVersion} server={serverId} onSlot={driving && view.hands ? (...press) => pressSlot.current(...press) : undefined} />}
+      {driving && keys && <DriveKeys full={!!view?.hands} />}
+      {driving && view?.hands && !caught && !view.screen && <p className="eyes-note" role="status">{tr("Click the view to look around with the mouse. Press Esc to stop controlling.")}</p>}
       {driveNote && <p className="eyes-note" role="status">{driveNote}</p>}
       {askDrive && eyesOn && !driving && (
         <div className="eyes-note drive-ask">
@@ -2303,7 +2597,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         {shownProposal && <ProposalPanel key={shownProposal.id} proposal={shownProposal} onClose={() => setHiddenProposal(shownProposal.id)} />}
         {mayBuild && (
           <BuildDock agent={!!onAsk} craft={craft} onCraft={setCraft} why={(craft === "copy" ? "" : mayBuild.why) || (past ? tr("Go back to now to build.") : "")}>
-            {build && craft === "blocks" && <BuildPanel build={build} version={artVersion} edits={edits} onBuild={putBuild} />}
+            {build && craft === "blocks" && <BuildPanel build={build} serverId={serverId} version={artVersion} edits={edits} palette={palette} onBuild={putBuild} onPick={pickSlot} />}
             {build && craft === "copy" && <CopyPanel why={mayBuild.why} serverId={serverId} serverName={serverName} world={world} build={build} edits={edits} planned={pasted} onBuild={putBuild} />}
             {build && craft === "agent" && onAsk && <AgentBuildPanel world={world} build={build} onBuild={putBuild} onAsk={onAsk} />}
           </BuildDock>
@@ -2348,6 +2642,11 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           {eyesOn && mayDrive && viewed && (
             <button className={`map-tool ${driving ? "on" : ""}`} aria-pressed={driving} data-tip={tr("Control this player")} aria-label={tr("Control this player")} onClick={wantDrive}>
               <Icon name="gamepad" />
+            </button>
+          )}
+          {driving && (
+            <button className={`map-tool ${keys ? "on" : ""}`} aria-pressed={keys} data-tip={tr("Controls")} aria-label={tr("Controls")} onClick={() => setKeys(showKeys(!keys))}>
+              <Icon name="keyboard" />
             </button>
           )}
           {driving && view?.screen && (

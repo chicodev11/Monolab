@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const VERSION: &str = "53";
+const VERSION: &str = "54";
 const NAME: &str = "monolab";
 const LIVE_TICKS: u64 = 20;
 const FILES_EVERY: u64 = 5;

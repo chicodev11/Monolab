@@ -30,10 +30,10 @@ function useItemIds(version: string | null, blocks: boolean, server?: string): s
       return;
     }
     let alive = true;
-    const key = blocks ? `blocks ${version}` : server ? `${version} ${server}` : version;
+    const key = blocks ? `blocks ${version} ${server ?? ""}` : server ? `${version} ${server}` : version;
     let asked = idLists.get(key);
     if (!asked) {
-      asked = (blocks ? commands.blockIds(version) : server ? commands.serverItemIds(server) : commands.itemIds(version)).catch(() => {
+      asked = (blocks ? (server ? commands.serverBlockIds(server) : commands.blockIds(version)) : server ? commands.serverItemIds(server) : commands.itemIds(version)).catch(() => {
         idLists.delete(key);
         return [];
       });

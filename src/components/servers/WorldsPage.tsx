@@ -116,7 +116,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [mapSpawn, setMapSpawn] = useState<[number, number] | null>(null);
   const [mapFocus, setMapFocus] = useState<{ x: number; z: number; n: number; span?: number } | null>(null);
   const [showPins, setShowPins] = useState(true);
-  const [deep, setDeep] = useState<{ center: { x: number; z: number }; span: number; tilted?: boolean; landing?: number; first?: { name: string; eyes: boolean } } | null>(null);
+  const [deep, setDeep] = useState<{ center: { x: number; z: number }; span: number; tilted?: boolean; landing?: number; first?: { name: string; eyes: boolean; drive?: boolean } } | null>(null);
   const [mapMetric, setMapMetric] = useState<Metric | null>(null);
   const [mapGrid, setMapGrid] = useState(false);
   const realmList = useMemo(() => [...new Set(worlds.map((one) => one.realm || "overworld"))], [worlds]);
@@ -850,6 +850,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                           }
                         : null
                     }
+                    onMenu={running ? (pin, x, y) => setPlayerMenu({ pin, x, y }) : null}
                     onRemoveMark={(id) => {
                       const mark = bookmarks.find((one) => one.id === id);
                       if (mark) void removeBookmark(mark);
@@ -1033,7 +1034,10 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                 items={playerItems(
                   playerMenu.pin.label,
                   null,
-                  (first) => first && setDeep({ center: { x: Math.round(playerMenu.pin.x), z: Math.round(playerMenu.pin.z) }, span: 48, tilted: true, first }),
+                  (first) => {
+                    if (first && deep && stage.current.watch) stage.current.watch(first);
+                    else if (first) setDeep({ center: { x: Math.round(playerMenu.pin.x), z: Math.round(playerMenu.pin.z) }, span: 48, tilted: true, first });
+                  },
                   () => {
                     const spot = (live?.players ?? []).find((one) => one.name === playerMenu.pin.label) ?? playerMenu.pin;
                     copyText([spot.x, spot.y, spot.z].filter((one) => typeof one === "number").map(Math.floor).join(" "));
