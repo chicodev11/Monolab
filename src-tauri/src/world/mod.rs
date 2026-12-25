@@ -23,6 +23,7 @@ pub mod nbt_edit;
 pub mod obj;
 pub mod ores;
 pub mod past;
+mod rails;
 mod shapes;
 pub mod structure;
 pub mod surface;

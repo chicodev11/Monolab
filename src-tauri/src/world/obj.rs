@@ -63,6 +63,9 @@ pub fn parse(text: &str) -> Obj {
             _ => {}
         }
     }
+    if out.quads.iter().any(|one| !one.material.is_empty()) {
+        out.quads.retain(|one| !one.material.is_empty());
+    }
     out
 }
 
@@ -85,6 +88,14 @@ pub fn materials(text: &str) -> HashMap<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaves_out_helper_shapes_without_a_material() {
+        let face = "v 0 0 0\nv 9 0 0\nv 9 9 0\nv 0 9 0\nvt 0 0\n";
+        let mixed = parse(&format!("{face}f 1/1 2/1 3/1 4/1\nusemtl wheel\nf 1/1 2/1 3/1 4/1"));
+        assert_eq!(mixed.quads.iter().map(|one| one.material.as_str()).collect::<Vec<_>>(), ["wheel"]);
+        assert_eq!(parse(&format!("{face}f 1/1 2/1 3/1 4/1")).quads.len(), 1);
+    }
 
     #[test]
     fn reads_quads_triangles_and_negative_numbers() {

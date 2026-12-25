@@ -421,6 +421,98 @@ pub fn server_item_ids(app: &AppHandle, version: &str, packs: &PickedPacks, mods
     Ok(ids)
 }
 
+pub fn server_block_ids(app: &AppHandle, version: &str, packs: &PickedPacks, mods: &ModJars) -> Result<Vec<String>, String> {
+    let mut held = LOOKS.locked();
+    let pack = &look_cache(&mut held, app, version, packs, mods)?.pack;
+    let mut own = Vec::new();
+    let mut other = Vec::new();
+    for (name, _) in pack.names() {
+        let Some((space, rest)) = name.strip_prefix("assets/").and_then(|one| one.split_once('/')) else { continue };
+        let Some(id) = rest.strip_prefix("blockstates/").and_then(|one| one.strip_suffix(".json")) else { continue };
+        if id.is_empty() || id.contains('/') {
+            continue;
+        }
+        if space == "minecraft" {
+            own.push(id.to_string());
+        } else {
+            other.push(format!("{space}:{id}"));
+        }
+    }
+    for list in [&mut own, &mut other] {
+        list.sort();
+        list.dedup();
+    }
+    own.extend(other);
+    Ok(own)
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockProp {
+    pub name: String,
+    pub values: Vec<String>,
+}
+
+const FACINGS: [&str; 6] = ["north", "east", "south", "west", "up", "down"];
+
+fn props_in<A: Assets>(zip: &mut A, block: &str) -> Vec<BlockProp> {
+    let (block, _) = state_props(block);
+    let (namespace, name) = split_id(&block);
+    let Some(file) = json_at(zip, &format!("assets/{namespace}/blockstates/{name}.json")) else {
+        return Vec::new();
+    };
+    let mut out: Vec<BlockProp> = Vec::new();
+    let mut add = |name: &str, value: &str| {
+        if name.is_empty() || value.is_empty() || value.starts_with('!') {
+            return;
+        }
+        let at = out.iter().position(|one| one.name == name).unwrap_or_else(|| {
+            out.push(BlockProp { name: name.to_string(), values: Vec::new() });
+            out.len() - 1
+        });
+        if !out[at].values.iter().any(|one| one == value) {
+            out[at].values.push(value.to_string());
+        }
+    };
+    if let Some(variants) = file.get("variants").and_then(|one| one.as_object()) {
+        for (name, value) in variants.keys().flat_map(|key| key.split(',')).filter_map(|pair| pair.split_once('=')) {
+            add(name, value);
+        }
+    }
+    fn walk(when: &serde_json::Value, add: &mut impl FnMut(&str, &str)) {
+        for (key, value) in when.as_object().into_iter().flatten() {
+            match value.as_array() {
+                Some(list) => list.iter().for_each(|one| walk(one, add)),
+                None => json_text(value).split('|').for_each(|one| add(key, one)),
+            }
+        }
+    }
+    for part in file.get("multipart").and_then(|one| one.as_array()).into_iter().flatten() {
+        if let Some(when) = part.get("when") {
+            walk(when, &mut add);
+        }
+    }
+    for one in &mut out {
+        if one.values.len() == 1 && matches!(one.values[0].as_str(), "true" | "false") {
+            one.values = vec!["false".into(), "true".into()];
+        }
+        let place = |value: &String| FACINGS.iter().position(|side| side == value).map_or((1, 0), |at| (0, at as i64));
+        one.values.sort_by_key(|value| value.parse::<i64>().map_or(place(value), |number| (0, number)));
+    }
+    out
+}
+
+pub fn block_props(app: &AppHandle, version: &str, packs: &PickedPacks, mods: &ModJars, block: &str) -> Result<Vec<BlockProp>, String> {
+    if !safe_block_name(block) {
+        return Ok(Vec::new());
+    }
+    let mut held = LOOKS.locked();
+    let pack = &mut look_cache(&mut held, app, version, packs, mods)?.pack;
+    let found = props_in(pack, block);
+    pack.close();
+    Ok(found)
+}
+
 fn mod_ids_from(names: &[&str]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let split = |name: &str, dir: &str| -> Option<String> {
@@ -870,7 +962,10 @@ fn obj_quads<A: Assets>(
     let mut out = Vec::new();
     for quad in model.quads {
         let texture = known.entry(quad.material.clone()).or_insert_with(|| {
-            let named = sheets.get(&quad.material).map(|one| serde_json::Value::String(one.clone()));
+            let named = sheets.get(&quad.material).map(|one| match textures.get(one) {
+                Some(found) => found.clone(),
+                None => serde_json::Value::String(one.clone()),
+            });
             follow(textures, named.as_ref()).or_else(|| follow(textures, textures.get("particle")))
         });
         let Some(texture) = texture.clone() else { continue };
@@ -891,8 +986,31 @@ fn obj_quads<A: Assets>(
 
 fn state_props(state: &str) -> (String, HashMap<String, String>) {
     let (name, inner) = state.split_once('[').map_or((state, ""), |(name, rest)| (name, rest.trim_end_matches(']')));
-    let props = inner.split(',').filter_map(|one| one.split_once('=').map(|(key, value)| (key.to_string(), value.to_string()))).collect();
+    let mut props: HashMap<String, String> =
+        inner.split(',').filter_map(|one| one.split_once('=').map(|(key, value)| (key.to_string(), value.to_string()))).collect();
+    if props.keys().all(|key| key == "deco") {
+        props.extend(left_out(name).iter().map(|(key, value)| ((*key).to_string(), (*value).to_string())));
+    }
     (name.to_string(), props)
+}
+
+fn left_out(name: &str) -> &'static [(&'static str, &'static str)] {
+    let turned = ["_sign", "_banner"].iter().any(|end| name.ends_with(end)) && !name.contains("_wall_");
+    match name.strip_prefix("minecraft:").unwrap_or(name) {
+        _ if turned => &[("rotation", "8")],
+        "brown_mushroom_block" | "red_mushroom_block" | "mushroom_stem" => {
+            &[("down", "true"), ("east", "true"), ("north", "true"), ("south", "true"), ("up", "true"), ("west", "true")]
+        }
+        "sculk_sensor" | "calibrated_sculk_sensor" => &[("sculk_sensor_phase", "inactive")],
+        "creaking_heart" => &[("creaking_heart_state", "uprooted")],
+        "trial_spawner" => &[("trial_spawner_state", "inactive")],
+        "vault" => &[("vault_state", "inactive")],
+        "pale_hanging_moss" => &[("tip", "true")],
+        "pale_moss_carpet" => &[("bottom", "true")],
+        "structure_block" => &[("mode", "load")],
+        "test_block" => &[("mode", "start")],
+        _ => &[],
+    }
 }
 
 fn json_text(value: &serde_json::Value) -> String {
@@ -931,6 +1049,7 @@ fn usual(block: &str, key: &str) -> &'static [&'static str] {
         "facing" => &["north"],
         "half" => &["bottom", "lower"],
         "type" => &["bottom", "single", "normal"],
+        "shape" if block.contains(":track") => &["none"],
         "shape" => &["straight", "north_south"],
         "hinge" => &["left"],
         "part" => &["foot"],
@@ -1584,10 +1703,7 @@ fn turn_free(point: [f32; 3], degrees: [f32; 3]) -> [f32; 3] {
 
 fn moved_by(mut point: [f32; 3], moves: &[createparts::Move]) -> [f32; 3] {
     for one in moves.iter().rev() {
-        point = match one {
-            createparts::Move::Shift(by) => shift(point, *by),
-            createparts::Move::Spin(axis, degrees, pivot) => spin_about(point, *axis, *degrees, *pivot),
-        };
+        point = one.put(point);
     }
     point
 }
@@ -1634,7 +1750,21 @@ fn box_quads(part: &LookBox) -> Vec<LookQuad> {
     part.faces.iter().map(quad).collect()
 }
 
+const LINKS: [&str; 2] = ["block/iron_chain", "block/chain"];
+
 fn add_part<A: Assets>(zip: &mut A, look: &mut BlockLook, part: &createparts::Part) {
+    if let Some(size) = part.links {
+        let Some(texture) = find_texture(zip, &LINKS) else { return };
+        let faces = super::rails::link_faces(size).into_iter().map(|(points, uvs)| LookQuad {
+            texture: texture.clone(),
+            tint: 0xff_ff_ff,
+            biome: 0,
+            points: points.concat(),
+            uvs: uvs.to_vec(),
+        });
+        look.quads.extend(posed(faces.collect(), &part.moves));
+        return;
+    }
     let mut textures = HashMap::new();
     let mut elements = None;
     let mut cross = false;
@@ -1651,7 +1781,10 @@ fn add_part<A: Assets>(zip: &mut A, look: &mut BlockLook, part: &createparts::Pa
         look.quads.extend(posed(quads, &part.moves));
         return;
     }
-    let boxes = element_boxes(&elements.unwrap_or_default(), &textures, &placing, (0xff_ff_ff, 0), part.shift);
+    let mut boxes = element_boxes(&elements.unwrap_or_default(), &textures, &placing, (0xff_ff_ff, 0), part.shift);
+    if let Some(tint) = part.tint {
+        boxes.iter_mut().flat_map(|one| &mut one.faces).for_each(|face| face.tint = tint);
+    }
     if part.moves.is_empty() {
         look.boxes.extend(boxes);
     } else {
@@ -2503,8 +2636,7 @@ mod tests {
         zip.text("create/models/block/deployer/pole", cube_model("create:block/pole", [16.0, 16.0, 4.0]));
         let mut look = BlockLook::default();
         let spin = |axis, degrees| createparts::Move::Spin(axis, degrees, [8.0; 3]);
-        let part =
-            |moves| createparts::Part { model: "create:block/deployer/pole".into(), steps: (0, 0), shift: [0.0; 3], turn: None, moves };
+        let part = |moves| createparts::Part::of("create:block/deployer/pole".into(), moves);
         add_part(&mut zip, &mut look, &part(vec![spin(1, 90.0)]));
         assert!(look.boxes.is_empty());
         assert_eq!(look.quads.len(), 6);
@@ -2607,6 +2739,87 @@ mod tests {
         assert_eq!(span("create:copycat_step[facing=south,half=bottom]"), (vec![0.0, 0.0, 8.0], vec![16.0, 8.0, 16.0]));
         assert_eq!(span("create:copycat_step[facing=north,half=top]"), (vec![0.0, 8.0, 0.0], vec![16.0, 16.0, 8.0]));
         assert_eq!(span("create:copycat_step[facing=east,half=bottom]"), (vec![8.0, 0.0, 0.0], vec![16.0, 8.0, 16.0]));
+    }
+
+    #[test]
+    #[ignore]
+    fn finds_every_part_of_create() {
+        let Ok(mods) = std::env::var("SE_MODS") else { return };
+        let jars: Vec<PathBuf> = fs::read_dir(mods)
+            .unwrap()
+            .flatten()
+            .map(|one| one.path())
+            .filter(|one| one.extension().is_some_and(|end| end == "jar"))
+            .collect();
+        let mut pack = Pack::layered(&[], 0, &jars);
+        let files: Vec<String> = pack.names().map(|(name, _)| name.to_string()).filter(|one| one.contains("/blockstates/")).collect();
+        let mut lost = std::collections::BTreeSet::new();
+        let mut seen = 0;
+        for file in files {
+            let Some((space, rest)) = file.strip_prefix("assets/").and_then(|one| one.split_once('/')) else { continue };
+            let Some(name) = rest.strip_prefix("blockstates/").and_then(|one| one.strip_suffix(".json")) else { continue };
+            if !space.starts_with("create") {
+                continue;
+            }
+            let states: Vec<String> = json_at(&mut pack, &file)
+                .and_then(|one| one.get("variants").and_then(|all| all.as_object()).map(|all| all.keys().cloned().collect()))
+                .unwrap_or_else(|| vec![String::new()]);
+            for state in states {
+                let (block, props) = state_props(&format!("{space}:{name}[{state}]"));
+                for part in createparts::parts(&block, &props).unwrap_or_default() {
+                    seen += 1;
+                    let mut look = BlockLook::default();
+                    add_part(&mut pack, &mut look, &part);
+                    let far = look.quads.iter().flat_map(|one| &one.points).any(|one| !(-32.0..=48.0).contains(one));
+                    if far || (look.boxes.is_empty() && look.quads.is_empty()) {
+                        lost.insert(format!("{block} {}", part.model));
+                    }
+                }
+            }
+        }
+        println!("{seen} parts");
+        lost.retain(|one| !one.ends_with("spout/top"));
+        assert!(lost.is_empty(), "{lost:#?}");
+    }
+
+    #[test]
+    fn lists_what_a_block_can_look_like() {
+        let mut zip = Made::default();
+        zip.text(
+            "minecraft/blockstates/lamp",
+            serde_json::json!({"variants": {"facing=up,lit=true": {}, "facing=north,lit=false": {}, "facing=west,lit=true": {}}}),
+        );
+        zip.text(
+            "minecraft/blockstates/fence",
+            serde_json::json!({"multipart": [{"apply": {}}, {"when": {"OR": [{"north": "true"}, {"rotation": "10|2"}]}, "apply": {}}]}),
+        );
+        let named = |list: Vec<BlockProp>| list.into_iter().map(|one| format!("{}={}", one.name, one.values.join("|"))).collect::<Vec<_>>();
+        assert_eq!(named(props_in(&mut zip, "minecraft:lamp[lit=true]")), ["facing=north|west|up", "lit=false|true"]);
+        assert_eq!(named(props_in(&mut zip, "fence")), ["north=false|true", "rotation=2|10"]);
+        assert!(props_in(&mut zip, "minecraft:nothing").is_empty());
+    }
+
+    #[test]
+    #[ignore]
+    fn draws_blocks_saved_without_states_like_the_game() {
+        let (Ok(client), Ok(report)) = (std::env::var("SE_CLIENT_JAR"), std::env::var("SE_BLOCKS")) else { return };
+        let mut pack = Pack::layered(&[], 0, &[PathBuf::from(client)]);
+        let all: serde_json::Value = serde_json::from_str(&fs::read_to_string(report).unwrap()).unwrap();
+        let mut wrong = Vec::new();
+        for (block, one) in all.as_object().unwrap() {
+            let states = one["states"].as_array().unwrap();
+            let Some(props) = states.iter().find(|state| state["default"] == true).and_then(|state| state["properties"].as_object()) else {
+                continue;
+            };
+            let inner: Vec<String> = props.iter().map(|(key, value)| format!("{key}={}", json_text(value))).collect();
+            let full = format!("{block}[{}]", inner.join(","));
+            let same = serde_json::to_string(&block_look(&mut pack, block)).unwrap()
+                == serde_json::to_string(&block_look(&mut pack, &full)).unwrap();
+            if !same && block != "minecraft:sea_pickle" {
+                wrong.push(full);
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     #[test]

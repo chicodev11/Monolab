@@ -506,13 +506,15 @@ fn quad([x, y, z]: Spot, shape: u32, layer: u16, color: u32, alpha: u32, lit: &L
     ]
 }
 
-fn sphere(list: &[Quad]) -> [f32; 4] {
+fn sphere(list: &[Quad], shapes: &[Shape]) -> [f32; 4] {
     let mut low = [f32::MAX; 3];
     let mut high = [f32::MIN; 3];
     for one in list {
+        let shape = shapes.get((one[1] >> 12) as usize);
         for (axis, value) in [one[0] & 255, one[0] >> 16 & 0xfff, one[0] >> 8 & 255].into_iter().enumerate() {
-            low[axis] = low[axis].min(value as f32 - 1.0);
-            high[axis] = high[axis].max(value as f32 + 2.0);
+            let corners = || shape.into_iter().flat_map(|one| (0..4).map(move |at| one[at * 4 + axis]));
+            low[axis] = low[axis].min(value as f32 + corners().fold(-1.0, f32::min));
+            high[axis] = high[axis].max(value as f32 + corners().fold(2.0, f32::max));
         }
     }
     let size = [0, 1, 2].map(|axis| (high[axis] - low[axis]) / 2.0);
@@ -932,7 +934,7 @@ pub fn pack<T: serde::Serialize>(view: T, drawn: &Drawn, ground: Option<f64>, ce
             parts.push(None);
             continue;
         }
-        parts.push(Some(PartHead { quads: part.len(), sphere: sphere(part), at: body.len() }));
+        parts.push(Some(PartHead { quads: part.len(), sphere: sphere(part, &drawn.shapes), at: body.len() }));
         put(&mut body, part.as_flattened(), u32::to_le_bytes);
     }
     let cells_at = body.len();

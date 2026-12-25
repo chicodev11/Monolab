@@ -1,17 +1,46 @@
 use std::collections::HashMap;
 
+use super::rails;
+
 pub struct Part {
     pub model: String,
     pub steps: (usize, usize),
     pub shift: [f32; 3],
     pub turn: Option<[f32; 3]>,
     pub moves: Vec<Move>,
+    pub tint: Option<u32>,
+    pub links: Option<[f32; 2]>,
+}
+
+impl Part {
+    pub fn of(model: String, moves: Vec<Move>) -> Self {
+        Self { model, steps: (0, 0), shift: [0.0; 3], turn: None, moves, tint: None, links: None }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Move {
     Shift([f32; 3]),
     Spin(usize, f32, [f32; 3]),
+    Stretch([f32; 3]),
+}
+
+impl Move {
+    pub fn put(&self, point: [f32; 3]) -> [f32; 3] {
+        match self {
+            Self::Shift(by) => [0, 1, 2].map(|at| point[at] + by[at]),
+            Self::Stretch(by) => [0, 1, 2].map(|at| point[at] * by[at]),
+            Self::Spin(axis, degrees, pivot) => {
+                let (sin, cos) = degrees.to_radians().sin_cos();
+                let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+                let (first, second) = (point[a] - pivot[a], point[b] - pivot[b]);
+                let mut out = point;
+                out[a] = first * cos - second * sin + pivot[a];
+                out[b] = first * sin + second * cos + pivot[b];
+                out
+            }
+        }
+    }
 }
 
 pub struct Joined {
@@ -68,11 +97,26 @@ fn part(model: &str, steps: (usize, usize)) -> Part {
 }
 
 fn moved(model: &str, steps: (usize, usize), shift: [f32; 3]) -> Part {
-    Part { model: format!("create:block/{model}"), steps, shift, turn: None, moves: Vec::new() }
+    Part { steps, shift, ..Part::of(format!("create:block/{model}"), Vec::new()) }
 }
 
 fn posed(model: &str, moves: Vec<Move>) -> Part {
     Part { moves, ..part(model, (0, 0)) }
+}
+
+fn upward(dir: usize) -> Vec<Move> {
+    let tilt = [90.0, 90.0, 0.0, 180.0, 90.0, 90.0][dir];
+    vec![Move::Spin(1, heading(dir), MIDDLE), Move::Spin(0, tilt, MIDDLE)]
+}
+
+fn with(mut moves: Vec<Move>, then: Move) -> Vec<Move> {
+    moves.push(then);
+    moves
+}
+
+fn glowing(part: Part, share: f32) -> Part {
+    let blend = |low: u32, high: u32| (low as f32 + (high as f32 - low as f32) * share.clamp(0.0, 1.0)) as u32;
+    Part { tint: Some(blend(0x2c, 0xcd) << 16 | blend(0x03, 0x00) << 8), ..part }
 }
 
 fn heading(dir: usize) -> f32 {
@@ -147,11 +191,8 @@ fn engine(props: &HashMap<String, String>) -> Vec<Part> {
         Some("floor") => UP,
         _ => dir_named(props.get("facing").map_or("north", String::as_str)),
     };
-    let tilt = [90.0, 90.0, 0.0, 180.0, 90.0, 90.0][facing];
-    let towards = vec![Move::Spin(1, heading(facing), MIDDLE), Move::Spin(0, tilt, MIDDLE)];
-    let mut rod = towards.clone();
-    rod.push(Move::Shift([0.0, 16.0, 0.0]));
-    vec![posed("steam_engine/piston", towards), posed("steam_engine/linkage", rod)]
+    let rod = with(upward(facing), Move::Shift([0.0, 16.0, 0.0]));
+    vec![posed("steam_engine/piston", upward(facing)), posed("steam_engine/linkage", rod)]
 }
 
 fn blaze(props: &HashMap<String, String>, facing: usize) -> Vec<Part> {
@@ -225,8 +266,109 @@ fn belt(props: &HashMap<String, String>) -> Vec<Part> {
     out
 }
 
+fn clock(facing: usize) -> Vec<Part> {
+    let turned = || vec![Move::Spin(1, heading(beside(facing) ^ 1), MIDDLE)];
+    let mut out = vec![part("shaft_half", from_south(facing ^ 1))];
+    out.extend(["hour_hand", "minute_hand", "left_door", "right_door"].map(|one| posed(&format!("cuckoo_clock/{one}"), turned())));
+    out
+}
+
+fn valve(facing: usize, first: bool, open: bool) -> Vec<Part> {
+    let axis = turning_axis(facing, first);
+    let pipe = ["x", "y", "z"].into_iter().find(|one| *one != axis && *one != axis_of(facing)).unwrap_or("y");
+    let offset = if pipe == "y" || axis == "x" { 90.0 } else { 0.0 };
+    let pointer = with(upward(facing), Move::Spin(1, offset - if open { 90.0 } else { 0.0 }, MIDDLE));
+    vec![part("shaft", along(axis)), posed("fluid_valve/pointer", pointer)]
+}
+
+fn roller(facing: usize) -> Vec<Part> {
+    let mut away = [0.0, -4.0, 0.0];
+    away[facing / 2] += if facing.is_multiple_of(2) { 17.0 } else { -17.0 };
+    let wheel = vec![Move::Shift(away), Move::Spin(1, heading(facing), MIDDLE), Move::Shift([0.0, -8.0, 8.0]), Move::Spin(1, 90.0, START)];
+    vec![part("mechanical_roller/frame", from_south(facing ^ 1)), posed("mechanical_roller/wheel", wheel)]
+}
+
+fn cannon(yaw: f32) -> Vec<Part> {
+    let base = [8.0, 15.0, 8.0];
+    let turn = Move::Spin(1, yaw + 90.0, base);
+    vec![posed("schematicannon/connector", vec![turn]), posed("schematicannon/pipe", vec![turn, Move::Spin(2, 40.0, base)])]
+}
+
+fn bogey(large: bool, axis: &str) -> Vec<Part> {
+    let mut base = vec![Move::Shift(MIDDLE)];
+    if axis == "x" {
+        base.push(Move::Spin(1, 90.0, START));
+    }
+    base.push(Move::Shift([0.0, -24.125, 0.0]));
+    let at = |by: [f32; 3]| with(base.clone(), Move::Shift(by));
+    let shaft = |axis: &str, by: [f32; 3]| Part { steps: along(axis), ..posed("shaft", at(by)) };
+    let mut out = vec![shaft("z", [-8.0, 4.0, 0.0]), shaft("z", [-8.0, 4.0, -16.0])];
+    if large {
+        out.extend([shaft("x", [-8.0, 4.0, 8.0]), shaft("x", [-8.0, 4.0, -24.0])]);
+        out.extend(["", "_belt", "_piston"].map(|one| posed(&format!("track/bogey/bogey_drive{one}"), base.clone())));
+        out.push(posed("track/bogey/bogey_drive_wheel", at([0.0, 16.0, 0.0])));
+        out.push(posed("track/bogey/bogey_drive_wheel_pin", at([0.0, 20.0, 0.0])));
+    } else {
+        out.push(posed("track/bogey/bogey_frame", base.clone()));
+        out.extend([16.0, -16.0].map(|side| posed("track/bogey/bogey_wheel", at([0.0, 12.0, side]))));
+    }
+    out
+}
+
+fn panels(props: &HashMap<String, String>, deco: &str) -> Vec<Part> {
+    let facing = dir_named(props.get("facing").map_or("south", String::as_str));
+    let (tilt, turn) = match props.get("face").map(String::as_str) {
+        Some("ceiling") => (180.0, 180.0),
+        Some("wall") => (90.0, 0.0),
+        _ => (0.0, 0.0),
+    };
+    let base = vec![Move::Spin(1, turn + heading(facing), MIDDLE), Move::Spin(0, tilt, MIDDLE), Move::Spin(1, 180.0, MIDDLE)];
+    let mut codes = deco.strip_prefix("panels.").unwrap_or("n0001").chars();
+    let kind = if codes.next() == Some('r') { "_restocker" } else { "" };
+    codes
+        .zip([[8.0, 0.0, 8.0], [0.0, 0.0, 8.0], [8.0, 0.0, 0.0], START])
+        .filter(|(code, _)| *code != '0')
+        .map(|(code, slot)| {
+            let lamp = if code == '2' { "_with_bulb" } else { "" };
+            posed(&format!("factory_gauge/panel{kind}{lamp}"), with(base.clone(), Move::Shift(slot)))
+        })
+        .collect()
+}
+
+fn connected(name: &str, props: &HashMap<String, String>) -> Option<Vec<Part>> {
+    let facing = props.get("facing").map(|one| dir_named(one));
+    let axis = props.get("axis").map_or("y", String::as_str);
+    let half = |dir: usize| part("shaft_half", from_south(dir));
+    Some(match name {
+        "inverted_clutch" | "inverted_gearshift" | "overstress_clutch" | "brake" => vec![part("shaft", along(axis))],
+        "freewheel_clutch" | "centrifugal_clutch" => vec![part("shaft", along(axis_of(facing?)))],
+        "parallel_gearbox" | "brass_gearbox" => (0..6).filter(|dir| axis_of(*dir) != axis).map(half).collect(),
+        "six_way_gearbox" => (0..6).map(half).collect(),
+        "crank_wheel" | "large_crank_wheel" => {
+            let handle = Part::of(format!("create_connected:block/{name}/handle"), Vec::new());
+            vec![Part { steps: from_south(facing? ^ 1), ..handle }]
+        }
+        _ => return None,
+    })
+}
+
 pub fn parts(block: &str, props: &HashMap<String, String>) -> Option<Vec<Part>> {
+    let deco = props.get("deco").map_or("", String::as_str);
+    if let Some(found) = rails::parts(deco) {
+        let mut out = own_parts(block, props).unwrap_or_default();
+        out.extend(found);
+        return Some(out);
+    }
+    own_parts(block, props)
+}
+
+fn own_parts(block: &str, props: &HashMap<String, String>) -> Option<Vec<Part>> {
+    if let Some(name) = block.strip_prefix("create_connected:") {
+        return connected(name, props);
+    }
     let name = block.strip_prefix("create:")?;
+    let deco = props.get("deco").map_or("", String::as_str);
+    let told = |key: &str| deco.strip_prefix(key).and_then(|one| one.parse::<f32>().ok());
     let facing = dir_named(props.get("facing").map_or("north", String::as_str));
     let axis = props.get("axis").map_or("y", String::as_str);
     let yes = |key: &str| props.get(key).is_some_and(|one| one == "true");
@@ -259,8 +401,14 @@ pub fn parts(block: &str, props: &HashMap<String, String>) -> Option<Vec<Part>> 
         "water_wheel" => vec![part("water_wheel/wheel", from_up(facing))],
         "chain_conveyor" => vec![part("chain_conveyor/shaft", (0, 0))],
         "package_frogport" => vec![part("package_frogport/body", (0, 0)), part("package_frogport/head", (0, 0))],
-        "packager" | "repackager" => vec![moved("packager/hatch_closed", from_south(facing ^ 1), [0.0, 0.0, 8.0])],
-        "mechanical_bearing" => vec![half(facing ^ 1), part("bearing/top", from_up(facing))],
+        "packager" | "repackager" => {
+            let tray = heading(facing ^ 1) + if axis_of(facing) == "x" { 180.0 } else { 0.0 };
+            vec![
+                moved("packager/hatch_closed", from_south(facing ^ 1), [0.0, 0.0, 8.0]),
+                posed(&format!("{plain}/tray"), vec![Move::Spin(1, tray, MIDDLE)]),
+            ]
+        }
+        "mechanical_bearing" | "clockwork_bearing" => vec![half(facing ^ 1), part("bearing/top", from_up(facing))],
         "windmill_bearing" => vec![part("bearing/top_wooden", from_up(facing))],
         "mechanical_saw" => {
             let blade = if axis_of(facing) == "y" { "vertical" } else { "horizontal" };
@@ -287,7 +435,7 @@ pub fn parts(block: &str, props: &HashMap<String, String>) -> Option<Vec<Part>> 
         }
         "hose_pulley" => {
             let side = beside(facing);
-            vec![half(side), part("hose_pulley/rope_coil", from_south(side & !1)), part("hose_pulley/rope_half_magnet", (0, 0))]
+            vec![half(side), part("hose_pulley/hose_coil", from_south(side & !1)), part("hose_pulley/rope_half_magnet", (0, 0))]
         }
         "elevator_pulley" => vec![
             part("shaft", along(axis_of(beside(facing)))),
@@ -299,6 +447,56 @@ pub fn parts(block: &str, props: &HashMap<String, String>) -> Option<Vec<Part>> 
         "weighted_ejector" => {
             vec![part("shaft", along(axis_of(beside(facing)))), part("weighted_ejector/top", from_south(facing ^ 1))]
         }
+        "creative_motor" => vec![half(facing)],
+        "rotation_speed_controller" | "metal_girder_encased_shaft" => vec![part("shaft", along(axis))],
+        "sequenced_gearshift" => vec![part("shaft", along(if yes("vertical") { "y" } else { axis }))],
+        "display_board" => vec![part("cogwheel/shaftless", from_up(facing))],
+        "cuckoo_clock" | "mysterious_cuckoo_clock" => clock(facing),
+        "fluid_valve" => valve(facing, first, yes("enabled")),
+        "gantry_carriage" => {
+            let turn = if first == (axis_of(facing) == "x") { 90.0 } else { 0.0 };
+            let wheels = with(upward(facing), Move::Spin(1, turn, MIDDLE));
+            vec![part("shaft", along(turning_axis(facing, first))), posed("gantry_carriage/wheels", wheels)]
+        }
+        "mechanical_roller" => roller(facing),
+        "schematicannon" => cannon(told("yaw.").unwrap_or(0.0)),
+        "sticker" => {
+            let out = if yes("extended") { 4.0 } else { 0.0 };
+            vec![posed("sticker/head", with(upward(facing), Move::Shift([0.0, out, 0.0])))]
+        }
+        "portable_storage_interface" | "portable_fluid_interface" => vec![
+            posed(&format!("{plain}/block_middle"), with(upward(facing), Move::Shift([0.0, 6.0, 0.0]))),
+            posed(&format!("{plain}/block_top"), upward(facing)),
+        ],
+        "contraption_controls" => {
+            ["button", "indicator_0"].map(|one| part(&format!("contraption_controls/{one}"), from_south(facing ^ 1))).into()
+        }
+        "copper_backtank" | "netherite_backtank" => {
+            vec![part(&format!("{plain}/block_shaft_input"), (0, 0)), part(&format!("{plain}/block_cogs"), from_south(facing ^ 1))]
+        }
+        "desk_bell" => ["plunger", "bell"].map(|one| posed(&format!("desk_bell/{one}"), upward(facing))).into(),
+        "steam_whistle" => {
+            let size = props.get("size").map_or("medium", String::as_str);
+            vec![part(&format!("steam_whistle/{size}_mouth"), from_south(facing))]
+        }
+        "analog_lever" => {
+            let power = told("power.").unwrap_or(0.0).clamp(0.0, 15.0);
+            let tilt = match props.get("face").map(String::as_str) {
+                Some("floor") => 0.0,
+                Some("ceiling") => 180.0,
+                _ => 90.0,
+            };
+            let base = vec![Move::Spin(1, heading(facing), MIDDLE), Move::Spin(0, tilt, MIDDLE)];
+            let handle = with(base.clone(), Move::Spin(0, power * 6.0, [8.0, 1.0, 8.0]));
+            vec![posed("analog_lever/handle", handle), glowing(posed("analog_lever/indicator", base), power / 15.0)]
+        }
+        "pulse_repeater" | "pulse_extender" | "pulse_timer" => {
+            vec![glowing(part("diodes/indicator", (0, 0)), f32::from(u8::from(yes("powering"))))]
+        }
+        "track_signal" => vec![part("track_signal/indicator_off", (0, 0))],
+        "small_bogey" | "large_bogey" => bogey(plain == "large_bogey", axis),
+        "factory_gauge" => panels(props, deco),
+        _ if name.ends_with("_postbox") => vec![part("package_postbox/flag", from_south(facing ^ 1))],
         "spout" => ["top", "middle", "bottom"].map(|one| part(&format!("spout/{one}"), (0, 0))).into(),
         _ => {
             let color = name.strip_suffix("_toolbox")?;
@@ -313,7 +511,7 @@ pub fn parts(block: &str, props: &HashMap<String, String>) -> Option<Vec<Part>> 
 }
 
 pub fn alone(block: &str) -> bool {
-    block == "create:belt"
+    matches!(block, "create:belt" | "create:factory_gauge")
 }
 
 fn rows(masks: &[usize], room: usize, folder: &str) -> Vec<String> {

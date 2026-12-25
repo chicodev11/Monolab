@@ -150,6 +150,18 @@ struct Worn {
     profile: Option<fastnbt::Value>,
     #[serde(rename = "SkullOwner")]
     owner: Option<fastnbt::Value>,
+    #[serde(rename = "Connections")]
+    connections: Option<fastnbt::Value>,
+    #[serde(rename = "DefaultYaw")]
+    yaw: Option<fastnbt::Value>,
+    #[serde(rename = "State")]
+    power: Option<fastnbt::Value>,
+    #[serde(rename = "Restocker")]
+    restocker: Option<fastnbt::Value>,
+    top_left: Option<fastnbt::Value>,
+    top_right: Option<fastnbt::Value>,
+    bottom_left: Option<fastnbt::Value>,
+    bottom_right: Option<fastnbt::Value>,
 }
 
 impl Worn {
@@ -168,6 +180,19 @@ impl Worn {
         }
         if name == "minecraft:player_head" || name == "minecraft:player_wall_head" {
             return super::deco::head(self.profile.as_ref().or(self.owner.as_ref())?);
+        }
+        let told = |one: &Option<fastnbt::Value>| one.as_ref().and_then(fastnbt::Value::as_f64).filter(|one| one.is_finite());
+        match name.as_str() {
+            "create:schematicannon" => return told(&self.yaw).map(|one| format!("yaw.{}", one.round() as i32)),
+            "create:analog_lever" => return told(&self.power).map(|one| format!("power.{}", one as i32)),
+            "create:factory_gauge" => {
+                let slots = [&self.top_left, &self.top_right, &self.bottom_left, &self.bottom_right].map(Option::as_ref);
+                return super::rails::panels(slots, told(&self.restocker).is_some_and(|one| one != 0.0));
+            }
+            _ => {}
+        }
+        if name.contains("track") || name == "create:chain_conveyor" {
+            return super::rails::joined(&name, self.connections.as_ref()?);
         }
         None
     }
