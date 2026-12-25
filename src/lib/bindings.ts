@@ -691,6 +691,8 @@ export const commands = {
 	listLauncherInstances: () => __TAURI_INVOKE<LauncherInstance[]>("list_launcher_instances"),
 	readLauncherInstance: (id: string) => __TAURI_INVOKE<LauncherContents>("read_launcher_instance", { id }),
 	createFromLauncher: (input: LauncherCreateInput) => __TAURI_INVOKE<InstanceView>("create_from_launcher", { input }),
+	compareWithLauncher: (id: string, instance: string) => __TAURI_INVOKE<MatchView>("compare_with_launcher", { id, instance }),
+	matchWithLauncher: (input: MatchInput) => __TAURI_INVOKE<null>("match_with_launcher", { input }),
 };
 
 export type Account = {
@@ -2188,6 +2190,31 @@ export type Masked = {
 	ips: number,
 	paths: number,
 	secrets: number,
+};
+
+export type MatchFile = {
+	file: string,
+	version: string,
+};
+
+export type MatchInput = {
+	id: string,
+	instance: string,
+	toServer: boolean,
+	take: string[],
+	remove: string[],
+};
+
+export type MatchRow = {
+	id: string,
+	name: string,
+	server: MatchFile | null,
+	instance: MatchFile | null,
+};
+
+export type MatchView = {
+	rows: MatchRow[],
+	guessed: boolean,
 };
 
 export type Miner = {

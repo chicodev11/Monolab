@@ -10,6 +10,7 @@ import { withShownNames } from "../lib/serverName";
 import { useState, useEffect, useRef, useCallback, useLayoutEffect, useMemo, Suspense } from "react";
 import { wantsPlayerName, usageSlot, ghostSuffix } from "../lib/console";
 import { commands } from "../lib/ipc";
+import { linkInstance } from "../lib/instanceLink";
 import { discordPresence } from "../lib/presence";
 import { settingLabel, settingValue } from "../lib/settingsImport";
 import { panelKindName } from "../lib/panelKind";
@@ -2866,6 +2867,8 @@ ${payload.plugin}`;
     setCreateOperationId(null);
     setDownload(null);
     if (ok && (await moveToChosenHost(before, from.name, host))) {
+      const made = instancesRef.current.find((instance) => !before.has(instance.id));
+      if (made) linkInstance(made.id, from.id);
       celebrateCreatedServer(before);
       resetForm();
     }

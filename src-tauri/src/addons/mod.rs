@@ -9,6 +9,7 @@ pub mod friendpack;
 pub mod integrations;
 pub mod launcher;
 pub mod market;
+pub mod matching;
 pub mod pumpkin;
 
 use serde::Serialize;

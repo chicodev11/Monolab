@@ -8,13 +8,13 @@ static TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0)
 const MOST_ICON: u64 = 4 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq)]
-struct Profile {
+pub(super) struct Profile {
     id: String,
-    name: String,
-    folder: PathBuf,
+    pub name: String,
+    pub folder: PathBuf,
     icon: Option<PathBuf>,
-    version: String,
-    loader: String,
+    pub version: String,
+    pub loader: String,
     build: String,
 }
 
@@ -67,7 +67,7 @@ struct Facts {
     unsupported: bool,
 }
 
-fn core_of(loader: &str) -> &'static str {
+pub(super) fn core_of(loader: &str) -> &'static str {
     match loader.to_lowercase().as_str() {
         "fabric" => "Fabric",
         "neoforge" | "neo_forge" => "NeoForge",
@@ -78,6 +78,10 @@ fn core_of(loader: &str) -> &'static str {
 }
 
 fn home(app: &AppHandle) -> Result<PathBuf, String> {
+    #[cfg(debug_assertions)]
+    if let Some(chosen) = std::env::var_os("MONOLAB_MODRINTH_HOME") {
+        return Ok(PathBuf::from(chosen));
+    }
     Ok(app.path().data_dir().map_err(|error| error.to_string())?.join("ModrinthApp"))
 }
 
@@ -168,7 +172,7 @@ fn profiles(app: &AppHandle) -> Result<Vec<Profile>, String> {
     with_copy(app, |book, home| read_book(book, home).map_err(|error| format!("Could not read the Modrinth App's list: {error}")))
 }
 
-fn profile(app: &AppHandle, id: &str) -> Result<(Profile, HashMap<String, String>), String> {
+pub(super) fn profile(app: &AppHandle, id: &str) -> Result<(Profile, HashMap<String, String>), String> {
     with_copy(app, |book, home| {
         let all = read_book(book, home).map_err(|error| format!("Could not read the Modrinth App's list: {error}"))?;
         let found = all.into_iter().find(|one| one.id == id).ok_or("This instance is no longer in the Modrinth App.")?;
@@ -189,7 +193,7 @@ fn small(path: &Path) -> Option<Vec<u8>> {
     Some(png.into_inner())
 }
 
-fn jars(folder: &Path) -> Vec<String> {
+pub(super) fn jars(folder: &Path) -> Vec<String> {
     let mut found: Vec<String> = fs::read_dir(folder.join("mods"))
         .into_iter()
         .flatten()
@@ -231,7 +235,7 @@ fn on_server(all: &[Facts]) -> HashSet<String> {
     kept.into_iter().map(|one| one.file.clone()).collect()
 }
 
-fn libraries(chosen: &[PathBuf], left: &[PathBuf], into: &Path) -> Result<Vec<String>, String> {
+pub(super) fn libraries(chosen: &[PathBuf], left: &[PathBuf], into: &Path) -> Result<Vec<String>, String> {
     let mut have: HashSet<String> = HashSet::new();
     let mut needs: HashSet<String> = HashSet::new();
     let mut take = |one: addons::Bundled, have: &mut HashSet<String>| {
@@ -273,7 +277,7 @@ fn libraries(chosen: &[PathBuf], left: &[PathBuf], into: &Path) -> Result<Vec<St
     Ok(added)
 }
 
-fn file_of(path: &Path) -> String {
+pub(super) fn file_of(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().to_string()
 }
 
@@ -307,32 +311,39 @@ pub fn list_launcher_instances(app: AppHandle) -> Result<Vec<LauncherInstance>, 
     }))
 }
 
+pub(super) fn sorted(one: &Profile, projects: &HashMap<String, String>) -> (Vec<(String, addons::JarFacts)>, HashSet<String>, bool) {
+    let read = in_parallel(jars(&one.folder), |file| {
+        let facts = addons::read_jar(&one.folder.join("mods").join(&file), "mod");
+        (file, facts)
+    });
+    let project = |file: &str| projects.get(&format!("mods/{file}")).map(String::as_str);
+    let known: HashSet<&str> = read.iter().filter_map(|(file, _)| project(file)).collect();
+    let bad = if known.is_empty() { Some(HashSet::new()) } else { unsupported(&known) };
+    let sides: Vec<Facts> = read
+        .iter()
+        .map(|(file, facts)| Facts {
+            file: file.clone(),
+            ids: facts.ids.clone(),
+            needs: facts.needs.clone(),
+            client: facts.client_only,
+            unsupported: match (&bad, project(file)) {
+                (Some(bad), Some(project)) => bad.contains(project),
+                _ => !addons::commands::addon_compatibility(file, "mod", false).is_empty(),
+            },
+        })
+        .collect();
+    let kept = on_server(&sides);
+    let guessed = bad.is_none();
+    drop(sides);
+    (read, kept, guessed)
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn read_launcher_instance(app: AppHandle, id: String) -> Result<LauncherContents, String> {
     off_runtime(|| {
         let (one, projects) = profile(&app, &id)?;
-        let read = in_parallel(jars(&one.folder), |file| {
-            let facts = addons::read_jar(&one.folder.join("mods").join(&file), "mod");
-            (file, facts)
-        });
-        let project = |file: &str| projects.get(&format!("mods/{file}")).map(String::as_str);
-        let known: HashSet<&str> = read.iter().filter_map(|(file, _)| project(file)).collect();
-        let bad = if known.is_empty() { Some(HashSet::new()) } else { unsupported(&known) };
-        let sides: Vec<Facts> = read
-            .iter()
-            .map(|(file, facts)| Facts {
-                file: file.clone(),
-                ids: facts.ids.clone(),
-                needs: facts.needs.clone(),
-                client: facts.client_only,
-                unsupported: match (&bad, project(file)) {
-                    (Some(bad), Some(project)) => bad.contains(project),
-                    _ => !addons::commands::addon_compatibility(file, "mod", false).is_empty(),
-                },
-            })
-            .collect();
-        let kept = on_server(&sides);
+        let (read, kept, guessed) = sorted(&one, &projects);
         let mut mods: Vec<LauncherMod> = read
             .into_iter()
             .map(|(file, facts)| LauncherMod {
@@ -344,7 +355,7 @@ pub async fn read_launcher_instance(app: AppHandle, id: String) -> Result<Launch
             })
             .collect();
         mods.sort_by_key(|one| one.name.to_lowercase());
-        Ok(LauncherContents { mods, worlds: worlds(&one.folder), guessed: bad.is_none() })
+        Ok(LauncherContents { mods, worlds: worlds(&one.folder), guessed })
     })
 }
 

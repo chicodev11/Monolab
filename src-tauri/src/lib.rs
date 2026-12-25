@@ -6211,7 +6211,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             create_from_modpack,
             addons::launcher::list_launcher_instances,
             addons::launcher::read_launcher_instance,
-            addons::launcher::create_from_launcher
+            addons::launcher::create_from_launcher,
+            addons::matching::compare_with_launcher,
+            addons::matching::match_with_launcher
         ])
 }
 

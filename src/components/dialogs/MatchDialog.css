@@ -1,0 +1,6 @@
+.modal-backdrop.roomy .add-modal.match-dialog { display: grid; gap: 16px; width: min(680px, 100%); max-height: min(86vh, 820px); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.match-body { display: grid; align-content: start; gap: 20px; min-height: 0; overflow-y: auto; }
+.match-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.match-top > .dropdown { flex: 1 1 220px; min-width: 0; }
+.match-foot { display: flex; align-items: center; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
+.match-foot > span { flex: 1; min-width: 0; color: var(--text-3); font-size: var(--fs-label); }

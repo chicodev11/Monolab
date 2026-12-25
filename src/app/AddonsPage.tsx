@@ -16,6 +16,7 @@ import { TeamStorage } from "../components/team/TeamStorage";
 import { ProposalsPanel } from "../components/servers/ProposalsPanel";
 import { VersionDialog } from "../components/dialogs/VersionDialog";
 import { BringDialog } from "../components/dialogs/BringDialog";
+import { MatchDialog } from "../components/dialogs/MatchDialog";
 import { DiskDialog } from "../components/dialogs/DiskDialog";
 import { UpdateDialog } from "../components/dialogs/UpdateDialog";
 import { tr, trBack } from "../lib/i18n";
@@ -59,6 +60,7 @@ export function AddonsPage({ app }: { app: AppController }) {
   const [addonView, setAddonView] = useState(() => localStorage.getItem("monolab-addon-view") ?? "none");
   const [folded, setFolded] = useState<string[]>([]);
   const [wideConsole, setWideConsole] = useState(false);
+  const [matching, setMatching] = useState(false);
   const [showCards, setShowCards] = useState(() => localStorage.getItem("monolab-console-cards") !== "0");
   const toggleCards = () => {
     setShowCards(!showCards);
@@ -888,6 +890,17 @@ export function AddonsPage({ app }: { app: AppController }) {
           }}
         />
       )}
+      {matching && selected && (
+        <MatchDialog
+          server={selected}
+          onClose={() => setMatching(false)}
+          onDone={(message) => {
+            setMatching(false);
+            setNotice(message);
+            void refreshAddons(selected).catch(() => {});
+          }}
+        />
+      )}
       {compareOpen && selected && (
         <BringDialog
           current={selected}
@@ -1133,6 +1146,16 @@ export function AddonsPage({ app }: { app: AppController }) {
                     >
                       <Icon name="archive" />
                       {tr("Modpack")}
+                    </button>
+                  )}
+                  {!onWeb && !selected.remoteHost && !selected.panelHost && ["Fabric", "NeoForge", "Forge"].includes(selected.core) && (
+                    <button
+                      className="button ghost small"
+                      data-tip={tr("Compare the mods with an instance in the Modrinth App and make them the same.")}
+                      onClick={() => setMatching(true)}
+                    >
+                      <Icon name="package" />
+                      {tr("Match with an instance")}
                     </button>
                   )}
                   <span className="wb-split">
