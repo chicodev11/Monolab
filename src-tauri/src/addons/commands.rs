@@ -1038,7 +1038,7 @@ pub(crate) async fn market_updates(app: AppHandle, id: String) -> Result<Vec<Mar
     .map_err(|error| error.to_string())?
 }
 
-fn addon_compatibility(file_name: &str, kind: &str, client_only: bool) -> String {
+pub(crate) fn addon_compatibility(file_name: &str, kind: &str, client_only: bool) -> String {
     if kind == "plugin" {
         return String::new();
     }
@@ -1954,6 +1954,38 @@ pub(crate) async fn import_mrpack(app: AppHandle, state: State<'_, AppState>, in
     Ok(mods)
 }
 
+pub(crate) fn create_for_target(app: &AppHandle, target: &ModpackTarget, memory: u32, operation_id: &str) -> Result<InstanceView, String> {
+    let make = |build: String| {
+        create_instance(
+            app.clone(),
+            app.state(),
+            CreateInstanceInput {
+                name: target.name.clone(),
+                core: target.core.clone(),
+                version: target.version.clone(),
+                core_build: build,
+                max_memory_mib: memory,
+                min_memory_mib: memory,
+                eula_accepted: true,
+                operation_id: operation_id.to_string(),
+            },
+        )
+    };
+    match make(target.build.clone()) {
+        Err(error) if !target.build.is_empty() && error.contains("not found") => make(String::new()),
+        made => made,
+    }
+}
+
+pub(crate) fn drop_created(app: &AppHandle, view: &InstanceView) {
+    let _store = lock_instance_store();
+    if let Ok(mut instances) = load_instances(app) {
+        instances.retain(|one| one.id != view.instance.id);
+        let _ = save_instances(app, &instances);
+    }
+    let _ = fs::remove_dir_all(&view.instance.path);
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn create_from_modpack(app: AppHandle, state: State<'_, AppState>, input: ModpackCreateInput) -> Result<InstanceView, String> {
@@ -1964,35 +1996,10 @@ pub(crate) fn create_from_modpack(app: AppHandle, state: State<'_, AppState>, in
     };
     let index = mrpack_index(Path::new(&path))?;
     let target = modpack_target(&index)?;
-    let make = |build: String| {
-        create_instance(
-            app.clone(),
-            app.state(),
-            CreateInstanceInput {
-                name: target.name.clone(),
-                core: target.core.clone(),
-                version: target.version.clone(),
-                core_build: build,
-                max_memory_mib: input.max_memory_mib,
-                min_memory_mib: input.max_memory_mib,
-                eula_accepted: true,
-                operation_id: input.operation_id.clone(),
-            },
-        )
-    };
-    let view = match make(target.build.clone()) {
-        Ok(view) => view,
-        Err(error) if !target.build.is_empty() && error.contains("not found") => make(String::new())?,
-        Err(error) => return Err(error),
-    };
+    let view = create_for_target(&app, &target, input.max_memory_mib, &input.operation_id)?;
     let put = import_mrpack_local(app.clone(), state, MrpackImportInput { id: view.instance.id.clone(), path, include_client_only: false });
     if let Err(error) = put {
-        let _store = lock_instance_store();
-        if let Ok(mut instances) = load_instances(&app) {
-            instances.retain(|one| one.id != view.instance.id);
-            let _ = save_instances(&app, &instances);
-        }
-        let _ = fs::remove_dir_all(&view.instance.path);
+        drop_created(&app, &view);
         return Err(format!("The mods could not be installed, so the server was not created: {error}"));
     }
     Ok(view)

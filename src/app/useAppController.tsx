@@ -14,7 +14,7 @@ import { discordPresence } from "../lib/presence";
 import { settingLabel, settingValue } from "../lib/settingsImport";
 import { panelKindName } from "../lib/panelKind";
 import { onRetried, useJobs, startJobEvents, setServerNames, isCancelled } from "../lib/jobs";
-import type { LagDiagnosis, SshHostView, PanelHostView, MarketUpdate, FileView, LagFinding, AppRelease } from "../lib/bindings";
+import type { LagDiagnosis, LauncherInstance, SshHostView, PanelHostView, MarketUpdate, FileView, LagFinding, AppRelease } from "../lib/bindings";
 import { lagLine, type LagAction } from "../lib/lag";
 import { liveSaved } from "../lib/liveSessions";
 import { useServerGlyphs } from "../components/studio/studioGlyphs";
@@ -435,7 +435,7 @@ export function useAppController() {
     setSettingsTab("account");
     setModal("settings");
   }, [setModal]);
-  const [createStep, setCreateStep] = useState<"pick" | "core" | "modpack" | "import">("pick");
+  const [createStep, setCreateStep] = useState<"pick" | "core" | "modpack" | "instance" | "import">("pick");
   const [createSnapshots, setCreateSnapshots] = useState(false);
   const [upgradeSnapshots, setUpgradeSnapshots] = useState(false);
   const [createWhere, setCreateWhere] = useState("local");
@@ -2843,6 +2843,29 @@ ${payload.plugin}`;
     setCreateOperationId(null);
     setDownload(null);
     if (ok && (await moveToChosenHost(before, hit.title, host))) {
+      celebrateCreatedServer(before);
+      resetForm();
+    }
+  }
+  async function createFromLauncher(from: LauncherInstance, mods: string[], world: string, host = createWhere, memory = form.maxMemoryMib) {
+    lastCreate.current = () => createFromLauncher(from, mods, world, host, memory);
+    const before = new Set(instancesRef.current.map((instance) => instance.id));
+    const operationId = crypto.randomUUID();
+    setCreating(true);
+    if (!(await chosenHostAnswers(host))) return;
+    setPackCreating(from.name);
+    setCreateOperationId(operationId);
+    setDownload({ stage: "resolving", core: from.core, version: from.version });
+    setModal("none");
+    const ok = await call(
+      () => commands.createFromLauncher({ id: from.id, mods, world, operationId, maxMemoryMib: memory }),
+      tr("Created server {0}!", [from.name]),
+    );
+    setCreating(false);
+    setPackCreating(null);
+    setCreateOperationId(null);
+    setDownload(null);
+    if (ok && (await moveToChosenHost(before, from.name, host))) {
       celebrateCreatedServer(before);
       resetForm();
     }
@@ -5842,6 +5865,7 @@ ${payload.plugin}`;
     createFromModpack,
     retryCreate,
     createFromModpackFile,
+    createFromLauncher,
     createOperationId,
     createSnapshots,
     createStep,

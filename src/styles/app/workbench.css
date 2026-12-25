@@ -1062,6 +1062,14 @@ button.srv-hero-fact:hover { color: var(--text); }
 }
 .import-remote { flex: 1 0 100%; min-width: 0; }
 .create-pack { display: grid; gap: 12px; }
+.create-instance { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.create-instance > div { display: grid; gap: 2px; min-width: 0; }
+.create-instance small { color: var(--text-3); }
+.create-guess { margin: 0; }
+.create-mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--r-md); }
+.create-mod { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.create-mod strong { font-weight: 500; }
+.create-mod small { color: var(--text-3); }
 .web-page { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(340px, 1fr); gap: 16px; align-items: start; }
 .web-port-input { width: 120px; height: 40px; }
 .create-dialog { display: flex; min-height: 0; flex: 1; flex-direction: column; }

@@ -688,6 +688,9 @@ export const commands = {
 	vpsTunnelStart: (id: string, host: string, port: number) => __TAURI_INVOKE<VpsTunnel>("vps_tunnel_start", { id, host, port }),
 	vpsTunnelStop: (id: string, forget: boolean) => __TAURI_INVOKE<VpsTunnel>("vps_tunnel_stop", { id, forget }),
 	createFromModpack: (input: ModpackCreateInput) => __TAURI_INVOKE<InstanceView>("create_from_modpack", { input }),
+	listLauncherInstances: () => __TAURI_INVOKE<LauncherInstance[]>("list_launcher_instances"),
+	readLauncherInstance: (id: string) => __TAURI_INVOKE<LauncherContents>("read_launcher_instance", { id }),
+	createFromLauncher: (input: LauncherCreateInput) => __TAURI_INVOKE<InstanceView>("create_from_launcher", { input }),
 };
 
 export type Account = {
@@ -1941,6 +1944,36 @@ export type LaunchSettingsInput = {
 	javaPath?: string,
 	memoryDefault?: boolean,
 	jvmDefault?: boolean,
+};
+
+export type LauncherContents = {
+	mods: LauncherMod[],
+	worlds: string[],
+	guessed: boolean,
+};
+
+export type LauncherCreateInput = {
+	id: string,
+	mods: string[],
+	world?: string,
+	operationId?: string,
+	maxMemoryMib?: number,
+};
+
+export type LauncherInstance = {
+	id: string,
+	name: string,
+	version: string,
+	core: string,
+	icon: string | null,
+};
+
+export type LauncherMod = {
+	file: string,
+	name: string,
+	version: string,
+	icon: string | null,
+	server: boolean,
 };
 
 export type Listing = {

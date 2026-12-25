@@ -1,18 +1,19 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { commands } from "../../lib/ipc";
+import type { LauncherContents, LauncherInstance } from "../../lib/bindings";
 import { onWeb } from "../../lib/bridge";
 import { Icon } from "../../components/ui/Icon";
 import { CoreIcon } from "../../components/ui/CoreIcon";
 import { Dropdown } from "../../components/ui/Dropdown";
 import { has, PUMPKIN_FORK, versionLabel, kindOf } from "../../lib/kinds";
-import { tr } from "../../lib/i18n";
-import { Skeleton, List, ListRow, SegmentedControl } from "../../components/primitives";
+import { tr, trBack } from "../../lib/i18n";
+import { Checkbox, EmptyState, Skeleton, List, ListRow, SegmentedControl } from "../../components/primitives";
 import { isProxy, roughSize, fileSize } from "../../lib/format";
 import { compactCount, cores } from "../shared";
 import { ImportChoices } from "./Import";
 import type { AppController } from "../useAppController";
 
-function Shell({ app, children, note, action }: { app: AppController; children: ReactNode; note?: ReactNode; action?: ReactNode }) {
+function Shell({ app, children, note, action, onBack }: { app: AppController; children: ReactNode; note?: ReactNode; action?: ReactNode; onBack?: () => void }) {
   const { createStep, setCreateStep } = app;
   return (
     <div className="create-dialog">
@@ -21,7 +22,7 @@ function Shell({ app, children, note, action }: { app: AppController; children: 
       {createStep !== "pick" && (
         <div className="create-foot">
           <span className="consent-note">{note}</span>
-          <button type="button" className="button secondary step-back" onClick={() => setCreateStep("pick")}>
+          <button type="button" className="button secondary step-back" onClick={() => (onBack ? onBack() : setCreateStep("pick"))}>
             <Icon name="arrow" />
             {tr("Back")}
           </button>
@@ -82,6 +83,7 @@ function PickStep({ app }: { app: AppController }) {
       },
     },
     { icon: "upload", title: tr("Upload a modpack"), hint: tr("From a .mrpack file."), go: () => void createFromModpackFile() },
+    ...(onWeb ? [] : [{ icon: "package", title: tr("Modrinth App instance"), hint: tr("Use the mods and world of an instance on this computer."), go: () => setCreateStep("instance") }]),
     { icon: "import", title: tr("Import a server"), hint: tr("Folder, zip, jar or SSH."), go: () => setCreateStep("import") },
   ];
   return (
@@ -248,6 +250,159 @@ function PackStep({ app }: { app: AppController }) {
   );
 }
 
+const NEW_WORLD = "";
+
+function InstanceMark({ icon }: { icon: string | null }) {
+  return icon ? <img className="pack-icon" src={icon} alt="" /> : <span className="pack-icon"><Icon name="package" /></span>;
+}
+
+function InstanceStep({ app }: { app: AppController }) {
+  const { createFromLauncher, creating } = app;
+  const [all, setAll] = useState<LauncherInstance[] | null>(null);
+  const [picked, setPicked] = useState<LauncherInstance | null>(null);
+  const [inside, setInside] = useState<LauncherContents | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [world, setWorld] = useState(NEW_WORLD);
+  const [trouble, setTrouble] = useState("");
+
+  useEffect(() => {
+    let gone = false;
+    commands.listLauncherInstances().then(
+      (found) => !gone && setAll(found),
+      (cause) => !gone && setTrouble(trBack(String(cause))),
+    );
+    return () => {
+      gone = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!picked) return;
+    let gone = false;
+    commands.readLauncherInstance(picked.id).then(
+      (found) => {
+        if (gone) return;
+        setInside(found);
+        setChosen(new Set(found.mods.filter((one) => one.server).map((one) => one.file)));
+      },
+      (cause) => !gone && setTrouble(trBack(String(cause))),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [picked]);
+
+  const leave = () => {
+    setPicked(null);
+    setInside(null);
+    setWorld(NEW_WORLD);
+    setTrouble("");
+  };
+  const toggle = (file: string) =>
+    setChosen((was) => {
+      const next = new Set(was);
+      if (!next.delete(file)) next.add(file);
+      return next;
+    });
+
+  if (!picked)
+    return (
+      <Shell app={app}>
+        {trouble ? (
+          <EmptyState icon="alert" title={tr("The Modrinth App's instances could not be read.")} hint={trouble} />
+        ) : !all ? (
+          <div className="pack-skeletons">{[1, 2, 3, 4].map((k) => <Skeleton height={56} key={k} />)}</div>
+        ) : all.length ? (
+          <List className="pack-list">
+            {all.map((one) => (
+              <ListRow
+                key={one.id}
+                disabled={!one.core}
+                onClick={() => setPicked(one)}
+                leading={<InstanceMark icon={one.icon} />}
+                title={one.name}
+                subtitle={one.core ? `${one.core} ${one.version}` : tr("Only Fabric, NeoForge, Forge and vanilla instances can become a server.")}
+              />
+            ))}
+          </List>
+        ) : (
+          <EmptyState icon="package" title={tr("No instances found")} hint={tr("Install an instance in the Modrinth App and it shows up here.")} />
+        )}
+      </Shell>
+    );
+
+  const groups = inside
+    ? [
+        { key: "server", title: tr("Works on a server"), mods: inside.mods.filter((one) => one.server) },
+        { key: "game", title: tr("Only for the game"), mods: inside.mods.filter((one) => !one.server) },
+      ].filter((one) => one.mods.length)
+    : [];
+  return (
+    <Shell
+      app={app}
+      onBack={leave}
+      note={tr("Creating accepts the Minecraft EULA.")}
+      action={
+        <button
+          type="button"
+          className="button primary create-go"
+          disabled={creating || !inside}
+          data-tip={creating ? tr("Wait until it finishes.") : !inside ? tr("Loading…") : undefined}
+          onClick={() => void createFromLauncher(picked, [...chosen], world)}
+        >
+          <Icon name="plus" />
+          {tr("Create")}
+        </button>
+      }
+    >
+      <div className="create-fields">
+        <div className="create-instance">
+          <InstanceMark icon={picked.icon} />
+          <div>
+            <strong>{picked.name}</strong>
+            <small>{picked.core} {picked.version}</small>
+          </div>
+        </div>
+        {trouble ? (
+          <EmptyState icon="alert" title={tr("This instance could not be read.")} hint={trouble} />
+        ) : !inside ? (
+          <div className="pack-skeletons">{[1, 2, 3, 4].map((k) => <Skeleton height={44} key={k} />)}</div>
+        ) : (
+          <>
+            {inside.worlds.length > 0 && (
+              <div className="create-field">
+                <span>{tr("World")}</span>
+                <Dropdown
+                  value={world}
+                  options={[{ value: NEW_WORLD, label: tr("New world") }, ...inside.worlds.map((name) => ({ value: name, label: name }))]}
+                  onChange={setWorld}
+                />
+              </div>
+            )}
+            <WhereField app={app} />
+            {inside.guessed && <p className="muted create-guess">{tr("Modrinth could not be reached, so some mods may be sorted wrongly.")}</p>}
+            {groups.map((group) => (
+              <div className="create-field" key={group.key} role="group" aria-label={group.title}>
+                <span>{group.title}</span>
+                <div className="create-mods">
+                  {group.mods.map((one) => (
+                    <Checkbox
+                      key={one.file}
+                      checked={chosen.has(one.file)}
+                      onChange={() => toggle(one.file)}
+                      label={<span className="create-mod"><strong>{one.name}</strong><small>{one.version || one.file}</small></span>}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
 export function CreateWizard({ app }: { app: AppController }) {
   const { create, createStep, creating, form, modal, versionsBusy } = app;
   if (modal !== "create") return null;
@@ -259,6 +414,7 @@ export function CreateWizard({ app }: { app: AppController }) {
         <PackStep app={app} />
       </Shell>
     );
+  if (createStep === "instance") return <InstanceStep app={app} />;
   if (createStep === "import")
     return (
       <Shell app={app}>

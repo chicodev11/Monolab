@@ -7,6 +7,7 @@ pub mod extensions;
 pub mod forks;
 pub mod friendpack;
 pub mod integrations;
+pub mod launcher;
 pub mod market;
 pub mod pumpkin;
 
@@ -419,13 +420,7 @@ fn read_jar_now(path: &Path, kind: &str) -> JarFacts {
         (fallback.clone(), "No metadata".into())
     };
 
-    let client_only = found
-        .fabric
-        .as_deref()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
-        .and_then(|value| value.get("environment").and_then(|value| value.as_str()).map(str::to_owned))
-        .is_some_and(|environment| environment.eq_ignore_ascii_case("client"));
-
+    let client_only = client_only(&found);
     let icon = icon_from(&mut zip, &found);
     let (ids, needs) = links_from(&found);
     JarFacts { display_name, version, metadata, listed_name, client_only, icon, ids, needs }
@@ -450,6 +445,57 @@ pub fn identity_of_bytes(bytes: &[u8], fallback: &str) -> Option<(String, String
         return None;
     }
     Some(identity_from(&found, fallback))
+}
+
+pub struct Bundled {
+    pub file: String,
+    pub id: String,
+    pub version: String,
+    pub ids: Vec<String>,
+    pub needs: Vec<String>,
+    pub client_only: bool,
+}
+
+pub fn bundled(bytes: &[u8], file: &str, visit: &mut dyn FnMut(Bundled, &[u8])) {
+    bundled_at(bytes, file, 0, visit);
+}
+
+fn bundled_at(bytes: &[u8], file: &str, depth: u8, visit: &mut dyn FnMut(Bundled, &[u8])) {
+    const DEEPEST: u8 = 4;
+    const MOST: u64 = 64 * 1024 * 1024;
+    let Ok(mut zip) = ZipArchive::new(std::io::Cursor::new(bytes)) else {
+        return;
+    };
+    let found = read_descriptors(&mut zip);
+    let (id, _, version) = identity_from(&found, file);
+    let (ids, needs) = links_from(&found);
+    let client_only = client_only(&found);
+    visit(Bundled { file: file.to_string(), id: id.to_lowercase(), version, ids, needs, client_only }, bytes);
+    if depth == DEEPEST {
+        return;
+    }
+    let inner: Vec<String> = zip
+        .file_names()
+        .filter_map(|name| name.ok().map(|name| name.to_string()))
+        .filter(|name| (name.starts_with("META-INF/jars/") || name.starts_with("META-INF/jarjar/")) && name.ends_with(".jar"))
+        .collect();
+    for name in inner {
+        let mut held = Vec::new();
+        let read =
+            zip.by_name(&name).ok().and_then(|entry| std::io::Read::read_to_end(&mut std::io::Read::take(entry, MOST), &mut held).ok());
+        if read.is_some() {
+            bundled_at(&held, name.rsplit('/').next().unwrap_or(&name), depth + 1, visit);
+        }
+    }
+}
+
+fn client_only(found: &Descriptors) -> bool {
+    found
+        .fabric
+        .as_deref()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        .and_then(|value| value.get("environment").and_then(|value| value.as_str()).map(str::to_owned))
+        .is_some_and(|environment| environment.eq_ignore_ascii_case("client"))
 }
 
 fn mod_from_toml(text: &str) -> Option<(String, String, String)> {

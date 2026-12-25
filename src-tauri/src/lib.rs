@@ -6208,7 +6208,10 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             names_refresh,
             vps_tunnel_start,
             vps_tunnel_stop,
-            create_from_modpack
+            create_from_modpack,
+            addons::launcher::list_launcher_instances,
+            addons::launcher::read_launcher_instance,
+            addons::launcher::create_from_launcher
         ])
 }
 

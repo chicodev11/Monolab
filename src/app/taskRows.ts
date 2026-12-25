@@ -25,6 +25,10 @@ function createRow(app: AppController): TaskRow {
   const stage =
     download?.stage === "pack"
       ? tr("Downloading modpack")
+      : download?.stage === "copy-mods"
+        ? tr("Copying mods {0} / {1}", [download.received ?? 0, download.total ?? 0])
+      : download?.stage === "copy-world"
+        ? tr("Copying the world")
       : download?.stage === "mods"
         ? tr("Downloading mods {0} / {1}", [download.received ?? 0, download.total ?? 0])
         : download?.stage === "resolving"
