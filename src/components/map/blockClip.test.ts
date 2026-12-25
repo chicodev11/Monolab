@@ -58,4 +58,9 @@ describe("pasting", () => {
     expect(topOf(box, cells)).toBe(61);
     expect(clipOf("a", box, cells, [1, 60, 0, 2, 61, 0])).toMatchObject({ width: 2, height: 2, depth: 1, blocks: 2, names: ["minecraft:air", "minecraft:dirt"] });
   });
+
+  it("copies a copycat without what it wears", () => {
+    const box = { x: 0, y: 0, z: 0, width: 2, height: 1, depth: 1, names: ["minecraft:air", "create:copycat_panel[facing=up,wears=minecraft:oak_log..axis.y]", "create:copycat[wears=minecraft:stone]"] };
+    expect(clipOf("a", box, new Uint16Array([1, 2]), [0, 0, 0, 1, 0, 0]).names).toEqual(["minecraft:air", "create:copycat_panel[facing=up]", "create:copycat"]);
+  });
 });

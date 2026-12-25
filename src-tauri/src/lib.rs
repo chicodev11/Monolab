@@ -5739,6 +5739,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             block_skins,
             player_skins,
             mob_skins,
+            mod_mobs,
             proxy_network,
             link_proxy,
             backup_entry_text,

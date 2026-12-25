@@ -7,7 +7,7 @@ import { gripOf } from "./playerModel";
 import type { MobBook } from "./mobBook";
 import { Track, type Playback, type Pose } from "./motion";
 import { nameLabel } from "./nameLabel";
-import { boundsOf, figureOf } from "./mobModels";
+import { boundsOf, figureOf, isOwn } from "./mobModels";
 
 const BUBBLE_MS = 6000;
 const DROPS = 700;
@@ -156,7 +156,7 @@ export class LiveThings {
       this.free(one);
     }
     const figure = figureOf(layers, true);
-    figure.scale.setScalar(thing.size);
+    figure.scale.setScalar(isOwn(thing.kind) ? 1 : thing.size);
     figure.userData.figure = true;
     thing.root.add(figure);
     thing.dressed = true;

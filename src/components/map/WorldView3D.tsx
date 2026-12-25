@@ -47,7 +47,7 @@ import { onWeb } from "../../lib/bridge";
 import { XRAY, XRAY_KINDS, XrayView, savePicks, savedPicks, wantedOf, xrayArea, type XrayKind } from "./xray";
 import { EyesSound } from "./eyesSound";
 import { lookAtProposal, useBlockProposals } from "../../lib/blockProposals";
-import { AIR, FIRST_BUILD, PICKED, areaOf, castCells, editOf, fullName, gives, passes, type Build, type Cell } from "./blockBuild";
+import { AIR, FIRST_BUILD, PICKED, areaOf, castCells, editOf, fullName, gives, passes, undressed, type Build, type Cell } from "./blockBuild";
 import { AgentBuildPanel, BuildDock, BuildPanel, CopyPanel, ProposalPanel, type Craft } from "./BuildPanel";
 import { editsOf, placedArea, sizeOf, useBlockClip } from "./blockClip";
 import { Ghost } from "./ghost";
@@ -1294,12 +1294,12 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       if (deep.shown !== null && y >= deep.shown) return AIR;
       const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
       const under = deep.shown === null ? null : deep.name(key, x, y, z);
-      if (under !== null) return under;
+      if (under !== null) return undressed(under);
       const { box, cells } = tiles.get(key) ?? {};
       if (!box || !cells) return AIR;
       const [lx, ly, lz] = [x - box.x, y - box.y, z - box.z];
       if (lx < 0 || ly < 0 || lz < 0 || lx >= box.width || ly >= box.height || lz >= box.depth) return AIR;
-      return box.names[cells[(ly * box.depth + lz) * box.width + lx]] ?? AIR;
+      return undressed(box.names[cells[(ly * box.depth + lz) * box.width + lx]] ?? AIR);
     };
     const aimed = (spot: { x: number; y: number }) => {
       const box = canvas.getBoundingClientRect();

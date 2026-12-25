@@ -36,9 +36,9 @@ impl<R: Read + Seek> Assets for ZipArchive<R> {
     }
 }
 
-trait Seekable: Read + Seek + Send {}
+pub(super) trait Seekable: Read + Seek + Send {}
 impl<T: Read + Seek + Send> Seekable for T {}
-type AnyZip = ZipArchive<Box<dyn Seekable>>;
+pub(super) type AnyZip = ZipArchive<Box<dyn Seekable>>;
 
 struct Source {
     path: PathBuf,
@@ -137,7 +137,7 @@ pub fn wanted(name: &str) -> bool {
         && [".json", ".png", ".obj", ".mtl"].iter().any(|end| name.ends_with(end))
 }
 
-fn open_zip(path: &Path, inner: Option<&str>) -> Option<AnyZip> {
+pub(super) fn open_zip(path: &Path, inner: Option<&str>) -> Option<AnyZip> {
     let file: Box<dyn Seekable> = Box::new(fs::File::open(path).ok()?);
     let mut zip = ZipArchive::new(file).ok()?;
     let Some(inner) = inner else { return Some(zip) };
@@ -145,7 +145,7 @@ fn open_zip(path: &Path, inner: Option<&str>) -> Option<AnyZip> {
     ZipArchive::new(bytes).ok()
 }
 
-fn names_of(zip: &AnyZip) -> Vec<String> {
+pub(super) fn names_of(zip: &AnyZip) -> Vec<String> {
     zip.file_names().filter_map(|name| name.ok().map(|one| one.into_owned())).collect()
 }
 

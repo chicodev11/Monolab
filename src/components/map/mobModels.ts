@@ -3,7 +3,7 @@ import shapes from "./mobShapes.json";
 
 type Node = { at?: number[]; turn?: number[]; size?: number; swing?: number; cubes?: number[][]; kids?: Node[] };
 type Shape = { wide: number; root: Node };
-type Kind = { shape: string; high: number; wide: number; over?: string; clear?: boolean; quarter?: boolean; lift?: number; reach?: boolean };
+type Kind = { shape: string; high: number; wide: number; over?: string; clear?: boolean; quarter?: boolean; lift?: number; reach?: boolean; own?: boolean };
 export type Piece = { geometry: THREE.BufferGeometry; at: THREE.Vector3; swing: number };
 
 const SHAPES = shapes as Record<string, Shape>;
@@ -11,6 +11,7 @@ const TALL = 24;
 
 const kind = (shape: string, high: number, wide: number, more: Partial<Kind> = {}): Kind => ({ shape, high, wide, ...more });
 
+const LEARNED = new Map<string, Kind>();
 const REACH = { reach: true };
 const BOAT = { quarter: true, lift: 0.375 };
 const HORSE = kind("horse", 1.6, 1.4);
@@ -73,7 +74,7 @@ export const MOBS: Record<string, Kind> = {
 };
 
 export function mobOf(name: string): Kind | null {
-  const known = MOBS[name];
+  const known = MOBS[name] ?? LEARNED.get(name);
   if (known) return known;
   if (!name.startsWith("minecraft:")) return null;
   if (name === "minecraft:chest_boat" || name.endsWith("_chest_boat")) return kind("chest_boat", 0.5625, 1.375, BOAT);
@@ -162,6 +163,29 @@ export function piecesOf(name: string, picture: { width: number; height: number 
   walk(shape.root, base, body);
   return body.list.length ? [pieceOf(body, new THREE.Vector3(), 0), ...limbs] : limbs;
 }
+
+export function learnMob(name: string, found: { shape: string; like: string }, picture: { width: number; height: number }) {
+  if (name.startsWith("minecraft:")) return false;
+  if (!found.shape) {
+    const like = mobOf(`minecraft:${found.like}`);
+    if (like) LEARNED.set(name, { ...like, over: undefined });
+    return !!like;
+  }
+  SHAPES[name] = JSON.parse(found.shape) as Shape;
+  const box = new THREE.Box3();
+  for (const { geometry, at } of piecesOf(name, picture)) {
+    geometry.computeBoundingBox();
+    if (geometry.boundingBox) box.union(geometry.boundingBox.translate(at));
+    geometry.dispose();
+  }
+  if (box.isEmpty()) return false;
+  const lift = box.min.y < -0.05 ? TALL / 16 - box.min.y : undefined;
+  const size = box.getSize(new THREE.Vector3());
+  LEARNED.set(name, { shape: name, high: size.y, wide: Math.min(size.x, size.z), lift, own: true });
+  return true;
+}
+
+export const isOwn = (name: string) => LEARNED.get(name)?.own ?? false;
 
 export type Figure = { pieces: Piece[]; material: THREE.Material; dispose: () => void };
 

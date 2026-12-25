@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { BlockBox, BlockEdit } from "../../lib/bindings";
-import { AIR, isAir, type Cell } from "./blockBuild";
+import { AIR, isAir, undressed, type Cell } from "./blockBuild";
 
 export type BlockClip = { server: string; width: number; height: number; depth: number; names: string[]; cells: Uint16Array; blocks: number };
 
@@ -54,7 +54,7 @@ export function clipOf(server: string, box: Pick<BlockBox, "x" | "y" | "z" | "wi
         const was = cells[(by * box.depth + bz) * box.width + bx];
         let id = ids.get(was);
         if (id === undefined) {
-          const name = box.names[was] ?? AIR;
+          const name = undressed(box.names[was] ?? AIR);
           id = isAir(name) ? 0 : names.push(name) - 1;
           ids.set(was, id);
         }

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { MOBS, boundsOf, mobOf, piecesOf } from "./mobModels";
+import { MOBS, boundsOf, isOwn, learnMob, mobOf, piecesOf } from "./mobModels";
 import shapes from "./mobShapes.json";
 
 const picture = (shape: string) => {
@@ -68,6 +68,19 @@ describe("mob models", () => {
     const now = piecesOf("cow", { width: 64, height: 64 }, {}, true)[0].geometry.index!.count;
     const old = piecesOf("cow", { width: 64, height: 32 }, {}, true)[0].geometry.index!.count;
     expect(old).toBe(now - 36);
+  });
+
+  it("learns a modded mob from the shape in its mod", () => {
+    const leg = { at: [2, 12, 0], swing: 1, cubes: [[0, 0, -1, 0, -1, 2, 12, 2, 0, 0]] };
+    const shape = JSON.stringify({ wide: 32, root: { kids: [{ at: [0, 12, 0], cubes: [[0, 0, -4, -8, -4, 8, 8, 8, 0, 0]], kids: [] }, leg] } });
+    expect(learnMob("minecraft:cow", { shape, like: "" }, { width: 32, height: 32 })).toBe(false);
+    expect(learnMob("a:yak", { shape, like: "" }, { width: 32, height: 32 })).toBe(true);
+    expect(boundsOf("a:yak", 1).height).toBeCloseTo(20 / 16, 2);
+    expect(piecesOf("a:yak", { width: 32, height: 32 }).map((one) => one.swing)).toEqual([0, 1]);
+    expect(isOwn("a:yak")).toBe(true);
+    expect(learnMob("a:ox", { shape: "", like: "cow" }, { width: 64, height: 64 })).toBe(true);
+    expect(mobOf("a:ox")?.shape).toBe("cow");
+    expect(learnMob("a:blob", { shape: "", like: "nothing" }, { width: 64, height: 64 })).toBe(false);
   });
 
   it("knows boats and carts by wood and load, and leaves modded mobs to a box", () => {

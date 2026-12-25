@@ -102,6 +102,70 @@ pub(super) struct Chunk {
     pub(super) sections: Vec<Section>,
     #[serde(rename = "isLightOn", default)]
     lit: bool,
+    #[serde(default)]
+    block_entities: Vec<Worn>,
+}
+
+#[derive(Deserialize)]
+struct Worn {
+    x: Option<fastnbt::Value>,
+    y: Option<fastnbt::Value>,
+    z: Option<fastnbt::Value>,
+    #[serde(rename = "Material")]
+    material: Option<fastnbt::Value>,
+    material_data: Option<fastnbt::Value>,
+}
+
+impl Worn {
+    fn at(&self) -> Option<[i32; 3]> {
+        let int = |one: &Option<fastnbt::Value>| match one {
+            Some(fastnbt::Value::Int(one)) => Some(*one),
+            _ => None,
+        };
+        Some([int(&self.x)?, int(&self.y)?, int(&self.z)?])
+    }
+
+    fn state(&self) -> Option<String> {
+        let plain = |entry: &fastnbt::Value| {
+            let state = entry_state(entry);
+            (!state.is_empty() && !bare(&state).ends_with(":copycat_base") && !AIR.contains(&bare(&state).as_str())).then_some(state)
+        };
+        if let Some(found) = self.material.as_ref().and_then(plain) {
+            return Some(found);
+        }
+        let Some(fastnbt::Value::Compound(sides)) = &self.material_data else { return None };
+        let mut keys: Vec<&String> = sides.keys().collect();
+        keys.sort();
+        keys.into_iter().find_map(|key| match sides.get(key) {
+            Some(fastnbt::Value::Compound(side)) => side.get("material").and_then(plain),
+            _ => None,
+        })
+    }
+}
+
+const WEARS: &str = "wears=";
+
+fn dressed(state: &str, worn: &str) -> String {
+    let (name, inner) = worn.trim_end_matches(']').split_once('[').unwrap_or((worn.trim_end_matches(']'), ""));
+    let mut inside = bare(name);
+    for (key, value) in inner.split(',').filter_map(|one| one.split_once('=')).filter(|(key, _)| *key != "waterlogged") {
+        inside.push_str(&format!("..{key}.{value}"));
+    }
+    match state.strip_suffix(']') {
+        Some(open) => format!("{open},{WEARS}{inside}]"),
+        None => format!("{state}[{WEARS}{inside}]"),
+    }
+}
+
+pub fn undressed(state: &str) -> Option<(String, String)> {
+    let (name, inner) = state.strip_suffix(']')?.split_once('[')?;
+    let worn = inner.split(',').find_map(|one| one.strip_prefix(WEARS))?;
+    let rest: Vec<&str> = inner.split(',').filter(|one| !one.starts_with(WEARS)).collect();
+    let mut parts = worn.split("..");
+    let block = parts.next()?;
+    let props: Vec<String> = parts.filter_map(|one| one.split_once('.')).map(|(key, value)| format!("{key}={value}")).collect();
+    let join = |name: &str, props: String| if props.is_empty() { name.to_string() } else { format!("{name}[{props}]") };
+    Some((join(name, rest.join(",")), join(block, props.join(","))))
 }
 
 #[derive(Deserialize)]
@@ -673,6 +737,7 @@ impl Reader {
         let (x0, x1) = (b.x0.max(cx * 16), b.x1.min(cx * 16 + 15));
         let (z0, z1) = (b.z0.max(cz * 16), b.z1.min(cz * 16 + 15));
         let lit = chunk.lit;
+        let worn = chunk.block_entities;
         let mut sections = chunk.sections;
         let roofed = |one: &Section| one.names().iter().any(|name| name == "minecraft:netherrack" || name == "minecraft:end_stone");
         let dark = !lit && !sections.iter().any(|one| one.sky_light.is_some() || roofed(one));
@@ -775,6 +840,20 @@ impl Reader {
                 }
             }
         }
+        for one in worn {
+            let Some([x, y, z]) = one.at().filter(|[x, y, z]| (x0..=x1).contains(x) && (b.y0..=b.y1).contains(y) && (z0..=z1).contains(z))
+            else {
+                continue;
+            };
+            let at = ((y - b.y0) as usize * d + (z - b.z0) as usize) * w + (x - b.x0) as usize;
+            let state = self.names[self.cells[at] as usize].clone();
+            if !state.contains("copycat") {
+                continue;
+            }
+            if let Some(material) = one.state() {
+                self.cells[at] = self.id(&dressed(&state, &material));
+            }
+        }
         if dark {
             self.shine_down((x0, x1), (z0, z1));
         }
@@ -788,7 +867,7 @@ impl Reader {
             .names
             .iter()
             .map(|name| {
-                let name = bare(name);
+                let name = bare(&undressed(name).map_or_else(|| name.clone(), |one| one.1));
                 palette.known(&name).unwrap_or_else(|| guess(&name))
             })
             .collect();
@@ -907,6 +986,41 @@ mod tests {
         let light = chunk.sections[0].sky_light.as_ref().unwrap();
         assert_eq!([light_at(light, 2 * 256), light_at(light, 256), light_at(light, 257)], [15, 15, 14]);
         assert_eq!(light_at(light, 5 * 256 + 5 * 16 + 5), 0);
+    }
+
+    #[test]
+    fn tells_what_a_copycat_wears() {
+        #[derive(Serialize)]
+        struct Saved {
+            sections: Vec<KeptSection>,
+            block_entities: Vec<fastnbt::Value>,
+        }
+        let map =
+            |rows: Vec<(&str, fastnbt::Value)>| fastnbt::Value::Compound(rows.into_iter().map(|(key, one)| (key.into(), one)).collect());
+        let text = |one: &str| fastnbt::Value::String(one.into());
+        let int = fastnbt::Value::Int;
+        let log = map(vec![("Name", text("minecraft:oak_log")), ("Properties", map(vec![("axis", text("y"))]))]);
+        let place = |x: i32, rows: Vec<(&str, fastnbt::Value)>| {
+            let mut all = vec![("id", text("create:copycat")), ("x", int(x)), ("y", int(1)), ("z", int(0))];
+            all.extend(rows);
+            map(all)
+        };
+        let block_entities = vec![
+            place(0, vec![("Material", text("minecraft:stone"))]),
+            place(1, vec![("Material", text("create:copycat_base"))]),
+            place(2, vec![("material_data", map(vec![("bottom", map(vec![("material", log)]))]))]),
+        ];
+        let states = KeptStates { palette: vec!["create:copycat_panel[facing=up]".into()], data: None };
+        let one = KeptSection { y: 0, block_states: states, biomes: None, block_light: None, sky_light: None };
+        let raw = fastnbt::to_bytes(&Saved { sections: vec![one], block_entities }).unwrap();
+        let mut reader = Reader::new(Bounds::fit(0, 0, 0, 15, 15, 15));
+        reader.take(0, 0, fastnbt::from_bytes(&raw).ok());
+        let name = |x: usize| reader.names[reader.cells[256 + x] as usize].as_str();
+        assert_eq!(name(0), "create:copycat_panel[facing=up,wears=minecraft:stone]");
+        assert_eq!(name(1), "create:copycat_panel[facing=up]");
+        assert_eq!(name(2), "create:copycat_panel[facing=up,wears=minecraft:oak_log..axis.y]");
+        assert_eq!(undressed(name(2)), Some(("create:copycat_panel[facing=up]".into(), "minecraft:oak_log[axis=y]".into())));
+        assert_eq!(undressed(name(1)), None);
     }
 
     #[test]

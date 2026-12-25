@@ -172,6 +172,7 @@ export const commands = {
 	blockSkins: (id: string, names: string[]) => __TAURI_INVOKE<BlockSkins>("block_skins", { id, names }),
 	playerSkins: (id: string, names: string[]) => __TAURI_INVOKE<PlayerSkin[]>("player_skins", { id, names }),
 	mobSkins: (id: string, kinds: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("mob_skins", { id, kinds }),
+	modMobs: (id: string, kinds: string[]) => __TAURI_INVOKE<{ [key in string]: ModMob }>("mod_mobs", { id, kinds }),
 	proxyNetwork: (id: string) => __TAURI_INVOKE<ProxyNetwork>("proxy_network", { id }),
 	linkProxy: (id: string, servers: string[], first: string) => __TAURI_INVOKE<string[]>("link_proxy", { id, servers, first }),
 	backupEntryText: (id: string, fileName: string, path: string) => __TAURI_INVOKE<string | null>("backup_entry_text", { id, fileName, path }),
@@ -2165,6 +2166,12 @@ export type MiningReport = {
 	days: string[],
 	miners: Miner[],
 	more: boolean,
+};
+
+export type ModMob = {
+	shape: string,
+	like: string,
+	skin: string,
 };
 
 export type ModRef = {

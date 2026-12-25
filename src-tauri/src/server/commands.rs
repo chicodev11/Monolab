@@ -3303,6 +3303,13 @@ pub(crate) fn mob_skins(app: AppHandle, id: String, kinds: Vec<String>) -> Resul
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn mod_mobs(app: AppHandle, id: String, kinds: Vec<String>) -> Result<HashMap<String, world::modmobs::ModMob>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    off_runtime(|| Ok(world::modmobs::mod_mobs(&world::modjars::mod_jars(&app, &instance), &kinds)))
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) async fn watch_world(
     app: AppHandle,
     id: String,

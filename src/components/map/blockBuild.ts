@@ -15,6 +15,12 @@ const DRAWN_SIDE = 96;
 const REPLACED = /^minecraft:(cave_air|void_air|air|water|lava|short_grass|tall_grass|fern|large_fern|dead_bush|vine|snow|fire|seagrass|tall_seagrass)(\[|$)/;
 
 export const isAir = (name: string) => /^(minecraft:)?(cave_|void_)?air$/.test(name.split("[")[0]);
+export function undressed(state: string) {
+  if (!state.includes("wears=")) return state;
+  const [name, inner = ""] = state.replace(/\]$/, "").split("[");
+  const rest = inner.split(",").filter((one) => one && !one.startsWith("wears="));
+  return rest.length ? `${name}[${rest.join(",")}]` : name;
+}
 export const passes = (name: string) => /^minecraft:(water|lava|bubble_column)(\[|$)/.test(name) || isAir(name);
 export const gives = (name: string) => REPLACED.test(name) && !name.startsWith("minecraft:snow[layers=8");
 

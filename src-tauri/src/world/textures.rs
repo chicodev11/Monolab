@@ -1633,6 +1633,47 @@ fn inner_model<A: Assets>(
 }
 
 fn block_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
+    let Some((state, worn)) = super::blockview::undressed(block) else { return own_look(zip, block) };
+    let mut look = own_look(zip, &state)?;
+    if let Some(cloth) = own_look(zip, &worn) {
+        wear(&mut look, &cloth);
+    }
+    Some(look)
+}
+
+fn wear(look: &mut BlockLook, cloth: &BlockLook) {
+    let size = |one: &LookBox| (0..3).map(|at| one.to[at] - one.from[at]).product::<f32>();
+    let mut boxes: Vec<&LookBox> = cloth.boxes.iter().collect();
+    boxes.sort_by(|a, b| size(b).total_cmp(&size(a)));
+    let any = boxes.iter().flat_map(|one| &one.faces).next();
+    for part in &mut look.boxes {
+        for face in &mut part.faces {
+            let Some(from) = boxes.iter().flat_map(|one| &one.faces).find(|one| one.dir == face.dir).or(any) else { return };
+            let ends = [&part.from, &part.to].map(|one| [0, 1, 2].map(|at| (one[at] / 16.0).clamp(0.0, 1.0)));
+            let [[x0, y0, z0], [x1, y1, z1]] = ends;
+            let [s0, t0, s1, t1] = match face.dir {
+                0 => [1.0 - z1, 1.0 - y1, 1.0 - z0, 1.0 - y0],
+                1 => [z0, 1.0 - y1, z1, 1.0 - y0],
+                2 => [x0, z0, x1, z1],
+                3 => [x0, 1.0 - z1, x1, 1.0 - z0],
+                4 => [x0, 1.0 - y1, x1, 1.0 - y0],
+                _ => [1.0 - x1, 1.0 - y1, 1.0 - x0, 1.0 - y0],
+            };
+            let [u0, v0, u1, v1] = match from.turn % 4 {
+                1 => [1.0 - t1, s0, 1.0 - t0, s1],
+                2 => [1.0 - s1, 1.0 - t1, 1.0 - s0, 1.0 - t0],
+                3 => [t0, 1.0 - s1, t1, 1.0 - s0],
+                _ => [s0, t0, s1, t1],
+            };
+            let (wide, tall) = (from.uv[2] - from.uv[0], from.uv[3] - from.uv[1]);
+            let uv = vec![from.uv[0] + u0 * wide, from.uv[1] + v0 * tall, from.uv[0] + u1 * wide, from.uv[1] + v1 * tall];
+            *face = LookFace { dir: face.dir, uv, join: None, ..from.clone() };
+        }
+    }
+    look.full &= cloth.full;
+}
+
+fn own_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
     let (bare_name, props) = state_props(block);
     if let Some(look) = chest_look(zip, &bare_name, &props).or_else(|| entity_look(zip, &bare_name, &props)) {
         return Some(look);
@@ -2239,6 +2280,21 @@ mod tests {
         zip.text("lootr/models/block/shut", cube_model("lootr:block/shut", [16.0; 3]));
         assert_eq!(block_look(&mut zip, "lootr:barrel[facing=up,open=false]").unwrap().boxes[0].faces[0].texture, "lootr:block/shut");
         assert!(block_look(&mut zip, "lootr:trophy").is_none());
+    }
+
+    #[test]
+    fn copycats_wear_the_part_of_the_block_they_cover() {
+        let mut zip = Made::default();
+        zip.text("create/blockstates/copycat_step", serde_json::json!({"variants": {"": {"model": "create:block/step"}}}));
+        zip.text("create/models/block/step", cube_model("create:block/copycat_base", [16.0, 8.0, 16.0]));
+        zip.text("minecraft/blockstates/stone", serde_json::json!({"variants": {"": {"model": "minecraft:block/stone"}}}));
+        zip.text("minecraft/models/block/stone", cube_model("minecraft:block/stone", [16.0; 3]));
+        let look = block_look(&mut zip, "create:copycat_step[half=bottom,wears=minecraft:stone]").unwrap();
+        assert!(look.boxes[0].faces.iter().all(|one| one.texture.ends_with("block/stone")));
+        let side = look.boxes[0].faces.iter().find(|one| one.dir == 4).unwrap();
+        assert_eq!(side.uv, vec![0.0, 8.0, 8.0, 16.0]);
+        let plain = block_look(&mut zip, "create:copycat_step[half=bottom]").unwrap();
+        assert!(plain.boxes[0].faces.iter().all(|one| one.texture.ends_with("copycat_base")));
     }
 
     #[test]

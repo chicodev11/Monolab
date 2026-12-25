@@ -10,7 +10,7 @@ import { bodyTurn, turn } from "./motion";
 import { FASTEST, STRIDE, dressed, posePlayer, type Dress, type Limbs } from "./playerModel";
 import { dryOf, kindFlags } from "./tileBuild";
 import { MobBook } from "./mobBook";
-import { boundsOf, figureOf } from "./mobModels";
+import { boundsOf, figureOf, isOwn } from "./mobModels";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import { SegmentedControl } from "../primitives";
@@ -562,7 +562,7 @@ function makeMob(one: MobMark, book: MobBook | null) {
   if (layers) {
     const figure = figureOf(layers, true);
     const usual = boundsOf(one.kind, 1).height;
-    figure.scale.setScalar(THREE.MathUtils.clamp((one.height || usual) / usual, 0.2, 16));
+    figure.scale.setScalar(isOwn(one.kind) ? 1 : THREE.MathUtils.clamp((one.height || usual) / usual, 0.2, 16));
     root.userData.swings = figure.userData.swings;
     root.add(figure);
   } else {
