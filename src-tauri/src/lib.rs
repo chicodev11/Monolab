@@ -3189,6 +3189,7 @@ fn start_instance_inner(app: AppHandle, state: &AppState, id: String) -> Result<
     if state.processes.locked().contains_key(&id) {
         return Err("This server is already running.".into());
     }
+    let _hold = app::locks::hold_server(&id)?;
     state.crashed.locked().remove(&id);
     state.logs.locked().remove(&id);
     let instance = load_instances(&app)?.into_iter().find(|instance| instance.id == id).ok_or("Server not found.")?;

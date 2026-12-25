@@ -5857,6 +5857,8 @@
     "Look at the land with read_structure and view_structure first. Tell me a short plan with the stages, then propose one stage at a time with propose_blocks and its step (such as 1/5). Wait for my answer before the next stage, and redo a stage when I ask for a change.": "まず read_structure と view_structure で土地を確認してください。段階に分けた短い計画を伝えてから、propose_blocks で 1 段階ずつ step（例: 1/5）を付けて提案してください。私が答えるまで次の段階に進まず、修正を頼んだらその段階をやり直してください。",
     "Save as image": "画像として保存",
     "What's on screen, as PNG": "表示中の画面を PNG で",
-    "Say what to build. You see a preview on the map first.": "作りたいものを伝えてください。まずマップにプレビューが表示されます。"
+    "Say what to build. You see a preview on the map first.": "作りたいものを伝えてください。まずマップにプレビューが表示されます。",
+    "Switch to {0}?": "{0} に切り替えますか？",
+    "The app will reload.": "アプリを再読み込みします。"
   }
 }

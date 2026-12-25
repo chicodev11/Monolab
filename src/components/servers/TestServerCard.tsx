@@ -86,7 +86,7 @@ export function TestServerCard({ server, onError, onNotice }: { server: Instance
           </div>
           <div className="test-card-foot">
             <small>{wait || tr("{0} is backed up first.", [state.sourceName])}</small>
-            <Button variant="primary" size="sm" disabled={busy || !count || !!wait} onClick={apply}>{busy ? tr("Applying…") : tr("Apply to {0}", [state.sourceName])}</Button>
+            <Button size="sm" disabled={busy || !count || !!wait} onClick={apply}>{busy ? tr("Applying…") : tr("Apply to {0}", [state.sourceName])}</Button>
           </div>
         </>
       )}

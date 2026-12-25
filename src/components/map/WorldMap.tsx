@@ -1047,7 +1047,10 @@ export function WorldMap({
               </button>
             )}
             {onAskBuild && (
-              <button className="map-area-action" disabled={!!onAskBuild.why} data-tip={onAskBuild.why || tr("Say what to build. You see a preview on the map first.")} onClick={() => onAskBuild.go(area)}>
+              <button className="map-area-action" disabled={!!onAskBuild.why} data-tip={onAskBuild.why || tr("Say what to build. You see a preview on the map first.")} onClick={() => {
+                onAskBuild.go(area);
+                setArea(null);
+              }}>
                 <Icon name="agent" />
                 {tr("Build here with the agent")}
               </button>

@@ -484,6 +484,7 @@ pub(crate) fn apply_test_server(
     version: bool,
 ) -> Result<u32, String> {
     let (trial, source, record) = both_of(&app, &id)?;
+    let _holds = (app::locks::hold_server(&source.id)?, app::locks::hold_server(&trial.id)?);
     ensure_stopped(&state, &source.id)?;
     ensure_stopped(&state, &trial.id)?;
     let (from, to) = (PathBuf::from(&trial.path), PathBuf::from(&source.path));

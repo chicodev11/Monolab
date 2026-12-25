@@ -3,8 +3,6 @@
 .conduct { display: grid; gap: 24px; }
 .conduct section { display: grid; gap: 12px; }
 .conduct p { margin: 0; font-size: var(--fs-body); }
-.conduct-head { display: flex; align-items: center; gap: 12px; }
-.conduct-head h3 { flex: 1; margin: 0; font-size: var(--fs-card); }
 .conduct-add { display: flex; align-items: center; gap: 8px; }
 .conduct-add .input { flex: 1; min-width: 0; }
 .conduct-reports { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }

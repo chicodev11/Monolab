@@ -148,10 +148,6 @@ export function ConductPage({ serverId, onPlayer, onError }: { serverId: string;
   return (
     <div className="conduct">
       <section>
-        <div className="conduct-head">
-          <h3>{tr("Reports")}</h3>
-          <Button size="sm" variant="ghost" icon="refresh" onClick={again}>{tr("Refresh")}</Button>
-        </div>
         {!conduct.canReport ? (
           <p className="muted">{tr("Reports from the game work on Paper, Purpur, Folia and Leaf servers.")}</p>
         ) : reports.length ? (
@@ -163,12 +159,16 @@ export function ConductPage({ serverId, onPlayer, onError }: { serverId: string;
         )}
       </section>
       <section>
-        <div className="conduct-head">
-          <h3>{tr("Suspicious activity")}</h3>
-          {conduct.alerts.length > 0 && <Button size="sm" variant="ghost" onClick={() => act(commands.clearAlerts(serverId))}>{tr("Clear")}</Button>}
-          <Switch checked={conduct.watch} aria-label={tr("Watch for suspicious activity")} onChange={(event) => act(commands.watchConduct(serverId, event.target.checked))} />
+        <div className="ov-list">
+          <div className="ov-row">
+            <div className="ov-name">
+              <strong>{tr("Suspicious activity")}</strong>
+              <small>{tr("Only tells you. It never punishes anyone by itself. Ores and broken blocks need the Monolab add-on on a Paper server on this PC.")}</small>
+            </div>
+            {conduct.alerts.length > 0 && <Button size="sm" variant="ghost" onClick={() => act(commands.clearAlerts(serverId))}>{tr("Clear")}</Button>}
+            <Switch checked={conduct.watch} aria-label={tr("Watch for suspicious activity")} onChange={(event) => act(commands.watchConduct(serverId, event.target.checked))} />
+          </div>
         </div>
-        <p className="muted">{tr("Only tells you. It never punishes anyone by itself. Ores and broken blocks need the Monolab add-on on a Paper server on this PC.")}</p>
         {conduct.alerts.length > 0 && (
           <List variant="box">
             {conduct.alerts.map((one, at) => {

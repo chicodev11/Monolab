@@ -187,6 +187,7 @@
     "Send console command (SSH)": "コンソールコマンドを送信 (SSH)",
     "Command contents are not stored in the audit log for security.": "安全のため、コマンドの内容は監査ログに保存しません。",
     "Log": "ログ",
+    "This server's files are being changed right now. Try again when that's done.": "サーバーのファイルを変更中です。終わってからもう一度お試しください。",
     "Stop the server completely before changing data.": "データを変更する前に、サーバーを完全に停止してください。",
     "Could not connect to the running server's console.": "起動中のサーバーのコンソールに接続できませんでした。",
     "Could not send the server command: {error}": "サーバーコマンドを送れませんでした: $1",

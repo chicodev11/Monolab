@@ -331,6 +331,7 @@ pub(crate) async fn restore_backup(
             });
         }
     }
+    let _hold = app::locks::hold_server(&id)?;
     ensure_stopped(&state, &id)?;
     let instance = instance_by_id(&app, &id)?;
     let vault = backup_folder(&app, &instance)?;
@@ -401,6 +402,7 @@ pub(crate) async fn restore_backup_paths(
             whole_mib: None,
         });
     }
+    let _hold = app::locks::hold_server(&id)?;
     ensure_stopped(&state, &id)?;
     let vault = backup_folder(&app, &instance)?;
     let made = off_runtime(|| backups::restore_paths(Path::new(&instance.path), &file_name, &vault, &picks))?;

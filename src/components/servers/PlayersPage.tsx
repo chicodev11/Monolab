@@ -957,7 +957,7 @@ export function PlayersPage({
                 />
               )}
               {playerTab === "reports" ? (
-                <ConductPage key={server.id} serverId={server.id} onPlayer={openNamed} onError={onError} />
+                <ConductPage key={`${server.id}:${rankTurn}`} serverId={server.id} onPlayer={openNamed} onError={onError} />
               ) : playerTab === "permissions" ? (
                 <PlayerPermissions
                   key={server.id}

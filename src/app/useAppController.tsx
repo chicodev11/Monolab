@@ -5707,6 +5707,7 @@ ${payload.plugin}`;
             ...(!onWeb && !selected.remoteHost && !selected.panelHost ? [{ label: t("card.folder"), icon: "folder", shift: { label: tr("Copy folder path"), icon: "copy", onSelect: () => void copyText(selected.path) }, onSelect: () => void openServerFolder(selected) }] : []),
             ...(!onWeb && !selected.panelHost ? [{ label: tr("Open terminal"), icon: "terminal", onSelect: () => void loadTool("shell") }] : []),
             ...(!onNode ? [{ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(selected) }, groupItem(selected)] : []),
+            ...(webAdmin && canTest(selected) ? [{ label: tr("Make a test server"), icon: "copy", onSelect: () => void makeTestServer(selected) }] : []),
           ])
         }
       >
