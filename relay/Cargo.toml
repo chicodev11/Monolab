@@ -8,6 +8,7 @@ description = "Monolink account server: Discord sign-in, teams and role grants f
 [dependencies]
 axum = { version = "0.8.9", features = ["ws", "macros"] }
 base64 = "0.23.1"
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 ed25519-dalek = "3.0.0"
 getrandom = "0.4.3"
 iroh = { version = "1.4", default-features = false, features = ["tls-ring"] }
@@ -18,6 +19,7 @@ rustls = { version = "0.23.46", default-features = false, features = ["ring", "s
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
 
 
@@ -30,7 +32,5 @@ name = "monolab-relay"
 path = "src/main.rs"
 
 [dev-dependencies]
-futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 base64 = "0.23.1"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls-no-provider"] }
-tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect"] }

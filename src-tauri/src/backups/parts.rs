@@ -162,7 +162,7 @@ fn newest(vault: &Path) -> Option<(Head, Book)> {
     merged
 }
 
-pub fn make(vault: &Path, note: &str, worlds_only: bool, found: Found, count: &mut Count) -> Result<BackupFile, String> {
+pub(super) fn make(vault: &Path, note: &str, worlds_only: bool, found: Found, count: &mut Count) -> Result<BackupFile, String> {
     let _turn = TURN.locked();
     let at_ms = now_ms();
     let before = newest(vault);

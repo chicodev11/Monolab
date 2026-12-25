@@ -105,6 +105,7 @@ fn forget(app: &AppHandle) {
         live.abort();
     }
     crate::monolink::direct::close_all();
+    crate::monolink::discord::forget();
     let _ = app.emit(CHANGED, ());
 }
 
@@ -629,9 +630,11 @@ async fn live_session(app: &AppHandle) -> Result<(), String> {
                 match value["type"].as_str() {
                     Some("ready") => {
                         set_live(app, "online");
+                        super::discord::refresh(app);
                         publish_addr(app);
                     }
                     Some("pong") => {}
+                    Some("discord_chat" | "discord_ask") => super::discord::on_message(app, &value),
                     Some("error") => {
                         let code = value["code"].as_str().unwrap_or_default();
                         return Err(if code == "signed_out" { "signed_out".into() } else { code.to_string() });
@@ -640,6 +643,7 @@ async fn live_session(app: &AppHandle) -> Result<(), String> {
                         if matches!(value["type"].as_str(), Some("team_changed" | "notice")) {
                             on_team_message(app, &value);
                         }
+                        super::discord::on_message(app, &value);
                         let _ = app.emit(LIVE, value);
                     }
                 }

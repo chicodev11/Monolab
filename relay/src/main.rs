@@ -21,6 +21,7 @@ const USAGE: &str = "monolab-relay [--api 127.0.0.1:8080] [--public-url https://
                   tell connected apps about a new add-on or fork, then exit.
 
 Discord sign-in reads MONOLAB_DISCORD_CLIENT_SECRET (and MONOLAB_DISCORD_CLIENT_ID to use another app).
+MONOLAB_DISCORD_BOT_TOKEN turns on the Discord bot (chat, /status, /start in linked channels).
 MONOLAB_ADMIN_USERS: account ids or 8-digit numbers (comma-separated) who may open /admin.";
 
 const DISCORD_CLIENT_ID: &str = "1572893457385783387";
@@ -122,6 +123,11 @@ async fn main() {
         dns: cloudflare(),
         proxy: live.clone(),
         relay_ports: proxy_ports.filter(|_| proxy.is_some()),
+        bot: std::env::var("MONOLAB_DISCORD_BOT_TOKEN")
+            .ok()
+            .map(|one| one.trim().to_string())
+            .filter(|one| !one.is_empty())
+            .map(|token| relay::accounts::bot::Setup { token, api: relay::accounts::bot::DISCORD_API.into() }),
         relay_ip: std::env::var("MONOLAB_PROXY_IP").unwrap_or_default().trim().to_string(),
     };
     let accounts =

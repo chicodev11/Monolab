@@ -43,6 +43,13 @@ impl Hub {
         }
     }
 
+    pub fn send_device(&self, person: &str, device: &str, message: &Value) -> bool {
+        let text = message.to_string();
+        let online = self.online.lock().expect("hub poisoned");
+        let newest = online.get(person).into_iter().flatten().filter(|one| one.device == device).max_by_key(|one| one.id);
+        newest.is_some_and(|one| one.outbox.try_send(text).is_ok())
+    }
+
     pub fn is_online(&self, person: &str) -> bool {
         self.online.lock().expect("hub poisoned").contains_key(person)
     }

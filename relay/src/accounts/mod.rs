@@ -1,5 +1,6 @@
 mod admin;
 pub mod app;
+pub mod bot;
 mod http;
 pub use http::node_pair_message;
 pub mod cloudflare;
@@ -39,6 +40,7 @@ pub struct Config {
     pub proxy: Option<Arc<crate::proxy::Live>>,
     pub relay_ports: Option<names::Ports>,
     pub relay_ip: String,
+    pub bot: Option<bot::Setup>,
 }
 
 pub struct Accounts {
@@ -136,6 +138,7 @@ pub(crate) struct Shared {
     relay_ports: Option<names::Ports>,
     relay_ip: String,
     service: Mutex<staff::Service>,
+    bot: Option<Arc<bot::Bot>>,
 }
 
 pub async fn start(config: Config) -> io::Result<Accounts> {
@@ -166,6 +169,7 @@ pub async fn start(config: Config) -> io::Result<Accounts> {
         relay_ports: config.relay_ports,
         relay_ip: config.relay_ip,
         service: Mutex::new(staff::Service::default()),
+        bot: config.bot.map(|one| Arc::new(bot::Bot::new(one))),
     });
     staff::load(&shared);
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
@@ -176,6 +180,9 @@ pub async fn start(config: Config) -> io::Result<Accounts> {
     })];
     if let Some(url) = config.updates_url {
         tasks.push(tokio::spawn(app::watch_updates(shared.clone(), url, config.updates_dir.clone())));
+    }
+    if let Some(bot) = shared.bot.clone() {
+        tasks.push(tokio::spawn(bot::run(shared.clone(), bot)));
     }
     let pruner = shared.clone();
     tasks.push(tokio::spawn(async move {

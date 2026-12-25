@@ -8,6 +8,7 @@ import { coreLabel } from "../../lib/kinds";
 import { tr, languageCodes, language, t } from "../../lib/i18n";
 import { List, ListRow, EmptyState, IconButton, FilterTabs, Switch } from "../../components/primitives";
 import { DiscordAlerts } from "../../components/settings/DiscordAlerts";
+import { DiscordBot } from "../../components/settings/DiscordBot";
 import { DriveSettings } from "../../components/servers/DriveSettings";
 import { TeamNoticeSettings } from "../../components/team/TeamNoticeSettings";
 import { AccountSettings } from "../../components/team/MonolinkTeams";
@@ -456,6 +457,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </label>
                   </div>
                   <DiscordAlerts servers={instances.map((one) => ({ id: one.id, name: one.name }))} onNotice={setNotice} onError={setError} />
+                  <DiscordBot servers={instances.map((one) => ({ id: one.id, name: one.name }))} onNotice={setNotice} onError={setError} />
                     </div>
                   </section>
                   )}

@@ -28,7 +28,7 @@
     <div class="wrap">
       <h1><span data-t>What Monolab sends</span></h1>
       <p><span data-t>Monolab runs your servers on your own machines. Your worlds, files, console output and commands stay there. This page lists everything the app sends to mnlab.cc, what is kept, and how to turn it off.</span></p>
-      <p class="updated"><span data-t>Updated November 26, 2026</span></p>
+      <p class="updated"><span data-t>Updated December 24, 2026</span></p>
     </div>
   </section>
 
@@ -39,6 +39,7 @@
         <li><a href="#never"><span data-t>What is never sent</span></a></li>
         <li><a href="#off"><span data-t>Turning it off</span></a></li>
         <li><a href="#monolink"><span data-t>Monolink accounts</span></a></li>
+        <li><a href="#discord"><span data-t>Discord bot</span></a></li>
         <li><a href="#crash"><span data-t>Crash reports</span></a></li>
         <li><a href="#server"><span data-t>Our server and this website</span></a></li>
         <li><a href="#contact"><span data-t>Contact</span></a></li>
@@ -80,7 +81,18 @@
           <li><span data-t>The devices you signed in on, with their names and when each was last seen.</span></li>
           <li><span data-t>The teams you are in and your role in each.</span></li>
         </ul>
-        <p><span data-t>Teammates' apps connect straight to each other, encrypted. The account server never receives files, console output or commands. If you never sign in, none of this exists.</span></p>
+        <p><span data-t>Teammates' apps connect straight to each other, encrypted. The account server never receives files, console output or commands, except what the Discord bot below needs. If you never sign in, none of this exists.</span></p>
+      </section>
+
+      <section id="discord">
+        <h2><span data-t>Discord bot</span></h2>
+        <p><span data-t>Nothing goes to the bot until you link a server to a Discord channel yourself. For a linked server:</span></p>
+        <ul>
+          <li><span data-t>Game chat, who joins and leaves, and when the server starts, stops or crashes pass through mnlab.cc to that channel. Messages people write in the channel pass back to your PC. None of it is stored on mnlab.cc.</span></li>
+          <li><span data-t>When someone uses /status, your PC answers with the server's state, TPS and who is online.</span></li>
+          <li><span data-t>The account server stores which channel is linked to which server: the Discord channel and server IDs, the server's name in Monolab, your account and the PC.</span></li>
+        </ul>
+        <p><span data-t>Unlinking in the app, using /unlink in the channel, removing the bot or deleting your account deletes that link. Messages already in Discord stay there, under Discord's own privacy terms.</span></p>
       </section>
 
       <section id="crash">

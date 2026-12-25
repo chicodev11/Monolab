@@ -370,6 +370,8 @@
 .role-perm small { font-size: var(--fs-label); }
 .setting-row.cloud-backup { flex-wrap: wrap; }
 .setting-row.cloud-backup > div:first-child { flex: 1 1 320px; }
+.setting-row.discord-bot { flex-wrap: wrap; }
+.setting-row.discord-bot > div:first-child { flex: 1 1 320px; }
 .cloud-fields { display: grid; flex: 1 1 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .cloud-actions { display: flex; flex: 1 1 100%; justify-content: flex-end; gap: 8px; }
 .cloud-keep { flex: 1 1 100%; }

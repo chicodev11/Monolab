@@ -1,3 +1,5 @@
+mod bot;
+
 use std::time::Duration;
 
 use ed25519_dalek::{Signer, SigningKey};
@@ -33,6 +35,15 @@ async fn server_with(dir: &Temp, admins: Vec<String>) -> Server {
 }
 
 async fn server_full(dir: &Temp, admins: Vec<String>, dns: Option<std::sync::Arc<dyn relay::accounts::cloudflare::Dns>>) -> Server {
+    server_bot(dir, admins, dns, None).await
+}
+
+async fn server_bot(
+    dir: &Temp,
+    admins: Vec<String>,
+    dns: Option<std::sync::Arc<dyn relay::accounts::cloudflare::Dns>>,
+    bot: Option<relay::accounts::bot::Setup>,
+) -> Server {
     let config = relay::accounts::Config {
         listen: "127.0.0.1:0".parse().unwrap(),
         data: dir.0.clone(),
@@ -46,6 +57,7 @@ async fn server_full(dir: &Temp, admins: Vec<String>, dns: Option<std::sync::Arc
         proxy: None,
         relay_ports: None,
         relay_ip: String::new(),
+        bot,
     };
     let accounts = relay::accounts::start(config).await.unwrap();
     Server { base: format!("http://{}", accounts.addr), http: reqwest::Client::new(), _accounts: accounts }

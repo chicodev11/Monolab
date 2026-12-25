@@ -316,6 +316,7 @@ impl Store {
                 PRIMARY KEY (user, day)
             );",
         )?;
+        db.execute_batch(super::bot::links::TABLE)?;
         Self::give_numbers(&db)?;
         Self::give_kinds(&db)?;
         Self::give_name_ports(&db)?;

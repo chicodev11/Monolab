@@ -1,0 +1,46 @@
+.discord-bot-list {
+  flex-basis: 100%;
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.discord-bot-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.discord-bot-name {
+  display: grid;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.discord-bot-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.discord-bot-anyone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-label);
+}
+
+.discord-bot-code {
+  display: grid;
+  flex-basis: 100%;
+  justify-items: start;
+  gap: 6px;
+}
+
+.discord-bot-code p {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-label);
+}

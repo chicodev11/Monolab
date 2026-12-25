@@ -2764,6 +2764,7 @@ fn publish_log(app: &AppHandle, logs: &Arc<Mutex<HashMap<String, Vec<ServerLogEv
     pumpkin_permission_watch(app, &event);
     if event.stream != "input" {
         heard_line(app, &event.server_id, &event.line);
+        monolink::discord::heard(app, &event.server_id, &event.line);
         server::conduct::heard(app, &event.server_id, &event.line);
         if let Some(seen) = server::logs::classify(&event.line).filter(|one| one.kind == "Join" || one.kind == "Leave") {
             let _ =
@@ -6414,6 +6415,7 @@ pub fn run() {
             for arg in std::env::args().filter(|one| one.starts_with("monolab://")) {
                 monolink::account::open_link(app.handle(), &arg);
             }
+            monolink::discord::watch(app.handle());
             monolink::account::start_live(app.handle());
             network::names::start(app.handle());
             Ok(())

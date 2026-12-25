@@ -87,6 +87,32 @@ deleted name stays held for 7 days, and only its last owner may take it back in 
 - Keep `/var/lib/monolab-relay/proxy-key.bin` when moving servers: apps carry its id
   (`monolab-relay --proxy-pin`).
 
+## Discord bot
+
+One bot for everyone, off until `MONOLAB_DISCORD_BOT_TOKEN` is set in `/etc/monolab-relay/env`. It uses
+the same Discord app as sign-in.
+
+Turning it on, in https://discord.com/developers/applications > the Monolab app > Bot:
+
+1. Reset Token, and put the token in the env file (nowhere else: whoever has it is the bot).
+2. Keep **Public Bot** on (otherwise only you can add it) and switch on **Message Content Intent**. Without it Discord closes the connection (4014), the log says so and
+   the bot tries again every 10 minutes. From 100 Discord servers on, Discord asks for a review of this intent.
+3. Installation: leave the default scopes empty; apps make the invite link themselves (View Channels and Send
+   Messages only).
+4. `systemctl restart monolab-relay`. The log says `[bot] connected to Discord`, and the commands register
+   themselves.
+
+How it works:
+
+- The app asks `POST /v2/me/discord` for a code (8 letters, 10 minutes, one use). Someone with Manage Channels types
+  `/link code:…` in a channel, which ties the channel to that server on that PC (`discord_links`). One channel, one
+  server.
+- The app sends chat, joins, leaves and on/off/crash with `POST /v2/me/discord/say` and only for linked servers.
+  Channel messages go to that PC over `/v2/ws` (`discord_chat`). Neither is stored or logged.
+- `/status` and `/start` ask the PC (`discord_ask`) and wait up to 20 seconds for `POST /v2/me/discord/answer`.
+  `/start` needs Manage Server unless the owner lets everyone in the app. If the app isn't running, the bot says so.
+- Deleting the channel or removing the bot deletes the link.
+
 ## Run locally
 
 ```
