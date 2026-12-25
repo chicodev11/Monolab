@@ -66,6 +66,14 @@ export function OverviewPage({ server, panelName, onVersion, onReport, onOpen, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server.id]);
 
+  const [target, setTarget] = useState("-jar server.jar nogui");
+  useEffect(() => {
+    let gone = false;
+    void commands.startTarget(server.id).then((found) => !gone && setTarget(found), () => {});
+    return () => {
+      gone = true;
+    };
+  }, [server.id, server.version, server.core]);
   useEffect(() => {
     if (!server.memoryDefault) return;
     setMemoryMib(server.maxMemoryMib);
@@ -395,7 +403,7 @@ export function OverviewPage({ server, panelName, onVersion, onReport, onOpen, o
               )}
                 </div>
           {(() => {
-            const command = `${javaPath && javaPath !== "java" ? javaPath : "java"} -Xms${minMemoryMib}M -Xmx${memoryMib}M ${jvmArgs.trim()} -jar server.jar nogui`.replace(
+            const command = `${javaPath && javaPath !== "java" ? javaPath : "java"} -Xms${minMemoryMib}M -Xmx${memoryMib}M ${jvmArgs.trim()} ${target}`.replace(
               /\s+/g,
               " ",
             );

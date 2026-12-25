@@ -2386,7 +2386,8 @@ fn remote_still_starting(state: &AppState, id: &str) -> bool {
     state.remote_starting.locked().get(id).is_some_and(|since| since.elapsed() < Duration::from_secs(600))
 }
 
-fn instance_view(instance: ServerInstance, state: &AppState) -> InstanceView {
+fn instance_view(mut instance: ServerInstance, state: &AppState) -> InstanceView {
+    instance.port = backend_port(&instance);
     if !instance.panel_host.is_empty() {
         let live = state.panel_live.locked().get(&instance.id).cloned();
         let checking = live.is_none() && !state.panel_checked.locked().contains(&instance.id);
@@ -5818,6 +5819,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             update_launch_settings,
             set_custom_command,
             set_start_script,
+            start_target,
             list_start_scripts,
             open_server_folder,
             app_version,
@@ -6961,6 +6963,27 @@ mod tests {
         assert_eq!(instances[2].core, "Fabric");
         assert!(!resniff_unknown_cores(&mut instances));
         let _ = std::fs::remove_dir_all(&here);
+    }
+
+    #[test]
+    fn the_shown_port_follows_the_file() {
+        let root = std::env::temp_dir().join(format!("monolab-port-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("server.properties"), "server-port=25617\n").unwrap();
+        let text = serde_json::json!({ "id": "a", "name": "a", "path": root, "core": "Paper", "version": "1.21.11", "javaPath": "java", "maxMemoryMib": 1024, "jvmArgs": "", "launchMode": "java", "createdAt": 0, "port": 25565 });
+        let mut one: super::ServerInstance = serde_json::from_value(text).unwrap();
+        assert_eq!(super::backend_port(&one), 25617);
+        assert_eq!(super::server::commands::start_target_of(&one), "-jar server.jar nogui");
+        std::fs::write(root.join("my paper.jar"), "x").unwrap();
+        assert_eq!(super::server::commands::start_target_of(&one), "-jar \"my paper.jar\" nogui");
+        let args = root.join("libraries/net/neoforged/neoforge/21.1.1");
+        std::fs::create_dir_all(&args).unwrap();
+        std::fs::write(args.join(if cfg!(windows) { "win_args.txt" } else { "unix_args.txt" }), "x").unwrap();
+        one.core = "NeoForge".into();
+        assert!(super::server::commands::start_target_of(&one).starts_with("@libraries/net/neoforged/neoforge/21.1.1/"));
+        one.remote_host = "far".into();
+        assert_eq!(super::backend_port(&one), 25565);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

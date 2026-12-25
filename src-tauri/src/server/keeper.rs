@@ -699,14 +699,20 @@ mod tests {
         note.save(&path).unwrap();
         let kid = Arc::new(Kid { child: Mutex::new(child), input });
         let (server, held, kept) = (shared.clone(), kid.clone(), note.clone());
+        let lines = Arc::new(Mutex::new(None));
+        let open = lines.clone();
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
+                if let Some(open) = open.locked().as_mut() {
+                    *open = stream.try_clone().ok();
+                }
                 let (server, held, kept) = (server.clone(), held.clone(), kept.clone());
                 thread::spawn(move || talk(stream, &server, &held, &kept));
             }
         });
         note.key = "wrong".into();
         assert!(attach(&note).is_err());
+        *lines.locked() = Some(None);
         note.key = "right".into();
         let (first, quiet) = attach(&note).unwrap();
         assert_eq!(quiet.reader.get_ref().read_timeout().unwrap(), None);
@@ -719,7 +725,7 @@ mod tests {
         assert_eq!(second.started, UNIX_EPOCH + Duration::from_secs(1));
         shared.hear(true, "three".into());
         let ender = shared.clone();
-        let cut = ear.out.locked().try_clone().unwrap();
+        let cut: TcpStream = lines.locked().take().flatten().unwrap();
         thread::spawn(move || {
             thread::sleep(Duration::from_millis(200));
             cut.shutdown(std::net::Shutdown::Both).unwrap();

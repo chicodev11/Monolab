@@ -131,7 +131,7 @@ fn proxy_addr() -> Option<EndpointAddr> {
 
 fn local_port(app: &AppHandle, id: &str) -> Option<u16> {
     let one = crate::instance_by_id(app, id).ok()?;
-    (one.remote_host.is_empty() && one.panel_host.is_empty()).then_some(one.port)
+    (one.remote_host.is_empty() && one.panel_host.is_empty()).then(|| crate::backend_port(&one))
 }
 
 struct End {
@@ -143,7 +143,8 @@ struct End {
 fn tunnel_end(app: &AppHandle, id: &str) -> Option<End> {
     let one = crate::instance_by_id(app, id).ok()?;
     let folder = crate::server::events::event_folder(Path::new(&one.path));
-    one.panel_host.is_empty().then_some(End { host: one.remote_host, port: one.port, folder })
+    let port = crate::backend_port(&one);
+    one.panel_host.is_empty().then_some(End { host: one.remote_host, port, folder })
 }
 
 fn running(app: &AppHandle, id: &str) -> bool {

@@ -480,6 +480,8 @@
   background: var(--raise);
 }
 .server-icon.card {
+  padding: 0;
+  border: 0;
   width: 38px;
   height: 42px;
 }

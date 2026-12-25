@@ -230,6 +230,7 @@ export const commands = {
 	updateLaunchSettings: (input: LaunchSettingsInput) => __TAURI_INVOKE<InstanceView>("update_launch_settings", { input }),
 	setCustomCommand: (id: string, command: string) => __TAURI_INVOKE<null>("set_custom_command", { id, command }),
 	setStartScript: (id: string, script: string) => __TAURI_INVOKE<null>("set_start_script", { id, script }),
+	startTarget: (id: string) => __TAURI_INVOKE<string>("start_target", { id }),
 	listStartScripts: (id: string) => __TAURI_INVOKE<string[]>("list_start_scripts", { id }),
 	openServerFolder: (id: string, inside: string | null) => __TAURI_INVOKE<null>("open_server_folder", { id, inside }),
 	appVersion: () => __TAURI_INVOKE<string>("app_version"),

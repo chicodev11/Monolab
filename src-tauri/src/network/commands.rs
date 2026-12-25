@@ -232,7 +232,7 @@ pub(crate) fn vps_tunnel_start(app: AppHandle, id: String, host: String, port: u
     if !instance.remote_host.is_empty() || !instance.panel_host.is_empty() {
         return Err("A VPS tunnel is for servers on this PC. An SSH or panel server already has its own address.".into());
     }
-    network::vps_tunnel::start(&app, &id, &host, port, instance.port)
+    network::vps_tunnel::start(&app, &id, &host, port, port_from_properties(&instance))
 }
 
 #[tauri::command(async)]

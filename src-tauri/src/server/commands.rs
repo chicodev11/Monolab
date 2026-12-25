@@ -1285,6 +1285,34 @@ pub(crate) fn cancel_create_download(state: State<'_, AppState>, operation_id: S
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn start_target(app: AppHandle, id: String) -> Result<String, String> {
+    let instance = instance_by_id(&app, &id)?;
+    Ok(if is_far(&instance) { DEFAULT_TARGET.into() } else { start_target_of(&instance) })
+}
+
+const DEFAULT_TARGET: &str = "-jar server.jar nogui";
+
+pub(crate) fn start_target_of(instance: &ServerInstance) -> String {
+    let root = Path::new(&instance.path);
+    if instance.launch_mode == "script" || needs_args_file(instance) {
+        if let Ok(file) = script_args_file(root) {
+            return format!("@{file} nogui");
+        }
+    }
+    let jar = instance.server_jar.clone().map(PathBuf::from).or_else(|| find_jar(root));
+    let Some(name) = jar.and_then(|jar| Some(jar.file_name()?.to_string_lossy().into_owned())) else {
+        return DEFAULT_TARGET.into();
+    };
+    let name = if name.contains(' ') { format!("\"{name}\"") } else { name };
+    if server::kinds::is_proxy(&instance.core) {
+        format!("-jar {name}")
+    } else {
+        format!("-jar {name} nogui")
+    }
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) async fn list_start_scripts(app: AppHandle, id: String) -> Result<Vec<String>, String> {
     let instance = instance_by_id(&app, &id)?;
     if !instance.panel_host.is_empty() {
