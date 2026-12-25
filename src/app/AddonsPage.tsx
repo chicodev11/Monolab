@@ -874,7 +874,7 @@ export function AddonsPage({ app }: { app: AppController }) {
         />
       )}
       {!toolLoading && tool === "addon" && (
-        <AddonPage key={selected.id} serverId={selected.id} status={addon} onInstall={() => installAddon()} onRemove={() => removeAddon()} onError={setError} />
+        <AddonPage key={selected.id} serverId={selected.id} status={addon} running={!isOff(selected.status)} onInstall={() => installAddon()} onRemove={() => removeAddon()} onError={setError} />
       )}
       {!toolLoading && tool === "reach" && (
         <NetworkPage key={selected.id} server={selected} sshHosts={sshHostViews} onHostsChanged={reloadSshHosts} />

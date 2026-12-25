@@ -249,6 +249,16 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
 
   const livePeriod = period(1_000, attention);
   const running = server.status === "running";
+  const off = isOff(server.status);
+  const settled = running || off;
+  const seenRunning = useRef(running);
+  useEffect(() => {
+    if (!settled || seenRunning.current === running) return;
+    seenRunning.current = running;
+    if (!mapStart && !worldDraft) void reload();
+    else void commands.addonStatus(server.id).then(setAddon, () => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server.id, running, settled]);
   useEffect(() => {
     if (!running) {
       setLive(null);
@@ -930,8 +940,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   onInstallAddon && (
                     <button
                       className="button primary small"
-                      disabled={installing || addon.running}
-                      data-tip={addon.running ? tr("Stop the server first.") : undefined}
+                      disabled={installing || !off}
+                      data-tip={!off ? tr("Stop the server first.") : undefined}
                       onClick={() => {
                         setInstalling(true);
                         void onInstallAddon()
@@ -947,7 +957,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   )
                 }
               >
-                <strong>{tr("This needs the Monolab add-on.")}</strong> {addon.running ? tr("Stop the server first.") : tr("Install it to see the map. Restart the server afterwards.")}
+                <strong>{tr("This needs the Monolab add-on.")}</strong> {!off ? tr("Stop the server first.") : tr("Install it to see the map. Restart the server afterwards.")}
               </Banner>
             ) : !worlds.length ? (
               <EmptyState

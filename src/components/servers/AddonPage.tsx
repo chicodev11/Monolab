@@ -20,9 +20,10 @@ const LABELS: Record<string, [() => string, () => string]> = {
   studio: [() => tr("Studio"), () => tr("Scoreboards, tab list, MOTD and more from the Studio tab")],
 };
 
-export function AddonPage({ serverId, status, onInstall, onRemove, onError }: {
+export function AddonPage({ serverId, status, running, onInstall, onRemove, onError }: {
   serverId: string;
   status: AddonStatus | null;
+  running: boolean;
   onInstall: () => Promise<unknown>;
   onRemove: () => Promise<unknown>;
   onError: (message: string) => void;
@@ -99,7 +100,7 @@ export function AddonPage({ serverId, status, onInstall, onRemove, onError }: {
                 {status.needsUpdate && status.installedVersion === status.latestVersion
                   ? tr("A build made for this server is ready.")
                   : status.needsUpdate
-                  ? status.running
+                  ? running
                     ? tr("Version {0} is ready. It goes in when the server starts next.", [status.latestVersion])
                     : tr("Version {0} is ready.", [status.latestVersion])
                   : tr("Up to date")}
@@ -116,8 +117,8 @@ export function AddonPage({ serverId, status, onInstall, onRemove, onError }: {
                 variant="ghost"
                 size="sm"
                 icon="trash"
-                disabled={status.running || busy}
-                data-tip={status.running ? tr("Stop the server first.") : undefined}
+                disabled={running || busy}
+                data-tip={running ? tr("Stop the server first.") : undefined}
                 onClick={() => void run(onRemove)}
               >
                 {tr("Remove")}
