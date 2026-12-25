@@ -386,7 +386,7 @@ pub(crate) fn backup_for_task(app: &AppHandle, state: &AppState, task: &server::
 
     let made = made?;
     record_audit(app, id, "Server", "Scheduled backup", &made.file_name);
-    backups::cloud::copy_after_backup(app, vault.join(&made.file_name), &instance.name);
+    backups::cloud::copy_after_backup(app, vault.join(&made.file_name), &instance.name, id);
     let (keep, count, mine) = (set.keep_backup_days, set.keep_auto_backups, task.keep_count);
     off_runtime(move || {
         backups::sweep_task(&vault, &note, mine);

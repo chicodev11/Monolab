@@ -319,6 +319,14 @@ fn too_many(mut found: Vec<Kept>, keep: u32) -> Vec<Kept> {
     found.split_off((keep as usize).min(found.len()))
 }
 
+pub fn short_id(id: &str) -> String {
+    id.strip_prefix("instance-").unwrap_or(id).chars().map(|one| if one.is_ascii_alphanumeric() { one } else { '-' }).collect()
+}
+
+fn server_folder(server: &str, id: &str) -> String {
+    format!("{} ({})", folder_name(server), short_id(id))
+}
+
 fn folder_name(server: &str) -> String {
     let bad = |one: char| one.is_control() || "\\/:*?\"<>|#%".contains(one);
     let name: String = server.chars().map(|one| if bad(one) { '-' } else { one }).take(80).collect();
@@ -494,10 +502,10 @@ impl Drive {
         answer(self.http.delete(url).bearer_auth(&self.access).send()).map(drop)
     }
 
-    fn put(&self, file: &Path, server: &str, keep: u32) -> Result<String, String> {
+    fn put(&self, file: &Path, server: &str, id: &str, keep: u32) -> Result<String, String> {
         let name = file.file_name().and_then(|one| one.to_str()).ok_or("The backup has no file name.")?;
         let size = fs::metadata(file).map_err(|error| error.to_string())?.len();
-        let shown = folder_name(server);
+        let shown = server_folder(server, id);
         let folder = self.folder(&shown)?;
         let place = self.begin(&folder, name, size)?;
         self.send(&place, file, size)?;
@@ -520,7 +528,7 @@ pub fn is_on(app: &AppHandle) -> bool {
     load(app).is_some()
 }
 
-pub fn copy(app: &AppHandle, file: &Path, server: &str) {
+pub fn copy(app: &AppHandle, file: &Path, server: &str, id: &str) {
     let _turn = TURN.lock().unwrap_or_else(|one| one.into_inner());
     let Some(mut saved) = load(app) else { return };
     let done =
@@ -529,7 +537,7 @@ pub fn copy(app: &AppHandle, file: &Path, server: &str) {
                 saved.refresh = next;
                 save(app, Some(&saved))?;
             }
-            Drive::new(saved.kind, access)?.put(file, server, saved.keep)
+            Drive::new(saved.kind, access)?.put(file, server, id, saved.keep)
         });
     saved.last = match done {
         Ok(key) => format!("Copied {key}"),
@@ -570,6 +578,15 @@ mod tests {
         assert_eq!(folder_name(".."), "server");
     }
 
+    #[test]
+    fn servers_with_one_name_keep_their_own_folders() {
+        assert_eq!(server_folder("Survival", "instance-17"), "Survival (17)");
+        assert_ne!(server_folder("Survival", "instance-17"), server_folder("Survival", "instance-18"));
+        let long = "a".repeat(200);
+        assert_ne!(server_folder(&long, "instance-17"), server_folder(&long, "instance-18"));
+        assert_eq!(server_folder("..", "x/y"), "server (x-y)");
+    }
+
     struct Fake {
         got: Vec<u8>,
         failed: bool,
@@ -597,7 +614,7 @@ mod tests {
             let (status, more, text) = if line.starts_with("POST /upload/") {
                 ("200 OK", format!("Location: {base}/session\r\n"), "{}".to_string())
             } else if line.starts_with("POST /graph/") {
-                assert!(line.contains("/special/approot:/%EC%84%9C%EB%B2%84%201/300-Auto.zip:/createUploadSession"), "{line}");
+                assert!(line.contains("/special/approot:/%EC%84%9C%EB%B2%84%201%20(17)/300-Auto.zip:/createUploadSession"), "{line}");
                 ("200 OK", String::new(), format!("{{\"uploadUrl\":\"{base}/session\"}}"))
             } else if line.starts_with("PUT /session") || line.starts_with("GET /session") {
                 let google = !base.contains("graph");
@@ -648,7 +665,7 @@ mod tests {
         fs::write(&file, &bytes).unwrap();
         let http = reqwest::blocking::Client::builder().no_proxy().build().unwrap();
         let drive = Drive { kind, access: "a".into(), http, google: base.clone(), graph: format!("{base}/graph") };
-        assert_eq!(drive.put(&file, "서버 1", 2).unwrap(), "Monolab/서버 1/300-Auto.zip");
+        assert_eq!(drive.put(&file, "서버 1", "instance-17", 2).unwrap(), "Monolab/서버 1 (17)/300-Auto.zip");
         let fake = fake.lock().unwrap();
         assert!(fake.failed && fake.got == bytes);
         assert_eq!(fake.gone, ["old"]);

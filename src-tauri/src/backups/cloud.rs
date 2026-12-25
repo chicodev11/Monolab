@@ -176,9 +176,9 @@ fn upload(saved: &Saved, file: &Path, server: &str) -> Result<String, String> {
     }
 }
 
-fn as_zip(app: &AppHandle, file: &Path) -> Result<PathBuf, String> {
+fn as_zip(app: &AppHandle, file: &Path, id: &str) -> Result<PathBuf, String> {
     let stem = file.file_stem().and_then(|one| one.to_str()).ok_or("The backup has no file name.")?;
-    let dir = app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("cloud-staging");
+    let dir = app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("cloud-staging").join(super::drive::short_id(id));
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
     let target = dir.join(format!("{stem}.zip"));
     super::parts::to_zip(file, &target).inspect_err(|_| {
@@ -187,10 +187,10 @@ fn as_zip(app: &AppHandle, file: &Path) -> Result<PathBuf, String> {
     Ok(target)
 }
 
-fn copy_now(app: &AppHandle, file: &Path, server: &str) {
+fn copy_now(app: &AppHandle, file: &Path, server: &str, id: &str) {
     let saved = load(app);
     if saved.on {
-        let result = upload(&saved, file, server);
+        let result = upload(&saved, file, &format!("{server}-{}", super::drive::short_id(id)));
         let mut now = load(app);
         now.last = match result {
             Ok(key) => format!("Copied {key}"),
@@ -198,21 +198,21 @@ fn copy_now(app: &AppHandle, file: &Path, server: &str) {
         };
         let _ = keep(app, &now);
     }
-    super::drive::copy(app, file, server);
+    super::drive::copy(app, file, server, id);
 }
 
-pub fn copy_after_backup(app: &AppHandle, file: PathBuf, server: &str) {
+pub fn copy_after_backup(app: &AppHandle, file: PathBuf, server: &str, id: &str) {
     if !load(app).on && !super::drive::is_on(app) {
         return;
     }
-    let (app, server) = (app.clone(), server.to_string());
+    let (app, server, id) = (app.clone(), server.to_string(), id.to_string());
     std::thread::spawn(move || {
         if !file.to_string_lossy().ends_with(super::parts::END) {
-            return copy_now(&app, &file, &server);
+            return copy_now(&app, &file, &server, &id);
         }
-        match as_zip(&app, &file) {
+        match as_zip(&app, &file, &id) {
             Ok(zip) => {
-                copy_now(&app, &zip, &server);
+                copy_now(&app, &zip, &server, &id);
                 let _ = fs::remove_file(zip);
             }
             Err(error) => eprintln!("[backup] {} could not be packed for the cloud: {error}", file.display()),

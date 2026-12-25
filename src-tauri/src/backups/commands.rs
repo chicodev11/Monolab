@@ -214,7 +214,7 @@ pub(crate) async fn create_backup(
         off_runtime(|| backups::create_picked(Path::new(&instance.path), &note, &vault, &picks, &task))?
     };
     record_audit(&app, &id, "Server", "Backup", &made.file_name);
-    backups::cloud::copy_after_backup(&app, vault.join(&made.file_name), &instance.name);
+    backups::cloud::copy_after_backup(&app, vault.join(&made.file_name), &instance.name, &id);
     let set = read_app_settings(&app);
     let (keep, count) = (set.keep_backup_days, set.keep_auto_backups);
     off_runtime(move || backups::sweep(&vault, keep, count));
