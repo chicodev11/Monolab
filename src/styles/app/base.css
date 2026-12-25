@@ -128,6 +128,10 @@ body {
   background: var(--bg);
   font-size: var(--fs-card); word-break: keep-all; overflow-wrap: break-word;
 }
+:lang(ja) body {
+  word-break: normal;
+  line-break: strict;
+}
 h1,
 h2,
 h3,

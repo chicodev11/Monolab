@@ -90,13 +90,7 @@ pub fn description_of(value: &Value) -> String {
     let Some(all) = value.get("translated_descriptions").and_then(Value::as_object) else {
         return String::new();
     };
-    ["ko-KR", "ko", "en-US"]
-        .iter()
-        .find_map(|key| all.get(*key))
-        .or_else(|| all.values().next())
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string()
+    in_language(all, &crate::agent::checkup::shown_language())
 }
 
 pub fn is_free(value: &Value) -> bool {
@@ -210,7 +204,23 @@ fn description_of_map(value: &Value) -> String {
     let Some(all) = value.as_object() else {
         return String::new();
     };
-    all.get("ko-KR").or_else(|| all.get("en-US")).or_else(|| all.values().next()).and_then(Value::as_str).unwrap_or_default().to_string()
+    in_language(all, &crate::agent::checkup::shown_language())
+}
+
+fn in_language(all: &serde_json::Map<String, Value>, language: &str) -> String {
+    let first: &[&str] = match language {
+        "Korean" => &["ko-KR", "ko"],
+        "Japanese" => &["ja-JP", "ja"],
+        _ => &[],
+    };
+    first
+        .iter()
+        .chain(&["en-US", "en"])
+        .find_map(|key| all.get(*key))
+        .or_else(|| all.values().next())
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
 }
 
 pub fn read_installed(file: &Path) -> HashMap<String, Installed> {
@@ -289,6 +299,17 @@ mod tests {
         assert_eq!(short_of(&about), "Title Bold text");
         assert_eq!(source_of(&about).as_deref(), Some("https://github.com/x/y"));
         assert_eq!(source_of(&json!({ "source_link": "javascript:alert(1)" })), None);
+    }
+
+    #[test]
+    fn descriptions_follow_the_app_language() {
+        let all = json!({ "en-US": "hello", "ko-KR": "안녕", "ja-JP": "こんにちは" });
+        let all = all.as_object().unwrap();
+        assert_eq!(in_language(all, "Korean"), "안녕");
+        assert_eq!(in_language(all, "Japanese"), "こんにちは");
+        assert_eq!(in_language(all, ""), "hello");
+        let only = json!({ "de-DE": "hallo" });
+        assert_eq!(in_language(only.as_object().unwrap(), "Japanese"), "hallo");
     }
 
     #[test]

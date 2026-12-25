@@ -308,6 +308,10 @@ pub fn checkups(app: AppHandle) -> Checkups {
     Checkups { checks: read(&app).checks, running: RUNNING.locked().iter().flatten().cloned().collect() }
 }
 
+pub fn shown_language() -> String {
+    TONGUE.locked().clone()
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn checkup_language(name: String) {
