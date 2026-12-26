@@ -2,7 +2,7 @@ import type { Instance, UpgradeHistory, CoreBuildNews, CoreBuild } from "../shar
 import type { Dispatch, SetStateAction } from "react";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
-import { isProxy } from "../../lib/format";
+import { isOff, isProxy } from "../../lib/format";
 
 type UpgradeActionsNeeds = {
   call: (work: () => Promise<unknown>, success?: string, pending?: string) => Promise<boolean>;
@@ -99,6 +99,7 @@ export function useUpgradeActions({ call, confirmAction, refresh, selected, setB
     )
       return;
     setUpgradeBusy(true);
+    const waits = !isOff(instance.status);
     const ok = await call(
       () =>
         commands.upgradeInstance({
@@ -108,10 +109,12 @@ export function useUpgradeActions({ call, confirmAction, refresh, selected, setB
           skipBackup: !backup,
           targetCore: switching ? upgradeCore : null,
         }),
-      backup
+      waits
+        ? tr("The version changes when the server starts next.")
+        : backup
         ? tr("Backed up the server and replaced the core file. Check mod and plugin compatibility before starting.")
         : tr("Core file replaced. Check mod and plugin compatibility before starting."),
-      backup ? tr("Backing up and replacing the core…") : tr("Replacing the core…"),
+      waits ? undefined : backup ? tr("Backing up and replacing the core…") : tr("Replacing the core…"),
     );
     setUpgradeBusy(false);
     if (ok) {

@@ -77,6 +77,7 @@ pub(crate) async fn apply_addon_updates(
                         staged: String::new(),
                         queued_at: unix_now(),
                         source: "Repository".into(),
+                        ..Default::default()
                     },
                     &staging,
                 )?;
@@ -154,6 +155,7 @@ pub(crate) async fn apply_addon_updates_remote(
                         staged: String::new(),
                         queued_at: unix_now(),
                         source: "Repository".into(),
+                        ..Default::default()
                     },
                     &staging,
                 )

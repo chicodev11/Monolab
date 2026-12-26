@@ -40,6 +40,7 @@ import { TrashButton } from "../components/ui/TrashButton";
 import { ServerTrouble } from "../components/servers/CrashBox";
 import type { TroublePlace } from "../lib/trouble";
 import { fileIcon } from "../components/files/FileRows";
+import { WaitingChanges } from "../components/servers/WaitingChanges";
 import { TextureView } from "../components/files/TextureView";
 import { languageName } from "../lib/files/fileLang";
 import { isProxy, isImage, isViewable, date, isOff } from "../lib/format";
@@ -334,7 +335,20 @@ export function AddonsPage({ app }: { app: AppController }) {
           onRetry={(host) => void retrySsh(host)}
           reload={propsReload}
           onRestart={() => void app.restartInstance(selected)}
-          onLaunch={!selected.panelHost && isOff(selected.status) ? () => void loadTool("overview") : undefined}
+          onLaunch={selected.panelHost ? undefined : isOff(selected.status) ? () => void loadTool("overview") : () => setPropsTab("Startup")}
+          startup={
+            selected.panelHost || isOff(selected.status) ? undefined : (
+              <>
+                <WaitingChanges waiting={waiting} onCancel={(one) => void cancelWaiting(one)} onRestart={selected.status === "running" ? () => void app.restartInstance(selected) : undefined} />
+                <OverviewPage
+                  key={`${selected.id}:${launchGen}`}
+                  server={selected}
+                  onDefaults={onWeb ? undefined : () => { setSettingsTab("server"); setModal("settings"); }}
+                  onVersion={() => void openVersionDialog()}
+                />
+              </>
+            )
+          }
           guarded
         />
       )}
@@ -955,7 +969,7 @@ export function AddonsPage({ app }: { app: AppController }) {
               </div>
             </div>
             {!isOff(selected.status) && (
-              <Banner tone="warn">{tr("The server is running. Stop it first to change the version.")}</Banner>
+              <Banner tone="info">{tr("The server is running. The version changes when it starts next.")}</Banner>
             )}
             {buildNews?.behind && (
               <Banner tone="info">
@@ -1042,7 +1056,7 @@ export function AddonsPage({ app }: { app: AppController }) {
             <div className="modal-actions">
               <button
                 className="button secondary"
-                disabled={upgradeBusy || upgradeUnchanged || !isOff(selected.status) || upgradeBuildsBusy || !serverAdmin}
+                disabled={upgradeBusy || upgradeUnchanged || upgradeBuildsBusy || !serverAdmin}
                 data-tip={adminOnly}
                 onClick={() => void upgradeInstance(true)}
               >
@@ -1050,7 +1064,7 @@ export function AddonsPage({ app }: { app: AppController }) {
               </button>
               <button
                 className="button primary"
-                disabled={upgradeBusy || upgradeUnchanged || !isOff(selected.status) || upgradeBuildsBusy || !serverAdmin}
+                disabled={upgradeBusy || upgradeUnchanged || upgradeBuildsBusy || !serverAdmin}
                 data-tip={adminOnly}
                 onClick={() => void upgradeInstance(false)}
               >
@@ -1312,46 +1326,11 @@ export function AddonsPage({ app }: { app: AppController }) {
             </div>
           )}
 
-          {waiting.length > 0 && (
-            <div className="addon-waiting">
-              <div className="addon-waiting-head">
-                <Icon name="refresh" />
-                <strong>{tr("Applied on restart")}</strong>
-                <span className="muted">
-                  {waiting.length}{tr(" downloaded and waiting")}</span>
-                {selected.status === "running" && (
-                  <button className="button small" onClick={() => void app.restartInstance(selected)}>
-                    <Icon name="restart" />
-                    {tr("Restart now")}
-                  </button>
-                )}
-              </div>
-              <List variant="plain" density="compact">
-              {waiting.map((one) => (
-                <ListRow
-                  key={one.id}
-                  title={one.displayName}
-                  subtitle={
-                    <>
-                      {one.replaces
-                        ? `${one.fromVersion || tr("Current version")} → ${one.toVersion || tr("New version")}`
-                        : tr("New")}
-                      {" · "}
-                      {one.source}
-                    </>
-                  }
-                  actions={
-                  <button
-                    className="button ghost small"
-                    onClick={() => void cancelWaiting(one)}
-                  >
-                    {tr("Remove")}</button>
-                  }
-                />
-              ))}
-              </List>
-            </div>
-          )}
+          <WaitingChanges
+            waiting={waiting}
+            onCancel={(one) => void cancelWaiting(one)}
+            onRestart={selected.status === "running" ? () => void app.restartInstance(selected) : undefined}
+          />
 
           {pickedAddons.length > 0 && (
             <div className="file-float" role="toolbar" aria-label={tr("Selected items")}>
@@ -1521,6 +1500,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                 const mismatch = !clientOnly && !!card?.warn;
                 const update = addonUpdateBy.get(one.fileName);
                 const picked = pickedAddons.includes(one.fileName);
+                const later = waiting.find((item) => item.replaces === one.fileName);
                 return (
                   <ListRow
                     className={`addon-row ${one.enabled ? "" : "off"} ${clientOnly ? "client-only" : ""}`}
@@ -1571,6 +1551,11 @@ export function AddonsPage({ app }: { app: AppController }) {
                     }
                     subtitle={
                       <>
+                        {later && (
+                          <span className="chip subtle" data-tip={tr("Applied on restart")}>
+                            {later.action === "remove" ? tr("Moves to the trash") : later.action === "toggle" ? (one.enabled ? tr("Turns off") : tr("Turns on")) : tr("New version")}
+                          </span>
+                        )}
                         {Object.keys(addonCounts.kinds).length > 1 && <span>{one.kind === "plugin" ? tr("Plugins") : tr("Mods")} · </span>}
                         {fit && <span className={clientOnly || mismatch ? "warn" : ""}>{trBack(fit)}</span>}
                       </>
@@ -1612,7 +1597,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                       >
                         <input
                           type="checkbox"
-                          checked={one.enabled}
+                          checked={later?.action === "toggle" ? !one.enabled : one.enabled}
                           onChange={() =>
                             void toggleAddon(one, card?.title || one.name)
                           }

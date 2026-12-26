@@ -1533,7 +1533,7 @@ struct TrimReport {
     backup: String,
 }
 
-#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct WorldSettingsInput {
     id: String,

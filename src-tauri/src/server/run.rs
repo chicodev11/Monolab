@@ -601,6 +601,7 @@ pub(crate) fn start_instance_inner(app: AppHandle, state: &AppState, id: String)
     ensure_folder_present(&instance)?;
     ensure_port_available(port_from_properties(&instance))?;
     apply_pending_addons(&app, &instance);
+    let instance = instance_by_id(&app, &id)?;
     if let Ok(all) = load_instances(&app) {
         server::shared_lists::merge_before_start(&app, &instance, &all, server::commands::player_lists_dir);
     }

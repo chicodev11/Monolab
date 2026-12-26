@@ -481,7 +481,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
             spawn: [worldDraft.spawn[0] ?? 0, worldDraft.spawn[1] ?? 0, worldDraft.spawn[2] ?? 0],
             gameRules: changedRules,
           }),
-      tr("World settings saved!"),
+      tr("World settings saved!") + (isOff(server.status) ? "" : " " + tr("Applies on the next start.")),
     );
     if (ok) void reload();
   }
@@ -1315,7 +1315,6 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
             <div className="modal-top-actions">
               <button
                 className="button primary"
-                disabled={!isOff(server.status)} data-tip={(!isOff(server.status)) ? tr("Stop the server first.") : undefined}
                 onClick={() => void saveWorldSettings()}
               >
                 {tr("Save")}</button>
@@ -1333,7 +1332,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
           </div>
           {!isOff(server.status) && (
             <p className="empty-stop-help">
-              {tr("World settings can only be changed while the server is fully stopped.")}</p>
+              {tr("The server is running. Saved settings apply on the next start.")}</p>
           )}
           <div className="world-fields">
             <label className="field">

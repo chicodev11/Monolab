@@ -1,9 +1,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Waiting {
     pub id: String,
@@ -18,6 +21,21 @@ pub struct Waiting {
     pub staged: String,
     pub queued_at: u64,
     pub source: String,
+    #[serde(default)]
+    pub action: String,
+    #[serde(default)]
+    pub detail: String,
+}
+
+pub const REMOVE: &str = "remove";
+pub const TOGGLE: &str = "toggle";
+pub const WORLD: &str = "world";
+pub const CORE: &str = "core";
+
+pub fn fresh_id() -> String {
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+    format!("{now}-{}", COUNT.fetch_add(1, Ordering::Relaxed))
 }
 
 fn ledger(resting: &Path) -> PathBuf {
@@ -30,7 +48,7 @@ pub fn list(resting: &Path) -> Vec<Waiting> {
         .and_then(|text| serde_json::from_str::<Vec<Waiting>>(&text).ok())
         .unwrap_or_default()
         .into_iter()
-        .filter(|one| resting.join(&one.staged).is_file())
+        .filter(|one| !one.action.is_empty() || resting.join(&one.staged).is_file())
         .collect()
 }
 
@@ -64,15 +82,40 @@ pub fn queue(resting: &Path, mut entry: Waiting, source: &Path) -> Result<(), St
         let _ = fs::remove_file(source);
     }
 
-    let mut items = list(resting);
-    if let Some(old) =
-        items.iter().position(|one| (!entry.replaces.is_empty() && one.replaces == entry.replaces) || one.file_name == entry.file_name)
-    {
-        let _ = fs::remove_file(folder.join(&items[old].staged));
-        items.remove(old);
-    }
+    let mut items = without_same(resting, &entry);
     items.push(entry);
     save(resting, &items)
+}
+
+fn drop_staged(resting: &Path, one: &Waiting) {
+    if !one.staged.is_empty() {
+        let _ = fs::remove_file(resting.join(&one.staged));
+    }
+}
+
+fn without_same(resting: &Path, entry: &Waiting) -> Vec<Waiting> {
+    let (same, rest): (Vec<Waiting>, Vec<Waiting>) = list(resting)
+        .into_iter()
+        .partition(|one| (!entry.replaces.is_empty() && one.replaces == entry.replaces) || one.file_name == entry.file_name);
+    same.iter().filter(|one| one.staged != entry.staged).for_each(|one| drop_staged(resting, one));
+    rest
+}
+
+pub fn note(resting: &Path, entry: Waiting) -> Result<(), String> {
+    let undone = entry.action == TOGGLE && list(resting).iter().any(|one| one.action == TOGGLE && one.replaces == entry.replaces);
+    let mut items = without_same(resting, &entry);
+    if !undone {
+        items.push(entry);
+    }
+    save(resting, &items)
+}
+
+pub fn take(resting: &Path, action: &str) -> Vec<Waiting> {
+    let (wanted, rest): (Vec<Waiting>, Vec<Waiting>) = list(resting).into_iter().partition(|one| one.action == action);
+    if !wanted.is_empty() {
+        let _ = save(resting, &rest);
+    }
+    wanted
 }
 
 pub fn cancel(resting: &Path, id: &str) -> Result<(), String> {
@@ -80,18 +123,31 @@ pub fn cancel(resting: &Path, id: &str) -> Result<(), String> {
     let Some(at) = items.iter().position(|one| one.id == id) else {
         return Err("Already handled.".into());
     };
-    let _ = fs::remove_file(resting.join(&items[at].staged));
+    drop_staged(resting, &items[at]);
     items.remove(at);
     save(resting, &items)
 }
 
 pub struct Applied {
+    pub action: String,
     pub display_name: String,
     pub from_version: String,
     pub to_version: String,
 }
 
-pub fn apply(resting: &Path, folder: &Path, keep: &Path, now: u64) -> Vec<Applied> {
+fn act(one: &Waiting, folder: &Path, bin: &Path, now: u64) -> bool {
+    let old = folder.join(&one.replaces);
+    if !old.is_file() {
+        return true;
+    }
+    if one.action == TOGGLE {
+        return fs::rename(&old, folder.join(&one.file_name)).is_ok();
+    }
+    let kept = bin.join(format!("{now}-{}", one.replaces));
+    fs::create_dir_all(bin).is_ok() && (fs::rename(&old, &kept).is_ok() || (fs::copy(&old, &kept).is_ok() && fs::remove_file(&old).is_ok()))
+}
+
+pub fn apply(resting: &Path, folder: &Path, keep: &Path, bin: &Path, now: u64) -> Vec<Applied> {
     let items = list(resting);
     if items.is_empty() {
         return Vec::new();
@@ -100,6 +156,23 @@ pub fn apply(resting: &Path, folder: &Path, keep: &Path, now: u64) -> Vec<Applie
     let mut left = Vec::new();
 
     for one in items {
+        if one.action == REMOVE || one.action == TOGGLE {
+            if act(&one, folder, bin, now) {
+                done.push(Applied {
+                    action: one.action,
+                    display_name: one.display_name,
+                    from_version: one.from_version,
+                    to_version: one.to_version,
+                });
+            } else {
+                left.push(one);
+            }
+            continue;
+        }
+        if !one.action.is_empty() {
+            left.push(one);
+            continue;
+        }
         let staged = resting.join(&one.staged);
         let target = folder.join(&one.file_name);
         if folder.metadata().is_err() && fs::create_dir_all(folder).is_err() {
@@ -124,7 +197,12 @@ pub fn apply(resting: &Path, folder: &Path, keep: &Path, now: u64) -> Vec<Applie
             }
             let _ = fs::remove_file(&staged);
         }
-        done.push(Applied { display_name: one.display_name, from_version: one.from_version, to_version: one.to_version });
+        done.push(Applied {
+            action: one.action,
+            display_name: one.display_name,
+            from_version: one.from_version,
+            to_version: one.to_version,
+        });
     }
 
     let _ = save(resting, &left);
@@ -163,7 +241,49 @@ mod tests {
             staged: String::new(),
             queued_at: 1,
             source: "Added manually".into(),
+            ..Waiting::default()
         }
+    }
+
+    fn noted(action: &str, file: &str, to: &str) -> Waiting {
+        Waiting { id: fresh_id(), action: action.into(), replaces: file.into(), file_name: to.into(), ..Waiting::default() }
+    }
+
+    #[test]
+    fn turns_off_and_removes_at_the_next_start() {
+        let (home, rest) = ground("actions");
+        let folder = home.join("plugins");
+        let bin = rest.parent().unwrap().join("trash");
+        for name in ["a.jar", "b.jar", "c.jar"] {
+            make(&folder.join(name), name);
+        }
+        note(&rest, noted(TOGGLE, "a.jar", "a.jar.disabled")).unwrap();
+        note(&rest, noted(REMOVE, "b.jar", "b.jar")).unwrap();
+        note(&rest, noted(TOGGLE, "c.jar", "c.jar.disabled")).unwrap();
+        note(&rest, noted(TOGGLE, "c.jar", "c.jar.disabled")).unwrap();
+        note(&rest, noted(CORE, "", "core")).unwrap();
+        assert_eq!(list(&rest).len(), 3);
+        assert_eq!(apply(&rest, &folder, &bin, &bin, 7).len(), 2);
+        assert!(folder.join("a.jar.disabled").is_file() && !folder.join("a.jar").exists());
+        assert!(bin.join("7-b.jar").is_file() && !folder.join("b.jar").exists());
+        assert!(folder.join("c.jar").is_file());
+        assert_eq!(take(&rest, CORE).len(), 1);
+        assert!(list(&rest).is_empty());
+        let _ = fs::remove_dir_all(home.parent().unwrap());
+    }
+
+    #[test]
+    fn a_new_file_takes_the_place_of_a_waiting_removal() {
+        let (home, rest) = ground("swap");
+        let folder = home.join("plugins");
+        make(&folder.join("a.jar"), "old");
+        make(&home.join("in.jar"), "new");
+        note(&rest, noted(REMOVE, "a.jar", "a.jar")).unwrap();
+        queue(&rest, waiting("n1", "a.jar", "a.jar"), &home.join("in.jar")).unwrap();
+        assert_eq!(list(&rest).len(), 1);
+        apply(&rest, &folder, &home.join("keep"), &home.join("bin"), 7);
+        assert_eq!(fs::read_to_string(folder.join("a.jar")).unwrap(), "new");
+        let _ = fs::remove_dir_all(home.parent().unwrap());
     }
 
     #[test]
@@ -180,7 +300,7 @@ mod tests {
         assert!(!folder.join("mine-1.1.jar").exists());
         assert_eq!(list(&rest).len(), 1);
 
-        let done = apply(&rest, &folder, &keep, 100);
+        let done = apply(&rest, &folder, &keep, &keep, 100);
         assert_eq!(done.len(), 1);
         assert_eq!(done[0].to_version, "1.1");
         assert!(!folder.join("mine-1.0.jar").exists());
@@ -206,7 +326,7 @@ mod tests {
         fs::create_dir_all(&blocker).unwrap();
         make(&blocker.join("inside.txt"), "x");
 
-        let done = apply(&rest, &folder, &keep, 100);
+        let done = apply(&rest, &folder, &keep, &keep, 100);
         assert_eq!(done.len(), 1, "working ones should be added");
         assert_eq!(done[0].display_name, "My plugin");
         assert!(folder.join("b-1.1.jar").is_file(), "b should be added");
@@ -253,7 +373,7 @@ mod tests {
         let fresh = home.join("bad.jar");
         make(&fresh, "bad");
         queue(&rest, waiting("a1", "", "../../outside.jar"), &fresh).unwrap();
-        apply(&rest, &folder, &keep, 100);
+        apply(&rest, &folder, &keep, &keep, 100);
         assert!(!home.parent().unwrap().join("outside.jar").exists());
         assert!(folder.join("outside.jar").is_file(), "only tidies the name and puts it in place");
         let _ = fs::remove_dir_all(home.parent().unwrap());

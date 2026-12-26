@@ -48,7 +48,7 @@ import { type UpdateRow } from "../components/dialogs/UpdateDialog";
 import { tr, languageNames, t, trBack, language, wordsFor, format, setLanguage } from "../lib/i18n";
 import { logStore } from "../lib/console/logStore";
 import { useAttention, period } from "../lib/polling";
-import type { Category } from "../lib/files/properties";
+import type { PropsTab } from "../lib/files/properties";
 import { EmptyState, Button } from "../components/primitives";
 import { type ConsoleLevel } from "../components/console/ConsoleOutput";
 import { type TeamNotice, wantsNotice, readSwitches } from "../lib/team/teamNotice";
@@ -728,7 +728,7 @@ export function useAppController() {
       return [];
     }
   });
-  const [propsTab, setPropsTab] = useState<Category>("General");
+  const [propsTab, setPropsTab] = useState<PropsTab>("General");
   const [propsReload, setPropsReload] = useState(0);
   const [launchGen, setLaunchGen] = useState(0);
   const [addons, setAddons] = useState<Addon[]>([]);
@@ -1842,8 +1842,12 @@ ${payload.plugin}`;
     if (next === "properties" && onNode) next = "overview";
     if (next === "overview" && instance.panelHost) next = "startup";
     if (next === "overview" && homeOf(instance) === "console") {
-      setNotice(tr("Stop the server before changing these settings."));
-      return false;
+      if (onNode) {
+        setNotice(tr("Stop the server before changing these settings."));
+        return false;
+      }
+      setPropsTab("Startup");
+      next = "properties";
     }
     if (!mayLeave()) return false;
     if (page === "instance" && tool === "files" && (next !== "files" || instance.id !== selected?.id) && !(await leaveEditor())) return false;
@@ -2266,6 +2270,11 @@ ${payload.plugin}`;
   }, [browseOpen]);
   const { installWithDependencies, openBrowse, pickCatalogCategories, runInstall, searchCatalog } = useCatalogActions({ call, catalogCategories, catalogEnvironment, catalogExcluded, catalogLoader, catalogQuery, catalogVersions, installedProjectIds, lastSearchedRef, markInstalling, refreshAddons, selected, setBrowseKind, setBrowseOpen, setBrowseVersionList, setCatalogBusy, setCatalogCategories, setCatalogExcluded, setCatalogHits, setCatalogMore, setCatalogPage, setCatalogQuery, setCatalogVersions, setDepAsk, setDialogBusy, setError, setProjectView });
   const { commandColored, commandGhost, commandGhostRef, commandGhostTakes, commandInputRef, commandTyped, consoleHints, putCommand, shownHints, syncCommandGhost, takeCommandGhost } = useConsoleInput({ command, heldHints, hintAt, live, selected, serverCommands, setCommand, setHintAt });
+  useEffect(() => {
+    if (page !== "instance" || !selected || selected.panelHost || (tool !== "properties" && tool !== "addons")) return;
+    void loadWaiting(selected);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, tool, selected?.id, selected?.status, versionOpen]);
   const homeNow = selected ? homeOf(selected) : null;
   useEffect(() => {
     if (page !== "instance" || !selected || !homeNow || !isHomeTool(tool) || tool === homeNow) return;

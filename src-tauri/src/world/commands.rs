@@ -1141,47 +1141,82 @@ fn safe_world_level_path(instance: &ServerInstance, world: &str) -> Result<PathB
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn save_world_settings(app: AppHandle, state: State<'_, AppState>, input: WorldSettingsInput) -> Result<(), String> {
-    {
-        let instance = instance_by_id(&app, &input.id)?;
-        if !instance.remote_host.is_empty() {
-            ensure_remote_stopped(&app, &state, &instance).await?;
-            let level = pull_remote_world(&app, &instance, &input.world).await?;
-            let original_hash = world::nbt::write_level_data(&level, input.difficulty, input.hardcore, input.spawn, &input.game_rules)?;
-            let mirror = level.parent().map(Path::to_path_buf).unwrap_or_default();
-            for side in ["level.dat", WORLD_SIDE_FILES[0]] {
-                let local = mirror.join(side);
-                if !local.is_file() {
-                    continue;
-                }
-                let bytes = fs::read(&local).map_err(|error| error.to_string())?;
-                remote::upload_watched(
-                    &app,
-                    &instance.remote_host,
-                    &instance.path,
-                    &format!("{}/{side}", input.world.trim()),
-                    &bytes,
-                    &|_, _| {},
-                )
-                .await?;
-            }
-            record_audit(
-                &app,
-                &input.id,
-                "World",
-                "Save level.dat (SSH)",
-                &format!("{} · original SHA‑256 {}", input.world, &original_hash[..original_hash.len().min(16)]),
-            );
-            return Ok(());
-        }
-    }
-    only_local(&app, &input.id, "Save world settings")?;
-    ensure_stopped(&state, &input.id)?;
+pub(crate) async fn save_world_settings(app: AppHandle, state: State<'_, AppState>, input: WorldSettingsInput) -> Result<bool, String> {
     let instance = instance_by_id(&app, &input.id)?;
+    if serving(&state, &input.id) {
+        if instance.remote_host.is_empty() {
+            safe_world_level_path(&instance, &input.world)?;
+        }
+        let mut input = input;
+        let name = format!("{}/level.dat", input.world.trim());
+        for one in files::pending::take(&pending_dir(&app, &input.id)?, files::pending::WORLD) {
+            let Ok(before) = serde_json::from_str::<WorldSettingsInput>(&one.detail) else { continue };
+            if one.file_name == name {
+                input = over_world(before, input);
+            } else {
+                files::pending::note(&pending_dir(&app, &input.id)?, one)?;
+            }
+        }
+        let entry = files::pending::Waiting {
+            action: files::pending::WORLD.into(),
+            file_name: name,
+            display_name: input.world.trim().into(),
+            ..Default::default()
+        };
+        wait_with(&app, &input.id, entry, &input)?;
+        return Ok(true);
+    }
+    if !instance.remote_host.is_empty() {
+        ensure_remote_stopped(&app, &state, &instance).await?;
+        return write_world_remote(&app, &instance, &input).await.map(|()| false);
+    }
+    write_world(&app, &input).map(|()| false)
+}
+
+fn over_world(before: WorldSettingsInput, now: WorldSettingsInput) -> WorldSettingsInput {
+    let mut game_rules: Vec<_> =
+        before.game_rules.into_iter().filter(|one| now.game_rules.iter().all(|other| other.name != one.name)).collect();
+    game_rules.extend(now.game_rules);
+    WorldSettingsInput {
+        difficulty: now.difficulty.or(before.difficulty),
+        hardcore: now.hardcore.or(before.hardcore),
+        spawn: now.spawn.or(before.spawn),
+        game_rules,
+        ..before
+    }
+}
+
+pub(crate) async fn write_world_remote(app: &AppHandle, instance: &ServerInstance, input: &WorldSettingsInput) -> Result<(), String> {
+    let level = pull_remote_world(app, instance, &input.world).await?;
+    let original_hash = world::nbt::write_level_data(&level, input.difficulty, input.hardcore, input.spawn, &input.game_rules)?;
+    let mirror = level.parent().map(Path::to_path_buf).unwrap_or_default();
+    for side in ["level.dat", WORLD_SIDE_FILES[0]] {
+        let local = mirror.join(side);
+        if !local.is_file() {
+            continue;
+        }
+        let bytes = fs::read(&local).map_err(|error| error.to_string())?;
+        remote::upload_watched(app, &instance.remote_host, &instance.path, &format!("{}/{side}", input.world.trim()), &bytes, &|_, _| {})
+            .await?;
+    }
+    record_audit(
+        app,
+        &input.id,
+        "World",
+        "Save level.dat (SSH)",
+        &format!("{} · original SHA‑256 {}", input.world, &original_hash[..original_hash.len().min(16)]),
+    );
+    Ok(())
+}
+
+pub(crate) fn write_world(app: &AppHandle, input: &WorldSettingsInput) -> Result<(), String> {
+    only_local(app, &input.id, "Save world settings")?;
+    ensure_stopped(&app.state::<AppState>(), &input.id)?;
+    let instance = instance_by_id(app, &input.id)?;
     let path = safe_world_level_path(&instance, &input.world)?;
     let original_hash = world::nbt::write_level_data(&path, input.difficulty, input.hardcore, input.spawn, &input.game_rules)?;
     record_audit(
-        &app,
+        app,
         &input.id,
         "World",
         "level.dat save",

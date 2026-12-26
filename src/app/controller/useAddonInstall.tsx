@@ -6,6 +6,7 @@ import { pickFiles } from "../../lib/files/pickFile";
 import { open } from "@tauri-apps/plugin-dialog";
 import { type AskRequest } from "../../components/dialogs/AskDialog";
 import { tr } from "../../lib/i18n";
+import { isOff } from "../../lib/format";
 import { Instance, Tool, isNative, sayWhatHappened } from "../shared";
 
 type AddonInstallNeeds = {
@@ -128,7 +129,7 @@ export function useAddonInstall({ addon, call, confirmAction, loadTool, loadWait
     await call(
       () =>
         commands.removeAddon(instance.id).then(setAddon),
-      tr("Removed Monolab {0}.", [addon?.kind ?? tr("add-on")]),
+      tr("Removed Monolab {0}.", [addon?.kind ?? tr("add-on")]) + (instance.panelHost || isOff(instance.status) ? "" : " " + tr("Applies on the next start.")),
     );
   }
   return { addAddonFiles, askPumpkinPermission, installAddon, pickAddonFiles, removeAddon };

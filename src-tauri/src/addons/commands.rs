@@ -152,12 +152,9 @@ pub(crate) async fn add_addon_files(
     paths: Vec<String>,
 ) -> Result<AddonAddResult, String> {
     let instance = instance_by_id(&app, &id)?;
-    let running = is_running(&state, &id);
+    let running = serving(&state, &id);
     let native = addons::pumpkin::is_pumpkin(&instance.core);
     if is_far(&instance) {
-        if running {
-            return Err("Can't add files over SSH while the server is running. Please stop it first.".into());
-        }
         let sub = match server::events::addon_kind(&instance.core) {
             Some(server::events::AddonKind::NeoForge) | Some(server::events::AddonKind::Fabric) => "mods",
             Some(_) => "plugins",
@@ -180,14 +177,22 @@ pub(crate) async fn add_addon_files(
             } else if !name.to_ascii_lowercase().ends_with(".jar") {
                 return Err(format!("{name} is not a .jar file."));
             }
+            if running {
+                let copy = stash_slot(&app, &name)?;
+                fs::copy(source, &copy).map_err(|error| format!("Could not queue {name}: {error}"))?;
+                queue_file(&app, &id, &copy, &name, None)?;
+                result.queued.push(name);
+                continue;
+            }
             let bytes = fs::read(source).map_err(|error| format!("Could not read {name}: {error}"))?;
             far_upload(&app, &instance, &format!("{sub}/{name}"), &bytes, &name).await?;
             result.added.push(name);
         }
-        if result.added.is_empty() {
+        if result.added.is_empty() && result.queued.is_empty() {
             return Err("No .jar files to add.".into());
         }
-        record_audit(&app, &id, "Mods & plugins", "Add manually (SSH)", &format!("Added {}.", result.added.join(", ")));
+        let names: Vec<&str> = result.added.iter().chain(&result.queued).map(String::as_str).collect();
+        record_audit(&app, &id, "Mods & plugins", "Add manually (SSH)", &format!("Added {}.", names.join(", ")));
         return Ok(result);
     }
     let folder = match server::events::addon_kind(&instance.core) {
@@ -231,6 +236,7 @@ pub(crate) async fn add_addon_files(
                     staged: String::new(),
                     queued_at: unix_now(),
                     source: "Added manually".into(),
+                    ..Default::default()
                 },
                 &{
                     let copy = stash_slot(&app, &name)?;
@@ -435,15 +441,20 @@ pub(crate) async fn delete_addon(
         if !instance.remote_host.is_empty() {
             let folder = if kind == "plugin" { "plugins" } else { "mods" };
             let name = plain_name(&file_name)?;
+            if serving(&state, &id) {
+                return wait_for_start(&app, &id, files::pending::REMOVE, name, name, name);
+            }
             remote::trash_path(&app, &instance.remote_host, &instance.path, &format!("{folder}/{name}")).await?;
             record_audit(&app, &id, "Mod", "Delete (SSH)", name);
             return Ok(());
         }
     }
-    ensure_stopped(&state, &id)?;
     let instance = instance_by_id(&app, &id)?;
     let folder = if kind == "plugin" { "plugins" } else { "mods" };
     let (normalized, _allowed) = addon_file_in(&instance, folder, &file_name)?;
+    if is_running(&state, &id) {
+        return wait_for_start(&app, &id, files::pending::REMOVE, &file_name, &file_name, &title_of(&normalized, &file_name));
+    }
     let bin = addon_trash_dir(&app, &id)?;
     move_file(&normalized, &bin.join(format!("{}-{file_name}", unix_now())))
         .map_err(|error| format!("Could not move the file: {error}"))?;
@@ -473,18 +484,18 @@ pub(crate) async fn toggle_addon(
             return Ok(to);
         }
         if !instance.remote_host.is_empty() {
-            if state.remote_running.locked().contains_key(&id) {
-                return Err("Stop the server first.".into());
-            }
             let folder = if kind == "plugin" { "plugins" } else { "mods" };
             let name = plain_name(&file_name)?;
             let to = if name.ends_with(".disabled") { name.trim_end_matches(".disabled").to_string() } else { format!("{name}.disabled") };
+            if serving(&state, &id) {
+                wait_for_start(&app, &id, files::pending::TOGGLE, name, &to, name)?;
+                return Ok(file_name);
+            }
             remote::move_path(&app, &instance.remote_host, &instance.path, &format!("{folder}/{name}"), &format!("{folder}/{to}")).await?;
             record_audit(&app, &id, "Mod", "Enable/disable (SSH)", &to);
             return Ok(to);
         }
     }
-    ensure_stopped(&state, &id)?;
     let instance = instance_by_id(&app, &id)?;
     let folder = if kind == "plugin" { "plugins" } else { "mods" };
     let (normalized, allowed) = addon_file_in(&instance, folder, &file_name)?;
@@ -495,6 +506,10 @@ pub(crate) async fn toggle_addon(
     } else {
         format!("{file_name}.disabled")
     };
+    if is_running(&state, &id) {
+        wait_for_start(&app, &id, files::pending::TOGGLE, &file_name, &new_name, &title_of(&normalized, &file_name))?;
+        return Ok(file_name);
+    }
     fs::rename(normalized, allowed.join(&new_name)).map_err(|error| format!("Could not toggle the add‑on: {error}"))?;
     record_audit(&app, &id, "Mod", "Add‑on toggled", &format!("{file_name} -> {new_name}"));
     Ok(new_name)
@@ -700,7 +715,7 @@ pub(crate) fn install_addon_with_dependencies(
     installed: Option<Vec<String>>,
 ) -> Result<usize, String> {
     off_runtime(|| {
-        let running = is_running(&state, &id);
+        let running = serving(&state, &id);
         let instance = instance_by_id(&app, &id)?;
         let (folder_name, loader) = instance_loader(&instance)?;
         let client = addons::client()?;
@@ -719,9 +734,6 @@ pub(crate) fn install_addon_with_dependencies(
         }
 
         if !instance.remote_host.is_empty() {
-            if running {
-                return Err("Can't install over SSH while the server is running. Please stop it first.".into());
-            }
             let here = std::env::temp_dir();
             let mut bodies = Vec::new();
             for (name, url, hash) in &queue {
@@ -729,8 +741,14 @@ pub(crate) fn install_addon_with_dependencies(
                 let got = download_file_watched(&client, url, &staging, &mut |received, total| {
                     tell_addon_download(&app, &id, &project_id, name, received, total);
                 })
-                .and_then(|()| verify_sha512(&staging, hash))
-                .and_then(|()| fs::read(&staging).map_err(|error| error.to_string()));
+                .and_then(|()| verify_sha512(&staging, hash));
+                if running {
+                    let queued = got.and_then(|()| queue_file(&app, &id, &staging, name, None));
+                    let _ = fs::remove_file(&staging);
+                    queued?;
+                    continue;
+                }
+                let got = got.and_then(|()| fs::read(&staging).map_err(|error| error.to_string()));
                 let _ = fs::remove_file(&staging);
                 match got {
                     Ok(bytes) => bodies.push((name.clone(), bytes)),
@@ -760,11 +778,6 @@ pub(crate) fn install_addon_with_dependencies(
         let folder = Path::new(&instance.path).join(folder_name);
         fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
 
-        if running {
-            if let Some((name, _, _)) = queue.iter().find(|(name, _, _)| folder.join(name).exists()) {
-                return Err(format!("{name} already exists. A running server may be using it — stop the server before replacing it."));
-            }
-        }
         let mut staged = Vec::new();
         for (name, url, hash) in &queue {
             let staging = folder.join(format!(".{name}.download"));
@@ -782,7 +795,7 @@ pub(crate) fn install_addon_with_dependencies(
             staged.push(staging);
         }
         for ((name, _, _), staging) in queue.iter().zip(staged) {
-            fs::rename(&staging, folder.join(name)).map_err(|error| format!("Could not install the file: {error}"))?;
+            settle_file(&app, &instance, &folder, &staging, name, running)?;
         }
         record_audit(
             &app,

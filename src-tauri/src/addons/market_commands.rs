@@ -33,9 +33,6 @@ pub(crate) async fn install_market_plugin(
         return Err("Servers on the PumpkinMC fork don't use Pumpkin Market.".into());
     }
     let plugin = addons::market::plugin_of(&project).ok_or("This isn't a Pumpkin Market plugin.")?;
-    if is_far(&instance) && is_running(&state, &id) {
-        return Err("Can't add files over SSH while the server is running. Please stop it first.".into());
-    }
     let (about, version, bytes) = tauri::async_runtime::spawn_blocking(move || {
         let client = crate::app::net::builder().timeout(Duration::from_secs(60)).build().map_err(|error| error.to_string())?;
         let about = addons::market::detail(&client, plugin)?;
@@ -61,13 +58,17 @@ pub(crate) async fn install_market_plugin(
     }
     fs::write(&staged, &bytes).map_err(|error| format!("Could not save the download: {error}"))?;
     let wasm = addons::market::is_wasm(&staged);
+    let held = is_far(&instance) || Path::new(&instance.path).join("plugins").join(&name).exists();
+    let waits = wasm && held && instance.panel_host.is_empty() && serving(&state, &id);
+    let queued = if waits { queue_file(&app, &id, &staged, &name, None) } else { Ok(()) };
     let _ = fs::remove_file(&staged);
+    queued?;
     if !wasm {
         return Err("The download isn't a Pumpkin plugin (.wasm) file.".into());
     }
-    if is_far(&instance) {
+    if is_far(&instance) && !waits {
         far_upload(&app, &instance, &format!("plugins/{name}"), &bytes, &name).await?;
-    } else {
+    } else if !waits {
         let dir = Path::new(&instance.path).join("plugins");
         fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
         fs::write(dir.join(&name), &bytes).map_err(|error| format!("Could not save {name}: {error}"))?;
@@ -338,7 +339,7 @@ pub(crate) fn install_modrinth(
     version_id: Option<String>,
 ) -> Result<(), String> {
     off_runtime(|| {
-        let running = is_running(&state, &id);
+        let running = serving(&state, &id);
         let instance = instance_by_id(&app, &id)?;
         let (folder_name, loader) = modrinth_loader(&instance, &project_type)?;
         let client = crate::app::net::builder()
@@ -434,9 +435,6 @@ pub(crate) fn install_modrinth(
             return Ok(());
         }
         if !instance.remote_host.is_empty() {
-            if running {
-                return Err("Can't install over SSH while the server is running. Please stop it first.".into());
-            }
             let staging = std::env::temp_dir().join(format!("monolab-{file_name}"));
             download_file_watched(&client, file_url, &staging, &mut |received, total| {
                 tell_addon_download(&app, &id, &project_id, file_name, received, total);
@@ -444,6 +442,11 @@ pub(crate) fn install_modrinth(
             if let Err(error) = verify_sha512(&staging, checksum) {
                 let _ = fs::remove_file(&staging);
                 return Err(error);
+            }
+            if running {
+                let queued = queue_file(&app, &id, &staging, file_name, None);
+                let _ = fs::remove_file(&staging);
+                return queued;
             }
             let bytes = fs::read(&staging).map_err(|error| error.to_string())?;
             let _ = fs::remove_file(&staging);
@@ -460,10 +463,6 @@ pub(crate) fn install_modrinth(
         }
         let folder = Path::new(&instance.path).join(folder_name);
         fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-        let destination = folder.join(file_name);
-        if running && destination.exists() {
-            return Err(format!("{file_name} already exists. A running server may be using it — stop the server before replacing it."));
-        }
         let staging = folder.join(format!(".{file_name}.download"));
         download_file_watched(&client, file_url, &staging, &mut |received, total| {
             tell_addon_download(&app, &id, &project_id, file_name, received, total);
@@ -472,7 +471,7 @@ pub(crate) fn install_modrinth(
             let _ = fs::remove_file(&staging);
             return Err(error);
         }
-        fs::rename(&staging, &destination).map_err(|error| format!("Could not install the Modrinth file: {error}"))?;
+        settle_file(&app, &instance, &folder, &staging, file_name, running)?;
         record_audit(&app, &id, "Mod", "Modrinth install", &format!("Installed {file_name}."));
         Ok(())
     })

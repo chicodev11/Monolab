@@ -502,7 +502,15 @@ export const commands = {
 	scanAddons: (id: string) => __TAURI_INVOKE<AddonEntry[]>("scan_addons", { id }),
 	toggleAddon: (id: string, fileName: string, kind: string) => __TAURI_INVOKE<string>("toggle_addon", { id, fileName, kind }),
 	deleteAddon: (id: string, fileName: string, kind: string) => __TAURI_INVOKE<null>("delete_addon", { id, fileName, kind }),
-	upgradeInstance: (input: UpgradeInput) => __TAURI_INVOKE<UpgradeHistoryEntry>("upgrade_instance", { input }),
+	upgradeInstance: (input: UpgradeInput) => __TAURI_INVOKE<{
+	serverId: string,
+	fromVersion: string,
+	toVersion: string,
+	previousJar: string,
+	createdAt: number,
+	fromCore: string | null,
+	toCore: string | null,
+} | null>("upgrade_instance", { input }),
 	listUpgradeHistory: (id: string) => __TAURI_INVOKE<UpgradeHistoryEntry[]>("list_upgrade_history", { id }),
 	rollbackLastUpgrade: (id: string) => __TAURI_INVOKE<UpgradeHistoryEntry>("rollback_last_upgrade", { id }),
 	listAutomationHistory: (id: string) => __TAURI_INVOKE<AutomationHistoryEntry[]>("list_automation_history", { id }),
@@ -513,7 +521,7 @@ export const commands = {
 	listPlayerSpots: (id: string) => __TAURI_INVOKE<PlayerSpot[]>("list_player_spots", { id }),
 	listDeaths: (id: string) => __TAURI_INVOKE<Death[]>("list_deaths", { id }),
 	readWorldSettings: (id: string, world: string) => __TAURI_INVOKE<WorldSettings>("read_world_settings", { id, world }),
-	saveWorldSettings: (input: WorldSettingsInput) => __TAURI_INVOKE<null>("save_world_settings", { input }),
+	saveWorldSettings: (input: WorldSettingsInput) => __TAURI_INVOKE<boolean>("save_world_settings", { input }),
 	lookupMojangProfile: (name: string) => __TAURI_INVOKE<MojangProfile>("lookup_mojang_profile", { name }),
 	getPlayerHeads: (uuids: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("get_player_heads", { uuids }),
 	getHeadsByName: (names: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("get_heads_by_name", { names }),
@@ -3713,6 +3721,8 @@ export type Waiting = {
 	staged: string,
 	queuedAt: number,
 	source: string,
+	action?: string,
+	detail?: string,
 };
 
 export type WatchBlock = {

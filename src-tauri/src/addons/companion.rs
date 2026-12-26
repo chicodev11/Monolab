@@ -63,9 +63,7 @@ pub(crate) async fn install_addon_remote(app: &AppHandle, state: &AppState, inst
     let Some((version, jar)) = addons.pick(kind, &instance.version) else {
         return Err(format!("Not available yet for Minecraft {}.", instance.version));
     };
-    if state.remote_running.locked().contains_key(&instance.id) {
-        return Err("Stop the server first. Nothing can be installed while it is running.".into());
-    }
+    let running = state.remote_running.locked().contains_key(&instance.id);
     let source = addons.resolve(&jar).ok_or("Add‑on file not found. Try reinstalling the app.")?;
     let bytes = fs::read(&source).map_err(|error| format!("Could not read the add-on file bundled with the app: {error}"))?;
     let folder = match kind {
@@ -86,6 +84,31 @@ pub(crate) async fn install_addon_remote(app: &AppHandle, state: &AppState, inst
                 brought.push(name);
             }
         }
+    }
+    let ours: Vec<String> = far_list(app, instance, folder)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|one| one.name)
+        .filter(|name| server::events::is_our_addon(name))
+        .collect();
+    if let Some(old) = ours.first().filter(|_| running) {
+        let copy = stash_slot(app, &jar)?;
+        fs::copy(&source, &copy).map_err(|error| format!("Could not queue the add‑on: {error}"))?;
+        let entry = files::pending::Waiting {
+            id: files::pending::fresh_id(),
+            replaces: old.clone(),
+            file_name: jar.clone(),
+            display_name: "Monolab add-on".into(),
+            to_version: version.to_string(),
+            queued_at: unix_now(),
+            source: "Monolab add-on".into(),
+            ..Default::default()
+        };
+        files::pending::queue(&pending_dir(app, &instance.id)?, entry, &copy)?;
+        record_audit(app, &instance.id, "Add-on", "Waits for the next start", &jar);
+        let version = server::events::addon_version_in_name(kind, old).unwrap_or(version);
+        return Ok(remote_addon_status(instance, Some((old.clone(), version)), true));
     }
     let conn = remote::connect(app, &instance.remote_host).await?;
     let at = format!("{}/{folder}", instance.path.trim_end_matches('/'));
@@ -244,6 +267,7 @@ pub(crate) async fn install_addon(app: AppHandle, state: State<'_, AppState>, id
                 staged: String::new(),
                 queued_at: unix_now(),
                 source: "Monolab add-on".into(),
+                ..Default::default()
             },
             &copy,
         )?;
@@ -329,23 +353,30 @@ pub(crate) async fn remove_addon(app: AppHandle, state: State<'_, AppState>, id:
         return Ok(remote_addon_status(&instance, None, false));
     }
     if !instance.remote_host.is_empty() {
-        if state.remote_running.locked().contains_key(&id) {
-            return Err("Stop the server first.".into());
-        }
         let folder = match server::events::addon_kind(&instance.core) {
             Some(server::events::AddonKind::NeoForge) | Some(server::events::AddonKind::Fabric) => "mods",
             _ => "plugins",
         };
+        if state.remote_running.locked().contains_key(&id) {
+            for one in far_list(&app, &instance, folder).await?.iter().filter(|one| server::events::is_our_addon(&one.name)) {
+                wait_for_start(&app, &id, files::pending::REMOVE, &one.name, &one.name, "Monolab add-on")?;
+            }
+            return addon_status(app.clone(), state, id).await;
+        }
         let conn = remote::connect(&app, &instance.remote_host).await?;
         let at = format!("{}/{folder}", instance.path.trim_end_matches('/'));
         conn.run(&format!("rm -f {0}/Monolab-*.jar {0}/Monolab-*.wasm", remote::quote(&at))).await?.ok()?;
         record_audit(&app, &id, "Add-on", "Remove add-on (SSH)", folder);
         return Ok(remote_addon_status(&instance, None, false));
     }
-    if state.processes.locked().contains_key(&id) {
-        return Err("Stop the server first.".into());
-    }
     let server = Path::new(&instance.path);
+    if is_running(&state, &id) {
+        let kind = server::events::addon_kind(&instance.core).unwrap_or(server::events::AddonKind::Paper);
+        for name in old_addon_jars(&server::events::addon_folder(server, kind)) {
+            wait_for_start(&app, &id, files::pending::REMOVE, &name, &name, "Monolab add-on")?;
+        }
+        return Ok(addon_status_of(&state, &instance));
+    }
     remove_old_addon_jars(&server::events::addon_folder(server, server::events::AddonKind::Paper));
     remove_old_addon_jars(&server::events::addon_folder(server, server::events::AddonKind::NeoForge));
     record_audit(&app, &id, "Events", "Add‑on removal", "Files recorded so far are kept.");

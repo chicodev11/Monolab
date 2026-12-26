@@ -28,22 +28,51 @@ pub(crate) async fn upgrade_instance(
     app: AppHandle,
     state: State<'_, AppState>,
     input: UpgradeInput,
-) -> Result<UpgradeHistoryEntry, String> {
-    if let Some(instance) = remote_instance(&app, &input.id)? {
+) -> Result<Option<UpgradeHistoryEntry>, String> {
+    let remote = remote_instance(&app, &input.id)?;
+    if serving(&state, &input.id) {
+        let instance = instance_by_id(&app, &input.id)?;
+        let core = upgrade_core(&instance, &input)?;
+        let entry = files::pending::Waiting {
+            action: files::pending::CORE.into(),
+            file_name: files::pending::CORE.into(),
+            display_name: format!("{core} {}", input.target_version.trim()),
+            from_version: format!("{} {}", instance.core, instance.version),
+            to_version: [core.as_str(), input.target_version.trim(), input.target_build.as_deref().unwrap_or_default().trim()]
+                .join(" ")
+                .trim()
+                .into(),
+            ..Default::default()
+        };
+        wait_with(&app, &input.id, entry, &input)?;
+        return Ok(None);
+    }
+    if let Some(instance) = remote {
         ensure_remote_stopped(&app, &state, &instance).await?;
-        return upgrade_remote(&app, instance, &input).await;
+        return upgrade_remote(&app, instance, &input).await.map(Some);
     }
     let _hold = app::locks::hold_server(&input.id)?;
-    ensure_stopped(&state, &input.id)?;
-    let target = input.target_version.trim();
-    if target.is_empty() {
+    upgrade_local(&app, &input).map(Some)
+}
+
+fn upgrade_core(instance: &ServerInstance, input: &UpgradeInput) -> Result<String, String> {
+    if input.target_version.trim().is_empty() {
         return Err("Choose the Minecraft version to upgrade to.".into());
     }
-    let instance = instance_by_id(&app, &input.id)?;
     if matches!(instance.core.as_str(), "Forge" | "NeoForge") {
         return Err("Forge and NeoForge use an installer layout that automatic upgrades don't support yet. Back up, create a new server and move your settings over.".into());
     }
-    let core = core_after(&instance.core, input.target_core.as_deref())?;
+    if !instance.remote_host.is_empty() && addons::pumpkin::is_pumpkin(&instance.core) {
+        return Err("Automatic upgrades aren't supported yet for Pumpkin on SSH servers.".into());
+    }
+    core_after(&instance.core, input.target_core.as_deref())
+}
+
+pub(crate) fn upgrade_local(app: &AppHandle, input: &UpgradeInput) -> Result<UpgradeHistoryEntry, String> {
+    ensure_stopped(&app.state::<AppState>(), &input.id)?;
+    let instance = instance_by_id(app, &input.id)?;
+    let core = upgrade_core(&instance, input)?;
+    let target = input.target_version.trim();
     let root = Path::new(&instance.path).canonicalize().map(plain_path).map_err(|error| error.to_string())?;
     let current = instance
         .server_jar
@@ -59,14 +88,14 @@ pub(crate) async fn upgrade_instance(
         return Err("A jar outside the server folder cannot be upgraded automatically.".into());
     }
     if !input.skip_backup {
-        backups::create(&root, "Before upgrade", &backup_folder(&app, &instance)?, false)?;
+        backups::create(&root, "Before upgrade", &backup_folder(app, &instance)?, false)?;
     }
     let stamp = unix_now();
-    let stash = upgrade_dir(&app, &instance.id)?;
+    let stash = upgrade_dir(app, &instance.id)?;
     let staging = stash.join(format!("upgrade-{stamp}"));
     fs::create_dir_all(&staging).map_err(|error| format!("Could not create the upgrade staging folder: {error}"))?;
     let wanted = input.target_build.as_deref().map(str::trim).filter(|one| !one.is_empty());
-    let downloaded = match download_server_jar(&app, &core, target, wanted, &staging, "") {
+    let downloaded = match download_server_jar(app, &core, target, wanted, &staging, "") {
         Ok(Some(path)) => path,
         Ok(None) => {
             let _ = fs::remove_dir_all(&staging);
@@ -98,32 +127,23 @@ pub(crate) async fn upgrade_instance(
         to_core: switched.then(|| core.clone()),
     };
     let _store = lock_instance_store();
-    let mut instances = load_instances(&app)?;
+    let mut instances = load_instances(app)?;
     let saved = instances.iter_mut().find(|saved| saved.id == instance.id).ok_or("Server not found.")?;
     saved.version = target.into();
     saved.core = core.clone();
     saved.core_build = wanted.unwrap_or("").to_string();
     saved.server_jar = Some(destination.to_string_lossy().to_string());
-    save_instances(&app, &instances)?;
-    let mut history = read_upgrade_history(&app);
+    save_instances(app, &instances)?;
+    let mut history = read_upgrade_history(app);
     history.push(entry.clone());
-    write_upgrade_history(&app, history);
-    record_audit(&app, &entry.server_id, "Upgrade", "Server upgrade", &format!("{} → {}", entry.from_version, entry.to_version));
+    write_upgrade_history(app, history);
+    record_audit(app, &entry.server_id, "Upgrade", "Server upgrade", &format!("{} → {}", entry.from_version, entry.to_version));
     Ok(entry)
 }
 
 pub(crate) async fn upgrade_remote(app: &AppHandle, instance: ServerInstance, input: &UpgradeInput) -> Result<UpgradeHistoryEntry, String> {
+    let core = upgrade_core(&instance, input)?;
     let target = input.target_version.trim();
-    if target.is_empty() {
-        return Err("Choose the Minecraft version to upgrade to.".into());
-    }
-    if matches!(instance.core.as_str(), "Forge" | "NeoForge") {
-        return Err("Forge and NeoForge use an installer layout that automatic upgrades don't support yet. Back up, create a new server and move your settings over.".into());
-    }
-    if addons::pumpkin::is_pumpkin(&instance.core) {
-        return Err("Automatic upgrades aren't supported yet for Pumpkin on SSH servers.".into());
-    }
-    let core = core_after(&instance.core, input.target_core.as_deref())?;
     let jar = instance
         .server_jar
         .as_deref()

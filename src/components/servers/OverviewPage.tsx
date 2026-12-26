@@ -6,7 +6,6 @@ import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
 import type { CoreBuildNews, InstanceView, JavaRuntime } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
-import { isOff } from "../../lib/format";
 import { useServices } from "../../lib/services";
 import { Banner, SegmentedControl, LongText } from "../primitives";
 import { Icon } from "../ui/Icon";
@@ -89,7 +88,7 @@ export function OverviewPage({ server, panelName, onVersion, onReport, onOpen, o
       first.current = false;
       return;
     }
-    if (!isOff(server.status) || isNative(server.core)) return;
+    if (isNative(server.core)) return;
     const same =
       memoryDefault === !!server.memoryDefault &&
       jvmDefault === !!server.jvmDefault &&
@@ -240,11 +239,6 @@ export function OverviewPage({ server, panelName, onVersion, onReport, onOpen, o
           {!(server.status === "crashed" && onReport) && server.crashReason && (
             <Banner tone="warn">{tr("Exit reason")}: {trBack(server.crashReason)}</Banner>
           )}
-          {!isOff(server.status) && (
-            <p className="locked-note">
-              <Icon name="alert" />
-              {tr("Stop the server before changing these settings.")}</p>
-          )}
           {server.panelHost ? (
             <PanelStartupCard
               id={server.id}
@@ -292,7 +286,7 @@ export function OverviewPage({ server, panelName, onVersion, onReport, onOpen, o
                 </div>
               </div>
             ) : (
-              <fieldset className="ov-lock" disabled={!isOff(server.status)}>
+              <fieldset className="ov-lock">
                 <div className="ov-row">
                   <div className="ov-name">
                     <strong>{tr("Java executable")}</strong>

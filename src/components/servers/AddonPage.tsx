@@ -117,8 +117,7 @@ export function AddonPage({ serverId, status, running, onInstall, onRemove, onEr
                 variant="ghost"
                 size="sm"
                 icon="trash"
-                disabled={running || busy}
-                data-tip={running ? tr("Stop the server first.") : undefined}
+                disabled={busy}
                 onClick={() => void run(onRemove)}
               >
                 {tr("Remove")}

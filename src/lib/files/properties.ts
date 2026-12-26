@@ -3,6 +3,7 @@ import { tk, tr } from "../i18n";
 
 export const CATEGORIES = [tk("General"), tk("Gameplay"), tk("Worlds"), tk("Players & security"), tk("Network"), tk("Performance"), tk("Advanced")] as const;
 export type Category = (typeof CATEGORIES)[number];
+export type PropsTab = Category | "Startup";
 
 type PropertyMeta = {
   key: string;

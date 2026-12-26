@@ -89,7 +89,7 @@ pub(crate) struct LaunchSettingsInput {
     pub(crate) jvm_default: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct UpgradeInput {
     pub(crate) id: String,

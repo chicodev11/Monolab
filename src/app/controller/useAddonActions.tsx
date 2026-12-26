@@ -37,6 +37,8 @@ type AddonActionsNeeds = {
 };
 
 export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, addonUpdateBy, addonUpdates, call, confirmAction, pickedAddons, refreshAddons, selected, setAddonCards, setAddons, setAddonUpdates, setCheckingUpdates, setDialogBusy, setError, setNotice, setPickedAddons, setUpdateBusy, setUpdatePlan, setVersionPick, setWaiting, updatePlan, versionPick }: AddonActionsNeeds) {
+  const waits = !!selected && !selected.panelHost && !isOff(selected.status);
+  const later = () => (waits ? " " + tr("Applies on the next start.") : "");
   async function loadWaiting(instance = selected) {
     if (!instance) return;
     try {
@@ -88,10 +90,6 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
     if (!selected || !updatePlan) return;
     const latest = choices.filter((one) => one.versionId === null).map((one) => one.fileName);
     const pinned = choices.filter((one) => one.versionId !== null);
-    if (pinned.length && !isOff(selected.status)) {
-      setError(tr("Stop the server before choosing a version other than the latest."));
-      return;
-    }
     setUpdateBusy(true);
     try {
       if (latest.length) await applyAddonUpdates(latest, false);
@@ -104,7 +102,7 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
           () =>
             commands.deleteAddon(selected.id, addon.fileName, addon.kind)
               .then(() => commands.installModrinth(selected.id, row.projectId!, row.kind, versionId)),
-          tr("Changed {0} to {1}.", [row.title, one.versionName]),
+          tr("Changed {0} to {1}.", [row.title, one.versionName]) + later(),
         );
       }
       void refreshAddons();
@@ -160,7 +158,7 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
       for (const one of targets) {
         await commands.toggleAddon(selected.id, one.fileName, one.kind);
       }
-    }, on ? tr("Turned on {0}.", [targets.length]) : tr("Turned off {0}.", [targets.length]));
+    }, (on ? tr("Turned on {0}.", [targets.length]) : tr("Turned off {0}.", [targets.length])) + later());
     if (ok) {
       setPickedAddons([]);
       void refreshAddons();
@@ -186,7 +184,7 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
       for (const one of targets) {
         await commands.deleteAddon(selected.id, one.fileName, one.kind);
       }
-    }, tr("Moved {0, plural, one {# item} other {# items}} to the trash.", [targets.length]));
+    }, tr("Moved {0, plural, one {# item} other {# items}} to the trash.", [targets.length]) + later());
     if (ok) {
       setPickedAddons([]);
       void refreshAddons();
@@ -222,12 +220,7 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
   async function swapVersion(version: AddonVersion) {
     if (!selected || !versionPick) return;
     const { addon, projectId, title } = versionPick;
-    if (!isOff(selected.status) && !selected.remoteHost) {
-      const newest = addonUpdateBy.get(addon.fileName);
-      if (newest?.newVersion !== version.name) {
-        setVersionPick({ ...versionPick, error: tr("Stop the server before choosing a version other than the latest.") });
-        return;
-      }
+    if (!isOff(selected.status) && addonUpdateBy.get(addon.fileName)?.newVersion === version.name) {
       setDialogBusy(true);
       await applyAddonUpdates([addon.fileName], false);
       setDialogBusy(false);
@@ -242,7 +235,7 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
             commands.installModrinth(selected.id, projectId, addon.kind === "plugin" ? "plugin" : "mod", version.id),
           )
           .then(() => refreshAddons()),
-      tr("Changed {0} to {1}.", [title, version.name]),
+      tr("Changed {0} to {1}.", [title, version.name]) + later(),
     );
     setDialogBusy(false);
     setVersionPick(null);
@@ -264,13 +257,15 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
     await call(
       () =>
         commands.toggleAddon(selected.id, one.fileName, one.kind).then((renamed) => {
+          void loadWaiting();
+          if (renamed === one.fileName) return;
           setAddons((list) => list.map((it) => (it.fileName === one.fileName ? { ...it, fileName: renamed, enabled: !it.enabled } : it)));
           setAddonCards((cards) => {
             const { [one.fileName]: moved, ...rest } = cards;
             return moved ? { ...rest, [renamed]: moved } : cards;
           });
         }),
-      one.enabled ? tr("Disabled {0}.", [title]) : tr("Enabled {0}.", [title]),
+      waits ? tr("{0} changes when the server starts next.", [title]) : one.enabled ? tr("Disabled {0}.", [title]) : tr("Enabled {0}.", [title]),
     );
   }
   async function deleteAddon(one: Addon, sure = false) {
@@ -292,7 +287,7 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
     await call(
       () =>
         commands.deleteAddon(selected.id, one.fileName, one.kind).then(() => refreshAddons()),
-      tr("Moved {0} to the trash.", [one.name]),
+      waits ? tr("{0} moves to the trash when the server starts next.", [one.name]) : tr("Moved {0} to the trash.", [one.name]),
     );
   }
   return { applyAddonUpdates, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkAddonUpdates, deleteAddon, holdAddonDrag, loadWaiting, markAddonDragged, openUpdatePlan, openVersionPick, runUpdatePlan, swapVersion, toggleAddon };

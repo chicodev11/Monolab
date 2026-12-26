@@ -2,9 +2,40 @@ use crate::*;
 
 pub(crate) async fn apply_pending_remote(app: &AppHandle, instance: &ServerInstance) {
     let Ok(resting) = pending_dir(app, &instance.id) else { return };
-    let Ok((folder_name, _)) = instance_loader(instance) else { return };
+    for one in files::pending::take(&resting, files::pending::CORE) {
+        let done = match serde_json::from_str::<UpgradeInput>(&one.detail) {
+            Ok(input) => upgrade_remote(app, instance.clone(), &input).await.map(|_| ()),
+            Err(error) => Err(error.to_string()),
+        };
+        tell_core(app, &instance.id, &one, done);
+    }
+    for one in files::pending::take(&resting, files::pending::WORLD) {
+        let done = match serde_json::from_str::<WorldSettingsInput>(&one.detail) {
+            Ok(input) => write_world_remote(app, instance, &input).await,
+            Err(error) => Err(error.to_string()),
+        };
+        tell_world(app, &instance.id, &one, done);
+    }
+    let Some(folder_name) = waiting_folder(instance) else { return };
     let mut done = Vec::new();
     for one in files::pending::list(&resting) {
+        if !one.action.is_empty() {
+            let from = format!("{folder_name}/{}", one.replaces);
+            let acted = if one.action == files::pending::TOGGLE {
+                remote::move_path(app, &instance.remote_host, &instance.path, &from, &format!("{folder_name}/{}", one.file_name)).await
+            } else {
+                remote::trash_path(app, &instance.remote_host, &instance.path, &from).await.map(|_| ())
+            };
+            match acted {
+                Ok(()) => {
+                    let _ = files::pending::cancel(&resting, &one.id);
+                    record_audit(app, &instance.id, "Mod", waiting_title(&one.action), &one.display_name);
+                    done.push(one.display_name);
+                }
+                Err(error) => eprintln!("[pending] {}: {error}", one.replaces),
+            }
+            continue;
+        }
         let Ok(bytes) = fs::read(resting.join(&one.staged)) else { continue };
         if !one.replaces.is_empty() && one.replaces != one.file_name {
             remote::drop_path(app, &instance.remote_host, &instance.path, &format!("{folder_name}/{}", one.replaces)).await;
@@ -25,6 +56,127 @@ pub(crate) async fn apply_pending_remote(app: &AppHandle, instance: &ServerInsta
     if !done.is_empty() {
         let _ = announce(app, &instance.id, "Server", &format!("Applied {} pending update(s): {}", done.len(), done.join(", ")));
     }
+}
+
+fn waiting_folder(instance: &ServerInstance) -> Option<&'static str> {
+    match instance_loader(instance) {
+        Ok((folder_name, _)) => Some(folder_name),
+        Err(_) if addons::pumpkin::is_pumpkin(&instance.core) => Some("plugins"),
+        Err(_) => None,
+    }
+}
+
+fn waiting_title(action: &str) -> &'static str {
+    match action {
+        files::pending::REMOVE => "Add‑on deleted",
+        files::pending::TOGGLE => "Add‑on toggled",
+        _ => "Queued updates applied",
+    }
+}
+
+fn tell_core(app: &AppHandle, id: &str, one: &files::pending::Waiting, done: Result<(), String>) {
+    let _ = match done {
+        Ok(()) => announce(app, id, "Server", &format!("Changed the server to {}.", one.display_name)),
+        Err(error) => announce(app, id, "Server", &format!("Couldn't change the version, so the server starts as before: {error}")),
+    };
+}
+
+fn tell_world(app: &AppHandle, id: &str, one: &files::pending::Waiting, done: Result<(), String>) {
+    let _ = match done {
+        Ok(()) => announce(app, id, "Server", &format!("Saved the world settings of {}.", one.display_name)),
+        Err(error) => announce(app, id, "Server", &format!("Couldn't save the waiting world settings: {error}")),
+    };
+}
+
+pub(crate) fn serving(state: &AppState, id: &str) -> bool {
+    is_running(state, id) || state.remote_running.locked().contains_key(id)
+}
+
+pub(crate) fn title_of(path: &Path, file_name: &str) -> String {
+    let (_, title, version) = addons::jar_identity(path);
+    if version.is_empty() {
+        file_name.into()
+    } else {
+        title
+    }
+}
+
+pub(crate) fn wait_for_start(
+    app: &AppHandle,
+    id: &str,
+    action: &str,
+    replaces: &str,
+    file_name: &str,
+    display_name: &str,
+) -> Result<(), String> {
+    let entry = files::pending::Waiting {
+        id: files::pending::fresh_id(),
+        action: action.into(),
+        replaces: replaces.into(),
+        file_name: file_name.into(),
+        display_name: display_name.into(),
+        queued_at: unix_now(),
+        ..Default::default()
+    };
+    files::pending::note(&pending_dir(app, id)?, entry)?;
+    record_audit(app, id, "Mods & plugins", "Waits for the next start", display_name);
+    Ok(())
+}
+
+pub(crate) fn wait_with(app: &AppHandle, id: &str, entry: files::pending::Waiting, detail: &impl Serialize) -> Result<(), String> {
+    let detail = serde_json::to_string(detail).map_err(|error| error.to_string())?;
+    let entry = files::pending::Waiting { id: files::pending::fresh_id(), queued_at: unix_now(), detail, ..entry };
+    let title = entry.display_name.clone();
+    files::pending::note(&pending_dir(app, id)?, entry)?;
+    record_audit(app, id, "Server", "Waits for the next start", &title);
+    Ok(())
+}
+
+pub(crate) fn queue_file(
+    app: &AppHandle,
+    id: &str,
+    staging: &Path,
+    name: &str,
+    older: Option<&addons::InstalledAddon>,
+) -> Result<(), String> {
+    let (_, display_name, version) = addons::jar_identity(staging);
+    files::pending::queue(
+        &pending_dir(app, id)?,
+        files::pending::Waiting {
+            id: files::pending::fresh_id(),
+            replaces: older.map(|one| one.file_name.clone()).unwrap_or_default(),
+            file_name: name.into(),
+            display_name: if version.is_empty() { name.into() } else { display_name },
+            from_version: older.map(|one| one.version.clone()).unwrap_or_default(),
+            to_version: version,
+            queued_at: unix_now(),
+            source: "Modrinth".into(),
+            ..Default::default()
+        },
+        staging,
+    )
+}
+
+pub(crate) fn settle_file(
+    app: &AppHandle,
+    instance: &ServerInstance,
+    folder: &Path,
+    staging: &Path,
+    name: &str,
+    running: bool,
+) -> Result<(), String> {
+    if running {
+        let (mod_id, _, _) = addons::jar_identity(staging);
+        let installed = addons::scan(Path::new(&instance.path));
+        let older = installed
+            .iter()
+            .find(|one| one.file_name == name)
+            .or_else(|| installed.iter().find(|one| !mod_id.is_empty() && one.mod_id == mod_id));
+        if older.is_some() || folder.join(name).exists() {
+            return queue_file(app, &instance.id, staging, name, older);
+        }
+    }
+    fs::rename(staging, folder.join(name)).map_err(|error| format!("Could not install the file: {error}"))
 }
 
 pub(crate) const SQLITE_JAR: &str = "Monolab-sqlite.jar";
@@ -54,9 +206,33 @@ pub(crate) fn bring_sqlite(app: &AppHandle, instance: &ServerInstance) -> Result
 }
 
 pub(crate) fn apply_pending_addons(app: &AppHandle, instance: &ServerInstance) {
+    let changed = apply_core_and_world(app, instance);
+    let instance = changed.as_ref().unwrap_or(instance);
     apply_waiting(app, instance);
     if let Err(error) = bring_sqlite(app, instance) {
         let _ = announce(app, &instance.id, "Server", &format!("The block log can't start: {error}"));
+    }
+}
+
+fn apply_core_and_world(app: &AppHandle, instance: &ServerInstance) -> Option<ServerInstance> {
+    let resting = pending_dir(app, &instance.id).ok()?;
+    let cores = files::pending::take(&resting, files::pending::CORE);
+    for one in &cores {
+        let done = serde_json::from_str::<UpgradeInput>(&one.detail)
+            .map_err(|error| error.to_string())
+            .and_then(|input| off_runtime(|| upgrade_local(app, &input)).map(|_| ()));
+        tell_core(app, &instance.id, one, done);
+    }
+    for one in files::pending::take(&resting, files::pending::WORLD) {
+        let done = serde_json::from_str::<WorldSettingsInput>(&one.detail)
+            .map_err(|error| error.to_string())
+            .and_then(|input| write_world(app, &input));
+        tell_world(app, &instance.id, &one, done);
+    }
+    if cores.is_empty() {
+        None
+    } else {
+        instance_by_id(app, &instance.id).ok()
     }
 }
 
@@ -68,22 +244,22 @@ pub(crate) fn apply_waiting(app: &AppHandle, instance: &ServerInstance) {
     if files::pending::list(&resting).is_empty() {
         return;
     }
-    let folder_name = match instance_loader(instance) {
-        Ok((folder_name, _)) => folder_name,
-        Err(_) if addons::pumpkin::is_pumpkin(&instance.core) => "plugins",
-        Err(_) => return,
-    };
-    let Ok(keep) = addon_restore_dir(app, &instance.id) else {
+    let Some(folder_name) = waiting_folder(instance) else { return };
+    let (Ok(keep), Ok(bin)) = (addon_restore_dir(app, &instance.id), addon_trash_dir(app, &instance.id)) else {
         return;
     };
-    let done = files::pending::apply(&resting, &home.join(folder_name), &keep, unix_now());
+    let done = files::pending::apply(&resting, &home.join(folder_name), &keep, &bin, unix_now());
     for one in &done {
         record_audit(
             app,
             &instance.id,
             "Mod",
-            "Queued updates applied",
-            &format!("{} {} -> {}", one.display_name, one.from_version, one.to_version),
+            waiting_title(&one.action),
+            &if one.action.is_empty() {
+                format!("{} {} -> {}", one.display_name, one.from_version, one.to_version)
+            } else {
+                one.display_name.clone()
+            },
         );
     }
     if !done.is_empty() {
