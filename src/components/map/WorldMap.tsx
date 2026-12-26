@@ -6,6 +6,7 @@ import type { Pregen } from "./pregen";
 import { lastViews } from "./views";
 import { memo, type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MapPin } from "./pins";
+import type { Sendable } from "./playerItems";
 import { useLivePins, useSmoothPins } from "./pins";
 import { PinBody, deathName, pinClass } from "./MapPins";
 import { layoutPins } from "./pinLayout";
@@ -169,7 +170,7 @@ export function WorldMap({
   onPregenArea?: ((area: MapArea) => void) | null;
   onDeleteArea?: ((area: MapArea) => void) | null;
   onRollbackArea?: ((area: MapArea) => void) | null;
-  players?: string[];
+  players?: Sendable[];
   onSendPlayer?: ((name: string, x: number, z: number) => void) | null;
   dots?: { x: number; z: number; place: boolean }[] | null;
   onView3d?: ((area: MapArea) => void) | null;
@@ -1031,10 +1032,11 @@ export function WorldMap({
                 <div className="map-area-send">
                   <small className="muted">{tr("Send a player to X {0} Z {1}", [x, z])}</small>
                   <div className="map-area-people">
-                    {players.map((name) => (
+                    {players.map(({ name, where }) => (
                       <button key={name} className="button secondary small" onClick={() => onSendPlayer(name, x, z)}>
                         <Icon name="user" />
                         {name}
+                        {where && <small className="muted">{where}</small>}
                       </button>
                     ))}
                   </div>

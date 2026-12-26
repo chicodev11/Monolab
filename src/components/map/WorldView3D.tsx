@@ -10,7 +10,8 @@ import { useJoinGlass } from "../../lib/team/joinGlass";
 import { copyText } from "../../lib/ui/copy";
 import { Icon } from "../ui/Icon";
 import { ContextMenu } from "../ui/ContextMenu";
-import { playerItems, spotItems } from "./playerItems";
+import { playerItems, spotItems, type Sendable } from "./playerItems";
+import type { ContextItem } from "../ui/ContextMenu";
 import { PlayerHead } from "./MapPins";
 import { RecentBlocks } from "./recentBlocks";
 import { jumpToPlayer } from "../../lib/players/playerJump";
@@ -171,7 +172,7 @@ const CAVE_TILT = 0.55;
 const ROOFED = 8;
 const LAND_ROOM = 6;
 
-export function WorldView3D({ serverId, serverName, world, center, span, running, far: remote, tilted = false, first = null, people, onFollow, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null, onPregen = null, onDelete = null, onAsk, onExport, showGrid, onShowGrid, chunks = null, layers, onShape, onExtensions, panels }: {
+export function WorldView3D({ serverId, serverName, world, center, span, running, far: remote, tilted = false, first = null, people, placesFor, onFollow, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null, onPregen = null, onDelete = null, onAsk, onExport, showGrid, onShowGrid, chunks = null, layers, onShape, onExtensions, panels }: {
   layers: LayerView[];
   onShape: (hit: ShapeHit | null, x: number, y: number) => void;
   onExtensions: () => void;
@@ -185,7 +186,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   far: boolean;
   tilted?: boolean;
   first?: Watching | null;
-  people: string[];
+  people: Sendable[];
+  placesFor: (name: string) => ContextItem[];
   onFollow: (next: Watching, world: string, x: number, z: number) => Promise<boolean>;
   spots: PlayerSpot[];
   pins: MapPin[];
@@ -3114,7 +3116,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           items={playerItems(menu.name, watching, choose, () => {
             const spot = whereIs.current(menu.name);
             if (spot) copyText(spot);
-          }, () => jumpToPlayer(serverId, menu.name))}
+          }, () => jumpToPlayer(serverId, menu.name), placesFor(menu.name))}
         />
       )}
       {spotMenu && (

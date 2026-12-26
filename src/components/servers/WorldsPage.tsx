@@ -12,11 +12,12 @@ import { keepSame, keepSameLive } from "../../lib/same";
 import { period, useAttention } from "../../lib/polling";
 import { offerDownload } from "../../lib/files/pickFile";
 import { inRealm, realmFolder } from "../../lib/realms";
+import { readPlace, sendCommand } from "../../lib/map/sendPlayer";
 import { gameRuleLabels, gameRuleName, ruleKey, ruleMatches } from "../../lib/gameRules";
 import { useServices } from "../../lib/services";
 import { Banner, Button, DropdownMenu, EmptyState, IconButton, SearchField, SegmentedControl } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
-import { ContextMenu } from "../ui/ContextMenu";
+import { ContextMenu, type ContextItem } from "../ui/ContextMenu";
 import { Icon } from "../ui/Icon";
 import { type MapPin } from "../map/pins";
 import { playerItems } from "../map/playerItems";
@@ -64,7 +65,6 @@ type World = Sent<GenWorld>;
 type WorldSettings = Sent<GenWorldSettings>;
 type WorldsServer = { id: string; name: string; core: string; status: string; panelHost?: string; remoteHost?: string };
 
-const isNative = (core: string) => !has(core, "java");
 let mapTileSerial = 0;
 let focusSerial = 0;
 const DEEP_SPAN = 512;
@@ -664,13 +664,40 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   async function fetchChunkStats(metric: string, rx: number, rz: number) {
     return await commands.chunkStats(server.id, mapRealm, metric, rx, rz);
   }
-  async function sendPlayerTo(name: string, x: number, z: number, at?: number) {
+  async function sendPlayerTo(name: string, x: number, z: number, at?: number | null, realm = mapRealm) {
     const instance = server;
-    const y = at ?? (await commands.mapSurfaceHeight(instance.id, mapLayer, x, z).catch(() => null));
-    const move = y == null ? `spreadplayers ${x + 0.5} ${z + 0.5} 0 1 false ${name}` : `tp ${name} ${x + 0.5} ${y} ${z + 0.5}`;
-    const dimension = ({ overworld: "minecraft:overworld", nether: "minecraft:the_nether", end: "minecraft:the_end" } as Record<string, string>)[mapRealm];
-    const line = dimension && !isNative(instance.core) ? `execute in ${dimension} run ${move}` : move;
-    await call(() => commands.sendConsoleCommand(instance.id, line), tr("Sent {0} to X {1} Z {2}.", [name, x, z]));
+    const y = at ?? (await commands.mapSurfaceHeight(instance.id, realm, x, z).catch(() => null));
+    await call(
+      () => commands.sendConsoleCommand(instance.id, sendCommand(name, worldOfRealm(realm), { x, y, z })),
+      realm === mapRealm ? tr("Sent {0} to X {1} Z {2}.", [name, x, z]) : tr("Sent {0} to {1}, X {2} Z {3}.", [name, realmLabel(realm), x, z]),
+    );
+  }
+  async function askPlace(name: string, realm: string) {
+    const typed = await askText(tr("Move {0} to {1}", [name, realmLabel(realm)]), tr("X Y Z, or X Z for the surface"), "", tr("Move"));
+    if (!typed?.trim()) return;
+    const place = readPlace(typed);
+    if (!place) {
+      onError(tr("Type the coordinates as numbers, like 100 64 -200."));
+      return;
+    }
+    await sendPlayerTo(name, place.x, place.z, place.y, realm);
+  }
+  function placesFor(name: string): ContextItem[] {
+    if (server.status !== "running" || !(live?.players ?? []).some((one) => one.name === name)) return [];
+    const others = (live?.players ?? []).filter((one) => one.name !== name);
+    return [
+      ...realmList.map((realm) => ({ label: tr("Coordinates"), icon: "compass", hint: realmLabel(realm), onSelect: () => void askPlace(name, realm) })),
+      "-",
+      ...(mapSpawn ? [{ label: tr("Spawn"), icon: "map", hint: realmLabel("overworld"), onSelect: () => void sendPlayerTo(name, mapSpawn[0], mapSpawn[1], null, "overworld") }] : []),
+      ...bookmarks.map((one) => ({ label: one.name, icon: "bookmark", hint: realmLabel(one.dimension), onSelect: () => void sendPlayerTo(name, one.x, one.z, one.y, one.dimension) })),
+      "-",
+      ...others.map((one) => ({
+        label: one.name,
+        icon: "user",
+        hint: realmLabel(realmOf(one.world)),
+        onSelect: () => void call(() => commands.sendConsoleCommand(server.id, `tp ${name} ${one.name}`), tr("Sent {0} to {1}.", [name, one.name])),
+      })),
+    ];
   }
   async function goAcross(spot: { x: number; z: number; realm?: string }, first?: Watch) {
     const wasDeep = !!deep;
@@ -686,6 +713,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
       .filter((one) => !(live?.players ?? []).some((who) => who.name === one.name))
       .map((one) => ({ key: `away-${one.uuid}`, x: one.x ?? 0, z: one.z ?? 0, label: one.name, kind: "player" as const, icon: heads[one.uuid] || null, online: false, savedAt: one.savedAt, realm: realmOf(realmFolder(one.dimension)) })),
   ];
+  const sendable = people.filter((one) => one.online).map((one) => ({ name: one.label, where: one.realm && one.realm !== mapRealm ? realmLabel(one.realm) : undefined }));
   const mapPins: MapPin[] = [
     ...(mapSpawn && mapRealm === "overworld"
       ? [{ key: "spawn", x: mapSpawn[0], z: mapSpawn[1], label: tr("Spawn"), kind: "spawn" }]
@@ -1036,7 +1064,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   onExport={(png) => void saveMapPng(png)}
                   chunks={mapChunks && { ...mapChunks, on: mapChunksOn, toggle: () => setMapChunksOn((was) => !was) }}
                   stats={server.panelHost ? null : fetchChunkStats}
-                  players={server.status === "running" ? (live?.players ?? []).map((one) => one.name) : []}
+                  players={server.status === "running" ? sendable : []}
                   onSendPlayer={server.status === "running" ? (name, x, z) => void sendPlayerTo(name, x, z) : null}
                   onView3d={onMonolink ? null : openDeep}
                   onFilm={blockLogOn ? openFilm : null}
@@ -1087,6 +1115,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                     copyText([spot.x, spot.y, spot.z].filter((one) => typeof one === "number").map(Math.floor).join(" "));
                   },
                   () => jumpToPlayer(server.id, playerMenu.pin.label),
+                  placesFor(playerMenu.pin.label),
                 )}
               />
             )}
@@ -1113,7 +1142,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   span={deep.span}
                   tilted={deep.tilted}
                   first={deep.first}
-                  people={(live?.players ?? []).map((one) => one.name)}
+                  people={sendable}
+                  placesFor={placesFor}
                   onFollow={async (next, world, x, z) => {
                     const realm = blockRealm(world);
                     if (!realmList.includes(realm)) {
