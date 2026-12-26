@@ -25,8 +25,9 @@ function timeAt(day: string, time: string) {
   return new Date(`${day}T${time}:00`).getTime();
 }
 
-function spanOf(range: string, since: number | undefined, custom: { fromDay: string; from: string; toDay: string; to: string }) {
+function spanOf(range: string, since: number | undefined, until: number | undefined, custom: { fromDay: string; from: string; toDay: string; to: string }) {
   const now = Date.now();
+  if (range === "group" && since && until) return { from: since, to: until };
   if (range === "custom") return { from: timeAt(custom.fromDay, custom.from), to: timeAt(custom.toDay, custom.to) + MINUTE - 1 };
   return { from: range === "since" ? (since ?? now) : now - Number(range) * MINUTE, to: now };
 }
@@ -49,10 +50,10 @@ export function RollbackDialog({
   onNotice: (message: string) => void;
 }) {
   const [player, setPlayer] = useState(start.player ?? "");
-  const [range, setRange] = useState(start.since ? "since" : "60");
+  const [range, setRange] = useState(start.until ? "group" : start.since ? "since" : "60");
   const [today] = useState(() => dayText(Date.now()));
   const [custom, setCustom] = useState({ fromDay: today, from: "00:00", toDay: today, to: "23:55" });
-  const [area, setArea] = useState(start.box ? "box" : start.spot ? "16" : "all");
+  const [area, setArea] = useState(start.cube ? "cube" : start.box ? "box" : start.spot ? "16" : "all");
   const [items, setItems] = useState(true);
   const [ready, setReady] = useState<{ ask: RollbackAsk; result: RollbackResult } | null>(null);
   const [work, setWork] = useState<{ kind: "preview" | "apply" | "undo"; state: RollbackState | null } | null>(null);
@@ -99,7 +100,7 @@ export function RollbackDialog({
   };
 
   const preview = async () => {
-    const ask: RollbackAsk = { world: start.world, player, ...spanOf(range, start.since, custom), area: areaFor(start, area), items };
+    const ask: RollbackAsk = { world: start.world, player, ...spanOf(range, start.since, start.until, custom), area: areaFor(start, area), items };
     const result = await run("preview", () => commands.startBlockRollback(server.id, ask, true));
     if (result) setReady({ ask, result });
   };
@@ -163,6 +164,7 @@ export function RollbackDialog({
               value={range}
               disabled={busy}
               options={[
+                ...(start.until ? [{ value: "group", label: tr("Only this group") }] : []),
                 ...(start.since ? [{ value: "since", label: tr("Since {0}", [moment(start.since)]) }] : []),
                 { value: "10", label: tr("Last 10 minutes") },
                 { value: "60", label: tr("Last hour") },
@@ -180,6 +182,7 @@ export function RollbackDialog({
               value={area}
               disabled={busy}
               options={[
+                ...(start.cube ? [{ value: "cube", label: tr("Around this group") }] : []),
                 ...(start.box ? [{ value: "box", label: tr("Selected area") }] : []),
                 ...(start.spot ? ["8", "16", "32", "64"].map((reach) => ({ value: reach, label: tr("Within {0} blocks", [reach]) })) : []),
                 { value: "all", label: tr("Whole dimension") },

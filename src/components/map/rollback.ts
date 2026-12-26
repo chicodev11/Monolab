@@ -6,6 +6,8 @@ export type RollbackStart = {
   world: string;
   player?: string;
   since?: number;
+  until?: number;
+  cube?: [number, number, number, number, number, number];
   spot?: { x: number; y: number; z: number };
   box?: { minX: number; minZ: number; maxX: number; maxZ: number };
 };
@@ -16,6 +18,10 @@ const SILENT_MS = 20_000;
 const LOST_MS = 60_000;
 
 export function areaFor(start: RollbackStart, pick: string): RollbackAsk["area"] {
+  if (pick === "cube" && start.cube) {
+    const [x0, y0, z0, x1, y1, z1] = start.cube;
+    return [x0, Math.max(LOWEST, y0), z0, x1, Math.min(HIGHEST, y1), z1];
+  }
   if (pick === "box" && start.box) return [start.box.minX, LOWEST, start.box.minZ, start.box.maxX, HIGHEST, start.box.maxZ];
   const reach = Number(pick);
   if (!start.spot || !reach) return null;

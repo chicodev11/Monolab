@@ -30,6 +30,7 @@ import { DeathsPanel } from "../map/DeathsPanel";
 import { deathsIn, deathsShown, keepDeathsShown, mergeDeaths, whenDied, type DeathMark } from "../map/deaths";
 import { BlockLogPanel } from "../map/BlockLogPanel";
 import { RollbackDialog } from "../map/RollbackDialog";
+import type { BlockGroup } from "../map/blockGroups";
 import { filled, type RollbackStart } from "../map/rollback";
 import { useAuto3d } from "../../lib/map/auto3d";
 import { dropMapJump, isFresh, useMapJump } from "../../lib/map/mapJump";
@@ -146,6 +147,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [blockError, setBlockError] = useState("");
   const [blockPlayer, setBlockPlayer] = useState("");
   const [blockShown, setBlockShown] = useState(false);
+  const [blockGroup, setBlockGroup] = useState<BlockGroup | null>(null);
   const [rollback, setRollback] = useState<RollbackStart | null>(null);
   async function loadBlocks(day = blockPage?.day ?? "", player = blockPlayer) {
     setBlockBusy(true);
@@ -177,8 +179,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   }
   const blockDots = useMemo(() => {
     if (!blockShown || !blockPage) return null;
-    return blockPage.changes.filter((one) => blockRealm(one.world) === mapRealm).map((one) => ({ x: one.x, z: one.z, place: filled(one) }));
-  }, [blockShown, blockPage, mapRealm]);
+    return (blockGroup?.changes ?? blockPage.changes).filter((one) => blockRealm(one.world) === mapRealm).map((one) => ({ x: one.x, z: one.z, place: filled(one) }));
+  }, [blockShown, blockPage, blockGroup, mapRealm]);
   const [mapChunksOn, setMapChunksOn] = useState(false);
   const [loadedChunks, setLoadedChunks] = useState<LoadedChunks | null>(null);
   const [playerSpots, setPlayerSpots] = useState<PlayerSpot[]>([]);
@@ -901,6 +903,17 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                           const realm = blockRealm(change.world);
                           if (realm === mapRealm) goToDeath(change);
                           else void openMap(realm).then(() => setMapFocus({ x: change.x, z: change.z, n: ++focusSerial }));
+                        }}
+                        onPick={(group, look) => {
+                          setBlockGroup(group);
+                          if (!group || !look) return;
+                          const [x0, , z0, x1, , z1] = group.box;
+                          const [x, z] = [Math.round((x0 + x1) / 2), Math.round((z0 + z1) / 2)];
+                          const realm = blockRealm(group.changes[0].world);
+                          const show = () => setMapFocus({ x, z, span: Math.max(DEEP_SPAN + 128, (Math.max(x1 - x0, z1 - z0) + 1) * 4), n: ++focusSerial });
+                          if (realm !== mapRealm) void openMap(realm).then(show);
+                          else if (deep) goToDeath({ x, z });
+                          else show();
                         }}
                         onView3d={(change) => {
                           const area = areaAround(blockPage?.changes ?? [change], change);

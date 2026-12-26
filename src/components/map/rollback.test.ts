@@ -12,6 +12,10 @@ describe("rollback area", () => {
     expect(areaFor({ world: "w", box: { minX: 0, minZ: 16, maxX: 15, maxZ: 31 } }, "box")).toEqual([0, LOWEST, 16, 15, HIGHEST, 31]);
   });
 
+  it("keeps to the box of a group", () => {
+    expect(areaFor({ world: "w", cube: [1, 60, 2, 5, 70, 9] }, "cube")).toEqual([1, 60, 2, 5, 70, 9]);
+  });
+
   it("is the whole dimension otherwise", () => {
     expect(areaFor({ world: "w", spot }, "all")).toBeNull();
     expect(areaFor({ world: "w" }, "box")).toBeNull();

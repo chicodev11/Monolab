@@ -95,6 +95,8 @@
 .block-log-list .list-row { flex-wrap: nowrap; }
 .block-log-list .list-main { flex: 1 1 0; min-width: 0; }
 .block-log-list .list-actions { gap: 0; }
+.block-log-group > .list-detail { margin: 0; padding: 0 0 8px 12px; }
+.block-log-group.open { flex-wrap: wrap; }
 .block-log-who { color: var(--text-3); font-size: var(--fs-label); font-weight: 400; }
 .rollback-dialog { width: min(760px, 100%); }
 .rollback-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
