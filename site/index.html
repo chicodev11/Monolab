@@ -4,133 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Monolab: Minecraft servers on Windows</title>
-<meta name="description" content="A free Windows app that sets up, runs and shares Minecraft servers, with a live 3D map of the world. Paper, Fabric, NeoForge, PumpkinMC and more.">
-<meta name="theme-color" content="#acc9ff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1525" media="(prefers-color-scheme: dark)">
+<meta name="description" content="A free Windows app for running Minecraft servers.">
 <link rel="icon" href="/shots/app-icon.png">
 <link rel="preload" href="/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
 </head>
 <body class="home">
-<a class="skip" href="#main"><span data-t>Skip to content</span></a>
-<header class="top">
-  <div class="wrap top-row">
-    <a class="brand" href="/"><img src="/shots/app-icon.png" alt="" width="28" height="28">Monolab</a>
-    <ul class="links">
-      <li><a href="/privacy"><span data-t>Privacy</span></a></li>
-      <li><a href="https://github.com/chicodev11/Monolab"><span data-t>GitHub</span></a></li>
-    </ul>
-  </div>
-</header>
-
-<main id="main">
-  <section class="sky">
-    <div class="wrap sky-text">
-      <h1><span data-t>Run your Minecraft server from one window</span></h1>
-      <p class="lede"><span data-t>Monolab downloads the server and Java for you, then gives you its console, players, mods, backups and a live 3D map of the world.</span></p>
-      <div class="get-row">
-        <a class="button primary big get" href="https://github.com/chicodev11/Monolab/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M6 11l6 6 6-6M4 21h16"/></svg><span data-t>Download for Windows</span></a>
-        <p class="fine"><span data-t>Free, for Windows 10 and 11.</span> <span data-t>Version</span> <b class="version">1.2.3</b></p>
-      </div>
-    </div>
-    <picture>
-      <source media="(max-width: 620px) and (prefers-color-scheme: dark)" srcset="/shots/valley-night-small.webp">
-      <source media="(max-width: 620px)" srcset="/shots/valley-day-small.webp">
-      <source media="(prefers-color-scheme: dark)" srcset="/shots/valley-night.webp">
-      <img class="valley" src="/shots/valley-day.webp" alt="Cherry trees on a hill, drawn by Monolab's 3D map from a real server world" width="2400" height="1160" fetchpriority="high">
-    </picture>
-  </section>
-
-  <section class="wrap part">
-    <div class="intro">
-      <h2><span data-t>See the world without joining it</span></h2>
-      <p><span data-t>That valley is a real world on a running server, drawn by Monolab. The map follows the server, so you watch blocks go up as players place them. Fly through it, or pick a player and see through their eyes.</span></p>
-    </div>
-    <img class="shot" src="/shots/map.webp" alt="The Worlds tab: a 3D view of a cherry grove with two players marked on it" width="2400" height="1500" loading="lazy">
-    <div class="three">
-      <div><h3><span data-t>Build from the map</span></h3><p><span data-t>Place blocks, fill an area, or copy a building to another spot or another server.</span></p></div>
-      <div><h3><span data-t>Find out what happened</span></h3><p><span data-t>The block log keeps who placed, broke and opened what. Pick an area and a time, and put it back the way it was.</span></p></div>
-      <div><h3><span data-t>Look at the past</span></h3><p><span data-t>Show the terrain as an older backup has it, or turn your backups into a timelapse.</span></p></div>
-    </div>
-    <p class="fine"><span data-t>Following the server live, building and the block log need Monolab's add-on, which the app installs for you.</span></p>
-  </section>
-
-  <section class="wrap part">
-    <div class="intro">
-      <h2><span data-t>Talk to the server, look after the players</span></h2>
-    </div>
-    <div class="duo">
-      <figure>
-        <img class="shot" src="/shots/console.webp" alt="The console with player chat and the commands sent from Monolab" width="1160" height="820" loading="lazy">
-        <figcaption><span data-t>Your commands stand apart from the log. Filter it by level or plugin, and save the searches you repeat.</span></figcaption>
-      </figure>
-      <figure>
-        <img class="shot" src="/shots/inventory.webp" alt="A player's inventory with armor, tools and planks" width="1660" height="898" loading="lazy">
-        <figcaption><span data-t>Open anyone's inventory, give or take an item, and restore what they lost from a backup.</span></figcaption>
-      </figure>
-    </div>
-  </section>
-
-  <section class="part beside">
-    <div class="intro">
-      <h2><span data-t>Add mods and plugins from Modrinth</span></h2>
-      <p><span data-t>Search and install without leaving the app. Monolab shows what fits your version and updates everything at once.</span></p>
-      <p><span data-t>You can also start from a modpack, or from an instance you already play in the Modrinth App. Mods that only work in the game stay off the server.</span></p>
-    </div>
-    <img class="shot" src="/shots/mods.webp" alt="Browsing mods, each with an Install button" width="1960" height="1151" loading="lazy">
-  </section>
-
-  <section class="wrap part studio">
-    <img class="shot" src="/shots/studio.webp" alt="A command in Studio drawn as steps: run a function, send a message, then check a coin count" width="1624" height="1368" loading="lazy">
-    <div class="intro">
-      <h2><span data-t>Make your own commands and rules</span></h2>
-      <p><span data-t>In Studio you connect steps or fill in a form, and the result runs on the server right away. No plugin to write, no restart.</span></p>
-      <p><span data-t>Make chat formats, scoreboards, boss bars, commands and rules. On Paper servers you can also make items, blocks, mobs and menus.</span></p>
-      <p class="fine"><span data-t>Studio is in beta. Turn it on in Settings.</span></p>
-    </div>
-  </section>
-
-  <section class="wrap part">
-    <h2><span data-t>The rest of the job</span></h2>
-    <dl class="jobs">
-      <div><dt><span data-t>Backups</span></dt><dd><span data-t>Back up on a schedule or by hand, and restore the whole server or a single file.</span></dd></div>
-      <div><dt><span data-t>Schedules</span></dt><dd><span data-t>Restart, back up or send a command at set times. Players get a warning in the game first.</span></dd></div>
-      <div><dt><span data-t>Friends</span></dt><dd><span data-t>Hand out an mnlab.cc address, so you don't have to open a port on your router.</span></dd></div>
-      <div><dt><span data-t>Teams</span></dt><dd><span data-t>Share a server through Monolink and decide what each person may do. The apps connect to each other, encrypted.</span></dd></div>
-      <div><dt><span data-t>Other machines</span></dt><dd><span data-t>Run servers on a Linux machine over SSH and manage them like the ones on your PC.</span></dd></div>
-      <div><dt><span data-t>Your phone</span></dt><dd><span data-t>Open the web panel in a browser and reach the console and players from there.</span></dd></div>
-      <div><dt><span data-t>Undo</span></dt><dd><span data-t>See every change to the server's files and take back the one that broke it.</span></dd></div>
-      <div><dt><span data-t>A second pair of eyes</span></dt><dd><span data-t>Ask an AI agent about an error in a chat beside the server.</span></dd></div>
-    </dl>
-  </section>
-
-  <section class="wrap part">
-    <h2><span data-t>Servers it runs</span></h2>
-    <dl class="table">
-      <div><dt><span data-t>For plugins</span></dt><dd><span data-t>Paper, Purpur, Folia, Leaf</span></dd></div>
-      <div><dt><span data-t>For mods</span></dt><dd><span data-t>Fabric, Forge, NeoForge</span></dd></div>
-      <div><dt><span data-t>As Mojang ships it</span></dt><dd><span data-t>Vanilla</span></dd></div>
-      <div><dt><span data-t>In front of other servers</span></dt><dd><span data-t>Velocity, BungeeCord</span></dd></div>
-      <div><dt><span data-t>Written in Rust</span></dt><dd><span data-t>PumpkinMC</span></dd></div>
-    </dl>
-  </section>
-
-  <section class="last">
-    <div class="wrap">
-      <h2><span data-t>Start your server tonight</span></h2>
-      <p><span data-t>Monolab is free and open source under GPL-3.0. Your worlds and files stay on your own machines.</span> <a href="/privacy"><span data-t>See what the app sends</span></a></p>
-      <a class="button primary big get" href="https://github.com/chicodev11/Monolab/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M6 11l6 6 6-6M4 21h16"/></svg><span data-t>Download for Windows</span></a>
-    </div>
-  </section>
+<main id="main" class="wrap">
+  <img src="/shots/app-icon.png" alt="" width="56" height="56">
+  <h1>Monolab</h1>
+  <p class="lede"><span data-t>Run Minecraft servers on your PC.</span></p>
+  <a class="button primary big get" href="https://github.com/chicodev11/Monolab/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M6 11l6 6 6-6M4 21h16"/></svg><span data-t>Download for Windows</span></a>
+  <p class="fine"><span data-t>Free. Version</span> <b class="version">1.2.3</b></p>
+  <img class="shot" src="/shots/map.webp" alt="Monolab showing a server's world in 3D" width="2400" height="1500">
 </main>
 
 <footer class="foot">
   <div class="wrap foot-row">
     <p class="legal"><span data-t>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</span></p>
     <ul class="foot-links">
-      <li><a href="https://github.com/chicodev11/Monolab/releases"><span data-t>All releases</span></a></li>
+      <li><a href="https://github.com/chicodev11/Monolab"><span data-t>GitHub</span></a></li>
       <li><a href="/privacy"><span data-t>Privacy</span></a></li>
-      <li><a href="https://github.com/chicodev11/Monolab/issues"><span data-t>Report a problem</span></a></li>
     </ul>
   </div>
 </footer>
