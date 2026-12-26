@@ -1,4 +1,5 @@
-import { copyText } from "../../lib/copy";
+import { tellProblem } from "../../lib/problem";
+import { copyText } from "../../lib/ui/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -118,7 +119,7 @@ export function MapShareDialog({ server, onClose, onNotice, onOpen, spot }: Prop
   };
 
   const copy = async (url: string) => {
-    await copyText(url).catch(() => {});
+    await copyText(url).catch(tellProblem);
     onNotice(tr("Copied the link."));
   };
 

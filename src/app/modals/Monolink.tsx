@@ -1,8 +1,8 @@
+import { MonolinkTeams } from "../lazyPages";
 import { onWeb } from "../../lib/bridge";
 import { TeamLog } from "../../components/team/TeamLog";
 import { tr } from "../../lib/i18n";
 import { RolesEditor } from "../../components/settings/RolesEditor";
-import { MonolinkTeams } from "../../components/team/MonolinkTeams";
 import type { AppController } from "../useAppController";
 
 export function MonolinkModal({ app }: { app: AppController }) {

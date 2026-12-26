@@ -1,31 +1,34 @@
-import { useChatDraft } from "../../lib/chatDraft";
+import { tellProblem } from "../../lib/problem";
+import { useChatDraft } from "../../lib/agent/chatDraft";
 import { Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
-import { useChatTail } from "../../lib/chatTail";
+import { useChatTail } from "../../lib/agent/chatTail";
+import { chatRows, type ChatRow, type RowKind } from "../../lib/agent/chatRows";
 import { tk, tr } from "../../lib/i18n";
-import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatContext, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/claudeChat";
-import { chatEntry, lastUsage, savedCodeMode, savedCompactAt, useCompactAt, setChatEntry, startChatListener, useChatEntry } from "../../lib/claudeChatStore";
-import { NO_SERVER } from "../../lib/teamServers";
-import { jumpToMap, spotOfLink } from "../../lib/mapJump";
-import { useAgentScreen, withScreen } from "../../lib/agentScreen";
-import { turnChanges } from "../../lib/turnChanges";
+import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatContext, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/agent/claudeChat";
+import { chatEntry, lastUsage, savedCodeMode, savedCompactAt, savedOwnSkills, useCompactAt, useOwnSkills, setChatEntry, startChatListener, useChatEntry } from "../../lib/agent/claudeChatStore";
+import { NO_SERVER } from "../../lib/team/teamServers";
+import { jumpToMap, spotOfLink } from "../../lib/map/mapJump";
+import { useAgentScreen, withScreen } from "../../lib/agent/agentScreen";
+import { turnChanges } from "../../lib/agent/turnChanges";
 import { Icon } from "../ui/Icon";
 import { DropdownMenu } from "../primitives";
 import { ChangePreview, changeOf } from "./ChangePreview";
 import { ChatPictures } from "./ChatPictures";
 import { ScreenChip } from "./ScreenChip";
+import { FAR_FROM_END, JumpDown, LongText, ToolGroup, WorkMark, workLabel, type WorkState } from "./ToolGroup";
 import { changeOfItem, TurnChanges } from "./TurnChanges";
-import { claudeUpdates, useClaudeUpdate } from "../../lib/claudeUpdate";
+import { claudeUpdates, useClaudeUpdate } from "../../lib/agent/claudeUpdate";
 import { AgentPicker } from "./AgentPicker";
-import { EFFORTS, fastBlocked, rememberClaudeVersion, rememberModel, savedModel, takesFast, takesUltracode } from "../../lib/agentModels";
+import { fastBlocked, rememberClaudeVersion, rememberModel, savedModel, takesFast, takesUltracode } from "../../lib/agent/agentModels";
 import { ServicesContext } from "../../lib/services";
+import { saveEffort, savedEffort, savedMode, saveMode, type AgentMode } from "../../lib/agent/agentStart";
 
-const MODE_KEY = "monolab-claude-permission-2";
 const ALLOW_ALL_SEEN_KEY = "monolab-agent-allow-all-warned";
 const NEAR_LIMIT = 0.8;
 const FAST_SEEN_KEY = "monolab-claude-fast-warned";
-type Mode = "default" | "acceptEdits" | "auto" | "bypassPermissions";
+type Mode = AgentMode;
 function remembered(key: string) {
   try {
     return localStorage.getItem(key) ?? "";
@@ -72,17 +75,7 @@ const MINECRAFT_STARTERS: Starter[] = [
   },
 ];
 export type Engine = "claude" | "codex";
-const keyFor = (key: string, engine: Engine) => (engine === "codex" ? `${key}:codex` : key);
-function savedMode(engine: Engine): Mode {
-  const value = remembered(keyFor(MODE_KEY, engine));
-  return value === "default" || value === "bypassPermissions" || (value === "auto" && engine === "claude") ? value : "acceptEdits";
-}
 const TODO_TOOLS = new Set(["TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"]);
-const EFFORT_KEY = "monolab-claude-effort";
-function savedEffort() {
-  const value = remembered(EFFORT_KEY);
-  return EFFORTS.includes(value) ? value : "default";
-}
 function untilText(at: number) {
   const left = Math.max(0, at * 1000 - Date.now());
   const minutes = Math.round(left / 60000);
@@ -212,7 +205,7 @@ function inline(source: string, base: string): ReactNode[] {
         );
       } else if (url.startsWith("map:")) out.push(label);
       else out.push(
-        <a key={key} href={url} onClick={(event) => { event.preventDefault(); void openUrl(url).catch(() => undefined); }}>
+        <a key={key} href={url} onClick={(event) => { event.preventDefault(); void openUrl(url).catch(tellProblem); }}>
           {label}
         </a>,
       );
@@ -236,7 +229,7 @@ function MarkdownBody({ text }: { text: string }) {
       at += 1;
       while (at < lines.length && !/^```/.test(lines[at])) body.push(lines[at++]);
       at += 1;
-      blocks.push(<pre key={key}><code>{body.join("\n")}</code></pre>);
+      blocks.push(<LongText key={key} text={body.join("\n")} code />);
       continue;
     }
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
@@ -294,32 +287,52 @@ function MarkdownBody({ text }: { text: string }) {
 
 export const Markdown = memo(MarkdownBody);
 
-function ToolRowBody({ item, live }: { item: Extract<ChatItem, { kind: "tool" }>; live: boolean }) {
+function toolState(item: ToolItem, live: boolean): WorkState {
+  if (item.result === undefined) return live ? "run" : "cut";
+  return item.failed ? "bad" : "ok";
+}
+
+function ToolRowBody({ item, live }: { item: ToolItem; live: boolean }) {
+  const [open, setOpen] = useState(false);
   const summary = toolSummary(item.name, item.input);
-  const state = item.result === undefined ? (live ? "run" : "cut") : item.failed ? "bad" : "ok";
-  const row = (
-    <details className={`chat-tool ${state}`}>
+  const state = toolState(item, live);
+  return (
+    <details className={`chat-tool ${state}`} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
-        <span className="chat-tool-mark">{state === "run" ? <span className="chat-spin" /> : <Icon name={state === "bad" ? "alert" : state === "cut" ? "stop" : "check"} />}</span>
+        <WorkMark state={state} />
         <strong>{toolName(item.name)}</strong>
         {summary && <span className="chat-tool-what">{summary}</span>}
         <Icon name="chevron" />
       </summary>
-      <div className="chat-tool-body">
-        {typeof item.input.code === "string" ? <pre>{item.input.code}</pre> : <pre>{JSON.stringify(item.input, null, 2)}</pre>}
-        {item.result !== undefined && <pre className="chat-tool-result">{item.result.length > 6000 ? `${item.result.slice(0, 6000)}\n…` : item.result || tr("(no results)")}</pre>}
-      </div>
+      {open && (
+        <div className="chat-tool-body">
+          <LongText text={typeof item.input.code === "string" ? item.input.code : JSON.stringify(item.input, null, 2)} />
+          {item.result !== undefined && <LongText className="chat-tool-result" text={item.result.length > 6000 ? `${item.result.slice(0, 6000)}\n…` : item.result || tr("(no results)")} />}
+        </div>
+      )}
     </details>
-  );
-  if (!item.pictures?.length) return row;
-  return (
-    <>
-      {row}
-      <ChatPictures urls={item.pictures} />
-    </>
   );
 }
 
+function kindOf(item: ChatItem): RowKind {
+  switch (item.kind) {
+    case "tool":
+      return TODO_TOOLS.has(item.name) ? "hidden" : item.name === "AskUserQuestion" ? "own" : "work";
+    case "permission":
+      return item.answer && item.tool !== "AskUserQuestion" ? "work" : "own";
+    case "assistant":
+      return item.text.trim() ? "own" : "hidden";
+    default:
+      return "own";
+  }
+}
+
+function doneWork(item: ChatItem) {
+  if (item.kind !== "tool" || item.name === "Poll") return [];
+  return [{ said: typeof item.input.description === "string" ? item.input.description : "", name: toolName(item.name) }];
+}
+
+type ToolItem = Extract<ChatItem, { kind: "tool" }>;
 type Question = { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] };
 
 const ToolRow = memo(ToolRowBody);
@@ -338,9 +351,17 @@ function PermissionCard({
 
   if (questions) {
     const chosen = (question: string) => [...(picked[question] ?? []), ...(typed[question]?.trim() ? [typed[question]!.trim()] : [])];
+    if (done) {
+      return (
+        <div className={`chat-answered ${item.answer === "deny" ? "denied" : ""}`}>
+          <Icon name={item.answer === "deny" ? "ban" : "check"} />
+          <span>{questions.map((one) => [one.question, chosen(one.question).join(", ")].filter(Boolean).join(" ")).join(" · ")}</span>
+        </div>
+      );
+    }
     const ready = questions.every((one) => chosen(one.question).length > 0);
     return (
-      <div className={`chat-ask ${done ? "done" : ""}`}>
+      <div className="chat-ask">
         {questions.map((one) => (
           <div key={one.question} className="chat-question">
             <strong>{one.question}</strong>
@@ -351,7 +372,6 @@ function PermissionCard({
                   <button
                     key={option.label}
                     className={`chat-option ${on ? "on" : ""}`}
-                    disabled={done} data-tip={(done) ? tr("Already answered.") : undefined}
                     onClick={() => {
                       setPicked((was) => {
                         const now = was[one.question] ?? [];
@@ -369,7 +389,6 @@ function PermissionCard({
               {typed[one.question] === undefined ? (
                 <button
                   className="chat-option chat-option-other"
-                  disabled={done} data-tip={(done) ? tr("Already answered.") : undefined}
                   onClick={() => {
                     setTyped((was) => ({ ...was, [one.question]: "" }));
                     if (!one.multiSelect) setPicked((was) => ({ ...was, [one.question]: [] }));
@@ -382,7 +401,6 @@ function PermissionCard({
                 <input
                   className="chat-option-input"
                   autoFocus
-                  disabled={done}
                   value={typed[one.question]}
                   placeholder={tr("Type your own answer")}
                   onChange={(event) => setTyped((was) => ({ ...was, [one.question]: event.target.value }))}
@@ -391,7 +409,6 @@ function PermissionCard({
             </div>
           </div>
         ))}
-        {!done && (
           <div className="chat-ask-actions">
             <button className="button ghost small" onClick={() => onAnswer("deny")}>{tr("Skip")}</button>
             <button
@@ -405,7 +422,6 @@ function PermissionCard({
               {tr("Answer")}
             </button>
           </div>
-        )}
       </div>
     );
   }
@@ -569,7 +585,7 @@ export function ClaudeChat({
   const [fast, setFast] = useState(false);
   const [ultra, setUltra] = useState(false);
   const boostRef = useRef({ fast: false, ultra: false });
-  const running = useRef(`${savedCompactAt()}/false/false/${claudeUpdates()}`);
+  const running = useRef(`${savedCompactAt()}/false/false/${claudeUpdates()}/${savedOwnSkills()}`);
   const boost = useCallback((next: { fast?: boolean; ultra?: boolean }) => {
     boostRef.current = { ...boostRef.current, ...next };
     setFast(boostRef.current.fast);
@@ -578,13 +594,18 @@ export function ClaudeChat({
   const adopt = useCallback(
     (state: { fast: boolean; ultra: boolean }) => {
       boost({ fast: state.fast, ultra: state.ultra });
-      running.current = `${savedCompactAt()}/${state.fast}/${state.ultra}/${claudeUpdates()}`;
+      running.current = `${savedCompactAt()}/${state.fast}/${state.ultra}/${claudeUpdates()}/${savedOwnSkills()}`;
     },
     [boost],
   );
   const chatRef = useRef<string | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);
+  const [far, setFar] = useState(false);
+  const toEnd = () => {
+    stick.current = true;
+    list.current?.scrollTo({ top: list.current.scrollHeight });
+  };
   const input = useRef<HTMLTextAreaElement | null>(null);
 
   const open = useCallback(
@@ -596,7 +617,7 @@ export function ClaudeChat({
         let start = emptyChat;
         if (target) for (const line of await commands.claudeChatHistory(server.id, engine, target === "last" ? "" : target)) start = applyLine(start, line);
         setModel(settle(start));
-        const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, effortRef.current, engine, savedCodeMode(), savedCompactAt(), boostRef.current);
+        const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, effortRef.current, engine, savedCodeMode(), savedCompactAt(), { ...boostRef.current, skills: savedOwnSkills() });
         chatRef.current = id;
         setChatEntry(server.id, { chatId: id, ended: false });
         stick.current = true;
@@ -659,7 +680,8 @@ export function ClaudeChat({
 
   const compactAt = useCompactAt();
   const updates = useClaudeUpdate().done;
-  const wanted = `${compactAt}/${fast}/${ultra}/${updates}`;
+  const ownSkills = useOwnSkills();
+  const wanted = `${compactAt}/${fast}/${ultra}/${updates}/${ownSkills}`;
   const working = model.tasks?.length ?? 0;
   useEffect(() => {
     if (running.current === wanted || model.busy || working || opening) return;
@@ -697,7 +719,7 @@ export function ClaudeChat({
     }
     setMode(value);
     modeRef.current = value;
-    remember(keyFor(MODE_KEY, engine), value);
+    saveMode(engine, value);
     if (chatRef.current) void commands.claudeChatMode(chatRef.current, value).catch((cause) => onError(String(cause)));
   };
   const changeModel = (next: string) => {
@@ -724,7 +746,7 @@ export function ClaudeChat({
   const changeEffort = (next: string) => {
     setEffort(next);
     effortRef.current = next;
-    remember(EFFORT_KEY, next);
+    saveEffort(next);
     if (chatRef.current) void commands.claudeChatEffort(chatRef.current, next).catch((cause) => onError(String(cause)));
   };
 
@@ -860,7 +882,29 @@ export function ClaudeChat({
           { value: "bypassPermissions", label: tr("Full access"), icon: "shield-alert" },
         ];
   const empty = model.items.length === 0;
-  const tail = useChatTail(list, model.items.length, chat ?? "");
+  const rows = useMemo(() => chatRows(model.items, kindOf), [model.items]);
+  const tail = useChatTail(list, rows.length, chat ?? "");
+  const drawRow = (row: ChatRow, last: boolean) => {
+    if (!row.work.length) return drawItem(model.items[row.from]);
+    const work = row.work.map((at) => model.items[at]);
+    const live = model.busy && last;
+    const newest = [...work].reverse().find((one) => one.kind === "tool");
+    const shots = work.flatMap((one) => (one.kind === "tool" ? (one.pictures ?? []) : []));
+    const parts = work.flatMap(doneWork);
+    const now = live ? parts[parts.length - 1] : undefined;
+    return (
+      <>
+        {work.length === 1 ? (
+          drawItem(work[0])
+        ) : (
+          <ToolGroup label={now ? now.said || now.name : workLabel(parts.length ? parts : [{ said: "", name: tr("Permissions") }])} state={newest?.kind === "tool" ? toolState(newest, model.busy) : "ok"}>
+            {() => work.map((one) => <Fragment key={one.key}>{drawItem(one)}</Fragment>)}
+          </ToolGroup>
+        )}
+        {shots.length > 0 && <ChatPictures urls={shots} />}
+      </>
+    );
+  };
   const drawItem = (item: ChatItem) => {
     switch (item.kind) {
       case "user":
@@ -921,6 +965,7 @@ export function ClaudeChat({
         onScroll={(event) => {
           const box = event.currentTarget;
           stick.current = tail.onScroll(box);
+          setFar(box.scrollHeight - box.scrollTop - box.clientHeight > FAR_FROM_END);
         }}
         onLoadCapture={(event) => {
           const box = event.currentTarget;
@@ -934,11 +979,11 @@ export function ClaudeChat({
             {server.id !== NO_SERVER && <ChatStarters onPick={(prompt) => void send(prompt)} />}
           </div>
         )}
-        {model.items.slice(tail.from).map((item, index) => {
-          const files = changes.get(tail.from + index);
+        {rows.slice(tail.from).map((row, index) => {
+          const files = changes.get(row.to);
           return (
-            <Fragment key={item.key}>
-              {drawItem(item)}
+            <Fragment key={model.items[row.from].key}>
+              {drawRow(row, tail.from + index === rows.length - 1)}
               {files && <TurnChanges files={files} server={server.id} />}
             </Fragment>
           );
@@ -960,6 +1005,7 @@ export function ClaudeChat({
             </div>
           ))}
       </div>
+      <JumpDown shown={far} onClick={toEnd} />
       {ended ? (
         <div className="chat-ended">
           <span>{tr("This conversation has ended. Reopen it to pick up where you left off.")}</span>

@@ -11,7 +11,7 @@ use zip::ZipArchive;
 
 use crate::app::locks::LockExt;
 use crate::world::artstore;
-use crate::{far_list, far_read_bytes, instance_data_dir, is_far, remote, ServerInstance};
+use crate::{far_list, far_read_bytes, instance_cache_dir, is_far, remote, ServerInstance};
 
 const FRESH: Duration = Duration::from_secs(300);
 const RETRY: Duration = Duration::from_secs(30);
@@ -290,7 +290,7 @@ async fn fetch(app: &AppHandle, instance: &ServerInstance) -> Result<ModJars, St
         .map(|row| (row.name, row.size_bytes, row.modified_at))
         .collect();
     rows.sort();
-    let folder = instance_data_dir(app, &instance.id)?.join("mod-jars");
+    let folder = instance_cache_dir(app, &instance.id, "mod-jars")?;
     if !rows.is_empty() {
         fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     }
@@ -328,7 +328,7 @@ fn copy_name(name: &str, size: u64, at: u64) -> String {
 }
 
 pub fn kept_copy(app: &AppHandle, id: &str, name: &str, size: u64, at: u64) -> Option<PathBuf> {
-    let path = instance_data_dir(app, id).ok()?.join("mod-jars").join(copy_name(name, size, at));
+    let path = instance_cache_dir(app, id, "mod-jars").ok()?.join(copy_name(name, size, at));
     path.is_file().then_some(path)
 }
 

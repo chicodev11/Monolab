@@ -1,4 +1,4 @@
-import { useShift } from "../../lib/useShift";
+import { useShift } from "../../lib/ui/useShift";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import * as RadixMenu from "@radix-ui/react-dropdown-menu";
 import * as RadixTabs from "@radix-ui/react-tabs";

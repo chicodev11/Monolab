@@ -1,7 +1,7 @@
 import { useMemo } from "react";
-import { foldDiff, lineDiff } from "../../lib/lineDiff";
+import { foldDiff, lineDiff } from "../../lib/files/lineDiff";
 import { tr } from "../../lib/i18n";
-import type { AgentChange } from "../../lib/turnChanges";
+import type { AgentChange } from "../../lib/agent/turnChanges";
 
 export type { AgentChange };
 

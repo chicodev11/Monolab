@@ -7,7 +7,7 @@ import { tr, t } from "../lib/i18n";
 import { statusInfo, shownStatus } from "../lib/format";
 import type { AppController } from "./useAppController";
 import { CLIENT_ON } from "./shared";
-import { railMarks } from "../lib/railMark";
+import { railMarks } from "../lib/ui/railMark";
 
 export function HomeRail({ app }: { app: AppController }) {
   const { goAgent, goClient, goHome, homeView, modal, openManage, pageModal, page, panelHostViews, recentServers, refreshJavaList, refreshWebAccounts, refreshWebPanel, reloadPanelHosts, reloadSshHosts, selected, serverIcons, setAccountDraft, setModal, split, sshHostViews, webAdmin, webPanel } = app;

@@ -6,3 +6,4 @@ pub mod team;
 pub mod team_notice;
 pub mod team_storage;
 pub mod teamlog;
+pub mod upload;

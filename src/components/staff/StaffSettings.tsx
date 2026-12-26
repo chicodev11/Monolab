@@ -3,7 +3,7 @@ import { Icon } from "../ui/Icon";
 import { instanceNav } from "../../app/shared";
 import { tr } from "../../lib/i18n";
 import { fileSize, relativeTime } from "../../lib/format";
-import { NO_SERVICE, staffApi, staffError, type ServiceState } from "../../lib/service";
+import { NO_SERVICE, staffApi, staffError, type ServiceState } from "../../lib/team/service";
 import { Badge, EmptyState, IconButton, Input, SearchField, SegmentedControl, Switch } from "../primitives";
 import "./staff.css";
 

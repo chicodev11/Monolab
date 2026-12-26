@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
-import { readSwitches, saveSwitches, type NoticeSwitches } from "../../lib/teamNotice";
+import { readSwitches, saveSwitches, type NoticeSwitches } from "../../lib/team/teamNotice";
 import { Switch } from "../primitives";
 import { Icon } from "../ui/Icon";
 

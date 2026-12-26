@@ -3,7 +3,7 @@ import type { PackInfo, Sending, StudioAssetList } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { onWeb, webSession } from "../../lib/bridge";
-import { uploadRaw } from "../../lib/pickFile";
+import { uploadRaw } from "../../lib/files/pickFile";
 import { SegmentedControl, Switch, LongText } from "../primitives";
 import { Icon } from "../ui/Icon";
 

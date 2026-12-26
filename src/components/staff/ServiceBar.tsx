@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../ui/Icon";
 import { tr } from "../../lib/i18n";
-import { olderThan, useService } from "../../lib/service";
+import { olderThan, useService } from "../../lib/team/service";
 
 const SEEN_KEY = "monolab.serviceNoticeSeen";
 

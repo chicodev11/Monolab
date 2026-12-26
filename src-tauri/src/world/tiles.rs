@@ -81,7 +81,7 @@ pub(crate) async fn map_tile_png(
                         }
                     }
                 }
-                let dir = instance_data_dir(&app, &id).ok()?.join("map-tiles").join(&realm_name);
+                let dir = instance_cache_dir(&app, &id, "map-tiles").ok()?.join(&realm_name);
                 let name = format!("{}{z}_{tx}_{ty}", if night { "n" } else { "d" });
                 Some((dir.join(format!("{name}.png")), dir.join(format!("{name}.sig")), format!("{:016x}", hasher.finish())))
             });
@@ -283,8 +283,8 @@ pub(crate) fn supply_map_palette(app: &AppHandle, instance: &ServerInstance, jar
             *stamps = Arc::new(RegionStamps::default());
         }
     }
-    if let Ok(dir) = instance_data_dir(app, &instance.id) {
-        let _ = fs::remove_dir_all(dir.join("map-tiles"));
+    if let Ok(dir) = instance_cache_dir(app, &instance.id, "map-tiles") {
+        let _ = fs::remove_dir_all(dir);
     }
     Ok(())
 }
@@ -327,7 +327,7 @@ pub(crate) fn map_region_bytes(
     let (Some((at, size)), true) = (stamp, is_far(instance)) else {
         return map_file_bytes(app, instance, &name);
     };
-    let root = instance_data_dir(app, &instance.id)?.join("map-cache");
+    let root = instance_cache_dir(app, &instance.id, "map-cache")?;
     let folder = root.join(realm);
     let kept = world::keep::file_name(rx, rz, (at, size), "mnm");
     if let Some(bytes) = world::keep::read(&folder.join(&kept)) {

@@ -1,9 +1,9 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { useEffect } from "react";
 import type { BlockProposal } from "../../lib/bindings";
-import { lookAtProposal, useBlockProposals, useLookedProposal } from "../../lib/blockProposals";
+import { lookAtProposal, useBlockProposals, useLookedProposal } from "../../lib/map/blockProposals";
 import { tr } from "../../lib/i18n";
-import { jumpToMap } from "../../lib/mapJump";
+import { jumpToMap } from "../../lib/map/mapJump";
 import { shownServerName } from "../../lib/serverName";
 import { ProposalLines, useProposalAnswer } from "../map/ProposalPanel";
 

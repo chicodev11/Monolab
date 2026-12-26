@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -9,9 +10,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use super::mesher::{Book, Shape};
 use crate::app::locks::LockExt;
 
-const FILE: &str = "mesh.db";
+pub const FILE: &str = "mesh.db";
 const VERSION: i64 = 3;
-const MOST: i64 = 512 * 1024 * 1024;
+static MOST_MIB: AtomicI64 = AtomicI64::new(512);
 const MOST_SHELVES: usize = 4;
 const CHECK_EVERY: usize = 400;
 
@@ -55,6 +56,10 @@ pub struct Store {
 }
 
 static STORE: OnceLock<Option<Store>> = OnceLock::new();
+
+pub fn keep_at_most(mib: u32) {
+    MOST_MIB.store(i64::from(mib), Ordering::Relaxed);
+}
 
 pub fn store() -> Option<&'static Store> {
     STORE
@@ -264,7 +269,7 @@ impl Store {
         *since += fresh.len();
         if *since >= CHECK_EVERY {
             *since = 0;
-            trim(&conn, MOST).map_err(|error| error.to_string())?;
+            trim(&conn, MOST_MIB.load(Ordering::Relaxed) * 1024 * 1024).map_err(|error| error.to_string())?;
         }
         Ok(())
     }

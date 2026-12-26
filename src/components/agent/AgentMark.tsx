@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAcpAgents } from "../../lib/acpAgents";
+import { useAcpAgents } from "../../lib/agent/acpAgents";
 import { Icon } from "../ui/Icon";
 import "./AgentPicker.css";
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PlayerHistory } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
-import { playCalendar, playLevel } from "../../lib/playerData";
+import { playCalendar, playLevel } from "../../lib/players/playerData";
 import { playTime } from "./playerText";
 import "./PlayerDetail.css";
 

@@ -578,7 +578,6 @@
 .studio-group + .studio-live { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .studio-group-head { display: flex; align-items: center; gap: 8px; justify-content: flex-start; text-transform: none; letter-spacing: 0; color: var(--text); min-height: 30px; padding: 2px 4px 2px 8px; font-size: var(--fs-body); font-weight: 600; }
 .agent-group + .agent-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
-.agent-none { margin: 0; color: var(--text-4); padding: 2px 8px 4px 36px; font-size: var(--fs-label); padding-left: 36px; }
 .agent-side-scroll, .agent-group { grid-template-columns: minmax(0, 1fr); }
 .agent-group-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .studio-body.with-split { grid-template-columns: minmax(0, 1fr) 10px min(var(--preview-w, 440px), 65%); }

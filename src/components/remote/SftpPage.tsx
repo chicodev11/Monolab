@@ -9,7 +9,7 @@ import { Icon } from "../ui/Icon";
 import { Button, EmptyState, IconButton, List, ListRow, Select } from "../primitives";
 import { SftpEditor, type SftpFile } from "./SftpEditor";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
-import { gatherTo } from "../../lib/motion";
+import { gatherTo } from "../../lib/ui/motion";
 
 type Progress = {
   job: string;

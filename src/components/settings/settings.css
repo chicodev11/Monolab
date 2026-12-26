@@ -1,0 +1,8 @@
+.settings-side { display: flex; min-width: 0; min-height: 0; flex-direction: column; border-right: 1px solid var(--line); }
+.settings-search { flex: none; margin: 12px 12px 0; }
+.app-settings [data-unmatched] { display: none; }
+.storage-size { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.key-pick, .quiet-times { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+.app-settings .setting-row > .lag-server-list { display: flex; flex: 1 1 0; max-width: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px 16px; }
+.lag-servers { align-items: flex-start; }
+.app-settings .setting-row.lag-servers > div:first-child { flex: none; max-width: none; white-space: nowrap; }

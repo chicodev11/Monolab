@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 import { tr } from "../../lib/i18n";
 import { Icon } from "./Icon";
 

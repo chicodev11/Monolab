@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { BrowseEntry } from "../../lib/bindings";
-import { useChatEntry } from "../../lib/claudeChatStore";
+import { useChatEntry } from "../../lib/agent/claudeChatStore";
 import { tr } from "../../lib/i18n";
-import { NO_SERVER } from "../../lib/teamServers";
+import { NO_SERVER } from "../../lib/team/teamServers";
 import { commands } from "../../lib/ipc";
 import { Icon } from "../ui/Icon";
-import { countChange } from "../../lib/turnChanges";
-import { ChangePreview, type AgentChange } from "./ChangePreview";
-import { changeOfItem, ChangeStat } from "./TurnChanges";
+import { turnChanges } from "../../lib/agent/turnChanges";
+import { changeOfItem, FileChangeRow } from "./TurnChanges";
 import "./AgentSidePanel.css";
 
 type Tab = "changes" | "files" | "work";
@@ -54,17 +53,12 @@ export function AgentSidePanel({ server }: { server: string }) {
 
 function Changes({ server }: { server: string }) {
   const { model } = useChatEntry(server);
-  const changes = useMemo(() => {
-    const out: (AgentChange & { key: string; failed?: boolean; added: number; removed: number; exact: boolean })[] = [];
-    for (const one of model.items) {
-      if (one.kind !== "tool") continue;
-      const change = changeOfItem(one);
-      if (change) out.push({ ...change, ...countChange(change), key: one.key, failed: one.failed });
-    }
-    return out;
+  const files = useMemo(() => {
+    const rows = model.items.map((item) => ({ starts: false, owner: item, change: () => (item.kind === "tool" && item.result !== undefined && !item.failed ? changeOfItem(item) : null) }));
+    return turnChanges(rows, false).get(rows.length - 1) ?? [];
   }, [model.items]);
   const [open, setOpen] = useState<string | null>(null);
-  if (!changes.length)
+  if (!files.length)
     return (
       <p className="agent-panel-empty muted">
         {tr("No file changes in this chat yet.")}
@@ -72,30 +66,8 @@ function Changes({ server }: { server: string }) {
     );
   return (
     <div className="agent-panel-body">
-      {changes.map((one) => (
-        <div
-          key={one.key}
-          className={`agent-change ${one.failed ? "failed" : ""}`}
-          data-agent-path={one.path}
-          data-agent-server={server}
-        >
-          <button
-            type="button"
-            className="agent-change-row"
-            onClick={() => setOpen(open === one.key ? null : one.key)}
-          >
-            <span
-              className={`agent-change-fold ${open === one.key ? "open" : ""}`}
-            >
-              <Icon name="chevron" />
-            </span>
-            <span className="agent-change-name">
-              {one.path.split(/[\\/]/).pop() || one.path}
-            </span>
-            <ChangeStat added={one.added} removed={one.removed} exact={one.exact} />
-          </button>
-          {open === one.key && <ChangePreview change={one} />}
-        </div>
+      {files.map((file) => (
+        <FileChangeRow key={file.path} file={file} server={server} open={open === file.path} onToggle={() => setOpen(open === file.path ? null : file.path)} />
       ))}
     </div>
   );

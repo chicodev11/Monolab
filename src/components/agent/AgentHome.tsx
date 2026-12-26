@@ -1,7 +1,7 @@
-import { keepAsked, onAgentWanted } from "../../lib/agentAsk";
-import { addToDraft, draftPlace } from "../../lib/chatDraft";
+import { keepAsked, onAgentWanted } from "../../lib/agent/agentAsk";
+import { addToDraft, draftPlace } from "../../lib/agent/chatDraft";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { onWantedPlace, placeDone, reportPlace } from "../../lib/navPlace";
+import { onWantedPlace, placeDone, reportPlace } from "../../lib/ui/navPlace";
 import type { AcpChatMeta, ChatSession } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
@@ -14,20 +14,20 @@ import {
   rememberLastChat,
   saveCodeMode,
   savedCodeMode,
-} from "../../lib/claudeChatStore";
+} from "../../lib/agent/claudeChatStore";
 import {
   isSharedRef,
   NO_SERVER,
   sharedServers,
   type SharedServer,
-} from "../../lib/teamServers";
+} from "../../lib/team/teamServers";
 import { EmptyState, List, ListRow } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { AGENT_KEY } from "./AcpPanel";
 import { AgentMark } from "./AgentMark";
 import { AgentPage } from "./AgentPage";
-import { wantAcpModel } from "../../lib/acpAgents";
-import { rememberModel } from "../../lib/agentModels";
+import { wantAcpModel } from "../../lib/agent/acpAgents";
+import { rememberModel } from "../../lib/agent/agentModels";
 import { NewChatDialog, type NewChatAgent } from "./NewChatDialog";
 import { AgentSidePanel } from "./AgentSidePanel";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
@@ -530,7 +530,7 @@ export function AgentHome({
                       />
                     </span>
                     <strong>{server.name}</strong>
-                    <Icon name={closed ? "arrow" : "chevron"} />
+                    {list.length > 0 && <Icon name={closed ? "arrow" : "chevron"} />}
                   </button>
                   <button
                     type="button"
@@ -542,11 +542,8 @@ export function AgentHome({
                     <Icon name="plus" />
                   </button>
                 </div>
-                {!closed && (
+                {!closed && list.length > 0 && (
                   <div className="agent-group-list">
-                    {list.length === 0 && (
-                      <p className="agent-none">{tr("No conversations yet")}</p>
-                    )}
                     {list.length > 0 && (
                       <List
                         variant="plain"

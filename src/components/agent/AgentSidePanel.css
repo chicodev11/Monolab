@@ -11,7 +11,6 @@
 .agent-change-fold { display: inline-grid; flex: none; transform: rotate(-90deg); transition: transform var(--fast); }
 .agent-change-fold.open { transform: none; }
 .agent-change-name, .agent-file-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-change.failed .agent-change-name { text-decoration: line-through; color: var(--text-3); }
 .agent-change-stat { font-size: var(--fs-label); }
 .agent-change .chat-change { margin: 2px 0 8px; }
 .agent-files-up code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }

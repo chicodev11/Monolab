@@ -1,4 +1,4 @@
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 import { onWeb } from "../../lib/bridge";
 import { tr } from "../../lib/i18n";
 import type { ContextItem } from "../ui/ContextMenu";

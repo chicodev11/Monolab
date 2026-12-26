@@ -1,5 +1,6 @@
-import { flashRow, rowOf } from "../../lib/flashRow";
-import { copyText } from "../../lib/copy";
+import { tellProblem } from "../../lib/problem";
+import { flashRow, rowOf } from "../../lib/ui/flashRow";
+import { copyText } from "../../lib/ui/copy";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { commands } from "../../lib/ipc";
 import { onRetried } from "../../lib/jobs";
@@ -58,7 +59,7 @@ export function BackupsPage({
     };
   }, [server.id]);
   useEffect(
-    () => onRetried((id) => id === server.id && void commands.listBackups(server.id).then(setBackupList, () => undefined)),
+    () => onRetried((id) => id === server.id && void commands.listBackups(server.id).then(setBackupList, tellProblem)),
     [server.id],
   );
   const [rules, setRules] = useState<Task[]>([]);

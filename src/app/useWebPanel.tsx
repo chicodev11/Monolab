@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { onWeb } from "../lib/bridge";
 import { commands } from "../lib/ipc";
 import { tr } from "../lib/i18n";
-import { rolesChanged } from "../lib/roles";
+import { rolesChanged } from "../lib/team/roles";
 import { Dropdown } from "../components/ui/Dropdown";
 import { lanHost, type Modal, type WebAccount, type WebPanelView } from "./shared";
 

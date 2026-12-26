@@ -1,0 +1,263 @@
+use crate::*;
+
+pub(crate) fn upgrade_history_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let data_dir = app.path().monolab_data_dir().map_err(|error| error.to_string())?;
+    fs::create_dir_all(&data_dir).map_err(|error| format!("Could not create the app data folder: {error}"))?;
+    Ok(data_dir.join("upgrade-history.json"))
+}
+
+pub(crate) fn read_upgrade_history(app: &AppHandle) -> Vec<UpgradeHistoryEntry> {
+    upgrade_history_path(app).map(|path| app::store::read_or_default(&path)).unwrap_or_default()
+}
+
+pub(crate) fn write_upgrade_history(app: &AppHandle, mut entries: Vec<UpgradeHistoryEntry>) {
+    if entries.len() > 100 {
+        entries.drain(..entries.len() - 100);
+    }
+    let Some(path) = upgrade_history_path(app).ok() else {
+        return;
+    };
+    let _ = serde_json::to_string_pretty(&entries)
+        .map_err(|error| error.to_string())
+        .and_then(|text| app::store::write(&path, &text).map_err(|error| error.to_string()));
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn upgrade_instance(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: UpgradeInput,
+) -> Result<UpgradeHistoryEntry, String> {
+    if let Some(instance) = remote_instance(&app, &input.id)? {
+        ensure_remote_stopped(&app, &state, &instance).await?;
+        return upgrade_remote(&app, instance, &input).await;
+    }
+    let _hold = app::locks::hold_server(&input.id)?;
+    ensure_stopped(&state, &input.id)?;
+    let target = input.target_version.trim();
+    if target.is_empty() {
+        return Err("Choose the Minecraft version to upgrade to.".into());
+    }
+    let instance = instance_by_id(&app, &input.id)?;
+    if matches!(instance.core.as_str(), "Forge" | "NeoForge") {
+        return Err("Forge and NeoForge use an installer layout that automatic upgrades don't support yet. Back up, create a new server and move your settings over.".into());
+    }
+    let core = core_after(&instance.core, input.target_core.as_deref())?;
+    let root = Path::new(&instance.path).canonicalize().map(plain_path).map_err(|error| error.to_string())?;
+    let current = instance
+        .server_jar
+        .as_ref()
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+        .or_else(|| find_jar(&root))
+        .ok_or("The server jar to replace was not found.")?
+        .canonicalize()
+        .map(plain_path)
+        .map_err(|error| error.to_string())?;
+    if !current.starts_with(&root) {
+        return Err("A jar outside the server folder cannot be upgraded automatically.".into());
+    }
+    if !input.skip_backup {
+        backups::create(&root, "Before upgrade", &backup_folder(&app, &instance)?, false)?;
+    }
+    let stamp = unix_now();
+    let stash = upgrade_dir(&app, &instance.id)?;
+    let staging = stash.join(format!("upgrade-{stamp}"));
+    fs::create_dir_all(&staging).map_err(|error| format!("Could not create the upgrade staging folder: {error}"))?;
+    let wanted = input.target_build.as_deref().map(str::trim).filter(|one| !one.is_empty());
+    let downloaded = match download_server_jar(&app, &core, target, wanted, &staging, "") {
+        Ok(Some(path)) => path,
+        Ok(None) => {
+            let _ = fs::remove_dir_all(&staging);
+            return Err("Automatic upgrades are not supported for this core yet.".into());
+        }
+        Err(error) => {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(error);
+        }
+    };
+    let current_name = current.file_name().and_then(|name| name.to_str()).ok_or("The current jar file name is malformed.")?.to_string();
+    let previous = stash.join(format!("previous-{stamp}-{current_name}"));
+    move_file(&current, &previous).map_err(|error| format!("Could not keep the existing jar: {error}"))?;
+    let destination = root.join(core_file_name(&core));
+    if let Err(error) = move_file(&downloaded, &destination) {
+        let _ = move_file(&previous, &current);
+        let _ = fs::remove_dir_all(&staging);
+        return Err(format!("Could not swap in the new jar, so the old one was restored: {error}"));
+    }
+    let _ = fs::remove_dir_all(&staging);
+    let switched = core != instance.core;
+    let entry = UpgradeHistoryEntry {
+        server_id: instance.id.clone(),
+        from_version: instance.version.clone(),
+        to_version: target.into(),
+        previous_jar: previous.to_string_lossy().to_string(),
+        created_at: stamp,
+        from_core: switched.then(|| instance.core.clone()),
+        to_core: switched.then(|| core.clone()),
+    };
+    let _store = lock_instance_store();
+    let mut instances = load_instances(&app)?;
+    let saved = instances.iter_mut().find(|saved| saved.id == instance.id).ok_or("Server not found.")?;
+    saved.version = target.into();
+    saved.core = core.clone();
+    saved.core_build = wanted.unwrap_or("").to_string();
+    saved.server_jar = Some(destination.to_string_lossy().to_string());
+    save_instances(&app, &instances)?;
+    let mut history = read_upgrade_history(&app);
+    history.push(entry.clone());
+    write_upgrade_history(&app, history);
+    record_audit(&app, &entry.server_id, "Upgrade", "Server upgrade", &format!("{} → {}", entry.from_version, entry.to_version));
+    Ok(entry)
+}
+
+pub(crate) async fn upgrade_remote(app: &AppHandle, instance: ServerInstance, input: &UpgradeInput) -> Result<UpgradeHistoryEntry, String> {
+    let target = input.target_version.trim();
+    if target.is_empty() {
+        return Err("Choose the Minecraft version to upgrade to.".into());
+    }
+    if matches!(instance.core.as_str(), "Forge" | "NeoForge") {
+        return Err("Forge and NeoForge use an installer layout that automatic upgrades don't support yet. Back up, create a new server and move your settings over.".into());
+    }
+    if addons::pumpkin::is_pumpkin(&instance.core) {
+        return Err("Automatic upgrades aren't supported yet for Pumpkin on SSH servers.".into());
+    }
+    let core = core_after(&instance.core, input.target_core.as_deref())?;
+    let jar = instance
+        .server_jar
+        .as_deref()
+        .map(str::trim)
+        .filter(|one| !one.is_empty())
+        .ok_or("The server jar to replace was not found.")?
+        .to_string();
+    if !input.skip_backup {
+        tell_job(app, "upgrade", &instance.name, "taring", 0, 0);
+        remote::make_backup(app, &instance.remote_host, &instance.path, "before-upgrade", &[]).await?;
+    }
+    let stamp = unix_now();
+    let stash = upgrade_dir(app, &instance.id)?;
+    let staging = stash.join(format!("upgrade-{stamp}"));
+    fs::create_dir_all(&staging).map_err(|error| format!("Could not create the upgrade staging folder: {error}"))?;
+    let wanted = input.target_build.as_deref().map(str::trim).filter(|one| !one.is_empty());
+    tell_job(app, "upgrade", &instance.name, "fetching", 0, 0);
+    let downloaded = download_server_jar(app, &core, target, wanted, &staging, "");
+    let bytes = match downloaded {
+        Ok(Some(path)) => fs::read(&path).map_err(|error| error.to_string()),
+        Ok(None) => Err("Automatic upgrades are not supported for this core yet.".into()),
+        Err(error) => Err(error),
+    };
+    let _ = fs::remove_dir_all(&staging);
+    let bytes = match bytes {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            tell_job(app, "upgrade", &instance.name, "done", 0, 0);
+            return Err(error);
+        }
+    };
+    tell_job(app, "upgrade", &instance.name, "swapping", 0, 0);
+    let previous = remote::swap_core(app, &instance.remote_host, &instance.path, &jar, &bytes, stamp).await;
+    tell_job(app, "upgrade", &instance.name, "done", 0, 0);
+    let previous = previous?;
+    let switched = core != instance.core;
+    let entry = UpgradeHistoryEntry {
+        server_id: instance.id.clone(),
+        from_version: instance.version.clone(),
+        to_version: target.into(),
+        previous_jar: previous,
+        created_at: stamp,
+        from_core: switched.then(|| instance.core.clone()),
+        to_core: switched.then(|| core.clone()),
+    };
+    {
+        let _store = lock_instance_store();
+        let mut instances = load_instances(app)?;
+        let saved = instances.iter_mut().find(|saved| saved.id == instance.id).ok_or("Server not found.")?;
+        saved.version = target.into();
+        saved.core = core.clone();
+        saved.core_build = wanted.unwrap_or("").to_string();
+        save_instances(app, &instances)?;
+    }
+    let mut history = read_upgrade_history(app);
+    history.push(entry.clone());
+    write_upgrade_history(app, history);
+    record_audit(app, &entry.server_id, "Upgrade", "Upgrade server (SSH)", &format!("{} → {}", entry.from_version, entry.to_version));
+    Ok(entry)
+}
+
+pub(crate) async fn rollback_remote(app: &AppHandle, instance: ServerInstance) -> Result<UpgradeHistoryEntry, String> {
+    let entry = list_upgrade_history(app.clone(), instance.id.clone()).into_iter().next().ok_or("No upgrade to roll back.")?;
+    let jar = instance.server_jar.as_deref().map(str::trim).filter(|one| !one.is_empty()).ok_or("Server jar file not found.")?.to_string();
+    remote::restore_core(app, &instance.remote_host, &instance.path, &jar, &entry.previous_jar, unix_now()).await?;
+    {
+        let _store = lock_instance_store();
+        let mut instances = load_instances(app)?;
+        let saved = instances.iter_mut().find(|saved| saved.id == instance.id).ok_or("Server not found.")?;
+        saved.version = entry.from_version.clone();
+        if let Some(core) = &entry.from_core {
+            saved.core = core.clone();
+        }
+        saved.core_build = String::new();
+        save_instances(app, &instances)?;
+    }
+    record_audit(app, &instance.id, "Upgrade", "Revert upgrade (SSH)", &format!("Rolled back to version {}", entry.from_version));
+    Ok(entry)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn list_upgrade_history(app: AppHandle, id: String) -> Vec<UpgradeHistoryEntry> {
+    let mut history = read_upgrade_history(&app).into_iter().filter(|entry| entry.server_id == id).collect::<Vec<_>>();
+    history.sort_by_key(|a| std::cmp::Reverse(a.created_at));
+    history
+}
+
+pub(crate) fn core_file_name(core: &str) -> &'static str {
+    if addons::pumpkin::is_pumpkin(core) {
+        server::cores::PUMPKIN_EXE
+    } else {
+        "server.jar"
+    }
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn rollback_last_upgrade(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<UpgradeHistoryEntry, String> {
+    if let Some(instance) = remote_instance(&app, &id)? {
+        ensure_remote_stopped(&app, &state, &instance).await?;
+        return rollback_remote(&app, instance).await;
+    }
+    ensure_stopped(&state, &id)?;
+    let entry = list_upgrade_history(app.clone(), id.clone()).into_iter().next().ok_or("No upgrade to roll back.")?;
+    let instance = instance_by_id(&app, &id)?;
+    let root = Path::new(&instance.path).canonicalize().map(plain_path).map_err(|error| error.to_string())?;
+    let previous = PathBuf::from(&entry.previous_jar).canonicalize().map(plain_path).map_err(|_| "The previous jar was not found.")?;
+    let stash = upgrade_dir(&app, &id)?;
+    let stash_real = stash.canonicalize().map(plain_path).unwrap_or(stash);
+    if !previous.starts_with(&root) && !previous.starts_with(&stash_real) {
+        return Err("The previous jar path is malformed.".into());
+    }
+    let file_name = core_file_name(&instance.core);
+    let current = root.join(file_name);
+    let preserved = stash_real.join(format!("rollback-{}-{file_name}", unix_now()));
+    if current.is_file() {
+        move_file(&current, &preserved).map_err(|error| format!("Could not keep the current jar: {error}"))?;
+    }
+    if let Err(error) = move_file(&previous, &current) {
+        if preserved.is_file() {
+            let _ = move_file(&preserved, &current);
+        }
+        return Err(format!("Could not restore the previous jar: {error}"));
+    }
+    let _store = lock_instance_store();
+    let mut instances = load_instances(&app)?;
+    let saved = instances.iter_mut().find(|saved| saved.id == id).ok_or("Server not found.")?;
+    saved.version = entry.from_version.clone();
+    if let Some(core) = &entry.from_core {
+        saved.core = core.clone();
+    }
+    saved.server_jar = Some(current.to_string_lossy().to_string());
+    save_instances(&app, &instances)?;
+    record_audit(&app, &id, "Upgrade", "Upgrade rolled back", &format!("Rolled back to version {}", entry.from_version));
+    Ok(entry)
+}

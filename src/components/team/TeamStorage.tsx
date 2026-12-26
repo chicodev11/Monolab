@@ -5,7 +5,7 @@ import { call, webSession } from "../../lib/bridge";
 import { downloadFromHost } from "../../lib/download";
 import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { pickRawFiles, uploadRaw } from "../../lib/pickFile";
+import { pickRawFiles, uploadRaw } from "../../lib/files/pickFile";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { EmptyState, SearchField } from "../primitives";

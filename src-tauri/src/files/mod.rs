@@ -1,7 +1,9 @@
 pub mod authorship;
+pub mod browse;
 pub mod commands;
 pub mod disk;
 pub mod editing;
+pub mod folders;
 pub mod gitlink;
 pub mod live_file;
 pub mod pending;

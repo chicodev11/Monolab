@@ -4,7 +4,7 @@ import type { BlockArea, BlockBox, BlockChange, BlockSkins } from "../../lib/bin
 import { onWeb } from "../../lib/bridge";
 import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
-import { offerDownload } from "../../lib/pickFile";
+import { offerDownload } from "../../lib/files/pickFile";
 import { Button, IconButton, SegmentedControl, Switch } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";

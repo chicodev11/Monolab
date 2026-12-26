@@ -1,4 +1,5 @@
-import { copyText } from "../../lib/copy";
+import { tellProblem } from "../../lib/problem";
+import { copyText } from "../../lib/ui/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { commands } from "../../lib/ipc";
@@ -143,7 +144,7 @@ export function MonitorPage({
   }
 
   async function copyTp(command: string, key: string) {
-    await copyText(command).catch(() => {});
+    await copyText(command).catch(tellProblem);
     setCopied(key);
     window.setTimeout(() => setCopied((now) => (now === key ? null : now)), 1400);
     onNotice(tr("Command copied! Paste it into the in-game chat."));

@@ -4,7 +4,6 @@ type Language = string;
 
 type Sectioned = Record<string, string | Record<string, string>>;
 const files = import.meta.glob<Sectioned>("../lang/*.json", { import: "default" });
-const readiness = import.meta.glob<boolean | undefined>(["../lang/*.json", "!../lang/*.*.json"], { import: "ready", eager: true });
 const showUnready = import.meta.env.DEV;
 
 function flatten(table: Sectioned, keepEmpty = false): Record<string, string> {
@@ -31,7 +30,7 @@ function codeOf(file: string): string | null {
   const name = file.split("/").pop() ?? "";
   const code = name.replace(/\.json$/, "");
   if (code.includes(".")) return null;
-  return code === "en" || showUnready || readiness[file] !== false ? code : null;
+  return code === "en" || showUnready || !__UNREADY_LANGS__.includes(code) ? code : null;
 }
 
 export function languageCodes(): string[] {

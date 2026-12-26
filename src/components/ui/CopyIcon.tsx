@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { COPIED } from "../../lib/copy";
+import { COPIED } from "../../lib/ui/copy";
 import { Icon } from "./Icon";
 
 export function CopyIcon({ done = false }: { done?: boolean }) {

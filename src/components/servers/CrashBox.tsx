@@ -1,11 +1,11 @@
 import { CrashCheck } from "./AgentCheck";
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { commands } from "../../lib/ipc";
 import { relativeTime } from "../../lib/format";
 import { tr, trBack } from "../../lib/i18n";
-import { useServerLogs } from "../../lib/logStore";
+import { useServerLogs } from "../../lib/console/logStore";
 import { explainTrouble, findPluginTroubles, findTrouble, placeLabel, type TroublePlace } from "../../lib/trouble";
 import { Icon } from "../ui/Icon";
 import { FindCulprit } from "./FindCulprit";

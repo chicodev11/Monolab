@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { onMonolink, onWeb, webSession } from "../../lib/bridge";
 import { downloadFromHost } from "../../lib/download";
-import { pickRawFiles, uploadRaw } from "../../lib/pickFile";
+import { pickRawFiles, uploadRaw } from "../../lib/files/pickFile";
 import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { SegmentedControl, Switch } from "../primitives";

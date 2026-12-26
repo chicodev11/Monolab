@@ -68,6 +68,7 @@
 .chat-pictures svg { width: 14px; height: 14px; }
 .chat-assistant { font-size: var(--fs-card); line-height: 1.65; color: var(--text); overflow-wrap: anywhere; }
 .md > * { margin: 0 0 8px; }
+.md .chat-long > pre { margin: 0; }
 .md > *:last-child { margin-bottom: 0; }
 .md .md-h { font-weight: 600; font-size: var(--fs-body); margin-top: 4px; }
 .md ul, .md ol { padding-left: 24px; }
@@ -76,8 +77,21 @@
 .md pre { padding: 12px 12px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: var(--inset); overflow: auto; }
 .md pre code { padding: 0; background: none; white-space: pre; }
 .md a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.chat-tool { border: 1px solid var(--line-soft); border-radius: var(--r-sm); background: var(--panel-2); font-size: var(--fs-body); }
-.chat-tool summary { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 12px; cursor: pointer; list-style: none; }
+.chat-group, .chat-tool { min-width: 0; font-size: var(--fs-body); }
+.chat-group-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-3); font: inherit; text-align: left; cursor: pointer; }
+.chat-group-head:hover, .chat-tool summary:hover { background: var(--raise); color: var(--text); }
+.chat-group-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-group-head > svg { flex: none; width: 14px; height: 14px; color: var(--text-4); transform: rotate(-90deg); transition: transform var(--fast); }
+.chat-group-head[aria-expanded="true"] > svg { transform: none; }
+.chat-group.bad .chat-tool-mark { color: var(--danger); }
+.chat-group-body { display: grid; grid-template-columns: minmax(0, 1fr); margin: 2px 0 4px; padding: 4px; border: 1px solid var(--line-soft); border-radius: var(--r-md); }
+.chat-long { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 4px; }
+.chat-long > pre { width: 100%; }
+.chat-long-more { padding: 2px 8px; border: 0; border-radius: var(--r-xs); background: none; color: var(--text-3); font: inherit; font-size: var(--fs-label); cursor: pointer; }
+.chat-long-more:hover { background: var(--raise); color: var(--text); }
+.chat-down { position: relative; height: 0; }
+.chat-down .icon-button { position: absolute; bottom: 10px; left: 50%; border: 1px solid var(--line); background: var(--raise); transform: translateX(-50%); }
+.chat-tool summary { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: var(--r-sm); cursor: pointer; list-style: none; }
 .chat-tool summary::-webkit-details-marker { display: none; }
 .chat-tool summary > svg { flex: none; width: 14px; height: 14px; margin-left: auto; color: var(--text-4); transform: rotate(-90deg); transition: transform var(--fast); }
 .chat-tool[open] summary > svg { transform: none; }
@@ -87,8 +101,8 @@
 .chat-tool-mark svg { width: 14px; height: 14px; }
 .chat-tool.ok .chat-tool-mark { color: var(--text); }
 .chat-tool.bad .chat-tool-mark { color: var(--danger); }
-.chat-tool-body { display: grid; gap: 8px; padding: 0 12px 12px; }
-.chat-tool-body pre { max-height: 260px; margin: 0; padding: 8px 12px; border-radius: var(--r-xs); background: var(--inset); overflow: auto; font-family: var(--code); font-size: var(--fs-label); white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-tool-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 4px 8px 8px 32px; }
+.chat-tool-body pre { margin: 0; padding: 8px 12px; border-radius: var(--r-xs); background: var(--inset); font-family: var(--code); font-size: var(--fs-label); white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-tool-result { color: var(--text-2); }
 .chat-spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--text-2); border-radius: 50%; animation: toast-spin 800ms linear infinite; }
 .chat-thinking { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-body); }

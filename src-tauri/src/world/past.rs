@@ -15,7 +15,9 @@ use super::trim::region_coords;
 use crate::app::locks::LockExt;
 use crate::server::commands::read_history;
 use crate::server::history::{self, Cells};
-use crate::{backup_folder, backups, instance_by_id, instance_data_dir, is_far, level_name_any, off_runtime, RegionStamps, ServerInstance};
+use crate::{
+    backup_folder, backups, instance_by_id, instance_cache_dir, is_far, level_name_any, off_runtime, RegionStamps, ServerInstance,
+};
 use crate::{block_log_supported, remote_addon_data_dir};
 
 const MOST_REGION: u64 = 256 * 1024 * 1024;
@@ -190,7 +192,7 @@ impl Past {
         let Some(today) = self.regions.get(&(rx, rz)).copied() else { return Ok(None) };
         let turn = keep::turn(&format!("past|{}|{}|{rx}|{rz}", self.stamp, self.folder));
         let _held = turn.lock().await;
-        let root = instance_data_dir(app, &instance.id)?.join("past-regions");
+        let root = instance_cache_dir(app, &instance.id, "past-regions")?;
         let mut cells = None;
         let mut base = None;
         if let Some((at, world)) = &self.exact {

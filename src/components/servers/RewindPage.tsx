@@ -4,7 +4,7 @@ import type { RewindEntry, RewindVersions } from "../../lib/bindings";
 import { date, relativeTime } from "../../lib/format";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { foldDiff, lineDiff, type DiffRow } from "../../lib/lineDiff";
+import { foldDiff, lineDiff, type DiffRow } from "../../lib/files/lineDiff";
 import { EmptyState, List, ListHeader, ListRow, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";

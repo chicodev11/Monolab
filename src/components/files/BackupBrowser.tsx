@@ -4,7 +4,7 @@ import { isCancelled } from "../../lib/jobs";
 import type { BackupContents, BackupEntry, BackupFile } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { fileSize, relativeTime } from "../../lib/format";
-import { foldDiff, lineDiff, type DiffRow } from "../../lib/lineDiff";
+import { foldDiff, lineDiff, type DiffRow } from "../../lib/files/lineDiff";
 import { Icon } from "../ui/Icon";
 import { List, ListRow, SegmentedControl } from "../primitives";
 

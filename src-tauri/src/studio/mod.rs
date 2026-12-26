@@ -2,6 +2,7 @@ pub mod bundle;
 pub mod commands;
 pub mod expansions;
 pub mod held;
+pub mod host;
 pub mod model_icon;
 pub mod pack;
 pub mod pack_blocks;

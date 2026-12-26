@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { tr } from "../../lib/i18n";
-import { clearNarrow, hideLines, isNarrowed, playersOf, setNarrow, sourcesOf, useLogNarrow } from "../../lib/logNarrow";
-import { useServerLogs, type LogLine } from "../../lib/logStore";
+import { clearNarrow, hideLines, isNarrowed, playersOf, setNarrow, sourcesOf, useLogNarrow } from "../../lib/console/logNarrow";
+import { useServerLogs, type LogLine } from "../../lib/console/logStore";
 import { IconButton, Input } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";

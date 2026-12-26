@@ -1,3 +1,4 @@
+import { tellProblem } from "../../lib/problem";
 import { useCallback, useEffect, useState } from "react";
 import { commands, type DbHostView, type ServerDb, type SshHostView } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
@@ -84,7 +85,7 @@ export function DbHosts({ onError, onNotice, confirm }: { onError: (message: str
   }, [onError]);
   useEffect(() => {
     void load();
-    void commands.listSshHosts().then(setSshHosts).catch(() => {});
+    void commands.listSshHosts().then(setSshHosts).catch(tellProblem);
   }, [load]);
 
   const run = async (work: () => Promise<unknown>, done?: string) => {

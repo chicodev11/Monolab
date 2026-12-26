@@ -6,7 +6,7 @@ import type { PanelView } from "../components/remote/PanelServerTools";
 import { addonKind, minecraftCores, has, PUMPKIN_FORK, kindOf } from "../lib/kinds";
 import { tr } from "../lib/i18n";
 import { isOff } from "../lib/format";
-import { flagOn } from "../lib/alpha";
+import { flagOn } from "../lib/settings/alpha";
 
 export const CLIENT_ON = false;
 export const SPARK_MODRINTH_ID = "l6YH9Als";
@@ -19,6 +19,7 @@ export const PanelServerTools = lazy(() => import("../components/remote/PanelSer
 export const SftpPage = lazy(() => import("../components/remote/SftpPage").then((module) => ({ default: module.SftpPage })));
 export const AgentHome = lazy(() => import("../components/agent/AgentHome").then((module) => ({ default: module.AgentHome })));
 
+export type FileMove = { from: string; to: string };
 export type Instance = Sent<GenInstance>;
 export const canTest = (server: Instance) => !server.testOf && !server.remoteHost && !server.panelHost && !!addonKind(server.core) && server.core !== "Pumpkin";
 export type WebPanelView = Sent<GenWebPanelView>;

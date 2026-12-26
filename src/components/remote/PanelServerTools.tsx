@@ -1,4 +1,4 @@
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { date, relativeTime } from "../../lib/format";
 import { tr } from "../../lib/i18n";

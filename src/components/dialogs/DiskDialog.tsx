@@ -4,7 +4,7 @@ import { commands } from "../../lib/ipc";
 import type { DiskReport } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { fileSize } from "../../lib/format";
-import { diskKindLabel, diskKinds } from "../../lib/diskKinds";
+import { diskKindLabel, diskKinds } from "../../lib/files/diskKinds";
 import { Icon } from "../ui/Icon";
 import { List, ListRow } from "../primitives";
 

@@ -1,5 +1,7 @@
-import { dragRows } from "../lib/dragRows";
-import { copyText } from "../lib/copy";
+import { TeamStorage, MemoPage, GitPage, RewindPage, DatabasesPage, StudioPage, PlayersPage, WorldsPage, ShellTab, NbtEditor } from "./lazyPages";
+import { tellProblem } from "../lib/problem";
+import { dragRows } from "../lib/ui/dragRows";
+import { copyText } from "../lib/ui/copy";
 
 import { Fragment, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { commands } from "../lib/ipc";
@@ -12,7 +14,6 @@ import { Dropdown } from "../components/ui/Dropdown";
 import type { PanelView } from "../components/remote/PanelServerTools";
 import { addonKind, versionLabel } from "../lib/kinds";
 import { editorsOf, personLabel, EditingChip } from "../components/servers/EditingChip";
-import { TeamStorage } from "../components/team/TeamStorage";
 import { ProposalsPanel } from "../components/servers/ProposalsPanel";
 import { VersionDialog } from "../components/dialogs/VersionDialog";
 import { BringDialog } from "../components/dialogs/BringDialog";
@@ -21,22 +22,15 @@ import { DiskDialog } from "../components/dialogs/DiskDialog";
 import { UpdateDialog } from "../components/dialogs/UpdateDialog";
 import { tr, trBack } from "../lib/i18n";
 import { EmptyState, List, ListRow, FilterTabs, DropdownMenu, SearchField, Banner, ListHeader } from "../components/primitives";
-import { consoleTokens } from "../lib/consoleTokens";
+import { consoleTokens } from "../lib/console/consoleTokens";
 import { ConsoleLevels, ConsoleOutput } from "../components/console/ConsoleOutput";
 import { LogNarrowMenu } from "../components/console/LogNarrowMenu";
 import { SavedSearches } from "../components/console/SavedSearches";
 import { widthVar, Splitter } from "../components/ui/Splitter";
-import { MemoPage } from "../components/servers/MemoPage";
-import { GitPage } from "../components/servers/GitPage";
-import { RewindPage } from "../components/servers/RewindPage";
-import { DatabasesPage } from "../components/databases/DatabasesPage";
-import { StudioPage } from "../components/studio/StudioPage";
 import { LogsPage, type LogView } from "../components/servers/LogsPage";
 import { BackupsPage } from "../components/servers/BackupsPage";
 import { OverviewPage } from "../components/servers/OverviewPage";
 import { TestServerCard } from "../components/servers/TestServerCard";
-import { PlayersPage } from "../components/servers/PlayersPage";
-import { WorldsPage } from "../components/servers/WorldsPage";
 import { NetworkPage } from "../components/servers/NetworkPage";
 import { MonitorPage } from "../components/servers/MonitorPage";
 import { AddonPage } from "../components/servers/AddonPage";
@@ -45,11 +39,9 @@ import { ResourceCards } from "../components/servers/ResourceCards";
 import { TrashButton } from "../components/ui/TrashButton";
 import { ServerTrouble } from "../components/servers/CrashBox";
 import type { TroublePlace } from "../lib/trouble";
-import { ShellTab } from "../components/servers/ShellTab";
 import { fileIcon } from "../components/files/FileRows";
 import { TextureView } from "../components/files/TextureView";
-import { NbtEditor } from "../components/files/NbtEditor";
-import { languageName } from "../lib/fileLang";
+import { languageName } from "../lib/files/fileLang";
 import { isProxy, isImage, isViewable, date, isOff } from "../lib/format";
 import { ArchiveView } from "../components/files/ArchiveView";
 import { BrowseEntry, CodeEditor, ModelView, PANEL_VIEWS, PanelServerTools, SWITCH_CORES, isClientOnly, isNative, usesMarket } from "./shared";
@@ -971,7 +963,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                         onChange={(event) => {
                           const on = event.target.checked;
                           setUpgradeSnapshots(on);
-                          void commands.listCoreVersions(upgradeCore || selected.core, on).then(setUpgradeVersions).catch(() => {});
+                          void commands.listCoreVersions(upgradeCore || selected.core, on).then(setUpgradeVersions).catch(tellProblem);
                         }}
                       />
                       <span />
@@ -1613,7 +1605,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                             ? [{
                                 label: tr("Show in folder"),
                                 icon: "folder",
-                                onSelect: () => void revealItemInDir(addonPath(one)).catch(() => undefined),
+                                onSelect: () => void revealItemInDir(addonPath(one)).catch(tellProblem),
                                 shift: { label: tr("Copy path"), icon: "copy", onSelect: () => void copyText(addonPath(one)) },
                               }]
                             : []),

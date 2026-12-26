@@ -313,6 +313,7 @@ const MEMO: &str = "# Notes for this server
 
 This is the workspace Monolab keeps for one server. The real server files live elsewhere (for a local server, see the `Server folder` shortcut).
 Agents (Claude or Codex) keep what they learn about this server here: what they built or installed, your rules and preferences, and unfinished work. You can edit it too.
+Every chat loads this file whole, so keep it short and put details in `notes/`.
 Keep the source of custom plugins and mods in project folders here; only the built jar goes on the server.
 
 ## Rules and preferences
@@ -326,6 +327,7 @@ const FREE_MEMO: &str = "# Notes
 
 This is the workspace Monolab keeps for chats that belong to no server.
 Agents (Claude or Codex) keep what they learn here: your rules and preferences, what they built, and unfinished work. You can edit it too.
+Every chat loads this file whole, so keep it short and put details in `notes/`.
 
 ## Rules and preferences
 
@@ -413,11 +415,12 @@ const HOW: &str = r#"
 - For work of three or more steps keep a short todo list with TaskCreate and TaskUpdate (or TodoWrite if you have that instead); the app shows it. When the user has to choose, use AskUserQuestion (the app adds a free-text answer).
 
 ## Saving usage
-- Every step re-reads the whole chat, so send independent tool calls together in one message, don't re-read files, read big files in parts and search logs for specific text.
+- Every step re-reads the whole chat, and everything a tool or script prints stays in it. Print only the lines you need: search or filter first, keep long results in variables, and stay under about 3,000 characters per step. Never print a whole log, list or source file to look for one thing.
+- Send independent tool calls together in one message and don't re-read files.
 - Change files with edit_file rather than rewriting them. Do repetitive or bulk work (translating many lines, renaming or editing many files, converting configs) with one script, and don't write long file contents out yourself when a script can produce them.
 
 ## Notes and new chats
-- Keep lasting notes (the user's rules, what you built, unfinished work) in AGENTS.md in your working folder.
+- Keep lasting notes (the user's rules, what you built, unfinished work) in AGENTS.md in your working folder. Every chat loads that file whole, so keep it under about 3,000 characters: put details in files under notes/ with one line in AGENTS.md saying what each holds, and delete what is finished or no longer true.
 - When this chat is already long (it has been summarized, or runs past a few tasks) and the user's newest message is a separate task that needs nothing from it, reply with exactly [new-chat] and nothing else; the app sends that message to a fresh chat, where AGENTS.md still applies."#;
 
 fn free_briefing(dir: &Path) -> String {

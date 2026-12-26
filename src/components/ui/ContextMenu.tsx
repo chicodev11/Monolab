@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
-import { stepFocus } from "../../lib/stepFocus";
-import { useShift } from "../../lib/useShift";
+import { stepFocus } from "../../lib/ui/stepFocus";
+import { useShift } from "../../lib/ui/useShift";
 
 type ContextAct = { label: string; icon?: string; hint?: string; danger?: boolean; disabled?: boolean; onSelect?: () => void };
 

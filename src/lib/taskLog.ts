@@ -1,3 +1,4 @@
+import { tellProblem } from "./problem";
 import { useSyncExternalStore } from "react";
 
 export type TaskRecord = {
@@ -28,7 +29,7 @@ export function logTask(one: Omit<TaskRecord, "id" | "at">) {
 export function retryTask(one: TaskRecord) {
   if (!one.retry) return;
   forgetTask(one.id);
-  void one.retry().catch(() => undefined);
+  void one.retry().catch(tellProblem);
 }
 
 export function forgetTask(id: string) {

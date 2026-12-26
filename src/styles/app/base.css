@@ -115,6 +115,18 @@
   --editor-match: rgba(255, 255, 255, 0.09); --editor-find: rgba(240, 181, 107, 0.22); --editor-find-on: rgba(240, 181, 107, 0.45); --row-h-compact: 40px;
 }
 
+@media (prefers-contrast: more) {
+  :root {
+    --line: #8a8a8a;
+    --line-soft: #757575;
+    --line-strong: #b5b5b5;
+    --text: #ffffff;
+    --text-2: #f0f0f0;
+    --text-3: #dedede;
+    --text-4: #d0d0d0;
+  }
+}
+
 * {
   box-sizing: border-box;
 }

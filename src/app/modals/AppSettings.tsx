@@ -1,4 +1,12 @@
-import { TimePicker } from "../../components/ui/TimePicker";
+import { AccountSettings, TrashBrowser, StaffSettings } from "../lazyPages";
+import { useEffect, useRef, useState } from "react";
+import { AgentSettings } from "../../components/settings/AgentSettings";
+import { AlertSettings } from "../../components/settings/AlertSettings";
+import { KeySettings } from "../../components/settings/KeySettings";
+import { StorageSettings } from "../../components/settings/StorageSettings";
+import { MAP_REACHES, mapReach, tabOrder, TEXT_SIZES, textSize } from "../../lib/settings/prefs";
+import { filterSettings } from "../../lib/settings/settingRows";
+import "../../components/settings/settings.css";
 import { commands } from "../../lib/ipc";
 import { onWeb } from "../../lib/bridge";
 import { Icon } from "../../components/ui/Icon";
@@ -6,59 +14,88 @@ import { CoreIcon } from "../../components/ui/CoreIcon";
 import { Dropdown } from "../../components/ui/Dropdown";
 import { coreLabel } from "../../lib/kinds";
 import { tr, languageCodes, language, t } from "../../lib/i18n";
-import { List, ListRow, EmptyState, IconButton, FilterTabs, Switch } from "../../components/primitives";
+import { List, ListRow, EmptyState, IconButton, FilterTabs } from "../../components/primitives";
 import { DiscordAlerts } from "../../components/settings/DiscordAlerts";
 import { DiscordBot } from "../../components/settings/DiscordBot";
 import { DriveSettings } from "../../components/servers/DriveSettings";
 import { TeamNoticeSettings } from "../../components/team/TeamNoticeSettings";
-import { AccountSettings } from "../../components/team/MonolinkTeams";
 import { NamesSettings } from "../../components/servers/NamesCard";
-import { TrashBrowser } from "../../components/files/TrashBrowser";
 import { BackupSettings } from "../../components/servers/ConfigPage";
 import { relativeTime } from "../../lib/format";
-import { MEMORY_CAPS, setMemoryCap, useMemoryCap } from "../../lib/memoryCap";
-import { LOOK_SPEED, setLookSpeed, useLookSpeed } from "../../lib/lookSpeed";
-import { setFlag, useFlag } from "../../lib/alpha";
-import { setAuto3d, useAuto3d } from "../../lib/auto3d";
-import { setJoinGlass, useJoinGlass } from "../../lib/joinGlass";
-import { StaffSettings } from "../../components/staff/StaffSettings";
-import { useStaff } from "../../lib/service";
+import { MEMORY_CAPS, setMemoryCap, useMemoryCap } from "../../lib/settings/memoryCap";
+import { LOOK_SPEED, setLookSpeed, useLookSpeed } from "../../lib/map/lookSpeed";
+import { setFlag, useFlag } from "../../lib/settings/alpha";
+import { setAuto3d, useAuto3d } from "../../lib/map/auto3d";
+import { setJoinGlass, useJoinGlass } from "../../lib/team/joinGlass";
+import { useStaff } from "../../lib/team/service";
 import type { AppController } from "../useAppController";
 
 export function AppSettingsModal({ app }: { app: AppController }) {
-  const { confirmAction, appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsTab, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, trashEntries, trashLook, updateSettings, updateState } = app;
+  const { confirmAction, appReleases, appVersion, autostart, call, changeAutostart, checkForUpdate, compact, desktopAlertsEnabled, disableDesktopAlerts, discordAvailable, emptyTrash, enableDesktopAlerts, exportSettings, importSettings, installAppVersion, installUpdate, instances, languageLabels, modal, openExternal, ownedJavas, pickServersRoot, pickedRelease, playerAlertsEnabled, purgeTrash, refreshJavaList, removeJava, resetServersRoot, restoreTrashInstance, serversRoot, setCompact, setError, setNotice, setPickedRelease, setPlayerAlerts, setSettingsQuery, setSettingsTab, settingsQuery, setTrashLook, setUpdateState, settings, settingsTab, switchLanguage, trashEntries, trashLook, updateSettings, updateState } = app;
   const memoryCap = useMemoryCap();
   const studioOn = useFlag("studio");
   const auto3d = useAuto3d();
   const joinGlass = useJoinGlass();
   const lookSpeed = useLookSpeed();
   const staff = useStaff() && !onWeb;
+  const letters = textSize.use();
+  const reach = mapReach.use();
+  const order = tabOrder.use();
+  const searching = settingsQuery.trim() !== "";
+  const on = (tab: string) => (searching ? tab !== "about" : settingsTab === tab);
+  const body = useRef<HTMLDivElement>(null);
+  const [found, setFound] = useState(true);
+  useEffect(() => {
+    const box = body.current;
+    if (modal !== "settings" || !box) return;
+    const look = () => setFound(filterSettings(box, settingsQuery));
+    look();
+    if (!settingsQuery.trim()) return;
+    const watch = new MutationObserver(look);
+    watch.observe(box, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, [modal, settingsQuery, settingsTab]);
+  useEffect(() => {
+    if (modal !== "settings") setSettingsQuery("");
+  }, [modal, setSettingsQuery]);
   return (
 <>
 {modal === "settings" && (
               <>
                 <h2 className="tabbed-title">{tr("App settings")}</h2>
+                <div className="settings-side">
+                <label className="search settings-search">
+                  <Icon name="search" />
+                  <input value={settingsQuery} placeholder={tr("Find a setting")} aria-label={tr("Find a setting")} onChange={(event) => setSettingsQuery(event.target.value)} />
+                </label>
                 <FilterTabs
                   className="settings-tabs"
                   label={tr("App settings")}
                   value={settingsTab}
-                  onChange={setSettingsTab}
+                  onChange={(next) => {
+                    setSettingsQuery("");
+                    setSettingsTab(next);
+                  }}
                   options={[
                     { value: "general", icon: "sparkles", label: tr("General") },
                     { value: "server", icon: "server", label: tr("Servers") },
+                    ...(onWeb ? [] : [{ value: "agent" as const, icon: "agent", label: tr("Agent") }]),
                     { value: "notify", icon: "bell", label: tr("Notifications") },
+                    ...(onWeb ? [] : [{ value: "keys" as const, icon: "keyboard", label: tr("Shortcuts") }, { value: "storage" as const, icon: "disk", label: tr("Storage space") }]),
                     ...(onWeb ? [] : [{ value: "account" as const, icon: "user", label: tr("Account") }]),
                     { value: "trash", icon: "trash", label: tr("Trash") },
                     { value: "about", icon: "info", label: tr("About") },
                     ...(staff ? [{ value: "staff" as const, icon: "shield", label: tr("Staff") }] : []),
                   ]}
                 />
-                <div className="settings-dialog-body app-settings">
-                {settingsTab === "staff" && staff && <StaffSettings onError={setError} onNotice={setNotice} confirm={confirmAction} />}
-                {settingsTab !== "trash" && settingsTab !== "staff" && (
+                </div>
+                <div className="settings-dialog-body app-settings" ref={body}>
+                {!found && <EmptyState icon="search" title={tr("Nothing matches.")} />}
+                {!searching && settingsTab === "staff" && staff && <StaffSettings onError={setError} onNotice={setNotice} confirm={confirmAction} />}
+                {(searching || (settingsTab !== "trash" && settingsTab !== "staff")) && (
                 <div className="settings-list">
-                  {settingsTab === "account" && !onWeb && <AccountSettings onError={setError} onNotice={setNotice} confirm={confirmAction} />}
-                  {settingsTab === "general" && (
+                  {!searching && settingsTab === "account" && !onWeb && <AccountSettings onError={setError} onNotice={setNotice} confirm={confirmAction} />}
+                  {on("general") && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="sparkles" />{tr("Display")}</h3>
                     <div className="settings-group-rows">
@@ -81,6 +118,23 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                   )}
                   <div className="setting-row">
                     <div>
+                      <strong>{tr("Text size")}</strong>
+                    </div>
+                    <div className="setting-input theme-pick">
+                      <Dropdown value={String(letters)} onChange={(next) => textSize.save(Number(next))} options={TEXT_SIZES.map((one) => ({ value: String(one), label: `${one}%` }))} />
+                    </div>
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("Server tab order")}</strong>
+                      <small>{tr("Drag a tab on a server's screen to move it, or right-click it.")}</small>
+                    </div>
+                    <button type="button" className="button secondary small" disabled={!order.length} data-tip={!order.length ? tr("The tabs are in their usual order.") : undefined} onClick={() => tabOrder.save([])}>
+                      {tr("Usual tab order")}
+                    </button>
+                  </div>
+                  <div className="setting-row">
+                    <div>
                       <strong>{tr("Compact lists")}</strong>
                     </div>
                     <label className="switch">
@@ -96,7 +150,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </div>
                   </section>
                   )}
-                  {!onWeb && settingsTab === "general" && (
+                  {!onWeb && on("general") && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="power" />{tr("App")}</h3>
                     <div className="settings-group-rows">
@@ -178,7 +232,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </div>
                   </section>
                   )}
-                  {!onWeb && settingsTab === "general" && (
+                  {!onWeb && on("general") && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="shield" />{tr("Privacy")}</h3>
                     <div className="settings-group-rows">
@@ -205,7 +259,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </div>
                   </section>
                   )}
-                  {settingsTab === "general" && (
+                  {on("general") && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="box" />{tr("Experimental features")}</h3>
                     <div className="settings-group-rows">
@@ -227,7 +281,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </div>
                   </section>
                   )}
-                  {settingsTab === "general" && (
+                  {on("general") && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="map" />{tr("World map")}</h3>
                     <div className="settings-group-rows">
@@ -245,6 +299,15 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       />
                       <span />
                     </label>
+                  </div>
+                  <div className="setting-row">
+                    <div>
+                      <strong>{tr("How far the 3D map shows")}</strong>
+                      <small>{tr("Farther needs more memory and a stronger graphics card.")}</small>
+                    </div>
+                    <div className="setting-input theme-pick">
+                      <Dropdown value={String(reach)} onChange={(next) => mapReach.save(Number(next))} options={MAP_REACHES.map((one) => ({ value: String(one), label: tr("{0} blocks", [one]) }))} />
+                    </div>
                   </div>
                   <div className="setting-row">
                     <div>
@@ -284,8 +347,8 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </div>
                   </section>
                   )}
-                  {settingsTab === "general" && !onWeb && <DriveSettings servers={instances} onError={setError} />}
-                  {settingsTab === "server" && (
+                  {on("general") && !onWeb && <DriveSettings servers={instances} onError={setError} />}
+                  {on("server") && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="server" />{tr("Server")}</h3>
                     <div className="settings-group-rows">
@@ -431,7 +494,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </div>
                   </section>
                   )}
-                  {settingsTab === "notify" && (
+                  {on("notify") && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="bell" />{tr("Notifications")}</h3>
                     <div className="settings-group-rows">
@@ -440,8 +503,8 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       <strong>{tr("Windows notifications")}</strong>
                       <small>
                         {desktopAlertsEnabled
-                          ? tr("Enabled. You'll get Windows notifications when a server crashes, lags (TPS below 15 for a minute) or a task sends an alert.")
-                          : tr("Get Windows notifications when a server crashes, lags (TPS below 15 for a minute) or a task sends an alert. Windows asks for permission the first time.")}
+                          ? tr("Enabled. You'll get Windows notifications when a server crashes, lags or a task sends an alert.")
+                          : tr("Get Windows notifications when a server crashes, lags or a task sends an alert. Windows asks for permission the first time.")}
                       </small>
                     </div>
                     <label className="switch">
@@ -473,13 +536,14 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       <span />
                     </label>
                   </div>
+                  {!onWeb && <AlertSettings settings={settings} servers={instances.map((one) => ({ id: one.id, name: one.name }))} update={(next) => void updateSettings(next)} />}
                   <DiscordAlerts servers={instances.map((one) => ({ id: one.id, name: one.name }))} onNotice={setNotice} onError={setError} />
                   <DiscordBot servers={instances.map((one) => ({ id: one.id, name: one.name }))} onNotice={setNotice} onError={setError} />
                     </div>
                   </section>
                   )}
-                  {settingsTab === "notify" && <TeamNoticeSettings />}
-                  {settingsTab === "notify" && (
+                  {on("notify") && <TeamNoticeSettings />}
+                  {on("notify") && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="refresh" />{tr("Updates")}</h3>
                     <div className="settings-group-rows">
@@ -575,30 +639,25 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </div>
                   </section>
                   )}
-                  {settingsTab === "server" && !onWeb && (
-                  <section className="settings-group">
-                    <h3 className="settings-group-title"><Icon name="agent" />{tr("Agent")}</h3>
-                    <div className="settings-group-rows">
-                  <div className="setting-row">
-                    <div>
-                      <strong>{tr("Look into crashes")}</strong>
-                      <small>{tr("When a server on this PC crashes, Claude Code reads the logs and tells you why. It can only read; fixes wait for your approval. Uses your Claude plan, at most 6 times a day for each server.")}</small>
-                    </div>
-                    <Switch checked={!!settings.agentCrash} aria-label={tr("Look into crashes")} onChange={(event) => void updateSettings({ agentCrash: event.target.checked })} />
-                  </div>
-                  <div className="setting-row">
-                    <div>
-                      <strong>{tr("Morning check")}</strong>
-                      <small>{tr("Once a day, Claude Code looks over all your servers and leaves a short note on the server list. It can only read. Uses your Claude plan. If the PC was off, it runs up to 6 hours late.")}</small>
-                    </div>
-                    {settings.agentMorning && <TimePicker value={settings.agentMorning} onChange={(agentMorning) => void updateSettings({ agentMorning })} />}
-                    <Switch checked={!!settings.agentMorning} aria-label={tr("Morning check")} onChange={(event) => void updateSettings({ agentMorning: event.target.checked ? "08:00" : "" })} />
-                  </div>
-                    </div>
-                  </section>
-                  )}
-                  {settingsTab === "server" && !onWeb && <BackupSettings />}
-                  {settingsTab === "server" && (
+                  {on("agent") && !onWeb && <AgentSettings settings={settings} update={(next) => void updateSettings(next)} />}
+                  {on("keys") && !onWeb && <KeySettings onError={setError} />}
+                  {on("storage") && !onWeb && (searching ? (
+                    <section className="settings-group">
+                      <h3 className="settings-group-title"><Icon name="disk" />{tr("Storage space")}</h3>
+                      <div className="settings-group-rows">
+                        {[tr("Storage space"), tr("Empty the trash by itself"), tr("Saved 3D map limit")].map((label) => (
+                          <div className="setting-row" key={label}>
+                            <div><strong>{label}</strong></div>
+                            <button type="button" className="button secondary small" onClick={() => { setSettingsQuery(""); setSettingsTab("storage"); }}>{tr("Open")}</button>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  ) : (
+                    <StorageSettings settings={settings} update={(next) => void updateSettings(next)} onNotice={setNotice} onError={setError} openTrash={() => setSettingsTab("trash")} />
+                  ))}
+                  {on("server") && !onWeb && <BackupSettings />}
+                  {on("server") && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="import" />{tr("Data")}</h3>
                     <div className="settings-group-rows">
@@ -624,7 +683,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                     </div>
                   </section>
                   )}
-                  {settingsTab === "about" && (
+                  {on("about") && (
                   <section className="settings-group">
                     <h3 className="settings-group-title"><Icon name="info" />{tr("About")}</h3>
                     <div className="settings-group-rows">
@@ -667,12 +726,12 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                   )}
                 </div>
                 )}
-                {settingsTab === "account" && !onWeb && <NamesSettings />}
+                {!searching && settingsTab === "account" && !onWeb && <NamesSettings />}
                 <div className="settings-trash">
-                {settingsTab === "trash" && trashLook && (
+                {!searching && settingsTab === "trash" && trashLook && (
                   <TrashBrowser entry={trashLook} onBack={() => setTrashLook(null)} />
                 )}
-                {settingsTab === "trash" && !trashLook && (
+                {!searching && settingsTab === "trash" && !trashLook && (
                   <>
                     <div className="panel-head">
                       <div>

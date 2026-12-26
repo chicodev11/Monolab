@@ -1,4 +1,4 @@
-import { dropAgentScreen, screenName, type AgentScreen } from "../../lib/agentScreen";
+import { dropAgentScreen, screenName, type AgentScreen } from "../../lib/agent/agentScreen";
 import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 

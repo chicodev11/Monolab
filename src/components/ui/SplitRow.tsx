@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { Icon } from "./Icon";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { tr } from "../../lib/i18n";
-import { SPLIT_ON, readSplit, saveSplit, sameView, type PaneView, type SplitCol } from "../../lib/split";
+import { SPLIT_ON, readSplit, saveSplit, sameView, type PaneView, type SplitCol } from "../../lib/ui/split";
 
 const MIN = 280;
 const MIN_MAIN = 480;

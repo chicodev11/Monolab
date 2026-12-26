@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { PlayerInfo } from "../../lib/bindings";
 import type { Sent } from "../../lib/sent";
 import { tr } from "../../lib/i18n";
-import { bareId, plainName } from "../../lib/playerData";
+import { bareId, plainName } from "../../lib/players/playerData";
 import { EmptyState, FilterTabs, List, ListRow, SearchField } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { distance, playTime, statLabel, statValue } from "./playerText";

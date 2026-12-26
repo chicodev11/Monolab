@@ -1,4 +1,4 @@
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -28,8 +28,6 @@ const NBT_KINDS: Record<number, { badge: string; name: string }> = {
 };
 const ADD_ORDER = [10, 9, 8, 1, 2, 3, 4, 5, 6, 7, 11, 12];
 
-export const isNbtEditable = (name: string) =>
-  !name.includes("!/") && /\.(dat|dat_old|nbt|schem|schematic|litematic|mca|mcr)$/i.test(name);
 
 const ROW_HEIGHT = 26;
 

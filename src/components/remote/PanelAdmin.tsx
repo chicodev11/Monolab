@@ -1,4 +1,4 @@
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PanelHostView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";

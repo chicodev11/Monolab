@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
-import { pickFiles } from "../../lib/pickFile";
+import { pickFiles } from "../../lib/files/pickFile";
 import { Icon } from "../ui/Icon";
 import { CoreIcon } from "../ui/CoreIcon";
 import { SegmentedControl } from "../primitives";

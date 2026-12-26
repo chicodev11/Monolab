@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { endView } from "../../lib/endView";
+import { endView } from "../../lib/map/endView";
 import type { BlockBox, BlockEdit, BlockProp, BlockSkins, DriveServer, PastPoint, PlayerSpot, WatchChunk, WatchState, WatchView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
-import { readLookSpeed } from "../../lib/lookSpeed";
-import { useJoinGlass } from "../../lib/joinGlass";
-import { copyText } from "../../lib/copy";
+import { readLookSpeed } from "../../lib/map/lookSpeed";
+import { useJoinGlass } from "../../lib/team/joinGlass";
+import { copyText } from "../../lib/ui/copy";
 import { Icon } from "../ui/Icon";
 import { ContextMenu } from "../ui/ContextMenu";
 import { playerItems, spotItems } from "./playerItems";
 import { PlayerHead } from "./MapPins";
 import { RecentBlocks } from "./recentBlocks";
-import { jumpToPlayer } from "../../lib/playerJump";
+import { jumpToPlayer } from "../../lib/players/playerJump";
 import { FALL_MS, redden, tiltAt } from "./deathFall";
 import { dispose, makePerson, reducedMotion, shaded } from "./BlockView3D";
 import { BED_EYE, FLAT_EYE, ease, isFlat, lieDown } from "./lying";
@@ -53,7 +53,7 @@ import { PastPanel, pastDate } from "./PastPanel";
 import { onWeb } from "../../lib/bridge";
 import { XRAY, XRAY_KINDS, XrayView, savePicks, savedPicks, wantedOf, xrayArea, type XrayKind } from "./xray";
 import { EyesSound } from "./eyesSound";
-import { lookAtProposal, useBlockProposals } from "../../lib/blockProposals";
+import { lookAtProposal, useBlockProposals } from "../../lib/map/blockProposals";
 import { AIR, FIRST_BUILD, MOST_BLOCKS, PICKED, areaOf, blocksIn, castCells, editsIn, fullName, gives, passes, undressed, type Build, type BuildMode, type Cell, type Hit } from "./blockBuild";
 import { askProps, propsNow, savePalette, savedPalette, type Palette } from "./BlockPalette";
 import { nextTurn, onWall, piecesAt, plainBlock, turned as turnedTo } from "./placing";
@@ -61,6 +61,7 @@ import { AgentBuildPanel, BuildDock, BuildPanel, CopyPanel, ProposalPanel, raise
 import { editsOf, placedArea, sizeOf, useBlockClip } from "./blockClip";
 import { Ghost } from "./ghost";
 import { useBlockEdits } from "./useBlockEdits";
+import { mapReach } from "../../lib/settings/prefs";
 import { Button, Checkbox, Switch } from "../primitives";
 import "./BlockView3D.css";
 
@@ -840,7 +841,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     survey();
     const spread = () => {
       const away = camera.position.distanceTo(controls.target);
-      far.move(controls.target.x + origin.x, controls.target.z + origin.z, Math.max(2048, away * 3), away);
+      far.move(controls.target.x + origin.x, controls.target.z + origin.z, Math.max(mapReach.read(), away * 3), away);
     };
     const seeFar = () => {
       if (watchingRef.current?.eyes || flyer) return;

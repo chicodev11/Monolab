@@ -1,4 +1,4 @@
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useRef, useState } from "react";
 import { commands } from "../../lib/ipc";

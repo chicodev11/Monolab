@@ -102,6 +102,10 @@ mod tests {
         let lib = include_str!("../lib.rs");
         for source in [
             lib,
+            include_str!("../server/run.rs"),
+            include_str!("../server/watch.rs"),
+            include_str!("../server/detect.rs"),
+            include_str!("../remote/far.rs"),
             include_str!("../server/schedule.rs"),
             include_str!("../files/proposing.rs"),
             include_str!("../web/invoke.rs"),

@@ -1,4 +1,4 @@
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -14,7 +14,7 @@ import { PanelStartupCard } from "../remote/PanelStartupCard";
 import { Dropdown } from "../ui/Dropdown";
 import { onWeb } from "../../lib/bridge";
 import { coreLabel, has } from "../../lib/kinds";
-import { useMemoryCap } from "../../lib/memoryCap";
+import { useMemoryCap } from "../../lib/settings/memoryCap";
 import { ServerTrouble } from "./CrashBox";
 import type { TroublePlace } from "../../lib/trouble";
 import { MemoryRange } from "./MemoryRange";

@@ -5,7 +5,7 @@ import { call, onWeb } from "../../lib/bridge";
 import { relativeTime } from "../../lib/format";
 import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { foldDiff, lineDiff } from "../../lib/lineDiff";
+import { foldDiff, lineDiff } from "../../lib/files/lineDiff";
 import { Icon } from "../ui/Icon";
 
 function what(one: Proposal) {

@@ -8,4 +8,11 @@
 @import "./styles/app/workbench.css";
 @import "./styles/app/rails-studio-teams.css";
 @import "./styles/app/list-rows.css";
-@import "./styles/app/overrides.css";
+@import "./styles/app/layout-late.css";
+@import "./styles/app/compare-late.css";
+@import "./styles/app/studio-late.css";
+@import "./styles/app/dialogs-late.css";
+@import "./styles/app/motion.css";
+@import "./styles/app/files-late.css";
+@import "./styles/app/split-and-palette.css";
+@import "./styles/app/stats-and-cards.css";

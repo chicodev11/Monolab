@@ -8,7 +8,7 @@ import { Icon } from "../ui/Icon";
 import { Dropdown } from "../ui/Dropdown";
 import { CoreIcon } from "../ui/CoreIcon";
 import { FilterTabs, SearchField } from "../primitives";
-import { foldDiff, lineDiff, type DiffRow } from "../../lib/lineDiff";
+import { foldDiff, lineDiff, type DiffRow } from "../../lib/files/lineDiff";
 
 type Side = {
   id: string;

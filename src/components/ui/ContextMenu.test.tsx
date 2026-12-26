@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { ContextMenu } from "./ContextMenu";
 import { CopyIcon } from "./CopyIcon";
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 
 test("holding Shift swaps a row for its other action", async () => {
   const ask = vi.fn();

@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useContext, useEffect, useLayoutEff
 import { createPortal } from "react-dom";
 import { Icon } from "../ui/Icon";
 import { tr } from "../../lib/i18n";
-import { enchantLevel } from "../../lib/items";
+import { enchantLevel } from "../../lib/players/items";
 import { miniMessageLines, SAMPLE_VALUES, type Run } from "../../lib/miniMessage";
 import { GameArtProvider, GameText, Piece, SCALE, useArt } from "./gameArt";
 import { StudioServer, useItemPicture } from "./StudioItemFields";

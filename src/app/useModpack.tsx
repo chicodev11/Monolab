@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { onWeb, onMonolink } from "../lib/bridge";
 import { commands } from "../lib/ipc";
 import { tr, trBack } from "../lib/i18n";
-import { pickFiles } from "../lib/pickFile";
+import { pickFiles } from "../lib/files/pickFile";
 import type { CatalogHit, CfPack, Instance, MrpackEntry } from "./shared";
 
 type ModpackDeps = {

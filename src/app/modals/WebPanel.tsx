@@ -1,11 +1,11 @@
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { Icon } from "../../components/ui/Icon";
 import { tr } from "../../lib/i18n";
 import { List, ListRow, Banner, IconButton, SegmentedControl, EmptyState } from "../../components/primitives";
 import { QrCode } from "../../components/panels/QrCode";
 import { RolePicker, RolesEditor } from "../../components/settings/RolesEditor";
-import { roleName } from "../../lib/roles";
+import { roleName } from "../../lib/team/roles";
 import { lanHost } from "../shared";
 import type { AppController } from "../useAppController";
 

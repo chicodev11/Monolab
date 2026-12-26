@@ -1,4 +1,4 @@
-import { TasksPage } from "../../components/panels/TasksPage";
+import { TasksPage } from "../lazyPages";
 import type { AppController } from "../useAppController";
 
 export function TasksModal({ app }: { app: AppController }) {

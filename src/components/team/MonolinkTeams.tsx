@@ -1,4 +1,5 @@
-import { copyText } from "../../lib/copy";
+import { tellProblem } from "../../lib/problem";
+import { copyText } from "../../lib/ui/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { TeamStorage } from "./TeamStorage";
 import { listen } from "@tauri-apps/api/event";
@@ -7,7 +8,7 @@ import type React from "react";
 import type { AccountView, InstanceView, TeamLink } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { onWantedPlace, placeDone, reportPlace } from "../../lib/navPlace";
+import { onWantedPlace, placeDone, reportPlace } from "../../lib/ui/navPlace";
 import { FilterTabs, DropdownMenu, List, ListRow, SearchField, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { RolePicker } from "../settings/RolesEditor";
@@ -1082,10 +1083,10 @@ function TeamPanel({
       (next) => {
         setTeam(next);
         if (manages(next.role)) {
-          void api<{ invites: Invite[] }>("GET", `/v2/teams/${id}/invites`).then((answer) => setInvites(answer.invites), () => {});
-          void api<{ requests: Request[] }>("GET", `/v2/teams/${id}/requests`).then((answer) => setRequests(answer.requests), () => {});
+          void api<{ invites: Invite[] }>("GET", `/v2/teams/${id}/invites`).then((answer) => setInvites(answer.invites), tellProblem);
+          void api<{ requests: Request[] }>("GET", `/v2/teams/${id}/requests`).then((answer) => setRequests(answer.requests), tellProblem);
         }
-        void api<{ items: Activity[] }>("GET", `/v2/teams/${id}/activity`).then((answer) => setActivity(answer.items), () => {});
+        void api<{ items: Activity[] }>("GET", `/v2/teams/${id}/activity`).then((answer) => setActivity(answer.items), tellProblem);
       },
       (cause) => {
         if (cause instanceof ApiError && cause.code === "not_found") onGone();

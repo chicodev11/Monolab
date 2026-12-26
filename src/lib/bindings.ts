@@ -232,6 +232,8 @@ export const commands = {
 	restoreTrashInstance: (id: string) => __TAURI_INVOKE<InstanceView>("restore_trash_instance", { id }),
 	purgeTrashInstance: (id: string) => __TAURI_INVOKE<TrashEntry[]>("purge_trash_instance", { id }),
 	emptyTrash: () => __TAURI_INVOKE<number>("empty_trash"),
+	storageUse: () => __TAURI_INVOKE<StorageUse>("storage_use"),
+	clearStorageCache: (server: string | null) => __TAURI_INVOKE<number>("clear_storage_cache", { server }),
 	createInstance: (input: CreateInstanceInput) => __TAURI_INVOKE<InstanceView>("create_instance", { input }),
 	createInstanceFromJar: (jarPath: string) => __TAURI_INVOKE<InstanceView>("create_instance_from_jar", { jarPath }),
 	cancelCreateDownload: (operationId: string) => __TAURI_INVOKE<null>("cancel_create_download", { operationId }),
@@ -928,6 +930,11 @@ export type AppSettings = {
 	keepAwake?: string,
 	agentCrash?: boolean,
 	agentMorning?: string,
+	lagTps?: number,
+	lagMinutes?: number,
+	lagQuiet?: string[],
+	trashDays?: number,
+	mapStoreMib?: number,
 };
 
 export type ArchiveEntry = {
@@ -1159,6 +1166,7 @@ export type CfImportResult = {
 export type ChatBoost = {
 	fast: boolean,
 	ultra: boolean,
+	skills: boolean,
 };
 
 export type ChatSession = {
@@ -3076,6 +3084,15 @@ export type ServerPerson = {
 	here: boolean,
 };
 
+export type ServerStorage = {
+	id: string,
+	name: string,
+	cache: number,
+	backups: number,
+	history: number,
+	other: number,
+};
+
 export type SettingChange = {
 	key: string,
 	from: string,
@@ -3185,6 +3202,14 @@ export type StorageItem = {
 	tags?: string[],
 	versions: StorageVersion[],
 	trashed?: boolean,
+};
+
+export type StorageUse = {
+	servers: ServerStorage[],
+	map: number,
+	trash: number,
+	chats: number,
+	client: number,
 };
 
 export type StorageVersion = {

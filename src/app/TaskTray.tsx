@@ -1,4 +1,5 @@
-import { copyText } from "../lib/copy";
+import { tellProblem } from "../lib/problem";
+import { copyText } from "../lib/ui/copy";
 import { CopyIcon } from "../components/ui/CopyIcon";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -130,7 +131,7 @@ export function TaskTray({ app }: { app: AppController }) {
           aria-label={tr("Copy error")}
           data-tip={tr("Copy error")}
           onClick={() => {
-            void copyText(one.error ?? "").then(() => setCopied(one.id), () => undefined);
+            void copyText(one.error ?? "").then(() => setCopied(one.id), tellProblem);
             window.setTimeout(() => setCopied(""), 1400);
           }}
         >

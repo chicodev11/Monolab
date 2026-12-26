@@ -1,23 +1,25 @@
-import { askedDone, askedText } from "../../lib/agentAsk";
-import { useChatDraft } from "../../lib/chatDraft";
+import { askedDone, askedText } from "../../lib/agent/agentAsk";
+import { useChatDraft } from "../../lib/agent/chatDraft";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AcpAgent, AcpOpened } from "../../lib/bindings";
-import type { ChatTodo } from "../../lib/claudeChat";
+import type { ChatTodo } from "../../lib/agent/claudeChat";
 import { listenTo } from "../../lib/bridge";
-import { useChatTail } from "../../lib/chatTail";
+import { useChatTail } from "../../lib/agent/chatTail";
+import { chatRows, type RowKind } from "../../lib/agent/chatRows";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { EmptyState } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
-import { screenName, useAgentScreen, withScreen } from "../../lib/agentScreen";
-import { turnChanges } from "../../lib/turnChanges";
+import { screenName, useAgentScreen, withScreen } from "../../lib/agent/agentScreen";
+import { turnChanges } from "../../lib/agent/turnChanges";
 import { ChangePreview, changeOf, type AgentChange } from "./ChangePreview";
-import { rememberAcpModels, takeWantedAcpModel, wantAcpModel } from "../../lib/acpAgents";
+import { rememberAcpModels, takeWantedAcpModel, wantAcpModel } from "../../lib/agent/acpAgents";
 import { AgentPicker } from "./AgentPicker";
 import { ScreenChip } from "./ScreenChip";
+import { FAR_FROM_END, JumpDown, LongText, ToolGroup, WorkMark, workLabel, type WorkState } from "./ToolGroup";
 import { TurnChanges } from "./TurnChanges";
-import { NO_SERVER } from "../../lib/teamServers";
+import { NO_SERVER } from "../../lib/team/teamServers";
 import { ChatStarters, Markdown, TodoPanel } from "./ClaudeChat";
 
 type Line =
@@ -119,10 +121,44 @@ function choicesOf(opened: AcpOpened): { modes: Choice | null; options: Choice[]
   };
 }
 
-function toolState(status: string, live: boolean): "run" | "ok" | "bad" | "cut" {
+function kindOf(line: Line): RowKind {
+  if (line.kind === "tool" || line.kind === "thought") return "work";
+  return line.kind === "plan" ? "hidden" : "own";
+}
+
+function toolState(status: string, live: boolean): WorkState {
   if (status === "completed") return "ok";
   if (status === "failed") return "bad";
   return live ? "run" : "cut";
+}
+
+function groupOf(work: Line[], busy: boolean, live: boolean) {
+  const tools = work.flatMap((one) => (one.kind === "tool" ? [one] : []));
+  const newest = tools[tools.length - 1];
+  return {
+    label: newest ? (live ? newest.title : workLabel(tools.map((one) => ({ said: "", name: one.title })))) : tr("Thinking"),
+    state: newest ? toolState(newest.status, busy) : ("ok" as const),
+  };
+}
+
+function ToolLine({ line, busy }: { line: Extract<Line, { kind: "tool" }>; busy: boolean }) {
+  const [open, setOpen] = useState(false);
+  const state = toolState(line.status, busy);
+  return (
+    <details className={`chat-tool ${state}`} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <WorkMark state={state} />
+        <strong>{line.title}</strong>
+        <Icon name="chevron" />
+      </summary>
+      {open && (
+        <div className="chat-tool-body">
+          {line.input && <LongText text={line.input} />}
+          <LongText className="chat-tool-result" text={line.output ? (line.output.length > 6000 ? `${line.output.slice(0, 6000)}\n…` : line.output) : tr("(no results)")} />
+        </div>
+      )}
+    </details>
+  );
 }
 
 function megabytes(bytes: number): string {
@@ -183,7 +219,13 @@ export function AcpPanel({
   const chat = useRef({ id: "", sessionId: "" });
   const linesNow = useRef<Line[]>([]);
   linesNow.current = lines;
-  const tail = useChatTail(scroller, lines.length, opened?.id ?? "");
+  const rows = useMemo(() => chatRows(lines, kindOf), [lines]);
+  const [far, setFar] = useState(false);
+  const toEnd = () => {
+    stick.current = true;
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+  };
+  const tail = useChatTail(scroller, rows.length, opened?.id ?? "");
 
   const loadAgents = useCallback(
     () =>
@@ -482,6 +524,49 @@ export function AcpPanel({
   const modelChoice = choices.options.find((one) => one.model);
   const picks = [choices.modes, ...choices.options].filter((one): one is Choice => !!one && one !== modelChoice);
 
+  const drawLine = (line: Line, at: number) => {
+    switch (line.kind) {
+      case "user":
+        return (
+          <div className="chat-user">
+            <div className="chat-bubble">
+              <span>{line.text}</span>
+              {line.screen && <span className="chat-seen" data-tip={tr("What you were looking at")}><Icon name="eye" />{line.screen}</span>}
+            </div>
+          </div>
+        );
+      case "agent":
+        return (
+          <div className={`chat-assistant ${busy && at === lines.length - 1 ? "streaming" : ""}`}>
+            <Markdown text={line.text} />
+          </div>
+        );
+      case "thought":
+        return (
+          <details className="chat-summary">
+            <summary>
+              <Icon name="agent" />
+              <span>{tr("Thinking")}</span>
+              <Icon name="chevron" />
+            </summary>
+            <div className="chat-summary-body">
+              <Markdown text={line.text} />
+            </div>
+          </details>
+        );
+      case "tool":
+        return <ToolLine line={line} busy={busy} />;
+      case "plan":
+        return null;
+      case "note":
+        return (
+          <div className="chat-note">
+            <span>{line.text}</span>
+          </div>
+        );
+    }
+  };
+
   return (
     <div className="acp-page">
       {agent && !opened?.sessionId && (
@@ -590,6 +675,7 @@ export function AcpPanel({
             onScroll={(event) => {
               const box = event.currentTarget;
               stick.current = tail.onScroll(box);
+              setFar(box.scrollHeight - box.scrollTop - box.clientHeight > FAR_FROM_END);
             }}
             onLoadCapture={(event) => {
               const box = event.currentTarget;
@@ -604,50 +690,16 @@ export function AcpPanel({
                 {server.id !== NO_SERVER && <ChatStarters onPick={(prompt) => void send(prompt)} />}
               </div>
             )}
-            {lines.map((line, at) => at >= tail.from && (
-              <Fragment key={at}>
-              {line.kind === "user" ? (
-                <div className="chat-user">
-                  <div className="chat-bubble">
-                    <span>{line.text}</span>
-                    {line.screen && <span className="chat-seen" data-tip={tr("What you were looking at")}><Icon name="eye" />{line.screen}</span>}
-                  </div>
-                </div>
-              ) : line.kind === "agent" ? (
-                <div className={`chat-assistant ${busy && at === lines.length - 1 ? "streaming" : ""}`}>
-                  <Markdown text={line.text} />
-                </div>
-              ) : line.kind === "thought" ? (
-                <details className="chat-summary">
-                  <summary>
-                    <Icon name="agent" />
-                    <span>{tr("Thinking")}</span>
-                    <Icon name="chevron" />
-                  </summary>
-                  <div className="chat-summary-body">
-                    <Markdown text={line.text} />
-                  </div>
-                </details>
-              ) : line.kind === "tool" ? (
-                <details className={`chat-tool ${toolState(line.status, busy)}`}>
-                  <summary>
-                    <span className="chat-tool-mark">
-                      {toolState(line.status, busy) === "run" ? <span className="chat-spin" /> : <Icon name={line.status === "failed" ? "alert" : line.status === "completed" ? "check" : "stop"} />}
-                    </span>
-                    <strong>{line.title}</strong>
-                    <Icon name="chevron" />
-                  </summary>
-                  <div className="chat-tool-body">
-                    {line.input && <pre>{line.input}</pre>}
-                    <pre className="chat-tool-result">{line.output ? (line.output.length > 6000 ? `${line.output.slice(0, 6000)}\n…` : line.output) : tr("(no results)")}</pre>
-                  </div>
-                </details>
-              ) : line.kind === "plan" ? null : (
-                <div className="chat-note">
-                  <span>{line.text}</span>
-                </div>
-              )}
-              {changes.has(at) && <TurnChanges files={changes.get(at)!} server={server.id} />}
+            {rows.slice(tail.from).map((row, index) => (
+              <Fragment key={row.from}>
+                {row.work.length > 1 ? (
+                  <ToolGroup {...groupOf(row.work.map((at) => lines[at]), busy, busy && tail.from + index === rows.length - 1)}>
+                    {() => row.work.map((at) => <Fragment key={at}>{drawLine(lines[at], at)}</Fragment>)}
+                  </ToolGroup>
+                ) : (
+                  drawLine(lines[row.from], row.from)
+                )}
+                {changes.has(row.to) && <TurnChanges files={changes.get(row.to)!} server={server.id} />}
               </Fragment>
             ))}
             {asks.map((ask) => (
@@ -685,6 +737,7 @@ export function AcpPanel({
               </div>
             )}
           </div>
+          <JumpDown shown={far} onClick={toEnd} />
           <div className="chat-compose">
             {todos.some((one) => one.status !== "completed") && <TodoPanel todos={todos} live={busy} />}
             {screen && (

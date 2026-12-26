@@ -1,12 +1,12 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
-import { hasStyle, parseAnsi, type AnsiPiece } from "../../lib/ansi";
-import { groupConsole, readChat, readNotice, readPlayerCommand, rowTone, splitConsole, tidyLogLine } from "../../lib/console";
-import { useHead } from "../../lib/heads";
+import { hasStyle, parseAnsi, type AnsiPiece } from "../../lib/console/ansi";
+import { groupConsole, readChat, readNotice, readPlayerCommand, rowTone, splitConsole, tidyLogLine } from "../../lib/console/console";
+import { useHead } from "../../lib/players/heads";
 import { tr } from "../../lib/i18n";
-import { entryOf, hideLines, likeness, namesPlayer, narrowLogs, playerOf, playersOf, setNarrow, sourceOf, useLogNarrow } from "../../lib/logNarrow";
-import { useServerLogs, type LogLine } from "../../lib/logStore";
-import { copyText } from "../../lib/copy";
+import { entryOf, hideLines, likeness, namesPlayer, narrowLogs, playerOf, playersOf, setNarrow, sourceOf, useLogNarrow } from "../../lib/console/logNarrow";
+import { useServerLogs, type LogLine } from "../../lib/console/logStore";
+import { copyText } from "../../lib/ui/copy";
 import { maskParts } from "../../lib/mask";
 import { ContextMenu, type ContextItem } from "../ui/ContextMenu";
 import { Icon } from "../ui/Icon";

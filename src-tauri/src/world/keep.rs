@@ -8,7 +8,7 @@ use tauri::AppHandle;
 
 use crate::app::locks::LockExt;
 use crate::app::store;
-use crate::{far_list, far_read_bytes, instance_data_dir, is_far, remote, RegionStamps, ServerInstance};
+use crate::{far_list, far_read_bytes, instance_cache_dir, is_far, remote, RegionStamps, ServerInstance};
 
 pub const MOST_REGIONS: u64 = 1024 * 1024 * 1024;
 pub const MOST_MAP: u64 = 512 * 1024 * 1024;
@@ -138,7 +138,7 @@ pub async fn regions(app: &AppHandle, instance: &ServerInstance, folders: &[Stri
 }
 
 pub fn kept_region(app: &AppHandle, instance: &ServerInstance, folder: &str, rx: i32, rz: i32, stamp: (u64, u64)) -> Option<Vec<u8>> {
-    let root = instance_data_dir(app, &instance.id).ok()?.join("region-cache").join(folder_name(folder));
+    let root = instance_cache_dir(app, &instance.id, "region-cache").ok()?.join(folder_name(folder));
     read(&root.join(file_name(rx, rz, stamp, "mca")))
 }
 
@@ -166,7 +166,7 @@ pub async fn region_file(
     match far_read_bytes(app, instance, &relative, MOST_REGION).await {
         Ok(bytes) => {
             if let Some(stamp) = stamp {
-                let root = instance_data_dir(app, &instance.id)?.join("region-cache");
+                let root = instance_cache_dir(app, &instance.id, "region-cache")?;
                 save(&root.join(folder_name(folder)), &prefix(rx, rz), &file_name(rx, rz, stamp, "mca"), &bytes);
                 trim(&root, MOST_REGIONS);
             }

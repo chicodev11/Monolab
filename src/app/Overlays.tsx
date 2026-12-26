@@ -1,7 +1,7 @@
 import { commands } from "../lib/ipc";
 import { onWeb } from "../lib/bridge";
 import { ContextMenu } from "../components/ui/ContextMenu";
-import { sendNotification } from "@tauri-apps/plugin-notification";
+import { tellDesktop } from "../lib/settings/desktopNotice";
 import { Icon } from "../components/ui/Icon";
 import { AskDialog } from "../components/dialogs/AskDialog";
 import { PanelHosts } from "../components/remote/PanelHosts";
@@ -39,7 +39,7 @@ export function Overlays({ app }: { app: AppController }) {
           onShow={() => undefined}
           onAway={(ask) => {
             if (desktopAlertsEnabled)
-              sendNotification({ title: `Monolab · ${tr("A teammate's agent is waiting")}`, body: tr("{0}'s agent wants to {1}", [ask.who, askWords(ask)]) });
+              tellDesktop({ title: `Monolab · ${tr("A teammate's agent is waiting")}`, body: tr("{0}'s agent wants to {1}", [ask.who, askWords(ask)]) });
           }}
         />
       )}
@@ -48,7 +48,7 @@ export function Overlays({ app }: { app: AppController }) {
         <BlockProposalAsk
           onError={setError}
           onAway={(one) => {
-            if (desktopAlertsEnabled) sendNotification({ title: `Monolab · ${tr("The agent wants to change blocks")}`, body: one.note || one.serverName });
+            if (desktopAlertsEnabled) tellDesktop({ title: `Monolab · ${tr("The agent wants to change blocks")}`, body: one.note || one.serverName });
           }}
         />
       )}
@@ -347,7 +347,7 @@ export function Overlays({ app }: { app: AppController }) {
           ))}
         </div>
       )}
-      <div className="toast-stack">
+      <div className="toast-stack" aria-live="polite">
         {((updateState.stage === "found" && updateSnoozed !== updateState.version) ||
           updateState.stage === "downloading" ||
           updateState.stage === "stopping" ||

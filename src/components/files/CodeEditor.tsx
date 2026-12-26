@@ -18,8 +18,8 @@ import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { toml } from "@codemirror/legacy-modes/mode/toml";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
-import { startLive, type LiveTarget } from "../../lib/liveFile";
-import { glyphMarks, type GlyphLook } from "../../lib/glyphMarks";
+import { startLive, type LiveTarget } from "../../lib/files/liveFile";
+import { glyphMarks, type GlyphLook } from "../../lib/files/glyphMarks";
 import {
   crosshairCursor,
   drawSelection,
@@ -33,8 +33,8 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
-import { colourSwatches } from "../../lib/editorColors";
-import { languageKind, languageName } from "../../lib/fileLang";
+import { colourSwatches } from "../../lib/files/editorColors";
+import { languageKind, languageName } from "../../lib/files/fileLang";
 
 function languageOf(path: string): { name: string; extension: Extension | null } {
   const name = languageName(path);

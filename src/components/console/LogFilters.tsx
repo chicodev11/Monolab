@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { tr } from "../../lib/i18n";
-import { EMPTY_FILTER, LOG_LEVELS, isEmptyFilter, toggleLevel, type LogFilter } from "../../lib/logFilter";
+import { EMPTY_FILTER, LOG_LEVELS, isEmptyFilter, toggleLevel, type LogFilter } from "../../lib/console/logFilter";
 import { Icon } from "../ui/Icon";
 import { TimePicker } from "../ui/TimePicker";
 

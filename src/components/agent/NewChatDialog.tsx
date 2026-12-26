@@ -1,9 +1,9 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { useEffect, useState } from "react";
 import type { AcpAgent } from "../../lib/bindings";
-import { savedCodeMode } from "../../lib/claudeChatStore";
+import { savedCodeMode } from "../../lib/agent/claudeChatStore";
 import { tr } from "../../lib/i18n";
-import { NO_SERVER } from "../../lib/teamServers";
+import { NO_SERVER } from "../../lib/team/teamServers";
 import { commands } from "../../lib/ipc";
 import { Switch } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";

@@ -1,17 +1,17 @@
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { createPortal } from "react-dom";
 import { commands } from "../../lib/ipc";
 import type { ChatSession, ClaudeAccounts, ClaudeInfo } from "../../lib/bindings";
-import { CODEX_CHAT, COMPACT_CHOICES, NEW_CODEX_CHAT, saveCompactAt, setServerAccount, useChatEntry, useCompactAt } from "../../lib/claudeChatStore";
+import { CODEX_CHAT, COMPACT_CHOICES, NEW_CODEX_CHAT, saveCompactAt, saveOwnSkills, setServerAccount, useChatEntry, useCompactAt, useOwnSkills } from "../../lib/agent/claudeChatStore";
 import { AskDialog, type AskRequest } from "../dialogs/AskDialog";
 import { tr } from "../../lib/i18n";
-import { NO_SERVER } from "../../lib/teamServers";
+import { NO_SERVER } from "../../lib/team/teamServers";
 import { DropdownMenu, EmptyState, List, ListRow, LongText } from "../primitives";
 import { ChatUsage, ClaudeChat, type Engine } from "./ClaudeChat";
-import { rememberModel, savedModel } from "../../lib/agentModels";
+import { rememberModel, savedModel } from "../../lib/agent/agentModels";
 import { AgentPicker } from "./AgentPicker";
 import { SkillsPanel } from "./SkillsPanel";
 import { ServerRules } from "../servers/ServerRules";
@@ -402,6 +402,7 @@ export function AgentPage({
   };
   const entry = useChatEntry(server.id);
   const compactAt = useCompactAt();
+  const ownSkills = useOwnSkills();
   const [copied, setCopied] = useState(false);
   const [accounts, setAccounts] = useState<ClaudeAccounts | null>(null);
   const [managing, setManaging] = useState(false);
@@ -532,13 +533,22 @@ export function AgentPage({
             },
             ...(more || engine !== "claude"
               ? []
-              : COMPACT_CHOICES.map((tokens, at) => ({
-                  heading: at === 0 ? tr("Summarize the chat at") : undefined,
-                  label: tokens ? tr("{0}k tokens", [tokens / 1000]) : tr("Claude's own default"),
-                  hint: at === 0 ? tr("Uses the least, but pauses to summarize more often") : undefined,
-                  checked: compactAt === tokens,
-                  onSelect: () => saveCompactAt(tokens),
-                }))),
+              : [
+                  {
+                    label: tr("Claude's own skills"),
+                    icon: "library",
+                    hint: tr("Word, PDF, code review and more. Every chat uses more tokens"),
+                    checked: ownSkills,
+                    onSelect: () => saveOwnSkills(!ownSkills),
+                  },
+                  ...COMPACT_CHOICES.map((tokens, at) => ({
+                    heading: at === 0 ? tr("Summarize the chat at") : undefined,
+                    label: tokens ? tr("{0}k tokens", [tokens / 1000]) : tr("Claude's own default"),
+                    hint: at === 0 ? tr("Uses the fewest tokens in most chats") : undefined,
+                    checked: compactAt === tokens,
+                    onSelect: () => saveCompactAt(tokens),
+                  })),
+                ]),
           ]}
         />
         {!more && installed && engine === "codex" && (

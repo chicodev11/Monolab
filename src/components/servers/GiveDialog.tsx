@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { tr } from "../../lib/i18n";
-import { goodItem, MOST_GIVEN } from "../../lib/handItems";
+import { goodItem, MOST_GIVEN } from "../../lib/players/handItems";
 import { Button, Dialog } from "../primitives";
 import { ItemField, ItemPickerSource } from "../studio/StudioItemPicker";
 import "../studio/Studio.css";

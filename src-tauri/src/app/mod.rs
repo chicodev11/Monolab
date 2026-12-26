@@ -1,3 +1,4 @@
+pub mod api;
 pub mod app_crash;
 pub mod awake;
 pub mod child_job;
@@ -15,7 +16,9 @@ pub mod net;
 pub mod paths;
 pub mod progress;
 pub mod revive;
+pub mod settings;
 pub mod shell;
+pub mod storage;
 pub mod store;
 pub mod tray;
 pub mod updates;

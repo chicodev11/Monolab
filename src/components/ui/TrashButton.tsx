@@ -1,5 +1,5 @@
 import { tr } from "../../lib/i18n";
-import { useShift } from "../../lib/useShift";
+import { useShift } from "../../lib/ui/useShift";
 import { Icon } from "./Icon";
 
 export function TrashButton({ onTrash }: { onTrash: (sure: boolean) => void }) {

@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { acpModels, refreshAcpAgents, usableAgents, useAcpAgents } from "../../lib/acpAgents";
-import { claudeModels, claudeVersion, EFFORTS, effortName, effortStep, isOlder, takesEffort, takesFast, takesUltracode, type AgentModel } from "../../lib/agentModels";
+import { acpModels, refreshAcpAgents, usableAgents, useAcpAgents } from "../../lib/agent/acpAgents";
+import { claudeModels, claudeVersion, EFFORTS, effortName, effortStep, isOlder, takesEffort, takesFast, takesUltracode, type AgentModel } from "../../lib/agent/agentModels";
 import type { CodexModel } from "../../lib/bindings";
-import { checkClaudeVersion, updateClaude, useClaudeUpdate } from "../../lib/claudeUpdate";
+import { checkClaudeVersion, updateClaude, useClaudeUpdate } from "../../lib/agent/claudeUpdate";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { stepFocus } from "../../lib/stepFocus";
+import { stepFocus } from "../../lib/ui/stepFocus";
 import { Icon } from "../ui/Icon";
 import { AgentMark } from "./AgentMark";
 

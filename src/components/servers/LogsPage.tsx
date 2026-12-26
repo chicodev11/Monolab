@@ -1,10 +1,11 @@
-import { copyText } from "../../lib/copy";
+import { tellProblem } from "../../lib/problem";
+import { copyText } from "../../lib/ui/copy";
 import { useEffect, useMemo, useState } from "react";
 import { commands } from "../../lib/ipc";
 import { tk, tr, trBack } from "../../lib/i18n";
 import { date, relativeTime } from "../../lib/format";
-import { type LogLevel, isEmptyFilter } from "../../lib/logFilter";
-import { isNarrowed, narrowLogs, useLogNarrow } from "../../lib/logNarrow";
+import { type LogLevel, isEmptyFilter } from "../../lib/console/logFilter";
+import { isNarrowed, narrowLogs, useLogNarrow } from "../../lib/console/logNarrow";
 import { period, useAttention } from "../../lib/polling";
 import { Banner, EmptyState, FilterTabs, IconButton, List, ListGroup, ListRow, SearchField } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
@@ -151,7 +152,7 @@ export function LogsPage({
     setSharingLog(true);
     try {
       const url = await commands.shareLog(serverId, fileName, only);
-      await copyText(url).catch(() => {});
+      await copyText(url).catch(tellProblem);
       onNotice(tr("{0} — address copied.", [url]));
     } catch (cause) {
       onError(String(cause));

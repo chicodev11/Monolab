@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
-import { logStore } from "../../lib/logStore";
+import { logStore } from "../../lib/console/logStore";
 import { Icon } from "../ui/Icon";
 import { ConsoleLevels, ConsoleOutput, type ConsoleLevel } from "./ConsoleOutput";
 import { LogNarrowMenu } from "./LogNarrowMenu";

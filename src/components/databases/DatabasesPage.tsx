@@ -1,4 +1,5 @@
-import { copyText } from "../../lib/copy";
+import { tellProblem } from "../../lib/problem";
+import { copyText } from "../../lib/ui/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -57,11 +58,11 @@ export function DatabasesPage({
   const firstSeen = useRef(hostsSeen);
   useEffect(() => {
     if (onWeb || hostsSeen === firstSeen.current) return;
-    void commands.dbHosts().then(setHosts).catch(() => {});
+    void commands.dbHosts().then(setHosts).catch(tellProblem);
   }, [hostsSeen]);
   useEffect(() => {
     void load();
-    if (!onWeb) void commands.listSshHosts().then(setSshHosts).catch(() => {});
+    if (!onWeb) void commands.listSshHosts().then(setSshHosts).catch(tellProblem);
     if (!onWeb) void commands.dbPluginTargets(serverId).then(setPlugins).catch(() => {});
   }, [load, serverId]);
 

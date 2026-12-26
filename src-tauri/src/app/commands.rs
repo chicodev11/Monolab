@@ -60,6 +60,10 @@ pub(crate) fn set_app_settings(app: AppHandle, settings: AppSettings) -> Result<
         keep_backup_days: settings.keep_backup_days.min(3650),
         keep_auto_backups: settings.keep_auto_backups.min(1000),
         console_line_limit: settings.console_line_limit.clamp(200, 20_000),
+        lag_tps: settings.lag_tps.min(19),
+        lag_minutes: settings.lag_minutes.clamp(1, 60),
+        trash_days: settings.trash_days.min(3650),
+        map_store_mib: settings.map_store_mib.clamp(128, 16 * 1024),
         update_channel: if settings.update_channel == "beta" { "beta".into() } else { default_update_channel() },
         keep_awake: if matches!(settings.keep_awake.as_str(), "players" | "running") {
             settings.keep_awake.clone()
@@ -83,6 +87,7 @@ pub(crate) fn set_app_settings(app: AppHandle, settings: AppSettings) -> Result<
     };
     app::store::write(&app_settings_path(&app)?, &serde_json::to_string_pretty(&settings).map_err(|error| error.to_string())?)
         .map_err(|error| format!("Could not save settings: {error}"))?;
+    crate::world::meshstore::keep_at_most(settings.map_store_mib);
     if settings.default_memory_mib != saved.default_memory_mib || settings.default_jvm_args != saved.default_jvm_args {
         apply_launch_defaults(&app, &settings)?;
     }

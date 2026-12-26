@@ -27,8 +27,8 @@ import {
 } from "../components/primitives";
 import { ConsoleOutput } from "../components/console/ConsoleOutput";
 import { CodeEditor } from "../components/files/CodeEditor";
-import { logStore } from "../lib/logStore";
-import { applyCompact } from "../lib/density";
+import { logStore } from "../lib/console/logStore";
+import { applyCompact } from "../lib/settings/density";
 import { Icon } from "../components/ui/Icon";
 import "../App.css";
 

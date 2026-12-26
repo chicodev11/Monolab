@@ -893,7 +893,7 @@ async fn stamp_list(app: &AppHandle, instance: &ServerInstance, relative: &str) 
 }
 
 fn stats_cache_file(app: &AppHandle, id: &str, realm: &str, name: &str) -> Option<PathBuf> {
-    Some(instance_data_dir(app, id).ok()?.join("chunk-stats").join(realm).join(format!("{name}.json")))
+    Some(instance_cache_dir(app, id, "chunk-stats").ok()?.join(realm).join(format!("{name}.json")))
 }
 
 fn read_cached<T: serde::de::DeserializeOwned>(path: &Option<PathBuf>, stamp: (u64, u64)) -> Option<T> {
@@ -1144,7 +1144,7 @@ async fn pull_remote_world(app: &AppHandle, instance: &ServerInstance, world: &s
     if world.is_empty() || world.contains(['/', '\\', ':']) || world.starts_with('.') {
         return Err("The world name is malformed.".into());
     }
-    let mirror = instance_data_dir(app, &instance.id)?.join("world-mirror").join(world);
+    let mirror = instance_cache_dir(app, &instance.id, "world-mirror")?.join(world);
     let _ = fs::remove_dir_all(&mirror);
     fs::create_dir_all(&mirror).map_err(|error| error.to_string())?;
     const LIMIT: u64 = 16 * 1024 * 1024;

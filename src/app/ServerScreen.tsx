@@ -7,16 +7,17 @@ import { coreLabel, has } from "../lib/kinds";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { DependencyDialog } from "../components/dialogs/DependencyDialog";
 import { tr } from "../lib/i18n";
-import { showInRow } from "../lib/wheelRows";
-import { dragOut } from "../components/ui/SplitRow";
-import { MAIN_ONLY_TOOLS } from "../lib/split";
+import { showInRow } from "../lib/ui/wheelRows";
+import { dragTab } from "../lib/ui/tabDrag";
+import { moveTab, tabOrder } from "../lib/settings/prefs";
+import { MAIN_ONLY_TOOLS, SPLIT_ON } from "../lib/ui/split";
 import { statusInfo, shownStatus, used, bytes } from "../lib/format";
 import { onWeb } from "../lib/bridge";
-import { setAgentScreen } from "../lib/agentScreen";
+import { setAgentScreen } from "../lib/agent/agentScreen";
 import type { AppController } from "./useAppController";
 
 export function ServerScreen({ app }: { app: AppController }) {
-  const { activeFile, agentBeside, toggleAgentBeside, webAdmin, browseOpen, depAsk, dialogBusy, hostChip, loadTool, pings, railOn, railSlots, resources, runControls, runInstall, selected, serverIcons, setDepAsk, setPage, setSelectedId, split, tool } = app;
+  const { activeFile, agentBeside, toggleAgentBeside, webAdmin, browseOpen, depAsk, dialogBusy, hostChip, loadTool, pings, railOn, railSlots, resources, runControls, runInstall, selected, serverIcons, setContextMenu, setDepAsk, shownTabs, setPage, setSelectedId, split, tool } = app;
   const tabs = useRef<HTMLElement>(null);
   const [turn, setTurn] = useState({ tool, way: "", order: [] as string[] });
   useEffect(() => {
@@ -34,8 +35,9 @@ export function ServerScreen({ app }: { app: AppController }) {
   const res = resources[selected.id];
   const ping = pings[selected.id];
   const up = selected.uptimeSeconds;
-  const slots = railSlots(selected);
-  const order = [...slots.filter(({ group }) => group !== "app"), ...slots.filter(({ group }) => group === "app")].map(({ slot }) => slot.id);
+  const slots = shownTabs(selected);
+  const order = slots.map(({ slot }) => slot.id);
+  const place = (id: string, to: number) => tabOrder.save(moveTab(order, tabOrder.read(), id, to));
   if (turn.tool !== tool) {
     const from = turn.order.indexOf(turn.tool);
     const to = order.indexOf(tool);
@@ -51,7 +53,31 @@ export function ServerScreen({ app }: { app: AppController }) {
       disabled={locked}
       aria-current={railOn(slot.id) ? "page" : undefined}
       data-tip={locked ? lockedTip : undefined}
-      onPointerDown={(event) => !locked && !MAIN_ONLY_TOOLS.has(slot.id) && dragOut(event, split, { kind: "server", id: selected.id, tool: slot.id }, `${selected.name} · ${label}`)}
+      onPointerDown={(event) =>
+        tabs.current &&
+        dragTab(
+          event,
+          tabs.current,
+          slot.id,
+          (to) => place(slot.id, to),
+          !SPLIT_ON || locked || MAIN_ONLY_TOOLS.has(slot.id) ? undefined : (x, y) => split.startDrag({ kind: "server", id: selected.id, tool: slot.id }, `${selected.name} · ${label}`, x, y),
+        )
+      }
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const at = order.indexOf(slot.id);
+        setContextMenu({
+          x: event.clientX,
+          y: event.clientY,
+          items: [
+            { label: tr("Move left"), icon: "arrow-left", disabled: at === 0, onSelect: () => place(slot.id, at - 1) },
+            { label: tr("Move right"), icon: "arrow", disabled: at === order.length - 1, onSelect: () => place(slot.id, at + 1) },
+            "-",
+            { label: tr("Usual tab order"), icon: "undo", disabled: !tabOrder.read().length, onSelect: () => tabOrder.save([]) },
+          ],
+        });
+      }}
       onClick={() => void loadTool(slot.id)}
     >
       <Icon name={slot.icon} />
@@ -109,8 +135,7 @@ export function ServerScreen({ app }: { app: AppController }) {
               </div>
             </header>
             <nav ref={tabs} className="srv-tabs" aria-label={tr("Server tools")}>
-              {slots.filter(({ group }) => group !== "app").map(tab)}
-              {slots.filter(({ group }) => group === "app").map(tab)}
+              {slots.map(tab)}
             </nav>
             <div className="workspace-body instance-body" key={tool} data-way={turn.way || undefined}>
               <ErrorBoundary

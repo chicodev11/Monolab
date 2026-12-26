@@ -1,15 +1,17 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
-import { applyCompact, readCompact } from "./lib/density";
+import { applyCompact, readCompact } from "./lib/settings/density";
 import { loadLanguage } from "./lib/i18n";
-import { watchDialogFocus } from "./lib/dialogFocus";
-import { watchPillMarks } from "./lib/pillMarks";
-import { watchWheelRows } from "./lib/wheelRows";
-import { watchIconMotion } from "./lib/iconMotion";
-import { watchMotion } from "./lib/motion";
+import { applyTextSize, textSize } from "./lib/settings/prefs";
+import { watchDialogFocus } from "./lib/ui/dialogFocus";
+import { watchPillMarks } from "./lib/ui/pillMarks";
+import { watchWheelRows } from "./lib/ui/wheelRows";
+import { watchIconMotion } from "./lib/ui/iconMotion";
+import { watchMotion } from "./lib/ui/motion";
 
 applyCompact(readCompact());
+applyTextSize(textSize.read());
 watchDialogFocus();
 watchPillMarks();
 watchWheelRows();

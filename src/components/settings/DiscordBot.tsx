@@ -1,7 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
 import { listenTo } from "../../lib/bridge";
-import { copyText } from "../../lib/copy";
+import { copyText } from "../../lib/ui/copy";
 import { language, tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { useServices } from "../../lib/services";

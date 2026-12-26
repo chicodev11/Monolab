@@ -2,8 +2,8 @@ import { tr } from "../../lib/i18n";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
-import { stillMotion } from "../../lib/motion";
-import { stepFocus } from "../../lib/stepFocus";
+import { stillMotion } from "../../lib/ui/motion";
+import { stepFocus } from "../../lib/ui/stepFocus";
 
 type DropdownOption = { value: string; label: string; hint?: string; mark?: ReactNode };
 

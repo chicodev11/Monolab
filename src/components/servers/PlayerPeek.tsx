@@ -1,4 +1,4 @@
-import { useHead } from "../../lib/heads";
+import { useHead } from "../../lib/players/heads";
 import { tr } from "../../lib/i18n";
 
 function Face({ name }: { name: string }) {

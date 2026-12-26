@@ -24,8 +24,8 @@ import { FONT_ICON, fontKindHint, fontKindLabel } from "./studioKinds";
 import { reloadGlyphs } from "./studioGlyphs";
 import "./Studio.css";
 import { Splitter, usePaneWidth, widthVar } from "../ui/Splitter";
-import { holdPage } from "../../lib/leaveGuard";
-import { onWantedPlace, placeDone, reportPlace } from "../../lib/navPlace";
+import { holdPage } from "../../lib/ui/leaveGuard";
+import { onWantedPlace, placeDone, reportPlace } from "../../lib/ui/navPlace";
 
 const CodeEditor = lazy(() => import("../files/CodeEditor").then((module) => ({ default: module.CodeEditor })));
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { RoleView } from "../../lib/bindings";
 import { tr } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
-import { PERMS, permLabel, roleHint, roleName, rolesChanged, serverRoles, useRoles } from "../../lib/roles";
+import { PERMS, permLabel, roleHint, roleName, rolesChanged, serverRoles, useRoles } from "../../lib/team/roles";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
 import { List, ListRow } from "../primitives";

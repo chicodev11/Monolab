@@ -1050,6 +1050,10 @@ button.srv-hero-fact:hover { color: var(--text); }
 .srv-tabs::-webkit-scrollbar { display: none; }
 .srv-tabs button { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 40px; padding: 0 10px; border: 0; border-radius: var(--r-full); background: transparent; color: var(--text-2); font: 500 var(--fs-body) var(--sans); white-space: nowrap; cursor: pointer; transition: background var(--fast), color var(--fast); }
 .srv-tabs button svg { flex: none; width: 18px; height: 18px; color: var(--text-3); }
+.srv-tabs button[data-dragging] { opacity: 0.5; }
+.srv-tabs button[data-drop] { position: relative; }
+.srv-tabs button[data-drop]::after { content: ""; position: absolute; top: 8px; bottom: 8px; left: -2px; width: 2px; border-radius: 1px; background: var(--text); }
+.srv-tabs button[data-drop="after"]::after { right: -2px; left: auto; }
 .srv-tabs button:hover:not(:disabled):not(.on) { background: color-mix(in srgb, var(--raise-hover) 60%, transparent); color: var(--text); }
 .srv-tabs button.on { background: var(--raise-hover); color: var(--text); }
 .srv-tabs button.on svg { color: var(--text); }

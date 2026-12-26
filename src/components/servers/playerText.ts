@@ -1,6 +1,6 @@
 import { tr } from "../../lib/i18n";
 import { relativeTime } from "../../lib/format";
-import { bareId, plainName } from "../../lib/playerData";
+import { bareId, plainName } from "../../lib/players/playerData";
 
 export function playTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60);

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
-import type { FileChange } from "../../lib/turnChanges";
+import type { FileChange } from "../../lib/agent/turnChanges";
 import { TurnChanges } from "./TurnChanges";
 
 const files = (count: number): FileChange[] =>

@@ -1,9 +1,10 @@
-import { copyText } from "../../lib/copy";
+import { tellProblem } from "../../lib/problem";
+import { copyText } from "../../lib/ui/copy";
 import { type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { tr, trBack } from "../../lib/i18n";
 import { commands } from "../../lib/ipc";
 import { onWeb, webSession } from "../../lib/bridge";
-import { uploadRaw } from "../../lib/pickFile";
+import { uploadRaw } from "../../lib/files/pickFile";
 import { SegmentedControl, Switch, LongText } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { Icon } from "../ui/Icon";
@@ -672,7 +673,7 @@ export function StudioCanvasEditor({ dialog, onChange, names, serverId, onBack }
     if (ctrl && (key === "c" || key === "C")) {
       done();
       copy(current);
-      void copyText(JSON.stringify(current, null, 2)).catch(() => undefined);
+      void copyText(JSON.stringify(current, null, 2)).catch(tellProblem);
       setSaid(tr("Copied"));
       return;
     }

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { tr } from "../../lib/i18n";
-import { blow, fall, makeFlake, toggleSnow, useSnow, useSnowFits, type Flake } from "../../lib/snow";
+import { blow, fall, makeFlake, toggleSnow, useSnow, useSnowFits, type Flake } from "../../lib/ui/snow";
 import { Icon } from "./Icon";
 import "./Snow.css";
 

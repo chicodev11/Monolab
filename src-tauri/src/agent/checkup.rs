@@ -130,6 +130,8 @@ fn ask(app: &AppHandle, server: &str, session: &str, prompt: &str) -> Result<Str
         .arg("--strict-mcp-config")
         .arg("--append-system-prompt")
         .arg(if is_cmd { briefing.replace('\n', " ") } else { briefing })
+        .arg("--settings")
+        .arg(claude_chat::settings_file(app, "checkup", "0", claude_chat::ChatBoost::default())?)
         .current_dir(&dir)
         .env("DISABLE_NON_ESSENTIAL_MODEL_CALLS", "1")
         .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")

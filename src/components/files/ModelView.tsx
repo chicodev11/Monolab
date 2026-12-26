@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { endView } from "../../lib/endView";
+import { endView } from "../../lib/map/endView";
 import { tr } from "../../lib/i18n";
 
 type Face = { uv?: number[]; texture?: number | null; rotation?: number };

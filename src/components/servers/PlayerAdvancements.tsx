@@ -3,7 +3,7 @@ import { commands } from "../../lib/ipc";
 import type { GameAdvancement, PlayerInfo } from "../../lib/bindings";
 import type { Sent } from "../../lib/sent";
 import { tr } from "../../lib/i18n";
-import { gameTime, linked, plainName, rootOf, treeSpots } from "../../lib/playerData";
+import { gameTime, linked, plainName, rootOf, treeSpots } from "../../lib/players/playerData";
 import { useServices } from "../../lib/services";
 import { EmptyState, ErrorState, FilterTabs, List, ListRow, Skeleton } from "../primitives";
 import { Icon } from "../ui/Icon";

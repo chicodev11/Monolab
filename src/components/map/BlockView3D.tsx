@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { endView } from "../../lib/endView";
+import { endView } from "../../lib/map/endView";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { BlockArea, BlockBox, BlockChange, BlockSkins, Clip, ClipHealth } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";

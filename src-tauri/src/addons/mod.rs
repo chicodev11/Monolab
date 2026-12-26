@@ -1,6 +1,7 @@
 pub mod catalog;
 pub mod cfpack;
 pub mod commands;
+pub mod companion;
 pub mod content_sync;
 pub mod curseforge;
 pub mod extensions;
@@ -9,8 +10,13 @@ pub mod friendpack;
 pub mod integrations;
 pub mod launcher;
 pub mod market;
+pub mod market_commands;
 pub mod matching;
+pub mod modpack_commands;
+pub mod pending;
 pub mod pumpkin;
+pub mod search_commands;
+pub mod update_commands;
 
 use serde::Serialize;
 use sha2::{Digest, Sha512};

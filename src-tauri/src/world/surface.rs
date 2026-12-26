@@ -269,7 +269,7 @@ pub(crate) async fn surface_tile(
         off_runtime(move || {
             let (palette, unsure) = world::tiles::instance_palette(&app, &instance, &palettes);
             let (palette, look) = world::mappacks::packed_palette(&app, &instance, palette, &world::modjars::mod_jars(&app, &instance));
-            let root = instance_data_dir(&app, &id)?.join("map-surface");
+            let root = instance_cache_dir(&app, &id, "map-surface")?;
             let place = match &past {
                 Some(past) => root.join(format!("past-{}", past.stamp)).join(&realm),
                 None => root.join(&realm),

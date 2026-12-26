@@ -8,7 +8,7 @@ const appVersion: string = JSON.parse(
 
 export default defineConfig({
   plugins: [react()],
-  define: { __APP_VERSION__: JSON.stringify(appVersion) },
+  define: { __APP_VERSION__: JSON.stringify(appVersion), __UNREADY_LANGS__: "[]" },
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],

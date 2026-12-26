@@ -1,4 +1,4 @@
-import { copyText as writeCopy } from "../../lib/copy";
+import { copyText as writeCopy } from "../../lib/ui/copy";
 import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useState, type ReactNode } from "react";
 import { commands, type RelayState } from "../../lib/bindings";

@@ -30,6 +30,7 @@ struct Launch {
 pub struct ChatBoost {
     pub fast: bool,
     pub ultra: bool,
+    pub skills: bool,
 }
 
 struct Pipe {
@@ -275,7 +276,20 @@ fn chat_settings(code_mode: &str, boost: ChatBoost) -> Value {
     if boost.ultra {
         settings["enableWorkflows"] = json!(true);
     }
+    if !boost.skills {
+        settings["disableBundledSkills"] = json!(true);
+        settings["syncClaudeAiSkills"] = json!(false);
+    }
     settings
+}
+
+pub(crate) fn settings_file(app: &AppHandle, name: &str, code_mode: &str, boost: ChatBoost) -> Result<std::path::PathBuf, String> {
+    use tauri::Manager;
+    let folder = app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("claude-chat");
+    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    let file = folder.join(format!("{name}.json"));
+    std::fs::write(&file, chat_settings(code_mode, boost).to_string()).map_err(|error| error.to_string())?;
+    Ok(file)
 }
 
 fn fast_line(value: &Value) -> Option<Value> {
@@ -338,16 +352,8 @@ fn pipe_command(
     command.arg("--mcp-config").arg(&config).arg("--strict-mcp-config");
     let briefing = claude_agent::briefing_for(app, &instance, &dir);
     command.arg("--append-system-prompt").arg(if is_cmd { briefing.replace('\n', " ") } else { briefing });
-    let settings = {
-        use tauri::Manager;
-        let folder = app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("claude-chat");
-        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-        let file = folder.join(format!("{id}.json"));
-        let flag = if resume || launch.code_mode { "1" } else { "0" };
-        std::fs::write(&file, chat_settings(flag, launch.boost).to_string()).map_err(|error| error.to_string())?;
-        file
-    };
-    command.arg("--settings").arg(&settings);
+    let flag = if resume || launch.code_mode { "1" } else { "0" };
+    command.arg("--settings").arg(settings_file(app, id, flag, launch.boost)?);
     command.current_dir(&dir);
     if let Some(account) = crate::agent::claude_accounts::config_for_server(app, server) {
         command.env("CLAUDE_CONFIG_DIR", account);
@@ -1000,10 +1006,19 @@ mod tests {
         assert_eq!(plain["fastMode"], false);
         assert_eq!(plain["ultracode"], false);
         assert!(plain.get("enableWorkflows").is_none());
-        let both = chat_settings("0", ChatBoost { fast: true, ultra: true });
+        let both = chat_settings("0", ChatBoost { fast: true, ultra: true, skills: false });
         assert_eq!(both["fastMode"], true);
         assert_eq!(both["ultracode"], true);
         assert_eq!(both["enableWorkflows"], true);
+    }
+
+    #[test]
+    fn leaves_out_claudes_own_skills_unless_asked() {
+        let lean = chat_settings("1", ChatBoost::default());
+        assert_eq!(lean["disableBundledSkills"], true);
+        assert_eq!(lean["syncClaudeAiSkills"], false);
+        let full = chat_settings("1", ChatBoost { skills: true, ..ChatBoost::default() });
+        assert!(full.get("disableBundledSkills").is_none() && full.get("syncClaudeAiSkills").is_none());
     }
 
     #[test]
