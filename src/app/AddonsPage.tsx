@@ -21,7 +21,7 @@ import { MatchDialog } from "../components/dialogs/MatchDialog";
 import { DiskDialog } from "../components/dialogs/DiskDialog";
 import { UpdateDialog } from "../components/dialogs/UpdateDialog";
 import { tr, trBack } from "../lib/i18n";
-import { EmptyState, List, ListRow, FilterTabs, DropdownMenu, SearchField, Banner, ListHeader } from "../components/primitives";
+import { EmptyState, List, ListRow, FilterTabs, DropdownMenu, SearchField, Banner } from "../components/primitives";
 import { consoleTokens } from "../lib/console/consoleTokens";
 import { ConsoleLevels, ConsoleOutput } from "../components/console/ConsoleOutput";
 import { LogNarrowMenu } from "../components/console/LogNarrowMenu";
@@ -1210,6 +1210,17 @@ export function AddonsPage({ app }: { app: AppController }) {
 
           {tabAddons.length > 0 && (
             <div className="addon-filter-row">
+            <label className="addon-pick addon-all">
+              <input
+                type="checkbox"
+                checked={shownAddons.length > 0 && shownAddons.every((one) => pickedAddons.includes(one.fileName))}
+                onChange={(event) => setPickedAddons(event.target.checked ? shownAddons.map((one) => one.fileName) : [])}
+              />
+              <span>
+                <Icon name="check" />
+              </span>
+              {tr("Select all visible")}
+            </label>
             <div className="filter-chips" role="group" aria-label={tr("Filter")}>
               {[
                 { id: "all", label: tr("All"), count: tabAddons.length },
@@ -1392,7 +1403,7 @@ export function AddonsPage({ app }: { app: AppController }) {
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 const target = event.target as HTMLElement;
-                if (target.closest("button:not(.list-main), a, .switch, .addon-ver, .addon-head")) return;
+                if (target.closest("button:not(.list-main), a, .switch, .addon-ver")) return;
                 const index = Number(target.closest<HTMLElement>("[data-addon-index]")?.dataset.addonIndex);
                 const names = laidAddons.map((one) => one.fileName);
                 if (!Number.isFinite(index) || !names[index]) return;
@@ -1441,35 +1452,6 @@ export function AddonsPage({ app }: { app: AppController }) {
                 event.stopPropagation();
               }}
             >
-              <ListHeader
-                className="addon-head"
-                leading={
-                <>
-                <label className="addon-pick" data-tip={tr("Select all visible")}>
-                  <input
-                    type="checkbox"
-                    checked={
-                      shownAddons.length > 0 &&
-                      shownAddons.every((one) =>
-                        pickedAddons.includes(one.fileName),
-                      )
-                    }
-                    onChange={(event) =>
-                      setPickedAddons(
-                        event.target.checked
-                          ? shownAddons.map((one) => one.fileName)
-                          : [],
-                      )
-                    }
-                  />
-                  <span>
-                    <Icon name="check" />
-                  </span>
-                </label>
-                </>
-                }
-                title={tr("Select all visible")}
-              />
               {boxes.map((box) => (
                 <Fragment key={box}>
                   {boxed && (
