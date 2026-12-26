@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { commands } from "../../lib/ipc";
 import type { Sent } from "../../lib/sent";
 import type { BlockArea, BlockChange, BlockLogPage, Clip, Death, Miner, OreFind, AddonStatus as GenAddonStatus, Bookmark as GenBookmark, LiveState_Serialize, LoadedChunks, PlayerSpot as GenPlayerSpot, WorldEntry as GenWorld, WorldSettings as GenWorldSettings } from "../../lib/bindings";
+import { onMonolink } from "../../lib/bridge";
 import { tr, trBack } from "../../lib/i18n";
 import { date, isOff, relativeTime } from "../../lib/format";
 import { addonKind, has, logsBlocks } from "../../lib/kinds";
@@ -124,7 +125,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const pregenHere = pregen && pregenIn(pregen.world, mapRealm) ? pregen : null;
   const [playerMenu, setPlayerMenu] = useState<{ pin: MapPin; x: number; y: number } | null>(null);
   const auto3d = useAuto3d();
-  const deepGo = useMemo(() => (auto3d && !onWeb ? { span: DEEP_SPAN, go: (x: number, z: number, span: number) => setDeep({ center: { x, z }, span }) } : null), [auto3d, onWeb]);
+  const deepGo = useMemo(() => (auto3d && !onMonolink ? { span: DEEP_SPAN, go: (x: number, z: number, span: number) => setDeep({ center: { x, z }, span }) } : null), [auto3d]);
   useEffect(() => {
     if (!onWeb && !server.remoteHost && !server.panelHost) void commands.blockSkins(server.id, []).catch(() => undefined);
   }, [onWeb, server.id, server.remoteHost, server.panelHost]);
@@ -595,7 +596,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     void (async () => {
       setView3d(null);
       if (realm !== mapRealm) await drawMap(realm);
-      if (onWeb) setMapFocus({ x: jump.x, z: jump.z, n: ++focusSerial });
+      if (onMonolink) setMapFocus({ x: jump.x, z: jump.z, n: ++focusSerial });
       else setDeep({ center: { x: jump.x, z: jump.z }, span: 96, tilted: true });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -817,7 +818,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                 onChange={changeRealm}
               />
             )}
-            {mapped && !onWeb && (
+            {mapped && !onMonolink && (
               <SegmentedControl
                 value={deep ? "3d" : "2d"}
                 options={[
@@ -997,7 +998,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   stats={server.panelHost ? null : fetchChunkStats}
                   players={server.status === "running" ? (live?.players ?? []).map((one) => one.name) : []}
                   onSendPlayer={server.status === "running" ? (name, x, z) => void sendPlayerTo(name, x, z) : null}
-                  onView3d={onWeb ? null : openDeep}
+                  onView3d={onMonolink ? null : openDeep}
                   onFilm={blockLogOn ? openFilm : null}
                   covered={!!deep}
                   onDeep={deepGo}

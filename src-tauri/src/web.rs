@@ -305,6 +305,30 @@ fn serve<S: Read + Write>(app: &AppHandle, guard: &auth::Guard, stream: &mut S, 
         return json(reader.get_mut(), 200, &serde_json::json!({ "value": token }).to_string());
     }
 
+    if let Some(rest) = path.strip_prefix("/api-map/") {
+        let parts: Vec<String> = rest.split('/').map(unescape).collect();
+        let [kind, id, ask] = parts.as_slice() else {
+            return reply(reader.get_mut(), 404, "text/plain; charset=utf-8", b"Bad map tile address.");
+        };
+        let Some(who) = guard.whose(&session) else {
+            return reply(reader.get_mut(), 401, "text/plain; charset=utf-8", b"Please sign in again.");
+        };
+        if !who.is_admin() && !who.may(id) {
+            return reply(reader.get_mut(), 403, "text/plain; charset=utf-8", b"You don't have permission for this server.");
+        }
+        if length > 8 * 1024 * 1024 {
+            return reply(reader.get_mut(), 413, "text/plain; charset=utf-8", b"The file you sent is too large.");
+        }
+        let mut body = vec![0_u8; length];
+        std::io::Read::read_exact(&mut reader, &mut body)?;
+        guard.touch(&session, Some(id.as_str()));
+        let answer = tauri::async_runtime::block_on(crate::world::tiles::map_piece(app.clone(), kind, id, ask, body));
+        return match answer {
+            Ok(bytes) => reply(reader.get_mut(), 200, "application/octet-stream", &bytes),
+            Err(error) => reply(reader.get_mut(), 500, "text/plain; charset=utf-8", error.as_bytes()),
+        };
+    }
+
     let signed_in = guard.whose(&session).is_some();
     if !signed_in && length > 16 * 1024 {
         return json(reader.get_mut(), 413, "{\"error\":\"Please sign in again.\"}");
@@ -544,6 +568,11 @@ mod tests {
         let run = source.find("crate::web_invoke(app, command, body)").expect("nothing wires it up");
 
         assert!(gate < login && login < per_server && per_server < run, "The three checks must come before running the command.");
+
+        let web = include_str!("web.rs");
+        let map = &web[web.find("strip_prefix(\"/api-map/\")").expect("the map path is gone")..];
+        let spot = |text: &str| map.find(text).unwrap_or_else(|| panic!("the map path lost {text}"));
+        assert!(spot("guard.whose(&session)") < spot("!who.may(id)") && spot("!who.may(id)") < spot("map_piece("));
 
         let from = source.find("const READS").expect("the read list is missing");
         let reads = &source[from..from + source[from..].find("];").expect("the menu did not close")];

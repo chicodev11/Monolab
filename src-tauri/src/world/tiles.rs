@@ -3,17 +3,21 @@ use crate::*;
 
 pub(crate) const TILE: u32 = 128;
 
+pub(crate) async fn map_piece(app: AppHandle, kind: &str, id: &str, ask: &str, body: Vec<u8>) -> Result<Vec<u8>, String> {
+    match kind {
+        "chunks" => world::pieces::drawn_chunks(app, id, ask).await,
+        "again" => world::pieces::redrawn_chunk(app, id, body).await,
+        _ => Err("Bad map tile address.".to_string()),
+    }
+}
+
 pub(crate) fn map_tile_protocol(app: AppHandle, request: tauri::http::Request<Vec<u8>>, responder: tauri::UriSchemeResponder) {
     tauri::async_runtime::spawn(async move {
         let uri = request.uri();
         let probe = uri.query().is_some_and(|query| query.split('&').any(|one| one == "probe"));
         let parts: Vec<String> = uri.path().trim_start_matches('/').split('/').map(web::unescape).collect();
         if let [kind, id, ask] = parts.as_slice() {
-            let answer = match kind.as_str() {
-                "chunks" => world::pieces::drawn_chunks(app, id, ask).await,
-                "again" => world::pieces::redrawn_chunk(app, id, request.body().clone()).await,
-                _ => Err("Bad map tile address.".to_string()),
-            };
+            let answer = map_piece(app, kind, id, ask, request.body().clone()).await;
             let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*").header("Cache-Control", "no-store");
             let response = match answer {
                 Ok(bytes) => builder.status(200).header("Content-Type", "application/octet-stream").body(bytes),

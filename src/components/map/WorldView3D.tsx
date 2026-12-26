@@ -2949,9 +2949,11 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           <button className={`map-tool ${eyesOn ? "" : "on"}`} aria-pressed={!eyesOn} data-tip={tr("Follow")} aria-label={tr("Follow")} onClick={() => choose({ name: watching.name, eyes: false })}>
             <Icon name="compass" />
           </button>
-          <button className={`map-tool ${eyesOn ? "on" : ""}`} aria-pressed={!!eyesOn} data-tip={tr("First person")} aria-label={tr("First person")} onClick={() => choose({ name: watching.name, eyes: true })}>
-            <Icon name="eye" />
-          </button>
+          {!onWeb && (
+            <button className={`map-tool ${eyesOn ? "on" : ""}`} aria-pressed={!!eyesOn} data-tip={tr("First person")} aria-label={tr("First person")} onClick={() => choose({ name: watching.name, eyes: true })}>
+              <Icon name="eye" />
+            </button>
+          )}
           {eyesOn && mayDrive && viewed && (
             <button className={`map-tool ${driving ? "on" : ""}`} aria-pressed={driving} data-tip={tr("Control this player")} aria-label={tr("Control this player")} onClick={wantDrive}>
               <Icon name="gamepad" />

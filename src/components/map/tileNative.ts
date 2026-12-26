@@ -1,5 +1,5 @@
 import type { BlockBox } from "../../lib/bindings";
-import { onWeb } from "../../lib/bridge";
+import { onMonolink, onWeb, webSession } from "../../lib/bridge";
 import type { Bank } from "./tileMesh";
 
 export type Cells = Uint16Array | Uint8Array;
@@ -12,7 +12,7 @@ type PieceHead = { box: BlockBox | null; ground: number | null; parts: (PartHead
 type AnswerHead = { serial: number; shapes: [number, number]; sheets: [number, string[]]; sizes: number[]; waiting: boolean };
 export type PieceAsk = { world: string; past: string; joined: boolean; chunks: [number, number][] };
 
-const HOST = "http://maptile.localhost";
+const HOST = onWeb ? "/api-map" : "http://maptile.localhost";
 export const WORDS = 6;
 const SHAPE = 24;
 const SHAPE_BITS = 12;
@@ -25,7 +25,7 @@ const AGAIN_MS = 150;
 let broken = false;
 let answered = false;
 
-export const drawsNative = () => !onWeb && !broken;
+export const drawsNative = () => !onMonolink && !broken;
 
 function headed<T>(buffer: ArrayBuffer, at: number) {
   const long = new DataView(buffer).getUint32(at, true);
@@ -110,7 +110,8 @@ async function ask(path: string, body?: Blob, tries = TRIES): Promise<ArrayBuffe
   let answer: Response;
   let found: ArrayBuffer;
   try {
-    answer = await fetch(`${HOST}/${path}`, body ? { method: "POST", body } : undefined);
+    const sent = onWeb ? { method: "POST", body: body ?? "", headers: { "X-SE-Session": webSession() } } : body ? { method: "POST", body } : undefined;
+    answer = await fetch(`${HOST}/${path}`, sent);
     found = await answer.arrayBuffer();
   } catch (failure) {
     if (tries > 1) {

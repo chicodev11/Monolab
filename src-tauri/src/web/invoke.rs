@@ -473,6 +473,31 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "slot")?,
             arg(body, "count")?,
         ))?),
+        "block_box" => {
+            ok(tauri::async_runtime::block_on(block_box(app.clone(), arg(body, "id")?, arg(body, "area")?, arg(body, "extra")?))?)
+        }
+        "block_skins" => ok(block_skins(app.clone(), arg(body, "id")?, arg(body, "names")?)?),
+        "armor_skins" => ok(armor_skins(app.clone(), arg(body, "id")?, arg(body, "keys")?)?),
+        "mob_skins" => ok(mob_skins(app.clone(), arg(body, "id")?, arg(body, "kinds")?)?),
+        "mod_mobs" => ok(mod_mobs(app.clone(), arg(body, "id")?, arg(body, "kinds")?)?),
+        "surface_tile" => ok(tauri::async_runtime::block_on(world::surface::surface_tile(
+            app.clone(),
+            arg(body, "id")?,
+            arg(body, "world")?,
+            arg(body, "rx")?,
+            arg(body, "rz")?,
+            arg(body, "step")?,
+            String::new(),
+        ))?),
+        "filled_gaps" => {
+            ok(tauri::async_runtime::block_on(filled_gaps(app.clone(), arg(body, "id")?, arg(body, "world")?, arg(body, "gaps")?))?)
+        }
+        "changed_chunks" => {
+            ok(tauri::async_runtime::block_on(changed_chunks(app.clone(), arg(body, "id")?, arg(body, "world")?, arg(body, "chunks")?))?)
+        }
+        "watch_world" => {
+            ok(tauri::async_runtime::block_on(watch_world(app.clone(), arg(body, "id")?, String::new(), arg(body, "since")?))?)
+        }
         "render_map_tile" => ok(tauri::async_runtime::block_on(render_map_tile(
             app.clone(),
             arg(body, "id")?,
