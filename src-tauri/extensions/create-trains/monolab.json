@@ -1,0 +1,7 @@
+{
+  "name": "Create railways",
+  "author": "Monolab",
+  "description": "Draws Create tracks, stations and trains on the world map.",
+  "main": "main.js",
+  "permissions": ["files:{world}/data/create/tracks.dat", "files:{world}/data/create_tracks.dat"]
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { endView } from "../../lib/map/endView";
@@ -45,6 +45,8 @@ import { SEND_MS, SETTLE_MS, TWICE_MS, deedOf, drives, newDriver, keepDrive, nex
 import { DriveKeys, keysShown, showKeys } from "./DriveKeys";
 import { EyesHud, type SlotPress } from "./EyesHud";
 import { ChunkGrid } from "./chunkGrid";
+import { LayerLines } from "./layerLines";
+import { awayFrom, drawLabels, geoOf, hitAt, num, type LabelItem, type LayerView, type ShapeHit } from "./extLayers";
 import { chunksTip } from "./chunkStats";
 import { BarPart, DockPart, useMapHub } from "./mapHub";
 import { MapPanel, ViewRow } from "./MapPanel";
@@ -162,7 +164,11 @@ const CAVE_TILT = 0.55;
 const ROOFED = 8;
 const LAND_ROOM = 6;
 
-export function WorldView3D({ serverId, serverName, world, center, span, running, far: remote, tilted = false, first = null, people, onFollow, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null, onPregen = null, onDelete = null, onAsk, onExport, showGrid, onShowGrid, chunks = null }: {
+export function WorldView3D({ serverId, serverName, world, center, span, running, far: remote, tilted = false, first = null, people, onFollow, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null, onPregen = null, onDelete = null, onAsk, onExport, showGrid, onShowGrid, chunks = null, layers, onShape, onExtensions, panels }: {
+  layers: LayerView[];
+  onShape: (hit: ShapeHit | null, x: number, y: number) => void;
+  onExtensions: () => void;
+  panels: ReactNode;
   serverId: string;
   serverName: string;
   world: string;
@@ -205,6 +211,12 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     gridRef.current = gridShow;
     showLines.current();
   }, [gridShow]);
+  const layersRef = useRef(layers);
+  const names2d = useRef<HTMLCanvasElement>(null);
+  const pickShape = useRef(onShape);
+  useEffect(() => {
+    pickShape.current = onShape;
+  }, [onShape]);
   const crossing = useRef<(block: string, x: number, z: number) => Way | null>(() => null);
   const cross = useRef(onCross);
   useEffect(() => {
@@ -445,12 +457,21 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     return [...pins.map((one) => (one.kind === "player" && !one.online && names.includes(one.label) ? { ...one, online: true } : one)), ...here];
   }, [pins, names, showPins, past]);
   const pinsRef = useRef(shownPins);
+  const showNames = useRef(showPins);
+  useEffect(() => {
+    showNames.current = showPins;
+  }, [showPins]);
   const pinEls = useRef(new Map<string, HTMLElement>());
   const putPins = useRef<() => void>(() => {});
   useEffect(() => {
     pinsRef.current = shownPins;
     putPins.current();
   }, [shownPins]);
+  useEffect(() => {
+    layersRef.current = layers;
+    showLines.current();
+    putPins.current();
+  }, [layers]);
   const pinRef = (key: string) => (element: HTMLElement | null) => {
     if (element) pinEls.current.set(key, element);
     else pinEls.current.delete(key);
@@ -1101,6 +1122,70 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         element.classList.toggle("bare", lift === null);
       }
       arrangeLabels(scene, camera, wide, high, tags);
+      nameLayers(wide, high);
+    };
+    const drawnLayers = new LayerLines();
+    const landTop = (x: number, z: number) => {
+      const top = topAt(Math.floor(x) - origin.x, Math.floor(z) - origin.z) ?? far.top(Math.floor(x), Math.floor(z));
+      return top === null ? null : Math.min(top, deep.shown ?? Infinity);
+    };
+    const layerSpot = new THREE.Vector3();
+    const seenAt = (x: number, y: number | null, z: number, wide: number, high: number) => {
+      const top = y ?? landTop(x, z) ?? ground.y;
+      return onScreen(layerSpot.set(x - origin.x, top + 0.35, z - origin.z), camera, wide, high);
+    };
+    let named = false;
+    const nameLayers = (wide: number, high: number) => {
+      const eyes = !!watchingRef.current?.eyes;
+      drawnLayers.group.visible = !eyes;
+      const canvas = names2d.current;
+      const on = !eyes && layersRef.current.length > 0;
+      if (!canvas || (!on && !named)) return;
+      named = on;
+      const ratio = window.devicePixelRatio || 1;
+      const [w, h] = [Math.round(wide * ratio), Math.round(high * ratio)];
+      if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+      const pen = canvas.getContext("2d");
+      if (!pen) return;
+      pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+      pen.clearRect(0, 0, wide, high);
+      if (!on) return;
+      const items: LabelItem[] = [];
+      for (const { layer } of layersRef.current) {
+        for (const shape of layer.shapes) {
+          if (shape.kind === "line") continue;
+          const { middle } = geoOf(shape);
+          const dot = shape.kind === "point";
+          if (!dot && Math.hypot(middle.x - origin.x - controls.target.x, middle.z - origin.z - controls.target.z) > 1_200) continue;
+          const spot = seenAt(middle.x, shape.high[0] ?? null, middle.z, wide, high);
+          if (spot) items[dot ? "unshift" : "push"]({ ...spot, text: showNames.current ? shape.label : "", color: shape.color, dot });
+        }
+      }
+      drawLabels(pen, items, wide, high);
+    };
+    const shapeUnder = (event: { clientX: number; clientY: number }, at: { x: number; y: number }, wide: number, high: number): ShapeHit | null => {
+      let best: ShapeHit | null = null;
+      let least = TAP_REACH;
+      for (const view of layersRef.current) {
+        for (const shape of view.layer.shapes) {
+          if (shape.kind === "point") {
+            const spot = seenAt(num(shape.at, 0), shape.high[0] ?? null, num(shape.at, 1), wide, high);
+            const away = spot ? Math.hypot(spot.x - at.x, spot.y - at.y) - TAP_REACH : Infinity;
+            if (away < 0 && away < least) [best, least] = [{ view, shape }, away];
+          } else if (shape.kind === "line" && shape.high.length) {
+            let last: { x: number; y: number } | null = null;
+            for (let step = 0; step * 2 + 1 < shape.at.length; step += 1) {
+              const spot = seenAt(num(shape.at, step * 2), shape.high[step] ?? null, num(shape.at, step * 2 + 1), wide, high);
+              const away = spot && last ? awayFrom(at.x, at.y, last.x, last.y, spot.x, spot.y) : Infinity;
+              if (away < 8 && away < least) [best, least] = [{ view, shape }, away];
+              last = spot;
+            }
+          }
+        }
+      }
+      if (best || !layersRef.current.length) return best;
+      const land = landUnder(event);
+      return land && hitAt(layersRef.current, land.x + 0.5, land.z + 0.5, 1.5);
     };
     const topAt = (x: number, z: number) => {
       const tile = tiles.get(`${Math.floor((x + origin.x) / unit)},${Math.floor((z + origin.z) / unit)}`);
@@ -1128,8 +1213,10 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     let placed = 0;
     const borders = new ChunkGrid();
     scene.add(borders.group);
+    scene.add(drawnLayers.group);
     showLines.current = () => {
       const at = flyer ? camera.position : controls.target;
+      if (drawnLayers.update(layersRef.current, at.x + origin.x, at.z + origin.z, `${placed},${far.landed},${deep.shown}`, origin, landTop)) draw();
       if (borders.update(gridRef.current, at.x + origin.x, at.z + origin.z, `${placed},${far.landed},${deep.shown}`, origin, (x, z) => {
         const top = topAt(x - origin.x, z - origin.z) ?? far.top(x, z);
         return top === null ? null : Math.min(top, deep.shown ?? Infinity);
@@ -2409,6 +2496,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       }
       const door = flyer ? null : portalUnder(event);
       if (door) cross.current(door);
+      else pickShape.current(shapeUnder(event, at, box.width, box.height), event.clientX, event.clientY);
     };
     const noMenu = (event: MouseEvent) => {
       event.preventDefault();
@@ -2812,6 +2900,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       showLines.current = () => {};
       shot.current = () => "";
       borders.dispose();
+      drawnLayers.dispose();
       window.clearInterval(modsTimer);
       setModsWait(false);
       dome.dispose();
@@ -2858,6 +2947,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   return (
     <div className="map-deep">
       <div ref={host} className="block-view-canvas" />
+      <canvas ref={names2d} className="map-chunks" />
       <div className="map-pins">
         {shownPins.map((pin) =>
           pin.kind === "death" ? (
@@ -2935,7 +3025,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
             </div>
           )}
         </MapPanel>
-        {!onWeb && <MapPacksPanel serverId={serverId} onChange={packsChanged} />}
+        {!onWeb && <MapPacksPanel serverId={serverId} onChange={packsChanged} onCode={onExtensions} />}
+        {panels}
       </DockPart>
       <DockPart tab="time">{!onWeb && <PastPanel serverId={serverId} world={world} far={remote} shown={past} onPick={pickPast} />}</DockPart>
       <DockPart tab="build">

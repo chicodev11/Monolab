@@ -82,6 +82,22 @@
 .dock-row strong { font-size: var(--fs-body); font-weight: 500; }
 .dock-row small { color: var(--text-3); font-size: var(--fs-label); line-height: 1.4; }
 .dock-row > :is(.button, .switch) { flex: none; }
+.map-pack { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.map-pack .checkbox { flex: 1; min-width: 0; }
+.map-pack .checkbox > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.map-pack .checkbox > span > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-pack img, .map-pack .checkbox svg { flex: none; width: 28px; height: 28px; border-radius: 6px; }
+.map-pack small { display: block; color: var(--text-2); }
+.map-layer { gap: 6px; }
+.map-layer > span { flex: 1; }
+.map-float-box.layer-card { position: fixed; z-index: 60; width: 280px; padding: 10px 10px 10px 12px; }
+.layer-card dl { display: grid; gap: 4px; margin: 8px 0 2px; font-size: var(--fs-label); }
+.layer-card dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.layer-card dt { flex: none; color: var(--text-3); }
+.layer-card dd { min-width: 0; margin: 0; overflow-wrap: anywhere; text-align: right; }
+.extension-asks { display: grid; gap: 14px; margin: 16px 0; }
+.extension-asks .checkbox > span { min-width: 0; }
+.extension-asks code { display: block; margin-top: 2px; overflow-wrap: anywhere; color: var(--text-2); font-size: var(--fs-label); }
 .dock-wish { width: 100%; padding: 10px 12px; resize: vertical; font: inherit; line-height: 1.5; }
 .dock-back { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .dock-back svg { width: 16px; height: 16px; color: var(--text-2); }

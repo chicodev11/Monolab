@@ -7,13 +7,15 @@ use std::sync::{Arc, Mutex};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 use zip::ZipArchive;
 
 use crate::app::data_root::MonolabDirs;
 use crate::app::locks::LockExt;
 use crate::app::store;
-use crate::world::blockext;
+use crate::world::blockext::{self, About};
+use crate::world::extcode::{self, BUILT_IN, BUILT_INS, MOST_CODE};
 use crate::world::modjars::{layout_of, stamp_of, Assets, ModJars, Pack};
 use crate::world::worldmap::Palette;
 use crate::{instance_by_id, instance_data_dir, is_far, ServerInstance};
@@ -27,6 +29,15 @@ const MOST_ON: usize = 16;
 struct Picked {
     #[serde(default)]
     on: Vec<String>,
+    #[serde(default)]
+    grants: HashMap<String, Grant>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Grant {
+    print: String,
+    permissions: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -40,6 +51,21 @@ pub struct MapPack {
     pub of_server: bool,
     pub author: String,
     pub extension: bool,
+    pub built_in: bool,
+    pub code: Option<CodeNeeds>,
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type)]
+pub struct CodeNeeds {
+    pub print: String,
+    pub permissions: Vec<String>,
+    pub granted: Option<Vec<String>>,
+}
+
+struct Code {
+    text: String,
+    print: String,
+    permissions: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -116,17 +142,33 @@ struct Described {
     author: String,
     icon: Option<String>,
     extension: bool,
+    code: Option<Code>,
+}
+
+fn code_of(about: &About, text: String) -> Code {
+    let print = Sha256::digest(format!("{}\n{text}", about.permissions.join("\n")));
+    Code { print: print.iter().map(|one| format!("{one:02x}")).collect(), permissions: about.permissions.clone(), text }
+}
+
+fn built_in(id: &str) -> Option<(About, Code)> {
+    let one = BUILT_INS.iter().find(|one| one.id == id)?;
+    let about: About = serde_json::from_str(one.about).ok()?;
+    let code = code_of(&about, one.code.to_string());
+    Some((about, code))
 }
 
 fn describe(path: &Path) -> Option<Described> {
     let mut zip = ZipArchive::new(fs::File::open(path).ok()?).ok()?;
     let names: Vec<String> = zip.file_names().filter_map(|name| name.ok().map(|one| one.into_owned())).collect();
     let layout = layout_of(&mut zip, &names, 0);
-    if layout.files.is_empty() {
+    let own = zip.bytes(&format!("{}{}", layout.root, blockext::ABOUT)).and_then(|bytes| serde_json::from_slice::<About>(&bytes).ok());
+    let code = own.as_ref().filter(|own| own.main.ends_with(".js")).and_then(|own| {
+        let bytes = zip.bytes(&format!("{}{}", layout.root, own.main)).filter(|bytes| bytes.len() <= MOST_CODE)?;
+        Some(code_of(own, String::from_utf8(bytes).ok()?))
+    });
+    if layout.files.is_empty() && code.is_none() {
         return None;
     }
-    let own =
-        zip.bytes(&format!("{}{}", layout.root, blockext::ABOUT)).and_then(|bytes| serde_json::from_slice::<blockext::About>(&bytes).ok());
     let extension = own.is_some() || layout.files.iter().any(|(inside, _)| blockext::is_shape(inside));
     let own = own.unwrap_or_default();
     let about = match own.description.is_empty() {
@@ -142,7 +184,7 @@ fn describe(path: &Path) -> Option<Described> {
     let name = plain(&own.name);
     let version = plain(&own.version);
     let name = if name.is_empty() || version.is_empty() { name } else { format!("{name} {version}") };
-    Some(Described { name, about: plain(&about), author: plain(&own.author), icon, extension })
+    Some(Described { name, about: plain(&about), author: plain(&own.author), icon, extension, code })
 }
 
 fn broken_shape(path: &Path) -> Option<String> {
@@ -163,12 +205,40 @@ fn list(app: &AppHandle, instance: &ServerInstance) -> Result<Vec<MapPack>, Stri
     let mut found: Vec<MapPack> = ids
         .into_iter()
         .filter_map(|id| {
-            let Described { name, about, author, icon, extension } = describe(&place_of(&library, server.as_deref(), &id)?)?;
+            let Described { name, about, author, icon, extension, code } = describe(&place_of(&library, server.as_deref(), &id)?)?;
             let file = id.strip_prefix(OF_SERVER).unwrap_or(&id);
             let name = if name.is_empty() { plain(&file[..file.len() - 4]) } else { name };
-            Some(MapPack { name, about, icon, on: picked.on.contains(&id), of_server: id.starts_with(OF_SERVER), author, extension, id })
+            Some(MapPack {
+                name,
+                about,
+                icon,
+                on: picked.on.contains(&id),
+                of_server: id.starts_with(OF_SERVER),
+                author,
+                extension,
+                built_in: false,
+                code: code.map(|code| picked.needs(&id, code)),
+                id,
+            })
         })
         .collect();
+    found.extend(BUILT_INS.iter().filter(|one| picked.on.iter().any(|id| id == one.id) || extcode::seen_here(instance, one)).filter_map(
+        |one| {
+            let (about, code) = built_in(one.id)?;
+            Some(MapPack {
+                id: one.id.into(),
+                name: about.name,
+                about: about.description,
+                icon: None,
+                on: picked.on.iter().any(|id| id == one.id),
+                of_server: false,
+                author: about.author,
+                extension: true,
+                built_in: true,
+                code: Some(picked.needs(one.id, code)),
+            })
+        },
+    ));
     found.sort_by_key(|one| picked.on.iter().position(|id| *id == one.id).unwrap_or(usize::MAX));
     Ok(found)
 }
@@ -267,6 +337,10 @@ fn keep_copy(library: &Path, from: &Path) -> Result<String, String> {
     if !is_pack_name(&name) || !meta.is_file() || meta.len() > MOST_PACK || describe(from).is_none() {
         return Err(format!("{name} is not a resource pack."));
     }
+    let asks = describe(from).and_then(|one| one.code).map(|code| code.permissions).unwrap_or_default();
+    if let Some(ask) = extcode::bad_ask(&asks) {
+        return Err(format!("The extension asks for a permission Monolab doesn't have: {ask}"));
+    }
     if let Some(problem) = broken_shape(from) {
         return Err(format!("The extension has a mistake in {problem}"));
     }
@@ -290,11 +364,67 @@ fn keep_copy(library: &Path, from: &Path) -> Result<String, String> {
     Ok(picked)
 }
 
+impl Picked {
+    fn granted(&self, id: &str, code: &Code) -> Option<Vec<String>> {
+        let grant = self.grants.get(id).filter(|grant| grant.print == code.print)?;
+        Some(grant.permissions.iter().filter(|one| code.permissions.contains(one)).cloned().collect())
+    }
+
+    fn needs(&self, id: &str, code: Code) -> CodeNeeds {
+        CodeNeeds { granted: self.granted(id, &code), print: code.print, permissions: code.permissions }
+    }
+}
+
+fn find_code(app: &AppHandle, instance: &ServerInstance, id: &str) -> Result<Code, String> {
+    let found = match id.starts_with(BUILT_IN) {
+        true => built_in(id).map(|(_, code)| code),
+        false => place_of(&library(app)?, server_folder(instance).as_deref(), id).and_then(|path| describe(&path)?.code),
+    };
+    found.ok_or_else(|| "Could not find that extension.".to_string())
+}
+
+pub fn allowed_code(app: &AppHandle, instance: &ServerInstance, id: &str) -> Result<(String, Vec<String>), String> {
+    let picked: Picked = store::read_or_default(&picks_file(app, &instance.id)?);
+    let code = find_code(app, instance, id)?;
+    let granted = picked.granted(id, &code).filter(|_| picked.on.iter().any(|one| one == id));
+    granted.map(|granted| (code.text, granted)).ok_or_else(|| "Allow this extension first.".to_string())
+}
+
+fn save_picked(app: &AppHandle, id: &str, picked: &Picked) -> Result<(), String> {
+    let text = serde_json::to_string(picked).map_err(|error| error.to_string())?;
+    store::write(&picks_file(app, id)?, &text).map_err(|error| format!("Could not save the resource pack: {error}"))
+}
+
 fn save_picks(app: &AppHandle, id: &str, on: Vec<String>) -> Result<(), String> {
     let mut seen = HashSet::new();
     let on: Vec<String> = on.into_iter().filter(|one| seen.insert(one.clone())).take(MOST_ON).collect();
-    let text = serde_json::to_string(&Picked { on }).map_err(|error| error.to_string())?;
-    store::write(&picks_file(app, id)?, &text).map_err(|error| format!("Could not save the resource pack: {error}"))
+    let Picked { grants, .. } = store::read_or_default(&picks_file(app, id)?);
+    save_picked(app, id, &Picked { on, grants })
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn allow_extension(
+    app: AppHandle,
+    id: String,
+    pack: String,
+    print: String,
+    permissions: Vec<String>,
+) -> Result<Vec<MapPack>, String> {
+    let instance = instance_by_id(&app, &id)?;
+    let code = find_code(&app, &instance, &pack)?;
+    if code.print != print || extcode::bad_ask(&code.permissions).is_some() {
+        return Err("The extension changed. Look at its permissions again.".into());
+    }
+    let mut picked: Picked = store::read_or_default(&picks_file(&app, &id)?);
+    let permissions = permissions.into_iter().filter(|one| code.permissions.contains(one)).collect();
+    picked.grants.insert(pack.clone(), Grant { print, permissions });
+    if !picked.on.contains(&pack) {
+        picked.on.insert(0, pack);
+        picked.on.truncate(MOST_ON);
+    }
+    save_picked(&app, &id, &picked)?;
+    list(&app, &instance)
 }
 
 #[tauri::command(async)]
@@ -309,7 +439,9 @@ pub(crate) fn map_packs(app: AppHandle, id: String) -> Result<Vec<MapPack>, Stri
 pub(crate) fn set_map_packs(app: AppHandle, id: String, on: Vec<String>) -> Result<Vec<MapPack>, String> {
     let instance = instance_by_id(&app, &id)?;
     let (library, server) = (library(&app)?, server_folder(&instance));
-    let real = |one: &String| place_of(&library, server.as_deref(), one).is_some_and(|path| path.is_file());
+    let real = |one: &String| {
+        BUILT_INS.iter().any(|known| known.id == one) || place_of(&library, server.as_deref(), one).is_some_and(|path| path.is_file())
+    };
     save_picks(&app, &id, on.into_iter().filter(real).collect())?;
     list(&app, &instance)
 }
@@ -340,8 +472,10 @@ pub(crate) fn remove_map_pack(app: AppHandle, id: String, pack: String) -> Resul
     if path.is_file() {
         fs::remove_file(&path).map_err(|error| format!("Could not remove the resource pack: {error}"))?;
     }
-    let picked: Picked = store::read_or_default(&picks_file(&app, &id)?);
-    save_picks(&app, &id, picked.on.into_iter().filter(|one| *one != pack).collect())?;
+    let mut picked: Picked = store::read_or_default(&picks_file(&app, &id)?);
+    picked.on.retain(|one| *one != pack);
+    picked.grants.remove(&pack);
+    save_picked(&app, &id, &picked)?;
     list(&app, &instance)
 }
 

@@ -40,12 +40,6 @@
 .map-panel p { margin: 0; color: var(--text-2); }
 .xray-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .xray-kinds .checkbox { font-size: var(--fs-label); }
-.map-pack { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.map-pack .checkbox { flex: 1; min-width: 0; }
-.map-pack .checkbox > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.map-pack .checkbox > span > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-pack img, .map-pack .checkbox svg { flex: none; width: 28px; height: 28px; border-radius: 6px; }
-.map-pack small { display: block; color: var(--text-2); }
 .past-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .past-record { min-height: 32px; }
 .past-switch { display: flex; align-items: center; gap: 8px; }

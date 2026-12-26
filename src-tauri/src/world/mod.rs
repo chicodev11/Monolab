@@ -11,6 +11,7 @@ mod createdeco;
 mod createparts;
 pub mod deco;
 pub mod digest;
+pub mod extcode;
 mod geckolib;
 pub mod keep;
 pub mod mappacks;

@@ -48,6 +48,7 @@ use studio::host::*;
 use web::commands::*;
 use web::invoke::*;
 use world::commands::*;
+use world::extcode::*;
 use world::mappacks::*;
 use world::ores::*;
 use world::past::*;

@@ -47,6 +47,10 @@ import { MapShareDialog } from "../dialogs/MapShareDialog";
 import { TrimDialog } from "../dialogs/TrimDialog";
 import { PregenDialog } from "../dialogs/PregenDialog";
 import { MarksPanel } from "../panels/MarksPanel";
+import { MapPacksPanel } from "../map/MapPacksPanel";
+import { LayerCard, LayersPanel } from "../map/MapLayers";
+import { boxOf, layersIn, type LayerView, type ShapeHit } from "../map/extLayers";
+import { useMapExtensions } from "../map/useMapExtensions";
 
 const WorldMap = lazy(() => import("../map/WorldMap").then((module) => ({ default: module.WorldMap })));
 const WorldView3D = lazy(() => import("../map/WorldView3D").then((module) => ({ default: module.WorldView3D })));
@@ -184,6 +188,9 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [mapChunksOn, setMapChunksOn] = useState(false);
   const [loadedChunks, setLoadedChunks] = useState<LoadedChunks | null>(null);
   const [playerSpots, setPlayerSpots] = useState<PlayerSpot[]>([]);
+  const [picked, setPicked] = useState<{ hit: ShapeHit; x: number; y: number } | null>(null);
+  const pickShape = useCallback((hit: ShapeHit | null, x: number, y: number) => setPicked(hit && { hit, x, y }), []);
+  const closeShape = useCallback(() => setPicked(null), []);
   const [deathsOn, setDeathsOn] = useState(deathsShown);
   const [recorded, setRecorded] = useState<Death[]>([]);
   const [hiddenDeaths, setHiddenDeaths] = useState<string[]>([]);
@@ -192,6 +199,14 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [heads, setHeads] = useState<Record<string, string>>({});
   const [liveHeads, setLiveHeads] = useState<Record<string, string>>({});
   const [live, setLive] = useState<LiveState_Serialize | null>(null);
+  const extensions = useMapExtensions(server.id, !onWeb && !onMonolink, () =>
+    (live?.players ?? []).flatMap((one) => (one.x === null || one.z === null ? [] : [{ name: one.name, world: one.world ?? "minecraft:overworld", x: one.x, y: one.y, z: one.z }])),
+  );
+  const shownLayers = useMemo(
+    () => layersIn(extensions.layers.filter((one) => !extensions.hidden.includes(one.key)), worldOfRealm(mapRealm)),
+    [extensions.layers, extensions.hidden, mapRealm],
+  );
+  useEffect(() => setPicked(null), [mapRealm]);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [markForm, setMarkForm] = useState({ name: "", dimension: "overworld", x: "0", y: "64", z: "0", note: "" });
   const [marksOpen, setMarksOpen] = useState(false);
@@ -693,6 +708,15 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   }));
 
   const vanillaRealm = ["overworld", "nether", "end"].includes(mapRealm);
+  const goLayer = (view: LayerView) => {
+    const box = boxOf(layersIn([view], worldOfRealm(mapRealm))[0]?.layer.shapes ?? []);
+    if (!box) return;
+    const [x, z] = [Math.round((box[0] + box[2]) / 2), Math.round((box[1] + box[3]) / 2)];
+    if (deep) goToDeath({ x, z });
+    else setMapFocus({ x, z, span: Math.max(DEEP_SPAN + 128, Math.max(box[2] - box[0], box[3] - box[1]) * 1.3), n: ++focusSerial });
+  };
+  const layerPanels = <LayersPanel extensions={extensions} world={worldOfRealm(mapRealm)} onGo={goLayer} />;
+
   const askPregen = has(server.core, "pregen") && vanillaRealm
     ? (area: MapArea) => {
         setPregenArea({
@@ -1001,6 +1025,12 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   showPins={showPins}
                   onShowPins={setShowPins}
                   dots={blockDots}
+                  overlays={shownLayers}
+                  onShape={pickShape}
+                  panels={<>
+                    {!onWeb && !onMonolink && <MapPacksPanel serverId={server.id} onCode={extensions.reload} />}
+                    {layerPanels}
+                  </>}
                   focus={mapFocus}
                   onPick={(x, z) => void bookmarkSpot(x, z)}
                   onExport={(png) => void saveMapPng(png)}
@@ -1036,6 +1066,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
             ) : (
               <EmptyState icon="map" title={tr("This dimension hasn't been generated yet.")} hint={tr("Players need to visit it first, or pre-generate it.")} />
             )}
+            {picked && <LayerCard hit={picked.hit} x={picked.x} y={picked.y} onClose={closeShape} />}
             {playerMenu && (
               <ContextMenu
                 x={playerMenu.x}
@@ -1099,6 +1130,10 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   running={server.status === "running"}
                   far={far}
                   spots={playerSpots}
+                  layers={shownLayers}
+                  onShape={pickShape}
+                  onExtensions={extensions.reload}
+                  panels={layerPanels}
                   pins={[...deathPins, ...mapPins]}
                   showPins={showPins}
                   onShowPins={setShowPins}

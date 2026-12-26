@@ -36,6 +36,7 @@ fastnbt = "2.6.3"
 monolab-nbt = { path = "../crates/nbt" }
 studio-format = { path = "../crates/studio-format" }
 flate2 = "1.1.9"
+rquickjs = "0.15.0"
 tar = "0.4"
 image = "0.25.10"
 base64 = "0.23.1"

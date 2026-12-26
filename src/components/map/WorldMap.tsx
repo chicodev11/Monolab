@@ -4,7 +4,7 @@ import { tr } from "../../lib/i18n";
 import { Icon } from "../ui/Icon";
 import type { Pregen } from "./pregen";
 import { lastViews } from "./views";
-import { memo, type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MapPin } from "./pins";
 import { useLivePins, useSmoothPins } from "./pins";
 import { PinBody, deathName, pinClass } from "./MapPins";
@@ -14,6 +14,8 @@ import { MapPanel, ViewRow } from "./MapPanel";
 import { Dropdown } from "../ui/Dropdown";
 import { chunksTip } from "./chunkStats";
 import { AreaCard } from "./AreaCard";
+import { LayerCanvas } from "./MapLayers";
+import { hitAt, type LayerView, type ShapeHit } from "./extLayers";
 import { METRICS, colorOf, formatValue, gradient, makeScale, metricHint, metricLabel, type Metric, type Scale, type StatFetch, type StatGrid } from "./chunkStats";
 
 const TILE = 128;
@@ -147,7 +149,13 @@ export function WorldMap({
   onFilm,
   covered = false,
   onAskBuild = null,
+  overlays,
+  onShape,
+  panels,
 }: {
+  overlays: LayerView[];
+  onShape: (hit: ShapeHit | null, x: number, y: number) => void;
+  panels: ReactNode;
   pins: MapPin[];
   onPick?: (x: number, z: number) => void;
   fetchTile: TileFetch;
@@ -829,7 +837,9 @@ export function WorldMap({
           if (!held.moved) {
             setArea(null);
             setStay(null);
-          }
+            const rect = event.currentTarget.getBoundingClientRect();
+            onShape(hitAt(overlays, corner.x + (event.clientX - rect.left) * bpp, corner.z + (event.clientY - rect.top) * bpp, 7 * bpp), event.clientX, event.clientY);
+          } else onShape(null, 0, 0);
         }}
         onPointerLeave={() => setWhere(null)}
       >
@@ -839,6 +849,7 @@ export function WorldMap({
         <canvas ref={statCanvas} className="map-chunks" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
         <canvas ref={gridCanvas} className="map-chunks" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
         <canvas ref={overlay} className="map-chunks" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
+        <LayerCanvas layers={overlays} corner={corner} bpp={bpp} size={size} names={showPins} />
         <canvas ref={dotCanvas} className="map-chunks" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
         {pregen?.area && pregen.state !== "finished" && (() => {
           const { x, z, rx, rz, round } = pregen.area;
@@ -945,6 +956,7 @@ export function WorldMap({
               <ViewRow label={tr("Chunk borders")} hint={tr("Thick lines are region files (512 blocks)")} checked={showGrid} onChange={() => onShowGrid(!showGrid)} />
               {chunks && <ViewRow label={tr("Loaded chunks")} hint={chunksTip(chunks)} checked={chunks.on} onChange={chunks.toggle} />}
             </MapPanel>
+            {panels}
           </DockPart>
         </>
       )}

@@ -377,6 +377,8 @@ export const commands = {
 	setMapPacks: (id: string, on: string[]) => __TAURI_INVOKE<MapPack[]>("set_map_packs", { id, on }),
 	addMapPacks: (id: string, paths: string[]) => __TAURI_INVOKE<MapPack[]>("add_map_packs", { id, paths }),
 	removeMapPack: (id: string, pack: string) => __TAURI_INVOKE<MapPack[]>("remove_map_pack", { id, pack }),
+	allowExtension: (id: string, pack: string, print: string, permissions: string[]) => __TAURI_INVOKE<MapPack[]>("allow_extension", { id, pack, print, permissions }),
+	runExtension: (id: string, pack: string, language: string, players: ExtPlayer[]) => __TAURI_INVOKE<ExtDrawing>("run_extension", { id, pack, language, players }),
 	mapChanges: (id: string, realm: string | null) => __TAURI_INVOKE<([number, number])[]>("map_changes", { id, realm }),
 	listEventDays: (id: string) => __TAURI_INVOKE<string[]>("list_event_days", { id }),
 	perfHistory: (id: string, day: string) => __TAURI_INVOKE<GameEvent_Serialize[]>("perf_history", { id, day }),
@@ -1338,6 +1340,12 @@ export type CloudInfo = {
 	last: string,
 };
 
+export type CodeNeeds = {
+	print: string,
+	permissions: string[],
+	granted: string[] | null,
+};
+
 export type CodexModel = {
 	slug: string,
 	name: string,
@@ -1566,6 +1574,39 @@ export type Enchantment = {
 export type EntityKind = {
 	type: string,
 	count: number,
+};
+
+export type ExtDrawing = {
+	layers: ExtLayer[],
+	again: number,
+};
+
+export type ExtKind = "point" | "line" | "area" | "chunks";
+
+export type ExtLayer = {
+	id: string,
+	name: string,
+	note: string,
+	shapes: ExtShape[],
+};
+
+export type ExtPlayer = {
+	name: string,
+	world: string,
+	x: number | null,
+	y: number | null,
+	z: number | null,
+};
+
+export type ExtShape = {
+	kind: ExtKind,
+	world: string,
+	at: (number | null)[],
+	high: (number | null)[],
+	color: string,
+	width: number,
+	label: string,
+	info: ([string, string])[],
 };
 
 export type FetchedMods = {
@@ -2151,6 +2192,8 @@ export type MapPack = {
 	ofServer: boolean,
 	author: string,
 	extension: boolean,
+	builtIn: boolean,
+	code: CodeNeeds | null,
 };
 
 export type MapWebView = {

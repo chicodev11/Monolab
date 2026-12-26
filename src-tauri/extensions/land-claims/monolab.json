@@ -1,0 +1,11 @@
+{
+  "name": "Land claims",
+  "author": "Monolab",
+  "description": "Shows who owns land: Open Parties and Claims, and WorldGuard regions.",
+  "main": "main.js",
+  "permissions": [
+    "files:{world}/data/openpartiesandclaims/player-claims/*.nbt",
+    "files:plugins/WorldGuard/worlds/*/regions.yml",
+    "files:usercache.json"
+  ]
+}

@@ -18,6 +18,8 @@ pub struct About {
     pub version: String,
     pub author: String,
     pub description: String,
+    pub main: String,
+    pub permissions: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
