@@ -62,7 +62,7 @@ import { useModpack } from "./useModpack";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/settings/density";
 import { used, bytes, statusInfo, shownStatus, isImage, isViewable, isOff } from "../lib/format";
-import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AppSettings, ArchiveProgress, BrowseEntry, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, Finding, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, ModalStack, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, Resource, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, fallbackVersions, isHomeTool, isClientOnly, modalShell, nextModal, toolAllowed, usesMarket, canTest } from "./shared";
+import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AppSettings, ArchiveProgress, BrowseEntry, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, ModalStack, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, Resource, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, fallbackVersions, isHomeTool, isClientOnly, modalShell, nextModal, toolAllowed, usesMarket, canTest } from "./shared";
 import { useFlag } from "../lib/settings/alpha";
 import { tellDesktop } from "../lib/settings/desktopNotice";
 import { pressed } from "../lib/settings/shortcuts";
@@ -859,8 +859,6 @@ export function useAppController() {
   const [addon, setAddon] = useState<AddonStatus | null>(null);
 
   const [backupOpen, setBackupOpen] = useState<string | null>(null);
-  const [findings, setFindings] = useState<Finding[] | null>(null);
-  const [precheckFor, setPrecheckFor] = useState<Instance | null>(null);
   const [compact, setCompactState] = useState(readCompact);
   const [languageLabels, setLanguageLabels] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -1697,7 +1695,7 @@ ${payload.plugin}`;
   }, [settings.discordPresence, presenceKey, discordAvailable]);
   const { appReleases, checkForUpdate, installAppVersion, installUpdate, pickedRelease, setAppReleases, setPickedRelease, setUpdateSnoozed, updateSnoozed } = useAppUpdate({ appVersion, confirmAction, instancesRef, modal, setError, setNotice, settingsRef, setUpdateState, updateState });
   const [consoleWatch, setConsoleWatch] = useState<{ id: string; until: number } | null>(null);
-  const { dragInstance, dropInstance, duplicateInstance, forceStop, grabInstance, makeTestServer, renameInstance, restartingId, restartInstance, restoreTrashInstance, saveInstanceOrder, toggle, trashInstance } = useServerActions({ askText, call, confirmAction, draggedJustNow, filter, grabRef, instancesRef, loadTool, page, refresh, selected, setArrivingServerId, setConsoleWatch, setDraggedInstanceId, setDragX, setDragY, setError, setFindings, setInstances, setModal, setNotice, setPage, setPrecheckFor, setSelectedId, setStartingServer, tool });
+  const { dragInstance, dropInstance, duplicateInstance, forceStop, grabInstance, makeTestServer, renameInstance, restartingId, restartInstance, restoreTrashInstance, saveInstanceOrder, toggle, trashInstance } = useServerActions({ askText, call, confirmAction, draggedJustNow, filter, grabRef, instancesRef, loadTool, page, refresh, selected, setArrivingServerId, setConsoleWatch, setDraggedInstanceId, setDragX, setDragY, setError, setInstances, setNotice, setPage, setSelectedId, setStartingServer, tool });
   async function purgeTrash(entry: TrashEntry) {
     if (
       !(await confirmAction(
@@ -2766,7 +2764,6 @@ ${payload.plugin}`;
     fileView,
     filesOwner,
     filter,
-    findings,
     flashCopied,
     forceStop,
     forgetTab,
@@ -3089,8 +3086,6 @@ ${payload.plugin}`;
     setFileSaved,
     setFileView,
     setFilter,
-    setFindings,
-    precheckFor,
     setForm,
     setGroupDraft,
     setHeldHints,

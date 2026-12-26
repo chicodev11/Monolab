@@ -21,7 +21,6 @@ import { CommandPalette } from "./components/CommandPalette";
 import { HomeRail } from "./app/Rails";
 import { ServerScreen } from "./app/ServerScreen";
 import { ServerListScreen } from "./app/ServerListScreen";
-import { PrecheckModal } from "./app/modals/Precheck";
 import { JavaModal } from "./app/modals/Java";
 import { WebAccountModal, WebPanelModal } from "./app/modals/WebPanel";
 import { HydroModal } from "./app/modals/Hydro";
@@ -199,7 +198,6 @@ function App() {
               </button>
             )}
             <PanelTitle app={layer === modal ? app : { ...app, modal: layer }} />
-            <PrecheckModal app={layer === modal ? app : { ...app, modal: layer }} />
             <JavaModal app={layer === modal ? app : { ...app, modal: layer }} />
             <WebAccountModal app={layer === modal ? app : { ...app, modal: layer }} />
             <WebPanelModal app={layer === modal ? app : { ...app, modal: layer }} />

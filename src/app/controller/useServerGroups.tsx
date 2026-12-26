@@ -6,7 +6,7 @@ import { onMonolink } from "../../lib/bridge";
 import { type ContextItem } from "../../components/ui/ContextMenu";
 import { tr, trBack } from "../../lib/i18n";
 import { isOff } from "../../lib/format";
-import { Finding, Instance, NO_GROUP } from "../shared";
+import { Instance, NO_GROUP } from "../shared";
 
 type ServerGroupsNeeds = {
   askText: (title: string, label: string, value: string, confirmLabel: string, danger?: boolean) => Promise<string | null>;
@@ -120,15 +120,10 @@ export function useServerGroups({ askText, call, confirmAction, filter, homeView
     const skipped: string[] = [];
     await call(async () => {
       for (const one of waiting) {
-        const found = await commands.precheckInstance(one.id).catch(() => [] as Finding[]);
-        if (found.length) {
-          skipped.push(`${one.name} (${trBack(found[0].title)})`);
-          continue;
-        }
-        await commands.startInstance(one.id);
+        await commands.startInstance(one.id).catch((cause) => skipped.push(`${one.name} (${trBack(String(cause))})`));
       }
     });
-    if (skipped.length) setError(tr("{0} need a check before starting. Start them one by one.", [skipped.join(", ")]));
+    if (skipped.length) setError(tr("Couldn't start {0}.", [skipped.join(", ")]));
   }
   async function stopGroup(members: Instance[]) {
     const running = members.filter((one) => one.status === "running");

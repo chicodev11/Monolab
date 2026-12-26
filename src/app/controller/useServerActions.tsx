@@ -3,7 +3,7 @@ import { useState } from "react";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
 import { logStore } from "../../lib/console/logStore";
-import { CONSOLE_WAIT_MS, Finding, Instance, Modal, Tool, TrashEntry } from "../shared";
+import { CONSOLE_WAIT_MS, Instance, Tool, TrashEntry } from "../shared";
 
 type ServerActionsNeeds = {
   askText: (title: string, label: string, value: string, confirmLabel: string, danger?: boolean) => Promise<string | null>;
@@ -23,18 +23,15 @@ type ServerActionsNeeds = {
   setDragX: Dispatch<SetStateAction<number | null>>;
   setDragY: Dispatch<SetStateAction<number | null>>;
   setError: Dispatch<SetStateAction<string | null>>;
-  setFindings: Dispatch<SetStateAction<Finding[] | null>>;
   setInstances: Dispatch<SetStateAction<Instance[]>>;
-  setModal: (next: Modal) => void;
   setNotice: Dispatch<SetStateAction<string | null>>;
   setPage: Dispatch<SetStateAction<"home" | "instance">>;
-  setPrecheckFor: Dispatch<SetStateAction<Instance | null>>;
   setSelectedId: Dispatch<SetStateAction<string | null>>;
   setStartingServer: Dispatch<SetStateAction<{ id: string; name: string; at: number; done?: boolean; } | null>>;
   tool: Tool;
 };
 
-export function useServerActions({ askText, call, confirmAction, draggedJustNow, filter, grabRef, instancesRef, loadTool, page, refresh, selected, setArrivingServerId, setConsoleWatch, setDraggedInstanceId, setDragX, setDragY, setError, setFindings, setInstances, setModal, setNotice, setPage, setPrecheckFor, setSelectedId, setStartingServer, tool }: ServerActionsNeeds) {
+export function useServerActions({ askText, call, confirmAction, draggedJustNow, filter, grabRef, instancesRef, loadTool, page, refresh, selected, setArrivingServerId, setConsoleWatch, setDraggedInstanceId, setDragX, setDragY, setError, setInstances, setNotice, setPage, setSelectedId, setStartingServer, tool }: ServerActionsNeeds) {
   const [restartingId, setRestartingId] = useState<string | null>(null);
   async function restartInstance(instance: Instance) {
     if (
@@ -61,7 +58,7 @@ export function useServerActions({ askText, call, confirmAction, draggedJustNow,
       return;
     await call(() => commands.forceStopInstance(instance.id));
   }
-  async function toggle(instance: Instance, skipCheck = false) {
+  async function toggle(instance: Instance) {
     if (instance.checking) {
       setNotice(tr("Still checking whether {0} is running — try again in a moment.", [instance.name]));
       return;
@@ -71,15 +68,6 @@ export function useServerActions({ askText, call, confirmAction, draggedJustNow,
       return;
     }
     const starting = instance.status !== "running";
-    if (starting && !skipCheck) {
-      const found = await commands.precheckInstance(instance.id).catch(() => [] as Finding[]);
-      if (found.length) {
-        setFindings(found);
-        setPrecheckFor(instance);
-        setModal("precheck");
-        return;
-      }
-    }
     if (starting) {
       setStartingServer({ id: instance.id, name: instance.name, at: Date.now() });
       logStore.clear(instance.id);

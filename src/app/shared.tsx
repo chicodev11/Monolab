@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import type { InstanceView as GenInstance, WebPanelView as GenWebPanelView, WebAccountView as GenWebAccount, CoreBuild as GenCoreBuild, AddonStatus as GenAddonStatus, LiveState_Serialize as GenLiveState, ServerLogEvent as GenLog, ResourceSnapshot as GenResource, PingSnapshot as GenPing, AddonReport as GenAddonReport, AddonUpdate as GenAddonUpdate, InstallPlan as GenInstallPlan, AppSettings as GenAppSettings, CoreBuildNews as GenCoreBuildNews, JavaRuntime as GenJavaRuntime, Task as GenTask, Waiting as GenWaitingAddon, AddonAddResult as GenAddonAddResult, JavaProcess as GenJavaProcess, Pack as GenCfPack, CatalogHit as GenCatalogHit, ProjectDetail as GenProjectDetail, GalleryItem as GenGalleryItem, TrashFile as GenTrashFile, AddonVersion as GenAddonVersion, AddonEntry as GenAddon, UpgradeHistoryEntry as GenUpgradeHistory, BrowseEntry as GenBrowseEntry, MrpackFileEntry as GenMrpackEntry, Finding as GenFinding, TrashEntry as GenTrashEntry, CommandBook as GenCommandBook } from "../lib/bindings";
+import type { InstanceView as GenInstance, WebPanelView as GenWebPanelView, WebAccountView as GenWebAccount, CoreBuild as GenCoreBuild, AddonStatus as GenAddonStatus, LiveState_Serialize as GenLiveState, ServerLogEvent as GenLog, ResourceSnapshot as GenResource, PingSnapshot as GenPing, AddonReport as GenAddonReport, AddonUpdate as GenAddonUpdate, InstallPlan as GenInstallPlan, AppSettings as GenAppSettings, CoreBuildNews as GenCoreBuildNews, JavaRuntime as GenJavaRuntime, Task as GenTask, Waiting as GenWaitingAddon, AddonAddResult as GenAddonAddResult, JavaProcess as GenJavaProcess, Pack as GenCfPack, CatalogHit as GenCatalogHit, ProjectDetail as GenProjectDetail, GalleryItem as GenGalleryItem, TrashFile as GenTrashFile, AddonVersion as GenAddonVersion, AddonEntry as GenAddon, UpgradeHistoryEntry as GenUpgradeHistory, BrowseEntry as GenBrowseEntry, MrpackFileEntry as GenMrpackEntry, TrashEntry as GenTrashEntry, CommandBook as GenCommandBook } from "../lib/bindings";
 import type { Sent } from "../lib/sent";
 import { CoreIcon } from "../components/ui/CoreIcon";
 import type { PanelView } from "../components/remote/PanelServerTools";
@@ -50,7 +50,6 @@ export type Addon = Sent<GenAddon>;
 export type UpgradeHistory = Sent<GenUpgradeHistory>;
 export type BrowseEntry = Sent<GenBrowseEntry>;
 export type MrpackEntry = Sent<GenMrpackEntry>;
-export type Finding = Sent<GenFinding>;
 export type TrashEntry = Sent<GenTrashEntry>;
 export type CommandBook = Sent<GenCommandBook>;
 
@@ -62,7 +61,6 @@ export type Modal =
   | "web"
   | "monolink"
   | "java"
-  | "precheck"
   | "mrpack"
   | "hydro"
   | "sftp"
@@ -70,7 +68,6 @@ export type Modal =
 export const modalShell: Record<Modal, string> = {
   none: "",
   mrpack: "mid",
-  precheck: "narrow",
   create: "mid",
   java: "mid",
   tasks: "as-panel",
