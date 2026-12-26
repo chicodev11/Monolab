@@ -26,6 +26,7 @@ type ServerCardsNeeds = {
   onNode: boolean;
   openExternal: (url: string) => Promise<void>;
   openServerFolder: (instance: Instance) => Promise<void>;
+  openVersionDialog: () => Promise<void>;
   removeAddon: () => Promise<void>;
   renameInstance: (instance: Instance) => Promise<void>;
   restartInstance: (instance: Instance) => Promise<void>;
@@ -41,10 +42,11 @@ type ServerCardsNeeds = {
   teamHere: string[];
   toggle: (instance: Instance, skipCheck?: boolean) => Promise<void>;
   tool: Tool;
+  serverAdmin: boolean;
   webAdmin: boolean;
 };
 
-export function useServerCards({ addon, copiedKey, forceStop, groupItem, installAddon, installSpark, lagReport, loadTool, makeTestServer, onNode, openExternal, openServerFolder, removeAddon, renameInstance, restartInstance, retrySsh, runLagAction, selected, setContextMenu, sparkBusy, sparkOpen, sparkReport, startSpark, stopSpark, teamHere, toggle, tool, webAdmin }: ServerCardsNeeds) {
+export function useServerCards({ addon, copiedKey, forceStop, groupItem, installAddon, installSpark, lagReport, loadTool, makeTestServer, onNode, openExternal, openServerFolder, openVersionDialog, removeAddon, renameInstance, restartInstance, retrySsh, runLagAction, selected, serverAdmin, setContextMenu, sparkBusy, sparkOpen, sparkReport, startSpark, stopSpark, teamHere, toggle, tool, webAdmin }: ServerCardsNeeds) {
 
   const lagCardView = () => selected && (
     <Card
@@ -216,9 +218,11 @@ export function useServerCards({ addon, copiedKey, forceStop, groupItem, install
       <button
         type="button"
         className="button primary wb-pill"
-        disabled={!!selected.checking || !!selected.unreachable || !!selected.missing}
+        disabled={!!selected.checking || !!selected.unreachable || !!selected.missing || !!selected.applying}
         data-tip={
-          selected.missing
+          selected.applying
+            ? tr("Applying the waiting changes, then it starts.")
+            : selected.missing
             ? tr("The server folder is missing.")
             : selected.unreachable
               ? tr("The server can't be reached right now.")
@@ -287,6 +291,7 @@ export function useServerCards({ addon, copiedKey, forceStop, groupItem, install
             ...(!onWeb && !selected.remoteHost && !selected.panelHost ? [{ label: t("card.folder"), icon: "folder", shift: { label: tr("Copy folder path"), icon: "copy", onSelect: () => void copyText(selected.path) }, onSelect: () => void openServerFolder(selected) }] : []),
             ...(!onWeb && !selected.panelHost ? [{ label: tr("Open terminal"), icon: "terminal", onSelect: () => void loadTool("shell") }] : []),
             ...(!onNode ? [{ label: t("card.rename"), icon: "pencil", onSelect: () => void renameInstance(selected) }, groupItem(selected)] : []),
+            ...(serverAdmin && !onNode && !selected.panelHost ? [{ label: tr("Change version"), icon: "tag", onSelect: () => void openVersionDialog() }] : []),
             ...(webAdmin && canTest(selected) ? [{ label: tr("Make a test server"), icon: "copy", onSelect: () => void makeTestServer(selected) }] : []),
           ])
         }

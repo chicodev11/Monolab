@@ -1,7 +1,8 @@
 type Status = "running" | "stopped" | "stopping" | "crashed";
 type ShownStatus = Status | "starting" | "checking" | "unreachable" | "missing";
 
-export function shownStatus(instance: { status: string; ready?: boolean; checking?: boolean; unreachable?: boolean; missing?: boolean }): ShownStatus {
+export function shownStatus(instance: { status: string; ready?: boolean; checking?: boolean; unreachable?: boolean; missing?: boolean; applying?: boolean }): ShownStatus {
+  if (instance.applying) return "starting";
   if (instance.checking) return "checking";
   if (instance.missing && instance.status !== "running") return "missing";
   if (instance.unreachable && instance.status !== "running") return "unreachable";

@@ -107,6 +107,14 @@ pub(crate) async fn enrich_addons(app: AppHandle, id: String) -> Result<Vec<Addo
         if addons::identify(&client, &mut found).is_err() {
             return Ok(Vec::new());
         }
+        if instance.remote_host.is_empty() && matches!(modrinth_loader(&instance, "plugin"), Ok((_, "paper" | "purpur"))) {
+            let folder = Path::new(&instance.path).join("plugins");
+            for addon in found.iter_mut().filter(|addon| !addon.loaders.is_empty()) {
+                if addons::read_jar(&folder.join(&addon.file_name), "plugin").metadata.ends_with("plugin.yml") {
+                    addon.loaders.extend(["paper".to_string(), "purpur".to_string()]);
+                }
+            }
+        }
         let ids: std::collections::HashSet<&str> = found.iter().filter_map(|addon| addon.project_id.as_deref()).collect();
         let cards = addons::fetch_project_cards(&client, &ids).unwrap_or_default();
         Ok(found

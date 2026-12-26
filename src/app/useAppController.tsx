@@ -1398,6 +1398,7 @@ const ERROR_LIFE = 8_000;
           });
       },
     );
+    const changeFailed = listenTo<{ message: string }>("server-change-failed", (payload) => setError(trBack(payload.message)));
     const refused = listenTo<{ serverId: string; plugin: string }>("pumpkin-permission-denied", (payload) => {
       const key = `${payload.serverId}
 ${payload.plugin}`;
@@ -1455,6 +1456,7 @@ ${payload.plugin}`;
       void unpack.then((remove) => remove());
       void sshSend.then((remove) => remove());
       void alert.then((remove) => remove());
+      void changeFailed.then((remove) => remove());
     };
   }, [desktopAlertsEnabled, playerAlertsEnabled, webReady, lastSaved, myHandle]);
   useEffect(() => {
@@ -2271,6 +2273,12 @@ ${payload.plugin}`;
     void loadWaiting(selected);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, tool, selected?.id, selected?.status, versionOpen]);
+  const hadWaiting = useRef(false);
+  useEffect(() => {
+    if (hadWaiting.current && !waiting.length && selected && tool === "addons") void refreshAddons(selected);
+    hadWaiting.current = waiting.length > 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
   const homeNow = selected ? homeOf(selected) : null;
   useEffect(() => {
     if (page !== "instance" || !selected || !homeNow || !isHomeTool(tool) || tool === homeNow) return;
@@ -2464,7 +2472,7 @@ ${payload.plugin}`;
       }
       items.push(
         off
-          ? { label: t("card.start"), icon: "play", disabled: !!server.checking || !!server.unreachable || !!server.missing, onSelect: () => void toggle(server) }
+          ? { label: t("card.start"), icon: "play", disabled: !!server.checking || !!server.unreachable || !!server.missing || !!server.applying, onSelect: () => void toggle(server) }
           : { label: t("card.stop"), icon: "stop", disabled: server.status === "stopping", onSelect: () => void toggle(server) },
       );
       if (!off) {
@@ -2534,7 +2542,7 @@ ${payload.plugin}`;
             Math.round(((download.received ?? 0) / download.total) * 100),
           )
         : null;
-  const { addonStrip, lagCardView, openRunMenu, railOn, runControls } = useServerCards({ addon, copiedKey, forceStop, groupItem, installAddon, installSpark, lagReport, loadTool, makeTestServer, onNode, openExternal, openServerFolder, removeAddon, renameInstance, restartInstance, retrySsh, runLagAction, selected, setContextMenu, sparkBusy, sparkOpen, sparkReport, startSpark, stopSpark, teamHere, toggle, tool, webAdmin });
+  const { addonStrip, lagCardView, openRunMenu, railOn, runControls } = useServerCards({ addon, copiedKey, forceStop, groupItem, installAddon, installSpark, lagReport, loadTool, makeTestServer, onNode, openExternal, openServerFolder, openVersionDialog, removeAddon, renameInstance, restartInstance, retrySsh, runLagAction, selected, serverAdmin, setContextMenu, sparkBusy, sparkOpen, sparkReport, startSpark, stopSpark, teamHere, toggle, tool, webAdmin });
 
   const services: Services = { onError: (message) => setError(message), onNotice: (message) => setNotice(message), confirm: confirmAction, ask: askFor, askText, askChoice, call, refresh, settings, updateSettings, onWeb, openAccount, askAgent: onWeb || !webAdmin ? undefined : askAgent };
   return {

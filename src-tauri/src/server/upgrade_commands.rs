@@ -10,6 +10,12 @@ pub(crate) fn read_upgrade_history(app: &AppHandle) -> Vec<UpgradeHistoryEntry> 
     upgrade_history_path(app).map(|path| app::store::read_or_default(&path)).unwrap_or_default()
 }
 
+fn forget_upgrade(app: &AppHandle, done: &UpgradeHistoryEntry) {
+    let mut history = read_upgrade_history(app);
+    history.retain(|one| one.server_id != done.server_id || one.previous_jar != done.previous_jar);
+    write_upgrade_history(app, history);
+}
+
 pub(crate) fn write_upgrade_history(app: &AppHandle, mut entries: Vec<UpgradeHistoryEntry>) {
     if entries.len() > 100 {
         entries.drain(..entries.len() - 100);
@@ -38,10 +44,10 @@ pub(crate) async fn upgrade_instance(
             file_name: files::pending::CORE.into(),
             display_name: format!("{core} {}", input.target_version.trim()),
             from_version: format!("{} {}", instance.core, instance.version),
-            to_version: [core.as_str(), input.target_version.trim(), input.target_build.as_deref().unwrap_or_default().trim()]
-                .join(" ")
-                .trim()
-                .into(),
+            to_version: match input.target_build.as_deref().map(str::trim).filter(|one| !one.is_empty()) {
+                Some(build) => format!("{core} {} · {build}", input.target_version.trim()),
+                None => format!("{core} {}", input.target_version.trim()),
+            },
             ..Default::default()
         };
         wait_with(&app, &input.id, entry, &input)?;
@@ -125,6 +131,7 @@ pub(crate) fn upgrade_local(app: &AppHandle, input: &UpgradeInput) -> Result<Upg
         created_at: stamp,
         from_core: switched.then(|| instance.core.clone()),
         to_core: switched.then(|| core.clone()),
+        from_build: instance.core_build.clone(),
     };
     let _store = lock_instance_store();
     let mut instances = load_instances(app)?;
@@ -188,6 +195,7 @@ pub(crate) async fn upgrade_remote(app: &AppHandle, instance: ServerInstance, in
         created_at: stamp,
         from_core: switched.then(|| instance.core.clone()),
         to_core: switched.then(|| core.clone()),
+        from_build: instance.core_build.clone(),
     };
     {
         let _store = lock_instance_store();
@@ -217,9 +225,10 @@ pub(crate) async fn rollback_remote(app: &AppHandle, instance: ServerInstance) -
         if let Some(core) = &entry.from_core {
             saved.core = core.clone();
         }
-        saved.core_build = String::new();
+        saved.core_build = entry.from_build.clone();
         save_instances(app, &instances)?;
     }
+    forget_upgrade(app, &entry);
     record_audit(app, &instance.id, "Upgrade", "Revert upgrade (SSH)", &format!("Rolled back to version {}", entry.from_version));
     Ok(entry)
 }
@@ -276,8 +285,10 @@ pub(crate) async fn rollback_last_upgrade(app: AppHandle, state: State<'_, AppSt
     if let Some(core) = &entry.from_core {
         saved.core = core.clone();
     }
+    saved.core_build = entry.from_build.clone();
     saved.server_jar = Some(current.to_string_lossy().to_string());
     save_instances(&app, &instances)?;
+    forget_upgrade(&app, &entry);
     record_audit(&app, &id, "Upgrade", "Upgrade rolled back", &format!("Rolled back to version {}", entry.from_version));
     Ok(entry)
 }

@@ -205,6 +205,7 @@ fn skip_dir(dir: &Path, name: &str) -> bool {
 
 const APP_STATE: &[&str] = &[
     "live.json",
+    "net.json",
     "watch.json",
     "watch-live.json",
     "watch.on",
@@ -699,6 +700,7 @@ mod tests {
         fs::create_dir_all(root.join("plugins/Monolab/studio/recipe")).unwrap();
         store.scan(&root, &|_, _| None).unwrap();
         touch(&root.join("plugins/Monolab/live.json"), "{}");
+        touch(&root.join("plugins/Monolab/net.json"), "{}");
         touch(&root.join("plugins/Monolab/studio/status.json"), "{}");
         touch(&root.join("plugins/Monolab/studio/recipe/sword.yml"), "a: 1\n");
         let seen = store.scan(&root, &|_, _| None).unwrap();

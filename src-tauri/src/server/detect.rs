@@ -212,6 +212,7 @@ pub(crate) fn remote_still_starting(state: &AppState, id: &str) -> bool {
 
 pub(crate) fn instance_view(mut instance: ServerInstance, state: &AppState) -> InstanceView {
     instance.port = backend_port(&instance);
+    let applying = applying_changes(&instance.id);
     if !instance.panel_host.is_empty() {
         let live = state.panel_live.locked().get(&instance.id).cloned();
         let checking = live.is_none() && !state.panel_checked.locked().contains(&instance.id);
@@ -229,6 +230,7 @@ pub(crate) fn instance_view(mut instance: ServerInstance, state: &AppState) -> I
             checking,
             unreachable,
             missing: false,
+            applying,
             status: status.into(),
             instance,
         };
@@ -255,6 +257,7 @@ pub(crate) fn instance_view(mut instance: ServerInstance, state: &AppState) -> I
             checking,
             unreachable,
             missing: false,
+            applying,
         };
     }
     let process_map = state.processes.locked();
@@ -270,6 +273,7 @@ pub(crate) fn instance_view(mut instance: ServerInstance, state: &AppState) -> I
             checking: false,
             unreachable: false,
             missing: false,
+            applying,
         };
     }
     drop(process_map);
@@ -285,6 +289,7 @@ pub(crate) fn instance_view(mut instance: ServerInstance, state: &AppState) -> I
             checking: false,
             unreachable: false,
             missing,
+            applying,
         };
     }
     InstanceView {
@@ -296,6 +301,7 @@ pub(crate) fn instance_view(mut instance: ServerInstance, state: &AppState) -> I
         checking: false,
         unreachable: false,
         missing,
+        applying,
     }
 }
 

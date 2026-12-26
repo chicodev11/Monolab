@@ -1,7 +1,41 @@
 use crate::*;
+use std::collections::HashSet;
+
+static APPLYING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+pub(crate) fn applying_changes(id: &str) -> bool {
+    APPLYING.locked().as_ref().is_some_and(|ids| ids.contains(id))
+}
+
+struct Applying {
+    app: AppHandle,
+    id: String,
+}
+
+impl Applying {
+    fn begin(app: &AppHandle, id: &str) -> Option<Self> {
+        let resting = pending_dir(app, id).ok()?;
+        if files::pending::list(&resting).is_empty() {
+            return None;
+        }
+        APPLYING.locked().get_or_insert_with(HashSet::new).insert(id.to_string());
+        let _ = app.emit("server-status", serde_json::json!({ "serverId": id, "status": "starting" }));
+        Some(Self { app: app.clone(), id: id.to_string() })
+    }
+}
+
+impl Drop for Applying {
+    fn drop(&mut self) {
+        if let Some(ids) = APPLYING.locked().as_mut() {
+            ids.remove(&self.id);
+        }
+        let _ = self.app.emit("server-status", serde_json::json!({ "serverId": self.id, "status": "stopped" }));
+    }
+}
 
 pub(crate) async fn apply_pending_remote(app: &AppHandle, instance: &ServerInstance) {
     let Ok(resting) = pending_dir(app, &instance.id) else { return };
+    let _applying = Applying::begin(app, &instance.id);
     for one in files::pending::take(&resting, files::pending::CORE) {
         let done = match serde_json::from_str::<UpgradeInput>(&one.detail) {
             Ok(input) => upgrade_remote(app, instance.clone(), &input).await.map(|_| ()),
@@ -74,17 +108,28 @@ fn waiting_title(action: &str) -> &'static str {
     }
 }
 
+fn tell_failed(app: &AppHandle, id: &str, message: &str) -> Result<(), String> {
+    let _ = app.emit("server-change-failed", serde_json::json!({ "serverId": id, "message": message }));
+    announce(app, id, "Server", message)
+}
+
 fn tell_core(app: &AppHandle, id: &str, one: &files::pending::Waiting, done: Result<(), String>) {
     let _ = match done {
         Ok(()) => announce(app, id, "Server", &format!("Changed the server to {}.", one.display_name)),
-        Err(error) => announce(app, id, "Server", &format!("Couldn't change the version, so the server starts as before: {error}")),
+        Err(error) => {
+            record_audit(app, id, "Upgrade", "Version change failed", &format!("{} · {error}", one.to_version));
+            tell_failed(app, id, &format!("Couldn't change the version, so the server starts as before: {error}"))
+        }
     };
 }
 
 fn tell_world(app: &AppHandle, id: &str, one: &files::pending::Waiting, done: Result<(), String>) {
     let _ = match done {
         Ok(()) => announce(app, id, "Server", &format!("Saved the world settings of {}.", one.display_name)),
-        Err(error) => announce(app, id, "Server", &format!("Couldn't save the waiting world settings: {error}")),
+        Err(error) => {
+            record_audit(app, id, "World", "World settings failed", &format!("{} · {error}", one.display_name));
+            tell_failed(app, id, &format!("Couldn't save the waiting world settings: {error}"))
+        }
     };
 }
 
@@ -206,6 +251,7 @@ pub(crate) fn bring_sqlite(app: &AppHandle, instance: &ServerInstance) -> Result
 }
 
 pub(crate) fn apply_pending_addons(app: &AppHandle, instance: &ServerInstance) {
+    let _applying = Applying::begin(app, &instance.id);
     let changed = apply_core_and_world(app, instance);
     let instance = changed.as_ref().unwrap_or(instance);
     apply_waiting(app, instance);

@@ -179,6 +179,8 @@ pub(crate) struct InstanceView {
     pub(crate) unreachable: bool,
     #[serde(default)]
     pub(crate) missing: bool,
+    #[serde(default)]
+    pub(crate) applying: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
@@ -358,6 +360,9 @@ pub(crate) struct UpgradeHistoryEntry {
     pub(crate) created_at: u64,
     pub(crate) from_core: Option<String>,
     pub(crate) to_core: Option<String>,
+    #[serde(default)]
+    #[specta(optional)]
+    pub(crate) from_build: String,
 }
 
 pub(crate) type RegionKey = (String, String, i32, i32);

@@ -510,6 +510,7 @@ export const commands = {
 	createdAt: number,
 	fromCore: string | null,
 	toCore: string | null,
+	fromBuild?: string,
 } | null>("upgrade_instance", { input }),
 	listUpgradeHistory: (id: string) => __TAURI_INVOKE<UpgradeHistoryEntry[]>("list_upgrade_history", { id }),
 	rollbackLastUpgrade: (id: string) => __TAURI_INVOKE<UpgradeHistoryEntry>("rollback_last_upgrade", { id }),
@@ -1869,6 +1870,7 @@ export type InstanceView = {
 	checking?: boolean,
 	unreachable?: boolean,
 	missing?: boolean,
+	applying?: boolean,
 } & ServerInstance;
 
 export type Integrations = {
@@ -3685,6 +3687,7 @@ export type UpgradeHistoryEntry = {
 	createdAt: number,
 	fromCore: string | null,
 	toCore: string | null,
+	fromBuild?: string,
 };
 
 export type UpgradeInput = {

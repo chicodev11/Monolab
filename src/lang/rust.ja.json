@@ -422,6 +422,8 @@
     "Applied queued update (SSH)": "予約したアップデートを適用 (SSH)",
     "Applied {} pending update(s): {}": "待機中の変更$1件を適用しました: $2",
     "Waits for the next start": "次の起動時に適用",
+    "Version change failed": "バージョン変更の失敗",
+    "World settings failed": "ワールド設定の保存に失敗",
     "Changed the server to {}.": "サーバーを$1に変更しました。",
     "Couldn't change the version, so the server starts as before: {error}": "バージョンを変更できなかったため、元のまま起動します: $1",
     "Saved the world settings of {}.": "$1のワールド設定を保存しました。",

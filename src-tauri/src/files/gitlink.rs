@@ -32,6 +32,8 @@ bluemap/
 dynmap/
 plugins/*/web/
 plugins/Monolab/live.json
+plugins/Monolab/net.json
+config/monolab/net.json
 plugins/Monolab/watch.json
 plugins/Monolab/watch.on
 plugins/Monolab/relay-ips.json

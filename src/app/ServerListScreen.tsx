@@ -208,7 +208,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
                         className={`sc-play ${live ? "stop" : ""}`}
                         aria-label={live ? t("card.stop") : t("card.start")}
                         data-tip={item.status === "stopping" ? t("status.stopping") : live ? t("card.stop") : item.unreachable ? tr("The server can't be reached right now.") : item.checking ? tr("Checking the server…") : t("card.start")}
-                        disabled={item.status === "stopping" || (!live && (!!item.checking || !!item.unreachable))}
+                        disabled={item.status === "stopping" || (!live && (!!item.checking || !!item.unreachable || !!item.applying))}
                         onClick={() => void toggle(item)}
                       >
                         <Icon name={live ? "stop" : "play"} />

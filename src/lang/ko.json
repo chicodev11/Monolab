@@ -1741,6 +1741,7 @@
     "The version changes when the server starts next.": "서버를 다음에 켤 때 버전이 바뀌어요.",
     "{0} changes when the server starts next.": "{0}은(는) 서버를 다음에 켤 때 바뀌어요.",
     "{0} moves to the trash when the server starts next.": "{0}은(는) 서버를 다음에 켤 때 휴지통으로 옮겨져요.",
+    "Applying the waiting changes, then it starts.": "대기하던 변경을 적용하고 시작해요.",
     "Selected area": "선택한 영역",
     "Selected files": "선택한 파일",
     "Selected items": "선택한 항목",
