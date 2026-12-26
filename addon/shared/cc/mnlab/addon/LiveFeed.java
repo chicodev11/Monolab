@@ -48,6 +48,10 @@ final class LiveFeed {
             return size() > KEEP_KNOWN;
         }
     };
+    private record Place(String world, int x, int y, int z) {}
+
+    private final Map<Place, Object> tide = new LinkedHashMap<>();
+    private int spilled;
     private final ArrayDeque<WatchLine.Note> chats = new ArrayDeque<>();
     private final Map<UUID, Integer> swings = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> swinging = new ConcurrentHashMap<>();
@@ -107,6 +111,10 @@ final class LiveFeed {
         }
         eyes = Set.copyOf(wanted);
         if (!on) {
+            synchronized (tide) {
+                tide.clear();
+                spilled = 0;
+            }
             synchronized (recent) {
                 recent.clear();
                 known.clear();
@@ -215,6 +223,40 @@ final class LiveFeed {
         }
     }
 
+    void seen(String world, int x, int y, int z, Object state) {
+        if (!on) {
+            return;
+        }
+        Place at = new Place(world, x, y, z);
+        synchronized (tide) {
+            if (tide.size() >= KEEP && !tide.containsKey(at)) {
+                spilled++;
+            } else {
+                tide.put(at, state);
+            }
+        }
+    }
+
+    private void pour() {
+        Map<Place, Object> all;
+        int lost;
+        synchronized (tide) {
+            if (tide.isEmpty()) {
+                return;
+            }
+            all = new LinkedHashMap<>(tide);
+            lost = spilled;
+            tide.clear();
+            spilled = 0;
+        }
+        if (lost > 0) {
+            synchronized (recent) {
+                seq += lost;
+            }
+        }
+        all.forEach((at, state) -> changed(at.world(), at.x(), at.y(), at.z(), state.toString()));
+    }
+
     void changed(String world, int x, int y, int z, String raw) {
         if (!on) {
             return;
@@ -315,6 +357,7 @@ final class LiveFeed {
     }
 
     Sheet sheet() {
+        pour();
         sheets++;
         return new Sheet(sheets % THINGS_EVERY == 0 ? null : kept);
     }

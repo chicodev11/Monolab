@@ -10,7 +10,12 @@ import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.plugin.Plugin;
 
-record PaperFresh(Plugin plugin) implements FreshChunks.Source {
+record PaperFresh(Plugin plugin, SectionWatch sections) implements FreshChunks.Source {
+    @Override
+    public void sight(String world, FreshChunks.Spot from, FreshChunks.Spot to) {
+        sections.look(world, from, to);
+    }
+
     @Override
     public void take(String key, int x, int z, boolean changed, Consumer<FreshChunks.Shot> then) {
         NamespacedKey name = NamespacedKey.fromString(key);

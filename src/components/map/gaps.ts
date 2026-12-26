@@ -19,3 +19,14 @@ export function chunksOf(tx: number, tz: number, tile: number) {
   const side = tile / 16;
   return Array.from({ length: side * side }, (_, at): [number, number] => [tx * side + (at % side), tz * side + Math.floor(at / side)]);
 }
+
+export function missedBlocks(blocks: readonly { seq: number | null }[], last: number) {
+  if (last < 0) return false;
+  let before = last;
+  for (const { seq } of blocks) {
+    if (seq === null || seq <= last) continue;
+    if (seq > before + 1) return true;
+    before = seq;
+  }
+  return false;
+}

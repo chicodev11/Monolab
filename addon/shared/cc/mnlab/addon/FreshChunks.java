@@ -33,6 +33,8 @@ final class FreshChunks {
 
     interface Source {
         void take(String world, int x, int z, boolean changed, Consumer<Shot> then);
+
+        default void sight(String world, Spot from, Spot to) {}
     }
 
     record Spot(int x, int z) {}
@@ -58,6 +60,7 @@ final class FreshChunks {
     }
 
     static final String CHANGED = "changed";
+    static final String SIGHT = "sight";
     static final int MOST = 64;
     private static final int TOGETHER = 16;
     private static final int WAITING = 32;
@@ -84,6 +87,14 @@ final class FreshChunks {
     }
 
     void hear(String text, Consumer<String> reply) {
+        String[] parts = text.trim().split(" ", 3);
+        if (parts.length == 3 && parts[1].equals(SIGHT)) {
+            Ask corners = Ask.of(parts[0] + " " + parts[2]);
+            if (corners != null && corners.spots().size() == 2) {
+                source.sight(corners.world(), corners.spots().get(0), corners.spots().get(1));
+            }
+            return;
+        }
         Ask ask = Ask.of(text);
         if (ask != null) {
             worker.execute(() -> answer(ask, reply));

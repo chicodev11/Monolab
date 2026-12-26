@@ -63,6 +63,7 @@ final class LiveWatch implements Listener {
 
     private final LiveFeed feed;
     private final BlockEars ears;
+    private final SectionWatch sections = new SectionWatch();
     private final Map<UUID, Watched> watched = new ConcurrentHashMap<>();
     private final Map<UUID, Glance> glances = new ConcurrentHashMap<>();
     private final Set<UUID> asked = ConcurrentHashMap.newKeySet();
@@ -75,7 +76,7 @@ final class LiveWatch implements Listener {
         this.driver = driver;
         this.feed = new LiveFeed(folder, onTrouble);
         this.feed.driver(driver::hear);
-        this.feed.ground(new FreshChunks(new PaperFresh(plugin))::hear);
+        this.feed.ground(new FreshChunks(new PaperFresh(plugin, sections))::hear);
         this.ears = new BlockEars(feed, BlockPackets::read);
     }
 
@@ -93,6 +94,7 @@ final class LiveWatch implements Listener {
     void check() {
         feed.check();
         tendEars();
+        sections.tick(feed);
         watched.entrySet().removeIf(one -> {
             boolean gone = !feed.eyes().contains(one.getKey()) || Bukkit.getPlayer(one.getKey()) == null;
             if (gone && one.getValue().ear != null) {

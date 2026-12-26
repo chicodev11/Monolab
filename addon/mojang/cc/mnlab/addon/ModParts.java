@@ -51,8 +51,10 @@ final class ModParts {
     private boolean broken;
     private long ticks;
     private Consumer<MinecraftServer> resting;
+    private final LiveFeed feed;
 
     ModParts(MinecraftServer server, Path folder, String version, LiveFeed feed, BiConsumer<String, Throwable> warn) {
+        this.feed = feed;
         this.server = server;
         this.warn = warn;
         worker = Executors.newSingleThreadScheduledExecutor(work -> {
@@ -171,6 +173,10 @@ final class ModParts {
             case "minecraft:the_end" -> name + "_the_end";
             default -> dimension;
         };
+    }
+
+    LiveFeed feed() {
+        return feed;
     }
 
     void whenResting(Consumer<MinecraftServer> next) {

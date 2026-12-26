@@ -3494,6 +3494,14 @@ pub(crate) async fn changed_chunks(
     Ok(remote::feed::ground_changed(&id, &world, &chunks).await)
 }
 
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) async fn watch_sight(app: AppHandle, id: String, world: String, from: (i32, i32), to: (i32, i32)) -> Result<(), String> {
+    instance_by_id(&app, &id)?;
+    remote::feed::ground_sight(&id, &world, from, to);
+    Ok(())
+}
+
 fn saved_gaps(root: &Path, gaps: &[(i32, i32, u32)]) -> Vec<(i32, i32)> {
     use std::io::Read;
     let mut heads: HashMap<(i32, i32), Option<Vec<u8>>> = HashMap::new();

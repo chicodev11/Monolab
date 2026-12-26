@@ -67,6 +67,13 @@ public final class Causes {
         }
     }
 
+    public static void sent(ServerLevel level, BlockPos at, BlockState now) {
+        ModParts held = parts;
+        if (held != null && held.feed().on()) {
+            held.feed().seen(Bridge.dimensionId(level), at.getX(), at.getY(), at.getZ(), now);
+        }
+    }
+
     private static ModParts here() {
         ModParts held = parts;
         return held != null && held.server().isSameThread() ? held : null;

@@ -23,7 +23,7 @@ import { putCell, taller } from "./deepSlices";
 import { DeepView } from "./deepView";
 import { FarView } from "./farView";
 import { drawsNative, nativeGroup, nativeRedraw, nativeTile } from "./tileNative";
-import { chunksOf, closestGaps, gapsInside, tilesOf } from "./gaps";
+import { chunksOf, closestGaps, gapsInside, missedBlocks, tilesOf } from "./gaps";
 import { looksWanted } from "./tileBuild";
 import { Bank, EDGE, MESH_WORKERS, Mesher, disposeTile, ghostOf, groupOf, inputOf } from "./tileMesh";
 import { HeightPanel } from "./HeightPanel";
@@ -1292,6 +1292,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       changed.add(tile);
     };
     let lastSeq = -1;
+    let missed = false;
     let asking = false;
     let building = Promise.resolve();
     const build = async (blocks: WatchState["blocks"], file: string, flash: boolean) => {
@@ -1368,6 +1369,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       if (state) {
         const newest = Math.max(-1, ...state.blocks.map((one) => one.seq ?? 0));
         if (newest >= 0 && newest < lastSeq) lastSeq = 0;
+        if (missedBlocks(state.blocks, lastSeq)) missed = true;
         const fresh = state.blocks.filter((one) => (one.seq ?? 0) > lastSeq && one.world === world);
         for (const one of fresh) {
           const walker = walkers.get(one.player);
@@ -1771,7 +1773,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           gapsAsked = false;
         });
     };
-    const upToDate = new WeakSet<Tile>();
+    let upToDate = new WeakSet<Tile>();
     let changesAsked = false;
     const askChanges = () => {
       if (changesAsked || closed || pastFile || !latest || !runningRef.current || document.hidden) return;
@@ -1800,8 +1802,21 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           if (told) askChanges();
         });
     };
+    const showSight = () => {
+      if (closed || pastFile || !latest || !runningRef.current || document.hidden) return;
+      const { tx, tz } = keep();
+      const chunks = TILE / 16;
+      void commands
+        .watchSight(serverId, world, [tx * chunks, tz * chunks], [(tx + SPAN) * chunks - 1, (tz + SPAN) * chunks - 1])
+        .catch(() => {});
+    };
     const gapPoll = window.setInterval(() => {
+      showSight();
       askGaps();
+      if (missed && !changesAsked) {
+        missed = false;
+        upToDate = new WeakSet();
+      }
       askChanges();
     }, GAPS_MS);
     const load = (key: string, tx: number, tz: number) => {

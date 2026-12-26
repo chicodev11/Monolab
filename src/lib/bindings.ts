@@ -159,6 +159,7 @@ export const commands = {
 	blockBox: (id: string, area: BlockArea, extra: string[]) => __TAURI_INVOKE<BlockBox>("block_box", { id, area, extra }),
 	filledGaps: (id: string, world: string, gaps: ([number, number, number])[]) => __TAURI_INVOKE<([number, number])[]>("filled_gaps", { id, world, gaps }),
 	changedChunks: (id: string, world: string, chunks: ([number, number])[]) => __TAURI_INVOKE<([number, number])[] | null>("changed_chunks", { id, world, chunks }),
+	watchSight: (id: string, world: string, from: [number, number], to: [number, number]) => __TAURI_INVOKE<null>("watch_sight", { id, world, from, to }),
 	watchWorld: (id: string, eyes: string, since: number | null) => __TAURI_INVOKE<{
 	at: number | null,
 	players: WatchPlayer[],

@@ -287,6 +287,18 @@ pub async fn ground_changed(id: &str, world: &str, spots: &[(i32, i32)]) -> Opti
     }
 }
 
+pub fn ground_sight(id: &str, world: &str, from: (i32, i32), to: (i32, i32)) {
+    let feed = feed(id);
+    let mut held = feed.held.locked();
+    if !held.line || !held.gives || world.contains(char::is_whitespace) {
+        return;
+    }
+    held.asks.retain(|one| !one.contains(" sight "));
+    held.asks.push(format!("ground {world} sight {},{} {},{}", from.0, from.1, to.0, to.1));
+    drop(held);
+    feed.orders.notify_one();
+}
+
 fn feed(key: &str) -> Arc<Feed> {
     static FEEDS: OnceLock<Mutex<HashMap<String, Arc<Feed>>>> = OnceLock::new();
     FEEDS.get_or_init(Default::default).locked().entry(key.to_string()).or_default().clone()

@@ -78,6 +78,19 @@ final class FreshChunksTest {
         });
         check(done.await(5, TimeUnit.SECONDS), "never answered");
         check(said.get(0).contains("\"d\":\"") && !said.get(1).contains("\"d\""), "answered wrong " + said);
+        List<String> looked = new ArrayList<>();
+        new FreshChunks(new FreshChunks.Source() {
+            @Override
+            public void take(String world, int x, int z, boolean changed, java.util.function.Consumer<FreshChunks.Shot> then) {
+                looked.add("take");
+            }
+
+            @Override
+            public void sight(String world, FreshChunks.Spot from, FreshChunks.Spot to) {
+                looked.add(world + from + to);
+            }
+        }).hear("minecraft:overworld sight -1,2 3,4", text -> {});
+        check(looked.equals(List.of("minecraft:overworld" + new FreshChunks.Spot(-1, 2) + new FreshChunks.Spot(3, 4))), "misread the sight " + looked);
         System.out.println("FreshChunksTest passed");
     }
 }
