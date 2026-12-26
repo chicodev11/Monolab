@@ -72,12 +72,23 @@ const BUILD_ADDON = 50;
 const MOD_BUILD_ADDON = 52;
 const DOCK_SIDE: Record<DockTab, "left" | "right"> = { places: "left", records: "left", time: "right", build: "right", view: "right" };
 const besides = (tabs: readonly DockTab[], tab: DockTab) => tabs.filter((one) => DOCK_SIDE[one] !== DOCK_SIDE[tab]);
+const SIDE_KEY = "monolab-map-side";
 const PATH_BEFORE_MS = 30 * 60_000;
 const PATH_AFTER_MS = 2 * 60_000;
 const DAY_MS = 86_400_000;
 const FILM_SIDE = 192;
 
 type RecordKind = "blocks" | "items" | "mining" | "clips";
+
+function savedSide(): DockTab[] {
+  try {
+    const found = localStorage.getItem(SIDE_KEY);
+    if (found === null) return window.innerWidth > 720 ? ["places"] : [];
+    return found === "places" || found === "records" ? [found] : [];
+  } catch {
+    return ["places"];
+  }
+}
 
 function dayOf(at: number) {
   const day = new Date(at);
@@ -124,7 +135,15 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   useEffect(() => {
     if (!onWeb && !server.remoteHost && !server.panelHost) void commands.blockSkins(server.id, []).catch(() => undefined);
   }, [onWeb, server.id, server.remoteHost, server.panelHost]);
-  const [dockTabs, setDockTabs] = useState<DockTab[]>([]);
+  const [dockTabs, setDockTabs] = useState(savedSide);
+  const sideTab = dockTabs.find((one) => DOCK_SIDE[one] === "left") ?? "";
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDE_KEY, sideTab);
+    } catch {
+      return;
+    }
+  }, [sideTab]);
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const [docks, setDocks] = useState<MapHub["docks"]>({});
   const dockRefs = useMemo(() => {
@@ -823,7 +842,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
         return (
           <Button key={one.value} icon={one.icon} className={shown ? "on" : ""} aria-expanded={shown} aria-controls={`map-dock-${one.value}`} onClick={() => flipDock(one.value)}>
             {one.label}
-            <Icon name="chevron" className="map-bar-arrow" />
+            {side === "right" && <Icon name="chevron" className="map-bar-arrow" />}
           </Button>
         );
       })}
@@ -882,7 +901,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
               className={`map-dock ${DOCK_SIDE[shownTab]}`}
               aria-label={dockKinds.find((one) => one.value === shownTab)?.label}
               onKeyDown={(event) => {
-                if (event.key !== "Escape" || event.defaultPrevented) return;
+                if (event.key !== "Escape" || event.defaultPrevented || DOCK_SIDE[shownTab] === "left") return;
                 event.stopPropagation();
                 shutDock(shownTab);
               }}

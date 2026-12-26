@@ -42,7 +42,7 @@ export function PlacesPanel({ people, realm, pins, onPerson, onFocus, onWatch, o
               }}
               leading={<span className={`world-spot-face ${one.online ? "on" : ""}`}>{one.icon ? <img src={one.icon} alt="" /> : <i />}</span>}
               title={one.label}
-              subtitle={<>{one.online ? tr("Online now") : tr("Offline")} · {one.realm && one.realm !== realm ? `${realmLabel(one.realm)} · ` : ""}{spot(one)}</>}
+              subtitle={<>{[!one.online ? tr("Offline") : !one.realm || one.realm === realm ? tr("Online now") : "", one.realm && one.realm !== realm ? realmLabel(one.realm) : "", spot(one)].filter(Boolean).join(" · ")}</>}
               actions={
                 onWatch && one.online ? (
                   <>
