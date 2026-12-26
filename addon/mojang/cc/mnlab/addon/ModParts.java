@@ -52,6 +52,7 @@ final class ModParts {
     private long ticks;
     private Consumer<MinecraftServer> resting;
     private final LiveFeed feed;
+    private final PregenDesk pregen;
 
     ModParts(MinecraftServer server, Path folder, String version, LiveFeed feed, BiConsumer<String, Throwable> warn) {
         this.feed = feed;
@@ -92,6 +93,8 @@ final class ModParts {
             studio = null;
             warn.accept("Couldn't start the studio.", trouble);
         }
+        var log = org.slf4j.LoggerFactory.getLogger("Monolab");
+        pregen = new PregenDesk(new MojangPregen(server), folder, log::info, warn);
         Causes.start(this);
     }
 
@@ -173,6 +176,10 @@ final class ModParts {
             case "minecraft:the_end" -> name + "_the_end";
             default -> dimension;
         };
+    }
+
+    PregenDesk pregen() {
+        return pregen;
     }
 
     LiveFeed feed() {
@@ -294,6 +301,7 @@ final class ModParts {
     }
 
     void stop() {
+        pregen.stop();
         Causes.stop();
         if (studio != null) {
             studio.stop();

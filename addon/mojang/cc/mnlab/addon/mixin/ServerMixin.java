@@ -45,6 +45,18 @@ abstract class ServerMixin implements Restatus {
         }
     }
 
+    @ModifyExpressionValue(method = "tickServer",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/MinecraftServer;pauseWhileEmptySeconds()I"), require = 0)
+    private int monolab$stayUp(int usual) {
+        return Causes.awake() ? 0 : usual;
+    }
+
+    @ModifyExpressionValue(method = "tickServer",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/MinecraftServer;pauseWhenEmptySeconds()I"), require = 0)
+    private int monolab$stayAwake(int usual) {
+        return Causes.awake() ? 0 : usual;
+    }
+
     @ModifyExpressionValue(method = "buildServerStatus",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/network/chat/Component;nullToEmpty(Ljava/lang/String;)Lnet/minecraft/network/chat/Component;"), require = 0)
     private Component monolab$motd(Component usual) {

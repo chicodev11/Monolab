@@ -29,8 +29,10 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
     @Override
     public void onInitializeServer() {
         ServerLifecycleEvents.SERVER_STARTED.register(this::onStarted);
-        net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((commands, registry, side) ->
-                MojangReports.register(commands, () -> parts));
+        net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((commands, registry, side) -> {
+            MojangReports.register(commands, () -> parts);
+            MojangPregen.register(commands, () -> parts);
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             sink.stop();
             if (parts != null) {

@@ -3,6 +3,7 @@ package cc.mnlab.addon;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 final class DrivePace {
     interface Line {
@@ -11,15 +12,19 @@ final class DrivePace {
 
     private static final long STEP_MS = 16;
     private static final double SMOOTH_MS = 30;
-    private static final long PUSH_MS = 120;
+    private static final long FORCE_MS = 120;
+    private static final double TICK_MS = 50;
+    private static final double LONGEST_SHARE = 2;
     private static final long REPEAT_MS = 100;
 
     private float yaw;
     private float pitch;
     private long at;
     private long told;
-    private volatile double[] push;
-    private volatile long pushed;
+    private long shoved;
+    private volatile DriveStride.Force force;
+    private volatile long forced;
+    private final AtomicReference<double[]> leap = new AtomicReference<>();
 
     DrivePace(float yaw, float pitch, long now) {
         this.yaw = yaw;
@@ -47,18 +52,32 @@ final class DrivePace {
         return new float[] {yaw, pitch};
     }
 
-    void push(double x, double y, double z, long now) {
-        push = new double[] {x, y, z};
-        pushed = now;
+    void force(DriveStride.Force next, long now) {
+        if (next.leap() != null) {
+            leap.set(next.leap());
+        }
+        force = next;
+        forced = now;
     }
 
     void rest() {
-        push = null;
+        force = null;
+        leap.set(null);
     }
 
-    double[] push(long now) {
-        double[] last = push;
-        return last != null && now - pushed < PUSH_MS ? last : null;
+    double[] shove(DriveOrder order, long now) {
+        double share = Math.min(LONGEST_SHARE, Math.max(0, now - shoved) / TICK_MS);
+        shoved = now;
+        DriveStride.Force held = force;
+        if (held == null || now - forced >= FORCE_MS) {
+            return null;
+        }
+        double[] kick = leap.getAndSet(null);
+        double[] along = order.push(held.along() * share);
+        double x = along[0] + (kick == null ? 0 : kick[0]);
+        double y = held.up() * share + (kick == null ? 0 : kick[1]);
+        double z = along[1] + (kick == null ? 0 : kick[2]);
+        return x == 0 && y == 0 && z == 0 ? null : new double[] {x, y, z};
     }
 
     static ScheduledExecutorService clock() {

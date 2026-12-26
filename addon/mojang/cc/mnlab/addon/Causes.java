@@ -60,6 +60,11 @@ public final class Causes {
         return now == null;
     }
 
+    public static boolean awake() {
+        ModParts now = parts;
+        return now != null && now.pregen().awake();
+    }
+
     public static void resting(MinecraftServer server) {
         ModParts held = here();
         if (held != null) {

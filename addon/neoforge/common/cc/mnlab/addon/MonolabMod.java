@@ -49,6 +49,7 @@ public final class MonolabMod {
     @SubscribeEvent
     public void onCommands(net.neoforged.neoforge.event.RegisterCommandsEvent event) {
         MojangReports.register(event.getDispatcher(), () -> parts);
+        MojangPregen.register(event.getDispatcher(), () -> parts);
     }
 
     @SubscribeEvent

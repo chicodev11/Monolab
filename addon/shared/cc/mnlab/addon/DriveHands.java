@@ -122,8 +122,8 @@ final class DriveHands {
         return sneak;
     }
 
-    double pace(DriveOrder order) {
-        return sneak ? 0.3 : sprint && order.forward() > 0 ? 1.3 : 1;
+    boolean sprints() {
+        return sprint;
     }
 
     void rest() {

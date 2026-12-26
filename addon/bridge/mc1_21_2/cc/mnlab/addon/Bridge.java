@@ -113,6 +113,25 @@ final class Bridge {
         return player.swinging ? Math.max(0, player.swingTime) : -1;
     }
 
+    private static final net.minecraft.server.level.TicketType<net.minecraft.world.level.ChunkPos> PREGEN =
+            net.minecraft.server.level.TicketType.create("monolab_pregen", java.util.Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong));
+
+    static void keep(ServerLevel level, net.minecraft.world.level.ChunkPos at, boolean on) {
+        if (on) {
+            level.getChunkSource().addRegionTicket(PREGEN, at, 0, at);
+        } else {
+            level.getChunkSource().removeRegionTicket(PREGEN, at, 0, at);
+        }
+    }
+
+    private static final double FAR_UP = 1_000_000;
+
+    static void shove(ServerPlayer player, net.minecraft.world.phys.Vec3 by) {
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundExplodePacket(
+                new net.minecraft.world.phys.Vec3(player.getX(), FAR_UP, player.getZ()), java.util.Optional.of(by),
+                net.minecraft.core.particles.ParticleTypes.SMOKE, net.minecraft.core.Holder.direct(net.minecraft.sounds.SoundEvents.EMPTY)));
+    }
+
     static void push(ServerPlayer player) {
         player.hurtMarked = true;
     }

@@ -10,7 +10,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerBossEvent;
@@ -20,6 +19,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.ClipContext;
@@ -40,7 +40,7 @@ final class MojangDriver {
     private static final class Drive {
         private final long started = System.currentTimeMillis();
         private final Queue<Boolean> hits = new ConcurrentLinkedQueue<>();
-        private final DriveOrder.Stride stride = new DriveOrder.Stride();
+        private final DriveStride stride = new DriveStride();
         private volatile long heard = started;
         private volatile DriveOrder order;
         private DrivePace pace;
@@ -151,21 +151,20 @@ final class MojangDriver {
 
     private boolean glide(Drive drive, long now) {
         ServerPlayer player = drive.player;
-        if (drives.get(player.getUUID()) != drive || !drive.smooth) {
+        if (drives.get(player.getUUID()) != drive) {
             return false;
         }
         DriveOrder order = drive.order;
         if (order == null || drive.idle) {
             return true;
         }
-        float[] look = drive.pace.look(order, now);
+        float[] look = drive.smooth ? drive.pace.look(order, now) : null;
         if (look != null && !Bridge.look(player, look[0], look[1])) {
             drive.smooth = false;
-            return false;
         }
-        double[] push = drive.pace.push(now);
-        if (push != null) {
-            player.connection.send(new ClientboundSetEntityMotionPacket(player.getId(), new Vec3(push[0], push[1], push[2])));
+        double[] shove = drive.pace.shove(order, now);
+        if (shove != null) {
+            Bridge.shove(player, new Vec3(shove[0], shove[1], shove[2]));
         }
         return true;
     }
@@ -287,25 +286,36 @@ final class MojangDriver {
             drive.pace.rest();
             return;
         }
-        boolean floating = player.isInWater() || player.isInLava();
-        boolean flying = player.getAbilities().flying;
-        double up = drive.stride.up(order, flying, floating, player.onClimbable(), player.onGround());
-        boolean down = drive.hands.sneaks() && !order.jump() && (flying || floating);
-        if (down) {
-            up = flying ? -0.3 : -0.12;
-        }
-        if (drive.stride.pushes(order) || down) {
-            double[] push = order.push((floating ? DriveOrder.WALK / 2 : flying ? DriveOrder.WALK * 2 : DriveOrder.WALK) * drive.hands.pace(order));
-            player.setDeltaMovement(push[0], up, push[1]);
-            Bridge.push(player);
-            if (drive.stride.steady()) {
-                drive.pace.push(push[0], up, push[1], System.currentTimeMillis());
-            } else {
-                drive.pace.rest();
+        AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        drive.pace.force(
+                drive.stride.step(order, drive.hands.sneaks(), drive.hands.sprints(), new DriveStride.Body(
+                        player.onGround(),
+                        player.getAbilities().flying,
+                        player.isInWater() || player.isInLava(),
+                        player.onClimbable(),
+                        speed == null ? DriveStride.PLAIN_SPEED : speed(speed),
+                        Bridge.levelOf(player).getBlockState(player.getBlockPosBelowThatAffectsMyMovement()).getBlock().getFriction(),
+                        player.getJumpBoostPower(),
+                        player.getY())),
+                System.currentTimeMillis());
+    }
+
+    private static double speed(AttributeInstance held) {
+        double plain = held.getBaseValue();
+        double shares = 1;
+        double times = 1;
+        for (AttributeModifier one : held.getModifiers()) {
+            String id = String.valueOf(one.id());
+            if (one.amount() == -1 && id.startsWith("monolab:") || id.equals("minecraft:sprinting")) {
+                continue;
             }
-        } else {
-            drive.pace.rest();
+            switch (one.operation()) {
+                case ADD_VALUE -> plain += one.amount();
+                case ADD_MULTIPLIED_BASE -> shares += one.amount();
+                case ADD_MULTIPLIED_TOTAL -> times *= 1 + one.amount();
+            }
         }
+        return Math.max(0, plain * shares * times);
     }
 
     private static void hold(Drive drive) {

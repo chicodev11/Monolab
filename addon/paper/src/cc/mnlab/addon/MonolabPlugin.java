@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class MonolabPlugin extends JavaPlugin implements Listener {
+    private PaperPregen pregen;
     private static final int MOST_ARGS = 40;
 
     private static final long LIVE_TICKS = 20L;
@@ -127,6 +128,8 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         Reports reports = new Reports(this, eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(reports, this);
         reports.start();
+        pregen = new PaperPregen(this, eventFolder(), (message, error) -> getLogger().log(Level.WARNING, message, error));
+        pregen.start();
         MonolabApi.serverThread(task -> getServer().getGlobalRegionScheduler().execute(this, task));
         flusher =
                 getServer()
@@ -168,6 +171,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (pregen != null) {
+            pregen.stop();
+        }
         if (flusher != null) {
             flusher.cancel();
         }

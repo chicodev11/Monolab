@@ -122,6 +122,24 @@ final class Bridge {
         return player.swinging ? Math.max(0, player.swingTime) : -1;
     }
 
+    private static final net.minecraft.server.level.TicketType PREGEN = new net.minecraft.server.level.TicketType(0, false, net.minecraft.server.level.TicketType.TicketUse.LOADING);
+
+    static void keep(ServerLevel level, net.minecraft.world.level.ChunkPos at, boolean on) {
+        if (on) {
+            level.getChunkSource().addTicketWithRadius(PREGEN, at, 0);
+        } else {
+            level.getChunkSource().removeTicketWithRadius(PREGEN, at, 0);
+        }
+    }
+
+    private static final double FAR_UP = 1_000_000;
+
+    static void shove(ServerPlayer player, net.minecraft.world.phys.Vec3 by) {
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundExplodePacket(
+                new net.minecraft.world.phys.Vec3(player.getX(), FAR_UP, player.getZ()), java.util.Optional.of(by),
+                net.minecraft.core.particles.ParticleTypes.SMOKE, net.minecraft.core.Holder.direct(net.minecraft.sounds.SoundEvents.EMPTY)));
+    }
+
     static void push(ServerPlayer player) {
         player.hurtMarked = true;
     }

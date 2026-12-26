@@ -17,6 +17,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.attribute.Attribute;
@@ -44,6 +45,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
@@ -60,7 +63,7 @@ final class PlayerDriver implements Listener {
         private final long started = System.currentTimeMillis();
         private final Queue<Act> acts = new ConcurrentLinkedQueue<>();
         private volatile long heard = started;
-        private final DriveOrder.Stride stride = new DriveOrder.Stride();
+        private final DriveStride stride = new DriveStride();
         private volatile DriveOrder order;
         private volatile String over;
         private ScheduledTask task;
@@ -231,7 +234,7 @@ final class PlayerDriver implements Listener {
             return;
         }
         if (!drive.idle) {
-            if (drive.packets == null) {
+            if (drive.packets == null || !drive.packets.turns()) {
                 turn(player, order);
             }
             if (player.isGliding()) {
@@ -285,6 +288,10 @@ final class PlayerDriver implements Listener {
         drive.pace = new DrivePace(at.getYaw(), at.getPitch(), System.currentTimeMillis());
         drive.packets = DrivePackets.of(player);
         if (drive.packets == null) {
+            if (!warned) {
+                warned = true;
+                onTrouble.accept("Moving a player doesn't work on this server version.", new IllegalStateException("packets"));
+            }
             return;
         }
         UUID uuid = player.getUniqueId();
@@ -304,13 +311,13 @@ final class PlayerDriver implements Listener {
         if (order == null || drive.idle) {
             return true;
         }
-        float[] look = drive.pace.look(order, now);
+        float[] look = drive.packets.turns() ? drive.pace.look(order, now) : null;
         if (look != null) {
             drive.packets.look(look[0], look[1]);
         }
-        double[] push = drive.pace.push(now);
-        if (push != null) {
-            drive.packets.push(push);
+        double[] shove = drive.pace.shove(order, now);
+        if (shove != null) {
+            drive.packets.shove(shove);
         }
         return true;
     }
@@ -377,25 +384,38 @@ final class PlayerDriver implements Listener {
     }
 
     private static void push(Player player, Drive drive, DriveOrder order) {
-        boolean ground = ((Entity) player).isOnGround();
-        boolean floating = player.isInWater() || player.isInLava();
-        boolean flying = player.isFlying();
-        double up = drive.stride.up(order, flying, floating, player.isClimbing(), ground);
-        boolean down = drive.hands.sneaks() && !order.jump() && (flying || floating);
-        if (down) {
-            up = flying ? -0.3 : -0.12;
-        }
-        if (drive.stride.pushes(order) || down) {
-            double[] push = order.push((floating ? DriveOrder.WALK / 2 : flying ? DriveOrder.WALK * 2 : DriveOrder.WALK) * drive.hands.pace(order));
-            player.setVelocity(new Vector(push[0], up, push[1]));
-            if (drive.stride.steady()) {
-                drive.pace.push(push[0], up, push[1], System.currentTimeMillis());
-            } else {
-                drive.pace.rest();
+        AttributeInstance speed = attribute(player, "movement_speed");
+        PotionEffect spring = player.getPotionEffect(PotionEffectType.JUMP_BOOST);
+        Material below = player.getLocation().subtract(0, 0.5, 0).getBlock().getType();
+        drive.pace.force(
+                drive.stride.step(order, drive.hands.sneaks(), drive.hands.sprints(), new DriveStride.Body(
+                        ((Entity) player).isOnGround(),
+                        player.isFlying(),
+                        player.isInWater() || player.isInLava(),
+                        player.isClimbing(),
+                        speed == null ? DriveStride.PLAIN_SPEED : speed(speed),
+                        below.isBlock() ? below.getSlipperiness() : DriveStride.PLAIN_SLIP,
+                        spring == null ? 0 : 0.1 * (spring.getAmplifier() + 1),
+                        player.getLocation().getY())),
+                System.currentTimeMillis());
+    }
+
+    private static double speed(AttributeInstance held) {
+        double plain = held.getBaseValue();
+        double shares = 1;
+        double times = 1;
+        for (AttributeModifier one : held.getModifiers()) {
+            String id = one.getKey().toString();
+            if (one.getAmount() == -1 && id.endsWith(":driven") || id.equals("minecraft:sprinting")) {
+                continue;
             }
-        } else {
-            drive.pace.rest();
+            switch (one.getOperation()) {
+                case ADD_NUMBER -> plain += one.getAmount();
+                case ADD_SCALAR -> shares += one.getAmount();
+                case MULTIPLY_SCALAR_1 -> times *= 1 + one.getAmount();
+            }
         }
+        return Math.max(0, plain * shares * times);
     }
 
     static Vector ahead(DriveOrder order) {
