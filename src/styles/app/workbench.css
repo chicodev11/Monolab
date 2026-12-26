@@ -58,16 +58,22 @@
 .map-bar-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .map-bar-tools { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .map-bar .button.on { background: var(--raise-hover); color: var(--text); }
-.map-bar-parts .button:not(.on) { border-color: transparent; background: transparent; color: var(--text-2); }
-.map-bar-parts .button:not(.on):hover { background: var(--raise); color: var(--text); }
-.map-body { display: flex; flex: 1; gap: 12px; min-height: 0; }
-.map-dock { display: flex; flex: none; flex-direction: column; gap: 12px; width: 328px; min-height: 0; }
+.map-bar-parts .button { gap: 8px; }
+.map-bar-parts .map-bar-arrow { width: 14px; height: 14px; color: var(--text-3); }
+.map-bar-parts .on .map-bar-arrow { rotate: 180deg; }
+.map-body { position: relative; display: flex; flex: 1; min-height: 0; }
+.map-dock { position: absolute; z-index: 8; top: 8px; display: flex; flex-direction: column; width: min(368px, calc(100% - 16px)); max-height: calc(100% - 72px); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow-lg); transform-origin: top; }
+.map-dock.left { left: 8px; }
+.map-dock.right { right: 8px; max-height: calc(100% - 112px); }
+.map-dock .segmented { margin: 16px; }
+.map-dock .dock-part .segmented { margin: 0; }
 .map-dock .segmented > button { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
-.map-dock-body { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
-.map-dock-slot { display: flex; flex: none; flex-direction: column; gap: 12px; }
-.map-dock-slot:not(:only-child) { max-height: 60%; overflow-y: auto; }
-.map-dock-slot:empty { display: none; }
-.dock-part { display: flex; flex: none; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--line-soft); border-radius: var(--r-lg); background: var(--panel); }
+.map-body:has(> .map-dock.left) :is(.map-float-watch, .map-float-pregen) { left: 388px; }
+.map-body:has(> .map-dock.right) :is(.map-float-top, .map-float-ask) { right: 388px; }
+.map-dock-slot { display: flex; flex: none; flex-direction: column; }
+@media (max-width: 1280px) { .map-bar-parts .button > svg:first-child, .map-bar-tools .button > svg { display: none; } .map-bar-parts .button { padding: 0 12px; } .map-bar-realm { min-width: 0; } }
+@media (prefers-reduced-motion: no-preference) { .map-dock { animation: mx-unfold 125ms var(--expo); } }
+.dock-part { display: flex; flex: none; flex-direction: column; gap: 10px; min-width: 0; margin-top: -1px; padding: 16px; border-top: 1px solid var(--line-soft); }
 .dock-part > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
 .dock-part > header strong { font-size: var(--fs-body); font-weight: 600; }
 .dock-part > .button { justify-content: center; }
@@ -83,7 +89,7 @@
 .world-side-icon:hover { background: var(--raise); color: var(--text); }
 .world-side-icon.danger:hover { background: var(--danger-soft); color: var(--danger); }
 .world-side-icon svg { width: 15px; height: 15px; }
-.world-side-empty { margin: 2px 8px 4px; color: var(--text-3); font-size: var(--fs-label); line-height: 1.5; }
+.world-side-empty { margin: 0; color: var(--text-3); font-size: var(--fs-label); line-height: 1.5; }
 .block-log-top { display: grid; gap: 6px; margin: 0 0 6px; }
 .block-log-top .button { justify-content: center; }
 .block-log-list .list-row { flex-wrap: nowrap; }
@@ -137,9 +143,6 @@
 .map-tool:disabled { opacity: 0.45; cursor: default; }
 .map-tool svg { width: 17px; height: 17px; }
 .marks-dialog { width: min(820px, 100%); }
-@media (max-width: 1280px) {
-  .map-dock { width: 288px; }
-}
 
 .map-area { position: absolute; z-index: 3; border: 2px solid var(--text); border-radius: var(--r-xs); background: color-mix(in srgb, var(--text) 12%, transparent); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
 .map-pregen { position: absolute; z-index: 2; border: 2px dashed var(--text); pointer-events: none; }

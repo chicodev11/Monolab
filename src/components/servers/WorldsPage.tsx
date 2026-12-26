@@ -65,24 +65,14 @@ let focusSerial = 0;
 const DEEP_SPAN = 512;
 const BUILD_ADDON = 50;
 const MOD_BUILD_ADDON = 52;
-const DOCK_KEY = "monolab-map-dock";
-const DOCK_TABS: DockTab[] = ["places", "records", "time", "build", "view"];
+const DOCK_SIDE: Record<DockTab, "left" | "right"> = { places: "left", records: "left", time: "right", build: "right", view: "right" };
+const besides = (tabs: readonly DockTab[], tab: DockTab) => tabs.filter((one) => DOCK_SIDE[one] !== DOCK_SIDE[tab]);
 const PATH_BEFORE_MS = 30 * 60_000;
 const PATH_AFTER_MS = 2 * 60_000;
 const DAY_MS = 86_400_000;
 const FILM_SIDE = 192;
 
 type RecordKind = "blocks" | "items" | "mining" | "clips";
-
-function savedDock(): DockTab[] {
-  try {
-    const found = localStorage.getItem(DOCK_KEY);
-    if (found === null) return ["places"];
-    return found.split(",").flatMap((name) => DOCK_TABS.find((one) => one === name) ?? []);
-  } catch {
-    return ["places"];
-  }
-}
 
 function dayOf(at: number) {
   const day = new Date(at);
@@ -129,7 +119,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   useEffect(() => {
     if (!onWeb && !server.remoteHost && !server.panelHost) void commands.blockSkins(server.id, []).catch(() => undefined);
   }, [onWeb, server.id, server.remoteHost, server.panelHost]);
-  const [dockTabs, setDockTabs] = useState(savedDock);
+  const [dockTabs, setDockTabs] = useState<DockTab[]>([]);
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const [docks, setDocks] = useState<MapHub["docks"]>({});
   const dockRefs = useMemo(() => {
@@ -139,21 +129,9 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const [recordKind, setRecordKind] = useState<RecordKind>("blocks");
   const [film, setFilm] = useState<BlockArea | null>(null);
   const stage = useRef<MapStage>({ sight: () => null, leave: null, watch: null, shot: null });
-  const lastTabs = useRef<DockTab[]>(dockTabs.length ? dockTabs : ["places"]);
-  useEffect(() => {
-    if (dockTabs.length) lastTabs.current = dockTabs;
-    try {
-      localStorage.setItem(DOCK_KEY, dockTabs.join(","));
-    } catch {
-      return;
-    }
-  }, [dockTabs]);
-  const openDock = useCallback((tab: DockTab) => setDockTabs((was) => (was.includes(tab) ? was : [tab, ...was])), []);
-  const dockBody = useRef<HTMLDivElement>(null);
-  const flipDock = (tab: DockTab) => {
-    setDockTabs((was) => (was.includes(tab) ? was.filter((one) => one !== tab) : [tab, ...was]));
-    dockBody.current?.scrollTo({ top: 0 });
-  };
+  const openDock = useCallback((tab: DockTab) => setDockTabs((was) => (was.includes(tab) ? was : [...besides(was, tab), tab])), []);
+  const shutDock = (tab: DockTab) => setDockTabs((was) => was.filter((one) => one !== tab));
+  const flipDock = (tab: DockTab) => (dockTabs.includes(tab) ? shutDock(tab) : openDock(tab));
   const tellStage = useCallback((next: MapStage) => {
     stage.current = next;
   }, []);
@@ -784,6 +762,19 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     ...(!server.panelHost && worlds.length ? [{ label: tr("Clean up chunks"), icon: "trash", hint: tr("Remove chunks nobody stayed in"), onSelect: () => setTrimOpen(true) }] : []),
     ...(!onWeb && ready ? [{ label: tr("Share the map"), icon: "cloud", hint: tr("A web link friends can open"), onSelect: () => setShareOpen(true) }] : []),
   ];
+  const dockButtons = (side: "left" | "right") => (
+    <div className="map-bar-parts" role="group">
+      {dockKinds.filter((one) => DOCK_SIDE[one.value] === side).map((one) => {
+        const shown = shownTabs.includes(one.value);
+        return (
+          <Button key={one.value} icon={one.icon} className={shown ? "on" : ""} aria-expanded={shown} aria-controls={`map-dock-${one.value}`} onClick={() => flipDock(one.value)}>
+            {one.label}
+            <Icon name="chevron" className="map-bar-arrow" />
+          </Button>
+        );
+      })}
+    </div>
+  );
   const needs3d = (hint: string) => (
     <div className="dock-part">
       <p className="world-side-empty">{hint}</p>
@@ -796,14 +787,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     <MapHubProvider value={hub}>
         <div className="tool-content world-page">
           <div className="map-bar">
-            {mapped && (
-              <IconButton
-                icon={shownTabs.length ? "panel-close" : "panel-open"}
-                label={shownTabs.length ? tr("Hide the panel") : tr("Show the panel")}
-                aria-expanded={!!shownTabs.length}
-                onClick={() => setDockTabs(shownTabs.length ? [] : lastTabs.current)}
-              />
-            )}
+            {mapped && dockButtons("left")}
             {worldTree.length > 0 && (
               <Dropdown
                 className="map-bar-realm"
@@ -832,24 +816,23 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                 }}
               />
             )}
-            {mapped && (
-              <div className="map-bar-parts" role="group" aria-label={tr("Map panel")}>
-                {dockKinds.map((one) => (
-                  <Button key={one.value} icon={one.icon} className={shownTabs.includes(one.value) ? "on" : ""} aria-pressed={shownTabs.includes(one.value)} onClick={() => flipDock(one.value)}>
-                    {one.label}
-                  </Button>
-                ))}
-              </div>
-            )}
             <div ref={setBarSlot} className="map-bar-tools" />
+            {mapped && dockButtons("right")}
             <DropdownMenu trigger={<IconButton icon="dots" label={tr("More")} />} items={moreItems} />
           </div>
           <div className="map-body">
-          {mapped && shownTabs.length > 0 && (
-            <aside className="map-dock" aria-label={tr("Map panel")}>
-              <div ref={dockBody} className="map-dock-body">
-                {shownTabs.map((shownTab) => (
-                <div key={shownTab} className="map-dock-slot">
+          {mapped && shownTabs.map((shownTab) => (
+            <aside
+              key={shownTab}
+              id={`map-dock-${shownTab}`}
+              className={`map-dock ${DOCK_SIDE[shownTab]}`}
+              aria-label={dockKinds.find((one) => one.value === shownTab)?.label}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || event.defaultPrevented) return;
+                event.stopPropagation();
+                shutDock(shownTab);
+              }}
+            >
                 {shownTab === "places" && (
                   <PlacesPanel
                     people={people}
@@ -942,11 +925,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                     </Button>
                   </MapPanel>
                 )}
-                </div>
-                ))}
-              </div>
             </aside>
-          )}
+          ))}
           <div className={`world-stage map-page ${addon && !addon.installed ? "no-map" : ""}`}>
             {addon === null ? (
               <div className="tool-loading">
