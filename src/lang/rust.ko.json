@@ -9,7 +9,6 @@
     "The server folder {path} is missing. It may have been moved, renamed or deleted, or its drive is unplugged. Put it back, or remove the server from the list.": "서버 폴더 $1을(를) 찾을 수 없어요. 폴더가 이동·이름 변경·삭제됐거나 드라이브 연결이 끊겼을 수 있어요. 폴더를 원래 위치로 되돌리거나 서버 목록에서 제거해주세요.",
     "Server {number}": "서버 $1",
     "New server": "새 서버",
-    "Server folder not found": "서버 폴더를 찾을 수 없어요",
     "Server folder not found.": "서버 폴더를 찾을 수 없어요.",
     "Server folder not found. Check the path.": "서버 폴더를 찾을 수 없어요. 폴더 경로를 다시 확인해주세요.",
     "Could not verify the server folder: {error}": "서버 폴더를 확인할 수 없어요: $1",
@@ -88,8 +87,6 @@
     "Could not download Pumpkin for Linux: {error}": "리눅스용 Pumpkin을 다운로드하지 못했어요: $1"
   },
   "lib.rs · 켜기·정지": {
-    "The Pumpkin executable is missing": "Pumpkin 실행 파일이 없어요",
-    "There is no pumpkin.exe in the server folder. Create the server again, or download the release again from the Upgrade tab.": "서버 폴더에 pumpkin.exe가 없어요. 서버를 다시 만들거나 업그레이드 탭에서 다시 다운로드해주세요.",
     "Removed Java {major}.": "Java $1을(를) 제거했어요.",
     "Java removed.": "Java를 제거했어요.",
     "Settings": "설정",
@@ -922,20 +919,7 @@
     "No description found.": "설명을 찾지 못했어요."
   },
   "doctor.rs": {
-    "Blocked": "막힘",
-    "Caution": "주의",
-    "Server file is missing": "서버 파일이 없어요",
-    "There's no .jar to run in the server folder. Create the server again, or put a jar in the folder and pick it in settings.": "서버 폴더에 실행할 .jar가 없어요. 서버를 다시 만들거나, jar를 폴더에 넣고 설정에서 골라주세요.",
-    "The Minecraft EULA has not been accepted": "Minecraft EULA에 동의하지 않았어요",
-    "The app accepts the EULA when the server first starts. If you still see this, open eula.txt in the server folder and change eula=false to eula=true.": "서버를 처음 실행하면 앱이 자동으로 EULA 동의를 기록해요. 이 안내가 계속 나오면 서버 폴더의 eula.txt를 열어 eula=false를 eula=true로 변경해주세요.",
-    "Port conflict: {} uses port {port}, which the proxy or another linked server already has. Change one of the ports first.": "포트 충돌: $1 서버가 쓰는 $2 포트를 프록시나 다른 연결된 서버가 이미 쓰고 있어요. 둘 중 하나의 포트를 먼저 변경해주세요.",
-    "Port conflict: port {port} is already in use": "포트 충돌: $1 포트를 이미 쓰고 있어요",
-    "{name} is running on this port. Stop it first, or give this server another port.": "$1 서버가 이 포트로 실행 중이에요. 그 서버를 먼저 정지하거나 이 서버의 포트를 변경해주세요.",
-    "Another program, or a server started outside the app, is using this port. Close it, or give this server another port.": "다른 프로그램이나 앱 밖에서 켠 서버가 이 포트를 쓰고 있어요. 그쪽을 끄거나 이 서버의 포트를 변경해주세요.",
-    "This server cannot run on Java {major}": "Java $1(으)로는 이 서버를 실행할 수 없어요",
-    "This Minecraft version needs Java {needs_java} or newer. Choose \"Install Java\" in the Java field.": "이 Minecraft 버전에는 Java $1 이상이 필요해요. Java 항목에서 \"Java 설치\"를 눌러주세요.",
-    "Memory limit is too high": "할당한 메모리가 너무 많아요",
-    "This computer has {} GB of RAM but the server is set to use {} GB. Without enough left for Windows, the server stops while starting. Lower it a little in settings.": "이 컴퓨터의 RAM은 $1GB인데 서버에 $2GB가 할당돼 있어요. Windows에서 사용할 메모리가 부족하면 서버가 시작 중에 종료될 수 있어요. 설정에서 메모리를 줄여주세요."
+    "Port conflict: {} uses port {port}, which the proxy or another linked server already has. Change one of the ports first.": "포트 충돌: $1 서버가 쓰는 $2 포트를 프록시나 다른 연결된 서버가 이미 쓰고 있어요. 둘 중 하나의 포트를 먼저 변경해주세요."
   },
   "events.rs": {
     "Could not create the record folder: {error}": "기록 폴더를 만들 수 없어요: $1",
@@ -1230,14 +1214,6 @@
     "The Java path contains characters that aren't allowed.": "Java 경로에 쓸 수 없는 글자가 있어요.",
     "The Java executable must be named java (…/bin/java).": "Java 실행 파일은 이름이 java여야 해요(…/bin/java).",
     "PATH default": "PATH 기본값",
-    "The folder {folder} doesn't exist on the SSH server. If you moved it, import the server again.": "SSH 서버에 $1 폴더가 없어요. 폴더를 옮겼다면 서버를 다시 가져와주세요.",
-    "{jar} is missing from the server folder on the SSH server. Please check in Files.": "SSH 서버의 서버 폴더에 $1이(가) 없어요. 파일 탭에서 확인해주세요.",
-    "Open eula.txt in the server folder and change eula=false to eula=true.": "서버 폴더의 eula.txt를 열어 eula=false를 eula=true로 바꿔주세요.",
-    "Java was not found on the SSH server": "SSH 서버에서 Java를 찾을 수 없어요",
-    "Java isn't installed on Ubuntu or isn't on PATH. Install it in a terminal with `sudo apt install openjdk-21-jre-headless` (use 25 for 26.x).": "우분투에 Java가 없거나 PATH에 없어요. 터미널에서 `sudo apt install openjdk-21-jre-headless`(26.x는 25)로 설치해주세요.",
-    "There's no Java at the chosen path. Pick Java again in Overview.": "선택한 경로에 Java가 없어요. 개요의 Java 항목에서 다시 선택해주세요.",
-    "Java {major} on the SSH server can't run this server": "SSH 서버의 Java $1(으)로는 이 서버를 실행할 수 없어요",
-    "This Minecraft version needs Java {needs_java} or newer. Please install a newer Java on Ubuntu.": "이 Minecraft 버전은 Java $1 이상이 필요해요. 우분투에 새 Java를 설치해주세요.",
     "The server folder ({folder}) doesn't exist on the SSH server. Check whether it was moved or renamed.": "SSH 서버에 서버 폴더($1)가 없어요. 폴더를 옮겼거나 이름을 바꿨는지 확인해주세요.",
     "Couldn't convert {} for Linux: {}": "$1을(를) Linux용으로 변환하지 못했어요: $2",
     "This server isn't running.": "이 서버는 실행 중이 아니에요.",
@@ -1925,7 +1901,6 @@
     "Change history isn't available for panel servers.": "패널 서버에서는 변경 기록을 쓸 수 없어요.",
     "This server isn't on an SSH server.": "SSH 서버에 있는 서버가 아니에요.",
     "Could not list the server's files over SSH. Change history needs the standard Linux find command.": "SSH로 서버 파일 목록을 읽을 수 없어요. 변경 기록에는 리눅스의 기본 find 명령이 필요해요.",
-    "There's no Java at the chosen path. Pick Java again in the startup settings.": "고른 경로에 Java가 없어요. 개요에서 Java를 다시 골라 주세요.",
     "Could not find that recording.": "그 녹화를 찾을 수 없어요.",
     "Recordings only work on this computer's servers that can run the Monolab add-on.": "녹화는 이 컴퓨터에 있고 Monolab 애드온을 쓸 수 있는 서버에서만 돼요.",
     "Player control needs a server that runs the Monolab add-on.": "플레이어 조종은 Monolab 애드온을 쓸 수 있는 서버에서만 돼요.",

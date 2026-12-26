@@ -126,7 +126,6 @@ export const commands = {
 	itemNames: (version: string, ids: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("item_names", { version, ids }),
 	enchantmentNames: (version: string, ids: string[]) => __TAURI_INVOKE<{ [key in string]: string }>("enchantment_names", { version, ids }),
 	serverCommands: (id: string) => __TAURI_INVOKE<CommandBook>("server_commands", { id }),
-	precheckInstance: (id: string) => __TAURI_INVOKE<Finding[]>("precheck_instance", { id }),
 	listRemoteJavas: (id: string) => __TAURI_INVOKE<JavaRuntime[]>("list_remote_javas", { id }),
 	createBackup: (id: string, note: string, worldsOnly: boolean, paths: string[]) => __TAURI_INVOKE<BackupFile>("create_backup", { id, note, worldsOnly, paths }),
 	listBackups: (id: string) => __TAURI_INVOKE<BackupFile[]>("list_backups", { id }),
@@ -1592,13 +1591,6 @@ export type FileView = {
 	text: string,
 	entries: ArchiveEntry[],
 	note: string,
-};
-
-export type Finding = {
-	level: string,
-	kind: string,
-	title: string,
-	fix: string,
 };
 
 export type Forks = {

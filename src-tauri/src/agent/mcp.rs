@@ -665,7 +665,6 @@ const TOOLS: &[Tool] = &[
     Tool { name: "search_logs", description: "Read or search a log file. Empty query returns recent entries.", args: &[SERVER, ("query", "string", "Text to search for (optional).", false), ("file", "string", "Log file name, default latest.log.", false), ("level", "string", "Filter: All (default), Error, Warning.", false), ("limit", "integer", "Most matching lines to return, newest last (default 50, max 300).", false)], read_only: true, destructive: false },
     Tool { name: "list_crash_reports", description: "Crash reports with description, exception and suspected mods/plugins.", args: &[SERVER], read_only: true, destructive: false },
     Tool { name: "diagnose_lag", description: "Lag diagnosis: TPS, entity hotspots, memory, view distance hints (best with the Monolab addon installed).", args: &[SERVER], read_only: true, destructive: false },
-    Tool { name: "precheck", description: "Check common start problems before starting: server jar, EULA, port in use, Java version, memory.", args: &[SERVER], read_only: true, destructive: false },
     Tool { name: "list_files", description: "List a folder inside the server folder, one line per entry (folders end with /).", args: &[SERVER, ("path", "string", "Folder path relative to the server folder, empty for the top.", false)], read_only: true, destructive: false },
     Tool { name: "read_file", description: "Read a text file (config, yml, json, properties, toml, txt…) inside the server folder. For a big file, read only the part you need with start and lines. Passwords, tokens and other secrets read as \"(hidden by Monolab)\"; keep that text as it is when editing and the real value stays.", args: &[SERVER, ("path", "string", "File path relative to the server folder.", true), ("start", "integer", "First line to return, from 1 (optional).", false), ("lines", "integer", "How many lines to return from start (optional).", false)], read_only: true, destructive: false },
     Tool { name: "edit_file", description: "Change part of a text file inside the server folder: oldText (copied exactly, with enough surrounding lines to appear only once) becomes newText. Use this instead of write_file for small changes.", args: &[SERVER, ("path", "string", "File path relative to the server folder.", true), ("oldText", "string", "Exact text to replace.", true), ("newText", "string", "Text to put in its place (empty removes it).", true)], read_only: false, destructive: true },
@@ -1038,7 +1037,6 @@ fn call(app: &AppHandle, name: &str, args: &Value, locked: Option<&str>) -> Resu
         }
         "list_crash_reports" => invoke(app, "list_crash_reports", with(json!({}))),
         "diagnose_lag" => invoke(app, "diagnose_lag", with(json!({}))),
-        "precheck" => invoke(app, "precheck_instance", with(json!({}))),
         "list_files" => {
             let page = invoke(
                 app,
@@ -1563,7 +1561,7 @@ mod tests {
 
     #[test]
     fn a_check_can_only_look() {
-        for name in ["read_console", "list_servers", "read_file", "list_crash_reports", "precheck", "list_backups"] {
+        for name in ["read_console", "list_servers", "read_file", "list_crash_reports", "list_backups"] {
             assert!(super::only_looks(name), "{name}");
         }
         for name in [

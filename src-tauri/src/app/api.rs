@@ -123,7 +123,6 @@ pub(crate) fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             app::lang::item_names,
             app::lang::enchantment_names,
             server_commands,
-            precheck_instance,
             list_remote_javas,
             create_backup,
             list_backups,

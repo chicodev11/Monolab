@@ -111,7 +111,6 @@ const READS: &[&str] = &[
     "list_player_activity",
     "player_times",
     "list_core_versions",
-    "precheck_instance",
     "list_remote_javas",
     "scan_addons",
     "list_addon_rollbacks",
