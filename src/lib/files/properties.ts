@@ -1,3 +1,4 @@
+import type { PropertyInfo } from "../bindings";
 import { tk, tr } from "../i18n";
 
 export const CATEGORIES = [tk("General"), tk("Gameplay"), tk("Worlds"), tk("Players & security"), tk("Network"), tk("Performance"), tk("Advanced")] as const;
@@ -240,4 +241,36 @@ export function propertyMatches(meta: PropertyMeta, query: string): boolean {
 export function propertyOrder(key: string): number {
   const at = KNOWN_KEYS.indexOf(key);
   return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+}
+
+const starter = (key: string, value: string, kind: PropertyInfo["kind"] = "text", limits: Partial<PropertyInfo> = {}): PropertyInfo => ({
+  key,
+  value,
+  kind,
+  options: [],
+  min: null,
+  max: null,
+  common: true,
+  ...limits,
+});
+
+export const starterProperties = (): PropertyInfo[] => [
+  starter("motd", "A Minecraft Server"),
+  starter("server-port", "25565", "number", { min: 1, max: 65535 }),
+  starter("max-players", "20", "number", { min: 1, max: 10000 }),
+  starter("level-name", "world"),
+  starter("gamemode", "survival", "choice", { options: ["survival", "creative", "adventure", "spectator"] }),
+  starter("difficulty", "easy", "choice", { options: ["peaceful", "easy", "normal", "hard"] }),
+  starter("hardcore", "false", "toggle"),
+  starter("level-seed", ""),
+  starter("online-mode", "true", "toggle"),
+  starter("white-list", "false", "toggle"),
+  starter("view-distance", "10", "number", { min: 2, max: 32 }),
+  starter("simulation-distance", "10", "number", { min: 2, max: 32 }),
+];
+
+export function mergeProperties<T extends { key: string; value: string }>(onDisk: readonly T[], shown: readonly T[], before: readonly T[]): T[] {
+  const edits = new Map(shown.filter((one) => before.find((old) => old.key === one.key)?.value !== one.value).map((one) => [one.key, one] as const));
+  const known = new Set(onDisk.map((one) => one.key));
+  return [...onDisk.map((one) => ({ ...one, value: edits.get(one.key)?.value ?? one.value })), ...[...edits.values()].filter((one) => !known.has(one.key))];
 }

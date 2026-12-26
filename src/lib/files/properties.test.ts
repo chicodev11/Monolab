@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { setLanguage } from "../i18n";
-import { CATEGORIES, KNOWN_KEYS, propertyMatches, propertyMeta, propertySections, propertyUsed } from "./properties";
+import { CATEGORIES, KNOWN_KEYS, mergeProperties, propertyMatches, propertyMeta, propertySections, propertyUsed, starterProperties } from "./properties";
 
 describe("table", () => {
   test("has unique keys and valid sections", () => {
@@ -56,5 +56,21 @@ describe("search", () => {
     expect(propertyMatches(meta, "VIEW-dist")).toBe(true);
     expect(propertyMatches(meta, meta.description.split(" ").slice(-2).join(" "))).toBe(true);
     expect(propertyMatches(meta, "no-such-word")).toBe(false);
+  });
+});
+
+describe("a server that never started", () => {
+  test("offers the connection port with names the table knows", () => {
+    const rows = starterProperties();
+    expect(rows.find((one) => one.key === "server-port")?.value).toBe("25565");
+    for (const one of rows) expect(KNOWN_KEYS, one.key).toContain(one.key);
+  });
+  test("keeps what the server wrote meanwhile and only puts the edits on top", () => {
+    const before = starterProperties();
+    const shown = before.map((one) => (one.key === "server-port" ? { ...one, value: "25568" } : one));
+    const onDisk = before.filter((one) => one.key !== "server-port").map((one) => (one.key === "motd" ? { ...one, value: "Mine" } : one));
+    const out = mergeProperties(onDisk, shown, before);
+    expect(out.find((one) => one.key === "motd")?.value).toBe("Mine");
+    expect(out.find((one) => one.key === "server-port")?.value).toBe("25568");
   });
 });

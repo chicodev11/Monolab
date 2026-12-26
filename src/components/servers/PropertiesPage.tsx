@@ -6,12 +6,12 @@ import type { Sent } from "../../lib/sent";
 import type { AutomationHistoryEntry, PropertyInfo } from "../../lib/bindings";
 import { tr, trBack } from "../../lib/i18n";
 import { date, isOff } from "../../lib/format";
-import { has } from "../../lib/kinds";
+import { has, isProxy } from "../../lib/kinds";
 import { pickFiles } from "../../lib/files/pickFile";
 import { useServices } from "../../lib/services";
 import { holdPage } from "../../lib/ui/leaveGuard";
 import { stillMotion } from "../../lib/ui/motion";
-import { CATEGORIES, propertyMatches, propertyMeta, propertyOrder, propertySections, propertyUnit, propertyUsed, type Category } from "../../lib/files/properties";
+import { CATEGORIES, mergeProperties, propertyMatches, propertyMeta, propertyOrder, propertySections, propertyUnit, propertyUsed, starterProperties, type Category } from "../../lib/files/properties";
 import { Button, EmptyState, FilterTabs, SearchField } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { CoreIcon } from "../ui/CoreIcon";
@@ -19,7 +19,7 @@ import { Dropdown } from "../ui/Dropdown";
 
 type Property = Sent<PropertyInfo>;
 type AutomationHistory = Sent<AutomationHistoryEntry>;
-type PropertiesServer = { name: string; id: string; core: string; status: string; unreachable?: boolean | null; remoteHost?: string | null };
+type PropertiesServer = { name: string; id: string; core: string; status: string; unreachable?: boolean | null; remoteHost?: string | null; panelHost?: string | null };
 
 const isNative = (core: string) => !has(core, "java");
 
@@ -54,6 +54,7 @@ export function PropertiesPage({
   const [propertyQuery, setPropertyQuery] = useState("");
   const [automationHistory, setAutomationHistory] = useState<AutomationHistory[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [fresh, setFresh] = useState(false);
   const away = !!server.unreachable && !!server.remoteHost;
   const bar = useRef<HTMLDivElement>(null);
   const [held, setHeld] = useState(false);
@@ -80,8 +81,11 @@ export function PropertiesPage({
       try {
         const read = await commands.readServerProperties(server.id);
         if (!live) return;
-        setProperties(read);
-        setSavedProperties(read);
+        const missing = read.length === 0 && !server.remoteHost && !server.panelHost && !isNative(server.core) && !isProxy(server.core);
+        const shown = missing ? starterProperties() : read;
+        setFresh(missing);
+        setProperties(shown);
+        setSavedProperties(shown);
         const history = await commands.listAutomationHistory(server.id);
         if (live) setAutomationHistory(history);
       } catch (cause) {
@@ -98,8 +102,19 @@ export function PropertiesPage({
 
   const [making, setMaking] = useState(false);
   async function saveProperties() {
-    const ok = await call(() => commands.saveServerProperties(server.id, properties), tr("Settings saved!"));
-    if (ok) setSavedProperties(properties);
+    let next = properties;
+    const ok = await call(async () => {
+      if (fresh) {
+        const onDisk = await commands.readServerProperties(server.id);
+        if (onDisk.length) next = mergeProperties(onDisk, properties, savedProperties);
+      }
+      await commands.saveServerProperties(server.id, next);
+    }, tr("Settings saved!"));
+    if (ok) {
+      setFresh(false);
+      setProperties(next);
+      setSavedProperties(next);
+    }
     return ok;
   }
   async function saveAndRestart() {
