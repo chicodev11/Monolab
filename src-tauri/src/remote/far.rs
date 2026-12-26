@@ -21,24 +21,8 @@ pub(crate) async fn start_remote(app: &AppHandle, state: &AppState, instance: &S
     } else {
         format!("bash ./{}", approve_script(app, instance, trusted).await?)
     };
-    let native = addons::pumpkin::is_pumpkin(&instance.core) && instance.custom_command.trim().is_empty() && script_line.is_empty();
-    let launch = if instance.custom_command.trim().is_empty() && script_line.is_empty() && !native {
-        remote_jar(app, instance).await?
-    } else {
-        remote::Launch::default()
-    };
-    let line = if native {
-        "chmod +x ./pumpkin 2>/dev/null; ./pumpkin".to_string()
-    } else {
-        remote::launch_line(
-            if script_line.is_empty() { &instance.custom_command } else { &script_line },
-            &instance.java_path,
-            &launch,
-            instance.min_memory_mib.max(1),
-            instance.max_memory_mib.max(1),
-            &instance.jvm_args,
-        )?
-    };
+    let applying = Applying::mark(app, &id);
+    let line = remote_line(app, instance, &script_line).await?;
     let already = |live: &remote::Live| {
         if live.session.is_empty() {
             format!(
@@ -58,10 +42,17 @@ pub(crate) async fn start_remote(app: &AppHandle, state: &AppState, instance: &S
             return Err(already(live));
         }
     }
-    apply_pending_remote(app, instance).await;
+    let waiting = pending_dir(app, &id).is_ok_and(|resting| !files::pending::list(&resting).is_empty());
+    let line = if waiting {
+        apply_pending_remote(app, instance).await;
+        remote_line(app, &instance_by_id(app, &id)?, &script_line).await?
+    } else {
+        line
+    };
     remote::start(app, &instance.remote_host, &instance.path, &id, &line, instance.crash_restart).await?;
     state.remote_starting.locked().insert(id.clone(), std::time::Instant::now());
     state.remote_running.locked().insert(id.clone(), remote::Live { pid: 0, session: remote::Holder::session(&id), ours: true });
+    drop(applying);
     state.remote_kick.notify_one();
     if let Err(error) = remote::confirm_started(app, &instance.remote_host, &id).await {
         state.remote_running.locked().remove(&id);
@@ -70,6 +61,26 @@ pub(crate) async fn start_remote(app: &AppHandle, state: &AppState, instance: &S
     }
     record_audit(app, &id, "Server", "Start via SSH", &instance.path);
     Ok(())
+}
+
+async fn remote_line(app: &AppHandle, instance: &ServerInstance, script_line: &str) -> Result<String, String> {
+    let native = addons::pumpkin::is_pumpkin(&instance.core) && instance.custom_command.trim().is_empty() && script_line.is_empty();
+    let launch = if instance.custom_command.trim().is_empty() && script_line.is_empty() && !native {
+        remote_jar(app, instance).await?
+    } else {
+        remote::Launch::default()
+    };
+    if native {
+        return Ok("chmod +x ./pumpkin 2>/dev/null; ./pumpkin".to_string());
+    }
+    remote::launch_line(
+        if script_line.is_empty() { &instance.custom_command } else { script_line },
+        &instance.java_path,
+        &launch,
+        instance.min_memory_mib.max(1),
+        instance.max_memory_mib.max(1),
+        &instance.jvm_args,
+    )
 }
 
 pub(crate) fn session_of(state: &AppState, id: &str) -> Option<String> {

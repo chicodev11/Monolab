@@ -1,13 +1,11 @@
 use crate::*;
-use std::collections::HashSet;
-
-static APPLYING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static APPLYING: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
 
 pub(crate) fn applying_changes(id: &str) -> bool {
-    APPLYING.locked().as_ref().is_some_and(|ids| ids.contains(id))
+    APPLYING.locked().as_ref().is_some_and(|ids| ids.contains_key(id))
 }
 
-struct Applying {
+pub(crate) struct Applying {
     app: AppHandle,
     id: String,
 }
@@ -18,16 +16,25 @@ impl Applying {
         if files::pending::list(&resting).is_empty() {
             return None;
         }
-        APPLYING.locked().get_or_insert_with(HashSet::new).insert(id.to_string());
+        Some(Self::mark(app, id))
+    }
+
+    pub(crate) fn mark(app: &AppHandle, id: &str) -> Self {
+        *APPLYING.locked().get_or_insert_with(HashMap::new).entry(id.to_string()).or_insert(0) += 1;
         let _ = app.emit("server-status", serde_json::json!({ "serverId": id, "status": "starting" }));
-        Some(Self { app: app.clone(), id: id.to_string() })
+        Self { app: app.clone(), id: id.to_string() }
     }
 }
 
 impl Drop for Applying {
     fn drop(&mut self) {
         if let Some(ids) = APPLYING.locked().as_mut() {
-            ids.remove(&self.id);
+            if let Some(count) = ids.get_mut(&self.id) {
+                *count -= 1;
+                if *count == 0 {
+                    ids.remove(&self.id);
+                }
+            }
         }
         let _ = self.app.emit("server-status", serde_json::json!({ "serverId": self.id, "status": "stopped" }));
     }
@@ -35,7 +42,6 @@ impl Drop for Applying {
 
 pub(crate) async fn apply_pending_remote(app: &AppHandle, instance: &ServerInstance) {
     let Ok(resting) = pending_dir(app, &instance.id) else { return };
-    let _applying = Applying::begin(app, &instance.id);
     for one in files::pending::take(&resting, files::pending::CORE) {
         let done = match serde_json::from_str::<UpgradeInput>(&one.detail) {
             Ok(input) => upgrade_remote(app, instance.clone(), &input).await.map(|_| ()),

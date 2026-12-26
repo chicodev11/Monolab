@@ -13,7 +13,7 @@ import "./TrafficView.css";
 type NetView = Sent<GenNetView>;
 
 function troubleText(one: NetTrouble) {
-  if (one.kind === "address") return tr("One address opened {0} connections in the last minute. Normal players open one or two.", [one.count]);
+  if (one.kind === "address" || (one.kind === "flood" && one.sources === 1)) return tr("One address opened {0} connections in the last minute. Normal players open one or two.", [one.count]);
   if (one.kind === "crowd") return tr("{0} new players joined from one address in the last minute. They may be bots.", [one.count]);
   if (one.kind === "bots") return tr("{0} players who were never here before joined within 30 seconds. They may be bots. Turning on the whitelist stops them.", [one.count]);
   return tr("{0} connections came from {1} addresses in the last minute. If the internet itself slows down, only your internet provider or a protected address can stop it.", [one.count, one.sources]);

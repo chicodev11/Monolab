@@ -2139,6 +2139,23 @@ pub async fn addon_files(app: &AppHandle, host_id: &str, folder: &str, sub: &str
         .collect())
 }
 
+pub async fn plugin_jars(app: &AppHandle, host_id: &str, folder: &str) -> Result<std::collections::HashSet<String>, String> {
+    let at = inside(folder, "plugins")?;
+    let conn = connect(app, host_id).await?;
+    let out = conn
+        .run(&format!(
+            "cd {} 2>/dev/null || exit 0\n\
+             for f in *.jar *.jar.disabled; do\n\
+               [ -e \"$f\" ] || continue\n\
+               tail -c 2097152 \"$f\" | grep -aqE 'plugin[.]yml' && printf '%s\\n' \"$f\"\n\
+             done; true",
+            quote(&at)
+        ))
+        .await?
+        .stdout;
+    Ok(out.lines().filter(|line| !line.is_empty()).map(str::to_owned).collect())
+}
+
 pub struct RemoteWorld {
     pub name: String,
     pub kib: u64,

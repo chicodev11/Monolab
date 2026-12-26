@@ -9,7 +9,7 @@ import { isOff } from "../../lib/format";
 import { Addon, WaitingAddon } from "../shared";
 
 type AddonActionsNeeds = {
-  addonCards: Record<string, { title: string; summary?: string; iconUrl: string | null; compatibility: string; warn: boolean; projectId: string; }>;
+  addonCards: Record<string, { title: string; summary?: string; iconUrl: string | null; compatibility: string; warn: boolean; projectId: string; version?: string; }>;
   addonDrag: RefObject<{ index: number; base: string[]; on: boolean; } | null>;
   addonDragged: RefObject<boolean>;
   addons: Addon[];
@@ -20,7 +20,7 @@ type AddonActionsNeeds = {
   pickedAddons: string[];
   refreshAddons: (instance?: Instance | null) => Promise<void>;
   selected: Instance | null;
-  setAddonCards: Dispatch<SetStateAction<Record<string, { title: string; summary?: string; iconUrl: string | null; compatibility: string; warn: boolean; projectId: string; }>>>;
+  setAddonCards: Dispatch<SetStateAction<Record<string, { title: string; summary?: string; iconUrl: string | null; compatibility: string; warn: boolean; projectId: string; version?: string; }>>>;
   setAddons: Dispatch<SetStateAction<Addon[]>>;
   setAddonUpdates: Dispatch<SetStateAction<AddonUpdate[] | null>>;
   setCheckingUpdates: Dispatch<SetStateAction<boolean>>;

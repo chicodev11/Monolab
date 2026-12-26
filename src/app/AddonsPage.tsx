@@ -1537,7 +1537,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                       onClick={() => { if (card?.projectId) void openVersionPick(one); }}
                     >
                       <strong>
-                        {one.version || "—"}
+                        {one.version || card?.version || "—"}
                         {update && (
                           <button
                             className="addon-new"

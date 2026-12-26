@@ -774,6 +774,7 @@ pub(crate) async fn restart_remote(app: &AppHandle, state: &AppState, instance: 
     let id = instance.id.clone();
     let host = instance.remote_host.clone();
     let live = state.remote_running.locked().get(&id).cloned();
+    let mut restarting = None;
     if let Some(live) = live {
         if live.session.is_empty() {
             return Err(format!(
@@ -782,6 +783,7 @@ pub(crate) async fn restart_remote(app: &AppHandle, state: &AppState, instance: 
             ));
         }
         remote::send_line(app, &host, &id, "stop", Some(live.session.clone())).await?;
+        restarting = Some(Applying::mark(app, &id));
         server::runlog::asked_to_stop(&id);
         record_audit(app, &id, "Server", "Restart via SSH", "Stops, then starts again.");
         let _ = app.emit("server-status", serde_json::json!({ "serverId": id, "status": "stopping" }));
@@ -801,7 +803,9 @@ pub(crate) async fn restart_remote(app: &AppHandle, state: &AppState, instance: 
         state.remote_running.locked().remove(&id);
         state.remote_starting.locked().remove(&id);
     }
-    start_remote(app, state, instance, trusted).await
+    let started = start_remote(app, state, instance, trusted).await;
+    drop(restarting);
+    started
 }
 
 pub(crate) fn request_stop(app: &AppHandle, state: &AppState, id: &str) -> Result<bool, String> {

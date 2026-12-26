@@ -132,7 +132,7 @@ pub fn troubles(state: &NetState) -> Vec<NetTrouble> {
 
 fn message(trouble: &NetTrouble) -> String {
     match trouble.kind.as_str() {
-        "address" => format!("One address opened {} connections in a minute.", trouble.count),
+        "address" | "flood" if trouble.sources == 1 => format!("One address opened {} connections in a minute.", trouble.count),
         "crowd" => format!("{} new players joined from one address in a minute.", trouble.count),
         "bots" => format!("{} new players joined within 30 seconds.", trouble.count),
         _ => format!("{} connections came from {} addresses in a minute.", trouble.count, trouble.sources),

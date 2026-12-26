@@ -789,6 +789,7 @@ export type AddonCard = {
 	iconUrl: string | null,
 	compatibility: string,
 	warn: boolean,
+	version: string,
 };
 
 export type AddonConflict = {

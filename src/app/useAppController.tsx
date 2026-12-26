@@ -364,6 +364,7 @@ export function useAppController() {
         compatibility: string;
         warn: boolean;
         projectId: string;
+        version?: string;
       }
     >
   >({});
@@ -1764,6 +1765,7 @@ ${payload.plugin}`;
                 compatibility: card.compatibility,
                 warn: card.warn,
                 projectId: card.projectId,
+                version: card.version,
               },
             ]),
           ),

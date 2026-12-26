@@ -83,15 +83,24 @@ pub(crate) fn addon_fit(addon: &addons::InstalledAddon, card: &addons::ProjectCa
     (String::new(), false)
 }
 
+fn takes_paper_plugins(instance: &ServerInstance) -> bool {
+    matches!(modrinth_loader(instance, "plugin"), Ok((_, "paper" | "purpur")))
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) async fn enrich_addons(app: AppHandle, id: String) -> Result<Vec<AddonCard>, String> {
-    let remote_found = {
+    let (remote_found, far_plugins) = {
         let instance = instance_by_id(&app, &id)?;
         if !is_far(&instance) {
-            None
+            (None, HashSet::new())
         } else {
-            Some(remote_addon_list(&app, &instance).await)
+            let plugins = if instance.remote_host.is_empty() || !takes_paper_plugins(&instance) {
+                HashSet::new()
+            } else {
+                remote::plugin_jars(&app, &instance.remote_host, &instance.path).await.unwrap_or_default()
+            };
+            (Some(remote_addon_list(&app, &instance).await), plugins)
         }
     };
     off_runtime(move || {
@@ -107,10 +116,16 @@ pub(crate) async fn enrich_addons(app: AppHandle, id: String) -> Result<Vec<Addo
         if addons::identify(&client, &mut found).is_err() {
             return Ok(Vec::new());
         }
-        if instance.remote_host.is_empty() && matches!(modrinth_loader(&instance, "plugin"), Ok((_, "paper" | "purpur"))) {
+        if takes_paper_plugins(&instance) {
             let folder = Path::new(&instance.path).join("plugins");
+            let far = is_far(&instance);
             for addon in found.iter_mut().filter(|addon| !addon.loaders.is_empty()) {
-                if addons::read_jar(&folder.join(&addon.file_name), "plugin").metadata.ends_with("plugin.yml") {
+                let fits = if far {
+                    far_plugins.contains(&addon.file_name)
+                } else {
+                    addons::read_jar(&folder.join(&addon.file_name), "plugin").metadata.ends_with("plugin.yml")
+                };
+                if fits {
                     addon.loaders.extend(["paper".to_string(), "purpur".to_string()]);
                 }
             }
@@ -131,6 +146,7 @@ pub(crate) async fn enrich_addons(app: AppHandle, id: String) -> Result<Vec<Addo
                     icon_url: card.icon.clone(),
                     compatibility,
                     warn,
+                    version: addon.version.clone(),
                 })
             })
             .collect())

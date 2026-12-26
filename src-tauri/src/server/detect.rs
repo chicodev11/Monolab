@@ -240,6 +240,7 @@ pub(crate) fn instance_view(mut instance: ServerInstance, state: &AppState) -> I
         let starting = remote_still_starting(state, &instance.id);
         let unreachable = live.is_none() && state.remote_unreachable.locked().contains(&instance.remote_host);
         let checking = live.is_none() && !state.remote_checked.locked().contains(&instance.remote_host);
+        let applying = applying && live.is_none();
         return InstanceView {
             instance,
             status: if live.is_some() { "running".into() } else { "stopped".into() },

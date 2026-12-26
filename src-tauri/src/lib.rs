@@ -691,6 +691,7 @@ struct AddonCard {
     icon_url: Option<String>,
     compatibility: String,
     warn: bool,
+    version: String,
 }
 
 fn ascii_folder_name(name: &str) -> String {
