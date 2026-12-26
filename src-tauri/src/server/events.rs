@@ -556,6 +556,15 @@ pub struct WatchState {
     pub storms: Vec<String>,
     pub views: Vec<WatchView>,
     pub sounds: Vec<WatchSound>,
+    pub fresh: Vec<WatchChunk>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+pub struct WatchChunk {
+    pub seq: f64,
+    pub world: String,
+    pub x: i32,
+    pub z: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
@@ -741,6 +750,7 @@ impl WatchState {
             storms: self.storms.clone(),
             views: self.views.clone(),
             sounds: self.sounds.clone(),
+            fresh: Vec::new(),
         }
     }
 }
@@ -779,6 +789,10 @@ fn append<T>(all: &mut Vec<T>, news: Vec<T>, most: usize, seq: impl Fn(&T) -> f6
     let last = all.last().map_or(0.0, &seq);
     all.extend(news.into_iter().filter(|one| seq(one) > last));
     all.drain(..all.len().saturating_sub(most));
+}
+
+pub fn watch_blocks(state: &mut WatchState, blocks: Vec<WatchBlock>) {
+    append(&mut state.blocks, blocks, WATCH_BLOCKS, |one| one.seq);
 }
 
 pub fn watch_diff(state: &mut WatchState, value: &serde_json::Value) {
@@ -897,7 +911,7 @@ pub fn watch_of(value: &serde_json::Value) -> Option<WatchState> {
     let storms = list("storms").iter().filter_map(|one| one.as_str().map(str::to_owned)).collect();
     let views = json_list(value, "views").iter().filter_map(view_of).collect();
     let sounds = json_list(value, "sounds").iter().map(sound_of).collect();
-    Some(WatchState { at: at as f64, players, blocks, times, things, chats, storms, views, sounds })
+    Some(WatchState { at: at as f64, players, blocks, times, things, chats, storms, views, sounds, fresh: Vec::new() })
 }
 
 pub fn watch_world(server: &Path, eyes: Option<&str>) -> Option<WatchState> {

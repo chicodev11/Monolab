@@ -170,6 +170,7 @@ export const commands = {
 	storms: string[],
 	views: WatchView[],
 	sounds: WatchSound[],
+	fresh: WatchChunk[],
 } | null>("watch_world", { id, eyes, since }),
 	playerMoves: (id: string, world: string, days: string[], window: MoveWindow) => __TAURI_INVOKE<PlayerMove[]>("player_moves", { id, world, days, window }),
 	blockSkins: (id: string, names: string[]) => __TAURI_INVOKE<BlockSkins>("block_skins", { id, names }),
@@ -3615,6 +3616,13 @@ export type WatchChat = {
 	text: string,
 };
 
+export type WatchChunk = {
+	seq: number | null,
+	world: string,
+	x: number,
+	z: number,
+};
+
 export type WatchEffect = {
 	id: string,
 	level: number | null,
@@ -3682,6 +3690,7 @@ export type WatchState = {
 	storms: string[],
 	views: WatchView[],
 	sounds: WatchSound[],
+	fresh: WatchChunk[],
 };
 
 export type WatchThing = {

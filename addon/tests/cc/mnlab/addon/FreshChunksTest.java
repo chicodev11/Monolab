@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -73,7 +74,7 @@ final class FreshChunksTest {
         List<String> said = new ArrayList<>();
         CountDownLatch done = new CountDownLatch(2);
         new FreshChunks((world, x, z, changed, then) -> then.accept(x == 0 ? new Sample() : null)).hear("minecraft:overworld 0,0 5,0", text -> {
-            said.add(text);
+            said.add(text.json());
             done.countDown();
         });
         check(done.await(5, TimeUnit.SECONDS), "never answered");
@@ -91,6 +92,23 @@ final class FreshChunksTest {
             }
         }).hear("minecraft:overworld sight -1,2 3,4", text -> {});
         check(looked.equals(List.of("minecraft:overworld" + new FreshChunks.Spot(-1, 2) + new FreshChunks.Spot(3, 4))), "misread the sight " + looked);
+        CountDownLatch pushed = new CountDownLatch(1);
+        List<FreshChunks.Answer> news = new ArrayList<>();
+        FreshChunks watcher = new FreshChunks((world, x, z, changed, then) -> then.accept(changed && x == 1 ? new Sample() : null));
+        watcher.appeared("minecraft:overworld", 1, 0);
+        watcher.hear("minecraft:overworld sight 0,0 3,3", one -> {
+            news.add(one);
+            pushed.countDown();
+        });
+        watcher.appeared("minecraft:overworld", 9, 9);
+        watcher.appeared("minecraft:the_nether", 1, 1);
+        watcher.appeared("minecraft:overworld", 2, 2);
+        watcher.appeared("minecraft:overworld", 1, 2);
+        check(pushed.await(5, TimeUnit.SECONDS), "never told about a new chunk");
+        Thread.sleep(200);
+        check(news.size() == 1 && news.get(0).fresh() && news.get(0).spot().equals(new FreshChunks.Spot(1, 2)), "told the wrong chunks " + news);
+        byte[] frame = WatchLine.framed(WatchLine.GROUND_FRAME, new FreshChunks.Answer("minecraft:overworld", new FreshChunks.Spot(-3, 7), new byte[] {9, 8}, false, true)::bytes);
+        check(HexFormat.of().formatHex(frame).equals("000100000020" + "0013" + HexFormat.of().formatHex("minecraft:overworld".getBytes()) + "fffffffd" + "00000007" + "05" + "0908"), "the ground frame changed");
         System.out.println("FreshChunksTest passed");
     }
 }

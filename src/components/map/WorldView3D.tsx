@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { endView } from "../../lib/endView";
-import type { BlockBox, BlockEdit, BlockProp, BlockSkins, DriveServer, PastPoint, PlayerSpot, WatchState, WatchView } from "../../lib/bindings";
+import type { BlockBox, BlockEdit, BlockProp, BlockSkins, DriveServer, PastPoint, PlayerSpot, WatchChunk, WatchState, WatchView } from "../../lib/bindings";
 import { commands } from "../../lib/ipc";
 import { tr, trBack } from "../../lib/i18n";
 import { readLookSpeed } from "../../lib/lookSpeed";
@@ -22,8 +22,9 @@ import { FASTEST, STRIDE, posePlayer, type Dress, type Limbs } from "./playerMod
 import { putCell, taller } from "./deepSlices";
 import { DeepView } from "./deepView";
 import { FarView } from "./farView";
-import { drawsNative, nativeGroup, nativeRedraw, nativeTile } from "./tileNative";
-import { chunksOf, closestGaps, gapsInside, missedBlocks, tilesOf } from "./gaps";
+import { PieceBook, askAgain, askPieces, drawsNative, type Piece } from "./tileNative";
+import { CHUNK, DROP, LOAD, SLAB, Slabs, batches, disc } from "./slabs";
+import { chunksOf, closestGaps, gapsInside, missedBlocks, spreadGaps, tilesOf } from "./gaps";
 import { looksWanted } from "./tileBuild";
 import { Bank, EDGE, MESH_WORKERS, Mesher, disposeTile, ghostOf, groupOf, inputOf } from "./tileMesh";
 import { HeightPanel } from "./HeightPanel";
@@ -66,6 +67,9 @@ import "./BlockView3D.css";
 const TILE = 128;
 const SPAN = 5;
 const AT_ONCE = MESH_WORKERS + 1;
+const PIECES_AT_ONCE = 8;
+const QUICK_AT_ONCE = 20;
+const QUICK_MS = 45;
 const WATCH_MS = 100;
 const PLAY_LAG_MS = 120;
 const FAR_WAIT_MS = 500;
@@ -118,9 +122,13 @@ const DEEP_SPAN = 512;
 const LEAVE_SPAN = DEEP_SPAN * 1.7;
 const MOST_SPAN = 120_000;
 const DETAIL_HIGH = 1600;
+const INSIDE_NEAR = 60;
+const INSIDE_FAR = 90;
+const REFILL = 512;
+const CHANGES = 64;
 const LOWEST: Record<string, number> = { "minecraft:the_nether": 0, "minecraft:the_end": 0 };
 
-type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | null; light: Uint8Array | null; made: number; told: (() => void)[]; drawing?: boolean; stale?: boolean };
+type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | Uint8Array | null; light: Uint8Array | null; made: number; told: (() => void)[]; drawing?: boolean; stale?: boolean };
 const xrayLabel = (kind: XrayKind) => {
   const labels: Record<XrayKind, string> = {
     diamond: tr("Diamond ore"),
@@ -618,7 +626,18 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       window.clearInterval(modsTimer);
       modsTimer = 0;
       setModsWait(false);
-      for (const tile of [...tiles.values()]) {
+      if (native) {
+        askedLooks.clear();
+        const names = [...new Set([...tiles.values()].flatMap((tile) => (tile.box ? looksWanted(tile.box.names) : [])))];
+        for (let at = 0; at < names.length; at += LOOKS_AT_ONCE) {
+          const found = await commands.blockSkins(serverId, names.slice(at, at + LOOKS_AT_ONCE)).catch(() => null);
+          if (closed) return;
+          if (found) merge(found);
+        }
+        pieces.forget();
+        refillAll([...tiles.keys()]);
+      }
+      for (const tile of native ? [] : [...tiles.values()]) {
         if (closed) return;
         if (tile.gone || !tile.box) continue;
         const found = await commands.blockSkins(serverId, looksWanted(tile.box.names)).catch(() => null);
@@ -650,7 +669,9 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         skins.looks = looks;
         skins.files = files;
         bank.reload();
-        for (const tile of tiles.values()) if (!tile.gone) redraw(tile);
+        pieces.forget();
+        if (native) refillAll([...tiles.keys()]);
+        else for (const tile of tiles.values()) if (!tile.gone) redraw(tile);
         book.forget();
         armor.forget();
         extras.undress();
@@ -683,8 +704,14 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       scene.remove(old);
       disposeTile(old);
     };
-    const areaOf = (tx: number, tz: number, whole: boolean) => ({ world, x0: tx * TILE - EDGE, y0: -64, z0: tz * TILE - EDGE, x1: tx * TILE + TILE - 1 + EDGE, y1: 319, z1: tz * TILE + TILE - 1 + EDGE, deep: whole, packed: true, past: pastFile });
-    const readBox = (tx: number, tz: number, whole: boolean) => commands.blockBox(serverId, areaOf(tx, tz, whole), []);
+    const native = drawsNative();
+    const unit = native ? CHUNK : TILE;
+    const pieces = new PieceBook(bank);
+    let slabs = new Slabs(bank, origin);
+    let oldSlabs: Slabs | null = null;
+    scene.add(slabs.group);
+    const areaOf = (tx: number, tz: number, whole: boolean, size: number) => ({ world, x0: tx * size - EDGE, y0: -64, z0: tz * size - EDGE, x1: tx * size + size - 1 + EDGE, y1: 319, z1: tz * size + size - 1 + EDGE, deep: whole, packed: true, past: pastFile });
+    const readBox = (tx: number, tz: number, whole: boolean, size = unit) => commands.blockBox(serverId, areaOf(tx, tz, whole, size), []);
     const askedLooks = new Set<string>();
     const learn = async (names: string[]) => {
       const wanted = looksWanted(names).filter((name) => !skins.looks[name] && !askedLooks.has(name));
@@ -695,12 +722,6 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       merge(found);
     };
     const readTile = async (tx: number, tz: number, gone: () => boolean, first: boolean) => {
-      const made = drawsNative() ? await nativeTile(serverId, areaOf(tx, tz, false), joined.current) : null;
-      if (gone()) return null;
-      if (made?.box) {
-        await learn(made.box.names);
-        return gone() ? null : { box: made.box, cells: made.cells, light: made.light, ground: made.ground, group: nativeGroup(made, bank) };
-      }
       const box = await readBox(tx, tz, false);
       if (gone()) return null;
       await learn(box.names);
@@ -711,11 +732,26 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       box.light = "";
       return { box, cells: done.cells, light: done.light, ground: done.ground, group: groupOf(done.built, bank) };
     };
-    const redrawn = async (tile: Tile) => {
+    const readPieces = async (chunks: [number, number][], gone: () => boolean) => {
+      const buffer = await askPieces(serverId, { world, past: pastFile, joined: joined.current, chunks }, pieces);
+      if (!buffer || gone()) return null;
+      const { pieces: found, leaf, waiting } = pieces.open(buffer);
+      if (waiting) waitMods();
+      await learn([...new Set(found.flatMap((one) => one?.box?.names ?? []))]);
+      if (gone()) return null;
+      for (const one of found) if (one) pieces.settle(one, leaf);
+      return found;
+    };
+    const redrawn = async (tile: Tile): Promise<THREE.Group | Piece | null> => {
       if (!tile.box || !tile.cells) return null;
-      const made = drawsNative() ? await nativeRedraw(serverId, tile.box, tile.cells, tile.light, joined.current).catch(() => null) : null;
-      if (made) return nativeGroup(made, bank);
-      const done = await mesher.run(inputOf(tile.box, skins, bank, joined.current), { cells: tile.cells.slice(), light: tile.light?.slice() ?? null }, true);
+      if (native) {
+        const buffer = await askAgain(serverId, [(tile.box.x + EDGE) / CHUNK, (tile.box.z + EDGE) / CHUNK], tile.box, tile.cells, tile.light, joined.current, pieces).catch(() => null);
+        if (!buffer || closed) return null;
+        const { pieces: found, leaf } = pieces.open(buffer);
+        if (found[0]) pieces.settle(found[0], leaf);
+        return found[0] ?? null;
+      }
+      const done = await mesher.run(inputOf(tile.box, skins, bank, joined.current), { cells: Uint16Array.from(tile.cells), light: tile.light?.slice() ?? null }, true);
       return groupOf(done.built, bank);
     };
     let sunk = 0;
@@ -729,11 +765,32 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       camera.position.y += drop - sunk;
       sunk = drop;
     };
+    const inSlab = (key: string) => {
+      const [tx, tz] = key.split(",").map(Number);
+      return chunksOf(tx, tz, SLAB).flatMap(([x, z]) => tiles.get(`${x},${z}`)?.box ?? []);
+    };
+    const highOf = (key: string) => Math.max(-Infinity, ...inSlab(key).map((box) => box.y + box.height));
+    const lowOf = (key: string) => {
+      const boxes = native ? inSlab(key) : [tiles.get(key)?.box].filter((one) => !!one);
+      return boxes.length ? Math.min(...boxes.map((box) => box.y)) : null;
+    };
     const covered = () => {
       sink();
       if (kept.update(latest, deep.shown)) draw();
       const keys: string[] = [];
-      for (const [key, tile] of tiles) {
+      if (native) {
+        slabs.hide((key) => deep.group.visible && (deep.has(key) || highOf(key) > (deep.shown ?? Infinity)));
+        for (const key of slabs.shown) {
+          const [x, z] = key.split(",").map(Number);
+          const slab = Slabs.slabOf(x, z);
+          if (slabs.visible(slab) || deep.has(slab)) keys.push(key);
+        }
+        if (oldSlabs) {
+          oldSlabs.group.visible = !deep.group.visible;
+          if (oldSlabs.group.visible) keys.push(...oldSlabs.shown);
+        }
+      }
+      for (const [key, tile] of native ? [] : tiles) {
         const under = deep.has(key);
         const open = !deep.group.visible || (!under && !!tile.box && tile.box.y + tile.box.height <= (deep.shown ?? Infinity));
         if (tile.group) tile.group.visible = open;
@@ -752,17 +809,17 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       tile: TILE,
       origin,
       bank,
-      read: (tx, tz) => readBox(tx, tz, true),
+      read: (tx, tz) => readBox(tx, tz, true, TILE),
       dress: async (box) => {
         const found = await commands.blockSkins(serverId, looksWanted(box.names)).catch(() => null);
         if (found && !closed) merge(found);
         return inputOf(box, skins, bank, joined.current);
       },
       changed: () => covered(),
-      ground: (key) => tiles.get(key)?.box?.y ?? null,
+      ground: (key) => lowOf(key),
     });
     scene.add(deep.group);
-    const far = new FarView((rx, rz, step) => commands.surfaceTile(serverId, world, rx, rz, step, pastFile), origin, TILE, bank.air, () => draw());
+    const far = new FarView((rx, rz, step) => commands.surfaceTile(serverId, world, rx, rz, step, pastFile), origin, unit, bank.air, () => draw());
     scene.add(far.group);
     const survey = () => {
       const file = pastFile;
@@ -1039,16 +1096,14 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       arrangeLabels(scene, camera, wide, high, tags);
     };
     const topAt = (x: number, z: number) => {
-      for (const tile of tiles.values()) {
-        const top = tile.box && tile.cells ? surfaceAt(tile.box, tile.cells, x + origin.x, z + origin.z) : null;
-        if (top !== null) return top;
-      }
-      return null;
+      const tile = tiles.get(`${Math.floor((x + origin.x) / unit)},${Math.floor((z + origin.z) / unit)}`);
+      return tile?.box && tile.cells ? surfaceAt(tile.box, tile.cells, x + origin.x, z + origin.z) : null;
     };
     const draw = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const busyNow = glide();
+        const settling = layPieces();
         const drawnAt = performance.now();
         if (busyNow && walkers.size && drawnAt - shadowAt >= (camera.position.distanceTo(controls.target) > SHADOW_NEAR ? SHADOW_SLOW_MS : 0)) {
           shadowAt = drawnAt;
@@ -1057,7 +1112,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         const climbing = climb();
         const turning = watchingRef.current?.eyes || flyer ? false : controls.update();
         const flown = fly();
-        if (turning || busyNow || climbing || flown) draw();
+        if (turning || busyNow || climbing || flown || settling) draw();
         follow();
         placePins();
         renderer.render(scene, camera);
@@ -1079,8 +1134,13 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const url = renderer.domElement.toDataURL("image/png");
       return url.slice(url.indexOf(",") + 1);
     };
-    const place = (tile: Tile, group: THREE.Group) => {
+    const place = (tile: Tile, group: THREE.Group | Piece) => {
       if (!tile.box) return;
+      if (!(group instanceof THREE.Group)) {
+        slabs.put((tile.box.x + EDGE) / CHUNK, (tile.box.z + EDGE) / CHUNK, group, true);
+        placed += 1;
+        return;
+      }
       if (tile.group) {
         scene.remove(tile.group);
         disposeTile(tile.group);
@@ -1091,6 +1151,28 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       scene.add(group);
       covered();
     };
+    const layPieces = () => {
+      if (!native) return false;
+      const away = camera.position.distanceTo(controls.target);
+      const close = !!flyer || !!watchingRef.current?.eyes || fullRef.current || away < INSIDE_NEAR;
+      if (close || away > INSIDE_FAR) slabs.inside(close);
+      const { x, z } = keep();
+      const laid = slabs.work(x, z, (key) => (coming.get(key) ?? 0) > 0);
+      if (oldSlabs) {
+        for (const key of laid) {
+          const [cx, cz] = key.split(",").map(Number);
+          oldSlabs.drop(cx, cz);
+        }
+        oldSlabs.work(x, z, () => false);
+        if (!busy && !slabs.waiting) {
+          oldSlabs.dispose();
+          oldSlabs = null;
+        }
+      }
+      if (laid.length) covered();
+      return slabs.waiting || !!oldSlabs?.waiting;
+    };
+    const coming = new Map<string, number>();
     const redraw = (tile: Tile) => {
       if (!tile.box || !tile.cells) return;
       if (tile.drawing) {
@@ -1110,7 +1192,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         }
         if (!group) return;
         if (closed || tile.gone || (made !== tile.made && !tile.drawing)) {
-          disposeTile(group);
+          if (group instanceof THREE.Group) disposeTile(group);
           return;
         }
         place(tile, group);
@@ -1254,7 +1336,12 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     const changed = new Set<Tile>();
     const recent = new RecentBlocks();
     const setBlock = async (x: number, y: number, z: number, state: string, place: boolean) => {
-      for (const tile of [...tiles.values()]) await setIn(tile, x, y, z, state, place);
+      const keys = new Set<string>();
+      for (const dx of [-EDGE, 0, EDGE]) for (const dz of [-EDGE, 0, EDGE]) keys.add(`${Math.floor((x + dx) / unit)},${Math.floor((z + dz) / unit)}`);
+      for (const key of keys) {
+        const tile = tiles.get(key);
+        if (tile) await setIn(tile, x, y, z, state, place);
+      }
       await deep.put(x, y, z, state, place);
     };
     const catchUp = async (tile: Tile) => {
@@ -1288,6 +1375,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       }
       const spot = (ly * box.depth + lz) * box.width + lx;
       if (tile.cells[spot] === id) return;
+      if (id > 255 && tile.cells instanceof Uint8Array) tile.cells = Uint16Array.from(tile.cells);
       putCell(box, tile.cells, tile.light, spot, id);
       changed.add(tile);
     };
@@ -1366,6 +1454,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         setTime(lastTicks);
         dirty = true;
       }
+      if (state?.fresh.length) appeared(state.fresh);
       if (state) {
         const newest = Math.max(-1, ...state.blocks.map((one) => one.seq ?? 0));
         if (newest >= 0 && newest < lastSeq) lastSeq = 0;
@@ -1482,10 +1571,9 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     scene.add(ghost.group);
     const nameAt = (x: number, y: number, z: number) => {
       if (deep.shown !== null && y >= deep.shown) return AIR;
-      const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
-      const under = deep.shown === null ? null : deep.name(key, x, y, z);
+      const under = deep.shown === null ? null : deep.name(`${Math.floor(x / TILE)},${Math.floor(z / TILE)}`, x, y, z);
       if (under !== null) return undressed(under);
-      const { box, cells } = tiles.get(key) ?? {};
+      const { box, cells } = tiles.get(`${Math.floor(x / unit)},${Math.floor(z / unit)}`) ?? {};
       if (!box || !cells) return AIR;
       const [lx, ly, lz] = [x - box.x, y - box.y, z - box.z];
       if (lx < 0 || ly < 0 || lz < 0 || lx >= box.width || ly >= box.height || lz >= box.depth) return AIR;
@@ -1753,12 +1841,91 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         .catch(() => {})
         .finally(() => filling.delete(key));
     };
+    const took = (tile: Tile, piece: Piece) => {
+      if (!piece.box) return;
+      tile.made++;
+      tile.box = piece.box;
+      tile.cells = piece.cells;
+      tile.light = piece.light;
+    };
+    const ranged = (boxes: BlockBox[]) => {
+      if (!boxes.length) return;
+      const low = Math.min(...boxes.map((box) => box.floor));
+      const high = Math.max(...boxes.map((box) => box.y + box.height));
+      setRange((was) => (low >= was.low && high <= was.high ? was : { low: Math.min(was.low, low), high: Math.max(was.high, high) }));
+    };
+    const caughtUp = (some: Tile[]) => {
+      building = building
+        .then(async () => {
+          for (const tile of some) await catchUp(tile);
+        })
+        .catch(() => {});
+    };
+    let lastFresh = 0;
+    const appeared = (chunks: WatchChunk[]) => {
+      const news = chunks.filter((one) => (one.seq ?? 0) > lastFresh);
+      if (!news.length || pastFile) return;
+      lastFresh = news[news.length - 1].seq ?? 0;
+      const spots = news.filter((one) => one.world === world).map((one): [number, number] => [one.x, one.z]);
+      if (!native) {
+        refillAll(tilesOf(spots, TILE));
+        return;
+      }
+      refillAll([...new Set([...spots.map(([x, z]) => `${x},${z}`), ...spreadGaps(spots, (key) => tiles.get(key)?.box?.gaps)])]);
+    };
+    const refillAll = (keys: string[]) => {
+      if (!native) {
+        keys.forEach(refill);
+        return;
+      }
+      const { x, z } = keep();
+      const near = keys
+        .filter((key) => tiles.get(key)?.box && !filling.has(key))
+        .map((key) => key.split(",").map(Number) as [number, number])
+        .sort((a, b) => Math.hypot(a[0] * CHUNK - x, a[1] * CHUNK - z) - Math.hypot(b[0] * CHUNK - x, b[1] * CHUNK - z));
+      for (const chunks of batches(near, REFILL)) queue.push(chunks);
+      for (const [cx, cz] of near) filling.add(`${cx},${cz}`);
+      feedQueue();
+    };
+    const queue: [number, number][][] = [];
+    let refilling = 0;
+    const feedQueue = () => {
+      while (refilling < AT_ONCE && queue.length) {
+        const chunks = queue.shift()!;
+        const file = pastFile;
+        const held = chunks.map(([x, z]) => tiles.get(`${x},${z}`));
+        refilling++;
+        void readPieces(chunks, () => closed || file !== pastFile)
+          .then((found) => {
+            const done: Tile[] = [];
+            found?.forEach((piece, at) => {
+              const tile = held[at];
+              if (!piece?.box || !tile || tile.gone) return;
+              took(tile, piece);
+              slabs.put(...chunks[at], piece);
+              done.push(tile);
+            });
+            if (!done.length) return;
+            placed += 1;
+            ranged(done.flatMap((tile) => tile.box ?? []));
+            caughtUp(done);
+            stand();
+            draw();
+          })
+          .catch(() => {})
+          .finally(() => {
+            refilling--;
+            for (const [x, z] of chunks) filling.delete(`${x},${z}`);
+            if (!closed) feedQueue();
+          });
+      }
+    };
     let gapsAsked = false;
     const askGaps = () => {
       if (gapsAsked || closed || pastFile || !runningRef.current || document.hidden) return;
       const waiting = [...tiles].flatMap(([key, tile]) => {
         const [tx, tz] = key.split(",").map(Number);
-        return tile.box && !filling.has(key) ? gapsInside(tile.box.gaps, tx, tz, TILE) : [];
+        return tile.box && !filling.has(key) ? gapsInside(tile.box.gaps, tx, tz, unit) : [];
       });
       if (!waiting.length) return;
       gapsAsked = true;
@@ -1766,7 +1933,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       void commands
         .filledGaps(serverId, world, closestGaps(waiting, x, z, MOST_GAPS))
         .then((spots) => {
-          if (!closed && !pastFile) tilesOf(spots, TILE).forEach(refill);
+          if (closed || pastFile) return;
+          refillAll(native ? spreadGaps(spots, (key) => tiles.get(key)?.box?.gaps) : tilesOf(spots, TILE));
         })
         .catch(() => {})
         .finally(() => {
@@ -1780,21 +1948,25 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const { x, z } = keep();
       const far = (key: string) => {
         const [tx, tz] = key.split(",").map(Number);
-        return Math.hypot((tx + 0.5) * TILE - x, (tz + 0.5) * TILE - z);
+        return Math.hypot((tx + 0.5) * unit - x, (tz + 0.5) * unit - z);
       };
-      const next = [...tiles].filter(([key, tile]) => tile.box && !upToDate.has(tile) && !filling.has(key)).sort((a, b) => far(a[0]) - far(b[0]))[0];
-      if (!next) return;
-      const [key, tile] = next;
-      const [tx, tz] = key.split(",").map(Number);
+      const next = [...tiles]
+        .filter(([key, tile]) => tile.box && !upToDate.has(tile) && !filling.has(key))
+        .sort((a, b) => far(a[0]) - far(b[0]))
+        .slice(0, native ? CHANGES : 1);
+      if (!next.length) return;
       changesAsked = true;
       let told = false;
       void commands
-        .changedChunks(serverId, world, chunksOf(tx, tz, TILE))
+        .changedChunks(serverId, world, next.flatMap(([key]) => {
+          const [tx, tz] = key.split(",").map(Number);
+          return chunksOf(tx, tz, unit);
+        }))
         .then((spots) => {
           if (!spots || closed || pastFile) return;
           told = true;
-          upToDate.add(tile);
-          if (spots.length && tiles.get(key) === tile) refill(key);
+          for (const [, tile] of next) upToDate.add(tile);
+          refillAll(tilesOf(spots, unit).filter((key) => next.some((one) => one[0] === key && tiles.get(key) === one[1])));
         })
         .catch(() => {})
         .finally(() => {
@@ -1804,8 +1976,13 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     };
     const showSight = () => {
       if (closed || pastFile || !latest || !runningRef.current || document.hidden) return;
-      const { tx, tz } = keep();
-      const chunks = TILE / 16;
+      const { x, z, tx, tz } = keep();
+      const chunks = TILE / CHUNK;
+      if (native) {
+        const [cx, cz] = [Math.floor(x / CHUNK), Math.floor(z / CHUNK)];
+        void commands.watchSight(serverId, world, [cx - LOAD, cz - LOAD], [cx + LOAD, cz + LOAD]).catch(() => {});
+        return;
+      }
       void commands
         .watchSight(serverId, world, [tx * chunks, tz * chunks], [(tx + SPAN) * chunks - 1, (tz + SPAN) * chunks - 1])
         .catch(() => {});
@@ -1865,7 +2042,84 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           if (!busy) setTravelling(false);
         });
     };
+    let lanes = PIECES_AT_ONCE;
+    const loadPieces = (chunks: [number, number][]) => {
+      const asked = performance.now();
+      const some = chunks.map(([x, z]) => {
+        const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0, told: [] };
+        tiles.set(`${x},${z}`, tile);
+        return tile;
+      });
+      const slab = Slabs.slabOf(...chunks[0]);
+      coming.set(slab, (coming.get(slab) ?? 0) + 1);
+      busy++;
+      void readPieces(chunks, () => closed || some.every((tile) => tile.gone))
+        .then((found) => {
+          lanes = performance.now() - asked < QUICK_MS * Math.max(1, busy / PIECES_AT_ONCE) ? QUICK_AT_ONCE : PIECES_AT_ONCE;
+          if (!found) return;
+          const ready: Tile[] = [];
+          found.forEach((piece, at) => {
+            const tile = some[at];
+            if (!piece?.box || tile.gone) return;
+            took(tile, piece);
+            slabs.put(...chunks[at], piece);
+            ready.push(tile);
+          });
+          if (!ready.length) return;
+          placed += 1;
+          const tops = found.flatMap((piece) => (piece?.box && piece.ground !== null ? piece.box.y + piece.ground : []));
+          const [cx, cz] = chunks[0];
+          if (!ground.known && !flyer && tops.length && Math.hypot(cx * CHUNK - controls.target.x - origin.x, cz * CHUNK - controls.target.z - origin.z) <= SLAB) {
+            ground.known = true;
+            ground.y = tops.reduce((sum, one) => sum + one, 0) / tops.length;
+            const shift = ground.y - controls.target.y;
+            controls.target.y += shift;
+            camera.position.y += shift;
+          }
+          ranged(ready.flatMap((tile) => tile.box ?? []));
+          caughtUp(ready);
+          stand();
+          setLoading(false);
+          land();
+          draw();
+        })
+        .catch((failure) => {
+          if (!closed && some.some((tile) => !tile.gone)) setError(String(failure));
+        })
+        .finally(() => {
+          busy--;
+          coming.set(slab, (coming.get(slab) ?? 1) - 1);
+          if (closed) return;
+          pump();
+          if (!busy) setTravelling(false);
+          draw();
+        });
+    };
+    const around = native ? disc(LOAD) : [];
+    const pumpPieces = () => {
+      const { x, z } = keep();
+      const [cx, cz] = [Math.floor(x / CHUNK), Math.floor(z / CHUNK)];
+      const away = camera.position.distanceTo(controls.target);
+      let left = false;
+      for (const [key, tile] of tiles) {
+        const [ax, az] = key.split(",").map(Number);
+        if (away <= DETAIL_HIGH * 1.25 && Math.hypot(ax - cx, az - cz) <= DROP) continue;
+        tile.gone = true;
+        tiles.delete(key);
+        slabs.drop(ax, az);
+        left = true;
+      }
+      if (left) covered();
+      if (away > DETAIL_HIGH || busy >= lanes) return;
+      const wanted: [number, number][] = [];
+      for (const [dx, dz] of around) if (!tiles.has(`${cx + dx},${cz + dz}`)) wanted.push([cx + dx, cz + dz]);
+      for (const chunks of batches(wanted, lanes - busy)) loadPieces(chunks);
+    };
     const pump = () => {
+      if (native) {
+        pumpPieces();
+        return;
+      }
       const { x, z, tx, tz } = keep();
       const wanted: { key: string; tx: number; tz: number; far: number }[] = [];
       for (let ax = tx; ax < tx + SPAN; ax++)
@@ -1906,6 +2160,15 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           bank.know(found, origin);
           draw();
         }, () => {});
+      if (native) {
+        oldSlabs?.dispose();
+        oldSlabs = slabs;
+        slabs = new Slabs(bank, origin);
+        scene.add(slabs.group);
+        coming.clear();
+        queue.length = 0;
+        filling.clear();
+      }
       for (const [key, tile] of tiles) {
         tile.gone = true;
         if (!tile.group) continue;
@@ -1932,7 +2195,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     const settle = () => {
       const { x, z, tx, tz } = keep();
       const away = camera.position.distanceTo(controls.target);
-      const place = `${tx},${tz},${away > DETAIL_HIGH}`;
+      const place = `${native ? `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}` : `${tx},${tz}`},${away > DETAIL_HIGH},${away > DETAIL_HIGH * 1.25}`;
       if (place !== lastPlace) {
         lastPlace = place;
         deep.move(x, z);
@@ -2524,6 +2787,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       renderer.domElement.removeEventListener("wheel", wheeled);
       for (const tile of tiles.values()) if (tile.group) disposeTile(tile.group);
       tiles.clear();
+      slabs.dispose();
+      oldSlabs?.dispose();
       for (const key of [...fading.keys()]) fade(key);
       travel.current = () => {};
       setPast(null);

@@ -72,7 +72,7 @@ final class ModParts {
         driver = new MojangDriver(server);
         eyes = new MojangEyes(feed, driver);
         feed.driver(driver::hear);
-        feed.ground(new FreshChunks(new MojangFresh(server))::hear);
+        feed.ground(new FreshChunks(new MojangFresh(server)));
         rollbacks = new Rollbacks<>(new MojangLand.Lands(server, this::apart, work -> every(work, 250)), folder, history, book, warn);
         rollbacks.shows(feed::changed);
         if (history.open()) {

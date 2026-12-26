@@ -50,7 +50,12 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
         });
         ServerTickEvents.START_SERVER_TICK.register(server -> JvmStats.tickStart());
         ServerTickEvents.END_SERVER_TICK.register(this::onTick);
-        FabricChunks.listen((level, at) -> chunks.load(worldOf(level), at.getMinBlockX() >> 4, at.getMinBlockZ() >> 4),
+        FabricChunks.listen((level, at) -> {
+                    chunks.load(worldOf(level), at.getMinBlockX() >> 4, at.getMinBlockZ() >> 4);
+                    if (feed != null) {
+                        feed.appeared(Bridge.dimensionId(level), at.getMinBlockX() >> 4, at.getMinBlockZ() >> 4);
+                    }
+                },
                 (level, at) -> chunks.unload(worldOf(level), at.getMinBlockX() >> 4, at.getMinBlockZ() >> 4));
         net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents.AFTER.register((world, player, at, state, extra) -> {
             if (watch != null && player instanceof ServerPlayer who && world instanceof ServerLevel level) {

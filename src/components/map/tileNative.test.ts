@@ -1,27 +1,24 @@
 import { expect, test } from "vitest";
 import { ShapeBook } from "./quadShapes";
-import { openTile, seesSide } from "./tileNative";
+import { openPiece, seesSide } from "./tileNative";
 
-test("a tile from the engine opens with its quads and blocks", () => {
-  const shapes = new Float32Array(24).fill(0.5);
+test("a piece from the engine opens with its quads and blocks", () => {
   const quads = new Uint32Array([1, 2, 3, 4, 5, 6]);
-  const head = { box: { width: 2, height: 1, depth: 2 }, textures: ["block/stone"], ground: 1, parts: [{ quads: 1, sides: [], sphere: [0, 0, 0, 1], at: 96 }, null, null], shapes: 0, shaped: 1, wide: false, cells: 120, light: 124 };
+  const head = { box: { width: 2, height: 1, depth: 2 }, ground: 1, parts: [{ quads: 1, sides: [{ way: 0, quads: 1, edge: 0 }], bounds: [0, 0, 0, 1, 1, 1], at: 0 }, null], wide: false, cells: 24, light: 28, lit: true };
   let text = JSON.stringify(head);
   while (text.length % 4) text += " ";
-  const bytes = new Uint8Array(4 + text.length + 128);
-  new DataView(bytes.buffer).setUint32(0, text.length, true);
-  bytes.set(new TextEncoder().encode(text), 4);
-  const body = 4 + text.length;
-  bytes.set(new Uint8Array(shapes.buffer), body);
-  bytes.set(new Uint8Array(quads.buffer), body + 96);
-  bytes.set([0, 1, 0, 1], body + 120);
-  bytes.set([240, 0, 0, 240], body + 124);
-  const tile = openTile(bytes.buffer);
-  expect([...(tile.parts[0]?.list ?? [])]).toEqual([1, 2, 3, 4, 5, 6]);
-  expect(tile.parts[1]).toBeNull();
-  expect([...tile.cells]).toEqual([0, 1, 0, 1]);
-  expect([...(tile.light ?? [])]).toEqual([240, 0, 0, 240]);
-  expect(tile.shapes).toHaveLength(24);
+  const bytes = new Uint8Array(8 + text.length + 32);
+  new DataView(bytes.buffer).setUint32(4, text.length, true);
+  bytes.set(new TextEncoder().encode(text), 8);
+  const body = 8 + text.length;
+  bytes.set(new Uint8Array(quads.buffer), body);
+  bytes.set([0, 1, 0, 1], body + 24);
+  bytes.set([240, 0, 0, 240], body + 28);
+  const piece = openPiece(bytes.buffer, 4);
+  expect([...(piece.parts[0]?.list ?? [])]).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(piece.parts[1]).toBeNull();
+  expect([...piece.cells]).toEqual([0, 1, 0, 1]);
+  expect([...(piece.light ?? [])]).toEqual([240, 0, 0, 240]);
 });
 
 test("the same shape is kept once, and the book grows", () => {

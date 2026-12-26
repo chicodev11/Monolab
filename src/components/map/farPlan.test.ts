@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coarseMesh, farPlan, MOST_FAR, outdated, REGION, spanOf, stepAt, VOID } from "./farPlan";
+import { columnsOf, farPlan, MOST_FAR, outdated, REGION, spanOf, stepAt, VOID } from "./farPlan";
 
 function text(step: number, height: (x: number, z: number) => number, color: [number, number, number] = [100, 120, 80]) {
   const side = REGION / step;
@@ -19,7 +19,7 @@ describe("farPlan", () => {
   it("goes from near to far and gets coarser", () => {
     const plan = farPlan(world, 100, 100, Infinity);
     expect(plan).toHaveLength(world.length);
-    expect(plan[0]).toMatchObject({ key: "0,0", step: 4, far: 0 });
+    expect(plan[0]).toMatchObject({ key: "0,0", step: 2, far: 0 });
     for (let at = 1; at < plan.length; at++) {
       expect(plan[at].far).toBeGreaterThanOrEqual(plan[at - 1].far);
       expect(plan[at].step).toBeGreaterThanOrEqual(plan[at - 1].step);
@@ -50,30 +50,41 @@ describe("farPlan", () => {
   });
 
   it("stays inside the memory budget for a large world", () => {
-    const bytes = farPlan(world, 0, 0, Infinity).reduce((sum, one) => sum + ((REGION / one.step + 1) ** 2 + (REGION / one.step) * 8) * 15 + (REGION / one.step) ** 2 * 12, 0);
-    expect(bytes).toBeLessThan(24 * 1024 * 1024);
+    const bytes = farPlan(world, 0, 0, Infinity).reduce((sum, one) => sum + (REGION / one.step) ** 2 * 3 * 12, 0);
+    expect(bytes).toBeLessThan(80 * 1024 * 1024);
   });
 });
 
-describe("coarseMesh", () => {
+describe("columnsOf", () => {
+  const tops = (list: Uint32Array) => list.filter((_, at) => at % 3 === 1).map((one) => (one & 0xffff) - 4096);
+  const ways = (list: Uint32Array) => list.filter((_, at) => at % 3 === 0).map((one) => (one >> 16) & 7);
+
   it("draws flat ground one block above the read height", () => {
-    const made = coarseMesh(64, ...text(64, () => 70));
-    expect(made.index.length).toBe((8 * 8 + 4 * 8) * 6);
-    expect(new Set(made.position.filter((_, at) => at % 3 === 1))).toEqual(new Set([71, 47]));
-    expect(Math.max(...made.position.filter((_, at) => at % 3 === 0))).toBe(REGION);
+    const made = columnsOf(64, ...text(64, () => 70));
+    expect(made.list.length / 3).toBe(8 * 8 + 4 * 8);
+    expect(new Set(tops(made.list))).toEqual(new Set([71]));
+    expect(made.parts).toEqual([{ start: 0, quads: 96, low: 47, high: 71, x: 0, z: 0, size: 512 }]);
+    expect(made.list[2] >>> 24).toBe(6);
+    expect(made.list[2] & 0xffffff).toBe((100 << 16) | (120 << 8) | 80);
   });
 
   it("leaves holes where nothing was generated", () => {
-    const made = coarseMesh(64, ...text(64, (x) => (x < 4 ? 70 : VOID)));
-    expect(made.index.length).toBe((4 * 8 + 4 + 4 + 8) * 6);
-    for (const at of made.index) expect(made.position[at * 3]).toBeLessThanOrEqual(256);
-    expect(coarseMesh(64, ...text(64, () => VOID)).index.length).toBe(0);
+    const made = columnsOf(64, ...text(64, (x) => (x < 4 ? 70 : VOID)));
+    expect(made.list.length / 3).toBe(4 * 8 + 4 + 4 + 8 + 8);
+    expect(columnsOf(64, ...text(64, () => VOID)).parts).toEqual([]);
   });
 
-  it("shades slopes", () => {
-    const flat = coarseMesh(32, ...text(32, () => 70));
-    const slope = coarseMesh(32, ...text(32, (x) => 70 - x * 20));
-    const middle = (8 * 17 + 8) * 3;
-    expect(slope.color[middle]).toBeLessThan(flat.color[middle]);
+  it("puts a wall only on the lower side of a step", () => {
+    const made = columnsOf(256, ...text(256, (x) => (x ? 60 : 80)));
+    expect([...ways(made.list)].filter((one) => one === 1)).toHaveLength(4);
+    const wall = [...ways(made.list)].findIndex((one) => one === 1);
+    expect(made.list[wall * 3 + 1] >>> 16).toBe(61 + 4096);
+  });
+
+  it("cuts near regions into parts that can be hidden", () => {
+    const made = columnsOf(4, ...text(4, () => 0));
+    expect(made.parts).toHaveLength(16);
+    expect(made.parts[5]).toMatchObject({ x: 128, z: 128, size: 128 });
+    expect(made.parts.reduce((sum, one) => sum + one.quads, 0)).toBe(made.list.length / 3);
   });
 });

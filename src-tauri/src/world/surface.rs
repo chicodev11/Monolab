@@ -7,10 +7,10 @@ use super::worldmap::{parse_tile, plain_color, Palette, Tile, SPAN};
 use crate::app::locks::LockExt;
 use crate::*;
 
-pub const BASE: usize = 4;
+pub const BASE: usize = 2;
 pub const COARSEST: usize = 64;
 pub const NOTHING: i16 = i16::MIN;
-const MAGIC: &[u8; 4] = b"MNS1";
+const MAGIC: &[u8; 4] = b"MNS2";
 const ROOF: i32 = 127;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -38,27 +38,28 @@ impl Coarse {
         let mut out = Coarse { step: BASE, heights: Vec::with_capacity(side * side), colors: Vec::with_capacity(side * side * 3) };
         for cell in 0..side * side {
             let (x, z) = (cell % side * BASE, cell / side * BASE);
-            let spots = [(0, 0), (2, 0), (0, 2), (2, 2)].map(|(dx, dz)| (z + dz) * SPAN + x + dx);
+            let spots = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dz)| (z + dz) * SPAN + x + dx);
             out.add(spots.iter().filter_map(|at| plain_color(palette, tile, *at).map(|color| (tile.height[*at], color))));
         }
         out
     }
 
     fn add(&mut self, spots: impl Iterator<Item = (i16, [f32; 3])>) {
-        let (mut high, mut color, mut count) = (0f32, [0f32; 3], 0f32);
+        let (mut tops, mut color) = (Vec::with_capacity(4), [0f32; 3]);
         for (height, one) in spots {
-            high += f32::from(height);
+            tops.push(height);
             for at in 0..3 {
                 color[at] += one[at];
             }
-            count += 1.0;
         }
-        if count == 0.0 {
+        if tops.is_empty() {
             self.heights.push(NOTHING);
             self.colors.extend_from_slice(&[0; 3]);
             return;
         }
-        self.heights.push((high / count).round() as i16);
+        let count = tops.len() as f32;
+        let at = tops.len() / 4;
+        self.heights.push(*tops.select_nth_unstable_by(at, |a, b| b.cmp(a)).1);
         self.colors.extend(color.map(|one| (one / count).round().clamp(0.0, 255.0) as u8));
     }
 
@@ -273,7 +274,7 @@ pub(crate) async fn surface_tile(
                 Some(past) => root.join(format!("past-{}", past.stamp)).join(&realm),
                 None => root.join(&realm),
             };
-            let name = keep::file_name(rx, rz, stamp, &format!("{}-{}{look}.mns", palette.blocks.len(), palette.biomes.len()));
+            let name = keep::file_name(rx, rz, stamp, &format!("{}-{}{look}.mn2", palette.blocks.len(), palette.biomes.len()));
             if let Some(found) = keep::read(&place.join(&name)).and_then(|bytes| Coarse::from_bytes(&bytes)) {
                 return Ok(Some(found.shrink(step as usize).view()));
             }
@@ -331,16 +332,16 @@ mod tests {
     #[test]
     fn builds_height_and_color_and_leaves_holes() {
         let one = Coarse::of(&hills(), &palette());
-        assert_eq!((one.side(), one.heights.len(), one.colors.len()), (128, 128 * 128, 128 * 128 * 3));
-        assert_eq!((one.heights[0], one.heights[127 * 128], one.heights[127]), (60, 100, NOTHING));
+        assert_eq!((one.side(), one.heights.len(), one.colors.len()), (256, 256 * 256, 256 * 256 * 3));
+        assert_eq!((one.heights[0], one.heights[255 * 256], one.heights[255]), (60, 100, NOTHING));
         assert_eq!(one.colors[0], one.colors[2]);
-        assert!(one.colors[127 * 128 * 3] > one.colors[127 * 128 * 3 + 2]);
+        assert!(one.colors[255 * 256 * 3] > one.colors[255 * 256 * 3 + 2]);
     }
 
     #[test]
     fn gets_coarser_without_losing_the_shape() {
         let one = Coarse::of(&hills(), &palette());
-        for step in [8, 16, 32, 64] {
+        for step in [4, 8, 16, 32, 64] {
             let small = one.shrink(step);
             let side = SPAN / step;
             assert_eq!((small.step, small.heights.len()), (step, side * side));
@@ -354,10 +355,10 @@ mod tests {
     fn keeps_the_result_and_refuses_broken_files() {
         let one = Coarse::of(&hills(), &palette());
         let bytes = one.to_bytes();
-        assert!(bytes.len() < 20_000);
+        assert!(bytes.len() < 60_000);
         assert_eq!(Coarse::from_bytes(&bytes).unwrap(), one);
         assert!(Coarse::from_bytes(&bytes[..bytes.len() / 2]).is_none());
-        assert!(Coarse::from_bytes(b"MNS1").is_none());
+        assert!(Coarse::from_bytes(b"MNS2").is_none());
         assert!(Coarse::from_bytes(b"other").is_none());
     }
 

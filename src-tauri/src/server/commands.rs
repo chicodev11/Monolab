@@ -1,6 +1,5 @@
 use crate::app::locks::LockExt;
 use crate::*;
-use base64::Engine;
 
 const HISTORY_LIMIT: u64 = 64 * 1024 * 1024;
 
@@ -1047,6 +1046,12 @@ pub(crate) fn list_trash_instances(app: AppHandle) -> Result<Vec<TrashEntry>, St
     Ok(entries)
 }
 
+fn forget_map(ids: &[&str]) {
+    if let Some(store) = world::meshstore::store() {
+        ids.iter().for_each(|id| store.forget(id));
+    }
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn purge_trash_instance(app: AppHandle, id: String) -> Result<Vec<TrashEntry>, String> {
@@ -1059,6 +1064,7 @@ pub(crate) fn purge_trash_instance(app: AppHandle, id: String) -> Result<Vec<Tra
     if path.is_dir() {
         fs::remove_dir_all(&path).map_err(|error| format!("Could not delete {}: {error}", entry.name))?;
     }
+    forget_map(&[&entry.id]);
     save_trash_entries(&app, &entries)?;
     record_audit(&app, &entry.id, "Server", "Deleted from trash", &format!("Permanently deleted the files of {}.", entry.name));
     Ok(entries)
@@ -1083,6 +1089,7 @@ pub(crate) fn empty_trash(app: AppHandle) -> Result<usize, String> {
         return Err(format!("Some items could not be deleted: {}", failed.join(", ")));
     }
     let count = entries.len();
+    forget_map(&entries.iter().map(|one| one.id.as_str()).collect::<Vec<_>>());
     save_trash_entries(&app, &[])?;
     record_audit(&app, "", "Server", "Trash emptied", &format!("Permanently deleted {count} server files."));
     Ok(count)
@@ -3288,7 +3295,7 @@ pub(crate) fn block_skins(app: AppHandle, id: String, names: Vec<String>) -> Res
     off_runtime(|| skins_of(&app, &instance, &names))
 }
 
-fn skins_of(app: &AppHandle, instance: &ServerInstance, names: &[String]) -> Result<world::textures::BlockSkins, String> {
+pub(crate) fn skins_of(app: &AppHandle, instance: &ServerInstance, names: &[String]) -> Result<world::textures::BlockSkins, String> {
     let cache = mojang_cache_dir(app)?;
     let version = world::textures::art_version(app, &instance.version)?;
     let packs = world::mappacks::picked_packs(app, instance);
@@ -3298,83 +3305,6 @@ fn skins_of(app: &AppHandle, instance: &ServerInstance, names: &[String]) -> Res
             (_, name) => server::mojang::skin_by_name(&cache, name).map(|found| found.0),
         }
     })
-}
-
-const TILE_EDGE: usize = 1;
-
-pub(crate) async fn drawn_tile(app: AppHandle, id: &str, area: world::blockview::BlockArea, joined: bool) -> Result<Vec<u8>, String> {
-    let instance = instance_by_id(&app, id)?;
-    read_raw(&app, &instance, area, Vec::new(), move |app, instance, raw| {
-        let world::blockview::Raw { view, cells, light, columns } = raw;
-        let skins = skins_of(app, instance, &world::mesher::looks_wanted(&view.names)).unwrap_or_default();
-        let ground = world::mesher::Ground {
-            width: view.width as usize,
-            height: view.height as usize,
-            depth: view.depth as usize,
-            edge: TILE_EDGE,
-            names: &view.names,
-            colors: &view.colors,
-            tints: &view.tints,
-            columns: &columns,
-            cells: &cells,
-            light: &light,
-        };
-        let drawn = world::mesher::build(&ground, &world::mesher::Looks { looks: &skins.looks, files: &skins.files, joined });
-        let top = world::mesher::ground_of(&ground);
-        let mut told = view.clone();
-        if !columns.is_empty() {
-            told.biomes = base64::engine::general_purpose::STANDARD.encode(&columns);
-        }
-        world::mesher::pack(told, &drawn, top, &cells, &light)
-    })
-    .await
-}
-
-#[derive(serde::Deserialize)]
-struct Redraw {
-    joined: bool,
-    width: usize,
-    height: usize,
-    depth: usize,
-    names: Vec<String>,
-    colors: Vec<u32>,
-    tints: Vec<u32>,
-    biomes: String,
-}
-
-pub(crate) async fn redrawn_tile(app: AppHandle, id: &str, body: Vec<u8>) -> Result<Vec<u8>, String> {
-    let instance = instance_by_id(&app, id)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        off_runtime(move || {
-            let broken = || "The map tile could not be read.".to_string();
-            let long = body.first_chunk::<4>().map(|one| u32::from_le_bytes(*one) as usize).ok_or_else(broken)?;
-            let ask: Redraw = serde_json::from_slice(body.get(4..4 + long).ok_or_else(broken)?).map_err(|_| broken())?;
-            let size = ask.width.checked_mul(ask.depth).and_then(|one| one.checked_mul(ask.height)).ok_or_else(broken)?;
-            let rest = &body[4 + long..];
-            let cells: Vec<u16> =
-                rest.get(..size * 2).ok_or_else(broken)?.as_chunks::<2>().0.iter().map(|one| u16::from_le_bytes(*one)).collect();
-            let light = rest.get(size * 2..size * 3).unwrap_or_default();
-            let columns = base64::engine::general_purpose::STANDARD.decode(&ask.biomes).unwrap_or_default();
-            let skins = skins_of(&app, &instance, &world::mesher::looks_wanted(&ask.names))?;
-            let ground = world::mesher::Ground {
-                width: ask.width,
-                height: ask.height,
-                depth: ask.depth,
-                edge: TILE_EDGE,
-                names: &ask.names,
-                colors: &ask.colors,
-                tints: &ask.tints,
-                columns: &columns,
-                cells: &cells,
-                light,
-            };
-            let drawn =
-                world::mesher::build(&ground, &world::mesher::Looks { looks: &skins.looks, files: &skins.files, joined: ask.joined });
-            Ok(world::mesher::pack((), &drawn, None, &[], &[]))
-        })
-    })
-    .await
-    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command(async)]
@@ -3527,16 +3457,6 @@ pub(crate) async fn read_area(
     extra: Vec<String>,
 ) -> Result<world::blockview::BlockBox, String> {
     read_with(app, instance, area, move |_, _, reader, palette| reader.finish(palette, &extra)).await
-}
-
-async fn read_raw(
-    app: &AppHandle,
-    instance: &ServerInstance,
-    area: world::blockview::BlockArea,
-    extra: Vec<String>,
-    then: impl FnOnce(&AppHandle, &ServerInstance, world::blockview::Raw) -> Vec<u8> + Send + 'static,
-) -> Result<Vec<u8>, String> {
-    read_with(app, instance, area, move |app, instance, reader, palette| then(app, instance, reader.raw(palette, &extra))).await
 }
 
 async fn read_with<T: Send + 'static>(

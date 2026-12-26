@@ -18,7 +18,7 @@ try {
   const at = (folder, name) => join(folder, ...(folder === tests ? ["cc", "mnlab", "addon"] : []), `${name}.java`);
   const files = [...["Json", "MiniJson", "WatchLine", "LiveFeed", "DeathLog", "RollbackPlan", "RelayPeers", "DriveOrder", "DrivePace", "FreshChunks", "Studio", "StudioData", "StudioAnnouncements", "StudioMarkup", "StudioVars", "AddonConfig"].map((name) => at(shared, name)), ...["LiveFeedTest", "DeathLogTest", "RollbackPlanTest", "RelayPeersTest", "DrivePaceTest", "FreshChunksTest", "StudioMarkupTest"].map((name) => at(tests, name))];
   if (run("javac", ["-encoding", "UTF-8", "-d", out, ...files])) {
-    run("java", ["-cp", out, "cc.mnlab.addon.LiveFeedTest", join(tests, "watch.json"), join(tests, "watch-line.txt")]);
+    run("java", ["-cp", out, "cc.mnlab.addon.LiveFeedTest", join(tests, "watch.json"), join(tests, "watch-line.txt"), join(tests, "watch-blocks.txt")]);
     run("java", ["-cp", out, "cc.mnlab.addon.DeathLogTest", join(tests, "deaths.json")]);
     run("java", ["-cp", out, "cc.mnlab.addon.RollbackPlanTest"]);
     run("java", ["-cp", out, "cc.mnlab.addon.RelayPeersTest"]);

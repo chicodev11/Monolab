@@ -6,9 +6,12 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -39,6 +42,40 @@ final class FreshChunks {
 
     record Spot(int x, int z) {}
 
+    record Answer(String world, Spot spot, byte[] data, boolean late, boolean fresh) {
+        String json() {
+            Json out = new Json().put("type", "ground").put("w", world).put("x", spot.x()).put("z", spot.z());
+            if (data != null) {
+                out.put("d", Base64.getEncoder().encodeToString(data));
+            }
+            if (late) {
+                out.put("late", true);
+            }
+            if (fresh) {
+                out.put("new", true);
+            }
+            return out.end();
+        }
+
+        void bytes(DataOutputStream out) throws IOException {
+            out.writeUTF(world);
+            out.writeInt(spot.x());
+            out.writeInt(spot.z());
+            out.writeByte((data == null ? 0 : 1) | (late ? 2 : 0) | (fresh ? 4 : 0));
+            if (data != null) {
+                out.write(data);
+            }
+        }
+    }
+
+    private record Place(String world, Spot spot) {}
+
+    private record Sight(String world, Spot from, Spot to, Consumer<Answer> reply) {
+        boolean sees(String where, int x, int z) {
+            return world.equals(where) && x >= from.x() && x <= to.x() && z >= from.z() && z <= to.z();
+        }
+    }
+
     record Ask(String world, boolean changed, List<Spot> spots) {
         static Ask of(String text) {
             String[] parts = text.trim().split(" ");
@@ -64,6 +101,11 @@ final class FreshChunks {
     static final int MOST = 64;
     private static final int TOGETHER = 16;
     private static final int WAITING = 32;
+    private static final int MOST_SIGHTS = 16;
+    private static final int MOST_FRESH = 1024;
+    private static final long SIGHT_MS = 5_000;
+    private static final long SETTLE_MS = 400;
+    private static final long STUCK_MS = 5_000;
     private static final long WAIT_SECONDS = 3;
     private static final int END = 0;
     private static final int BYTE = 1;
@@ -74,6 +116,10 @@ final class FreshChunks {
     private static final int LONGS = 12;
 
     private final Source source;
+    private final Map<Sight, Long> sights = new ConcurrentHashMap<>();
+    private final Set<Place> fresh = new LinkedHashSet<>();
+    private long sentAt;
+    private boolean sending;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, new LinkedBlockingQueue<>(WAITING), work -> {
         Thread thread = new Thread(work, "Monolab-chunks");
         thread.setDaemon(true);
@@ -86,22 +132,72 @@ final class FreshChunks {
         worker.allowCoreThreadTimeOut(true);
     }
 
-    void hear(String text, Consumer<String> reply) {
+    void hear(String text, Consumer<Answer> reply) {
         String[] parts = text.trim().split(" ", 3);
         if (parts.length == 3 && parts[1].equals(SIGHT)) {
             Ask corners = Ask.of(parts[0] + " " + parts[2]);
             if (corners != null && corners.spots().size() == 2) {
+                Sight sight = new Sight(corners.world(), corners.spots().get(0), corners.spots().get(1), reply);
+                if (sights.containsKey(sight) || sights.size() < MOST_SIGHTS) {
+                    sights.put(sight, System.currentTimeMillis() + SIGHT_MS);
+                }
                 source.sight(corners.world(), corners.spots().get(0), corners.spots().get(1));
             }
             return;
         }
         Ask ask = Ask.of(text);
         if (ask != null) {
-            worker.execute(() -> answer(ask, reply));
+            worker.execute(() -> answer(ask, false, reply));
         }
     }
 
-    private void answer(Ask ask, Consumer<String> reply) {
+    void appeared(String world, int x, int z) {
+        long now = System.currentTimeMillis();
+        sights.values().removeIf(end -> end < now);
+        if (sights.keySet().stream().noneMatch(one -> one.sees(world, x, z))) {
+            return;
+        }
+        synchronized (fresh) {
+            if (fresh.size() < MOST_FRESH) {
+                fresh.add(new Place(world, new Spot(x, z)));
+            }
+            if (sending && now - sentAt < STUCK_MS) {
+                return;
+            }
+            sending = true;
+            sentAt = now;
+        }
+        CompletableFuture.delayedExecutor(SETTLE_MS, TimeUnit.MILLISECONDS, worker).execute(this::send);
+    }
+
+    private void send() {
+        while (true) {
+            List<Place> some;
+            synchronized (fresh) {
+                some = fresh.stream().limit(TOGETHER).toList();
+                some.forEach(fresh::remove);
+                sending = !some.isEmpty();
+                sentAt = System.currentTimeMillis();
+            }
+            if (some.isEmpty()) {
+                return;
+            }
+            Map<String, List<Spot>> worlds = new LinkedHashMap<>();
+            some.forEach(one -> worlds.computeIfAbsent(one.world(), name -> new ArrayList<>()).add(one.spot()));
+            worlds.forEach((world, spots) -> answer(new Ask(world, true, spots), true, one -> {
+                if (one.data() == null) {
+                    return;
+                }
+                sights.keySet().stream()
+                        .filter(sight -> sight.sees(world, one.spot().x(), one.spot().z()))
+                        .map(Sight::reply)
+                        .distinct()
+                        .forEach(reply -> reply.accept(one));
+            }));
+        }
+    }
+
+    private void answer(Ask ask, boolean appeared, Consumer<Answer> reply) {
         for (int from = 0; from < ask.spots().size(); from += TOGETHER) {
             List<Spot> some = ask.spots().subList(from, Math.min(ask.spots().size(), from + TOGETHER));
             List<CompletableFuture<Shot>> shots = new ArrayList<>();
@@ -111,19 +207,20 @@ final class FreshChunks {
                 source.take(ask.world(), spot.x(), spot.z(), ask.changed(), shot::complete);
             }
             for (int at = 0; at < some.size(); at++) {
-                Json out = new Json().put("type", "ground").put("w", ask.world()).put("x", some.get(at).x()).put("z", some.get(at).z());
+                byte[] data = null;
+                boolean late = false;
                 try {
                     Shot shot = shots.get(at).get(WAIT_SECONDS, TimeUnit.SECONDS);
                     if (shot != null) {
-                        out.put("d", Base64.getEncoder().encodeToString(pack(shot)));
+                        data = pack(shot);
                     }
                 } catch (InterruptedException stopped) {
                     Thread.currentThread().interrupt();
                     return;
                 } catch (ExecutionException | TimeoutException | IOException | RuntimeException unknown) {
-                    out.put("late", true);
+                    late = true;
                 }
-                reply.accept(out.end());
+                reply.accept(new Answer(ask.world(), some.get(at), data, late, appeared));
             }
         }
     }

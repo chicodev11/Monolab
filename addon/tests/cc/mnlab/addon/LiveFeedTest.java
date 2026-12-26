@@ -8,6 +8,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -157,6 +159,18 @@ final class LiveFeedTest {
         next.thing(9, cow, "minecraft:pig", "minecraft:overworld", 1, 64, 1, 0f, 0.9f, 0.9f, "p", null, null, null, null, null, null, false);
         told.append(mirror.next(next.end()));
         same(Files.readString(Path.of(args[1])).replace("\r\n", "\n").trim(), told.toString().replaceAll("\"at\":\\d+", "\"at\":0"));
+        LiveFeed binary = new LiveFeed(folder, (message, error) -> {});
+        binary.check();
+        WatchLine.Mirror packed = new WatchLine.Mirror(true);
+        packed.next(at(binary, steve, 0));
+        binary.block("Alex", "minecraft:overworld", 5, -64, -5, false, null);
+        binary.block("", "minecraft:overworld", 6, 64, 5, true, "minecraft:stone");
+        String rest = packed.next(at(binary, steve, 0)).replaceAll("\"at\":\\d+", "\"at\":0");
+        same(false, rest.contains("blocks"));
+        List<WatchLine.Note> notes = packed.blocks().stream()
+                .map(one -> new WatchLine.Note(one.seq(), one.json(), new WatchLine.Change(1_000 + one.seq(), one.change().player(), one.change().world(), one.change().x(), one.change().y(), one.change().z(), one.change().to())))
+                .toList();
+        same(Files.readString(Path.of(args[2])).trim(), HexFormat.of().formatHex(WatchLine.framed(WatchLine.DIFF_FRAME, out -> WatchLine.changes(out, rest, notes))));
         line(steve, cow);
 
         Files.writeString(flag, steve.toString());

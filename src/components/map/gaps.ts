@@ -10,6 +10,17 @@ export function tilesOf(spots: readonly [number, number][], tile: number) {
   return [...new Set(spots.map(([x, z]) => `${Math.floor(x / side)},${Math.floor(z / side)}`))];
 }
 
+export function spreadGaps(spots: readonly [number, number][], gapsOf: (key: string) => readonly Gap[] | undefined) {
+  const out = new Set<string>();
+  for (const [x, z] of spots)
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++) {
+        const key = `${x + dx},${z + dz}`;
+        if (gapsOf(key)?.some((one) => one[0] === x && one[1] === z)) out.add(key);
+      }
+  return [...out];
+}
+
 export function closestGaps(gaps: readonly Gap[], x: number, z: number, most: number) {
   const far = (one: Gap) => Math.max(Math.abs(one[0] * 16 + 8 - x), Math.abs(one[1] * 16 + 8 - z));
   return [...gaps].sort((a, b) => far(a) - far(b)).slice(0, most);

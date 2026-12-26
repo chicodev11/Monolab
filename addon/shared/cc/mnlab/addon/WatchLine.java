@@ -1,6 +1,8 @@
 package cc.mnlab.addon;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.InetAddress;
@@ -15,6 +17,7 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,10 +35,22 @@ final class WatchLine {
     private static final long TIMES_MS = 1_000;
     private static final long TIMES_JUMP = 100;
     private static final int QUIET_MS = 20_000;
+    static final int GROUND_FRAME = 1;
+    static final int DIFF_FRAME = 2;
     private static final int MOST_CLIENTS = 8;
     private static final int MOST_LINE = 4 * 1024;
 
-    record Note(long seq, String json) {}
+    record Change(long at, String player, String world, int x, int y, int z, String to) {}
+
+    record Note(long seq, String json, Change change) {
+        Note(long seq, String json) {
+            this(seq, json, null);
+        }
+    }
+
+    interface Body {
+        void write(DataOutputStream out) throws IOException;
+    }
 
     record Thing(String still, String move, String json) {}
 
@@ -76,11 +91,26 @@ final class WatchLine {
     }
 
     static final class Mirror {
+        private final boolean binary;
+        private List<Note> blocks = List.of();
         private Frame was;
         private Map<String, Long> times = Map.of();
         private long timesAt;
 
+        Mirror() {
+            this(false);
+        }
+
+        Mirror(boolean binary) {
+            this.binary = binary;
+        }
+
+        List<Note> blocks() {
+            return blocks;
+        }
+
         String next(Frame now) {
+            blocks = List.of();
             Frame before = was;
             was = now;
             if (before == null) {
@@ -109,8 +139,15 @@ final class WatchLine {
             });
             List<String> lost = before.things().keySet().stream().filter(id -> !now.things().containsKey(id)).map(String::valueOf).toList();
             news |= add(out, "players", players) | add(out, "things", things) | add(out, "moves", moves) | add(out, "lost", lost);
-            news |= add(out, "blocks", newer(now.blocks(), before.blocks())) | add(out, "chats", newer(now.chats(), before.chats()));
-            news |= add(out, "sounds", newer(now.sounds(), before.sounds()));
+            List<Note> changes = newer(now.blocks(), before.blocks());
+            if (binary && changes.stream().allMatch(one -> one.change() != null)) {
+                blocks = changes;
+                news |= !changes.isEmpty();
+            } else {
+                news |= add(out, "blocks", texts(changes));
+            }
+            news |= add(out, "chats", texts(newer(now.chats(), before.chats())));
+            news |= add(out, "sounds", texts(newer(now.sounds(), before.sounds())));
             if (!now.views().equals(before.views())) {
                 out.raw("views", list(now.views().values()));
                 news = true;
@@ -148,9 +185,13 @@ final class WatchLine {
             return now.times().entrySet().stream().anyMatch(one -> Math.abs(one.getValue() - times.get(one.getKey())) > TIMES_JUMP);
         }
 
-        private static List<String> newer(List<Note> now, List<Note> before) {
+        private static List<String> texts(List<Note> notes) {
+            return notes.stream().map(Note::json).toList();
+        }
+
+        private static List<Note> newer(List<Note> now, List<Note> before) {
             long last = before.isEmpty() ? 0 : before.get(before.size() - 1).seq();
-            return now.stream().filter(one -> one.seq() > last).map(Note::json).toList();
+            return now.stream().filter(one -> one.seq() > last).toList();
         }
 
         private static boolean add(Json out, String name, List<String> list) {
@@ -169,14 +210,17 @@ final class WatchLine {
 
     private final class Client {
         private final Socket socket;
-        private final Mirror mirror = new Mirror();
+        private final boolean binary;
+        private final Mirror mirror;
         private Frame seen;
         private volatile UUID eyes;
         private int ahead;
         private boolean closed;
 
-        Client(Socket socket) {
+        Client(Socket socket, boolean binary) {
             this.socket = socket;
+            this.binary = binary;
+            this.mirror = new Mirror(binary);
         }
 
         void write() {
@@ -212,13 +256,29 @@ final class WatchLine {
                             ahead++;
                         }
                     }
-                    say(socket, text);
+                    if (next != null && !mirror.blocks().isEmpty()) {
+                        frame(socket, DIFF_FRAME, out -> changes(out, text, mirror.blocks()));
+                    } else {
+                        say(socket, text);
+                    }
                     last = System.nanoTime();
                 }
             } catch (IOException gone) {
                 shut(socket);
             } catch (InterruptedException stopped) {
                 Thread.currentThread().interrupt();
+            }
+        }
+
+        void ground(FreshChunks.Answer answer) {
+            try {
+                if (binary) {
+                    frame(socket, GROUND_FRAME, answer::bytes);
+                } else {
+                    say(socket, answer.json());
+                }
+            } catch (IOException gone) {
+                shut(socket);
             }
         }
 
@@ -243,7 +303,7 @@ final class WatchLine {
     private final BiConsumer<String, Throwable> onTrouble;
     private final List<Client> clients = new CopyOnWriteArrayList<>();
     private volatile Consumer<String> driver = text -> {};
-    private volatile BiConsumer<String, Consumer<String>> ground;
+    private volatile BiConsumer<String, Consumer<FreshChunks.Answer>> ground;
     private Frame newest;
     private ServerSocket server;
     private String token;
@@ -257,7 +317,7 @@ final class WatchLine {
         driver = hears;
     }
 
-    void ground(BiConsumer<String, Consumer<String>> hears) {
+    void ground(BiConsumer<String, Consumer<FreshChunks.Answer>> hears) {
         ground = hears;
     }
 
@@ -346,19 +406,29 @@ final class WatchLine {
     }
 
     private void serve(ServerSocket open, Socket socket) {
-        Client client = new Client(socket);
+        Client client = null;
         try (socket;
                 BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8), MOST_LINE)) {
             socket.setTcpNoDelay(true);
             socket.setSoTimeout(QUIET_MS / 2);
-            if (!welcome(line(in))) {
+            Map<?, ?> hello = hello(line(in));
+            if (hello == null) {
                 say(socket, new Json().put("type", "error").put("message", "Wrong token.").end());
                 return;
             }
             socket.setSoTimeout(QUIET_MS);
             Json welcome = new Json().put("type", "welcome");
-            BiConsumer<String, Consumer<String>> chunks = ground;
-            say(socket, chunks == null ? welcome.end() : welcome.put("ground", true).end());
+            BiConsumer<String, Consumer<FreshChunks.Answer>> chunks = ground;
+            if (chunks != null) {
+                welcome.put("ground", true);
+            }
+            boolean binary = Boolean.TRUE.equals(hello.get("bin"));
+            if (binary) {
+                welcome.put("bin", true);
+            }
+            say(socket, welcome.end());
+            client = new Client(socket, binary);
+            Consumer<FreshChunks.Answer> reply = client::ground;
             synchronized (lock) {
                 client.seen = newest;
             }
@@ -376,33 +446,80 @@ final class WatchLine {
                 } else if (text.startsWith(DRIVE)) {
                     driver.accept(text.substring(DRIVE.length()));
                 } else if (chunks != null && text.startsWith(GROUND)) {
-                    chunks.accept(text.substring(GROUND.length()), reply -> {
-                        try {
-                            say(socket, reply);
-                        } catch (IOException gone) {
-                            shut(socket);
-                        }
-                    });
+                    chunks.accept(text.substring(GROUND.length()), reply);
                 }
             }
         } catch (IOException gone) {
         } finally {
-            clients.remove(client);
-            client.close();
+            if (client != null) {
+                clients.remove(client);
+                client.close();
+            }
         }
     }
 
-    private boolean welcome(String text) {
+    private Map<?, ?> hello(String text) {
         if (text == null) {
-            return false;
+            return null;
         }
         try {
             return MiniJson.parse(text) instanceof Map<?, ?> hello
                     && "hello".equals(hello.get("type"))
                     && hello.get("token") instanceof String given
-                    && MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8));
+                    && MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8)) ? hello : null;
         } catch (RuntimeException broken) {
-            return false;
+            return null;
+        }
+    }
+
+    static void changes(DataOutputStream out, String text, List<Note> notes) throws IOException {
+        byte[] rest = text.getBytes(StandardCharsets.UTF_8);
+        out.writeInt(rest.length);
+        out.write(rest);
+        Map<String, Integer> names = new LinkedHashMap<>();
+        for (Note note : notes) {
+            for (String one : List.of(note.change().player(), note.change().world(), note.change().to())) {
+                names.putIfAbsent(one, names.size());
+            }
+        }
+        out.writeInt(names.size());
+        for (String one : names.keySet()) {
+            out.writeUTF(one);
+        }
+        long seq = notes.get(0).seq();
+        long at = notes.get(0).change().at();
+        out.writeInt(notes.size());
+        out.writeLong(seq);
+        out.writeLong(at);
+        for (Note note : notes) {
+            Change one = note.change();
+            out.writeInt((int) (note.seq() - seq));
+            out.writeInt((int) (one.at() - at));
+            out.writeShort(names.get(one.player()));
+            out.writeShort(names.get(one.world()));
+            out.writeShort(names.get(one.to()));
+            out.writeInt(one.x());
+            out.writeShort(one.y());
+            out.writeInt(one.z());
+        }
+    }
+
+    static byte[] framed(int kind, Body body) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        body.write(new DataOutputStream(bytes));
+        ByteArrayOutputStream whole = new ByteArrayOutputStream(bytes.size() + 6);
+        DataOutputStream out = new DataOutputStream(whole);
+        out.writeByte(0);
+        out.writeByte(kind);
+        out.writeInt(bytes.size());
+        bytes.writeTo(out);
+        return whole.toByteArray();
+    }
+
+    private static void frame(Socket socket, int kind, Body body) throws IOException {
+        byte[] bytes = framed(kind, body);
+        synchronized (socket) {
+            socket.getOutputStream().write(bytes);
         }
     }
 

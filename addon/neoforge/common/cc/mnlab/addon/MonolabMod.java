@@ -56,6 +56,9 @@ public final class MonolabMod {
         if (event.getLevel() instanceof ServerLevel level) {
             net.minecraft.world.level.ChunkPos pos = event.getChunk().getPos();
             chunks.load(worldName(level.getServer(), Bridge.dimensionId(level)), pos.getMinBlockX() >> 4, pos.getMinBlockZ() >> 4);
+            if (feed != null) {
+                feed.appeared(Bridge.dimensionId(level), pos.getMinBlockX() >> 4, pos.getMinBlockZ() >> 4);
+            }
         }
     }
 

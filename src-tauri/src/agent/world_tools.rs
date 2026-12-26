@@ -266,6 +266,17 @@ pub fn check_create(app: &AppHandle, id: &str, args: &Value) -> Result<String, S
     ))
 }
 
+pub fn read_map(app: &AppHandle, id: &str, args: &Value) -> Result<String, String> {
+    let instance = crate::instance_by_id(app, id)?;
+    let world = world_of(args);
+    let number = |key: &str| args.get(key).and_then(Value::as_i64).and_then(|one| i32::try_from(one).ok());
+    let (x, z) = (number("x").unwrap_or(0).clamp(-30_000_000, 30_000_000), number("z").unwrap_or(0).clamp(-30_000_000, 30_000_000));
+    let radius = number("radius").unwrap_or(128).clamp(16, 512);
+    crate::world::keep::forget(id);
+    let text = tauri::async_runtime::block_on(crate::world::pieces::overview(app, &instance, &world, x, z, radius))?;
+    Ok(format!("{radius} blocks around x {x}, z {z} in {world}. {}\n{text}", save_state(app, id)))
+}
+
 pub fn read_structure(app: &AppHandle, id: &str, args: &Value) -> Result<String, String> {
     use crate::world::structure::{Structure, MOST_SIDE};
     let instance = crate::instance_by_id(app, id)?;

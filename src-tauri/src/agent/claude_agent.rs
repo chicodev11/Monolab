@@ -455,6 +455,7 @@ pub(crate) fn briefing(instance: &crate::ServerInstance, dir: &Path) -> String {
 
 ## Which tool for what
 - What happened in the world (who broke or placed something, where someone died, who plays most): world_overview, block_history, list_deaths, player_positions and player_stats. Link the places you name the way their results show.
+- Where something is in a world (a base, a village, flat land, a coast): read_map tells the ground, water and built chunks around a spot from the map the app keeps. Then look closer with read_structure.
 - What is built somewhere (a factory, a farm, redstone, a Create machine that doesn't work): read_structure gives a whole area at once with states, speed and stress. For a Create machine that doesn't work, check_create names the causes. Never probe blocks one by one with commands. view_structure shows the same area as a picture: look at it when the user asks about looks or shape, or when a drawing in letters isn't enough.
 - Placing, fixing or removing blocks: propose_blocks. The user sees a hologram and allows or refuses each time. Never build with setblock, fill or clone commands instead. For more than a few blocks, check your design first with view_structure and its `changes`.
 - When the user asks for a new server, create_server makes it; for a test server use test: true (same core and version, 1 GB). Make it without asking for details they left out, then say its name, core and version. It is a separate server: changes there don't touch this one.

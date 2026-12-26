@@ -1,6 +1,6 @@
 use super::{connect, quote, Conn};
 use crate::app::locks::LockExt;
-use crate::server::events::{watch_diff, watch_of, watch_parts, watch_world, WatchState};
+use crate::server::events::{watch_blocks, watch_diff, watch_of, watch_parts, watch_world, WatchBlock, WatchChunk, WatchState};
 use crate::world::blockview::LiveChunks;
 use base64::Engine;
 use russh::ChannelMsg;
@@ -40,6 +40,11 @@ const GROUND_NEAR: f64 = 34.0;
 const GROUND_ONCE: usize = 64;
 const GROUND_MOST: usize = 192;
 const GROUND_HELD: usize = 4096;
+const FRESH_FOR: Duration = Duration::from_secs(15);
+const FRESH_MOST: usize = 1024;
+const GROUND_FRAME: u8 = 1;
+const DIFF_FRAME: u8 = 2;
+const FRAME_HEAD: usize = 6;
 const SETTLE: Duration = Duration::from_millis(1000);
 
 const SCRIPT: &str = r#"cd @FOLDER@ 2>/dev/null || exit 3
@@ -77,6 +82,7 @@ struct Held {
     gives: bool,
     asks: Vec<String>,
     ground: HashMap<(String, i32, i32), Ground>,
+    appeared: Vec<(Instant, WatchChunk)>,
 }
 
 struct Ground {
@@ -327,14 +333,57 @@ impl Held {
     fn hear_ground(&mut self, value: &Value) {
         let whole = |name: &str| value.get(name).and_then(Value::as_i64).and_then(|one| i32::try_from(one).ok());
         let (Some(world), Some(x), Some(z)) = (value.get("w").and_then(Value::as_str), whole("x"), whole("z")) else { return };
-        let chunk = value.get("d").and_then(Value::as_str).and_then(opened).map(Arc::new);
+        let packed = value.get("d").and_then(Value::as_str).and_then(|text| base64::engine::general_purpose::STANDARD.decode(text).ok());
+        let fresh = value.get("new").and_then(Value::as_bool).unwrap_or_default();
+        self.keep_ground(world, (x, z), packed.as_deref().and_then(inflated), fresh);
+    }
+
+    fn keep_ground(&mut self, world: &str, (x, z): (i32, i32), chunk: Option<Vec<u8>>, fresh: bool) {
+        static SEQ: AtomicU64 = AtomicU64::new(1);
         if self.ground.len() >= GROUND_HELD {
             self.ground.retain(|_, one| one.fresh());
             if self.ground.len() >= GROUND_HELD {
                 self.ground.clear();
             }
         }
-        self.ground.insert((world.to_string(), x, z), Ground { at: Instant::now(), chunk });
+        if fresh && chunk.is_some() {
+            self.appeared.retain(|one| one.0.elapsed() < FRESH_FOR);
+            self.appeared.drain(..self.appeared.len().saturating_sub(FRESH_MOST - 1));
+            let seq = SEQ.fetch_add(1, Ordering::Relaxed) as f64;
+            self.appeared.push((Instant::now(), WatchChunk { seq, world: world.to_string(), x, z }));
+            self.seq += 1;
+        }
+        self.ground.insert((world.to_string(), x, z), Ground { at: Instant::now(), chunk: chunk.map(Arc::new) });
+    }
+
+    fn told(&self, state: &WatchState, since: f64) -> WatchState {
+        let fresh = self.appeared.iter().filter(|one| one.0.elapsed() < FRESH_FOR).map(|one| one.1.clone()).collect();
+        WatchState { fresh, ..state.after(since) }
+    }
+
+    fn hear_frame(&mut self, kind: u8, bytes: &[u8]) -> Result<bool, String> {
+        let broken = || "The add-on sent something unreadable.".to_string();
+        let mut bytes = Bytes(bytes);
+        match kind {
+            GROUND_FRAME => {
+                let world = bytes.text().ok_or_else(broken)?;
+                let spot = (bytes.whole().ok_or_else(broken)?, bytes.whole().ok_or_else(broken)?);
+                let [flags] = bytes.take().ok_or_else(broken)?;
+                let chunk = (flags & 1 != 0).then(|| inflated(bytes.0)).flatten();
+                self.keep_ground(&world, spot, chunk, flags & 4 != 0);
+                Ok(false)
+            }
+            DIFF_FRAME => {
+                let (value, blocks) = bytes.changes().ok_or_else(broken)?;
+                let (_, state) = self.state.as_mut().ok_or("The add-on sent a change before the whole state.")?;
+                watch_diff(state, &value);
+                watch_blocks(state, blocks);
+                self.alive = Some(Instant::now());
+                self.seq += 1;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
     }
 
     fn hear(&mut self, line: &str) -> bool {
@@ -394,10 +443,93 @@ impl Held {
     }
 }
 
-fn opened(text: &str) -> Option<Vec<u8>> {
-    let packed = base64::engine::general_purpose::STANDARD.decode(text).ok()?;
+struct Bytes<'a>(&'a [u8]);
+
+impl Bytes<'_> {
+    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let (head, rest) = self.0.split_first_chunk::<N>()?;
+        self.0 = rest;
+        Some(*head)
+    }
+
+    fn whole(&mut self) -> Option<i32> {
+        self.take().map(i32::from_be_bytes)
+    }
+
+    fn short(&mut self) -> Option<u16> {
+        self.take().map(u16::from_be_bytes)
+    }
+
+    fn slice(&mut self, size: usize) -> Option<&[u8]> {
+        let (head, rest) = self.0.split_at_checked(size)?;
+        self.0 = rest;
+        Some(head)
+    }
+
+    fn text(&mut self) -> Option<String> {
+        let size = self.short()?;
+        Some(String::from_utf8_lossy(self.slice(size.into())?).into_owned())
+    }
+
+    fn changes(&mut self) -> Option<(Value, Vec<WatchBlock>)> {
+        let size = usize::try_from(self.whole()?).ok()?;
+        let value = serde_json::from_slice(self.slice(size)?).ok()?;
+        let count = usize::try_from(self.whole()?).ok().filter(|count| *count <= self.0.len())?;
+        let names: Vec<String> = (0..count).map(|_| self.text()).collect::<Option<_>>()?;
+        let count = usize::try_from(self.whole()?).ok().filter(|count| *count <= self.0.len())?;
+        let seq = self.take().map(i64::from_be_bytes)?;
+        let at = self.take().map(i64::from_be_bytes)?;
+        let mut out = Vec::with_capacity(count);
+        for _ in 0..count {
+            let seq = seq + i64::from(self.whole()?);
+            let at = at + i64::from(self.whole()?);
+            let mut name = || names.get(usize::from(self.short()?)).cloned();
+            let (player, world, to) = (name()?, name()?, name()?);
+            let (x, y, z) = (self.whole()?, i32::from(self.take().map(i16::from_be_bytes)?), self.whole()?);
+            let place = to != "minecraft:air";
+            let to = crate::world::blockview::normal_state(&to);
+            out.push(WatchBlock { seq: seq as f64, at: at as f64, player, world, x, y, z, place, to });
+        }
+        Some((value, out))
+    }
+}
+
+enum News {
+    Line(String),
+    Frame(u8, Vec<u8>),
+}
+
+fn whole_news(rest: &mut Vec<u8>, looked: &mut usize) -> Result<Vec<News>, String> {
     let mut out = Vec::new();
-    flate2::read::ZlibDecoder::new(&packed[..]).take(LONGEST_CHUNK).read_to_end(&mut out).ok()?;
+    let mut from = 0;
+    while let Some(first) = rest.get(from) {
+        if *first == 0 {
+            let Some(head) = rest.get(from..from + FRAME_HEAD) else { break };
+            let size = u32::from_be_bytes([head[2], head[3], head[4], head[5]]) as usize;
+            if size > LONGEST {
+                return Err("The add-on sent something unreadable.".into());
+            }
+            let kind = head[1];
+            let start = from + FRAME_HEAD;
+            let Some(body) = rest.get(start..start + size) else { break };
+            out.push(News::Frame(kind, body.to_vec()));
+            from = start + size;
+        } else {
+            let start = from.max(*looked);
+            let Some(end) = rest[start..].iter().position(|byte| *byte == b'\n') else { break };
+            out.push(News::Line(String::from_utf8_lossy(&rest[from..start + end]).into_owned()));
+            from = start + end + 1;
+        }
+        *looked = from;
+    }
+    rest.drain(..from);
+    *looked = if rest.first() == Some(&0) { 0 } else { rest.len() };
+    Ok(out)
+}
+
+fn inflated(packed: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    flate2::read::ZlibDecoder::new(packed).take(LONGEST_CHUNK).read_to_end(&mut out).ok()?;
     Some(out)
 }
 
@@ -504,7 +636,7 @@ pub async fn watch(app: &AppHandle, id: &str, place: Place<'_>, eyes: &str, sinc
     if let Some(trouble) = held.trouble.take() {
         return Err(trouble);
     }
-    Ok(held.now().map(|state| state.after(since)))
+    Ok(held.now().map(|state| held.told(state, since)))
 }
 
 async fn receive(app: &AppHandle, spot: &Spot, feed: &Feed) -> Result<(), String> {
@@ -545,13 +677,14 @@ async fn far_line(conn: &Conn, file: &str) -> Result<(russh::ChannelStream<russh
 async fn follow<S: AsyncRead + AsyncWrite>(stream: S, token: &str, feed: &Feed) -> Result<(), String> {
     let (mut reader, mut writer) = tokio::io::split(stream);
     let gone = |error: std::io::Error| error.to_string();
-    writer.write_all(format!("{}\n", json!({ "type": "hello", "token": token })).as_bytes()).await.map_err(gone)?;
+    writer.write_all(format!("{}\n", json!({ "type": "hello", "token": token, "bin": true })).as_bytes()).await.map_err(gone)?;
     writer.flush().await.map_err(gone)?;
     let started = Instant::now();
     let (mut heard, mut said) = (started, started);
     let mut welcomed = false;
     let mut told = None;
     let mut rest: Vec<u8> = Vec::new();
+    let mut looked = 0;
     let mut piece = vec![0u8; 32 * 1024];
     while feed.held.locked().wanted() && heard.elapsed() < SILENT {
         if !welcomed && started.elapsed() > LINE_OPEN {
@@ -593,11 +726,19 @@ async fn follow<S: AsyncRead + AsyncWrite>(stream: S, token: &str, feed: &Feed) 
         };
         heard = Instant::now();
         rest.extend_from_slice(&piece[..size]);
-        if rest.len() > LONGEST {
+        if rest.len() > LONGEST + FRAME_HEAD {
             break;
         }
         let mut got = 0;
-        for line in whole_lines(&mut rest, size).lines() {
+        let was = feed.held.locked().seq;
+        for news in whole_news(&mut rest, &mut looked)? {
+            let line = match &news {
+                News::Line(line) => line,
+                News::Frame(kind, body) => {
+                    got += usize::from(feed.held.locked().hear_frame(*kind, body)?);
+                    continue;
+                }
+            };
             if !welcomed {
                 let value: Value = serde_json::from_str(line).map_err(|_| "That isn't the add-on.".to_string())?;
                 if value.get("type").and_then(Value::as_str) != Some("welcome") {
@@ -609,6 +750,7 @@ async fn follow<S: AsyncRead + AsyncWrite>(stream: S, token: &str, feed: &Feed) 
                 held.gives = value.get("ground").and_then(Value::as_bool).unwrap_or_default();
                 held.asks.clear();
                 held.ground.clear();
+                held.appeared.clear();
                 held.state = None;
                 held.alive = None;
                 continue;
@@ -616,11 +758,11 @@ async fn follow<S: AsyncRead + AsyncWrite>(stream: S, token: &str, feed: &Feed) 
             got += usize::from(feed.held.locked().hear_line(line)?);
         }
         feed.ground.notify_waiters();
-        if got > 0 {
+        if feed.held.locked().seq != was {
             feed.fresh.notify_waiters();
-            if writer.write_all(&vec![b'\n'; got]).await.is_err() || writer.flush().await.is_err() {
-                break;
-            }
+        }
+        if got > 0 && (writer.write_all(&vec![b'\n'; got]).await.is_err() || writer.flush().await.is_err()) {
+            break;
         }
     }
     let _ = writer.shutdown().await;
@@ -706,7 +848,7 @@ mod tests {
             let server = async {
                 let (reader, mut writer) = tokio::io::split(theirs);
                 let mut lines = tokio::io::AsyncBufReadExt::lines(tokio::io::BufReader::new(reader));
-                assert_eq!(lines.next_line().await.unwrap().unwrap(), r#"{"token":"secret","type":"hello"}"#);
+                assert_eq!(lines.next_line().await.unwrap().unwrap(), r#"{"bin":true,"token":"secret","type":"hello"}"#);
                 writer.write_all(b"{\"type\":\"welcome\"}\n").await.unwrap();
                 for line in include_str!("../../../addon/tests/watch-line.txt").lines() {
                     writer.write_all(format!("{line}\n").as_bytes()).await.unwrap();
@@ -787,6 +929,50 @@ mod tests {
         let key = |z: i32| ("minecraft:overworld".to_string(), 6, z);
         assert_eq!(held.ground[&key(-2)].chunk.as_ref().unwrap().as_slice(), b"chunk");
         assert!(held.ground[&key(0)].chunk.is_none());
+    }
+
+    #[test]
+    fn reads_the_frames_the_addon_writes() {
+        let text = include_str!("../../../addon/tests/watch-blocks.txt").trim();
+        let mut bytes: Vec<u8> = (0..text.len()).step_by(2).map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap()).collect();
+        let whole = bytes.clone();
+        let mut held = Held { line: true, ..Default::default() };
+        held.hear_line(r#"{"type":"full","at":1}"#).unwrap();
+        let mut looked = 0;
+        let last = bytes.split_off(40);
+        assert!(whole_news(&mut bytes, &mut looked).unwrap().is_empty());
+        bytes.extend(last);
+        bytes.extend(b"{\"type\":\"beat\",\"age\":4}\n{\"ty");
+        let news = whole_news(&mut bytes, &mut looked).unwrap();
+        assert_eq!((news.len(), bytes.as_slice(), looked), (2, &b"{\"ty"[..], 4));
+        let News::Frame(kind, body) = &news[0] else { panic!("not a frame") };
+        assert_eq!(held.hear_frame(*kind, body), Ok(true));
+        assert!(held.hear_frame(*kind, &whole[6..60]).is_err());
+        let blocks = &held.now().unwrap().blocks;
+        assert_eq!(blocks.iter().map(|one| (one.x, one.y, one.z, one.place)).collect::<Vec<_>>(), [(5, -64, -5, false), (6, 64, 5, true)]);
+        assert_eq!((blocks[1].at, blocks[1].to.as_str(), blocks[0].player.as_str()), (1002.0, "minecraft:stone", "Alex"));
+    }
+
+    #[test]
+    fn tells_about_chunks_that_just_appeared() {
+        use std::io::Write;
+        let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+        packed.write_all(b"chunk").unwrap();
+        let packed = packed.finish().unwrap();
+        let mut held = Held { line: true, ..Default::default() };
+        held.hear_line(r#"{"type":"full","at":1}"#).unwrap();
+        for flags in [1u8, 5] {
+            let mut body = vec![0, 5];
+            body.extend(b"world");
+            body.extend((-3i32).to_be_bytes());
+            body.extend(i32::from(flags).to_be_bytes());
+            body.push(flags);
+            body.extend(&packed);
+            assert_eq!(held.hear_frame(GROUND_FRAME, &body), Ok(false));
+        }
+        assert_eq!(held.ground[&("world".to_string(), -3, 1)].chunk.as_ref().unwrap().as_slice(), b"chunk");
+        let fresh = held.told(held.now().unwrap(), -1.0).fresh;
+        assert_eq!(fresh.iter().map(|one| (one.x, one.z)).collect::<Vec<_>>(), [(-3, 5)]);
     }
 
     #[test]

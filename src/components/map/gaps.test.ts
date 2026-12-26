@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { chunksOf, closestGaps, gapsInside, tilesOf, type Gap, missedBlocks } from "./gaps";
+import { chunksOf, closestGaps, gapsInside, tilesOf, type Gap, missedBlocks, spreadGaps } from "./gaps";
 
 test("a tile only waits for its own chunks, not the ones on its edge", () => {
   const gaps: Gap[] = [[-1, 0, 0], [0, 0, 0], [7, 7, 5], [8, 0, 0]];
@@ -9,6 +9,11 @@ test("a tile only waits for its own chunks, not the ones on its edge", () => {
 
 test("filled chunks name each tile once", () => {
   expect(tilesOf([[0, 0], [7, 7], [-1, 3]], 128)).toEqual(["0,0", "-1,0"]);
+});
+
+test("a filled chunk also redraws the chunks that touch it", () => {
+  const gaps: Record<string, Gap[]> = { "0,0": [[0, 0, 0], [1, 0, 0]], "1,0": [[1, 0, 0]], "2,0": [[3, 0, 0]] };
+  expect(spreadGaps([[1, 0]], (key) => gaps[key])).toEqual(["0,0", "1,0"]);
 });
 
 test("the nearest chunks are asked for first", () => {

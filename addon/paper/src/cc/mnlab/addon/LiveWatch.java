@@ -34,6 +34,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerAnimationType;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.plugin.Plugin;
 
 final class LiveWatch implements Listener {
@@ -76,7 +77,7 @@ final class LiveWatch implements Listener {
         this.driver = driver;
         this.feed = new LiveFeed(folder, onTrouble);
         this.feed.driver(driver::hear);
-        this.feed.ground(new FreshChunks(new PaperFresh(plugin, sections))::hear);
+        this.feed.ground(new FreshChunks(new PaperFresh(plugin, sections)));
         this.ears = new BlockEars(feed, BlockPackets::read);
     }
 
@@ -102,6 +103,11 @@ final class LiveWatch implements Listener {
             }
             return gone;
         });
+    }
+
+    @EventHandler
+    public void onChunkLoad(ChunkLoadEvent event) {
+        feed.appeared(event.getWorld().getKey().toString(), event.getChunk().getX(), event.getChunk().getZ());
     }
 
     boolean on() {

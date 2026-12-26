@@ -7,7 +7,8 @@ const FIRST_ROWS = 16;
 
 export class ShapeBook {
   readonly texture: { value: THREE.DataTexture };
-  private known = new Map<string, number>();
+  private known = new Map<number, number[]>();
+  private count = 0;
   private data = new Float32Array(SHAPES_WIDE * FIRST_ROWS * SHAPE);
   constructor() {
     this.texture = { value: this.make() };
@@ -19,19 +20,29 @@ export class ShapeBook {
   }
   take(list: Float32Array) {
     const out = new Uint32Array(list.length / SHAPE);
+    const bits = new Uint32Array(list.buffer, list.byteOffset, list.length);
+    let held = new Uint32Array(this.data.buffer);
     let fresh = false;
     let grown = false;
     for (let at = 0; at < out.length; at++) {
       const one = list.subarray(at * SHAPE, at * SHAPE + SHAPE);
-      const key = one.join();
-      let found = this.known.get(key);
+      const start = at * SHAPE;
+      let key = 2166136261;
+      for (let slot = start; slot < start + SHAPE; slot++) key = Math.imul(key ^ bits[slot] ^ (bits[slot] >>> 15), 16777619);
+      const alike = this.known.get(key) ?? [];
+      let found = alike.find((other) => {
+        for (let slot = 0; slot < SHAPE; slot++) if (held[other * SHAPE + slot] !== bits[start + slot]) return false;
+        return true;
+      });
       if (found === undefined) {
-        found = this.known.size;
-        this.known.set(key, found);
+        found = this.count++;
+        alike.push(found);
+        this.known.set(key, alike);
         if ((found + 1) * SHAPE > this.data.length) {
           const bigger = new Float32Array(this.data.length * 2);
           bigger.set(this.data);
           this.data = bigger;
+          held = new Uint32Array(bigger.buffer);
           grown = true;
         }
         this.data.set(one, found * SHAPE);

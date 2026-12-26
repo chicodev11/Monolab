@@ -3,12 +3,6 @@ use crate::*;
 
 pub(crate) const TILE: u32 = 128;
 
-#[derive(serde::Deserialize)]
-struct MeshAsk {
-    area: world::blockview::BlockArea,
-    joined: bool,
-}
-
 pub(crate) fn map_tile_protocol(app: AppHandle, request: tauri::http::Request<Vec<u8>>, responder: tauri::UriSchemeResponder) {
     tauri::async_runtime::spawn(async move {
         let uri = request.uri();
@@ -16,11 +10,8 @@ pub(crate) fn map_tile_protocol(app: AppHandle, request: tauri::http::Request<Ve
         let parts: Vec<String> = uri.path().trim_start_matches('/').split('/').map(web::unescape).collect();
         if let [kind, id, ask] = parts.as_slice() {
             let answer = match kind.as_str() {
-                "mesh" => match serde_json::from_str::<MeshAsk>(ask) {
-                    Ok(ask) => drawn_tile(app, id, ask.area, ask.joined).await,
-                    Err(_) => Err("Bad map tile address.".to_string()),
-                },
-                "redraw" => redrawn_tile(app, id, request.body().clone()).await,
+                "chunks" => world::pieces::drawn_chunks(app, id, ask).await,
+                "again" => world::pieces::redrawn_chunk(app, id, request.body().clone()).await,
                 _ => Err("Bad map tile address.".to_string()),
             };
             let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*").header("Cache-Control", "no-store");

@@ -34,6 +34,7 @@ final class LiveFeed {
     private static final int LONGEST_CHAT = 200;
     private static final int KEEP_SOUNDS = 64;
 
+    private volatile FreshChunks chunks;
     private final Path flag;
     private final Path out;
     private final Path temp;
@@ -82,8 +83,16 @@ final class LiveFeed {
         line.driver(hears);
     }
 
-    void ground(BiConsumer<String, Consumer<String>> hears) {
-        line.ground(hears);
+    void ground(FreshChunks source) {
+        chunks = source;
+        line.ground(source::hear);
+    }
+
+    void appeared(String world, int x, int z) {
+        FreshChunks source = chunks;
+        if (on && source != null) {
+            source.appeared(world, x, z);
+        }
     }
 
     void listen() {
@@ -287,7 +296,7 @@ final class LiveFeed {
                 .put("z", z)
                 .put("a", to.equals(AIR) ? "break" : "place")
                 .put("to", to)
-                .end()));
+                .end(), new WatchLine.Change(now, player, world, x, y, z, to)));
         while (recent.size() > KEEP) {
             recent.removeFirst();
         }

@@ -1,7 +1,10 @@
 use super::textures::{BlockLook, LookBox, LookFace};
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::FRAC_1_SQRT_2;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use crate::app::locks::LockExt;
 
 const WATER: [&str; 2] = ["water", "bubble_column"];
 const WET: [&str; 4] = ["kelp", "kelp_plant", "seagrass", "tall_seagrass"];
@@ -14,11 +17,20 @@ const FULL_SKY: u8 = 0xf0;
 const WATER_TOP: f32 = 0.89;
 const SHADE: [f32; 6] = [0.6, 0.6, 1.0, 0.5, 0.8, 0.8];
 const COVERED: f32 = 0.4;
-const BLEND: usize = 2;
+pub const BLEND: usize = 2;
 const DEEP_WATER: u32 = 0x1d_3f_86;
 const DEEP_CAVE: u32 = 0x17_17_1b;
 const SLAB: usize = 8;
-const MOST_LANES: usize = 4;
+const MOST_LANES: usize = 3;
+const PARTS: usize = 6;
+const INNER: usize = 3;
+const WHOLE: i32 = 128;
+const LOWEST: i32 = 2048;
+const DEEP: u8 = 10;
+const FROM_EDGE: u8 = 7;
+const UNSEEN: u8 = u8::MAX;
+const MOST_SHEETS: usize = 3800;
+const FULL_BOOK: usize = MOST_SHAPES / 4 * 3;
 const PANES: usize = 15;
 const WIDE: usize = 8;
 const NORMALS: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -30,7 +42,9 @@ pub struct Ground<'a> {
     pub width: usize,
     pub height: usize,
     pub depth: usize,
-    pub edge: usize,
+    pub corner: [i32; 3],
+    pub chunks: &'a [(i32, i32)],
+    pub radius: usize,
     pub names: &'a [String],
     pub colors: &'a [u32],
     pub tints: &'a [u32],
@@ -43,16 +57,103 @@ pub struct Looks<'a> {
     pub looks: &'a HashMap<String, BlockLook>,
     pub files: &'a HashMap<String, String>,
     pub joined: bool,
+    pub keep: bool,
 }
 
 pub type Quad = [u32; 6];
 pub type Shape = [f32; 24];
 
 #[derive(Default)]
-pub struct Drawn {
-    pub textures: Vec<String>,
-    pub shapes: Vec<Shape>,
-    pub parts: [Vec<Quad>; 3],
+pub struct Piece {
+    pub spot: (i32, i32),
+    pub parts: [Part; PARTS],
+}
+
+#[derive(Default)]
+pub struct Part {
+    pub quads: Vec<Quad>,
+    pub sides: Vec<Side>,
+    pub bounds: [f32; 6],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct Side {
+    way: usize,
+    quads: usize,
+    edge: f32,
+}
+
+pub struct Book {
+    pub serial: u64,
+    pub look: String,
+    shapes: Shapes,
+    sheets: Sheets,
+    kinds: HashMap<String, Arc<Kind>>,
+    plains: HashMap<String, usize>,
+    base: u32,
+}
+
+impl Book {
+    pub fn new(look: &str) -> Book {
+        Book::kept(look, Vec::new(), Vec::new())
+    }
+
+    pub fn kept(look: &str, shapes: Vec<Shape>, sheets: Vec<String>) -> Book {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let mut book = Book {
+            serial: NEXT.fetch_add(1, Ordering::Relaxed),
+            look: look.to_string(),
+            shapes: Shapes::default(),
+            sheets: Sheets::default(),
+            kinds: HashMap::new(),
+            plains: HashMap::new(),
+            base: 0,
+        };
+        for shape in shapes {
+            book.shapes.known.entry(shape.map(f32::to_bits)).or_insert(book.shapes.list.len() as u32);
+            book.shapes.list.push(shape);
+        }
+        for name in sheets {
+            book.sheets.names.push(name.clone());
+            book.sheets.known.entry(name).or_insert(book.sheets.names.len() as u16);
+        }
+        let square = [0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0];
+        book.base = book.shapes.add(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0], &square, &[0.0, 1.0, 0.0]);
+        book
+    }
+
+    pub fn full(&self) -> bool {
+        self.sheets.names.len() >= MOST_SHEETS || self.shapes.list.len() >= FULL_BOOK
+    }
+
+    pub fn shapes(&self) -> &[Shape] {
+        &self.shapes.list
+    }
+
+    pub fn sheets(&self) -> &[String] {
+        &self.sheets.names
+    }
+
+    pub fn unknown(&self, names: &[String]) -> Vec<String> {
+        let sea = SEA.to_string();
+        let fresh: Vec<String> = names.iter().chain([&sea]).filter(|one| !self.kinds.contains_key(*one)).cloned().collect();
+        looks_wanted(&fresh)
+    }
+
+    fn kind(&mut self, name: &str, color: u32, looks: &Looks) -> Arc<Kind> {
+        if let Some(found) = self.kinds.get(name) {
+            return found.clone();
+        }
+        let mut kind = Painter { sheets: &mut self.sheets, shapes: &mut self.shapes, looks }.kind(name, color);
+        let next = self.plains.len();
+        kind.name = *self.plains.entry(plain(name).to_string()).or_insert(next);
+        kind.buried = kind.plant.is_empty() && (!kind.wet || kind.water) && kind.faces.iter().all(|face| face.cull.is_some());
+        let kind = Arc::new(kind);
+        if looks.keep && super::deco::skin_key(name).is_none() {
+            self.kinds.insert(name.to_string(), kind.clone());
+        }
+        kind
+    }
 }
 
 struct Join {
@@ -109,6 +210,9 @@ impl Sheets {
     fn add(&mut self, key: String) -> u16 {
         if let Some(found) = self.known.get(&key) {
             return *found;
+        }
+        if self.names.len() >= 0xfff {
+            return 0;
         }
         self.names.push(key.clone());
         let at = self.names.len() as u16;
@@ -342,8 +446,8 @@ impl Made {
 }
 
 struct Painter<'a> {
-    sheets: Sheets,
-    shapes: Shapes,
+    sheets: &'a mut Sheets,
+    shapes: &'a mut Shapes,
     looks: &'a Looks<'a>,
 }
 
@@ -408,9 +512,8 @@ impl Painter<'_> {
             kind.covers[dir] += [size[1] * size[2], size[0] * size[2], size[0] * size[1]][dir >> 1];
         }
         let cull = flush.then_some(dir);
-        kind.faces.push(
-            Made { points: spread, normal, uv, layer, tint: face.tint, biome: face.biome, cull, join }.face(&mut self.shapes, kind.water),
-        );
+        kind.faces
+            .push(Made { points: spread, normal, uv, layer, tint: face.tint, biome: face.biome, cull, join }.face(self.shapes, kind.water));
     }
 
     fn kind(&mut self, name: &str, color: u32) -> Kind {
@@ -443,7 +546,7 @@ impl Painter<'_> {
                 let normal = normal.map(f64::from);
                 kind.faces.push(
                     Made { points, normal, uv: square, layer: 0, tint: color, biome: 0, cull: Some(dir), join: None }
-                        .face(&mut self.shapes, kind.water),
+                        .face(self.shapes, kind.water),
                 );
             }
             return kind;
@@ -460,7 +563,7 @@ impl Painter<'_> {
                 let (tint, biome) = (look.cross_tint, look.cross_biome);
                 kind.plant.push(
                     Made { points, normal: [x, 0.0, FRAC_1_SQRT_2], uv: square, layer, tint, biome, cull: None, join: None }
-                        .face(&mut self.shapes, kind.water),
+                        .face(self.shapes, kind.water),
                 );
             }
         }
@@ -486,7 +589,7 @@ impl Painter<'_> {
             let normal = normal_of(&points);
             kind.faces.push(
                 Made { points, normal, uv, layer, tint: quad.tint, biome: quad.biome, cull: None, join: None }
-                    .face(&mut self.shapes, kind.water),
+                    .face(self.shapes, kind.water),
             );
         }
         kind
@@ -506,25 +609,27 @@ fn quad([x, y, z]: Spot, shape: u32, layer: u16, color: u32, alpha: u32, lit: &L
     ]
 }
 
-fn sphere(list: &[Quad], shapes: &[Shape]) -> [f32; 4] {
-    let mut low = [f32::MAX; 3];
-    let mut high = [f32::MIN; 3];
+fn bounds_of(list: &[Quad], shapes: &[Shape]) -> [f32; 6] {
+    let (mut low, mut high) = ([f32::MAX; 3], [f32::MIN; 3]);
     for one in list {
-        let shape = shapes.get((one[1] >> 12) as usize);
-        for (axis, value) in [one[0] & 255, one[0] >> 16 & 0xfff, one[0] >> 8 & 255].into_iter().enumerate() {
-            let corners = || shape.into_iter().flat_map(|one| (0..4).map(move |at| one[at * 4 + axis]));
-            low[axis] = low[axis].min(value as f32 + corners().fold(-1.0, f32::min));
-            high[axis] = high[axis].max(value as f32 + corners().fold(2.0, f32::max));
+        let Some(shape) = shapes.get((one[1] >> 12) as usize) else { continue };
+        let cell = [one[0] & 255, one[0] >> 16 & 0xfff, one[0] >> 8 & 255];
+        for axis in 0..3 {
+            for corner in 0..4 {
+                let value = cell[axis] as f32 + shape[corner * 4 + axis];
+                low[axis] = low[axis].min(value);
+                high[axis] = high[axis].max(value);
+            }
         }
     }
-    let size = [0, 1, 2].map(|axis| (high[axis] - low[axis]) / 2.0);
-    let middle = [0, 1, 2].map(|axis| low[axis] + size[axis]);
-    [middle[0], middle[1], middle[2], (size[0] * size[0] + size[1] * size[1] + size[2] * size[2]).sqrt()]
+    [low[0], low[1], low[2], high[0], high[1], high[2]]
 }
 
 struct Scene<'a> {
     ground: &'a Ground<'a>,
-    kinds: Vec<Kind>,
+    kinds: Vec<Arc<Kind>>,
+    drawn: Vec<bool>,
+    seen: Vec<u8>,
     opaque: Vec<bool>,
     dark: Vec<bool>,
     sea: Option<usize>,
@@ -533,7 +638,7 @@ struct Scene<'a> {
 }
 
 struct Lane {
-    parts: [Vec<Quad>; 3],
+    parts: [Vec<Quad>; PARTS],
     blended: Vec<i32>,
 }
 
@@ -720,8 +825,8 @@ impl Scene<'_> {
         }
         let (x, z) = (column % g.width, column / g.width);
         let (mut sum, mut count) = ([0u32; 3], 0u32);
-        for bz in z.saturating_sub(BLEND)..=(z + BLEND).min(g.depth - 1) {
-            for bx in x.saturating_sub(BLEND)..=(x + BLEND).min(g.width - 1) {
+        for bz in z.saturating_sub(g.radius)..=(z + g.radius).min(g.depth - 1) {
+            for bx in x.saturating_sub(g.radius)..=(x + g.radius).min(g.width - 1) {
                 let Some(hex) = g.columns.get(bz * g.width + bx).and_then(|one| g.tints.get(*one as usize * 3 + biome - 1)) else {
                     continue;
                 };
@@ -758,22 +863,105 @@ impl Scene<'_> {
             let shape = face.shapes[usize::from(low) | usize::from(within.is_some()) << 1];
             let layer = self.sheet(face, spot, kind);
             let (into, alpha) = if kind.clear { (2, kind.alpha) } else { (0, 255) };
+            let into = into + self.under(spot, at, face.cull);
             lane.parts[into].push(quad(spot, shape, layer, color, alpha, &lit));
         }
+    }
+
+    fn under(&self, spot: Spot, at: usize, cull: Option<usize>) -> usize {
+        if self.seen.is_empty() {
+            return 0;
+        }
+        let front = match cull {
+            Some(_) if !self.within(spot) => return 0,
+            Some(cull) => at.wrapping_add_signed(self.step(cull)),
+            None => at,
+        };
+        let hidden = self.seen[front] == UNSEEN && !self.dark[self.ground.cells[front] as usize];
+        if hidden {
+            INNER
+        } else {
+            0
+        }
+    }
+
+    fn look_in(&mut self) {
+        let g = self.ground;
+        let size = self.layer * g.height;
+        if g.light.len() < size || !g.light[..size].iter().any(|one| one >> 4 > 0) {
+            return;
+        }
+        let (w, d, h) = (g.width, g.depth, g.height);
+        let closed = |at: usize| self.dark[g.cells[at] as usize];
+        let around: [isize; 6] = std::array::from_fn(|dir| self.step(dir));
+        let mut seen = vec![UNSEEN; size];
+        let mut turns: Vec<Vec<u32>> = vec![Vec::new(); DEEP as usize + 1];
+        for y in 0..h {
+            for z in 0..d {
+                for x in 0..w {
+                    let at = y * self.layer + z * w + x;
+                    if g.light[at] >> 4 > 0 {
+                        seen[at] = 0;
+                        continue;
+                    }
+                    if closed(at) {
+                        continue;
+                    }
+                    if x == 0 || z == 0 || x == w - 1 || z == d - 1 {
+                        turns[FROM_EDGE as usize].push(at as u32);
+                    } else if around
+                        .iter()
+                        .any(|by| at.checked_add_signed(*by).filter(|one| *one < size).is_some_and(|one| g.light[one] >> 4 > 0))
+                    {
+                        turns[1].push(at as u32);
+                    }
+                }
+            }
+        }
+        for step in 1..=DEEP {
+            for at in std::mem::take(&mut turns[step as usize]) {
+                let at = at as usize;
+                if seen[at] <= step {
+                    continue;
+                }
+                seen[at] = step;
+                if step == DEEP {
+                    continue;
+                }
+                let (x, z) = (at % w, at / w % d);
+                for (dir, by) in around.iter().enumerate() {
+                    let out = match dir {
+                        0 => x == w - 1,
+                        1 => x == 0,
+                        4 => z == d - 1,
+                        5 => z == 0,
+                        _ => false,
+                    };
+                    let Some(next) = at.checked_add_signed(*by).filter(|one| !out && *one < size) else { continue };
+                    if seen[next] > step + 1 && !closed(next) {
+                        turns[step as usize + 1].push(next as u32);
+                    }
+                }
+            }
+        }
+        self.seen = seen;
     }
 
     fn floor(&self, lane: &mut Lane) {
         let g = self.ground;
         let lit = Lit { shade: [1.0; 4], sky: [15.0; 4], glow: [1.0; 4] };
-        for z in g.edge..g.depth.saturating_sub(g.edge) {
-            for x in g.edge..g.width.saturating_sub(g.edge) {
+        for z in 0..g.depth {
+            for x in 0..g.width {
                 let column = z * g.width + x;
+                if !self.drawn[column] {
+                    continue;
+                }
                 let kind = &self.kinds[g.cells[column] as usize];
                 if kind.opaque || g.light.get(column).is_some_and(|one| one >> 4 == 15) || (!kind.water && g.light.is_empty()) {
                     continue;
                 }
                 let color = if kind.water { DEEP_WATER } else { DEEP_CAVE };
-                lane.parts[0].push(quad([x as i32, 0, z as i32], self.base, 0, color, 255, &lit));
+                lane.parts[self.under([0; 3], column, None)].push(quad([x as i32, 0, z as i32], self.base, 0, color, 255, &lit));
             }
         }
     }
@@ -782,8 +970,11 @@ impl Scene<'_> {
         let g = self.ground;
         let around: [isize; 6] = std::array::from_fn(|dir| self.step(dir));
         for y in from..to {
-            for z in g.edge..g.depth.saturating_sub(g.edge) {
-                for x in g.edge..g.width.saturating_sub(g.edge) {
+            for z in 0..g.depth {
+                for x in 0..g.width {
+                    if !self.drawn[z * g.width + x] {
+                        continue;
+                    }
                     let at = y * self.layer + z * g.width + x;
                     let id = g.cells[at] as usize;
                     if id == 0 {
@@ -802,7 +993,7 @@ impl Scene<'_> {
                         let lit = self.flat(spot, [0.0, 1.0, 0.0], 1.0);
                         for face in &kind.plant {
                             let color = self.paint(lane, face, z * g.width + x);
-                            lane.parts[1].push(quad(spot, face.shapes[0], face.layer, color, 255, &lit));
+                            lane.parts[1 + self.under(spot, at, None)].push(quad(spot, face.shapes[0], face.layer, color, 255, &lit));
                         }
                     }
                     self.faces(lane, kind, spot, at, None);
@@ -815,32 +1006,35 @@ impl Scene<'_> {
     }
 }
 
-pub fn build(ground: &Ground, looks: &Looks) -> Drawn {
+pub fn build(ground: &Ground, looks: &Looks, book: &Mutex<Book>) -> Vec<Piece> {
     let layer = ground.width * ground.depth;
-    if layer == 0 || ground.width > 256 || ground.depth > 256 || ground.height > 4096 || ground.cells.len() < layer * ground.height {
-        return Drawn::default();
+    if layer == 0 || ground.width > 256 || ground.depth > 256 || ground.height > 2048 || ground.cells.len() < layer * ground.height {
+        return Vec::new();
     }
-    let mut painter = Painter { sheets: Sheets::default(), shapes: Shapes::default(), looks };
-    let square = [0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0];
-    let base = painter.shapes.add(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0], &square, &[0.0, 1.0, 0.0]);
-    let mut kinds: Vec<Kind> = Vec::new();
-    let mut plains: HashMap<&str, usize> = HashMap::new();
     let sea = ground.names.iter().any(|one| is_wet(one)) && !ground.names.iter().any(|one| flags_of(one).water);
-    let sea_name = SEA.to_string();
-    for (at, name) in ground.names.iter().chain(sea.then_some(&sea_name)).enumerate() {
-        let color = if at == ground.names.len() { SEA_COLOR } else { ground.colors.get(at).copied().unwrap_or(PLAIN_COLOR) };
-        let mut kind = painter.kind(name, color);
-        let next = plains.len();
-        kind.name = *plains.entry(plain(name)).or_insert(next);
-        kind.buried = kind.plant.is_empty() && (!kind.wet || kind.water) && kind.faces.iter().all(|face| face.cull.is_some());
-        kinds.push(kind);
-    }
+    let (kinds, base) = {
+        let mut book = book.locked();
+        let color = |at: usize| ground.colors.get(at).copied().unwrap_or(PLAIN_COLOR);
+        let mut kinds: Vec<Arc<Kind>> = ground.names.iter().enumerate().map(|(at, name)| book.kind(name, color(at), looks)).collect();
+        if sea {
+            kinds.push(book.kind(SEA, SEA_COLOR, looks));
+        }
+        (kinds, book.base)
+    };
     let known = kinds.len();
     if ground.cells[..layer * ground.height].iter().any(|one| *one as usize >= known) {
-        return Drawn::default();
+        return Vec::new();
     }
-    let scene = Scene {
+    let [left, low, top] = ground.corner;
+    let chunk_of = |x: usize, z: usize| {
+        let spot = ((left + x as i32) >> 4, (top + z as i32) >> 4);
+        ground.chunks.iter().position(|one| *one == spot)
+    };
+    let columns: Vec<Option<usize>> = (0..layer).map(|at| chunk_of(at % ground.width, at / ground.width)).collect();
+    let mut scene = Scene {
         ground,
+        drawn: columns.iter().map(Option::is_some).collect(),
+        seen: Vec::new(),
         opaque: kinds.iter().map(|one| one.opaque).collect(),
         dark: kinds.iter().map(|one| one.dark).collect(),
         sea: kinds.iter().position(|one| one.water && !one.faces.is_empty()),
@@ -848,9 +1042,15 @@ pub fn build(ground: &Ground, looks: &Looks) -> Drawn {
         layer,
         kinds,
     };
+    scene.look_in();
+    let scene = scene;
     let slabs = ground.height.div_ceil(SLAB);
     let next = AtomicUsize::new(0);
-    let lanes = std::thread::available_parallelism().map_or(1, |all| (all.get() / 3).clamp(1, MOST_LANES)).min(slabs.max(1));
+    let lanes = if ground.chunks.len() < 4 {
+        1
+    } else {
+        std::thread::available_parallelism().map_or(1, |all| (all.get() / 4).clamp(1, MOST_LANES))
+    };
     let work = || {
         let mut blended = Vec::new();
         let mut out = Vec::new();
@@ -877,41 +1077,136 @@ pub fn build(ground: &Ground, looks: &Looks) -> Drawn {
         })
     };
     made.sort_by_key(|one| one.0);
-    let mut parts: [Vec<Quad>; 3] = Default::default();
-    for (at, into) in parts.iter_mut().enumerate() {
-        into.reserve_exact(made.iter().map(|one| one.1[at].len()).sum());
-        for (_, some) in &made {
-            into.extend_from_slice(&some[at]);
+    let shapes = book.locked().shapes.list.clone();
+    let mut sorted: Vec<[Vec<Quad>; PARTS]> = ground.chunks.iter().map(|_| Default::default()).collect();
+    for (_, parts) in made {
+        for (kind, part) in parts.into_iter().enumerate() {
+            for mut quad in part {
+                let (x, z, y) = (quad[0] & 255, quad[0] >> 8 & 255, quad[0] >> 16 & 0xfff);
+                let Some(at) = columns[z as usize * ground.width + x as usize] else { continue };
+                let (x, z) = ((left + x as i32).rem_euclid(WHOLE) as u32, (top + z as i32).rem_euclid(WHOLE) as u32);
+                let y = (y as i32 + low + LOWEST).clamp(0, 0xfff) as u32;
+                quad[0] = quad[0] & FLIPPED | x | z << 8 | y << 16;
+                sorted[at][kind].push(quad);
+            }
         }
     }
-    Drawn { textures: painter.sheets.names, shapes: painter.shapes.list, parts }
+    let pieces = ground.chunks.iter().zip(sorted);
+    pieces.map(|(spot, parts)| Piece { spot: *spot, parts: std::array::from_fn(|kind| part_of(kind, &parts[kind], &shapes)) }).collect()
 }
 
-pub fn ground_of(ground: &Ground) -> Option<f64> {
+fn part_of(kind: usize, quads: &[Quad], shapes: &[Shape]) -> Part {
+    if quads.is_empty() {
+        return Part::default();
+    }
+    let bounds = bounds_of(quads, shapes);
+    if kind.is_multiple_of(INNER) {
+        let (quads, sides) = by_side(quads, shapes);
+        return Part { quads, sides, bounds };
+    }
+    Part { quads: quads.to_vec(), sides: vec![Side { way: 0, quads: quads.len(), edge: 0.0 }], bounds }
+}
+
+pub struct Kept {
+    pub height: usize,
+    pub cells: Vec<u16>,
+    pub light: Vec<u8>,
+    pub names: Vec<String>,
+    pub colors: Vec<u32>,
+    pub tints: Vec<u32>,
+    pub columns: Vec<u8>,
+    pub ground: Option<f64>,
+}
+
+fn mixed(ground: &Ground, column: usize) -> Option<[u32; 3]> {
+    let (x, z) = (column % ground.width, column / ground.width);
+    let (mut sum, mut count) = ([[0u32; 3]; 3], 0u32);
+    for bz in z.saturating_sub(ground.radius)..=(z + ground.radius).min(ground.depth - 1) {
+        for bx in x.saturating_sub(ground.radius)..=(x + ground.radius).min(ground.width - 1) {
+            let at = *ground.columns.get(bz * ground.width + bx)? as usize * 3;
+            let Some(tints) = ground.tints.get(at..at + 3) else { continue };
+            for (sum, hex) in sum.iter_mut().zip(tints) {
+                for (at, one) in sum.iter_mut().enumerate() {
+                    *one += hex >> (16 - at * 8) & 255;
+                }
+            }
+            count += 1;
+        }
+    }
+    (count > 0).then(|| {
+        sum.map(|one| {
+            let [r, g, b] = one.map(|one| (one * 2 + count) / (count * 2));
+            r << 16 | g << 8 | b
+        })
+    })
+}
+
+pub fn kept_of(ground: &Ground, chunk: (i32, i32)) -> Option<Kept> {
+    const SIDE: usize = 18;
+    let x0 = usize::try_from(chunk.0 * 16 - 1 - ground.corner[0]).ok()?;
+    let z0 = usize::try_from(chunk.1 * 16 - 1 - ground.corner[2]).ok()?;
+    if x0 + SIDE > ground.width || z0 + SIDE > ground.depth {
+        return None;
+    }
     let layer = ground.width * ground.depth;
-    let tops: Vec<usize> = (0..layer)
+    let row = |y: usize, z: usize| {
+        let at = y * layer + (z0 + z) * ground.width + x0;
+        at..at + SIDE
+    };
+    let full = |y: usize| (0..SIDE).any(|z| ground.cells[row(y, z)].iter().any(|one| *one != 0));
+    let height = ((0..ground.height).rev().find(|y| full(*y)).unwrap_or(0) + 2).min(ground.height).max(1);
+    let mut moved = vec![u16::MAX; ground.names.len()];
+    moved[0] = 0;
+    let mut names = vec![ground.names[0].clone()];
+    let mut colors = vec![ground.colors.first().copied().unwrap_or(PLAIN_COLOR)];
+    let mut cells = Vec::with_capacity(SIDE * SIDE * height);
+    let mut light = Vec::with_capacity(SIDE * SIDE * height);
+    for y in 0..height {
+        for z in 0..SIDE {
+            for id in &ground.cells[row(y, z)] {
+                let slot = &mut moved[*id as usize];
+                if *slot == u16::MAX {
+                    *slot = names.len() as u16;
+                    names.push(ground.names[*id as usize].clone());
+                    colors.push(ground.colors.get(*id as usize).copied().unwrap_or(PLAIN_COLOR));
+                }
+                cells.push(*slot);
+            }
+            if let Some(part) = ground.light.get(row(y, z)) {
+                light.extend_from_slice(part);
+            }
+        }
+    }
+    let mut tints: Vec<[u32; 3]> = Vec::new();
+    let mut columns = Vec::new();
+    if !ground.columns.is_empty() && !ground.tints.is_empty() {
+        for at in 0..SIDE * SIDE {
+            let mix = mixed(ground, (z0 + at / SIDE) * ground.width + x0 + at % SIDE).unwrap_or_default();
+            let found = tints.iter().position(|one| *one == mix).unwrap_or_else(|| {
+                if tints.len() >= 256 {
+                    return 255;
+                }
+                tints.push(mix);
+                tints.len() - 1
+            });
+            columns.push(found as u8);
+        }
+    }
+    let tops: Vec<usize> = (0..SIDE * SIDE)
         .step_by(7)
-        .filter_map(|column| (0..ground.height).rev().find(|y| ground.cells[y * layer + column] != 0).map(|y| y + 1))
+        .filter_map(|column| (0..height).rev().find(|y| cells[y * SIDE * SIDE + column] != 0).map(|y| y + 1))
         .collect();
-    (!tops.is_empty()).then(|| tops.iter().sum::<usize>() as f64 / tops.len() as f64)
+    let mean = (!tops.is_empty()).then(|| tops.iter().sum::<usize>() as f64 / tops.len() as f64);
+    Some(Kept { height, cells, light, names, colors, tints: tints.into_flattened(), columns, ground: mean })
 }
 
 #[derive(serde::Serialize)]
-struct PartHead {
+struct PartHead<'a> {
     quads: usize,
-    sides: Vec<Side>,
-    sphere: [f32; 4],
+    sides: &'a [Side],
+    bounds: [f32; 6],
     at: usize,
 }
-
-#[derive(serde::Serialize)]
-struct Side {
-    way: usize,
-    quads: usize,
-    edge: f32,
-}
-
-const SPLIT_FROM: usize = 1_500;
 
 fn way_of(quad: &Quad, shapes: &[Shape]) -> (usize, f32) {
     let Some(shape) = shapes.get((quad[1] >> 12) as usize) else { return (0, 0.0) };
@@ -943,17 +1238,15 @@ fn by_side(part: &[Quad], shapes: &[Shape]) -> (Vec<Quad>, Vec<Side>) {
 struct Head<'a, T: serde::Serialize> {
     #[serde(rename = "box")]
     view: T,
-    textures: &'a [String],
     ground: Option<f64>,
-    parts: Vec<Option<PartHead>>,
-    shapes: usize,
-    shaped: usize,
+    parts: Vec<Option<PartHead<'a>>>,
     wide: bool,
     cells: usize,
     light: usize,
+    lit: bool,
 }
 
-fn put<const N: usize, T: Copy>(out: &mut Vec<u8>, list: &[T], bytes: impl Fn(T) -> [u8; N]) {
+pub fn put<const N: usize, T: Copy>(out: &mut Vec<u8>, list: &[T], bytes: impl Fn(T) -> [u8; N]) {
     out.reserve(list.len() * N + 4);
     for one in list {
         out.extend_from_slice(&bytes(*one));
@@ -961,18 +1254,26 @@ fn put<const N: usize, T: Copy>(out: &mut Vec<u8>, list: &[T], bytes: impl Fn(T)
     out.resize(out.len().next_multiple_of(4), 0);
 }
 
-pub fn pack<T: serde::Serialize>(view: T, drawn: &Drawn, ground: Option<f64>, cells: &[u16], light: &[u8]) -> Vec<u8> {
+pub fn framed<T: serde::Serialize>(head: &T, body: &[u8]) -> Vec<u8> {
+    let mut text = serde_json::to_vec(head).unwrap_or_default();
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut out = Vec::with_capacity(4 + text.len() + body.len());
+    out.extend_from_slice(&(text.len() as u32).to_le_bytes());
+    out.extend_from_slice(&text);
+    out.extend_from_slice(body);
+    out
+}
+
+pub fn pack<T: serde::Serialize>(view: T, piece: &Piece, ground: Option<f64>, cells: &[u16], light: &[u8]) -> Vec<u8> {
     let mut body = Vec::new();
     let mut parts = Vec::new();
-    put(&mut body, drawn.shapes.as_flattened(), f32::to_le_bytes);
-    for (kind, part) in drawn.parts.iter().enumerate() {
-        if part.is_empty() {
+    for part in &piece.parts {
+        if part.quads.is_empty() {
             parts.push(None);
             continue;
         }
-        let (list, sides) = if kind == 0 && part.len() >= SPLIT_FROM { by_side(part, &drawn.shapes) } else { (Vec::new(), Vec::new()) };
-        parts.push(Some(PartHead { quads: part.len(), sides, sphere: sphere(part, &drawn.shapes), at: body.len() }));
-        put(&mut body, if list.is_empty() { part.as_flattened() } else { list.as_flattened() }, u32::to_le_bytes);
+        parts.push(Some(PartHead { quads: part.quads.len(), sides: &part.sides, bounds: part.bounds, at: body.len() }));
+        put(&mut body, part.quads.as_flattened(), u32::to_le_bytes);
     }
     let cells_at = body.len();
     let wide = cells.iter().any(|one| *one > 255);
@@ -983,31 +1284,14 @@ pub fn pack<T: serde::Serialize>(view: T, drawn: &Drawn, ground: Option<f64>, ce
     }
     let light_at = body.len();
     put(&mut body, light, |one| [one]);
-    let head = Head {
-        view,
-        textures: &drawn.textures,
-        ground,
-        parts,
-        shapes: 0,
-        shaped: drawn.shapes.len(),
-        wide,
-        cells: cells_at,
-        light: light_at,
-    };
-    let mut text = serde_json::to_vec(&head).unwrap_or_default();
-    text.resize(text.len().next_multiple_of(4), b' ');
-    let mut out = Vec::with_capacity(4 + text.len() + body.len());
-    out.extend_from_slice(&(text.len() as u32).to_le_bytes());
-    out.extend_from_slice(&text);
-    out.extend_from_slice(&body);
-    out
+    framed(&Head { view, ground, parts, wide, cells: cells_at, light: light_at, lit: !light.is_empty() }, &body)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn drawn(names: &[&str], cells: &[u16], look: impl Fn(&str) -> Option<BlockLook>) -> Drawn {
+    fn drawn(names: &[&str], cells: &[u16], look: impl Fn(&str) -> Option<BlockLook>, light: &[u8]) -> (Piece, Vec<String>) {
         let names: Vec<String> = names.iter().map(|one| one.to_string()).collect();
         let looks: HashMap<String, BlockLook> = names.iter().filter_map(|one| Some((dry_of(one), look(one)?))).collect();
         let files = HashMap::from([("block/fern".to_string(), "data:".to_string())]);
@@ -1015,15 +1299,20 @@ mod tests {
             width: 3,
             height: 3,
             depth: 3,
-            edge: 0,
+            corner: [0, -64, 0],
+            chunks: &[(0, 0)],
+            radius: BLEND,
             names: &names,
             colors: &[0, 0x10_20_30],
             tints: &[],
             columns: &[],
             cells,
-            light: &[0xf0; 27],
+            light,
         };
-        build(&ground, &Looks { looks: &looks, files: &files, joined: false })
+        let book = Mutex::new(Book::new(""));
+        let mut made = build(&ground, &Looks { looks: &looks, files: &files, joined: false, keep: true }, &book);
+        let sheets = book.locked().sheets().to_vec();
+        (made.remove(0), sheets)
     }
 
     #[test]
@@ -1037,9 +1326,58 @@ mod tests {
         };
         let mut cells = [0u16; 27];
         cells[13] = 1;
-        assert_eq!(drawn(&["minecraft:air", "minecraft:stone"], &cells, solid).parts.map(|one| one.len()), [6, 0, 0]);
+        assert_eq!(
+            drawn(&["minecraft:air", "minecraft:stone"], &cells, solid, &[0xf0; 27]).0.parts.map(|one| one.quads.len()),
+            [6, 0, 0, 0, 0, 0]
+        );
         cells[14] = 1;
-        assert_eq!(drawn(&["minecraft:air", "minecraft:stone"], &cells, solid).parts[0].len(), 10);
+        assert_eq!(drawn(&["minecraft:air", "minecraft:stone"], &cells, solid, &[0xf0; 27]).0.parts[0].quads.len(), 10);
+        let mut dim = [0u8; 27];
+        dim[..9].fill(0x10);
+        let edges = drawn(&["minecraft:air", "minecraft:stone"], &cells, solid, &dim).0.parts.map(|one| one.quads.len());
+        assert_eq!(edges, [19, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn sets_deep_caves_apart() {
+        let names: Vec<String> = ["minecraft:air", "minecraft:stone"].map(String::from).to_vec();
+        let faces = (0..6).map(|dir| LookFace { dir, uv: vec![0.0, 0.0, 16.0, 16.0], ..LookFace::default() }).collect();
+        let stone = BlockLook {
+            full: true,
+            boxes: vec![LookBox { from: vec![0.0; 3], to: vec![16.0; 3], faces, spin: None }],
+            ..BlockLook::default()
+        };
+        let looks = HashMap::from([(names[0].clone(), BlockLook { hidden: true, ..BlockLook::default() }), (names[1].clone(), stone)]);
+        let (side, high) = (18, 40);
+        let mut cells = vec![1u16; side * side * high];
+        let mut light = vec![0u8; cells.len()];
+        let at = |x: usize, y: usize, z: usize| (y * side + z) * side + x;
+        for y in 2..40 {
+            cells[at(8, y, 8)] = 0;
+        }
+        light[at(8, 39, 8)] = 0xf0;
+        let ground = Ground {
+            width: side,
+            height: high,
+            depth: side,
+            corner: [15, 0, 15],
+            chunks: &[(1, 1)],
+            radius: 0,
+            names: &names,
+            colors: &[0, 1],
+            tints: &[],
+            columns: &[],
+            cells: &cells,
+            light: &light,
+        };
+        let book = Mutex::new(Book::new(""));
+        let made = build(&ground, &Looks { looks: &looks, files: &HashMap::new(), joined: false, keep: true }, &book).remove(0);
+        assert!(made.parts[0].quads.len() >= 40 && made.parts[INNER].quads.len() >= 40);
+        assert!(made.parts[0].quads.iter().all(|one| (16..32).contains(&(one[0] & 255))));
+        assert!(made.parts[INNER].bounds[4] < 2048.0 + 32.0);
+        let kept = kept_of(&ground, (1, 1)).unwrap();
+        assert_eq!((kept.height, kept.cells.len(), kept.names.len()), (40, side * side * 40, 2));
+        assert!(kept_of(&ground, (2, 1)).is_none());
     }
 
     #[test]
@@ -1050,11 +1388,11 @@ mod tests {
             let cross = if one.contains("fern") { "block/fern".to_string() } else { String::new() };
             Some(BlockLook { hidden: cross.is_empty(), cross, cross_tint: 0x44_55_66, ..BlockLook::default() })
         };
-        let made = drawn(&["minecraft:air", "minecraft:fern"], &cells, fern);
-        assert_eq!(made.parts[1].len(), 2);
-        assert_eq!(made.textures, ["block/fern"]);
-        let one = made.parts[1][0];
-        assert_eq!((one[0] & 0xfff_ffff, one[1] & 0xfff, one[5]), (1 | 1 << 8 | 1 << 16, 1, 0xff44_5566));
+        let (made, sheets) = drawn(&["minecraft:air", "minecraft:fern"], &cells, fern, &[0xf0; 27]);
+        assert_eq!(made.parts[1].quads.len(), 2);
+        assert_eq!(sheets, ["block/fern"]);
+        let one = made.parts[1].quads[0];
+        assert_eq!((one[0] & 0xfff_ffff, one[1] & 0xfff, one[5]), (1 | 1 << 8 | (2048 - 63) << 16, 1, 0xff44_5566));
     }
 
     #[test]
@@ -1087,8 +1425,13 @@ mod tests {
     fn packs_what_the_map_reads() {
         let mut cells = [0u16; 27];
         cells[13] = 1;
-        let made =
-            drawn(&["minecraft:air", "x:y"], &cells, |one| one.contains("air").then(|| BlockLook { hidden: true, ..BlockLook::default() }));
+        let made = drawn(
+            &["minecraft:air", "x:y"],
+            &cells,
+            |one| one.contains("air").then(|| BlockLook { hidden: true, ..BlockLook::default() }),
+            &[0xf0; 27],
+        )
+        .0;
         let bytes = pack((), &made, Some(2.0), &cells, &[0xf0; 27]);
         let long = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
         let head: serde_json::Value = serde_json::from_slice(&bytes[4..4 + long]).unwrap();
