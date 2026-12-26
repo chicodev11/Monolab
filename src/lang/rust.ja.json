@@ -1171,6 +1171,7 @@
     "{key} is a table, not a value.": "$1 は値ではなくテーブルです。",
     "{key} only accepts true or false.": "$1 に入れられるのは true か false だけです。",
     "{key} only accepts a whole number.": "$1 に入れられるのは整数だけです。",
+    "{key} needs an address and a port, like 0.0.0.0:25565.": "$1 には 0.0.0.0:25565 のようにアドレスとポートを入れてください。",
     "{key} only accepts a number.": "$1 に入れられるのは数字だけです。",
     "{key} cannot be edited here.": "$1 はここでは編集できません。"
   },

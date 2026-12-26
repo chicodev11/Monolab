@@ -1,4 +1,5 @@
 use std::fs;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use toml_edit::{DocumentMut, Item, Table, Value};
@@ -7,6 +8,22 @@ use crate::server::properties::{PropertyInfo, ValueKind};
 
 pub const CONFIG: &str = "pumpkin.toml";
 pub const DATA_DIR: &str = "data";
+const STARTER: &str = r#"default_difficulty = "Normal"
+default_gamemode = "Survival"
+force_gamemode = false
+hardcore = false
+white_list = false
+allow_nether = true
+allow_end = true
+
+[networking.java]
+address = "0.0.0.0:25565"
+online_mode = true
+max_players = 1000
+view_distance = 16
+simulation_distance = 16
+motd = "A Minecraft Server"
+"#;
 pub const DISABLED: &str = ".deactivated";
 const PLUGIN_EXTENSIONS: &[&str] = &["wasm", "dll"];
 
@@ -18,6 +35,10 @@ fn read(folder: &Path) -> Result<DocumentMut, String> {
     let path = folder.join(CONFIG);
     let text = fs::read_to_string(&path).map_err(|error| format!("Could not read {CONFIG}: {error}"))?;
     text.parse::<DocumentMut>().map_err(|error| format!("{CONFIG} is not valid: {error}"))
+}
+
+fn starter() -> Result<DocumentMut, String> {
+    STARTER.parse::<DocumentMut>().map_err(|error| format!("{CONFIG} is not valid: {error}"))
 }
 
 fn write(folder: &Path, document: &DocumentMut) -> Result<(), String> {
@@ -320,13 +341,56 @@ fn walk(table: &Table, prefix: &str, out: &mut Vec<PropertyInfo>) {
 }
 
 pub fn describe(folder: &Path) -> Result<Vec<PropertyInfo>, String> {
-    if !folder.join(CONFIG).is_file() {
-        return Ok(Vec::new());
-    }
-    let document = read(folder)?;
+    let document = if folder.join(CONFIG).is_file() { read(folder)? } else { starter()? };
     let mut out = Vec::new();
     walk(document.as_table(), "", &mut out);
     Ok(out)
+}
+
+fn bound_to(old: SocketAddr, text: &str) -> Option<String> {
+    let next = match text.trim_start_matches(':').parse::<u16>() {
+        Ok(port) => SocketAddr::new(old.ip(), port),
+        Err(_) => text.parse().ok()?,
+    };
+    (next.port() > 0).then(|| next.to_string())
+}
+
+fn put(document: &mut DocumentMut, key: &str, item: Item) -> Option<()> {
+    let (parents, name) = key.rsplit_once('.').unwrap_or(("", key));
+    let mut table = document.as_table_mut();
+    for part in parents.split('.').filter(|part| !part.is_empty()) {
+        table = table
+            .entry(part)
+            .or_insert_with(|| {
+                let mut made = Table::new();
+                made.set_implicit(true);
+                Item::Table(made)
+            })
+            .as_table_mut()?;
+    }
+    table.insert(name, item);
+    Some(())
+}
+
+fn save_first(folder: &Path, entries: &[(String, String)]) -> Result<(), String> {
+    let before = starter()?;
+    let mut after = before.clone();
+    let mut fresh = DocumentMut::new();
+    for (key, value) in entries {
+        let key = key.trim();
+        if key.is_empty() {
+            continue;
+        }
+        set_value(&mut after, key, value)?;
+        let text = |document: &DocumentMut| lookup(document, key).and_then(Item::as_value).and_then(value_text);
+        if text(&before) == text(&after) {
+            continue;
+        }
+        if let Some(item) = lookup(&after, key).cloned() {
+            put(&mut fresh, key, item).ok_or_else(|| format!("{key} is a table, not a value."))?;
+        }
+    }
+    write(folder, &fresh)
 }
 
 fn set_value(document: &mut DocumentMut, key: &str, text: &str) -> Result<(), String> {
@@ -345,6 +409,10 @@ fn set_value(document: &mut DocumentMut, key: &str, text: &str) -> Result<(), St
         },
         Value::Integer(_) => text.parse::<i64>().map(Value::from).map_err(|_| format!("{key} only accepts a whole number."))?,
         Value::Float(_) => text.parse::<f64>().map(Value::from).map_err(|_| format!("{key} only accepts a number."))?,
+        Value::String(old) if key.ends_with(".address") => match old.value().parse::<SocketAddr>() {
+            Ok(old) => bound_to(old, text).ok_or_else(|| format!("{key} needs an address and a port, like 0.0.0.0:25565."))?.into(),
+            Err(_) => text.into(),
+        },
         Value::String(_) => text.into(),
         Value::Array(_) => {
             let mut array = toml_edit::Array::new();
@@ -364,6 +432,9 @@ fn set_value(document: &mut DocumentMut, key: &str, text: &str) -> Result<(), St
 }
 
 pub fn save(folder: &Path, entries: &[(String, String)]) -> Result<(), String> {
+    if !folder.join(CONFIG).is_file() {
+        return save_first(folder, entries);
+    }
     let mut document = read(folder)?;
     for (key, value) in entries {
         let key = key.trim();
@@ -602,6 +673,22 @@ type = \"anvil\"
         assert!(fs::read_to_string(dir.join(CONFIG)).unwrap().contains("favicon_path = \"server-icon.png\""));
         set_favicon(&dir, None).unwrap();
         assert!(!fs::read_to_string(dir.join(CONFIG)).unwrap().contains("favicon_path"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sets_the_port_before_the_first_start() {
+        let dir = folder("first");
+        fs::remove_file(dir.join(CONFIG)).unwrap();
+        let mut rows: Vec<(String, String)> = describe(&dir).unwrap().into_iter().map(|row| (row.key, row.value)).collect();
+        assert_eq!(port(&dir), None);
+        rows.iter_mut().find(|row| row.0 == "networking.java.address").unwrap().1 = "25570".into();
+        save(&dir, &rows).unwrap();
+        assert_eq!(fs::read_to_string(dir.join(CONFIG)).unwrap().trim(), "[networking.java]\naddress = \"0.0.0.0:25570\"");
+        assert_eq!(port(&dir), Some(25570));
+        assert!(save(&dir, &[("networking.java.address".into(), "somewhere".into())]).is_err());
+        save(&dir, &[("networking.java.address".into(), "127.0.0.1:25571".into())]).unwrap();
+        assert_eq!(port(&dir), Some(25571));
         let _ = fs::remove_dir_all(&dir);
     }
 
