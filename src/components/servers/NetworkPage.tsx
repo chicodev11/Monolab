@@ -3,10 +3,12 @@ import { CopyIcon } from "../../components/ui/CopyIcon";
 import { useEffect, useRef, useState } from "react";
 import { commands } from "../../lib/ipc";
 import { tr } from "../../lib/i18n";
-import { kindOf } from "../../lib/kinds";
+import { addonKind, kindOf } from "../../lib/kinds";
 import { useServices } from "../../lib/services";
 import { Icon } from "../ui/Icon";
 import { ProxyNetwork } from "../panels/ProxyNetwork";
+import { SegmentedControl } from "../primitives";
+import { TrafficView } from "./TrafficView";
 import { VpsTunnelCard } from "./VpsTunnelCard";
 import { NamesCard, nameStatus, size, useNames } from "./NamesCard";
 import type { VpsTunnel } from "../../lib/bindings";
@@ -43,6 +45,8 @@ export function NetworkPage({
   const sshAtHome = homeAddress(sshAddress);
   const names = useNames(local || overSsh);
   const [vps, setVps] = useState<VpsTunnel | null>(null);
+  const [view, setView] = useState<"address" | "traffic">("address");
+  const measured = !onWeb && !server.panelHost && addonKind(server.core) !== null && !kindOf(server.core).proxy;
 
   async function testSsh() {
     setChecking(true);
@@ -200,6 +204,18 @@ export function NetworkPage({
         return (
         <div className="tool-content reach-page">
           <div className="page-body">
+          {measured && (
+            <SegmentedControl
+              className="net-tabs"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "address", label: tr("Addresses") },
+                { value: "traffic", label: tr("Traffic") },
+              ]}
+            />
+          )}
+          {measured && view === "traffic" ? <TrafficView server={server} /> : <>
           {share && (
             <section className="reach-share" aria-label={tr("Address to share")}>
               <div className="reach-share-main">
@@ -310,6 +326,7 @@ export function NetworkPage({
               onState={setVps}
             />
           )}
+          </>}
           </div>
         </div>
         );

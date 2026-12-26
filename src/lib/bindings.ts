@@ -396,6 +396,11 @@ export const commands = {
 	players: LivePlayer_Serialize[],
 	jvm?: JvmLive | null,
 } | null>("read_live", { id }),
+	readNet: (id: string) => __TAURI_INVOKE<{
+	state: NetState,
+	troubles: NetTrouble[],
+	computer: NetSpeed | null,
+} | null>("read_net", { id }),
 	readLoadedChunks: (id: string) => __TAURI_INVOKE<{
 	at: number | null,
 	worlds: LoadedWorld[],
@@ -2391,6 +2396,62 @@ export type NbtView = {
 	chunk: number | null,
 	chunks: NbtChunk[] | null,
 	focus: NbtStep[] | null,
+};
+
+export type NetJoin = {
+	name?: string,
+	ip?: string,
+	fresh?: boolean,
+	ago?: number,
+};
+
+export type NetPlayer = {
+	name?: string,
+	ip?: string,
+	ping?: number,
+	in?: number,
+	out?: number,
+};
+
+export type NetSpeed = {
+	in: number,
+	out: number,
+};
+
+export type NetState = {
+	at?: number,
+	in?: number,
+	out?: number,
+	opened?: number,
+	players?: NetPlayer[],
+	joins?: NetJoin[],
+	visits?: NetVisits,
+	banned?: string[],
+	history?: ([number, number])[],
+};
+
+export type NetTrouble = {
+	kind: string,
+	ip: string,
+	count: number,
+	sources: number,
+};
+
+export type NetView = {
+	state: NetState,
+	troubles: NetTrouble[],
+	computer: NetSpeed | null,
+};
+
+export type NetVisit = {
+	ip?: string,
+	opened?: number,
+	blocked?: boolean,
+};
+
+export type NetVisits = {
+	sources?: number,
+	top?: NetVisit[],
 };
 
 export type OpenFile = {

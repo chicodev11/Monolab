@@ -203,6 +203,9 @@ public final class MonolabFabric implements DedicatedServerModInitializer {
                     player.getFoodData().getFoodLevel(),
                     player.connection.latency()));
         }
+        if (parts != null) {
+            sink.net(parts.net());
+        }
         sink.live(mspt(server), loadedChunks(server), tally, people);
     }
 

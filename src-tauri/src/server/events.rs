@@ -383,9 +383,9 @@ pub struct LiveWorld {
     pub entities: u64,
 }
 
-const LIVE_STALE_MS: u64 = 15_000;
+pub(crate) const LIVE_STALE_MS: u64 = 15_000;
 
-fn stale(at_ms: u64, limit_ms: u64) -> bool {
+pub(crate) fn stale(at_ms: u64, limit_ms: u64) -> bool {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_millis() as u64).unwrap_or(0);
     now > at_ms && now - at_ms > limit_ms
 }

@@ -326,6 +326,7 @@ pub(crate) fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             list_event_days,
             perf_history,
             read_live,
+            network::guard::read_net,
             read_loaded_chunks,
             map_surface_height,
             disk_usage,

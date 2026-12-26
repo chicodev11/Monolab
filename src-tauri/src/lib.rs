@@ -1882,6 +1882,7 @@ pub fn run() {
             server::culprit::clear_left(app.handle().clone());
             start_backup_scheduler(app.handle().clone());
             start_lag_watcher(app.handle().clone());
+            network::guard::start_net_watcher(app.handle().clone());
             app::storage::watch_trash(app.handle().clone());
             world::meshstore::keep_at_most(read_app_settings(app.handle()).map_store_mib);
             start_condition_watcher(app.handle().clone());

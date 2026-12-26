@@ -42,6 +42,7 @@ final class ModParts {
     private final PlayerBook people;
     private final ReportBook reports;
     private final RelayPeers peers;
+    private final NetMeter net;
     private final ChestWatch chests;
     private final MojangDriver driver;
     private final MojangEyes eyes;
@@ -69,6 +70,7 @@ final class ModParts {
         people = new PlayerBook(folder, warn);
         reports = new ReportBook(folder, this::apart, warn);
         peers = new RelayPeers(folder);
+        net = new NetMeter(server::getConnection, peers, warn);
         chests = new ChestWatch(book);
         driver = new MojangDriver(server);
         eyes = new MojangEyes(feed, driver);
@@ -121,6 +123,14 @@ final class ModParts {
 
     PlayerBook people() {
         return people;
+    }
+
+    String net() {
+        List<NetMeter.Who> all = new ArrayList<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            all.add(new NetMeter.Who(player.getScoreboardName(), player.connection, player.connection.latency()));
+        }
+        return net.second(all);
     }
 
     RelayPeers peers() {
@@ -301,6 +311,7 @@ final class ModParts {
     }
 
     void stop() {
+        net.stop();
         pregen.stop();
         Causes.stop();
         if (studio != null) {

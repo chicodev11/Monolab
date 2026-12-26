@@ -112,6 +112,12 @@ final class EventSink {
         }
     }
 
+    void net(String json) {
+        if (log != null) {
+            log.setNet(json);
+        }
+    }
+
     void loaded(String json) {
         if (log != null) {
             log.setLoaded(json);

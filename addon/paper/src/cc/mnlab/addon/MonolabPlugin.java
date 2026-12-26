@@ -25,6 +25,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
     private static final long PERF_TICKS = 20L * 60L;
 
     private EventLog log;
+    private NetMeter meter;
     private BlockLog blocks;
     private BlockBook book;
     private SceneLog scene;
@@ -110,7 +111,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                 eventFolder(),
                 (message, error) -> getLogger().log(Level.WARNING, message, error));
         getServer().getPluginManager().registerEvents(this, this);
-        getServer().getPluginManager().registerEvents(new RelayAddress(new RelayPeers(eventFolder())), this);
+        RelayPeers peers = new RelayPeers(eventFolder());
+        getServer().getPluginManager().registerEvents(new RelayAddress(peers), this);
+        meter = new NetMeter(this::portListener, peers, (message, trouble) -> getLogger().log(Level.INFO, message, trouble));
         history = new HistoryStore(eventFolder(), url -> {
             Class.forName("org.sqlite.JDBC");
             return java.sql.DriverManager.getConnection(url);
@@ -173,6 +176,9 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         if (pregen != null) {
             pregen.stop();
+        }
+        if (meter != null) {
+            meter.stop();
         }
         if (flusher != null) {
             flusher.cancel();
@@ -687,6 +693,23 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
         watch.publish(watch.snapshot(getServer().getOnlinePlayers()));
     }
 
+    private Object portListener() throws ReflectiveOperationException {
+        Object server = getServer().getClass().getMethod("getServer").invoke(getServer());
+        return server.getClass().getMethod("getConnection").invoke(server);
+    }
+
+    private void measureNet() {
+        java.util.List<NetMeter.Who> people = new java.util.ArrayList<>();
+        for (Player player : getServer().getOnlinePlayers()) {
+            try {
+                people.add(new NetMeter.Who(player.getName(), BlockPackets.listenerOf(player), player.getPing()));
+            } catch (RuntimeException | LinkageError unreal) {
+                continue;
+            }
+        }
+        log.setNet(meter.second(people));
+    }
+
     private void snapshot() {
         Runtime runtime = Runtime.getRuntime();
         long usedMib = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024);
@@ -712,6 +735,7 @@ public final class MonolabPlugin extends JavaPlugin implements Listener {
                     .end());
         }
         people.append(']');
+        measureNet();
         EntityTally tally = tallyEntities();
         if (!inventoriesBroken && liveCount % LoadedChunks.EVERY_SECONDS == 0 && AddonConfig.on("inventories")) {
             try {

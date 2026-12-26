@@ -21,6 +21,7 @@ final class EventLog {
     private final AtomicReference<String> pendingLive = new AtomicReference<>();
     private final AtomicReference<String> pendingLoaded = new AtomicReference<>();
     private final AtomicReference<String> pendingInventories = new AtomicReference<>();
+    private final AtomicReference<String> pendingNet = new AtomicReference<>();
 
     private final DeathLog deaths;
 
@@ -51,6 +52,12 @@ final class EventLog {
         pendingLive.set(json);
     }
 
+    void setNet(String json) {
+        if (json != null) {
+            pendingNet.set(json);
+        }
+    }
+
     void setLoaded(String json) {
         if (!AddonConfig.on("loaded-chunks")) {
             return;
@@ -67,6 +74,7 @@ final class EventLog {
 
     void flush() {
         writeLive();
+        writeNow(pendingNet, "net.json");
         writeNow(pendingLoaded, "loaded.json");
         writeNow(pendingInventories, "inventories.json");
         deaths.flush();

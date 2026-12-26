@@ -96,7 +96,9 @@ export function Sparkline({
       </div>
       <div className="chart-scale">
         <span>
-          {tr("Last {0} readings · {1} min", [points.length, Math.round((points.at(-1)!.at - points[0].at) / 60)])}</span>
+          {points.at(-1)!.at - points[0].at < 60
+            ? tr("Last {0} s", [points.at(-1)!.at - points[0].at])
+            : tr("Last {0} readings · {1} min", [points.length, Math.round((points.at(-1)!.at - points[0].at) / 60)])}</span>
       </div>
     </div>
   );

@@ -1,0 +1,12 @@
+.net-view { display: grid; gap: 12px; }
+.net-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.net-note { margin: 0; color: var(--text-3); font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
+.net-table { padding-bottom: 12px; }
+.net-line { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); align-items: center; gap: 16px; min-height: 40px; font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
+.net-line > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.net-line.head { min-height: 28px; color: var(--text-3); font-size: var(--fs-label); }
+.net-line .warn { color: var(--warn); }
+.net-line.visit { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr) auto; }
+.net-names { color: var(--text-3); }
+.net-act { min-width: 96px; text-align: right; }
+.net-tabs { justify-self: start; width: fit-content; }

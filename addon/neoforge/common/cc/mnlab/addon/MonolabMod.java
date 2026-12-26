@@ -347,6 +347,9 @@ private static String itemId(net.minecraft.world.item.ItemStack stack) {
                     .end());
         }
         people.append(']');
+        if (parts != null) {
+            log.setNet(parts.net());
+        }
 
         double mspt = server.getAverageTickTimeNanos() / 1_000_000.0;
         double tps = mspt <= 0 ? 20.0 : Math.min(20.0, 1000.0 / mspt);
