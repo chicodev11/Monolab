@@ -11,7 +11,7 @@ import { pickFiles } from "../../lib/files/pickFile";
 import { useServices } from "../../lib/services";
 import { holdPage } from "../../lib/ui/leaveGuard";
 import { stillMotion } from "../../lib/ui/motion";
-import { CATEGORIES, mergeProperties, propertyMatches, propertyMeta, propertyOrder, propertySections, propertyUnit, propertyUsed, starterProperties, type Category, type PropsTab } from "../../lib/files/properties";
+import { CATEGORIES, mergeProperties, propertyMatches, propertyMeta, propertyOrder, propertySections, propertyUnit, propertyUsed, starterProperties, type Category } from "../../lib/files/properties";
 import { Button, EmptyState, FilterTabs, SearchField } from "../primitives";
 import { Icon } from "../ui/Icon";
 import { CoreIcon } from "../ui/CoreIcon";
@@ -31,20 +31,18 @@ export function PropertiesPage({
   onIcon,
   onImport,
   onLaunch,
-  startup,
   onRetry,
   reload = 0,
   onRestart,
   guarded = false,
 }: {
   server: PropertiesServer;
-  tab: PropsTab;
-  onTab: (tab: PropsTab) => void;
+  tab: Category;
+  onTab: (tab: Category) => void;
   icon?: string;
   onIcon: (icon: string) => void;
   onImport?: () => void;
   onLaunch?: () => void;
-  startup?: React.ReactNode;
   onRetry?: (host: string) => void;
   reload?: number;
   onRestart?: () => void;
@@ -251,8 +249,7 @@ export function PropertiesPage({
           )}
           {(() => {
             const tabs = CATEGORIES.filter((category) => (grouped.get(category) ?? []).length > 0 || (category === "General" && !searching && properties.length > 0));
-            const starting = !!startup && !searching && propsTab === "Startup";
-            const tab: PropsTab = starting ? "Startup" : (tabs.find((category) => category === propsTab) ?? tabs[0]);
+            const tab = tabs.includes(propsTab) ? propsTab : tabs[0];
             const shown = searching ? tabs : tabs.filter((category) => category === tab);
             return (
               <>
@@ -262,14 +259,11 @@ export function PropertiesPage({
                   value={tab}
                   onChange={setPropsTab}
                   label={tr("Settings categories")}
-                  options={[
-                    ...tabs.map((category) => ({
-                      value: category as PropsTab,
-                      label: tr(category),
-                      dot: [...changed].some((key) => propertyMeta(key).category === category),
-                    })),
-                    ...(startup ? [{ value: "Startup" as PropsTab, label: tr("Startup"), dot: false }] : []),
-                  ]}
+                  options={tabs.map((category) => ({
+                    value: category,
+                    label: tr(category),
+                    dot: [...changed].some((key) => propertyMeta(key).category === category),
+                  }))}
                 />
               )}
               <span className="live-spacer" />
@@ -291,7 +285,6 @@ export function PropertiesPage({
                 ? tr("No pumpkin.toml yet. Start the server once to create it.")
                 : tr("No server.properties yet. Start the server once to create it.")}</p>
           )}
-          {starting && startup}
           <fieldset className="props-lock page-body" disabled={locked}>
             {launchFound && (
               <section className="props-section wb-props">
@@ -304,10 +297,7 @@ export function PropertiesPage({
                     <button
                       type="button"
                       className="button secondary small"
-                      onClick={() => {
-                        setPropertyQuery("");
-                        onLaunch?.();
-                      }}
+                      onClick={onLaunch}
                     >
                       {tr("Open")}
                     </button>
@@ -464,6 +454,6 @@ export function PropertiesPage({
 }
 
 export function PropertiesPane(props: Omit<Parameters<typeof PropertiesPage>[0], "tab" | "onTab">) {
-  const [tab, setTab] = useState<PropsTab>("General");
+  const [tab, setTab] = useState<Category>("General");
   return <PropertiesPage {...props} tab={tab} onTab={setTab} />;
 }

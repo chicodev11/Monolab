@@ -335,20 +335,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           onRetry={(host) => void retrySsh(host)}
           reload={propsReload}
           onRestart={() => void app.restartInstance(selected)}
-          onLaunch={selected.panelHost ? undefined : isOff(selected.status) ? () => void loadTool("overview") : () => setPropsTab("Startup")}
-          startup={
-            selected.panelHost || isOff(selected.status) ? undefined : (
-              <>
-                <WaitingChanges waiting={waiting} onCancel={(one) => void cancelWaiting(one)} onRestart={selected.status === "running" ? () => void app.restartInstance(selected) : undefined} />
-                <OverviewPage
-                  key={`${selected.id}:${launchGen}`}
-                  server={selected}
-                  onDefaults={onWeb ? undefined : () => { setSettingsTab("server"); setModal("settings"); }}
-                  onVersion={() => void openVersionDialog()}
-                />
-              </>
-            )
-          }
+          onLaunch={!selected.panelHost && isOff(selected.status) ? () => void loadTool("overview") : undefined}
           guarded
         />
       )}
@@ -1398,6 +1385,7 @@ export function AddonsPage({ app }: { app: AppController }) {
           {tabAddons.length ? (
             <List
               className="addon-list"
+              variant="plain"
               columns="minmax(100px, 180px)"
               actionsWidth="190px"
               label={addonTab === "plugin" ? tr("Plugins") : tr("Mods")}

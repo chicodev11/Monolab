@@ -137,7 +137,6 @@
 @keyframes mx-edge-a { to { --edge-a: 28px; } }
 @keyframes mx-edge-b { from { --edge-b: 28px; } }
 @keyframes mx-stuck { to { border-radius: 0; box-shadow: 0 4px 10px rgb(0 0 0 / 0.35); } }
-@keyframes mx-square { to { border-top-left-radius: 0; border-top-right-radius: 0; } }
 :is(.dropdown-list, .menu-scroll, .palette-list, .check-list, .ask-lines, .ssh-dialog-body, .remote-list, .app-settings, .wb-homerail-servers) {
   mask-image: linear-gradient(to bottom, transparent, #000 var(--edge-a), #000 calc(100% - var(--edge-b)), transparent);
   animation: mx-edge-a linear both, mx-edge-b linear both;
@@ -155,4 +154,4 @@
 .row-bar.shown:hover { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .row-bar.shown { transition: none; } }
 :is(.addon-list > .addon-head, .sftp-row.sftp-head, .cmp-row.cmp-head) { animation: mx-stuck linear both; animation-timeline: scroll(nearest y); animation-range: 0 12px; }
-.addon-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(min(540px, 100%), 34%), 1fr)); align-content: start; animation: mx-square linear both; animation-timeline: scroll(self y); animation-range: 0 12px; }
+.addon-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(min(540px, 100%), 34%), 1fr)); align-content: start; gap: 8px; }

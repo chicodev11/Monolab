@@ -3,7 +3,7 @@ import { wantPlace } from "../../lib/ui/navPlace";
 import { useEffect } from "react";
 import { onWeb } from "../../lib/bridge";
 import { restoreSpots, spotOf } from "../../lib/ui/scrollSpots";
-import type { PropsTab } from "../../lib/files/properties";
+import type { Category } from "../../lib/files/properties";
 import { CLIENT_ON, CatalogHit, Instance, Modal, NavPoint, ProjectDetail, ProjectVersion, Tool, instanceNav, isHomeTool, modalShell, samePlace } from "../shared";
 import { pressed } from "../../lib/settings/shortcuts";
 import { mayLeave } from "../../lib/ui/leaveGuard";
@@ -38,7 +38,7 @@ type NavigationNeeds = {
   pageModal: Modal;
   playerTab: "online" | "all" | "whitelist" | "operator" | "ban" | "reports" | "ranks" | "permissions";
   projectView: { hit: CatalogHit; tab: "overview" | "gallery" | "versions" | "changelog"; detail: ProjectDetail | null; versions: ProjectVersion[] | null; } | null;
-  propsTab: PropsTab;
+  propsTab: "General" | "Gameplay" | "Worlds" | "Players & security" | "Network" | "Performance" | "Advanced";
   selected: Instance | null;
   setActiveFile: Dispatch<SetStateAction<string | null>>;
   setAddonView: Dispatch<SetStateAction<"settings" | "list">>;
@@ -57,7 +57,7 @@ type NavigationNeeds = {
   setPage: Dispatch<SetStateAction<"home" | "instance">>;
   setPlayerTab: Dispatch<SetStateAction<"online" | "all" | "whitelist" | "operator" | "ban" | "reports" | "ranks" | "permissions">>;
   setProjectView: Dispatch<SetStateAction<{ hit: CatalogHit; tab: "overview" | "gallery" | "versions" | "changelog"; detail: ProjectDetail | null; versions: ProjectVersion[] | null; } | null>>;
-  setPropsTab: Dispatch<SetStateAction<PropsTab>>;
+  setPropsTab: Dispatch<SetStateAction<"General" | "Gameplay" | "Worlds" | "Players & security" | "Network" | "Performance" | "Advanced">>;
   setSelectedId: Dispatch<SetStateAction<string | null>>;
   shownTabs: (server: Instance) => { slot: ReturnType<typeof instanceNav>[number]; label: string; group?: string; line?: string; locked: boolean; }[];
   stashActive: () => void;
@@ -157,7 +157,7 @@ export function useNavigation({ activeFile, addonView, backupOpen, browseOpen, b
       setLogView(point.view && point.view !== "team" ? point.view : "read");
       setOpenCrash(point.item || null);
     }
-    if (point.tool === "properties" && point.view) setPropsTab(point.view as PropsTab);
+    if (point.tool === "properties" && point.view) setPropsTab(point.view as Category);
     if (point.tool === "addons") setAddonView(point.view === "settings" ? "settings" : "list");
     if (point.tool === "players" && point.view) setPlayerTab((point.view === "recent" ? "all" : point.view) as typeof playerTab);
     if (point.tool === "backups") setBackupOpen(point.item || null);

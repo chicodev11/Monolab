@@ -33,7 +33,7 @@
 .setting-buttons > .setting-reset { width: 34px; height: 34px; align-self: center; }
 
 
-.app-shell.wb.in-server .wb-body :is(.setting-card, .memo-pane, .memo-grid > .card, .file-list, .file-head-list, .pt-head, .card, .list-card, .addon-list > .addon-head, .settings-group, .player-add-card, .msmp-bar, .msmp-card .msmp-body, .cmp-table, .cmp-row.cmp-head, .cmp-file-view, .studio-side-card, .studio-home-card, .pregen-install, .pregen-progress, .disk-stats > div, .adv-stats > div, .task-warn, .plugin-config-note, .bk-foot) { background: var(--bg); }
+.app-shell.wb.in-server .wb-body :is(.setting-card, .memo-pane, .memo-grid > .card, .file-list, .file-head-list, .pt-head, .card, .list-card, .settings-group, .player-add-card, .msmp-bar, .msmp-card .msmp-body, .cmp-table, .cmp-row.cmp-head, .cmp-file-view, .studio-side-card, .studio-home-card, .pregen-install, .pregen-progress, .disk-stats > div, .adv-stats > div, .task-warn, .plugin-config-note, .bk-foot) { background: var(--bg); }
 
 .app-shell.wb.in-server .wb-body :is(.memo-rail, .git-list, .git-detail, .git-note, .timeline-panel, .daily-stats, .studio-runs, .studio-test) { background: var(--bg); }
 .app-shell.wb.in-server .wb-body :is(.setting-card, .memo-pane, .memo-rail, .memo-grid > .card, .file-list, .pt-head, .card, .list-card, .settings-group, .player-add-card, .msmp-bar, .msmp-card .msmp-body, .cmp-table, .cmp-file-view, .studio-side-card, .studio-home-card, .bk-foot, .git-list, .git-detail, .git-note, .timeline-panel, .daily-stats, .studio-runs, .studio-preview, .studio-nodes-panel) { border-color: var(--line-soft); }

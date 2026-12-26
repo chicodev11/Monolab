@@ -40,7 +40,8 @@
   .studio-side { padding: 0 12px 12px; }
 }
 
-.app-shell.wb .addon-list .addon-row { min-height: 74px; margin-top: 0; padding-block: 12px; border-top: 1px solid var(--line-soft); border-radius: 0; }
+.app-shell.wb .addon-list .addon-row { min-height: 74px; margin-top: 0; padding-block: 12px; border-radius: var(--r-lg); }
+.app-shell.wb .addon-list .addon-row:not(:hover, .selected) { background: var(--bg); }
 .app-shell.wb .addon-list .addon-icon { width: 48px; height: 48px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); }
 .app-shell.wb .addon-list .addon-icon.empty svg { width: 18px; height: 18px; }
 .app-shell.wb .addon-list .addon-row .list-title { font-size: var(--fs-card); }
