@@ -21,7 +21,7 @@ import { MatchDialog } from "../components/dialogs/MatchDialog";
 import { DiskDialog } from "../components/dialogs/DiskDialog";
 import { UpdateDialog } from "../components/dialogs/UpdateDialog";
 import { tr, trBack } from "../lib/i18n";
-import { EmptyState, List, ListRow, FilterTabs, DropdownMenu, SearchField, Banner, ListHeader, SegmentedControl } from "../components/primitives";
+import { EmptyState, List, ListRow, FilterTabs, DropdownMenu, SearchField, Banner, ListHeader } from "../components/primitives";
 import { consoleTokens } from "../lib/console/consoleTokens";
 import { ConsoleLevels, ConsoleOutput } from "../components/console/ConsoleOutput";
 import { LogNarrowMenu } from "../components/console/LogNarrowMenu";
@@ -34,7 +34,6 @@ import { TestServerCard } from "../components/servers/TestServerCard";
 import { NetworkPage } from "../components/servers/NetworkPage";
 import { MonitorPage } from "../components/servers/MonitorPage";
 import { AddonPage } from "../components/servers/AddonPage";
-import { AddonGrid } from "../components/servers/AddonGrid";
 import { PropertiesPage } from "../components/servers/PropertiesPage";
 import { ResourceCards } from "../components/servers/ResourceCards";
 import { TrashButton } from "../components/ui/TrashButton";
@@ -51,7 +50,6 @@ import type { AppController } from "./useAppController";
 export function AddonsPage({ app }: { app: AppController }) {
   const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDesc, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkingUpdates, closeFile, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, holdAddonDrag, installAddon, installing, instances, lagCardView, launchGen, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, markAddonDragged, modelShown, moreTreeRows, moveEntries, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionDialog, openVersionPick, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, propsReload, propsTab, putCommand, refresh, refreshAddons, removeAddon, reloadSshHosts, rememberOpened, retrySsh, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, serverIcons, setAddonFilter, setAddonQuery, setAddonDesc, setAddonSort, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setPropsTab, setServerIcons, setSettingsTab, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, shownAddons, shownHints, sshHostViews, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleAddon, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, zipEntries } = app;
   const [addonView, setAddonView] = useState(() => localStorage.getItem("monolab-addon-view") ?? "none");
-  const [addonLook, setAddonLook] = useState<"grid" | "rows">(() => (localStorage.getItem("monolab-addon-look") === "rows" ? "rows" : "grid"));
   const [addonMenu, setAddonMenu] = useState<{ fileName: string; x: number; y: number } | null>(null);
   const [folded, setFolded] = useState<string[]>([]);
   const [wideConsole, setWideConsole] = useState(false);
@@ -1276,18 +1274,6 @@ export function AddonsPage({ app }: { app: AppController }) {
                   { value: "state", label: tr("Enabled / disabled") },
                 ]}
               />
-              <SegmentedControl
-                className="addon-look"
-                value={addonLook}
-                options={[
-                  { value: "grid", label: <span aria-label={tr("Cards")} data-tip={tr("Cards")}><Icon name="grid" /></span> },
-                  { value: "rows", label: <span aria-label={tr("List")} data-tip={tr("List")}><Icon name="list" /></span> },
-                ]}
-                onChange={(next) => {
-                  setAddonLook(next);
-                  localStorage.setItem("monolab-addon-look", next);
-                }}
-              />
             </div>
             </div>
           )}
@@ -1430,42 +1416,10 @@ export function AddonsPage({ app }: { app: AppController }) {
           )}
 
           <div className="addon-drop">
-          {tabAddons.length && addonLook === "grid" ? (
-            <AddonGrid
-              label={addonTab === "plugin" ? tr("Plugins") : tr("Mods")}
-              picking={pickedAddons.length > 0}
-              tiles={boxes.map((box) => ({
-                name: box,
-                list: (boxed ? shownAddons.filter((one) => boxOf(one) === box) : shownAddons).map((one) => {
-                  const card = addonCards[one.fileName];
-                  const clientOnly = isClientOnly(one, card);
-                  const warn = clientOnly || !!card?.warn;
-                  const fit = card?.compatibility ?? one.compatibility;
-                  const update = addonUpdateBy.get(one.fileName);
-                  return {
-                    fileName: one.fileName,
-                    title: card?.title || one.name,
-                    detail: [one.version, card?.projectId ? "Modrinth" : marketFileOf(one) ? "Pumpkin Market" : tr("Local file")].filter(Boolean).join(" · "),
-                    note: warn && fit ? trBack(fit) : card?.summary || one.fileName.replace(/\.disabled$/, ""),
-                    warn: warn && !!fit,
-                    icon: one.icon || card?.iconUrl || null,
-                    enabled: one.enabled,
-                    picked: pickedAddons.includes(one.fileName),
-                    update: update ? `${tr("New version")} ${update.newVersion}` : "",
-                  };
-                }),
-              }))}
-              onFlip={(fileName) => {
-                const one = shownAddons.find((it) => it.fileName === fileName);
-                if (one) void toggleAddon(one, addonCards[fileName]?.title || one.name);
-              }}
-              onPick={pickAddon}
-              onMenu={(fileName, x, y) => setAddonMenu({ fileName, x, y })}
-            />
-          ) : tabAddons.length ? (
+          {tabAddons.length ? (
             <List
               className="addon-list"
-              columns="minmax(150px, 320px)"
+              columns="minmax(100px, 180px)"
               actionsWidth="190px"
               label={addonTab === "plugin" ? tr("Plugins") : tr("Mods")}
               onPointerDown={(event) => {
@@ -1545,12 +1499,9 @@ export function AddonsPage({ app }: { app: AppController }) {
                     <Icon name="check" />
                   </span>
                 </label>
-                <span className="addon-icon-space" />
                 </>
                 }
-                title={tr("Project")}
-                meta={tr("Version")}
-                actions={<span className="addon-head-tasks">{tr("Actions")}</span>}
+                title={tr("Select all visible")}
               />
               {boxes.map((box) => (
                 <Fragment key={box}>

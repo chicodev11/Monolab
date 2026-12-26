@@ -44,10 +44,10 @@
 .bk-child { padding-left: calc(var(--list-pad) + 24px); }
 .bk-more { min-height: 36px; font-size: var(--fs-label); }
 
-.addon-list > .addon-head { position: sticky; top: 0; z-index: 2; min-height: 48px; padding: 2px var(--list-pad); border-bottom: 1px solid var(--line-soft); border-radius: 0; color: var(--text-3); font-size: var(--fs-card); background: var(--panel-2); }
+.addon-list > :is(.addon-head, .addon-cut, .addon-none) { grid-column: 1 / -1; }
+.addon-list > .addon-row { box-shadow: 1px 0 0 var(--line-soft); }
+.addon-list > .addon-head { position: sticky; top: 0; z-index: 2; min-height: 48px; margin-bottom: -1px; padding: 2px var(--list-pad); border-bottom: 1px solid var(--line-soft); border-radius: 0; color: var(--text-3); font-size: var(--fs-card); background: var(--panel-2); }
 .addon-list .list-lead { gap: 12px; }
-.addon-icon-space { display: inline-block; width: 34px; }
-.addon-head-tasks { width: 100%; text-align: right; }
 .addon-row.off .list-title,
 .addon-row.off .addon-icon { opacity: 0.55; }
 .addon-row .list-sub .warn { color: var(--warn); }
@@ -57,7 +57,6 @@
 .addon-list .list-actions .icon-button { width: 34px; height: 34px; color: var(--text-2); }
 .addon-list .list-actions .icon-button.danger:hover { color: var(--danger); }
 .addon-list .list-actions .switch { margin: 0 4px; }
-.addon-head .list-meta { color: inherit; font-size: inherit; }
 .addon-cut { border-top: 1px solid var(--line-soft); background: var(--panel); }
 .addon-cut > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 var(--list-pad); border: 0; background: transparent; color: var(--text-2); font: 500 var(--fs-card) var(--sans); text-align: left; cursor: pointer; }
 .addon-cut > button:hover { color: var(--text); }
@@ -249,28 +248,4 @@
 .app-shell.wb .studio-page .studio-rows .list-row.selected .list-title,
 .app-shell.wb .rewind-rows .list-row.selected .list-title { font-weight: 600; }
 .app-shell.wb .rewind-rows .list-lead { width: auto; }
-.app-shell.wb .addon-list .addon-icon-space { width: 0; margin-left: -12px; }
 .role-chevron.open { transform: rotate(180deg); }
-
-.addon-tiles { display: grid; gap: 16px; align-content: start; }
-.addon-tiles h3 { margin: 0 0 8px; color: var(--text-2); font-size: var(--fs-card); font-weight: 500; }
-.addon-tiles ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.addon-tile { position: relative; min-width: 0; }
-.addon-tile-main { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-content: start; gap: 8px 12px; width: 100%; height: 100%; min-height: 116px; padding: 12px 44px 12px 12px; border: 1px solid var(--text-4); border-radius: var(--r-lg); background: var(--panel-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background var(--fast), border-color var(--fast); }
-.addon-tile-main:hover { background: var(--raise); }
-.addon-tile-main:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.addon-tile.off .addon-tile-main { border-color: var(--line-soft); background: transparent; }
-.addon-tile.off .addon-tile-main > * { opacity: 0.45; }
-.addon-tile.picked .addon-tile-main { border-color: var(--text); }
-.addon-tile .addon-icon { width: 40px; height: 40px; border-radius: var(--r-sm); }
-.addon-tile-name { display: grid; align-content: center; min-width: 0; gap: 2px; }
-.addon-tile-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.addon-tile-name strong { font-size: var(--fs-card); font-weight: 600; }
-.addon-tile-name small { color: var(--text-3); font-size: var(--fs-label); }
-.addon-tile-note { display: -webkit-box; grid-column: 1 / -1; overflow: hidden; color: var(--text-2); font-size: var(--fs-body); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.addon-tile-note.warn { color: var(--warn); }
-.addon-tile-more { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; }
-.addon-tile-check { position: absolute; top: 6px; left: 6px; display: grid; width: 18px; height: 18px; place-items: center; border-radius: var(--r-xs); background: var(--text); color: var(--bg); pointer-events: none; }
-.addon-tile-check svg { width: 12px; height: 12px; }
-.addon-tile-new { grid-column: 1 / -1; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .addon-tile-main { transition: none; } }
