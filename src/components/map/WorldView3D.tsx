@@ -171,6 +171,7 @@ const DOOR_SEEN = 400;
 const CAVE_TILT = 0.55;
 const ROOFED = 8;
 const LAND_ROOM = 6;
+const NETHER = "minecraft:the_nether";
 
 export function WorldView3D({ serverId, serverName, world, center, span, running, far: remote, tilted = false, first = null, people, placesFor, onFollow, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null, onPregen = null, onDelete = null, onAsk, onExport, showGrid, onShowGrid, chunks = null, layers, onShape, onExtensions, panels }: {
   layers: LayerView[];
@@ -1070,7 +1071,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         }
         const top = spot ? topAt(controls.target.x, controls.target.z) : null;
         const floor = spot ? spot[1] : NETHER_FLOOR;
-        if (world === "minecraft:the_nether" || (spot && top !== null && top - floor > ROOFED)) {
+        if (world === NETHER || (spot && top !== null && top - floor > ROOFED)) {
           setCut(floor + LAND_ROOM);
           slice.current(floor + LAND_ROOM);
         }
@@ -2057,7 +2058,9 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           .finally(() => {
             refilling--;
             for (const [x, z] of chunks) filling.delete(`${x},${z}`);
-            if (!closed) feedQueue();
+            if (closed) return;
+            digDown();
+            feedQueue();
           });
       }
     };
@@ -2206,14 +2209,14 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     const loadPieces = (chunks: [number, number][]) => {
       const asked = performance.now();
       const some = chunks.map(([x, z]) => {
-        const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0, told: [] };
+        const tile: Tile = { group: null, gone: false, box: null, cells: null, light: null, made: 0, told: [], deep: world === NETHER };
         tiles.set(`${x},${z}`, tile);
         return tile;
       });
       const slab = Slabs.slabOf(...chunks[0]);
       coming.set(slab, (coming.get(slab) ?? 0) + 1);
       busy++;
-      void readPieces(chunks, () => closed || some.every((tile) => tile.gone))
+      void readPieces(chunks, () => closed || some.every((tile) => tile.gone), world === NETHER)
         .then((found) => {
           lanes = performance.now() - asked < QUICK_MS * Math.max(1, busy / PIECES_AT_ONCE) ? QUICK_AT_ONCE : PIECES_AT_ONCE;
           if (!found) return;
@@ -2723,7 +2726,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       if (event.type === "keydown" && event.code === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        if (driver.can && viewRef.current?.screen) shutScreen.current();
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+        else if (driver.can && viewRef.current?.screen) shutScreen.current();
         else endDrive("");
         return;
       }
@@ -2861,7 +2865,16 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       else sound.stop();
       viewText = "";
       if (eyesBefore && !next?.eyes) {
+        const { x, y, z } = camera.position;
+        const top = topAt(x, z);
+        const under = !next && picked === null && top !== null && top - y > ROOFED;
+        controls.target.set(x, under && world !== NETHER ? top : y, z);
         camera.position.copy(controls.target).add(new THREE.Vector3(0, 16, 16));
+        if (under && world === NETHER) {
+          const layer = Math.floor(y) + LAND_ROOM;
+          setCut(layer);
+          slice.current(layer);
+        }
         controls.update();
       }
       eyesBefore = !!next?.eyes;
@@ -3154,6 +3167,12 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
             <button className={`map-tool ${keys ? "on" : ""}`} aria-pressed={keys} data-tip={tr("Controls")} aria-label={tr("Controls")} onClick={() => setKeys(showKeys(!keys))}>
               <Icon name="keyboard" />
             </button>
+          )}
+          {driving && caught && (
+            <span className="map-watch-free">
+              <kbd>Esc</kbd>
+              {tr("Show the cursor")}
+            </span>
           )}
           {driving && view?.screen && (
             <button className="map-tool" data-tip={tr("Close the open chest or menu")} aria-label={tr("Close the open chest or menu")} onClick={() => shutScreen.current()}>

@@ -3,6 +3,7 @@ package cc.mnlab.addon;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
+import java.lang.reflect.Type;
 import java.util.List;
 import java.util.Optional;
 import org.bukkit.Location;
@@ -27,7 +28,15 @@ final class DrivePackets {
         send = line.getClass().getMethod("send", from.loadClass("net.minecraft.network.protocol.Packet"));
         spot = from.loadClass("net.minecraft.world.phys.Vec3").getConstructor(double.class, double.class, double.class);
         look = turner(from, game + "ClientboundPlayerRotationPacket");
+        Constructor<?> push = pusher(from, game + "ClientboundAddEntityMotionPacket");
+        if (push != null) {
+            shove = push;
+            filling = new Object[] {player.getEntityId(), null};
+            slots = new int[] {1, 0};
+            return;
+        }
         shove = from.loadClass(game + "ClientboundExplodePacket").getConstructors()[0];
+        Type[] kinds = shove.getGenericParameterTypes();
         Class<?>[] parts = shove.getParameterTypes();
         filling = new Object[parts.length];
         slots = new int[] {-1, 0};
@@ -43,6 +52,8 @@ final class DrivePackets {
             } else if (type == spot.getDeclaringClass() && !placed) {
                 filling[part] = spot.newInstance(middle[0], middle[1], middle[2]);
                 placed = true;
+            } else if (type == Optional.class && !kinds[part].getTypeName().contains("Vec3")) {
+                filling[part] = Optional.empty();
             } else if (type == spot.getDeclaringClass() || type == Optional.class) {
                 slots[0] = part;
                 slots[1] = type == Optional.class ? 1 : 0;
@@ -75,6 +86,20 @@ final class DrivePackets {
         } catch (ReflectiveOperationException | LinkageError | RuntimeException older) {
             return null;
         }
+    }
+
+    private static Constructor<?> pusher(ClassLoader from, String name) {
+        try {
+            for (Constructor<?> one : from.loadClass(name).getConstructors()) {
+                Class<?>[] parts = one.getParameterTypes();
+                if (parts.length == 2 && parts[0] == int.class && parts[1].getSimpleName().equals("Vec3")) {
+                    return one;
+                }
+            }
+        } catch (ClassNotFoundException older) {
+            return null;
+        }
+        return null;
     }
 
     private static Constructor<?> turner(ClassLoader from, String name) {

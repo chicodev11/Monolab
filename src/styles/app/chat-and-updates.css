@@ -724,6 +724,7 @@ button.sftp-crumb:hover { color: var(--text); background: var(--raise-hover); }
 .rail-tile.big > svg, .rail-tile.big .core-logo { width: 26px; height: 26px; }
 .sidebar.compact .rail-section { display: block; height: 0; margin: 8px 8px 8px; padding: 0; overflow: hidden; }
 
+.place-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .ask-dialog.claude-accounts { width: min(520px, 100%); display: grid; gap: 12px; }
 .claude-accounts-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .claude-accounts-head h2 { margin: 0; }

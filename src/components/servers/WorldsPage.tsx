@@ -12,7 +12,8 @@ import { keepSame, keepSameLive } from "../../lib/same";
 import { period, useAttention } from "../../lib/polling";
 import { offerDownload } from "../../lib/files/pickFile";
 import { inRealm, realmFolder } from "../../lib/realms";
-import { readPlace, sendCommand } from "../../lib/map/sendPlayer";
+import { PlaceDialog } from "../dialogs/PlaceDialog";
+import { nearPlace, sendCommand } from "../../lib/map/sendPlayer";
 import { gameRuleLabels, gameRuleName, ruleKey, ruleMatches } from "../../lib/gameRules";
 import { useServices } from "../../lib/services";
 import { Banner, Button, DropdownMenu, EmptyState, IconButton, SearchField, SegmentedControl } from "../primitives";
@@ -72,6 +73,8 @@ const BUILD_ADDON = 50;
 const MOD_BUILD_ADDON = 52;
 const DOCK_SIDE: Record<DockTab, "left" | "right"> = { places: "left", records: "left", time: "right", build: "right", view: "right" };
 const besides = (tabs: readonly DockTab[], tab: DockTab) => tabs.filter((one) => DOCK_SIDE[one] !== DOCK_SIDE[tab]);
+const ARRIVE_TRIES = 8;
+const ARRIVE_MS = 600;
 const SIDE_KEY = "monolab-map-side";
 const PATH_BEFORE_MS = 30 * 60_000;
 const PATH_AFTER_MS = 2 * 60_000;
@@ -110,6 +113,7 @@ function blockRealm(world: string) {
 export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; onInstallAddon?: () => Promise<boolean> }) {
   const { onError, onNotice, confirm, askText, call, onWeb, askAgent } = useServices();
   const attention = useAttention();
+  const [askingPlace, setAskingPlace] = useState<{ name: string; realm: string } | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [worlds, setWorlds] = useState<World[]>([]);
   const [addon, setAddon] = useState<AddonStatus | null>(null);
@@ -687,25 +691,28 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     const instance = server;
     const y = at ?? (await commands.mapSurfaceHeight(instance.id, realm, x, z).catch(() => null));
     await call(
-      () => commands.sendConsoleCommand(instance.id, sendCommand(name, worldOfRealm(realm), { x, y, z })),
+      async () => {
+        await commands.sendConsoleCommand(instance.id, sendCommand(name, worldOfRealm(realm), { x, y, z }));
+        if (y === null && !(await arrived(name, x, z, realm))) throw tr("{0} didn't move. There may be no safe ground there, so type the height (Y) too.", [name]);
+      },
       realm === mapRealm ? tr("Sent {0} to X {1} Z {2}.", [name, x, z]) : tr("Sent {0} to {1}, X {2} Z {3}.", [name, realmLabel(realm), x, z]),
     );
   }
-  async function askPlace(name: string, realm: string) {
-    const typed = await askText(tr("Move {0} to {1}", [name, realmLabel(realm)]), tr("X Y Z, or X Z for the surface"), "", tr("Move"));
-    if (!typed?.trim()) return;
-    const place = readPlace(typed);
-    if (!place) {
-      onError(tr("Type the coordinates as numbers, like 100 64 -200."));
-      return;
+  async function arrived(name: string, x: number, z: number, realm: string) {
+    for (let turn = 0; turn < ARRIVE_TRIES; turn++) {
+      await new Promise((done) => window.setTimeout(done, ARRIVE_MS));
+      const now = await commands.readLive(server.id).catch(() => null);
+      if (!now) return true;
+      const one = now.players.find((who) => who.name === name);
+      if (one && realmOf(one.world) === realm && nearPlace(one, x, z)) return true;
     }
-    await sendPlayerTo(name, place.x, place.z, place.y, realm);
+    return false;
   }
   function placesFor(name: string): ContextItem[] {
     if (server.status !== "running" || !(live?.players ?? []).some((one) => one.name === name)) return [];
     const others = (live?.players ?? []).filter((one) => one.name !== name);
     return [
-      ...realmList.map((realm) => ({ label: tr("Coordinates"), icon: "compass", hint: realmLabel(realm), onSelect: () => void askPlace(name, realm) })),
+      ...realmList.map((realm) => ({ label: tr("Coordinates"), icon: "compass", hint: realmLabel(realm), onSelect: () => setAskingPlace({ name, realm }) })),
       "-",
       ...(mapSpawn ? [{ label: tr("Spawn"), icon: "map", hint: realmLabel("overworld"), onSelect: () => void sendPlayerTo(name, mapSpawn[0], mapSpawn[1], null, "overworld") }] : []),
       ...bookmarks.map((one) => ({ label: one.name, icon: "bookmark", hint: realmLabel(one.dimension), onSelect: () => void sendPlayerTo(name, one.x, one.z, one.y, one.dimension) })),
@@ -1435,6 +1442,16 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
           </div>
           </div>
         </div>
+      )}
+      {askingPlace && (
+        <PlaceDialog
+          title={tr("Move {0} to {1}", [askingPlace.name, realmLabel(askingPlace.realm)])}
+          onClose={() => setAskingPlace(null)}
+          onPick={({ x, y, z }) => {
+            setAskingPlace(null);
+            void sendPlayerTo(askingPlace.name, x, z, y, askingPlace.realm);
+          }}
+        />
       )}
     </MapHubProvider>
   );

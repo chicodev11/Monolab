@@ -153,6 +153,7 @@
 .map-float-top { top: 12px; right: 12px; pointer-events: none; }
 .map-float-watch { top: 12px; left: 12px; display: flex; align-items: center; gap: 2px; padding-left: 12px; font-size: var(--fs-body); }
 .map-float-watch strong { margin-right: 8px; font-weight: 600; }
+.map-watch-free { display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--text-2); font-size: var(--fs-label); white-space: nowrap; }
 .map-float-ask { top: 12px; right: 12px; }
 .map-float .map-legend { position: static; width: 300px; padding: 12px 12px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28); pointer-events: none; }
 .map-float-zoom { right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 2px; }
