@@ -249,32 +249,6 @@ pub(crate) fn custom_roles(app: &AppHandle) -> Vec<web::auth::CustomRole> {
     read_app_settings(app).custom_roles
 }
 
-#[cfg(test)]
-mod portable_settings_tests {
-    #[test]
-    fn secrets_and_web_switches_stay_home() {
-        let settings = super::AppSettings { web_panel: true, relay_name: "pc".into(), default_memory_mib: 8192, ..Default::default() };
-        let portable = super::portable_settings(&settings);
-        assert_eq!(portable.get("defaultMemoryMib"), Some(&serde_json::json!(8192)));
-        for key in ["webPanel", "webAccounts", "webInvites", "webDirect", "customRoles", "monolinkTeams", "relayName"] {
-            assert!(!portable.contains_key(key), "{key} must not travel");
-        }
-    }
-
-    #[test]
-    fn import_takes_only_portable_keys_and_lists_changes() {
-        let current = super::AppSettings::default();
-        let incoming = serde_json::json!({ "defaultMemoryMib": 2048, "webPanel": true, "webDirect": true, "closeToTray": true });
-        let merged = super::merged_settings(&current, &incoming).unwrap();
-        assert_eq!(merged.default_memory_mib, 2048);
-        assert!(!merged.web_panel && !merged.web_direct);
-        let changes = super::setting_changes(&current, &incoming).unwrap();
-        assert_eq!(changes.len(), 1);
-        assert_eq!(changes[0].key, "defaultMemoryMib");
-        assert_eq!((changes[0].from.as_str(), changes[0].to.as_str()), ("4096", "2048"));
-    }
-}
-
 pub(crate) const PORTABLE_SETTINGS: &[&str] = &[
     "autoBackupOnSave",
     "openConsoleOnStart",
@@ -345,4 +319,30 @@ pub(crate) fn setting_changes(current: &AppSettings, incoming: &serde_json::Valu
             (from != to).then(|| SettingChange { key: key.to_string(), from: from.to_string(), to: to.to_string() })
         })
         .collect())
+}
+
+#[cfg(test)]
+mod portable_settings_tests {
+    #[test]
+    fn secrets_and_web_switches_stay_home() {
+        let settings = super::AppSettings { web_panel: true, relay_name: "pc".into(), default_memory_mib: 8192, ..Default::default() };
+        let portable = super::portable_settings(&settings);
+        assert_eq!(portable.get("defaultMemoryMib"), Some(&serde_json::json!(8192)));
+        for key in ["webPanel", "webAccounts", "webInvites", "webDirect", "customRoles", "monolinkTeams", "relayName"] {
+            assert!(!portable.contains_key(key), "{key} must not travel");
+        }
+    }
+
+    #[test]
+    fn import_takes_only_portable_keys_and_lists_changes() {
+        let current = super::AppSettings::default();
+        let incoming = serde_json::json!({ "defaultMemoryMib": 2048, "webPanel": true, "webDirect": true, "closeToTray": true });
+        let merged = super::merged_settings(&current, &incoming).unwrap();
+        assert_eq!(merged.default_memory_mib, 2048);
+        assert!(!merged.web_panel && !merged.web_direct);
+        let changes = super::setting_changes(&current, &incoming).unwrap();
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].key, "defaultMemoryMib");
+        assert_eq!((changes[0].from.as_str(), changes[0].to.as_str()), ("4096", "2048"));
+    }
 }
